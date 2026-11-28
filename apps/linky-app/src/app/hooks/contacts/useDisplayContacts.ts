@@ -16,8 +16,8 @@ import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatConta
 import {
   unknownSendersAtom,
   type UnknownSender,
-} from "../../state/contacts/displayContacts";
-import { blockListAtom } from "../../state/contacts/blockList";
+} from "@linky-fit/linky-core/state/contacts/displayContacts";
+import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
 import { peerListingsAtom } from "@linky-fit/linky-core/state/contacts/listings";
 import { profileCacheAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";

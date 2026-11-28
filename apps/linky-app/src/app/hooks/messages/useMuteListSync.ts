@@ -6,11 +6,15 @@ import {
   useAtomValue,
 } from "@linky-fit/linkstr-react";
 import React from "react";
-import { hasMergedMuteList, recordMuteListMerged } from "../../lib/blockList";
+import {
+  hasMergedMuteList,
+  recordMuteListMerged,
+} from "@linky-fit/linky-core/lib/blockList";
+import { localStorageKv } from "../../../utils/storage";
 import {
   mergeWatchedMuteListAtom,
   syncMuteListAtom,
-} from "../../state/contacts/muteList";
+} from "@linky-fit/linky-core/state/contacts/muteList";
 
 interface UseMuteListSyncParams {
   /** Nostr may start: the account is hydrated, its identity settled and the browser online. */
@@ -33,14 +37,14 @@ export const useMuteListSync = ({ enabled, pubkey }: UseMuteListSyncParams) => {
   const [syncedPubkey, setSyncedPubkey] = React.useState<string | null>(null);
 
   const mergedBefore = React.useMemo(
-    () => pubkey !== null && hasMergedMuteList(pubkey),
+    () => pubkey !== null && hasMergedMuteList(localStorageKv, pubkey),
     [pubkey],
   );
 
   React.useEffect(() => {
     if (!enabled || pubkey === null || syncedPubkey === pubkey) return;
     void syncMuteList().then((merged) => {
-      if (merged) recordMuteListMerged(pubkey);
+      if (merged) recordMuteListMerged(localStorageKv, pubkey);
       setSyncedPubkey(pubkey);
     });
   }, [enabled, pubkey, syncMuteList, syncedPubkey]);

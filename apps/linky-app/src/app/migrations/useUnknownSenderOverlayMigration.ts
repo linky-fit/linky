@@ -6,11 +6,12 @@ import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/ins
 import { reportInspectorRows } from "@linky-fit/linky-core/inspector/inspector";
 import { UnknownRecord } from "@linky-fit/linky-core/utils/schema";
 import {
+  localStorageKv,
   safeLocalStorageGet,
   safeLocalStorageGetJson,
   safeLocalStorageRemove,
 } from "../../utils/storage";
-import { isBlockedPubkey } from "../lib/blockList";
+import { isBlockedPubkey } from "@linky-fit/linky-core/lib/blockList";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import {
   overlayRowsToImport,
@@ -55,7 +56,7 @@ export const useUnknownSenderOverlayMigration = ({
     startedRef.current = appOwnerId;
     const rows = overlayRowsToImport(
       safeLocalStorageGetJson(key, Schema.Array(UnknownRecord), []),
-      isBlockedPubkey,
+      (pubkey) => isBlockedPubkey(localStorageKv, pubkey),
     );
     let imported = 0;
     void runWrite(

@@ -8,7 +8,6 @@ import {
 } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { Exit } from "effect";
-import { AtomRegistry } from "effect/reactivity";
 import React, { act } from "react";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
@@ -20,7 +19,9 @@ import {
   recordMuteListMerged,
   toMuteListChanges,
   unblockPubkey,
-} from "../../lib/blockList";
+} from "@linky-fit/linky-core/lib/blockList";
+import { localStorageKv } from "../../../utils/storage";
+import { makeTestAppRegistry } from "../../../testUtils/appRegistry";
 
 const { fetchMock, publishMock } = vi.hoisted(() => ({
   fetchMock: vi.fn<() => Promise<Exit.Exit<FetchedMuteList | null, string>>>(),
@@ -66,7 +67,7 @@ const render = async (enabled: boolean) => {
     return null;
   };
   // A fresh registry per mount: an earlier test's sync must not hold this one's queue.
-  const registry = AtomRegistry.make();
+  const registry = makeTestAppRegistry();
   const withRegistry = (on: boolean) => (
     <RegistryContext.Provider value={registry}>
       <Probe on={on} />
@@ -144,7 +145,7 @@ describe("useMuteListSync", () => {
   });
 
   it("merges the newest list once Nostr may start, then reports synced", async () => {
-    blockPubkey(blockedHere.pubkey);
+    blockPubkey(localStorageKv, blockedHere.pubkey);
     relay.list = list([blockedElsewhere.pubkey], 1_000);
     const probe = await render(false);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -156,7 +157,7 @@ describe("useMuteListSync", () => {
     await settle();
 
     expect(probe.synced.current).toBe(true);
-    expect(new Set(readBlockList())).toEqual(
+    expect(new Set(readBlockList(localStorageKv))).toEqual(
       new Set([blockedElsewhere.pubkey, blockedHere.pubkey]),
     );
     expect(publishMock).toHaveBeenCalledTimes(1);
@@ -169,24 +170,26 @@ describe("useMuteListSync", () => {
         replaces: 1_000,
       },
     );
-    expect(hasMergedMuteList(me.pubkey)).toBe(true);
-    expect(readBlockChanges().get(blockedHere.pubkey)?.pending).toBeUndefined();
+    expect(hasMergedMuteList(localStorageKv, me.pubkey)).toBe(true);
+    expect(
+      readBlockChanges(localStorageKv).get(blockedHere.pubkey)?.pending,
+    ).toBeUndefined();
     await probe.unmount();
   });
 
   it("publishes an unblock over the list that still holds the block", async () => {
-    blockPubkey(blockedElsewhere.pubkey);
-    blockPubkey(blockedHere.pubkey);
+    blockPubkey(localStorageKv, blockedElsewhere.pubkey);
+    blockPubkey(localStorageKv, blockedHere.pubkey);
     relay.list = list(
       [blockedElsewhere.pubkey, blockedHere.pubkey],
       1_000,
-      toMuteListChanges(readBlockChanges()),
+      toMuteListChanges(readBlockChanges(localStorageKv)),
     );
-    unblockPubkey(blockedHere.pubkey);
+    unblockPubkey(localStorageKv, blockedHere.pubkey);
     const probe = await render(true);
     await settle();
 
-    expect(readBlockList()).toEqual([blockedElsewhere.pubkey]);
+    expect(readBlockList(localStorageKv)).toEqual([blockedElsewhere.pubkey]);
     expect(relay.list?.pubkeys).toEqual([blockedElsewhere.pubkey]);
     expect(relay.list?.changes).toContainEqual(
       expect.objectContaining({ pubkey: blockedHere.pubkey, muted: false }),
@@ -195,7 +198,7 @@ describe("useMuteListSync", () => {
   });
 
   it("publishes again when another device's concurrent list replaced its own", async () => {
-    blockPubkey(blockedHere.pubkey);
+    blockPubkey(localStorageKv, blockedHere.pubkey);
     relay.list = list([], 1_000);
     relay.lose = [otherDevicesList(1_001)];
     const probe = await render(true);
@@ -209,7 +212,7 @@ describe("useMuteListSync", () => {
   });
 
   it("settles its changes with a last fetch after the last publish it may make", async () => {
-    blockPubkey(blockedHere.pubkey);
+    blockPubkey(localStorageKv, blockedHere.pubkey);
     relay.list = list([], 1_000);
     relay.lose = [otherDevicesList(1_001), otherDevicesList(1_002)];
     const probe = await render(true);
@@ -217,12 +220,14 @@ describe("useMuteListSync", () => {
 
     expect(publishMock).toHaveBeenCalledTimes(3);
     expect(fetchMock).toHaveBeenCalledTimes(4);
-    expect(readBlockChanges().get(blockedHere.pubkey)?.pending).toBeUndefined();
+    expect(
+      readBlockChanges(localStorageKv).get(blockedHere.pubkey)?.pending,
+    ).toBeUndefined();
     await probe.unmount();
   });
 
   it("does not hold the inbox once this device has merged the identity's list", async () => {
-    recordMuteListMerged(me.pubkey);
+    recordMuteListMerged(localStorageKv, me.pubkey);
     fetchMock.mockReturnValue(new Promise(() => {}));
     const probe = await render(true);
 
@@ -232,15 +237,15 @@ describe("useMuteListSync", () => {
   });
 
   it("reports synced when the fetch fails or cannot tell whether a list exists, leaving the local list alone", async () => {
-    blockPubkey(blockedHere.pubkey);
+    blockPubkey(localStorageKv, blockedHere.pubkey);
     fetchMock.mockResolvedValue(Exit.fail("SomeRelaysUnanswered"));
     const probe = await render(true);
     await settle();
 
     expect(probe.synced.current).toBe(true);
-    expect(readBlockList()).toEqual([blockedHere.pubkey]);
+    expect(readBlockList(localStorageKv)).toEqual([blockedHere.pubkey]);
     expect(publishMock).not.toHaveBeenCalled();
-    expect(hasMergedMuteList(me.pubkey)).toBe(false);
+    expect(hasMergedMuteList(localStorageKv, me.pubkey)).toBe(false);
     await probe.unmount();
   });
 
@@ -252,13 +257,13 @@ describe("useMuteListSync", () => {
 
       await probe.watch(relay.list);
 
-      expect(readBlockList()).toEqual([blockedElsewhere.pubkey]);
+      expect(readBlockList(localStorageKv)).toEqual([blockedElsewhere.pubkey]);
       expect(publishMock).not.toHaveBeenCalled();
       await probe.unmount();
     });
 
     it("takes this device's own publish echoing back as a no-op", async () => {
-      blockPubkey(blockedHere.pubkey);
+      blockPubkey(localStorageKv, blockedHere.pubkey);
       const probe = await render(true);
       await settle();
       expect(publishMock).toHaveBeenCalledTimes(1);
@@ -269,7 +274,7 @@ describe("useMuteListSync", () => {
 
       expect(publishMock).toHaveBeenCalledTimes(1);
       expect(fetchMock).toHaveBeenCalledTimes(fetches);
-      expect(readBlockList()).toEqual([blockedHere.pubkey]);
+      expect(readBlockList(localStorageKv)).toEqual([blockedHere.pubkey]);
       await probe.unmount();
     });
 
@@ -277,18 +282,18 @@ describe("useMuteListSync", () => {
       relay.list = otherDevicesList(1_000);
       const probe = await render(true);
       await settle();
-      unblockPubkey(blockedElsewhere.pubkey);
-      blockPubkey(blockedHere.pubkey);
+      unblockPubkey(localStorageKv, blockedElsewhere.pubkey);
+      blockPubkey(localStorageKv, blockedHere.pubkey);
       relay.list = list(
         [blockedHere.pubkey],
         3_000,
-        toMuteListChanges(readBlockChanges()),
+        toMuteListChanges(readBlockChanges(localStorageKv)),
       );
       const fetches = fetchMock.mock.calls.length;
 
       await probe.watch(otherDevicesList(1_000));
 
-      expect(readBlockList()).toEqual([blockedHere.pubkey]);
+      expect(readBlockList(localStorageKv)).toEqual([blockedHere.pubkey]);
       expect(fetchMock).toHaveBeenCalledTimes(fetches + 1);
       expect(publishMock).not.toHaveBeenCalled();
       await probe.unmount();
@@ -297,7 +302,7 @@ describe("useMuteListSync", () => {
     it("publishes a change of its own the delivered list and the relays both lack", async () => {
       const probe = await render(true);
       await settle();
-      blockPubkey(blockedHere.pubkey);
+      blockPubkey(localStorageKv, blockedHere.pubkey);
       relay.list = otherDevicesList(2_000);
 
       await probe.watch(relay.list);

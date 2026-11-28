@@ -2,8 +2,9 @@ import type { FetchedMuteList } from "@linky-fit/linkstr";
 import { linkstrCommands } from "@linky-fit/linkstr-react";
 import { Exit } from "effect";
 import { Atom } from "effect/reactivity";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { reportAppLog } from "../../inspector/appLog";
 import { adoptMuteList, toMuteListChanges } from "../../lib/blockList";
+import { platformAtom } from "../platform";
 
 const MAX_PUBLISH_ROUNDS = 3;
 
@@ -18,12 +19,13 @@ type MergeOutcome = "unknown" | "merged" | "published";
 export const syncMuteListAtom = Atom.keepAlive(
   Atom.readable((get) => {
     const { fetchOwnMuteList, publishMuteList } = linkstrCommands(get.registry);
+    const { kv } = get(platformAtom);
 
     const mergeOnce = async (mayPublish: boolean): Promise<MergeOutcome> => {
       const fetched = await fetchOwnMuteList();
       if (Exit.isFailure(fetched)) return "unknown";
       const remote = fetched.value;
-      const merge = adoptMuteList(remote);
+      const merge = adoptMuteList(kv, remote);
       reportAppLog({
         tag: "blockList.muteListMerged",
         summary: `Mute list merged: ${merge.added.length} blocked, ${merge.removed.length} unblocked${merge.publish ? ", republishing" : ""}`,
@@ -76,8 +78,9 @@ export const syncMuteListAtom = Atom.keepAlive(
 export const mergeWatchedMuteListAtom = Atom.keepAlive(
   Atom.readable((get) => {
     const syncMuteList = get(syncMuteListAtom);
+    const { kv } = get(platformAtom);
     return (remote: FetchedMuteList): void => {
-      const merge = adoptMuteList(remote);
+      const merge = adoptMuteList(kv, remote);
       reportAppLog({
         tag: "blockList.muteListReceived",
         summary: `Newer mute list received: ${merge.added.length} blocked, ${merge.removed.length} unblocked${merge.publish ? ", syncing" : ""}`,

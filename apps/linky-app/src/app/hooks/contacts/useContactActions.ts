@@ -18,7 +18,11 @@ import {
 import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import type { MessageContactsGroupAssignment } from "../../../components/ChatMessage";
-import { blockPubkey, unblockPubkey } from "../../lib/blockList";
+import {
+  blockPubkey,
+  unblockPubkey,
+} from "@linky-fit/linky-core/lib/blockList";
+import { localStorageKv } from "../../../utils/storage";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import {
   pendingContactsGroupAssignmentAtom,
@@ -33,7 +37,7 @@ import {
   contactNewStepAtom,
   makeEmptyContactForm,
 } from "@linky-fit/linky-core/state/contacts/contactForm";
-import { syncMuteListAtom } from "../../state/contacts/muteList";
+import { syncMuteListAtom } from "@linky-fit/linky-core/state/contacts/muteList";
 import { profileCacheAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import {
   contactGroupsAtom,
@@ -118,8 +122,8 @@ export const useSetPubkeyBlocked = () => {
   const syncMuteList = useAtomValue(syncMuteListAtom);
   return React.useCallback(
     (pubkey: Pubkey, blocked: boolean) => {
-      if (blocked) blockPubkey(pubkey);
-      else unblockPubkey(pubkey);
+      if (blocked) blockPubkey(localStorageKv, pubkey);
+      else unblockPubkey(localStorageKv, pubkey);
       reportAppLog({
         tag: blocked ? "blockList.blocked" : "blockList.unblocked",
         summary: blocked ? "Blocked a pubkey" : "Unblocked a pubkey",

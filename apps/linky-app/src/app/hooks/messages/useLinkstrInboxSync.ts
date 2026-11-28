@@ -16,7 +16,7 @@ import {
 } from "@linky-fit/linkstr-react";
 import React from "react";
 import type { PushToastOptions } from "../../../hooks/useToasts";
-import { isBlockedPubkey } from "../../lib/blockList";
+import { isBlockedPubkey as isBlockedPubkeyIn } from "@linky-fit/linky-core/lib/blockList";
 import type {
   AppendLocalNostrMessage,
   AppendLocalNostrReaction,
@@ -72,6 +72,9 @@ import {
   type WriteOutcome,
 } from "@linky-fit/linky-core/lib/storeWrite";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
+
+const isBlockedPubkey = (pubkey: string): boolean =>
+  isBlockedPubkeyIn(localStorageKv, pubkey);
 
 // Fallback backfill window for a first session without a persisted cursor.
 const INBOX_BACKFILL_SINCE_SEC = 3 * 24 * 60 * 60;
