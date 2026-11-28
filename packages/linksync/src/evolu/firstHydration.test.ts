@@ -6,6 +6,7 @@ import { makeSettingsRepository } from "../repositories";
 import { memoryKeyValueStorage } from "../testing/keyValueStorage";
 import {
   createAccountStore,
+  isAwaitingFirstHydration,
   markAwaitingFirstHydration,
 } from "./firstHydration";
 
@@ -50,7 +51,7 @@ describe("createAccountStore", () => {
   it("holds writes of a restored account until it hydrates, which ends the wait", async () => {
     const kv = memoryKeyValueStorage();
     markAwaitingFirstHydration(kv, mnemonic);
-    expect(kv.getItem(key)).toBeTruthy();
+    expect(isAwaitingFirstHydration(kv, appOwner.id)).toBe(true);
     const account = openAccount(kv);
     await settle();
     expect(account.written()).toBe(false);
@@ -58,7 +59,7 @@ describe("createAccountStore", () => {
     account.hydrate();
     await settle();
     expect(account.written()).toBe(true);
-    expect(kv.getItem(key)).toBeNull();
+    expect(isAwaitingFirstHydration(kv, appOwner.id)).toBe(false);
   });
 
   it("does not clear a newer wipe marker when an older tab finishes hydrating", async () => {
