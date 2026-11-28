@@ -1,3 +1,4 @@
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import type { AtomRegistry } from "effect/reactivity";
 import {
   finishPendingLogout,
@@ -12,7 +13,13 @@ export const finishPendingSignOut = async (): Promise<boolean> => {
   return true;
 };
 
-/** Every tab reloads into the wipe, since an open Evolu worker keeps the database files. */
-export const wipeDeviceData: (
+/**
+ * Forgets the identity, which the wipe would erase too, and has every tab
+ * reload into the wipe, since an open Evolu worker keeps the database files.
+ */
+export const wipeDeviceData = async (
   registry: AtomRegistry.AtomRegistry,
-) => void = () => markLogoutPending();
+): Promise<void> => {
+  await registry.get(platformAtom).secrets.clearIdentity();
+  markLogoutPending();
+};
