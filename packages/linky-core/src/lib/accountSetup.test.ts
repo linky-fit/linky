@@ -17,6 +17,7 @@ import {
 /** Ports whose secure store is a map; `dropped` is a key it claims to save but loses. */
 const secureStorePorts = (dropped?: string) => {
   const items = new Map<string, string>();
+  let heldNsec = false;
   const { items: kvItems, kv } = memoryKv();
   const identity = makeIdentitySecrets({
     store: {
@@ -24,6 +25,7 @@ const secureStorePorts = (dropped?: string) => {
       writeSet: (entries) => {
         for (const [key, value] of Object.entries(entries))
           if (key !== dropped) items.set(key, value);
+        heldNsec ||= items.has("linky.nostr_nsec");
         return Promise.resolve();
       },
       remove: (key) => Promise.resolve(void items.delete(key)),
@@ -41,6 +43,7 @@ const secureStorePorts = (dropped?: string) => {
     items,
     kvItems,
     kv,
+    heldNsec: () => heldNsec,
     ports: testPlatformPorts({ kv, secrets: { ...identity, read } }),
   };
 };
@@ -84,9 +87,11 @@ describe("account setup", () => {
     expect(isAwaitingFirstHydration(restored.kv, owner.id)).toBe(true);
   });
 
-  it("clears a set the secure store did not keep whole and adopts nothing", async () => {
+  it("never holds the nsec while the store drops the account key, and leaves nothing behind", async () => {
     const { secrets } = await newIdentity();
-    const { items, kvItems, ports } = secureStorePorts("linky.initialMnemonic");
+    const { items, kvItems, ports, heldNsec } = secureStorePorts(
+      "linky.initialMnemonic",
+    );
 
     const adopting = adoptAccount(ports, secrets, { restored: false });
 
@@ -94,6 +99,7 @@ describe("account setup", () => {
     await expect(adopting).rejects.toMatchObject({
       keys: ["linky.initialMnemonic"],
     });
+    expect(heldNsec()).toBe(false);
     expect(items.size).toBe(0);
     expect(kvItems.size).toBe(0);
   });
