@@ -1,4 +1,5 @@
 import type { RelayUrl } from "@linky-fit/linkstr";
+import { nostrRelayConfigFromEnv } from "@linky-fit/linky-core/platform/appConfig";
 import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
 import {
   loadRecommendedRelays,
@@ -18,10 +19,10 @@ const splitRelayList = (value: string | undefined): string[] =>
   (value ?? "").split(",").map((url) => url.trim());
 
 /** The build's relay settings, as `AppConfig.nostrRelays`. */
-export const nostrRelayConfig = {
+export const nostrRelayConfig = nostrRelayConfigFromEnv(
+  envNostrRelays,
   allowInsecureLocalhostRelays,
-  pinnedRelays: splitRelayList(envNostrRelays),
-};
+);
 
 const relays = makeNostrRelays(nostrRelayConfig);
 
