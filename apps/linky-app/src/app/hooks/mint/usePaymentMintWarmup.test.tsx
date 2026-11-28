@@ -7,7 +7,7 @@ import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import type { Route } from "../../../types/route";
 import type { WarmCashuMint } from "../../state/linkshu/commands";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { scanIsOpenAtom } from "../../state/shell/scan";
+import { scanIsOpenAtom } from "@linky-fit/linky-core/state/shell/scan";
 import { usePaymentMintWarmup } from "./usePaymentMintWarmup";
 
 const MINT_A = MintUrl.make("https://mint-a.example");

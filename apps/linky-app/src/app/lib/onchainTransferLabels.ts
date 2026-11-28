@@ -5,7 +5,7 @@ import type {
 import type { Tone } from "@linky-fit/ui";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { normalizeLocale } from "@linky-fit/linky-core/utils/formatting";
-import type { OnchainTransferView } from "./onchainTransfers";
+import type { OnchainTransferView } from "@linky-fit/linky-core/lib/onchainTransfers";
 
 /** What the user starts: "Send to on-chain wallet", "Receive from on-chain wallet". */
 export const ONCHAIN_TRANSFER_TITLE_KEYS: Record<

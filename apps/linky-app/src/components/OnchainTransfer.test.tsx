@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { OnchainTransferView } from "../app/lib/onchainTransfers";
+import type { OnchainTransferView } from "@linky-fit/linky-core/lib/onchainTransfers";
 import {
   onchainTransferUpdateFixture,
   onchainTransferViewFixture,
-} from "../testUtils/onchainTransfers";
+} from "@linky-fit/linky-core/testing/onchainTransfers";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { OnchainTransferHistoryRow } from "./OnchainTransfer";
 

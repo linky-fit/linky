@@ -17,7 +17,7 @@ import {
   historyEntryTime,
   type HistoryEntry,
 } from "../app/lib/onchainTransferHistory";
-import { unfinishedOnchainTransfers } from "../app/lib/onchainTransfers";
+import { unfinishedOnchainTransfers } from "@linky-fit/linky-core/lib/onchainTransfers";
 import { DisplayAmount } from "../components/DisplayAmount";
 import { OnchainTransferHistoryRow } from "../components/OnchainTransfer";
 import { RecurringPaymentsList } from "../components/RecurringPaymentsList";

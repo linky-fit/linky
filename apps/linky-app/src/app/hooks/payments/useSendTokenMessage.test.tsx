@@ -10,7 +10,7 @@ import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { applyOutboxResult } from "../messages/outboxResults";
-import type { publishCashuMessagePayment } from "./publishCashuMessagePayment";
+import type { publishCashuMessagePayment } from "@linky-fit/linky-core/lib/publishCashuMessagePayment";
 import {
   RELAY_ACCEPT_WAIT_MS,
   useSendTokenMessage,
@@ -21,7 +21,7 @@ import {
 const publishMock = vi.hoisted(() =>
   vi.fn<typeof publishCashuMessagePayment>(),
 );
-vi.mock("./publishCashuMessagePayment", () => ({
+vi.mock("@linky-fit/linky-core/lib/publishCashuMessagePayment", () => ({
   publishCashuMessagePayment: publishMock,
 }));
 vi.mock("@linky-fit/linkstr-react", () => ({

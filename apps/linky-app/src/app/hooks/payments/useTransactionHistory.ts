@@ -7,7 +7,7 @@ import {
   formatInteger,
 } from "@linky-fit/linky-core/utils/formatting";
 import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
-import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
+import { createCashuTokenId } from "@linky-fit/linky-core/lib/cashuTokenIdentity";
 import {
   withOnchainTransfers,
   type HistoryEntry,
@@ -21,12 +21,12 @@ import {
   readStringArrayFromJson,
   transactionTitleKey,
   type TransactionItem,
-} from "../../lib/transactionHistory";
+} from "@linky-fit/linky-core/lib/transactionHistory";
 import {
   receivedSatByRequestId,
   transactionRequestStatus,
   type TransactionRequestStatus,
-} from "../../lib/paymentRequestStatus";
+} from "@linky-fit/linky-core/lib/paymentRequestStatus";
 import { calculateTransactionHistoryFee } from "../../lib/transactionHistoryFee";
 import { useNostrPictureByNpub } from "../contacts/useProfileCache";
 import { useDisplayAmounts, useTranslation } from "../shell";

@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildCashuToken,
-  reencodeCashuToken,
-} from "@linky-fit/linky-core/testing/cashuToken";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import { buildCashuToken, reencodeCashuToken } from "../testing/cashuToken";
+import type { LocalNostrMessage } from "../types/appTypes";
 import { tokenChatMessages } from "./pendingTokenTransfers";
 
 const message = (id: string, content: string): LocalNostrMessage => ({

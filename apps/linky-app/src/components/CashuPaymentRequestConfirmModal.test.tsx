@@ -23,7 +23,8 @@ const t = (key: I18nKey) => templates[key] ?? key;
 
 vi.mock("../app/hooks/shell", async () =>
   (await import("../testUtils/shellHooks")).shellHooksMock({
-    ...(await import("../testUtils/onchainTransfers")).EUR_DISPLAY,
+    ...(await import("@linky-fit/linky-core/testing/onchainTransfers"))
+      .EUR_DISPLAY,
     t: (key) => t(key),
   }),
 );

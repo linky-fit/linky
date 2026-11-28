@@ -39,7 +39,7 @@ import {
 import {
   isRequestPaidInFull,
   type ReceivedSatByRequestId,
-} from "../../lib/paymentRequestStatus";
+} from "@linky-fit/linky-core/lib/paymentRequestStatus";
 
 const describeTopupError = (error: TopupError): string =>
   describeTaggedCashuError(error) ?? error._tag;

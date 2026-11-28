@@ -2,7 +2,7 @@ import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { localOverlayDismissStackAtom } from "@linky-fit/linky-core/state/shell/overlays";
-import { createStoredProofFixture } from "../testUtils/cashuInventory";
+import { createStoredProofFixture } from "@linky-fit/linky-core/testing/cashuInventory";
 import {
   createMintSettings,
   type MintSettings,

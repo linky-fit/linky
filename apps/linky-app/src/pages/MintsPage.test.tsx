@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createStoredProofFixture,
   createTransferFixture,
-} from "../testUtils/cashuInventory";
+} from "@linky-fit/linky-core/testing/cashuInventory";
 import {
   createMintSettings,
   type MintSettings,

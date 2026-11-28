@@ -13,7 +13,7 @@ import {
   receivedTokenProofs,
   sentTokenClaims,
   takenTokenProofs,
-} from "../../lib/cashuTransfers";
+} from "@linky-fit/linky-core/lib/cashuTransfers";
 import { getCashuTokenMessageInfo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import {
   visibleWalletBalances,

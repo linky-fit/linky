@@ -15,7 +15,7 @@ import { Exit } from "effect";
 import { finalizeEvent } from "nostr-tools";
 import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SiteLoginRequest } from "../../siteLogin";
+import type { SiteLoginRequest } from "@linky-fit/linky-core/lib/siteLogin";
 import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
 import type { ReactElement } from "react";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";

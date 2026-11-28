@@ -37,7 +37,7 @@ import {
 import {
   isOnchainSendUnpaid,
   type OnchainTransferView,
-} from "../app/lib/onchainTransfers";
+} from "@linky-fit/linky-core/lib/onchainTransfers";
 import { useExactAmountText } from "../app/hooks/useExactAmountText";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { openInBrowser } from "../platform/textShare";

@@ -18,7 +18,7 @@ import {
   describeSiteLogin,
   type PendingSiteLogin,
   type SiteLoginRequest,
-} from "../../siteLogin";
+} from "@linky-fit/linky-core/lib/siteLogin";
 import {
   deliverSiteLogin,
   signSiteLoginAsIdentity,

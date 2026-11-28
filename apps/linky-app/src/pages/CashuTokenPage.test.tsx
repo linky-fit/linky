@@ -11,7 +11,7 @@ import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { ANIMATED_QR_FRAME_MS } from "../utils/animatedQr";
 import { formatTimeAgo } from "@linky-fit/linky-core/utils/formatting";
 import { CashuTokenPage } from "./CashuTokenPage";
-import { createStoredProofFixture } from "../testUtils/cashuInventory";
+import { createStoredProofFixture } from "@linky-fit/linky-core/testing/cashuInventory";
 
 vi.mock("../app/hooks/shell", async () =>
   (await import("../testUtils/shellHooks")).shellHooksMock(),

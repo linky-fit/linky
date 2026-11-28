@@ -1,11 +1,11 @@
 import {
   isFinishedOnchainTransferPhase,
   type OnchainTransferView,
-} from "./onchainTransfers";
+} from "@linky-fit/linky-core/lib/onchainTransfers";
 import {
   readRequestIdFromDetails,
   type TransactionItem,
-} from "./transactionHistory";
+} from "@linky-fit/linky-core/lib/transactionHistory";
 
 export type HistoryEntry =
   | { readonly kind: "transaction"; readonly item: TransactionItem }

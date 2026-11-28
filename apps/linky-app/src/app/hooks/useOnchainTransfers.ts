@@ -30,7 +30,7 @@ import {
   planOnchainTransfer,
   type NewOnchainTransferDraft,
   type OnchainTransferView,
-} from "../lib/onchainTransfers";
+} from "@linky-fit/linky-core/lib/onchainTransfers";
 import {
   buildCashuPaymentRequestMessage,
   parseCashuPaymentRequestMessage,
@@ -38,14 +38,14 @@ import {
 import {
   paidAtSecByRequestId,
   receivedSatByRequestId,
-} from "../lib/paymentRequestStatus";
+} from "@linky-fit/linky-core/lib/paymentRequestStatus";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import {
   onchainConfigAtom,
   type OnchainConfigState,
-} from "../state/wallet/onchainConfig";
-import { onchainTransfersAtom } from "../state/wallet/onchainTransfers";
+} from "@linky-fit/linky-core/state/wallet/onchainConfig";
+import { onchainTransfersAtom } from "@linky-fit/linky-core/state/wallet/onchainTransfers";
 import { useSaveNpubContact } from "./contacts/useSaveNpubContact";
 import { useDisplayAmounts, useSetStatus, useTranslation } from "./shell";
 import {

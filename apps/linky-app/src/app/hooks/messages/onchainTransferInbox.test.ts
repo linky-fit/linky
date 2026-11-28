@@ -23,8 +23,8 @@ import {
   REGTEST_ADDRESS,
   onchainConfigFixture,
   onchainTransferUpdateFixture,
-} from "../../../testUtils/onchainTransfers";
-import { planOnchainTransfer } from "../../lib/onchainTransfers";
+} from "@linky-fit/linky-core/testing/onchainTransfers";
+import { planOnchainTransfer } from "@linky-fit/linky-core/lib/onchainTransfers";
 import { applyOnchainTransferAppMessage } from "./onchainTransferInbox";
 
 const me = makeIdentity().pubkey;

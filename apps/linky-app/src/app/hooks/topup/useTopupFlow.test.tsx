@@ -30,7 +30,7 @@ vi.mock("../../../hooks/useRouting", () => ({
 }));
 
 import { parseCashuPaymentRequestMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import type { ReceivedSatByRequestId } from "../../lib/paymentRequestStatus";
+import type { ReceivedSatByRequestId } from "@linky-fit/linky-core/lib/paymentRequestStatus";
 import { useTopupFlow, useTopupInvoice } from "./useTopupFlow";
 
 const MINT_URL = "https://mint.example";

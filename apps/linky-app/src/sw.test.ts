@@ -11,7 +11,7 @@ import {
 import { createId } from "@linky-fit/linksync";
 import { onchainTransferChannel } from "@linky-fit/onchain-transfer";
 import type { OnchainOperator } from "@linky-fit/linky-core/lib/onchainOperator";
-import { onchainTransferUpdateFixture } from "./testUtils/onchainTransfers";
+import { onchainTransferUpdateFixture } from "@linky-fit/linky-core/testing/onchainTransfers";
 
 const state = vi.hoisted(() => ({
   fetchWrapEvent: vi.fn<() => Effect.Effect<unknown>>(() =>

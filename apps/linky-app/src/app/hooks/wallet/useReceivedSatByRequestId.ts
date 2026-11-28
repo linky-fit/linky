@@ -2,7 +2,7 @@ import React from "react";
 import {
   receivedSatByRequestId,
   type ReceivedSatByRequestId,
-} from "../../lib/paymentRequestStatus";
+} from "@linky-fit/linky-core/lib/paymentRequestStatus";
 import { useTransactionRecords } from "../useLinksync";
 
 /** What the synced payment history received per request id, on every device of the account. */

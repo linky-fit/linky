@@ -34,12 +34,12 @@ import {
   parseCashuPaymentRequestMessage,
   type CashuPaymentRequestMessageInfo,
 } from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import { onchainPayoutTarget } from "../lib/onchainTransfers";
+import { onchainPayoutTarget } from "@linky-fit/linky-core/lib/onchainTransfers";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
-import type { ScanEntryPoint } from "../state/shell/scan";
+import type { ScanEntryPoint } from "@linky-fit/linky-core/state/shell/scan";
 import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
-import type { SiteLoginRequest } from "../../siteLogin";
+import type { SiteLoginRequest } from "@linky-fit/linky-core/lib/siteLogin";
 
 interface UseScannedTextHandlerParams<TContact extends ContactRowLike> {
   /** Whether a mint the wallet holds pays the request; otherwise a BIP-321 Lightning leg goes first. */

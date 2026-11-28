@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
 import type { LnurlAuthPreview } from "../../lnurlAuth";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
-import type { SiteLoginRequest } from "../../siteLogin";
+import type { SiteLoginRequest } from "@linky-fit/linky-core/lib/siteLogin";
 import { useScannedTextHandler } from "./useScannedTextHandler";
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";

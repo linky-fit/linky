@@ -4,7 +4,7 @@ import type {
   LnurlWithdrawPreview,
 } from "@linky-fit/linkshu";
 import { Atom } from "effect/reactivity";
-import type { PendingSiteLogin } from "../../../siteLogin";
+import type { PendingSiteLogin } from "@linky-fit/linky-core/lib/siteLogin";
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import type {
   ContactRowLike,

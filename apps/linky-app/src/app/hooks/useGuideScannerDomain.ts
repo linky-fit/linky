@@ -23,14 +23,16 @@ import {
 } from "../lib/qrCamera";
 import {
   SCAN_DIAGNOSTICS_START,
-  scanCameraDevicesAtom,
   scanDiagnosticsAtom,
   scanEntryPointAtom,
   scanIsOpenAtom,
-  scanVideoRefAtom,
   type ScanDiagnostics,
   type ScanEntryPoint,
-} from "../state/shell/scan";
+} from "@linky-fit/linky-core/state/shell/scan";
+import {
+  scanCameraDevicesAtom,
+  scanVideoRefAtom,
+} from "../state/shell/scanCamera";
 import { useContactsGuide } from "./guide/useContactsGuide";
 import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 

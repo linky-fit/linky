@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TransactionItem } from "../../lib/transactionHistory";
+import type { TransactionItem } from "@linky-fit/linky-core/lib/transactionHistory";
 import { historyAmountText, signedAmountText } from "./useTransactionHistory";
 
 const history = {

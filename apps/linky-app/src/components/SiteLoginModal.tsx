@@ -18,7 +18,7 @@ import {
   type PendingSiteLogin,
   type SiteLoginRefusal,
   type SiteLoginRequest,
-} from "../siteLogin";
+} from "@linky-fit/linky-core/lib/siteLogin";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { LoginIconRing } from "./LoginIconRing";
 

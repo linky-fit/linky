@@ -9,7 +9,7 @@ import {
 } from "@linky-fit/linkshu";
 import { Cause, Effect } from "effect";
 import { Atom } from "effect/reactivity";
-import { pendingTokenTransfers } from "../../lib/pendingTokenTransfers";
+import { pendingTokenTransfers } from "@linky-fit/linky-core/lib/pendingTokenTransfers";
 import { changesAtom } from "@linky-fit/linky-core/state/session/live";
 import { walletRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
 import { linkshuRuntimeAtom } from "./runtime";

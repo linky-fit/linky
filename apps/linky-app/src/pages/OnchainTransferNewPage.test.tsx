@@ -3,14 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   NewOnchainTransferDraft,
   OnchainTransferView,
-} from "../app/lib/onchainTransfers";
-import type { OnchainConfigState } from "../app/state/wallet/onchainConfig";
+} from "@linky-fit/linky-core/lib/onchainTransfers";
+import type { OnchainConfigState } from "@linky-fit/linky-core/state/wallet/onchainConfig";
 import {
   MAINNET_ADDRESS,
   REGTEST_ADDRESS,
   onchainConfigFixture,
   onchainTransferViewFixture,
-} from "../testUtils/onchainTransfers";
+} from "@linky-fit/linky-core/testing/onchainTransfers";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import {
   OnchainReceiveIntro,

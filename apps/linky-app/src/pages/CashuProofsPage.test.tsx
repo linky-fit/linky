@@ -2,7 +2,7 @@ import { ProofStateSnapshot } from "@linky-fit/linkshu";
 import { Schema } from "effect";
 import { act, type ComponentProps } from "react";
 import { afterEach, assert, describe, expect, it, vi } from "vitest";
-import { createStoredProofFixture } from "../testUtils/cashuInventory";
+import { createStoredProofFixture } from "@linky-fit/linky-core/testing/cashuInventory";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { CashuProofsPage } from "./CashuProofsPage";
 

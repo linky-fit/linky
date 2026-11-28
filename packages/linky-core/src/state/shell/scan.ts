@@ -1,5 +1,5 @@
 import { Atom } from "effect/reactivity";
-import { ownerCommandsAtom } from "@linky-fit/linky-core/state/shell/ownerCommands";
+import { ownerCommandsAtom } from "./ownerCommands";
 
 export type ScanEntryPoint = "contacts" | "receive" | "send";
 
@@ -41,18 +41,6 @@ export const scanEntryPointAtom = Atom.keepAlive(
 export const scanDiagnosticsAtom = Atom.keepAlive(
   Atom.make<ScanDiagnostics>(SCAN_DIAGNOSTICS_START),
 );
-
-/** The cameras the open scanner can switch between. */
-export const scanCameraDevicesAtom = Atom.keepAlive(
-  Atom.make<readonly MediaDeviceInfo[]>([]),
-);
-
-const makeVideoRef = (): { current: HTMLVideoElement | null } => ({
-  current: null,
-});
-
-/** The scanner's preview element, rendered by the scan sheet and read by the camera loop. */
-export const scanVideoRefAtom = Atom.keepAlive(Atom.readable(makeVideoRef));
 
 export interface ScanCommands {
   readonly openScan: () => void;

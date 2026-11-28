@@ -5,19 +5,16 @@ import type { StoredOperation } from "@linky-fit/linkshu";
 import {
   createStoredProofFixture,
   createTransferFixture,
-} from "../../testUtils/cashuInventory";
-import {
-  buildCashuToken,
-  reencodeCashuToken,
-} from "@linky-fit/linky-core/testing/cashuToken";
+} from "../testing/cashuInventory";
+import { buildCashuToken, reencodeCashuToken } from "../testing/cashuToken";
 import {
   isShownDeferredReceive,
   receivedTokenProofs,
   sentTokenClaims,
   takenTokenProofs,
 } from "./cashuTransfers";
-import { getCashuTokenMessageInfo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
-import { tokenProofsKey } from "@linky-fit/linky-core/lib/tokenText";
+import { getCashuTokenMessageInfo } from "./tokenMessageInfo";
+import { tokenProofsKey } from "./tokenText";
 
 const tokenOf = (name: string) => buildCashuToken({ secretPrefix: name });
 const keyOf = (name: string) => tokenProofsKey(tokenOf(name));

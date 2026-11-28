@@ -14,7 +14,7 @@ import {
   useTransactionHistory,
 } from "../app/hooks/payments/useTransactionHistory";
 import { useCopyText, useTranslation } from "../app/hooks/shell";
-import { readRepeatablePayment } from "../app/lib/transactionHistory";
+import { readRepeatablePayment } from "@linky-fit/linky-core/lib/transactionHistory";
 import { TransactionAvatar } from "../components/TransactionRow";
 import { UnitCyclePressable } from "../components/UnitCyclePressable";
 import { formatDateTime } from "@linky-fit/linky-core/utils/formatting";
