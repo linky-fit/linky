@@ -1,0 +1,159 @@
+import { StatusDraft } from "@linky-fit/linkstr";
+import {
+  linkstrConfigAtom,
+  RegistryContext,
+  useAtomSet,
+  useLinkstrCommands,
+} from "@linky-fit/linkstr-react";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import {
+  adoptAccount,
+  draftNewAccount,
+  identitySecretsFromSlip39,
+  newAccountProfile,
+  parseRestoreInput,
+} from "@linky-fit/linky-core/lib/accountSetup";
+import { buildLoreleiAvatarUrl } from "@linky-fit/linky-core/lib/derivedProfile";
+import { buildLinkstrConfig } from "@linky-fit/linky-core/lib/linkstrConfig";
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import { CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
+import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
+import { loadRecommendedRelays } from "@linky-fit/linky-core/utils/recommendedRelays";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
+import { Exit } from "effect";
+import { useContext, useMemo, useState, type ReactNode } from "react";
+import {
+  OnboardingContext,
+  type Onboarding,
+  type ProfileDraft,
+} from "./onboarding";
+
+/** The signed-out flow's state, shared by its screens. */
+export function OnboardingProvider({ children }: { children: ReactNode }) {
+  const registry = useContext(RegistryContext);
+  const { lang, t } = useTranslation();
+  const setLinkstrConfig = useAtomSet(linkstrConfigAtom);
+  const { publishProfile, publishStatus } = useLinkstrCommands();
+  const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState<ProfileDraft | null>(null);
+
+  const onboarding = useMemo<Onboarding>(() => {
+    const ports = () => registry.get(platformAtom);
+    const updateDraft = (update: Partial<ProfileDraft>) =>
+      setDraft((current) => (current ? { ...current, ...update } : current));
+    const whileBusy = async <A,>(work: () => Promise<A>): Promise<A> => {
+      setBusy(true);
+      try {
+        return await work();
+      } finally {
+        setBusy(false);
+      }
+    };
+
+    const publishNewProfile = async (account: ProfileDraft) => {
+      const { kv, config } = ports();
+      const relays = makeNostrRelays(config.nostrRelays).recommendedNostrRelays(
+        loadRecommendedRelays(kv, config.recommendedRelays),
+      );
+      const linkstrConfig = buildLinkstrConfig({
+        nsec: account.nsec,
+        fetchRelays: relays,
+        inboxCursors: null,
+        storage: kv,
+        nostrRelays: config.nostrRelays,
+        inspector: false,
+      });
+      if (linkstrConfig === null) throw new Error(t("onboardingCreateFailed"));
+      setLinkstrConfig(linkstrConfig);
+      const published = await publishProfile(
+        newAccountProfile({
+          name: account.name,
+          lnAddress: account.lnAddress,
+          picture: account.pictureUrl,
+        }),
+      );
+      if (Exit.isFailure(published)) throw new Error("nostr publish failed");
+      // Contact suggestions find new users by their status; without it only discovery suffers.
+      await publishStatus(new StatusDraft({ content: "" }));
+    };
+
+    return {
+      busy,
+      draft,
+      createAccount: () =>
+        whileBusy(async () => {
+          const created = await draftNewAccount(lang);
+          setDraft(created ? { ...created, error: null } : null);
+          return created !== null;
+        }),
+      setName: (name) => updateDraft({ name, error: null }),
+      shuffleAvatar: () =>
+        updateDraft({
+          pictureUrl: buildLoreleiAvatarUrl(crypto.randomUUID()),
+          error: null,
+        }),
+      confirmProfile: () =>
+        whileBusy(async () => {
+          if (draft === null) return;
+          if (!draft.name.trim()) {
+            updateDraft({ error: t("onboardingNameRequired") });
+            return;
+          }
+          try {
+            await publishNewProfile(draft);
+            const secrets = await identitySecretsFromSlip39(
+              draft.nsec,
+              draft.slip39Seed,
+            );
+            if (secrets === null) throw new Error(t("onboardingCreateFailed"));
+            ports().kv.setItem(CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY, "1");
+            await adoptAccount(ports(), secrets, { restored: false });
+            ports().lifecycle.reload();
+          } catch (error) {
+            reportAppLog({
+              tag: "onboarding.createFailed",
+              summary: "Creating the account failed",
+              payload: { error: getUnknownErrorMessage(error, "unknown") },
+            });
+            updateDraft({
+              error: `${t("errorPrefix")}: ${getUnknownErrorMessage(error, "unknown")}`,
+            });
+          }
+        }),
+      restore: (backup) =>
+        whileBusy(async () => {
+          const parsed = await parseRestoreInput(backup);
+          if (parsed._tag === "Empty") return "empty";
+          if (parsed._tag === "Invalid") return "invalid";
+          try {
+            await adoptAccount(ports(), parsed.secrets, { restored: true });
+          } catch (error) {
+            reportAppLog({
+              tag: "onboarding.restoreFailed",
+              summary: "Restoring the account failed",
+              payload: { error: getUnknownErrorMessage(error, "unknown") },
+            });
+            return "failed";
+          }
+          ports().lifecycle.reload();
+          return "restored";
+        }),
+    };
+  }, [
+    busy,
+    draft,
+    lang,
+    publishProfile,
+    publishStatus,
+    registry,
+    setLinkstrConfig,
+    t,
+  ]);
+
+  return (
+    <OnboardingContext.Provider value={onboarding}>
+      {children}
+    </OnboardingContext.Provider>
+  );
+}
