@@ -60,6 +60,8 @@ export interface AppConfig {
   readonly appVersion: string;
   readonly nostrRelays: NostrRelayConfig;
   readonly npubCash: NpubCashServers;
+  /** Where LNURL requests the device cannot make directly are proxied (`/api/lnurlp`); empty is the page's own origin, null has no proxy. */
+  readonly lnurlProxyOrigin: string | null;
   /** The on-chain operator the build knows; null hides on-chain transfers. */
   readonly onchainOperator: OnchainOperator | null;
   /** The linky.fit relay recommendation the build ships with, until a fetched one is stored. */

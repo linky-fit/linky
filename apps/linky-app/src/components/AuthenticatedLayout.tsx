@@ -25,7 +25,7 @@ import {
   postPaySaveContactAtom,
   siteLoginBusyAtom,
   siteLoginDoneAtom,
-} from "../app/state/shell/confirmations";
+} from "@linky-fit/linky-core/state/shell/confirmations";
 import {
   nfcWritePromptKindAtom,
   profileShareOverlayOpenAtom,

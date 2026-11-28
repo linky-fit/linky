@@ -26,7 +26,7 @@ import {
   type OnchainTransferView,
 } from "@linky-fit/linky-core/lib/onchainTransfers";
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import type { OnchainTransferPaymentOptions } from "../state/wallet/walletCommands";
+import type { OnchainTransferPaymentOptions } from "@linky-fit/linky-core/state/wallet/walletCommands";
 
 const { navigateTo, payOnchainTransferPaymentRequest, saveNpubContact, state } =
   vi.hoisted(() => {

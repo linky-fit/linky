@@ -28,9 +28,9 @@ import {
 } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import type { ReplyContext } from "@linky-fit/linky-core/state/messages/chat";
 import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
-import type { PendingCashuPaymentRequest } from "../../state/shell/confirmations";
+import type { PendingCashuPaymentRequest } from "@linky-fit/linky-core/state/shell/confirmations";
 import { defaultMintAtom } from "@linky-fit/linky-core/state/wallet/defaultMint";
-import type { OnchainTransferPaymentOptions } from "../../state/wallet/walletCommands";
+import type { OnchainTransferPaymentOptions } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import {
   planPaymentRequestMint,
   sendFeeAllowance,

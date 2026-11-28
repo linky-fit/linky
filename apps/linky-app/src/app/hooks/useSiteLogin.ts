@@ -27,7 +27,7 @@ import {
   pendingSiteLoginAtom,
   siteLoginBusyAtom,
   siteLoginDoneAtom,
-} from "../state/shell/confirmations";
+} from "@linky-fit/linky-core/state/shell/confirmations";
 
 const SUCCESS_OVERLAY_MS = 2400;
 

@@ -52,7 +52,7 @@ import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
 import {
   pendingLightningInvoiceAtom,
   pendingLnurlWithdrawAtom,
-} from "../../state/shell/confirmations";
+} from "@linky-fit/linky-core/state/shell/confirmations";
 import {
   scanCommandsAtom,
   scanEntryPointAtom,

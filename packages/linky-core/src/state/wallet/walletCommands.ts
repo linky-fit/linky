@@ -1,7 +1,7 @@
-import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import type { LnurlPayPreview } from "../../../lnurlPay";
-import { ownerCommandsAtom } from "@linky-fit/linky-core/state/shell/ownerCommands";
+import type { CashuPaymentRequestMessageInfo } from "../../lib/paymentRequestMessage";
+import type { LocalNostrMessage } from "../../types/appTypes";
+import type { LnurlPayPreview } from "@linky-fit/linkshu";
+import { ownerCommandsAtom } from "../shell/ownerCommands";
 
 /** What paying a transfer's request shows for review, checks while it runs and does once it is paid. */
 export interface OnchainTransferPaymentOptions {

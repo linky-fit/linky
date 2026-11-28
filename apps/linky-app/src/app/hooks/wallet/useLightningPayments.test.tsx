@@ -14,13 +14,13 @@ import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import {
   lightningInvoiceQuoteAtom,
   type LightningInvoiceQuoteState,
-} from "../../state/shell/confirmations";
+} from "@linky-fit/linky-core/state/shell/confirmations";
 import type {
   PayInvoiceOutcome,
   PayLightningAddressOutcome,
   PaymentsCommands,
   QuoteLightningInvoiceOutcome,
-} from "../../state/wallet/payments";
+} from "@linky-fit/linky-core/state/wallet/payments";
 import type { Route } from "../../../types/route";
 import { useLightningPayments } from "./useLightningPayments";
 

@@ -65,7 +65,7 @@ import {
   pendingSiteLoginAtom,
   postPaySaveContactAtom,
   siteLoginDoneAtom,
-} from "./state/shell/confirmations";
+} from "@linky-fit/linky-core/state/shell/confirmations";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { showProfileQrOnTiltAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import {

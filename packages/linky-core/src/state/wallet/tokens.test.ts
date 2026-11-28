@@ -33,18 +33,19 @@ import {
 import { Exit, Result, Schema } from "effect";
 import { getPublicKey, nip19 } from "nostr-tools";
 import { describe, expect, it, vi } from "vitest";
-import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
-import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
-import { walletBalancesOf } from "@linky-fit/linky-core/testing/walletFakes";
-import { MAIN_MINT_URL } from "../../../utils/mint";
-import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
-import type { CashuTransferLifecycle } from "@linky-fit/linky-core/state/linkshu/commands";
-import { makeWalletOps } from "@linky-fit/linky-core/state/wallet/opQueue";
+import { buildCashuToken } from "../../testing/cashuToken";
+import { createSecretKey } from "../../testing/nostrKeys";
+import { walletBalancesOf } from "../../testing/walletFakes";
+import { NO_WRITE } from "../../lib/storeWrite";
+import type { CashuTransferLifecycle } from "../linkshu/commands";
+import { makeWalletOps } from "./opQueue";
 import {
   makeTokensCommands,
   restoreCandidates,
   type TokensDeps,
 } from "./tokens";
+
+const MAIN_MINT_URL = "https://cashu.cz";
 
 const MINT_URL = "https://mint.example";
 const sentAt = UnixSeconds.make(1_730_000_000);
@@ -220,6 +221,7 @@ describe("restoreCandidates", () => {
         defaultMint: null,
         isMintDeleted: () => false,
         knownMints: ["https://mint-a.example", "https://mint-b.example/", ""],
+        mainMintUrl: MAIN_MINT_URL,
       }),
     ).toEqual([
       "https://mint-a.example",
@@ -235,6 +237,7 @@ describe("restoreCandidates", () => {
         defaultMint: "https://kashu.me",
         isMintDeleted: () => true,
         knownMints: ["https://mint-a.example", "https://kashu.me"],
+        mainMintUrl: MAIN_MINT_URL,
       }),
     ).toEqual(["https://kashu.me", MintUrl.make(MAIN_MINT_URL)]);
   });

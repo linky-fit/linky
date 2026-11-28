@@ -8,6 +8,7 @@ import {
   withTabLockIfFree,
 } from "../utils/storage";
 import { npubCashServers } from "../utils/npubCashServer";
+import { lnurlProxyOrigin } from "../lnurlPay";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 import type {
@@ -71,6 +72,7 @@ export const makeWebPlatformPorts = (): PlatformPorts => ({
     appVersion: __APP_VERSION__,
     nostrRelays: nostrRelayConfig,
     npubCash: npubCashServers,
+    lnurlProxyOrigin: lnurlProxyOrigin(),
     onchainOperator,
     recommendedRelays: bundledRecommendedRelays,
   },

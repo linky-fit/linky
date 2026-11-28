@@ -9,7 +9,7 @@ import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import {
   lnurlWithdrawBusyAtom,
   pendingLnurlWithdrawAtom,
-} from "../../state/shell/confirmations";
+} from "@linky-fit/linky-core/state/shell/confirmations";
 import type { useTopupFlow } from "../topup/useTopupFlow";
 
 interface UseLnurlWithdrawParams {

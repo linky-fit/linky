@@ -4,11 +4,11 @@ import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/p
 import {
   pendingCashuPaymentRequestAtom,
   type PendingCashuPaymentRequest,
-} from "../../state/shell/confirmations";
+} from "@linky-fit/linky-core/state/shell/confirmations";
 import type {
   PaymentRequestQuote,
   QuotePaymentRequestOutcome,
-} from "../../state/wallet/payments";
+} from "@linky-fit/linky-core/state/wallet/payments";
 
 export type ReviewedCashuPaymentRequest = PendingCashuPaymentRequest & {
   readonly quote: PaymentRequestQuote;

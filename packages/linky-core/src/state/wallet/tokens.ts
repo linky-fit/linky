@@ -25,43 +25,29 @@ import {
 } from "@linky-fit/linkstr";
 import { Cause, Exit, Option, Result, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { isHiddenTestMint } from "@linky-fit/linky-core/utils/mint";
-import { MAIN_MINT_URL } from "../../../utils/mint";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
-import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
-import { normalizePubkeyHex } from "@linky-fit/linky-core/lib/contactIdentity";
-import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
-import { isSpellingOf } from "@linky-fit/linky-core/lib/mintSpelling";
-import { visibleWalletBalances } from "@linky-fit/linky-core/lib/testMintGate";
-import { readCashuTokenMemo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
-import type { ContactIdentityRowLike } from "@linky-fit/linky-core/types/appTypes";
-import {
-  linkshuCommandsAtom,
-  type LinkshuCommands,
-} from "@linky-fit/linky-core/state/linkshu/commands";
+import { isHiddenTestMint } from "../../utils/mint";
+import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { nowSeconds } from "../../utils/time";
+import { getUnknownErrorMessage } from "../../utils/unknown";
+import { makeLocalId } from "../../utils/validation";
+import { normalizePubkeyHex } from "../../lib/contactIdentity";
+import { describeTaggedCashuError } from "../../lib/cashuStoredError";
+import { isSpellingOf } from "../../lib/mintSpelling";
+import { visibleWalletBalances } from "../../lib/testMintGate";
+import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
+import type { ContactIdentityRowLike } from "../../types/appTypes";
+import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
 import {
   linkstrCommands,
   type LinkstrCommands,
 } from "@linky-fit/linkstr-react";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
-import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
-import { defaultMintAtom } from "@linky-fit/linky-core/state/wallet/defaultMint";
-import {
-  walletOpsAtom,
-  type WalletOps,
-} from "@linky-fit/linky-core/state/wallet/opQueue";
-import {
-  logPayStep,
-  paymentLogAtom,
-  type PaymentLog,
-} from "@linky-fit/linky-core/state/wallet/paymentLog";
-import {
-  chatWritesAtom,
-  type ChatWrites,
-} from "@linky-fit/linky-core/state/messages/chatWrites";
+import { platformAtom } from "../platform";
+import { allowTestMintsAtom } from "../session/settings";
+import { currentNsecAtom } from "../session/session";
+import { defaultMintAtom } from "./defaultMint";
+import { walletOpsAtom, type WalletOps } from "./opQueue";
+import { logPayStep, paymentLogAtom, type PaymentLog } from "./paymentLog";
+import { chatWritesAtom, type ChatWrites } from "../messages/chatWrites";
 
 interface Busy {
   readonly _tag: "Busy";
@@ -232,18 +218,20 @@ export const restoreCandidates = ({
   defaultMint,
   isMintDeleted,
   knownMints,
+  mainMintUrl,
 }: {
   readonly allowTestMints: boolean;
   readonly defaultMint: string | null;
   readonly isMintDeleted: (mint: string) => boolean;
   readonly knownMints: ReadonlyArray<string>;
+  readonly mainMintUrl: string;
 }): ReadonlyArray<MintUrl> => {
   const parse = (urls: ReadonlyArray<string>) =>
     urls.flatMap((url) => {
       const mint = parseMintUrl(url);
       return mint === null ? [] : [mint];
     });
-  const alwaysInclude = new Set(parse([MAIN_MINT_URL, defaultMint ?? ""]));
+  const alwaysInclude = new Set(parse([mainMintUrl, defaultMint ?? ""]));
   return [...new Set([...parse(knownMints), ...alwaysInclude])].filter(
     (mint) =>
       (alwaysInclude.has(mint) || !isMintDeleted(mint)) &&

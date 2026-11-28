@@ -45,6 +45,7 @@ export const testPlatformPorts = (
     appVersion: "test",
     nostrRelays: { allowInsecureLocalhostRelays: false, pinnedRelays: [] },
     npubCash: { serverUrl: "https://npub.linky.fit", upstreamUrl: null },
+    lnurlProxyOrigin: null,
     onchainOperator: null,
     recommendedRelays: { nostr: [], evolu: [] },
   },

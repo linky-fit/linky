@@ -22,7 +22,7 @@ import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import type {
   RecoverTokensOutcome,
   TokensCommands,
-} from "../../state/wallet/tokens";
+} from "@linky-fit/linky-core/state/wallet/tokens";
 import {
   useTokenContactSend,
   useTokenRecovery,
@@ -51,9 +51,11 @@ vi.mock("./useWalletInventory", () => ({
   useWalletBalance: () => ({ cashuBalance: 100 }),
   useWalletInventory: () => inventory,
 }));
-vi.mock("../../state/wallet/tokens", async (importOriginal) => {
+vi.mock("@linky-fit/linky-core/state/wallet/tokens", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../../state/wallet/tokens")>();
+    await importOriginal<
+      typeof import("@linky-fit/linky-core/state/wallet/tokens")
+    >();
   const { AsyncResult, Atom } = await import("effect/reactivity");
   return {
     ...actual,

@@ -27,7 +27,7 @@ import {
   tokensCommandsAtom,
   type RecoverMode,
   type TransferUpdateOutcome,
-} from "../../state/wallet/tokens";
+} from "@linky-fit/linky-core/state/wallet/tokens";
 import type { ContactIdentityRowLike } from "@linky-fit/linky-core/types/appTypes";
 import {
   useDisplayAmounts,
@@ -499,6 +499,7 @@ export const useTokenRecovery = ({
           allowTestMints,
           defaultMint: defaultMintUrl,
           isMintDeleted,
+          mainMintUrl: MAIN_MINT_URL,
           knownMints: [
             ...walletMints,
             ...mintInfoDeduped.map((info) => info.canonicalUrl ?? ""),
