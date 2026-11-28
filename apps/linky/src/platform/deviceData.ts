@@ -8,19 +8,16 @@ import {
   onLogoutInAnotherTab,
 } from "./logoutWipe.web";
 
-/**
- * Finishes a sign-out an earlier page started; true when the page must
- * reload. Otherwise reloads when another tab signs out.
- */
+/** Finishes a sign-out an earlier page started; with none, reloads when another tab signs out. */
 export const finishPendingSignOut = async (
   ports: PlatformPorts,
-): Promise<boolean> => {
+): Promise<"none" | "restart" | "secretsUnavailable"> => {
   if (!isLogoutPending()) {
     onLogoutInAnotherTab(ports.lifecycle.reload);
-    return false;
+    return "none";
   }
   await finishPendingLogout();
-  return true;
+  return "restart";
 };
 
 /**

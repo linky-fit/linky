@@ -32,11 +32,15 @@ const awaitsHydration = (ports: PlatformPorts, session: SessionState) => {
 /** Reads the session and, signed in, opens its database; null when the app reloads instead. */
 export const boot = async (): Promise<Booted | null> => {
   const ports = makePlatformPorts();
-  if (await finishPendingSignOut(ports)) {
+  const pendingSignOut = await finishPendingSignOut(ports);
+  if (pendingSignOut === "restart") {
     ports.lifecycle.reload();
     return null;
   }
-  const session = await loadSession(ports);
+  const session: SessionState =
+    pendingSignOut === "secretsUnavailable"
+      ? { _tag: "SecretsUnavailable", cause: "logout pending" }
+      : await loadSession(ports);
   const registry = makeAppRegistry({ ports, session });
   // Built on every boot: building it migrates the stored relay list once.
   registry.get(evoluRelaySettingsAtom);
