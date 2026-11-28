@@ -17,7 +17,7 @@ import {
 } from "../../../utils/mint";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { linkshuCommandsAtom } from "../../state/linkshu/commands";
-import { platformAtom } from "../../state/platform";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import {
   deletedMintInfoRows,
   failedMintIconUrlsAtom,

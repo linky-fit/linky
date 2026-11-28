@@ -22,7 +22,7 @@ import {
   localInboxCursorKey,
   syncedInboxCursorStore,
 } from "../lib/syncedInboxCursorStore";
-import { currentNsecAtom } from "../state/session/session";
+import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import { useInboxCursorsRepository } from "./useLinksync";
 
 const OUTBOX_STORAGE_KEY = "linky.outbox";

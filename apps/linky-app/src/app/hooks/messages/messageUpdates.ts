@@ -1,7 +1,7 @@
 import type {
   UpdateLocalNostrMessage,
   UpdateLocalNostrReaction,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import {
   asNonEmptyString,
   trimString,

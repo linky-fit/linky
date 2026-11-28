@@ -2,11 +2,11 @@ import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
 import { nip19 } from "nostr-tools";
 import React, { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { signedInSession } from "../../../testUtils/appRegistry";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
-import { sessionAtom } from "../../state/session/session";
+import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
 import { useApplyDefaultMint, useOwnedLightningAddresses } from "./useNpubCash";
 
 const { pushToast, setDefaultMint, setStatus } = vi.hoisted(() => ({

@@ -22,12 +22,15 @@ import {
 } from "@linky-fit/recurring-payment";
 import { Effect } from "effect";
 import { recurringPaymentUpdate } from "@linky-fit/linky-core/lib/recurringPaymentStore";
-import { platformAtom } from "../../app/state/platform";
-import { evoluAtom, type OpenedEvolu } from "../../app/state/session/evolu";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import {
+  evoluAtom,
+  type OpenedEvolu,
+} from "@linky-fit/linky-core/state/session/evolu";
 import {
   readLinkyStore,
   setMessagesRotation,
-} from "../../app/state/session/store";
+} from "@linky-fit/linky-core/state/session/store";
 import { makeLocalStorageKeyValueStore } from "../../platform/linkshu/localStorageKeyValueStore";
 import { clientInspectorStore } from "../inspector/clientInspectorStore";
 import type { CollectedInspectorRow } from "../inspector/inspectorRows";

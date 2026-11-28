@@ -4,9 +4,12 @@ import {
   withRecommendedNostrRelays,
 } from "../../../utils/nostrRelays";
 import { loadRecommendedRelays } from "@linky-fit/linky-core/utils/recommendedRelays";
-import { lazyStateAtom, platformAtom } from "../platform";
-import { currentPubkeyAtom } from "../session/session";
-import { ownerCommandsAtom } from "../shell/ownerCommands";
+import {
+  lazyStateAtom,
+  platformAtom,
+} from "@linky-fit/linky-core/state/platform";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import { ownerCommandsAtom } from "@linky-fit/linky-core/state/shell/ownerCommands";
 
 /** The cached linky.fit relay recommendation; `useRecommendedRelays` refreshes it. */
 export const recommendedRelaysAtom = lazyStateAtom((get) => {

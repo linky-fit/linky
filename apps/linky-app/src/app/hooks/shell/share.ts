@@ -6,7 +6,7 @@ import {
   openShareUrl,
   shareTextNatively,
 } from "../../../platform/textShare";
-import { shareOptionsTextAtom } from "../../state/shell/overlays";
+import { shareOptionsTextAtom } from "@linky-fit/linky-core/state/shell/overlays";
 import { useWalletInventory } from "../wallet/useWalletInventory";
 import { useWalletTokens } from "../wallet/useWalletTokens";
 import { useCopyText, usePushToast, useTranslation } from "./index";

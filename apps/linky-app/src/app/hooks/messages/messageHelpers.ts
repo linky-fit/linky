@@ -1,4 +1,4 @@
-import type { LocalNostrMessage } from "../../types/appTypes";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import {
   carriesPayment,
   DELETED_MESSAGE_CONTENT,

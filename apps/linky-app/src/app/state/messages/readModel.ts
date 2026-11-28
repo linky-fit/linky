@@ -28,17 +28,17 @@ import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import type {
   LocalNostrMessage,
   LocalNostrReaction,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import {
   contactRowsAtom,
   conversationRowsAtom,
   liveRowsAtom,
 } from "../contacts/readModel";
-import { liveAtom } from "../session/live";
+import { liveAtom } from "@linky-fit/linky-core/state/session/live";
 import {
   conversationsRepositoryAtom,
   unknownSendersRepositoryAtom,
-} from "../session/store";
+} from "@linky-fit/linky-core/state/session/store";
 
 const NO_ROWS: ReadonlyArray<never> = [];
 const NO_MESSAGES: LocalNostrMessage[] = [];

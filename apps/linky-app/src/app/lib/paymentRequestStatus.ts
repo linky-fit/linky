@@ -2,7 +2,7 @@ import {
   decodePaymentRequestPayload,
   PaymentRequestId,
 } from "@linky-fit/linkshu/payment-request";
-import type { LocalNostrMessage } from "../types/appTypes";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { boundedMemo } from "@linky-fit/linky-core/utils/boundedMemo";
 import { trimString } from "@linky-fit/linky-core/utils/validation";
 import {

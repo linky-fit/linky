@@ -11,7 +11,7 @@ import { myProfileMetadataAtom } from "../state/contacts/profiles";
 import { messagesCommandsAtom } from "../state/messages/commands";
 import { useProfileAuthDomain } from "./useProfileAuthDomain";
 import { testPlatformPorts } from "../../testUtils/appRegistry";
-import { platformAtom } from "../state/platform";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
 
 const currentNsec = encodeNsec(makeIdentity().secretKey);
 const pastedNsec = encodeNsec(makeIdentity().secretKey);

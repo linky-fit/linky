@@ -37,7 +37,10 @@ import {
   type MyProfile,
   type ProfileDraft,
 } from "../../state/contacts/profiles";
-import { currentNpubAtom, currentNsecAtom } from "../../state/session/session";
+import {
+  currentNpubAtom,
+  currentNsecAtom,
+} from "@linky-fit/linky-core/state/session/session";
 import type { FilePickerHandle } from "../../../utils/pickFile";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { useOwnProxyPaymentCurrencies } from "./useProxyPaymentCurrencies";

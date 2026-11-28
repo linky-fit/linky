@@ -8,13 +8,13 @@ import type {
 import type { PaidOverlayDetails } from "@linky-fit/linky-core/lib/paidOverlay";
 import type { CashuEnvelopes } from "../../state/linkshu/commands";
 import { logPayStep } from "../../state/wallet/paymentLog";
-import { recurringSchedulerAtom } from "../../state/wallet/recurring";
+import { recurringSchedulerAtom } from "@linky-fit/linky-core/state/wallet/recurring";
 import type { ChatWrites } from "../../state/messages/chatWrites";
 import type {
   ContactRowLike,
   LocalNostrMessage,
   LoggedPaymentEventParams,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import { useRecurringPaymentOrders } from "../payments/useRecurringPaymentOrders";
 import { useRecurringPaymentsScheduler } from "../payments/useRecurringPaymentsScheduler";
 import { useRecurringReminderSync } from "../payments/useRecurringReminderSync";

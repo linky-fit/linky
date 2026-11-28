@@ -17,7 +17,7 @@ import type {
   LocalNostrMessage,
   LocalNostrReaction,
   NewLocalNostrReaction,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import {
   createReactionInboxSessionState,
   processReactionInboxEvent,

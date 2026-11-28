@@ -5,7 +5,7 @@ import {
   deriveDefaultProfile,
   type DerivedProfileDefaults,
 } from "@linky-fit/linky-core/lib/derivedProfile";
-import { currentNpubAtom } from "../session/session";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { displayPrefsAtom } from "../shell/displayPrefs";
 
 /** Watch-fed Nostr profile facts per npub; `null` means the profile has none. */

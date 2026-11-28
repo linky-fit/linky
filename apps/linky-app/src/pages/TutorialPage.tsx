@@ -12,7 +12,7 @@ import React from "react";
 import { useStartContactsGuide } from "../app/hooks/guide/useContactsGuideControls";
 import { useContactsOnboarding } from "../app/hooks/guide/useContactsOnboarding";
 import { useTranslation } from "../app/hooks/shell";
-import type { ContactsGuideKey } from "../app/types/appTypes";
+import type { ContactsGuideKey } from "@linky-fit/linky-core/types/appTypes";
 
 const TASK_ICONS: Record<ContactsGuideKey, IconName> = {
   add_contact: "UserPlus",

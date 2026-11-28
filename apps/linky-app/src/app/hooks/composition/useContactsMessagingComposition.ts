@@ -49,7 +49,7 @@ import {
 import {
   pendingUnknownContactAddAtom,
   unknownNamesAtom,
-} from "../../state/contacts/chatContacts";
+} from "@linky-fit/linky-core/state/contacts/chatContacts";
 import { contactsCommandsAtom } from "../../state/contacts/commands";
 import { unreadByContactIdAtom } from "../../state/contacts/contactsList";
 import {
@@ -59,9 +59,9 @@ import {
 } from "../../state/contacts/onboarding";
 import { bankPaymentOfferMessagesAtom } from "../../state/messages/bankOffers";
 import { messagesVisibleSinceSecAtom } from "../../state/messages/readModel";
-import { currentPubkeyAtom } from "../../state/session/session";
-import { seenReceiptsEnabledAtSecAtom } from "../../state/shell/devicePrefs";
-import type { PaymentLogData } from "../../types/appTypes";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import { seenReceiptsEnabledAtSecAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
+import type { PaymentLogData } from "@linky-fit/linky-core/types/appTypes";
 import {
   useContactEditor,
   useContactEditorParams,

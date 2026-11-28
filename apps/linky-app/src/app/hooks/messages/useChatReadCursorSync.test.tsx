@@ -8,7 +8,7 @@ import { act } from "react";
 import { describe, expect, it } from "vitest";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import type { LocalNostrMessage } from "../../types/appTypes";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { useChatReadCursorSync } from "./useChatReadCursorSync";
 
 type Params = Parameters<typeof useChatReadCursorSync>[0];

@@ -1,7 +1,7 @@
 import { RegistryContext } from "@linky-fit/linkstr-react";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { payAmountAtom } from "../app/state/wallet/contactPay";
+import { payAmountAtom } from "@linky-fit/linky-core/state/wallet/contactPay";
 import { makeTestAppRegistry } from "../testUtils/appRegistry";
 import { contactIdFor } from "@linky-fit/linky-core/testing/recurringOrders";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";

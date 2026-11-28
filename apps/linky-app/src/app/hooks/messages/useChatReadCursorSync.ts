@@ -10,7 +10,7 @@ import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import type {
   LocalNostrMessage,
   RouteWithOptionalId,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 
 interface ChatReadCursorContact {
   chatLastSeenAtSec?: number | null;

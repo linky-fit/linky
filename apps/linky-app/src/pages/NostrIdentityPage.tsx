@@ -8,7 +8,10 @@ import {
 } from "../app/hooks/settings/useIdentitySettings";
 import { useCopyText, usePushToast, useTranslation } from "../app/hooks/shell";
 import { fetchAndCacheProfile } from "../app/hooks/useLinkstrProfileSync";
-import { currentNpubAtom, currentNsecAtom } from "../app/state/session/session";
+import {
+  currentNpubAtom,
+  currentNsecAtom,
+} from "@linky-fit/linky-core/state/session/session";
 import { getContactPublicProfile } from "../app/lib/contactProfile";
 import { IdentityProfileChoiceSheet } from "../components/IdentityProfileChoiceSheet";
 import { deriveDefaultProfile } from "@linky-fit/linky-core/lib/derivedProfile";

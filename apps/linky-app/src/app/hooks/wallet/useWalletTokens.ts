@@ -14,21 +14,21 @@ import { navigateTo } from "../../../hooks/useRouting";
 import { MAIN_MINT_URL } from "../../../utils/mint";
 import { isIssuedTransfer } from "../../lib/cashuTransfers";
 import { linkshuCommandsAtom } from "../../state/linkshu/commands";
-import { walletOpRunningAtom } from "../../state/wallet/opQueue";
+import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import {
   issueTokenAmountAtom,
   tokenBulkCheckBusyAtom,
   tokenContactPickAtom,
   tokenRecoveryAtom,
   tokenRunGuardsAtom,
-} from "../../state/wallet/tokenActivity";
+} from "@linky-fit/linky-core/state/wallet/tokenActivity";
 import {
   restoreCandidates,
   tokensCommandsAtom,
   type RecoverMode,
   type TransferUpdateOutcome,
 } from "../../state/wallet/tokens";
-import type { ContactIdentityRowLike } from "../../types/appTypes";
+import type { ContactIdentityRowLike } from "@linky-fit/linky-core/types/appTypes";
 import {
   useDisplayAmounts,
   usePushToast,

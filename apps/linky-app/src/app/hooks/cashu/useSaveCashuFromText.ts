@@ -5,7 +5,7 @@ import type {
 } from "@linky-fit/linky-core/lib/paidOverlay";
 import { Result } from "effect";
 import React from "react";
-import type { RunQueuedTask } from "../../state/wallet/opQueue";
+import type { RunQueuedTask } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { parseTokenText } from "@linky-fit/linkshu";
 import { navigateTo } from "../../../hooks/useRouting";
 import type { DisplayAmountParts } from "@linky-fit/linky-core/utils/displayAmounts";
@@ -13,7 +13,7 @@ import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import type {
   LoggedPaymentEventParams,
   PaymentTelemetryPaymentType,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import {
   describeTaggedCashuError,
   isTransientCashuErrorTag,

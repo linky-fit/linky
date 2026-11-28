@@ -16,7 +16,7 @@ import { useProfileStatusEditor } from "../app/hooks/profile/useProfileStatusEdi
 import { usePushToast, useTranslation } from "../app/hooks/shell";
 import { useScanCommands } from "../app/hooks/shell/scan";
 import { usePushNotificationsSetting } from "../app/hooks/usePushNotificationsSetting";
-import type { ProxyPaymentPayerContact } from "../app/types/appTypes";
+import type { ProxyPaymentPayerContact } from "@linky-fit/linky-core/types/appTypes";
 import { PeopleRow } from "../components/PeopleRow";
 import { navigateTo } from "../hooks/useRouting";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
@@ -24,7 +24,7 @@ import {
   PROFILE_STATUS_CURRENCIES,
   type ProfileStatusCurrency,
 } from "@linky-fit/linky-core/lib/nostrStatus";
-import { currentNsecAtom } from "../app/state/session/session";
+import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 const CURRENCY_LABEL_KEYS: Record<ProfileStatusCurrency, I18nKey> = {
   BRL: "proxyPaymentsProvideBrl",
   CZK: "proxyPaymentsProvideCzk",

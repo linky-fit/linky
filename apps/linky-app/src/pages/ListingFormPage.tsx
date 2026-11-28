@@ -51,7 +51,7 @@ import { contactGroupsAtom } from "../app/state/contacts/readModel";
 import {
   currentNsecAtom,
   currentPubkeyAtom,
-} from "../app/state/session/session";
+} from "@linky-fit/linky-core/state/session/session";
 import { allowedDisplayCurrenciesAtom } from "../app/state/shell/displayPrefs";
 import { ListingImage } from "../components/ListingImage";
 import { navigateTo } from "../hooks/useRouting";

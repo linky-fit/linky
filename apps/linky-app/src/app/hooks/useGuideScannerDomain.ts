@@ -16,7 +16,7 @@ import {
 import { getPlatformTarget, type PlatformTarget } from "../../platform/runtime";
 import type { Route } from "../../types/route";
 import { appendPushDebugLog } from "../../utils/pushDebugLog";
-import type { ContactRowLike } from "../types/appTypes";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import {
   buildQrCameraConstraintCandidates,
   configureQrCameraTrack,

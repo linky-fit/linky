@@ -16,7 +16,7 @@ import {
   getDesktopSectionRoute,
   isDesktopSectionEntryRoute,
 } from "../app/routes/desktopRouteSection";
-import type { TopbarButton } from "../app/types/appTypes";
+import type { TopbarButton } from "../app/lib/topbarConfig";
 import { navigateTo } from "../hooks/useRouting";
 import type { Route } from "../types/route";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";

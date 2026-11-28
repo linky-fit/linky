@@ -24,14 +24,14 @@ import {
   lightningInvoiceAutoPayLimitAtom,
   payWithCashuEnabledAtom,
   receiveMethodAtom,
-} from "../app/state/wallet/prefs";
+} from "@linky-fit/linky-core/state/wallet/prefs";
 import {
   useSeenReceiptsSetting,
   useTiltSetting,
 } from "../app/hooks/settings/useDeviceSettings";
 import { useOpenFeedbackContact } from "../app/hooks/useFeedbackContact";
 import { LogoutRow } from "../components/LogoutRow";
-import { currentNsecAtom } from "../app/state/session/session";
+import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import { useAllowTestMints } from "../app/hooks/useAllowTestMints";
 import {
   countConnectedRelays,

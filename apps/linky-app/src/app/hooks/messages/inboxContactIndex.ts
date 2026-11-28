@@ -5,7 +5,7 @@ import {
 } from "@linky-fit/linky-core/utils/contactName";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { trimString } from "@linky-fit/linky-core/utils/validation";
-import type { ContactNameRowLike } from "../../types/appTypes";
+import type { ContactNameRowLike } from "@linky-fit/linky-core/types/appTypes";
 import type { InboxContact } from "./inboxNotifications";
 
 export type InboxContactRowLike = ContactNameRowLike & {

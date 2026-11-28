@@ -12,7 +12,7 @@ import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import type { PushToastOptions } from "../../../hooks/useToasts";
 import type { BankPaymentOffer } from "@linky-fit/proxy-payment";
-import type { LocalNostrMessage } from "../../types/appTypes";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import {
   handlePaymentNoticeReceived,
   notifyBankOfferSnapshot,

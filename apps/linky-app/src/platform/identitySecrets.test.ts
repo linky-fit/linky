@@ -29,7 +29,7 @@ vi.mock("./linkshu/wipeLinkshuSeedBoundState", () => ({
 
 import { persistIdentitySecrets } from "./identitySecrets";
 import { makeWebPlatformPorts } from "./ports.web";
-import { loadSession } from "./session";
+import { loadSession } from "@linky-fit/linky-core/platform/session";
 
 const NSEC = "linky.nostr_nsec";
 const APP_MNEMONIC = "linky.initialMnemonic";

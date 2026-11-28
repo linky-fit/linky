@@ -3,7 +3,7 @@ import { appendPushDebugLog } from "../../../utils/pushDebugLog";
 import type {
   UpdateLocalNostrMessage,
   UpdateLocalNostrReaction,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 
 type ParsedOutboxRef =
   | { id: string; kind: "deletion" }

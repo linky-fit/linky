@@ -49,8 +49,8 @@ import {
   transactionsRepositoryAtom,
   unknownSendersRepositoryAtom,
   walletRepositoryAtom,
-} from "../state/session/store";
-import { rotatingShardScopeAtom } from "../state/session/evoluSettings";
+} from "@linky-fit/linky-core/state/session/store";
+import { rotatingShardScopeAtom } from "@linky-fit/linky-core/state/session/evoluSettings";
 
 /** The session's shard store; suspends until the local database has answered. */
 export const useLinkyStore = (): LinkyStore =>

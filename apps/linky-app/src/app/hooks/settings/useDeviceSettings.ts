@@ -14,7 +14,7 @@ import {
   motionPermissionPendingAtom,
   seenReceiptsEnabledAtSecAtom,
   showProfileQrOnTiltAtom,
-} from "../../state/shell/devicePrefs";
+} from "@linky-fit/linky-core/state/shell/devicePrefs";
 import {
   allowedDisplayCurrenciesAtom,
   displayPrefsAtom,

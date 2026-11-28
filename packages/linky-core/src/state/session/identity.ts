@@ -1,14 +1,21 @@
 import type { ProfileMetadata, Pubkey } from "@linky-fit/linkstr";
 import { Atom } from "effect/reactivity";
-import { getInitialNostrIdentitySource } from "@linky-fit/linky-core/utils/storage";
-import type {
-  IdentityProfileCheck,
-  IdentityProfileSource,
-  IdentitySwitchTarget,
-} from "../../lib/keySwitchProfile";
+import { getInitialNostrIdentitySource } from "../../utils/storage";
 import { lazyStateAtom, platformAtom } from "../platform";
 import { ownerCommandsAtom } from "../shell/ownerCommands";
 import { currentNsecAtom } from "./session";
+
+/** What relays hold for an identity the user is about to switch to. */
+export type IdentityProfileCheck =
+  | { kind: "none" }
+  | { kind: "found"; metadata: ProfileMetadata }
+  | { kind: "unchecked" };
+
+/** A pasted custom identity, or the identity the recovery seed derives. */
+export type IdentitySwitchTarget = "custom" | "default";
+
+/** Whose name, picture and about the switched-to identity publishes. */
+export type IdentityProfileSource = "linky" | "nostr";
 
 export type NostrIdentitySource = "custom" | "derived";
 

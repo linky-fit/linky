@@ -17,13 +17,13 @@ import {
   contactsGuideAtom,
   contactsGuideHighlightRectAtom,
   contactsGuideTargetContactIdAtom,
-} from "../../state/shell/guide";
-import { topupAmountAtom } from "../../state/wallet/topup";
+} from "@linky-fit/linky-core/state/shell/guide";
+import { topupAmountAtom } from "@linky-fit/linky-core/state/wallet/topup";
 import type {
   ContactRowLike,
   ContactsGuideKey,
   ContactsGuideStep,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import { useBeacon } from "../useBeacon";
 import { useStopContactsGuide } from "./useContactsGuideControls";
 

@@ -44,12 +44,19 @@ import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
 import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
-import type { PaymentTelemetryMethod } from "../../types/appTypes";
+import type { PaymentTelemetryMethod } from "@linky-fit/linky-core/types/appTypes";
 import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
-import { platformAtom } from "../platform";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { allowTestMintsAtom } from "../session/settings";
-import { currentNpubAtom, currentNsecAtom } from "../session/session";
-import { walletOpRunningAtom, walletOpsAtom, type WalletOps } from "./opQueue";
+import {
+  currentNpubAtom,
+  currentNsecAtom,
+} from "@linky-fit/linky-core/state/session/session";
+import {
+  walletOpRunningAtom,
+  walletOpsAtom,
+  type WalletOps,
+} from "@linky-fit/linky-core/state/wallet/opQueue";
 import { ownerStorageAtom } from "./ownerStorage";
 import { paymentLogAtom, type PaymentLog } from "./paymentLog";
 

@@ -28,7 +28,7 @@ import {
   myProfileAtom,
   ownedLightningAddressesAtom,
 } from "../app/state/contacts/profiles";
-import { currentNpubAtom } from "../app/state/session/session";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { NPUB_CASH_SERVER_BASE_URL } from "../utils/npubCashServer";
 import { ProfileAvatarEditor } from "../components/ProfileAvatarEditor";
 import { ProfileShareSheet } from "../components/ProfileShareSheet";

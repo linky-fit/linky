@@ -18,7 +18,7 @@ import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   hiddenListingsRepositoryAtom,
   pinnedListingsRepositoryAtom,
-} from "../state/session/store";
+} from "@linky-fit/linky-core/state/session/store";
 import { useListingsRepository } from "./useLinksync";
 
 const useHiddenListingsRepository = (): HiddenListingsRepository =>

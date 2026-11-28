@@ -12,8 +12,8 @@ import {
   contactsGuideAtom,
   contactsGuideHighlightRectAtom,
   contactsGuideTargetContactIdAtom,
-} from "../../state/shell/guide";
-import type { ContactsGuideKey } from "../../types/appTypes";
+} from "@linky-fit/linky-core/state/shell/guide";
+import type { ContactsGuideKey } from "@linky-fit/linky-core/types/appTypes";
 
 /** Starts a walkthrough; `doneAtStart` says the task is already done, so it replays to its end. */
 export const useStartContactsGuide = () => {

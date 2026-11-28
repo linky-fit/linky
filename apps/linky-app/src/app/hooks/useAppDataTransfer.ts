@@ -28,14 +28,14 @@ import {
   normalizeCashuTokenState,
 } from "@linky-fit/linky-core/lib/cashuTokenState";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
-import type { ContactRowLike } from "../types/appTypes";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import { contactsAtom } from "../state/contacts/readModel";
 import {
   useLinkshuCommands,
   type CashuTransferLifecycle,
 } from "./composition/useLinkshuComposition";
 import { usePushToast, useTranslation } from "./shell";
-import { currentNpubAtom } from "../state/session/session";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { useContactsRepository, useWalletRepository } from "./useLinksync";
 import { useWalletInventory } from "./wallet/useWalletInventory";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";

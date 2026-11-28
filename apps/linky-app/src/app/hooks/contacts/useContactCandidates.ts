@@ -12,7 +12,7 @@ import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { getContactPublicProfile } from "../../lib/contactProfile";
 import { getContactQueryPrefill } from "../../lib/contactQueryPrefill";
 import { isLinkyAddress, isLinkyProfile } from "../../lib/linkyProfile";
-import type { ContactRowLike } from "../../types/appTypes";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import { fetchAndCacheProfile } from "../useLinkstrProfileSync";
 
 export interface ContactSearchCandidate {

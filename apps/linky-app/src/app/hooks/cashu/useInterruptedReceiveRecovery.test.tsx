@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DecodedToken, encodeToken, TokenTransfer } from "@linky-fit/linkshu";
 import { createTransferFixture } from "../../../testUtils/cashuInventory";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import type { LocalNostrMessage } from "../../types/appTypes";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { useInterruptedReceiveRecovery } from "./useInterruptedReceiveRecovery";
 
 const transfer = (

@@ -10,11 +10,11 @@ import {
   joinContactChatState,
   type ContactWithChatState,
 } from "@linky-fit/linky-core/lib/contactChatState";
-import { liveAtom } from "../session/live";
+import { liveAtom } from "@linky-fit/linky-core/state/session/live";
 import {
   contactsRepositoryAtom,
   conversationsRepositoryAtom,
-} from "../session/store";
+} from "@linky-fit/linky-core/state/session/store";
 
 const NO_ROWS: ReadonlyArray<never> = [];
 

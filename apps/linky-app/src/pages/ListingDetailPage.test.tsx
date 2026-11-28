@@ -16,7 +16,7 @@ import {
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { ContactRowLike } from "../app/types/appTypes";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { ListingDetailPage } from "./ListingDetailPage";
 
@@ -114,13 +114,18 @@ vi.mock("@linky-fit/linkstr-react", () => ({
 vi.mock("../app/state/contacts/blockList", () => ({
   blockListAtom: { id: "blockList" },
 }));
-vi.mock("../app/state/session/session", () => ({
+vi.mock("@linky-fit/linky-core/state/session/session", () => ({
   currentPubkeyAtom: { id: "currentPubkey" },
 }));
-vi.mock("../app/state/contacts/listings", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../app/state/contacts/listings")>()),
-  peerListingsAtom: { id: "peerListings" },
-}));
+vi.mock(
+  "@linky-fit/linky-core/state/contacts/listings",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@linky-fit/linky-core/state/contacts/listings")
+    >()),
+    peerListingsAtom: { id: "peerListings" },
+  }),
+);
 vi.mock("../app/state/contacts/readModel", () => ({
   contactGroupsAtom: { id: "contactGroups" },
 }));
@@ -129,8 +134,8 @@ vi.mock("../app/hooks/profile/useStrangerProfile", () => ({
     enabled ? { name: "Carol Seller", pictureUrl: null } : null,
 }));
 import { blockListAtom } from "../app/state/contacts/blockList";
-import { currentPubkeyAtom } from "../app/state/session/session";
-import { peerListingsAtom } from "../app/state/contacts/listings";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import { peerListingsAtom } from "@linky-fit/linky-core/state/contacts/listings";
 import { contactGroupsAtom } from "../app/state/contacts/readModel";
 
 vi.mock("../app/hooks/shell", async () =>

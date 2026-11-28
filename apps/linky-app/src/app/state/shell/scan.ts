@@ -1,5 +1,5 @@
 import { Atom } from "effect/reactivity";
-import { ownerCommandsAtom } from "./ownerCommands";
+import { ownerCommandsAtom } from "@linky-fit/linky-core/state/shell/ownerCommands";
 
 export type ScanEntryPoint = "contacts" | "receive" | "send";
 

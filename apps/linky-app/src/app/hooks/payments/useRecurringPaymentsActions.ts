@@ -21,11 +21,11 @@ import { pickRecurringRail, recurringRecipient } from "../../lib/recurringRail";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { contactsAtom } from "../../state/contacts/readModel";
 import { defaultMintAtom } from "../../state/wallet/defaultMint";
-import { payWithCashuEnabledAtom } from "../../state/wallet/prefs";
+import { payWithCashuEnabledAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import {
   recurringDeleteArm,
   recurringSchedulerAtom,
-} from "../../state/wallet/recurring";
+} from "@linky-fit/linky-core/state/wallet/recurring";
 import { usePushToast, useTranslation } from "../shell";
 import { useRecurringPaymentsRepository } from "../useLinksync";
 

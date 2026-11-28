@@ -2,7 +2,7 @@ import { transactionIdForOperation } from "@linky-fit/linksync";
 import { Result, Schema } from "effect";
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { makeWalletOps } from "../../state/wallet/opQueue";
+import { makeWalletOps } from "@linky-fit/linky-core/state/wallet/opQueue";
 import type { Mock } from "vitest";
 import {
   Amount,

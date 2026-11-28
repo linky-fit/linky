@@ -42,11 +42,14 @@ vi.mock("@linky-fit/linkstr-react", () => ({
         : null,
   useLinkstrCommands: () => ({ fetchProfile: vi.fn() }),
 }));
-vi.mock("../app/state/session/session", () => ({
+vi.mock("@linky-fit/linky-core/state/session/session", () => ({
   currentNpubAtom: { id: "currentNpub" },
   currentNsecAtom: { id: "currentNsec" },
 }));
-import { currentNpubAtom, currentNsecAtom } from "../app/state/session/session";
+import {
+  currentNpubAtom,
+  currentNsecAtom,
+} from "@linky-fit/linky-core/state/session/session";
 
 vi.mock("../app/hooks/useLinkstrProfileSync", () => ({
   fetchAndCacheProfile: async () => null,

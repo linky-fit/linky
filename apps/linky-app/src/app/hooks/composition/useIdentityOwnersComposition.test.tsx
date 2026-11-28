@@ -8,13 +8,14 @@ import {
 import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import {
-  signedInSession,
-  testPlatformPorts,
-} from "../../../testUtils/appRegistry";
+import { testPlatformPorts } from "../../../testUtils/appRegistry";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import { platformAtom } from "../../state/platform";
-import { sessionAtom, sessionSecrets } from "../../state/session/session";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import {
+  sessionAtom,
+  sessionSecrets,
+} from "@linky-fit/linky-core/state/session/session";
 import { useIdentityOwnersComposition } from "./useIdentityOwnersComposition";
 
 const mocks = vi.hoisted(() => {

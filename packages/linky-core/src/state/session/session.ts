@@ -1,6 +1,6 @@
 import { encodeNpub, identityFromNsec } from "@linky-fit/linkstr";
 import { Atom } from "effect/reactivity";
-import type { SessionSecrets, SessionState } from "../../../platform/session";
+import type { SessionSecrets, SessionState } from "../../platform/session";
 
 export type { SessionSecrets, SessionState };
 

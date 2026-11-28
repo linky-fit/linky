@@ -20,15 +20,15 @@ import { useLinkshuComposition } from "../../hooks/composition/useLinkshuComposi
 import {
   makeTestAppRegistry,
   openTestEvolu,
-  signedInSession,
 } from "../../../testUtils/appRegistry";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
 import { INSPECTOR_REPORT_PATH } from "../../../devtools/inspector/inspectorRows";
 import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import type { SessionState } from "../session/session";
-import { sessionAtom } from "../session/session";
-import { walletRepositoryAtom } from "../session/store";
+import type { SessionState } from "@linky-fit/linky-core/state/session/session";
+import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
+import { walletRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
 import { linkshuCommandsAtom } from "./commands";
 import { operationProofsAtom, walletReadModelAtom } from "./readModel";
 import {
@@ -37,7 +37,7 @@ import {
   linkshuSeedAtom,
   WalletScope,
 } from "./runtime";
-import { WalletOpQueue } from "../wallet/opQueue";
+import { WalletOpQueue } from "@linky-fit/linky-core/state/wallet/opQueue";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({

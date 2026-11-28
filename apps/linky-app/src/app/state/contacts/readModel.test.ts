@@ -6,14 +6,14 @@ import { describe, expect, it, vi } from "vitest";
 import {
   makeTestAppRegistry,
   openTestEvolu,
-  signedInSession,
 } from "../../../testUtils/appRegistry";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { serializeContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
 import {
   contactsRepositoryAtom,
   conversationsRepositoryAtom,
-} from "../session/store";
+} from "@linky-fit/linky-core/state/session/store";
 import { contactGroupsAtom, contactsAtom } from "./readModel";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());

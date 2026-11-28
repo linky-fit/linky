@@ -1,11 +1,11 @@
 import {
   SEEN_RECEIPTS_ENABLED_AT_SEC_STORAGE_KEY,
   SHOW_PROFILE_QR_ON_TILT_STORAGE_KEY,
-} from "@linky-fit/linky-core/utils/constants";
+} from "../../utils/constants";
 import {
   getInitialSeenReceiptsEnabledAtSec,
   getInitialShowProfileQrOnTiltEnabled,
-} from "@linky-fit/linky-core/utils/storage";
+} from "../../utils/storage";
 import { Atom } from "effect/reactivity";
 import { kvSeededAtom } from "../platform";
 

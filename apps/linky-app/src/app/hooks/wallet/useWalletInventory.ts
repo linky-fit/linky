@@ -28,7 +28,7 @@ import {
 import { allowTestMintsAtom } from "../../state/session/settings";
 import { defaultMintAtom } from "../../state/wallet/defaultMint";
 import { planDefaultMintMove } from "../../state/wallet/moveFunds";
-import { walletOpRunningAtom } from "../../state/wallet/opQueue";
+import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { useTranslation } from "../shell";
 
 /** The wallet inventory read model, with test mints hidden unless allowed. */

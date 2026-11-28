@@ -37,7 +37,7 @@ import {
   useNearbyIdentities,
 } from "../app/hooks/useBeacon";
 import { getContactQueryPrefill } from "../app/lib/contactQueryPrefill";
-import type { ContactNewStep } from "../app/types/appTypes";
+import type { ContactNewStep } from "@linky-fit/linky-core/types/appTypes";
 import { isLightningAddress } from "../lnurlPay";
 
 import type { Translate } from "@linky-fit/linky-core/i18n/index";

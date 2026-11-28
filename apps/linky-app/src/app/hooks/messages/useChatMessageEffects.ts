@@ -14,7 +14,10 @@ import { paymentRequestIdOfPayment } from "@linky-fit/linky-core/lib/paymentRequ
 import { requestIdFulfilledBy } from "../../lib/paymentRequestStatus";
 import { messagesByContactAtom } from "../../state/messages/readModel";
 import { parsePrivateImageMessage } from "../../lib/privateImageMessage";
-import type { ContactRowLike, LocalNostrMessage } from "../../types/appTypes";
+import type {
+  ContactRowLike,
+  LocalNostrMessage,
+} from "@linky-fit/linky-core/types/appTypes";
 import type { SaveCashuFromTextOptions } from "../cashu/useSaveCashuFromText";
 
 interface UseChatMessageEffectsParams<TContact extends ContactRowLike> {

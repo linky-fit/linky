@@ -32,7 +32,7 @@ import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
 import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
-import type { NewLocalNostrMessage } from "../types/appTypes";
+import type { NewLocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import type { Route } from "../../types/route";
 import { contactsAtom } from "../state/contacts/readModel";
 import { chatWritesAtom } from "../state/messages/chatWrites";

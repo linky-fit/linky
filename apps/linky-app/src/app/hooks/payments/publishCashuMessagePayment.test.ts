@@ -23,7 +23,7 @@ import {
   NO_WRITE,
   type WriteOutcome,
 } from "@linky-fit/linky-core/lib/storeWrite";
-import type { LocalNostrMessage } from "../../types/appTypes";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { publishCashuMessagePayment } from "./publishCashuMessagePayment";
 import type {
   EnqueueOutbox,

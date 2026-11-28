@@ -2,7 +2,7 @@ import { Atom, type AtomRegistry } from "effect/reactivity";
 import type {
   PaidOverlayDetails,
   PaidOverlayPhase,
-} from "@linky-fit/linky-core/lib/paidOverlay";
+} from "../../lib/paidOverlay";
 
 export interface PaidOverlay {
   readonly id: number;

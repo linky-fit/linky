@@ -18,7 +18,7 @@ import { getLightningInvoicePreview } from "@linky-fit/linkshu";
 import { MAIN_MINT_URL, normalizeMintUrl } from "../../../utils/mint";
 import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
 import { buildCashuPaymentRequestMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import type { LoggedPaymentEventParams } from "../../types/appTypes";
+import type { LoggedPaymentEventParams } from "@linky-fit/linky-core/types/appTypes";
 import { useResumeOnLaunchAndOnline } from "../useResumeOnLaunchAndOnline";
 import type {
   CashuTopupHandle,
@@ -34,7 +34,7 @@ import {
   topupInvoiceErrorAtom,
   topupInvoiceQrPayloadAtom,
   topupNoteAtom,
-} from "../../state/wallet/topup";
+} from "@linky-fit/linky-core/state/wallet/topup";
 import {
   isRequestPaidInFull,
   type ReceivedSatByRequestId,

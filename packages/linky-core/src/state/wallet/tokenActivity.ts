@@ -1,6 +1,6 @@
 import type { RestoreProgress } from "@linky-fit/linkshu";
 import { Atom } from "effect/reactivity";
-import type { CashuOperationId } from "../../../evolu";
+import type { CashuOperationId } from "@linky-fit/linksync";
 
 /** True while "check all tokens" runs; the token screens stay busy meanwhile. */
 export const tokenBulkCheckBusyAtom = Atom.keepAlive(Atom.make(false));

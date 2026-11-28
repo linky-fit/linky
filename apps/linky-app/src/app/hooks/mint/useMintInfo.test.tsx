@@ -17,8 +17,8 @@ import {
   type FetchMintInfo,
   type LinkshuCommands,
 } from "../../state/linkshu/commands";
-import { platformAtom } from "../../state/platform";
-import { appOwnerIdAtom } from "../../state/session/store";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import { appOwnerIdAtom } from "@linky-fit/linky-core/state/session/store";
 import { mintInfoRowsAtom } from "../../state/wallet/mintInfo";
 import {
   useDeleteMint,

@@ -35,7 +35,7 @@ import type {
   AppendLocalNostrReaction,
   LocalNostrMessage,
   UpdateLocalNostrReaction,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import {
   isUnknownContactId,
   readUnknownContactIdPubkey,

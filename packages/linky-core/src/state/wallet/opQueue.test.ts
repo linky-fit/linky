@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   makeTestAppRegistry,
   testPlatformPorts,
-} from "../../../testUtils/appRegistry";
+} from "../../testing/appRegistry";
 import { makeWalletOps, walletOpRunningAtom, walletOpsAtom } from "./opQueue";
 
 const gate = <A>(value: A) => {

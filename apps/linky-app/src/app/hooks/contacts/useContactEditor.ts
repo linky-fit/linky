@@ -56,10 +56,13 @@ import {
   makeEmptyContactForm,
   recentlyAddedContactIdAtom,
   type ContactFormDraft,
-} from "../../state/contacts/contactForm";
+} from "@linky-fit/linky-core/state/contacts/contactForm";
 import { profileCacheAtom } from "../../state/contacts/profiles";
-import { currentNpubAtom } from "../../state/session/session";
-import type { ContactFormState, ContactRowLike } from "../../types/appTypes";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
+import type {
+  ContactFormState,
+  ContactRowLike,
+} from "@linky-fit/linky-core/types/appTypes";
 import { useSetStatus, useTranslation } from "../shell";
 import { useReadNavIntent, useSetNavIntent } from "../shell/navIntents";
 import { useContactsRepository } from "../useLinksync";

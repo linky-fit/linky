@@ -66,13 +66,13 @@ import {
   postPaySaveContactAtom,
   siteLoginDoneAtom,
 } from "./state/shell/confirmations";
-import { currentPubkeyAtom } from "./state/session/session";
-import { showProfileQrOnTiltAtom } from "./state/shell/devicePrefs";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import { showProfileQrOnTiltAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import {
   localOverlayDismissStackAtom,
   nfcWritePromptKindAtom,
   profileShareOverlayOpenAtom,
-} from "./state/shell/overlays";
+} from "@linky-fit/linky-core/state/shell/overlays";
 import { logPayStep } from "./state/wallet/paymentLog";
 
 interface UseAppShellCompositionParams {

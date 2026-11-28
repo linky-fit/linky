@@ -1,17 +1,16 @@
-import type { IconName, Tone } from "@linky-fit/ui";
 import type { TransactionId } from "@linky-fit/linksync";
-import type { ContactId } from "../../evolu";
-import type { ContactWithChatState } from "@linky-fit/linky-core/lib/contactChatState";
-import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
-import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
-import type { ProfileStatusCurrency } from "@linky-fit/linky-core/lib/nostrStatus";
+import type { ContactId } from "../lib/evoluIds";
+import type { ContactWithChatState } from "../lib/contactChatState";
+import type { WriteOutcome } from "../lib/storeWrite";
+import type { I18nKey } from "../i18n/index";
+import type { ProfileStatusCurrency } from "../lib/nostrStatus";
 import type {
   Pubkey,
   PaymentTelemetryAppRuntime,
   PaymentTelemetryDevicePlatform,
   PaymentTelemetryPaymentType,
 } from "@linky-fit/linkstr";
-import type { JsonValue } from "@linky-fit/linky-core/types/json";
+import type { JsonValue } from "./json";
 
 export type { PaymentTelemetryPaymentType };
 
@@ -227,17 +226,6 @@ export interface ContactFormState {
   lnAddress: string;
   name: string;
   npub: string;
-}
-
-export interface TopbarButton {
-  /** The tutorial step anchored to the button, as its data-guide value. */
-  guide?: string;
-  icon: IconName;
-  /** A dot on the button, e.g. for something waiting. */
-  indicator?: Tone;
-  isActive?: boolean;
-  label: string;
-  onClick: () => void;
 }
 
 export type NewLocalNostrMessage = Omit<LocalNostrMessage, "id" | "status"> & {

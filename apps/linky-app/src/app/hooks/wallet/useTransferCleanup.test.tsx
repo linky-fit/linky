@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import type { CashuTransferLifecycle } from "../../state/linkshu/commands";
-import type { LocalNostrMessage } from "../../types/appTypes";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { useTransferCleanup } from "./useTransferCleanup";
 
 const MINT = "https://mint.example";

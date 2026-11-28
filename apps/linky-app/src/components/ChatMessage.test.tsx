@@ -17,7 +17,7 @@ import type { BankPaymentOfferInfo } from "@linky-fit/proxy-payment";
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { serializePrivateImageMessage } from "../app/lib/privateImageMessage";
 import type { CashuTokenMessageInfo } from "../app/lib/tokenMessageInfo";
-import type { LocalNostrMessage } from "../app/types/appTypes";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import {
   ChatMessage,
   type MessageContactsGroupAssignment,

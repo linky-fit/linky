@@ -1,8 +1,11 @@
 import { mnemonicToSeedSync, validateMnemonic } from "@scure/bip39";
 import { wordlist } from "@scure/bip39/wordlists/english.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { signedInSession } from "../../testUtils/appRegistry";
-import type { SessionSecrets, SignedInSession } from "../session";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
+import type {
+  SessionSecrets,
+  SignedInSession,
+} from "@linky-fit/linky-core/platform/session";
 import { resolveLinkshuSeed } from "./resolveLinkshuSeed";
 
 const stored = vi.hoisted(

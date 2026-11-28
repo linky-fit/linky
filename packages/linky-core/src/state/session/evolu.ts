@@ -7,9 +7,9 @@ import {
   type LinkyEvolu,
 } from "@linky-fit/linksync/evolu";
 import { Atom, type AtomRegistry } from "effect/reactivity";
-import { loadRecommendedRelays } from "@linky-fit/linky-core/utils/recommendedRelays";
+import { loadRecommendedRelays } from "../../utils/recommendedRelays";
 import { platformAtom } from "../platform";
-import { reportLinkyEvoluEvent } from "@linky-fit/linky-core/state/session/evoluInspector";
+import { reportLinkyEvoluEvent } from "./evoluInspector";
 import { sessionAtom, sessionSecrets } from "./session";
 
 /**

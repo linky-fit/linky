@@ -1,7 +1,7 @@
 import type { TokenTransfer } from "@linky-fit/linkshu";
 import { Button, Stack, Text } from "@linky-fit/ui";
 import { useTranslation } from "../app/hooks/shell";
-import type { LocalNostrMessage } from "../app/types/appTypes";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import type { ContactId } from "../evolu";
 import { navigateTo } from "../hooks/useRouting";
 

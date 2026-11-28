@@ -12,7 +12,7 @@ import { contactsAtom } from "../../state/contacts/readModel";
 import {
   contactsOnboardingCelebratingAtom,
   contactsOnboardingDismissedAtom,
-} from "../../state/shell/guide";
+} from "@linky-fit/linky-core/state/shell/guide";
 import { useTranslation } from "../shell";
 import { useSettingsRepository } from "../useLinksync";
 import { useWalletBalance } from "../wallet/useWalletInventory";

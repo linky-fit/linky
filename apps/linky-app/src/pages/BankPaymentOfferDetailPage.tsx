@@ -12,7 +12,7 @@ import {
   useDisplayAmounts,
   useTranslation,
 } from "../app/hooks/shell";
-import { currentPubkeyAtom } from "../app/state/session/session";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import type { Route } from "../types/route";
 import { formatRemainingTime } from "../app/lib/bankPaymentOfferLabels";
 import {
@@ -39,7 +39,10 @@ import {
   getChatAttachmentRejection,
   parsePrivateImageMessage,
 } from "../app/lib/privateImageMessage";
-import type { ContactRowLike, LocalNostrMessage } from "../app/types/appTypes";
+import type {
+  ContactRowLike,
+  LocalNostrMessage,
+} from "@linky-fit/linky-core/types/appTypes";
 import { decodeNpub, parsePubkey } from "@linky-fit/linkstr";
 import { readUnknownContactIdPubkey } from "../app/hooks/messages/contactIdentity";
 import { navigateTo, returnFromBankPaymentOffer } from "../hooks/useRouting";

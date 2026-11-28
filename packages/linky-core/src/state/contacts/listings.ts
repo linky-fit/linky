@@ -6,7 +6,7 @@ import {
 } from "@linky-fit/linkstr";
 import type { PeerListingsRecord } from "@linky-fit/linksync";
 import { Option, Schema } from "effect";
-import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
+import type { KeyValuePort } from "../../platform/ports";
 
 /** An author's newest listings document and when they published it; a plain shape, so the watch handler's objects store as they are. */
 export const PeerListings = Schema.Struct({

@@ -1,7 +1,7 @@
 import type { DeferredReceiveResult } from "@linky-fit/linkshu";
 import { transactionIdForOperation } from "@linky-fit/linksync";
 import React from "react";
-import type { RunQueuedTask } from "../../state/wallet/opQueue";
+import type { RunQueuedTask } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useDeferredOnlineReady } from "../../../hooks/useDeferredOnlineReady";
 import { useLatest } from "../../../hooks/useLatest";
@@ -12,7 +12,7 @@ import type { PaidOverlayDetails } from "@linky-fit/linky-core/lib/paidOverlay";
 import { touchReceivingMint } from "@linky-fit/linky-core/lib/receivingMint";
 import type { ReceivingMintBookkeeping } from "@linky-fit/linky-core/lib/receivingMint";
 import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
-import type { LoggedPaymentEventParams } from "../../types/appTypes";
+import type { LoggedPaymentEventParams } from "@linky-fit/linky-core/types/appTypes";
 import type { ResumeDeferredCashuReceives } from "../composition/useLinkshuComposition";
 import { useResumeOnLaunchAndOnline } from "../useResumeOnLaunchAndOnline";
 

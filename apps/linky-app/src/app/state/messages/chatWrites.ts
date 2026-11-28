@@ -42,13 +42,16 @@ import type {
   LocalNostrMessage,
   NewLocalNostrMessage,
   UpdateLocalNostrMessage,
-} from "../../types/appTypes";
-import { sessionAtom, sessionSecrets } from "../session/session";
+} from "@linky-fit/linky-core/types/appTypes";
+import {
+  sessionAtom,
+  sessionSecrets,
+} from "@linky-fit/linky-core/state/session/session";
 import {
   conversationsRepositoryAtom,
   SessionSignedOut,
   unknownSendersRepositoryAtom,
-} from "../session/store";
+} from "@linky-fit/linky-core/state/session/store";
 
 export interface StoredMessage {
   readonly message: LocalNostrMessage;

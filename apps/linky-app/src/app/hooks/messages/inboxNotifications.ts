@@ -15,7 +15,7 @@ import {
 import type {
   LocalNostrMessage,
   RouteWithOptionalId,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import type { InsertedChatMessage } from "./chatInbox";
 import { trimString } from "@linky-fit/linky-core/utils/validation";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";

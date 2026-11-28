@@ -49,11 +49,11 @@ import {
   peerListingsOfRecords,
   peerListingsToStore,
   withNewerPeerListings,
-} from "./state/contacts/listings";
+} from "@linky-fit/linky-core/state/contacts/listings";
 import { myProfileAtom } from "./state/contacts/profiles";
-import { platformAtom } from "./state/platform";
-import { currentPubkeyAtom } from "./state/session/session";
-import { peerListingsRepositoryAtom } from "./state/session/store";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import { peerListingsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
 
 const PUBLISHED_STORAGE_PREFIX = "linky.listings.published.v1.";
 const noRelays: ReadonlyArray<RelayUrl> = [];

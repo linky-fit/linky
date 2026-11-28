@@ -1,10 +1,16 @@
 import type { LinkyScope } from "@linky-fit/linksync";
 import { Atom } from "effect/reactivity";
-import type { EvoluError, EvoluServerStatus } from "../../../evolu";
+import type * as Evolu from "@evolu/common";
+import type { ProtocolQuotaError } from "@evolu/common/local-first";
 import { lazyStateAtom } from "../platform";
 import { armAtoms } from "../shell/arm";
 import { ownerCommandsAtom } from "../shell/ownerCommands";
 import { evoluAtom, evoluRelaySettingsAtom } from "./evolu";
+
+export type EvoluServerStatus = "checking" | "connected" | "disconnected";
+/** What blocks Evolu, or a relay that stores no more for the account. */
+export type EvoluError = Evolu.EvoluError | ProtocolQuotaError;
+export type EvoluErrorType = EvoluError["type"];
 
 export interface EvoluServers {
   readonly configuredUrls: readonly string[];

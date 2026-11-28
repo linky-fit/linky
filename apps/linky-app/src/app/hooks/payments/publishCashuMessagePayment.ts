@@ -26,7 +26,7 @@ import type {
   LocalNostrMessage,
   PaymentLogData,
   UpdateLocalNostrMessage,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import type { ReplyContext } from "../messages/useSendChatMessage";
 import type {
   CashuMessagePaymentPublishingOutcome,

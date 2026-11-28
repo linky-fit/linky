@@ -1,6 +1,6 @@
 import { AtomRegistry, scheduleTask } from "@linky-fit/linkstr-react";
-import type { PlatformPorts } from "@linky-fit/linky-core/platform/ports";
-import type { SessionState } from "../platform/session";
+import type { PlatformPorts } from "./platform/ports";
+import type { SessionState } from "./platform/session";
 import { platformAtom } from "./state/platform";
 import { sessionAtom } from "./state/session/session";
 

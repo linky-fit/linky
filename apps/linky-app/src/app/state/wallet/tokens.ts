@@ -43,22 +43,20 @@ import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredE
 import { isSpellingOf } from "../../lib/mintSpelling";
 import { visibleWalletBalances } from "../../lib/testMintGate";
 import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
-import type { ContactIdentityRowLike } from "../../types/appTypes";
+import type { ContactIdentityRowLike } from "@linky-fit/linky-core/types/appTypes";
 import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
 import {
   linkstrCommands,
   type LinkstrCommands,
 } from "@linky-fit/linkstr-react";
-import { platformAtom } from "../platform";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { allowTestMintsAtom } from "../session/settings";
-import { currentNsecAtom } from "../session/session";
+import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import { defaultMintAtom } from "./defaultMint";
-import { walletOpsAtom, type WalletOps } from "./opQueue";
 import {
-  attemptAtMints,
-  mintReachabilityAtom,
-  type MintReachability,
-} from "./mintReachability";
+  walletOpsAtom,
+  type WalletOps,
+} from "@linky-fit/linky-core/state/wallet/opQueue";
 import { logPayStep, paymentLogAtom, type PaymentLog } from "./paymentLog";
 import { chatWritesAtom, type ChatWrites } from "../messages/chatWrites";
 

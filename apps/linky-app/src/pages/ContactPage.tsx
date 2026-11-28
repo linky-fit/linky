@@ -19,7 +19,7 @@ import {
 import { useNostrPictureByNpub } from "../app/hooks/contacts/useProfileCache";
 import { useCopyText, useTranslation } from "../app/hooks/shell";
 import { useWalletBalance } from "../app/hooks/wallet/useWalletInventory";
-import { payWithCashuEnabledAtom } from "../app/state/wallet/prefs";
+import { payWithCashuEnabledAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import type { Route } from "../types/route";
 import { FEEDBACK_CONTACT_NPUB } from "@linky-fit/linky-core/utils/constants";
 

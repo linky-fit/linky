@@ -21,8 +21,8 @@ import {
 } from "@linky-fit/linkstr-react";
 import { ContactId } from "@linky-fit/linky-core/lib/evoluIds";
 import type { Route } from "../../../types/route";
-import { contactsGuideAtom } from "../../state/shell/guide";
-import { topupAmountAtom } from "../../state/wallet/topup";
+import { contactsGuideAtom } from "@linky-fit/linky-core/state/shell/guide";
+import { topupAmountAtom } from "@linky-fit/linky-core/state/wallet/topup";
 import { useContactsGuide } from "./useContactsGuide";
 import {
   useContactsGuideOverlay,

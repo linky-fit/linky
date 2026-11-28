@@ -5,7 +5,7 @@ import {
 import { encode } from "cbor-x";
 import { nip19 } from "nostr-tools";
 import { describe, expect, it } from "vitest";
-import type { LocalNostrMessage } from "../types/appTypes";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";
 import {
   buildCashuPaymentRequestMessage,

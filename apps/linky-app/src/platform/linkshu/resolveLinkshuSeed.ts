@@ -3,7 +3,10 @@ import { Bip39Seed } from "@linky-fit/linkshu";
 import { generateMnemonic, validateMnemonic } from "@scure/bip39";
 import { wordlist } from "@scure/bip39/wordlists/english.js";
 import { Effect } from "effect";
-import type { SessionSecrets, SignedInSession } from "../session";
+import type {
+  SessionSecrets,
+  SignedInSession,
+} from "@linky-fit/linky-core/platform/session";
 import {
   readStoredCashuMnemonic,
   writeStoredCashuMnemonic,

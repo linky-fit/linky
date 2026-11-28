@@ -12,8 +12,8 @@ import {
 import {
   contactsOnboardingCelebratingAtom,
   contactsOnboardingDismissedAtom,
-} from "../../state/shell/guide";
-import type { ContactsGuideKey } from "../../types/appTypes";
+} from "@linky-fit/linky-core/state/shell/guide";
+import type { ContactsGuideKey } from "@linky-fit/linky-core/types/appTypes";
 import { useBeacon, useBeaconSupport } from "../useBeacon";
 
 interface UseContactsOnboardingProgressParams {

@@ -12,9 +12,15 @@ import { linkshuAppInspector } from "@linky-fit/linky-core/inspector/linkshuInsp
 import { localStorageKeyValueStore } from "../../../platform/linkshu/localStorageKeyValueStore";
 import { resolveLinkshuSeed } from "../../../platform/linkshu/resolveLinkshuSeed";
 import { migrateLegacyCashuLocalState } from "../../migrations/linkshuStorageMigration";
-import { sessionAtom, sessionSecrets } from "../session/session";
-import { walletRepositoryAtom } from "../session/store";
-import { WalletOpQueue, walletOpsAtom } from "../wallet/opQueue";
+import {
+  sessionAtom,
+  sessionSecrets,
+} from "@linky-fit/linky-core/state/session/session";
+import { walletRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
+import {
+  WalletOpQueue,
+  walletOpsAtom,
+} from "@linky-fit/linky-core/state/wallet/opQueue";
 
 export class LinkshuNotConfigured extends Schema.TaggedError<LinkshuNotConfigured>()(
   "LinkshuNotConfigured",

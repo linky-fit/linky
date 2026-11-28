@@ -1,6 +1,6 @@
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import type { Route } from "../../types/route";
-import type { ContactsGuideKey } from "../types/appTypes";
+import type { ContactsGuideKey } from "@linky-fit/linky-core/types/appTypes";
 
 export interface ContactsGuideStepView {
   readonly bodyKey: I18nKey;
