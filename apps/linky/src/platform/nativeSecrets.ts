@@ -1,4 +1,7 @@
-import type { SecretStore } from "@linky-fit/linky-core/platform/identitySecrets";
+import {
+  SecretsNotSaved,
+  type SecretStore,
+} from "@linky-fit/linky-core/platform/identitySecrets";
 import type { SecretRead } from "@linky-fit/linky-core/platform/ports";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
@@ -8,18 +11,6 @@ export interface SecureStoreApi {
   readonly getItemAsync: (key: string) => Promise<string | null>;
   readonly setItemAsync: (key: string, value: string) => Promise<void>;
   readonly deleteItemAsync: (key: string) => Promise<void>;
-}
-
-/** Thrown when the secure store did not keep a secret set; none of it stays behind. */
-export class SecretsNotSaved extends Error {
-  override readonly name = "SecretsNotSaved";
-
-  readonly keys: ReadonlyArray<string>;
-
-  constructor(keys: ReadonlyArray<string>) {
-    super(`The device's secure storage did not save ${keys.join(", ")}`);
-    this.keys = keys;
-  }
 }
 
 /** The keychain on iOS and the Keystore on Android; there is no plaintext copy to fall back to. */
@@ -57,14 +48,12 @@ export const makeNativeSecrets = (api: SecureStoreApi) => {
     },
     writeSet: async (entries) => {
       const keys = Object.keys(entries);
-      const saved = await Promise.all(
-        keys.map((key) => write(key, entries[key] ?? "")),
-      );
-      const missed = keys.filter((_, index) => !saved[index]);
-      if (missed.length === 0) return;
-      // A partial set would sign in with secrets of two identities.
-      await Promise.allSettled(keys.map((key) => api.deleteItemAsync(key)));
-      throw new SecretsNotSaved(missed);
+      for (const key of keys) {
+        if (await write(key, entries[key] ?? "")) continue;
+        // A partial set would sign in with secrets of two identities.
+        await Promise.allSettled(keys.map((k) => api.deleteItemAsync(k)));
+        throw new SecretsNotSaved([key]);
+      }
     },
     remove: (key) => api.deleteItemAsync(key),
   };

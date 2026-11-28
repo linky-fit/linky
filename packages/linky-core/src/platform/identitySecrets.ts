@@ -18,12 +18,34 @@ import type { IdentitySecretsWrite, KeyValuePort, WalletPort } from "./ports";
 export interface SecretStore {
   /** The stored value; null when absent or unreadable. */
   readonly read: (key: string) => Promise<string | null>;
-  /** Saves the entries as one set; rejects when the store kept none of them. */
+  /** Saves the entries as one set, in their order; rejects when the store kept none of them. */
   readonly writeSet: (
     entries: Readonly<Record<string, string>>,
   ) => Promise<void>;
   readonly remove: (key: string) => Promise<void>;
 }
+
+/** Thrown when the secure store did not keep a secret set; none of it stays behind. */
+export class SecretsNotSaved extends Error {
+  override readonly name = "SecretsNotSaved";
+
+  readonly keys: ReadonlyArray<string>;
+
+  constructor(keys: ReadonlyArray<string>) {
+    super(`The device's secure storage did not save ${keys.join(", ")}`);
+    this.keys = keys;
+  }
+}
+
+/** An identity's secure-store entries, the nsec last: a save cut short without it boots signed out. */
+export const identitySecretEntries = (
+  secrets: IdentitySecretsWrite,
+): Readonly<Record<string, string>> => ({
+  [NOSTR_SLIP39_SEED_STORAGE_KEY]: secrets.slip39Seed,
+  [CASHU_BIP85_MNEMONIC_STORAGE_KEY]: secrets.cashuMnemonic,
+  [INITIAL_MNEMONIC_STORAGE_KEY]: secrets.appMnemonic,
+  [NOSTR_NSEC_STORAGE_KEY]: secrets.nsec,
+});
 
 export interface ActiveNsecWrite {
   readonly identitySource: IdentitySecretsWrite["identitySource"];
@@ -114,12 +136,7 @@ export const makeIdentitySecrets = ({
     /** Saves a new identity's secrets; rejects when the secure store refused them. */
     persistIdentity: async (secrets: IdentitySecretsWrite): Promise<void> => {
       await wipeIfCashuMnemonicChanges(secrets.cashuMnemonic);
-      await store.writeSet({
-        [NOSTR_NSEC_STORAGE_KEY]: secrets.nsec,
-        [NOSTR_SLIP39_SEED_STORAGE_KEY]: secrets.slip39Seed,
-        [CASHU_BIP85_MNEMONIC_STORAGE_KEY]: secrets.cashuMnemonic,
-        [INITIAL_MNEMONIC_STORAGE_KEY]: secrets.appMnemonic,
-      });
+      await store.writeSet(identitySecretEntries(secrets));
       writeSourceMarkers(secrets);
     },
 

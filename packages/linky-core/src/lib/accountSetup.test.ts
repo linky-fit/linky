@@ -1,6 +1,11 @@
 import { appOwnerFromMnemonic } from "@linky-fit/linksync";
 import { isAwaitingFirstHydration } from "@linky-fit/linksync/evolu";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import {
+  makeIdentitySecrets,
+  SecretsNotSaved,
+} from "../platform/identitySecrets";
+import type { SecretRead } from "../platform/ports";
 import { memoryKv, testPlatformPorts } from "../testing/appRegistry";
 import {
   adoptAccount,
@@ -8,6 +13,47 @@ import {
   identitySecretsFromSlip39,
   parseRestoreInput,
 } from "./accountSetup";
+
+/** Ports whose secure store is a map; `dropped` is a key it claims to save but loses. */
+const secureStorePorts = (dropped?: string) => {
+  const items = new Map<string, string>();
+  const { items: kvItems, kv } = memoryKv();
+  const identity = makeIdentitySecrets({
+    store: {
+      read: (key) => Promise.resolve(items.get(key) ?? null),
+      writeSet: (entries) => {
+        for (const [key, value] of Object.entries(entries))
+          if (key !== dropped) items.set(key, value);
+        return Promise.resolve();
+      },
+      remove: (key) => Promise.resolve(void items.delete(key)),
+    },
+    kv,
+    wipeSeedBoundState: () => Promise.resolve(),
+  });
+  const read = (key: string): Promise<SecretRead> => {
+    const value = items.get(key);
+    return Promise.resolve(
+      value === undefined ? { _tag: "Missing" } : { _tag: "Found", value },
+    );
+  };
+  return {
+    items,
+    kvItems,
+    kv,
+    ports: testPlatformPorts({ kv, secrets: { ...identity, read } }),
+  };
+};
+
+const newIdentity = async () => {
+  const draft = await draftNewAccount("en");
+  const secrets = draft
+    ? await identitySecretsFromSlip39(draft.nsec, draft.slip39Seed)
+    : null;
+  const owner = secrets ? appOwnerFromMnemonic(secrets.appMnemonic) : null;
+  if (!secrets || !owner) throw new Error("no secrets");
+  return { secrets, owner };
+};
 
 describe("account setup", () => {
   it("restores the account a new draft's backup names", async () => {
@@ -26,27 +72,33 @@ describe("account setup", () => {
   });
 
   it("marks only a restored account as awaiting its data", async () => {
-    const draft = await draftNewAccount("cs");
-    const secrets = draft
-      ? await identitySecretsFromSlip39(draft.nsec, draft.slip39Seed)
-      : null;
-    const owner = secrets ? appOwnerFromMnemonic(secrets.appMnemonic) : null;
-    if (!secrets || !owner) throw new Error("no secrets");
-    const persistIdentity = vi.fn(() => Promise.resolve());
-    const created = memoryKv();
-    const restored = memoryKv();
-    const ports = (kv: typeof created.kv) =>
-      testPlatformPorts({
-        kv,
-        secrets: { ...testPlatformPorts().secrets, persistIdentity },
-      });
+    const { secrets, owner } = await newIdentity();
+    const created = secureStorePorts();
+    const restored = secureStorePorts();
 
-    await adoptAccount(ports(created.kv), secrets, { restored: false });
-    await adoptAccount(ports(restored.kv), secrets, { restored: true });
+    await adoptAccount(created.ports, secrets, { restored: false });
+    await adoptAccount(restored.ports, secrets, { restored: true });
 
-    expect(persistIdentity).toHaveBeenCalledWith(secrets);
+    expect(created.items.get("linky.nostr_nsec")).toBe(secrets.nsec);
     expect(isAwaitingFirstHydration(created.kv, owner.id)).toBe(false);
     expect(isAwaitingFirstHydration(restored.kv, owner.id)).toBe(true);
+  });
+
+  it("clears a set the secure store did not keep whole and adopts nothing", async () => {
+    const { secrets, owner } = await newIdentity();
+    const { items, kvItems, kv, ports } = secureStorePorts(
+      "linky.initialMnemonic",
+    );
+
+    const adopting = adoptAccount(ports, secrets, { restored: true });
+
+    await expect(adopting).rejects.toBeInstanceOf(SecretsNotSaved);
+    await expect(adopting).rejects.toMatchObject({
+      keys: ["linky.initialMnemonic"],
+    });
+    expect(items.size).toBe(0);
+    expect(kvItems.has("linky.nostr_identity_source.v1")).toBe(false);
+    expect(isAwaitingFirstHydration(kv, owner.id)).toBe(false);
   });
 
   it("adopts nothing when the secure store refuses the secrets", async () => {

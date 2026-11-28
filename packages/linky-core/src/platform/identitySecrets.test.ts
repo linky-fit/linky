@@ -42,12 +42,13 @@ describe("makeIdentitySecrets", () => {
 
     await secrets.persistIdentity(identity);
 
-    expect(Object.fromEntries(items)).toEqual({
-      "linky.nostr_nsec": "nsec1new",
-      "linky.nostr_slip39_seed": "slip39",
-      "linky.cashu_bip85_mnemonic": "cashu-new",
-      "linky.initialMnemonic": "app",
-    });
+    // In write order: the nsec, which makes the session signed in, comes last.
+    expect([...items]).toEqual([
+      ["linky.nostr_slip39_seed", "slip39"],
+      ["linky.cashu_bip85_mnemonic", "cashu-new"],
+      ["linky.initialMnemonic", "app"],
+      ["linky.nostr_nsec", "nsec1new"],
+    ]);
     expect(Object.fromEntries(kvItems)).toEqual({
       "linky.nostr_identity_source.v1": "derived",
     });
