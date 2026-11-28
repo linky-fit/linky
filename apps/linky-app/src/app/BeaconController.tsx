@@ -15,7 +15,7 @@ import { navigateTo } from "../hooks/useRouting";
 import type { NativeBeaconKey } from "../platform/nativeBridge";
 import { isDeletedContact } from "../utils/contactName";
 import { formatShortNpub } from "../utils/formatting";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { useBeacon, useBeaconSupport } from "./hooks/useBeacon";
 import { useCashIntent } from "./hooks/useCashIntent";
 import {

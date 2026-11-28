@@ -21,20 +21,20 @@ import { useCopyText, useTranslation } from "../app/hooks/shell";
 import { useWalletBalance } from "../app/hooks/wallet/useWalletInventory";
 import { payWithCashuEnabledAtom } from "../app/state/wallet/prefs";
 import type { Route } from "../types/route";
-import { FEEDBACK_CONTACT_NPUB } from "../utils/constants";
+import { FEEDBACK_CONTACT_NPUB } from "@linky-fit/linky-core/utils/constants";
 
 import type { ContactId } from "../evolu";
 import { navigateTo } from "../hooks/useRouting";
 import type { Translate } from "../i18n";
 import { formatDisplayGeneralStatus } from "../nostrStatus";
 import { loadCachedProfile } from "../profileCache";
-import { getContactGroups } from "../utils/contactGroups";
+import { getContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
 import {
   formatShortLightningAddress,
   formatShortNpub,
 } from "../utils/formatting";
 import { useVerifiedNip05 } from "../app/hooks/contacts/useVerifiedNip05";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { contactPictureUrl } from "../derivedProfile";
 
 interface Contact {

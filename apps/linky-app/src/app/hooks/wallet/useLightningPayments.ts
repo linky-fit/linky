@@ -18,7 +18,7 @@ import type { DisplayAmountParts } from "../../../utils/displayAmounts";
 import {
   paidOverlayContact,
   type PaidOverlayDetails,
-} from "../../lib/paidOverlay";
+} from "@linky-fit/linky-core/lib/paidOverlay";
 import {
   lightningInvoiceQuoteAtom,
   type LightningInvoiceQuoteState,

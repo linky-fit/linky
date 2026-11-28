@@ -2,7 +2,7 @@ import {
   LIGHTNING_INVOICE_AUTO_PAY_LIMIT_STORAGE_KEY,
   PAY_WITH_CASHU_STORAGE_KEY,
   RECEIVE_METHOD_STORAGE_KEY,
-} from "../../../utils/constants";
+} from "@linky-fit/linky-core/utils/constants";
 import {
   getInitialLightningInvoiceAutoPayLimit,
   getInitialPayWithCashuEnabled,

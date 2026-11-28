@@ -4,7 +4,7 @@ import { Effect, Schema } from "effect";
 import React from "react";
 import { getInspectorEmissionEnabled } from "../../devtools/inspector/inspectorEnabled";
 import { reportInspectorRows } from "../../devtools/inspector/reportInspectorRows";
-import { UnknownRecord } from "../../utils/schema";
+import { UnknownRecord } from "@linky-fit/linky-core/utils/schema";
 import {
   safeLocalStorageGet,
   safeLocalStorageGetJson,

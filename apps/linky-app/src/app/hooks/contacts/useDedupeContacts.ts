@@ -6,8 +6,8 @@ import {
   getContactGroups,
   normalizeContactGroups,
   serializeContactGroups,
-} from "../../../utils/contactGroups";
-import { toContactTextFields } from "../../lib/contactFields";
+} from "@linky-fit/linky-core/utils/contactGroups";
+import { toContactTextFields } from "@linky-fit/linky-core/lib/contactFields";
 import { runWrite } from "../../lib/storeWrite";
 import { dedupeContactsBusyAtom } from "../../state/contacts/contactForm";
 import { contactsAtom } from "../../state/contacts/readModel";

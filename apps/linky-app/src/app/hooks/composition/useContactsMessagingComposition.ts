@@ -35,11 +35,11 @@ import {
   loadCachedProfile,
   releaseAllAvatarObjectUrls,
 } from "../../../profileCache";
-import { NO_GROUP_FILTER } from "../../../utils/constants";
+import { NO_GROUP_FILTER } from "@linky-fit/linky-core/utils/constants";
 import { getBestNostrName } from "../../../utils/formatting";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { setStoredPushContactNames } from "../../../utils/pushContactNamesStorage";
-import { contactsToRestore } from "../../lib/chatUnread";
+import { contactsToRestore } from "@linky-fit/linky-core/lib/chatUnread";
 import { onchainOperator } from "../../lib/onchainOperator";
 import { NO_WRITE, runWrite, type WriteOutcome } from "../../lib/storeWrite";
 import {

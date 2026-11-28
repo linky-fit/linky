@@ -2,7 +2,7 @@ import { isRecord } from "./unknown";
 import { asNonEmptyString } from "./validation";
 import { encodeNpub, parsePubkey, RelayUrl } from "@linky-fit/linkstr";
 import { Schema } from "effect";
-import { stripNostrUriPrefix } from "./nostrNpub";
+import { stripNostrUriPrefix } from "@linky-fit/linky-core/utils/nostrNpub";
 import { isNativePlatform } from "../platform/runtime";
 
 export const DEFAULT_NIP05_DOMAIN = "linky.fit";

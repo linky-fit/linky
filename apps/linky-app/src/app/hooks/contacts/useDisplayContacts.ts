@@ -8,10 +8,10 @@ import {
 } from "../../../derivedProfile";
 import type { Route } from "../../../types/route";
 import type { ProfileStatusCurrency } from "../../../nostrStatus";
-import { getContactGroups } from "../../../utils/contactGroups";
+import { getContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
 import { formatShortNpub } from "../../../utils/formatting";
 import { isDeletedContact } from "../../../utils/contactName";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { unknownNamesAtom } from "../../state/contacts/chatContacts";
 import {
   unknownSendersAtom,

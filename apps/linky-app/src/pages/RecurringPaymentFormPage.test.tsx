@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { epochToDateTimeLocal } from "../app/lib/recurringPaymentDisplay";
 import { contactIdFor } from "../testUtils/recurringOrders";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
-import { FEEDBACK_CONTACT_NPUB } from "../utils/constants";
-import { nowSeconds } from "../utils/time";
+import { FEEDBACK_CONTACT_NPUB } from "@linky-fit/linky-core/utils/constants";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { RecurringPaymentFormPage } from "./RecurringPaymentFormPage";
 
 const CONTACT_ID = contactIdFor("alice");

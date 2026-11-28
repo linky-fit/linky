@@ -8,7 +8,7 @@ import { receiveMethodAtom } from "../app/state/wallet/prefs";
 import { DisplayAmount } from "../components/DisplayAmount";
 import type { Translate } from "../i18n";
 import { MAIN_MINT_URL, normalizeMintUrl } from "../utils/mint";
-import { optimizeCaseInsensitiveQrPayload } from "../utils/qrPayload";
+import { optimizeCaseInsensitiveQrPayload } from "@linky-fit/linky-core/utils/qrPayload";
 import type { ReceiveMethod } from "../utils/receiveMethod";
 
 interface TopupInvoicePageProps {

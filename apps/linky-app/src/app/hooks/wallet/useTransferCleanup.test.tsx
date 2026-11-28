@@ -1,7 +1,7 @@
 import { TokenTransfer } from "@linky-fit/linkshu";
 import { Result, Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import { encodeBase64Url } from "../../../utils/base64";
+import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import type { CashuTransferLifecycle } from "../../state/linkshu/commands";
 import type { LocalNostrMessage } from "../../types/appTypes";

@@ -5,8 +5,8 @@ import { reportAppLog } from "../../../devtools/inspector/appLog";
 import { navigateTo } from "../../../hooks/useRouting";
 import type { Translate } from "../../../i18n";
 import { takeAddContactHashLink } from "../../../sharedProfileLink";
-import { PENDING_SHARED_PROFILE_NPUB_STORAGE_KEY } from "../../../utils/constants";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
+import { PENDING_SHARED_PROFILE_NPUB_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import {
   safeLocalStorageGet,
   safeLocalStorageRemove,

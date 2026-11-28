@@ -8,7 +8,7 @@ import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { makeTestLinkyStore } from "../../testUtils/linkyStore";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
-import { UNKNOWN_CONTACT_ID_PREFIX } from "../../utils/constants";
+import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import {
   overlayRowsToImport,
   unknownSenderOverlayKey,

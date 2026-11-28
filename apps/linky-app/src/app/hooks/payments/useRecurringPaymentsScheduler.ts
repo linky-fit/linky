@@ -42,11 +42,11 @@ import { formatShortNpub } from "../../../utils/formatting";
 import { formatMintHost } from "../../../utils/mint";
 import { acquireWalletWorkGuard } from "../../../utils/pwaUpdate";
 import { withTabLockIfFree } from "../../../utils/storage";
-import { nowSeconds } from "../../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   paidOverlayContact,
   type PaidOverlayDetails,
-} from "../../lib/paidOverlay";
+} from "@linky-fit/linky-core/lib/paidOverlay";
 import { recurringPaymentUpdate } from "../../lib/recurringPaymentStore";
 import { recurringRecipient } from "../../lib/recurringRail";
 import { runWrite } from "../../lib/storeWrite";

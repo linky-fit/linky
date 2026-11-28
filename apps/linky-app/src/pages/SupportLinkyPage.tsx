@@ -28,7 +28,7 @@ import { AmountKeypad } from "../components/AmountKeypad";
 import { useAmountInputKeypad } from "../components/useAmountInputKeypad";
 import { navigateTo } from "../hooks/useRouting";
 import type { I18nKey } from "../i18n";
-import { nowSeconds } from "../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 
 type Cadence = "once" | Extract<RecurringIntervalUnit, "week" | "month">;
 

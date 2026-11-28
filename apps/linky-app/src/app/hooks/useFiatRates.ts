@@ -4,7 +4,7 @@ import { useDeferredOnlineReady } from "../../hooks/useDeferredOnlineReady";
 import {
   FIAT_RATES_CACHE_STORAGE_KEY,
   FIAT_RATES_TTL_MS,
-} from "../../utils/constants";
+} from "@linky-fit/linky-core/utils/constants";
 import type { FiatRates } from "../../utils/displayAmounts";
 import { safeLocalStorageGet, safeLocalStorageSet } from "../../utils/storage";
 import {

@@ -7,7 +7,7 @@ import {
   deriveCashuBip85MnemonicFromSlip39,
   deriveEvoluOwnerMnemonicFromSlip39,
   deriveNostrKeysFromSlip39,
-} from "../../src/utils/slip39Nostr";
+} from "@linky-fit/linky-core/utils/slip39Nostr";
 
 export interface SeedIdentity {
   cashuMnemonic: string;

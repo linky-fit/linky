@@ -11,7 +11,7 @@ import { formatChatMessagePreviewText } from "../../lib/chatMessageDisplay";
 import {
   isOpenBankPaymentOffer,
   isOpenChatForContact,
-} from "../../lib/inboxNotificationRoute";
+} from "@linky-fit/linky-core/lib/inboxNotificationRoute";
 import type {
   LocalNostrMessage,
   RouteWithOptionalId,

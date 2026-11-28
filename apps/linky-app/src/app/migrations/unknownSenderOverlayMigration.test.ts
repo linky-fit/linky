@@ -1,7 +1,7 @@
 import { RumorId } from "@linky-fit/linkstr";
 import { MessageId, nostrMessageIdFor } from "@linky-fit/linksync";
 import { describe, expect, it } from "vitest";
-import { UNKNOWN_CONTACT_ID_PREFIX } from "../../utils/constants";
+import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import { overlayRowsToImport } from "./unknownSenderOverlayMigration";
 
 const UNKNOWN_SENDER = "a1".repeat(32);

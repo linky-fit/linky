@@ -9,7 +9,7 @@ import {
   signedInSession,
 } from "../../../testUtils/appRegistry";
 import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
-import { serializeContactGroups } from "../../../utils/contactGroups";
+import { serializeContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
 import {
   contactsRepositoryAtom,
   conversationsRepositoryAtom,

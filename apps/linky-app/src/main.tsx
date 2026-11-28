@@ -30,7 +30,10 @@ import {
   isLogoutPending,
   onLogoutInAnotherTab,
 } from "./platform/logoutWipe";
-import { decodeBase64Url, encodeBase64Url } from "./utils/base64";
+import {
+  decodeBase64Url,
+  encodeBase64Url,
+} from "@linky-fit/linky-core/utils/base64";
 import { getColorMode } from "./utils/colorMode";
 import {
   downloadBootDiagnostics,

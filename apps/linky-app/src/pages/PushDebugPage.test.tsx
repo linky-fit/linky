@@ -1,7 +1,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
-import { LOCAL_NPUB_CASH_CLAIM_INBOX_STORAGE_KEY_PREFIX } from "../utils/constants";
+import { LOCAL_NPUB_CASH_CLAIM_INBOX_STORAGE_KEY_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import { addToClaimInbox } from "../utils/npubCashClaimInbox";
 import { PushDebugPage } from "./PushDebugPage";
 

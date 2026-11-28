@@ -18,7 +18,7 @@ import {
 } from "../app/lib/messageEditorDom";
 import type { CashuTokenMessageInfo } from "../app/lib/tokenMessageInfo";
 import { deriveDefaultProfile } from "../derivedProfile";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import type { NpubMessageContactInfo } from "./ChatMessage";
 
 const ENTITY_PATTERN =

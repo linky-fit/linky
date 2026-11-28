@@ -1,5 +1,5 @@
 import { formatShortNpub } from "./formatting";
-import { normalizeProfileName } from "./profileName";
+import { normalizeProfileName } from "@linky-fit/linky-core/utils/profileName";
 
 interface NamedContact {
   /** Set on a deleted contact, which no longer competes for its name. */

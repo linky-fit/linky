@@ -11,10 +11,10 @@ import {
 import { useRouting } from "../../hooks/useRouting";
 import { ContactsPage } from "../../pages/ContactsPage";
 import { WalletPage } from "../../pages/WalletPage";
-import { boundedMemo } from "../../utils/boundedMemo";
+import { boundedMemo } from "@linky-fit/linky-core/utils/boundedMemo";
 import { createContactNameFormatter } from "../../utils/contactName";
-import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
-import { nowSeconds } from "../../utils/time";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   useOpenContactDetail,
   useOpenNewContactPage,

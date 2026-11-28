@@ -13,7 +13,7 @@ import {
 } from "./runtime";
 import { isRecord } from "../utils/unknown";
 import { asNonEmptyString } from "../utils/validation";
-import { NonBlankString } from "../utils/schema";
+import { NonBlankString } from "@linky-fit/linky-core/utils/schema";
 
 type NativeNotificationPermissionState =
   | "denied"

@@ -1,4 +1,4 @@
-import type { JsonValue } from "../types/json";
+import type { JsonValue } from "@linky-fit/linky-core/types/json";
 import { asRecord } from "./validation";
 
 export const extractUniqueClaimTokens = (value: JsonValue): string[] => {

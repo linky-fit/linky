@@ -11,7 +11,7 @@ import { Effect } from "effect";
 import React from "react";
 import { reportAppLog } from "../../devtools/inspector/appLog";
 import { runWrite, type WriteOutcome } from "../lib/storeWrite";
-import { nowSeconds } from "../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   hiddenListingsRepositoryAtom,
   pinnedListingsRepositoryAtom,

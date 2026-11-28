@@ -4,7 +4,7 @@ import {
   type NostrSecretKey,
 } from "@linky-fit/linkstr";
 import { Schema } from "effect";
-import { JsonValue } from "../types/json";
+import { JsonValue } from "@linky-fit/linky-core/types/json";
 import {
   NPUB_CASH_REQUEST_TIMEOUT_MS,
   NPUB_CASH_SERVER_BASE_URL,
@@ -13,7 +13,7 @@ import {
   getOwnLightningAddressFromUsername,
   normalizeOwnLightningUsername,
 } from "./npubCashUsernameClaim";
-import { nowSeconds } from "./time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { asNonEmptyString, asRecord } from "./validation";
 
 interface NpubCashProfileInfo {

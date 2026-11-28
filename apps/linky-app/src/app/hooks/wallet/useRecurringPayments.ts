@@ -5,7 +5,7 @@ import type {
   DisplayAmountParts,
   FiatRates,
 } from "../../../utils/displayAmounts";
-import type { PaidOverlayDetails } from "../../lib/paidOverlay";
+import type { PaidOverlayDetails } from "@linky-fit/linky-core/lib/paidOverlay";
 import type { CashuEnvelopes } from "../../state/linkshu/commands";
 import { logPayStep } from "../../state/wallet/paymentLog";
 import { recurringSchedulerAtom } from "../../state/wallet/recurring";

@@ -17,7 +17,7 @@ import {
   useLinkyEvolu,
   type EvoluHistoryRow,
 } from "../evolu";
-import { decodeBase64Url } from "../utils/base64";
+import { decodeBase64Url } from "@linky-fit/linky-core/utils/base64";
 const BATCH_SIZE = 50;
 export function EvoluHistoryDataPage(): React.ReactElement {
   const evoluSyncOwnerIds = useSyncOwnerIds();

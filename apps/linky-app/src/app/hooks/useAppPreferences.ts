@@ -1,6 +1,6 @@
 import React from "react";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import { DISPLAY_ALLOWED_CURRENCIES_STORAGE_KEY } from "../../utils/constants";
+import { DISPLAY_ALLOWED_CURRENCIES_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { safeLocalStorageSet } from "../../utils/storage";
 import { allowedDisplayCurrenciesAtom } from "../state/shell/displayPrefs";
 

@@ -3,7 +3,7 @@ import {
   makeTestAppRegistry,
   memoryKvPorts,
 } from "../../../testUtils/appRegistry";
-import { PAY_WITH_CASHU_STORAGE_KEY } from "../../../utils/constants";
+import { PAY_WITH_CASHU_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { payWithCashuEnabledAtom, receiveMethodAtom } from "./prefs";
 
 describe("receiveMethodAtom", () => {

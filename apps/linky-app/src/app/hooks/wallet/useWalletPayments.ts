@@ -3,7 +3,7 @@ import React from "react";
 import type { useRouting } from "../../../hooks/useRouting";
 import type { Translate } from "../../../i18n";
 import type { DisplayAmountParts } from "../../../utils/displayAmounts";
-import type { PaidOverlayDetails } from "../../lib/paidOverlay";
+import type { PaidOverlayDetails } from "@linky-fit/linky-core/lib/paidOverlay";
 import type { LoggedPaymentEventParams } from "../../types/appTypes";
 import type { useContactsMessagingComposition } from "../composition/useContactsMessagingComposition";
 import { useContactPayMethod } from "../payments/useContactPayMethod";

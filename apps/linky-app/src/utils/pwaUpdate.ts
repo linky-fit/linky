@@ -1,6 +1,6 @@
 import { isDevBuild } from "../platform/buildEnv";
 import { EVOLU_WIPE_PENDING_STORAGE_KEY, safeLocalStorageGet } from "./storage";
-import { sleep } from "./time";
+import { sleep } from "@linky-fit/linky-core/utils/time";
 
 type Listener = (needRefresh: boolean) => void;
 

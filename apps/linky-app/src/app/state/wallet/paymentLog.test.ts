@@ -10,7 +10,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   LOCAL_PAYMENT_EVENTS_STORAGE_KEY_PREFIX,
   LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX,
-} from "../../../utils/constants";
+} from "@linky-fit/linky-core/utils/constants";
 import { localStorageKv } from "../../../utils/storage";
 import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
 import { buildTransactionInsertPayload, makePaymentLog } from "./paymentLog";

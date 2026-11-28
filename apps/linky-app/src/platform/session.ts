@@ -4,7 +4,7 @@ import {
   CASHU_BIP85_MNEMONIC_STORAGE_KEY,
   NOSTR_NSEC_STORAGE_KEY,
   NOSTR_SLIP39_SEED_STORAGE_KEY,
-} from "../utils/constants";
+} from "@linky-fit/linky-core/utils/constants";
 import {
   clearStoredPushNsec,
   setStoredPushNsec,

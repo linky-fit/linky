@@ -78,7 +78,7 @@ vi.mock("../../platform/identitySecrets", () => ({
   writeStoredCashuMnemonic: vi.fn(),
 }));
 
-vi.mock("../../utils/slip39Nostr", () => ({
+vi.mock("@linky-fit/linky-core/utils/slip39Nostr", () => ({
   createSlip39Seed: vi.fn(),
   deriveCashuBip85MnemonicFromSlip39: async () => "cashu mnemonic",
   deriveEvoluOwnerMnemonicFromSlip39: async () => mocks.ownerMnemonic,

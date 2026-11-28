@@ -19,10 +19,10 @@ import {
   NATIVE_PUSH_ACTION_EVENT,
 } from "../../../platform/nativeBridge";
 import { readClipboardText } from "../../../platform/clipboard";
-import { PENDING_DEEP_LINK_TEXT_STORAGE_KEY } from "../../../utils/constants";
+import { PENDING_DEEP_LINK_TEXT_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { pickFile } from "../../../utils/pickFile";
 import { parseNativeDeepLinkUrl } from "../../../utils/deepLinks";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import {
   safeLocalStorageGet,
   safeLocalStorageRemove,

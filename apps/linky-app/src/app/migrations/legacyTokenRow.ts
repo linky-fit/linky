@@ -6,7 +6,7 @@ import {
   CASHU_TOKEN_STATE_ACCEPTED,
   CASHU_TOKEN_STATE_ERROR,
   normalizeCashuTokenState,
-} from "../lib/cashuTokenState";
+} from "@linky-fit/linky-core/lib/cashuTokenState";
 
 /**
  * Catch-all tagged shape for pre-linkshu plain-text `error` values; rows

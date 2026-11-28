@@ -3,10 +3,10 @@ import { getBankPaymentOfferCurrency } from "@linky-fit/proxy-payment";
 import React from "react";
 import { useRouting } from "../../../hooks/useRouting";
 import { buildStatusFilterValue } from "../../../nostrStatus";
-import { NO_GROUP_FILTER } from "../../../utils/constants";
-import { getContactGroups } from "../../../utils/contactGroups";
+import { NO_GROUP_FILTER } from "@linky-fit/linky-core/utils/constants";
+import { getContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
 import { isDeletedContact } from "../../../utils/contactName";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import {
   activeContactGroupAtom,
   contactsFilterOpenAtom,

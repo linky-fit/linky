@@ -22,7 +22,7 @@ import {
 } from "./helpers/relay";
 import { NOSTR_RELAY_URL } from "./helpers/stack";
 import { AVATAR_SIZE_PX } from "../src/utils/image";
-import { nowSeconds } from "../src/utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 
 test.use({ serviceWorkers: "block", viewport: MOBILE_VIEWPORT });
 

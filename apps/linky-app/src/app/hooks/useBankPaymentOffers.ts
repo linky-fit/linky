@@ -51,7 +51,7 @@ import {
   canLockAcrossTabs,
   withLocalStorageLeaseLock,
 } from "../../utils/storage";
-import { nowSeconds } from "../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { getUnknownErrorMessage } from "../../utils/unknown";
 import { makeLocalId } from "../../utils/validation";
 import {

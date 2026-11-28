@@ -1,6 +1,6 @@
 import { transactionIdForQuote } from "@linky-fit/linksync";
 import type { TopupError, TopupQuote } from "@linky-fit/linkshu";
-import type { PaidOverlayDetails } from "../../lib/paidOverlay";
+import type { PaidOverlayDetails } from "@linky-fit/linky-core/lib/paidOverlay";
 import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { Result } from "effect";
 import React from "react";

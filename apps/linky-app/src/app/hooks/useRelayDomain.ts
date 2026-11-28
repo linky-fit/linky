@@ -24,7 +24,7 @@ import {
 } from "../state/messages/relays";
 import { useProvideOwnerCommands } from "./shell/ownerCommands";
 import { useRecommendedRelays } from "./useRecommendedRelays";
-import { nowSeconds } from "../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import type { Translate } from "../../i18n";
 
 import { reportAppLog } from "../../devtools/inspector/appLog";

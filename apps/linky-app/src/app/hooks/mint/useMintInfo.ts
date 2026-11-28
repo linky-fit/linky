@@ -15,7 +15,7 @@ import {
   PRESET_MINTS,
   type MintIcon,
 } from "../../../utils/mint";
-import { nowSeconds } from "../../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { linkshuCommandsAtom } from "../../state/linkshu/commands";
 import { platformAtom } from "../../state/platform";
 import {

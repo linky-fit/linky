@@ -29,7 +29,7 @@ import {
   getLnurlPayAmountRangeError,
   useLnurlPayPreview,
 } from "../hooks/useLnurlPayPreview";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { useWalletCommands } from "../app/hooks/wallet/useWalletCommands";
 import { contactPictureUrl } from "../derivedProfile";
 

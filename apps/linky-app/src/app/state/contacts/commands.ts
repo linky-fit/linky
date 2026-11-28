@@ -12,7 +12,7 @@ import { deriveDefaultProfile } from "../../../derivedProfile";
 import { reportAppLog } from "../../../devtools/inspector/appLog";
 import { isDeletedContact } from "../../../utils/contactName";
 import { formatShortNpub } from "../../../utils/formatting";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { buildUnknownContactId } from "../../hooks/messages/contactIdentity";
 import { runWrite, type WriteOutcome } from "../../lib/storeWrite";
 import {

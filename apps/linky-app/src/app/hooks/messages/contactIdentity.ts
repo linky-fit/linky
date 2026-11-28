@@ -5,9 +5,9 @@ import {
   type NostrSecretKey,
   type Pubkey,
 } from "@linky-fit/linkstr";
-import { boundedMemo } from "../../../utils/boundedMemo";
-import { UNKNOWN_CONTACT_ID_PREFIX } from "../../../utils/constants";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
+import { boundedMemo } from "@linky-fit/linky-core/utils/boundedMemo";
+import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import type { ContactIdentityRowLike } from "../../types/appTypes";
 
 // A few hundred peers recur across thousands of messages; decoding validates on the curve.

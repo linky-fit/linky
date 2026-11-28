@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { JsonValue } from "../types/json";
+import { JsonValue } from "@linky-fit/linky-core/types/json";
 import { NPUB_CASH_REQUEST_TIMEOUT_MS } from "./npubCashServer";
 import { asRecord, isHttpUrl } from "./validation";
 

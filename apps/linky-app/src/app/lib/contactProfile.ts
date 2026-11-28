@@ -1,7 +1,7 @@
 import { getContactName } from "../../utils/contactName";
 import type { ProfileMetadata } from "@linky-fit/linkstr";
 import { getBestNostrName } from "../../utils/formatting";
-import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import type { ContactRowLike } from "../types/appTypes";
 import { trimString } from "../../utils/validation";
 

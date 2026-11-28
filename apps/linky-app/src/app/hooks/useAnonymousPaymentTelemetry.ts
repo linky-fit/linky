@@ -12,7 +12,7 @@ import {
   LOCAL_PENDING_PAYMENT_TELEMETRY_LOCK_STORAGE_KEY_PREFIX,
   LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX,
   PAYMENT_ANALYTICS_RECIPIENT_NPUB,
-} from "../../utils/constants";
+} from "@linky-fit/linky-core/utils/constants";
 import type { LocalPaymentTelemetryEvent } from "../types/appTypes";
 import { isLocalPaymentTelemetryEvent } from "../lib/paymentTelemetry";
 import {

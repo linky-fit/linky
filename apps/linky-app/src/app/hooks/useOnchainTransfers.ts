@@ -20,7 +20,7 @@ import React from "react";
 import { reportAppLog } from "../../devtools/inspector/appLog";
 import { navigateTo } from "../../hooks/useRouting";
 import { formatMiddleDots } from "../../utils/formatting";
-import { nowSeconds } from "../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { onchainOperator } from "../lib/onchainOperator";
 import {
   isOnchainSendUnpaid,

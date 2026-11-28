@@ -1,5 +1,5 @@
 import { DataTable, DataValue } from "@linky-fit/ui";
-import type { JsonValue } from "../types/json";
+import type { JsonValue } from "@linky-fit/linky-core/types/json";
 import { formatEvoluDebugValue } from "../utils/evoluDebugValue";
 
 type EvoluCurrentRow = Record<string, JsonValue>;

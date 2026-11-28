@@ -44,7 +44,7 @@ import type { Translate } from "../i18n";
 import { BeaconOffer } from "../components/NearbyBeaconSection";
 import { ContactSearchCandidateRow } from "../components/ContactSearchCandidateRow";
 import { readClipboardText } from "../platform/clipboard";
-import { normalizeContactGroups } from "../utils/contactGroups";
+import { normalizeContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
 import { firstName, formatShortNpub } from "../utils/formatting";
 
 export interface ContactFormData {

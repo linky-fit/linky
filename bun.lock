@@ -576,7 +576,12 @@
       "name": "@linky-fit/linky-core",
       "version": "0.1.0",
       "dependencies": {
+        "@linky-fit/identity": "workspace:*",
+        "@linky-fit/linkshu": "workspace:*",
+        "@linky-fit/linkstr": "workspace:*",
         "@linky-fit/linksync": "workspace:*",
+        "@scure/base": "^2.0.0",
+        "effect": "^4.0.0",
       },
       "devDependencies": {
         "@linky-fit/config": "workspace:*",

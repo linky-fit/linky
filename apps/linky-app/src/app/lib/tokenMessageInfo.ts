@@ -3,7 +3,7 @@ import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
 import type { I18nKey } from "../../i18n";
 import { parsePrivateImageMessage } from "./privateImageMessage";
 import { extractCashuTokenFromText, tokenProofsKey } from "./tokenText";
-import { boundedMemo } from "../../utils/boundedMemo";
+import { boundedMemo } from "@linky-fit/linky-core/utils/boundedMemo";
 import { isHiddenTestMint } from "../../utils/mint";
 
 export interface CashuTokenMessageInfo {

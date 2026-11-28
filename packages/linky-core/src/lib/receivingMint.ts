@@ -1,4 +1,4 @@
-import { nowSeconds } from "../../utils/time";
+import { nowSeconds } from "../utils/time";
 
 export interface ReceivingMintBookkeeping {
   readonly isMintDeleted: (mintUrl: string) => boolean;

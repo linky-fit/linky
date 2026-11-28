@@ -34,7 +34,7 @@ import { DisplayAmount } from "../components/DisplayAmount";
 import { PrivateFileBubble } from "../components/PrivateFileBubble";
 import { PrivateImageBubble } from "../components/PrivateImageBubble";
 import type { Translate } from "../i18n";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { pickFile } from "../utils/pickFile";
 import { contactPictureUrl } from "../derivedProfile";
 

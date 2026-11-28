@@ -1,4 +1,4 @@
-import { deriveNostrKeysFromSlip39 } from "../utils/slip39Nostr";
+import { deriveNostrKeysFromSlip39 } from "@linky-fit/linky-core/utils/slip39Nostr";
 import { isNativePlatform } from "./runtime";
 
 interface PasswordCredentialDataLike {

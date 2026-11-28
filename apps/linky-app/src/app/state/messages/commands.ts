@@ -22,7 +22,7 @@ import {
   buildIdentityChangeMessageWrapId,
   isIdentityChangeMessageContent,
   type IdentityChangeMessageSource,
-} from "../../lib/identityChangeMessage";
+} from "@linky-fit/linky-core/lib/identityChangeMessage";
 import { sessionAtom, sessionSecrets } from "../session/session";
 import {
   contactsRepositoryAtom,

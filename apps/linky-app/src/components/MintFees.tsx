@@ -10,7 +10,7 @@ import { getMintFeePpk } from "../app/hooks/mint/mintInfoHelpers";
 import { useLightningFeeProbe } from "../app/hooks/mint/useLightningFeeProbe";
 import { normalizeMintUrl } from "../utils/mint";
 import { formatDisplayAmountText } from "../utils/displayAmounts";
-import { nowSeconds } from "../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 
 // Rough proof count of a typical Cashu payment, used to express ppk in sats.
 const TYPICAL_PAYMENT_PROOF_COUNT = 6;

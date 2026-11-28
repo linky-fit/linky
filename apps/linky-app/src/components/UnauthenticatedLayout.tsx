@@ -36,7 +36,7 @@ import {
   analyzeSlip39Words,
   fillSlip39Words,
   SLIP39_WORD_COUNT,
-} from "../utils/slip39Input";
+} from "@linky-fit/linky-core/utils/slip39Input";
 import { AvatarPhotoInput } from "./AvatarPhotoInput";
 import type { FilePickerHandle } from "../utils/pickFile";
 import { StickyTopBar } from "./StickyTopBar";

@@ -1,7 +1,7 @@
 import { encodeNpub, Pubkey } from "@linky-fit/linkstr";
 import { Option } from "effect";
 import { Atom } from "effect/reactivity";
-import { keepUnchangedRows } from "../../../utils/structuralSharing";
+import { keepUnchangedRows } from "@linky-fit/linky-core/utils/structuralSharing";
 import { mergeBankPaymentOffersIntoLastMessageByContactId } from "../../lib/bankPaymentOfferRows";
 import {
   isUnknownContactId,

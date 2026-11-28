@@ -6,7 +6,7 @@ import {
   chatMessagePlainText,
   formatChatMessagePreviewText,
 } from "../app/lib/chatMessageDisplay";
-import { hasMessageEntityPreview } from "../app/lib/messageEntityPreview";
+import { hasMessageEntityPreview } from "@linky-fit/linky-core/lib/messageEntityPreview";
 import type { CashuTokenMessageInfo } from "../app/lib/tokenMessageInfo";
 import type { ContactRowLike, LocalNostrMessage } from "../app/types/appTypes";
 import { parseProfileGeneralStatus } from "../nostrStatus";

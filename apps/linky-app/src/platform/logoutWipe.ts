@@ -1,4 +1,4 @@
-import { sleep } from "../utils/time";
+import { sleep } from "@linky-fit/linky-core/utils/time";
 import {
   safeLocalStorageClear,
   safeLocalStorageGet,

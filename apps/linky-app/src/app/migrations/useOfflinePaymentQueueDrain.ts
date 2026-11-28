@@ -15,8 +15,8 @@ import { reportAppLog } from "../../devtools/inspector/appLog";
 import {
   LOCAL_PENDING_PAYMENTS_LOCK,
   LOCAL_PENDING_PAYMENTS_STORAGE_KEY_PREFIX,
-} from "../../utils/constants";
-import { UnknownRecord } from "../../utils/schema";
+} from "@linky-fit/linky-core/utils/constants";
+import { UnknownRecord } from "@linky-fit/linky-core/utils/schema";
 import {
   safeLocalStorageGet,
   safeLocalStorageGetJson,

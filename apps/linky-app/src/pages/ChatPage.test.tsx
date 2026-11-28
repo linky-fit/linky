@@ -22,7 +22,7 @@ import type {
 } from "../app/types/appTypes";
 import { buildCashuPaymentRequestMessage } from "../app/lib/paymentRequestMessage";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
-import { encodeBase64Url } from "../utils/base64";
+import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";
 import { ChatComposer, ChatNearbyBanner, ChatPage } from "./ChatPage";
 
 const nearby = vi.hoisted(() => ({

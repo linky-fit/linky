@@ -22,7 +22,7 @@ import {
   LOCAL_NPUB_CASH_CLAIM_INBOX_STORAGE_KEY_PREFIX,
   LOCAL_NPUB_CASH_CLAIM_LAST_ATTEMPT_STORAGE_KEY_PREFIX,
   LOCAL_NPUB_CASH_CLAIM_LOCK_STORAGE_KEY_PREFIX,
-} from "../../../utils/constants";
+} from "@linky-fit/linky-core/utils/constants";
 import {
   addToClaimInbox,
   readClaimInbox,

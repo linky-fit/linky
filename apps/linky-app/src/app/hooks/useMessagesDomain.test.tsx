@@ -31,7 +31,7 @@ import {
 import { makeTestLinkyStore } from "../../testUtils/linkyStore";
 import { createSecretKey } from "../../testUtils/nostrKeys";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
-import { UNKNOWN_CONTACT_ID_PREFIX } from "../../utils/constants";
+import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import type { NewLocalNostrMessage } from "../types/appTypes";
 import type { Route } from "../../types/route";
 import { contactsAtom } from "../state/contacts/readModel";

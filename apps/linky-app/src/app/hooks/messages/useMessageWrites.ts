@@ -14,7 +14,7 @@ import { RegistryContext, useAtomSuspense } from "@linky-fit/linkstr-react";
 import { Effect } from "effect";
 import React from "react";
 import { reportAppLog } from "../../../devtools/inspector/appLog";
-import { nowSeconds } from "../../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { makeLocalId, trimString } from "../../../utils/validation";
 import { DELETED_MESSAGE_CONTENT } from "../../lib/deletedMessage";
 import { allWrites, NO_WRITE, type WriteOutcome } from "../../lib/storeWrite";

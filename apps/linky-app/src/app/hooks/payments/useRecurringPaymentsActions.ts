@@ -10,7 +10,7 @@ import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import { reportAppLog } from "../../../devtools/inspector/appLog";
 import { MAIN_MINT_URL, normalizeMintUrl } from "../../../utils/mint";
-import { nowSeconds } from "../../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   readContactId,
   recurringPaymentColumns,

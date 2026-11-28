@@ -9,7 +9,7 @@ import { reportAppLog } from "../../../devtools/inspector/appLog";
 import type { Lang } from "../../../i18n";
 import { requestDeviceMotionPermission } from "../../../platform/deviceMotion";
 import type { DisplayCurrency } from "../../../utils/displayAmounts";
-import { nowSeconds } from "../../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   motionPermissionPendingAtom,
   seenReceiptsEnabledAtSecAtom,

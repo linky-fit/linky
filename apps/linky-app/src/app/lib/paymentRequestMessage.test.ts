@@ -8,7 +8,7 @@ import {
   parseCashuPaymentRequestMessage,
   parseLinkyPaymentRequestDeclineMessage,
 } from "./paymentRequestMessage";
-import { encodeBase64Url } from "../../utils/base64";
+import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";
 
 describe("paymentRequestMessage", () => {
   it("round-trips a cashu payment request message", () => {

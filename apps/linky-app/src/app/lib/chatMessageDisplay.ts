@@ -1,6 +1,6 @@
 import type { Translate } from "../../i18n";
 import { formatShortNpub, previewTokenText } from "../../utils/formatting";
-import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { parseSharedListingMessage } from "@linky-fit/linkstr";
 import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
 import {

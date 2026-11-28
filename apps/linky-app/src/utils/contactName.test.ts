@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getBestNostrName, formatShortNpub } from "./formatting";
-import { normalizeProfileName } from "./profileName";
+import { normalizeProfileName } from "@linky-fit/linky-core/utils/profileName";
 import { createContactNameFormatter, getContactName } from "./contactName";
 
 const alice = "npub1gcxzte5zlkncx26j68ez60fzkvtkm9e0vrwdcvsjakxf9mu9qewqlfnj5z";

@@ -2,7 +2,7 @@ import { act, createRef } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ReturningOnboardingStep } from "../app/hooks/useProfileAuthDomain";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
-import { emptySlip39Words } from "../utils/slip39Input";
+import { emptySlip39Words } from "@linky-fit/linky-core/utils/slip39Input";
 import { UnauthenticatedLayout } from "./UnauthenticatedLayout";
 
 const SHARE_WORDS =

@@ -3,7 +3,7 @@ import {
   PaymentRequestId,
 } from "@linky-fit/linkshu/payment-request";
 import type { LocalNostrMessage } from "../types/appTypes";
-import { boundedMemo } from "../../utils/boundedMemo";
+import { boundedMemo } from "@linky-fit/linky-core/utils/boundedMemo";
 import { trimString } from "../../utils/validation";
 import {
   parseCashuPaymentRequestMessage,

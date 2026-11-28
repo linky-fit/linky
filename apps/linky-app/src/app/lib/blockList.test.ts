@@ -8,7 +8,7 @@ import {
 } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY } from "../../utils/constants";
+import { BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import {
   adoptMuteList,
   blockPubkey,

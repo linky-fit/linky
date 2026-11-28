@@ -17,8 +17,8 @@ import {
 import { Option, Schema } from "effect";
 import type { Translate } from "../../i18n";
 import { isDeletedContact } from "../../utils/contactName";
-import { getContactGroups } from "../../utils/contactGroups";
-import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { getContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { listingOfRecord } from "./listings";
 
 /** Who sees a listing: the contacts, their contacts too, or one contact group only. */

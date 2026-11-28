@@ -61,7 +61,7 @@ import {
   getInitialNostrIdentitySource,
   getInitialNostrIdentitySwitchedAtSec,
 } from "../../../utils/storage";
-import { nowSeconds } from "../../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { allWrites, NO_WRITE, type WriteOutcome } from "../../lib/storeWrite";
 import type { Translate } from "../../../i18n";
 

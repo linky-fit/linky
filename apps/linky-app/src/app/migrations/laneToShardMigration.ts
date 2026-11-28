@@ -52,10 +52,7 @@ import type {
   OwnerMetaRow,
   TransactionRow,
 } from "../../evolu";
-import {
-  deriveEvoluOwnerMnemonicsFromSlip39,
-  type EvoluOwnerMnemonicRequest,
-} from "../../utils/slip39Nostr";
+import { deriveEvoluOwnerMnemonicFromSlip39 } from "@linky-fit/linky-core/utils/slip39Nostr";
 import {
   safeLocalStorageGet,
   safeLocalStorageRemove,

@@ -43,9 +43,9 @@ import type { ContactRowLike, LocalNostrMessage } from "../app/types/appTypes";
 import { decodeNpub, parsePubkey } from "@linky-fit/linkstr";
 import { readUnknownContactIdPubkey } from "../app/hooks/messages/contactIdentity";
 import { navigateTo, returnFromBankPaymentOffer } from "../hooks/useRouting";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import type { Translate } from "../i18n";
-import { nowSeconds } from "../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   AcceptedByOtherOfferView,
   AwaitingBankDetailsOfferView,
