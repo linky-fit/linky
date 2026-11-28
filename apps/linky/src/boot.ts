@@ -32,7 +32,7 @@ const awaitsHydration = (ports: PlatformPorts, session: SessionState) => {
 /** Reads the session and, signed in, opens its database; null when the app reloads instead. */
 export const boot = async (): Promise<Booted | null> => {
   const ports = makePlatformPorts();
-  if (await finishPendingSignOut()) {
+  if (await finishPendingSignOut(ports.lifecycle.reload)) {
     ports.lifecycle.reload();
     return null;
   }
