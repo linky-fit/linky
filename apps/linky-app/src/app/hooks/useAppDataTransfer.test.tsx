@@ -11,7 +11,7 @@ import { createId } from "@linky-fit/linksync";
 import { Effect, Schema } from "effect";
 import { act, useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { en } from "../../i18n/en";
+import { en } from "@linky-fit/linky-core/i18n/en";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
 import { useAppDataTransfer } from "./useAppDataTransfer";
 
