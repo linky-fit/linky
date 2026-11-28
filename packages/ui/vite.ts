@@ -37,6 +37,11 @@ export function linkyUi(): Plugin {
             find: /^react-native-svg$/,
             replacement: "react-native-svg/lib/module/ReactNativeSVG.web.js",
           },
+          // React Native 0.88 dropped this package; Metro resolves it to the same react-native-web registry.
+          {
+            find: /^@react-native\/assets-registry\/registry$/,
+            replacement: "react-native-web/dist/modules/AssetRegistry/index.js",
+          },
         ],
       },
       optimizeDeps: {
