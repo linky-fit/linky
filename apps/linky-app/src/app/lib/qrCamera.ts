@@ -1,5 +1,5 @@
-import { readField } from "../../utils/unknown";
-import { asNonEmptyString } from "../../utils/validation";
+import { readField } from "@linky-fit/linky-core/utils/unknown";
+import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 interface QrCameraConstraintCandidate {
   constraints: MediaStreamConstraints;
   strategy: "device-exact" | "rear-exact" | "rear-ideal" | "any-camera";

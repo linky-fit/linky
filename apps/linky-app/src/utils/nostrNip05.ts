@@ -1,5 +1,5 @@
-import { isRecord } from "./unknown";
-import { asNonEmptyString } from "./validation";
+import { isRecord } from "@linky-fit/linky-core/utils/unknown";
+import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 import { encodeNpub, parsePubkey, RelayUrl } from "@linky-fit/linkstr";
 import { Schema } from "effect";
 import { stripNostrUriPrefix } from "@linky-fit/linky-core/utils/nostrNpub";

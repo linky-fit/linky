@@ -1,4 +1,4 @@
-import { asNonEmptyString } from "./validation";
+import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 const PUSH_NSEC_DB_NAME = "linky-push-secrets-v1";
 const PUSH_NSEC_DB_VERSION = 1;
 const PUSH_NSEC_STORE_NAME = "kv";

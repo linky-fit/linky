@@ -9,7 +9,7 @@ import {
 import { getPublicKey } from "nostr-tools";
 import { describe, expect, it, vi } from "vitest";
 import { createSecretKey } from "../../../testUtils/nostrKeys";
-import { buildCashuToken } from "../../../testUtils/cashuToken";
+import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import type { PushToastOptions } from "../../../hooks/useToasts";
 import type { BankPaymentOffer } from "@linky-fit/proxy-payment";
 import type { LocalNostrMessage } from "../../types/appTypes";

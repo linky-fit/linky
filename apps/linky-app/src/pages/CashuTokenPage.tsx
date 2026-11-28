@@ -41,7 +41,7 @@ import {
   useWalletTokens,
 } from "../app/hooks/wallet/useWalletTokens";
 import { CashuTokenQr } from "../components/CashuTokenQr";
-import { formatStoredCashuError } from "../app/lib/cashuStoredError";
+import { formatStoredCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
 import { canReturnTransfer } from "../app/lib/cashuTransfers";
 
 import { getMintDisplay } from "../app/lib/tokenMessageInfo";

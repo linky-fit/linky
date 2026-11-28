@@ -6,7 +6,7 @@ import {
   encodeNostrPaymentRequest,
   type PaymentRequestId,
 } from "@linky-fit/linkshu/payment-request";
-import { trimString } from "../../utils/validation";
+import { trimString } from "../utils/validation";
 
 export interface CashuPaymentRequestMessageInfo {
   /** Sats asked for; null when the payer picks the amount. */

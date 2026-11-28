@@ -1,4 +1,4 @@
-import { INITIAL_MNEMONIC_STORAGE_KEY } from "../mnemonic";
+import { INITIAL_MNEMONIC_STORAGE_KEY } from "@linky-fit/linky-core/lib/mnemonic";
 import {
   CASHU_BIP85_MNEMONIC_STORAGE_KEY,
   NOSTR_ATTACHED_NSEC_STORAGE_KEY,
@@ -13,7 +13,7 @@ import {
 } from "../utils/pushNsecStorage";
 import { forgetRecoveredMasterSecret } from "@linky-fit/linky-core/utils/slip39Nostr";
 import { reportAppLog } from "../devtools/inspector/appLog";
-import { asNonEmptyString } from "../utils/validation";
+import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 import { wipeLinkshuSeedBoundState } from "./linkshu/wipeLinkshuSeedBoundState";
 import { isNativePlatform } from "./runtime";
 import {

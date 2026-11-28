@@ -1,4 +1,4 @@
-import { buildCashuToken } from "../testUtils/cashuToken";
+import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import type { LocalNostrMessage } from "../app/types/appTypes";
 import { navigateTo } from "../hooks/useRouting";
 import { TokenTransfer } from "@linky-fit/linkshu";

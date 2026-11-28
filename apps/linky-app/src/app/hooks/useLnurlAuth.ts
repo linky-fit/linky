@@ -3,7 +3,7 @@ import React from "react";
 import { reportAppLog } from "../../devtools/inspector/appLog";
 import type { Translate } from "../../i18n";
 import { submitLnurlAuth, type LnurlAuthPreview } from "../../lnurlAuth";
-import { getUnknownErrorMessage } from "../../utils/unknown";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import {
   lnurlAuthBusyAtom,
   lnurlAuthDoneAtom,

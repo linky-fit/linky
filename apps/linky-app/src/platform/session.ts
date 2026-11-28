@@ -1,5 +1,5 @@
 import { reportAppLog } from "../devtools/inspector/appLog";
-import { INITIAL_MNEMONIC_STORAGE_KEY } from "../mnemonic";
+import { INITIAL_MNEMONIC_STORAGE_KEY } from "@linky-fit/linky-core/lib/mnemonic";
 import {
   CASHU_BIP85_MNEMONIC_STORAGE_KEY,
   NOSTR_NSEC_STORAGE_KEY,
@@ -9,7 +9,7 @@ import {
   clearStoredPushNsec,
   setStoredPushNsec,
 } from "../utils/pushNsecStorage";
-import { asNonEmptyString } from "../utils/validation";
+import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 import type {
   PlatformPorts,
   SecretRead,

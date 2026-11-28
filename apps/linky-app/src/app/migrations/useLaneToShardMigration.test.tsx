@@ -2,7 +2,7 @@ import { createId, type LinkyStore } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import { act, Suspense, use } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { makeTestLinkyStore } from "../../testUtils/linkyStore";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
 import {
   LANE_MIGRATION_DONE_STORAGE_KEY,

@@ -5,7 +5,7 @@ import {
   useAtomValue,
 } from "@linky-fit/linkstr-react";
 import React from "react";
-import { ContactId } from "../../../evoluIds";
+import { ContactId } from "@linky-fit/linky-core/lib/evoluIds";
 import { navigateTo } from "../../../hooks/useRouting";
 import type { Route } from "../../../types/route";
 import { CONTACTS_GUIDE_STEPS } from "../../lib/contactsGuideSteps";

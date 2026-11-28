@@ -47,9 +47,9 @@ import {
   paidOverlayContact,
   type PaidOverlayDetails,
 } from "@linky-fit/linky-core/lib/paidOverlay";
-import { recurringPaymentUpdate } from "../../lib/recurringPaymentStore";
+import { recurringPaymentUpdate } from "@linky-fit/linky-core/lib/recurringPaymentStore";
 import { recurringRecipient } from "../../lib/recurringRail";
-import { runWrite } from "../../lib/storeWrite";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import type {
   ContactRowLike,
   LoggedPaymentEventParams,

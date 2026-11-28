@@ -13,7 +13,7 @@ import {
   getBlossomUploadProxyUrl,
 } from "../../utils/blossomUploadProxy";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { isHttpUrl } from "../../utils/validation";
+import { isHttpUrl } from "@linky-fit/linky-core/utils/validation";
 
 const UPLOAD_URL = `${BLOSSOM_SERVER_URL}/upload`;
 const decodeUpload = Schema.decodeUnknownSync(

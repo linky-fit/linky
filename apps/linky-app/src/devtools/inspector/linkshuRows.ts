@@ -1,6 +1,6 @@
 import type { LinkshuInspectorEvent } from "@linky-fit/linkshu";
 import type { InspectorRow } from "./inspectorRows";
-import { isRecord } from "../../utils/unknown";
+import { isRecord } from "@linky-fit/linky-core/utils/unknown";
 
 const short = (id: string): string =>
   id.length > 9 ? `${id.slice(0, 8)}…` : id;

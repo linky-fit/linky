@@ -29,7 +29,7 @@ import { navigateTo, useRouting } from "../../../hooks/useRouting";
 import {
   isStatusFilterValue,
   parseStatusFilterValue,
-} from "../../../nostrStatus";
+} from "@linky-fit/linky-core/lib/nostrStatus";
 import {
   getProfilePictureUrl,
   loadCachedProfile,
@@ -41,7 +41,11 @@ import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { setStoredPushContactNames } from "../../../utils/pushContactNamesStorage";
 import { contactsToRestore } from "@linky-fit/linky-core/lib/chatUnread";
 import { onchainOperator } from "../../lib/onchainOperator";
-import { NO_WRITE, runWrite, type WriteOutcome } from "../../lib/storeWrite";
+import {
+  NO_WRITE,
+  runWrite,
+  type WriteOutcome,
+} from "@linky-fit/linky-core/lib/storeWrite";
 import {
   pendingUnknownContactAddAtom,
   unknownNamesAtom,

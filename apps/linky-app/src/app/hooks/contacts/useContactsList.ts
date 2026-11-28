@@ -2,7 +2,7 @@ import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import { getBankPaymentOfferCurrency } from "@linky-fit/proxy-payment";
 import React from "react";
 import { useRouting } from "../../../hooks/useRouting";
-import { buildStatusFilterValue } from "../../../nostrStatus";
+import { buildStatusFilterValue } from "@linky-fit/linky-core/lib/nostrStatus";
 import { NO_GROUP_FILTER } from "@linky-fit/linky-core/utils/constants";
 import { getContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
 import { isDeletedContact } from "../../../utils/contactName";

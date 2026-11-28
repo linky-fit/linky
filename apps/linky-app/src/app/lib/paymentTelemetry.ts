@@ -10,7 +10,7 @@ import {
   getTelemetryDevicePlatform,
 } from "../../platform/runtime";
 import { normalizeMintUrl } from "../../utils/mint";
-import { makeLocalId } from "../../utils/validation";
+import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
 import type {
   LocalPaymentTelemetryEvent,
   LoggedPaymentEventParams,

@@ -31,7 +31,7 @@ import {
   parseReceiveMethod,
   type ReceiveMethod,
 } from "./receiveMethod";
-import { trimString } from "./validation";
+import { trimString } from "@linky-fit/linky-core/utils/validation";
 
 import { nowSeconds, sleep } from "@linky-fit/linky-core/utils/time";
 

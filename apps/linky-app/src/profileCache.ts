@@ -4,7 +4,7 @@ import {
   safeLocalStorageGetJson,
   safeLocalStorageSetJson,
 } from "./utils/storage";
-import { isHttpUrl } from "./utils/validation";
+import { isHttpUrl } from "@linky-fit/linky-core/utils/validation";
 
 /**
  * v2 profile caches, keyed by npub. `updatedAt` is the Nostr event

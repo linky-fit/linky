@@ -34,12 +34,12 @@ import {
 import {
   buildCashuPaymentRequestMessage,
   parseCashuPaymentRequestMessage,
-} from "../lib/paymentRequestMessage";
+} from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import {
   paidAtSecByRequestId,
   receivedSatByRequestId,
 } from "../lib/paymentRequestStatus";
-import { runWrite } from "../lib/storeWrite";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { currentNpubAtom } from "../state/session/session";
 import {
   onchainConfigAtom,

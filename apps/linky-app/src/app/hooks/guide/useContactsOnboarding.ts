@@ -2,7 +2,7 @@ import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import { Effect } from "effect";
 import React from "react";
 import { useRouting } from "../../../hooks/useRouting";
-import { runWrite } from "../../lib/storeWrite";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import {
   contactsOnboardingHasBackedUpKeysAtom,
   contactsOnboardingHasPaidAtom,

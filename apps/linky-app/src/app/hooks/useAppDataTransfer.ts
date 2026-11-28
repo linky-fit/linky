@@ -21,13 +21,13 @@ import {
 } from "../../platform/fileExport";
 import { JsonValue } from "@linky-fit/linky-core/types/json";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { asRecord } from "../../utils/validation";
+import { asRecord } from "@linky-fit/linky-core/utils/validation";
 import { createCashuTokenId } from "../lib/cashuTokenIdentity";
 import {
   CASHU_TOKEN_STATE_ACCEPTED,
   normalizeCashuTokenState,
 } from "@linky-fit/linky-core/lib/cashuTokenState";
-import { runWrite } from "../lib/storeWrite";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import type { ContactRowLike } from "../types/appTypes";
 import { contactsAtom } from "../state/contacts/readModel";
 import {

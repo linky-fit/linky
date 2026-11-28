@@ -9,7 +9,7 @@ import {
   makeTestAppRegistry,
   signedInSession,
 } from "../../../testUtils/appRegistry";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { openSessionEvolu } from "./evolu";
 import { currentNpubAtom } from "./session";
 import { appOwnerIdAtom } from "./store";

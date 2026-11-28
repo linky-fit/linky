@@ -112,7 +112,7 @@ import {
   parseCashuPaymentRequestMessage,
   parseLinkyPaymentRequestDeclineMessage,
   type CashuPaymentRequestMessageInfo,
-} from "../app/lib/paymentRequestMessage";
+} from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import {
   paymentRequestAnswersByRumorId,
   type PaymentRequestStatus,

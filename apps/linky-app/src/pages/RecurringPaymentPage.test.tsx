@@ -13,12 +13,12 @@ import { contactsAtom } from "../app/state/contacts/readModel";
 import { defaultMintAtom } from "../app/state/wallet/defaultMint";
 import { payWithCashuEnabledAtom } from "../app/state/wallet/prefs";
 import { navigateTo } from "../hooks/useRouting";
-import { makeTestLinkyStore } from "../testUtils/linkyStore";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import {
   contactIdFor,
   DUE,
   recurringPaymentIdFor,
-} from "../testUtils/recurringOrders";
+} from "@linky-fit/linky-core/testing/recurringOrders";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { RecurringPaymentPage } from "./RecurringPaymentPage";
 

@@ -14,7 +14,10 @@ import { isDeletedContact } from "../../../utils/contactName";
 import { formatShortNpub } from "../../../utils/formatting";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { buildUnknownContactId } from "../../hooks/messages/contactIdentity";
-import { runWrite, type WriteOutcome } from "../../lib/storeWrite";
+import {
+  runWrite,
+  type WriteOutcome,
+} from "@linky-fit/linky-core/lib/storeWrite";
 import {
   messagesCommandsAtom,
   type MessagesCommands,

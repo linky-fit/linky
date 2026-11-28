@@ -19,7 +19,7 @@ import { isDeletedContact } from "../../../utils/contactName";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import type { MessageContactsGroupAssignment } from "../../../components/ChatMessage";
 import { blockPubkey, unblockPubkey } from "../../lib/blockList";
-import { runWrite } from "../../lib/storeWrite";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import {
   pendingContactsGroupAssignmentAtom,
   pendingUnknownContactAddAtom,

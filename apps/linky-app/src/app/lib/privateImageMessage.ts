@@ -15,8 +15,11 @@ import {
   BLOSSOM_SERVER_URL,
   getBlossomUploadProxyUrl,
 } from "../../utils/blossomUploadProxy";
-import { getUnknownErrorMessage, isRecord } from "../../utils/unknown";
-import { asNonEmptyString } from "../../utils/validation";
+import {
+  getUnknownErrorMessage,
+  isRecord,
+} from "@linky-fit/linky-core/utils/unknown";
+import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import type { I18nKey, Translate } from "../../i18n";
 

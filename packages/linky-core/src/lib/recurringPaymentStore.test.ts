@@ -1,10 +1,10 @@
 import type { RecurringPaymentRecord } from "@linky-fit/linksync";
 import { describe, expect, it } from "vitest";
-import { makeTestLinkyStore } from "../../testUtils/linkyStore";
+import { makeTestLinkyStore } from "../testing/linkyStore";
 import {
   contactIdFor,
   recurringPaymentIdFor,
-} from "../../testUtils/recurringOrders";
+} from "../testing/recurringOrders";
 import {
   readRecurringPaymentOrder,
   recurringProgressColumn,

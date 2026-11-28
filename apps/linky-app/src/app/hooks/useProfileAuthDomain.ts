@@ -80,7 +80,7 @@ import { currentNpubAtom } from "../state/session/session";
 import { useMessagesCommands } from "./messages/useMessagesCommands";
 import { buildLinkstrConfig } from "./useLinkstrConfigSync";
 import { clearLegacyLaneStorage } from "../migrations/laneToShardMigration";
-import { runWrite } from "../lib/storeWrite";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { localStorageKv, safeLocalStorageSet } from "../../utils/storage";
 import type { FilePickerHandle } from "../../utils/pickFile";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";

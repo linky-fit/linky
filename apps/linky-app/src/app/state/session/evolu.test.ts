@@ -8,7 +8,7 @@ import {
   makeTestAppRegistry,
   signedInSession,
 } from "../../../testUtils/appRegistry";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { AppMnemonicUnreadable, evoluAtom, openSessionEvolu } from "./evolu";
 import { sessionAtom } from "./session";
 import { linkyStoreAtom, SessionSignedOut } from "./store";

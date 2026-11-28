@@ -3,8 +3,8 @@ import type { SettingsRepository } from "@linky-fit/linksync";
 import React from "react";
 import { getInspectorEmissionEnabled } from "../../devtools/inspector/inspectorEnabled";
 import { reportInspectorRows } from "../../devtools/inspector/reportInspectorRows";
-import { parseProfileGeneralStatus } from "../../nostrStatus";
-import { runWrite } from "../lib/storeWrite";
+import { parseProfileGeneralStatus } from "@linky-fit/linky-core/lib/nostrStatus";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 
 /**
  * Carries the currencies the own profile status offers into the synced

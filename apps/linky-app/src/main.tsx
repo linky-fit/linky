@@ -61,7 +61,10 @@ import {
   reloadAfterWalletWork,
   WALLET_WORK_LOCK_NAME,
 } from "./utils/pwaUpdate";
-import { getUnknownErrorMessage, isRecord } from "./utils/unknown";
+import {
+  getUnknownErrorMessage,
+  isRecord,
+} from "@linky-fit/linky-core/utils/unknown";
 import type { EvoluError } from "./evolu";
 import { isDevBuild, isE2eBuild } from "./platform/buildEnv";
 import { registerServiceWorker } from "./platform/serviceWorker";
@@ -878,7 +881,7 @@ const bootstrap = async () => {
 
     if (Capacitor.isNativePlatform()) {
       setStage("secret-backfill");
-      await import("./platform/nativeSecretBackfill.ts")
+      await import("./platform/nativeSecretBackfill")
         .then(({ backfillNativeSecrets }) => backfillNativeSecrets())
         .catch((error: unknown) => {
           console.warn("[linky][boot] native secret backfill skipped", error);
@@ -915,13 +918,12 @@ const bootstrap = async () => {
       { makeWebPlatformPorts },
       { loadSession, mirrorPushNsec },
     ] = await Promise.all([
-      import("./App.tsx"),
-      import("./ErrorBoundary.tsx"),
-      import("./app/registry.ts"),
-      import("./app/state/session/evolu.ts"),
-      import("./app/state/session/initialLocalData.ts"),
-      import("./platform/ports.web.ts"),
-      import("./platform/session.ts"),
+      import("./App"),
+      import("./ErrorBoundary"),
+      import("./app/registry"),
+      import("./app/state/session/evolu"),
+      import("./platform/ports.web"),
+      import("./platform/session"),
     ]);
     console.log("[linky][boot] app modules loaded");
 
@@ -941,7 +943,7 @@ const bootstrap = async () => {
       safeLocalStorageRemove(EVOLU_WIPE_PENDING_STORAGE_KEY);
     // The native beacon outlives the page, so a signed-out boot stops whatever an earlier page left running.
     if (session._tag === "SignedOut" && Capacitor.isNativePlatform())
-      await import("./platform/nativeBridge.ts").then(({ stopNativeBeacon }) =>
+      await import("./platform/nativeBridge").then(({ stopNativeBeacon }) =>
         stopNativeBeacon(),
       );
     const registry = makeAppRegistry({ ports, session });
@@ -960,10 +962,10 @@ const bootstrap = async () => {
         },
         { probeLocalDatabase },
       ] = await Promise.all([
-        import("./platform/evolu.web.ts"),
+        import("./platform/evolu.web"),
         import("@linky-fit/linksync"),
         import("@linky-fit/linksync/evolu"),
-        import("./evolu.ts"),
+        import("./evolu"),
       ]);
       const memoryOnly = shouldUseInMemoryEvoluStorage();
       if (!memoryOnly && safeLocalStorageGet(EVOLU_WIPE_PENDING_STORAGE_KEY)) {
@@ -1061,7 +1063,7 @@ const bootstrap = async () => {
                         session.unreadable.has("appMnemonic")
                       ) {
                         const { AppMnemonicUnreadable } =
-                          await import("./app/state/session/evolu.ts");
+                          await import("./app/state/session/evolu");
                         throw new AppMnemonicUnreadable();
                       }
                       const hasEvoluRelay =
@@ -1337,7 +1339,7 @@ const bootstrap = async () => {
     }
     if (isDevBuild || isE2eBuild) {
       const { installLinkyE2eHooks } =
-        await import("./devtools/e2e/installLinkyE2eHooks.ts");
+        await import("./devtools/e2e/installLinkyE2eHooks");
       installLinkyE2eHooks(registry);
     }
 
@@ -1353,7 +1355,7 @@ const bootstrap = async () => {
       window.dispatchEvent(new Event("linky-app-mounted"));
       dynamicImportFetchRetry.clear();
       if (Capacitor.getPlatform() === "android" && !isDevBuild) {
-        void import("./platform/nativeLiveUpdate.ts").then(
+        void import("./platform/nativeLiveUpdate").then(
           ({ startNativeLiveUpdates }) => startNativeLiveUpdates(),
         );
       }

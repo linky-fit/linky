@@ -50,7 +50,7 @@ import {
   readNotificationOpenRoute,
   readNotificationOpenTarget,
 } from "../../lib/notificationOpenTarget";
-import { extractCashuTokenFromText } from "../../lib/tokenText";
+import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
 import {
   pendingLightningInvoiceAtom,
   pendingLnurlWithdrawAtom,

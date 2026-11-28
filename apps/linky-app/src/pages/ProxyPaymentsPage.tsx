@@ -23,7 +23,7 @@ import type { I18nKey } from "../i18n";
 import {
   PROFILE_STATUS_CURRENCIES,
   type ProfileStatusCurrency,
-} from "../nostrStatus";
+} from "@linky-fit/linky-core/lib/nostrStatus";
 import { currentNsecAtom } from "../app/state/session/session";
 const CURRENCY_LABEL_KEYS: Record<ProfileStatusCurrency, I18nKey> = {
   BRL: "proxyPaymentsProvideBrl",

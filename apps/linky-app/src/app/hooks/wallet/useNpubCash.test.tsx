@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { signedInSession } from "../../../testUtils/appRegistry";
 import { createSecretKey } from "../../../testUtils/nostrKeys";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import type { WriteOutcome } from "../../lib/storeWrite";
+import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
 import { sessionAtom } from "../../state/session/session";
 import { useApplyDefaultMint, useOwnedLightningAddresses } from "./useNpubCash";
 

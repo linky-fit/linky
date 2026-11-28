@@ -5,7 +5,7 @@ import type { ContactId } from "../../../evolu";
 import { useLatest } from "../../../hooks/useLatest";
 import { onMessageJobFailed } from "../messages/outboxResults";
 import { sleep } from "@linky-fit/linky-core/utils/time";
-import { getUnknownErrorMessage } from "../../../utils/unknown";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import type {
   AppendLocalNostrMessage,
   LocalNostrMessage,

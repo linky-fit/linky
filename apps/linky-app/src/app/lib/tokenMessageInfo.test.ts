@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCashuToken } from "../../testUtils/cashuToken";
+import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import {
   serializePrivateImageMessage,
   type PrivateImageMessagePayload,
@@ -9,7 +9,7 @@ import {
   getCashuTokenMessageInfo,
   readCashuTokenMemo,
 } from "./tokenMessageInfo";
-import { tokenProofsKey } from "./tokenText";
+import { tokenProofsKey } from "@linky-fit/linky-core/lib/tokenText";
 
 describe("getCashuTokenMessageInfo", () => {
   it("renders cashu.me legacy proof bundles as claimable tokens", () => {

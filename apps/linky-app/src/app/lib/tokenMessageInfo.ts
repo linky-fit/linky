@@ -2,7 +2,10 @@ import { parseTokenText } from "@linky-fit/linkshu";
 import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
 import type { I18nKey } from "../../i18n";
 import { parsePrivateImageMessage } from "./privateImageMessage";
-import { extractCashuTokenFromText, tokenProofsKey } from "./tokenText";
+import {
+  extractCashuTokenFromText,
+  tokenProofsKey,
+} from "@linky-fit/linky-core/lib/tokenText";
 import { boundedMemo } from "@linky-fit/linky-core/utils/boundedMemo";
 import { isHiddenTestMint } from "../../utils/mint";
 

@@ -24,7 +24,10 @@ import { createSecretKey } from "../../../testUtils/nostrKeys";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import type { PrivateImageMessagePayload } from "../../lib/privateImageMessage";
 import { serializePrivateImageMessage } from "../../lib/privateImageMessage";
-import { NO_WRITE, type WriteOutcome } from "../../lib/storeWrite";
+import {
+  NO_WRITE,
+  type WriteOutcome,
+} from "@linky-fit/linky-core/lib/storeWrite";
 import type {
   AppendLocalNostrMessage,
   ContactIdentityRowLike,

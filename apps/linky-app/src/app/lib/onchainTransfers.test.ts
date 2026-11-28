@@ -21,7 +21,7 @@ import {
 import { Effect } from "effect";
 import { nip19 } from "nostr-tools";
 import { describe, expect, it } from "vitest";
-import { makeTestLinkyStore } from "../../testUtils/linkyStore";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import {
   MAINNET_ADDRESS,
   REGTEST_ADDRESS,
@@ -42,7 +42,7 @@ import {
   type NewOnchainTransferDraft,
   type OnchainTransferView,
 } from "./onchainTransfers";
-import { buildCashuPaymentRequestMessage } from "./paymentRequestMessage";
+import { buildCashuPaymentRequestMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 
 const operator = makeIdentity().pubkey;
 const config = onchainConfigFixture();

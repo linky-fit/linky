@@ -6,7 +6,7 @@ import {
   isTerminalBankPaymentOfferStatus,
   type BankPaymentOffer,
 } from "@linky-fit/proxy-payment";
-import { extractCashuTokenFromText } from "../../lib/tokenText";
+import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
 import { formatChatMessagePreviewText } from "../../lib/chatMessageDisplay";
 import {
   isOpenBankPaymentOffer,
@@ -17,7 +17,7 @@ import type {
   RouteWithOptionalId,
 } from "../../types/appTypes";
 import type { InsertedChatMessage } from "./chatInbox";
-import { trimString } from "../../../utils/validation";
+import { trimString } from "@linky-fit/linky-core/utils/validation";
 import type { Translate } from "../../../i18n";
 
 const PAYMENT_NOTICE_MATCH_WINDOW_SECONDS = 120;

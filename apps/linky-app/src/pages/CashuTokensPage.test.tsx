@@ -5,7 +5,7 @@ import { act, type ComponentProps } from "react";
 import { afterEach, assert, describe, expect, it, vi } from "vitest";
 import { en } from "@linky-fit/linky-core/i18n/en";
 import { createStoredProofFixture } from "../testUtils/cashuInventory";
-import { buildCashuToken } from "../testUtils/cashuToken";
+import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { navigateTo } from "../hooks/useRouting";
 import { CashuTokensPage } from "./CashuTokensPage";

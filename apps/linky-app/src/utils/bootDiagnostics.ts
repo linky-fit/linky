@@ -9,7 +9,7 @@ import {
   safeSessionStorageRemove,
   safeSessionStorageSet,
 } from "./storage";
-import { getUnknownErrorMessage } from "./unknown";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 
 // index.html moves `current` to `previous` before this module loads, so the
 // previous attempt survives even a reload whose bundle never starts.

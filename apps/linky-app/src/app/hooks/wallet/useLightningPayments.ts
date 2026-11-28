@@ -8,7 +8,7 @@ import {
 } from "../../../lnurlPay";
 import { navigateTo } from "../../../hooks/useRouting";
 import type { Route } from "../../../types/route";
-import { getUnknownErrorMessage } from "../../../utils/unknown";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import type {
   LightningInvoiceQuote,
   PayInvoiceOptions,

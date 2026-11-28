@@ -29,7 +29,7 @@ vi.mock("../../../hooks/useRouting", () => ({
   navigateTo: navigateToMock,
 }));
 
-import { parseCashuPaymentRequestMessage } from "../../lib/paymentRequestMessage";
+import { parseCashuPaymentRequestMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import type { ReceivedSatByRequestId } from "../../lib/paymentRequestStatus";
 import { useTopupFlow, useTopupInvoice } from "./useTopupFlow";
 

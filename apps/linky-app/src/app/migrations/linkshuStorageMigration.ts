@@ -21,8 +21,8 @@
 // Keep the seed-bound wipe itself after removing its migration prologue.
 
 import { parseMintUrl } from "@linky-fit/linkshu";
-import { readField } from "../../utils/unknown";
-import { asNonEmptyString } from "../../utils/validation";
+import { readField } from "@linky-fit/linky-core/utils/unknown";
+import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 
 const DONE_STORAGE_KEY = "linky.linkshu_storage_migration_v1";
 

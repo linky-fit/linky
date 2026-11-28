@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { JsonValue } from "@linky-fit/linky-core/types/json";
 import { NPUB_CASH_REQUEST_TIMEOUT_MS } from "./npubCashServer";
-import { asRecord, isHttpUrl } from "./validation";
+import { asRecord, isHttpUrl } from "@linky-fit/linky-core/utils/validation";
 
 /**
  * Upstream npubcash-server (v2 API) holds no proofs. It lists the mint quotes

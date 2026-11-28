@@ -11,10 +11,10 @@ import {
   PROFILE_STATUS_CURRENCIES,
   type ProfileStatusCurrency,
   parseProfileGeneralStatus,
-} from "../../../nostrStatus";
+} from "@linky-fit/linky-core/lib/nostrStatus";
 import { saveCachedStatus } from "../../../profileCache";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { runWrite } from "../../lib/storeWrite";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import {
   myProfileAtom,
   profileStatusSavingAtom,

@@ -13,7 +13,7 @@ import { encodeTransferUpdateColumn } from "@linky-fit/onchain-transfer";
 import { Effect, Exit } from "effect";
 import React, { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeTestLinkyStore } from "../../testUtils/linkyStore";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import {
   onchainConfigFixture,
   onchainTransferUpdateFixture,
@@ -25,7 +25,7 @@ import {
   planOnchainTransfer,
   type OnchainTransferView,
 } from "../lib/onchainTransfers";
-import type { CashuPaymentRequestMessageInfo } from "../lib/paymentRequestMessage";
+import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import type { OnchainTransferPaymentOptions } from "../state/wallet/walletCommands";
 
 const { navigateTo, payOnchainTransferPaymentRequest, saveNpubContact, state } =

@@ -2,8 +2,8 @@ import { LinkPreview, Stack } from "@linky-fit/ui";
 import React from "react";
 import { useDivRef } from "../hooks/useDivRef";
 import { isNativePlatform } from "../platform/runtime";
-import { isRecord } from "../utils/unknown";
-import { asNonEmptyString } from "../utils/validation";
+import { isRecord } from "@linky-fit/linky-core/utils/unknown";
+import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 
 interface LinkPreview {
   description: string | null;

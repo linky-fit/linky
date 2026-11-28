@@ -14,7 +14,7 @@ import {
 } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import type { BankPaymentOfferInfo } from "@linky-fit/proxy-payment";
-import type { CashuPaymentRequestMessageInfo } from "../app/lib/paymentRequestMessage";
+import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { serializePrivateImageMessage } from "../app/lib/privateImageMessage";
 import type { CashuTokenMessageInfo } from "../app/lib/tokenMessageInfo";
 import type { LocalNostrMessage } from "../app/types/appTypes";

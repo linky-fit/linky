@@ -12,7 +12,7 @@ import type * as MintInfoHooks from "../app/hooks/mint/useMintInfo";
 import type * as Shell from "../app/hooks/shell";
 import type { MintMove } from "../app/hooks/mint/useMoveMintFunds";
 import type { MintRuntime } from "../app/state/wallet/mintInfo";
-import type { WriteOutcome } from "../app/lib/storeWrite";
+import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
 import type { LocalMintInfoRow } from "../app/types/appTypes";
 import type { MintIcon } from "../utils/mint";
 

@@ -14,7 +14,10 @@ import {
   normalizeOwnLightningUsername,
 } from "./npubCashUsernameClaim";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { asNonEmptyString, asRecord } from "./validation";
+import {
+  asNonEmptyString,
+  asRecord,
+} from "@linky-fit/linky-core/utils/validation";
 
 interface NpubCashProfileInfo {
   mintUrl: string | null;

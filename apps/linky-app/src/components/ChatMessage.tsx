@@ -43,7 +43,7 @@ import {
   extractMessageLinks,
   normalizeMessageLinkMatch,
 } from "@linky-fit/linky-core/lib/messageLinks";
-import type { CashuPaymentRequestMessageInfo } from "../app/lib/paymentRequestMessage";
+import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import {
   canSharePrivateImage,
   downloadPrivateImageBlob,
@@ -58,7 +58,7 @@ import {
   cashuTokenStateKey,
   type CashuTokenMessageInfo,
 } from "../app/lib/tokenMessageInfo";
-import { isStandaloneCashuTokenMessage } from "../app/lib/tokenText";
+import { isStandaloneCashuTokenMessage } from "@linky-fit/linky-core/lib/tokenText";
 import type {
   ChatReactionChip,
   LocalNostrMessage,

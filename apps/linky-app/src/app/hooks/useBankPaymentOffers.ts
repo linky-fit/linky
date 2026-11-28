@@ -52,8 +52,8 @@ import {
   withLocalStorageLeaseLock,
 } from "../../utils/storage";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { getUnknownErrorMessage } from "../../utils/unknown";
-import { makeLocalId } from "../../utils/validation";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
+import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
 import {
   BANK_PAYMENT_OFFER_DETAILS_LOCK_KEY_PREFIX,
   BANK_PAYMENT_OFFER_STAGGER_LOCK_KEY_PREFIX,

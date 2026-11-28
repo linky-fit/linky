@@ -5,7 +5,7 @@ import type {
 } from "@linky-fit/linkshu";
 import { Atom } from "effect/reactivity";
 import type { PendingSiteLogin } from "../../../siteLogin";
-import type { CashuPaymentRequestMessageInfo } from "../../lib/paymentRequestMessage";
+import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import type { ContactRowLike, LocalNostrMessage } from "../../types/appTypes";
 import type {
   PaymentRequestQuote,

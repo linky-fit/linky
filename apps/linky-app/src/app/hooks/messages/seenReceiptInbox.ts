@@ -2,7 +2,10 @@ import type {
   OwnSeenReceiptConfirmed,
   SeenReceiptReceived,
 } from "@linky-fit/linkstr";
-import { NO_WRITE, type WriteOutcome } from "../../lib/storeWrite";
+import {
+  NO_WRITE,
+  type WriteOutcome,
+} from "@linky-fit/linky-core/lib/storeWrite";
 
 /** Peer's reported seen window: our messages in (sinceSec, seenUpToSec]. */
 export interface PeerSeenWindow {

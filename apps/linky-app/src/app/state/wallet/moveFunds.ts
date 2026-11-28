@@ -12,8 +12,8 @@ import {
   normalizeMintUrl,
   toMintUrl,
 } from "../../../utils/mint";
-import { getUnknownErrorMessage } from "../../../utils/unknown";
-import { describeTaggedCashuError } from "../../lib/cashuStoredError";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
+import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
 import { visibleWalletBalances } from "../../lib/testMintGate";
 import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
 import { allowTestMintsAtom } from "../session/settings";

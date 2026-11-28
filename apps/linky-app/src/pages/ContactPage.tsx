@@ -26,7 +26,7 @@ import { FEEDBACK_CONTACT_NPUB } from "@linky-fit/linky-core/utils/constants";
 import type { ContactId } from "../evolu";
 import { navigateTo } from "../hooks/useRouting";
 import type { Translate } from "../i18n";
-import { formatDisplayGeneralStatus } from "../nostrStatus";
+import { formatDisplayGeneralStatus } from "@linky-fit/linky-core/lib/nostrStatus";
 import { loadCachedProfile } from "../profileCache";
 import { getContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
 import {

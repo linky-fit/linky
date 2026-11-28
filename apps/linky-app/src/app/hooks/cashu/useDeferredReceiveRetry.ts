@@ -7,7 +7,7 @@ import { useDeferredOnlineReady } from "../../../hooks/useDeferredOnlineReady";
 import { useLatest } from "../../../hooks/useLatest";
 import type { Translate } from "../../../i18n";
 import type { DisplayAmountParts } from "../../../utils/displayAmounts";
-import { getUnknownErrorMessage } from "../../../utils/unknown";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import type { PaidOverlayDetails } from "@linky-fit/linky-core/lib/paidOverlay";
 import { touchReceivingMint } from "@linky-fit/linky-core/lib/receivingMint";
 import type { ReceivingMintBookkeeping } from "@linky-fit/linky-core/lib/receivingMint";

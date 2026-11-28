@@ -1,5 +1,5 @@
 import type { NostrIdentityRecord } from "@linky-fit/linksync";
-import { trimString } from "../../utils/validation";
+import { trimString } from "../utils/validation";
 
 export interface SyncedNostrIdentity {
   nsec: string;

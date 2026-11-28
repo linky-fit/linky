@@ -9,7 +9,7 @@ import {
 import { Effect } from "effect";
 import { act } from "react";
 import { afterEach, expect, it } from "vitest";
-import { makeTestLinkyStore } from "../../testUtils/linkyStore";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
 import { LOCAL_HIDDEN_LISTINGS_KEY } from "./hiddenListingsMigration";
 import { useHiddenListingsMigration } from "./useHiddenListingsMigration";

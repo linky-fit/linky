@@ -11,7 +11,7 @@ import {
   safeLocalStorageRemove,
 } from "../../utils/storage";
 import { isBlockedPubkey } from "../lib/blockList";
-import { runWrite } from "../lib/storeWrite";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import {
   overlayRowsToImport,
   unknownSenderOverlayKey,

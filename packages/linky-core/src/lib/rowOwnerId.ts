@@ -1,4 +1,4 @@
-import { readField } from "../../utils/unknown";
+import { readField } from "../utils/unknown";
 
 export const readRowOwnerId = (row: unknown): string => {
   const ownerId = readField(row, "ownerId");

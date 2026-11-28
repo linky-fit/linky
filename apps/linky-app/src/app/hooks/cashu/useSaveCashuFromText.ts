@@ -9,7 +9,7 @@ import type { RunQueuedTask } from "../../state/wallet/opQueue";
 import { parseTokenText } from "@linky-fit/linkshu";
 import { navigateTo } from "../../../hooks/useRouting";
 import type { DisplayAmountParts } from "../../../utils/displayAmounts";
-import { getUnknownErrorMessage } from "../../../utils/unknown";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import type {
   LoggedPaymentEventParams,
   PaymentTelemetryPaymentType,
@@ -17,7 +17,7 @@ import type {
 import {
   describeTaggedCashuError,
   isTransientCashuErrorTag,
-} from "../../lib/cashuStoredError";
+} from "@linky-fit/linky-core/lib/cashuStoredError";
 import { isUnknownContactId } from "../messages/contactIdentity";
 import type { ReceiveCashuToken } from "../composition/useLinkshuComposition";
 import { touchReceivingMint } from "@linky-fit/linky-core/lib/receivingMint";

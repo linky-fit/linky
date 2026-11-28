@@ -1,6 +1,6 @@
 import { createId } from "@linky-fit/linksync";
 import { describe, expect, it } from "vitest";
-import { makeTestLinkyStore } from "../../testUtils/linkyStore";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { legacyProofsToMarkSpent } from "./legacySpentProofs";
 
 const legacyOwner = makeTestLinkyStore(1).appOwner.id;

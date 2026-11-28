@@ -10,9 +10,9 @@ import { Cause, Exit, Schema } from "effect";
 import React from "react";
 import { reportAppLog } from "../../../devtools/inspector/appLog";
 import type { Translate } from "../../../i18n";
-import { makeLocalId } from "../../../utils/validation";
+import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
 import { parsePrivateImageMessage } from "../../lib/privateImageMessage";
-import type { WriteOutcome } from "../../lib/storeWrite";
+import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
 import type {
   ContactIdentityRowLike,
   LocalNostrMessage,

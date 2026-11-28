@@ -8,7 +8,11 @@ import { Effect } from "effect";
 import { reportAppLog } from "../../../devtools/inspector/appLog";
 import { operatorTransferUpdate } from "../../lib/onchainOperator";
 import { onchainTransferUpdatePatch } from "../../lib/onchainTransfers";
-import { NO_WRITE, runWrite, type WriteOutcome } from "../../lib/storeWrite";
+import {
+  NO_WRITE,
+  runWrite,
+  type WriteOutcome,
+} from "@linky-fit/linky-core/lib/storeWrite";
 
 export interface OnchainTransferInboxContext {
   /** Null when this build knows no on-chain operator. */

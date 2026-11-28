@@ -7,14 +7,18 @@ import type {
   RumorId,
 } from "@linky-fit/linkstr";
 import { isPubkey, isRumorId } from "@linky-fit/linkstr";
-import { allWrites, NO_WRITE, type WriteOutcome } from "../../lib/storeWrite";
+import {
+  allWrites,
+  NO_WRITE,
+  type WriteOutcome,
+} from "@linky-fit/linky-core/lib/storeWrite";
 import type {
   AppendLocalNostrReaction,
   LocalNostrMessage,
   LocalNostrReaction,
   UpdateLocalNostrReaction,
 } from "../../types/appTypes";
-import { trimString } from "../../../utils/validation";
+import { trimString } from "@linky-fit/linky-core/utils/validation";
 
 const MAX_DEFERRED_REACTIONS = 1000;
 

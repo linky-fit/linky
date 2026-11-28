@@ -9,7 +9,7 @@ import {
 import { hasMessageEntityPreview } from "@linky-fit/linky-core/lib/messageEntityPreview";
 import type { CashuTokenMessageInfo } from "../app/lib/tokenMessageInfo";
 import type { ContactRowLike, LocalNostrMessage } from "../app/types/appTypes";
-import { parseProfileGeneralStatus } from "../nostrStatus";
+import { parseProfileGeneralStatus } from "@linky-fit/linky-core/lib/nostrStatus";
 import { isDeletedMessage } from "../app/lib/deletedMessage";
 import { getContactName } from "../utils/contactName";
 import {

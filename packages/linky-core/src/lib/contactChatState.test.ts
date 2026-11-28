@@ -6,7 +6,7 @@ import {
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
-import { makeTestLinkyStore } from "../../testUtils/linkyStore";
+import { makeTestLinkyStore } from "../testing/linkyStore";
 import { joinContactChatState } from "./contactChatState";
 
 describe("joinContactChatState", () => {

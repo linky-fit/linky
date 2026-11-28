@@ -1,5 +1,8 @@
 import { Option, Schema } from "effect";
-import { getUnknownErrorMessage, isRecord } from "./unknown";
+import {
+  getUnknownErrorMessage,
+  isRecord,
+} from "@linky-fit/linky-core/utils/unknown";
 import type { JsonRecord, JsonValue } from "@linky-fit/linky-core/types/json";
 import { sleep } from "@linky-fit/linky-core/utils/time";
 

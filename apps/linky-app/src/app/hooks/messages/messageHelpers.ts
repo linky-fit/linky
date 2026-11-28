@@ -4,7 +4,7 @@ import {
   DELETED_MESSAGE_CONTENT,
   isDeletedMessage,
 } from "../../lib/deletedMessage";
-import { trimString } from "../../../utils/validation";
+import { trimString } from "@linky-fit/linky-core/utils/validation";
 
 type ConversationScope = Pick<LocalNostrMessage, "contactId" | "direction">;
 

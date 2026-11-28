@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { getUnknownErrorMessage } from "../../utils/unknown";
+import { getUnknownErrorMessage } from "../utils/unknown";
 
 export type WriteOutcome = { ok: true } | { ok: false; error: string };
 

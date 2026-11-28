@@ -2,7 +2,7 @@ import type {
   ChatReactionChip,
   LocalNostrReaction,
 } from "../../types/appTypes";
-import { trimString } from "../../../utils/validation";
+import { trimString } from "@linky-fit/linky-core/utils/validation";
 
 export const aggregateReactions = (
   reactions: readonly LocalNostrReaction[],

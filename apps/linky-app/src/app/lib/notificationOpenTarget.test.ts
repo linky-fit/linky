@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { describe, expect, it } from "vitest";
-import { readNotificationOpenData } from "./notificationOpen";
+import { readNotificationOpenData } from "@linky-fit/linky-core/lib/notificationOpen";
 import {
   consumeNotificationOpenDetailFromHash,
   readNotificationOpenTarget,

@@ -1,10 +1,10 @@
 import type { IconName, Tone } from "@linky-fit/ui";
 import type { TransactionId } from "@linky-fit/linksync";
 import type { ContactId } from "../../evolu";
-import type { ContactWithChatState } from "../lib/contactChatState";
-import type { WriteOutcome } from "../lib/storeWrite";
+import type { ContactWithChatState } from "@linky-fit/linky-core/lib/contactChatState";
+import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
 import type { I18nKey } from "../../i18n";
-import type { ProfileStatusCurrency } from "../../nostrStatus";
+import type { ProfileStatusCurrency } from "@linky-fit/linky-core/lib/nostrStatus";
 import type {
   Pubkey,
   PaymentTelemetryAppRuntime,

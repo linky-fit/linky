@@ -13,7 +13,7 @@ import {
   safeLocalStorageRemove,
   safeLocalStorageSet,
 } from "../utils/storage";
-import { getUnknownErrorMessage } from "../utils/unknown";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import {
   bundleSha256,
   isNewerVersion,

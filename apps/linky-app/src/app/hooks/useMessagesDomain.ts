@@ -19,8 +19,11 @@ import {
   safeLocalStorageRemove,
   safeLocalStorageSet,
 } from "../../utils/storage";
-import { trimString } from "../../utils/validation";
-import { allWrites, type WriteOutcome } from "../lib/storeWrite";
+import { trimString } from "@linky-fit/linky-core/utils/validation";
+import {
+  allWrites,
+  type WriteOutcome,
+} from "@linky-fit/linky-core/lib/storeWrite";
 import { chatWritesAtom } from "../state/messages/chatWrites";
 import {
   chatMessagesAtom,

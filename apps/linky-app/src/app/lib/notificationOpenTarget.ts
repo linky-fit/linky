@@ -1,7 +1,7 @@
-import { asNonEmptyString } from "../../utils/validation";
+import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 import { normalizePubkeyHex } from "../hooks/messages/contactIdentity";
-import { unwrapNotificationOpenValue } from "./notificationOpen";
-import { readField } from "../../utils/unknown";
+import { unwrapNotificationOpenValue } from "@linky-fit/linky-core/lib/notificationOpen";
+import { readField } from "@linky-fit/linky-core/utils/unknown";
 
 interface NotificationOpenTarget {
   outerEventId: string;

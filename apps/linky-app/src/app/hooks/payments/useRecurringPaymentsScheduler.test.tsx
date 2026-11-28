@@ -33,13 +33,13 @@ import {
 import { Effect, Result } from "effect";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import {
   contactIdFor,
   DUE,
   HOUR,
   recurringPaymentIdFor,
-} from "../../../testUtils/recurringOrders";
+} from "@linky-fit/linky-core/testing/recurringOrders";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import type { ContactRowLike } from "../../types/appTypes";
 import type { CashuEnvelopes } from "../composition/useLinkshuComposition";

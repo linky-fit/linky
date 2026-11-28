@@ -3,7 +3,7 @@ import { MintUrl } from "@linky-fit/linkshu";
 import React, { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import type { CashuPaymentRequestMessageInfo } from "../../lib/paymentRequestMessage";
+import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import type {
   PaymentRequestQuote,
   QuotePaymentRequestOutcome,
