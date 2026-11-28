@@ -8,7 +8,7 @@ import {
 } from "@linky-fit/linkstr";
 import { getPublicKey } from "nostr-tools";
 import { describe, expect, it, vi } from "vitest";
-import { createSecretKey } from "../../../testUtils/nostrKeys";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import type { PushToastOptions } from "../../../hooks/useToasts";
 import type { BankPaymentOffer } from "@linky-fit/proxy-payment";

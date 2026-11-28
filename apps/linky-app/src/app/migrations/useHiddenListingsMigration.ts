@@ -7,8 +7,8 @@ import {
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import React from "react";
-import { getInspectorEmissionEnabled } from "../../devtools/inspector/inspectorEnabled";
-import { reportInspectorRows } from "../../devtools/inspector/reportInspectorRows";
+import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
+import { reportInspectorRows } from "@linky-fit/linky-core/inspector/inspector";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import {
   forgetLocalHiddenListings,

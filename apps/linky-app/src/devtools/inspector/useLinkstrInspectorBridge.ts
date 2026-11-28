@@ -6,8 +6,8 @@ import {
 } from "@linky-fit/linkstr-react";
 import React from "react";
 import { useInspectorEmissionEnabled } from "./inspectorEnabled";
-import { linkstrEventToRow } from "./linkstrRows";
-import { reportInspectorRows } from "./reportInspectorRows";
+import { linkstrEventToRow } from "@linky-fit/linky-core/inspector/linkstrRows";
+import { reportInspectorRows } from "@linky-fit/linky-core/inspector/inspector";
 
 export const useLinkstrInspectorBridge = () => {
   const inspectorEmissionEnabled = useInspectorEmissionEnabled();

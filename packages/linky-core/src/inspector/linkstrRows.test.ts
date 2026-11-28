@@ -31,7 +31,7 @@ import {
 } from "@linky-fit/linkstr";
 import { getPublicKey } from "nostr-tools";
 import { describe, expect, it } from "vitest";
-import { createSecretKey } from "../../testUtils/nostrKeys";
+import { createSecretKey } from "../testing/nostrKeys";
 import { linkstrEventToRow } from "./linkstrRows";
 
 const pubkey = Pubkey.make(getPublicKey(createSecretKey(7)));

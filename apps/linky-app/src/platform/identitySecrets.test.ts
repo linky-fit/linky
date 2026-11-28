@@ -11,7 +11,7 @@ vi.mock("./runtime", async (importOriginal) => ({
   getPlatformTarget: () => (mocks.isNativePlatform() ? "android" : "web"),
   isNativePlatform: mocks.isNativePlatform,
 }));
-vi.mock("../devtools/inspector/appLog", () => ({
+vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
   reportAppLog: mocks.reportAppLog,
 }));
 vi.mock("./linkshu/wipeLinkshuSeedBoundState", () => ({

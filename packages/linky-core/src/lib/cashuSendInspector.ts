@@ -1,5 +1,5 @@
-import { reportInspectorRows } from "../../devtools/inspector/reportInspectorRows";
-import { getInspectorEmissionEnabled } from "../../devtools/inspector/inspectorEnabled";
+import { reportInspectorRows } from "../inspector/inspector";
+import { getInspectorEmissionEnabled } from "../inspector/inspector";
 
 /**
  * App-only fact linkshu cannot see: a `pending` send was closed because its

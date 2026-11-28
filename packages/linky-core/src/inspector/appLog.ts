@@ -1,6 +1,8 @@
-import { getInspectorEmissionEnabled } from "./inspectorEnabled";
-import type { InspectorRow } from "./inspectorRows";
-import { reportInspectorRows } from "./reportInspectorRows";
+import {
+  getInspectorEmissionEnabled,
+  reportInspectorRows,
+  type InspectorRow,
+} from "./inspector";
 
 type AppLogRow = Pick<InspectorRow, "payload" | "summary" | "tag"> & {
   links?: InspectorRow["links"];

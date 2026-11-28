@@ -2,7 +2,7 @@ import { bip39MnemonicToSeed } from "@linky-fit/identity";
 import { Bip39Seed, Restore, runLinkshu } from "@linky-fit/linkshu";
 import { Effect } from "effect";
 import { migrateLegacyCashuLocalState } from "../../app/migrations/linkshuStorageMigration";
-import { linkshuAppInspector } from "../../devtools/inspector/linkshuInspector";
+import { linkshuAppInspector } from "@linky-fit/linky-core/inspector/linkshuInspector";
 import { localStorageKeyValueStore } from "./localStorageKeyValueStore";
 
 /**

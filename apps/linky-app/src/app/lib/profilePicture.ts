@@ -6,7 +6,7 @@ import {
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { Schema } from "effect";
-import { reportAppLog } from "../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { decodeBase64Url } from "@linky-fit/linky-core/utils/base64";
 import {
   BLOSSOM_SERVER_URL,

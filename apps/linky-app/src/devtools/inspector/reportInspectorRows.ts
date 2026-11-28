@@ -6,11 +6,15 @@ import type { JsonRecord, JsonValue } from "@linky-fit/linky-core/types/json";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { clientInspectorStore } from "./clientInspectorStore";
 import {
+  getInspectorEmissionEnabled,
   getInspectorEnabled,
   getInspectorLogsEnabled,
 } from "./inspectorEnabled";
 import { INSPECTOR_REPORT_PATH } from "./inspectorRows";
-import type { InspectorRow } from "./inspectorRows";
+import type {
+  InspectorRow,
+  InspectorSink,
+} from "@linky-fit/linky-core/inspector/inspector";
 import { isDevBuild } from "../../platform/buildEnv";
 
 // App side of the inspector: prepare each row once, then fan it out to every
@@ -108,7 +112,7 @@ const scheduleFlush = (): void => {
   flushTimeoutId = setTimeout(flushPendingRows, FLUSH_DELAY_MS);
 };
 
-export const reportInspectorRows = (rows: InspectorRow[]): void => {
+const reportInspectorRows = (rows: InspectorRow[]): void => {
   if (rows.length === 0) return;
 
   const preparedRows = rows.map(
@@ -138,4 +142,10 @@ export const reportInspectorRows = (rows: InspectorRow[]): void => {
     pendingRows.splice(0, pendingRows.length - MAX_PENDING_ROWS);
   }
   scheduleFlush();
+};
+
+/** The browser's sinks: the in-page store, the persistent log and, in dev, the collector. */
+export const browserInspectorSink: InspectorSink = {
+  enabled: getInspectorEmissionEnabled,
+  report: reportInspectorRows,
 };

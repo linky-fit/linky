@@ -15,7 +15,7 @@ import {
   settledMeltOfOperation,
   settledMeltOfResult,
   type SettledMelt,
-} from "../../lib/meltRecovery";
+} from "@linky-fit/linky-core/lib/meltRecovery";
 import type { ResumePendingCashuMelts } from "../composition/useLinkshuComposition";
 import { useResumeOnLaunchAndOnline } from "../useResumeOnLaunchAndOnline";
 

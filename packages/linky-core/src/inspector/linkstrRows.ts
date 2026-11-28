@@ -14,8 +14,8 @@ import {
   WrapDropped,
 } from "@linky-fit/linkstr";
 import { Option, Schema } from "effect";
-import { nostrKindLabel } from "../nostrKindNames";
-import type { InspectorRow } from "./inspectorRows";
+import { nostrKindLabel } from "./nostrKindNames";
+import type { InspectorRow } from "./inspector";
 
 const short = (id: string): string => id.slice(0, 8) + "…";
 

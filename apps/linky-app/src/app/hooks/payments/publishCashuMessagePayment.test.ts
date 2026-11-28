@@ -17,7 +17,7 @@ import {
 import { Exit } from "effect";
 import { getPublicKey, nip19 } from "nostr-tools";
 import { describe, expect, it, vi } from "vitest";
-import { createSecretKey } from "../../../testUtils/nostrKeys";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import {
   NO_WRITE,

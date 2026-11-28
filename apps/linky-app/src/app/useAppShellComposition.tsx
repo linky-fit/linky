@@ -1,6 +1,6 @@
 import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import { reportAppLog } from "../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useRouting } from "../hooks/useRouting";
 import { shouldRenderNativeNfcWritePrompt } from "../platform/nativeBridge";
 import { useCashuWalletComposition } from "./hooks/composition/useCashuWalletComposition";

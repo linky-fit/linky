@@ -1,7 +1,7 @@
 import { useAtom } from "@linky-fit/linkstr-react";
 import { Schema } from "effect";
 import React from "react";
-import { reportAppLog } from "../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import {
   loadRecommendedRelays,
   RecommendedRelayLists,

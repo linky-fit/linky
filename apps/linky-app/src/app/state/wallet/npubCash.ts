@@ -8,8 +8,8 @@ import {
 } from "@linky-fit/linkstr";
 import { Result, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { getInspectorEmissionEnabled } from "../../../devtools/inspector/inspectorEnabled";
-import { reportInspectorRows } from "../../../devtools/inspector/reportInspectorRows";
+import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
+import { reportInspectorRows } from "@linky-fit/linky-core/inspector/inspector";
 import { JsonValue } from "@linky-fit/linky-core/types/json";
 import {
   LOCAL_NPUB_CASH_CLAIM_INBOX_STORAGE_KEY_PREFIX,

@@ -1,8 +1,8 @@
 import { Inspector } from "@linky-fit/linkshu";
 import { Layer, Stream } from "effect";
-import { getInspectorEmissionEnabled } from "./inspectorEnabled";
+import { getInspectorEmissionEnabled } from "./inspector";
 import { linkshuEventToRow } from "./linkshuRows";
-import { reportInspectorRows } from "./reportInspectorRows";
+import { reportInspectorRows } from "./inspector";
 
 /**
  * linkshu's `Inspector` bridged onto the app inspector pipeline: every event

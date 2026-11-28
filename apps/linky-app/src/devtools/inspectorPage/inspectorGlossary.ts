@@ -1,5 +1,5 @@
 import type { CollectedInspectorRow } from "../inspector/inspectorRows";
-import { nostrKindLabel } from "../nostrKindNames";
+import { nostrKindLabel } from "@linky-fit/linky-core/inspector/nostrKindNames";
 import { isRecord } from "@linky-fit/linky-core/utils/unknown";
 
 // Human vocabulary for inspector rows: per-tag and per-kind explanations shown

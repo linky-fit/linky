@@ -5,7 +5,7 @@ import {
 } from "@linky-fit/linkstr";
 import { Exit, Struct } from "effect";
 import { deriveDefaultLightningAddress } from "../../derivedProfile";
-import { reportAppLog } from "../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { getProfileNip05 } from "../../utils/nostrNip05";
 
 /** What relays hold for an identity the user is about to switch to. */

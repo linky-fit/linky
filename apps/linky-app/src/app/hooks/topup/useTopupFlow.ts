@@ -11,7 +11,7 @@ import {
   buildBip321PaymentUri,
   PaymentRequestId,
 } from "@linky-fit/linkshu/payment-request";
-import { reportAppLog } from "../../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
 import type { DisplayAmountParts } from "../../../utils/displayAmounts";
 import { getLightningInvoicePreview } from "@linky-fit/linkshu";

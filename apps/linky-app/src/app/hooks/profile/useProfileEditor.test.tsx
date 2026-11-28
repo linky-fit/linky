@@ -9,7 +9,7 @@ import {
   makeTestAppRegistry,
   signedInSession,
 } from "../../../testUtils/appRegistry";
-import { createSecretKey } from "../../../testUtils/nostrKeys";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import {
   myProfileAtom,

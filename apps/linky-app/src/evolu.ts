@@ -26,10 +26,10 @@ import { base64 } from "@scure/base";
 import { writePendingEvoluWipe } from "./utils/storage";
 import { reloadAfterWalletWork } from "./utils/pwaUpdate";
 import { isRecord } from "@linky-fit/linky-core/utils/unknown";
-import { getInspectorEmissionEnabled } from "./devtools/inspector/inspectorEnabled";
-import { reportInspectorRows } from "./devtools/inspector/reportInspectorRows";
-import { reportAppLog } from "./devtools/inspector/appLog";
-import { reportShardsSubscribed } from "./app/state/session/evoluInspector";
+import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
+import { reportInspectorRows } from "@linky-fit/linky-core/inspector/inspector";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { reportShardsSubscribed } from "@linky-fit/linky-core/state/session/evoluInspector";
 import {
   evoluAtom,
   evoluRelaySettingsAtom,

@@ -31,7 +31,7 @@ import {
 } from "@linky-fit/recurring-payment";
 import { Effect, Result } from "effect";
 import React from "react";
-import { reportAppLog } from "../../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useLatest } from "../../../hooks/useLatest";
 import type { I18nKey, Translate } from "../../../i18n";
 import type {

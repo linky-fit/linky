@@ -1,6 +1,6 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import { reportAppLog } from "../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import type { DisplayCurrency } from "../../utils/displayAmounts";
 import { toggleDisplayCurrency } from "../lib/displayCurrenciesSetting";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";

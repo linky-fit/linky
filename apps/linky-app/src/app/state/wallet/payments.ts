@@ -30,7 +30,7 @@ import {
 } from "@linky-fit/linkstr";
 import { Array as Arr, Option, Predicate, Result } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { reportAppLog } from "../../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { getMintFeePpk } from "../../hooks/mint/mintInfoHelpers";
 import { requestMintUrls } from "../../hooks/mint/useRequestMintUrls";
 import {
@@ -43,14 +43,14 @@ import { normalizeMintUrl } from "../../../utils/mint";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import type { ReplyContext } from "../../hooks/messages/useSendChatMessage";
 import { publishCashuMessagePayment } from "../../hooks/payments/publishCashuMessagePayment";
-import { reportCashuSendForgotten } from "../../lib/cashuSendInspector";
+import { reportCashuSendForgotten } from "@linky-fit/linky-core/lib/cashuSendInspector";
 import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
 import { isSpellingOf } from "../../lib/mintSpelling";
 import {
   reportPaymentRequestDelivery,
   reportPaymentRequestLightningMove,
   reportPaymentRequestPlanned,
-} from "../../lib/paymentRequestInspector";
+} from "@linky-fit/linky-core/lib/paymentRequestInspector";
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { visibleWalletBalances } from "../../lib/testMintGate";
 import type {

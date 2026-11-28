@@ -12,9 +12,9 @@ import {
   type TransactionRecord,
 } from "@linky-fit/linksync";
 import { Option, Schema } from "effect";
-import { getInspectorEmissionEnabled } from "../../devtools/inspector/inspectorEnabled";
-import { reportInspectorRows } from "../../devtools/inspector/reportInspectorRows";
-import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
+import { getInspectorEmissionEnabled } from "../inspector/inspector";
+import { reportInspectorRows } from "../inspector/inspector";
+import { describeTaggedCashuError } from "./cashuStoredError";
 
 /**
  * A Lightning payment linkshu could not settle is logged as a `pending`

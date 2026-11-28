@@ -23,7 +23,7 @@ vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
   openLinkyEvolu: () => Promise.resolve({}),
   openLinkyStore,
 }));
-vi.mock("../../../devtools/inspector/appLog", () => ({
+vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
   reportAppLog: vi.fn(),
 }));
 

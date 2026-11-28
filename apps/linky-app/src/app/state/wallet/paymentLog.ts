@@ -30,7 +30,7 @@ import type {
   LoggedPaymentEventParams,
   PaymentLogData,
 } from "../../types/appTypes";
-import { reportAppLog } from "../../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { platformAtom } from "../platform";
 import { appOwnerIdAtom, transactionsRepositoryAtom } from "../session/store";
 import { ownerStorageKey } from "./ownerStorage";

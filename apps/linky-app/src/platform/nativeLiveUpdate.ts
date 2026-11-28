@@ -3,7 +3,7 @@ import { Directory, Filesystem } from "@capacitor/filesystem";
 import { base64 } from "@scure/base";
 import { Option, Schema } from "effect";
 import { unzipSync } from "fflate";
-import { reportAppLog } from "../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import {
   handlePwaUpdateAvailable,
   recordPwaRegistered,

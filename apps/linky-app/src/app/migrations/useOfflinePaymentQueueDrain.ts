@@ -11,7 +11,7 @@
 
 import { Schema } from "effect";
 import React from "react";
-import { reportAppLog } from "../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import {
   LOCAL_PENDING_PAYMENTS_LOCK,
   LOCAL_PENDING_PAYMENTS_STORAGE_KEY_PREFIX,

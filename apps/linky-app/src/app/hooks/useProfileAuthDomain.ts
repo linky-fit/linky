@@ -42,7 +42,7 @@ import {
   writeStoredAttachedNsec,
   writeStoredCashuMnemonic,
 } from "../../platform/identitySecrets";
-import { reportAppLog } from "../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { markAwaitingFirstHydration } from "@linky-fit/linksync/evolu";
 import { markLogoutPending } from "../../platform/logoutWipe";
 import { stopBeaconForIdentityChange } from "../lib/beaconStore";

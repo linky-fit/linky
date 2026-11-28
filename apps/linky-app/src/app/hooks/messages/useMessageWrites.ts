@@ -13,7 +13,7 @@ import {
 import { RegistryContext, useAtomSuspense } from "@linky-fit/linkstr-react";
 import { Effect } from "effect";
 import React from "react";
-import { reportAppLog } from "../../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   makeLocalId,

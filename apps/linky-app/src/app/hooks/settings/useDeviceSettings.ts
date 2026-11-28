@@ -5,7 +5,7 @@ import {
   useAtomValue,
 } from "@linky-fit/linkstr-react";
 import React from "react";
-import { reportAppLog } from "../../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import type { Lang } from "../../../i18n";
 import { requestDeviceMotionPermission } from "../../../platform/deviceMotion";
 import type { DisplayCurrency } from "../../../utils/displayAmounts";

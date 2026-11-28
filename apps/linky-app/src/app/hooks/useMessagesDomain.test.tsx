@@ -29,7 +29,7 @@ import {
   openTestEvolu,
 } from "../../testUtils/appRegistry";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
-import { createSecretKey } from "../../testUtils/nostrKeys";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
 import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import type { NewLocalNostrMessage } from "../types/appTypes";

@@ -9,7 +9,7 @@ import {
 import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import type { PaymentRequestId } from "@linky-fit/linkshu/payment-request";
-import { reportAppLog } from "../../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { paymentRequestIdOfPayment } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { requestIdFulfilledBy } from "../../lib/paymentRequestStatus";
 import { messagesByContactAtom } from "../../state/messages/readModel";

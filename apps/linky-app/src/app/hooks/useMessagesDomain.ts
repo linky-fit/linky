@@ -10,7 +10,7 @@ import React from "react";
 import { useLatest } from "../../hooks/useLatest";
 import type { Route } from "../../types/route";
 import { LOCAL_NOSTR_MESSAGES_STORAGE_KEY_PREFIX } from "@linky-fit/linky-core/utils/constants";
-import { reportAppLog } from "../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { UnknownRecord } from "@linky-fit/linky-core/utils/schema";
 import {
   safeLocalStorageGet,

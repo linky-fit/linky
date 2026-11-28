@@ -13,7 +13,7 @@ import {
 import { useLinkstrCommands } from "@linky-fit/linkstr-react";
 import { Cause, Result, Exit, Schema } from "effect";
 import React from "react";
-import { reportAppLog } from "../../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { appendPushDebugLog } from "../../../utils/pushDebugLog";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { makeLocalId } from "@linky-fit/linky-core/utils/validation";

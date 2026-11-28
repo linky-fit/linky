@@ -1,4 +1,4 @@
-import { reportAppLog } from "../../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { identityFromNsec, UnixSeconds } from "@linky-fit/linkstr";
 import type {
   AppMessageReceived,

@@ -11,7 +11,7 @@ import {
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { reportAppLog } from "../../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import {
   makeLocalId,
   trimString,

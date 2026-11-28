@@ -2,7 +2,7 @@ import type { ProfileMetadata } from "@linky-fit/linkstr";
 import { useLinkstrCommands } from "@linky-fit/linkstr-react";
 import { Exit } from "effect";
 import React from "react";
-import { reportAppLog } from "../../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useDeferredOnlineReady } from "../../../hooks/useDeferredOnlineReady";
 import { saveCachedProfile } from "../../../profileCache";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";

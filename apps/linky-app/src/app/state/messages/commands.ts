@@ -9,7 +9,7 @@ import {
 import type { Pubkey } from "@linky-fit/linkstr";
 import { Effect } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { reportAppLog } from "../../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { trimString } from "@linky-fit/linky-core/utils/validation";
 import { readUnknownContactIdPubkey } from "../../hooks/messages/contactIdentity";
 import {

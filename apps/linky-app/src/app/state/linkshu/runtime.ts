@@ -8,7 +8,7 @@ import { decodeNsec } from "@linky-fit/linkstr";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { Context, Effect, Exit, Layer, Schema, Scope } from "effect";
 import { Atom } from "effect/reactivity";
-import { linkshuAppInspector } from "../../../devtools/inspector/linkshuInspector";
+import { linkshuAppInspector } from "@linky-fit/linky-core/inspector/linkshuInspector";
 import { localStorageKeyValueStore } from "../../../platform/linkshu/localStorageKeyValueStore";
 import { resolveLinkshuSeed } from "../../../platform/linkshu/resolveLinkshuSeed";
 import { migrateLegacyCashuLocalState } from "../../migrations/linkshuStorageMigration";

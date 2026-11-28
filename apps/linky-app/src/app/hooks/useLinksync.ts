@@ -33,7 +33,7 @@ import type { StoredOperation } from "@linky-fit/linkshu";
 import { useAtom, useAtomSuspense } from "@linky-fit/linkstr-react";
 import { Effect } from "effect";
 import React from "react";
-import { reportAppLog } from "../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import {
   contactsRepositoryAtom,

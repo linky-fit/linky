@@ -7,7 +7,7 @@ import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/p
 import type { PendingCashuPaymentRequest } from "../app/state/shell/confirmations";
 import type { PaymentRequestQuote } from "../app/state/wallet/payments";
 import type { I18nKey } from "../i18n";
-import { createSecretKey } from "../testUtils/nostrKeys";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { formatShortNpub } from "../utils/formatting";
 import { CashuPaymentRequestConfirmModal } from "./CashuPaymentRequestConfirmModal";

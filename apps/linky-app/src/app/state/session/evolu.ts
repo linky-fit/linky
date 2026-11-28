@@ -9,7 +9,7 @@ import {
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import { loadRecommendedRelays } from "../../../utils/recommendedRelays";
 import { platformAtom } from "../platform";
-import { reportLinkyEvoluEvent } from "./evoluInspector";
+import { reportLinkyEvoluEvent } from "@linky-fit/linky-core/state/session/evoluInspector";
 import { sessionAtom, sessionSecrets } from "./session";
 
 /**
