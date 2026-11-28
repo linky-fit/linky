@@ -24,6 +24,8 @@ import { requiresDeviceMotionPermission } from "./deviceMotion";
 import { isNativePlatform, webTelemetryFacts } from "./runtime";
 import { readNativeSecret } from "./secretStorage";
 import {
+  clearIdentitySecrets,
+  persistIdentitySecrets,
   readStoredCashuMnemonic,
   writeStoredCashuMnemonic,
 } from "./identitySecrets";
@@ -63,6 +65,8 @@ export const makeWebPlatformPorts = (): PlatformPorts => ({
     read: readSecret,
     readCashuMnemonic: readStoredCashuMnemonic,
     writeCashuMnemonic: writeStoredCashuMnemonic,
+    persistIdentity: persistIdentitySecrets,
+    clearIdentity: clearIdentitySecrets,
   },
   config: {
     evoluRelayDefaults: parseEvoluRelayUrls(envEvoluServerUrls),

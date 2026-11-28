@@ -30,6 +30,16 @@ export type SecretRead =
   | { readonly _tag: "Missing" }
   | { readonly _tag: "Unavailable"; readonly cause: string };
 
+/** The secrets a new or restored identity saves. */
+export interface IdentitySecretsWrite {
+  readonly appMnemonic: string;
+  readonly cashuMnemonic: string;
+  readonly identitySource: "custom" | "derived";
+  readonly nsec: string;
+  readonly slip39Seed: string;
+  readonly switchedAtSec: number | null;
+}
+
 /** The device's secure storage: the native keystore in the native shells, localStorage on the web. */
 export interface SecretsPort {
   readonly read: (key: string) => Promise<SecretRead>;
@@ -37,6 +47,10 @@ export interface SecretsPort {
   readonly readCashuMnemonic: () => Promise<string | null>;
   /** Saves a generated cashu mnemonic, first wiping the wallet state bound to a different one. */
   readonly writeCashuMnemonic: (mnemonic: string) => Promise<void>;
+  /** Saves a new identity's secrets; rejects when the secure store refused them, so nothing signs in unsaved. */
+  readonly persistIdentity: (secrets: IdentitySecretsWrite) => Promise<void>;
+  /** Removes the identity's secrets and the wallet state bound to its cashu mnemonic. */
+  readonly clearIdentity: () => Promise<void>;
 }
 
 /** The npub.cash hosts the wallet collects lightning address payments from. */
