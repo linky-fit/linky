@@ -5,7 +5,7 @@ import { takeSiteLoginHashLink } from "../siteLogin";
 import {
   PENDING_DEEP_LINK_TEXT_STORAGE_KEY,
   PENDING_SHARED_PROFILE_NPUB_STORAGE_KEY,
-} from "../utils/constants";
+} from "@linky-fit/linky-core/utils/constants";
 import { safeLocalStorageSet } from "../utils/storage";
 import { useAppLanguage } from "./hooks/useAppLanguage";
 import { useProfileAuthDomain } from "./hooks/useProfileAuthDomain";

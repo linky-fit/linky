@@ -6,7 +6,7 @@ import { useDisplayAmounts } from "../app/hooks/shell";
 import type {
   PaidOverlayDetails,
   PaidOverlayPhase,
-} from "../app/lib/paidOverlay";
+} from "@linky-fit/linky-core/lib/paidOverlay";
 import { contactsAtom } from "../app/state/contacts/readModel";
 import { paidOverlayCommandsAtom } from "../app/state/shell/paidOverlay";
 import { contactPictureUrl } from "../derivedProfile";

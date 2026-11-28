@@ -3,7 +3,7 @@ import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import type { ContactId } from "../../../evolu";
 import { useRouting } from "../../../hooks/useRouting";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import {
   buildTopbar,
   buildTopbarLeading,

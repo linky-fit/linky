@@ -6,7 +6,7 @@ import {
   DISPLAY_CURRENCY_STORAGE_KEY,
   FIAT_RATES_CACHE_STORAGE_KEY,
   UNIT_TOGGLE_STORAGE_KEY,
-} from "../../../utils/constants";
+} from "@linky-fit/linky-core/utils/constants";
 import type { DisplayCurrency, FiatRates } from "../../../utils/displayAmounts";
 import { readStoredLang, storeLang, type Lang } from "../../../utils/lang";
 import {

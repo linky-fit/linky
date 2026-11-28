@@ -2,7 +2,7 @@ import type { ContactId } from "@linky-fit/linksync";
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import type { Route } from "../../../types/route";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { contactsAtom } from "../../state/contacts/readModel";
 import { lnAddressPayAtom } from "../../state/wallet/contactPay";
 import { useNostrPictureByNpub } from "../contacts/useProfileCache";

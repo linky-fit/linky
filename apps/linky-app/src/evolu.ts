@@ -21,7 +21,7 @@ import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { Effect } from "effect";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDeferredOnlineReady } from "./hooks/useDeferredOnlineReady";
-import type { JsonValue } from "./types/json";
+import type { JsonValue } from "@linky-fit/linky-core/types/json";
 import { base64 } from "@scure/base";
 import { writePendingEvoluWipe } from "./utils/storage";
 import { reloadAfterWalletWork } from "./utils/pwaUpdate";

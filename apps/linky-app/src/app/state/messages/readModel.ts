@@ -5,7 +5,7 @@ import {
   keepUnchangedLists,
   keepUnchangedRows,
   sameItems,
-} from "../../../utils/structuralSharing";
+} from "@linky-fit/linky-core/utils/structuralSharing";
 import { trimString } from "../../../utils/validation";
 import { buildUnknownContactId } from "../../hooks/messages/contactIdentity";
 import {
@@ -19,12 +19,12 @@ import {
   toLocalNostrReaction,
 } from "../../hooks/messages/messageRows";
 import { storedReactionKey } from "../../hooks/messages/reactionInbox";
-import { isIdentityChangeMessageContent } from "../../lib/identityChangeMessage";
+import { isIdentityChangeMessageContent } from "@linky-fit/linky-core/lib/identityChangeMessage";
 import {
   isOnchainTransferPaymentContent,
   onchainOperator,
 } from "../../lib/onchainOperator";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import type {
   LocalNostrMessage,
   LocalNostrReaction,

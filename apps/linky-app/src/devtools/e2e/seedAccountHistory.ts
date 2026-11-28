@@ -11,7 +11,7 @@ import {
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import { nip19 } from "nostr-tools";
-import { nowSeconds } from "../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { seedCashuHistory } from "./seedCashuHistory";
 
 export interface AccountHistoryCounts {

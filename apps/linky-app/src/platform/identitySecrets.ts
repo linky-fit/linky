@@ -6,12 +6,12 @@ import {
   NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY,
   NOSTR_NSEC_STORAGE_KEY,
   NOSTR_SLIP39_SEED_STORAGE_KEY,
-} from "../utils/constants";
+} from "@linky-fit/linky-core/utils/constants";
 import {
   clearStoredPushNsec,
   setStoredPushNsec,
 } from "../utils/pushNsecStorage";
-import { forgetRecoveredMasterSecret } from "../utils/slip39Nostr";
+import { forgetRecoveredMasterSecret } from "@linky-fit/linky-core/utils/slip39Nostr";
 import { reportAppLog } from "../devtools/inspector/appLog";
 import { asNonEmptyString } from "../utils/validation";
 import { wipeLinkshuSeedBoundState } from "./linkshu/wipeLinkshuSeedBoundState";

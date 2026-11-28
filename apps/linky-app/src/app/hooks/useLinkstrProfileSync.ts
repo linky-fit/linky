@@ -35,7 +35,7 @@ import {
   saveCachedStatus,
 } from "../../profileCache";
 import { getBestNostrName } from "../../utils/formatting";
-import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { getContactPublicProfile } from "../lib/contactProfile";
 import { runWrite } from "../lib/storeWrite";
 import type { ContactRowLike } from "../types/appTypes";

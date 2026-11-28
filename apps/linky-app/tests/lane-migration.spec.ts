@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import type { OwnerRole } from "@linky-fit/identity";
 import type { LinkyE2eHooks } from "../src/devtools/e2e/installLinkyE2eHooks";
-import { deriveEvoluOwnerMnemonicFromSlip39 } from "../src/utils/slip39Nostr";
+import { deriveEvoluOwnerMnemonicFromSlip39 } from "@linky-fit/linky-core/utils/slip39Nostr";
 import { MOBILE_VIEWPORT, setBaseStorage } from "./helpers/appState";
 import { watchAppErrors } from "./helpers/diagnostics";
 import {

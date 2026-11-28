@@ -4,7 +4,10 @@ import {
   isBankPaymentOfferStaggerRecordExpired,
 } from "@linky-fit/proxy-payment";
 import { Option, Schema } from "effect";
-import { NonBlankString, PositiveFiniteNumber } from "../../utils/schema";
+import {
+  NonBlankString,
+  PositiveFiniteNumber,
+} from "@linky-fit/linky-core/utils/schema";
 import {
   canLockAcrossTabs,
   safeLocalStorageGet,
@@ -16,7 +19,7 @@ import {
   safeSessionStorageRemove,
   safeSessionStorageSet,
 } from "../../utils/storage";
-import { nowSeconds } from "../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 
 const isBankOfferId = Schema.is(BankOfferId);
 const isPubkey = Schema.is(Pubkey);

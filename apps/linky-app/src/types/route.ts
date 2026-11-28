@@ -8,7 +8,7 @@ import {
   RecurringPaymentId,
 } from "@linky-fit/linksync";
 import { Schema } from "effect";
-import { UNKNOWN_CONTACT_ID_PREFIX } from "../utils/constants";
+import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
 
 const decodeSegment = (value: string): string | null => {
   try {

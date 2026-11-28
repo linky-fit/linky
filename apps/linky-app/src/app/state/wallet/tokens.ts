@@ -26,8 +26,8 @@ import {
 import { Cause, Exit, Option, Result, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { isHiddenTestMint, MAIN_MINT_URL } from "../../../utils/mint";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
-import { nowSeconds } from "../../../utils/time";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { getUnknownErrorMessage } from "../../../utils/unknown";
 import { makeLocalId } from "../../../utils/validation";
 import { normalizePubkeyHex } from "../../hooks/messages/contactIdentity";

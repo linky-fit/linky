@@ -6,7 +6,7 @@ import type { DisplayAmountParts } from "../../../utils/displayAmounts";
 import {
   paidOverlayContact,
   type PaidOverlayDetails,
-} from "../../lib/paidOverlay";
+} from "@linky-fit/linky-core/lib/paidOverlay";
 import type { ContactPayment } from "../../state/wallet/payments";
 import type { ContactRowLike, LocalNostrMessage } from "../../types/appTypes";
 import type { useContactsMessagingComposition } from "../composition/useContactsMessagingComposition";

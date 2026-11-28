@@ -3,9 +3,12 @@ import {
   safeLocalStorageRemove,
   safeLocalStorageSet,
 } from "./storage";
-import { decodeBase64Url, encodeBase64Url } from "./base64";
+import {
+  decodeBase64Url,
+  encodeBase64Url,
+} from "@linky-fit/linky-core/utils/base64";
 import { Option, Schema } from "effect";
-import { NonBlankString } from "./schema";
+import { NonBlankString } from "@linky-fit/linky-core/utils/schema";
 import {
   PushNotifications,
   type PushNotificationActionPerformed,
@@ -32,7 +35,7 @@ import { reportAppLog } from "../devtools/inspector/appLog";
 import { isNativePlatform } from "../platform/runtime";
 import { appendPushDebugLog } from "./pushDebugLog";
 import { base64 } from "@scure/base";
-import { nowSeconds } from "./time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   envNotificationServerUrl,
   envPushServerUrl,

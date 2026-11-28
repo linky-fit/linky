@@ -7,14 +7,14 @@ import {
 } from "@linky-fit/linkstr";
 import { Schema } from "effect";
 import { onStorageKeyChangedInAnotherTab } from "../../platform/storageEvents";
-import { BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY } from "../../utils/constants";
+import { BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import {
   safeLocalStorageGet,
   safeLocalStorageGetJson,
   safeLocalStorageSet,
   safeLocalStorageSetJson,
 } from "../../utils/storage";
-import { nowSeconds } from "../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 
 const muteListMergedKey = (pubkey: string): string =>
   `linky.mute_list_merged.v1:${pubkey}`;

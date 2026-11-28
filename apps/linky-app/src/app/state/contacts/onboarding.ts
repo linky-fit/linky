@@ -2,7 +2,7 @@ import {
   CONTACTS_ONBOARDING_HAS_BACKUPED_KEYS_STORAGE_KEY,
   CONTACTS_ONBOARDING_HAS_PAID_STORAGE_KEY,
   CONTACTS_ONBOARDING_HAS_SUPPORTED_STORAGE_KEY,
-} from "../../../utils/constants";
+} from "@linky-fit/linky-core/utils/constants";
 import { Atom } from "effect/reactivity";
 import { parseProfileGeneralStatus } from "../../../nostrStatus";
 import { bankPaymentOfferMessagesAtom } from "../messages/bankOffers";

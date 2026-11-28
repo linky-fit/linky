@@ -3,7 +3,7 @@
 // heard from unknown senders and blocked one of them.
 import { appOwnerFromMnemonic } from "@linky-fit/linksync";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { UNKNOWN_CONTACT_ID_PREFIX } from "../src/utils/constants";
+import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import { MOBILE_VIEWPORT, setBaseStorage } from "./helpers/appState";
 import { addContactByNpub } from "./helpers/contacts";
 import { watchAppErrors } from "./helpers/diagnostics";

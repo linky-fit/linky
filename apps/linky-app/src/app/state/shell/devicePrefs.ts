@@ -2,7 +2,7 @@ import { requiresDeviceMotionPermission } from "../../../platform/deviceMotion";
 import {
   SEEN_RECEIPTS_ENABLED_AT_SEC_STORAGE_KEY,
   SHOW_PROFILE_QR_ON_TILT_STORAGE_KEY,
-} from "../../../utils/constants";
+} from "@linky-fit/linky-core/utils/constants";
 import {
   getInitialSeenReceiptsEnabledAtSec,
   getInitialShowProfileQrOnTiltEnabled,

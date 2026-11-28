@@ -5,7 +5,7 @@ import React from "react";
 import { reportAppLog } from "../../../devtools/inspector/appLog";
 import { useDeferredOnlineReady } from "../../../hooks/useDeferredOnlineReady";
 import { saveCachedProfile } from "../../../profileCache";
-import { nowSeconds } from "../../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { dropNpubNip05 } from "../../lib/profileMetadata";
 import { fetchAndCacheProfile } from "../useLinkstrProfileSync";
 

@@ -5,7 +5,7 @@ import type { ContactId } from "../../../evolu";
 import {
   resolveChatLastSeenAdvance,
   summarizeConversationReadTimes,
-} from "../../lib/chatUnread";
+} from "@linky-fit/linky-core/lib/chatUnread";
 import { runWrite } from "../../lib/storeWrite";
 import type {
   LocalNostrMessage,

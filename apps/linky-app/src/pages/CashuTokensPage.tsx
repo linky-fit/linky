@@ -43,7 +43,7 @@ import {
   floatingActionButtonClearance,
 } from "../components/FloatingActionButton";
 import { navigateTo } from "../hooks/useRouting";
-import { nowSeconds } from "../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { useCanRestoreTokens } from "../app/hooks/settings/useIdentitySettings";
 import { useWalletCommands } from "../app/hooks/wallet/useWalletCommands";
 

@@ -1,6 +1,6 @@
 import type { ContactId } from "@linky-fit/linksync";
 import React from "react";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 
 interface KnownContact {
   readonly id: ContactId;

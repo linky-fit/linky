@@ -13,8 +13,8 @@ import type { Route } from "../../../types/route";
 import type { DisplayAmountParts } from "../../../utils/displayAmounts";
 import { normalizeMintUrl } from "../../../utils/mint";
 import { parseNpubCashProfileInfo } from "../../../utils/npubCashInfo";
-import type { PaidOverlayDetails } from "../../lib/paidOverlay";
-import { touchReceivingMint } from "../../lib/receivingMint";
+import type { PaidOverlayDetails } from "@linky-fit/linky-core/lib/paidOverlay";
+import { touchReceivingMint } from "@linky-fit/linky-core/lib/receivingMint";
 import {
   defaultMintCommandsAtom,
   type DefaultMintChoice,

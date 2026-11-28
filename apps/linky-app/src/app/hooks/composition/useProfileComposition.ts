@@ -3,7 +3,7 @@ import { useAtomSet } from "@linky-fit/linkstr-react";
 import React from "react";
 import type { useRouting } from "../../../hooks/useRouting";
 import { getBestNostrName } from "../../../utils/formatting";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { useNpubNip05Cleanup } from "../profile/useNpubNip05Cleanup";
 import {
   useProfileEditing,

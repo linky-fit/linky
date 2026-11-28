@@ -1,6 +1,6 @@
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import type { PushToastOptions } from "../../../hooks/useToasts";
-import { paidOverlayContact } from "../../lib/paidOverlay";
+import { paidOverlayContact } from "@linky-fit/linky-core/lib/paidOverlay";
 import React, { useMemo } from "react";
 import { useRouting } from "../../../hooks/useRouting";
 import {

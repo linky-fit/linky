@@ -5,7 +5,7 @@ import { Exit } from "effect";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
-import { LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX } from "../../utils/constants";
+import { LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import type { LocalPaymentTelemetryEvent } from "../types/appTypes";
 
 type EnqueuePaymentTelemetry = (

@@ -2,7 +2,7 @@ import { transactionIdForOperation } from "@linky-fit/linksync";
 import type {
   PaidOverlayContact,
   PaidOverlayDetails,
-} from "../../lib/paidOverlay";
+} from "@linky-fit/linky-core/lib/paidOverlay";
 import { Result } from "effect";
 import React from "react";
 import type { RunQueuedTask } from "../../state/wallet/opQueue";
@@ -20,7 +20,7 @@ import {
 } from "../../lib/cashuStoredError";
 import { isUnknownContactId } from "../messages/contactIdentity";
 import type { ReceiveCashuToken } from "../composition/useLinkshuComposition";
-import { touchReceivingMint } from "../../lib/receivingMint";
+import { touchReceivingMint } from "@linky-fit/linky-core/lib/receivingMint";
 import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
 import { isHiddenTestMint } from "../../../utils/mint";
 import type { Translate } from "../../../i18n";

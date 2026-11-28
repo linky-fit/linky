@@ -8,7 +8,7 @@ import {
 } from "@linky-fit/linksync";
 import { MintUrl, operationKeyOf, TokenText } from "@linky-fit/linkshu";
 import { Effect } from "effect";
-import { nowSeconds } from "../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 
 export interface CashuHistory {
   readonly mint: string;

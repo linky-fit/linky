@@ -1,5 +1,5 @@
 import { Option, Schema } from "effect";
-import { JsonValue } from "../../../types/json";
+import { JsonValue } from "@linky-fit/linky-core/types/json";
 import { findMintInfoIconValue } from "@linky-fit/linkshu";
 import type { MintInfo, StoredProof } from "@linky-fit/linkshu";
 import {

@@ -3,7 +3,7 @@ import React from "react";
 import { useDisplayAmounts } from "../app/hooks/shell";
 import type { CashuTokenMessageInfo } from "../app/lib/tokenMessageInfo";
 import { isStandaloneCashuTokenMessage } from "../app/lib/tokenText";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { CashuTokenPill } from "./CashuTokenPill";
 import type { NpubMessageContactInfo } from "./ChatMessage";
 import { ContactPill } from "./ContactPill";

@@ -4,14 +4,14 @@ import type { Pubkey } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import { isDeletedContact } from "../../utils/contactName";
-import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { blockListAtom } from "../state/contacts/blockList";
 import {
   peerListingsAtom,
   peerListingsReachReader,
 } from "../state/contacts/listings";
 import type { ContactRowLike } from "../types/appTypes";
-import type { MessageMentionListing } from "../lib/messageMentions";
+import type { MessageMentionListing } from "@linky-fit/linky-core/lib/messageMentions";
 import { formatListingPrice, listingOfRecord } from "../lib/listings";
 import {
   partitionPeerListings,

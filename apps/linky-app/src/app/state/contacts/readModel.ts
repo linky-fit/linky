@@ -1,8 +1,8 @@
 import { Option } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { getContactGroups } from "../../../utils/contactGroups";
+import { getContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
 import { getContactName, isDeletedContact } from "../../../utils/contactName";
-import { keepUnchangedRows } from "../../../utils/structuralSharing";
+import { keepUnchangedRows } from "@linky-fit/linky-core/utils/structuralSharing";
 import {
   joinContactChatState,
   type ContactWithChatState,

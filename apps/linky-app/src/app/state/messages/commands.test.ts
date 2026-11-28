@@ -15,12 +15,12 @@ import {
   signedInSession,
 } from "../../../testUtils/appRegistry";
 import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
-import { UNKNOWN_CONTACT_ID_PREFIX } from "../../../utils/constants";
+import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import {
   toMessageWriteRow,
   toUnknownSenderWriteRow,
 } from "../../hooks/messages/messageRows";
-import { isIdentityChangeMessageContent } from "../../lib/identityChangeMessage";
+import { isIdentityChangeMessageContent } from "@linky-fit/linky-core/lib/identityChangeMessage";
 import type { NewLocalNostrMessage } from "../../types/appTypes";
 import { evoluAtom } from "../session/evolu";
 import { sessionAtom } from "../session/session";

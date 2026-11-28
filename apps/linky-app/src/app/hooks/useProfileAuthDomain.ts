@@ -47,7 +47,7 @@ import { markAwaitingFirstHydration } from "@linky-fit/linksync/evolu";
 import { markLogoutPending } from "../../platform/logoutWipe";
 import { stopBeaconForIdentityChange } from "../lib/beaconStore";
 import { triggerPasswordManagerSeedSave } from "../../platform/passwordManager";
-import { CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY } from "../../utils/constants";
+import { CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { getDefaultNip05IdentifierFromAddress } from "../../utils/nostrNip05";
 import {
   analyzeSlip39Words,
@@ -55,13 +55,13 @@ import {
   fillSlip39Words,
   normalizeSlip39Input,
   slip39WordsToInput,
-} from "../../utils/slip39Input";
+} from "@linky-fit/linky-core/utils/slip39Input";
 import {
   createSlip39Seed,
   deriveCashuBip85MnemonicFromSlip39,
   deriveEvoluOwnerMnemonicFromSlip39,
   deriveNostrKeysFromSlip39,
-} from "../../utils/slip39Nostr";
+} from "@linky-fit/linky-core/utils/slip39Nostr";
 import { looksLikeSlip39Share } from "@linky-fit/identity";
 import { myProfileMetadataAtom } from "../state/contacts/profiles";
 import {
@@ -83,7 +83,7 @@ import { clearLegacyLaneStorage } from "../migrations/laneToShardMigration";
 import { runWrite } from "../lib/storeWrite";
 import { localStorageKv, safeLocalStorageSet } from "../../utils/storage";
 import type { FilePickerHandle } from "../../utils/pickFile";
-import { nowSeconds } from "../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { prepareProfilePicture } from "../lib/profilePicture";
 import {
   checkIdentityForSwitch,

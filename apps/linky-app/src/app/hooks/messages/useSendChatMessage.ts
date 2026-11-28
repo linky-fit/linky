@@ -15,7 +15,7 @@ import { Cause, Result, Exit, Schema } from "effect";
 import React from "react";
 import { reportAppLog } from "../../../devtools/inspector/appLog";
 import { appendPushDebugLog } from "../../../utils/pushDebugLog";
-import { nowSeconds } from "../../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { makeLocalId } from "../../../utils/validation";
 import {
   chatAttachmentErrorKey,

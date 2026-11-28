@@ -65,7 +65,7 @@ import {
 import { currentPubkeyAtom } from "../app/state/session/session";
 import { payWithCashuEnabledAtom } from "../app/state/wallet/prefs";
 import type { Route } from "../types/route";
-import { FEEDBACK_CONTACT_NPUB } from "../utils/constants";
+import { FEEDBACK_CONTACT_NPUB } from "@linky-fit/linky-core/utils/constants";
 import { useNearbyContact } from "../app/hooks/useBeacon";
 import { aggregateReactions } from "../app/hooks/messages/chatReactions";
 import type { EditChatContext } from "../app/hooks/messages/useEditChatMessage";
@@ -106,7 +106,7 @@ import {
   type MessageMentionContact,
   type MessageMentionListing,
   type MessageMentionSuggestion,
-} from "../app/lib/messageMentions";
+} from "@linky-fit/linky-core/lib/messageMentions";
 import {
   parseCashuPaymentRequestMessage,
   parseLinkyPaymentRequestDeclineMessage,
@@ -146,10 +146,10 @@ import { navigateTo } from "../hooks/useRouting";
 import type { Translate } from "../i18n";
 import { formatChatDayLabel, normalizeLocale } from "../utils/formatting";
 import type { MintIcon } from "../utils/mint";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
-import { boundedMemo } from "../utils/boundedMemo";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
+import { boundedMemo } from "@linky-fit/linky-core/utils/boundedMemo";
 import { pickFiles } from "../utils/pickFile";
-import { nowSeconds } from "../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { isDeletedMessage } from "../app/lib/deletedMessage";
 
 interface Contact {

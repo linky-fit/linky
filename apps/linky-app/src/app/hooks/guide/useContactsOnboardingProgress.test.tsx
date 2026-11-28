@@ -3,7 +3,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTestAppRegistry } from "../../../testUtils/appRegistry";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import { CONTACTS_ONBOARDING_DISMISSED_STORAGE_KEY } from "../../../utils/constants";
+import { CONTACTS_ONBOARDING_DISMISSED_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { useContactsOnboardingProgress } from "./useContactsOnboardingProgress";
 
 const beacon = vi.hoisted(() => ({ supported: false }));

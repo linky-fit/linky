@@ -14,9 +14,9 @@ import type { Route } from "../../../types/route";
 import {
   normalizeContactGroups,
   serializeContactGroups,
-} from "../../../utils/contactGroups";
+} from "@linky-fit/linky-core/utils/contactGroups";
 import { isDeletedContact } from "../../../utils/contactName";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import type { MessageContactsGroupAssignment } from "../../../components/ChatMessage";
 import { blockPubkey, unblockPubkey } from "../../lib/blockList";
 import { runWrite } from "../../lib/storeWrite";

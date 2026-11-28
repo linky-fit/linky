@@ -9,7 +9,7 @@ import {
 } from "@linky-fit/linksync";
 import { Option, Schema } from "effect";
 import type { I18nKey } from "../../i18n";
-import { JsonValue } from "../../types/json";
+import { JsonValue } from "@linky-fit/linky-core/types/json";
 import { isRecord } from "../../utils/unknown";
 import { asNonEmptyString } from "../../utils/validation";
 import {

@@ -1,9 +1,9 @@
-import type { JsonValue } from "../types/json";
+import type { JsonValue } from "@linky-fit/linky-core/types/json";
 import type { PayableLightningInvoice } from "@linky-fit/linkshu";
 import { getPayableLightningInvoice } from "@linky-fit/linkshu";
 import { getUnknownErrorMessage } from "./unknown";
 import { asNonEmptyString, asRecord } from "./validation";
-import { nowSeconds, sleep } from "./time";
+import { nowSeconds, sleep } from "@linky-fit/linky-core/utils/time";
 
 export const OWN_LIGHTNING_ADDRESS_DOMAIN = "linky.fit";
 const OWN_LIGHTNING_USERNAME_MIN_LENGTH = 3;

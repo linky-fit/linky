@@ -19,7 +19,7 @@ import {
 import type { TopbarButton } from "../app/types/appTypes";
 import { navigateTo } from "../hooks/useRouting";
 import type { Route } from "../types/route";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { contactPictureUrl } from "../derivedProfile";
 
 const isMainSection = (route: Route): boolean =>

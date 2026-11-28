@@ -9,7 +9,7 @@
 import { parsePubkey, type Pubkey } from "@linky-fit/linkstr";
 import type { ContactId, ContactRecord } from "@linky-fit/linksync";
 import { Option, Schema } from "effect";
-import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import {
   safeLocalStorageGetJson,
   safeLocalStorageRemove,

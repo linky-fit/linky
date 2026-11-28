@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { UNKNOWN_CONTACT_ID_PREFIX } from "../../src/utils/constants";
+import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
 
 /**
  * Add a contact by npub and return its local contact id.

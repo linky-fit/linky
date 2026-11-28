@@ -8,7 +8,7 @@ import {
 import React from "react";
 import { reportAppLog } from "../../../devtools/inspector/appLog";
 import { useLatest } from "../../../hooks/useLatest";
-import { RECURRING_REMINDERS_SYNCED_STORAGE_KEY_PREFIX } from "../../../utils/constants";
+import { RECURRING_REMINDERS_SYNCED_STORAGE_KEY_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import {
   storeRecurringReminderNotes,
   type RecurringReminderNotes,
@@ -17,7 +17,7 @@ import {
   safeLocalStorageGet,
   safeLocalStorageSet,
 } from "../../../utils/storage";
-import { nowSeconds } from "../../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 const SYNC_DEBOUNCE_MS = 2_000;
 /** Re-send an unchanged set this often so a server that lost it recovers. */
 const RESYNC_AFTER_MS = 12 * 60 * 60 * 1000;

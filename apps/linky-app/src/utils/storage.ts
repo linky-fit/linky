@@ -20,7 +20,7 @@ import {
   SEEN_RECEIPTS_ENABLED_AT_SEC_STORAGE_KEY,
   SHOW_PROFILE_QR_ON_TILT_STORAGE_KEY,
   UNIT_TOGGLE_STORAGE_KEY,
-} from "./constants";
+} from "@linky-fit/linky-core/utils/constants";
 import {
   normalizeAllowedDisplayCurrencies,
   parseDisplayCurrency,
@@ -33,7 +33,7 @@ import {
 } from "./receiveMethod";
 import { trimString } from "./validation";
 
-import { nowSeconds, sleep } from "./time";
+import { nowSeconds, sleep } from "@linky-fit/linky-core/utils/time";
 
 export const safeLocalStorageGet = (key: string): string | null => {
   try {

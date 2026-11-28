@@ -10,7 +10,7 @@ import {
 import { Data, Effect, Schema } from "effect";
 import { finalizeEvent } from "nostr-tools/pure";
 import { isRelayUrl } from "./utils/nostrRelays";
-import { nowSeconds } from "./utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 
 export const signSiteLogin = (
   template: LinkauthTemplate,

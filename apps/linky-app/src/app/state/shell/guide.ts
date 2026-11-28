@@ -1,6 +1,6 @@
 import type { ContactId } from "@linky-fit/linksync";
 import { Atom } from "effect/reactivity";
-import { CONTACTS_ONBOARDING_DISMISSED_STORAGE_KEY } from "../../../utils/constants";
+import { CONTACTS_ONBOARDING_DISMISSED_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import type { ContactsGuideKey } from "../../types/appTypes";
 import { kvSeededAtom } from "../platform";
 

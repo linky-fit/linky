@@ -22,7 +22,7 @@ import {
   INSTALL_PWA_DISMISS_COOLDOWN_MS,
   INSTALL_PWA_DISMISSED_AT_MS_STORAGE_KEY,
   INSTALL_PWA_FIRST_SHOW_DELAY_MS,
-} from "../utils/constants";
+} from "@linky-fit/linky-core/utils/constants";
 import { safeLocalStorageGet, safeLocalStorageSet } from "../utils/storage";
 
 import type { Translate } from "../i18n";

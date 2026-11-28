@@ -1,6 +1,6 @@
-import { normalizeProfileName } from "./profileName";
+import { normalizeProfileName } from "@linky-fit/linky-core/utils/profileName";
 import type { Translate } from "../i18n";
-import { nowSeconds } from "./time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 
 export const firstName = (name: string): string =>
   name.trim().split(/\s+/)[0] ?? name;

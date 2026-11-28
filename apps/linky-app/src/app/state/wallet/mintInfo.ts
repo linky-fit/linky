@@ -1,6 +1,6 @@
 import { Option, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { LOCAL_MINT_INFO_STORAGE_KEY_PREFIX } from "../../../utils/constants";
+import { LOCAL_MINT_INFO_STORAGE_KEY_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import { normalizeMintUrl } from "../../../utils/mint";
 import { readKvJson, writeKvJson } from "../../../utils/storage";
 import { makeLocalId } from "../../../utils/validation";

@@ -8,7 +8,7 @@ import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import {
   CONTACTS_ONBOARDING_HAS_SUPPORTED_STORAGE_KEY,
   FEEDBACK_CONTACT_NPUB,
-} from "../utils/constants";
+} from "@linky-fit/linky-core/utils/constants";
 import { SupportLinkyPage } from "./SupportLinkyPage";
 
 const LINKY_ID = contactIdFor("linky");

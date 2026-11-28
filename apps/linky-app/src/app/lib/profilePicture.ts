@@ -7,12 +7,12 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { Schema } from "effect";
 import { reportAppLog } from "../../devtools/inspector/appLog";
-import { decodeBase64Url } from "../../utils/base64";
+import { decodeBase64Url } from "@linky-fit/linky-core/utils/base64";
 import {
   BLOSSOM_SERVER_URL,
   getBlossomUploadProxyUrl,
 } from "../../utils/blossomUploadProxy";
-import { nowSeconds } from "../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { isHttpUrl } from "../../utils/validation";
 
 const UPLOAD_URL = `${BLOSSOM_SERVER_URL}/upload`;

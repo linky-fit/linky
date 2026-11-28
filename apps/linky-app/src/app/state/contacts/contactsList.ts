@@ -1,5 +1,5 @@
 import { Atom } from "effect/reactivity";
-import { collectUnreadNewestIncomingByContactId } from "../../lib/chatUnread";
+import { collectUnreadNewestIncomingByContactId } from "@linky-fit/linky-core/lib/chatUnread";
 import { bankPaymentOfferMessagesAtom } from "../messages/bankOffers";
 import {
   isShownInChatAtom,

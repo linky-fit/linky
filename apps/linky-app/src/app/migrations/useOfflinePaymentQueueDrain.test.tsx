@@ -1,7 +1,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
-import { LOCAL_PENDING_PAYMENTS_STORAGE_KEY_PREFIX } from "../../utils/constants";
+import { LOCAL_PENDING_PAYMENTS_STORAGE_KEY_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import type { UpdateLocalNostrMessage } from "../types/appTypes";
 import { useOfflinePaymentQueueDrain } from "./useOfflinePaymentQueueDrain";
 

@@ -1,7 +1,7 @@
 import { Option, Schema } from "effect";
 import { getUnknownErrorMessage, isRecord } from "./unknown";
-import type { JsonRecord, JsonValue } from "../types/json";
-import { sleep } from "./time";
+import type { JsonRecord, JsonValue } from "@linky-fit/linky-core/types/json";
+import { sleep } from "@linky-fit/linky-core/utils/time";
 
 const PUSH_DEBUG_CACHE_NAME = "linky-push-debug-v1";
 const PUSH_DEBUG_LOG_URL = "/__debug__/push-log.json";

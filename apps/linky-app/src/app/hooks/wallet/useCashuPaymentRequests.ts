@@ -9,14 +9,14 @@ import { navigateTo, type useRouting } from "../../../hooks/useRouting";
 import type { Translate } from "../../../i18n";
 import type { DisplayAmountParts } from "../../../utils/displayAmounts";
 import { formatMintHost, normalizeMintUrl } from "../../../utils/mint";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
-import { nowSeconds } from "../../../utils/time";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { makeLocalId } from "../../../utils/validation";
 import { isCurrentChatPaymentRequest } from "../../lib/chatPaymentRequestAuthorization";
 import {
   paidOverlayContact,
   type PaidOverlayDetails,
-} from "../../lib/paidOverlay";
+} from "@linky-fit/linky-core/lib/paidOverlay";
 import {
   buildCashuPaymentRequestMessage,
   parseCashuPaymentRequestMessage,

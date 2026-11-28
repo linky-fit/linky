@@ -16,7 +16,7 @@ import {
   getNextDisplayCurrency,
   isFiatDisplayCurrency,
 } from "../../../utils/displayAmounts";
-import type { PaidOverlayDetails } from "../../lib/paidOverlay";
+import type { PaidOverlayDetails } from "@linky-fit/linky-core/lib/paidOverlay";
 import {
   allowedDisplayCurrenciesAtom,
   displayPrefsAtom,

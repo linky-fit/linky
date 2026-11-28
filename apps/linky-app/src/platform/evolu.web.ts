@@ -7,7 +7,7 @@ import {
 } from "@linky-fit/linksync/evolu";
 import { reloadAfterWalletWorkWhileWorkerAlive } from "../utils/pwaUpdate";
 import { safeLocalStorageGet } from "../utils/storage";
-import { sleep } from "../utils/time";
+import { sleep } from "@linky-fit/linky-core/utils/time";
 import { isDevBuild } from "./buildEnv";
 
 // SQL logging is very noisy, so dev builds log only on request:

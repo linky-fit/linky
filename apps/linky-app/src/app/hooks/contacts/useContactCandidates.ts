@@ -8,7 +8,7 @@ import {
   parseNip05IdentifierInput,
   resolveNip05Input,
 } from "../../../utils/nostrNip05";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { getContactPublicProfile } from "../../lib/contactProfile";
 import { getContactQueryPrefill } from "../../lib/contactQueryPrefill";
 import { isLinkyAddress, isLinkyProfile } from "../../lib/linkyProfile";

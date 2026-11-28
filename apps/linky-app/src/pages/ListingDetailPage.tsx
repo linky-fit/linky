@@ -66,7 +66,7 @@ import { UnitCyclePressable } from "../components/UnitCyclePressable";
 import { navigateTo } from "../hooks/useRouting";
 import { isDeletedContact } from "../utils/contactName";
 import { firstName } from "../utils/formatting";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 
 interface ListingDetailPageProps {
   author: Pubkey;

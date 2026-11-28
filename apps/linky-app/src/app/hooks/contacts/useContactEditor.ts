@@ -1,4 +1,7 @@
-import { toContactText, toContactTextFields } from "../../lib/contactFields";
+import {
+  toContactText,
+  toContactTextFields,
+} from "@linky-fit/linky-core/lib/contactFields";
 import {
   encodeNpub,
   type ProfileMetadata,
@@ -26,14 +29,14 @@ import type { Route } from "../../../types/route";
 import {
   getContactGroups,
   serializeContactGroups,
-} from "../../../utils/contactGroups";
+} from "@linky-fit/linky-core/utils/contactGroups";
 import { isDeletedContact } from "../../../utils/contactName";
 import { getBestNostrName } from "../../../utils/formatting";
 import {
   DEFAULT_NIP05_DOMAIN,
   resolveNip05Input,
 } from "../../../utils/nostrNip05";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { NOSTR_SEARCH_RELAYS } from "../../../utils/nostrRelays";
 import { normalizeContactSearchQuery } from "../../../utils/profileShareUrl";
 import {

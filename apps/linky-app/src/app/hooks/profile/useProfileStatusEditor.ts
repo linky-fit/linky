@@ -13,7 +13,7 @@ import {
   parseProfileGeneralStatus,
 } from "../../../nostrStatus";
 import { saveCachedStatus } from "../../../profileCache";
-import { nowSeconds } from "../../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { runWrite } from "../../lib/storeWrite";
 import {
   myProfileAtom,

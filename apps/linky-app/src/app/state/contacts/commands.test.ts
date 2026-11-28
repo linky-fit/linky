@@ -15,7 +15,7 @@ import {
   signedInSession,
 } from "../../../testUtils/appRegistry";
 import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
-import { UNKNOWN_CONTACT_ID_PREFIX } from "../../../utils/constants";
+import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import { toUnknownSenderWriteRow } from "../../hooks/messages/messageRows";
 import {
   contactsRepositoryAtom,

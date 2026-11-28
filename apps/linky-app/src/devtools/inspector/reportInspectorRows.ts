@@ -2,7 +2,7 @@ import {
   safeSessionStorageGet,
   safeSessionStorageSet,
 } from "../../utils/storage";
-import type { JsonRecord, JsonValue } from "../../types/json";
+import type { JsonRecord, JsonValue } from "@linky-fit/linky-core/types/json";
 import { getUnknownErrorMessage } from "../../utils/unknown";
 import { clientInspectorStore } from "./clientInspectorStore";
 import {

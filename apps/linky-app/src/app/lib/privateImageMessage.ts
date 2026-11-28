@@ -7,14 +7,17 @@ import {
 import { sha256 } from "@noble/hashes/sha2.js";
 import { Schema } from "effect";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
-import { decodeBase64Url, encodeBase64Url } from "../../utils/base64";
+import {
+  decodeBase64Url,
+  encodeBase64Url,
+} from "@linky-fit/linky-core/utils/base64";
 import {
   BLOSSOM_SERVER_URL,
   getBlossomUploadProxyUrl,
 } from "../../utils/blossomUploadProxy";
 import { getUnknownErrorMessage, isRecord } from "../../utils/unknown";
 import { asNonEmptyString } from "../../utils/validation";
-import { nowSeconds } from "../../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import type { I18nKey, Translate } from "../../i18n";
 
 const PRIVATE_IMAGE_MESSAGE_TYPE = "linky.private_image.v1";

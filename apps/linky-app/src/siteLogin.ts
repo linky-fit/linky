@@ -7,7 +7,7 @@ import {
   requestsDeviceAuthorization,
   type NostrConnectRequest,
 } from "@linky-fit/linkstr";
-import { safeDecodeURIComponent } from "./utils/url";
+import { safeDecodeURIComponent } from "@linky-fit/linky-core/utils/url";
 
 /** A login Linky can approve: a foreign signer's relay request, or a site it verified. */
 export type SiteLoginRequest =

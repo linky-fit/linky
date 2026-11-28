@@ -13,8 +13,8 @@ import { Atom } from "effect/reactivity";
 import {
   BANK_PAYMENT_OFFER_RECIPIENT_COUNT_STORAGE_KEY,
   BANK_PAYMENT_OFFER_STAGGER_DELAY_SEC_STORAGE_KEY,
-} from "../../../utils/constants";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
+} from "@linky-fit/linky-core/utils/constants";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import {
   getInitialBankPaymentOfferRecipientCount,
   getInitialBankPaymentOfferStaggerDelaySec,

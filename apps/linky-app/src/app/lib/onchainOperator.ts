@@ -9,7 +9,7 @@ import {
 } from "@linky-fit/onchain-transfer";
 import { Option } from "effect";
 import { envOnchainOperatorNpub } from "../../platform/buildEnv";
-import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { paymentRequestIdOfPayment } from "./paymentRequestMessage";
 
 export interface OnchainOperator {

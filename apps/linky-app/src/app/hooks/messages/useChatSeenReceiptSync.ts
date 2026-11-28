@@ -2,13 +2,13 @@ import { decodeNpub, SeenReceiptDraft, UnixSeconds } from "@linky-fit/linkstr";
 import { useLinkstrCommands } from "@linky-fit/linkstr-react";
 import { Exit } from "effect";
 import React from "react";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import type {
   LocalNostrMessage,
   RouteWithOptionalId,
 } from "../../types/appTypes";
-import { resolveSeenReceiptAdvance } from "../../lib/chatSeenReceipt";
-import { summarizeConversationReadTimes } from "../../lib/chatUnread";
+import { resolveSeenReceiptAdvance } from "@linky-fit/linky-core/lib/chatSeenReceipt";
+import { summarizeConversationReadTimes } from "@linky-fit/linky-core/lib/chatUnread";
 
 interface SeenReceiptContact {
   id?: string | null;

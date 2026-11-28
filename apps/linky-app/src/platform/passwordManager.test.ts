@@ -11,7 +11,7 @@ import {
 import {
   createSlip39Seed,
   deriveNostrKeysFromSlip39,
-} from "../utils/slip39Nostr";
+} from "@linky-fit/linky-core/utils/slip39Nostr";
 import { triggerPasswordManagerSeedSave } from "./passwordManager";
 
 interface SavedCredential {

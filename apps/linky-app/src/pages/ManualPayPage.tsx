@@ -7,7 +7,7 @@ import type { ContactId } from "../evolu";
 import { navigateTo } from "../hooks/useRouting";
 import type { Translate } from "../i18n";
 import { formatMiddleDots } from "../utils/formatting";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { useScanCommands } from "../app/hooks/shell/scan";
 import { contactPictureUrl } from "../derivedProfile";
 

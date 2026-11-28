@@ -1,5 +1,5 @@
 import { isLightningAddress } from "../../lnurlPay";
-import { stripLightningPrefix } from "../../utils/url";
+import { stripLightningPrefix } from "@linky-fit/linky-core/utils/url";
 
 interface ContactQueryPrefill {
   lnAddress: string;

@@ -38,11 +38,11 @@ import {
   hasBankPaymentOfferTimedPhase,
   isTerminalBankPaymentOfferStatus,
 } from "@linky-fit/proxy-payment";
-import { parseIdentityChangeMessageContent } from "../app/lib/identityChangeMessage";
+import { parseIdentityChangeMessageContent } from "@linky-fit/linky-core/lib/identityChangeMessage";
 import {
   extractMessageLinks,
   normalizeMessageLinkMatch,
-} from "../app/lib/messageLinks";
+} from "@linky-fit/linky-core/lib/messageLinks";
 import type { CashuPaymentRequestMessageInfo } from "../app/lib/paymentRequestMessage";
 import {
   canSharePrivateImage,
@@ -65,7 +65,7 @@ import type {
 } from "../app/types/appTypes";
 import { firstName } from "../utils/formatting";
 import type { MintIcon } from "../utils/mint";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { CashuTokenAmount, CashuTokenPill } from "./CashuTokenPill";
 import { ContactPill } from "./ContactPill";
 

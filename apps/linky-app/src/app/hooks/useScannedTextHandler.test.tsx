@@ -13,8 +13,8 @@ import type { Translate } from "../../i18n";
 import type { SiteLoginRequest } from "../../siteLogin";
 import { useScannedTextHandler } from "./useScannedTextHandler";
 import type { CashuPaymentRequestMessageInfo } from "../lib/paymentRequestMessage";
-import { encodeBase64Url } from "../../utils/base64";
-import { optimizeCaseInsensitiveQrPayload } from "../../utils/qrPayload";
+import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";
+import { optimizeCaseInsensitiveQrPayload } from "@linky-fit/linky-core/utils/qrPayload";
 import {
   CALLBACK_URL,
   linkauthFragment,
