@@ -16,13 +16,16 @@ import {
 import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
-import { toUnknownSenderWriteRow } from "../../hooks/messages/messageRows";
+import { toUnknownSenderWriteRow } from "@linky-fit/linky-core/lib/messageRows";
 import {
   contactsRepositoryAtom,
   conversationsRepositoryAtom,
   unknownSendersRepositoryAtom,
 } from "@linky-fit/linky-core/state/session/store";
-import { contactsCommandsAtom, saveNpubContactAtom } from "./commands";
+import {
+  contactsCommandsAtom,
+  saveNpubContactAtom,
+} from "@linky-fit/linky-core/state/contacts/commands";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());

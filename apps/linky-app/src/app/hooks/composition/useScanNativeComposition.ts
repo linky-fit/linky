@@ -36,10 +36,8 @@ import type { LnurlAuthResult } from "../useLnurlAuth";
 import type { SiteLoginResult } from "../useSiteLogin";
 import { takeSiteLoginHashLink } from "../../../siteLogin";
 import { isAnimatedQrFrame } from "../../../utils/animatedQr";
-import {
-  onchainOperator,
-  operatorTransferUpdate,
-} from "../../lib/onchainOperator";
+import { operatorTransferUpdate } from "@linky-fit/linky-core/lib/onchainOperator";
+import { onchainOperator } from "../../lib/configuredOnchainOperator";
 import { useOnchainTransfersShown } from "../useOnchainTransfers";
 import { useSetNavIntent } from "../shell/navIntents";
 import { useProvideOwnerCommands } from "../shell/ownerCommands";

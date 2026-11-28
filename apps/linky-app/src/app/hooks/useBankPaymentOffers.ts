@@ -75,7 +75,7 @@ import {
   contactPubkeysAtom,
   type BankPaymentOfferRequest,
   type RequestedBankPaymentOffer,
-} from "../state/messages/bankOffers";
+} from "@linky-fit/linky-core/state/messages/bankOffers";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { useProvideOwnerCommands } from "./shell/ownerCommands";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";

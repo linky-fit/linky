@@ -53,11 +53,11 @@ import { isCancelledShareError } from "../platform/fileExport";
 import {
   isPrivatePdfPayload,
   parsePrivateImageMessage,
-} from "../app/lib/privateImageMessage";
+} from "@linky-fit/linky-core/lib/privateImageMessage";
 import {
   cashuTokenStateKey,
   type CashuTokenMessageInfo,
-} from "../app/lib/tokenMessageInfo";
+} from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import { isStandaloneCashuTokenMessage } from "@linky-fit/linky-core/lib/tokenText";
 import type {
   ChatReactionChip,
@@ -71,7 +71,7 @@ import { ContactPill } from "./ContactPill";
 
 import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 import { LinkPreviewCard } from "./LinkPreviewCard";
-import { isDeletedMessage } from "../app/lib/deletedMessage";
+import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
 import type { ReactionEmojiGroupId } from "../app/lib/reactionEmojis";
 import { MessageActionsMenu } from "./MessageActionsMenu";
 import { MessageReactions } from "./MessageReactions";

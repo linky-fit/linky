@@ -34,10 +34,8 @@ import { NavigationRoute, registerRoute } from "workbox-routing";
 import { CacheFirst } from "workbox-strategies";
 import { normalizePubkeyHex } from "@linky-fit/linky-core/lib/contactIdentity";
 import { bankPaymentOfferMessageText } from "@linky-fit/proxy-payment";
-import {
-  onchainOperator,
-  operatorTransferUpdate,
-} from "./app/lib/onchainOperator";
+import { operatorTransferUpdate } from "@linky-fit/linky-core/lib/onchainOperator";
+import { onchainOperator } from "./app/lib/configuredOnchainOperator";
 import { getOnchainTransferUpdateCopyForLanguage } from "./app/lib/onchainTransferPushCopy";
 import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
 import {

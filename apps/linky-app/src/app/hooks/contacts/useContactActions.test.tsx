@@ -56,7 +56,7 @@ vi.mock(
     contactsAtom: Atom.make(() => mocks.contacts),
   }),
 );
-vi.mock("../../state/contacts/commands", () => ({
+vi.mock("@linky-fit/linky-core/state/contacts/commands", () => ({
   contactsCommandsAtom: Atom.make(
     AsyncResult.success({
       deleteContact: mocks.deleteContact,

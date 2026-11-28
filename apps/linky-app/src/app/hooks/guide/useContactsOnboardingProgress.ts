@@ -8,7 +8,7 @@ import {
   hasLinkyNameAtom,
   hasListingsAtom,
   hasProxyPaymentSetupAtom,
-} from "../../state/contacts/onboarding";
+} from "@linky-fit/linky-core/state/contacts/onboarding";
 import {
   contactsOnboardingCelebratingAtom,
   contactsOnboardingDismissedAtom,

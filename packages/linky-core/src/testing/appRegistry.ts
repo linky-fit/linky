@@ -33,6 +33,7 @@ export const testPlatformPorts = (
     isE2e: false,
     isDev: false,
     mainMintUrl: "https://cashu.cz",
+    onchainOperator: null,
     recommendedRelays: { nostr: [], evolu: [] },
   },
   lifecycle: {

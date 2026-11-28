@@ -9,30 +9,27 @@ import {
 import type { Pubkey } from "@linky-fit/linkstr";
 import { Effect } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { trimString } from "@linky-fit/linky-core/utils/validation";
-import { readUnknownContactIdPubkey } from "@linky-fit/linky-core/lib/contactIdentity";
+import { reportAppLog } from "../../inspector/appLog";
+import { trimString } from "../../utils/validation";
+import { readUnknownContactIdPubkey } from "../../lib/contactIdentity";
 import {
   contactIdByConversationId,
   toLocalNostrMessage,
   toMessageWriteRow,
-} from "../../hooks/messages/messageRows";
+} from "../../lib/messageRows";
 import {
   buildIdentityChangeMessageContent,
   buildIdentityChangeMessageWrapId,
   isIdentityChangeMessageContent,
   type IdentityChangeMessageSource,
-} from "@linky-fit/linky-core/lib/identityChangeMessage";
-import {
-  sessionAtom,
-  sessionSecrets,
-} from "@linky-fit/linky-core/state/session/session";
+} from "../../lib/identityChangeMessage";
+import { sessionAtom, sessionSecrets } from "../session/session";
 import {
   contactsRepositoryAtom,
   conversationsRepositoryAtom,
   SessionSignedOut,
   unknownSendersRepositoryAtom,
-} from "@linky-fit/linky-core/state/session/store";
+} from "../session/store";
 
 export interface IdentityChange {
   readonly changedAtSec: number;

@@ -6,7 +6,7 @@ import type { AppMessageReceived, Pubkey } from "@linky-fit/linkstr";
 import type { OnchainTransferUpdate } from "@linky-fit/onchain-transfer";
 import { Effect } from "effect";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { operatorTransferUpdate } from "../../lib/onchainOperator";
+import { operatorTransferUpdate } from "@linky-fit/linky-core/lib/onchainOperator";
 import { onchainTransferUpdatePatch } from "../../lib/onchainTransfers";
 import {
   NO_WRITE,

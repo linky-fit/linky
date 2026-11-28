@@ -11,7 +11,7 @@ import React from "react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
-import { parsePrivateImageMessage } from "../../lib/privateImageMessage";
+import { parsePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
 import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
 import type {
   ContactIdentityRowLike,

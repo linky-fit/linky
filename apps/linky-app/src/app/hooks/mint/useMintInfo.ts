@@ -29,7 +29,7 @@ import {
   refreshedMintInfoRows,
   touchedMintInfoRows,
 } from "../../state/wallet/mintInfo";
-import { ownerStorageAtom } from "../../state/wallet/ownerStorage";
+import { ownerStorageAtom } from "@linky-fit/linky-core/state/wallet/ownerStorage";
 import {
   buildMintDedupeSignature,
   dedupeMintInfoRows,

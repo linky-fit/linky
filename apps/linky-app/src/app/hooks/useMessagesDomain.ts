@@ -24,7 +24,7 @@ import {
   allWrites,
   type WriteOutcome,
 } from "@linky-fit/linky-core/lib/storeWrite";
-import { chatWritesAtom } from "../state/messages/chatWrites";
+import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
 import {
   chatMessagesAtom,
   localMessagesAtom,
@@ -33,7 +33,7 @@ import {
   messagesByContactAtom,
   reactionsByMessageIdAtom,
   storedReactionsAtom,
-} from "../state/messages/readModel";
+} from "@linky-fit/linky-core/state/messages/readModel";
 import { useMessageWrites } from "./messages/useMessageWrites";
 import { useUnknownSenderOverlayMigration } from "../migrations/useUnknownSenderOverlayMigration";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
@@ -41,9 +41,12 @@ import {
   dedupeNostrMessagesByPriority,
   getLocalNostrMessageClientKey,
   getLocalNostrMessageRumorKey,
-} from "./messages/messageHelpers";
-import { normalizeLegacyLocalMessage } from "./messages/messageRows";
-import { reactionKey, storedReactionKey } from "./messages/reactionInbox";
+} from "@linky-fit/linky-core/lib/messageHelpers";
+import { normalizeLegacyLocalMessage } from "@linky-fit/linky-core/lib/messageRows";
+import {
+  reactionKey,
+  storedReactionKey,
+} from "@linky-fit/linky-core/lib/reactionInbox";
 
 interface UseMessagesDomainParams {
   appOwnerId: string | null;

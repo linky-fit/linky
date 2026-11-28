@@ -11,13 +11,13 @@ import {
 } from "@linky-fit/linkstr";
 import { getPublicKey } from "nostr-tools";
 import { describe, expect, it, vi } from "vitest";
-import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
-import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
+import { createSecretKey } from "../testing/nostrKeys";
+import { NO_WRITE } from "./storeWrite";
 import type {
   LocalNostrMessage,
   LocalNostrReaction,
   NewLocalNostrReaction,
-} from "@linky-fit/linky-core/types/appTypes";
+} from "../types/appTypes";
 import {
   createReactionInboxSessionState,
   processReactionInboxEvent,

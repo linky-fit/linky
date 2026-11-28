@@ -7,7 +7,7 @@ import {
 import React from "react";
 import { isStatusFilterValue } from "@linky-fit/linky-core/lib/nostrStatus";
 import type { Route } from "../../types/route";
-import { activeContactGroupAtom } from "../state/contacts/contactsList";
+import { activeContactGroupAtom } from "@linky-fit/linky-core/state/contacts/contactsList";
 import {
   contactGroupsAtom,
   contactRowsAtom,

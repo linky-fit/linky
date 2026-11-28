@@ -35,7 +35,7 @@ import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants
 import type { NewLocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import type { Route } from "../../types/route";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import { chatWritesAtom } from "../state/messages/chatWrites";
+import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
 import { applyChatMessageReceived } from "./messages/chatInbox";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());

@@ -20,7 +20,7 @@ import {
   REGTEST_ADDRESS,
 } from "../../testUtils/onchainTransfers";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
-import type { OnchainOperator } from "../lib/onchainOperator";
+import type { OnchainOperator } from "@linky-fit/linky-core/lib/onchainOperator";
 import {
   planOnchainTransfer,
   type OnchainTransferView,
@@ -50,7 +50,7 @@ const { navigateTo, payOnchainTransferPaymentRequest, saveNpubContact, state } =
     };
   });
 
-vi.mock("../lib/onchainOperator", () => ({
+vi.mock("../lib/configuredOnchainOperator", () => ({
   get onchainOperator() {
     return state.operator;
   },

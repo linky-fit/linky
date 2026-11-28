@@ -4,7 +4,7 @@ import { act, type ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BankOfferStatus } from "@linky-fit/proxy-payment";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import { createLinkyBankPaymentOfferEvent } from "../testUtils/bankPaymentOfferEvent";
+import { createLinkyBankPaymentOfferEvent } from "@linky-fit/linky-core/testing/bankPaymentOfferEvent";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { pickFile } from "../utils/pickFile";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";

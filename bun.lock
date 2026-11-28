@@ -583,8 +583,10 @@
         "@linky-fit/linkstr": "workspace:*",
         "@linky-fit/linkstr-react": "workspace:*",
         "@linky-fit/linksync": "workspace:*",
+        "@linky-fit/onchain-transfer": "workspace:*",
         "@linky-fit/proxy-payment": "workspace:*",
         "@linky-fit/recurring-payment": "workspace:*",
+        "@noble/hashes": "^1.5.0",
         "@scure/base": "^2.0.0",
         "effect": "^4.0.0",
       },
@@ -3965,6 +3967,8 @@
     "@linky-fit/linky-app/@noble/hashes": ["@noble/hashes@1.8.0", "", {}, "sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A=="],
 
     "@linky-fit/linky-app/@scure/bip39": ["@scure/bip39@2.0.1", "", { "dependencies": { "@noble/hashes": "2.0.1", "@scure/base": "2.0.0" } }, "sha512-PsxdFj/d2AcJcZDX1FXN3dDgitDDTmwf78rKZq1a6c1P1Nan1X/Sxc7667zU3U+AN60g7SxxP0YCVw2H/hBycg=="],
+
+    "@linky-fit/linky-core/@noble/hashes": ["@noble/hashes@1.8.0", "", {}, "sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A=="],
 
     "@linky-fit/nostr-error-tracker/@noble/hashes": ["@noble/hashes@2.4.0", "", {}, "sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA=="],
 

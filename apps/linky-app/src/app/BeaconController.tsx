@@ -23,7 +23,7 @@ import {
   useConversationRows,
   useMessageRows,
 } from "./hooks/useLinksync";
-import { contactIdByConversationId } from "./hooks/messages/messageRows";
+import { contactIdByConversationId } from "@linky-fit/linky-core/lib/messageRows";
 import { beaconKeysFor } from "./lib/beaconKeys";
 import { beaconTradeOfCashIntent } from "./lib/listings";
 import {

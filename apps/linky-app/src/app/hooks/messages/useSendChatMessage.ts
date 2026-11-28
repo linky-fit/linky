@@ -19,10 +19,12 @@ import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
 import {
   chatAttachmentErrorKey,
-  getChatAttachmentRejection,
   privateImageMessageContent,
+} from "@linky-fit/linky-core/lib/privateImageMessage";
+import {
+  getChatAttachmentRejection,
   uploadPrivateImage,
-} from "../../lib/privateImageMessage";
+} from "../../lib/privateImageUpload";
 import type {
   AppendLocalNostrMessage,
   ContactIdentityRowLike,

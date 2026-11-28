@@ -5,19 +5,24 @@ import { renderPdfPages } from "../app/lib/pdfPreview";
 import {
   decryptPrivateImageMessage,
   type PrivateImageMessagePayload,
-} from "../app/lib/privateImageMessage";
+} from "@linky-fit/linky-core/lib/privateImageMessage";
 import { PrivateFileBubble } from "./PrivateFileBubble";
 
-vi.mock("../app/lib/privateImageMessage", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../app/lib/privateImageMessage")>();
-  return {
-    ...actual,
-    decryptPrivateImageMessage: vi.fn(
-      async () => new Blob(["%PDF"], { type: "application/pdf" }),
-    ),
-  };
-});
+vi.mock(
+  "@linky-fit/linky-core/lib/privateImageMessage",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("@linky-fit/linky-core/lib/privateImageMessage")
+      >();
+    return {
+      ...actual,
+      decryptPrivateImageMessage: vi.fn(
+        async () => new Blob(["%PDF"], { type: "application/pdf" }),
+      ),
+    };
+  },
+);
 
 vi.mock("../app/lib/pdfPreview", () => ({
   renderPdfPages: vi.fn(async () => [

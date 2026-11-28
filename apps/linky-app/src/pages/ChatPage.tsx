@@ -79,7 +79,7 @@ import {
   isBankPaymentOfferMinimized,
   setBankPaymentOfferMinimized,
 } from "../app/lib/bankPaymentOfferStorage";
-import { bankPaymentOfferToOpen } from "../app/lib/bankPaymentOfferRows";
+import { bankPaymentOfferToOpen } from "@linky-fit/linky-core/lib/bankPaymentOfferRows";
 import { formatChatMessagePreviewText } from "../app/lib/chatMessageDisplay";
 import {
   applyEmojiShortcode,
@@ -118,11 +118,11 @@ import {
   type PaymentRequestStatus,
   type ReceivedSatByRequestId,
 } from "../app/lib/paymentRequestStatus";
-import { parsePrivateImageMessage } from "../app/lib/privateImageMessage";
+import { parsePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
 import {
   getCashuTokenMessageInfo as readCashuTokenMessageInfo,
   type CashuTokenMessageInfo,
-} from "../app/lib/tokenMessageInfo";
+} from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import type {
   ChatReactionChip,
   LocalNostrMessage,
@@ -154,7 +154,7 @@ import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { boundedMemo } from "@linky-fit/linky-core/utils/boundedMemo";
 import { pickFiles } from "../utils/pickFile";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { isDeletedMessage } from "../app/lib/deletedMessage";
+import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
 
 interface Contact {
   id: string;

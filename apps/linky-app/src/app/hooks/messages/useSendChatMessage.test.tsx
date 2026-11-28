@@ -22,8 +22,8 @@ import React, { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import type { PrivateImageMessagePayload } from "../../lib/privateImageMessage";
-import { serializePrivateImageMessage } from "../../lib/privateImageMessage";
+import type { PrivateImageMessagePayload } from "@linky-fit/linky-core/lib/privateImageMessage";
+import { serializePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
 import {
   NO_WRITE,
   type WriteOutcome,
@@ -52,9 +52,9 @@ vi.mock("@linky-fit/linkstr-react", () => ({
   useLinkstrCommands: () => ({ enqueueOutbox: enqueueOutboxMock }),
 }));
 
-vi.mock("../../lib/privateImageMessage", async (importOriginal) => {
+vi.mock("../../lib/privateImageUpload", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../../lib/privateImageMessage")>();
+    await importOriginal<typeof import("../../lib/privateImageUpload")>();
   return {
     ...actual,
     uploadPrivateImage: uploadPrivateImageMock,

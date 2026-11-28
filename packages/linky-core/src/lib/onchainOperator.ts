@@ -8,27 +8,21 @@ import {
   type OnchainTransferUpdate,
 } from "@linky-fit/onchain-transfer";
 import { Option } from "effect";
-import { envOnchainOperatorNpub } from "../../platform/buildEnv";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import { paymentRequestIdOfPayment } from "@linky-fit/linky-core/lib/paymentRequestMessage";
+import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import { paymentRequestIdOfPayment } from "./paymentRequestMessage";
 
 export interface OnchainOperator {
   readonly npub: string;
   readonly pubkey: Pubkey;
 }
 
-const parseOnchainOperator = (
+export const parseOnchainOperator = (
   value: string | undefined,
 ): OnchainOperator | null => {
   const npub = normalizeNpubIdentifier(value ?? "");
   const pubkey = npub ? decodeNpub(npub) : null;
   return npub && pubkey ? { npub, pubkey } : null;
 };
-
-/** The on-chain operator this build knows; null hides on-chain transfers. */
-export const onchainOperator: OnchainOperator | null = parseOnchainOperator(
-  envOnchainOperatorNpub,
-);
 
 /** The update an app message from the on-chain operator carries; null for anything else, from anyone else. */
 export const operatorTransferUpdate = (

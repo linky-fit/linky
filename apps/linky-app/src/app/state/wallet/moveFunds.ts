@@ -19,7 +19,7 @@ import {
   walletOpsAtom,
   type WalletOps,
 } from "@linky-fit/linky-core/state/wallet/opQueue";
-import { ownerStorageAtom } from "./ownerStorage";
+import { ownerStorageAtom } from "@linky-fit/linky-core/state/wallet/ownerStorage";
 
 export interface MintMove {
   readonly sourceMint: string;

@@ -12,7 +12,7 @@ import type { DisplayAmountParts } from "@linky-fit/linky-core/utils/displayAmou
 import {
   contactsOnboardingHasPaidAtom,
   contactsOnboardingHasSupportedAtom,
-} from "../../state/contacts/onboarding";
+} from "@linky-fit/linky-core/state/contacts/onboarding";
 import { isLinkyContact } from "../useFeedbackContact";
 import { pendingPaymentMintMoveAtom } from "../../state/shell/confirmations";
 import type { FundsCheck } from "../../state/wallet/payments";

@@ -16,7 +16,7 @@ import type { LocalMintInfoRow } from "@linky-fit/linky-core/types/appTypes";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { appOwnerIdAtom } from "@linky-fit/linky-core/state/session/store";
 import { defaultMintAtom } from "./defaultMint";
-import { ownerStorageKey } from "./ownerStorage";
+import { ownerStorageKey } from "@linky-fit/linky-core/state/wallet/ownerStorage";
 
 const OptionalStoredValue = Schema.optional(
   Schema.NullOr(Schema.Union([Schema.String, Schema.Number, Schema.Boolean])),

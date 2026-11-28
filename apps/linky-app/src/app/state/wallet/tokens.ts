@@ -43,7 +43,7 @@ import { normalizePubkeyHex } from "@linky-fit/linky-core/lib/contactIdentity";
 import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
 import { isSpellingOf } from "@linky-fit/linky-core/lib/mintSpelling";
 import { visibleWalletBalances } from "@linky-fit/linky-core/lib/testMintGate";
-import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
+import { readCashuTokenMemo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import type { ContactIdentityRowLike } from "@linky-fit/linky-core/types/appTypes";
 import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
 import {
@@ -59,7 +59,10 @@ import {
   type WalletOps,
 } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { logPayStep, paymentLogAtom, type PaymentLog } from "./paymentLog";
-import { chatWritesAtom, type ChatWrites } from "../messages/chatWrites";
+import {
+  chatWritesAtom,
+  type ChatWrites,
+} from "@linky-fit/linky-core/state/messages/chatWrites";
 
 interface Busy {
   readonly _tag: "Busy";

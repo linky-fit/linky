@@ -132,7 +132,7 @@ export const platformSeamRatchet = [
   "src/app/lib/notificationOpenTarget.ts",
   "src/app/lib/pdfPreview.ts",
   "src/app/lib/privateImageFile.ts",
-  "src/app/lib/privateImageMessage.ts",
+  "src/app/lib/privateImageUpload.ts",
   "src/app/lib/pwaNotifications.ts",
   "src/app/routes/AppRouteContent.tsx",
   "src/components/ChatMessage.tsx",

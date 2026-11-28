@@ -51,7 +51,7 @@ import {
   contactsSearchAtom,
   contactsSearchInputRefAtom,
   unreadByContactIdAtom,
-} from "../state/contacts/contactsList";
+} from "@linky-fit/linky-core/state/contacts/contactsList";
 import { lastVisibleMessageByContactIdAtom } from "../state/contacts/displayContacts";
 import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import { getDesktopActiveContactId } from "./desktopRouteSection";

@@ -15,7 +15,7 @@ import {
   conversationsRepositoryAtom,
   SessionSignedOut,
 } from "@linky-fit/linky-core/state/session/store";
-import { chatWritesAtom } from "./chatWrites";
+import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({

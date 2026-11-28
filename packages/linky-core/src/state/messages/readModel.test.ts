@@ -5,7 +5,7 @@ import {
 import { encodeNpub } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { describe, expect, it } from "vitest";
-import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
+import { buildUnknownContactId } from "../../lib/contactIdentity";
 import { isShownInChat, onchainOperatorChatIds } from "./readModel";
 
 const operatorPubkey = makeIdentity().pubkey;

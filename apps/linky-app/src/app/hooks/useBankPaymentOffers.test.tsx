@@ -21,7 +21,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { nip19 } from "nostr-tools";
 import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createLinkyBankPaymentOfferEvent } from "../../testUtils/bankPaymentOfferEvent";
+import { createLinkyBankPaymentOfferEvent } from "@linky-fit/linky-core/testing/bankPaymentOfferEvent";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
 import {
   readBankPaymentOfferSpdRecord,
@@ -48,12 +48,12 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
 }));
 
 import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
-import { mergeBankPaymentOffersIntoChatMessages } from "../lib/bankPaymentOfferRows";
+import { mergeBankPaymentOffersIntoChatMessages } from "@linky-fit/linky-core/lib/bankPaymentOfferRows";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import {
   bankOfferDefaultsAtom,
   bankPaymentOfferMessagesAtom,
-} from "../state/messages/bankOffers";
+} from "@linky-fit/linky-core/state/messages/bankOffers";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
 import { testPlatformPorts } from "../../testUtils/appRegistry";

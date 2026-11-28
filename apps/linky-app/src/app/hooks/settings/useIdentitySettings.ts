@@ -6,7 +6,7 @@ import {
 } from "../../../platform/passwordManager";
 import { writeBrowserClipboardText } from "../../../platform/clipboard";
 import type { IdentityProfileSource } from "@linky-fit/linky-core/state/session/identity";
-import { contactsOnboardingHasBackedUpKeysAtom } from "../../state/contacts/onboarding";
+import { contactsOnboardingHasBackedUpKeysAtom } from "@linky-fit/linky-core/state/contacts/onboarding";
 import {
   attachedNpubAtom,
   canSwitchToDefaultIdentityAtom,

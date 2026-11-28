@@ -38,7 +38,7 @@ import {
 import {
   getChatAttachmentRejection,
   uploadPrivateImage,
-} from "../app/lib/privateImageMessage";
+} from "../app/lib/privateImageUpload";
 import {
   contactGroupLabel,
   LISTING_AUDIENCE_KINDS,

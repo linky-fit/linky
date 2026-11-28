@@ -8,7 +8,7 @@ import React from "react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { navigateTo } from "../../hooks/useRouting";
 import { attachedListingsAtom } from "@linky-fit/linky-core/state/messages/chat";
-import { storedMessageAtom } from "../state/messages/readModel";
+import { storedMessageAtom } from "@linky-fit/linky-core/state/messages/readModel";
 
 /** The listing copy the stored message `messageId` carries; null while there is none. */
 export const useSharedListingOfMessage = (

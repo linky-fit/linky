@@ -26,12 +26,12 @@ import {
 import { useWalletTokens } from "../app/hooks/wallet/useWalletTokens";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useContacts } from "../app/hooks/contacts/useDisplayContacts";
-import { localMessagesAtom } from "../app/state/messages/readModel";
+import { localMessagesAtom } from "@linky-fit/linky-core/state/messages/readModel";
 import {
   pendingTokenTransfers,
   tokenChatMessages,
 } from "../app/lib/pendingTokenTransfers";
-import { getMintDisplay } from "../app/lib/tokenMessageInfo";
+import { getMintDisplay } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import {
   CashuTokenHandoff,

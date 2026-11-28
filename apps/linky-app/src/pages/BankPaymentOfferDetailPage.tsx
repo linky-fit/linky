@@ -35,10 +35,8 @@ import {
   openSpdPaymentInBank,
   shareSpdPaymentQrJpeg,
 } from "../utils/spdPayment";
-import {
-  getChatAttachmentRejection,
-  parsePrivateImageMessage,
-} from "../app/lib/privateImageMessage";
+import { parsePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
+import { getChatAttachmentRejection } from "../app/lib/privateImageUpload";
 import type {
   ContactRowLike,
   LocalNostrMessage,

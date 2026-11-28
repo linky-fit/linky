@@ -36,7 +36,7 @@ import {
   appOwnerIdAtom,
   transactionsRepositoryAtom,
 } from "@linky-fit/linky-core/state/session/store";
-import { ownerStorageKey } from "./ownerStorage";
+import { ownerStorageKey } from "@linky-fit/linky-core/state/wallet/ownerStorage";
 
 type TransactionInsertPayload = {
   -readonly [K in keyof Omit<TransactionInsert, "id">]: TransactionInsert[K];

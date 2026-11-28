@@ -17,7 +17,7 @@ import {
 import { getPublicKey } from "nostr-tools";
 import { describe, expect, it, vi } from "vitest";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
-import { parsePrivateImageMessage } from "../../lib/privateImageMessage";
+import { parsePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
 import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
 import type {
   LocalNostrMessage,

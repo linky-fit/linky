@@ -21,7 +21,7 @@ import {
   appOwnerIdAtom,
   settingsRepositoryAtom,
 } from "@linky-fit/linky-core/state/session/store";
-import { ownerStorageKey } from "./ownerStorage";
+import { ownerStorageKey } from "@linky-fit/linky-core/state/wallet/ownerStorage";
 
 export interface DefaultMintChoice {
   /** Normalized; null until one is chosen or suggested. */

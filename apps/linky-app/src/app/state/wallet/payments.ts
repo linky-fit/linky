@@ -64,7 +64,10 @@ import {
   type LinkshuCommands,
   type MeltCashuInvoiceArgs,
 } from "../linkshu/commands";
-import { chatWritesAtom, type ChatWrites } from "../messages/chatWrites";
+import {
+  chatWritesAtom,
+  type ChatWrites,
+} from "@linky-fit/linky-core/state/messages/chatWrites";
 import {
   linkstrCommands,
   type LinkstrCommands,

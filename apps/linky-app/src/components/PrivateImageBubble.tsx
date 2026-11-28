@@ -15,7 +15,7 @@ import {
   sharePrivateImageBlob,
 } from "../app/lib/privateImageFile";
 import { isCancelledShareError } from "../platform/fileExport";
-import type { PrivateImageMessagePayload } from "../app/lib/privateImageMessage";
+import type { PrivateImageMessagePayload } from "@linky-fit/linky-core/lib/privateImageMessage";
 
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { AttachmentViewer } from "./AttachmentViewer";
