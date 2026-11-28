@@ -35,6 +35,15 @@ export const markAwaitingFirstHydration = (
     kv.setItem(awaitingFirstHydrationKey(owner.id), newHydrationMarker());
 };
 
+/** Whether this device adopted the account of `appOwnerId` and its data has not arrived yet. */
+export const isAwaitingFirstHydration = (
+  kv: KeyValueStorage,
+  appOwnerId: AppOwner["id"],
+): boolean => {
+  const marker = kv.getItem(awaitingFirstHydrationKey(appOwnerId));
+  return marker !== null && marker !== "";
+};
+
 // Without any Evolu relay, only a device awaiting its first hydration stays unhydrated.
 const withNoRelaySync = (
   db: ShardDb<LinkyDbSchema>,
@@ -68,7 +77,7 @@ export const createAccountStore = (
 ): LinkyStore => {
   const key = awaitingFirstHydrationKey(appOwner.id);
   const marker = kv.getItem(key);
-  const awaitingFirstHydration = marker !== null && marker !== "";
+  const awaitingFirstHydration = isAwaitingFirstHydration(kv, appOwner.id);
   const holdWritesUntilHydrated =
     awaitingFirstHydration || (memoryOnly && hasEvoluRelay);
   const { retention, ...rest } = options;
