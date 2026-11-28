@@ -3,14 +3,8 @@ import { Bip39Seed } from "@linky-fit/linkshu";
 import { generateMnemonic, validateMnemonic } from "@scure/bip39";
 import { wordlist } from "@scure/bip39/wordlists/english.js";
 import { Effect } from "effect";
-import type {
-  SessionSecrets,
-  SignedInSession,
-} from "@linky-fit/linky-core/platform/session";
-import {
-  readStoredCashuMnemonic,
-  writeStoredCashuMnemonic,
-} from "../identitySecrets";
+import type { SecretsPort } from "../platform/ports";
+import type { SessionSecrets, SignedInSession } from "../platform/session";
 
 const validMnemonic = (mnemonic: string | null): string | null => {
   const trimmed = (mnemonic ?? "").trim();
@@ -33,6 +27,10 @@ const seedOf = async (mnemonic: string): Promise<Bip39Seed> =>
  */
 export const resolveLinkshuSeed = async (
   session: SignedInSession,
+  {
+    readCashuMnemonic,
+    writeCashuMnemonic,
+  }: Pick<SecretsPort, "readCashuMnemonic" | "writeCashuMnemonic">,
 ): Promise<Bip39Seed | null> => {
   const unreadable = (name: keyof SessionSecrets) =>
     session.degraded && session.unreadable.has(name);
@@ -45,12 +43,12 @@ export const resolveLinkshuSeed = async (
 
   // A mnemonic saved after the session was read (another tab, an earlier
   // resolution) is the wallet's; generating another would wipe its state.
-  const saved = validMnemonic(await readStoredCashuMnemonic());
+  const saved = validMnemonic(await readCashuMnemonic());
   if (saved) return seedOf(saved);
   if (!hasCashuMnemonic && unreadable("appMnemonic")) return null;
 
   const generated = generateMnemonic(wordlist, 256);
-  await writeStoredCashuMnemonic(generated);
+  await writeCashuMnemonic(generated);
   // Another tab can win a concurrent write; whatever storage holds now is the wallet's seed.
-  return seedOf(validMnemonic(await readStoredCashuMnemonic()) ?? generated);
+  return seedOf(validMnemonic(await readCashuMnemonic()) ?? generated);
 };

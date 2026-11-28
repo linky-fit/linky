@@ -45,7 +45,10 @@ import { isSpellingOf } from "@linky-fit/linky-core/lib/mintSpelling";
 import { visibleWalletBalances } from "@linky-fit/linky-core/lib/testMintGate";
 import { readCashuTokenMemo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import type { ContactIdentityRowLike } from "@linky-fit/linky-core/types/appTypes";
-import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
+import {
+  linkshuCommandsAtom,
+  type LinkshuCommands,
+} from "@linky-fit/linky-core/state/linkshu/commands";
 import {
   linkstrCommands,
   type LinkstrCommands,

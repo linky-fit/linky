@@ -1,7 +1,7 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { linkshuCommandsAtom } from "../../state/linkshu/commands";
+import { linkshuCommandsAtom } from "@linky-fit/linky-core/state/linkshu/commands";
 import { useWalletInventory } from "../wallet/useWalletInventory";
 
 export type {
@@ -29,7 +29,7 @@ export type {
   SendCashuToken,
   StartCashuTopup,
   WarmCashuMint,
-} from "../../state/linkshu/commands";
+} from "@linky-fit/linky-core/state/linkshu/commands";
 
 /** The linkshu commands, null until the runtime is up. */
 export const useLinkshuCommands = () =>

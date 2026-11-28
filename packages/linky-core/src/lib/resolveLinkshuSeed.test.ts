@@ -1,27 +1,24 @@
 import { mnemonicToSeedSync, validateMnemonic } from "@scure/bip39";
 import { wordlist } from "@scure/bip39/wordlists/english.js";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
-import type {
-  SessionSecrets,
-  SignedInSession,
-} from "@linky-fit/linky-core/platform/session";
-import { resolveLinkshuSeed } from "./resolveLinkshuSeed";
+import { afterEach, describe, expect, it } from "vitest";
+import { signedInSession } from "../testing/appRegistry";
+import type { SessionSecrets, SignedInSession } from "../platform/session";
+import { resolveLinkshuSeed as resolveWith } from "./resolveLinkshuSeed";
 
-const stored = vi.hoisted(
-  (): { cashuMnemonic: string | null; writes: number } => ({
-    cashuMnemonic: null,
-    writes: 0,
-  }),
-);
-vi.mock("../identitySecrets", () => ({
-  readStoredCashuMnemonic: () => Promise.resolve(stored.cashuMnemonic),
-  writeStoredCashuMnemonic: (mnemonic: string) => {
+const stored: { cashuMnemonic: string | null; writes: number } = {
+  cashuMnemonic: null,
+  writes: 0,
+};
+const storedSecrets = {
+  readCashuMnemonic: () => Promise.resolve(stored.cashuMnemonic),
+  writeCashuMnemonic: (mnemonic: string) => {
     stored.cashuMnemonic = mnemonic;
     stored.writes += 1;
     return Promise.resolve();
   },
-}));
+};
+const resolveLinkshuSeed = (session: SignedInSession) =>
+  resolveWith(session, storedSecrets);
 
 const CASHU_MNEMONIC =
   "legal winner thank year wave sausage worth useful legal winner thank yellow";

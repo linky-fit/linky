@@ -63,7 +63,7 @@ import {
   linkshuCommandsAtom,
   type LinkshuCommands,
   type MeltCashuInvoiceArgs,
-} from "../linkshu/commands";
+} from "@linky-fit/linky-core/state/linkshu/commands";
 import {
   chatWritesAtom,
   type ChatWrites,

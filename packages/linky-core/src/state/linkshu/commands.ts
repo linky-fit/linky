@@ -82,7 +82,7 @@ import type {
 } from "@linky-fit/linkshu";
 import { Effect, Result, Schema, Scope } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { storedMintSpelling } from "@linky-fit/linky-core/lib/mintSpelling";
+import { storedMintSpelling } from "../../lib/mintSpelling";
 import {
   linkshuRuntimeAtom,
   NostrKeyOptions,

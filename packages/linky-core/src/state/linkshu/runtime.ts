@@ -8,19 +8,12 @@ import { decodeNsec } from "@linky-fit/linkstr";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { Context, Effect, Exit, Layer, Schema, Scope } from "effect";
 import { Atom } from "effect/reactivity";
-import { linkshuAppInspector } from "@linky-fit/linky-core/inspector/linkshuInspector";
-import { localStorageKeyValueStore } from "../../../platform/linkshu/localStorageKeyValueStore";
-import { resolveLinkshuSeed } from "../../../platform/linkshu/resolveLinkshuSeed";
-import { migrateLegacyCashuLocalState } from "../../migrations/linkshuStorageMigration";
-import {
-  sessionAtom,
-  sessionSecrets,
-} from "@linky-fit/linky-core/state/session/session";
-import { walletRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
-import {
-  WalletOpQueue,
-  walletOpsAtom,
-} from "@linky-fit/linky-core/state/wallet/opQueue";
+import { linkshuAppInspector } from "../../inspector/linkshuInspector";
+import { resolveLinkshuSeed } from "../../lib/resolveLinkshuSeed";
+import { platformAtom } from "../platform";
+import { sessionAtom, sessionSecrets } from "../session/session";
+import { walletRepositoryAtom } from "../session/store";
+import { WalletOpQueue, walletOpsAtom } from "../wallet/opQueue";
 
 export class LinkshuNotConfigured extends Schema.TaggedError<LinkshuNotConfigured>()(
   "LinkshuNotConfigured",
@@ -38,10 +31,10 @@ export const linkshuSeedAtom = Atom.keepAlive(
     const session = get.once(sessionAtom);
     if (session._tag !== "SignedIn")
       return Effect.fail(new LinkshuNotConfigured());
+    const { secrets, wallet } = get.once(platformAtom);
     return Effect.suspend(() => {
-      // Before the seed, so the runtime sees the copied counters. Removal gate in app/migrations/AGENTS.md.
-      migrateLegacyCashuLocalState();
-      return Effect.promise(() => resolveLinkshuSeed(session));
+      wallet.prepareStorage?.();
+      return Effect.promise(() => resolveLinkshuSeed(session, secrets));
     }).pipe(
       Effect.flatMap((seed) =>
         seed === null
@@ -113,7 +106,7 @@ export const linkshuRuntimeAtom = Atom.keepAlive(
         const wallet = yield* get.result(walletRepositoryAtom);
         const services = linkshuServices({
           bip39Seed,
-          keyValueStore: localStorageKeyValueStore,
+          keyValueStore: get.once(platformAtom).wallet.keyValueStore,
           proofStore: wallet.proofStore,
           operationStore: wallet.operationStore,
         }).pipe(Layer.provideMerge(linkshuAppInspector));

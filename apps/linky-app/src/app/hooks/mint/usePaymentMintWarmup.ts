@@ -2,7 +2,7 @@ import type { MintBalance } from "@linky-fit/linkshu";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import type { Route } from "../../../types/route";
-import type { WarmCashuMint } from "../../state/linkshu/commands";
+import type { WarmCashuMint } from "@linky-fit/linky-core/state/linkshu/commands";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { useScanIsOpen } from "../shell/scan";
 

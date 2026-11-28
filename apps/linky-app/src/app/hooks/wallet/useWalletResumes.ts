@@ -7,7 +7,7 @@ import type {
   ReceiveCashuToken,
   ResumePendingCashuAutoswapClaims,
   ResumePendingCashuMelts,
-} from "../../state/linkshu/commands";
+} from "@linky-fit/linky-core/state/linkshu/commands";
 import { useMeltRecovery } from "../payments/useMeltRecovery";
 import { useTransactionRecords } from "../useLinksync";
 import { useResumeOnLaunchAndOnline } from "../useResumeOnLaunchAndOnline";

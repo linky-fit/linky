@@ -4,7 +4,7 @@ import { nip19 } from "nostr-tools";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { localStorageKv } from "../../../utils/storage";
-import type { ReceiveCashuToken } from "../linkshu/commands";
+import type { ReceiveCashuToken } from "@linky-fit/linky-core/state/linkshu/commands";
 import { makeNpubCashCommands, makeNpubCashSession } from "./npubCash";
 import { makeWalletOps } from "@linky-fit/linky-core/state/wallet/opQueue";
 import {

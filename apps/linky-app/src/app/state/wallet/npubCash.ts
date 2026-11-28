@@ -48,7 +48,10 @@ import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
 import { readCashuTokenMemo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import type { PaymentTelemetryMethod } from "@linky-fit/linky-core/types/appTypes";
-import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
+import {
+  linkshuCommandsAtom,
+  type LinkshuCommands,
+} from "@linky-fit/linky-core/state/linkshu/commands";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
 import {

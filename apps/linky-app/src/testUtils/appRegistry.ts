@@ -15,6 +15,12 @@ import { onchainOperator } from "../app/lib/configuredOnchainOperator";
 import { bundledRecommendedRelays } from "../utils/bundledRecommendedRelays";
 import { getPrimaryBrowserLanguage } from "../platform/browserLanguage";
 import { requiresDeviceMotionPermission } from "../platform/deviceMotion";
+import {
+  readStoredCashuMnemonic,
+  writeStoredCashuMnemonic,
+} from "../platform/identitySecrets";
+import { localStorageKeyValueStore } from "../platform/linkshu/localStorageKeyValueStore";
+import { migrateLegacyCashuLocalState } from "../app/migrations/linkshuStorageMigration";
 
 export const testPlatformPorts = (
   overrides: Partial<PlatformPorts> = {},
@@ -22,6 +28,9 @@ export const testPlatformPorts = (
   kv: localStorageKv,
   secrets: {
     read: (): Promise<SecretRead> => Promise.resolve({ _tag: "Missing" }),
+    // Wrapped, so tests mocking identitySecrets without these exports still load.
+    readCashuMnemonic: () => readStoredCashuMnemonic(),
+    writeCashuMnemonic: (mnemonic) => writeStoredCashuMnemonic(mnemonic),
   },
   config: {
     evoluRelayDefaults: [],
@@ -41,6 +50,10 @@ export const testPlatformPorts = (
   device: {
     preferredLanguage: getPrimaryBrowserLanguage,
     requiresMotionPermission: () => requiresDeviceMotionPermission(),
+  },
+  wallet: {
+    keyValueStore: localStorageKeyValueStore,
+    prepareStorage: migrateLegacyCashuLocalState,
   },
   ...overrides,
 });

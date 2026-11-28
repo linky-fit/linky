@@ -9,6 +9,7 @@ import type {
   SignedInSession,
 } from "../platform/session";
 import { makeAppRegistry } from "../registry";
+import { inMemoryKeyValueStore } from "@linky-fit/linkshu";
 
 const memoryKv = (initial: Record<string, string> = {}) => {
   const items = new Map(Object.entries(initial));
@@ -27,6 +28,8 @@ export const testPlatformPorts = (
   kv: memoryKv().kv,
   secrets: {
     read: (): Promise<SecretRead> => Promise.resolve({ _tag: "Missing" }),
+    readCashuMnemonic: () => Promise.resolve(null),
+    writeCashuMnemonic: () => Promise.resolve(),
   },
   config: {
     evoluRelayDefaults: [],
@@ -46,6 +49,7 @@ export const testPlatformPorts = (
     preferredLanguage: () => "",
     requiresMotionPermission: () => false,
   },
+  wallet: { keyValueStore: inMemoryKeyValueStore },
   ...overrides,
 });
 

@@ -3,7 +3,7 @@ import { Result, Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import type { CashuTransferLifecycle } from "../../state/linkshu/commands";
+import type { CashuTransferLifecycle } from "@linky-fit/linky-core/state/linkshu/commands";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { useTransferCleanup } from "./useTransferCleanup";
 

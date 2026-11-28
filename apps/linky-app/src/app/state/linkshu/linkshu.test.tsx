@@ -29,14 +29,17 @@ import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import type { SessionState } from "@linky-fit/linky-core/state/session/session";
 import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
 import { walletRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
-import { linkshuCommandsAtom } from "./commands";
-import { operationProofsAtom, walletReadModelAtom } from "./readModel";
+import { linkshuCommandsAtom } from "@linky-fit/linky-core/state/linkshu/commands";
+import {
+  operationProofsAtom,
+  walletReadModelAtom,
+} from "@linky-fit/linky-core/state/linkshu/readModel";
 import {
   LinkshuNotConfigured,
   linkshuRuntimeAtom,
   linkshuSeedAtom,
   WalletScope,
-} from "./runtime";
+} from "@linky-fit/linky-core/state/linkshu/runtime";
 import { WalletOpQueue } from "@linky-fit/linky-core/state/wallet/opQueue";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
