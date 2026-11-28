@@ -5,7 +5,7 @@ import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import { blockListAtom } from "../state/contacts/blockList";
+import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
 import {
   peerListingsAtom,
   peerListingsReachReader,

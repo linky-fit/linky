@@ -1,21 +1,21 @@
 import { encodeNpub, Pubkey } from "@linky-fit/linkstr";
 import { Option } from "effect";
 import { Atom } from "effect/reactivity";
-import { keepUnchangedRows } from "@linky-fit/linky-core/utils/structuralSharing";
-import { mergeBankPaymentOffersIntoLastMessageByContactId } from "@linky-fit/linky-core/lib/bankPaymentOfferRows";
+import { keepUnchangedRows } from "../../utils/structuralSharing";
+import { mergeBankPaymentOffersIntoLastMessageByContactId } from "../../lib/bankPaymentOfferRows";
 import {
   isUnknownContactId,
   normalizePubkeyHex,
   readUnknownContactIdPubkey,
-} from "@linky-fit/linky-core/lib/contactIdentity";
-import { bankPaymentOfferMessagesAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
+} from "../../lib/contactIdentity";
+import { bankPaymentOfferMessagesAtom } from "../messages/bankOffers";
 import {
   localMessagesAtom,
   messagesByContactAtom,
-} from "@linky-fit/linky-core/state/messages/readModel";
-import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+} from "../messages/readModel";
+import { currentPubkeyAtom } from "../session/session";
 import { blockListAtom } from "./blockList";
-import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
+import { unknownNamesAtom } from "./chatContacts";
 
 /** The newest message per conversation, proxy payment offers included. */
 export const lastVisibleMessageByContactIdAtom = Atom.keepAlive(

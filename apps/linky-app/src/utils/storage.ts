@@ -1,8 +1,9 @@
 import { OwnerId } from "@linky-fit/linksync";
-import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
 import { Schema } from "effect";
+import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
 import { readKvJson, writeKvJson } from "@linky-fit/linky-core/utils/storage";
 import { sleep } from "@linky-fit/linky-core/utils/time";
+import { onStorageKeyChangedInAnotherTab } from "../platform/storageEvents";
 
 export const safeLocalStorageGet = (key: string): string | null => {
   try {
@@ -245,9 +246,10 @@ export const readPendingEvoluWipe = (): PendingEvoluWipe | null =>
     null,
   );
 
-/** `localStorage` as linksync's device-local key-value port. */
-export const localStorageKv: KeyValueStorage = {
+/** `localStorage` as the device-local key-value port. */
+export const localStorageKv: KeyValuePort = {
   getItem: safeLocalStorageGet,
   setItem: safeLocalStorageSet,
   removeItem: safeLocalStorageRemove,
+  onChangedElsewhere: onStorageKeyChangedInAnotherTab,
 };

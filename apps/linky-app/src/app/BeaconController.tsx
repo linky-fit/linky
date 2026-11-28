@@ -35,7 +35,7 @@ import {
   subscribeBeacon,
   takeBeaconPendingOpen,
 } from "./lib/beaconStore";
-import { blockListAtom } from "./state/contacts/blockList";
+import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
 
 const KEY_TABLE_DEBOUNCE_MS = 500;
 

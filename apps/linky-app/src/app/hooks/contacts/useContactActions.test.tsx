@@ -6,7 +6,8 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import React, { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import { readBlockList } from "../../lib/blockList";
+import { readBlockList } from "@linky-fit/linky-core/lib/blockList";
+import { localStorageKv } from "../../../utils/storage";
 import type { PushToastOptions } from "@linky-fit/linky-core/state/shell/toasts";
 
 interface TestContact {
@@ -64,7 +65,7 @@ vi.mock("@linky-fit/linky-core/state/contacts/commands", () => ({
     }),
   ),
 }));
-vi.mock("../../state/contacts/muteList", () => ({
+vi.mock("@linky-fit/linky-core/state/contacts/muteList", () => ({
   syncMuteListAtom: Atom.make(() => mocks.syncMuteList),
 }));
 vi.mock(
@@ -148,12 +149,12 @@ describe("contact block actions", () => {
     await act(async () => lastToast().press("blockContact"));
 
     expect(mocks.deleteContact).toHaveBeenCalledTimes(1);
-    expect(readBlockList()).toEqual([peer.pubkey]);
+    expect(readBlockList(localStorageKv)).toEqual([peer.pubkey]);
     expect(mocks.syncMuteList).toHaveBeenCalled();
     expect(lastToast().message).toBe("contactBlocked");
 
     await act(async () => lastToast().press("undo"));
-    expect(readBlockList()).toEqual([]);
+    expect(readBlockList(localStorageKv)).toEqual([]);
     expect(mocks.restoreContact).not.toHaveBeenCalled();
     await unmount();
   });
@@ -175,10 +176,10 @@ describe("contact block actions", () => {
     await act(async () => hooks.blockEdited!());
 
     expect(mocks.deleteContact).toHaveBeenCalledWith(withNpub.id);
-    expect(readBlockList()).toEqual([peer.pubkey]);
+    expect(readBlockList(localStorageKv)).toEqual([peer.pubkey]);
 
     await act(async () => lastToast().press("undo"));
-    expect(readBlockList()).toEqual([]);
+    expect(readBlockList(localStorageKv)).toEqual([]);
     expect(mocks.restoreContact).toHaveBeenCalledWith(withNpub.id);
     await unmount();
   });

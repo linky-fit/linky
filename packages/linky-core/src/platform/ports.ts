@@ -3,7 +3,16 @@ import type { OnchainOperator } from "../lib/onchainOperator";
 import type { RecommendedRelayLists } from "../utils/recommendedRelays";
 
 /** Synchronous device-local storage that swallows storage failures (localStorage on the web). */
-export type KeyValuePort = KeyValueStorage;
+export interface KeyValuePort extends KeyValueStorage {
+  /**
+   * Calls `listener` whenever another tab or process changes `key`; returns
+   * the unsubscribe. Absent where nothing else shares the storage.
+   */
+  readonly onChangedElsewhere?: (
+    key: string,
+    listener: () => void,
+  ) => () => void;
+}
 
 export type SecretRead =
   | { readonly _tag: "Found"; readonly value: string }

@@ -111,7 +111,7 @@ vi.mock("@linky-fit/linkstr-react", () => ({
             ? state.blocked
             : null,
 }));
-vi.mock("../app/state/contacts/blockList", () => ({
+vi.mock("@linky-fit/linky-core/state/contacts/blockList", () => ({
   blockListAtom: { id: "blockList" },
 }));
 vi.mock("@linky-fit/linky-core/state/session/session", () => ({
@@ -133,7 +133,7 @@ vi.mock("../app/hooks/profile/useStrangerProfile", () => ({
   useStrangerProfile: (_npub: string, enabled: boolean) =>
     enabled ? { name: "Carol Seller", pictureUrl: null } : null,
 }));
-import { blockListAtom } from "../app/state/contacts/blockList";
+import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { peerListingsAtom } from "@linky-fit/linky-core/state/contacts/listings";
 import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";

@@ -6,34 +6,30 @@ import {
   type Pubkey,
 } from "@linky-fit/linkstr";
 import { Schema } from "effect";
-import { onStorageKeyChangedInAnotherTab } from "../../platform/storageEvents";
-import { BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
-import {
-  safeLocalStorageGet,
-  safeLocalStorageGetJson,
-  safeLocalStorageSet,
-  safeLocalStorageSetJson,
-} from "../../utils/storage";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
+import { BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY } from "../utils/constants";
+import type { KeyValuePort } from "../platform/ports";
+import { readKvJson, writeKvJson } from "../utils/storage";
+import { nowSeconds } from "../utils/time";
 
 const muteListMergedKey = (pubkey: string): string =>
   `linky.mute_list_merged.v1:${pubkey}`;
 
 /** Whether this device has merged the identity's mute list into its block list before. */
-export const hasMergedMuteList = (pubkey: string): boolean =>
-  safeLocalStorageGet(muteListMergedKey(pubkey)) === "1";
+export const hasMergedMuteList = (kv: KeyValuePort, pubkey: string): boolean =>
+  kv.getItem(muteListMergedKey(pubkey)) === "1";
 
-export const recordMuteListMerged = (pubkey: string): void =>
-  safeLocalStorageSet(muteListMergedKey(pubkey), "1");
+export const recordMuteListMerged = (kv: KeyValuePort, pubkey: string): void =>
+  kv.setItem(muteListMergedKey(pubkey), "1");
 
 const toPubkey = (value: string): Pubkey | null => {
   const normalized = value.trim().toLowerCase();
   return isPubkey(normalized) ? normalized : null;
 };
 
-export const readBlockList = (): ReadonlyArray<Pubkey> => [
+export const readBlockList = (kv: KeyValuePort): ReadonlyArray<Pubkey> => [
   ...new Set(
-    safeLocalStorageGetJson(
+    readKvJson(
+      kv,
       BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY,
       Schema.Array(Schema.String),
       [],
@@ -41,9 +37,9 @@ export const readBlockList = (): ReadonlyArray<Pubkey> => [
   ),
 ];
 
-export const isBlockedPubkey = (pubkey: string): boolean => {
+export const isBlockedPubkey = (kv: KeyValuePort, pubkey: string): boolean => {
   const normalized = toPubkey(pubkey);
-  return normalized !== null && readBlockList().includes(normalized);
+  return normalized !== null && readBlockList(kv).includes(normalized);
 };
 
 const blockListListeners = new Set<() => void>();
@@ -52,23 +48,27 @@ const blockListListeners = new Set<() => void>();
  * Calls `listener` after each write, in this tab or another, that changes the
  * block list; returns the unsubscribe.
  */
-export const subscribeBlockList = (listener: () => void): (() => void) => {
+export const subscribeBlockList = (
+  kv: KeyValuePort,
+  listener: () => void,
+): (() => void) => {
   blockListListeners.add(listener);
-  const stopOtherTabs = onStorageKeyChangedInAnotherTab(
-    BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY,
-    listener,
-  );
+  const stopOtherTabs =
+    kv.onChangedElsewhere?.(BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY, listener) ??
+    (() => {});
   return () => {
     blockListListeners.delete(listener);
     stopOtherTabs();
   };
 };
 
-const writeBlockList = (blockList: ReadonlyArray<Pubkey>): void => {
-  const previous = safeLocalStorageGet(BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY);
-  safeLocalStorageSetJson(BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY, blockList);
-  if (safeLocalStorageGet(BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY) === previous)
-    return;
+const writeBlockList = (
+  kv: KeyValuePort,
+  blockList: ReadonlyArray<Pubkey>,
+): void => {
+  const previous = kv.getItem(BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY);
+  writeKvJson(kv, BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY, blockList);
+  if (kv.getItem(BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY) === previous) return;
   for (const listener of blockListListeners) listener();
 };
 
@@ -96,9 +96,10 @@ const StoredBlockChanges = Schema.Record(
   }),
 );
 
-export const readBlockChanges = (): BlockChanges => {
+export const readBlockChanges = (kv: KeyValuePort): BlockChanges => {
   const changes = new Map<Pubkey, BlockChange>();
-  const stored = safeLocalStorageGetJson(
+  const stored = readKvJson(
+    kv,
     BLOCK_CHANGES_STORAGE_KEY,
     StoredBlockChanges,
     {},
@@ -107,7 +108,7 @@ export const readBlockChanges = (): BlockChanges => {
     const pubkey = toPubkey(key);
     if (pubkey) changes.set(pubkey, change);
   }
-  for (const pubkey of readBlockList()) {
+  for (const pubkey of readBlockList(kv)) {
     if (!changes.has(pubkey)) changes.set(pubkey, { blocked: true, at: 0 });
   }
   return changes;
@@ -116,18 +117,20 @@ export const readBlockChanges = (): BlockChanges => {
 const isBlockedIn = (changes: BlockChanges, pubkey: Pubkey): boolean =>
   changes.get(pubkey)?.blocked ?? false;
 
-const writeBlockChanges = (changes: BlockChanges): void => {
-  safeLocalStorageSetJson(
-    BLOCK_CHANGES_STORAGE_KEY,
-    Object.fromEntries(changes),
-  );
+const writeBlockChanges = (kv: KeyValuePort, changes: BlockChanges): void => {
+  writeKvJson(kv, BLOCK_CHANGES_STORAGE_KEY, Object.fromEntries(changes));
   writeBlockList(
+    kv,
     [...changes.keys()].filter((pubkey) => isBlockedIn(changes, pubkey)),
   );
 };
 
-const changeBlock = (pubkey: Pubkey, blocked: boolean): void => {
-  const changes = new Map(readBlockChanges());
+const changeBlock = (
+  kv: KeyValuePort,
+  pubkey: Pubkey,
+  blocked: boolean,
+): void => {
+  const changes = new Map(readBlockChanges(kv));
   const previous = changes.get(pubkey);
   if ((previous?.blocked ?? false) === blocked) return;
   // Dated after the change it replaces, even on a clock that runs behind.
@@ -136,13 +139,14 @@ const changeBlock = (pubkey: Pubkey, blocked: boolean): void => {
     at: Math.max(nowSeconds(), (previous?.at ?? 0) + 1),
     pending: true,
   });
-  writeBlockChanges(changes);
+  writeBlockChanges(kv, changes);
 };
 
-export const blockPubkey = (pubkey: Pubkey): void => changeBlock(pubkey, true);
+export const blockPubkey = (kv: KeyValuePort, pubkey: Pubkey): void =>
+  changeBlock(kv, pubkey, true);
 
-export const unblockPubkey = (pubkey: Pubkey): void =>
-  changeBlock(pubkey, false);
+export const unblockPubkey = (kv: KeyValuePort, pubkey: Pubkey): void =>
+  changeBlock(kv, pubkey, false);
 
 /**
  * The changes a fetched list carries. A list without timed changes comes from
@@ -252,10 +256,12 @@ export const toMuteListChanges = (
  * list that needs no publish holds every change, so none is pending anymore.
  */
 export const adoptMuteList = (
+  kv: KeyValuePort,
   remote: FetchedMuteList | null,
 ): MuteListMerge => {
-  const merge = mergeMuteList(readBlockChanges(), remote);
+  const merge = mergeMuteList(readBlockChanges(kv), remote);
   writeBlockChanges(
+    kv,
     merge.publish
       ? merge.changes
       : new Map(
