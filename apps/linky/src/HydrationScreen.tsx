@@ -4,8 +4,12 @@ import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { linkyStoreAtom } from "@linky-fit/linky-core/state/session/store";
 import { Screen, Spinner, Stack, Text } from "@linky-fit/ui";
 import type { ReactNode } from "react";
+import { SignOutButton } from "./SignOutButton";
 
-/** A restored account waiting for its data; the spinner is native-driven, so it turns while JS is busy. */
+/**
+ * A restored account waiting for its data; the spinner is native-driven, so
+ * it turns while JS is busy. Logging out abandons a restore that never ends.
+ */
 export function HydrationScreen() {
   const { t } = useTranslation();
   return (
@@ -19,6 +23,7 @@ export function HydrationScreen() {
           {t("evoluRelayWaiting")}
         </Text>
       </Stack>
+      <SignOutButton />
     </Screen>
   );
 }
