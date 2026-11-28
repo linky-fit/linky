@@ -10,10 +10,10 @@ import {
   autoswapEstimateOf,
   autoswapReceiptOf,
   walletBalancesOf,
-} from "../../../testUtils/walletFakes";
-import type { LinkshuCommands } from "@linky-fit/linky-core/state/linkshu/commands";
+} from "../../testing/walletFakes";
+import type { LinkshuCommands } from "../linkshu/commands";
 import { makeMoveFundsCommands, type MintMove } from "./moveFunds";
-import { makeWalletOps } from "@linky-fit/linky-core/state/wallet/opQueue";
+import { makeWalletOps } from "./opQueue";
 
 const TARGET = "https://cashu.cz";
 const FOREIGN_STORED = "https://Foreign.Example";
@@ -56,6 +56,7 @@ const setup = ({
     allowTestMints: true,
     defaultMint,
     linkshu,
+    mainMintUrl: "https://cashu.cz",
     ops,
     rememberSeenMint,
   });

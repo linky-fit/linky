@@ -10,7 +10,7 @@ import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import { defaultMintAtom } from "../app/state/wallet/defaultMint";
+import { defaultMintAtom } from "@linky-fit/linky-core/state/wallet/defaultMint";
 import { payWithCashuEnabledAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import { navigateTo } from "../hooks/useRouting";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";

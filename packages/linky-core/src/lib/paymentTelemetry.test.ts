@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   classifyPaymentErrorCode,
   createLocalPaymentTelemetryEvent,
@@ -7,9 +7,12 @@ import {
   normalizePaymentTelemetryStatus,
 } from "./paymentTelemetry";
 
-beforeAll(() => {
-  vi.stubGlobal("__APP_VERSION__", "test");
-});
+const context = {
+  appHost: "app.linky.fit",
+  devicePlatform: "unknown",
+  appRuntime: "web",
+  appVersion: "test",
+} as const;
 
 describe("classifyPaymentErrorCode", () => {
   it("classifies short keyset mapping failures explicitly", () => {
@@ -58,10 +61,6 @@ describe("createLocalPaymentTelemetryEvent", () => {
   it("stores both a stable error code and the original detail", () => {
     const error =
       "Error: A short keyset ID v2 was encountered, but got no keysets to map it to.";
-    const expectedAppHost =
-      typeof window === "undefined"
-        ? null
-        : window.location.host.trim().toLowerCase() || null;
 
     expect(
       createLocalPaymentTelemetryEvent(
@@ -76,12 +75,13 @@ describe("createLocalPaymentTelemetryEvent", () => {
           mint: "https://mint.minibits.cash",
         },
         1_700_000_000,
+        context,
       ),
     ).toMatchObject({
       errorCode: "short_keyset_id_unmapped",
       errorDetail: error,
       mint: "https://mint.minibits.cash/Bitcoin",
-      appHost: expectedAppHost,
+      appHost: "app.linky.fit",
       status: "error",
     });
   });
@@ -96,12 +96,13 @@ describe("createLocalPaymentTelemetryEvent", () => {
     } as const;
 
     expect(
-      createLocalPaymentTelemetryEvent(event, 1_700_000_000),
+      createLocalPaymentTelemetryEvent(event, 1_700_000_000, context),
     ).toMatchObject({ paymentType: null });
     expect(
       createLocalPaymentTelemetryEvent(
         { ...event, paymentType: "proxy" },
         1_700_000_000,
+        context,
       ),
     ).toMatchObject({ paymentType: "proxy" });
   });
@@ -120,6 +121,7 @@ describe("createLocalPaymentTelemetryEvent", () => {
           mint: "https://mint.minibits.cash",
         },
         1_700_000_000,
+        context,
       ),
     ).toMatchObject({
       errorCode: "insufficient",

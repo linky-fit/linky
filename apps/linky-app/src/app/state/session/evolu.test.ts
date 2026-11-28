@@ -57,6 +57,7 @@ const expectTransports = (relayUrls: string[]) =>
   );
 
 beforeEach(() => {
+  vi.stubGlobal("__APP_VERSION__", "test");
   localStorage.clear();
   openLinkyEvolu.mockClear();
   openLinkyStore.mockReset();

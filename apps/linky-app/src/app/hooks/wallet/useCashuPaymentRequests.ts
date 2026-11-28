@@ -12,6 +12,7 @@ import {
   formatMintHost,
   normalizeMintUrl,
 } from "@linky-fit/linky-core/utils/mint";
+import { MAIN_MINT_URL } from "../../../utils/mint";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
@@ -28,13 +29,13 @@ import {
 import type { ReplyContext } from "@linky-fit/linky-core/state/messages/chat";
 import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
 import type { PendingCashuPaymentRequest } from "../../state/shell/confirmations";
-import { defaultMintAtom } from "../../state/wallet/defaultMint";
+import { defaultMintAtom } from "@linky-fit/linky-core/state/wallet/defaultMint";
 import type { OnchainTransferPaymentOptions } from "../../state/wallet/walletCommands";
 import {
   planPaymentRequestMint,
   sendFeeAllowance,
-} from "../../state/wallet/paymentRequestPlan";
-import { getMintFeePpk } from "../mint/mintInfoHelpers";
+} from "@linky-fit/linky-core/state/wallet/paymentRequestPlan";
+import { getMintFeePpk } from "@linky-fit/linky-core/lib/mintInfoHelpers";
 import type {
   ContactRowLike,
   LocalNostrMessage,
@@ -223,6 +224,7 @@ export const useCashuPaymentRequests = ({
         allowTestMints,
         balances,
         defaultMint,
+        mainMintUrl: MAIN_MINT_URL,
         userMints: requestMints,
         sendFee: (mint, amount) =>
           sendFeeAllowance(

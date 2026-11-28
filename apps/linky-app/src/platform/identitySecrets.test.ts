@@ -89,7 +89,10 @@ const localSecrets = () =>
     IDENTITY_KEYS.map((key) => [key, localStorage.getItem(key)]),
   );
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  vi.stubGlobal("__APP_VERSION__", "test");
+  localStorage.clear();
+});
 
 afterEach(() => {
   vi.clearAllMocks();

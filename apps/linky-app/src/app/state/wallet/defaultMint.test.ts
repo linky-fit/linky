@@ -22,7 +22,7 @@ import {
   defaultMintAtom,
   defaultMintChoiceAtom,
   defaultMintCommandsAtom,
-} from "./defaultMint";
+} from "@linky-fit/linky-core/state/wallet/defaultMint";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({

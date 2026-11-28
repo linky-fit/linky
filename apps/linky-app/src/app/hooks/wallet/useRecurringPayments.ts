@@ -7,7 +7,7 @@ import type {
 } from "@linky-fit/linky-core/utils/displayAmounts";
 import type { PaidOverlayDetails } from "@linky-fit/linky-core/lib/paidOverlay";
 import type { CashuEnvelopes } from "@linky-fit/linky-core/state/linkshu/commands";
-import { logPayStep } from "../../state/wallet/paymentLog";
+import { logPayStep } from "@linky-fit/linky-core/state/wallet/paymentLog";
 import { recurringSchedulerAtom } from "@linky-fit/linky-core/state/wallet/recurring";
 import type { ChatWrites } from "@linky-fit/linky-core/state/messages/chatWrites";
 import type {

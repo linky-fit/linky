@@ -1,4 +1,8 @@
 import type { KeyValueStore } from "@linky-fit/linkshu";
+import type {
+  PaymentTelemetryAppRuntime,
+  PaymentTelemetryDevicePlatform,
+} from "@linky-fit/linkstr";
 import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
 import type { Layer } from "effect";
 import type { OnchainOperator } from "../lib/onchainOperator";
@@ -40,6 +44,8 @@ export interface AppConfig {
   readonly isDev: boolean;
   /** The mint a fresh wallet defaults to. */
   readonly mainMintUrl: string;
+  /** The app's release version, reported with payment telemetry. */
+  readonly appVersion: string;
   readonly nostrRelays: NostrRelayConfig;
   /** The on-chain operator the build knows; null hides on-chain transfers. */
   readonly onchainOperator: OnchainOperator | null;
@@ -60,12 +66,22 @@ export interface LifecyclePort {
   readonly isOnline: () => boolean;
 }
 
+/** How payment telemetry describes the device and the app shell it runs in. */
+export interface TelemetryDeviceFacts {
+  /** The web host the app is served from; null outside a browser. */
+  readonly appHost: string | null;
+  readonly devicePlatform: PaymentTelemetryDevicePlatform;
+  readonly appRuntime: PaymentTelemetryAppRuntime;
+}
+
 /** Facts about the device the app runs on. */
 export interface DevicePort {
   /** The device's first preferred language tag, lowercased; empty when it states none. */
   readonly preferredLanguage: () => string;
   /** Tilt features need the user to grant motion access first. */
   readonly requiresMotionPermission: () => boolean;
+  /** Read for each payment telemetry event. */
+  readonly telemetryFacts: () => TelemetryDeviceFacts;
 }
 
 /** The wallet runtime's device-local storage. */

@@ -22,19 +22,24 @@ vi.mock("../shell", async () =>
   }),
 );
 
-vi.mock("../../state/wallet/defaultMint", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../state/wallet/defaultMint")>();
-  const { AsyncResult, Atom } = await import("effect/reactivity");
-  return {
-    ...actual,
-    defaultMintCommandsAtom: Atom.make(
-      AsyncResult.success({
-        setDefaultMint: (mint: string) => setDefaultMint(mint),
-      }),
-    ),
-  };
-});
+vi.mock(
+  "@linky-fit/linky-core/state/wallet/defaultMint",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("@linky-fit/linky-core/state/wallet/defaultMint")
+      >();
+    const { AsyncResult, Atom } = await import("effect/reactivity");
+    return {
+      ...actual,
+      defaultMintCommandsAtom: Atom.make(
+        AsyncResult.success({
+          setDefaultMint: (mint: string) => setDefaultMint(mint),
+        }),
+      ),
+    };
+  },
+);
 
 const validNsec = nip19.nsecEncode(createSecretKey(1));
 

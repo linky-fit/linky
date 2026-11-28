@@ -64,7 +64,10 @@ import {
   type WalletOps,
 } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { ownerStorageAtom } from "@linky-fit/linky-core/state/wallet/ownerStorage";
-import { paymentLogAtom, type PaymentLog } from "./paymentLog";
+import {
+  paymentLogAtom,
+  type PaymentLog,
+} from "@linky-fit/linky-core/state/wallet/paymentLog";
 
 const CLAIM_IDLE_MIN_INTERVAL_MS = 25_000;
 const CLAIM_TOPUP_MIN_INTERVAL_MS = 5_000;

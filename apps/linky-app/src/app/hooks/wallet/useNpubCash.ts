@@ -18,7 +18,7 @@ import { touchReceivingMint } from "@linky-fit/linky-core/lib/receivingMint";
 import {
   defaultMintCommandsAtom,
   type DefaultMintChoice,
-} from "../../state/wallet/defaultMint";
+} from "@linky-fit/linky-core/state/wallet/defaultMint";
 import {
   fetchNpubCashInfo,
   makeNpubCashAuthHeader,

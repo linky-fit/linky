@@ -7,11 +7,15 @@ const mocks = vi.hoisted(() => ({
   readNativeSecret:
     vi.fn<(key: string) => Promise<string | null | undefined>>(),
 }));
-vi.mock("./runtime", () => ({ isNativePlatform: mocks.isNativePlatform }));
+vi.mock("./runtime", () => ({
+  isNativePlatform: mocks.isNativePlatform,
+  webTelemetryFacts: vi.fn(),
+}));
 vi.mock("./secretStorage", () => ({
   readNativeSecret: mocks.readNativeSecret,
 }));
 
+vi.stubGlobal("__APP_VERSION__", "test");
 const { secrets } = makeWebPlatformPorts();
 
 afterEach(() => {

@@ -73,7 +73,7 @@ import {
   nfcWritePromptKindAtom,
   profileShareOverlayOpenAtom,
 } from "@linky-fit/linky-core/state/shell/overlays";
-import { logPayStep } from "./state/wallet/paymentLog";
+import { logPayStep } from "@linky-fit/linky-core/state/wallet/paymentLog";
 
 interface UseAppShellCompositionParams {
   currentNsec: string;

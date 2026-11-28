@@ -15,6 +15,7 @@ import { onchainOperator } from "../app/lib/configuredOnchainOperator";
 import { bundledRecommendedRelays } from "../utils/bundledRecommendedRelays";
 import { getPrimaryBrowserLanguage } from "../platform/browserLanguage";
 import { requiresDeviceMotionPermission } from "../platform/deviceMotion";
+import { webTelemetryFacts } from "../platform/runtime";
 import {
   readStoredCashuMnemonic,
   writeStoredCashuMnemonic,
@@ -37,6 +38,7 @@ export const testPlatformPorts = (
     isE2e: false,
     isDev: false,
     mainMintUrl: MAIN_MINT_URL,
+    appVersion: "test",
     nostrRelays: nostrRelayConfig,
     onchainOperator,
     recommendedRelays: bundledRecommendedRelays,
@@ -50,6 +52,7 @@ export const testPlatformPorts = (
   device: {
     preferredLanguage: getPrimaryBrowserLanguage,
     requiresMotionPermission: () => requiresDeviceMotionPermission(),
+    telemetryFacts: webTelemetryFacts,
   },
   wallet: {
     keyValueStore: localStorageKeyValueStore,

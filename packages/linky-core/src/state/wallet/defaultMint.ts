@@ -2,26 +2,19 @@ import type { SettingsRepository } from "@linky-fit/linksync";
 import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
 import { Effect, Option } from "effect";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
+import { reportAppLog } from "../../inspector/appLog";
+import { CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY } from "../../utils/constants";
 import {
   CASHU_DEFAULT_MINT_OVERRIDE_STORAGE_KEY,
+  effectiveDefaultMintUrl,
   formatMintHost,
   normalizeMintUrl,
-} from "@linky-fit/linky-core/utils/mint";
-import { effectiveDefaultMintUrl, MAIN_MINT_URL } from "../../../utils/mint";
-import {
-  NO_WRITE,
-  runWrite,
-  type WriteOutcome,
-} from "@linky-fit/linky-core/lib/storeWrite";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
-import {
-  appOwnerIdAtom,
-  settingsRepositoryAtom,
-} from "@linky-fit/linky-core/state/session/store";
-import { ownerStorageKey } from "@linky-fit/linky-core/state/wallet/ownerStorage";
+} from "../../utils/mint";
+import { NO_WRITE, runWrite, type WriteOutcome } from "../../lib/storeWrite";
+import { platformAtom } from "../platform";
+import { allowTestMintsAtom } from "../session/settings";
+import { appOwnerIdAtom, settingsRepositoryAtom } from "../session/store";
+import { ownerStorageKey } from "./ownerStorage";
 
 export interface DefaultMintChoice {
   /** Normalized; null until one is chosen or suggested. */
@@ -61,6 +54,7 @@ export const defaultMintAtom = Atom.readable((get) =>
   effectiveDefaultMintUrl(
     get(defaultMintChoiceAtom).mint,
     get(allowTestMintsAtom),
+    get(platformAtom).config.mainMintUrl,
   ),
 );
 
@@ -77,11 +71,13 @@ export interface DefaultMintCommands {
 
 export const makeDefaultMintCommands = ({
   kv,
+  mainMintUrl,
   ownerId,
   registry,
   settings,
 }: {
   readonly kv: KeyValueStorage;
+  readonly mainMintUrl: string;
   readonly ownerId: string;
   readonly registry: AtomRegistry.AtomRegistry;
   readonly settings: Pick<SettingsRepository, "get" | "set">;
@@ -125,7 +121,7 @@ export const makeDefaultMintCommands = ({
         return NO_WRITE;
       kv.removeItem(CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY);
       return readOverride(kv, ownerId) === null
-        ? setDefaultMint(MAIN_MINT_URL)
+        ? setDefaultMint(mainMintUrl)
         : NO_WRITE;
     },
   };
@@ -141,6 +137,7 @@ export const defaultMintCommandsAtom = Atom.readable((get) =>
     ({ ownerId, settings }) =>
       makeDefaultMintCommands({
         kv: get(platformAtom).kv,
+        mainMintUrl: get(platformAtom).config.mainMintUrl,
         ownerId,
         registry: get.registry,
         settings,

@@ -14,7 +14,7 @@ import {
   PAYMENT_ANALYTICS_RECIPIENT_NPUB,
 } from "@linky-fit/linky-core/utils/constants";
 import type { LocalPaymentTelemetryEvent } from "@linky-fit/linky-core/types/appTypes";
-import { isLocalPaymentTelemetryEvent } from "../lib/paymentTelemetry";
+import { isLocalPaymentTelemetryEvent } from "@linky-fit/linky-core/lib/paymentTelemetry";
 import {
   safeLocalStorageGetJson,
   safeLocalStorageSetJson,

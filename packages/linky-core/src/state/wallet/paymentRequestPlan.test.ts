@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { walletBalancesOf } from "../../../testUtils/walletFakes";
+import { walletBalancesOf } from "../../testing/walletFakes";
 import {
   planPaymentRequestMint,
   sendFeeAllowance,
@@ -22,6 +22,7 @@ const plan = (
     allowTestMints: false,
     balances: walletBalancesOf(balances),
     defaultMint: DEFAULT,
+    mainMintUrl: "https://cashu.cz",
     userMints: [DEFAULT, OTHER, THIRD],
     ...overrides,
   });

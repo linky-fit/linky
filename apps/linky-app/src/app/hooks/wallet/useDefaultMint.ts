@@ -4,7 +4,7 @@ import {
   defaultMintAtom,
   defaultMintChoiceAtom,
   defaultMintCommandsAtom,
-} from "../../state/wallet/defaultMint";
+} from "@linky-fit/linky-core/state/wallet/defaultMint";
 import { useSetting } from "../useLinksync";
 
 /** The mint new funds arrive at. */
