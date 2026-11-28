@@ -25,7 +25,7 @@
     "effect": "^4.0.0"
   },
   "peerDependencies": {
-    "react": "^19.2.3"
+    "react": "^19.3.0"
   },
   "devDependencies": {
     "@linky-fit/config": "workspace:*",
@@ -36,8 +36,8 @@
     "eslint": "^9.39.1",
     "jsdom": "^28.1.0",
     "prettier": "^3.4.2",
-    "react": "^19.2.3",
-    "react-dom": "^19.2.3",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
     "typescript": "npm:@typescript/typescript6@~6.0.2",
     "vitest": "^4.0.18"
   }
