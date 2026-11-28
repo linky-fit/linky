@@ -23,4 +23,14 @@ export default [
       ],
     },
   },
+  {
+    // expo-router reads a layout's `unstable_settings` export.
+    files: ["app/**/_layout.tsx"],
+    rules: {
+      "react-refresh/only-export-components": [
+        "error",
+        { allowExportNames: ["unstable_settings"] },
+      ],
+    },
+  },
 ];

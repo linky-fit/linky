@@ -20,7 +20,14 @@ const config: ExpoConfig = {
   ios: { bundleIdentifier: appId },
   android: { package: appId },
   web: { bundler: "metro", output: "single", name: "Linky" },
-  plugins: ["expo-router", "expo-font", "react-native-quick-crypto"],
+  plugins: [
+    "expo-router",
+    "expo-font",
+    "expo-localization",
+    "expo-secure-store",
+    "expo-sqlite",
+    "react-native-quick-crypto",
+  ],
 };
 
 export default (): ExpoConfig =>

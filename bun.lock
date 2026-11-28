@@ -126,6 +126,7 @@
         "@linky-fit/identity": "workspace:*",
         "@linky-fit/linkshu": "workspace:*",
         "@linky-fit/linkstr": "workspace:*",
+        "@linky-fit/linkstr-react": "workspace:*",
         "@linky-fit/linksync": "workspace:*",
         "@linky-fit/linky-core": "workspace:*",
         "@linky-fit/linky-site": "workspace:*",
