@@ -17,10 +17,11 @@ import {
 } from "../../lib/privateImageMessage";
 import {
   chatAttachmentsAtom,
-  chatDraftAtom,
+  chatDraftsAtom,
   chatSendBusyAtom,
   editContextAtom,
   replyContextAtom,
+  withChatEntry,
 } from "../../state/messages/chat";
 import { chatWritesAtom } from "../../state/messages/chatWrites";
 import { bankPaymentOfferMessagesAtom } from "../../state/messages/bankOffers";
@@ -79,12 +80,56 @@ export const useChatMessages = (route: Route) => {
   return { bankPaymentOfferMessages, chatMessages };
 };
 
-/** The open conversation's composer: draft, attachments, and the reply or edit in progress. */
-export const useChatComposer = () => {
+const noAttachments: ReadonlyArray<File> = [];
+
+/** The unsent text of chat `chatId`; each chat keeps its own. */
+export const useChatDraft = (
+  chatId: string,
+): [string, React.Dispatch<React.SetStateAction<string>>] => {
+  const [drafts, setDrafts] = useAtom(chatDraftsAtom);
+  const setChatDraft = React.useCallback(
+    (next: React.SetStateAction<string>) =>
+      setDrafts((current) =>
+        withChatEntry(
+          chatId,
+          typeof next === "function" ? next(current[chatId] ?? "") : next,
+        )(current),
+      ),
+    [chatId, setDrafts],
+  );
+  return [drafts[chatId] ?? "", setChatDraft];
+};
+
+/** Sets the unsent text of any chat, as opening a chat with a drafted greeting does. */
+export const useSetChatDraftOf = (): ((
+  chatId: string,
+  draft: string,
+) => void) => {
+  const setDrafts = useAtomSet(chatDraftsAtom);
+  return React.useCallback(
+    (chatId, draft) => setDrafts(withChatEntry(chatId, draft)),
+    [setDrafts],
+  );
+};
+
+/** The composer of chat `chatId`: its draft and attachments, and the reply or edit in progress. */
+export const useChatComposer = (chatId: string) => {
   const { t } = useTranslation();
   const setStatus = useSetStatus();
-  const [chatDraft, setChatDraft] = useAtom(chatDraftAtom);
-  const [chatAttachments, setChatAttachments] = useAtom(chatAttachmentsAtom);
+  const [chatDraft, setChatDraft] = useChatDraft(chatId);
+  const [attachmentsByChat, setAttachmentsByChat] =
+    useAtom(chatAttachmentsAtom);
+  const chatAttachments = attachmentsByChat[chatId] ?? noAttachments;
+  const setChatAttachments = React.useCallback(
+    (update: (previous: ReadonlyArray<File>) => ReadonlyArray<File>) =>
+      setAttachmentsByChat((current) =>
+        withChatEntry(
+          chatId,
+          update(current[chatId] ?? noAttachments),
+        )(current),
+      ),
+    [chatId, setAttachmentsByChat],
+  );
   const [replyContext, setReplyContext] = useAtom(replyContextAtom);
   const [editContext, setEditContext] = useAtom(editContextAtom);
   const chatSendIsBusy = useAtomValue(chatSendBusyAtom);
@@ -183,7 +228,8 @@ export const useChatSend = <TContact extends ContactIdentityRowLike>(
   const registry = React.useContext(RegistryContext);
   const chatWrites = useAtomSuspense(chatWritesAtom).value;
   const currentNsec = useAtomValue(currentNsecAtom);
-  const [chatDraft, setChatDraft] = useAtom(chatDraftAtom);
+  const chatId = String(selectedContact?.id ?? "");
+  const [chatDraft, setChatDraft] = useChatDraft(chatId);
   const [replyContext, setReplyContext] = useAtom(replyContextAtom);
   const [editContext, setEditContext] = useAtom(editContextAtom);
   const [chatSendIsBusy, setChatSendIsBusy] = useAtom(chatSendBusyAtom);
@@ -193,7 +239,7 @@ export const useChatSend = <TContact extends ContactIdentityRowLike>(
     [registry],
   );
 
-  const listing = useAttachedListing(String(selectedContact?.id ?? ""));
+  const listing = useAttachedListing(chatId);
   const sendChatMessage = useSendChatMessage({
     appendLocalNostrMessage: chatWrites.appendLocalNostrMessage,
     attachedListing: listing.attached,

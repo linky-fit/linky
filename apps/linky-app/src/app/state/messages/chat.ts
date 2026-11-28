@@ -15,11 +15,25 @@ export interface EditChatContext {
   readonly rumorId: string;
 }
 
-// The open conversation's composer, kept across navigation like the rest of the shell.
-export const chatDraftAtom = Atom.keepAlive(Atom.make(""));
-export const chatAttachmentsAtom = Atom.keepAlive(
-  Atom.make<ReadonlyArray<File>>([]),
+/** Each chat's unsent text, by chat id, kept across navigation like the rest of the shell. */
+export const chatDraftsAtom = Atom.keepAlive(
+  Atom.make<Readonly<Record<string, string>>>({}),
 );
+/** Each chat's unsent attachments, by chat id. */
+export const chatAttachmentsAtom = Atom.keepAlive(
+  Atom.make<Readonly<Record<string, ReadonlyArray<File>>>>({}),
+);
+
+/** Sets chat `chatId`'s entry of a by-chat record, dropping it when `value` is empty. */
+export const withChatEntry =
+  <A extends string | ReadonlyArray<File>>(chatId: string, value: A) =>
+  (current: Readonly<Record<string, A>>): Readonly<Record<string, A>> =>
+    value.length === 0
+      ? Object.fromEntries(
+          Object.entries(current).filter(([id]) => id !== chatId),
+        )
+      : { ...current, [chatId]: value };
+
 export const replyContextAtom = Atom.keepAlive(
   Atom.make<ReplyContext | null>(null),
 );
