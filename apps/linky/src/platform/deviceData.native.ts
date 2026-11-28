@@ -3,9 +3,10 @@ import { evoluAtom } from "@linky-fit/linky-core/state/session/evolu";
 import type { AtomRegistry } from "effect/reactivity";
 import { clearDeviceStorage } from "./deviceStorage.native";
 
-/** The phone wipes before it restarts, so nothing is left to finish. */
-export const finishPendingSignOut = (): Promise<boolean> =>
-  Promise.resolve(false);
+/** The phone wipes before it restarts and runs one app, so nothing is left to finish or follow. */
+export const finishPendingSignOut: (
+  onSignOutElsewhere: () => void,
+) => Promise<boolean> = () => Promise.resolve(false);
 
 /**
  * Forgets the identity and erases every device-local entry, then deletes the
