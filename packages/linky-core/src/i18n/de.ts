@@ -204,6 +204,10 @@ export const de = {
   onboardingConfirmProfile: "Profil bestätigen",
   onboardingNameRequired: "Gib einen Namen ein.",
   onboardingRetry: "Erneut versuchen",
+  secretsUnavailableTitle: "Sicherer Speicher nicht lesbar",
+  secretsUnavailableBody:
+    "Der sichere Speicher dieses Geräts hat die Schlüssel deines Kontos nicht zurückgegeben. Es wurde nichts geändert. Entsperre das Gerät und versuche es erneut.",
+  secretsUnavailableRetry: "Erneut versuchen",
 
   paymentsHistoryEmpty:
     "Hier erscheinen Zahlungen, die du sendest und empfängst.",

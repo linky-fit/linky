@@ -203,6 +203,10 @@ export const pt = {
   onboardingConfirmProfile: "Confirmar perfil",
   onboardingNameRequired: "Digite um nome.",
   onboardingRetry: "Tentar de novo",
+  secretsUnavailableTitle: "Não foi possível ler o armazenamento seguro",
+  secretsUnavailableBody:
+    "O armazenamento seguro deste dispositivo não devolveu as chaves da sua conta. Nada foi alterado. Desbloqueie o dispositivo e tente de novo.",
+  secretsUnavailableRetry: "Tentar de novo",
 
   paymentsHistoryEmpty:
     "Os pagamentos que você enviar e receber aparecem aqui.",

@@ -198,6 +198,10 @@ export const cs = {
   onboardingConfirmProfile: "Potvrdit profil",
   onboardingNameRequired: "Zadejte jméno.",
   onboardingRetry: "Zkusit znovu",
+  secretsUnavailableTitle: "Zabezpečené úložiště nejde přečíst",
+  secretsUnavailableBody:
+    "Zabezpečené úložiště zařízení nevrátilo klíče vašeho účtu. Nic se nezměnilo. Odemkněte zařízení a zkuste to znovu.",
+  secretsUnavailableRetry: "Zkusit znovu",
 
   paymentsHistoryEmpty: "Tady se ukážou platby, které pošlete a přijmete.",
   paymentsHistoryFee: "Poplatek",

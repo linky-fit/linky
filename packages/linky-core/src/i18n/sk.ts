@@ -200,6 +200,10 @@ export const sk = {
   onboardingConfirmProfile: "Potvrdiť profil",
   onboardingNameRequired: "Zadajte meno.",
   onboardingRetry: "Skúsiť znova",
+  secretsUnavailableTitle: "Zabezpečené úložisko sa nedá prečítať",
+  secretsUnavailableBody:
+    "Zabezpečené úložisko zariadenia nevrátilo kľúče vášho účtu. Nič sa nezmenilo. Odomknite zariadenie a skúste to znova.",
+  secretsUnavailableRetry: "Skúsiť znova",
 
   paymentsHistoryEmpty: "Tu sa zobrazia platby, ktoré pošlete a prijmete.",
   paymentsHistoryFee: "Poplatok",
