@@ -1,4 +1,5 @@
 import { createSlip39Share } from "@linky-fit/identity";
+import { normalizeSlip39Input } from "@linky-fit/linky-core/utils/slip39Input";
 import {
   createId,
   makeContactsRepository,
@@ -54,7 +55,7 @@ export default function EvoluProof() {
     try {
       setPhase({ type: "busy", label: "Deriving identity" });
       let started = performance.now();
-      const mnemonic = await deriveAppMnemonic(share);
+      const mnemonic = await deriveAppMnemonic(normalizeSlip39Input(share));
       note(`identity derived in ${elapsed(started)} ms`);
       (await runRuntimeChecks(mnemonic)).forEach(note);
       setPhase({ type: "busy", label: "Opening database" });
