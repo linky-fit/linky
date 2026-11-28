@@ -17,6 +17,7 @@ import { colorModePreferenceAtom } from "../src/colorMode";
 import { useManrope } from "../src/fonts";
 import { HydrationScreen, StoreHydration } from "../src/HydrationScreen";
 import { deviceLanguage } from "../src/platform/deviceLanguage";
+import { SecretsUnavailableScreen } from "../src/SecretsUnavailableScreen";
 import { restartApp } from "../src/platform/restart";
 
 type BootState =
@@ -81,6 +82,13 @@ function App({ booted }: { readonly booted: Booted }) {
   const preference = useAtomValue(colorModePreferenceAtom);
   const mode = preference === "auto" ? systemMode : preference;
   const signedIn = booted.session._tag === "SignedIn";
+  if (booted.session._tag === "SecretsUnavailable")
+    return (
+      <UIProvider mode={mode}>
+        <StatusBar style={mode === "dark" ? "light" : "dark"} />
+        <SecretsUnavailableScreen />
+      </UIProvider>
+    );
   return (
     <UIProvider mode={mode}>
       <StatusBar style={mode === "dark" ? "light" : "dark"} />

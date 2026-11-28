@@ -198,6 +198,10 @@ export const en = {
   onboardingConfirmProfile: "Confirm profile",
   onboardingNameRequired: "Enter a name.",
   onboardingRetry: "Try again",
+  secretsUnavailableTitle: "Secure storage could not be read",
+  secretsUnavailableBody:
+    "This device's secure storage did not return your account keys. Nothing was changed. Unlock the device and try again.",
+  secretsUnavailableRetry: "Try again",
 
   paymentsHistoryEmpty: "Payments you send and receive show up here.",
   paymentsHistoryFee: "Fee",
