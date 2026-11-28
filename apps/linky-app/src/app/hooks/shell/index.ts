@@ -1,11 +1,6 @@
 import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import {
-  translations,
-  type I18nKey,
-  type Lang,
-  type Translate,
-} from "@linky-fit/linky-core/i18n/index";
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { writeClipboardText } from "../../../platform/clipboard";
 import {
   applyAmountInputKey,
@@ -32,14 +27,7 @@ import { toastCommandsAtom } from "@linky-fit/linky-core/state/shell/toasts";
 // The page-facing shell: copy, amounts, statuses, toasts and the paid
 // overlay. Screens import these from this module, so tests mock it once.
 
-export const useTranslation = (): { lang: Lang; t: Translate } => {
-  const lang = useAtomValue(displayPrefsAtom, (prefs) => prefs.lang);
-  const t = React.useCallback(
-    (key: I18nKey) => translations[lang][key],
-    [lang],
-  );
-  return { lang, t };
-};
+export { useTranslation };
 
 /** Amounts in the user's display currency, and the amount keypad's input rules. */
 export const useDisplayAmounts = () => {
