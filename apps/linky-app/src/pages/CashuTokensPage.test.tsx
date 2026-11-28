@@ -3,7 +3,7 @@ import { TokenTransfer } from "@linky-fit/linkshu";
 import { Schema } from "effect";
 import { act, type ComponentProps } from "react";
 import { afterEach, assert, describe, expect, it, vi } from "vitest";
-import { en } from "../i18n/en";
+import { en } from "@linky-fit/linky-core/i18n/en";
 import { createStoredProofFixture } from "../testUtils/cashuInventory";
 import { buildCashuToken } from "../testUtils/cashuToken";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";

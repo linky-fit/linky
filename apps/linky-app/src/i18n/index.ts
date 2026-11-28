@@ -1,10 +1,10 @@
 import { isLang, readStoredLang, type Lang } from "../utils/lang";
 import { localStorageKv } from "../utils/storage";
-import { cs } from "./cs";
-import { de } from "./de";
-import { en } from "./en";
-import { pt } from "./pt";
-import { sk } from "./sk";
+import { cs } from "@linky-fit/linky-core/i18n/cs";
+import { de } from "@linky-fit/linky-core/i18n/de";
+import { en } from "@linky-fit/linky-core/i18n/en";
+import { pt } from "@linky-fit/linky-core/i18n/pt";
+import { sk } from "@linky-fit/linky-core/i18n/sk";
 
 export const translations = { cs, de, en, pt, sk } as const satisfies Record<
   Lang,
