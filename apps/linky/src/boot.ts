@@ -1,0 +1,48 @@
+import { appOwnerFromMnemonic } from "@linky-fit/linksync";
+import { isAwaitingFirstHydration } from "@linky-fit/linksync/evolu";
+import type { PlatformPorts } from "@linky-fit/linky-core/platform/ports";
+import {
+  loadSession,
+  type SessionState,
+} from "@linky-fit/linky-core/platform/session";
+import { makeAppRegistry } from "@linky-fit/linky-core/registry";
+import {
+  evoluRelaySettingsAtom,
+  openSessionEvolu,
+} from "@linky-fit/linky-core/state/session/evolu";
+import type { AtomRegistry } from "effect/reactivity";
+import { finishPendingSignOut } from "./platform/deviceData";
+import { createEvoluRun } from "./platform/evoluRun";
+import { makePlatformPorts } from "./platform/ports";
+
+export interface Booted {
+  readonly registry: AtomRegistry.AtomRegistry;
+  readonly session: SessionState;
+  /** A restored account whose data has not arrived from the Evolu relays yet. */
+  readonly awaitingHydration: boolean;
+}
+
+const awaitsHydration = (ports: PlatformPorts, session: SessionState) => {
+  const mnemonic =
+    session._tag === "SignedIn" ? session.secrets.appMnemonic : null;
+  const owner = mnemonic ? appOwnerFromMnemonic(mnemonic) : null;
+  return owner !== null && isAwaitingFirstHydration(ports.kv, owner.id);
+};
+
+/** Reads the session and, signed in, opens its database; null when the app reloads instead. */
+export const boot = async (): Promise<Booted | null> => {
+  const ports = makePlatformPorts();
+  if (await finishPendingSignOut()) {
+    ports.lifecycle.reload();
+    return null;
+  }
+  const session = await loadSession(ports);
+  const registry = makeAppRegistry({ ports, session });
+  // Built on every boot: building it migrates the stored relay list once.
+  registry.get(evoluRelaySettingsAtom);
+  if (session._tag !== "SignedIn")
+    return { registry, session, awaitingHydration: false };
+  const awaitingHydration = awaitsHydration(ports, session);
+  await openSessionEvolu(registry, createEvoluRun(), { memoryOnly: false });
+  return { registry, session, awaitingHydration };
+};
