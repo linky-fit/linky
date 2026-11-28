@@ -18,6 +18,7 @@ import {
   Text,
 } from "@linky-fit/ui";
 import { useState, type ReactNode } from "react";
+import { KeyboardAvoidingView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { COLOR_MODE_PREFERENCES, colorModePreferenceAtom } from "../colorMode";
 
@@ -52,88 +53,90 @@ export function OnboardingStep({
   const appearanceLabel = `${t("appearance")}: ${t(appearance.label)}`;
 
   return (
-    <Stack
-      flex={1}
-      gap="$none"
-      backgroundColor="$background"
-      paddingTop={insets.top}
-      paddingBottom={insets.bottom}
-    >
-      <Row paddingHorizontal="$lg" paddingVertical="$sm" gap="$xs">
-        {onBack ? (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      <Stack
+        flex={1}
+        gap="$none"
+        backgroundColor="$background"
+        paddingTop={insets.top}
+        paddingBottom={insets.bottom}
+      >
+        <Row paddingHorizontal="$lg" paddingVertical="$sm" gap="$xs">
+          {onBack ? (
+            <IconButton
+              icon="ChevronLeft"
+              size="sm"
+              accessibilityLabel={t("back")}
+              onPress={onBack}
+              disabled={busy}
+            />
+          ) : null}
+          <Stack flex={1} />
           <IconButton
-            icon="ChevronLeft"
+            icon="Languages"
             size="sm"
-            accessibilityLabel={t("back")}
-            onPress={onBack}
+            accessibilityLabel={t("language")}
+            onPress={() => setLanguagesOpen(true)}
             disabled={busy}
           />
-        ) : null}
-        <Stack flex={1} />
-        <IconButton
-          icon="Languages"
-          size="sm"
-          accessibilityLabel={t("language")}
-          onPress={() => setLanguagesOpen(true)}
-          disabled={busy}
-        />
-        {showAppearance ? (
-          <IconButton
-            icon={appearance.icon}
-            size="sm"
-            accessibilityLabel={appearanceLabel}
-            onPress={() => setPreference(appearance.next)}
-          />
-        ) : null}
-      </Row>
-      <ScrollView
-        flex={1}
-        contentContainerStyle={{ flexGrow: 1 }}
-        keyboardShouldPersistTaps="handled"
-      >
+          {showAppearance ? (
+            <IconButton
+              icon={appearance.icon}
+              size="sm"
+              accessibilityLabel={appearanceLabel}
+              onPress={() => setPreference(appearance.next)}
+            />
+          ) : null}
+        </Row>
+        <ScrollView
+          flex={1}
+          contentContainerStyle={{ flexGrow: 1 }}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Stack
+            flexGrow={1}
+            justifyContent="center"
+            gap="$xl"
+            paddingHorizontal="$xl"
+            paddingVertical="$xxl"
+            width="100%"
+            maxWidth="$sheetWidth"
+            alignSelf="center"
+          >
+            {children}
+          </Stack>
+        </ScrollView>
         <Stack
-          flexGrow={1}
-          justifyContent="center"
-          gap="$xl"
+          gap="$sm"
           paddingHorizontal="$xl"
-          paddingVertical="$xxl"
+          paddingTop="$xs"
+          paddingBottom="$lg"
           width="100%"
           maxWidth="$sheetWidth"
           alignSelf="center"
         >
-          {children}
+          {actions}
         </Stack>
-      </ScrollView>
-      <Stack
-        gap="$sm"
-        paddingHorizontal="$xl"
-        paddingTop="$xs"
-        paddingBottom="$lg"
-        width="100%"
-        maxWidth="$sheetWidth"
-        alignSelf="center"
-      >
-        {actions}
+        <Sheet
+          open={languagesOpen}
+          onOpenChange={setLanguagesOpen}
+          title={t("language")}
+        >
+          {Object.entries(LANGUAGE_LABEL_KEYS).map(([option, labelKey]) => (
+            <ListRow
+              key={option}
+              title={t(labelKey)}
+              selected={lang === option}
+              chevron={false}
+              onPress={() => {
+                if (isLang(option)) setLang(option);
+                setLanguagesOpen(false);
+              }}
+            />
+          ))}
+        </Sheet>
       </Stack>
-      <Sheet
-        open={languagesOpen}
-        onOpenChange={setLanguagesOpen}
-        title={t("language")}
-      >
-        {Object.entries(LANGUAGE_LABEL_KEYS).map(([option, labelKey]) => (
-          <ListRow
-            key={option}
-            title={t(labelKey)}
-            selected={lang === option}
-            chevron={false}
-            onPress={() => {
-              if (isLang(option)) setLang(option);
-              setLanguagesOpen(false);
-            }}
-          />
-        ))}
-      </Sheet>
-    </Stack>
+    </KeyboardAvoidingView>
   );
 }
 
