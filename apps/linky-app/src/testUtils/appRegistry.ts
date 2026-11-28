@@ -2,7 +2,10 @@ import { createEvoluDeps, createRun } from "@evolu/web";
 import type { AtomRegistry } from "effect/reactivity";
 import { makeAppRegistry } from "../app/registry";
 import { openSessionEvolu } from "../app/state/session/evolu";
-import type { PlatformPorts, SecretRead } from "../platform/ports";
+import type {
+  PlatformPorts,
+  SecretRead,
+} from "@linky-fit/linky-core/platform/ports";
 import type {
   SessionSecrets,
   SessionState,

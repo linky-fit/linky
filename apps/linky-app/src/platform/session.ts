@@ -10,7 +10,11 @@ import {
   setStoredPushNsec,
 } from "../utils/pushNsecStorage";
 import { asNonEmptyString } from "../utils/validation";
-import type { PlatformPorts, SecretRead, SecretsPort } from "./ports";
+import type {
+  PlatformPorts,
+  SecretRead,
+  SecretsPort,
+} from "@linky-fit/linky-core/platform/ports";
 
 export interface SessionSecrets {
   readonly nsec: string;

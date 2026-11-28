@@ -176,6 +176,7 @@
         "@linky-fit/linkstr": "workspace:*",
         "@linky-fit/linkstr-react": "workspace:*",
         "@linky-fit/linksync": "workspace:*",
+        "@linky-fit/linky-core": "workspace:*",
         "@linky-fit/linky-site": "workspace:*",
         "@linky-fit/onchain-transfer": "workspace:*",
         "@linky-fit/proxy-payment": "workspace:*",
@@ -569,6 +570,22 @@
       },
       "peerDependencies": {
         "react": "^19.3.0",
+      },
+    },
+    "packages/linky-core": {
+      "name": "@linky-fit/linky-core",
+      "version": "0.1.0",
+      "dependencies": {
+        "@linky-fit/linksync": "workspace:*",
+      },
+      "devDependencies": {
+        "@linky-fit/config": "workspace:*",
+        "@types/node": "^24.10.1",
+        "@typescript/native": "npm:typescript@~7.0.2",
+        "eslint": "^9.39.1",
+        "prettier": "^3.4.2",
+        "typescript": "npm:@typescript/typescript6@~6.0.2",
+        "vitest": "^4.0.18",
       },
     },
     "packages/onchain-transfer": {
@@ -1345,6 +1362,8 @@
     "@linky-fit/linky": ["@linky-fit/linky@workspace:apps/linky"],
 
     "@linky-fit/linky-app": ["@linky-fit/linky-app@workspace:apps/linky-app"],
+
+    "@linky-fit/linky-core": ["@linky-fit/linky-core@workspace:packages/linky-core"],
 
     "@linky-fit/linky-site": ["@linky-fit/linky-site@workspace:apps/linky-site"],
 

@@ -31,6 +31,7 @@
     "@linky-fit/linkstr": "workspace:*",
     "@linky-fit/linkstr-react": "workspace:*",
     "@linky-fit/linksync": "workspace:*",
+    "@linky-fit/linky-core": "workspace:*",
     "@linky-fit/onchain-transfer": "workspace:*",
     "@linky-fit/proxy-payment": "workspace:*",
     "@linky-fit/recurring-payment": "workspace:*",
