@@ -28,6 +28,7 @@ import {
 } from "./identitySecrets";
 import { localStorageKeyValueStore } from "./linkshu/localStorageKeyValueStore";
 import { migrateLegacyCashuLocalState } from "@linky-fit/linky/platform/linkshuStorageMigration.web";
+import { evoluRelayDefaultsFromEnv } from "@linky-fit/linky-core/platform/appConfig";
 import { envEvoluServerUrls, isDevBuild, isE2eBuild } from "./buildEnv";
 
 // Undefined: the shell has no native store, so the localStorage copy is the secret.
@@ -50,12 +51,6 @@ const readSecret = async (key: string): Promise<SecretRead> => {
   }
 };
 
-const parseEvoluRelayUrls = (value: string | undefined): string[] =>
-  (value ?? "")
-    .split(",")
-    .map((url) => url.trim())
-    .filter((url) => url.startsWith("ws://") || url.startsWith("wss://"));
-
 export const makeWebPlatformPorts = (): PlatformPorts => ({
   kv: localStorageKv,
   secrets: {
@@ -66,7 +61,7 @@ export const makeWebPlatformPorts = (): PlatformPorts => ({
     clearIdentity: clearIdentitySecrets,
   },
   config: {
-    evoluRelayDefaults: parseEvoluRelayUrls(envEvoluServerUrls),
+    evoluRelayDefaults: evoluRelayDefaultsFromEnv(envEvoluServerUrls),
     isE2e: isE2eBuild,
     isDev: isDevBuild,
     mainMintUrl: MAIN_MINT_URL,

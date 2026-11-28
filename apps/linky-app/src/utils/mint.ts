@@ -1,13 +1,10 @@
-import {
-  FALLBACK_PRODUCTION_MINT_URL,
-  PRODUCTION_MINTS,
-} from "@linky-fit/linky-core/utils/mint";
+import { mainMintUrlFromEnv } from "@linky-fit/linky-core/platform/appConfig";
+import { PRODUCTION_MINTS } from "@linky-fit/linky-core/utils/mint";
 import { envMainMintUrl } from "../platform/buildEnv";
 
 const configuredMainMintUrl = (envMainMintUrl ?? "").trim();
 
-export const MAIN_MINT_URL =
-  configuredMainMintUrl || FALLBACK_PRODUCTION_MINT_URL;
+export const MAIN_MINT_URL = mainMintUrlFromEnv(envMainMintUrl);
 
 export const PRESET_MINTS = configuredMainMintUrl
   ? [configuredMainMintUrl]
