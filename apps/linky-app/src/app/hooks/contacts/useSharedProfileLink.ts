@@ -22,7 +22,7 @@ interface UseSharedProfileLinkParams {
   };
   currentNpub: string | null;
   saveNpubContact: ReturnType<typeof useSaveNpubContact>;
-  setChatDraft: (value: string) => void;
+  setChatDraftOf: (chatId: ContactId, draft: string) => void;
   t: Translate;
 }
 
@@ -39,7 +39,7 @@ export const useSharedProfileLink = ({
   contactsRepository,
   currentNpub,
   saveNpubContact,
-  setChatDraft,
+  setChatDraftOf,
   t,
 }: UseSharedProfileLinkParams) => {
   const [pendingNpub, setPendingNpub] = React.useState(() =>
@@ -80,7 +80,9 @@ export const useSharedProfileLink = ({
         ? { contact: existing, created: false, npub: pendingNpub }
         : saveNpubContact(pendingNpub);
       if (!saved) return;
-      if (saved.created) setChatDraft(t("sharedProfileGreeting"));
+      if (saved.created) {
+        setChatDraftOf(saved.contact.id, t("sharedProfileGreeting"));
+      }
       reportAppLog({
         tag: "contacts.sharedProfileOpened",
         summary: saved.created
@@ -97,7 +99,7 @@ export const useSharedProfileLink = ({
     currentNpub,
     pendingNpub,
     saveNpubContact,
-    setChatDraft,
+    setChatDraftOf,
     t,
   ]);
 

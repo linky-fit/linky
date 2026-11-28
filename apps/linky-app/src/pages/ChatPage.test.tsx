@@ -472,6 +472,37 @@ describe("ChatPage message rows", () => {
     await unmount();
   });
 
+  it("keeps a typed draft with its chat when another chat opens", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    const saveDraftOfA = vi.fn();
+    const chatA = {
+      ...pageProps([], new Map(), false),
+      selectedContact: { id: "a", unknownPubkeyHex: "a".repeat(64) },
+      setChatDraft: saveDraftOfA,
+    };
+    const chatB = {
+      ...pageProps([], new Map(), false),
+      selectedContact: { id: "b", unknownPubkeyHex: "b".repeat(64) },
+    };
+    const view = await renderIntoDocument(<ChatPage {...chatA} />);
+    const editor = () =>
+      view.container.querySelector<HTMLDivElement>("[role=textbox]");
+    await act(async () => {
+      const input = editor();
+      if (!input) throw new Error("Missing editor");
+      input.textContent = "For A only";
+      input.dispatchEvent(
+        new InputEvent("input", { bubbles: true, inputType: "insertText" }),
+      );
+    });
+
+    await view.rerender(<ChatPage {...chatB} />);
+    expect(editor()?.textContent).toBe("");
+    expect(saveDraftOfA).toHaveBeenCalledWith("For A only");
+    expect(chatB.setChatDraft).not.toHaveBeenCalled();
+    await view.unmount();
+  });
+
   it("offers Delete only on messages that carry no payment", async () => {
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
     const request = {

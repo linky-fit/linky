@@ -30,7 +30,7 @@ const makeParams = (overrides: Partial<Params> = {}): Params => ({
     created: true,
     npub,
   })),
-  setChatDraft: vi.fn(),
+  setChatDraftOf: vi.fn(),
   t: (key) => key,
   ...overrides,
 });
@@ -61,7 +61,10 @@ describe("opening a shared profile link", () => {
     await openHashLink(`#add/${peerNpub.toUpperCase()}`);
 
     expect(params.saveNpubContact).toHaveBeenCalledWith(peerNpub);
-    expect(params.setChatDraft).toHaveBeenCalledWith("sharedProfileGreeting");
+    expect(params.setChatDraftOf).toHaveBeenCalledWith(
+      contactId,
+      "sharedProfileGreeting",
+    );
     expect(window.location.hash).toBe("#contacts");
     expect(navigateTo).not.toHaveBeenCalled();
 
@@ -94,7 +97,7 @@ describe("opening a shared profile link", () => {
     await openHashLink(`#add/${peerNpub}`);
 
     expect(params.saveNpubContact).not.toHaveBeenCalled();
-    expect(params.setChatDraft).not.toHaveBeenCalled();
+    expect(params.setChatDraftOf).not.toHaveBeenCalled();
     expect(navigateTo).not.toHaveBeenCalled();
 
     await view.rerender(<Probe {...params} contacts={[{ id: contactId }]} />);
@@ -114,7 +117,7 @@ describe("opening a shared profile link", () => {
     const view = await renderIntoDocument(<Probe {...params} />);
     await openHashLink(`#add/${peerNpub}`);
 
-    expect(params.setChatDraft).not.toHaveBeenCalled();
+    expect(params.setChatDraftOf).not.toHaveBeenCalled();
     expect(navigateTo).toHaveBeenCalledWith({ route: "chat", id: contactId });
     await view.unmount();
   });

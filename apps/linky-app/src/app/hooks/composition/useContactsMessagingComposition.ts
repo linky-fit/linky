@@ -12,7 +12,6 @@ import { decodeNpub } from "@linky-fit/linkstr";
 import {
   RegistryContext,
   useAtom,
-  useAtomSet,
   useAtomSuspense,
   useAtomValue,
   useLinkstrCommands,
@@ -55,7 +54,6 @@ import {
   contactsOnboardingHasSupportedAtom,
 } from "../../state/contacts/onboarding";
 import { bankPaymentOfferMessagesAtom } from "../../state/messages/bankOffers";
-import { chatDraftAtom } from "../../state/messages/chat";
 import { messagesVisibleSinceSecAtom } from "../../state/messages/readModel";
 import { currentPubkeyAtom } from "../../state/session/session";
 import { seenReceiptsEnabledAtSecAtom } from "../../state/shell/devicePrefs";
@@ -84,6 +82,7 @@ import type { PeerSeenWindow } from "../messages/seenReceiptInbox";
 import {
   useChatSend,
   useResetChatContexts,
+  useSetChatDraftOf,
   withChatOffers,
 } from "../messages/useChat";
 import { useChatReadCursorSync } from "../messages/useChatReadCursorSync";
@@ -214,7 +213,7 @@ export const useContactsMessagingComposition = ({
     };
   }, [currentNsec, resetProfileCache]);
 
-  const setChatDraft = useAtomSet(chatDraftAtom);
+  const setChatDraftOf = useSetChatDraftOf();
   const resetChatContexts = useResetChatContexts();
 
   const autoAcceptedChatMessageIdsRef = React.useRef<Set<string>>(new Set());
@@ -384,7 +383,7 @@ export const useContactsMessagingComposition = ({
     contactsRepository,
     currentNpub,
     saveNpubContact,
-    setChatDraft,
+    setChatDraftOf,
     t,
   });
 

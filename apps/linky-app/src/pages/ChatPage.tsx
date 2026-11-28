@@ -1744,6 +1744,8 @@ export const ChatPage: FC<ChatPageProps> = ({
       />
 
       <ChatComposer
+        // A fresh composer per chat, so a draft typed in one never shows in another.
+        key={selectedContact.id}
         attachedListing={attachedListing}
         mentionListings={mentionListings}
         onAttachListing={onAttachListing}
@@ -1786,7 +1788,7 @@ export const ChatRoute: FC<{ route: Route }> = ({ route }) => {
   const { payChatPaymentRequest, settleBankPaymentOffer } = useWalletCommands();
   const { lang } = useTranslation();
   const selectedContact = useChatContact(route);
-  const composer = useChatComposer();
+  const composer = useChatComposer(selectedContact?.id ?? "");
   const send = useChatSend(route, selectedContact);
   const { onReactToChatMessage, reactionsByMessageId } = useChatReactions(
     route,
