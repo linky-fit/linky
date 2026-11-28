@@ -1,3 +1,4 @@
+import type { PlatformPorts } from "@linky-fit/linky-core/platform/ports";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import type { AtomRegistry } from "effect/reactivity";
 import {
@@ -9,13 +10,13 @@ import {
 
 /**
  * Finishes a sign-out an earlier page started; true when the page must
- * reload. Otherwise calls `onSignOutElsewhere` when another tab signs out.
+ * reload. Otherwise reloads when another tab signs out.
  */
 export const finishPendingSignOut = async (
-  onSignOutElsewhere: () => void,
+  ports: PlatformPorts,
 ): Promise<boolean> => {
   if (!isLogoutPending()) {
-    onLogoutInAnotherTab(onSignOutElsewhere);
+    onLogoutInAnotherTab(ports.lifecycle.reload);
     return false;
   }
   await finishPendingLogout();

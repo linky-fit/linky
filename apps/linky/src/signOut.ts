@@ -3,7 +3,7 @@ import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import type { AtomRegistry } from "effect/reactivity";
 import { wipeDeviceData } from "./platform/deviceData";
 
-/** Forgets the identity and erases this device's data, then restarts signed out; rejects when the erasing failed. */
+/** Logs out and restarts into the erasing of this device's data, which finishes before the next start reads the session; rejects when the logout could not begin. */
 export const signOut = async (
   registry: AtomRegistry.AtomRegistry,
 ): Promise<void> => {
