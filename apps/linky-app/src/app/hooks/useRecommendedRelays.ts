@@ -8,7 +8,9 @@ import {
   saveRecommendedRelays,
   withFetchedRecommendedRelays,
   type RecommendedRelays,
-} from "../../utils/recommendedRelays";
+} from "@linky-fit/linky-core/utils/recommendedRelays";
+import { bundledRecommendedRelays } from "../../utils/bundledRecommendedRelays";
+import { localStorageKv } from "../../utils/storage";
 import { recommendedRelaysAtom } from "../state/messages/relays";
 import { envEvoluServerUrls, envNostrRelays } from "../../platform/buildEnv";
 
@@ -25,8 +27,11 @@ const fetchRecommendedRelays = async (): Promise<RecommendedRelays | null> => {
     const fetched = Schema.decodeUnknownSync(RecommendedRelayLists)(
       await response.json(),
     );
-    const next = withFetchedRecommendedRelays(loadRecommendedRelays(), fetched);
-    saveRecommendedRelays(next);
+    const next = withFetchedRecommendedRelays(
+      loadRecommendedRelays(localStorageKv, bundledRecommendedRelays),
+      fetched,
+    );
+    saveRecommendedRelays(localStorageKv, next);
     reportAppLog({
       tag: "recommendedRelays.fetched",
       summary: "Fetched the recommended Nostr and Evolu relays",
@@ -55,13 +60,16 @@ export const useRecommendedRelays = (
   // A user may add a retired relay back on purpose.
   const unretireNostrRelay = React.useCallback(
     (isSameRelay: (url: string) => boolean) => {
-      const current = loadRecommendedRelays();
+      const current = loadRecommendedRelays(
+        localStorageKv,
+        bundledRecommendedRelays,
+      );
       if (!current.retiredNostr.some(isSameRelay)) return;
       const next = {
         ...current,
         retiredNostr: current.retiredNostr.filter((url) => !isSameRelay(url)),
       };
-      saveRecommendedRelays(next);
+      saveRecommendedRelays(localStorageKv, next);
       setRelays(next);
     },
     [setRelays],

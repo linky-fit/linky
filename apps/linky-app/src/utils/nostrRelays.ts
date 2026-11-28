@@ -4,8 +4,13 @@ import {
   loadRecommendedRelays,
   withRecommended,
   type RecommendedRelays,
-} from "./recommendedRelays";
-import { safeLocalStorageGetJson, safeLocalStorageSetJson } from "./storage";
+} from "@linky-fit/linky-core/utils/recommendedRelays";
+import {
+  localStorageKv,
+  safeLocalStorageGetJson,
+  safeLocalStorageSetJson,
+} from "./storage";
+import { bundledRecommendedRelays } from "./bundledRecommendedRelays";
 import {
   allowInsecureLocalhostRelays,
   envNostrRelays,
@@ -30,7 +35,10 @@ const envRelays = Array.from(
 export const relayIdentity = (url: string): string => new URL(url).href;
 
 export const recommendedNostrRelays = (
-  recommended: RecommendedRelays = loadRecommendedRelays(),
+  recommended: RecommendedRelays = loadRecommendedRelays(
+    localStorageKv,
+    bundledRecommendedRelays,
+  ),
 ): RelayUrl[] =>
   envRelays.length > 0 ? envRelays : recommended.nostr.filter(isRelayUrl);
 

@@ -5,7 +5,7 @@ import {
 import {
   getInitialSeenReceiptsEnabledAtSec,
   getInitialShowProfileQrOnTiltEnabled,
-} from "../../../utils/storage";
+} from "@linky-fit/linky-core/utils/storage";
 import { Atom } from "effect/reactivity";
 import { kvSeededAtom } from "../platform";
 

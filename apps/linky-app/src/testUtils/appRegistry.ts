@@ -12,6 +12,7 @@ import type {
   SignedInSession,
 } from "../platform/session";
 import { localStorageKv } from "../utils/storage";
+import { bundledRecommendedRelays } from "../utils/bundledRecommendedRelays";
 import { getPrimaryBrowserLanguage } from "../platform/browserLanguage";
 import { requiresDeviceMotionPermission } from "../platform/deviceMotion";
 
@@ -22,7 +23,12 @@ export const testPlatformPorts = (
   secrets: {
     read: (): Promise<SecretRead> => Promise.resolve({ _tag: "Missing" }),
   },
-  config: { evoluRelayDefaults: [], isE2e: false, isDev: false },
+  config: {
+    evoluRelayDefaults: [],
+    isE2e: false,
+    isDev: false,
+    recommendedRelays: bundledRecommendedRelays,
+  },
   lifecycle: {
     reload: () => {},
     deferUpdateWhile: () => {},

@@ -20,7 +20,7 @@ import {
   getInitialAllowedDisplayCurrencies,
   getInitialDecimalAmountInputEnabled,
   getInitialDisplayCurrency,
-} from "../../../utils/storage";
+} from "@linky-fit/linky-core/utils/storage";
 import { resolveDisplayCurrencies } from "@linky-fit/linky-core/lib/displayCurrenciesSetting";
 import { kvSeededAtom, platformAtom } from "../platform";
 import { liveSettingAtom } from "../session/settings";
@@ -35,7 +35,7 @@ export interface DisplayPrefs {
 export const displayPrefsAtom = kvSeededAtom(
   (kv, { device }): DisplayPrefs => ({
     lang: readStoredLang(kv, device.preferredLanguage()),
-    displayCurrency: getInitialDisplayCurrency(kv),
+    displayCurrency: getInitialDisplayCurrency(kv, device.preferredLanguage()),
     decimalAmountInputEnabled: getInitialDecimalAmountInputEnabled(kv),
   }),
   (kv, prefs) => {
@@ -55,9 +55,10 @@ export const displayPrefsAtom = kvSeededAtom(
 
 // Read once per page: later writes of the device list only mirror the resolved one.
 const deviceDisplayCurrenciesAtom = Atom.keepAlive(
-  Atom.readable((get) =>
-    getInitialAllowedDisplayCurrencies(get(platformAtom).kv),
-  ),
+  Atom.readable((get) => {
+    const { kv, device } = get(platformAtom);
+    return getInitialAllowedDisplayCurrencies(kv, device.preferredLanguage());
+  }),
 );
 
 const displayCurrenciesSettingAtom = liveSettingAtom("displayCurrencies");

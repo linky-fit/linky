@@ -1,12 +1,12 @@
 import type { ProfileMetadata, Pubkey } from "@linky-fit/linkstr";
 import { Atom } from "effect/reactivity";
-import { getInitialNostrIdentitySource } from "../../../utils/storage";
+import { getInitialNostrIdentitySource } from "@linky-fit/linky-core/utils/storage";
 import type {
   IdentityProfileCheck,
   IdentityProfileSource,
   IdentitySwitchTarget,
 } from "../../lib/keySwitchProfile";
-import { lazyStateAtom } from "../platform";
+import { lazyStateAtom, platformAtom } from "../platform";
 import { ownerCommandsAtom } from "../shell/ownerCommands";
 import { currentNsecAtom } from "./session";
 
@@ -42,8 +42,8 @@ export const defaultNsecAtom = Atom.keepAlive(Atom.make<string | null>(null));
 export const defaultNpubAtom = Atom.keepAlive(Atom.make<string | null>(null));
 
 /** Whether the derived identity or a pasted custom one is in use. */
-export const nostrIdentitySourceAtom = lazyStateAtom<NostrIdentitySource>(() =>
-  getInitialNostrIdentitySource(),
+export const nostrIdentitySourceAtom = lazyStateAtom<NostrIdentitySource>(
+  (get) => getInitialNostrIdentitySource(get(platformAtom).kv),
 );
 
 /** The custom identity kept on this device, in use or not; null when none is attached. */

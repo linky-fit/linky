@@ -25,11 +25,14 @@ import {
   loadCachedRelayLists,
   saveCachedRelayLists,
 } from "../../utils/nostrRelays";
-import { saveRecommendedRelays } from "../../utils/recommendedRelays";
+import { saveRecommendedRelays } from "@linky-fit/linky-core/utils/recommendedRelays";
+import { localStorageKv } from "../../utils/storage";
 import type { Route } from "../../types/route";
 import { useRelayDomain } from "./useRelayDomain";
 import { useLinkstrInspectorBridge } from "../../devtools/inspector/useLinkstrInspectorBridge";
 import InspectorPage from "../../pages/InspectorPage";
+import { testPlatformPorts } from "../../testUtils/appRegistry";
+import { platformAtom } from "../state/platform";
 
 const identity = makeIdentity();
 const nsec = nip19.nsecEncode(identity.secretKey);
@@ -81,7 +84,9 @@ const mount = async (
   networkEnabled = true,
   route: Route = { kind: "nostrRelays" },
 ) => {
-  const registry = AtomRegistry.make();
+  const registry = AtomRegistry.make({
+    initialValues: [[platformAtom, testPlatformPorts()]],
+  });
   registries.push(registry);
   const layer = Layer.succeed(NostrTransport, transport);
   registry.set(linkstrConfigAtom, configWith(identity, layer));
@@ -136,7 +141,11 @@ beforeEach(() => {
   vi.stubGlobal("fetch", recommendedRelaysFetch);
   recommendedRelaysFetch.mockClear();
   localStorage.clear();
-  saveRecommendedRelays({ nostr: recommended, evolu: [], retiredNostr: [] });
+  saveRecommendedRelays(localStorageKv, {
+    nostr: recommended,
+    evolu: [],
+    retiredNostr: [],
+  });
   clientInspectorStore.clear();
   published.length = 0;
   state = undefined;
@@ -247,7 +256,7 @@ describe("recommended Nostr relays", () => {
   });
 
   it("drops a relay the endpoint stopped recommending", async () => {
-    saveRecommendedRelays({
+    saveRecommendedRelays(localStorageKv, {
       nostr: [...recommended, retired],
       evolu: [],
       retiredNostr: [],
@@ -266,7 +275,7 @@ describe("recommended Nostr relays", () => {
   });
 
   it("keeps a retired relay the user adds back", async () => {
-    saveRecommendedRelays({
+    saveRecommendedRelays(localStorageKv, {
       nostr: recommended,
       evolu: [],
       retiredNostr: [retired],

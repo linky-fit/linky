@@ -10,6 +10,8 @@ import type { IdentitySwitchCheck } from "../lib/keySwitchProfile";
 import { myProfileMetadataAtom } from "../state/contacts/profiles";
 import { messagesCommandsAtom } from "../state/messages/commands";
 import { useProfileAuthDomain } from "./useProfileAuthDomain";
+import { testPlatformPorts } from "../../testUtils/appRegistry";
+import { platformAtom } from "../state/platform";
 
 const currentNsec = encodeNsec(makeIdentity().secretKey);
 const pastedNsec = encodeNsec(makeIdentity().secretKey);
@@ -88,8 +90,10 @@ vi.mock("@linky-fit/linky-core/utils/slip39Nostr", () => ({
   }),
 }));
 
-vi.mock("../../utils/storage", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../utils/storage")>()),
+vi.mock("@linky-fit/linky-core/utils/storage", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@linky-fit/linky-core/utils/storage")
+  >()),
   getInitialNostrIdentitySource: () => mocks.identitySource,
 }));
 
@@ -128,7 +132,11 @@ const setup = async () => {
     return null;
   };
   ({ unmount } = await renderIntoDocument(
-    <RegistryContext.Provider value={AtomRegistry.make()}>
+    <RegistryContext.Provider
+      value={AtomRegistry.make({
+        initialValues: [[platformAtom, testPlatformPorts()]],
+      })}
+    >
       <Probe />
     </RegistryContext.Provider>,
   ));

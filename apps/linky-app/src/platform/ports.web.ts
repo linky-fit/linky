@@ -9,6 +9,7 @@ import type {
   PlatformPorts,
   SecretRead,
 } from "@linky-fit/linky-core/platform/ports";
+import { bundledRecommendedRelays } from "../utils/bundledRecommendedRelays";
 import { getPrimaryBrowserLanguage } from "./browserLanguage";
 import { requiresDeviceMotionPermission } from "./deviceMotion";
 import { isNativePlatform } from "./runtime";
@@ -48,6 +49,7 @@ export const makeWebPlatformPorts = (): PlatformPorts => ({
     evoluRelayDefaults: parseEvoluRelayUrls(envEvoluServerUrls),
     isE2e: isE2eBuild,
     isDev: isDevBuild,
+    recommendedRelays: bundledRecommendedRelays,
   },
   lifecycle: {
     reload: () => globalThis.location.reload(),
