@@ -13,7 +13,7 @@ describe("finishPendingSignOut in a browser", () => {
         ...ports,
         lifecycle: { ...ports.lifecycle, reload },
       }),
-    ).resolves.toBe(false);
+    ).resolves.toBe("none");
     window.dispatchEvent(
       new StorageEvent("storage", {
         key: "linky.logoutPending",

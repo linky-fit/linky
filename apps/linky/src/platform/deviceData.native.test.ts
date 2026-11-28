@@ -1,4 +1,3 @@
-import type { SecretRead } from "@linky-fit/linky-core/platform/ports";
 import {
   makeTestAppRegistry,
   testPlatformPorts,
@@ -7,51 +6,43 @@ import { describe, expect, it, vi } from "vitest";
 import { finishPendingSignOut, wipeDeviceData } from "./deviceData.native";
 
 const NSEC = "linky.nostr_nsec";
-const APP_MNEMONIC = "linky.initialMnemonic";
 const WALLET_COUNTER = "linky.cashu.counter";
 
-/** The phone's storage; `killAt` names the step the app is killed before. */
-const phone = vi.hoisted(() => {
-  const state: {
-    kv: Map<string, string>;
-    secrets: Map<string, string>;
-    databases: Set<string>;
-    killAt: string | null;
-    step: (name: string) => void;
-  } = {
-    kv: new Map(),
-    secrets: new Map(),
-    databases: new Set(),
-    killAt: null,
-    step: (name: string) => {
-      if (state.killAt !== name) return;
-      state.killAt = null;
-      throw new Error(`killed before ${name}`);
-    },
-  };
-  return state;
-});
+/** The phone's storage; `failing` names the operations that fail. */
+const phone = vi.hoisted(() => ({
+  database: "linky-database",
+  kv: new Map<string, string>(),
+  secrets: new Map<string, string>(),
+  databases: new Set<string>(),
+  failing: new Set<string>(),
+}));
 
 vi.mock("./deviceStorage.native", () => ({
   deviceStorage: {
     getItem: (key: string) => phone.kv.get(key) ?? null,
     setItem: (key: string, value: string) => void phone.kv.set(key, value),
   },
-  clearDeviceStorage: () => {
-    phone.step("clearDeviceStorage");
-    phone.kv.clear();
-  },
+  clearDeviceStorage: () => phone.kv.clear(),
 }));
 
-vi.mock("./evoluRun", () => ({ createEvoluRun: () => ({}) }));
+vi.mock("@linky-fit/linky-core/state/session/evolu", async () => {
+  const { Atom } = await import("effect/reactivity");
+  return { evoluAtom: Atom.make({ evolu: { name: phone.database } }) };
+});
 
-vi.mock("@linky-fit/linksync/evolu", () => ({
-  openLinkyEvolu: (_run: unknown, { mnemonic }: { mnemonic: string }) =>
-    Promise.resolve({
-      deleteDatabase: () => {
-        phone.step("deleteDatabase");
-        phone.databases.delete(mnemonic);
-        return Promise.resolve({ ok: true });
+vi.mock("./evoluRun", () => ({
+  createEvoluRun: () =>
+    Object.assign((task: () => Promise<{ ok: boolean }>) => task(), {
+      deps: {
+        deleteDatabaseFiles: (name: string) => () => {
+          if (phone.failing.has("deleteDatabase"))
+            return Promise.resolve({
+              ok: false,
+              error: { type: "DatabaseHeldError" },
+            });
+          phone.databases.delete(name);
+          return Promise.resolve({ ok: true });
+        },
       },
     }),
 }));
@@ -62,14 +53,10 @@ const ports = () => {
     ...base,
     secrets: {
       ...base.secrets,
-      read: (key: string): Promise<SecretRead> => {
-        const value = phone.secrets.get(key);
-        return Promise.resolve(
-          value === undefined ? { _tag: "Missing" } : { _tag: "Found", value },
-        );
-      },
+      read: vi.fn(() => Promise.reject(new Error("read a secret"))),
       clearIdentity: () => {
-        phone.step("clearIdentity");
+        if (phone.failing.has("secureStore"))
+          return Promise.reject(new Error("keystore unavailable"));
         phone.secrets.clear();
         return Promise.resolve();
       },
@@ -77,31 +64,38 @@ const ports = () => {
   };
 };
 
-const signIn = () => {
+const signInAndLogOut = async () => {
   phone.kv = new Map([[WALLET_COUNTER, "7"]]);
-  phone.secrets = new Map([
-    [NSEC, "nsec1"],
-    [APP_MNEMONIC, "app"],
-  ]);
-  phone.databases = new Set(["app"]);
+  phone.secrets = new Map([[NSEC, "nsec1"]]);
+  phone.databases = new Set([phone.database]);
+  phone.failing = new Set();
+  await wipeDeviceData(makeTestAppRegistry());
 };
 
+const signedOutWithNothingLeft = () => phone.kv.size + phone.secrets.size === 0;
+
 describe("logging out on a phone", () => {
-  it.each(["deleteDatabase", "clearIdentity", "clearDeviceStorage"])(
-    "finishes at the next start a logout killed before %s, never signed in without the wallet's storage",
-    async (killAt) => {
-      signIn();
-      await wipeDeviceData(makeTestAppRegistry());
+  it("finishes at the next start without reading a secret, past a database that is not deleted, and keeps the logout pending while the secure store is unavailable", async () => {
+    await signInAndLogOut();
+    const finishing = ports();
+    await expect(finishPendingSignOut(finishing)).resolves.toBe("restart");
+    expect(signedOutWithNothingLeft() && phone.databases.size === 0).toBe(true);
+    expect(finishing.secrets.read).not.toHaveBeenCalled();
+    await expect(finishPendingSignOut(ports())).resolves.toBe("none");
 
-      phone.killAt = killAt;
-      await expect(finishPendingSignOut(ports())).rejects.toThrow(killAt);
-      expect(phone.secrets.has(NSEC) && !phone.kv.has(WALLET_COUNTER)).toBe(
-        false,
-      );
+    await signInAndLogOut();
+    phone.failing.add("deleteDatabase");
+    await expect(finishPendingSignOut(ports())).resolves.toBe("restart");
+    expect(signedOutWithNothingLeft()).toBe(true);
 
-      await expect(finishPendingSignOut(ports())).resolves.toBe(true);
-      expect(phone.kv.size + phone.secrets.size + phone.databases.size).toBe(0);
-      await expect(finishPendingSignOut(ports())).resolves.toBe(false);
-    },
-  );
+    await signInAndLogOut();
+    phone.failing.add("secureStore");
+    await expect(finishPendingSignOut(ports())).resolves.toBe(
+      "secretsUnavailable",
+    );
+    expect(phone.kv.get("linky.logoutPending")).toBe(phone.database);
+    phone.failing.clear();
+    await expect(finishPendingSignOut(ports())).resolves.toBe("restart");
+    expect(signedOutWithNothingLeft()).toBe(true);
+  });
 });

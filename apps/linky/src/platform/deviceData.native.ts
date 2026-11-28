@@ -1,47 +1,78 @@
-import { openLinkyEvolu } from "@linky-fit/linksync/evolu";
-import { INITIAL_MNEMONIC_STORAGE_KEY } from "@linky-fit/linky-core/lib/mnemonic";
+import { Name } from "@evolu/common";
+import type { DeleteDatabaseFilesDep } from "@evolu/common/local-first";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import type { PlatformPorts } from "@linky-fit/linky-core/platform/ports";
+import { evoluAtom } from "@linky-fit/linky-core/state/session/evolu";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
+import { sleep } from "@linky-fit/linky-core/utils/time";
 import type { AtomRegistry } from "effect/reactivity";
 import { clearDeviceStorage, deviceStorage } from "./deviceStorage.native";
 import { createEvoluRun } from "./evoluRun";
 
 const LOGOUT_PENDING_STORAGE_KEY = "linky.logoutPending";
+const CLEAR_IDENTITY_TIMEOUT_MS = 5_000;
 
-const deleteDatabase = async (appMnemonic: string): Promise<void> => {
-  const evolu = await openLinkyEvolu(createEvoluRun(), {
-    mnemonic: appMnemonic,
-    relayUrls: [],
-    memoryOnly: false,
-    // Evolu restarts the app after a deletion unless told otherwise.
-    onDatabaseDeleted: () => {},
-  });
-  const deleted = await evolu.deleteDatabase();
-  if (!deleted.ok)
-    throw new Error(`Deleting the database failed: ${deleted.error.type}`);
+// Evolu passes the platform's file deletion, which needs no key, through its deps untyped.
+const deletesDatabaseFiles = (deps: object): deps is DeleteDatabaseFilesDep =>
+  "deleteDatabaseFiles" in deps &&
+  typeof deps.deleteDatabaseFiles === "function";
+
+const deleteDatabase = async (name: string): Promise<void> => {
+  const run = createEvoluRun();
+  if (!deletesDatabaseFiles(run.deps))
+    throw new Error("Evolu offers no database file deletion");
+  const deleted = await run(run.deps.deleteDatabaseFiles(Name.orThrow(name)));
+  if (!deleted.ok) throw new Error(deleted.error.type);
 };
+
+const clearIdentity = (ports: PlatformPorts): Promise<string | null> =>
+  Promise.race([
+    ports.secrets.clearIdentity().then(
+      () => null,
+      (error: unknown) => getUnknownErrorMessage(error, "unknown"),
+    ),
+    sleep(CLEAR_IDENTITY_TIMEOUT_MS).then(() => "timed out"),
+  ]);
 
 /**
  * Finishes a logout an earlier start began, before anything reads the
- * session; true when the app must restart. The database goes while the
- * identity still names it, and the key-value table, with the pending mark,
- * last, so a wipe cut short is finished at the next start.
+ * session. A database that is not deleted stays unreadable once the identity
+ * is gone; an identity the secure store does not clear keeps the logout
+ * pending for the next start.
  */
 export const finishPendingSignOut = async (
   ports: PlatformPorts,
-): Promise<boolean> => {
-  if (deviceStorage.getItem(LOGOUT_PENDING_STORAGE_KEY) === null) return false;
-  const appMnemonic = await ports.secrets.read(INITIAL_MNEMONIC_STORAGE_KEY);
-  if (appMnemonic._tag === "Unavailable")
-    throw new Error(`Reading the identity failed: ${appMnemonic.cause}`);
-  if (appMnemonic._tag === "Found") await deleteDatabase(appMnemonic.value);
-  await ports.secrets.clearIdentity();
+): Promise<"none" | "restart" | "secretsUnavailable"> => {
+  const databaseName = deviceStorage.getItem(LOGOUT_PENDING_STORAGE_KEY);
+  if (databaseName === null) return "none";
+  try {
+    await deleteDatabase(databaseName);
+  } catch (error) {
+    reportAppLog({
+      tag: "auth.logoutDatabaseNotDeleted",
+      summary: "The logged-out account's database was not deleted",
+      payload: { error: getUnknownErrorMessage(error, "unknown") },
+    });
+  }
+  const notCleared = await clearIdentity(ports);
+  if (notCleared !== null) {
+    reportAppLog({
+      tag: "auth.logoutIdentityNotCleared",
+      summary: "Secure storage did not clear the logged-out identity",
+      payload: { error: notCleared },
+    });
+    return "secretsUnavailable";
+  }
   clearDeviceStorage();
-  return true;
+  return "restart";
 };
 
-/** Marks the logout pending; the restart that follows erases the device before it reads the session. */
-export const wipeDeviceData: (
+/** Marks the logout pending with the database to delete; the restart that follows erases the device before it reads the session. */
+export const wipeDeviceData = async (
   registry: AtomRegistry.AtomRegistry,
-) => Promise<void> = async () => {
-  deviceStorage.setItem(LOGOUT_PENDING_STORAGE_KEY, "1");
+): Promise<void> => {
+  deviceStorage.setItem(
+    LOGOUT_PENDING_STORAGE_KEY,
+    registry.get(evoluAtom)?.evolu.name ?? "",
+  );
 };
