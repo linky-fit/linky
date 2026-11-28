@@ -10,12 +10,12 @@ import {
 import { Option, Schema } from "effect";
 import type { I18nKey } from "../../i18n";
 import { JsonValue } from "@linky-fit/linky-core/types/json";
-import { isRecord } from "../../utils/unknown";
-import { asNonEmptyString } from "../../utils/validation";
+import { isRecord } from "@linky-fit/linky-core/utils/unknown";
+import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 import {
   parseCashuPaymentRequestMessage,
   parseLinkyPaymentRequestDeclineMessage,
-} from "./paymentRequestMessage";
+} from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { createCashuTokenId } from "./cashuTokenIdentity";
 
 /** Why a row stays out of the history: another row records the same event. */

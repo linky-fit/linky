@@ -1,4 +1,4 @@
-export { ContactId, TransactionId } from "./evoluIds";
+export { ContactId, TransactionId } from "@linky-fit/linky-core/lib/evoluIds";
 import * as Evolu from "@evolu/common";
 import type { ProtocolQuotaError, SyncState } from "@evolu/common/local-first";
 import {
@@ -25,7 +25,7 @@ import type { JsonValue } from "@linky-fit/linky-core/types/json";
 import { base64 } from "@scure/base";
 import { writePendingEvoluWipe } from "./utils/storage";
 import { reloadAfterWalletWork } from "./utils/pwaUpdate";
-import { isRecord } from "./utils/unknown";
+import { isRecord } from "@linky-fit/linky-core/utils/unknown";
 import { getInspectorEmissionEnabled } from "./devtools/inspector/inspectorEnabled";
 import { reportInspectorRows } from "./devtools/inspector/reportInspectorRows";
 import { reportAppLog } from "./devtools/inspector/appLog";

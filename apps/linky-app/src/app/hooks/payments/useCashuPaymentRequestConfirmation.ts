@@ -1,6 +1,6 @@
 import { useAtom } from "@linky-fit/linkstr-react";
 import { useCallback } from "react";
-import type { CashuPaymentRequestMessageInfo } from "../../lib/paymentRequestMessage";
+import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import {
   pendingCashuPaymentRequestAtom,
   type PendingCashuPaymentRequest,

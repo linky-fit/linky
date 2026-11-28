@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildCashuToken,
   reencodeCashuToken,
-} from "../../testUtils/cashuToken";
+} from "@linky-fit/linky-core/testing/cashuToken";
 import type { LocalNostrMessage } from "../types/appTypes";
 import { tokenChatMessages } from "./pendingTokenTransfers";
 

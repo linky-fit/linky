@@ -34,7 +34,7 @@ import { useAtom, useAtomSuspense } from "@linky-fit/linkstr-react";
 import { Effect } from "effect";
 import React from "react";
 import { reportAppLog } from "../../devtools/inspector/appLog";
-import { getUnknownErrorMessage } from "../../utils/unknown";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import {
   contactsRepositoryAtom,
   conversationsRepositoryAtom,

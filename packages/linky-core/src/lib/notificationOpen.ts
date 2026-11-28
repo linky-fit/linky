@@ -1,4 +1,4 @@
-import { readField } from "../../utils/unknown";
+import { readField } from "../utils/unknown";
 export const unwrapNotificationOpenValue = (value: unknown): unknown => {
   if (typeof value !== "string") {
     return value;

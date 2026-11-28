@@ -1,6 +1,6 @@
 import { PaymentRequestId } from "@linky-fit/linkshu/payment-request";
 import { encodeNprofile } from "@linky-fit/linkstr";
-import { buildCashuPaymentRequestMessage } from "../../lib/paymentRequestMessage";
+import { buildCashuPaymentRequestMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import {
   ChatMessageDeleted,
   ChatMessageReceived,
@@ -18,7 +18,7 @@ import { getPublicKey } from "nostr-tools";
 import { describe, expect, it, vi } from "vitest";
 import { createSecretKey } from "../../../testUtils/nostrKeys";
 import { parsePrivateImageMessage } from "../../lib/privateImageMessage";
-import { NO_WRITE } from "../../lib/storeWrite";
+import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
 import type {
   LocalNostrMessage,
   NewLocalNostrMessage,

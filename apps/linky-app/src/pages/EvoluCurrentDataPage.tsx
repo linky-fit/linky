@@ -13,7 +13,7 @@ import {
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "../app/hooks/shell";
 import { useEvoluSettings } from "../app/hooks/settings/useEvoluSettings";
-import { readRowOwnerId } from "../app/lib/rowOwnerId";
+import { readRowOwnerId } from "@linky-fit/linky-core/lib/rowOwnerId";
 import {
   filterRowsToVisibleShards,
   scopeOfTable,

@@ -33,11 +33,11 @@ import {
 import { Exit, Result, Schema } from "effect";
 import { getPublicKey, nip19 } from "nostr-tools";
 import { describe, expect, it, vi } from "vitest";
-import { buildCashuToken } from "../../../testUtils/cashuToken";
+import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import { createSecretKey } from "../../../testUtils/nostrKeys";
 import { walletBalancesOf } from "../../../testUtils/walletFakes";
 import { MAIN_MINT_URL } from "../../../utils/mint";
-import { NO_WRITE } from "../../lib/storeWrite";
+import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
 import type { CashuTransferLifecycle } from "../linkshu/commands";
 import { makeWalletOps } from "./opQueue";
 import {

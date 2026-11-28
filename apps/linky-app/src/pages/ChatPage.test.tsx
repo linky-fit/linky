@@ -20,7 +20,7 @@ import type {
   LocalNostrMessage,
   LocalNostrReaction,
 } from "../app/types/appTypes";
-import { buildCashuPaymentRequestMessage } from "../app/lib/paymentRequestMessage";
+import { buildCashuPaymentRequestMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";
 import { ChatComposer, ChatNearbyBanner, ChatPage } from "./ChatPage";

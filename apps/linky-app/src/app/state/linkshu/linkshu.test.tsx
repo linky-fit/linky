@@ -23,8 +23,8 @@ import {
   signedInSession,
 } from "../../../testUtils/appRegistry";
 import { INSPECTOR_REPORT_PATH } from "../../../devtools/inspector/inspectorRows";
-import { buildCashuToken } from "../../../testUtils/cashuToken";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
+import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import type { SessionState } from "../session/session";
 import { sessionAtom } from "../session/session";

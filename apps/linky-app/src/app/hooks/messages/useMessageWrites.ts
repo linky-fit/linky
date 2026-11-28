@@ -15,9 +15,16 @@ import { Effect } from "effect";
 import React from "react";
 import { reportAppLog } from "../../../devtools/inspector/appLog";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { makeLocalId, trimString } from "../../../utils/validation";
+import {
+  makeLocalId,
+  trimString,
+} from "@linky-fit/linky-core/utils/validation";
 import { DELETED_MESSAGE_CONTENT } from "../../lib/deletedMessage";
-import { allWrites, NO_WRITE, type WriteOutcome } from "../../lib/storeWrite";
+import {
+  allWrites,
+  NO_WRITE,
+  type WriteOutcome,
+} from "@linky-fit/linky-core/lib/storeWrite";
 import { chatWritesAtom } from "../../state/messages/chatWrites";
 import {
   contactMessagesAtom,

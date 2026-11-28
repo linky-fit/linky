@@ -1,4 +1,4 @@
-import { parseCashuPaymentRequestMessage } from "../../lib/paymentRequestMessage";
+import { parseCashuPaymentRequestMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { reportAppLog } from "../../../devtools/inspector/appLog";
 import type {
   ChatMessageDeleted,
@@ -8,7 +8,11 @@ import type {
   OwnChatMessageDeletionConfirmed,
 } from "@linky-fit/linkstr";
 import { serializePrivateImageMessage } from "../../lib/privateImageMessage";
-import { allWrites, NO_WRITE, type WriteOutcome } from "../../lib/storeWrite";
+import {
+  allWrites,
+  NO_WRITE,
+  type WriteOutcome,
+} from "@linky-fit/linky-core/lib/storeWrite";
 import type {
   AppendLocalNostrMessage,
   LocalNostrMessage,
@@ -21,7 +25,7 @@ import {
   isDeletedMessage,
 } from "../../lib/deletedMessage";
 import { buildUnknownContactId, normalizePubkeyHex } from "./contactIdentity";
-import { trimString } from "../../../utils/validation";
+import { trimString } from "@linky-fit/linky-core/utils/validation";
 
 const chatMessageContentFromBody = (body: MessageBody): string => {
   switch (body._tag) {

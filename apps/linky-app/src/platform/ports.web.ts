@@ -3,8 +3,8 @@ import {
   deferPwaUpdateWhile,
 } from "../utils/pwaUpdate";
 import { localStorageKv, safeLocalStorageGet } from "../utils/storage";
-import { getUnknownErrorMessage } from "../utils/unknown";
-import { asNonEmptyString } from "../utils/validation";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
+import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 import type {
   PlatformPorts,
   SecretRead,

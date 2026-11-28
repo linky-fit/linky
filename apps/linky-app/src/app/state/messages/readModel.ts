@@ -6,7 +6,7 @@ import {
   keepUnchangedRows,
   sameItems,
 } from "@linky-fit/linky-core/utils/structuralSharing";
-import { trimString } from "../../../utils/validation";
+import { trimString } from "@linky-fit/linky-core/utils/validation";
 import { buildUnknownContactId } from "../../hooks/messages/contactIdentity";
 import {
   dedupeChatMessages,

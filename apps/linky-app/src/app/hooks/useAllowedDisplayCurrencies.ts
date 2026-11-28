@@ -3,7 +3,7 @@ import React from "react";
 import { reportAppLog } from "../../devtools/inspector/appLog";
 import type { DisplayCurrency } from "../../utils/displayAmounts";
 import { toggleDisplayCurrency } from "../lib/displayCurrenciesSetting";
-import { runWrite } from "../lib/storeWrite";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { allowedDisplayCurrenciesAtom } from "../state/shell/displayPrefs";
 import { useSettingsRepository } from "./useLinksync";
 

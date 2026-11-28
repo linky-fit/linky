@@ -12,7 +12,7 @@ import { navigateTo } from "../../../hooks/useRouting";
 import {
   buildProfileGeneralStatus,
   parseProfileGeneralStatus,
-} from "../../../nostrStatus";
+} from "@linky-fit/linky-core/lib/nostrStatus";
 import {
   cacheProfileAvatarFromUrl,
   deleteCachedProfileAvatar,
@@ -26,7 +26,7 @@ import {
   getOwnLightningAddressInputCandidate,
   type OwnLightningAddressInputCandidate,
 } from "../../../utils/npubCashUsernameClaim";
-import { isHttpUrl } from "../../../utils/validation";
+import { isHttpUrl } from "@linky-fit/linky-core/utils/validation";
 import { prepareProfilePicture } from "../../lib/profilePicture";
 import {
   effectiveProfileAtom,

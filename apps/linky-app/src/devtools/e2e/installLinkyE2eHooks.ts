@@ -21,7 +21,7 @@ import {
   readRecurringPaymentOrder,
 } from "@linky-fit/recurring-payment";
 import { Effect } from "effect";
-import { recurringPaymentUpdate } from "../../app/lib/recurringPaymentStore";
+import { recurringPaymentUpdate } from "@linky-fit/linky-core/lib/recurringPaymentStore";
 import { platformAtom } from "../../app/state/platform";
 import { evoluAtom, type OpenedEvolu } from "../../app/state/session/evolu";
 import {

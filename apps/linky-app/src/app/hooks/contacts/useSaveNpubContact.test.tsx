@@ -11,7 +11,7 @@ import {
   openTestEvolu,
   signedInSession,
 } from "../../../testUtils/appRegistry";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import { contactsRepositoryAtom } from "../../state/session/store";
 import { statusAtom } from "../../state/shell/status";

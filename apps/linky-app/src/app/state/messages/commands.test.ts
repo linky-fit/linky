@@ -14,7 +14,7 @@ import {
   openTestEvolu,
   signedInSession,
 } from "../../../testUtils/appRegistry";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import {
   toMessageWriteRow,

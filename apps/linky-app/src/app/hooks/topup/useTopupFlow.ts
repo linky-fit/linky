@@ -12,12 +12,12 @@ import {
   PaymentRequestId,
 } from "@linky-fit/linkshu/payment-request";
 import { reportAppLog } from "../../../devtools/inspector/appLog";
-import { makeLocalId } from "../../../utils/validation";
+import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
 import type { DisplayAmountParts } from "../../../utils/displayAmounts";
 import { getLightningInvoicePreview } from "@linky-fit/linkshu";
 import { MAIN_MINT_URL, normalizeMintUrl } from "../../../utils/mint";
-import { describeTaggedCashuError } from "../../lib/cashuStoredError";
-import { buildCashuPaymentRequestMessage } from "../../lib/paymentRequestMessage";
+import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
+import { buildCashuPaymentRequestMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import type { LoggedPaymentEventParams } from "../../types/appTypes";
 import { useResumeOnLaunchAndOnline } from "../useResumeOnLaunchAndOnline";
 import type {

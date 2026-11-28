@@ -14,7 +14,7 @@ import {
 import { Option, Schema } from "effect";
 import { getInspectorEmissionEnabled } from "../../devtools/inspector/inspectorEnabled";
 import { reportInspectorRows } from "../../devtools/inspector/reportInspectorRows";
-import { describeTaggedCashuError } from "./cashuStoredError";
+import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
 
 /**
  * A Lightning payment linkshu could not settle is logged as a `pending`

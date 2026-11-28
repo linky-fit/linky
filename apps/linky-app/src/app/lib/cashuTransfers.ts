@@ -3,8 +3,8 @@ import type {
   StoredProof,
   TokenTransfer,
 } from "@linky-fit/linkshu";
-import { isStoredCashuErrorTransient } from "./cashuStoredError";
-import { tokenProofsKey } from "./tokenText";
+import { isStoredCashuErrorTransient } from "@linky-fit/linky-core/lib/cashuStoredError";
+import { tokenProofsKey } from "@linky-fit/linky-core/lib/tokenText";
 
 /** A transfer the user is still waiting on: something can still happen to it. */
 export const isOpenTransfer = (transfer: TokenTransfer): boolean =>

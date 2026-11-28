@@ -23,7 +23,7 @@ import {
   safeLocalStorageRemove,
   withTabLock,
 } from "../../utils/storage";
-import { trimString } from "../../utils/validation";
+import { trimString } from "@linky-fit/linky-core/utils/validation";
 import type { UpdateLocalNostrMessage } from "../types/appTypes";
 
 const queueKey = (appOwnerId: string) =>

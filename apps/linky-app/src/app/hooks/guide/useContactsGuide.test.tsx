@@ -19,7 +19,7 @@ import {
   RegistryContext,
   useAtomValue,
 } from "@linky-fit/linkstr-react";
-import { ContactId } from "../../../evoluIds";
+import { ContactId } from "@linky-fit/linky-core/lib/evoluIds";
 import type { Route } from "../../../types/route";
 import { contactsGuideAtom } from "../../state/shell/guide";
 import { topupAmountAtom } from "../../state/wallet/topup";

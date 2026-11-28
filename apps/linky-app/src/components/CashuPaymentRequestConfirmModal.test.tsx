@@ -3,7 +3,7 @@ import { encodeNpub, Pubkey } from "@linky-fit/linkstr";
 import { getPublicKey } from "nostr-tools";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CashuPaymentRequestMessageInfo } from "../app/lib/paymentRequestMessage";
+import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import type { PendingCashuPaymentRequest } from "../app/state/shell/confirmations";
 import type { PaymentRequestQuote } from "../app/state/wallet/payments";
 import type { I18nKey } from "../i18n";

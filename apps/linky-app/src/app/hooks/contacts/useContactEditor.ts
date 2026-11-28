@@ -22,7 +22,7 @@ import {
 } from "@linky-fit/linksync";
 import { Exit } from "effect";
 import React from "react";
-import { ContactId } from "../../../evoluIds";
+import { ContactId } from "@linky-fit/linky-core/lib/evoluIds";
 import { navigateTo } from "../../../hooks/useRouting";
 import { loadCachedProfile, saveCachedProfile } from "../../../profileCache";
 import type { Route } from "../../../types/route";
@@ -43,7 +43,10 @@ import {
   getContactPublicProfile,
   resolveContactProfile,
 } from "../../lib/contactProfile";
-import { runWrite, type WriteOutcome } from "../../lib/storeWrite";
+import {
+  runWrite,
+  type WriteOutcome,
+} from "@linky-fit/linky-core/lib/storeWrite";
 import { contactsCommandsAtom } from "../../state/contacts/commands";
 import {
   contactFormAtom,

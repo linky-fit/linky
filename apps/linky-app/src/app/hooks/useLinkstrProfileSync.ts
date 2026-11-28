@@ -37,7 +37,7 @@ import {
 import { getBestNostrName } from "../../utils/formatting";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { getContactPublicProfile } from "../lib/contactProfile";
-import { runWrite } from "../lib/storeWrite";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import type { ContactRowLike } from "../types/appTypes";
 
 const decodeNpubToPubkey = (npub: string): Pubkey | null => {

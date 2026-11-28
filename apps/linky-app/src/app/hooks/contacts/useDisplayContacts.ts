@@ -7,7 +7,7 @@ import {
   deriveDefaultProfile,
 } from "../../../derivedProfile";
 import type { Route } from "../../../types/route";
-import type { ProfileStatusCurrency } from "../../../nostrStatus";
+import type { ProfileStatusCurrency } from "@linky-fit/linky-core/lib/nostrStatus";
 import { getContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
 import { formatShortNpub } from "../../../utils/formatting";
 import { isDeletedContact } from "../../../utils/contactName";

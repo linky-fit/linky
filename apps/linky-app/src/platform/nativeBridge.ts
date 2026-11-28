@@ -11,8 +11,8 @@ import {
   getTelemetryDevicePlatform,
   isNativePlatform,
 } from "./runtime";
-import { isRecord } from "../utils/unknown";
-import { asNonEmptyString } from "../utils/validation";
+import { isRecord } from "@linky-fit/linky-core/utils/unknown";
+import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 import { NonBlankString } from "@linky-fit/linky-core/utils/schema";
 
 type NativeNotificationPermissionState =

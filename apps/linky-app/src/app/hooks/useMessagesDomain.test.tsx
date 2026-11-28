@@ -28,7 +28,7 @@ import {
   makeTestAppRegistry,
   openTestEvolu,
 } from "../../testUtils/appRegistry";
-import { makeTestLinkyStore } from "../../testUtils/linkyStore";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { createSecretKey } from "../../testUtils/nostrKeys";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
 import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";

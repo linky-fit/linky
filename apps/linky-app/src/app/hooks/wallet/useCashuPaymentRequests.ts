@@ -11,7 +11,7 @@ import type { DisplayAmountParts } from "../../../utils/displayAmounts";
 import { formatMintHost, normalizeMintUrl } from "../../../utils/mint";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { makeLocalId } from "../../../utils/validation";
+import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
 import { isCurrentChatPaymentRequest } from "../../lib/chatPaymentRequestAuthorization";
 import {
   paidOverlayContact,
@@ -21,7 +21,7 @@ import {
   buildCashuPaymentRequestMessage,
   parseCashuPaymentRequestMessage,
   type CashuPaymentRequestMessageInfo,
-} from "../../lib/paymentRequestMessage";
+} from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import type { ReplyContext } from "../../state/messages/chat";
 import { allowTestMintsAtom } from "../../state/session/settings";
 import type { PendingCashuPaymentRequest } from "../../state/shell/confirmations";

@@ -1,7 +1,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { epochToDateTimeLocal } from "../app/lib/recurringPaymentDisplay";
-import { contactIdFor } from "../testUtils/recurringOrders";
+import { contactIdFor } from "@linky-fit/linky-core/testing/recurringOrders";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { FEEDBACK_CONTACT_NPUB } from "@linky-fit/linky-core/utils/constants";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";

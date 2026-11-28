@@ -9,7 +9,7 @@ import { Effect } from "effect";
 import React from "react";
 import { getInspectorEmissionEnabled } from "../../devtools/inspector/inspectorEnabled";
 import { reportInspectorRows } from "../../devtools/inspector/reportInspectorRows";
-import { runWrite } from "../lib/storeWrite";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import {
   forgetLocalHiddenListings,
   hiddenListingsToMove,

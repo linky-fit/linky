@@ -1,7 +1,10 @@
 import type { StoredProof, TokenTransfer } from "@linky-fit/linkshu";
 import type { LocalNostrMessage } from "../types/appTypes";
 import { isOpenTransfer } from "./cashuTransfers";
-import { extractCashuTokenFromText, tokenProofsKey } from "./tokenText";
+import {
+  extractCashuTokenFromText,
+  tokenProofsKey,
+} from "@linky-fit/linky-core/lib/tokenText";
 
 export const pendingTokenTransfers = (
   transfers: readonly TokenTransfer[],

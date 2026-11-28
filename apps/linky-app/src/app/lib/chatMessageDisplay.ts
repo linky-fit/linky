@@ -10,12 +10,12 @@ import {
 import {
   parseCashuPaymentRequestMessage,
   parseLinkyPaymentRequestDeclineMessage,
-} from "./paymentRequestMessage";
+} from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import {
   parsePrivateImageMessage,
   privateImagePreviewText,
 } from "./privateImageMessage";
-import { extractCashuTokenFromText } from "./tokenText";
+import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
 
 const PREVIEW_NPUB_PATTERN =
   /(?:nostr:)?npub1[023456789acdefghjklmnpqrstuvwxyz]+(?:@npub\.cash)?/gi;

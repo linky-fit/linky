@@ -50,7 +50,7 @@ import { readStoredSlip39Seed } from "../../platform/identitySecrets";
 import { localStorageKeyValueStore } from "../../platform/linkshu/localStorageKeyValueStore";
 import { useLinkyStore } from "../hooks/useLinksync";
 import { linkshuSeedAtom } from "../state/linkshu/runtime";
-import { getUnknownErrorMessage } from "../../utils/unknown";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { legacyProofsToMarkSpent } from "./legacySpentProofs";
 import {
   deriveLegacyLaneOwners,

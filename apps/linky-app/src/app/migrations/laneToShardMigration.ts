@@ -59,7 +59,7 @@ import {
   safeLocalStorageSet,
 } from "../../utils/storage";
 import { toLegacyTokenRow } from "./legacyTokenRow";
-import { readRowOwnerId } from "../lib/rowOwnerId";
+import { readRowOwnerId } from "@linky-fit/linky-core/lib/rowOwnerId";
 
 export const LANE_MIGRATION_DONE_STORAGE_KEY = "linky.laneMigration.done.v1";
 /** Release 26.9.18, the first production release carrying the migration. */

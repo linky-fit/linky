@@ -6,7 +6,7 @@ import {
 } from "@linky-fit/linkstr";
 import { createId, type ContactsRepository } from "@linky-fit/linksync";
 import React from "react";
-import { ContactId } from "../../evoluIds";
+import { ContactId } from "@linky-fit/linky-core/lib/evoluIds";
 import { navigateTo } from "../../hooks/useRouting";
 import { parseLnurlAuthTarget } from "../../lnurlAuth";
 import {
@@ -21,7 +21,7 @@ import {
   pickBip321PayableLeg,
 } from "@linky-fit/linkshu/payment-request";
 import { parseNativeDeepLinkUrl } from "../../utils/deepLinks";
-import { getUnknownErrorMessage } from "../../utils/unknown";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import {
   getLightningInvoicePreview,
   type LightningInvoicePreview,
@@ -33,9 +33,9 @@ import {
 import {
   parseCashuPaymentRequestMessage,
   type CashuPaymentRequestMessageInfo,
-} from "../lib/paymentRequestMessage";
+} from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { onchainPayoutTarget } from "../lib/onchainTransfers";
-import { runWrite } from "../lib/storeWrite";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import type { ScanEntryPoint } from "../state/shell/scan";
 import type { ContactRowLike } from "../types/appTypes";
 import type { Translate } from "../../i18n";

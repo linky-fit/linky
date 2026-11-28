@@ -4,7 +4,7 @@ import React from "react";
 import type { Translate } from "../../../i18n";
 import { redeemLnurlWithdraw } from "../../../lnurlPay";
 import { MAIN_MINT_URL, normalizeMintUrl } from "../../../utils/mint";
-import { getUnknownErrorMessage } from "../../../utils/unknown";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import {
   lnurlWithdrawBusyAtom,
   pendingLnurlWithdrawAtom,

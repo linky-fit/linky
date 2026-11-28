@@ -46,7 +46,7 @@ import {
   listingAudienceOfRecord,
   type ListingAudience,
 } from "../app/lib/listingAudience";
-import { runWrite } from "../app/lib/storeWrite";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { contactGroupsAtom } from "../app/state/contacts/readModel";
 import {
   currentNsecAtom,
@@ -56,7 +56,7 @@ import { allowedDisplayCurrenciesAtom } from "../app/state/shell/displayPrefs";
 import { ListingImage } from "../components/ListingImage";
 import { navigateTo } from "../hooks/useRouting";
 import type { I18nKey } from "../i18n";
-import { getUnknownErrorMessage } from "../utils/unknown";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { pickFile } from "../utils/pickFile";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 

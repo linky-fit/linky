@@ -6,7 +6,7 @@ import {
   resolveChatLastSeenAdvance,
   summarizeConversationReadTimes,
 } from "@linky-fit/linky-core/lib/chatUnread";
-import { runWrite } from "../../lib/storeWrite";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import type {
   LocalNostrMessage,
   RouteWithOptionalId,

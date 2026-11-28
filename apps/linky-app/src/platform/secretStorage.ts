@@ -14,8 +14,8 @@ import {
   writeAndroidStoredSecret,
 } from "./nativeBridge";
 import { getPlatformTarget, isNativePlatform } from "./runtime";
-import { isRecord } from "../utils/unknown";
-import { asNonEmptyString } from "../utils/validation";
+import { isRecord } from "@linky-fit/linky-core/utils/unknown";
+import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 
 interface IosSecretStoragePlugin {
   get(options: { key: string }): Promise<{ value?: string | null }>;

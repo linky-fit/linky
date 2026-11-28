@@ -13,7 +13,7 @@ import React, { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSecretKey } from "../../../testUtils/nostrKeys";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import { NO_WRITE } from "../../lib/storeWrite";
+import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
 import type {
   ContactIdentityRowLike,
   LocalNostrMessage,

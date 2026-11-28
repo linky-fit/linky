@@ -24,7 +24,7 @@ import {
   readClaimInbox,
   removeFromClaimInbox,
 } from "../../../utils/npubCashClaimInbox";
-import { extractUniqueClaimTokens } from "../../../utils/npubCashClaimResponse";
+import { extractUniqueClaimTokens } from "@linky-fit/linky-core/utils/npubCashClaimResponse";
 import {
   NPUB_CASH_REQUEST_TIMEOUT_MS,
   NPUB_CASH_SERVER_BASE_URL,
@@ -41,8 +41,8 @@ import {
 } from "../../../utils/npubCashUpstreamQuotes";
 import { withTabLockIfFree } from "../../../utils/storage";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { getUnknownErrorMessage } from "../../../utils/unknown";
-import { describeTaggedCashuError } from "../../lib/cashuStoredError";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
+import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
 import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
 import type { PaymentTelemetryMethod } from "../../types/appTypes";
 import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";

@@ -5,7 +5,7 @@ import {
   useAtomValue,
 } from "@linky-fit/linkstr-react";
 import React from "react";
-import { isStatusFilterValue } from "../../nostrStatus";
+import { isStatusFilterValue } from "@linky-fit/linky-core/lib/nostrStatus";
 import type { Route } from "../../types/route";
 import { activeContactGroupAtom } from "../state/contacts/contactsList";
 import {

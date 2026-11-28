@@ -15,8 +15,8 @@ import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { Result } from "effect";
 import { reportAppLog } from "../../../devtools/inspector/appLog";
 import { fetchLnurlInvoiceForTarget } from "../../../lnurlPay";
-import { getUnknownErrorMessage } from "../../../utils/unknown";
-import { describeTaggedCashuError } from "../../lib/cashuStoredError";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
+import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
 import type { LoggedPaymentEventParams } from "../../types/appTypes";
 import type {
   CashuEnvelopeRef,

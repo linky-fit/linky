@@ -11,7 +11,7 @@ import {
   HOUR,
   recurringOrderFixture,
   recurringPaymentIdFor,
-} from "../../../testUtils/recurringOrders";
+} from "@linky-fit/linky-core/testing/recurringOrders";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import { useRecurringReminderSync } from "./useRecurringReminderSync";
 

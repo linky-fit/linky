@@ -1,5 +1,5 @@
 import { SchemaIssue } from "effect";
-import { describeTaggedCashuError } from "../app/lib/cashuStoredError";
+import { describeTaggedCashuError } from "../lib/cashuStoredError";
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

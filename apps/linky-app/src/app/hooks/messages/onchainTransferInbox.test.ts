@@ -18,7 +18,7 @@ import {
 } from "@linky-fit/onchain-transfer";
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import {
   REGTEST_ADDRESS,
   onchainConfigFixture,

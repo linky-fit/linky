@@ -1,7 +1,7 @@
 import { advertisedProxyPaymentCurrencies } from "@linky-fit/proxy-payment";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import type { ProfileStatusCurrency } from "../../../nostrStatus";
+import type { ProfileStatusCurrency } from "@linky-fit/linky-core/lib/nostrStatus";
 import { myProfileAtom } from "../../state/contacts/profiles";
 import { useSetting } from "../useLinksync";
 

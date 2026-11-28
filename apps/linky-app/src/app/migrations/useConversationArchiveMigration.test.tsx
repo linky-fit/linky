@@ -6,7 +6,7 @@ import {
 import { Effect } from "effect";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { makeTestLinkyStore } from "../../testUtils/linkyStore";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
 import { useConversationArchiveMigration } from "./useConversationArchiveMigration";
 

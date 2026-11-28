@@ -9,7 +9,7 @@ import {
 import { useLinkstrCommands } from "@linky-fit/linkstr-react";
 import { Cause, Result, Exit, Schema } from "effect";
 import React from "react";
-import { makeLocalId } from "../../../utils/validation";
+import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
 import type {
   ContactIdentityRowLike,
   UpdateLocalNostrMessage,

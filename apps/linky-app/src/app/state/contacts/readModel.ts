@@ -6,7 +6,7 @@ import { keepUnchangedRows } from "@linky-fit/linky-core/utils/structuralSharing
 import {
   joinContactChatState,
   type ContactWithChatState,
-} from "../../lib/contactChatState";
+} from "@linky-fit/linky-core/lib/contactChatState";
 import { liveAtom } from "../session/live";
 import {
   contactsRepositoryAtom,

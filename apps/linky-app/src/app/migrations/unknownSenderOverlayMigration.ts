@@ -13,7 +13,7 @@ import {
   type UnknownSenderMessageInsert,
 } from "@linky-fit/linksync";
 import { LOCAL_NOSTR_MESSAGES_STORAGE_KEY_PREFIX } from "@linky-fit/linky-core/utils/constants";
-import { trimString } from "../../utils/validation";
+import { trimString } from "@linky-fit/linky-core/utils/validation";
 import { readUnknownContactIdPubkey } from "../hooks/messages/contactIdentity";
 import {
   normalizeLegacyLocalMessage,

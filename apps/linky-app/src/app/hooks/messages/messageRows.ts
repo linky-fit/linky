@@ -24,7 +24,7 @@ import {
   asNonEmptyString,
   makeLocalId,
   trimString,
-} from "../../../utils/validation";
+} from "@linky-fit/linky-core/utils/validation";
 import type {
   NostrMessageUpdatePayload,
   NostrReactionUpdatePayload,

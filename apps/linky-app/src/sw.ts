@@ -11,7 +11,10 @@ const notificationOpenRoute = (data: PushNotificationData): string =>
   data.type === RECURRING_REMINDER_TYPE ? "#wallet" : "#contacts";
 
 import { buildPushNotificationTitle } from "./utils/pushNotificationTitle";
-import { getUnknownErrorMessage, isRecord } from "./utils/unknown";
+import {
+  getUnknownErrorMessage,
+  isRecord,
+} from "@linky-fit/linky-core/utils/unknown";
 import {
   identityFromNsec,
   NostrSecretKey,
@@ -36,7 +39,7 @@ import {
   operatorTransferUpdate,
 } from "./app/lib/onchainOperator";
 import { getOnchainTransferUpdateCopyForLanguage } from "./app/lib/onchainTransferPushCopy";
-import { extractCashuTokenFromText } from "./app/lib/tokenText";
+import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
 import {
   getBankPaymentReimbursementCopyForLanguage,
   getChatAttachmentCopyForLanguage,

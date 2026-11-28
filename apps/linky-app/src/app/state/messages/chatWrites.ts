@@ -12,7 +12,10 @@ import {
 import { Effect } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { reportAppLog } from "../../../devtools/inspector/appLog";
-import { makeLocalId, trimString } from "../../../utils/validation";
+import {
+  makeLocalId,
+  trimString,
+} from "@linky-fit/linky-core/utils/validation";
 import {
   isUnknownContactId,
   readUnknownContactIdPubkey,
@@ -28,7 +31,11 @@ import {
   toUnknownSenderWriteRow,
 } from "../../hooks/messages/messageRows";
 import { buildMessageUpdate } from "../../hooks/messages/messageUpdates";
-import { NO_WRITE, runWrite, type WriteOutcome } from "../../lib/storeWrite";
+import {
+  NO_WRITE,
+  runWrite,
+  type WriteOutcome,
+} from "@linky-fit/linky-core/lib/storeWrite";
 import type {
   AppendedRow,
   AppendLocalNostrMessage,

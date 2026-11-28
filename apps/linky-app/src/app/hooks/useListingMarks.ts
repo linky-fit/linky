@@ -10,7 +10,10 @@ import { useAtomSuspense } from "@linky-fit/linkstr-react";
 import { Effect } from "effect";
 import React from "react";
 import { reportAppLog } from "../../devtools/inspector/appLog";
-import { runWrite, type WriteOutcome } from "../lib/storeWrite";
+import {
+  runWrite,
+  type WriteOutcome,
+} from "@linky-fit/linky-core/lib/storeWrite";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   hiddenListingsRepositoryAtom,

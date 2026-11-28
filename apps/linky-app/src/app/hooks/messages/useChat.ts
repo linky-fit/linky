@@ -9,7 +9,7 @@ import React from "react";
 import type { Route } from "../../../types/route";
 import { mergeBankPaymentOffersIntoChatMessages } from "../../lib/bankPaymentOfferRows";
 import { chatMessagePlainText } from "../../lib/chatMessageDisplay";
-import { buildLinkyPaymentRequestDeclineMessage } from "../../lib/paymentRequestMessage";
+import { buildLinkyPaymentRequestDeclineMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import {
   getChatAttachmentRejection,
   parsePrivateImageMessage,

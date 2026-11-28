@@ -1,4 +1,4 @@
-import type { CashuPaymentRequestMessageInfo } from "../../lib/paymentRequestMessage";
+import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import type { LocalNostrMessage } from "../../types/appTypes";
 import type { LnurlPayPreview } from "../../../lnurlPay";
 import { ownerCommandsAtom } from "../shell/ownerCommands";

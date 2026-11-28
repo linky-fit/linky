@@ -10,7 +10,7 @@ import {
 import { platformAtom } from "../../state/platform";
 import { identityCommandsAtom } from "../../state/session/identity";
 import { stopBeaconForIdentityChange } from "../../lib/beaconStore";
-import { toSyncedNostrIdentity } from "../../lib/syncedNostrIdentity";
+import { toSyncedNostrIdentity } from "@linky-fit/linky-core/lib/syncedNostrIdentity";
 import {
   useIdentityRepository,
   useAppOwnerId,

@@ -16,7 +16,11 @@ import { nsecEncode } from "nostr-tools/nip19";
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import { NO_WRITE, runWrite, type WriteOutcome } from "../../lib/storeWrite";
+import {
+  NO_WRITE,
+  runWrite,
+  type WriteOutcome,
+} from "@linky-fit/linky-core/lib/storeWrite";
 import type {
   LocalNostrMessage,
   NewLocalNostrMessage,

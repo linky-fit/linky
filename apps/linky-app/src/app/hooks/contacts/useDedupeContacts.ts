@@ -8,7 +8,7 @@ import {
   serializeContactGroups,
 } from "@linky-fit/linky-core/utils/contactGroups";
 import { toContactTextFields } from "@linky-fit/linky-core/lib/contactFields";
-import { runWrite } from "../../lib/storeWrite";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { dedupeContactsBusyAtom } from "../../state/contacts/contactForm";
 import { contactsAtom } from "../../state/contacts/readModel";
 import { useMessagesCommands } from "../messages/useMessagesCommands";

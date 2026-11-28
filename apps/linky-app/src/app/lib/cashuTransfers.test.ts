@@ -9,7 +9,7 @@ import {
 import {
   buildCashuToken,
   reencodeCashuToken,
-} from "../../testUtils/cashuToken";
+} from "@linky-fit/linky-core/testing/cashuToken";
 import {
   isShownDeferredReceive,
   receivedTokenProofs,
@@ -17,7 +17,7 @@ import {
   takenTokenProofs,
 } from "./cashuTransfers";
 import { getCashuTokenMessageInfo } from "./tokenMessageInfo";
-import { tokenProofsKey } from "./tokenText";
+import { tokenProofsKey } from "@linky-fit/linky-core/lib/tokenText";
 
 const tokenOf = (name: string) => buildCashuToken({ secretPrefix: name });
 const keyOf = (name: string) => tokenProofsKey(tokenOf(name));

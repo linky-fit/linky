@@ -16,7 +16,7 @@ import React from "react";
 import { reportAppLog } from "../../../devtools/inspector/appLog";
 import { appendPushDebugLog } from "../../../utils/pushDebugLog";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { makeLocalId } from "../../../utils/validation";
+import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
 import {
   chatAttachmentErrorKey,
   getChatAttachmentRejection,

@@ -11,7 +11,11 @@ import {
   MAIN_MINT_URL,
   normalizeMintUrl,
 } from "../../../utils/mint";
-import { NO_WRITE, runWrite, type WriteOutcome } from "../../lib/storeWrite";
+import {
+  NO_WRITE,
+  runWrite,
+  type WriteOutcome,
+} from "@linky-fit/linky-core/lib/storeWrite";
 import { platformAtom } from "../platform";
 import { allowTestMintsAtom } from "../session/settings";
 import { appOwnerIdAtom, settingsRepositoryAtom } from "../session/store";

@@ -4,7 +4,7 @@ import {
   isDeletedContact,
 } from "../../../utils/contactName";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import { trimString } from "../../../utils/validation";
+import { trimString } from "@linky-fit/linky-core/utils/validation";
 import type { ContactNameRowLike } from "../../types/appTypes";
 import type { InboxContact } from "./inboxNotifications";
 

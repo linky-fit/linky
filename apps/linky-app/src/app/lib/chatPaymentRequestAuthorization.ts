@@ -3,7 +3,7 @@ import type { ContactRowLike, LocalNostrMessage } from "../types/appTypes";
 import {
   parseCashuPaymentRequestMessage,
   type CashuPaymentRequestMessageInfo,
-} from "./paymentRequestMessage";
+} from "@linky-fit/linky-core/lib/paymentRequestMessage";
 
 export const isCurrentChatPaymentRequest = (
   reviewed: LocalNostrMessage,

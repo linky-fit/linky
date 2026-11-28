@@ -3,7 +3,7 @@ import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { payAmountAtom } from "../app/state/wallet/contactPay";
 import { makeTestAppRegistry } from "../testUtils/appRegistry";
-import { contactIdFor } from "../testUtils/recurringOrders";
+import { contactIdFor } from "@linky-fit/linky-core/testing/recurringOrders";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import {
   CONTACTS_ONBOARDING_HAS_SUPPORTED_STORAGE_KEY,

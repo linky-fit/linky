@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCashuToken } from "../../testUtils/cashuToken";
+import { buildCashuToken } from "../testing/cashuToken";
 import {
   extractCashuTokenFromText,
   isStandaloneCashuTokenMessage,

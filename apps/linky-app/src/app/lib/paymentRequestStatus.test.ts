@@ -10,7 +10,7 @@ import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";
 import {
   buildCashuPaymentRequestMessage,
   buildLinkyPaymentRequestDeclineMessage,
-} from "./paymentRequestMessage";
+} from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import {
   paidAtSecByRequestId,
   paymentRequestAnswersByRumorId,

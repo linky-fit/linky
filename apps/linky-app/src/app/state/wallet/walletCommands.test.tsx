@@ -11,7 +11,7 @@ import {
   signedInSession,
 } from "../../../testUtils/appRegistry";
 import { makeLightningInvoice } from "../../../testUtils/lightningInvoice";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import { linkshuRuntimeAtom } from "../linkshu/runtime";
 import { walletRepositoryAtom } from "../session/store";

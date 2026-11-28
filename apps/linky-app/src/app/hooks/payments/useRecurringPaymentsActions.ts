@@ -16,9 +16,9 @@ import {
   recurringPaymentColumns,
   recurringPaymentUpdate,
   type RecurringPaymentInput,
-} from "../../lib/recurringPaymentStore";
+} from "@linky-fit/linky-core/lib/recurringPaymentStore";
 import { pickRecurringRail, recurringRecipient } from "../../lib/recurringRail";
-import { runWrite } from "../../lib/storeWrite";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { contactsAtom } from "../../state/contacts/readModel";
 import { defaultMintAtom } from "../../state/wallet/defaultMint";
 import { payWithCashuEnabledAtom } from "../../state/wallet/prefs";
@@ -29,7 +29,7 @@ import {
 import { usePushToast, useTranslation } from "../shell";
 import { useRecurringPaymentsRepository } from "../useLinksync";
 
-export type { RecurringPaymentInput } from "../../lib/recurringPaymentStore";
+export type { RecurringPaymentInput } from "@linky-fit/linky-core/lib/recurringPaymentStore";
 
 /** The mint a new recurring payment is bound to. */
 export const useRecurringMintUrl = () =>

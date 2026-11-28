@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCashuToken } from "../testUtils/cashuToken";
+import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import {
   buildCashuDeepLink,
   buildCashuShareUrl,

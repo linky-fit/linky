@@ -7,7 +7,7 @@ import {
   decodeBankPaymentOffer,
   isBankPaymentPayload,
 } from "@linky-fit/proxy-payment";
-import { boundedMemo } from "@linky-fit/linky-core/utils/boundedMemo";
+import { boundedMemo } from "../utils/boundedMemo";
 
 /** linkshu's `extractTokenText` behind a bank-payment-payload exclusion. */
 export const extractCashuTokenFromText = (text: string): string | null => {

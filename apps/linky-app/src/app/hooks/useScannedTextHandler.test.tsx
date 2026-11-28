@@ -12,7 +12,7 @@ import type { LnurlAuthPreview } from "../../lnurlAuth";
 import type { Translate } from "../../i18n";
 import type { SiteLoginRequest } from "../../siteLogin";
 import { useScannedTextHandler } from "./useScannedTextHandler";
-import type { CashuPaymentRequestMessageInfo } from "../lib/paymentRequestMessage";
+import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";
 import { optimizeCaseInsensitiveQrPayload } from "@linky-fit/linky-core/utils/qrPayload";
 import {

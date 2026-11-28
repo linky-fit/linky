@@ -3,7 +3,7 @@ import type { Tone } from "@linky-fit/ui";
 import React from "react";
 import type { Translate } from "../../../i18n";
 import { formatClockTime, formatInteger } from "../../../utils/formatting";
-import { asNonEmptyString } from "../../../utils/validation";
+import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
 import {
   withOnchainTransfers,

@@ -33,7 +33,7 @@ import { NPUB_CASH_SERVER_BASE_URL } from "../utils/npubCashServer";
 import { ProfileAvatarEditor } from "../components/ProfileAvatarEditor";
 import { ProfileShareSheet } from "../components/ProfileShareSheet";
 import { OwnLightningAddressClaimedModal } from "../components/OwnLightningAddressClaimedModal";
-import { parseProfileGeneralStatus } from "../nostrStatus";
+import { parseProfileGeneralStatus } from "@linky-fit/linky-core/lib/nostrStatus";
 import type { FilePickerHandle } from "../utils/pickFile";
 import {
   formatShortLightningAddress,

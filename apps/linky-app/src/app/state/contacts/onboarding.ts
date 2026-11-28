@@ -4,7 +4,7 @@ import {
   CONTACTS_ONBOARDING_HAS_SUPPORTED_STORAGE_KEY,
 } from "@linky-fit/linky-core/utils/constants";
 import { Atom } from "effect/reactivity";
-import { parseProfileGeneralStatus } from "../../../nostrStatus";
+import { parseProfileGeneralStatus } from "@linky-fit/linky-core/lib/nostrStatus";
 import { bankPaymentOfferMessagesAtom } from "../messages/bankOffers";
 import { messagesByContactAtom } from "../messages/readModel";
 import { kvSeededAtom } from "../platform";
