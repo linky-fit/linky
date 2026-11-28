@@ -8,13 +8,13 @@ import { usePaymentsCommands } from "../../hooks/wallet/paymentUi";
 import {
   makeTestAppRegistry,
   openTestEvolu,
-  signedInSession,
 } from "../../../testUtils/appRegistry";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
 import { makeLightningInvoice } from "../../../testUtils/lightningInvoice";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import { linkshuRuntimeAtom } from "../linkshu/runtime";
-import { walletRepositoryAtom } from "../session/store";
+import { walletRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
 import { paymentsCommandsAtom, type PaymentsCommands } from "./payments";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());

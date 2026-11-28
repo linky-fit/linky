@@ -53,7 +53,7 @@ import {
   unreadByContactIdAtom,
 } from "../state/contacts/contactsList";
 import { lastVisibleMessageByContactIdAtom } from "../state/contacts/displayContacts";
-import type { ContactRowLike } from "../types/appTypes";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import { getDesktopActiveContactId } from "./desktopRouteSection";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 

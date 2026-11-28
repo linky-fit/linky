@@ -22,7 +22,7 @@ import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
 import type {
   LocalNostrMessage,
   NewLocalNostrMessage,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import {
   applyChatMessageDeletion,
   applyChatMessageReceived,

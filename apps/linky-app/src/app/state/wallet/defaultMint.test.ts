@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   makeTestAppRegistry,
   openTestEvolu,
-  signedInSession,
 } from "../../../testUtils/appRegistry";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import {
@@ -14,7 +14,10 @@ import {
   MAIN_MINT_URL,
   normalizeMintUrl,
 } from "../../../utils/mint";
-import { appOwnerIdAtom, settingsRepositoryAtom } from "../session/store";
+import {
+  appOwnerIdAtom,
+  settingsRepositoryAtom,
+} from "@linky-fit/linky-core/state/session/store";
 import {
   defaultMintAtom,
   defaultMintChoiceAtom,

@@ -4,7 +4,7 @@ import { type FC } from "react";
 import { useCopyText, useTranslation } from "../app/hooks/shell";
 import { useTopupInvoice } from "../app/hooks/topup/useTopupFlow";
 import { defaultMintAtom } from "../app/state/wallet/defaultMint";
-import { receiveMethodAtom } from "../app/state/wallet/prefs";
+import { receiveMethodAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import { DisplayAmount } from "../components/DisplayAmount";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { MAIN_MINT_URL, normalizeMintUrl } from "../utils/mint";

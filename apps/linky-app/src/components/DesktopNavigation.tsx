@@ -3,7 +3,7 @@ import React from "react";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useEffectiveProfile } from "../app/hooks/profile/useEffectiveProfile";
 import { useTranslation } from "../app/hooks/shell";
-import { currentNpubAtom } from "../app/state/session/session";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import {
   getDesktopRouteSection,
   getDesktopSectionRoute,

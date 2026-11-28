@@ -2,12 +2,12 @@ import {
   LIGHTNING_INVOICE_AUTO_PAY_LIMIT_STORAGE_KEY,
   PAY_WITH_CASHU_STORAGE_KEY,
   RECEIVE_METHOD_STORAGE_KEY,
-} from "@linky-fit/linky-core/utils/constants";
+} from "../../utils/constants";
 import {
   getInitialLightningInvoiceAutoPayLimit,
   getInitialPayWithCashuEnabled,
   getInitialReceiveMethod,
-} from "@linky-fit/linky-core/utils/storage";
+} from "../../utils/storage";
 import { kvSeededAtom } from "../platform";
 
 /** How the topup QR asks to be paid. */

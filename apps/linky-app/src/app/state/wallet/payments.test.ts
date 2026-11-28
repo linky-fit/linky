@@ -48,7 +48,7 @@ import { walletBalancesOf } from "../../../testUtils/walletFakes";
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
 import type { CashuTransferLifecycle } from "../linkshu/commands";
-import { makeWalletOps } from "./opQueue";
+import { makeWalletOps } from "@linky-fit/linky-core/state/wallet/opQueue";
 import {
   makePaymentsCommands,
   type ContactPayment,

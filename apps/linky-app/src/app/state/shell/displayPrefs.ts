@@ -22,7 +22,10 @@ import {
   getInitialDisplayCurrency,
 } from "@linky-fit/linky-core/utils/storage";
 import { resolveDisplayCurrencies } from "@linky-fit/linky-core/lib/displayCurrenciesSetting";
-import { kvSeededAtom, platformAtom } from "../platform";
+import {
+  kvSeededAtom,
+  platformAtom,
+} from "@linky-fit/linky-core/state/platform";
 import { liveSettingAtom } from "../session/settings";
 
 export interface DisplayPrefs {

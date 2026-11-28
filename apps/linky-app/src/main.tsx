@@ -67,7 +67,7 @@ import {
   getUnknownErrorMessage,
   isRecord,
 } from "@linky-fit/linky-core/utils/unknown";
-import type { EvoluError } from "./evolu";
+import type { EvoluError } from "@linky-fit/linky-core/state/session/evoluSettings";
 import { isDevBuild, isE2eBuild } from "./platform/buildEnv";
 import { registerServiceWorker } from "./platform/serviceWorker";
 
@@ -917,14 +917,16 @@ const bootstrap = async () => {
       { makeAppRegistry, RegistryContext },
       { evoluRelaySettingsAtom, openSessionEvolu },
       { makeWebPlatformPorts },
-      { loadSession, mirrorPushNsec },
+      { loadSession },
+      { mirrorPushNsec },
     ] = await Promise.all([
       import("./App"),
       import("./ErrorBoundary"),
-      import("./app/registry"),
-      import("./app/state/session/evolu"),
+      import("@linky-fit/linky-core/registry"),
+      import("@linky-fit/linky-core/state/session/evolu"),
       import("./platform/ports.web"),
-      import("./platform/session"),
+      import("@linky-fit/linky-core/platform/session"),
+      import("./platform/pushNsecMirror"),
     ]);
     console.log("[linky][boot] app modules loaded");
 
@@ -1064,7 +1066,7 @@ const bootstrap = async () => {
                         session.unreadable.has("appMnemonic")
                       ) {
                         const { AppMnemonicUnreadable } =
-                          await import("./app/state/session/evolu");
+                          await import("@linky-fit/linky-core/state/session/evolu");
                         throw new AppMnemonicUnreadable();
                       }
                       const hasEvoluRelay =

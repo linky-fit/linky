@@ -8,7 +8,7 @@ import {
 import { boundedMemo } from "@linky-fit/linky-core/utils/boundedMemo";
 import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import type { ContactIdentityRowLike } from "../../types/appTypes";
+import type { ContactIdentityRowLike } from "@linky-fit/linky-core/types/appTypes";
 
 // A few hundred peers recur across thousands of messages; decoding validates on the curve.
 const PUBKEY_MEMO_CAPACITY = 2_000;

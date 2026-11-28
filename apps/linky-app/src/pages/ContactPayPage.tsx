@@ -18,8 +18,8 @@ import {
   contactPayMethodAtom,
   contactPaymentIntentAtom,
   payAmountAtom,
-} from "../app/state/wallet/contactPay";
-import { payWithCashuEnabledAtom } from "../app/state/wallet/prefs";
+} from "@linky-fit/linky-core/state/wallet/contactPay";
+import { payWithCashuEnabledAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import type { Route } from "../types/route";
 import { LnurlPayPreviewNotices } from "../components/LnurlPayPreviewNotices";
 import { LightningFeeHint } from "../components/LightningFeeHint";

@@ -40,7 +40,7 @@ import {
   receivedSatByRequestId,
 } from "../lib/paymentRequestStatus";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
-import { currentNpubAtom } from "../state/session/session";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import {
   onchainConfigAtom,
   type OnchainConfigState,

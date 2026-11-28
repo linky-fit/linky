@@ -17,7 +17,7 @@ import type {
   PaymentTelemetryMethod,
   PaymentTelemetryPhase,
   PaymentTelemetryStatus,
-} from "../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 
 const AMOUNT_BUCKETS = [1, 10, 100, 1_000, 10_000, 100_000];
 const FEE_BUCKETS = [1, 5, 10, 25, 100, 500];

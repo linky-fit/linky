@@ -27,8 +27,8 @@ import type {
   AppendLocalNostrMessage,
   ContactIdentityRowLike,
   UpdateLocalNostrMessage,
-} from "../../types/appTypes";
-import type { ReplyContext } from "../../state/messages/chat";
+} from "@linky-fit/linky-core/types/appTypes";
+import type { ReplyContext } from "@linky-fit/linky-core/state/messages/chat";
 import { resolveNostrChatIdentity } from "./contactIdentity";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 

@@ -17,7 +17,7 @@ import { ListingsController } from "./ListingsController";
 import { OnchainTransfersSync } from "./OnchainTransfersSync";
 import { useLaneToShardMigration } from "./migrations/useLaneToShardMigration";
 import { AppRouteContent } from "./routes/AppRouteContent";
-import { sessionAtom } from "./state/session/session";
+import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
 import { AppShellWatchers } from "./useAppShellComposition";
 import { useUnauthenticatedAppShellComposition } from "./useUnauthenticatedAppShellComposition";
 

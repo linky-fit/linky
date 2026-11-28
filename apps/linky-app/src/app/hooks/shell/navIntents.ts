@@ -4,7 +4,10 @@ import {
   useAtomValue,
 } from "@linky-fit/linkstr-react";
 import React from "react";
-import { navIntentsAtom, type NavIntents } from "../../state/shell/navIntents";
+import {
+  navIntentsAtom,
+  type NavIntents,
+} from "@linky-fit/linky-core/state/shell/navIntents";
 
 /** Sets one navigation intent without subscribing to it. */
 export const useSetNavIntent = <K extends keyof NavIntents>(key: K) => {

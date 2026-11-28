@@ -7,9 +7,9 @@ import { Atom } from "effect/reactivity";
 import { parseProfileGeneralStatus } from "@linky-fit/linky-core/lib/nostrStatus";
 import { bankPaymentOfferMessagesAtom } from "../messages/bankOffers";
 import { messagesByContactAtom } from "../messages/readModel";
-import { kvSeededAtom } from "../platform";
-import { liveAtom } from "../session/live";
-import { listingsRepositoryAtom } from "../session/store";
+import { kvSeededAtom } from "@linky-fit/linky-core/state/platform";
+import { liveAtom } from "@linky-fit/linky-core/state/session/live";
+import { listingsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
 import { myProfileAtom, ownedLightningAddressesAtom } from "./profiles";
 import { contactGroupsAtom, liveRowsAtom } from "./readModel";
 

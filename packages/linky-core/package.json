@@ -14,9 +14,11 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@evolu/common": "8.29.0",
     "@linky-fit/identity": "workspace:*",
     "@linky-fit/linkshu": "workspace:*",
     "@linky-fit/linkstr": "workspace:*",
+    "@linky-fit/linkstr-react": "workspace:*",
     "@linky-fit/linksync": "workspace:*",
     "@linky-fit/proxy-payment": "workspace:*",
     "@linky-fit/recurring-payment": "workspace:*",
@@ -24,7 +26,6 @@
     "effect": "^4.0.0"
   },
   "devDependencies": {
-    "@evolu/common": "8.29.0",
     "@linky-fit/config": "workspace:*",
     "@types/node": "^24.10.1",
     "@typescript/native": "npm:typescript@~7.0.2",
@@ -34,5 +35,8 @@
     "prettier": "^3.4.2",
     "typescript": "npm:@typescript/typescript6@~6.0.2",
     "vitest": "^4.0.18"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0"
   }
 }

@@ -2,7 +2,7 @@ import { RegistryContext, useAtomSet } from "@linky-fit/linkstr-react";
 import React from "react";
 import { navigateTo } from "../../../hooks/useRouting";
 import type { Route } from "../../../types/route";
-import { mainReturnTabAtom } from "../../state/shell/topbar";
+import { mainReturnTabAtom } from "@linky-fit/linky-core/state/shell/topbar";
 import { useSetNavIntent } from "../shell/navIntents";
 
 const CASHU_TOKEN_ROUTE_KINDS: ReadonlySet<Route["kind"]> = new Set([

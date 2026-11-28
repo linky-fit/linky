@@ -25,10 +25,10 @@ import {
 import {
   contactsRepositoryAtom,
   conversationsRepositoryAtom,
-} from "../session/store";
+} from "@linky-fit/linky-core/state/session/store";
 import { displayPrefsAtom } from "../shell/displayPrefs";
-import type { ContactRowLike } from "../../types/appTypes";
-import { unknownNamesAtom } from "./chatContacts";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
+import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
 import { contactsAtom } from "./readModel";
 
 export interface ContactsCommands {

@@ -1,19 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { testPlatformPorts } from "../testUtils/appRegistry";
-import type { SecretRead } from "@linky-fit/linky-core/platform/ports";
-import { loadSession, mirrorPushNsec } from "./session";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { testPlatformPorts } from "../testing/appRegistry";
+import type { SecretRead } from "./ports";
+import { loadSession } from "./session";
 
 const mocks = vi.hoisted(() => ({
   reportAppLog: vi.fn(),
-  setStoredPushNsec: vi.fn(() => Promise.resolve()),
-  clearStoredPushNsec: vi.fn(() => Promise.resolve()),
 }));
-vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
+vi.mock("../inspector/appLog", () => ({
   reportAppLog: mocks.reportAppLog,
-}));
-vi.mock("../utils/pushNsecStorage", () => ({
-  setStoredPushNsec: mocks.setStoredPushNsec,
-  clearStoredPushNsec: mocks.clearStoredPushNsec,
 }));
 
 const NSEC = "linky.nostr_nsec";
@@ -146,34 +140,5 @@ describe("loadSession", () => {
       degraded: true,
       cause: `${NSEC}: timed out`,
     });
-  });
-});
-
-describe("mirrorPushNsec", () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it("mirrors a signed-in nsec and clears it once signed out", async () => {
-    mirrorPushNsec({
-      _tag: "SignedIn",
-      degraded: false,
-      secrets: {
-        nsec: "nsec1",
-        appMnemonic: null,
-        cashuMnemonic: null,
-        slip39Seed: null,
-      },
-    });
-    mirrorPushNsec({ _tag: "SignedOut" });
-    await vi.waitFor(() => {
-      expect(mocks.setStoredPushNsec).toHaveBeenCalledWith("nsec1");
-      expect(mocks.clearStoredPushNsec).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  it("leaves the mirror alone when the secrets could not be read", async () => {
-    mirrorPushNsec({ _tag: "SecretsUnavailable", cause: "bridge down" });
-    await Promise.resolve();
-    expect(mocks.setStoredPushNsec).not.toHaveBeenCalled();
-    expect(mocks.clearStoredPushNsec).not.toHaveBeenCalled();
   });
 });

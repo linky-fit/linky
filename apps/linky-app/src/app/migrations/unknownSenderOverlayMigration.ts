@@ -19,7 +19,7 @@ import {
   normalizeLegacyLocalMessage,
   toUnknownSenderWriteRow,
 } from "../hooks/messages/messageRows";
-import type { LocalNostrMessage } from "../types/appTypes";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 
 export const unknownSenderOverlayKey = (ownerId: string): string =>
   `${LOCAL_NOSTR_MESSAGES_STORAGE_KEY_PREFIX}.overlay.${ownerId}`;

@@ -76,9 +76,9 @@ import {
   type BankPaymentOfferRequest,
   type RequestedBankPaymentOffer,
 } from "../state/messages/bankOffers";
-import { currentPubkeyAtom } from "../state/session/session";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { useProvideOwnerCommands } from "./shell/ownerCommands";
-import type { LocalNostrMessage } from "../types/appTypes";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 
 const RESPONDER_RETRY_MS = 30_000;
 // Three dots say how a contact has been doing lately; more would be noise.

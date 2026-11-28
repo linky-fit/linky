@@ -1,7 +1,7 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import { normalizeContactSearchQuery } from "../../../utils/profileShareUrl";
-import { currentNpubAtom } from "../../state/session/session";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import {
   isExactContactQuery,
   useContactCandidates,

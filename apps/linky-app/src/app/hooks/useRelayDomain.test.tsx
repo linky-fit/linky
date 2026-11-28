@@ -32,7 +32,7 @@ import { useRelayDomain } from "./useRelayDomain";
 import { useLinkstrInspectorBridge } from "../../devtools/inspector/useLinkstrInspectorBridge";
 import InspectorPage from "../../pages/InspectorPage";
 import { testPlatformPorts } from "../../testUtils/appRegistry";
-import { platformAtom } from "../state/platform";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
 
 const identity = makeIdentity();
 const nsec = nip19.nsecEncode(identity.secretKey);

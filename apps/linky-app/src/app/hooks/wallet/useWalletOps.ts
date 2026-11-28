@@ -1,5 +1,8 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import { walletOpRunningAtom, walletOpsAtom } from "../../state/wallet/opQueue";
+import {
+  walletOpRunningAtom,
+  walletOpsAtom,
+} from "@linky-fit/linky-core/state/wallet/opQueue";
 
 /**
  * The page's wallet operation queue (`WalletOps`) for screens and hooks:

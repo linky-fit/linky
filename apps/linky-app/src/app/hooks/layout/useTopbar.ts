@@ -15,7 +15,7 @@ import {
   contactsSearchAtom,
 } from "../../state/contacts/contactsList";
 import { profileDraftAtom } from "../../state/contacts/profiles";
-import { currentPubkeyAtom } from "../../state/session/session";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import {
   useBackFromContactNew,
   useCloseContactDetail,

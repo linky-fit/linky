@@ -1,20 +1,12 @@
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { INITIAL_MNEMONIC_STORAGE_KEY } from "@linky-fit/linky-core/lib/mnemonic";
+import { reportAppLog } from "../inspector/appLog";
+import { INITIAL_MNEMONIC_STORAGE_KEY } from "../lib/mnemonic";
 import {
   CASHU_BIP85_MNEMONIC_STORAGE_KEY,
   NOSTR_NSEC_STORAGE_KEY,
   NOSTR_SLIP39_SEED_STORAGE_KEY,
-} from "@linky-fit/linky-core/utils/constants";
-import {
-  clearStoredPushNsec,
-  setStoredPushNsec,
-} from "../utils/pushNsecStorage";
-import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
-import type {
-  PlatformPorts,
-  SecretRead,
-  SecretsPort,
-} from "@linky-fit/linky-core/platform/ports";
+} from "../utils/constants";
+import { asNonEmptyString } from "../utils/validation";
+import type { PlatformPorts, SecretRead, SecretsPort } from "./ports";
 
 export interface SessionSecrets {
   readonly nsec: string;
@@ -150,18 +142,4 @@ export const loadSession = async (
     cause: describeFailures(failed),
     unreadable: new Set(unreadable.map((read) => read.name)),
   };
-};
-
-/** Keeps the push service's copy of the nsec in step with the session; best effort. */
-export const mirrorPushNsec = (session: SessionState): void => {
-  if (session._tag === "SecretsUnavailable") return;
-  void (async () => {
-    try {
-      if (session._tag === "SignedIn")
-        await setStoredPushNsec(session.secrets.nsec);
-      else await clearStoredPushNsec();
-    } catch {
-      // The mirror is auxiliary; the next boot retries.
-    }
-  })();
 };

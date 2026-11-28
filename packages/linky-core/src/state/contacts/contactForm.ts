@@ -1,7 +1,15 @@
 import type { ContactId } from "@linky-fit/linksync";
 import { Atom } from "effect/reactivity";
-import type { ContactSuggestionCandidate } from "../../hooks/contacts/useContactSuggestions";
 import type { ContactFormState, ContactNewStep } from "../../types/appTypes";
+
+export interface ContactSuggestionCandidate {
+  lnAddress: string;
+  name: string;
+  npub: string;
+  pictureUrl: string | null;
+  query: string;
+  displayLnAddress: string;
+}
 
 /** The edited contact's fields as the edit form opened with them. */
 export interface ContactEditInitial {

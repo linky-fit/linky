@@ -13,9 +13,9 @@ import {
   localMessagesAtom,
   messagesByContactAtom,
 } from "../messages/readModel";
-import { currentPubkeyAtom } from "../session/session";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { blockListAtom } from "./blockList";
-import { unknownNamesAtom } from "./chatContacts";
+import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
 
 /** The newest message per conversation, proxy payment offers included. */
 export const lastVisibleMessageByContactIdAtom = Atom.keepAlive(

@@ -32,7 +32,7 @@ import {
   tokenChatMessages,
 } from "../app/lib/pendingTokenTransfers";
 import { getMintDisplay } from "../app/lib/tokenMessageInfo";
-import type { LocalNostrMessage } from "../app/types/appTypes";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import {
   CashuTokenHandoff,
   type CashuTokenHandoffProps,

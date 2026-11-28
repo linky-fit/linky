@@ -27,11 +27,14 @@ import {
   bankPaymentOfferMessageRow,
   compareBankPaymentOfferRows,
 } from "../../lib/bankPaymentOfferRows";
-import type { ContactRowLike, LocalNostrMessage } from "../../types/appTypes";
+import type {
+  ContactRowLike,
+  LocalNostrMessage,
+} from "@linky-fit/linky-core/types/appTypes";
 import { contactsAtom } from "../contacts/readModel";
-import { kvSeededAtom } from "../platform";
-import { ownerCommandsAtom } from "../shell/ownerCommands";
-import { currentPubkeyAtom } from "../session/session";
+import { kvSeededAtom } from "@linky-fit/linky-core/state/platform";
+import { ownerCommandsAtom } from "@linky-fit/linky-core/state/shell/ownerCommands";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 
 /**
  * The proxy payment offers this session knows; the inbox and the offer

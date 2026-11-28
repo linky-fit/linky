@@ -9,8 +9,8 @@ import { useScanIsOpen } from "../app/hooks/shell/scan";
 import { useShareOptions } from "../app/hooks/shell/share";
 import { useWalletCommands } from "../app/hooks/wallet/useWalletCommands";
 import { useWalletBalance } from "../app/hooks/wallet/useWalletInventory";
-import { contactNewPrefillAtom } from "../app/state/contacts/contactForm";
-import { currentNpubAtom } from "../app/state/session/session";
+import { contactNewPrefillAtom } from "@linky-fit/linky-core/state/contacts/contactForm";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import {
   lightningInvoiceQuoteAtom,
   lnurlAuthBusyAtom,
@@ -29,8 +29,8 @@ import {
 import {
   nfcWritePromptKindAtom,
   profileShareOverlayOpenAtom,
-} from "../app/state/shell/overlays";
-import { walletOpRunningAtom } from "../app/state/wallet/opQueue";
+} from "@linky-fit/linky-core/state/shell/overlays";
+import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { useDesktopSplitView } from "../hooks/useDesktopSplitView";
 import { shouldRenderNativeNfcWritePrompt } from "../platform/nativeBridge";
 import { EvoluRelayWaitBanner } from "./EvoluRelayWaitBanner";

@@ -24,7 +24,7 @@ import {
   withTabLock,
 } from "../../utils/storage";
 import { trimString } from "@linky-fit/linky-core/utils/validation";
-import type { UpdateLocalNostrMessage } from "../types/appTypes";
+import type { UpdateLocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 
 const queueKey = (appOwnerId: string) =>
   `${LOCAL_PENDING_PAYMENTS_STORAGE_KEY_PREFIX}.${appOwnerId}`;

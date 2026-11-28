@@ -32,7 +32,7 @@ import {
   listingAudienceOfRecord,
 } from "../app/lib/listingAudience";
 import { contactGroupsAtom } from "../app/state/contacts/readModel";
-import { currentPubkeyAtom } from "../app/state/session/session";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import type { DisplayAmountOptions } from "@linky-fit/linky-core/utils/displayAmounts";
 import {
   FloatingActionButton,

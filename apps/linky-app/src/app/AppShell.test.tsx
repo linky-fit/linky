@@ -3,8 +3,8 @@ import React, { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeTestAppRegistry } from "../testUtils/appRegistry";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
-import { sessionAtom } from "./state/session/session";
-import { toastsAtom } from "./state/shell/toasts";
+import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
+import { toastsAtom } from "@linky-fit/linky-core/state/shell/toasts";
 
 const routeContentRenders = vi.hoisted(() => ({ count: 0 }));
 const layoutRenders = vi.hoisted(() => ({ count: 0 }));

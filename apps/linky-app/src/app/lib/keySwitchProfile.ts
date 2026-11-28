@@ -7,18 +7,11 @@ import { Exit, Struct } from "effect";
 import { deriveDefaultLightningAddress } from "@linky-fit/linky-core/lib/derivedProfile";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { getProfileNip05 } from "../../utils/nostrNip05";
-
-/** What relays hold for an identity the user is about to switch to. */
-export type IdentityProfileCheck =
-  | { kind: "none" }
-  | { kind: "found"; metadata: ProfileMetadata }
-  | { kind: "unchecked" };
-
-/** A pasted custom identity, or the identity the recovery seed derives. */
-export type IdentitySwitchTarget = "custom" | "default";
-
-/** Whose name, picture and about the switched-to identity publishes. */
-export type IdentityProfileSource = "linky" | "nostr";
+import type {
+  IdentityProfileCheck,
+  IdentityProfileSource,
+  IdentitySwitchTarget,
+} from "@linky-fit/linky-core/state/session/identity";
 
 export interface IdentitySwitchCheck {
   check: IdentityProfileCheck;

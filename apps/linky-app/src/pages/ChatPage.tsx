@@ -62,8 +62,8 @@ import {
   useCashuTokenMessageInfo,
   useWalletBalance,
 } from "../app/hooks/wallet/useWalletInventory";
-import { currentPubkeyAtom } from "../app/state/session/session";
-import { payWithCashuEnabledAtom } from "../app/state/wallet/prefs";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import { payWithCashuEnabledAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import type { Route } from "../types/route";
 import { FEEDBACK_CONTACT_NPUB } from "@linky-fit/linky-core/utils/constants";
 import { useNearbyContact } from "../app/hooks/useBeacon";
@@ -126,7 +126,7 @@ import type {
   ChatReactionChip,
   LocalNostrMessage,
   LocalNostrReaction,
-} from "../app/types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import { BlockContactButton } from "../components/BlockContactButton";
 import { ChatAttachmentPreview } from "../components/ChatAttachmentPreview";
 import {

@@ -13,7 +13,7 @@ import {
 } from "../../../testUtils/walletFakes";
 import type { LinkshuCommands } from "../linkshu/commands";
 import { makeMoveFundsCommands, type MintMove } from "./moveFunds";
-import { makeWalletOps } from "./opQueue";
+import { makeWalletOps } from "@linky-fit/linky-core/state/wallet/opQueue";
 
 const TARGET = "https://cashu.cz";
 const FOREIGN_STORED = "https://Foreign.Example";

@@ -19,7 +19,10 @@ import {
   myProfileAtom,
   profileStatusSavingAtom,
 } from "../../state/contacts/profiles";
-import { currentNpubAtom, currentNsecAtom } from "../../state/session/session";
+import {
+  currentNpubAtom,
+  currentNsecAtom,
+} from "@linky-fit/linky-core/state/session/session";
 import { useSetting, useSettingsRepository } from "../useLinksync";
 import { useSetStatus, useTranslation } from "../shell";
 import { useUpdateMyProfile } from "./useProfileEditor";

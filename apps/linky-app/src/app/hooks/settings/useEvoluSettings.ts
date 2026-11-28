@@ -8,7 +8,7 @@ import {
   evoluStorageCommandsAtom,
   evoluWipeBusyAtom,
   newEvoluServerUrlAtom,
-} from "../../state/session/evoluSettings";
+} from "@linky-fit/linky-core/state/session/evoluSettings";
 import { usePushToast, useSetStatus, useTranslation } from "../shell";
 import {
   useAppOwnerId,

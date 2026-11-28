@@ -17,7 +17,7 @@ import type {
   ContactIdentityRowLike,
   LocalNostrReaction,
   UpdateLocalNostrReaction,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import { resolveNostrChatIdentity } from "./contactIdentity";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 

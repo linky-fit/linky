@@ -2,7 +2,7 @@ import { decodeNpub, ProfileMetadata } from "@linky-fit/linkstr";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { PendingIdentitySwitch } from "../app/hooks/useProfileAuthDomain";
-import type { IdentityProfileSource } from "../app/lib/keySwitchProfile";
+import type { IdentityProfileSource } from "@linky-fit/linky-core/state/session/identity";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { IdentityProfileChoiceSheet } from "./IdentityProfileChoiceSheet";
 

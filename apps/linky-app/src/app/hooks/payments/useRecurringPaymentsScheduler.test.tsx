@@ -41,7 +41,7 @@ import {
   recurringPaymentIdFor,
 } from "@linky-fit/linky-core/testing/recurringOrders";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import type { ContactRowLike } from "../../types/appTypes";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import type { CashuEnvelopes } from "../composition/useLinkshuComposition";
 import { useRecurringPaymentsScheduler } from "./useRecurringPaymentsScheduler";
 

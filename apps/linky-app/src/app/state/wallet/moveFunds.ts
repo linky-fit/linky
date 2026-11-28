@@ -18,7 +18,10 @@ import { visibleWalletBalances } from "../../lib/testMintGate";
 import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
 import { allowTestMintsAtom } from "../session/settings";
 import { defaultMintAtom } from "./defaultMint";
-import { walletOpsAtom, type WalletOps } from "./opQueue";
+import {
+  walletOpsAtom,
+  type WalletOps,
+} from "@linky-fit/linky-core/state/wallet/opQueue";
 import { ownerStorageAtom } from "./ownerStorage";
 
 export interface MintMove {

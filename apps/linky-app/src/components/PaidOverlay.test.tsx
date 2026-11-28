@@ -3,7 +3,7 @@ import { AtomRegistry } from "effect/reactivity";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PaidOverlayContact } from "@linky-fit/linky-core/lib/paidOverlay";
 import { contactsAtom } from "../app/state/contacts/readModel";
-import type { ContactRowLike } from "../app/types/appTypes";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { PaidOverlay } from "./PaidOverlay";
 

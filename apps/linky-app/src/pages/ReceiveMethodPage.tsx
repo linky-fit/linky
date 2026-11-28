@@ -2,7 +2,7 @@ import { ListRow, Section } from "@linky-fit/ui";
 import React from "react";
 import { useTranslation } from "../app/hooks/shell";
 import { useAtom } from "@linky-fit/linkstr-react";
-import { receiveMethodAtom } from "../app/state/wallet/prefs";
+import { receiveMethodAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import {
   RECEIVE_METHOD_HINT_KEYS,
   RECEIVE_METHOD_LABEL_KEYS,

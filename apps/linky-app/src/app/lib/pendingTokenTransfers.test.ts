@@ -3,7 +3,7 @@ import {
   buildCashuToken,
   reencodeCashuToken,
 } from "@linky-fit/linky-core/testing/cashuToken";
-import type { LocalNostrMessage } from "../types/appTypes";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { tokenChatMessages } from "./pendingTokenTransfers";
 
 const message = (id: string, content: string): LocalNostrMessage => ({

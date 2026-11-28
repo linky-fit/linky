@@ -19,7 +19,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   LocalNostrMessage,
   LocalNostrReaction,
-} from "../app/types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import { buildCashuPaymentRequestMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";

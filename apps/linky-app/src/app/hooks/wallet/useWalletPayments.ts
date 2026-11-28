@@ -4,7 +4,7 @@ import type { useRouting } from "../../../hooks/useRouting";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { DisplayAmountParts } from "@linky-fit/linky-core/utils/displayAmounts";
 import type { PaidOverlayDetails } from "@linky-fit/linky-core/lib/paidOverlay";
-import type { LoggedPaymentEventParams } from "../../types/appTypes";
+import type { LoggedPaymentEventParams } from "@linky-fit/linky-core/types/appTypes";
 import type { useContactsMessagingComposition } from "../composition/useContactsMessagingComposition";
 import { useContactPayMethod } from "../payments/useContactPayMethod";
 import { useRouteAmountResetEffects } from "../payments/useRouteAmountResetEffects";
@@ -15,7 +15,7 @@ import {
   contactPayMethodAtom,
   contactPaymentIntentAtom,
   payAmountAtom,
-} from "../../state/wallet/contactPay";
+} from "@linky-fit/linky-core/state/wallet/contactPay";
 import { useLightningPayments } from "./useLightningPayments";
 import { useLnAddressPayDraft } from "./usePaymentDrafts";
 

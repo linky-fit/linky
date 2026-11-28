@@ -1,5 +1,8 @@
 import { decodeNpub } from "@linky-fit/linkstr";
-import type { ContactRowLike, LocalNostrMessage } from "../types/appTypes";
+import type {
+  ContactRowLike,
+  LocalNostrMessage,
+} from "@linky-fit/linky-core/types/appTypes";
 import {
   parseCashuPaymentRequestMessage,
   type CashuPaymentRequestMessageInfo,

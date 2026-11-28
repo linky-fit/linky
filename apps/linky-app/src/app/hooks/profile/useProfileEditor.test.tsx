@@ -5,10 +5,8 @@ import type { AtomRegistry } from "effect/reactivity";
 import { nip19 } from "nostr-tools";
 import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  makeTestAppRegistry,
-  signedInSession,
-} from "../../../testUtils/appRegistry";
+import { makeTestAppRegistry } from "../../../testUtils/appRegistry";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import {

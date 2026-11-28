@@ -1,5 +1,5 @@
 import type { StoredProof, TokenTransfer } from "@linky-fit/linkshu";
-import type { LocalNostrMessage } from "../types/appTypes";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { isOpenTransfer } from "./cashuTransfers";
 import {
   extractCashuTokenFromText,

@@ -29,10 +29,13 @@ import type {
   LocalPaymentEvent,
   LoggedPaymentEventParams,
   PaymentLogData,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { platformAtom } from "../platform";
-import { appOwnerIdAtom, transactionsRepositoryAtom } from "../session/store";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import {
+  appOwnerIdAtom,
+  transactionsRepositoryAtom,
+} from "@linky-fit/linky-core/state/session/store";
 import { ownerStorageKey } from "./ownerStorage";
 
 type TransactionInsertPayload = {

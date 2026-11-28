@@ -3,7 +3,7 @@ import type { FC } from "react";
 import { useState } from "react";
 import { useTranslation } from "../app/hooks/shell";
 import { useAtom } from "@linky-fit/linkstr-react";
-import { lightningInvoiceAutoPayLimitAtom } from "../app/state/wallet/prefs";
+import { lightningInvoiceAutoPayLimitAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import { AmountKeypad } from "../components/AmountKeypad";
 import { useAmountInputKeypad } from "../components/useAmountInputKeypad";
 import { navigateTo } from "../hooks/useRouting";

@@ -1,16 +1,13 @@
 import { createEvoluDeps, createRun } from "@evolu/web";
 import type { AtomRegistry } from "effect/reactivity";
-import { makeAppRegistry } from "../app/registry";
-import { openSessionEvolu } from "../app/state/session/evolu";
+import { makeAppRegistry } from "@linky-fit/linky-core/registry";
+import { openSessionEvolu } from "@linky-fit/linky-core/state/session/evolu";
 import type {
   PlatformPorts,
   SecretRead,
 } from "@linky-fit/linky-core/platform/ports";
-import type {
-  SessionSecrets,
-  SessionState,
-  SignedInSession,
-} from "../platform/session";
+import type { SessionState } from "@linky-fit/linky-core/platform/session";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
 import { localStorageKv } from "../utils/storage";
 import { bundledRecommendedRelays } from "../utils/bundledRecommendedRelays";
 import { getPrimaryBrowserLanguage } from "../platform/browserLanguage";
@@ -54,20 +51,6 @@ export const memoryKvPorts = (initial: Record<string, string> = {}) => {
   });
   return { items, ports };
 };
-
-export const signedInSession = (
-  secrets: Partial<SessionSecrets> = {},
-): SignedInSession => ({
-  _tag: "SignedIn",
-  secrets: {
-    nsec: "nsec1test",
-    appMnemonic: null,
-    cashuMnemonic: null,
-    slip39Seed: null,
-    ...secrets,
-  },
-  degraded: false,
-});
 
 export const makeTestAppRegistry = ({
   ports = testPlatformPorts(),

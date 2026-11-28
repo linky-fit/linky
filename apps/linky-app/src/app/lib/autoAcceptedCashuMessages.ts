@@ -3,7 +3,7 @@ import {
   safeLocalStorageGetJson,
   safeLocalStorageSetJson,
 } from "../../utils/storage";
-import type { LocalNostrMessage } from "../types/appTypes";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 
 // Rumor ids (row ids in older entries) of messages whose cashu token the
 // message-driven auto-accept has already resolved terminally — received,

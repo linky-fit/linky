@@ -22,8 +22,8 @@ import { contactsOnboardingHasSupportedAtom } from "../app/state/contacts/onboar
 import {
   contactPaymentIntentAtom,
   payAmountAtom,
-} from "../app/state/wallet/contactPay";
-import { walletOpRunningAtom } from "../app/state/wallet/opQueue";
+} from "@linky-fit/linky-core/state/wallet/contactPay";
+import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { AmountKeypad } from "../components/AmountKeypad";
 import { useAmountInputKeypad } from "../components/useAmountInputKeypad";
 import { navigateTo } from "../hooks/useRouting";

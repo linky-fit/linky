@@ -27,9 +27,12 @@ import {
   updateNpubCashMint,
   type NpubCashClaimEvents,
 } from "../../state/wallet/npubCash";
-import { currentNpubAtom, currentNsecAtom } from "../../state/session/session";
+import {
+  currentNpubAtom,
+  currentNsecAtom,
+} from "@linky-fit/linky-core/state/session/session";
 import { usePushToast, useSetStatus, useTranslation } from "../shell";
-import type { LocalMintInfoRow } from "../../types/appTypes";
+import type { LocalMintInfoRow } from "@linky-fit/linky-core/types/appTypes";
 
 /** Signs npub.cash calls with the session's nostr key. */
 export const useNpubCashAuthHeader = () => {

@@ -3,7 +3,7 @@ import {
   type CashuTokenHandoffProps,
 } from "../components/CashuTokenHandoff";
 import { tokenChatMessages } from "../app/lib/pendingTokenTransfers";
-import type { LocalNostrMessage } from "../app/types/appTypes";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { useLatest } from "../hooks/useLatest";
 import {
   OperationId,

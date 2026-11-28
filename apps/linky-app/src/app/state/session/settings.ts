@@ -2,8 +2,8 @@ import type { SettingKey } from "@linky-fit/linksync";
 import { Effect, Option } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { resolveAllowTestMints } from "../../lib/testMintGate";
-import { changesAtom } from "./live";
-import { settingsRepositoryAtom } from "./store";
+import { changesAtom } from "@linky-fit/linky-core/state/session/live";
+import { settingsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
 
 const settingsChangesAtom = changesAtom(
   settingsRepositoryAtom,

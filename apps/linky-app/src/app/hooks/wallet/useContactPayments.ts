@@ -8,7 +8,10 @@ import {
   type PaidOverlayDetails,
 } from "@linky-fit/linky-core/lib/paidOverlay";
 import type { ContactPayment } from "../../state/wallet/payments";
-import type { ContactRowLike, LocalNostrMessage } from "../../types/appTypes";
+import type {
+  ContactRowLike,
+  LocalNostrMessage,
+} from "@linky-fit/linky-core/types/appTypes";
 import type { useContactsMessagingComposition } from "../composition/useContactsMessagingComposition";
 import type { useBankPaymentOffers } from "../useBankPaymentOffers";
 

@@ -1,9 +1,6 @@
 import { Option } from "effect";
 import { Atom } from "effect/reactivity";
-import type {
-  KeyValuePort,
-  PlatformPorts,
-} from "@linky-fit/linky-core/platform/ports";
+import type { KeyValuePort, PlatformPorts } from "../platform/ports";
 
 // Holds only the value `makeAppRegistry` seeds; reading it unseeded is a bug.
 const seededAtom = <A>(name: string): Atom.Atom<A> =>

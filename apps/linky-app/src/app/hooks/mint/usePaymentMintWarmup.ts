@@ -3,7 +3,7 @@ import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import type { Route } from "../../../types/route";
 import type { WarmCashuMint } from "../../state/linkshu/commands";
-import { platformAtom } from "../../state/platform";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { useScanIsOpen } from "../shell/scan";
 
 const PAYMENT_INTENT_ROUTES = new Set<Route["kind"]>([

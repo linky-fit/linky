@@ -1,7 +1,7 @@
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import { statusAtom } from "../state/shell/status";
-import { toastCommandsAtom } from "../state/shell/toasts";
+import { statusAtom } from "@linky-fit/linky-core/state/shell/status";
+import { toastCommandsAtom } from "@linky-fit/linky-core/state/shell/toasts";
 
 /** Shows each reported status as a toast, then clears it. */
 export const useStatusToasts = (): void => {

@@ -16,7 +16,7 @@ import {
 } from "../state/contacts/readModel";
 import { useConversationArchiveMigration } from "../migrations/useConversationArchiveMigration";
 import { useHiddenListingsMigration } from "../migrations/useHiddenListingsMigration";
-import { hiddenListingsRepositoryAtom } from "../state/session/store";
+import { hiddenListingsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
 
 interface UseContactsDomainParams {
   accountHydrated: boolean;

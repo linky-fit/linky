@@ -17,7 +17,7 @@ import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { fetchLnurlInvoiceForTarget } from "../../../lnurlPay";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
-import type { LoggedPaymentEventParams } from "../../types/appTypes";
+import type { LoggedPaymentEventParams } from "@linky-fit/linky-core/types/appTypes";
 import type {
   CashuEnvelopeRef,
   CashuEnvelopes,

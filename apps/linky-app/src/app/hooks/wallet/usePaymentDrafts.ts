@@ -4,7 +4,7 @@ import React from "react";
 import type { Route } from "../../../types/route";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { contactsAtom } from "../../state/contacts/readModel";
-import { lnAddressPayAtom } from "../../state/wallet/contactPay";
+import { lnAddressPayAtom } from "@linky-fit/linky-core/state/wallet/contactPay";
 import { useNostrPictureByNpub } from "../contacts/useProfileCache";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 

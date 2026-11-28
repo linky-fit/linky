@@ -25,7 +25,7 @@ import type {
   LocalNostrMessage,
   NewLocalNostrMessage,
   NewLocalNostrReaction,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 
 interface Handler {
   readonly onEvent: (

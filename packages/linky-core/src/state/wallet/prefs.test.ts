@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  makeTestAppRegistry,
-  memoryKvPorts,
-} from "../../../testUtils/appRegistry";
-import { PAY_WITH_CASHU_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
+import { makeTestAppRegistry, memoryKvPorts } from "../../testing/appRegistry";
+import { PAY_WITH_CASHU_STORAGE_KEY } from "../../utils/constants";
 import { payWithCashuEnabledAtom, receiveMethodAtom } from "./prefs";
 
 describe("receiveMethodAtom", () => {

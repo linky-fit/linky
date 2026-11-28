@@ -2,7 +2,7 @@ import { Button, CodeBlock, Row, Stack } from "@linky-fit/ui";
 import React from "react";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useCopyText, usePushToast, useTranslation } from "../app/hooks/shell";
-import { currentNsecAtom } from "../app/state/session/session";
+import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import { useArmedAction } from "../hooks/useArmedAction";
 import { isNativePlatform } from "../platform/runtime";
 import {

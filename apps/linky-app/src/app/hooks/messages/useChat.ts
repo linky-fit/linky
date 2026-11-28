@@ -22,18 +22,18 @@ import {
   editContextAtom,
   replyContextAtom,
   withChatEntry,
-} from "../../state/messages/chat";
+} from "@linky-fit/linky-core/state/messages/chat";
 import { chatWritesAtom } from "../../state/messages/chatWrites";
 import { bankPaymentOfferMessagesAtom } from "../../state/messages/bankOffers";
 import {
   chatMessagesAtom,
   reactionsByMessageIdAtom,
 } from "../../state/messages/readModel";
-import { currentNsecAtom } from "../../state/session/session";
+import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import type {
   ContactIdentityRowLike,
   LocalNostrMessage,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import { useCopyText, useSetStatus, useTranslation } from "../shell";
 import {
   useConversationsRepository,

@@ -12,8 +12,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   makeTestAppRegistry,
   openTestEvolu,
-  signedInSession,
 } from "../../../testUtils/appRegistry";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import { toUnknownSenderWriteRow } from "../../hooks/messages/messageRows";
@@ -21,7 +21,7 @@ import {
   contactsRepositoryAtom,
   conversationsRepositoryAtom,
   unknownSendersRepositoryAtom,
-} from "../session/store";
+} from "@linky-fit/linky-core/state/session/store";
 import { contactsCommandsAtom, saveNpubContactAtom } from "./commands";
 import { contactsAtom } from "./readModel";
 

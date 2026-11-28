@@ -2,7 +2,7 @@ import React from "react";
 import { getNativeNotificationPermissionState } from "../../platform/nativeBridge";
 import { isNativePlatform } from "../../platform/runtime";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import { currentNsecAtom } from "../state/session/session";
+import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import { usePushToast, useTranslation } from "./shell";
 
 export interface PushNotificationsSetting {

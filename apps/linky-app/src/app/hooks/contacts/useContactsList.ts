@@ -14,7 +14,7 @@ import {
   contactsSearchInputRefAtom,
   unreadByContactIdAtom,
 } from "../../state/contacts/contactsList";
-import { recentlyAddedContactIdAtom } from "../../state/contacts/contactForm";
+import { recentlyAddedContactIdAtom } from "@linky-fit/linky-core/state/contacts/contactForm";
 import { lastVisibleMessageByContactIdAtom } from "../../state/contacts/displayContacts";
 import { contactGroupsAtom } from "../../state/contacts/readModel";
 import { useRecentBankPaymentOfferOutcomes } from "../useBankPaymentOffers";

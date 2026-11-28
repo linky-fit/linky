@@ -13,7 +13,7 @@ import type * as Shell from "../app/hooks/shell";
 import type { MintMove } from "../app/hooks/mint/useMoveMintFunds";
 import type { MintRuntime } from "../app/state/wallet/mintInfo";
 import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
-import type { LocalMintInfoRow } from "../app/types/appTypes";
+import type { LocalMintInfoRow } from "@linky-fit/linky-core/types/appTypes";
 import type { MintIcon } from "../utils/mint";
 
 export const decodeProbeResult = Schema.decodeUnknownSync(

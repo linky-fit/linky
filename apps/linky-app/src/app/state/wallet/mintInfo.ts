@@ -12,9 +12,9 @@ import {
   mintInfoRowFields,
   repairStoredMintInfoRow,
 } from "../../hooks/mint/mintInfoHelpers";
-import type { LocalMintInfoRow } from "../../types/appTypes";
-import { platformAtom } from "../platform";
-import { appOwnerIdAtom } from "../session/store";
+import type { LocalMintInfoRow } from "@linky-fit/linky-core/types/appTypes";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import { appOwnerIdAtom } from "@linky-fit/linky-core/state/session/store";
 import { defaultMintAtom } from "./defaultMint";
 import { ownerStorageKey } from "./ownerStorage";
 

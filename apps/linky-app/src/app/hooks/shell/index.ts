@@ -25,9 +25,9 @@ import {
 import {
   paidOverlayAtom,
   paidOverlayCommandsAtom,
-} from "../../state/shell/paidOverlay";
-import { statusAtom } from "../../state/shell/status";
-import { toastCommandsAtom } from "../../state/shell/toasts";
+} from "@linky-fit/linky-core/state/shell/paidOverlay";
+import { statusAtom } from "@linky-fit/linky-core/state/shell/status";
+import { toastCommandsAtom } from "@linky-fit/linky-core/state/shell/toasts";
 
 // The page-facing shell: copy, amounts, statuses, toasts and the paid
 // overlay. Screens import these from this module, so tests mock it once.

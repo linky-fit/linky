@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { EvoluErrorType } from "../evolu";
+import type { EvoluErrorType } from "@linky-fit/linky-core/state/session/evoluSettings";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { EvoluServersPage } from "./EvoluServersPage";
 

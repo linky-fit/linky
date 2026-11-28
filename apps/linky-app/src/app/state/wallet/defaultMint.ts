@@ -16,9 +16,12 @@ import {
   runWrite,
   type WriteOutcome,
 } from "@linky-fit/linky-core/lib/storeWrite";
-import { platformAtom } from "../platform";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { allowTestMintsAtom } from "../session/settings";
-import { appOwnerIdAtom, settingsRepositoryAtom } from "../session/store";
+import {
+  appOwnerIdAtom,
+  settingsRepositoryAtom,
+} from "@linky-fit/linky-core/state/session/store";
 import { ownerStorageKey } from "./ownerStorage";
 
 export interface DefaultMintChoice {

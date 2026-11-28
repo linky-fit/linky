@@ -11,7 +11,7 @@ import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { contactsAtom } from "../app/state/contacts/readModel";
 import { defaultMintAtom } from "../app/state/wallet/defaultMint";
-import { payWithCashuEnabledAtom } from "../app/state/wallet/prefs";
+import { payWithCashuEnabledAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import { navigateTo } from "../hooks/useRouting";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import {

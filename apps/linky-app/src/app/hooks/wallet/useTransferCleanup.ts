@@ -3,7 +3,10 @@ import React from "react";
 import { isOpenTransfer } from "../../lib/cashuTransfers";
 import { tokenProofsKey } from "@linky-fit/linky-core/lib/tokenText";
 import type { CashuTransferLifecycle } from "../../state/linkshu/commands";
-import type { ContactRowLike, LocalNostrMessage } from "../../types/appTypes";
+import type {
+  ContactRowLike,
+  LocalNostrMessage,
+} from "@linky-fit/linky-core/types/appTypes";
 import { decodeNpubOnce } from "../messages/contactIdentity";
 
 interface UseTransferCleanupParams {

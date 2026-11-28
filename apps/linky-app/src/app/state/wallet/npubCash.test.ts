@@ -6,7 +6,7 @@ import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { localStorageKv } from "../../../utils/storage";
 import type { ReceiveCashuToken } from "../linkshu/commands";
 import { makeNpubCashCommands, makeNpubCashSession } from "./npubCash";
-import { makeWalletOps } from "./opQueue";
+import { makeWalletOps } from "@linky-fit/linky-core/state/wallet/opQueue";
 import {
   Amount,
   CounterLockTimeout,

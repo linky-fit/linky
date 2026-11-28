@@ -12,23 +12,23 @@ import { getContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import { unknownNamesAtom } from "../../state/contacts/chatContacts";
+import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
 import {
   unknownSendersAtom,
   type UnknownSender,
 } from "../../state/contacts/displayContacts";
 import { blockListAtom } from "../../state/contacts/blockList";
-import { peerListingsAtom } from "../../state/contacts/listings";
+import { peerListingsAtom } from "@linky-fit/linky-core/state/contacts/listings";
 import { profileCacheAtom } from "../../state/contacts/profiles";
 import { contactsAtom } from "../../state/contacts/readModel";
 import {
   currentNpubAtom,
   currentPubkeyAtom,
-} from "../../state/session/session";
+} from "@linky-fit/linky-core/state/session/session";
 import type {
   ContactRowLike,
   ProxyPaymentPayerContact,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import {
   normalizePubkeyHex,
   readUnknownContactIdPubkey,

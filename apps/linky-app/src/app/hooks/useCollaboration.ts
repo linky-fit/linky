@@ -9,8 +9,8 @@ import { blockListAtom } from "../state/contacts/blockList";
 import {
   peerListingsAtom,
   peerListingsReachReader,
-} from "../state/contacts/listings";
-import type { ContactRowLike } from "../types/appTypes";
+} from "@linky-fit/linky-core/state/contacts/listings";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import type { MessageMentionListing } from "@linky-fit/linky-core/lib/messageMentions";
 import { formatListingPrice, listingOfRecord } from "../lib/listings";
 import {
@@ -18,7 +18,7 @@ import {
   peerListingEntries,
   type ListingSource,
 } from "../lib/listingAudience";
-import { currentPubkeyAtom } from "../state/session/session";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import {
   useContacts,
   useNpubMessageContactInfo,

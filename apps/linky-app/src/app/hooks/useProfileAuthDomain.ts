@@ -75,8 +75,8 @@ import {
   slip39SeedAtom,
   type NostrIdentitySource,
   type PendingIdentitySwitch,
-} from "../state/session/identity";
-import { currentNpubAtom } from "../state/session/session";
+} from "@linky-fit/linky-core/state/session/identity";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { useMessagesCommands } from "./messages/useMessagesCommands";
 import { buildLinkstrConfig } from "./useLinkstrConfigSync";
 import { clearLegacyLaneStorage } from "../migrations/laneToShardMigration";
@@ -88,9 +88,11 @@ import { prepareProfilePicture } from "../lib/profilePicture";
 import {
   checkIdentityForSwitch,
   profileForIdentitySwitch,
+} from "../lib/keySwitchProfile";
+import {
   type IdentityProfileSource,
   type IdentitySwitchTarget,
-} from "../lib/keySwitchProfile";
+} from "@linky-fit/linky-core/state/session/identity";
 import { fetchOwnedLightningAddress } from "../../utils/npubCashInfo";
 import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 

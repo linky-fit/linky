@@ -7,7 +7,7 @@ import {
   saveNpubContactAtom,
   type SavedNpubContact,
 } from "../../state/contacts/commands";
-import { currentNpubAtom } from "../../state/session/session";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { useSetStatus, useTranslation } from "../shell";
 
 /**

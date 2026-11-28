@@ -23,13 +23,16 @@ import {
   isIdentityChangeMessageContent,
   type IdentityChangeMessageSource,
 } from "@linky-fit/linky-core/lib/identityChangeMessage";
-import { sessionAtom, sessionSecrets } from "../session/session";
+import {
+  sessionAtom,
+  sessionSecrets,
+} from "@linky-fit/linky-core/state/session/session";
 import {
   contactsRepositoryAtom,
   conversationsRepositoryAtom,
   SessionSignedOut,
   unknownSendersRepositoryAtom,
-} from "../session/store";
+} from "@linky-fit/linky-core/state/session/store";
 
 export interface IdentityChange {
   readonly changedAtSec: number;

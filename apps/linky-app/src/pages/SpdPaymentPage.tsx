@@ -12,7 +12,7 @@ import {
   TextField,
   ListRow,
 } from "@linky-fit/ui";
-import type { ContactRowLike } from "../app/types/appTypes";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import React from "react";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import { useWalletBalance } from "../app/hooks/wallet/useWalletInventory";

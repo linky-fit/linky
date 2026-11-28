@@ -17,7 +17,7 @@ import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import type {
   ContactIdentityRowLike,
   UpdateLocalNostrMessage,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 
 type EnqueueOutbox = (
   input: EnqueueOutboxInput,

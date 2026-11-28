@@ -6,7 +6,7 @@ import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import type {
   LocalNostrMessage,
   RouteWithOptionalId,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import { resolveSeenReceiptAdvance } from "@linky-fit/linky-core/lib/chatSeenReceipt";
 import { summarizeConversationReadTimes } from "@linky-fit/linky-core/lib/chatUnread";
 

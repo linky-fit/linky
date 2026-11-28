@@ -25,25 +25,28 @@ import {
   pendingUnknownContactAddAtom,
   unknownNamesAtom,
   type PendingContactsGroupAssignment,
-} from "../../state/contacts/chatContacts";
+} from "@linky-fit/linky-core/state/contacts/chatContacts";
 import { contactsCommandsAtom } from "../../state/contacts/commands";
 import {
   contactFormAtom,
   contactNewPrefillAtom,
   contactNewStepAtom,
   makeEmptyContactForm,
-} from "../../state/contacts/contactForm";
+} from "@linky-fit/linky-core/state/contacts/contactForm";
 import { syncMuteListAtom } from "../../state/contacts/muteList";
 import { profileCacheAtom } from "../../state/contacts/profiles";
 import {
   contactGroupsAtom,
   contactsAtom,
 } from "../../state/contacts/readModel";
-import { currentNpubAtom, currentNsecAtom } from "../../state/session/session";
+import {
+  currentNpubAtom,
+  currentNsecAtom,
+} from "@linky-fit/linky-core/state/session/session";
 import {
   contactPaymentIntentAtom,
   payAmountAtom,
-} from "../../state/wallet/contactPay";
+} from "@linky-fit/linky-core/state/wallet/contactPay";
 import {
   buildUnknownContactId,
   normalizePubkeyHex,

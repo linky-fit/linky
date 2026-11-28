@@ -34,18 +34,17 @@ import {
   evoluAtom,
   evoluRelaySettingsAtom,
   type OpenedEvolu,
-} from "./app/state/session/evolu";
+} from "@linky-fit/linky-core/state/session/evolu";
 import {
   evoluDatabaseInfoAtom,
   evoluLastErrorAtom,
   evoluServerProbesReadyAtom,
   evoluServersAtom,
-} from "./app/state/session/evoluSettings";
-
-export type EvoluServerStatus = "checking" | "connected" | "disconnected";
-/** What blocks Evolu, or a relay that stores no more for the account. */
-export type EvoluError = Evolu.EvoluError | ProtocolQuotaError;
-export type EvoluErrorType = EvoluError["type"];
+} from "@linky-fit/linky-core/state/session/evoluSettings";
+import type {
+  EvoluError,
+  EvoluServerStatus,
+} from "@linky-fit/linky-core/state/session/evoluSettings";
 
 const createQuery = Evolu.createQueryBuilder(LinkyEvoluSchema);
 

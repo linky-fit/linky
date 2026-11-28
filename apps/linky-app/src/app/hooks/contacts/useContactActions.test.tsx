@@ -7,7 +7,7 @@ import React, { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import { readBlockList } from "../../lib/blockList";
-import type { PushToastOptions } from "../../state/shell/toasts";
+import type { PushToastOptions } from "@linky-fit/linky-core/state/shell/toasts";
 
 interface TestContact {
   id: ContactId;
@@ -62,14 +62,19 @@ vi.mock("../../state/contacts/commands", () => ({
 vi.mock("../../state/contacts/muteList", () => ({
   syncMuteListAtom: Atom.make(() => mocks.syncMuteList),
 }));
-vi.mock("../../state/session/session", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../state/session/session")>()),
-  currentNsecAtom: Atom.make("nsec1test"),
-}));
+vi.mock(
+  "@linky-fit/linky-core/state/session/session",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@linky-fit/linky-core/state/session/session")
+    >()),
+    currentNsecAtom: Atom.make("nsec1test"),
+  }),
+);
 
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { navigateTo } from "../../../hooks/useRouting";
-import { unknownNamesAtom } from "../../state/contacts/chatContacts";
+import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
 import {
   useBlockEditedContact,
   useDeleteContact,

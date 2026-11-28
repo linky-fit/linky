@@ -26,7 +26,7 @@ import type {
   RouteWithOptionalId,
   UpdateLocalNostrMessage,
   UpdateLocalNostrReaction,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import {
   applyChatMessageDeletion,
   applyChatMessageReceived,

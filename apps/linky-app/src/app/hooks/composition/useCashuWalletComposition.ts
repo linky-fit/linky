@@ -22,8 +22,8 @@ import { useRequestMintUrls } from "../mint/useRequestMintUrls";
 import {
   lightningInvoiceAutoPayLimitAtom,
   payWithCashuEnabledAtom,
-} from "../../state/wallet/prefs";
-import { receiveTokenDraftAtom } from "../../state/wallet/tokenActivity";
+} from "@linky-fit/linky-core/state/wallet/prefs";
+import { receiveTokenDraftAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
 import { useDefaultMint } from "../wallet/useDefaultMint";
 import { useNpubCash } from "../wallet/useNpubCash";
 import { useLnurlWithdraw } from "../wallet/useLnurlWithdraw";

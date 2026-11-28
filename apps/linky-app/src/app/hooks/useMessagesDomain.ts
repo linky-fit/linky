@@ -36,7 +36,7 @@ import {
 } from "../state/messages/readModel";
 import { useMessageWrites } from "./messages/useMessageWrites";
 import { useUnknownSenderOverlayMigration } from "../migrations/useUnknownSenderOverlayMigration";
-import type { LocalNostrMessage } from "../types/appTypes";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import {
   dedupeNostrMessagesByPriority,
   getLocalNostrMessageClientKey,

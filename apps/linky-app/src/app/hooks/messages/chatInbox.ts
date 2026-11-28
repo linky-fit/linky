@@ -18,7 +18,7 @@ import type {
   LocalNostrMessage,
   PaymentLogData,
   UpdateLocalNostrMessage,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import {
   carriesPayment,
   DELETED_MESSAGE_CONTENT,

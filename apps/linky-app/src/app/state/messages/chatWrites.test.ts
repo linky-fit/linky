@@ -6,15 +6,15 @@ import { describe, expect, it, vi } from "vitest";
 import {
   makeTestAppRegistry,
   openTestEvolu,
-  signedInSession,
 } from "../../../testUtils/appRegistry";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
-import type { NewLocalNostrMessage } from "../../types/appTypes";
+import type { NewLocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import {
   appOwnerIdAtom,
   conversationsRepositoryAtom,
   SessionSignedOut,
-} from "../session/store";
+} from "@linky-fit/linky-core/state/session/store";
 import { chatWritesAtom } from "./chatWrites";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());

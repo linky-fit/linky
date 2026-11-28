@@ -6,7 +6,7 @@ import {
 } from "@linky-fit/linkstr";
 import { describe, expect, it } from "vitest";
 import { buildCashuPaymentRequestMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import type { LocalNostrMessage } from "../../types/appTypes";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import {
   dedupeChatMessages,
   dedupeNostrMessagesByPriority,

@@ -10,7 +10,7 @@ import {
   normalizeMintUrl,
 } from "../../../utils/mint";
 import type { MintIcon } from "../../../utils/mint";
-import type { LocalMintInfoRow } from "../../types/appTypes";
+import type { LocalMintInfoRow } from "@linky-fit/linky-core/types/appTypes";
 import { isRecord } from "@linky-fit/linky-core/utils/unknown";
 
 interface MintInfoRowLike {

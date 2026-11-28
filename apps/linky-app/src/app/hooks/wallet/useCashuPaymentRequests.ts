@@ -22,7 +22,7 @@ import {
   parseCashuPaymentRequestMessage,
   type CashuPaymentRequestMessageInfo,
 } from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import type { ReplyContext } from "../../state/messages/chat";
+import type { ReplyContext } from "@linky-fit/linky-core/state/messages/chat";
 import { allowTestMintsAtom } from "../../state/session/settings";
 import type { PendingCashuPaymentRequest } from "../../state/shell/confirmations";
 import { defaultMintAtom } from "../../state/wallet/defaultMint";
@@ -36,7 +36,7 @@ import type {
   ContactRowLike,
   LocalNostrMessage,
   LoggedPaymentEventParams,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import type { useContactsMessagingComposition } from "../composition/useContactsMessagingComposition";
 import { normalizePubkeyHex } from "../messages/contactIdentity";
 import { useRequestMintUrls } from "../mint/useRequestMintUrls";

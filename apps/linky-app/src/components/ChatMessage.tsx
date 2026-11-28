@@ -62,7 +62,7 @@ import { isStandaloneCashuTokenMessage } from "@linky-fit/linky-core/lib/tokenTe
 import type {
   ChatReactionChip,
   LocalNostrMessage,
-} from "../app/types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import { firstName } from "@linky-fit/linky-core/utils/formatting";
 import type { MintIcon } from "../utils/mint";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";

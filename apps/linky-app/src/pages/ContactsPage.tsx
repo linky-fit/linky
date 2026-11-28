@@ -24,7 +24,7 @@ import {
   useNearbyContacts,
 } from "../app/hooks/useBeacon";
 import { useContactRows } from "../app/hooks/useLinksync";
-import type { ContactRowLike } from "../app/types/appTypes";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import { navigateTo } from "../hooks/useRouting";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import {

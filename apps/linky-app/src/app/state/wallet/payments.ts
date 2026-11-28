@@ -58,7 +58,7 @@ import type {
   ContactRowLike,
   PaymentTelemetryMethod,
   PaymentTelemetryPaymentType,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import {
   linkshuCommandsAtom,
   type LinkshuCommands,
@@ -69,9 +69,12 @@ import {
   linkstrCommands,
   type LinkstrCommands,
 } from "@linky-fit/linkstr-react";
-import { platformAtom } from "../platform";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { allowTestMintsAtom } from "../session/settings";
-import { currentNpubAtom, currentNsecAtom } from "../session/session";
+import {
+  currentNpubAtom,
+  currentNsecAtom,
+} from "@linky-fit/linky-core/state/session/session";
 import { defaultMintAtom } from "./defaultMint";
 import { mintInfoByUrlAtom, mintInfoDedupedAtom } from "./mintInfo";
 import { planDefaultMintMove } from "./moveFunds";
@@ -80,7 +83,10 @@ import {
   sendFeeAllowance,
   type PaymentRequestMintPlan,
 } from "./paymentRequestPlan";
-import { walletOpsAtom, type WalletOps } from "./opQueue";
+import {
+  walletOpsAtom,
+  type WalletOps,
+} from "@linky-fit/linky-core/state/wallet/opQueue";
 import { logPayStep, paymentLogAtom, type PaymentLog } from "./paymentLog";
 
 /** Whether the wallet can pay an amount from one mint. */

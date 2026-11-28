@@ -24,7 +24,7 @@ import {
 } from "@linky-fit/ui";
 import React from "react";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
-import { walletOpRunningAtom } from "../app/state/wallet/opQueue";
+import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import {
   useRecurringMintUrl,
   useRecurringPaymentsActions,

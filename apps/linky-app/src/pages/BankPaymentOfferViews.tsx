@@ -29,7 +29,10 @@ import {
   isPrivatePdfPayload,
   type PrivateImageMessagePayload,
 } from "../app/lib/privateImageMessage";
-import type { ContactRowLike, LocalNostrMessage } from "../app/types/appTypes";
+import type {
+  ContactRowLike,
+  LocalNostrMessage,
+} from "@linky-fit/linky-core/types/appTypes";
 import { DisplayAmount } from "../components/DisplayAmount";
 import { PrivateFileBubble } from "../components/PrivateFileBubble";
 import { PrivateImageBubble } from "../components/PrivateImageBubble";

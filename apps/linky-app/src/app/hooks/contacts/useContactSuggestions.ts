@@ -19,7 +19,10 @@ import {
   getBestNostrName,
 } from "@linky-fit/linky-core/utils/formatting";
 import { isLinkyProfile } from "../../lib/linkyProfile";
-import { contactSuggestionsAtom } from "../../state/contacts/contactForm";
+import {
+  contactSuggestionsAtom,
+  type ContactSuggestionCandidate,
+} from "@linky-fit/linky-core/state/contacts/contactForm";
 
 const CONTACT_SUGGESTION_LIMIT = 3;
 const CONTACT_SUGGESTION_WINDOW_SECONDS = 60 * 60;
@@ -34,15 +37,6 @@ const CONTACT_SUGGESTION_DISCOVERY: DiscoverActiveProfilesOptions = {
   activityKinds: [STATUS_EVENT_KIND],
   authorScanLimit: 200,
 };
-
-export interface ContactSuggestionCandidate {
-  lnAddress: string;
-  name: string;
-  npub: string;
-  pictureUrl: string | null;
-  query: string;
-  displayLnAddress: string;
-}
 
 const getProfileLightningAddress = (metadata: ProfileMetadata): string =>
   (metadata.lud16 ?? "").trim() || (metadata.lud06 ?? "").trim();

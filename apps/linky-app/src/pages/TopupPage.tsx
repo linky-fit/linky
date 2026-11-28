@@ -4,7 +4,7 @@ import type { FC } from "react";
 import { useTranslation } from "../app/hooks/shell";
 import { useTopupInvoice } from "../app/hooks/topup/useTopupFlow";
 import { useOnchainTransfersShown } from "../app/hooks/useOnchainTransfers";
-import { currentNpubAtom } from "../app/state/session/session";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { AmountKeypad } from "../components/AmountKeypad";
 import { PaymentNoteInput } from "../components/PaymentNoteInput";
 import { useAmountInputKeypad } from "../components/useAmountInputKeypad";

@@ -1,5 +1,5 @@
 import type { RecurringRail } from "@linky-fit/recurring-payment";
-import type { ContactRowLike } from "../types/appTypes";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 
 type RailContact = Pick<ContactRowLike, "lnAddress" | "npub">;
 

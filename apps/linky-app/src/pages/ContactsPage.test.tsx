@@ -3,7 +3,7 @@ import { createIdFromString } from "@linky-fit/linksync";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NearbyContact } from "../app/lib/beaconStore";
-import type { ContactRowLike } from "../app/types/appTypes";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import { navigateTo } from "../hooks/useRouting";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { ContactsPage } from "./ContactsPage";

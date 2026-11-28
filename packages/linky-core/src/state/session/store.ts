@@ -21,7 +21,7 @@ import { Effect, Schema } from "effect";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { platformAtom } from "../platform";
 import { evoluAtom } from "./evolu";
-import { reportLinkyEvoluEvent } from "@linky-fit/linky-core/state/session/evoluInspector";
+import { reportLinkyEvoluEvent } from "./evoluInspector";
 
 export class SessionSignedOut extends Schema.TaggedError<SessionSignedOut>()(
   "SessionSignedOut",

@@ -30,7 +30,10 @@ import {
   reserveBankPaymentOfferBankDetails,
   rememberBankPaymentOfferStaggerQueue,
 } from "../lib/bankPaymentOfferStorage";
-import type { ContactRowLike, LocalNostrMessage } from "../types/appTypes";
+import type {
+  ContactRowLike,
+  LocalNostrMessage,
+} from "@linky-fit/linky-core/types/appTypes";
 
 type SendBankOffer = (
   draft: BankOfferDraft,
@@ -51,12 +54,10 @@ import {
   bankOfferDefaultsAtom,
   bankPaymentOfferMessagesAtom,
 } from "../state/messages/bankOffers";
-import { platformAtom } from "../state/platform";
-import { sessionAtom } from "../state/session/session";
-import {
-  signedInSession,
-  testPlatformPorts,
-} from "../../testUtils/appRegistry";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
+import { testPlatformPorts } from "../../testUtils/appRegistry";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
 import {
   useActiveBankPaymentOfferContacts,
   useBankPaymentOffers,
