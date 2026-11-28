@@ -18,8 +18,8 @@
     "@linky-fit/identity": "workspace:*",
     "effect": "^4.0.0",
     "nostr-tools": "^2.25.2",
-    "react": "^19.2.3",
-    "react-dom": "^19.2.3",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
     "@evolu/common": "8.29.0",
     "@evolu/web": "3.9.0",
     "@noble/hashes": "^2.0.1"

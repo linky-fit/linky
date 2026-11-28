@@ -27,11 +27,11 @@
     "tamagui": "2.7.7"
   },
   "peerDependencies": {
-    "react": ">=19.2.3 <20",
-    "react-dom": ">=19.2.3 <20",
-    "react-native": ">=0.86 <0.88",
-    "react-native-svg": ">=15.15.4 <16",
-    "react-native-web": "~0.21.0",
+    "react": ">=19.3.0 <20",
+    "react-dom": ">=19.3.0 <20",
+    "react-native": ">=0.88 <0.89",
+    "react-native-svg": ">=15.16.0 <16",
+    "react-native-web": "~0.21.4",
     "vite": ">=7"
   },
   "peerDependenciesMeta": {
@@ -54,11 +54,11 @@
     "eslint": "^9.39.1",
     "jsdom": "^28.1.0",
     "prettier": "^3.4.2",
-    "react": "^19.2.3",
-    "react-dom": "^19.2.3",
-    "react-native": "0.86.3",
-    "react-native-svg": "15.15.4",
-    "react-native-web": "0.21.3",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "react-native": "0.88.1",
+    "react-native-svg": "15.16.0",
+    "react-native-web": "0.21.4",
     "typescript": "npm:@typescript/typescript6@~6.0.2",
     "vite": "^7.2.4",
     "vitest": "^4.0.18"
