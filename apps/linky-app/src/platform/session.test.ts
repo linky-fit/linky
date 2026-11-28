@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { testPlatformPorts } from "../testUtils/appRegistry";
-import type { SecretRead } from "./ports";
+import type { SecretRead } from "@linky-fit/linky-core/platform/ports";
 import { loadSession, mirrorPushNsec } from "./session";
 
 const mocks = vi.hoisted(() => ({

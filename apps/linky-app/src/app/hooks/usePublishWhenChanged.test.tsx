@@ -8,7 +8,7 @@ import {
 import { Exit } from "effect";
 import React, { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { KeyValuePort } from "../../platform/ports";
+import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
 import { usePublishWhenChanged } from "./usePublishWhenChanged";
 

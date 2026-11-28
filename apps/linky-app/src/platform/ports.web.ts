@@ -5,7 +5,10 @@ import {
 import { localStorageKv, safeLocalStorageGet } from "../utils/storage";
 import { getUnknownErrorMessage } from "../utils/unknown";
 import { asNonEmptyString } from "../utils/validation";
-import type { PlatformPorts, SecretRead } from "./ports";
+import type {
+  PlatformPorts,
+  SecretRead,
+} from "@linky-fit/linky-core/platform/ports";
 import { isNativePlatform } from "./runtime";
 import { readNativeSecret } from "./secretStorage";
 import { envEvoluServerUrls, isDevBuild, isE2eBuild } from "./buildEnv";

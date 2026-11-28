@@ -1,7 +1,7 @@
 import { ListingsDocument, Pubkey } from "@linky-fit/linkstr";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
-import type { KeyValuePort } from "../../../platform/ports";
+import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
 import {
   forgetLegacyPeerListings,
   loadLegacyPeerListings,

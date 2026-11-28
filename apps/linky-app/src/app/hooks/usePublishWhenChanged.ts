@@ -7,7 +7,7 @@ import { Cause, Exit } from "effect";
 import React from "react";
 import { reportAppLog } from "../../devtools/inspector/appLog";
 import { subscribeAppHidden } from "../../platform/appHidden";
-import type { KeyValuePort } from "../../platform/ports";
+import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
 import { nowSeconds } from "../../utils/time";
 import { listingsPublishFingerprint } from "../lib/listings";
 
