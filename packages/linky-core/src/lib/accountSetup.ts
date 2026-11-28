@@ -1,7 +1,10 @@
 import { looksLikeSlip39Share } from "@linky-fit/identity";
 import { ProfileMetadata } from "@linky-fit/linkstr";
 import { appOwnerFromMnemonic } from "@linky-fit/linksync";
-import { markAwaitingFirstHydration } from "@linky-fit/linksync/evolu";
+import {
+  isAwaitingFirstHydration,
+  markAwaitingFirstHydration,
+} from "@linky-fit/linksync/evolu";
 import type { Lang } from "../i18n/index";
 import {
   identitySecretEntries,
@@ -9,6 +12,7 @@ import {
 } from "../platform/identitySecrets";
 import type {
   IdentitySecretsWrite,
+  KeyValuePort,
   PlatformPorts,
   SecretsPort,
 } from "../platform/ports";
@@ -126,6 +130,18 @@ const unsavedSecretKeys = async (
 };
 
 /**
+ * Holds the account's writes until its data arrives. Set before its identity
+ * is saved, so it never boots without the hold; left without one, it holds
+ * only that account, which this device reaches again only by a restore.
+ */
+const markRestoredAccount = (kv: KeyValuePort, appMnemonic: string): void => {
+  markAwaitingFirstHydration(kv, appMnemonic);
+  const owner = appOwnerFromMnemonic(appMnemonic);
+  if (owner === null || !isAwaitingFirstHydration(kv, owner.id))
+    throw new Error("The device's storage did not save the restore marker");
+};
+
+/**
  * Saves the identity as this device's account; a restored one holds every
  * write until its data arrives. Rejects when the secure store refused the
  * secrets or does not read them all back, in which case nothing is signed
@@ -136,11 +152,11 @@ export const adoptAccount = async (
   secrets: IdentitySecretsWrite,
   { restored }: { readonly restored: boolean },
 ): Promise<void> => {
+  if (restored) markRestoredAccount(kv, secrets.appMnemonic);
   await secretsPort.persistIdentity(secrets);
   const unsaved = await unsavedSecretKeys(secretsPort, secrets);
   if (unsaved.length > 0) {
     await secretsPort.clearIdentity();
     throw new SecretsNotSaved(unsaved);
   }
-  if (restored) markAwaitingFirstHydration(kv, secrets.appMnemonic);
 };

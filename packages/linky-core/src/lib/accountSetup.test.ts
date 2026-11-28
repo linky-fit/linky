@@ -85,28 +85,21 @@ describe("account setup", () => {
   });
 
   it("clears a set the secure store did not keep whole and adopts nothing", async () => {
-    const { secrets, owner } = await newIdentity();
-    const { items, kvItems, kv, ports } = secureStorePorts(
-      "linky.initialMnemonic",
-    );
+    const { secrets } = await newIdentity();
+    const { items, kvItems, ports } = secureStorePorts("linky.initialMnemonic");
 
-    const adopting = adoptAccount(ports, secrets, { restored: true });
+    const adopting = adoptAccount(ports, secrets, { restored: false });
 
     await expect(adopting).rejects.toBeInstanceOf(SecretsNotSaved);
     await expect(adopting).rejects.toMatchObject({
       keys: ["linky.initialMnemonic"],
     });
     expect(items.size).toBe(0);
-    expect(kvItems.has("linky.nostr_identity_source.v1")).toBe(false);
-    expect(isAwaitingFirstHydration(kv, owner.id)).toBe(false);
+    expect(kvItems.size).toBe(0);
   });
 
   it("adopts nothing when the secure store refuses the secrets", async () => {
-    const draft = await draftNewAccount("en");
-    const secrets = draft
-      ? await identitySecretsFromSlip39(draft.nsec, draft.slip39Seed)
-      : null;
-    if (!secrets) throw new Error("no secrets");
+    const { secrets } = await newIdentity();
     const { items, kv } = memoryKv();
     const ports = testPlatformPorts({
       kv,
@@ -117,8 +110,35 @@ describe("account setup", () => {
     });
 
     await expect(
-      adoptAccount(ports, secrets, { restored: true }),
+      adoptAccount(ports, secrets, { restored: false }),
     ).rejects.toThrow("keychain refused");
     expect(items.size).toBe(0);
+  });
+
+  it("stores a restore's hydration marker before its identity, and saves no identity when the marker is refused", async () => {
+    const { secrets, owner } = await newIdentity();
+    const saving = secureStorePorts();
+    const markedBeforeSave = new Array<boolean>();
+    const ports = {
+      ...saving.ports,
+      secrets: {
+        ...saving.ports.secrets,
+        persistIdentity: (write: typeof secrets) => {
+          markedBeforeSave.push(isAwaitingFirstHydration(saving.kv, owner.id));
+          return saving.ports.secrets.persistIdentity(write);
+        },
+      },
+    };
+    await adoptAccount(ports, secrets, { restored: true });
+    expect(markedBeforeSave).toEqual([true]);
+
+    const refusing = secureStorePorts();
+    const full = { ...refusing.kv, setItem: () => {} };
+    await expect(
+      adoptAccount({ ...refusing.ports, kv: full }, secrets, {
+        restored: true,
+      }),
+    ).rejects.toThrow("restore marker");
+    expect(refusing.items.size).toBe(0);
   });
 });
