@@ -1,9 +1,13 @@
 import type { SettingKey } from "@linky-fit/linksync";
 import { Effect, Option } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { resolveAllowTestMints } from "../../lib/testMintGate";
-import { changesAtom } from "@linky-fit/linky-core/state/session/live";
-import { settingsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
+import {
+  allowTestMintsByDefault,
+  resolveAllowTestMints,
+} from "../../lib/testMintGate";
+import { platformAtom } from "../platform";
+import { changesAtom } from "./live";
+import { settingsRepositoryAtom } from "./store";
 
 const settingsChangesAtom = changesAtom(
   settingsRepositoryAtom,
@@ -25,8 +29,10 @@ export const allowTestMintsSettingAtom = Atom.keepAlive(
 );
 
 /** The synced "Allow test mints" preference; unset (or not read yet) follows the build default. */
-export const allowTestMintsAtom = Atom.readable((get) =>
-  resolveAllowTestMints(
+export const allowTestMintsAtom = Atom.readable((get) => {
+  const { config } = get(platformAtom);
+  return resolveAllowTestMints(
     Option.getOrNull(AsyncResult.value(get(allowTestMintsSettingAtom))),
-  ),
-);
+    allowTestMintsByDefault(config.isDev, config.mainMintUrl),
+  );
+});

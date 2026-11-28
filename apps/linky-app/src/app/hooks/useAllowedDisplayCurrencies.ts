@@ -4,7 +4,7 @@ import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import type { DisplayCurrency } from "@linky-fit/linky-core/utils/displayAmounts";
 import { toggleDisplayCurrency } from "@linky-fit/linky-core/lib/displayCurrenciesSetting";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
-import { allowedDisplayCurrenciesAtom } from "../state/shell/displayPrefs";
+import { allowedDisplayCurrenciesAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
 import { useSettingsRepository } from "./useLinksync";
 
 /** The display currencies enabled in Settings, synced across the user's devices. */

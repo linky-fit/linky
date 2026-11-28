@@ -5,7 +5,7 @@ import {
   isTestMintUrl,
   normalizeMintUrl,
   PRODUCTION_MINTS,
-} from "../../../utils/mint";
+} from "@linky-fit/linky-core/utils/mint";
 import type { ProbeLightningFee } from "../composition/useLinkshuComposition";
 
 // A failed probe is not retried on every navigation; successes persist for a

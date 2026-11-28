@@ -4,7 +4,7 @@ import {
   emptyProfileCache,
   profileCacheAtom,
   type ProfileCache,
-} from "../../state/contacts/profiles";
+} from "@linky-fit/linky-core/state/contacts/profiles";
 
 type SetCacheField<K extends keyof ProfileCache> = React.Dispatch<
   React.SetStateAction<ProfileCache[K]>

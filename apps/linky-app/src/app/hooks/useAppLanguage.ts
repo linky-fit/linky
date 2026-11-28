@@ -1,7 +1,7 @@
 import { useAtomSet } from "@linky-fit/linkstr-react";
 import React from "react";
 import type { Lang } from "@linky-fit/linky-core/i18n/index";
-import { displayPrefsAtom } from "../state/shell/displayPrefs";
+import { displayPrefsAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
 import { useTranslation } from "./shell";
 
 /** The UI language with its setter; the language is set on the document. */

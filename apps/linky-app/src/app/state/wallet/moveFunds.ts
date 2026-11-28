@@ -7,16 +7,13 @@ import {
 } from "@linky-fit/linkshu";
 import { Option, Result } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import {
-  MAIN_MINT_URL,
-  normalizeMintUrl,
-  toMintUrl,
-} from "../../../utils/mint";
+import { normalizeMintUrl, toMintUrl } from "@linky-fit/linky-core/utils/mint";
+import { MAIN_MINT_URL } from "../../../utils/mint";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
-import { visibleWalletBalances } from "../../lib/testMintGate";
+import { visibleWalletBalances } from "@linky-fit/linky-core/lib/testMintGate";
 import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
-import { allowTestMintsAtom } from "../session/settings";
+import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
 import { defaultMintAtom } from "./defaultMint";
 import {
   walletOpsAtom,

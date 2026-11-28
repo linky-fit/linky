@@ -18,7 +18,7 @@ import {
 import {
   allowedDisplayCurrenciesAtom,
   displayPrefsAtom,
-} from "../../state/shell/displayPrefs";
+} from "@linky-fit/linky-core/state/shell/displayPrefs";
 import { useAllowedDisplayCurrencies } from "../useAllowedDisplayCurrencies";
 
 export const useSetLang = () => {

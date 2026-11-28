@@ -29,7 +29,7 @@ import {
   applyOwnChatMessageConfirmed,
   type ChatInboxContext,
 } from "./chatInbox";
-import { buildUnknownContactId } from "./contactIdentity";
+import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
 
 const peerPubkey = getPublicKey(createSecretKey(2));
 const unknownSenderPubkey = getPublicKey(createSecretKey(3));

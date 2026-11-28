@@ -29,7 +29,7 @@ import {
   formatTimeAgo,
   normalizeLocale,
 } from "@linky-fit/linky-core/utils/formatting";
-import { formatMintHost } from "../utils/mint";
+import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
 
 interface RecurringPaymentPageProps {
   id: string;

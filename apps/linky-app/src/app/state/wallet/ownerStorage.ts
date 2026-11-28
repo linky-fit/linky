@@ -4,7 +4,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import {
   CASHU_SEEN_MINTS_STORAGE_KEY,
   normalizeMintUrl,
-} from "../../../utils/mint";
+} from "@linky-fit/linky-core/utils/mint";
 import { readKvJson, writeKvJson } from "@linky-fit/linky-core/utils/storage";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { appOwnerIdAtom } from "@linky-fit/linky-core/state/session/store";

@@ -7,7 +7,7 @@ import {
   isUnknownContactId,
   normalizePubkeyHex,
   readUnknownContactIdPubkey,
-} from "../../hooks/messages/contactIdentity";
+} from "@linky-fit/linky-core/lib/contactIdentity";
 import { bankPaymentOfferMessagesAtom } from "../messages/bankOffers";
 import {
   localMessagesAtom,

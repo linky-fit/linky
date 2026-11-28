@@ -11,7 +11,7 @@ import { Effect } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { trimString } from "@linky-fit/linky-core/utils/validation";
-import { readUnknownContactIdPubkey } from "../../hooks/messages/contactIdentity";
+import { readUnknownContactIdPubkey } from "@linky-fit/linky-core/lib/contactIdentity";
 import {
   contactIdByConversationId,
   toLocalNostrMessage,

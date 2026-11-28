@@ -50,7 +50,7 @@ import { useAmountInputKeypad } from "../components/useAmountInputKeypad";
 import { navigateTo } from "../hooks/useRouting";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { normalizeLocale } from "@linky-fit/linky-core/utils/formatting";
-import { formatMintHost } from "../utils/mint";
+import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 
 type Frequency = Extract<RecurringIntervalUnit, "day" | "week" | "month">;

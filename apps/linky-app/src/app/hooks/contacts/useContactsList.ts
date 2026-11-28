@@ -16,7 +16,7 @@ import {
 } from "../../state/contacts/contactsList";
 import { recentlyAddedContactIdAtom } from "@linky-fit/linky-core/state/contacts/contactForm";
 import { lastVisibleMessageByContactIdAtom } from "../../state/contacts/displayContacts";
-import { contactGroupsAtom } from "../../state/contacts/readModel";
+import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { useRecentBankPaymentOfferOutcomes } from "../useBankPaymentOffers";
 import { useTranslation } from "../shell";
 import {

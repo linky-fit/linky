@@ -4,8 +4,11 @@ import {
   type MintUrl,
   type WalletBalances,
 } from "@linky-fit/linkshu";
-import { isHiddenTestMint, normalizeMintUrl } from "../../../utils/mint";
-import { isSpellingOf } from "../../lib/mintSpelling";
+import {
+  isHiddenTestMint,
+  normalizeMintUrl,
+} from "@linky-fit/linky-core/utils/mint";
+import { isSpellingOf } from "@linky-fit/linky-core/lib/mintSpelling";
 import { planDefaultMintMove } from "./moveFunds";
 
 interface MintBalance {

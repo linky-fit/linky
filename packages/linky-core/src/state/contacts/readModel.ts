@@ -1,20 +1,17 @@
 import { Option } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { getContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
-import {
-  getContactName,
-  isDeletedContact,
-} from "@linky-fit/linky-core/utils/contactName";
-import { keepUnchangedRows } from "@linky-fit/linky-core/utils/structuralSharing";
+import { getContactGroups } from "../../utils/contactGroups";
+import { getContactName, isDeletedContact } from "../../utils/contactName";
+import { keepUnchangedRows } from "../../utils/structuralSharing";
 import {
   joinContactChatState,
   type ContactWithChatState,
-} from "@linky-fit/linky-core/lib/contactChatState";
-import { liveAtom } from "@linky-fit/linky-core/state/session/live";
+} from "../../lib/contactChatState";
+import { liveAtom } from "../session/live";
 import {
   contactsRepositoryAtom,
   conversationsRepositoryAtom,
-} from "@linky-fit/linky-core/state/session/store";
+} from "../session/store";
 
 const NO_ROWS: ReadonlyArray<never> = [];
 

@@ -21,7 +21,7 @@ import {
   allowedDisplayCurrenciesAtom,
   displayPrefsAtom,
   fiatRatesAtom,
-} from "../../state/shell/displayPrefs";
+} from "@linky-fit/linky-core/state/shell/displayPrefs";
 import {
   paidOverlayAtom,
   paidOverlayCommandsAtom,

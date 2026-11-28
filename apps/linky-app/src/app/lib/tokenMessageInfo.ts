@@ -7,7 +7,7 @@ import {
   tokenProofsKey,
 } from "@linky-fit/linky-core/lib/tokenText";
 import { boundedMemo } from "@linky-fit/linky-core/utils/boundedMemo";
-import { isHiddenTestMint } from "../../utils/mint";
+import { isHiddenTestMint } from "@linky-fit/linky-core/utils/mint";
 
 export interface CashuTokenMessageInfo {
   amount: number | null;

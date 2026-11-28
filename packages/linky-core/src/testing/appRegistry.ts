@@ -32,6 +32,7 @@ export const testPlatformPorts = (
     evoluRelayDefaults: [],
     isE2e: false,
     isDev: false,
+    mainMintUrl: "https://cashu.cz",
     recommendedRelays: { nostr: [], evolu: [] },
   },
   lifecycle: {

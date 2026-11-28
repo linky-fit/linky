@@ -12,7 +12,7 @@ import {
 import {
   myProfileMetadataAtom,
   ownedLightningAddressesAtom,
-} from "../../state/contacts/profiles";
+} from "@linky-fit/linky-core/state/contacts/profiles";
 
 interface UseProfileCompositionParams {
   currentNpub: string | null;

@@ -12,7 +12,7 @@ import {
   isFiatRatesStale,
   fetchFiatRates,
 } from "@linky-fit/linkshu";
-import { fiatRatesAtom } from "../state/shell/displayPrefs";
+import { fiatRatesAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
 
 const readCachedFiatRates = () =>
   decodeFiatRates(safeLocalStorageGet(FIAT_RATES_CACHE_STORAGE_KEY));

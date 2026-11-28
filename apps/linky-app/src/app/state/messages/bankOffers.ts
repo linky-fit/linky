@@ -22,7 +22,7 @@ import {
 import {
   buildUnknownContactId,
   readUnknownContactIdPubkey,
-} from "../../hooks/messages/contactIdentity";
+} from "@linky-fit/linky-core/lib/contactIdentity";
 import {
   bankPaymentOfferMessageRow,
   compareBankPaymentOfferRows,
@@ -31,7 +31,7 @@ import type {
   ContactRowLike,
   LocalNostrMessage,
 } from "@linky-fit/linky-core/types/appTypes";
-import { contactsAtom } from "../contacts/readModel";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { kvSeededAtom } from "@linky-fit/linky-core/state/platform";
 import { ownerCommandsAtom } from "@linky-fit/linky-core/state/shell/ownerCommands";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";

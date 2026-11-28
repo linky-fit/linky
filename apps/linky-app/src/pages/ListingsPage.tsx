@@ -31,7 +31,7 @@ import {
   listingAudienceLabel,
   listingAudienceOfRecord,
 } from "../app/lib/listingAudience";
-import { contactGroupsAtom } from "../app/state/contacts/readModel";
+import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import type { DisplayAmountOptions } from "@linky-fit/linky-core/utils/displayAmounts";
 import {

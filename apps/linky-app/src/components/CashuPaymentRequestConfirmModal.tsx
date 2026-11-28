@@ -5,7 +5,7 @@ import { useExactAmountText } from "../app/hooks/useExactAmountText";
 import type { PendingCashuPaymentRequest } from "../app/state/shell/confirmations";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
-import { formatMintHost } from "../utils/mint";
+import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
 import { PaymentConfirmDialog } from "./PaymentConfirmDialog";
 
 interface CashuPaymentRequestConfirmModalProps {

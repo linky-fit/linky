@@ -18,11 +18,11 @@ import {
   describeTaggedCashuError,
   isTransientCashuErrorTag,
 } from "@linky-fit/linky-core/lib/cashuStoredError";
-import { isUnknownContactId } from "../messages/contactIdentity";
+import { isUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
 import type { ReceiveCashuToken } from "../composition/useLinkshuComposition";
 import { touchReceivingMint } from "@linky-fit/linky-core/lib/receivingMint";
 import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
-import { isHiddenTestMint } from "../../../utils/mint";
+import { isHiddenTestMint } from "@linky-fit/linky-core/utils/mint";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 interface CashuTokenMetaRow {

@@ -18,7 +18,7 @@ import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import {
   myProfileAtom,
   profileStatusSavingAtom,
-} from "../../state/contacts/profiles";
+} from "@linky-fit/linky-core/state/contacts/profiles";
 import {
   currentNpubAtom,
   currentNsecAtom,

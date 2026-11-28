@@ -5,7 +5,7 @@ import {
   runWrite,
   type WriteOutcome,
 } from "@linky-fit/linky-core/lib/storeWrite";
-import { allowTestMintsAtom } from "../state/session/settings";
+import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
 import { useSettingsRepository } from "./useLinksync";
 
 /** The synced "Allow test mints" preference; unset follows the build default. */

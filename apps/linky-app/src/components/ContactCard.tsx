@@ -1,5 +1,5 @@
 import { ContactRow, Row, Stack, Text } from "@linky-fit/ui";
-import type { MintIcon } from "../utils/mint";
+import type { MintIcon } from "@linky-fit/linky-core/utils/mint";
 import React from "react";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import {

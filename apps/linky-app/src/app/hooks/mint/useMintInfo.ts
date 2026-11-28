@@ -10,11 +10,10 @@ import React from "react";
 import { useDeferredOnlineReady } from "../../../hooks/useDeferredOnlineReady";
 import {
   isHiddenTestMint,
-  MAIN_MINT_URL,
   normalizeMintUrl,
-  PRESET_MINTS,
   type MintIcon,
-} from "../../../utils/mint";
+} from "@linky-fit/linky-core/utils/mint";
+import { MAIN_MINT_URL, PRESET_MINTS } from "../../../utils/mint";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { linkshuCommandsAtom } from "../../state/linkshu/commands";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";

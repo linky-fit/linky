@@ -2,9 +2,9 @@ import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import {
   isHiddenTestMint,
-  MAIN_MINT_URL,
   normalizeMintUrl,
-} from "../../../utils/mint";
+} from "@linky-fit/linky-core/utils/mint";
+import { MAIN_MINT_URL } from "../../../utils/mint";
 import { mintInfoDedupedAtom } from "../../state/wallet/mintInfo";
 import { useAllowTestMints } from "../useAllowTestMints";
 import { useDefaultMintUrl } from "../wallet/useDefaultMint";

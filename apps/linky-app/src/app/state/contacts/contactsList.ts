@@ -6,7 +6,7 @@ import {
   localMessagesAtom,
   messagesVisibleSinceSecAtom,
 } from "../messages/readModel";
-import { contactsAtom } from "./readModel";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 
 /** The contacts tab's search text. */
 export const contactsSearchAtom = Atom.keepAlive(Atom.make(""));

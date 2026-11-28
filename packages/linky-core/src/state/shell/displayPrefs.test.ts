@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  makeTestAppRegistry,
-  memoryKvPorts,
-} from "../../../testUtils/appRegistry";
+import { makeTestAppRegistry, memoryKvPorts } from "../../testing/appRegistry";
 import { displayPrefsAtom } from "./displayPrefs";
 
 const setup = (initial?: Record<string, string>) => {

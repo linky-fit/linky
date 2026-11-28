@@ -39,7 +39,7 @@ import type {
 import {
   isUnknownContactId,
   readUnknownContactIdPubkey,
-} from "./contactIdentity";
+} from "@linky-fit/linky-core/lib/contactIdentity";
 import { toReactionPatch, toReactionWriteRow } from "./messageRows";
 import { buildReactionUpdate } from "./messageUpdates";
 

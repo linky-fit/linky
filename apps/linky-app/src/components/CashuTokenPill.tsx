@@ -1,6 +1,9 @@
 import { Avatar, Pill, Pressable, Row, Stack, Text } from "@linky-fit/ui";
 import type { PillProps } from "@linky-fit/ui";
-import { fallbackLetterOf, type MintIcon } from "../utils/mint";
+import {
+  fallbackLetterOf,
+  type MintIcon,
+} from "@linky-fit/linky-core/utils/mint";
 
 interface CashuTokenPillProps extends Pick<
   PillProps,

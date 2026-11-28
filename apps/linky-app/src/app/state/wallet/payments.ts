@@ -39,20 +39,20 @@ import {
   type LnurlPayPreview,
   type LnurlPaySuccessAction,
 } from "../../../lnurlPay";
-import { normalizeMintUrl } from "../../../utils/mint";
+import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import type { ReplyContext } from "../../hooks/messages/useSendChatMessage";
 import { publishCashuMessagePayment } from "../../hooks/payments/publishCashuMessagePayment";
 import { reportCashuSendForgotten } from "@linky-fit/linky-core/lib/cashuSendInspector";
 import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
-import { isSpellingOf } from "../../lib/mintSpelling";
+import { isSpellingOf } from "@linky-fit/linky-core/lib/mintSpelling";
 import {
   reportPaymentRequestDelivery,
   reportPaymentRequestLightningMove,
   reportPaymentRequestPlanned,
 } from "@linky-fit/linky-core/lib/paymentRequestInspector";
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import { visibleWalletBalances } from "../../lib/testMintGate";
+import { visibleWalletBalances } from "@linky-fit/linky-core/lib/testMintGate";
 import type {
   ContactPayRowLike,
   ContactRowLike,
@@ -70,7 +70,7 @@ import {
   type LinkstrCommands,
 } from "@linky-fit/linkstr-react";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { allowTestMintsAtom } from "../session/settings";
+import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
 import {
   currentNpubAtom,
   currentNsecAtom,

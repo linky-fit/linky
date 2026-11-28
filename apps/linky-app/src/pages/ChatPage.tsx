@@ -149,7 +149,7 @@ import {
   formatChatDayLabel,
   normalizeLocale,
 } from "@linky-fit/linky-core/utils/formatting";
-import type { MintIcon } from "../utils/mint";
+import type { MintIcon } from "@linky-fit/linky-core/utils/mint";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { boundedMemo } from "@linky-fit/linky-core/utils/boundedMemo";
 import { pickFiles } from "../utils/pickFile";

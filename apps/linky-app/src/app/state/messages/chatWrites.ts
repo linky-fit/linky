@@ -19,7 +19,7 @@ import {
 import {
   isUnknownContactId,
   readUnknownContactIdPubkey,
-} from "../../hooks/messages/contactIdentity";
+} from "@linky-fit/linky-core/lib/contactIdentity";
 import {
   dedupeNostrMessagesByPriority,
   getLocalNostrMessageClientKey,

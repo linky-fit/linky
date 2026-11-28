@@ -9,7 +9,8 @@ import {
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { MAIN_MINT_URL, normalizeMintUrl } from "../../../utils/mint";
+import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
+import { MAIN_MINT_URL } from "../../../utils/mint";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   readContactId,
@@ -19,7 +20,7 @@ import {
 } from "@linky-fit/linky-core/lib/recurringPaymentStore";
 import { pickRecurringRail, recurringRecipient } from "../../lib/recurringRail";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
-import { contactsAtom } from "../../state/contacts/readModel";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { defaultMintAtom } from "../../state/wallet/defaultMint";
 import { payWithCashuEnabledAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import {

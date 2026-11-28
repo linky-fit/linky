@@ -1,5 +1,5 @@
 import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
-import { normalizePubkeyHex } from "../hooks/messages/contactIdentity";
+import { normalizePubkeyHex } from "@linky-fit/linky-core/lib/contactIdentity";
 import { unwrapNotificationOpenValue } from "@linky-fit/linky-core/lib/notificationOpen";
 import { readField } from "@linky-fit/linky-core/utils/unknown";
 

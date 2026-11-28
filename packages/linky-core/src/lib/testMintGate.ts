@@ -1,10 +1,5 @@
 import { NonNegativeAmount, WalletBalances } from "@linky-fit/linkshu";
-import {
-  isHiddenTestMint,
-  isTestMintUrl,
-  MAIN_MINT_URL,
-} from "../../utils/mint";
-import { isDevBuild } from "../../platform/buildEnv";
+import { isHiddenTestMint, isTestMintUrl } from "../utils/mint";
 
 /** A build whose own main mint is a test mint would otherwise hide it and fall back to a production mint. */
 export const allowTestMintsByDefault = (
@@ -14,7 +9,7 @@ export const allowTestMintsByDefault = (
 
 export const resolveAllowTestMints = (
   stored: boolean | null,
-  buildDefault: boolean = allowTestMintsByDefault(isDevBuild, MAIN_MINT_URL),
+  buildDefault: boolean,
 ): boolean => stored ?? buildDefault;
 
 export const withoutHiddenTestMints = <T extends { readonly mint: string }>(

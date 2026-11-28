@@ -47,12 +47,12 @@ import {
   type ListingAudience,
 } from "../app/lib/listingAudience";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
-import { contactGroupsAtom } from "../app/state/contacts/readModel";
+import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import {
   currentNsecAtom,
   currentPubkeyAtom,
 } from "@linky-fit/linky-core/state/session/session";
-import { allowedDisplayCurrenciesAtom } from "../app/state/shell/displayPrefs";
+import { allowedDisplayCurrenciesAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
 import { ListingImage } from "../components/ListingImage";
 import { navigateTo } from "../hooks/useRouting";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";

@@ -7,7 +7,8 @@ import { defaultMintAtom } from "../app/state/wallet/defaultMint";
 import { receiveMethodAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import { DisplayAmount } from "../components/DisplayAmount";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
-import { MAIN_MINT_URL, normalizeMintUrl } from "../utils/mint";
+import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
+import { MAIN_MINT_URL } from "../utils/mint";
 import { optimizeCaseInsensitiveQrPayload } from "@linky-fit/linky-core/utils/qrPayload";
 import type { ReceiveMethod } from "@linky-fit/linky-core/utils/receiveMethod";
 

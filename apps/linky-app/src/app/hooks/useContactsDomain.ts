@@ -13,7 +13,7 @@ import {
   contactRowsAtom,
   contactsAtom,
   conversationRowsAtom,
-} from "../state/contacts/readModel";
+} from "@linky-fit/linky-core/state/contacts/readModel";
 import { useConversationArchiveMigration } from "../migrations/useConversationArchiveMigration";
 import { useHiddenListingsMigration } from "../migrations/useHiddenListingsMigration";
 import { hiddenListingsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";

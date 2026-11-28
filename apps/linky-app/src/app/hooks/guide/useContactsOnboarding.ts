@@ -8,7 +8,7 @@ import {
   contactsOnboardingHasPaidAtom,
   contactsOnboardingHasSentMessageAtom,
 } from "../../state/contacts/onboarding";
-import { contactsAtom } from "../../state/contacts/readModel";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import {
   contactsOnboardingCelebratingAtom,
   contactsOnboardingDismissedAtom,

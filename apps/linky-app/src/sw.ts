@@ -32,7 +32,7 @@ import { createHandlerBoundToURL, precacheAndRoute } from "workbox-precaching";
 import { ExpirationPlugin } from "workbox-expiration";
 import { NavigationRoute, registerRoute } from "workbox-routing";
 import { CacheFirst } from "workbox-strategies";
-import { normalizePubkeyHex } from "./app/hooks/messages/contactIdentity";
+import { normalizePubkeyHex } from "@linky-fit/linky-core/lib/contactIdentity";
 import { bankPaymentOfferMessageText } from "@linky-fit/proxy-payment";
 import {
   onchainOperator,

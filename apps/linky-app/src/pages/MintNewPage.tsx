@@ -9,7 +9,7 @@ import {
   isHiddenTestMint,
   isTestMintUrl,
   normalizeMintUrl,
-} from "../utils/mint";
+} from "@linky-fit/linky-core/utils/mint";
 
 const parseMintUrlInput = (value: string): string | null => {
   const trimmed = value.trim();

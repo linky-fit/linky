@@ -18,7 +18,7 @@ import type {
   LocalNostrReaction,
   UpdateLocalNostrReaction,
 } from "@linky-fit/linky-core/types/appTypes";
-import { resolveNostrChatIdentity } from "./contactIdentity";
+import { resolveNostrChatIdentity } from "@linky-fit/linky-core/lib/contactIdentity";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 const isPubkey = Schema.is(Pubkey);

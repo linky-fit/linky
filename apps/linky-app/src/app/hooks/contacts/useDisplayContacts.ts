@@ -19,8 +19,8 @@ import {
 } from "../../state/contacts/displayContacts";
 import { blockListAtom } from "../../state/contacts/blockList";
 import { peerListingsAtom } from "@linky-fit/linky-core/state/contacts/listings";
-import { profileCacheAtom } from "../../state/contacts/profiles";
-import { contactsAtom } from "../../state/contacts/readModel";
+import { profileCacheAtom } from "@linky-fit/linky-core/state/contacts/profiles";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import {
   currentNpubAtom,
   currentPubkeyAtom,
@@ -32,7 +32,7 @@ import type {
 import {
   normalizePubkeyHex,
   readUnknownContactIdPubkey,
-} from "../messages/contactIdentity";
+} from "@linky-fit/linky-core/lib/contactIdentity";
 import { useTranslation } from "../shell";
 
 export type DisplayContact = ContactRowLike & {

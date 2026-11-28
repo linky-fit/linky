@@ -1,4 +1,4 @@
-import { normalizeMintUrl } from "../../utils/mint";
+import { normalizeMintUrl } from "../utils/mint";
 
 interface MintBalance {
   readonly mint: string;

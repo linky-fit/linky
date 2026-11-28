@@ -28,7 +28,7 @@ import {
   useContacts,
   useNpubMessageContactInfo,
 } from "../app/hooks/contacts/useDisplayContacts";
-import { buildUnknownContactId } from "../app/hooks/messages/contactIdentity";
+import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
 import { useEffectiveProfile } from "../app/hooks/profile/useEffectiveProfile";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import {
@@ -59,7 +59,7 @@ import {
 } from "../app/hooks/useCollaboration";
 import { useStrangerProfile } from "../app/hooks/profile/useStrangerProfile";
 import { blockListAtom } from "../app/state/contacts/blockList";
-import { contactGroupsAtom } from "../app/state/contacts/readModel";
+import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { ListingImage } from "../components/ListingImage";
 import { UnitCyclePressable } from "../components/UnitCyclePressable";

@@ -7,7 +7,7 @@ import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
 import type { IdentitySwitchCheck } from "../lib/keySwitchProfile";
-import { myProfileMetadataAtom } from "../state/contacts/profiles";
+import { myProfileMetadataAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import { messagesCommandsAtom } from "../state/messages/commands";
 import { useProfileAuthDomain } from "./useProfileAuthDomain";
 import { testPlatformPorts } from "../../testUtils/appRegistry";

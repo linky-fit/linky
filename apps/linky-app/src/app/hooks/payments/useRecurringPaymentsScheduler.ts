@@ -39,7 +39,7 @@ import type {
   FiatRates,
 } from "@linky-fit/linky-core/utils/displayAmounts";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
-import { formatMintHost } from "../../../utils/mint";
+import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
 import { acquireWalletWorkGuard } from "../../../utils/pwaUpdate";
 import { withTabLockIfFree } from "../../../utils/storage";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
