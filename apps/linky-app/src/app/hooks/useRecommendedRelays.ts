@@ -11,7 +11,7 @@ import {
 } from "@linky-fit/linky-core/utils/recommendedRelays";
 import { bundledRecommendedRelays } from "../../utils/bundledRecommendedRelays";
 import { localStorageKv } from "../../utils/storage";
-import { recommendedRelaysAtom } from "../state/messages/relays";
+import { recommendedRelaysAtom } from "@linky-fit/linky-core/state/messages/relays";
 import { envEvoluServerUrls, envNostrRelays } from "../../platform/buildEnv";
 
 const RECOMMENDED_RELAYS_URL = "https://linky.fit/recommended-relays";

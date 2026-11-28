@@ -19,7 +19,7 @@ import {
   useTranslation,
 } from "../app/hooks/shell";
 import { useDefaultMintDisplay } from "../app/hooks/wallet/useDefaultMint";
-import { nostrRelayUrlsAtom } from "../app/state/messages/relays";
+import { nostrRelayUrlsAtom } from "@linky-fit/linky-core/state/messages/relays";
 import {
   lightningInvoiceAutoPayLimitAtom,
   payWithCashuEnabledAtom,

@@ -1,15 +1,9 @@
 import { Atom } from "effect/reactivity";
-import {
-  loadCachedRelayLists,
-  withRecommendedNostrRelays,
-} from "../../../utils/nostrRelays";
-import { loadRecommendedRelays } from "@linky-fit/linky-core/utils/recommendedRelays";
-import {
-  lazyStateAtom,
-  platformAtom,
-} from "@linky-fit/linky-core/state/platform";
-import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
-import { ownerCommandsAtom } from "@linky-fit/linky-core/state/shell/ownerCommands";
+import { makeNostrRelays } from "../../utils/nostrRelays";
+import { loadRecommendedRelays } from "../../utils/recommendedRelays";
+import { lazyStateAtom, platformAtom } from "../platform";
+import { currentPubkeyAtom } from "../session/session";
+import { ownerCommandsAtom } from "../shell/ownerCommands";
 
 /** The cached linky.fit relay recommendation; `useRecommendedRelays` refreshes it. */
 export const recommendedRelaysAtom = lazyStateAtom((get) => {
@@ -20,8 +14,11 @@ export const recommendedRelaysAtom = lazyStateAtom((get) => {
 /** The identity's Nostr relays, starting from this device's cache of its relay lists. */
 export const nostrRelayUrlsAtom = lazyStateAtom((get): string[] => {
   const pubkey = get(currentPubkeyAtom);
-  return withRecommendedNostrRelays(
-    (pubkey === null ? null : loadCachedRelayLists(pubkey))?.relayUrls ?? [],
+  const { kv, config } = get(platformAtom);
+  const relays = makeNostrRelays(config.nostrRelays);
+  return relays.withRecommendedNostrRelays(
+    (pubkey === null ? null : relays.loadCachedRelayLists(kv, pubkey))
+      ?.relayUrls ?? [],
     get(recommendedRelaysAtom),
   );
 });
