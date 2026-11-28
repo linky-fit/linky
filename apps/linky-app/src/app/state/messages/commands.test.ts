@@ -19,7 +19,7 @@ import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants
 import {
   toMessageWriteRow,
   toUnknownSenderWriteRow,
-} from "../../hooks/messages/messageRows";
+} from "@linky-fit/linky-core/lib/messageRows";
 import { isIdentityChangeMessageContent } from "@linky-fit/linky-core/lib/identityChangeMessage";
 import type { NewLocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { evoluAtom } from "@linky-fit/linky-core/state/session/evolu";
@@ -30,7 +30,7 @@ import {
   SessionSignedOut,
   unknownSendersRepositoryAtom,
 } from "@linky-fit/linky-core/state/session/store";
-import { messagesCommandsAtom } from "./commands";
+import { messagesCommandsAtom } from "@linky-fit/linky-core/state/messages/commands";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({

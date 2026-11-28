@@ -4,10 +4,10 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import {
   CASHU_SEEN_MINTS_STORAGE_KEY,
   normalizeMintUrl,
-} from "@linky-fit/linky-core/utils/mint";
-import { readKvJson, writeKvJson } from "@linky-fit/linky-core/utils/storage";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { appOwnerIdAtom } from "@linky-fit/linky-core/state/session/store";
+} from "../../utils/mint";
+import { readKvJson, writeKvJson } from "../../utils/storage";
+import { platformAtom } from "../platform";
+import { appOwnerIdAtom } from "../session/store";
 
 /** The device-local storage key `prefix` scoped to the app owner. */
 export const ownerStorageKey = (prefix: string, ownerId: string): string =>

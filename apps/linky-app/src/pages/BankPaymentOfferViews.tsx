@@ -28,7 +28,7 @@ import type {
 import {
   isPrivatePdfPayload,
   type PrivateImageMessagePayload,
-} from "../app/lib/privateImageMessage";
+} from "@linky-fit/linky-core/lib/privateImageMessage";
 import type {
   ContactRowLike,
   LocalNostrMessage,

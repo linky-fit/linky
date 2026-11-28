@@ -1,10 +1,10 @@
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import type { LocalNostrMessage } from "../types/appTypes";
 import {
   carriesPayment,
   DELETED_MESSAGE_CONTENT,
   isDeletedMessage,
-} from "../../lib/deletedMessage";
-import { trimString } from "@linky-fit/linky-core/utils/validation";
+} from "./deletedMessage";
+import { trimString } from "../utils/validation";
 
 type ConversationScope = Pick<LocalNostrMessage, "contactId" | "direction">;
 

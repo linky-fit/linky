@@ -10,7 +10,7 @@ import {
 } from "@linky-fit/linkstr";
 import { createId } from "@linky-fit/linksync";
 import { onchainTransferChannel } from "@linky-fit/onchain-transfer";
-import type { OnchainOperator } from "./app/lib/onchainOperator";
+import type { OnchainOperator } from "@linky-fit/linky-core/lib/onchainOperator";
 import { onchainTransferUpdateFixture } from "./testUtils/onchainTransfers";
 
 const state = vi.hoisted(() => ({
@@ -23,8 +23,10 @@ const state = vi.hoisted(() => ({
 const operatorState = vi.hoisted((): { operator: OnchainOperator | null } => ({
   operator: null,
 }));
-vi.mock("./app/lib/onchainOperator", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./app/lib/onchainOperator")>()),
+vi.mock("./app/lib/configuredOnchainOperator", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("./app/lib/configuredOnchainOperator")
+  >()),
   get onchainOperator() {
     return operatorState.operator;
   },

@@ -2,7 +2,7 @@ import React from "react";
 import {
   decryptPrivateImageMessage,
   type PrivateImageSource,
-} from "../app/lib/privateImageMessage";
+} from "@linky-fit/linky-core/lib/privateImageMessage";
 import { useDivRef } from "./useDivRef";
 import { useLatest } from "./useLatest";
 

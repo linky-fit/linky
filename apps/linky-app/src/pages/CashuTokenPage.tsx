@@ -35,7 +35,7 @@ import {
 } from "../app/hooks/wallet/useWalletInventory";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useContacts } from "../app/hooks/contacts/useDisplayContacts";
-import { localMessagesAtom } from "../app/state/messages/readModel";
+import { localMessagesAtom } from "@linky-fit/linky-core/state/messages/readModel";
 import {
   useInspectCashuProofStates,
   useWalletTokens,
@@ -44,7 +44,7 @@ import { CashuTokenQr } from "../components/CashuTokenQr";
 import { formatStoredCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
 import { canReturnTransfer } from "../app/lib/cashuTransfers";
 
-import { getMintDisplay } from "../app/lib/tokenMessageInfo";
+import { getMintDisplay } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import { DisplayAmount } from "../components/DisplayAmount";
 import { CashuTokenProofStatus } from "../components/CashuTokenProofStatus";
 import type { InspectCashuProofStates } from "../app/hooks/composition/useLinkshuComposition";

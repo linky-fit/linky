@@ -1,12 +1,12 @@
 import { Atom } from "effect/reactivity";
-import { collectUnreadNewestIncomingByContactId } from "@linky-fit/linky-core/lib/chatUnread";
+import { collectUnreadNewestIncomingByContactId } from "../../lib/chatUnread";
 import { bankPaymentOfferMessagesAtom } from "../messages/bankOffers";
 import {
   isShownInChatAtom,
   localMessagesAtom,
   messagesVisibleSinceSecAtom,
 } from "../messages/readModel";
-import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+import { contactsAtom } from "./readModel";
 
 /** The contacts tab's search text. */
 export const contactsSearchAtom = Atom.keepAlive(Atom.make(""));

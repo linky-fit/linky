@@ -53,7 +53,7 @@ import {
   processReactionInboxEvent,
   retryDeferredReactions,
   type ReactionInboxContext,
-} from "./reactionInbox";
+} from "@linky-fit/linky-core/lib/reactionInbox";
 import {
   applyOwnSeenReceiptConfirmed,
   applySeenReceiptReceived,

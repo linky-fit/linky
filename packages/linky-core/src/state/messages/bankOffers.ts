@@ -13,28 +13,25 @@ import { Atom } from "effect/reactivity";
 import {
   BANK_PAYMENT_OFFER_RECIPIENT_COUNT_STORAGE_KEY,
   BANK_PAYMENT_OFFER_STAGGER_DELAY_SEC_STORAGE_KEY,
-} from "@linky-fit/linky-core/utils/constants";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
+} from "../../utils/constants";
+import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
 import {
   getInitialBankPaymentOfferRecipientCount,
   getInitialBankPaymentOfferStaggerDelaySec,
-} from "@linky-fit/linky-core/utils/storage";
+} from "../../utils/storage";
 import {
   buildUnknownContactId,
   readUnknownContactIdPubkey,
-} from "@linky-fit/linky-core/lib/contactIdentity";
+} from "../../lib/contactIdentity";
 import {
   bankPaymentOfferMessageRow,
   compareBankPaymentOfferRows,
 } from "../../lib/bankPaymentOfferRows";
-import type {
-  ContactRowLike,
-  LocalNostrMessage,
-} from "@linky-fit/linky-core/types/appTypes";
-import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import { kvSeededAtom } from "@linky-fit/linky-core/state/platform";
-import { ownerCommandsAtom } from "@linky-fit/linky-core/state/shell/ownerCommands";
-import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import type { ContactRowLike, LocalNostrMessage } from "../../types/appTypes";
+import { contactsAtom } from "../contacts/readModel";
+import { kvSeededAtom } from "../platform";
+import { ownerCommandsAtom } from "../shell/ownerCommands";
+import { currentPubkeyAtom } from "../session/session";
 
 /**
  * The proxy payment offers this session knows; the inbox and the offer

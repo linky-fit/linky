@@ -26,7 +26,7 @@ import {
   unknownNamesAtom,
   type PendingContactsGroupAssignment,
 } from "@linky-fit/linky-core/state/contacts/chatContacts";
-import { contactsCommandsAtom } from "../../state/contacts/commands";
+import { contactsCommandsAtom } from "@linky-fit/linky-core/state/contacts/commands";
 import {
   contactFormAtom,
   contactNewPrefillAtom,

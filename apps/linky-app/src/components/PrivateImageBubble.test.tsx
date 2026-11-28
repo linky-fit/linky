@@ -4,19 +4,24 @@ import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import {
   decryptPrivateImageMessage,
   type PrivateImageMessagePayload,
-} from "../app/lib/privateImageMessage";
+} from "@linky-fit/linky-core/lib/privateImageMessage";
 import { PrivateImageBubble } from "./PrivateImageBubble";
 
-vi.mock("../app/lib/privateImageMessage", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../app/lib/privateImageMessage")>();
-  return {
-    ...actual,
-    decryptPrivateImageMessage: vi.fn(
-      async () => new Blob(["img"], { type: "image/jpeg" }),
-    ),
-  };
-});
+vi.mock(
+  "@linky-fit/linky-core/lib/privateImageMessage",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("@linky-fit/linky-core/lib/privateImageMessage")
+      >();
+    return {
+      ...actual,
+      decryptPrivateImageMessage: vi.fn(
+        async () => new Blob(["img"], { type: "image/jpeg" }),
+      ),
+    };
+  },
+);
 
 const decryptMock = vi.mocked(decryptPrivateImageMessage);
 

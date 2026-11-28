@@ -4,7 +4,7 @@ import { AsyncResult } from "effect/reactivity";
 import {
   messagesCommandsAtom,
   type MessagesCommands,
-} from "../../state/messages/commands";
+} from "@linky-fit/linky-core/state/messages/commands";
 
 /** The message commands; null while signed out or before the store opens. */
 export const useMessagesCommands = (): MessagesCommands | null =>

@@ -14,7 +14,7 @@ import {
   sentTokenClaims,
   takenTokenProofs,
 } from "../../lib/cashuTransfers";
-import { getCashuTokenMessageInfo } from "../../lib/tokenMessageInfo";
+import { getCashuTokenMessageInfo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import {
   visibleWalletBalances,
   withoutHiddenTestMints,

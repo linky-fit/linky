@@ -11,47 +11,37 @@ import {
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import {
-  makeLocalId,
-  trimString,
-} from "@linky-fit/linky-core/utils/validation";
+import { reportAppLog } from "../../inspector/appLog";
+import { makeLocalId, trimString } from "../../utils/validation";
 import {
   isUnknownContactId,
   readUnknownContactIdPubkey,
-} from "@linky-fit/linky-core/lib/contactIdentity";
+} from "../../lib/contactIdentity";
 import {
   dedupeNostrMessagesByPriority,
   getLocalNostrMessageClientKey,
-} from "../../hooks/messages/messageHelpers";
+} from "../../lib/messageHelpers";
 import {
   localMessageFrom,
   toMessagePatch,
   toMessageWriteRow,
   toUnknownSenderWriteRow,
-} from "../../hooks/messages/messageRows";
-import { buildMessageUpdate } from "../../hooks/messages/messageUpdates";
-import {
-  NO_WRITE,
-  runWrite,
-  type WriteOutcome,
-} from "@linky-fit/linky-core/lib/storeWrite";
+} from "../../lib/messageRows";
+import { buildMessageUpdate } from "../../lib/messageUpdates";
+import { NO_WRITE, runWrite, type WriteOutcome } from "../../lib/storeWrite";
 import type {
   AppendedRow,
   AppendLocalNostrMessage,
   LocalNostrMessage,
   NewLocalNostrMessage,
   UpdateLocalNostrMessage,
-} from "@linky-fit/linky-core/types/appTypes";
-import {
-  sessionAtom,
-  sessionSecrets,
-} from "@linky-fit/linky-core/state/session/session";
+} from "../../types/appTypes";
+import { sessionAtom, sessionSecrets } from "../session/session";
 import {
   conversationsRepositoryAtom,
   SessionSignedOut,
   unknownSendersRepositoryAtom,
-} from "@linky-fit/linky-core/state/session/store";
+} from "../session/store";
 
 export interface StoredMessage {
   readonly message: LocalNostrMessage;

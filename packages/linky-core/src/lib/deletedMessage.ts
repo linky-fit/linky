@@ -2,7 +2,7 @@ import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
 import {
   parseCashuPaymentRequestMessage,
   parseLinkyPaymentRequestDeclineMessage,
-} from "@linky-fit/linky-core/lib/paymentRequestMessage";
+} from "./paymentRequestMessage";
 import { getCashuTokenMessageInfo } from "./tokenMessageInfo";
 
 /**

@@ -1,5 +1,5 @@
 import { useOnchainTransfersSync } from "./hooks/useOnchainTransfers";
-import { onchainOperator } from "./lib/onchainOperator";
+import { onchainOperator } from "./lib/configuredOnchainOperator";
 
 const OnchainTransfersViews = (): null => {
   useOnchainTransfersSync();

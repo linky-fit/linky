@@ -12,8 +12,8 @@ import type { PaymentRequestId } from "@linky-fit/linkshu/payment-request";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { paymentRequestIdOfPayment } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { requestIdFulfilledBy } from "../../lib/paymentRequestStatus";
-import { messagesByContactAtom } from "../../state/messages/readModel";
-import { parsePrivateImageMessage } from "../../lib/privateImageMessage";
+import { messagesByContactAtom } from "@linky-fit/linky-core/state/messages/readModel";
+import { parsePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
 import type {
   ContactRowLike,
   LocalNostrMessage,

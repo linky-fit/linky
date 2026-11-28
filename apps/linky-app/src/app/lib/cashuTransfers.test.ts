@@ -16,7 +16,7 @@ import {
   sentTokenClaims,
   takenTokenProofs,
 } from "./cashuTransfers";
-import { getCashuTokenMessageInfo } from "./tokenMessageInfo";
+import { getCashuTokenMessageInfo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import { tokenProofsKey } from "@linky-fit/linky-core/lib/tokenText";
 
 const tokenOf = (name: string) => buildCashuToken({ secretPrefix: name });

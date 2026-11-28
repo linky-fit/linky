@@ -5,7 +5,7 @@ import {
   type OnchainConfig,
 } from "@linky-fit/onchain-transfer";
 import { Effect, Stream } from "effect";
-import { onchainOperator } from "../../lib/onchainOperator";
+import { onchainOperator } from "../../lib/configuredOnchainOperator";
 import { newestOnchainConfig } from "../../lib/onchainTransfers";
 
 export type OnchainConfigState =

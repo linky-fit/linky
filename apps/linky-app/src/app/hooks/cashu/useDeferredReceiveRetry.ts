@@ -11,7 +11,7 @@ import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import type { PaidOverlayDetails } from "@linky-fit/linky-core/lib/paidOverlay";
 import { touchReceivingMint } from "@linky-fit/linky-core/lib/receivingMint";
 import type { ReceivingMintBookkeeping } from "@linky-fit/linky-core/lib/receivingMint";
-import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
+import { readCashuTokenMemo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import type { LoggedPaymentEventParams } from "@linky-fit/linky-core/types/appTypes";
 import type { ResumeDeferredCashuReceives } from "../composition/useLinkshuComposition";
 import { useResumeOnLaunchAndOnline } from "../useResumeOnLaunchAndOnline";

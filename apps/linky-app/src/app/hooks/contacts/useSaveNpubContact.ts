@@ -6,7 +6,7 @@ import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import {
   saveNpubContactAtom,
   type SavedNpubContact,
-} from "../../state/contacts/commands";
+} from "@linky-fit/linky-core/state/contacts/commands";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { useSetStatus, useTranslation } from "../shell";
 

@@ -19,17 +19,17 @@ import {
   makeLocalId,
   trimString,
 } from "@linky-fit/linky-core/utils/validation";
-import { DELETED_MESSAGE_CONTENT } from "../../lib/deletedMessage";
+import { DELETED_MESSAGE_CONTENT } from "@linky-fit/linky-core/lib/deletedMessage";
 import {
   allWrites,
   NO_WRITE,
   type WriteOutcome,
 } from "@linky-fit/linky-core/lib/storeWrite";
-import { chatWritesAtom } from "../../state/messages/chatWrites";
+import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
 import {
   contactMessagesAtom,
   localReactionsAtom,
-} from "../../state/messages/readModel";
+} from "@linky-fit/linky-core/state/messages/readModel";
 import type {
   AppendedRow,
   AppendLocalNostrReaction,
@@ -40,8 +40,11 @@ import {
   isUnknownContactId,
   readUnknownContactIdPubkey,
 } from "@linky-fit/linky-core/lib/contactIdentity";
-import { toReactionPatch, toReactionWriteRow } from "./messageRows";
-import { buildReactionUpdate } from "./messageUpdates";
+import {
+  toReactionPatch,
+  toReactionWriteRow,
+} from "@linky-fit/linky-core/lib/messageRows";
+import { buildReactionUpdate } from "@linky-fit/linky-core/lib/messageUpdates";
 
 const NOT_APPENDED: AppendedRow = { id: "", written: NO_WRITE };
 

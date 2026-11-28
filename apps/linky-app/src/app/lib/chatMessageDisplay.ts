@@ -17,7 +17,7 @@ import {
 import {
   parsePrivateImageMessage,
   privateImagePreviewText,
-} from "./privateImageMessage";
+} from "@linky-fit/linky-core/lib/privateImageMessage";
 import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
 
 const PREVIEW_NPUB_PATTERN =

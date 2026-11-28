@@ -1,8 +1,8 @@
 import type { BankOfferStatus } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { describe, expect, it } from "vitest";
-import { createLinkyBankPaymentOfferEvent } from "../../testUtils/bankPaymentOfferEvent";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import { createLinkyBankPaymentOfferEvent } from "../testing/bankPaymentOfferEvent";
+import type { LocalNostrMessage } from "../types/appTypes";
 import { bankPaymentOfferToOpen } from "./bankPaymentOfferRows";
 
 const offerer = makeIdentity().pubkey;

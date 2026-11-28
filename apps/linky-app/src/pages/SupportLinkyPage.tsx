@@ -18,7 +18,7 @@ import { useSetNavIntent } from "../app/hooks/shell/navIntents";
 import { useLinkyContact } from "../app/hooks/useFeedbackContact";
 import { recurringAmountFromInput } from "../app/lib/recurringAmount";
 import { nextFullHourSec } from "../app/lib/recurringPaymentDisplay";
-import { contactsOnboardingHasSupportedAtom } from "../app/state/contacts/onboarding";
+import { contactsOnboardingHasSupportedAtom } from "@linky-fit/linky-core/state/contacts/onboarding";
 import {
   contactPaymentIntentAtom,
   payAmountAtom,

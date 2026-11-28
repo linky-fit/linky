@@ -7,14 +7,14 @@ import {
 } from "@linky-fit/linkstr-react";
 import React from "react";
 import type { Route } from "../../../types/route";
-import { mergeBankPaymentOffersIntoChatMessages } from "../../lib/bankPaymentOfferRows";
+import { mergeBankPaymentOffersIntoChatMessages } from "@linky-fit/linky-core/lib/bankPaymentOfferRows";
 import { chatMessagePlainText } from "../../lib/chatMessageDisplay";
 import { buildLinkyPaymentRequestDeclineMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import {
-  getChatAttachmentRejection,
   parsePrivateImageMessage,
   privateImagePreviewText,
-} from "../../lib/privateImageMessage";
+} from "@linky-fit/linky-core/lib/privateImageMessage";
+import { getChatAttachmentRejection } from "../../lib/privateImageUpload";
 import {
   chatAttachmentsAtom,
   chatDraftsAtom,
@@ -23,12 +23,12 @@ import {
   replyContextAtom,
   withChatEntry,
 } from "@linky-fit/linky-core/state/messages/chat";
-import { chatWritesAtom } from "../../state/messages/chatWrites";
-import { bankPaymentOfferMessagesAtom } from "../../state/messages/bankOffers";
+import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
+import { bankPaymentOfferMessagesAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
 import {
   chatMessagesAtom,
   reactionsByMessageIdAtom,
-} from "../../state/messages/readModel";
+} from "@linky-fit/linky-core/state/messages/readModel";
 import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import type {
   ContactIdentityRowLike,

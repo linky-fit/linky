@@ -22,7 +22,7 @@ import { isCancelledShareError } from "../platform/fileExport";
 import {
   decryptPrivateImageMessage,
   type PrivateImageMessagePayload,
-} from "../app/lib/privateImageMessage";
+} from "@linky-fit/linky-core/lib/privateImageMessage";
 
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { formatBytes } from "@linky-fit/linky-core/utils/formatting";

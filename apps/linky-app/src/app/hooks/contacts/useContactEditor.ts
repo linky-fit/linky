@@ -47,7 +47,7 @@ import {
   runWrite,
   type WriteOutcome,
 } from "@linky-fit/linky-core/lib/storeWrite";
-import { contactsCommandsAtom } from "../../state/contacts/commands";
+import { contactsCommandsAtom } from "@linky-fit/linky-core/state/contacts/commands";
 import {
   contactFormAtom,
   contactNewPrefillAtom,

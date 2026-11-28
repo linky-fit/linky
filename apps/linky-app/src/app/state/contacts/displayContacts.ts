@@ -2,17 +2,17 @@ import { encodeNpub, Pubkey } from "@linky-fit/linkstr";
 import { Option } from "effect";
 import { Atom } from "effect/reactivity";
 import { keepUnchangedRows } from "@linky-fit/linky-core/utils/structuralSharing";
-import { mergeBankPaymentOffersIntoLastMessageByContactId } from "../../lib/bankPaymentOfferRows";
+import { mergeBankPaymentOffersIntoLastMessageByContactId } from "@linky-fit/linky-core/lib/bankPaymentOfferRows";
 import {
   isUnknownContactId,
   normalizePubkeyHex,
   readUnknownContactIdPubkey,
 } from "@linky-fit/linky-core/lib/contactIdentity";
-import { bankPaymentOfferMessagesAtom } from "../messages/bankOffers";
+import { bankPaymentOfferMessagesAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
 import {
   localMessagesAtom,
   messagesByContactAtom,
-} from "../messages/readModel";
+} from "@linky-fit/linky-core/state/messages/readModel";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { blockListAtom } from "./blockList";
 import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";

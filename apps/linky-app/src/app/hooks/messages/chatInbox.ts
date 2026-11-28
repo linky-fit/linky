@@ -7,7 +7,7 @@ import type {
   OwnChatMessageConfirmed,
   OwnChatMessageDeletionConfirmed,
 } from "@linky-fit/linkstr";
-import { serializePrivateImageMessage } from "../../lib/privateImageMessage";
+import { serializePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
 import {
   allWrites,
   NO_WRITE,
@@ -23,7 +23,7 @@ import {
   carriesPayment,
   DELETED_MESSAGE_CONTENT,
   isDeletedMessage,
-} from "../../lib/deletedMessage";
+} from "@linky-fit/linky-core/lib/deletedMessage";
 import {
   buildUnknownContactId,
   normalizePubkeyHex,

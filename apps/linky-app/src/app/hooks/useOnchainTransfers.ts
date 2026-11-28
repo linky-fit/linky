@@ -21,7 +21,7 @@ import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { navigateTo } from "../../hooks/useRouting";
 import { formatMiddleDots } from "@linky-fit/linky-core/utils/formatting";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { onchainOperator } from "../lib/onchainOperator";
+import { onchainOperator } from "../lib/configuredOnchainOperator";
 import {
   isOnchainSendUnpaid,
   newOnchainTransferProblem,

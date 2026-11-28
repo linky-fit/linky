@@ -11,6 +11,7 @@ import type {
 } from "@linky-fit/linky-core/platform/ports";
 import { bundledRecommendedRelays } from "../utils/bundledRecommendedRelays";
 import { MAIN_MINT_URL } from "../utils/mint";
+import { onchainOperator } from "../app/lib/configuredOnchainOperator";
 import { getPrimaryBrowserLanguage } from "./browserLanguage";
 import { requiresDeviceMotionPermission } from "./deviceMotion";
 import { isNativePlatform } from "./runtime";
@@ -51,6 +52,7 @@ export const makeWebPlatformPorts = (): PlatformPorts => ({
     isE2e: isE2eBuild,
     isDev: isDevBuild,
     mainMintUrl: MAIN_MINT_URL,
+    onchainOperator,
     recommendedRelays: bundledRecommendedRelays,
   },
   lifecycle: {

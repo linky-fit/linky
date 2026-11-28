@@ -10,6 +10,7 @@ import type { SessionState } from "@linky-fit/linky-core/platform/session";
 import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
 import { localStorageKv } from "../utils/storage";
 import { MAIN_MINT_URL } from "../utils/mint";
+import { onchainOperator } from "../app/lib/configuredOnchainOperator";
 import { bundledRecommendedRelays } from "../utils/bundledRecommendedRelays";
 import { getPrimaryBrowserLanguage } from "../platform/browserLanguage";
 import { requiresDeviceMotionPermission } from "../platform/deviceMotion";
@@ -26,6 +27,7 @@ export const testPlatformPorts = (
     isE2e: false,
     isDev: false,
     mainMintUrl: MAIN_MINT_URL,
+    onchainOperator,
     recommendedRelays: bundledRecommendedRelays,
   },
   lifecycle: {

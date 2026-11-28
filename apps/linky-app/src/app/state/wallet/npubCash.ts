@@ -46,7 +46,7 @@ import { withTabLockIfFree } from "../../../utils/storage";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
-import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
+import { readCashuTokenMemo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import type { PaymentTelemetryMethod } from "@linky-fit/linky-core/types/appTypes";
 import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
@@ -60,7 +60,7 @@ import {
   walletOpsAtom,
   type WalletOps,
 } from "@linky-fit/linky-core/state/wallet/opQueue";
-import { ownerStorageAtom } from "./ownerStorage";
+import { ownerStorageAtom } from "@linky-fit/linky-core/state/wallet/ownerStorage";
 import { paymentLogAtom, type PaymentLog } from "./paymentLog";
 
 const CLAIM_IDLE_MIN_INTERVAL_MS = 25_000;

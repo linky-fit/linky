@@ -5,47 +5,48 @@ import {
   keepUnchangedLists,
   keepUnchangedRows,
   sameItems,
-} from "@linky-fit/linky-core/utils/structuralSharing";
-import { trimString } from "@linky-fit/linky-core/utils/validation";
-import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
+} from "../../utils/structuralSharing";
+import { trimString } from "../../utils/validation";
+import { buildUnknownContactId } from "../../lib/contactIdentity";
 import {
   dedupeChatMessages,
   compareMessagesByTime,
   dedupeNostrMessagesByPriority,
-} from "../../hooks/messages/messageHelpers";
+} from "../../lib/messageHelpers";
 import {
   contactIdByConversationId,
   toLocalNostrMessage,
   toLocalNostrReaction,
-} from "../../hooks/messages/messageRows";
-import { storedReactionKey } from "../../hooks/messages/reactionInbox";
-import { isIdentityChangeMessageContent } from "@linky-fit/linky-core/lib/identityChangeMessage";
+} from "../../lib/messageRows";
+import { storedReactionKey } from "../../lib/reactionInbox";
+import { isIdentityChangeMessageContent } from "../../lib/identityChangeMessage";
+import { platformAtom } from "../platform";
 import {
   isOnchainTransferPaymentContent,
-  onchainOperator,
+  type OnchainOperator,
 } from "../../lib/onchainOperator";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
+import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
 import type {
   LocalNostrMessage,
   LocalNostrReaction,
-} from "@linky-fit/linky-core/types/appTypes";
+} from "../../types/appTypes";
 import {
   contactRowsAtom,
   conversationRowsAtom,
   liveRowsAtom,
-} from "@linky-fit/linky-core/state/contacts/readModel";
-import { liveAtom } from "@linky-fit/linky-core/state/session/live";
+} from "../contacts/readModel";
+import { liveAtom } from "../session/live";
 import {
   conversationsRepositoryAtom,
   unknownSendersRepositoryAtom,
-} from "@linky-fit/linky-core/state/session/store";
+} from "../session/store";
 
 const NO_ROWS: ReadonlyArray<never> = [];
 const NO_MESSAGES: LocalNostrMessage[] = [];
 
 /** The contact ids the operator's chat is stored under: its saved contacts' and, before one is saved, the unknown sender's. */
 export const onchainOperatorChatIds = (
-  operator: typeof onchainOperator,
+  operator: OnchainOperator | null,
   contacts: ReadonlyArray<{
     readonly id: string;
     readonly npub: string | null;
@@ -78,7 +79,10 @@ export const isShownInChat =
 export const isShownInChatAtom = Atom.keepAlive(
   Atom.readable((get) =>
     isShownInChat(
-      onchainOperatorChatIds(onchainOperator, get(contactRowsAtom)),
+      onchainOperatorChatIds(
+        get(platformAtom).config.onchainOperator,
+        get(contactRowsAtom),
+      ),
     ),
   ),
 );

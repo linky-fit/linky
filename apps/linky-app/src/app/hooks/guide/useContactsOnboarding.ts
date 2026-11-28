@@ -6,7 +6,7 @@ import {
   contactsOnboardingHasBackedUpKeysAtom,
   contactsOnboardingHasPaidAtom,
   contactsOnboardingHasSentMessageAtom,
-} from "../../state/contacts/onboarding";
+} from "@linky-fit/linky-core/state/contacts/onboarding";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import {
   contactsOnboardingCelebratingAtom,

@@ -1,13 +1,10 @@
 import { parseTokenText } from "@linky-fit/linkshu";
 import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
-import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
+import type { I18nKey } from "../i18n/index";
 import { parsePrivateImageMessage } from "./privateImageMessage";
-import {
-  extractCashuTokenFromText,
-  tokenProofsKey,
-} from "@linky-fit/linky-core/lib/tokenText";
-import { boundedMemo } from "@linky-fit/linky-core/utils/boundedMemo";
-import { isHiddenTestMint } from "@linky-fit/linky-core/utils/mint";
+import { extractCashuTokenFromText, tokenProofsKey } from "./tokenText";
+import { boundedMemo } from "../utils/boundedMemo";
+import { isHiddenTestMint } from "../utils/mint";
 
 export interface CashuTokenMessageInfo {
   amount: number | null;

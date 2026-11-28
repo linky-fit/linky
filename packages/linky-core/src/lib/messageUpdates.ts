@@ -1,13 +1,10 @@
 import type {
   UpdateLocalNostrMessage,
   UpdateLocalNostrReaction,
-} from "@linky-fit/linky-core/types/appTypes";
-import {
-  asNonEmptyString,
-  trimString,
-} from "@linky-fit/linky-core/utils/validation";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { isDeletedMessage } from "../../lib/deletedMessage";
+} from "../types/appTypes";
+import { asNonEmptyString, trimString } from "../utils/validation";
+import { nowSeconds } from "../utils/time";
+import { isDeletedMessage } from "./deletedMessage";
 import { isSqliteTrueish } from "./messageRows";
 
 export interface NostrMessageUpdatePayload {

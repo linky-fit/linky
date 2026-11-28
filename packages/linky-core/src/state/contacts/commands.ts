@@ -8,16 +8,13 @@ import {
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { deriveDefaultProfile } from "@linky-fit/linky-core/lib/derivedProfile";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
-import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
-import {
-  runWrite,
-  type WriteOutcome,
-} from "@linky-fit/linky-core/lib/storeWrite";
+import { deriveDefaultProfile } from "../../lib/derivedProfile";
+import { reportAppLog } from "../../inspector/appLog";
+import { isDeletedContact } from "../../utils/contactName";
+import { formatShortNpub } from "../../utils/formatting";
+import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { buildUnknownContactId } from "../../lib/contactIdentity";
+import { runWrite, type WriteOutcome } from "../../lib/storeWrite";
 import {
   messagesCommandsAtom,
   type MessagesCommands,
@@ -25,11 +22,11 @@ import {
 import {
   contactsRepositoryAtom,
   conversationsRepositoryAtom,
-} from "@linky-fit/linky-core/state/session/store";
-import { displayPrefsAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
-import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
-import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
-import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+} from "../session/store";
+import { displayPrefsAtom } from "../shell/displayPrefs";
+import type { ContactRowLike } from "../../types/appTypes";
+import { unknownNamesAtom } from "./chatContacts";
+import { contactsAtom } from "./readModel";
 
 export interface ContactsCommands {
   /**

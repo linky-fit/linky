@@ -7,13 +7,13 @@ import {
   formatChatMessagePreviewText,
 } from "../app/lib/chatMessageDisplay";
 import { hasMessageEntityPreview } from "@linky-fit/linky-core/lib/messageEntityPreview";
-import type { CashuTokenMessageInfo } from "../app/lib/tokenMessageInfo";
+import type { CashuTokenMessageInfo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import type {
   ContactRowLike,
   LocalNostrMessage,
 } from "@linky-fit/linky-core/types/appTypes";
 import { parseProfileGeneralStatus } from "@linky-fit/linky-core/lib/nostrStatus";
-import { isDeletedMessage } from "../app/lib/deletedMessage";
+import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
 import { getContactName } from "@linky-fit/linky-core/utils/contactName";
 import {
   formatContactMessageTimestamp,

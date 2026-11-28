@@ -5,7 +5,7 @@ import {
   type BankPaymentOffer,
   type BankPaymentOfferInfo,
 } from "@linky-fit/proxy-payment";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import type { LocalNostrMessage } from "../types/appTypes";
 
 /** The chat row of an offer thread; `pubkey` is the offerer, not the author. */
 export const bankPaymentOfferMessageRow = (

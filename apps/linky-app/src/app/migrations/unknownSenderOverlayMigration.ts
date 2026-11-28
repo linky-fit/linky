@@ -18,7 +18,7 @@ import { readUnknownContactIdPubkey } from "@linky-fit/linky-core/lib/contactIde
 import {
   normalizeLegacyLocalMessage,
   toUnknownSenderWriteRow,
-} from "../hooks/messages/messageRows";
+} from "@linky-fit/linky-core/lib/messageRows";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 
 export const unknownSenderOverlayKey = (ownerId: string): string =>

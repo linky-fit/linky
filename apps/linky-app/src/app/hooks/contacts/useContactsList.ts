@@ -13,7 +13,7 @@ import {
   contactsSearchAtom,
   contactsSearchInputRefAtom,
   unreadByContactIdAtom,
-} from "../../state/contacts/contactsList";
+} from "@linky-fit/linky-core/state/contacts/contactsList";
 import { recentlyAddedContactIdAtom } from "@linky-fit/linky-core/state/contacts/contactForm";
 import { lastVisibleMessageByContactIdAtom } from "../../state/contacts/displayContacts";
 import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";

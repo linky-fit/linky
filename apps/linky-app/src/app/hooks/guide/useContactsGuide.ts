@@ -12,7 +12,7 @@ import { CONTACTS_GUIDE_STEPS } from "../../lib/contactsGuideSteps";
 import {
   hasLinkyNameAtom,
   hasListingsAtom,
-} from "../../state/contacts/onboarding";
+} from "@linky-fit/linky-core/state/contacts/onboarding";
 import {
   contactsGuideAtom,
   contactsGuideHighlightRectAtom,

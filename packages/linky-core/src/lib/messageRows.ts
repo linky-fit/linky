@@ -19,12 +19,8 @@ import type {
   LocalNostrReaction,
   NewLocalNostrMessage,
   NewLocalNostrReaction,
-} from "@linky-fit/linky-core/types/appTypes";
-import {
-  asNonEmptyString,
-  makeLocalId,
-  trimString,
-} from "@linky-fit/linky-core/utils/validation";
+} from "../types/appTypes";
+import { asNonEmptyString, makeLocalId, trimString } from "../utils/validation";
 import type {
   NostrMessageUpdatePayload,
   NostrReactionUpdatePayload,

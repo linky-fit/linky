@@ -2,22 +2,16 @@ import {
   CONTACTS_ONBOARDING_HAS_BACKUPED_KEYS_STORAGE_KEY,
   CONTACTS_ONBOARDING_HAS_PAID_STORAGE_KEY,
   CONTACTS_ONBOARDING_HAS_SUPPORTED_STORAGE_KEY,
-} from "@linky-fit/linky-core/utils/constants";
+} from "../../utils/constants";
 import { Atom } from "effect/reactivity";
-import { parseProfileGeneralStatus } from "@linky-fit/linky-core/lib/nostrStatus";
+import { parseProfileGeneralStatus } from "../../lib/nostrStatus";
 import { bankPaymentOfferMessagesAtom } from "../messages/bankOffers";
 import { messagesByContactAtom } from "../messages/readModel";
-import { kvSeededAtom } from "@linky-fit/linky-core/state/platform";
-import { liveAtom } from "@linky-fit/linky-core/state/session/live";
-import { listingsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
-import {
-  myProfileAtom,
-  ownedLightningAddressesAtom,
-} from "@linky-fit/linky-core/state/contacts/profiles";
-import {
-  contactGroupsAtom,
-  liveRowsAtom,
-} from "@linky-fit/linky-core/state/contacts/readModel";
+import { kvSeededAtom } from "../platform";
+import { liveAtom } from "../session/live";
+import { listingsRepositoryAtom } from "../session/store";
+import { myProfileAtom, ownedLightningAddressesAtom } from "./profiles";
+import { contactGroupsAtom, liveRowsAtom } from "./readModel";
 
 const onboardingFlagAtom = (key: string) =>
   kvSeededAtom(
