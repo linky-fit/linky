@@ -35,7 +35,7 @@ const NSEC = "linky.nostr_nsec";
 const APP_MNEMONIC = "linky.initialMnemonic";
 const CASHU_MNEMONIC = "linky.cashu_bip85_mnemonic";
 const SLIP39 = "linky.nostr_slip39_seed";
-const IDENTITY_KEYS = [NSEC, SLIP39, CASHU_MNEMONIC, APP_MNEMONIC];
+const IDENTITY_KEYS = [SLIP39, CASHU_MNEMONIC, APP_MNEMONIC, NSEC];
 
 const identity = (name: string) => ({
   nsec: `nsec-${name}`,

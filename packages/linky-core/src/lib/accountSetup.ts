@@ -3,7 +3,15 @@ import { ProfileMetadata } from "@linky-fit/linkstr";
 import { appOwnerFromMnemonic } from "@linky-fit/linksync";
 import { markAwaitingFirstHydration } from "@linky-fit/linksync/evolu";
 import type { Lang } from "../i18n/index";
-import type { IdentitySecretsWrite, PlatformPorts } from "../platform/ports";
+import {
+  identitySecretEntries,
+  SecretsNotSaved,
+} from "../platform/identitySecrets";
+import type {
+  IdentitySecretsWrite,
+  PlatformPorts,
+  SecretsPort,
+} from "../platform/ports";
 import { normalizeSlip39Input } from "../utils/slip39Input";
 import {
   createSlip39Seed,
@@ -105,10 +113,23 @@ export const newAccountProfile = ({
   });
 };
 
+const unsavedSecretKeys = async (
+  port: SecretsPort,
+  secrets: IdentitySecretsWrite,
+): Promise<ReadonlyArray<string>> => {
+  const entries = Object.entries(identitySecretEntries(secrets));
+  const reads = await Promise.all(entries.map(([key]) => port.read(key)));
+  return entries.flatMap(([key, value], index) => {
+    const read = reads[index];
+    return read?._tag === "Found" && read.value === value ? [] : [key];
+  });
+};
+
 /**
  * Saves the identity as this device's account; a restored one holds every
  * write until its data arrives. Rejects when the secure store refused the
- * secrets, in which case nothing is signed in. The caller then reloads.
+ * secrets or does not read them all back, in which case nothing is signed
+ * in. The caller then reloads.
  */
 export const adoptAccount = async (
   { secrets: secretsPort, kv }: Pick<PlatformPorts, "secrets" | "kv">,
@@ -116,5 +137,10 @@ export const adoptAccount = async (
   { restored }: { readonly restored: boolean },
 ): Promise<void> => {
   await secretsPort.persistIdentity(secrets);
+  const unsaved = await unsavedSecretKeys(secretsPort, secrets);
+  if (unsaved.length > 0) {
+    await secretsPort.clearIdentity();
+    throw new SecretsNotSaved(unsaved);
+  }
   if (restored) markAwaitingFirstHydration(kv, secrets.appMnemonic);
 };

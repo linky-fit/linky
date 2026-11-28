@@ -1,9 +1,6 @@
+import { SecretsNotSaved } from "@linky-fit/linky-core/platform/identitySecrets";
 import { describe, expect, it } from "vitest";
-import {
-  makeNativeSecrets,
-  SecretsNotSaved,
-  type SecureStoreApi,
-} from "./nativeSecrets";
+import { makeNativeSecrets, type SecureStoreApi } from "./nativeSecrets";
 
 const fakeSecureStore = ({
   refuse = [],
@@ -79,5 +76,24 @@ describe("makeNativeSecrets", () => {
       keys: ["linky.initialMnemonic"],
     });
     expect(items.size).toBe(0);
+  });
+
+  it("writes a set in order, so a save cut short holds none of the later entries", async () => {
+    const { api, items } = fakeSecureStore();
+    const cutShort: SecureStoreApi = {
+      ...api,
+      setItemAsync: (key, value) =>
+        key === "linky.initialMnemonic"
+          ? new Promise(() => {})
+          : api.setItemAsync(key, value),
+    };
+
+    void makeNativeSecrets(cutShort).store.writeSet({
+      "linky.initialMnemonic": "abandon abandon",
+      "linky.nostr_nsec": "nsec1abc",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(items.has("linky.nostr_nsec")).toBe(false);
   });
 });
