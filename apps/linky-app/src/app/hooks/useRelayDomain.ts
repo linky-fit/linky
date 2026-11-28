@@ -21,7 +21,7 @@ import {
   nostrRelayUrlsAtom,
   pendingRelayDeleteUrlAtom,
   relayCommandsAtom,
-} from "../state/messages/relays";
+} from "@linky-fit/linky-core/state/messages/relays";
 import { useProvideOwnerCommands } from "./shell/ownerCommands";
 import { useRecommendedRelays } from "./useRecommendedRelays";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";

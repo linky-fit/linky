@@ -1,5 +1,6 @@
 import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
 import type { OnchainOperator } from "../lib/onchainOperator";
+import type { NostrRelayConfig } from "../utils/nostrRelays";
 import type { RecommendedRelayLists } from "../utils/recommendedRelays";
 
 /** Synchronous device-local storage that swallows storage failures (localStorage on the web). */
@@ -33,6 +34,7 @@ export interface AppConfig {
   readonly isDev: boolean;
   /** The mint a fresh wallet defaults to. */
   readonly mainMintUrl: string;
+  readonly nostrRelays: NostrRelayConfig;
   /** The on-chain operator the build knows; null hides on-chain transfers. */
   readonly onchainOperator: OnchainOperator | null;
   /** The linky.fit relay recommendation the build ships with, until a fetched one is stored. */
