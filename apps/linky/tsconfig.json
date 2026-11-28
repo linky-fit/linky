@@ -1,0 +1,10 @@
+{
+  "extends": "@linky-fit/config/tsconfig/base",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["react", "node"]
+  },
+  "include": ["app", "src", "*.ts"]
+}
