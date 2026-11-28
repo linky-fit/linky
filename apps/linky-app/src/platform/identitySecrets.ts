@@ -141,6 +141,9 @@ export const persistIdentitySecrets = async (
   await mirrorPushNsecBestEffort(secrets.nsec);
 };
 
+// The port's save for a signed-out device; the Vite flows save with persistIdentitySecrets.
+export const adoptIdentitySecrets = identitySecrets.adoptIdentity;
+
 export const persistSyncedActiveNostrIdentity = async (
   write: ActiveNsecWrite,
 ): Promise<void> => {

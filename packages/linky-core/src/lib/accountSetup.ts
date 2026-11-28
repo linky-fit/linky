@@ -135,5 +135,5 @@ export const adoptAccount = async (
   { restored }: { readonly restored: boolean },
 ): Promise<void> => {
   if (restored) markRestoredAccount(kv, secrets.appMnemonic);
-  await secretsPort.persistIdentity(secrets);
+  await secretsPort.adoptIdentity(secrets);
 };

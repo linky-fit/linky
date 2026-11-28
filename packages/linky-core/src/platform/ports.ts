@@ -47,8 +47,8 @@ export interface SecretsPort {
   readonly readCashuMnemonic: () => Promise<string | null>;
   /** Saves a generated cashu mnemonic, first wiping the wallet state bound to a different one. */
   readonly writeCashuMnemonic: (mnemonic: string) => Promise<void>;
-  /** Saves a new identity's secrets; rejects when the secure store refused them, so nothing signs in unsaved. */
-  readonly persistIdentity: (secrets: IdentitySecretsWrite) => Promise<void>;
+  /** Saves a signed-out device's new identity; rejects with `SecretsNotSaved` when the secure store did not keep it, so nothing signs in unsaved. */
+  readonly adoptIdentity: (secrets: IdentitySecretsWrite) => Promise<void>;
   /** Removes the identity's secrets and the wallet state bound to its cashu mnemonic. */
   readonly clearIdentity: () => Promise<void>;
 }

@@ -23,7 +23,7 @@ import { requiresDeviceMotionPermission } from "../platform/deviceMotion";
 import { webTelemetryFacts } from "../platform/runtime";
 import {
   clearIdentitySecrets,
-  persistIdentitySecrets,
+  adoptIdentitySecrets,
   readStoredCashuMnemonic,
   writeStoredCashuMnemonic,
 } from "../platform/identitySecrets";
@@ -39,7 +39,7 @@ export const testPlatformPorts = (
     // Wrapped, so tests mocking identitySecrets without these exports still load.
     readCashuMnemonic: () => readStoredCashuMnemonic(),
     writeCashuMnemonic: (mnemonic) => writeStoredCashuMnemonic(mnemonic),
-    persistIdentity: (secrets) => persistIdentitySecrets(secrets),
+    adoptIdentity: (secrets) => adoptIdentitySecrets(secrets),
     clearIdentity: () => clearIdentitySecrets(),
   },
   config: {
