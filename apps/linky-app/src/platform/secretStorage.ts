@@ -3,11 +3,7 @@ import type {
   LinkyNativeBridge,
   NativeSecretStorageBridge,
 } from "../types/browser";
-import {
-  safeLocalStorageGet,
-  safeLocalStorageRemove,
-  safeLocalStorageSet,
-} from "../utils/storage";
+import { browserSecretStore } from "@linky-fit/linky/platform/secrets.web";
 import {
   readAndroidStoredSecret,
   removeAndroidStoredSecret,
@@ -97,7 +93,7 @@ export const readStoredSecret = async (key: string): Promise<string | null> => {
     }
   }
 
-  return asNonEmptyString(safeLocalStorageGet(key));
+  return browserSecretStore.read(key);
 };
 
 /** Resolves undefined when there is no native secret store; rejects when it fails to answer. */
@@ -161,7 +157,7 @@ export const writeStoredSecret = async (
     await writeNativeSecret(key, normalized);
   }
 
-  safeLocalStorageSet(key, normalized);
+  await browserSecretStore.writeSet({ [key]: normalized });
 };
 
 export const removeStoredSecret = async (key: string): Promise<void> => {
@@ -186,5 +182,5 @@ export const removeStoredSecret = async (key: string): Promise<void> => {
     }
   }
 
-  safeLocalStorageRemove(key);
+  await browserSecretStore.remove(key);
 };

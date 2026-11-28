@@ -4,9 +4,7 @@ import {
   isNativePlatform,
 } from "./runtime";
 
-export const requiresDeviceMotionPermission = (): boolean =>
-  typeof DeviceMotionEvent !== "undefined" &&
-  typeof Reflect.get(DeviceMotionEvent, "requestPermission") === "function";
+export { requiresDeviceMotionPermission } from "@linky-fit/linky/platform/device.web";
 
 /** Whether this device exposes tilt sensors; desktop browsers define DeviceMotionEvent without hardware. */
 export const supportsDeviceMotion = (): boolean => {

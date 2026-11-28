@@ -18,7 +18,7 @@ import { MAIN_MINT_URL } from "../utils/mint";
 import { nostrRelayConfig } from "../utils/nostrRelays";
 import { onchainOperator } from "../app/lib/configuredOnchainOperator";
 import { bundledRecommendedRelays } from "../utils/bundledRecommendedRelays";
-import { getPrimaryBrowserLanguage } from "../platform/browserLanguage";
+import { getPrimaryBrowserLanguage } from "@linky-fit/linky/platform/browserLanguage.web";
 import { requiresDeviceMotionPermission } from "../platform/deviceMotion";
 import { webTelemetryFacts } from "../platform/runtime";
 import {
@@ -28,7 +28,7 @@ import {
   writeStoredCashuMnemonic,
 } from "../platform/identitySecrets";
 import { localStorageKeyValueStore } from "../platform/linkshu/localStorageKeyValueStore";
-import { migrateLegacyCashuLocalState } from "../app/migrations/linkshuStorageMigration";
+import { migrateLegacyCashuLocalState } from "@linky-fit/linky/platform/linkshuStorageMigration.web";
 
 export const testPlatformPorts = (
   overrides: Partial<PlatformPorts> = {},

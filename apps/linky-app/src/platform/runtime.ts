@@ -1,50 +1,13 @@
 import { Capacitor } from "@capacitor/core";
-import {
-  detectTelemetryEnvironment,
-  type PaymentTelemetryAppRuntime,
-  type PaymentTelemetryDevicePlatform,
-  type TelemetryEnvironment,
-  type TelemetryEnvironmentFacts,
+import { browserTelemetryFacts } from "@linky-fit/linky/platform/device.web";
+import type {
+  PaymentTelemetryAppRuntime,
+  PaymentTelemetryDevicePlatform,
+  TelemetryEnvironmentFacts,
 } from "@linky-fit/linkstr";
 import type { TelemetryDeviceFacts } from "@linky-fit/linky-core/platform/ports";
 
 export type PlatformTarget = "android" | "ios" | "web";
-
-export const getTelemetryAppHost = (): string | null => {
-  if (typeof window === "undefined") {
-    return null;
-  }
-
-  const host = window.location.host.trim().toLowerCase();
-
-  return host ? host.slice(0, 255) : null;
-};
-
-const getNavigator = (): Navigator | null => {
-  return typeof navigator === "undefined" ? null : navigator;
-};
-
-const getNavigatorStandalone = (): boolean => {
-  const browserNavigator = getNavigator();
-  const standalone = Reflect.get(browserNavigator ?? {}, "standalone");
-  return standalone === true;
-};
-
-const getNavigatorMaxTouchPoints = (): number => {
-  const browserNavigator = getNavigator();
-  return typeof browserNavigator?.maxTouchPoints === "number"
-    ? browserNavigator.maxTouchPoints
-    : 0;
-};
-
-const matchesStandaloneDisplayMode = (): boolean => {
-  if (typeof window === "undefined") return false;
-  try {
-    return window.matchMedia("(display-mode: standalone)").matches;
-  } catch {
-    return false;
-  }
-};
 
 export const getPlatformTarget = (): PlatformTarget => {
   try {
@@ -79,26 +42,14 @@ const getNativePlatform = (): TelemetryEnvironmentFacts["nativePlatform"] => {
   return target === "web" ? null : target;
 };
 
-const getTelemetryEnvironment = (): TelemetryEnvironment =>
-  detectTelemetryEnvironment({
-    userAgent: getNavigator()?.userAgent ?? "",
-    maxTouchPoints: getNavigatorMaxTouchPoints(),
-    displayModeStandalone: matchesStandaloneDisplayMode(),
-    navigatorStandalone: getNavigatorStandalone(),
-    nativePlatform: getNativePlatform(),
-  });
+export const webTelemetryFacts = (): TelemetryDeviceFacts =>
+  browserTelemetryFacts(getNativePlatform());
 
 export const getTelemetryAppRuntime = (): PaymentTelemetryAppRuntime =>
-  getTelemetryEnvironment().appRuntime;
+  webTelemetryFacts().appRuntime;
 
 export const getTelemetryDevicePlatform = (): PaymentTelemetryDevicePlatform =>
-  getTelemetryEnvironment().devicePlatform;
-
-export const webTelemetryFacts = (): TelemetryDeviceFacts => ({
-  appHost: getTelemetryAppHost(),
-  devicePlatform: getTelemetryDevicePlatform(),
-  appRuntime: getTelemetryAppRuntime(),
-});
+  webTelemetryFacts().devicePlatform;
 
 export const isNightlyOrigin = (): boolean =>
   typeof window !== "undefined" &&

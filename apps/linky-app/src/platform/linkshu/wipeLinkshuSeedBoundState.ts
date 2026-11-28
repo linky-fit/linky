@@ -1,5 +1,5 @@
 import { wipeLinkshuSeedBoundState as wipeSeedBoundState } from "@linky-fit/linky-core/platform/identitySecrets";
-import { migrateLegacyCashuLocalState } from "../../app/migrations/linkshuStorageMigration";
+import { migrateLegacyCashuLocalState } from "@linky-fit/linky/platform/linkshuStorageMigration.web";
 import { localStorageKeyValueStore } from "./localStorageKeyValueStore";
 
 /** `wipeLinkshuSeedBoundState` over this device's wallet store. */

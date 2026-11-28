@@ -31,7 +31,7 @@ import {
   finishPendingLogout,
   isLogoutPending,
   onLogoutInAnotherTab,
-} from "./platform/logoutWipe";
+} from "@linky-fit/linky/platform/logoutWipe.web";
 import {
   decodeBase64Url,
   encodeBase64Url,

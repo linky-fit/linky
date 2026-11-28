@@ -31,7 +31,7 @@ import {
   readLinkyStore,
   setMessagesRotation,
 } from "@linky-fit/linky-core/state/session/store";
-import { makeLocalStorageKeyValueStore } from "../../platform/linkshu/localStorageKeyValueStore";
+import { makeWalletKeyValueStore } from "../../platform/linkshu/localStorageKeyValueStore";
 import { clientInspectorStore } from "../inspector/clientInspectorStore";
 import type { CollectedInspectorRow } from "../inspector/inspectorRows";
 import {
@@ -155,7 +155,7 @@ export const installLinkyE2eHooks = (
     return owner;
   };
   const getLinkyStore = () => readLinkyStore(registry);
-  const walletStore = makeLocalStorageKeyValueStore();
+  const walletStore = makeWalletKeyValueStore();
   window.__linkyE2E = {
     setMessagesRotation: (enabled) => {
       if (!registry.get(platformAtom).config.isE2e)

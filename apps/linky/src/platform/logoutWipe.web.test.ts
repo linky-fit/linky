@@ -5,7 +5,7 @@ import {
   isLogoutPending,
   markLogoutPending,
   onLogoutInAnotherTab,
-} from "./logoutWipe";
+} from "./logoutWipe.web";
 
 const opfsEntries = new Set<string>();
 const indexedDbs = new Set<string>();

@@ -26,7 +26,7 @@ vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
   openLinkyEvolu: () => Promise.resolve({}),
   openLinkyStore,
 }));
-vi.mock("../../migrations/linkshuStorageMigration", () => ({
+vi.mock("@linky-fit/linky/platform/linkshuStorageMigration.web", () => ({
   migrateLegacyCashuLocalState: () => {},
 }));
 vi.mock("../../../platform/identitySecrets", () => ({
