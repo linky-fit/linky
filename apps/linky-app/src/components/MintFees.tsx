@@ -8,7 +8,7 @@ import {
 } from "../app/hooks/mint/useMintInfo";
 import { getMintFeePpk } from "../app/hooks/mint/mintInfoHelpers";
 import { useLightningFeeProbe } from "../app/hooks/mint/useLightningFeeProbe";
-import { normalizeMintUrl } from "../utils/mint";
+import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
 import { formatDisplayAmountText } from "@linky-fit/linky-core/utils/displayAmounts";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 

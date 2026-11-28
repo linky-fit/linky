@@ -36,7 +36,7 @@ import {
   profileDraftAtom,
   type MyProfile,
   type ProfileDraft,
-} from "../../state/contacts/profiles";
+} from "@linky-fit/linky-core/state/contacts/profiles";
 import {
   currentNpubAtom,
   currentNsecAtom,

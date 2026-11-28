@@ -44,7 +44,7 @@ import type {
   LocalNostrMessage,
 } from "@linky-fit/linky-core/types/appTypes";
 import { decodeNpub, parsePubkey } from "@linky-fit/linkstr";
-import { readUnknownContactIdPubkey } from "../app/hooks/messages/contactIdentity";
+import { readUnknownContactIdPubkey } from "@linky-fit/linky-core/lib/contactIdentity";
 import { navigateTo, returnFromBankPaymentOffer } from "../hooks/useRouting";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";

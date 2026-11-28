@@ -7,7 +7,7 @@ import {
   sameItems,
 } from "@linky-fit/linky-core/utils/structuralSharing";
 import { trimString } from "@linky-fit/linky-core/utils/validation";
-import { buildUnknownContactId } from "../../hooks/messages/contactIdentity";
+import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
 import {
   dedupeChatMessages,
   compareMessagesByTime,
@@ -33,7 +33,7 @@ import {
   contactRowsAtom,
   conversationRowsAtom,
   liveRowsAtom,
-} from "../contacts/readModel";
+} from "@linky-fit/linky-core/state/contacts/readModel";
 import { liveAtom } from "@linky-fit/linky-core/state/session/live";
 import {
   conversationsRepositoryAtom,

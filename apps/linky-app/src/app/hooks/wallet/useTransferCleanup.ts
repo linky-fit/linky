@@ -7,7 +7,7 @@ import type {
   ContactRowLike,
   LocalNostrMessage,
 } from "@linky-fit/linky-core/types/appTypes";
-import { decodeNpubOnce } from "../messages/contactIdentity";
+import { decodeNpubOnce } from "@linky-fit/linky-core/lib/contactIdentity";
 
 interface UseTransferCleanupParams {
   chatMessages: readonly LocalNostrMessage[];

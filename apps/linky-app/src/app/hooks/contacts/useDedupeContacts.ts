@@ -10,7 +10,7 @@ import {
 import { toContactTextFields } from "@linky-fit/linky-core/lib/contactFields";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { dedupeContactsBusyAtom } from "@linky-fit/linky-core/state/contacts/contactForm";
-import { contactsAtom } from "../../state/contacts/readModel";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { useMessagesCommands } from "../messages/useMessagesCommands";
 import { usePushToast, useTranslation } from "../shell";
 import { useContactsRepository } from "../useLinksync";

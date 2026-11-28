@@ -8,7 +8,7 @@ import {
 } from "../app/hooks/contacts/useContactEditor";
 import { useRoutePeopleContact } from "../app/hooks/contacts/useDisplayContacts";
 import { useTranslation } from "../app/hooks/shell";
-import { contactGroupsAtom } from "../app/state/contacts/readModel";
+import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import type { Route } from "../types/route";
 import type { ContactId } from "../evolu";
 import { ContactFields, type ContactFormData } from "./ContactNewPage";

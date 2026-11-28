@@ -11,7 +11,7 @@ import type { PushToastOptions } from "../../../hooks/useToasts";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { Route } from "../../../types/route";
 import type { DisplayAmountParts } from "@linky-fit/linky-core/utils/displayAmounts";
-import { normalizeMintUrl } from "../../../utils/mint";
+import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
 import { parseNpubCashProfileInfo } from "../../../utils/npubCashInfo";
 import type { PaidOverlayDetails } from "@linky-fit/linky-core/lib/paidOverlay";
 import { touchReceivingMint } from "@linky-fit/linky-core/lib/receivingMint";

@@ -49,7 +49,7 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
 
 import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
 import { mergeBankPaymentOffersIntoChatMessages } from "../lib/bankPaymentOfferRows";
-import { contactsAtom } from "../state/contacts/readModel";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import {
   bankOfferDefaultsAtom,
   bankPaymentOfferMessagesAtom,

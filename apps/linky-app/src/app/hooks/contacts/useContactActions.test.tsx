@@ -47,10 +47,15 @@ vi.mock("../../../hooks/useRouting", () => ({ navigateTo: vi.fn() }));
 vi.mock("./useDisplayContacts", () => ({
   useContacts: () => mocks.contacts,
 }));
-vi.mock("../../state/contacts/readModel", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../state/contacts/readModel")>()),
-  contactsAtom: Atom.make(() => mocks.contacts),
-}));
+vi.mock(
+  "@linky-fit/linky-core/state/contacts/readModel",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@linky-fit/linky-core/state/contacts/readModel")
+    >()),
+    contactsAtom: Atom.make(() => mocks.contacts),
+  }),
+);
 vi.mock("../../state/contacts/commands", () => ({
   contactsCommandsAtom: Atom.make(
     AsyncResult.success({

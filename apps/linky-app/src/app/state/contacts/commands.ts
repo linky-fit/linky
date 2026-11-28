@@ -13,7 +13,7 @@ import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import { buildUnknownContactId } from "../../hooks/messages/contactIdentity";
+import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
 import {
   runWrite,
   type WriteOutcome,
@@ -26,10 +26,10 @@ import {
   contactsRepositoryAtom,
   conversationsRepositoryAtom,
 } from "@linky-fit/linky-core/state/session/store";
-import { displayPrefsAtom } from "../shell/displayPrefs";
+import { displayPrefsAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
 import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
-import { contactsAtom } from "./readModel";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 
 export interface ContactsCommands {
   /**

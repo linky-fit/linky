@@ -4,7 +4,7 @@ import React from "react";
 import { navigateTo } from "../../hooks/useRouting";
 import { FEEDBACK_CONTACT_NPUB } from "@linky-fit/linky-core/utils/constants";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
-import { contactsAtom } from "../state/contacts/readModel";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import type { ContactNameRowLike } from "@linky-fit/linky-core/types/appTypes";
 import { useSaveNpubContact } from "./contacts/useSaveNpubContact";
 import {

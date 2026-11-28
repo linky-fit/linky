@@ -5,9 +5,9 @@ import { AsyncResult } from "effect/reactivity";
 import React from "react";
 import {
   formatMintHost,
-  MAIN_MINT_URL,
   normalizeMintUrl,
-} from "../../../utils/mint";
+} from "@linky-fit/linky-core/utils/mint";
+import { MAIN_MINT_URL } from "../../../utils/mint";
 import {
   isShownDeferredReceive,
   receivedTokenProofs,
@@ -18,14 +18,14 @@ import { getCashuTokenMessageInfo } from "../../lib/tokenMessageInfo";
 import {
   visibleWalletBalances,
   withoutHiddenTestMints,
-} from "../../lib/testMintGate";
+} from "@linky-fit/linky-core/lib/testMintGate";
 import {
   emptyReadModel,
   operationProofsAtom,
   pendingSendsSpentProofsAtom,
   walletReadModelAtom,
 } from "../../state/linkshu/readModel";
-import { allowTestMintsAtom } from "../../state/session/settings";
+import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
 import { defaultMintAtom } from "../../state/wallet/defaultMint";
 import { planDefaultMintMove } from "../../state/wallet/moveFunds";
 import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";

@@ -6,18 +6,17 @@ import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import {
   CASHU_DEFAULT_MINT_OVERRIDE_STORAGE_KEY,
-  effectiveDefaultMintUrl,
   formatMintHost,
-  MAIN_MINT_URL,
   normalizeMintUrl,
-} from "../../../utils/mint";
+} from "@linky-fit/linky-core/utils/mint";
+import { effectiveDefaultMintUrl, MAIN_MINT_URL } from "../../../utils/mint";
 import {
   NO_WRITE,
   runWrite,
   type WriteOutcome,
 } from "@linky-fit/linky-core/lib/storeWrite";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { allowTestMintsAtom } from "../session/settings";
+import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
 import {
   appOwnerIdAtom,
   settingsRepositoryAtom,

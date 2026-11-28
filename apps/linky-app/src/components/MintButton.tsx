@@ -1,5 +1,8 @@
 import { ListRow } from "@linky-fit/ui";
-import type { MintBadgeKind, MintIcon as MintIconSource } from "../utils/mint";
+import type {
+  MintBadgeKind,
+  MintIcon as MintIconSource,
+} from "@linky-fit/linky-core/utils/mint";
 import { MintBadge } from "./MintBadge";
 import { MintIcon } from "./MintIcon";
 

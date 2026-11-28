@@ -9,7 +9,7 @@ import { Effect } from "effect";
 import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { contactsAtom } from "../app/state/contacts/readModel";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { defaultMintAtom } from "../app/state/wallet/defaultMint";
 import { payWithCashuEnabledAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import { navigateTo } from "../hooks/useRouting";
@@ -21,6 +21,8 @@ import {
 } from "@linky-fit/linky-core/testing/recurringOrders";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { RecurringPaymentPage } from "./RecurringPaymentPage";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import { testPlatformPorts } from "../testUtils/appRegistry";
 
 const ORDER_ID = recurringPaymentIdFor("rp-1");
 const { records, repositoryRef } = vi.hoisted(() => {
@@ -72,6 +74,7 @@ const insertOrder = (repository: RecurringPaymentsRepository) => {
 const registry = () =>
   AtomRegistry.make({
     initialValues: [
+      [platformAtom, testPlatformPorts()],
       [contactsAtom, []],
       [defaultMintAtom, "https://mint.example"],
       [payWithCashuEnabledAtom, true],

@@ -29,7 +29,7 @@ import {
 } from "@linky-fit/linky-core/lib/cashuTokenState";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
-import { contactsAtom } from "../state/contacts/readModel";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import {
   useLinkshuCommands,
   type CashuTransferLifecycle,

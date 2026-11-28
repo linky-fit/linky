@@ -11,9 +11,9 @@ import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import {
   CASHU_DEFAULT_MINT_OVERRIDE_STORAGE_KEY,
-  MAIN_MINT_URL,
   normalizeMintUrl,
-} from "../../../utils/mint";
+} from "@linky-fit/linky-core/utils/mint";
+import { MAIN_MINT_URL } from "../../../utils/mint";
 import {
   appOwnerIdAtom,
   settingsRepositoryAtom,

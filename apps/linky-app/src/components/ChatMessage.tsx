@@ -64,7 +64,7 @@ import type {
   LocalNostrMessage,
 } from "@linky-fit/linky-core/types/appTypes";
 import { firstName } from "@linky-fit/linky-core/utils/formatting";
-import type { MintIcon } from "../utils/mint";
+import type { MintIcon } from "@linky-fit/linky-core/utils/mint";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { CashuTokenAmount, CashuTokenPill } from "./CashuTokenPill";
 import { ContactPill } from "./ContactPill";

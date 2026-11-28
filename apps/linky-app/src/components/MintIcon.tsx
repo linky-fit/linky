@@ -1,12 +1,12 @@
 import { Avatar } from "@linky-fit/ui";
 import type { AvatarSize } from "@linky-fit/ui";
 import React from "react";
-import type { MintIcon as MintIconSource } from "../utils/mint";
+import type { MintIcon as MintIconSource } from "@linky-fit/linky-core/utils/mint";
 import {
   fallbackLetterOf,
   formatMintLabel,
   getNextMintIconUrl,
-} from "../utils/mint";
+} from "@linky-fit/linky-core/utils/mint";
 
 interface MintIconProps {
   getMintIconUrl: (mint: string | null | undefined) => MintIconSource;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GENERIC_MINT_ICON_DATA_URL } from "../../../utils/mint";
+import { GENERIC_MINT_ICON_DATA_URL } from "@linky-fit/linky-core/utils/mint";
 import {
   getEncounteredMintUrls,
   getMintInfoIconUrl,

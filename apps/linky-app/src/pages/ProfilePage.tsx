@@ -27,7 +27,7 @@ import { useNpubCashAuthHeader } from "../app/hooks/wallet/useNpubCash";
 import {
   myProfileAtom,
   ownedLightningAddressesAtom,
-} from "../app/state/contacts/profiles";
+} from "@linky-fit/linky-core/state/contacts/profiles";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { NPUB_CASH_SERVER_BASE_URL } from "../utils/npubCashServer";
 import { ProfileAvatarEditor } from "../components/ProfileAvatarEditor";

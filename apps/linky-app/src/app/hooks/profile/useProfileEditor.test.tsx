@@ -13,7 +13,7 @@ import {
   myProfileAtom,
   myProfileMetadataAtom,
   ownedLightningAddressesAtom,
-} from "../../state/contacts/profiles";
+} from "@linky-fit/linky-core/state/contacts/profiles";
 import { useProfileEditor } from "./useProfileEditor";
 
 const mocks = vi.hoisted(() => ({

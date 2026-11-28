@@ -28,7 +28,7 @@ import {
 } from "../app/hooks/contacts/useContactEditor";
 import { useTranslation } from "../app/hooks/shell";
 import { useScanCommands } from "../app/hooks/shell/scan";
-import { contactGroupsAtom } from "../app/state/contacts/readModel";
+import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import type { Route } from "../types/route";
 import {
   useBeaconSupport,

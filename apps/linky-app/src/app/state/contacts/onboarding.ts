@@ -10,8 +10,14 @@ import { messagesByContactAtom } from "../messages/readModel";
 import { kvSeededAtom } from "@linky-fit/linky-core/state/platform";
 import { liveAtom } from "@linky-fit/linky-core/state/session/live";
 import { listingsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
-import { myProfileAtom, ownedLightningAddressesAtom } from "./profiles";
-import { contactGroupsAtom, liveRowsAtom } from "./readModel";
+import {
+  myProfileAtom,
+  ownedLightningAddressesAtom,
+} from "@linky-fit/linky-core/state/contacts/profiles";
+import {
+  contactGroupsAtom,
+  liveRowsAtom,
+} from "@linky-fit/linky-core/state/contacts/readModel";
 
 const onboardingFlagAtom = (key: string) =>
   kvSeededAtom(

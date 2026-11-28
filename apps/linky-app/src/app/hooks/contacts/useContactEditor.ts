@@ -57,7 +57,7 @@ import {
   recentlyAddedContactIdAtom,
   type ContactFormDraft,
 } from "@linky-fit/linky-core/state/contacts/contactForm";
-import { profileCacheAtom } from "../../state/contacts/profiles";
+import { profileCacheAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import type {
   ContactFormState,

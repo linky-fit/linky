@@ -50,7 +50,7 @@ import {
   peerListingsToStore,
   withNewerPeerListings,
 } from "@linky-fit/linky-core/state/contacts/listings";
-import { myProfileAtom } from "./state/contacts/profiles";
+import { myProfileAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { peerListingsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";

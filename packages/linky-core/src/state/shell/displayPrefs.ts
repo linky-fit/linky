@@ -6,26 +6,16 @@ import {
   DISPLAY_CURRENCY_STORAGE_KEY,
   FIAT_RATES_CACHE_STORAGE_KEY,
   UNIT_TOGGLE_STORAGE_KEY,
-} from "@linky-fit/linky-core/utils/constants";
-import type {
-  DisplayCurrency,
-  FiatRates,
-} from "@linky-fit/linky-core/utils/displayAmounts";
-import {
-  readStoredLang,
-  storeLang,
-  type Lang,
-} from "@linky-fit/linky-core/utils/lang";
+} from "../../utils/constants";
+import type { DisplayCurrency, FiatRates } from "../../utils/displayAmounts";
+import { readStoredLang, storeLang, type Lang } from "../../utils/lang";
 import {
   getInitialAllowedDisplayCurrencies,
   getInitialDecimalAmountInputEnabled,
   getInitialDisplayCurrency,
-} from "@linky-fit/linky-core/utils/storage";
-import { resolveDisplayCurrencies } from "@linky-fit/linky-core/lib/displayCurrenciesSetting";
-import {
-  kvSeededAtom,
-  platformAtom,
-} from "@linky-fit/linky-core/state/platform";
+} from "../../utils/storage";
+import { resolveDisplayCurrencies } from "../../lib/displayCurrenciesSetting";
+import { kvSeededAtom, platformAtom } from "../platform";
 import { liveSettingAtom } from "../session/settings";
 
 export interface DisplayPrefs {

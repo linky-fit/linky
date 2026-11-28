@@ -63,7 +63,7 @@ import {
   deriveNostrKeysFromSlip39,
 } from "@linky-fit/linky-core/utils/slip39Nostr";
 import { looksLikeSlip39Share } from "@linky-fit/identity";
-import { myProfileMetadataAtom } from "../state/contacts/profiles";
+import { myProfileMetadataAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import {
   attachedNpubAtom,
   attachedNsecAtom,

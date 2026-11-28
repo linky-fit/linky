@@ -33,7 +33,10 @@ import {
   applyOwnChatMessageConfirmed,
   type ChatInboxContext,
 } from "./chatInbox";
-import { buildUnknownContactId, normalizePubkeyHex } from "./contactIdentity";
+import {
+  buildUnknownContactId,
+  normalizePubkeyHex,
+} from "@linky-fit/linky-core/lib/contactIdentity";
 import {
   buildContactIndex,
   type InboxContactRowLike,

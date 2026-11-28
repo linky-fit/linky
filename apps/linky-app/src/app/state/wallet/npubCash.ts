@@ -18,7 +18,10 @@ import {
   LOCAL_NPUB_CASH_UPSTREAM_QUOTES_STORAGE_KEY_PREFIX,
   LOCAL_NPUB_LINKY_QUOTES_STORAGE_KEY_PREFIX,
 } from "@linky-fit/linky-core/utils/constants";
-import { isHiddenTestMint, normalizeMintUrl } from "../../../utils/mint";
+import {
+  isHiddenTestMint,
+  normalizeMintUrl,
+} from "@linky-fit/linky-core/utils/mint";
 import {
   addToClaimInbox,
   readClaimInbox,
@@ -47,7 +50,7 @@ import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
 import type { PaymentTelemetryMethod } from "@linky-fit/linky-core/types/appTypes";
 import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { allowTestMintsAtom } from "../session/settings";
+import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
 import {
   currentNpubAtom,
   currentNsecAtom,

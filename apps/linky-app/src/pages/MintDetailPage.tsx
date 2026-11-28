@@ -42,11 +42,10 @@ import { formatTimeAgo } from "@linky-fit/linky-core/utils/formatting";
 import {
   formatMintLabel,
   isHiddenTestMint,
-  MAIN_MINT_URL,
   mintKindBadge,
   normalizeMintUrl,
-  PRESET_MINTS,
-} from "../utils/mint";
+} from "@linky-fit/linky-core/utils/mint";
+import { MAIN_MINT_URL, PRESET_MINTS } from "../utils/mint";
 
 /** Other mints funds can move to: the default first, then funded mints and presets. */
 const moveTargets = (

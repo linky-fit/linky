@@ -7,7 +7,7 @@ import type {
   PaidOverlayDetails,
   PaidOverlayPhase,
 } from "@linky-fit/linky-core/lib/paidOverlay";
-import { contactsAtom } from "../app/state/contacts/readModel";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { paidOverlayCommandsAtom } from "@linky-fit/linky-core/state/shell/paidOverlay";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";

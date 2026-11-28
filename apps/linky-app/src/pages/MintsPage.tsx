@@ -17,11 +17,10 @@ import {
   formatMintLabel,
   isHiddenTestMint,
   isTestMintUrl,
-  MAIN_MINT_URL,
   mintKindBadge,
   normalizeMintUrl,
-  PRESET_MINTS,
-} from "../utils/mint";
+} from "@linky-fit/linky-core/utils/mint";
+import { MAIN_MINT_URL, PRESET_MINTS } from "../utils/mint";
 
 export function MintsPage() {
   const { allowTestMints } = useAllowTestMints();

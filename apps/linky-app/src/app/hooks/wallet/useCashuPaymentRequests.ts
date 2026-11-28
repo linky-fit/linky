@@ -8,7 +8,10 @@ import { useLatest } from "../../../hooks/useLatest";
 import { navigateTo, type useRouting } from "../../../hooks/useRouting";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { DisplayAmountParts } from "@linky-fit/linky-core/utils/displayAmounts";
-import { formatMintHost, normalizeMintUrl } from "../../../utils/mint";
+import {
+  formatMintHost,
+  normalizeMintUrl,
+} from "@linky-fit/linky-core/utils/mint";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
@@ -23,7 +26,7 @@ import {
   type CashuPaymentRequestMessageInfo,
 } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import type { ReplyContext } from "@linky-fit/linky-core/state/messages/chat";
-import { allowTestMintsAtom } from "../../state/session/settings";
+import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
 import type { PendingCashuPaymentRequest } from "../../state/shell/confirmations";
 import { defaultMintAtom } from "../../state/wallet/defaultMint";
 import type { OnchainTransferPaymentOptions } from "../../state/wallet/walletCommands";
@@ -38,7 +41,7 @@ import type {
   LoggedPaymentEventParams,
 } from "@linky-fit/linky-core/types/appTypes";
 import type { useContactsMessagingComposition } from "../composition/useContactsMessagingComposition";
-import { normalizePubkeyHex } from "../messages/contactIdentity";
+import { normalizePubkeyHex } from "@linky-fit/linky-core/lib/contactIdentity";
 import { useRequestMintUrls } from "../mint/useRequestMintUrls";
 import { useOwnNprofile } from "../useOwnNprofile";
 import { useMintInfoByUrl, useTouchMintInfo } from "../mint/useMintInfo";

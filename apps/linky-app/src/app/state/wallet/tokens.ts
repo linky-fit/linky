@@ -25,15 +25,16 @@ import {
 } from "@linky-fit/linkstr";
 import { Cause, Exit, Option, Result, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { isHiddenTestMint, MAIN_MINT_URL } from "../../../utils/mint";
+import { isHiddenTestMint } from "@linky-fit/linky-core/utils/mint";
+import { MAIN_MINT_URL } from "../../../utils/mint";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
-import { normalizePubkeyHex } from "../../hooks/messages/contactIdentity";
+import { normalizePubkeyHex } from "@linky-fit/linky-core/lib/contactIdentity";
 import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
-import { isSpellingOf } from "../../lib/mintSpelling";
-import { visibleWalletBalances } from "../../lib/testMintGate";
+import { isSpellingOf } from "@linky-fit/linky-core/lib/mintSpelling";
+import { visibleWalletBalances } from "@linky-fit/linky-core/lib/testMintGate";
 import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
 import type { ContactIdentityRowLike } from "@linky-fit/linky-core/types/appTypes";
 import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
@@ -42,7 +43,7 @@ import {
   type LinkstrCommands,
 } from "@linky-fit/linkstr-react";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { allowTestMintsAtom } from "../session/settings";
+import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
 import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import { defaultMintAtom } from "./defaultMint";
 import {

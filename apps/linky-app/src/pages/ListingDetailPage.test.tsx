@@ -126,7 +126,7 @@ vi.mock(
     peerListingsAtom: { id: "peerListings" },
   }),
 );
-vi.mock("../app/state/contacts/readModel", () => ({
+vi.mock("@linky-fit/linky-core/state/contacts/readModel", () => ({
   contactGroupsAtom: { id: "contactGroups" },
 }));
 vi.mock("../app/hooks/profile/useStrangerProfile", () => ({
@@ -136,7 +136,7 @@ vi.mock("../app/hooks/profile/useStrangerProfile", () => ({
 import { blockListAtom } from "../app/state/contacts/blockList";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { peerListingsAtom } from "@linky-fit/linky-core/state/contacts/listings";
-import { contactGroupsAtom } from "../app/state/contacts/readModel";
+import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 
 vi.mock("../app/hooks/shell", async () =>
   (await import("../testUtils/shellHooks")).shellHooksMock(),

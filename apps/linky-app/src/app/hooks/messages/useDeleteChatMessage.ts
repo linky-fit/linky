@@ -17,7 +17,7 @@ import type {
   ContactIdentityRowLike,
   LocalNostrMessage,
 } from "@linky-fit/linky-core/types/appTypes";
-import { resolveNostrChatIdentity } from "./contactIdentity";
+import { resolveNostrChatIdentity } from "@linky-fit/linky-core/lib/contactIdentity";
 
 const isPubkey = Schema.is(Pubkey);
 const isRumorId = Schema.is(RumorId);

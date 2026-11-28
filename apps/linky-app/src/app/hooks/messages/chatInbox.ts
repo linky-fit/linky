@@ -24,7 +24,10 @@ import {
   DELETED_MESSAGE_CONTENT,
   isDeletedMessage,
 } from "../../lib/deletedMessage";
-import { buildUnknownContactId, normalizePubkeyHex } from "./contactIdentity";
+import {
+  buildUnknownContactId,
+  normalizePubkeyHex,
+} from "@linky-fit/linky-core/lib/contactIdentity";
 import { trimString } from "@linky-fit/linky-core/utils/validation";
 
 const chatMessageContentFromBody = (body: MessageBody): string => {

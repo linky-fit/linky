@@ -7,7 +7,7 @@ import {
 } from "@linky-fit/linkshu";
 import { Effect, Layer, Schema } from "effect";
 import { describe, expect, it } from "vitest";
-import { normalizeMintUrl } from "../../../utils/mint";
+import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
 import { storedSourceMint } from "./commands";
 
 describe("storedSourceMint", () => {

@@ -3,7 +3,7 @@ import type { AutoswapEstimate } from "@linky-fit/linkshu";
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import React from "react";
-import { formatMintHost } from "../../../utils/mint";
+import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
 import {
   moveFundsCommandsAtom,
   type MintMove,

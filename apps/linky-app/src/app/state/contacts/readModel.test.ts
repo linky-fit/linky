@@ -14,7 +14,10 @@ import {
   contactsRepositoryAtom,
   conversationsRepositoryAtom,
 } from "@linky-fit/linky-core/state/session/store";
-import { contactGroupsAtom, contactsAtom } from "./readModel";
+import {
+  contactGroupsAtom,
+  contactsAtom,
+} from "@linky-fit/linky-core/state/contacts/readModel";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({

@@ -15,7 +15,7 @@ import type {
   UpdateLocalNostrMessage,
 } from "@linky-fit/linky-core/types/appTypes";
 import type { EditChatContext } from "@linky-fit/linky-core/state/messages/chat";
-import { resolveNostrChatIdentity } from "./contactIdentity";
+import { resolveNostrChatIdentity } from "@linky-fit/linky-core/lib/contactIdentity";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 const isPubkey = Schema.is(Pubkey);

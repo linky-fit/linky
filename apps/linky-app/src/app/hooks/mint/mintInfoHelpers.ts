@@ -6,10 +6,10 @@ import {
   GENERIC_MINT_ICON_DATA_URL,
   getMintIconOverride,
   getMintOriginAndHost,
-  MAIN_MINT_URL,
   normalizeMintUrl,
-} from "../../../utils/mint";
-import type { MintIcon } from "../../../utils/mint";
+} from "@linky-fit/linky-core/utils/mint";
+import { MAIN_MINT_URL } from "../../../utils/mint";
+import type { MintIcon } from "@linky-fit/linky-core/utils/mint";
 import type { LocalMintInfoRow } from "@linky-fit/linky-core/types/appTypes";
 import { isRecord } from "@linky-fit/linky-core/utils/unknown";
 

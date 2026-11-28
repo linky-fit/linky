@@ -34,11 +34,11 @@ import {
   makeEmptyContactForm,
 } from "@linky-fit/linky-core/state/contacts/contactForm";
 import { syncMuteListAtom } from "../../state/contacts/muteList";
-import { profileCacheAtom } from "../../state/contacts/profiles";
+import { profileCacheAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import {
   contactGroupsAtom,
   contactsAtom,
-} from "../../state/contacts/readModel";
+} from "@linky-fit/linky-core/state/contacts/readModel";
 import {
   currentNpubAtom,
   currentNsecAtom,
@@ -50,7 +50,7 @@ import {
 import {
   buildUnknownContactId,
   normalizePubkeyHex,
-} from "../messages/contactIdentity";
+} from "@linky-fit/linky-core/lib/contactIdentity";
 import { useMessageWrites } from "../messages/useMessageWrites";
 import { useMessagesCommands } from "../messages/useMessagesCommands";
 import { useSetNavIntent } from "../shell/navIntents";

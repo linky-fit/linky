@@ -21,6 +21,8 @@ export interface AppConfig {
   readonly isE2e: boolean;
   /** A development build, which may talk to local services over plain http. */
   readonly isDev: boolean;
+  /** The mint a fresh wallet defaults to. */
+  readonly mainMintUrl: string;
   /** The linky.fit relay recommendation the build ships with, until a fetched one is stored. */
   readonly recommendedRelays: typeof RecommendedRelayLists.Type;
 }
