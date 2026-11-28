@@ -36,6 +36,8 @@ export const testPlatformPorts = (
     read: (): Promise<SecretRead> => Promise.resolve({ _tag: "Missing" }),
     readCashuMnemonic: () => Promise.resolve(null),
     writeCashuMnemonic: () => Promise.resolve(),
+    persistIdentity: () => Promise.resolve(),
+    clearIdentity: () => Promise.resolve(),
   },
   config: {
     evoluRelayDefaults: [],
