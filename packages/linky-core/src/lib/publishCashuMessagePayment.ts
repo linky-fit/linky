@@ -17,17 +17,17 @@ import type {
 } from "@linky-fit/linkstr";
 import type { EnqueueOutboxInput } from "@linky-fit/linkstr-react";
 import { Cause, Result, Exit, Option, Schema } from "effect";
-import type { ContactId } from "../../../evolu";
-import { previewTokenText } from "@linky-fit/linky-core/utils/formatting";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
-import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
+import type { ContactId } from "@linky-fit/linksync";
+import { previewTokenText } from "../utils/formatting";
+import { getUnknownErrorMessage } from "../utils/unknown";
+import { makeLocalId } from "../utils/validation";
 import type {
   AppendLocalNostrMessage,
   LocalNostrMessage,
   PaymentLogData,
   UpdateLocalNostrMessage,
-} from "@linky-fit/linky-core/types/appTypes";
-import type { ReplyContext } from "../messages/useSendChatMessage";
+} from "../types/appTypes";
+import type { ReplyContext } from "../state/messages/chat";
 import type {
   CashuMessagePaymentPublishingOutcome,
   CashuMessagePaymentSendBatch,

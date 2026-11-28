@@ -2,14 +2,14 @@ import {
   decodePaymentRequestPayload,
   PaymentRequestId,
 } from "@linky-fit/linkshu/payment-request";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import { boundedMemo } from "@linky-fit/linky-core/utils/boundedMemo";
-import { trimString } from "@linky-fit/linky-core/utils/validation";
+import type { LocalNostrMessage } from "../types/appTypes";
+import { boundedMemo } from "../utils/boundedMemo";
+import { trimString } from "../utils/validation";
 import {
   parseCashuPaymentRequestMessage,
   parseLinkyPaymentRequestDeclineMessage,
-} from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
+} from "./paymentRequestMessage";
+import { extractCashuTokenFromText } from "./tokenText";
 import {
   isPaymentRequestTransaction,
   parseJsonValue,

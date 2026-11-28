@@ -22,7 +22,7 @@ import {
 import { JsonValue } from "@linky-fit/linky-core/types/json";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { asRecord } from "@linky-fit/linky-core/utils/validation";
-import { createCashuTokenId } from "../lib/cashuTokenIdentity";
+import { createCashuTokenId } from "@linky-fit/linky-core/lib/cashuTokenIdentity";
 import {
   CASHU_TOKEN_STATE_ACCEPTED,
   normalizeCashuTokenState,

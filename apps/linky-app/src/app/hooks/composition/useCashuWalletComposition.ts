@@ -41,7 +41,7 @@ import { useOwnerStorage, usePaymentLog } from "../wallet/useWalletStorage";
 import { walletCommandsAtom } from "../../state/wallet/walletCommands";
 import { useProvideOwnerCommands } from "../shell/ownerCommands";
 import { usePaidOverlayCommands } from "../shell";
-import { isPendingDeferredReceive } from "../../lib/cashuTransfers";
+import { isPendingDeferredReceive } from "@linky-fit/linky-core/lib/cashuTransfers";
 import { useContactsMessagingComposition } from "./useContactsMessagingComposition";
 import { useIdentityOwnersComposition } from "./useIdentityOwnersComposition";
 import { useLinkshuComposition } from "./useLinkshuComposition";

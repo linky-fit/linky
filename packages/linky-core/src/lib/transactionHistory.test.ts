@@ -3,7 +3,7 @@ import { OwnerId, transactionIdForOperation } from "@linky-fit/linksync";
 import type { TransactionRecord } from "@linky-fit/linksync";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
-import { TransactionId } from "@linky-fit/linky-core/lib/evoluIds";
+import { TransactionId } from "./evoluIds";
 import {
   buildTransactionHistory,
   readRepeatablePayment,

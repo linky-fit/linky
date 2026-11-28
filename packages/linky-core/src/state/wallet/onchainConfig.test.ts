@@ -12,7 +12,7 @@ import {
 } from "@linky-fit/onchain-transfer";
 import { Effect, Stream } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import { onchainConfigFixture } from "../../../testUtils/onchainTransfers";
+import { onchainConfigFixture } from "../../testing/onchainTransfers";
 import { watchOnchainConfig } from "./onchainConfig";
 
 const operator = Pubkey.make("ab".repeat(32));

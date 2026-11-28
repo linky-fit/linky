@@ -2,7 +2,7 @@ import {
   CashuTokenHandoff,
   type CashuTokenHandoffProps,
 } from "../components/CashuTokenHandoff";
-import { tokenChatMessages } from "../app/lib/pendingTokenTransfers";
+import { tokenChatMessages } from "@linky-fit/linky-core/lib/pendingTokenTransfers";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { useLatest } from "../hooks/useLatest";
 import {
@@ -42,7 +42,7 @@ import {
 } from "../app/hooks/wallet/useWalletTokens";
 import { CashuTokenQr } from "../components/CashuTokenQr";
 import { formatStoredCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
-import { canReturnTransfer } from "../app/lib/cashuTransfers";
+import { canReturnTransfer } from "@linky-fit/linky-core/lib/cashuTransfers";
 
 import { getMintDisplay } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import { DisplayAmount } from "../components/DisplayAmount";

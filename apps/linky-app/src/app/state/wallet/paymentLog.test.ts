@@ -12,7 +12,7 @@ import {
   LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX,
 } from "@linky-fit/linky-core/utils/constants";
 import { localStorageKv } from "../../../utils/storage";
-import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
+import { createCashuTokenId } from "@linky-fit/linky-core/lib/cashuTokenIdentity";
 import { buildTransactionInsertPayload, makePaymentLog } from "./paymentLog";
 
 beforeAll(() => {

@@ -4,7 +4,7 @@ import { Schema } from "effect";
 import { act, type ComponentProps } from "react";
 import { afterEach, assert, describe, expect, it, vi } from "vitest";
 import { en } from "@linky-fit/linky-core/i18n/en";
-import { createStoredProofFixture } from "../testUtils/cashuInventory";
+import { createStoredProofFixture } from "@linky-fit/linky-core/testing/cashuInventory";
 import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { navigateTo } from "../hooks/useRouting";

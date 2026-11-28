@@ -17,13 +17,10 @@ import {
 import { Exit } from "effect";
 import { getPublicKey, nip19 } from "nostr-tools";
 import { describe, expect, it, vi } from "vitest";
-import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
-import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
-import {
-  NO_WRITE,
-  type WriteOutcome,
-} from "@linky-fit/linky-core/lib/storeWrite";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import { createSecretKey } from "../testing/nostrKeys";
+import { buildCashuToken } from "../testing/cashuToken";
+import { NO_WRITE, type WriteOutcome } from "./storeWrite";
+import type { LocalNostrMessage } from "../types/appTypes";
 import { publishCashuMessagePayment } from "./publishCashuMessagePayment";
 import type {
   EnqueueOutbox,

@@ -1,5 +1,5 @@
 import { useLatest } from "../../hooks/useLatest";
-import { isInterruptedReceive } from "../lib/cashuTransfers";
+import { isInterruptedReceive } from "@linky-fit/linky-core/lib/cashuTransfers";
 import type { TokenTransfer } from "@linky-fit/linkshu";
 import React from "react";
 

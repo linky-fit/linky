@@ -14,7 +14,7 @@ import {
   readLnurlSuccessMessage,
   type TransactionHistory,
 } from "../app/hooks/payments/useTransactionHistory";
-import type { TransactionItem } from "../app/lib/transactionHistory";
+import type { TransactionItem } from "@linky-fit/linky-core/lib/transactionHistory";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 
 interface TransactionRowProps {

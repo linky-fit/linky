@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import {
   onchainTransferUpdateFixture,
   onchainTransferViewFixture,
-} from "../../testUtils/onchainTransfers";
+} from "@linky-fit/linky-core/testing/onchainTransfers";
 import { checkOnchainPayouts } from "./onchainPayouts";
 
 const SHARED_ADDRESS = "bcrt1qshared";

@@ -116,7 +116,7 @@ import {
   paymentRequestAnswersByRumorId,
   type PaymentRequestStatus,
   type ReceivedSatByRequestId,
-} from "../app/lib/paymentRequestStatus";
+} from "@linky-fit/linky-core/lib/paymentRequestStatus";
 import { parsePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
 import {
   getCashuTokenMessageInfo as readCashuTokenMessageInfo,

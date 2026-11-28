@@ -3,7 +3,7 @@ import { createId } from "@linky-fit/linksync";
 import type { OperatorTransferStatus } from "@linky-fit/onchain-transfer";
 import { describe, expect, it, vi } from "vitest";
 import type { PushToastOptions } from "../../../hooks/useToasts";
-import { onchainTransferUpdateFixture } from "../../../testUtils/onchainTransfers";
+import { onchainTransferUpdateFixture } from "@linky-fit/linky-core/testing/onchainTransfers";
 import type { Route } from "../../../types/route";
 import {
   notifyOnchainTransferUpdate,

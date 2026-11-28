@@ -35,7 +35,7 @@ import { Option, Schema } from "effect";
 import {
   buildCashuPaymentRequestMessage,
   parseCashuPaymentRequestMessage,
-} from "@linky-fit/linky-core/lib/paymentRequestMessage";
+} from "./paymentRequestMessage";
 import {
   isRequestPaidInFull,
   type PaidAtSecByRequestId,

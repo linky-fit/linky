@@ -30,7 +30,7 @@ import { localMessagesAtom } from "@linky-fit/linky-core/state/messages/readMode
 import {
   pendingTokenTransfers,
   tokenChatMessages,
-} from "../app/lib/pendingTokenTransfers";
+} from "@linky-fit/linky-core/lib/pendingTokenTransfers";
 import { getMintDisplay } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import {

@@ -16,6 +16,7 @@
   "dependencies": {
     "@evolu/common": "8.29.0",
     "@linky-fit/identity": "workspace:*",
+    "@linky-fit/linkauth": "workspace:*",
     "@linky-fit/linkshu": "workspace:*",
     "@linky-fit/linkstr": "workspace:*",
     "@linky-fit/linkstr-react": "workspace:*",

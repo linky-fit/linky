@@ -6,7 +6,10 @@ import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { PlatformTarget } from "../../platform/runtime";
 import { createAnimatedQrFrames } from "../../utils/animatedQr";
-import { scanDiagnosticsAtom, scanIsOpenAtom } from "../state/shell/scan";
+import {
+  scanDiagnosticsAtom,
+  scanIsOpenAtom,
+} from "@linky-fit/linky-core/state/shell/scan";
 import { useGuideScannerDomain } from "./useGuideScannerDomain";
 
 interface NativeScanResult {

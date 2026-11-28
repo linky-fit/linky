@@ -57,7 +57,7 @@ import {
   scanCommandsAtom,
   scanEntryPointAtom,
   type ScanEntryPoint,
-} from "../../state/shell/scan";
+} from "@linky-fit/linky-core/state/shell/scan";
 import type { useCashuWalletComposition } from "./useCashuWalletComposition";
 import type { useContactsMessagingComposition } from "./useContactsMessagingComposition";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";

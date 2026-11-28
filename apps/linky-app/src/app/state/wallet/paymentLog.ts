@@ -19,7 +19,7 @@ import { readKvJson, writeKvJson } from "@linky-fit/linky-core/utils/storage";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { isRecord } from "@linky-fit/linky-core/utils/unknown";
 import { isUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
-import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
+import { createCashuTokenId } from "@linky-fit/linky-core/lib/cashuTokenIdentity";
 import {
   createLocalPaymentTelemetryEvent,
   isLocalPaymentTelemetryEvent,

@@ -18,7 +18,7 @@ import {
 import {
   isFinishedOnchainTransferPhase,
   type OnchainTransferView,
-} from "../app/lib/onchainTransfers";
+} from "@linky-fit/linky-core/lib/onchainTransfers";
 import { navigateTo } from "../hooks/useRouting";
 import {
   formatClockTime,

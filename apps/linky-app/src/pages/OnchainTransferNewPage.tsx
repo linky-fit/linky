@@ -36,7 +36,7 @@ import {
   newOnchainTransferProblem,
   openOnchainReceive,
   type NewOnchainTransferDraft,
-} from "../app/lib/onchainTransfers";
+} from "@linky-fit/linky-core/lib/onchainTransfers";
 import { DisplayAmount } from "../components/DisplayAmount";
 import { navigateTo } from "../hooks/useRouting";
 import { applyPwaUpdate } from "../utils/pwaUpdate";

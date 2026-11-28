@@ -19,7 +19,7 @@ import {
   TokenParseFailed,
   TokenTransfer,
 } from "@linky-fit/linkshu";
-import { createTransferFixture } from "../../../testUtils/cashuInventory";
+import { createTransferFixture } from "@linky-fit/linky-core/testing/cashuInventory";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { ReceiveCashuToken } from "../composition/useLinkshuComposition";

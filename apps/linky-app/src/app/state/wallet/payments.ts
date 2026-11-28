@@ -42,7 +42,7 @@ import {
 import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import type { ReplyContext } from "../../hooks/messages/useSendChatMessage";
-import { publishCashuMessagePayment } from "../../hooks/payments/publishCashuMessagePayment";
+import { publishCashuMessagePayment } from "@linky-fit/linky-core/lib/publishCashuMessagePayment";
 import { reportCashuSendForgotten } from "@linky-fit/linky-core/lib/cashuSendInspector";
 import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
 import { isSpellingOf } from "@linky-fit/linky-core/lib/mintSpelling";

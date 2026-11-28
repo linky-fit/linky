@@ -5,8 +5,8 @@ import {
   type OnchainConfig,
 } from "@linky-fit/onchain-transfer";
 import { Effect, Stream } from "effect";
-import { onchainOperator } from "../../lib/configuredOnchainOperator";
 import { newestOnchainConfig } from "../../lib/onchainTransfers";
+import { platformAtom } from "../platform";
 
 export type OnchainConfigState =
   | { readonly status: "loading" }
@@ -44,8 +44,9 @@ export const watchOnchainConfig = (operator: Pubkey) =>
   );
 
 /** Restarts with the Nostr runtime, including when boot replaces its initial config. */
-export const onchainConfigAtom = linkstrRuntimeAtom.atom(() =>
-  onchainOperator === null
+export const onchainConfigAtom = linkstrRuntimeAtom.atom((get) => {
+  const { onchainOperator } = get(platformAtom).config;
+  return onchainOperator === null
     ? Stream.succeed<OnchainConfigState>({ status: "unavailable" })
-    : watchOnchainConfig(onchainOperator.pubkey),
-);
+    : watchOnchainConfig(onchainOperator.pubkey);
+});

@@ -12,7 +12,7 @@ import type {
   PaymentLogData,
   UpdateLocalNostrMessage,
 } from "@linky-fit/linky-core/types/appTypes";
-import { publishCashuMessagePayment } from "./publishCashuMessagePayment";
+import { publishCashuMessagePayment } from "@linky-fit/linky-core/lib/publishCashuMessagePayment";
 
 export interface TokenMessage {
   amount: number;

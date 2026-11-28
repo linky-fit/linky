@@ -18,13 +18,13 @@ import {
   onchainConfigFixture,
   onchainTransferUpdateFixture,
   REGTEST_ADDRESS,
-} from "../../testUtils/onchainTransfers";
+} from "@linky-fit/linky-core/testing/onchainTransfers";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
 import type { OnchainOperator } from "@linky-fit/linky-core/lib/onchainOperator";
 import {
   planOnchainTransfer,
   type OnchainTransferView,
-} from "../lib/onchainTransfers";
+} from "@linky-fit/linky-core/lib/onchainTransfers";
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import type { OnchainTransferPaymentOptions } from "../state/wallet/walletCommands";
 

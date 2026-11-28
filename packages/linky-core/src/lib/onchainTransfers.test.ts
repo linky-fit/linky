@@ -21,14 +21,14 @@ import {
 import { Effect } from "effect";
 import { nip19 } from "nostr-tools";
 import { describe, expect, it } from "vitest";
-import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
+import { makeTestLinkyStore } from "../testing/linkyStore";
 import {
   MAINNET_ADDRESS,
   REGTEST_ADDRESS,
   onchainConfigFixture,
   onchainTransferUpdateFixture,
   onchainTransferViewFixture,
-} from "../../testUtils/onchainTransfers";
+} from "../testing/onchainTransfers";
 import {
   newestOnchainConfig,
   newOnchainTransferProblem,
@@ -42,7 +42,7 @@ import {
   type NewOnchainTransferDraft,
   type OnchainTransferView,
 } from "./onchainTransfers";
-import { buildCashuPaymentRequestMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
+import { buildCashuPaymentRequestMessage } from "./paymentRequestMessage";
 
 const operator = makeIdentity().pubkey;
 const config = onchainConfigFixture();
