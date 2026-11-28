@@ -1,6 +1,6 @@
 import { Pill } from "@linky-fit/ui";
 import { useTranslation } from "../app/hooks/shell";
-import type { I18nKey } from "../i18n";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import type { MintBadgeKind } from "../utils/mint";
 
 const LABEL_KEY: Record<MintBadgeKind, I18nKey> = {

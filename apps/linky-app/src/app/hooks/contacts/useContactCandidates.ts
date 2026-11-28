@@ -2,7 +2,7 @@ import { decodeNpub, type ProfileMetadata } from "@linky-fit/linkstr";
 import { useLinkstrCommands } from "@linky-fit/linkstr-react";
 import React from "react";
 import { getProfilePictureUrl, loadCachedProfile } from "../../../profileCache";
-import { getBestNostrName } from "../../../utils/formatting";
+import { getBestNostrName } from "@linky-fit/linky-core/utils/formatting";
 import {
   DEFAULT_NIP05_DOMAIN,
   parseNip05IdentifierInput,

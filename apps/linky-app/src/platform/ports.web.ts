@@ -9,6 +9,8 @@ import type {
   PlatformPorts,
   SecretRead,
 } from "@linky-fit/linky-core/platform/ports";
+import { getPrimaryBrowserLanguage } from "./browserLanguage";
+import { requiresDeviceMotionPermission } from "./deviceMotion";
 import { isNativePlatform } from "./runtime";
 import { readNativeSecret } from "./secretStorage";
 import { envEvoluServerUrls, isDevBuild, isE2eBuild } from "./buildEnv";
@@ -53,5 +55,9 @@ export const makeWebPlatformPorts = (): PlatformPorts => ({
     acquireWalletWorkGuard,
     isOnline: () =>
       typeof navigator === "undefined" || navigator.onLine !== false,
+  },
+  device: {
+    preferredLanguage: getPrimaryBrowserLanguage,
+    requiresMotionPermission: requiresDeviceMotionPermission,
   },
 });

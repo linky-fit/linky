@@ -25,7 +25,7 @@ import {
 import { useProvideOwnerCommands } from "./shell/ownerCommands";
 import { useRecommendedRelays } from "./useRecommendedRelays";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import type { Translate } from "../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 interface UseRelayDomainParams {

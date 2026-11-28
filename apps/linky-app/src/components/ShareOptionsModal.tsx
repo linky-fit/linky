@@ -1,7 +1,7 @@
 import { ListRow, Sheet, Text, TextField } from "@linky-fit/ui";
 import type { IconName } from "@linky-fit/ui";
 import React from "react";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 interface ShareOptionsModalProps {
   onClose: () => void;

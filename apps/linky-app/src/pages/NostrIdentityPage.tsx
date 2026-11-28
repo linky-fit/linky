@@ -11,14 +11,14 @@ import { fetchAndCacheProfile } from "../app/hooks/useLinkstrProfileSync";
 import { currentNpubAtom, currentNsecAtom } from "../app/state/session/session";
 import { getContactPublicProfile } from "../app/lib/contactProfile";
 import { IdentityProfileChoiceSheet } from "../components/IdentityProfileChoiceSheet";
-import { deriveDefaultProfile } from "../derivedProfile";
+import { deriveDefaultProfile } from "@linky-fit/linky-core/lib/derivedProfile";
 import { useArmedAction } from "../hooks/useArmedAction";
 import { getProfilePictureUrl, loadCachedProfile } from "../profileCache";
 import {
   formatShortLightningAddress,
   formatShortNpub,
   getBestNostrName,
-} from "../utils/formatting";
+} from "@linky-fit/linky-core/utils/formatting";
 
 interface IdentityPreview {
   lnAddress: string;

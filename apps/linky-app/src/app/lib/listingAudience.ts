@@ -15,8 +15,8 @@ import {
   type ListingRecord,
 } from "@linky-fit/linksync";
 import { Option, Schema } from "effect";
-import type { Translate } from "../../i18n";
-import { isDeletedContact } from "../../utils/contactName";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
+import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
 import { getContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { listingOfRecord } from "./listings";

@@ -3,7 +3,7 @@ import type {
   BankPaymentOfferInfo,
 } from "@linky-fit/proxy-payment";
 import type { Tone } from "@linky-fit/ui";
-import type { Translate } from "../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 export const formatRemainingTime = (
   remainingSec: number,

@@ -1,7 +1,7 @@
 import React from "react";
 import { useDisplayAmounts } from "../app/hooks/shell";
 import { readClipboardText } from "../platform/clipboard";
-import { getDisplayFractionDigits } from "../utils/displayAmounts";
+import { getDisplayFractionDigits } from "@linky-fit/linky-core/utils/displayAmounts";
 
 interface AmountInputDraft {
   amountSat: string;

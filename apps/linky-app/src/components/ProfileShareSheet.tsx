@@ -1,7 +1,7 @@
 import { ListRow, Sheet } from "@linky-fit/ui";
 import type { IconName } from "@linky-fit/ui";
 import type { FC } from "react";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { isNativePlatform } from "../platform/runtime";
 
 interface ProfileShareSheetProps {

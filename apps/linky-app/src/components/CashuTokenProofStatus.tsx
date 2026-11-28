@@ -10,7 +10,7 @@ import {
 import type { InspectCashuProofStates } from "../app/hooks/composition/useLinkshuComposition";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import { useTokenProofStates } from "../hooks/useTokenProofStates";
-import { formatTimeAgo } from "../utils/formatting";
+import { formatTimeAgo } from "@linky-fit/linky-core/utils/formatting";
 
 interface CashuTokenProofStatusProps {
   /** The proofs a transfer handed out, as the inventory holds them. */

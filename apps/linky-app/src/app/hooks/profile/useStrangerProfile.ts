@@ -2,7 +2,7 @@ import type { ProfileMetadata } from "@linky-fit/linkstr";
 import { useLinkstrCommands } from "@linky-fit/linkstr-react";
 import React from "react";
 import { getProfilePictureUrl, loadCachedProfile } from "../../../profileCache";
-import { getBestNostrName } from "../../../utils/formatting";
+import { getBestNostrName } from "@linky-fit/linky-core/utils/formatting";
 import { fetchAndCacheProfile } from "../useLinkstrProfileSync";
 
 /** The public name and photo of someone who is not a contact, from the profile cache or fetched once; null until known or while `enabled` is false. */

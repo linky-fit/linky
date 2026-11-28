@@ -4,7 +4,7 @@ import {
   deriveDefaultLightningAddress,
   deriveDefaultProfile,
   type DerivedProfileDefaults,
-} from "../../../derivedProfile";
+} from "@linky-fit/linky-core/lib/derivedProfile";
 import { currentNpubAtom } from "../session/session";
 import { displayPrefsAtom } from "../shell/displayPrefs";
 

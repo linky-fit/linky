@@ -5,7 +5,7 @@ import {
   type I18nKey,
   type Lang,
   type Translate,
-} from "../../../i18n";
+} from "@linky-fit/linky-core/i18n/index";
 import { writeClipboardText } from "../../../platform/clipboard";
 import {
   applyAmountInputKey,
@@ -15,7 +15,7 @@ import {
   getDisplayUnitLabel,
   getNextDisplayCurrency,
   isFiatDisplayCurrency,
-} from "../../../utils/displayAmounts";
+} from "@linky-fit/linky-core/utils/displayAmounts";
 import type { PaidOverlayDetails } from "@linky-fit/linky-core/lib/paidOverlay";
 import {
   allowedDisplayCurrenciesAtom,

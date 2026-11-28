@@ -1,5 +1,5 @@
 import { themes, type ColorMode } from "@linky-fit/ui/tokens";
-import type { I18nKey } from "../i18n";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { setNativeStatusBarColorMode } from "../platform/nativeBridge";
 import { safeLocalStorageGet, safeLocalStorageSet } from "./storage";
 

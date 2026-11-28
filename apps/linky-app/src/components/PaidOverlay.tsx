@@ -9,8 +9,8 @@ import type {
 } from "@linky-fit/linky-core/lib/paidOverlay";
 import { contactsAtom } from "../app/state/contacts/readModel";
 import { paidOverlayCommandsAtom } from "../app/state/shell/paidOverlay";
-import { contactPictureUrl } from "../derivedProfile";
-import type { Translate } from "../i18n";
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 interface PaidOverlayProps {
   details: PaidOverlayDetails | null;

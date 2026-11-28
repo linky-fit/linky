@@ -25,17 +25,17 @@ import { FEEDBACK_CONTACT_NPUB } from "@linky-fit/linky-core/utils/constants";
 
 import type { ContactId } from "../evolu";
 import { navigateTo } from "../hooks/useRouting";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { formatDisplayGeneralStatus } from "@linky-fit/linky-core/lib/nostrStatus";
 import { loadCachedProfile } from "../profileCache";
 import { getContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
 import {
   formatShortLightningAddress,
   formatShortNpub,
-} from "../utils/formatting";
+} from "@linky-fit/linky-core/utils/formatting";
 import { useVerifiedNip05 } from "../app/hooks/contacts/useVerifiedNip05";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import { contactPictureUrl } from "../derivedProfile";
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 
 interface Contact {
   id: ContactId;

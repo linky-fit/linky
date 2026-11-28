@@ -25,7 +25,7 @@ import {
 } from "@linky-fit/linky-core/utils/constants";
 import { safeLocalStorageGet, safeLocalStorageSet } from "../utils/storage";
 
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 interface InstallPwaBannerProps {
   t: Translate;

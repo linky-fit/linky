@@ -62,7 +62,7 @@ import {
 } from "../../state/shell/scan";
 import type { useCashuWalletComposition } from "./useCashuWalletComposition";
 import type { useContactsMessagingComposition } from "./useContactsMessagingComposition";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 type CashuWalletCompositionResult = ReturnType<
   typeof useCashuWalletComposition

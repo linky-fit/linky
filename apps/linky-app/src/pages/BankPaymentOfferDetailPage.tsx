@@ -44,7 +44,7 @@ import { decodeNpub, parsePubkey } from "@linky-fit/linkstr";
 import { readUnknownContactIdPubkey } from "../app/hooks/messages/contactIdentity";
 import { navigateTo, returnFromBankPaymentOffer } from "../hooks/useRouting";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   AcceptedByOtherOfferView,

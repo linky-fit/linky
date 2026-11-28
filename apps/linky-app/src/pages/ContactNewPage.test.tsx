@@ -7,7 +7,7 @@ import {
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
-import { formatShortNpub } from "../utils/formatting";
+import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { ContactNewPage } from "./ContactNewPage";
 
 const beacon = vi.hoisted(() => ({

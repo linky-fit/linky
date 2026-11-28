@@ -6,7 +6,7 @@ import type { Route } from "../../types/route";
 import { setBankPaymentOfferMinimized } from "./bankPaymentOfferStorage";
 import { ONCHAIN_TRANSFER_TITLE_KEYS } from "./onchainTransferLabels";
 import type { TopbarButton } from "../types/appTypes";
-import type { I18nKey, Translate } from "../../i18n";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 
 export interface BackActionContext {
   backFromContactNew: () => void;

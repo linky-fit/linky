@@ -15,7 +15,7 @@ import {
   type TransactionHistory,
 } from "../app/hooks/payments/useTransactionHistory";
 import type { TransactionItem } from "../app/lib/transactionHistory";
-import { contactPictureUrl } from "../derivedProfile";
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 
 interface TransactionRowProps {
   history: TransactionHistory;

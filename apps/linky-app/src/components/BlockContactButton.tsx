@@ -1,7 +1,7 @@
 import { Button, Dialog } from "@linky-fit/ui";
 import type { ButtonProps } from "@linky-fit/ui";
 import { useState } from "react";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 interface BlockContactButtonProps extends Pick<
   ButtonProps,

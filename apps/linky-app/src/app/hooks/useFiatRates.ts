@@ -5,7 +5,7 @@ import {
   FIAT_RATES_CACHE_STORAGE_KEY,
   FIAT_RATES_TTL_MS,
 } from "@linky-fit/linky-core/utils/constants";
-import type { FiatRates } from "../../utils/displayAmounts";
+import type { FiatRates } from "@linky-fit/linky-core/utils/displayAmounts";
 import { safeLocalStorageGet, safeLocalStorageSet } from "../../utils/storage";
 import {
   decodeFiatRates,

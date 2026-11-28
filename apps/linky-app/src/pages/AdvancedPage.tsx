@@ -48,10 +48,10 @@ import {
   connectionStatus,
   type ConnectionState,
 } from "../utils/connectionStatus";
-import { getDisplayUnitLabel } from "../utils/displayAmounts";
+import { getDisplayUnitLabel } from "@linky-fit/linky-core/utils/displayAmounts";
 import { isDesktopShell, isNightlyOrigin } from "../platform/runtime";
 import { COLOR_MODE_PREFERENCE_LABEL_KEYS } from "../utils/colorMode";
-import { RECEIVE_METHOD_LABEL_KEYS } from "../utils/receiveMethod";
+import { RECEIVE_METHOD_LABEL_KEYS } from "@linky-fit/linky-core/utils/receiveMethod";
 import { LANGUAGE_LABEL_KEYS } from "./LanguagePage";
 
 export function AdvancedPage(): React.ReactElement {

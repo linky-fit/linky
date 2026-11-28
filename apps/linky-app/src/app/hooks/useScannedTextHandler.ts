@@ -38,7 +38,7 @@ import { onchainPayoutTarget } from "../lib/onchainTransfers";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import type { ScanEntryPoint } from "../state/shell/scan";
 import type { ContactRowLike } from "../types/appTypes";
-import type { Translate } from "../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { SiteLoginRequest } from "../../siteLogin";
 
 interface UseScannedTextHandlerParams<TContact extends ContactRowLike> {

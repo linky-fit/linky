@@ -1,5 +1,5 @@
 import type { OnchainTransferUpdate } from "@linky-fit/onchain-transfer";
-import { formatInteger } from "../../utils/formatting";
+import { formatInteger } from "@linky-fit/linky-core/utils/formatting";
 
 interface OnchainTransferPushCopy {
   readyToSend: string;

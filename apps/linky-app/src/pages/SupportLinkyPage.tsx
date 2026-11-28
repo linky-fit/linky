@@ -27,7 +27,7 @@ import { walletOpRunningAtom } from "../app/state/wallet/opQueue";
 import { AmountKeypad } from "../components/AmountKeypad";
 import { useAmountInputKeypad } from "../components/useAmountInputKeypad";
 import { navigateTo } from "../hooks/useRouting";
-import type { I18nKey } from "../i18n";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 
 type Cadence = "once" | Extract<RecurringIntervalUnit, "week" | "month">;

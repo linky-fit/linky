@@ -10,7 +10,7 @@ import {
 import type { PersistentInspectorLogStats } from "../devtools/inspector/persistentInspectorLogBuffer";
 import { useArmedAction } from "../hooks/useArmedAction";
 import { navigateTo } from "../hooks/useRouting";
-import { formatBytes } from "../utils/formatting";
+import { formatBytes } from "@linky-fit/linky-core/utils/formatting";
 
 const formatInspectorLogAge = (
   oldestAt: number | null,

@@ -13,7 +13,7 @@ import { useDisplaySettings } from "../app/hooks/settings/useDeviceSettings";
 import {
   DISPLAY_CURRENCIES,
   getDisplayUnitLabel,
-} from "../utils/displayAmounts";
+} from "@linky-fit/linky-core/utils/displayAmounts";
 
 export function SettingsPage(): React.ReactElement {
   const { lang, t } = useTranslation();

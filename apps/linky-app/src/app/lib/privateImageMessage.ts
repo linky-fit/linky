@@ -21,7 +21,7 @@ import {
 } from "@linky-fit/linky-core/utils/unknown";
 import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import type { I18nKey, Translate } from "../../i18n";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 
 const PRIVATE_IMAGE_MESSAGE_TYPE = "linky.private_image.v1";
 const PRIVATE_IMAGE_COMPACT_PREFIX = "linky:image:v1:";

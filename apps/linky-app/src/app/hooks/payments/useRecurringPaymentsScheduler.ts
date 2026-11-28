@@ -33,12 +33,12 @@ import { Effect, Result } from "effect";
 import React from "react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useLatest } from "../../../hooks/useLatest";
-import type { I18nKey, Translate } from "../../../i18n";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 import type {
   DisplayAmountParts,
   FiatRates,
-} from "../../../utils/displayAmounts";
-import { formatShortNpub } from "../../../utils/formatting";
+} from "@linky-fit/linky-core/utils/displayAmounts";
+import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { formatMintHost } from "../../../utils/mint";
 import { acquireWalletWorkGuard } from "../../../utils/pwaUpdate";
 import { withTabLockIfFree } from "../../../utils/storage";

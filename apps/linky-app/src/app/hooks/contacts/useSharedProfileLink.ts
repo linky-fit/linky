@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import React from "react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { navigateTo } from "../../../hooks/useRouting";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { takeAddContactHashLink } from "../../../sharedProfileLink";
 import { PENDING_SHARED_PROFILE_NPUB_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";

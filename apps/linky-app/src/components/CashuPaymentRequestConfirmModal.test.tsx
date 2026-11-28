@@ -6,10 +6,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import type { PendingCashuPaymentRequest } from "../app/state/shell/confirmations";
 import type { PaymentRequestQuote } from "../app/state/wallet/payments";
-import type { I18nKey } from "../i18n";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
-import { formatShortNpub } from "../utils/formatting";
+import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { CashuPaymentRequestConfirmModal } from "./CashuPaymentRequestConfirmModal";
 
 const templates: Partial<Record<I18nKey, string>> = {

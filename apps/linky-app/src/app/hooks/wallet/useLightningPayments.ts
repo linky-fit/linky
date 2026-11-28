@@ -1,7 +1,7 @@
 import { getLightningInvoicePreview } from "@linky-fit/linkshu";
 import { useAtom } from "@linky-fit/linkstr-react";
 import React from "react";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import {
   getLnurlPayDisplayText,
   type LnurlPayPreview,
@@ -14,7 +14,7 @@ import type {
   PayInvoiceOptions,
   QuoteLightningInvoiceOutcome,
 } from "../../state/wallet/payments";
-import type { DisplayAmountParts } from "../../../utils/displayAmounts";
+import type { DisplayAmountParts } from "@linky-fit/linky-core/utils/displayAmounts";
 import {
   paidOverlayContact,
   type PaidOverlayDetails,

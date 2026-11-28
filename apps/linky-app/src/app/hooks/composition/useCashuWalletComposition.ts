@@ -6,7 +6,7 @@ import { useRouting } from "../../../hooks/useRouting";
 import {
   formatDisplayAmountParts,
   type FiatRates,
-} from "../../../utils/displayAmounts";
+} from "@linky-fit/linky-core/utils/displayAmounts";
 import { type TransactionsRepository } from "@linky-fit/linksync";
 import { useSaveCashuFromText } from "../cashu/useSaveCashuFromText";
 import { useDeferredReceiveRetry } from "../cashu/useDeferredReceiveRetry";
@@ -47,7 +47,7 @@ import { useIdentityOwnersComposition } from "./useIdentityOwnersComposition";
 import { useLinkshuComposition } from "./useLinkshuComposition";
 import { useInterruptedReceiveRecovery } from "../cashu/useInterruptedReceiveRecovery";
 import { useProfileComposition } from "./useProfileComposition";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 type IdentityOwnersCompositionResult = ReturnType<
   typeof useIdentityOwnersComposition

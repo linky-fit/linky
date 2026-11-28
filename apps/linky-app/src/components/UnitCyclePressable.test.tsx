@@ -1,6 +1,6 @@
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { DisplayCurrency } from "../utils/displayAmounts";
+import type { DisplayCurrency } from "@linky-fit/linky-core/utils/displayAmounts";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { UnitCyclePressable } from "./UnitCyclePressable";
 

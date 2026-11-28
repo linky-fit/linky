@@ -21,7 +21,7 @@ import {
 } from "@linky-fit/linkshu";
 import { createTransferFixture } from "../../../testUtils/cashuInventory";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { ReceiveCashuToken } from "../composition/useLinkshuComposition";
 import { useCashuDomain } from "../useCashuDomain";
 import { useSaveCashuFromText } from "./useSaveCashuFromText";

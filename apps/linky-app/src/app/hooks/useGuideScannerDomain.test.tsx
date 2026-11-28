@@ -3,7 +3,7 @@ import { act } from "react";
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
-import type { Translate } from "../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { PlatformTarget } from "../../platform/runtime";
 import { createAnimatedQrFrames } from "../../utils/animatedQr";
 import { scanDiagnosticsAtom, scanIsOpenAtom } from "../state/shell/scan";

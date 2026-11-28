@@ -3,7 +3,7 @@ import {
   loadEmojiSearchIndex,
   type EmojiSearchIndex,
 } from "../../lib/emojiSearch";
-import type { Lang } from "../../../utils/lang";
+import type { Lang } from "@linky-fit/linky-core/utils/lang";
 import { useTranslation } from "../shell";
 
 /** The emoji search index in the user's language, loaded once `enabled` first turns true; null until then. */

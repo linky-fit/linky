@@ -48,8 +48,8 @@ import { PaymentNoteInput } from "../components/PaymentNoteInput";
 import { ContactSummaryAvatar } from "../components/ContactSummaryAvatar";
 import { useAmountInputKeypad } from "../components/useAmountInputKeypad";
 import { navigateTo } from "../hooks/useRouting";
-import type { I18nKey } from "../i18n";
-import { normalizeLocale } from "../utils/formatting";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
+import { normalizeLocale } from "@linky-fit/linky-core/utils/formatting";
 import { formatMintHost } from "../utils/mint";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 

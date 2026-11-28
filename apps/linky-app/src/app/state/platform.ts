@@ -24,7 +24,7 @@ export const platformAtom = seededAtom<PlatformPorts>("platformAtom");
  * `persistSeed` also the seed, so storage holds the normalized value.
  */
 export const kvSeededAtom = <A>(
-  read: (kv: KeyValuePort) => A,
+  read: (kv: KeyValuePort, ports: PlatformPorts) => A,
   persist?: (kv: KeyValuePort, value: A) => void,
   { persistSeed = false }: { readonly persistSeed?: boolean } = {},
 ): Atom.Writable<A> =>
@@ -32,8 +32,9 @@ export const kvSeededAtom = <A>(
     Atom.writable(
       (get) =>
         Option.getOrElse(get.self<A>(), () => {
-          const kv = get(platformAtom).kv;
-          const seed = read(kv);
+          const ports = get(platformAtom);
+          const kv = ports.kv;
+          const seed = read(kv, ports);
           if (persistSeed) persist?.(kv, seed);
           return seed;
         }),

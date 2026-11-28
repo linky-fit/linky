@@ -39,12 +39,15 @@ import { getContactQueryPrefill } from "../app/lib/contactQueryPrefill";
 import type { ContactNewStep } from "../app/types/appTypes";
 import { isLightningAddress } from "../lnurlPay";
 
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { BeaconOffer } from "../components/NearbyBeaconSection";
 import { ContactSearchCandidateRow } from "../components/ContactSearchCandidateRow";
 import { readClipboardText } from "../platform/clipboard";
 import { normalizeContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
-import { firstName, formatShortNpub } from "../utils/formatting";
+import {
+  firstName,
+  formatShortNpub,
+} from "@linky-fit/linky-core/utils/formatting";
 
 export interface ContactFormData {
   name: string;

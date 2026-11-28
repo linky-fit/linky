@@ -21,8 +21,8 @@ import {
   parseDisplayCurrency,
   type DisplayAmountOptions,
   type DisplayCurrency,
-} from "../../utils/displayAmounts";
-import type { Translate } from "../../i18n";
+} from "@linky-fit/linky-core/utils/displayAmounts";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { BeaconTrade } from "./beaconSettings";
 
 export const LISTING_SIDES = [

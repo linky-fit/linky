@@ -6,9 +6,9 @@ import {
 } from "@linky-fit/linkstr-react";
 import React from "react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import type { Lang } from "../../../i18n";
+import type { Lang } from "@linky-fit/linky-core/i18n/index";
 import { requestDeviceMotionPermission } from "../../../platform/deviceMotion";
-import type { DisplayCurrency } from "../../../utils/displayAmounts";
+import type { DisplayCurrency } from "@linky-fit/linky-core/utils/displayAmounts";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   motionPermissionPendingAtom,

@@ -67,7 +67,7 @@ import {
   NO_WRITE,
   type WriteOutcome,
 } from "@linky-fit/linky-core/lib/storeWrite";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 // Fallback backfill window for a first session without a persisted cursor.
 const INBOX_BACKFILL_SINCE_SEC = 3 * 24 * 60 * 60;

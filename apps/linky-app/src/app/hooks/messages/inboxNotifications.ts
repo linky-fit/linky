@@ -1,7 +1,7 @@
 import type { PaymentNoticeReceived } from "@linky-fit/linkstr";
 import { encodeNpub, parsePubkey } from "@linky-fit/linkstr";
 import type { PushToastOptions } from "../../../hooks/useToasts";
-import { formatShortNpub } from "../../../utils/formatting";
+import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import {
   isTerminalBankPaymentOfferStatus,
   type BankPaymentOffer,
@@ -18,7 +18,7 @@ import type {
 } from "../../types/appTypes";
 import type { InsertedChatMessage } from "./chatInbox";
 import { trimString } from "@linky-fit/linky-core/utils/validation";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 const PAYMENT_NOTICE_MATCH_WINDOW_SECONDS = 120;
 

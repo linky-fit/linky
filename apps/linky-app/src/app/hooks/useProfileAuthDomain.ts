@@ -8,7 +8,7 @@ import React from "react";
 import {
   buildLoreleiAvatarUrl,
   deriveDefaultProfile,
-} from "../../derivedProfile";
+} from "@linky-fit/linky-core/lib/derivedProfile";
 import {
   decodeNsec,
   derivePubkey,
@@ -24,7 +24,7 @@ import {
   useLinkstrCommands,
 } from "@linky-fit/linkstr-react";
 import { Cause, Exit, Option } from "effect";
-import type { Lang } from "../../i18n";
+import type { Lang } from "@linky-fit/linky-core/i18n/index";
 import {
   loadCachedProfile,
   saveCachedProfile,
@@ -92,7 +92,7 @@ import {
   type IdentitySwitchTarget,
 } from "../lib/keySwitchProfile";
 import { fetchOwnedLightningAddress } from "../../utils/npubCashInfo";
-import type { I18nKey, Translate } from "../../i18n";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 
 export type { NostrIdentitySource };
 

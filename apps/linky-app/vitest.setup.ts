@@ -1,6 +1,7 @@
 import { Buffer } from "buffer";
 import { afterEach } from "vitest";
 import "./src/devtools/inspector/installInspectorSink";
+import "./src/platform/installFormattingLanguage";
 import { unmountMountedRoots } from "./src/testUtils/mountedRoots";
 
 if (typeof globalThis.Buffer === "undefined") {

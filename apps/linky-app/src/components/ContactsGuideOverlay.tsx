@@ -1,7 +1,7 @@
 import { GuidedTour } from "@linky-fit/ui";
 import type { TourTarget } from "@linky-fit/ui";
 import React from "react";
-import type { I18nKey, Translate } from "../i18n";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 
 interface ContactsGuideOverlayProps {
   currentIdx: number;

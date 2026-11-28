@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchLnurlPayPreview, type LnurlPayPreview } from "../lnurlPay";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 interface PreviewState {
   error: string | null;

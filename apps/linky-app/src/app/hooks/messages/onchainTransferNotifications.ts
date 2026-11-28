@@ -5,7 +5,7 @@ import {
 } from "@linky-fit/onchain-transfer";
 import { Schema } from "effect";
 import { navigateTo } from "../../../hooks/useRouting";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { Route } from "../../../types/route";
 import {
   showVisibleToast,

@@ -9,7 +9,7 @@ import {
   getDesktopSectionRoute,
 } from "../app/routes/desktopRouteSection";
 import { navigateTo, useRouting } from "../hooks/useRouting";
-import { formatShortNpub } from "../utils/formatting";
+import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 
 export function DesktopNavigation(): React.ReactElement {
   const route = useRouting();

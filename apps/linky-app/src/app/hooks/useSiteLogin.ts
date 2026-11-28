@@ -13,7 +13,7 @@ import { Cause, Exit, Option } from "effect";
 import React from "react";
 import { navigateAwayTo } from "../../hooks/useRouting";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import type { I18nKey, Translate } from "../../i18n";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 import {
   describeSiteLogin,
   type PendingSiteLogin,

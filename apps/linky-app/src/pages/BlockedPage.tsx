@@ -15,8 +15,11 @@ import { useContacts } from "../app/hooks/contacts/useDisplayContacts";
 import { useSetStatus, useTranslation } from "../app/hooks/shell";
 import { blockListAtom } from "../app/state/contacts/blockList";
 import { profileCacheAtom } from "../app/state/contacts/profiles";
-import { getContactName } from "../utils/contactName";
-import { formatShortNpub, getBestNostrName } from "../utils/formatting";
+import { getContactName } from "@linky-fit/linky-core/utils/contactName";
+import {
+  formatShortNpub,
+  getBestNostrName,
+} from "@linky-fit/linky-core/utils/formatting";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 
 /** The block list, each entry named by its contact or profile, with unblock. */

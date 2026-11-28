@@ -1,7 +1,7 @@
 import {
   normalizeAllowedDisplayCurrencies,
   type DisplayCurrency,
-} from "../../utils/displayAmounts";
+} from "../utils/displayAmounts";
 
 /** The synced list wins; unset follows the list this device stored locally. */
 export const resolveDisplayCurrencies = (

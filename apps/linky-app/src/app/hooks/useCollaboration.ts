@@ -3,7 +3,7 @@ import { listingKey } from "@linky-fit/linksync";
 import type { Pubkey } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import { isDeletedContact } from "../../utils/contactName";
+import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { blockListAtom } from "../state/contacts/blockList";
 import {

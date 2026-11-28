@@ -11,11 +11,11 @@ import type { CashuTokenMessageInfo } from "../app/lib/tokenMessageInfo";
 import type { ContactRowLike, LocalNostrMessage } from "../app/types/appTypes";
 import { parseProfileGeneralStatus } from "@linky-fit/linky-core/lib/nostrStatus";
 import { isDeletedMessage } from "../app/lib/deletedMessage";
-import { getContactName } from "../utils/contactName";
+import { getContactName } from "@linky-fit/linky-core/utils/contactName";
 import {
   formatContactMessageTimestamp,
   formatShortNpub,
-} from "../utils/formatting";
+} from "@linky-fit/linky-core/utils/formatting";
 import { CashuTokenPill } from "./CashuTokenPill";
 import type { NpubMessageContactInfo } from "./ChatMessage";
 import {

@@ -10,11 +10,11 @@ import {
 } from "@linky-fit/ui";
 import type { ContactSearchCandidate } from "../app/hooks/contacts/useContactCandidates";
 import { useVerifiedNip05 } from "../app/hooks/contacts/useVerifiedNip05";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import {
   formatShortLightningAddress,
   formatShortNpub,
-} from "../utils/formatting";
+} from "@linky-fit/linky-core/utils/formatting";
 
 interface ContactSearchCandidateRowProps {
   candidate: ContactSearchCandidate;

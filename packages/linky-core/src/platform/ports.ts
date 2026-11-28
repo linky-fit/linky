@@ -35,9 +35,18 @@ export interface LifecyclePort {
   readonly isOnline: () => boolean;
 }
 
+/** Facts about the device the app runs on. */
+export interface DevicePort {
+  /** The device's first preferred language tag, lowercased; empty when it states none. */
+  readonly preferredLanguage: () => string;
+  /** Tilt features need the user to grant motion access first. */
+  readonly requiresMotionPermission: () => boolean;
+}
+
 export interface PlatformPorts {
   readonly kv: KeyValuePort;
   readonly secrets: SecretsPort;
   readonly config: AppConfig;
   readonly lifecycle: LifecyclePort;
+  readonly device: DevicePort;
 }

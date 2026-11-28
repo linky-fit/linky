@@ -1,7 +1,7 @@
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import type { Route } from "../../../types/route";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import {
   contactsOnboardingHasSupportedAtom,
   hasContactGroupsAtom,

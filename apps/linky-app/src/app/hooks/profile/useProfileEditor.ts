@@ -7,7 +7,7 @@ import {
 } from "@linky-fit/linkstr-react";
 import { Exit, Struct } from "effect";
 import React from "react";
-import { buildLoreleiAvatarUrl } from "../../../derivedProfile";
+import { buildLoreleiAvatarUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 import { navigateTo } from "../../../hooks/useRouting";
 import {
   buildProfileGeneralStatus,
@@ -20,7 +20,7 @@ import {
   saveCachedProfile,
   saveCachedStatus,
 } from "../../../profileCache";
-import { getBestNostrName } from "../../../utils/formatting";
+import { getBestNostrName } from "@linky-fit/linky-core/utils/formatting";
 import { getProfileNip05 } from "../../../utils/nostrNip05";
 import {
   getOwnLightningAddressInputCandidate,

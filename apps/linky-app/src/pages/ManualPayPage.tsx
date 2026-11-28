@@ -5,11 +5,11 @@ import { useNostrPictureByNpub } from "../app/hooks/contacts/useProfileCache";
 import { useTranslation } from "../app/hooks/shell";
 import type { ContactId } from "../evolu";
 import { navigateTo } from "../hooks/useRouting";
-import type { Translate } from "../i18n";
-import { formatMiddleDots } from "../utils/formatting";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
+import { formatMiddleDots } from "@linky-fit/linky-core/utils/formatting";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { useScanCommands } from "../app/hooks/shell/scan";
-import { contactPictureUrl } from "../derivedProfile";
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 
 interface ManualPayContact {
   id: ContactId;

@@ -6,10 +6,10 @@ import { useTopupInvoice } from "../app/hooks/topup/useTopupFlow";
 import { defaultMintAtom } from "../app/state/wallet/defaultMint";
 import { receiveMethodAtom } from "../app/state/wallet/prefs";
 import { DisplayAmount } from "../components/DisplayAmount";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { MAIN_MINT_URL, normalizeMintUrl } from "../utils/mint";
 import { optimizeCaseInsensitiveQrPayload } from "@linky-fit/linky-core/utils/qrPayload";
-import type { ReceiveMethod } from "../utils/receiveMethod";
+import type { ReceiveMethod } from "@linky-fit/linky-core/utils/receiveMethod";
 
 interface TopupInvoicePageProps {
   copyText: (text: string) => Promise<void>;

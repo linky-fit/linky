@@ -39,9 +39,9 @@ import {
   type OnchainTransferView,
 } from "../app/lib/onchainTransfers";
 import { useExactAmountText } from "../app/hooks/useExactAmountText";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { openInBrowser } from "../platform/textShare";
-import { groupAddress } from "../utils/formatting";
+import { groupAddress } from "@linky-fit/linky-core/utils/formatting";
 
 interface OnchainTransferDetailProps {
   transfer: OnchainTransferView;

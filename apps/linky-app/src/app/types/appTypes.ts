@@ -3,7 +3,7 @@ import type { TransactionId } from "@linky-fit/linksync";
 import type { ContactId } from "../../evolu";
 import type { ContactWithChatState } from "@linky-fit/linky-core/lib/contactChatState";
 import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
-import type { I18nKey } from "../../i18n";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import type { ProfileStatusCurrency } from "@linky-fit/linky-core/lib/nostrStatus";
 import type {
   Pubkey,

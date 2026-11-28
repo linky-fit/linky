@@ -9,7 +9,7 @@ import { CashuOperationId, ContactId } from "@linky-fit/linksync";
 import { QRCode } from "@linky-fit/ui";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { ANIMATED_QR_FRAME_MS } from "../utils/animatedQr";
-import { formatTimeAgo } from "../utils/formatting";
+import { formatTimeAgo } from "@linky-fit/linky-core/utils/formatting";
 import { CashuTokenPage } from "./CashuTokenPage";
 import { createStoredProofFixture } from "../testUtils/cashuInventory";
 

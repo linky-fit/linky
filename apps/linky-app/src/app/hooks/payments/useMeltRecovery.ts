@@ -8,7 +8,7 @@ import React from "react";
 import { useDocumentVisible } from "../../../hooks/useDocumentVisible";
 import { useLatest } from "../../../hooks/useLatest";
 import { useOnline } from "../../../hooks/useOnline";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import {
   isPendingTransactionOf,
   reportMeltHistoryResolved,

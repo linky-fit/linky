@@ -7,7 +7,7 @@ import {
   RECEIVE_METHOD_HINT_KEYS,
   RECEIVE_METHOD_LABEL_KEYS,
   RECEIVE_METHODS,
-} from "../utils/receiveMethod";
+} from "@linky-fit/linky-core/utils/receiveMethod";
 
 export function ReceiveMethodPage(): React.ReactElement {
   const { t } = useTranslation();

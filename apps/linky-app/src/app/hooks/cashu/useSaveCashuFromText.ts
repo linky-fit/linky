@@ -8,7 +8,7 @@ import React from "react";
 import type { RunQueuedTask } from "../../state/wallet/opQueue";
 import { parseTokenText } from "@linky-fit/linkshu";
 import { navigateTo } from "../../../hooks/useRouting";
-import type { DisplayAmountParts } from "../../../utils/displayAmounts";
+import type { DisplayAmountParts } from "@linky-fit/linky-core/utils/displayAmounts";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import type {
   LoggedPaymentEventParams,
@@ -23,7 +23,7 @@ import type { ReceiveCashuToken } from "../composition/useLinkshuComposition";
 import { touchReceivingMint } from "@linky-fit/linky-core/lib/receivingMint";
 import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
 import { isHiddenTestMint } from "../../../utils/mint";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 interface CashuTokenMetaRow {
   id: string;

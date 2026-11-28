@@ -17,7 +17,7 @@ import {
 import { isCancelledShareError } from "../platform/fileExport";
 import type { PrivateImageMessagePayload } from "../app/lib/privateImageMessage";
 
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { AttachmentViewer } from "./AttachmentViewer";
 
 interface PrivateImageBubbleProps {

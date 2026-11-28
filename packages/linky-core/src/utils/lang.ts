@@ -9,9 +9,13 @@ export const isLang = (value: string | null | undefined): value is Lang =>
 
 const LANG_STORAGE_KEY = "linky.lang";
 
-export const readStoredLang = (kv: KeyValueStorage): Lang => {
+/** `preferredLanguage`: the device's first preferred language tag, lowercased. */
+export const readStoredLang = (
+  kv: KeyValueStorage,
+  preferredLanguage: string,
+): Lang => {
   const stored = kv.getItem(LANG_STORAGE_KEY);
-  return isLang(stored) ? stored : getDefaultLang();
+  return isLang(stored) ? stored : getDefaultLang(preferredLanguage);
 };
 
 export const storeLang = (kv: KeyValueStorage, lang: Lang): void =>

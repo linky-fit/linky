@@ -2,7 +2,7 @@ import { decodeNpub } from "@linky-fit/linkstr";
 import {
   createContactNameFormatter,
   isDeletedContact,
-} from "../../../utils/contactName";
+} from "@linky-fit/linky-core/utils/contactName";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { trimString } from "@linky-fit/linky-core/utils/validation";
 import type { ContactNameRowLike } from "../../types/appTypes";

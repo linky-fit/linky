@@ -24,7 +24,7 @@ import { RecurringPaymentsList } from "../components/RecurringPaymentsList";
 import { TransactionRow } from "../components/TransactionRow";
 import { WalletPendingReceives } from "../components/WalletPendingReceives";
 import { navigateTo } from "../hooks/useRouting";
-import { formatChatDayLabel } from "../utils/formatting";
+import { formatChatDayLabel } from "@linky-fit/linky-core/utils/formatting";
 
 const TRANSACTION_PAGE_SIZE = 50;
 

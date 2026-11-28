@@ -4,7 +4,7 @@ import {
   type Pubkey,
 } from "@linky-fit/linkstr";
 import { Exit, Struct } from "effect";
-import { deriveDefaultLightningAddress } from "../../derivedProfile";
+import { deriveDefaultLightningAddress } from "@linky-fit/linky-core/lib/derivedProfile";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { getProfileNip05 } from "../../utils/nostrNip05";
 

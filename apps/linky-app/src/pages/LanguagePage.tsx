@@ -2,7 +2,7 @@ import { ListRow, Section } from "@linky-fit/ui";
 import React from "react";
 import { useTranslation } from "../app/hooks/shell";
 import { useSetLang } from "../app/hooks/settings/useDeviceSettings";
-import type { I18nKey, Lang } from "../i18n";
+import type { I18nKey, Lang } from "@linky-fit/linky-core/i18n/index";
 
 export const LANGUAGE_LABEL_KEYS = {
   cs: "czech",

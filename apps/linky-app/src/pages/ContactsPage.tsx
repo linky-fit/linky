@@ -26,8 +26,11 @@ import {
 import { useContactRows } from "../app/hooks/useLinksync";
 import type { ContactRowLike } from "../app/types/appTypes";
 import { navigateTo } from "../hooks/useRouting";
-import type { Translate } from "../i18n";
-import { firstName, formatShortNpub } from "../utils/formatting";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
+import {
+  firstName,
+  formatShortNpub,
+} from "@linky-fit/linky-core/utils/formatting";
 
 interface ContactsPageProps {
   activeGroup: string | null;
