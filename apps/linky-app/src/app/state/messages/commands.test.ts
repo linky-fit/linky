@@ -39,7 +39,7 @@ vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
   openLinkyStore,
 }));
 const reportAppLog = vi.hoisted(() => vi.fn());
-vi.mock("../../../devtools/inspector/appLog", () => ({ reportAppLog }));
+vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({ reportAppLog }));
 
 const UNKNOWN_SENDER = Pubkey.make("a1".repeat(32));
 

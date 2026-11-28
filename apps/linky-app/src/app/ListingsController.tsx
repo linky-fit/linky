@@ -21,7 +21,7 @@ import {
 import { useRepositoryRows } from "@linky-fit/linksync/react";
 import { Effect } from "effect";
 import React from "react";
-import { reportAppLog } from "../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useCashIntent } from "./hooks/useCashIntent";
 import { usePublishWhenChanged } from "./hooks/usePublishWhenChanged";
 import {

@@ -1,7 +1,7 @@
 import type { ContactId } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import React from "react";
-import { reportAppLog } from "../../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { navigateTo } from "../../../hooks/useRouting";
 import type { Translate } from "../../../i18n";
 import { takeAddContactHashLink } from "../../../sharedProfileLink";

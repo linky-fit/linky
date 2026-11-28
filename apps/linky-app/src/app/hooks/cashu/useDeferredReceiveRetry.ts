@@ -2,7 +2,7 @@ import type { DeferredReceiveResult } from "@linky-fit/linkshu";
 import { transactionIdForOperation } from "@linky-fit/linksync";
 import React from "react";
 import type { RunQueuedTask } from "../../state/wallet/opQueue";
-import { reportAppLog } from "../../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useDeferredOnlineReady } from "../../../hooks/useDeferredOnlineReady";
 import { useLatest } from "../../../hooks/useLatest";
 import type { Translate } from "../../../i18n";

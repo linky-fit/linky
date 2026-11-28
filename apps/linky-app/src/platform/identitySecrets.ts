@@ -12,7 +12,7 @@ import {
   setStoredPushNsec,
 } from "../utils/pushNsecStorage";
 import { forgetRecoveredMasterSecret } from "@linky-fit/linky-core/utils/slip39Nostr";
-import { reportAppLog } from "../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 import { wipeLinkshuSeedBoundState } from "./linkshu/wipeLinkshuSeedBoundState";
 import { isNativePlatform } from "./runtime";

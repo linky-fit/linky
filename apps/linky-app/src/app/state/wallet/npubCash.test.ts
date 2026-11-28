@@ -2,7 +2,7 @@
 import { Result } from "effect";
 import { nip19 } from "nostr-tools";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createSecretKey } from "../../../testUtils/nostrKeys";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { localStorageKv } from "../../../utils/storage";
 import type { ReceiveCashuToken } from "../linkshu/commands";
 import { makeNpubCashCommands, makeNpubCashSession } from "./npubCash";

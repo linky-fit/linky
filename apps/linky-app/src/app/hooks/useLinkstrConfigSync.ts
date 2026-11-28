@@ -11,10 +11,8 @@ import {
   type LinkstrConfig,
 } from "@linky-fit/linkstr-react";
 import React from "react";
-import {
-  getInspectorEmissionEnabled,
-  useInspectorEmissionEnabled,
-} from "../../devtools/inspector/inspectorEnabled";
+import { useInspectorEmissionEnabled } from "../../devtools/inspector/inspectorEnabled";
+import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
 
 import {
   ALLOW_INSECURE_LOCALHOST_RELAYS,

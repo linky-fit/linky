@@ -7,13 +7,11 @@ const inspector = vi.hoisted(() => ({
   rows: vi.fn(),
   appLog: vi.fn(),
 }));
-vi.mock("../../../devtools/inspector/inspectorEnabled", () => ({
+vi.mock("../../inspector/inspector", () => ({
   getInspectorEmissionEnabled: () => inspector.enabled,
-}));
-vi.mock("../../../devtools/inspector/reportInspectorRows", () => ({
   reportInspectorRows: inspector.rows,
 }));
-vi.mock("../../../devtools/inspector/appLog", () => ({
+vi.mock("../../inspector/appLog", () => ({
   reportAppLog: inspector.appLog,
 }));
 

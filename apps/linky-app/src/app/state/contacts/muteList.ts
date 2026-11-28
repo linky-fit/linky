@@ -2,7 +2,7 @@ import type { FetchedMuteList } from "@linky-fit/linkstr";
 import { linkstrCommands } from "@linky-fit/linkstr-react";
 import { Exit } from "effect";
 import { Atom } from "effect/reactivity";
-import { reportAppLog } from "../../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { adoptMuteList, toMuteListChanges } from "../../lib/blockList";
 
 const MAX_PUBLISH_ROUNDS = 3;

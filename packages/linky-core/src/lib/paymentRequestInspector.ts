@@ -1,5 +1,5 @@
-import { getInspectorEmissionEnabled } from "../../devtools/inspector/inspectorEnabled";
-import { reportInspectorRows } from "../../devtools/inspector/reportInspectorRows";
+import { getInspectorEmissionEnabled } from "../inspector/inspector";
+import { reportInspectorRows } from "../inspector/inspector";
 import type { PaymentRequestId } from "@linky-fit/linkshu/payment-request";
 
 const requestLinks = (requestId: PaymentRequestId | null) =>

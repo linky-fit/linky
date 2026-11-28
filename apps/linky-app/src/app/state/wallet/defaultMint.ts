@@ -2,7 +2,7 @@ import type { SettingsRepository } from "@linky-fit/linksync";
 import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
 import { Effect, Option } from "effect";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
-import { reportAppLog } from "../../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import {
   CASHU_DEFAULT_MINT_OVERRIDE_STORAGE_KEY,

@@ -9,7 +9,7 @@ import {
 import { Effect } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { deriveDefaultProfile } from "../../../derivedProfile";
-import { reportAppLog } from "../../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { isDeletedContact } from "../../../utils/contactName";
 import { formatShortNpub } from "../../../utils/formatting";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";

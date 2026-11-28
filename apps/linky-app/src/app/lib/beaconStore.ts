@@ -1,6 +1,6 @@
 import type { Pubkey } from "@linky-fit/linkstr";
 import type { ContactId } from "@linky-fit/linksync";
-import { reportAppLog } from "../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import {
   getNativeBeaconPermissionState,
   onNativeBeaconIdentities,

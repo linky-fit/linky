@@ -31,7 +31,7 @@ import {
   requestNativeUnifiedPushEndpoint,
   unregisterNativeUnifiedPush,
 } from "../platform/nativeBridge";
-import { reportAppLog } from "../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { isNativePlatform } from "../platform/runtime";
 import { appendPushDebugLog } from "./pushDebugLog";
 import { base64 } from "@scure/base";

@@ -69,13 +69,11 @@ vi.mock("../hooks/useLinksync", () => ({
 vi.mock("../../platform/identitySecrets", () => ({
   readStoredSlip39Seed: () => Promise.resolve(null),
 }));
-vi.mock("../../devtools/inspector/appLog", () => ({
+vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
   reportAppLog: legacy.reportAppLog,
 }));
-vi.mock("../../devtools/inspector/inspectorEnabled", () => ({
+vi.mock("@linky-fit/linky-core/inspector/inspector", () => ({
   getInspectorEmissionEnabled: () => true,
-}));
-vi.mock("../../devtools/inspector/reportInspectorRows", () => ({
   reportInspectorRows: legacy.reportInspectorRows,
 }));
 

@@ -43,7 +43,7 @@ import { afterEach, assert, describe, expect, it, vi } from "vitest";
 import type { LnurlPayInvoiceResult, LnurlPayPreview } from "../../../lnurlPay";
 import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import { makeLightningInvoice } from "../../../testUtils/lightningInvoice";
-import { createSecretKey } from "../../../testUtils/nostrKeys";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { walletBalancesOf } from "../../../testUtils/walletFakes";
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";

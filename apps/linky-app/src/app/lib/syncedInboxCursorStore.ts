@@ -2,7 +2,7 @@ import { InboxCursorStore } from "@linky-fit/linkstr";
 import type { Pubkey, StringStorage, UnixSeconds } from "@linky-fit/linkstr";
 import type { InboxCursorsRepository } from "@linky-fit/linksync";
 import { Effect, Layer } from "effect";
-import { reportAppLog } from "../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 
 /** The frozen per-identity localStorage key of the device's own cursor. */

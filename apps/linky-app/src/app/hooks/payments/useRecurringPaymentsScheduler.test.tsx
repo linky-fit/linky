@@ -46,7 +46,7 @@ import type { CashuEnvelopes } from "../composition/useLinkshuComposition";
 import { useRecurringPaymentsScheduler } from "./useRecurringPaymentsScheduler";
 
 const reportAppLogMock = vi.hoisted(() => vi.fn());
-vi.mock("../../../devtools/inspector/appLog", () => ({
+vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
   reportAppLog: reportAppLogMock,
 }));
 

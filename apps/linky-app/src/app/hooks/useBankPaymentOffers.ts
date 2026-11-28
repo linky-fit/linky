@@ -44,8 +44,8 @@ import {
 } from "@linky-fit/proxy-payment";
 import { Exit } from "effect";
 import React from "react";
-import { reportInspectorRows } from "../../devtools/inspector/reportInspectorRows";
-import { getInspectorEmissionEnabled } from "../../devtools/inspector/inspectorEnabled";
+import { reportInspectorRows } from "@linky-fit/linky-core/inspector/inspector";
+import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
 import type { Translate } from "../../i18n";
 import {
   canLockAcrossTabs,

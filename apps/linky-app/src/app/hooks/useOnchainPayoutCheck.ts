@@ -2,7 +2,7 @@ import { RegistryContext } from "@linky-fit/linkstr-react";
 import { esploraApiUrl, makeEsploraClient } from "@linky-fit/onchain-transfer";
 import { Effect } from "effect";
 import React from "react";
-import { reportAppLog } from "../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { checkOnchainPayouts } from "../lib/onchainPayouts";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { onchainTransfersAtom } from "../state/wallet/onchainTransfers";

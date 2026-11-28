@@ -3,7 +3,7 @@ import { nip19 } from "nostr-tools";
 import React, { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { signedInSession } from "../../../testUtils/appRegistry";
-import { createSecretKey } from "../../../testUtils/nostrKeys";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
 import { sessionAtom } from "../../state/session/session";

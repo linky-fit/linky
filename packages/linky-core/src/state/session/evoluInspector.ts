@@ -1,9 +1,9 @@
 import type { OwnerId } from "@linky-fit/linksync";
 import type { LinkyEvoluEvent } from "@linky-fit/linksync/evolu";
-import { reportAppLog } from "../../../devtools/inspector/appLog";
-import { getInspectorEmissionEnabled } from "../../../devtools/inspector/inspectorEnabled";
-import { reportInspectorRows } from "../../../devtools/inspector/reportInspectorRows";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
+import { reportAppLog } from "../../inspector/appLog";
+import { getInspectorEmissionEnabled } from "../../inspector/inspector";
+import { reportInspectorRows } from "../../inspector/inspector";
+import { getUnknownErrorMessage } from "../../utils/unknown";
 
 /** A healthy write applies in tens of ms; one past this is worth a row. */
 const SLOW_WRITE_MS = 250;

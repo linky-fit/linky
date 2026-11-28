@@ -1,4 +1,4 @@
-import { reportAppLog } from "../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { INITIAL_MNEMONIC_STORAGE_KEY } from "@linky-fit/linky-core/lib/mnemonic";
 import {
   CASHU_BIP85_MNEMONIC_STORAGE_KEY,

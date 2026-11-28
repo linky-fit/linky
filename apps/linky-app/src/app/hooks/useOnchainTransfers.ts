@@ -17,7 +17,7 @@ import {
 } from "@linky-fit/onchain-transfer";
 import { Cause, Exit } from "effect";
 import React from "react";
-import { reportAppLog } from "../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { navigateTo } from "../../hooks/useRouting";
 import { formatMiddleDots } from "../../utils/formatting";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";

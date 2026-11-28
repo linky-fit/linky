@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   setStoredPushNsec: vi.fn(() => Promise.resolve()),
   clearStoredPushNsec: vi.fn(() => Promise.resolve()),
 }));
-vi.mock("../devtools/inspector/appLog", () => ({
+vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
   reportAppLog: mocks.reportAppLog,
 }));
 vi.mock("../utils/pushNsecStorage", () => ({

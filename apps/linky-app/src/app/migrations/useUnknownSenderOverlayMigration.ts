@@ -2,8 +2,8 @@
 import type { UnknownSendersRepository } from "@linky-fit/linksync";
 import { Effect, Schema } from "effect";
 import React from "react";
-import { getInspectorEmissionEnabled } from "../../devtools/inspector/inspectorEnabled";
-import { reportInspectorRows } from "../../devtools/inspector/reportInspectorRows";
+import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
+import { reportInspectorRows } from "@linky-fit/linky-core/inspector/inspector";
 import { UnknownRecord } from "@linky-fit/linky-core/utils/schema";
 import {
   safeLocalStorageGet,

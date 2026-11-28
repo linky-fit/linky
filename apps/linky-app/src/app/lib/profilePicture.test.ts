@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prepareProfilePicture } from "./profilePicture";
 
 const log = vi.hoisted(() => vi.fn());
-vi.mock("../../devtools/inspector/appLog", () => ({ reportAppLog: log }));
+vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
+  reportAppLog: log,
+}));
 
 const bytes = new TextEncoder().encode("avatar");
 const hash = bytesToHex(sha256(bytes));

@@ -77,7 +77,7 @@ vi.mock("../../siteLoginSigner", () => ({
     sign: template,
   }),
 }));
-vi.mock("../../devtools/inspector/appLog", () => ({
+vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
   reportAppLog: reportAppLogMock,
 }));
 

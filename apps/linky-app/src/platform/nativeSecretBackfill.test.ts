@@ -15,7 +15,7 @@ vi.mock("./runtime", () => ({
   isNativePlatform: mocks.isNativePlatform,
 }));
 
-vi.mock("../devtools/inspector/appLog", () => ({
+vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
   reportAppLog: mocks.reportAppLog,
 }));
 

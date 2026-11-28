@@ -1,31 +1,19 @@
 import { Option, Schema } from "effect";
+import type { InspectorRow } from "@linky-fit/linky-core/inspector/inspector";
 // Relative, not the package: the Vite config bundles relative imports and leaves package ones to Node.
 import { isRecord } from "../../../../../packages/linky-core/src/utils/unknown";
 // Shared contract between the reporter (app side), the Vite collector
 // middleware (server/inspectorCollector.ts), and the standalone inspector page
 // (/inspector.html). Keep this file free of browser and Vite globals: it is
-// imported from both the app bundle and the Vite node config.
+// imported from both the app bundle and the Vite node config, which leaves
+// package imports to Node: import the package by type or by relative path.
+
+export type { InspectorRow };
 
 export const INSPECTOR_REPORT_PATH = "/__inspector/report";
 export const INSPECTOR_EVENTS_PATH = "/__inspector/events";
 export const INSPECTOR_STREAM_PATH = "/__inspector/stream";
 export const INSPECTOR_CLEAR_PATH = "/__inspector/clear";
-
-export interface InspectorRow {
-  /** Wall-clock ms, stamped by the reporting app. */
-  at: number;
-  channel: string;
-  /** Event type, e.g. "reactions.react", "WirePublished", "InboxRouted". */
-  tag: string;
-  /** One-line human description, prebuilt by the reporter. */
-  summary: string;
-  /** Correlating ids grouped by domain-defined labels. */
-  links: Record<string, string | string[]>;
-  /** Non-correlating location and environment metadata. */
-  context?: Record<string, string>;
-  /** Full serialized event, shown in the detail pane. */
-  payload: unknown;
-}
 
 export interface CollectedInspectorRow extends InspectorRow {
   /** Monotonic id assigned by the collector, unique per dev-server run. */

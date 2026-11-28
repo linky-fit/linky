@@ -12,7 +12,7 @@ import { useAtom, useLinkstrCommands } from "@linky-fit/linkstr-react";
 import { Cause, Exit, Option } from "effect";
 import React from "react";
 import { navigateAwayTo } from "../../hooks/useRouting";
-import { reportAppLog } from "../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import type { I18nKey, Translate } from "../../i18n";
 import {
   describeSiteLogin,

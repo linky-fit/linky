@@ -27,7 +27,7 @@ import { useRecommendedRelays } from "./useRecommendedRelays";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import type { Translate } from "../../i18n";
 
-import { reportAppLog } from "../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 interface UseRelayDomainParams {
   currentNpub: string | null;
   currentNsec: string | null;

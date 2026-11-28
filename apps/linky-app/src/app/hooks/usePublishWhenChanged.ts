@@ -5,7 +5,7 @@ import {
 } from "@linky-fit/linkstr";
 import { Cause, Exit } from "effect";
 import React from "react";
-import { reportAppLog } from "../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { subscribeAppHidden } from "../../platform/appHidden";
 import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";

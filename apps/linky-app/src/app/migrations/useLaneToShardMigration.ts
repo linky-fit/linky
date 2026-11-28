@@ -28,9 +28,9 @@ import { RegistryContext } from "@linky-fit/linkstr-react";
 import { Effect, ManagedRuntime } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import React from "react";
-import { reportAppLog } from "../../devtools/inspector/appLog";
-import { getInspectorEmissionEnabled } from "../../devtools/inspector/inspectorEnabled";
-import { reportInspectorRows } from "../../devtools/inspector/reportInspectorRows";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
+import { reportInspectorRows } from "@linky-fit/linky-core/inspector/inspector";
 import {
   cashuOperationsAllQuery,
   cashuProofsAllQuery,

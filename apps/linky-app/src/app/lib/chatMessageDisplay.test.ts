@@ -10,7 +10,7 @@ import { encode } from "cbor-x";
 import { getPublicKey } from "nostr-tools";
 import { describe, expect, it } from "vitest";
 import { createLinkyBankPaymentOfferEvent } from "../../testUtils/bankPaymentOfferEvent";
-import { createSecretKey } from "../../testUtils/nostrKeys";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";
 import {
   chatMessagePlainText,

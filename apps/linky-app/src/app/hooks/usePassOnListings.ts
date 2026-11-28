@@ -1,5 +1,5 @@
 import React from "react";
-import { reportAppLog } from "../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import {
   runWrite,
   type WriteOutcome,

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InspectorRow } from "../../devtools/inspector/inspectorRows";
-import { reportInspectorRows } from "../../devtools/inspector/reportInspectorRows";
+import { reportInspectorRows } from "@linky-fit/linky-core/inspector/inspector";
 import {
   downloadPrivateImageBlob,
   sanitizeExportFileName,
@@ -9,12 +9,9 @@ import {
 } from "./privateImageFile";
 import { isCancelledShareError } from "../../platform/fileExport";
 
-vi.mock("../../devtools/inspector/reportInspectorRows", () => ({
-  reportInspectorRows: vi.fn(),
-}));
-
-vi.mock("../../devtools/inspector/inspectorEnabled", () => ({
+vi.mock("@linky-fit/linky-core/inspector/inspector", () => ({
   getInspectorEmissionEnabled: () => true,
+  reportInspectorRows: vi.fn(),
 }));
 
 const reportedRows = vi.mocked(reportInspectorRows);
