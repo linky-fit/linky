@@ -26,6 +26,7 @@
     "@linky-fit/recurring-payment": "workspace:*",
     "@noble/hashes": "^1.5.0",
     "@scure/base": "^2.0.0",
+    "@scure/bip39": "^2.0.1",
     "effect": "^4.0.0"
   },
   "devDependencies": {

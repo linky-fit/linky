@@ -13,7 +13,7 @@ import { useLatest } from "../../../hooks/useLatest";
 import { navigateTo } from "../../../hooks/useRouting";
 import { MAIN_MINT_URL } from "../../../utils/mint";
 import { isIssuedTransfer } from "@linky-fit/linky-core/lib/cashuTransfers";
-import { linkshuCommandsAtom } from "../../state/linkshu/commands";
+import { linkshuCommandsAtom } from "@linky-fit/linky-core/state/linkshu/commands";
 import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import {
   issueTokenAmountAtom,

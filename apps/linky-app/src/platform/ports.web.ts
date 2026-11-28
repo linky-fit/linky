@@ -17,6 +17,12 @@ import { getPrimaryBrowserLanguage } from "./browserLanguage";
 import { requiresDeviceMotionPermission } from "./deviceMotion";
 import { isNativePlatform } from "./runtime";
 import { readNativeSecret } from "./secretStorage";
+import {
+  readStoredCashuMnemonic,
+  writeStoredCashuMnemonic,
+} from "./identitySecrets";
+import { localStorageKeyValueStore } from "./linkshu/localStorageKeyValueStore";
+import { migrateLegacyCashuLocalState } from "../app/migrations/linkshuStorageMigration";
 import { envEvoluServerUrls, isDevBuild, isE2eBuild } from "./buildEnv";
 
 // Undefined: the shell has no native store, so the localStorage copy is the secret.
@@ -47,7 +53,11 @@ const parseEvoluRelayUrls = (value: string | undefined): string[] =>
 
 export const makeWebPlatformPorts = (): PlatformPorts => ({
   kv: localStorageKv,
-  secrets: { read: readSecret },
+  secrets: {
+    read: readSecret,
+    readCashuMnemonic: readStoredCashuMnemonic,
+    writeCashuMnemonic: writeStoredCashuMnemonic,
+  },
   config: {
     evoluRelayDefaults: parseEvoluRelayUrls(envEvoluServerUrls),
     isE2e: isE2eBuild,
@@ -67,5 +77,10 @@ export const makeWebPlatformPorts = (): PlatformPorts => ({
   device: {
     preferredLanguage: getPrimaryBrowserLanguage,
     requiresMotionPermission: requiresDeviceMotionPermission,
+  },
+  wallet: {
+    keyValueStore: localStorageKeyValueStore,
+    // Before the seed, so the runtime sees the copied counters. Removal gate in app/migrations/AGENTS.md.
+    prepareStorage: migrateLegacyCashuLocalState,
   },
 });

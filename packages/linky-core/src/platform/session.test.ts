@@ -28,6 +28,7 @@ const ports = (
       removeItem: (key) => void items.delete(key),
     },
     secrets: {
+      ...testPlatformPorts().secrets,
       read: (key) =>
         Promise.resolve(secure[key] ?? { _tag: "Missing" as const }),
     },

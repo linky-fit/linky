@@ -13,7 +13,7 @@ import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
 import { makeLightningInvoice } from "../../../testUtils/lightningInvoice";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import { linkshuRuntimeAtom } from "../linkshu/runtime";
+import { linkshuRuntimeAtom } from "@linky-fit/linky-core/state/linkshu/runtime";
 import { walletRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
 import { paymentsCommandsAtom, type PaymentsCommands } from "./payments";
 

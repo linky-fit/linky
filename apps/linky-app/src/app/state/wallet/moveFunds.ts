@@ -12,7 +12,10 @@ import { MAIN_MINT_URL } from "../../../utils/mint";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
 import { visibleWalletBalances } from "@linky-fit/linky-core/lib/testMintGate";
-import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
+import {
+  linkshuCommandsAtom,
+  type LinkshuCommands,
+} from "@linky-fit/linky-core/state/linkshu/commands";
 import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
 import { defaultMintAtom } from "./defaultMint";
 import {

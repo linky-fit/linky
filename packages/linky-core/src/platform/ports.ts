@@ -1,4 +1,6 @@
+import type { KeyValueStore } from "@linky-fit/linkshu";
 import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
+import type { Layer } from "effect";
 import type { OnchainOperator } from "../lib/onchainOperator";
 import type { NostrRelayConfig } from "../utils/nostrRelays";
 import type { RecommendedRelayLists } from "../utils/recommendedRelays";
@@ -23,6 +25,10 @@ export type SecretRead =
 /** The device's secure storage: the native keystore in the native shells, localStorage on the web. */
 export interface SecretsPort {
   readonly read: (key: string) => Promise<SecretRead>;
+  /** The stored cashu mnemonic as saved now, which can postdate the session's read; null when absent or unreadable. */
+  readonly readCashuMnemonic: () => Promise<string | null>;
+  /** Saves a generated cashu mnemonic, first wiping the wallet state bound to a different one. */
+  readonly writeCashuMnemonic: (mnemonic: string) => Promise<void>;
 }
 
 /** Build-time settings, read once at boot. */
@@ -62,10 +68,19 @@ export interface DevicePort {
   readonly requiresMotionPermission: () => boolean;
 }
 
+/** The wallet runtime's device-local storage. */
+export interface WalletPort {
+  /** linkshu's store for counters, leases, pending swaps and quotes; never synced. */
+  readonly keyValueStore: Layer.Layer<KeyValueStore>;
+  /** Runs before the wallet seed resolves, so the runtime reads storage in its current format. */
+  readonly prepareStorage?: () => void;
+}
+
 export interface PlatformPorts {
   readonly kv: KeyValuePort;
   readonly secrets: SecretsPort;
   readonly config: AppConfig;
   readonly lifecycle: LifecyclePort;
   readonly device: DevicePort;
+  readonly wallet: WalletPort;
 }

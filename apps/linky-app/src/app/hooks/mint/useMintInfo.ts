@@ -15,7 +15,7 @@ import {
 } from "@linky-fit/linky-core/utils/mint";
 import { MAIN_MINT_URL, PRESET_MINTS } from "../../../utils/mint";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { linkshuCommandsAtom } from "../../state/linkshu/commands";
+import { linkshuCommandsAtom } from "@linky-fit/linky-core/state/linkshu/commands";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import {
   deletedMintInfoRows,

@@ -24,7 +24,7 @@ import {
   operationProofsAtom,
   pendingSendsSpentProofsAtom,
   walletReadModelAtom,
-} from "../../state/linkshu/readModel";
+} from "@linky-fit/linky-core/state/linkshu/readModel";
 import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
 import { defaultMintAtom } from "../../state/wallet/defaultMint";
 import { planDefaultMintMove } from "../../state/wallet/moveFunds";
