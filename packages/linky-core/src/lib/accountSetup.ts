@@ -6,15 +6,10 @@ import {
   markAwaitingFirstHydration,
 } from "@linky-fit/linksync/evolu";
 import type { Lang } from "../i18n/index";
-import {
-  identitySecretEntries,
-  SecretsNotSaved,
-} from "../platform/identitySecrets";
 import type {
   IdentitySecretsWrite,
   KeyValuePort,
   PlatformPorts,
-  SecretsPort,
 } from "../platform/ports";
 import { normalizeSlip39Input } from "../utils/slip39Input";
 import {
@@ -117,18 +112,6 @@ export const newAccountProfile = ({
   });
 };
 
-const unsavedSecretKeys = async (
-  port: SecretsPort,
-  secrets: IdentitySecretsWrite,
-): Promise<ReadonlyArray<string>> => {
-  const entries = Object.entries(identitySecretEntries(secrets));
-  const reads = await Promise.all(entries.map(([key]) => port.read(key)));
-  return entries.flatMap(([key, value], index) => {
-    const read = reads[index];
-    return read?._tag === "Found" && read.value === value ? [] : [key];
-  });
-};
-
 /**
  * Holds the account's writes until its data arrives. Set before its identity
  * is saved, so it never boots without the hold; left without one, it holds
@@ -143,9 +126,8 @@ const markRestoredAccount = (kv: KeyValuePort, appMnemonic: string): void => {
 
 /**
  * Saves the identity as this device's account; a restored one holds every
- * write until its data arrives. Rejects when the secure store refused the
- * secrets or does not read them all back, in which case nothing is signed
- * in. The caller then reloads.
+ * write until its data arrives. Rejects when the secure store did not keep
+ * the secrets, in which case nothing is signed in. The caller then reloads.
  */
 export const adoptAccount = async (
   { secrets: secretsPort, kv }: Pick<PlatformPorts, "secrets" | "kv">,
@@ -154,9 +136,4 @@ export const adoptAccount = async (
 ): Promise<void> => {
   if (restored) markRestoredAccount(kv, secrets.appMnemonic);
   await secretsPort.persistIdentity(secrets);
-  const unsaved = await unsavedSecretKeys(secretsPort, secrets);
-  if (unsaved.length > 0) {
-    await secretsPort.clearIdentity();
-    throw new SecretsNotSaved(unsaved);
-  }
 };
