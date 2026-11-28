@@ -6,6 +6,7 @@ import {
   type TelemetryEnvironment,
   type TelemetryEnvironmentFacts,
 } from "@linky-fit/linkstr";
+import type { TelemetryDeviceFacts } from "@linky-fit/linky-core/platform/ports";
 
 export type PlatformTarget = "android" | "ios" | "web";
 
@@ -92,6 +93,12 @@ export const getTelemetryAppRuntime = (): PaymentTelemetryAppRuntime =>
 
 export const getTelemetryDevicePlatform = (): PaymentTelemetryDevicePlatform =>
   getTelemetryEnvironment().devicePlatform;
+
+export const webTelemetryFacts = (): TelemetryDeviceFacts => ({
+  appHost: getTelemetryAppHost(),
+  devicePlatform: getTelemetryDevicePlatform(),
+  appRuntime: getTelemetryAppRuntime(),
+});
 
 export const isNightlyOrigin = (): boolean =>
   typeof window !== "undefined" &&

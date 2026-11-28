@@ -56,12 +56,16 @@ import {
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
 import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
-import { defaultMintAtom } from "./defaultMint";
+import { defaultMintAtom } from "@linky-fit/linky-core/state/wallet/defaultMint";
 import {
   walletOpsAtom,
   type WalletOps,
 } from "@linky-fit/linky-core/state/wallet/opQueue";
-import { logPayStep, paymentLogAtom, type PaymentLog } from "./paymentLog";
+import {
+  logPayStep,
+  paymentLogAtom,
+  type PaymentLog,
+} from "@linky-fit/linky-core/state/wallet/paymentLog";
 import {
   chatWritesAtom,
   type ChatWrites,

@@ -28,7 +28,7 @@ import {
   mintRuntimeAtom,
   refreshedMintInfoRows,
   touchedMintInfoRows,
-} from "../../state/wallet/mintInfo";
+} from "@linky-fit/linky-core/state/wallet/mintInfo";
 import { ownerStorageAtom } from "@linky-fit/linky-core/state/wallet/ownerStorage";
 import {
   buildMintDedupeSignature,
@@ -36,7 +36,7 @@ import {
   getEncounteredMintUrls,
   mintInfoRowFields,
   resolveMintIcon,
-} from "./mintInfoHelpers";
+} from "@linky-fit/linky-core/lib/mintInfoHelpers";
 
 const MINT_INFO_MAX_AGE_SEC = 86_400;
 const MINT_INFO_RETRY_SEC = 60;

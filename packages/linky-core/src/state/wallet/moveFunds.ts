@@ -7,22 +7,16 @@ import {
 } from "@linky-fit/linkshu";
 import { Option, Result } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { normalizeMintUrl, toMintUrl } from "@linky-fit/linky-core/utils/mint";
-import { MAIN_MINT_URL } from "../../../utils/mint";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
-import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
-import { visibleWalletBalances } from "@linky-fit/linky-core/lib/testMintGate";
-import {
-  linkshuCommandsAtom,
-  type LinkshuCommands,
-} from "@linky-fit/linky-core/state/linkshu/commands";
-import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
+import { normalizeMintUrl, toMintUrl } from "../../utils/mint";
+import { getUnknownErrorMessage } from "../../utils/unknown";
+import { describeTaggedCashuError } from "../../lib/cashuStoredError";
+import { visibleWalletBalances } from "../../lib/testMintGate";
+import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
+import { allowTestMintsAtom } from "../session/settings";
+import { platformAtom } from "../platform";
 import { defaultMintAtom } from "./defaultMint";
-import {
-  walletOpsAtom,
-  type WalletOps,
-} from "@linky-fit/linky-core/state/wallet/opQueue";
-import { ownerStorageAtom } from "@linky-fit/linky-core/state/wallet/ownerStorage";
+import { walletOpsAtom, type WalletOps } from "./opQueue";
+import { ownerStorageAtom } from "./ownerStorage";
 
 export interface MintMove {
   readonly sourceMint: string;
@@ -87,8 +81,9 @@ const describeError = (error: unknown): string =>
 export const planDefaultMintMove = (
   perMint: ReadonlyArray<{ readonly mint: string; readonly amount: number }>,
   defaultMint: string | null,
+  mainMintUrl: string,
 ): MintMovePlan | null => {
-  const toMint = toMintUrl(defaultMint ?? MAIN_MINT_URL);
+  const toMint = toMintUrl(defaultMint ?? mainMintUrl);
   if (toMint === null) return null;
   const balances = new Map<MintUrl, number>();
   for (const { amount, mint } of perMint) {
@@ -105,11 +100,13 @@ export const makeMoveFundsCommands = ({
   allowTestMints,
   defaultMint,
   linkshu,
+  mainMintUrl,
   ops,
   rememberSeenMint,
 }: {
   readonly allowTestMints: boolean;
   readonly defaultMint: string | null;
+  readonly mainMintUrl: string;
   readonly linkshu: Pick<
     LinkshuCommands,
     | "autoswapCashu"
@@ -167,13 +164,17 @@ export const makeMoveFundsCommands = ({
       return Option.getOrElse(moved, () => ({ _tag: "Busy" }) as const);
     },
     meltToDefaultMint: async (options) => {
-      const targetMint = normalizeMintUrl(defaultMint ?? MAIN_MINT_URL);
+      const targetMint = normalizeMintUrl(defaultMint ?? mainMintUrl);
       if (!targetMint) return { _tag: "InvalidTarget" };
       const balances = visibleWalletBalances(
         await linkshu.readWalletBalances(),
         allowTestMints,
       );
-      const plan = planDefaultMintMove(balances.perMint, defaultMint);
+      const plan = planDefaultMintMove(
+        balances.perMint,
+        defaultMint,
+        mainMintUrl,
+      );
       if (plan === null) return { _tag: "Unavailable" };
       const melted = await ops.runExclusiveTask(
         async (): Promise<MeltToDefaultMintOutcome> => {
@@ -216,6 +217,7 @@ export const moveFundsCommandsAtom = Atom.readable((get) =>
         allowTestMints: get(allowTestMintsAtom),
         defaultMint: get(defaultMintAtom),
         linkshu,
+        mainMintUrl: get(platformAtom).config.mainMintUrl,
         ops: get(walletOpsAtom),
         rememberSeenMint: storage.rememberSeenMint,
       }),

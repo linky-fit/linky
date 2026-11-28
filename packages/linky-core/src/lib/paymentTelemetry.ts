@@ -4,20 +4,16 @@ import {
 } from "@linky-fit/linkstr";
 import { Schema } from "effect";
 export { classifyPaymentErrorCode } from "@linky-fit/linkstr";
-import {
-  getTelemetryAppHost,
-  getTelemetryAppRuntime,
-  getTelemetryDevicePlatform,
-} from "../../platform/runtime";
-import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
-import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
+import type { TelemetryDeviceFacts } from "../platform/ports";
+import { normalizeMintUrl } from "../utils/mint";
+import { makeLocalId } from "../utils/validation";
 import type {
   LocalPaymentTelemetryEvent,
   LoggedPaymentEventParams,
   PaymentTelemetryMethod,
   PaymentTelemetryPhase,
   PaymentTelemetryStatus,
-} from "@linky-fit/linky-core/types/appTypes";
+} from "../types/appTypes";
 
 const AMOUNT_BUCKETS = [1, 10, 100, 1_000, 10_000, 100_000];
 const FEE_BUCKETS = [1, 5, 10, 25, 100, 500];
@@ -108,9 +104,15 @@ export const normalizePaymentTelemetryStatus = (args: {
   return isDeclinedPaymentErrorCode(errorCode) ? "declined" : "error";
 };
 
+/** Where a payment ran, as the anonymous telemetry reports it. */
+export interface PaymentTelemetryContext extends TelemetryDeviceFacts {
+  readonly appVersion: string;
+}
+
 export const createLocalPaymentTelemetryEvent = (
   event: LoggedPaymentEventParams,
   createdAtSec: number,
+  context: PaymentTelemetryContext,
 ): LocalPaymentTelemetryEvent => {
   const errorCode = classifyPaymentErrorCode(event.error);
 
@@ -130,10 +132,10 @@ export const createLocalPaymentTelemetryEvent = (
     feeBucket: bucketPositiveNumber(event.fee, FEE_BUCKETS),
     errorCode,
     errorDetail: normalizePaymentTelemetryErrorDetail(event.error),
-    appHost: getTelemetryAppHost(),
-    devicePlatform: getTelemetryDevicePlatform(),
-    appRuntime: getTelemetryAppRuntime(),
-    appVersion: __APP_VERSION__,
+    appHost: context.appHost,
+    devicePlatform: context.devicePlatform,
+    appRuntime: context.appRuntime,
+    appVersion: context.appVersion,
   };
 };
 

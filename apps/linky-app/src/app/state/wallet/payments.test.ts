@@ -44,7 +44,7 @@ import type { LnurlPayInvoiceResult, LnurlPayPreview } from "../../../lnurlPay";
 import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import { makeLightningInvoice } from "../../../testUtils/lightningInvoice";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
-import { walletBalancesOf } from "../../../testUtils/walletFakes";
+import { walletBalancesOf } from "@linky-fit/linky-core/testing/walletFakes";
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
 import type { CashuTransferLifecycle } from "@linky-fit/linky-core/state/linkshu/commands";
@@ -328,6 +328,7 @@ const setup = ({
     allowTestMints: true,
     chat,
     defaultMint: MINT_URL,
+    mainMintUrl: "https://cashu.cz",
     currentNpub,
     currentNsec: "nsec-test",
     isOnline,

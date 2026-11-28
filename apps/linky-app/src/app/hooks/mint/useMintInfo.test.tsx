@@ -19,7 +19,7 @@ import {
 } from "@linky-fit/linky-core/state/linkshu/commands";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { appOwnerIdAtom } from "@linky-fit/linky-core/state/session/store";
-import { mintInfoRowsAtom } from "../../state/wallet/mintInfo";
+import { mintInfoRowsAtom } from "@linky-fit/linky-core/state/wallet/mintInfo";
 import {
   useDeleteMint,
   useMintRuntime,

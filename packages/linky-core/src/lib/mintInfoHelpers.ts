@@ -1,5 +1,5 @@
 import { Option, Schema } from "effect";
-import { JsonValue } from "@linky-fit/linky-core/types/json";
+import { JsonValue } from "../types/json";
 import { findMintInfoIconValue } from "@linky-fit/linkshu";
 import type { MintInfo, StoredProof } from "@linky-fit/linkshu";
 import {
@@ -7,11 +7,10 @@ import {
   getMintIconOverride,
   getMintOriginAndHost,
   normalizeMintUrl,
-} from "@linky-fit/linky-core/utils/mint";
-import { MAIN_MINT_URL } from "../../../utils/mint";
-import type { MintIcon } from "@linky-fit/linky-core/utils/mint";
-import type { LocalMintInfoRow } from "@linky-fit/linky-core/types/appTypes";
-import { isRecord } from "@linky-fit/linky-core/utils/unknown";
+} from "../utils/mint";
+import type { MintIcon } from "../utils/mint";
+import type { LocalMintInfoRow } from "../types/appTypes";
+import { isRecord } from "../utils/unknown";
 
 interface MintInfoRowLike {
   feesJson?: LocalMintInfoRow["feesJson"];
@@ -65,6 +64,7 @@ export const getActiveMintInfoRows = (
 export const getMintInfoDedupedRows = (
   mintInfo: LocalMintInfoRow[],
   defaultMintUrl: string | null,
+  mainMintUrl: string,
 ): Array<{ canonicalUrl: string; row: LocalMintInfoRow }> => {
   const bestByUrl = new Map<string, LocalMintInfoRow>();
 
@@ -83,7 +83,7 @@ export const getMintInfoDedupedRows = (
     }
   }
 
-  const main = normalizeMintUrl(defaultMintUrl ?? MAIN_MINT_URL);
+  const main = normalizeMintUrl(defaultMintUrl ?? mainMintUrl);
 
   return Array.from(bestByUrl.entries())
     .sort((a, b) => {

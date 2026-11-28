@@ -13,7 +13,10 @@ import {
 } from "@linky-fit/linky-core/utils/constants";
 import { localStorageKv } from "../../../utils/storage";
 import { createCashuTokenId } from "@linky-fit/linky-core/lib/cashuTokenIdentity";
-import { buildTransactionInsertPayload, makePaymentLog } from "./paymentLog";
+import {
+  buildTransactionInsertPayload,
+  makePaymentLog,
+} from "@linky-fit/linky-core/state/wallet/paymentLog";
 
 beforeAll(() => {
   vi.stubGlobal("__APP_VERSION__", "test");
@@ -38,6 +41,12 @@ const paymentLogOver = (
   makePaymentLog({
     kv: localStorageKv,
     ownerId: appOwnerId,
+    telemetryContext: () => ({
+      appHost: null,
+      devicePlatform: "unknown",
+      appRuntime: "web",
+      appVersion: "test",
+    }),
     transactions: {
       byId: () => Effect.succeed(null),
       insert,

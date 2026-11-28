@@ -15,7 +15,7 @@ import { nostrRelayConfig } from "../utils/nostrRelays";
 import { onchainOperator } from "../app/lib/configuredOnchainOperator";
 import { getPrimaryBrowserLanguage } from "./browserLanguage";
 import { requiresDeviceMotionPermission } from "./deviceMotion";
-import { isNativePlatform } from "./runtime";
+import { isNativePlatform, webTelemetryFacts } from "./runtime";
 import { readNativeSecret } from "./secretStorage";
 import {
   readStoredCashuMnemonic,
@@ -63,6 +63,7 @@ export const makeWebPlatformPorts = (): PlatformPorts => ({
     isE2e: isE2eBuild,
     isDev: isDevBuild,
     mainMintUrl: MAIN_MINT_URL,
+    appVersion: __APP_VERSION__,
     nostrRelays: nostrRelayConfig,
     onchainOperator,
     recommendedRelays: bundledRecommendedRelays,
@@ -77,6 +78,7 @@ export const makeWebPlatformPorts = (): PlatformPorts => ({
   device: {
     preferredLanguage: getPrimaryBrowserLanguage,
     requiresMotionPermission: requiresDeviceMotionPermission,
+    telemetryFacts: webTelemetryFacts,
   },
   wallet: {
     keyValueStore: localStorageKeyValueStore,

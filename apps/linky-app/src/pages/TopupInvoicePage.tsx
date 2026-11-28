@@ -3,7 +3,7 @@ import { Button, LoadingState, Notice, QRCode, Stack } from "@linky-fit/ui";
 import { type FC } from "react";
 import { useCopyText, useTranslation } from "../app/hooks/shell";
 import { useTopupInvoice } from "../app/hooks/topup/useTopupFlow";
-import { defaultMintAtom } from "../app/state/wallet/defaultMint";
+import { defaultMintAtom } from "@linky-fit/linky-core/state/wallet/defaultMint";
 import { receiveMethodAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import { DisplayAmount } from "../components/DisplayAmount";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";

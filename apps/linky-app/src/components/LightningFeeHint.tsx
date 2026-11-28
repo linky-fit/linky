@@ -7,7 +7,7 @@ import { useLightningFeeProbe } from "../app/hooks/mint/useLightningFeeProbe";
 import { useTranslation } from "../app/hooks/shell";
 import { useWalletInventory } from "../app/hooks/wallet/useWalletInventory";
 import { isSpellingOf } from "@linky-fit/linky-core/lib/mintSpelling";
-import { defaultMintAtom } from "../app/state/wallet/defaultMint";
+import { defaultMintAtom } from "@linky-fit/linky-core/state/wallet/defaultMint";
 import { formatDisplayAmountText } from "@linky-fit/linky-core/utils/displayAmounts";
 
 interface LightningFeeHintProps {

@@ -31,8 +31,8 @@ import {
 import { Array as Arr, Option, Predicate, Result } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { getMintFeePpk } from "../../hooks/mint/mintInfoHelpers";
-import { requestMintUrls } from "../../hooks/mint/useRequestMintUrls";
+import { getMintFeePpk } from "@linky-fit/linky-core/lib/mintInfoHelpers";
+import { requestMintUrls } from "@linky-fit/linky-core/lib/requestMintUrls";
 import {
   fetchLnurlInvoiceForTarget,
   inferLightningAddressFromLnurlTarget,
@@ -78,24 +78,26 @@ import {
   currentNpubAtom,
   currentNsecAtom,
 } from "@linky-fit/linky-core/state/session/session";
-import { defaultMintAtom } from "./defaultMint";
-import { mintInfoByUrlAtom, mintInfoDedupedAtom } from "./mintInfo";
+import { defaultMintAtom } from "@linky-fit/linky-core/state/wallet/defaultMint";
 import {
-  attemptAtMints,
-  mintReachabilityAtom,
-  type MintReachability,
-} from "./mintReachability";
-import { planDefaultMintMove } from "./moveFunds";
+  mintInfoByUrlAtom,
+  mintInfoDedupedAtom,
+} from "@linky-fit/linky-core/state/wallet/mintInfo";
+import { planDefaultMintMove } from "@linky-fit/linky-core/state/wallet/moveFunds";
 import {
   planPaymentRequestMint,
   sendFeeAllowance,
   type PaymentRequestMintPlan,
-} from "./paymentRequestPlan";
+} from "@linky-fit/linky-core/state/wallet/paymentRequestPlan";
 import {
   walletOpsAtom,
   type WalletOps,
 } from "@linky-fit/linky-core/state/wallet/opQueue";
-import { logPayStep, paymentLogAtom, type PaymentLog } from "./paymentLog";
+import {
+  logPayStep,
+  paymentLogAtom,
+  type PaymentLog,
+} from "@linky-fit/linky-core/state/wallet/paymentLog";
 
 /** Whether the wallet can pay an amount from one mint. */
 export type FundsCheck =
@@ -373,6 +375,7 @@ export interface PaymentsDeps {
     "enqueueOutbox" | "sendPaymentNotice"
   >;
   readonly logPaymentEvent: PaymentLog["logPaymentEvent"];
+  readonly mainMintUrl: string;
   /** The stored NUT-02 input fee of a mint in the user's list; null when unknown. */
   readonly mintFeePpk: (mint: string) => number | null;
   readonly mintReachability: MintReachability;
@@ -412,7 +415,11 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     );
 
   const shortfall = (current: WalletBalances, amountSat: number): Shortfall => {
-    const plan = planDefaultMintMove(current.perMint, deps.defaultMint);
+    const plan = planDefaultMintMove(
+      current.perMint,
+      deps.defaultMint,
+      deps.mainMintUrl,
+    );
     return plan !== null &&
       mintMoveCovers({ plan, amount: amountSat, spendable: current.spendable })
       ? { _tag: "NeedsMintMove", fromMint: plan.fromMint, toMint: plan.toMint }
@@ -1151,6 +1158,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       allowTestMints: deps.allowTestMints,
       balances: await balances(),
       defaultMint: deps.defaultMint,
+      mainMintUrl: deps.mainMintUrl,
       userMints: deps.userMints(),
       sendFee: (mint, amount) =>
         sendFeeAllowance(deps.mintFeePpk(mint), amount),
@@ -1520,6 +1528,7 @@ export const paymentsCommandsAtom = Atom.readable((get) =>
         linkshu,
         linkstr: linkstrCommands(get.registry),
         logPaymentEvent: paymentLog.logPaymentEvent,
+        mainMintUrl: get(platformAtom).config.mainMintUrl,
         mintFeePpk: (mint) =>
           getMintFeePpk(
             get.registry.get(mintInfoByUrlAtom).get(normalizeMintUrl(mint))
@@ -1532,6 +1541,7 @@ export const paymentsCommandsAtom = Atom.readable((get) =>
           requestMintUrls({
             allowTestMints: get(allowTestMintsAtom),
             defaultMintUrl: get(defaultMintAtom),
+            mainMintUrl: get(platformAtom).config.mainMintUrl,
             mintUrls: get.registry
               .get(mintInfoDedupedAtom)
               .map((row) => row.canonicalUrl),

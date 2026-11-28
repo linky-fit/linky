@@ -10,33 +10,31 @@ import {
 import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
 import { Effect, Option, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { JsonValue } from "@linky-fit/linky-core/types/json";
+import { JsonValue } from "../../types/json";
 import {
   LOCAL_PAYMENT_EVENTS_STORAGE_KEY_PREFIX,
   LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX,
-} from "@linky-fit/linky-core/utils/constants";
-import { readKvJson, writeKvJson } from "@linky-fit/linky-core/utils/storage";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { isRecord } from "@linky-fit/linky-core/utils/unknown";
-import { isUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
-import { createCashuTokenId } from "@linky-fit/linky-core/lib/cashuTokenIdentity";
+} from "../../utils/constants";
+import { readKvJson, writeKvJson } from "../../utils/storage";
+import { nowSeconds } from "../../utils/time";
+import { isRecord } from "../../utils/unknown";
+import { isUnknownContactId } from "../../lib/contactIdentity";
+import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
 import {
   createLocalPaymentTelemetryEvent,
   isLocalPaymentTelemetryEvent,
   normalizePaymentTelemetryStatus,
+  type PaymentTelemetryContext,
 } from "../../lib/paymentTelemetry";
 import type {
   LocalPaymentEvent,
   LoggedPaymentEventParams,
   PaymentLogData,
-} from "@linky-fit/linky-core/types/appTypes";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import {
-  appOwnerIdAtom,
-  transactionsRepositoryAtom,
-} from "@linky-fit/linky-core/state/session/store";
-import { ownerStorageKey } from "@linky-fit/linky-core/state/wallet/ownerStorage";
+} from "../../types/appTypes";
+import { reportAppLog } from "../../inspector/appLog";
+import { platformAtom } from "../platform";
+import { appOwnerIdAtom, transactionsRepositoryAtom } from "../session/store";
+import { ownerStorageKey } from "./ownerStorage";
 
 type TransactionInsertPayload = {
   -readonly [K in keyof Omit<TransactionInsert, "id">]: TransactionInsert[K];
@@ -313,10 +311,12 @@ export interface PaymentLog {
 export const makePaymentLog = ({
   kv,
   ownerId,
+  telemetryContext,
   transactions,
 }: {
   readonly kv: KeyValueStorage;
   readonly ownerId: string;
+  readonly telemetryContext: () => PaymentTelemetryContext;
   readonly transactions: Pick<
     TransactionsRepository,
     "byId" | "insert" | "update"
@@ -375,7 +375,10 @@ export const makePaymentLog = ({
     writeKvJson(
       kv,
       telemetryKey,
-      [createLocalPaymentTelemetryEvent(event, nowSec), ...queue].slice(0, 250),
+      [
+        createLocalPaymentTelemetryEvent(event, nowSec, telemetryContext()),
+        ...queue,
+      ].slice(0, 250),
     );
   };
 
@@ -426,8 +429,18 @@ export const paymentLogAtom = Atom.keepAlive(
         ownerId: get(appOwnerIdAtom),
         transactions: get(transactionsRepositoryAtom),
       }),
-      ({ ownerId, transactions }) =>
-        makePaymentLog({ kv: get(platformAtom).kv, ownerId, transactions }),
+      ({ ownerId, transactions }) => {
+        const { config, device, kv } = get(platformAtom);
+        return makePaymentLog({
+          kv,
+          ownerId,
+          telemetryContext: () => ({
+            ...device.telemetryFacts(),
+            appVersion: config.appVersion,
+          }),
+          transactions,
+        });
+      },
     ),
   ),
 );

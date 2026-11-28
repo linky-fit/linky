@@ -11,7 +11,7 @@ import type { ProbeLightningFee } from "../app/hooks/composition/useLinkshuCompo
 import type * as MintInfoHooks from "../app/hooks/mint/useMintInfo";
 import type * as Shell from "../app/hooks/shell";
 import type { MintMove } from "../app/hooks/mint/useMoveMintFunds";
-import type { MintRuntime } from "../app/state/wallet/mintInfo";
+import type { MintRuntime } from "@linky-fit/linky-core/state/wallet/mintInfo";
 import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
 import type { LocalMintInfoRow } from "@linky-fit/linky-core/types/appTypes";
 import type { MintIcon } from "@linky-fit/linky-core/utils/mint";

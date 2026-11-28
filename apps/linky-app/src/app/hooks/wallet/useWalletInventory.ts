@@ -26,8 +26,8 @@ import {
   walletReadModelAtom,
 } from "@linky-fit/linky-core/state/linkshu/readModel";
 import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
-import { defaultMintAtom } from "../../state/wallet/defaultMint";
-import { planDefaultMintMove } from "../../state/wallet/moveFunds";
+import { defaultMintAtom } from "@linky-fit/linky-core/state/wallet/defaultMint";
+import { planDefaultMintMove } from "@linky-fit/linky-core/state/wallet/moveFunds";
 import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { useTranslation } from "../shell";
 
@@ -98,7 +98,7 @@ export const useWalletBalance = () => {
   const walletOpRunning = useAtomValue(walletOpRunningAtom);
 
   const paymentMintMeltPlan = React.useMemo(
-    () => planDefaultMintMove(balances.perMint, defaultMintUrl),
+    () => planDefaultMintMove(balances.perMint, defaultMintUrl, MAIN_MINT_URL),
     [balances.perMint, defaultMintUrl],
   );
   const mainMint = normalizeMintUrl(defaultMintUrl ?? MAIN_MINT_URL);

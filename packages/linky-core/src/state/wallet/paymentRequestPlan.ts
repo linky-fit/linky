@@ -4,11 +4,8 @@ import {
   type MintUrl,
   type WalletBalances,
 } from "@linky-fit/linkshu";
-import {
-  isHiddenTestMint,
-  normalizeMintUrl,
-} from "@linky-fit/linky-core/utils/mint";
-import { isSpellingOf } from "@linky-fit/linky-core/lib/mintSpelling";
+import { isHiddenTestMint, normalizeMintUrl } from "../../utils/mint";
+import { isSpellingOf } from "../../lib/mintSpelling";
 import { planDefaultMintMove } from "./moveFunds";
 
 interface MintBalance {
@@ -58,6 +55,7 @@ export interface PlanPaymentRequestMintArgs {
   readonly allowTestMints: boolean;
   readonly balances: WalletBalances;
   readonly defaultMint: string | null;
+  readonly mainMintUrl: string;
   /** The user's mint list, default mint first. */
   readonly userMints: ReadonlyArray<string>;
   /** What a send of `amount` at `mint` costs on top of it; none when omitted. */
@@ -74,6 +72,7 @@ export const planPaymentRequestMint = ({
   allowTestMints,
   balances,
   defaultMint,
+  mainMintUrl,
   userMints,
   sendFee = () => 0,
   isUnreachable = () => false,
@@ -118,7 +117,7 @@ export const planPaymentRequestMint = ({
     directs.find((plan) => !isUnreachable(plan.mint)) ?? directs[0];
   if (direct !== undefined) return direct;
 
-  const move = planDefaultMintMove(visible, defaultMint);
+  const move = planDefaultMintMove(visible, defaultMint, mainMintUrl);
   const spendable = Math.max(0, ...visible.map((entry) => entry.amount));
   if (
     move !== null &&

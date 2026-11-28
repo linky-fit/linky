@@ -1,9 +1,9 @@
 import { Option, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { LOCAL_MINT_INFO_STORAGE_KEY_PREFIX } from "@linky-fit/linky-core/utils/constants";
-import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
-import { readKvJson, writeKvJson } from "@linky-fit/linky-core/utils/storage";
-import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
+import { LOCAL_MINT_INFO_STORAGE_KEY_PREFIX } from "../../utils/constants";
+import { normalizeMintUrl } from "../../utils/mint";
+import { readKvJson, writeKvJson } from "../../utils/storage";
+import { makeLocalId } from "../../utils/validation";
 import {
   getActiveMintInfoRows,
   getMintInfoByUrlMap,
@@ -11,12 +11,12 @@ import {
   isMintDeletedRow,
   mintInfoRowFields,
   repairStoredMintInfoRow,
-} from "../../hooks/mint/mintInfoHelpers";
-import type { LocalMintInfoRow } from "@linky-fit/linky-core/types/appTypes";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { appOwnerIdAtom } from "@linky-fit/linky-core/state/session/store";
+} from "../../lib/mintInfoHelpers";
+import type { LocalMintInfoRow } from "../../types/appTypes";
+import { platformAtom } from "../platform";
+import { appOwnerIdAtom } from "../session/store";
 import { defaultMintAtom } from "./defaultMint";
-import { ownerStorageKey } from "@linky-fit/linky-core/state/wallet/ownerStorage";
+import { ownerStorageKey } from "./ownerStorage";
 
 const OptionalStoredValue = Schema.optional(
   Schema.NullOr(Schema.Union([Schema.String, Schema.Number, Schema.Boolean])),
@@ -92,6 +92,7 @@ export const mintInfoDedupedAtom = Atom.readable((get) =>
   getMintInfoDedupedRows(
     getActiveMintInfoRows(get(mintInfoRowsAtom)),
     get(defaultMintAtom),
+    get(platformAtom).config.mainMintUrl,
   ),
 );
 

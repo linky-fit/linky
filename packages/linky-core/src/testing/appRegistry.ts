@@ -36,6 +36,7 @@ export const testPlatformPorts = (
     isE2e: false,
     isDev: false,
     mainMintUrl: "https://cashu.cz",
+    appVersion: "test",
     nostrRelays: { allowInsecureLocalhostRelays: false, pinnedRelays: [] },
     onchainOperator: null,
     recommendedRelays: { nostr: [], evolu: [] },
@@ -48,6 +49,11 @@ export const testPlatformPorts = (
   device: {
     preferredLanguage: () => "",
     requiresMotionPermission: () => false,
+    telemetryFacts: () => ({
+      appHost: null,
+      devicePlatform: "unknown",
+      appRuntime: "web",
+    }),
   },
   wallet: { keyValueStore: inMemoryKeyValueStore },
   ...overrides,
