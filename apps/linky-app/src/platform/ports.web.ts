@@ -22,7 +22,7 @@ import { isNativePlatform, webTelemetryFacts } from "./runtime";
 import { readNativeSecret } from "./secretStorage";
 import {
   clearIdentitySecrets,
-  persistIdentitySecrets,
+  adoptIdentitySecrets,
   readStoredCashuMnemonic,
   writeStoredCashuMnemonic,
 } from "./identitySecrets";
@@ -57,7 +57,7 @@ export const makeWebPlatformPorts = (): PlatformPorts => ({
     read: readSecret,
     readCashuMnemonic: readStoredCashuMnemonic,
     writeCashuMnemonic: writeStoredCashuMnemonic,
-    persistIdentity: persistIdentitySecrets,
+    adoptIdentity: adoptIdentitySecrets,
     clearIdentity: clearIdentitySecrets,
   },
   config: {

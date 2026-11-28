@@ -15,7 +15,10 @@ import {
 } from "./accountSetup";
 
 /** Ports whose secure store is a map; `dropped` is a key it claims to save but loses. */
-const secureStorePorts = (dropped?: string) => {
+const secureStorePorts = (
+  dropped?: string,
+  afterWrite: (items: Map<string, string>) => void = () => {},
+) => {
   const items = new Map<string, string>();
   let heldNsec = false;
   const { items: kvItems, kv } = memoryKv();
@@ -26,6 +29,7 @@ const secureStorePorts = (dropped?: string) => {
         for (const [key, value] of Object.entries(entries))
           if (key !== dropped) items.set(key, value);
         heldNsec ||= items.has("linky.nostr_nsec");
+        afterWrite(items);
         return Promise.resolve();
       },
       remove: (key) => Promise.resolve(void items.delete(key)),
@@ -104,6 +108,26 @@ describe("account setup", () => {
     expect(kvItems.size).toBe(0);
   });
 
+  it("leaves the secrets another writer stored meanwhile when its own do not read back", async () => {
+    const { secrets } = await newIdentity();
+    const other = {
+      "linky.nostr_slip39_seed": "slip39-other",
+      "linky.cashu_bip85_mnemonic": "cashu-other",
+      "linky.initialMnemonic": "app-other",
+      "linky.nostr_nsec": "nsec-other",
+    };
+    const { items, ports } = secureStorePorts(undefined, (stored) => {
+      if (stored.has("linky.nostr_nsec"))
+        for (const [key, value] of Object.entries(other))
+          stored.set(key, value);
+    });
+
+    await expect(
+      adoptAccount(ports, secrets, { restored: false }),
+    ).rejects.toBeInstanceOf(SecretsNotSaved);
+    expect(Object.fromEntries(items)).toEqual(other);
+  });
+
   it("adopts nothing when the secure store refuses the secrets", async () => {
     const { secrets } = await newIdentity();
     const { items, kv } = memoryKv();
@@ -111,7 +135,7 @@ describe("account setup", () => {
       kv,
       secrets: {
         ...testPlatformPorts().secrets,
-        persistIdentity: () => Promise.reject(new Error("keychain refused")),
+        adoptIdentity: () => Promise.reject(new Error("keychain refused")),
       },
     });
 
@@ -129,9 +153,9 @@ describe("account setup", () => {
       ...saving.ports,
       secrets: {
         ...saving.ports.secrets,
-        persistIdentity: (write: typeof secrets) => {
+        adoptIdentity: (write: typeof secrets) => {
           markedBeforeSave.push(isAwaitingFirstHydration(saving.kv, owner.id));
-          return saving.ports.secrets.persistIdentity(write);
+          return saving.ports.secrets.adoptIdentity(write);
         },
       },
     };

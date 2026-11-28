@@ -42,13 +42,12 @@ describe("makeIdentitySecrets", () => {
 
     await secrets.persistIdentity(identity);
 
-    // In write order: the nsec, which makes the session signed in, comes last.
-    expect([...items]).toEqual([
-      ["linky.nostr_slip39_seed", "slip39"],
-      ["linky.cashu_bip85_mnemonic", "cashu-new"],
-      ["linky.initialMnemonic", "app"],
-      ["linky.nostr_nsec", "nsec1new"],
-    ]);
+    expect(Object.fromEntries(items)).toEqual({
+      "linky.nostr_nsec": "nsec1new",
+      "linky.nostr_slip39_seed": "slip39",
+      "linky.cashu_bip85_mnemonic": "cashu-new",
+      "linky.initialMnemonic": "app",
+    });
     expect(Object.fromEntries(kvItems)).toEqual({
       "linky.nostr_identity_source.v1": "derived",
     });
@@ -80,6 +79,32 @@ describe("makeIdentitySecrets", () => {
       "keychain refused",
     );
     expect(items.size).toBe(0);
+  });
+
+  it("keeps the identity a switch would replace when the secure store refuses the new set", async () => {
+    const saved = {
+      "linky.nostr_nsec": "nsec1old",
+      "linky.nostr_slip39_seed": "slip39-old",
+      "linky.cashu_bip85_mnemonic": "cashu-old",
+      "linky.initialMnemonic": "app-old",
+    };
+    const { items, store } = memoryStore(saved);
+    const secrets = makeIdentitySecrets({
+      store: {
+        ...store,
+        writeSet: (entries) =>
+          "linky.cashu_bip85_mnemonic" in entries
+            ? Promise.reject(new Error("quota exceeded"))
+            : store.writeSet(entries),
+      },
+      kv: memoryKv().kv,
+      wipeSeedBoundState: () => Promise.resolve(),
+    });
+
+    await expect(secrets.persistIdentity(identity)).rejects.toThrow(
+      "quota exceeded",
+    );
+    expect(Object.fromEntries(items)).toEqual(saved);
   });
 
   it("clears the secrets and wipes the wallet state of the stored cashu mnemonic", async () => {

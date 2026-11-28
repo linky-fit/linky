@@ -18,7 +18,7 @@ import type { IdentitySecretsWrite, KeyValuePort, WalletPort } from "./ports";
 export interface SecretStore {
   /** The stored value; null when absent or unreadable. */
   readonly read: (key: string) => Promise<string | null>;
-  /** Saves the entries as one set, in their order; rejects when the store kept none of them. */
+  /** Saves the entries as one set; rejects when the store kept none of them. */
   readonly writeSet: (
     entries: Readonly<Record<string, string>>,
   ) => Promise<void>;
@@ -45,13 +45,6 @@ const accountSecretEntries = (
   [CASHU_BIP85_MNEMONIC_STORAGE_KEY]: secrets.cashuMnemonic,
   [INITIAL_MNEMONIC_STORAGE_KEY]: secrets.appMnemonic,
 });
-
-const identityKeys = [
-  NOSTR_SLIP39_SEED_STORAGE_KEY,
-  CASHU_BIP85_MNEMONIC_STORAGE_KEY,
-  INITIAL_MNEMONIC_STORAGE_KEY,
-  NOSTR_NSEC_STORAGE_KEY,
-];
 
 export interface ActiveNsecWrite {
   readonly identitySource: IdentitySecretsWrite["identitySource"];
@@ -114,18 +107,14 @@ export const makeIdentitySecrets = ({
     if (current !== nextMnemonic) await wipeSeedBoundState(nextMnemonic);
   };
 
-  // Read back as boot reads them, the secure store first, since a store can drop a write silently.
+  // A store can drop a write silently, so each set is read back as boot reads it.
   const writeVerified = async (
     entries: Readonly<Record<string, string>>,
   ): Promise<void> => {
     await store.writeSet(entries);
-    const pairs = Object.entries(entries);
-    const reads = await Promise.all(
-      pairs.map(async ([key]) => (await store.read(key)) ?? kv.getItem(key)),
-    );
-    const unsaved = pairs.flatMap(([key, value], index) =>
-      reads[index] === value ? [] : [key],
-    );
+    const keys = Object.keys(entries);
+    const reads = await Promise.all(keys.map((key) => store.read(key)));
+    const unsaved = keys.filter((key, index) => reads[index] !== entries[key]);
     if (unsaved.length > 0) throw new SecretsNotSaved(unsaved);
   };
 
@@ -154,23 +143,44 @@ export const makeIdentitySecrets = ({
       });
     },
 
-    /**
-     * Saves a new identity's secrets, the nsec only once the rest reads back;
-     * rejects, with no identity secret left, when the secure store did not keep them.
-     */
+    /** Saves a new identity's secrets; rejects when the secure store refused them. */
     persistIdentity: async (secrets: IdentitySecretsWrite): Promise<void> => {
       await wipeIfCashuMnemonicChanges(secrets.cashuMnemonic);
+      await store.writeSet({
+        [NOSTR_NSEC_STORAGE_KEY]: secrets.nsec,
+        [NOSTR_SLIP39_SEED_STORAGE_KEY]: secrets.slip39Seed,
+        [CASHU_BIP85_MNEMONIC_STORAGE_KEY]: secrets.cashuMnemonic,
+        [INITIAL_MNEMONIC_STORAGE_KEY]: secrets.appMnemonic,
+      });
+      writeSourceMarkers(secrets);
+    },
+
+    /**
+     * Saves a signed-out device's new identity, the nsec only once the rest
+     * reads back. Rejects with `SecretsNotSaved` when the store did not keep
+     * it, after removing each secret that still holds the value it wrote.
+     */
+    adoptIdentity: async (secrets: IdentitySecretsWrite): Promise<void> => {
+      await wipeIfCashuMnemonicChanges(secrets.cashuMnemonic);
       const accountSecrets = accountSecretEntries(secrets);
+      const identity = {
+        ...accountSecrets,
+        [NOSTR_NSEC_STORAGE_KEY]: secrets.nsec,
+      };
       try {
         await writeVerified(accountSecrets);
         // The whole set again, so a store that falls back per set keeps the identity in one place.
-        await writeVerified({
-          ...accountSecrets,
-          [NOSTR_NSEC_STORAGE_KEY]: secrets.nsec,
-        });
+        await writeVerified(identity);
       } catch (error) {
-        await Promise.allSettled(identityKeys.map((key) => store.remove(key)));
-        throw error;
+        // A value another writer stored since is theirs to keep.
+        await Promise.allSettled(
+          Object.entries(identity).map(async ([key, value]) => {
+            if ((await store.read(key)) === value) await store.remove(key);
+          }),
+        );
+        throw error instanceof SecretsNotSaved
+          ? error
+          : new SecretsNotSaved(Object.keys(identity));
       }
       writeSourceMarkers(secrets);
     },
@@ -190,7 +200,13 @@ export const makeIdentitySecrets = ({
       )?.trim();
       if (current) await wipeSeedBoundState(current);
       await Promise.all(
-        [...identityKeys, NOSTR_ATTACHED_NSEC_STORAGE_KEY].map(store.remove),
+        [
+          NOSTR_NSEC_STORAGE_KEY,
+          NOSTR_ATTACHED_NSEC_STORAGE_KEY,
+          NOSTR_SLIP39_SEED_STORAGE_KEY,
+          CASHU_BIP85_MNEMONIC_STORAGE_KEY,
+          INITIAL_MNEMONIC_STORAGE_KEY,
+        ].map(store.remove),
       );
       kv.removeItem(NOSTR_IDENTITY_SOURCE_STORAGE_KEY);
       kv.removeItem(NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY);
