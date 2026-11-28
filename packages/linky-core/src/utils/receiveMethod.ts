@@ -1,5 +1,5 @@
 import { Option, Schema } from "effect";
-import type { I18nKey } from "../i18n";
+import type { I18nKey } from "../i18n/index";
 
 export const RECEIVE_METHODS = ["cashu", "universal", "lightning"] as const;
 

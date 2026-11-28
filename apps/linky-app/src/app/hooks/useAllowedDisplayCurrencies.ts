@@ -1,8 +1,8 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import type { DisplayCurrency } from "../../utils/displayAmounts";
-import { toggleDisplayCurrency } from "../lib/displayCurrenciesSetting";
+import type { DisplayCurrency } from "@linky-fit/linky-core/utils/displayAmounts";
+import { toggleDisplayCurrency } from "@linky-fit/linky-core/lib/displayCurrenciesSetting";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { allowedDisplayCurrenciesAtom } from "../state/shell/displayPrefs";
 import { useSettingsRepository } from "./useLinksync";

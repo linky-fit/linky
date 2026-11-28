@@ -1,7 +1,7 @@
 import { useAtom } from "@linky-fit/linkstr-react";
 import React from "react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import type { Translate } from "../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { submitLnurlAuth, type LnurlAuthPreview } from "../../lnurlAuth";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import {

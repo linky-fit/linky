@@ -5,7 +5,7 @@ import { useRouting } from "../../../hooks/useRouting";
 import { buildStatusFilterValue } from "@linky-fit/linky-core/lib/nostrStatus";
 import { NO_GROUP_FILTER } from "@linky-fit/linky-core/utils/constants";
 import { getContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
-import { isDeletedContact } from "../../../utils/contactName";
+import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import {
   activeContactGroupAtom,
@@ -27,7 +27,7 @@ import {
 } from "./useDisplayContacts";
 import { useNostrPictureByNpub } from "./useProfileCache";
 import { useVisibleContacts } from "./useVisibleContacts";
-import { contactPictureUrl } from "../../../derivedProfile";
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 
 /** How many unarchived contacts offer each currency in their profile status, most offered first. */
 export const statusFilterSummary = (

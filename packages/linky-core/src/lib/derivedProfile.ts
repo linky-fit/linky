@@ -1,8 +1,5 @@
-import {
-  CZECH_FIRST_NAMES,
-  ENGLISH_FIRST_NAMES,
-} from "@linky-fit/linky-core/lib/firstNames";
-import type { Lang } from "./i18n";
+import { CZECH_FIRST_NAMES, ENGLISH_FIRST_NAMES } from "./firstNames";
+import type { Lang } from "../i18n/index";
 
 export interface DerivedProfileDefaults {
   lnAddress: string;

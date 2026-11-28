@@ -1,7 +1,7 @@
 import { Amount, MintUrl, QuoteId } from "@linky-fit/linkshu";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LightningInvoiceQuoteState } from "../app/state/shell/confirmations";
-import type { I18nKey } from "../i18n";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { LightningInvoiceConfirmModal } from "./LightningInvoiceConfirmModal";
 

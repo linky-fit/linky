@@ -33,10 +33,10 @@ import type { ContactRowLike, LocalNostrMessage } from "../app/types/appTypes";
 import { DisplayAmount } from "../components/DisplayAmount";
 import { PrivateFileBubble } from "../components/PrivateFileBubble";
 import { PrivateImageBubble } from "../components/PrivateImageBubble";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { pickFile } from "../utils/pickFile";
-import { contactPictureUrl } from "../derivedProfile";
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 
 export interface BankPaymentOfferEntry {
   info: BankPaymentOfferInfo;

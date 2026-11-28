@@ -25,7 +25,10 @@ import {
 import { ContactSummaryAvatar } from "../components/ContactSummaryAvatar";
 import { UnitCyclePressable } from "../components/UnitCyclePressable";
 import { navigateTo } from "../hooks/useRouting";
-import { formatTimeAgo, normalizeLocale } from "../utils/formatting";
+import {
+  formatTimeAgo,
+  normalizeLocale,
+} from "@linky-fit/linky-core/utils/formatting";
 import { formatMintHost } from "../utils/mint";
 
 interface RecurringPaymentPageProps {

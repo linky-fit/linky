@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import type { Lang } from "../../src/i18n";
+import type { Lang } from "@linky-fit/linky-core/i18n/index";
 
 /** The app renders a different shell at >=961px (useDesktopSplitView.ts). */
 export const MOBILE_VIEWPORT = { height: 844, width: 390 } as const;

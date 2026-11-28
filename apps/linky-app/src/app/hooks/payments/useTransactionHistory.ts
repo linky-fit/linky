@@ -1,8 +1,11 @@
 import { getLightningInvoicePreview } from "@linky-fit/linkshu";
 import type { Tone } from "@linky-fit/ui";
 import React from "react";
-import type { Translate } from "../../../i18n";
-import { formatClockTime, formatInteger } from "../../../utils/formatting";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
+import {
+  formatClockTime,
+  formatInteger,
+} from "@linky-fit/linky-core/utils/formatting";
 import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
 import {

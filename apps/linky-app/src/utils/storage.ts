@@ -4,7 +4,8 @@ import { Option, Schema } from "effect";
 import {
   getDefaultAllowedDisplayCurrencies,
   getDefaultDisplayCurrency,
-} from "./browserPreferences";
+} from "@linky-fit/linky-core/utils/browserPreferences";
+import { getPrimaryBrowserLanguage } from "../platform/browserLanguage";
 import {
   BANK_PAYMENT_OFFER_RECIPIENT_COUNT_STORAGE_KEY,
   BANK_PAYMENT_OFFER_STAGGER_DELAY_SEC_STORAGE_KEY,
@@ -25,12 +26,12 @@ import {
   normalizeAllowedDisplayCurrencies,
   parseDisplayCurrency,
   type DisplayCurrency,
-} from "./displayAmounts";
+} from "@linky-fit/linky-core/utils/displayAmounts";
 import {
   DEFAULT_RECEIVE_METHOD,
   parseReceiveMethod,
   type ReceiveMethod,
-} from "./receiveMethod";
+} from "@linky-fit/linky-core/utils/receiveMethod";
 import { trimString } from "@linky-fit/linky-core/utils/validation";
 
 import { nowSeconds, sleep } from "@linky-fit/linky-core/utils/time";
@@ -288,7 +289,7 @@ const getLegacyDefaultDisplayCurrency = (
 ): DisplayCurrency =>
   kv.getItem(UNIT_TOGGLE_STORAGE_KEY) === "1"
     ? "btc"
-    : getDefaultDisplayCurrency();
+    : getDefaultDisplayCurrency(getPrimaryBrowserLanguage());
 
 export const getInitialDisplayCurrency = (
   kv: KeyValueStorage = localStorageKv,
@@ -315,7 +316,7 @@ export const getInitialAllowedDisplayCurrencies = (
   if (stored) {
     return normalizeAllowedDisplayCurrencies(
       stored,
-      getDefaultDisplayCurrency(),
+      getDefaultDisplayCurrency(getPrimaryBrowserLanguage()),
     );
   }
 
@@ -324,7 +325,9 @@ export const getInitialAllowedDisplayCurrencies = (
     getLegacyDefaultDisplayCurrency(kv);
 
   return normalizeAllowedDisplayCurrencies(
-    getDefaultAllowedDisplayCurrencies().concat(legacyDefault),
+    getDefaultAllowedDisplayCurrencies(getPrimaryBrowserLanguage()).concat(
+      legacyDefault,
+    ),
     legacyDefault,
   );
 };

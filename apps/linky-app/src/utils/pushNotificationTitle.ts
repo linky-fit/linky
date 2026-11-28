@@ -1,5 +1,5 @@
 import { encodeNpub, parsePubkey } from "@linky-fit/linkstr";
-import { formatShortNpub } from "./formatting";
+import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { normalizeProfileName } from "@linky-fit/linky-core/utils/profileName";
 
 export const buildPushNotificationTitle = (args: {

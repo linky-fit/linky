@@ -2,7 +2,7 @@ import { Button, EmptyState, QRCode, Stack, Text } from "@linky-fit/ui";
 import React from "react";
 import { useEffectiveProfile } from "../app/hooks/profile/useEffectiveProfile";
 import { useCopyText, useTranslation } from "../app/hooks/shell";
-import { formatShortLightningAddress } from "../utils/formatting";
+import { formatShortLightningAddress } from "@linky-fit/linky-core/utils/formatting";
 
 /** The user's own lightning address, which takes any amount. */
 export function TopupNoAmountPage(): React.ReactElement {

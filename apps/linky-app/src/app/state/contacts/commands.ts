@@ -8,10 +8,10 @@ import {
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { deriveDefaultProfile } from "../../../derivedProfile";
+import { deriveDefaultProfile } from "@linky-fit/linky-core/lib/derivedProfile";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { isDeletedContact } from "../../../utils/contactName";
-import { formatShortNpub } from "../../../utils/formatting";
+import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
+import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { buildUnknownContactId } from "../../hooks/messages/contactIdentity";
 import {

@@ -36,7 +36,7 @@ import {
   releaseAllAvatarObjectUrls,
 } from "../../../profileCache";
 import { NO_GROUP_FILTER } from "@linky-fit/linky-core/utils/constants";
-import { getBestNostrName } from "../../../utils/formatting";
+import { getBestNostrName } from "@linky-fit/linky-core/utils/formatting";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { setStoredPushContactNames } from "../../../utils/pushContactNamesStorage";
 import { contactsToRestore } from "@linky-fit/linky-core/lib/chatUnread";
@@ -113,7 +113,7 @@ import { useOnchainTransfersShown } from "../useOnchainTransfers";
 import { usePushRegistrationLifecycle } from "../usePushRegistrationLifecycle";
 import { useRelayDomain } from "../useRelayDomain";
 import { useIdentityOwnersComposition } from "./useIdentityOwnersComposition";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { PushToastOptions } from "../../../hooks/useToasts";
 
 export type { DisplayContact };

@@ -1,6 +1,6 @@
 import { useAtomSet } from "@linky-fit/linkstr-react";
 import React from "react";
-import type { Lang } from "../../i18n";
+import type { Lang } from "@linky-fit/linky-core/i18n/index";
 import { displayPrefsAtom } from "../state/shell/displayPrefs";
 import { useTranslation } from "./shell";
 

@@ -34,7 +34,7 @@ import {
   saveCachedProfile,
   saveCachedStatus,
 } from "../../profileCache";
-import { getBestNostrName } from "../../utils/formatting";
+import { getBestNostrName } from "@linky-fit/linky-core/utils/formatting";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { getContactPublicProfile } from "../lib/contactProfile";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";

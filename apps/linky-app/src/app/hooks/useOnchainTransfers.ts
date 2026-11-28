@@ -19,7 +19,7 @@ import { Cause, Exit } from "effect";
 import React from "react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { navigateTo } from "../../hooks/useRouting";
-import { formatMiddleDots } from "../../utils/formatting";
+import { formatMiddleDots } from "@linky-fit/linky-core/utils/formatting";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { onchainOperator } from "../lib/onchainOperator";
 import {

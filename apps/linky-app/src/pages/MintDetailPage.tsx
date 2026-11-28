@@ -38,7 +38,7 @@ import { MintFees } from "../components/MintFees";
 import { MintIcon } from "../components/MintIcon";
 import { MintMoveFundsForm } from "../components/MintMoveFundsForm";
 import { navigateTo } from "../hooks/useRouting";
-import { formatTimeAgo } from "../utils/formatting";
+import { formatTimeAgo } from "@linky-fit/linky-core/utils/formatting";
 import {
   formatMintLabel,
   isHiddenTestMint,

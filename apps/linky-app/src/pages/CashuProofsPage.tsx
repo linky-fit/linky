@@ -27,7 +27,7 @@ import {
 } from "../app/hooks/wallet/useWalletTokens";
 import { getMintDisplay } from "../app/lib/tokenMessageInfo";
 import { useTokenProofStates } from "../hooks/useTokenProofStates";
-import type { I18nKey } from "../i18n";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { useCanRestoreTokens } from "../app/hooks/settings/useIdentitySettings";
 import { useWalletCommands } from "../app/hooks/wallet/useWalletCommands";
 

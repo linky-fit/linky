@@ -1,7 +1,7 @@
 import type { StoredOperation } from "@linky-fit/linkshu";
 import type { TransactionsRepository } from "@linky-fit/linksync";
 import React from "react";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { drainLegacyAcceptedCashuToken } from "../../migrations/legacyAcceptedTokenDrain";
 import type {
   ReceiveCashuToken,

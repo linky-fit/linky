@@ -8,7 +8,7 @@ import { useTranslation } from "../app/hooks/shell";
 import { useWalletInventory } from "../app/hooks/wallet/useWalletInventory";
 import { isSpellingOf } from "../app/lib/mintSpelling";
 import { defaultMintAtom } from "../app/state/wallet/defaultMint";
-import { formatDisplayAmountText } from "../utils/displayAmounts";
+import { formatDisplayAmountText } from "@linky-fit/linky-core/utils/displayAmounts";
 
 interface LightningFeeHintProps {
   amountSat: number;

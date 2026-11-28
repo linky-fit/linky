@@ -15,7 +15,7 @@ import {
   normalizeContactGroups,
   serializeContactGroups,
 } from "@linky-fit/linky-core/utils/contactGroups";
-import { isDeletedContact } from "../../../utils/contactName";
+import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import type { MessageContactsGroupAssignment } from "../../../components/ChatMessage";
 import { blockPubkey, unblockPubkey } from "../../lib/blockList";

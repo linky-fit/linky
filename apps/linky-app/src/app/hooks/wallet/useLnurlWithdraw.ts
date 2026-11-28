@@ -1,7 +1,7 @@
 import { useAtom } from "@linky-fit/linkstr-react";
 import { Result } from "effect";
 import React from "react";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { redeemLnurlWithdraw } from "../../../lnurlPay";
 import { MAIN_MINT_URL, normalizeMintUrl } from "../../../utils/mint";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";

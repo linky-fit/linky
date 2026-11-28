@@ -1,6 +1,6 @@
 import { Button, Dialog, Stack, Text, enterScale } from "@linky-fit/ui";
 import React from "react";
-import type { I18nKey, Translate } from "../i18n";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 import type { LnurlAuthAction, LnurlAuthPreview } from "../lnurlAuth";
 import { LoginIconRing } from "./LoginIconRing";
 

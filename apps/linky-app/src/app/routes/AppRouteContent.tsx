@@ -83,7 +83,7 @@ import {
   isDesktopSectionRoot,
   type DesktopRouteSection,
 } from "./desktopRouteSection";
-import type { I18nKey } from "../../i18n";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 
 const InspectorPage = React.lazy(() => import("../../pages/InspectorPage"));
 

@@ -16,9 +16,12 @@ import {
   profileForIdentitySwitch,
   type IdentityProfileSource,
 } from "../app/lib/keySwitchProfile";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { getProfilePictureUrl } from "../profileCache";
-import { formatShortNpub, getBestNostrName } from "../utils/formatting";
+import {
+  formatShortNpub,
+  getBestNostrName,
+} from "@linky-fit/linky-core/utils/formatting";
 
 interface IdentityProfileChoiceSheetProps {
   onAnswer: (source: IdentityProfileSource | null) => Promise<void>;

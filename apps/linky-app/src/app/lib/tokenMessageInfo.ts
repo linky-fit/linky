@@ -1,6 +1,6 @@
 import { parseTokenText } from "@linky-fit/linkshu";
 import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
-import type { I18nKey } from "../../i18n";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { parsePrivateImageMessage } from "./privateImageMessage";
 import {
   extractCashuTokenFromText,

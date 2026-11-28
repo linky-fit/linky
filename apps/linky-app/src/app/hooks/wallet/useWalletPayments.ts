@@ -1,8 +1,8 @@
 import { useAtom, useAtomSet } from "@linky-fit/linkstr-react";
 import React from "react";
 import type { useRouting } from "../../../hooks/useRouting";
-import type { Translate } from "../../../i18n";
-import type { DisplayAmountParts } from "../../../utils/displayAmounts";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
+import type { DisplayAmountParts } from "@linky-fit/linky-core/utils/displayAmounts";
 import type { PaidOverlayDetails } from "@linky-fit/linky-core/lib/paidOverlay";
 import type { LoggedPaymentEventParams } from "../../types/appTypes";
 import type { useContactsMessagingComposition } from "../composition/useContactsMessagingComposition";

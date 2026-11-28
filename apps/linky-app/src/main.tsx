@@ -1,5 +1,6 @@
 import "./platform/browserPolyfills";
 import "./devtools/inspector/installInspectorSink";
+import "./platform/installFormattingLanguage";
 import { Buffer } from "buffer";
 import { Capacitor } from "@capacitor/core";
 import { StrictMode } from "react";

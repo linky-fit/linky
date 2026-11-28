@@ -7,7 +7,10 @@ import {
   type OnchainTransferUpdate,
 } from "@linky-fit/onchain-transfer";
 import type { OnchainTransferView } from "../app/lib/onchainTransfers";
-import type { DisplayCurrency, FiatRates } from "../utils/displayAmounts";
+import type {
+  DisplayCurrency,
+  FiatRates,
+} from "@linky-fit/linky-core/utils/displayAmounts";
 
 /** P2WPKH addresses of the BIP-173 test key, valid on regtest and on mainnet only. */
 export const REGTEST_ADDRESS = "bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080";

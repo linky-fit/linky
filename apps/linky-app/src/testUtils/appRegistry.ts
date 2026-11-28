@@ -12,6 +12,8 @@ import type {
   SignedInSession,
 } from "../platform/session";
 import { localStorageKv } from "../utils/storage";
+import { getPrimaryBrowserLanguage } from "../platform/browserLanguage";
+import { requiresDeviceMotionPermission } from "../platform/deviceMotion";
 
 export const testPlatformPorts = (
   overrides: Partial<PlatformPorts> = {},
@@ -26,6 +28,10 @@ export const testPlatformPorts = (
     deferUpdateWhile: () => {},
     isOnline: () =>
       typeof navigator === "undefined" || navigator.onLine !== false,
+  },
+  device: {
+    preferredLanguage: getPrimaryBrowserLanguage,
+    requiresMotionPermission: () => requiresDeviceMotionPermission(),
   },
   ...overrides,
 });

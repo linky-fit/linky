@@ -5,7 +5,7 @@ import { useTranslation } from "../app/hooks/shell";
 import { changelogNotesFor, parseChangelog } from "../app/lib/changelog";
 import { isDevBuild } from "../platform/buildEnv";
 import { isNightlyOrigin } from "../platform/runtime";
-import { normalizeLocale } from "../utils/formatting";
+import { normalizeLocale } from "@linky-fit/linky-core/utils/formatting";
 
 const RELEASES = parseChangelog(changelogMarkdown);
 

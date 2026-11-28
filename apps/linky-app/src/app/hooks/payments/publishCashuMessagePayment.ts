@@ -18,7 +18,7 @@ import type {
 import type { EnqueueOutboxInput } from "@linky-fit/linkstr-react";
 import { Cause, Result, Exit, Option, Schema } from "effect";
 import type { ContactId } from "../../../evolu";
-import { previewTokenText } from "../../../utils/formatting";
+import { previewTokenText } from "@linky-fit/linky-core/utils/formatting";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
 import type {

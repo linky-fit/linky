@@ -1,8 +1,8 @@
 import { Amount } from "@linky-fit/ui";
 import type { AmountProps } from "@linky-fit/ui";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
-import type { Lang } from "../i18n";
-import type { DisplayAmountParts } from "../utils/displayAmounts";
+import type { Lang } from "@linky-fit/linky-core/i18n/index";
+import type { DisplayAmountParts } from "@linky-fit/linky-core/utils/displayAmounts";
 import { UnitCyclePressable } from "./UnitCyclePressable";
 
 interface DisplayAmountProps {

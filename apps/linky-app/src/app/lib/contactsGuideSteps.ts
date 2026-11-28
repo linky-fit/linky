@@ -1,4 +1,4 @@
-import type { I18nKey } from "../../i18n";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import type { Route } from "../../types/route";
 import type { ContactsGuideKey } from "../types/appTypes";
 

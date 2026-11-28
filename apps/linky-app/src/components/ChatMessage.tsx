@@ -63,13 +63,13 @@ import type {
   ChatReactionChip,
   LocalNostrMessage,
 } from "../app/types/appTypes";
-import { firstName } from "../utils/formatting";
+import { firstName } from "@linky-fit/linky-core/utils/formatting";
 import type { MintIcon } from "../utils/mint";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { CashuTokenAmount, CashuTokenPill } from "./CashuTokenPill";
 import { ContactPill } from "./ContactPill";
 
-import type { I18nKey, Translate } from "../i18n";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 import { LinkPreviewCard } from "./LinkPreviewCard";
 import { isDeletedMessage } from "../app/lib/deletedMessage";
 import type { ReactionEmojiGroupId } from "../app/lib/reactionEmojis";

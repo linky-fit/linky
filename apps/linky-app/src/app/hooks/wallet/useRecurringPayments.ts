@@ -1,10 +1,10 @@
 import type { PlanSendMintArgs } from "@linky-fit/linkshu";
 import { useProvideOwnerCommands } from "../shell/ownerCommands";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type {
   DisplayAmountParts,
   FiatRates,
-} from "../../../utils/displayAmounts";
+} from "@linky-fit/linky-core/utils/displayAmounts";
 import type { PaidOverlayDetails } from "@linky-fit/linky-core/lib/paidOverlay";
 import type { CashuEnvelopes } from "../../state/linkshu/commands";
 import { logPayStep } from "../../state/wallet/paymentLog";

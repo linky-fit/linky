@@ -7,7 +7,7 @@ import {
   usePeerListings,
 } from "../app/hooks/useCollaboration";
 import { navigateTo, useRouting } from "../hooks/useRouting";
-import type { I18nKey, Translate } from "../i18n";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 
 type CountKeys = readonly [one: I18nKey, few: I18nKey, other: I18nKey];
 

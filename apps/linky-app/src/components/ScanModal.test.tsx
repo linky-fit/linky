@@ -1,6 +1,6 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { ScanDiagnostics } from "../app/state/shell/scan";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 

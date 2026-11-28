@@ -11,7 +11,7 @@ import {
 import type { ListingRecord } from "@linky-fit/linksync";
 import { createId, OwnerId } from "@linky-fit/linksync";
 import { describe, expect, it } from "vitest";
-import type { DisplayAmountOptions } from "../../utils/displayAmounts";
+import type { DisplayAmountOptions } from "@linky-fit/linky-core/utils/displayAmounts";
 import {
   beaconTradeOfCashIntent,
   encodeListingImage,

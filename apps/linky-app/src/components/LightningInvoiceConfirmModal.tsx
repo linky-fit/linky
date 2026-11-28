@@ -3,7 +3,7 @@ import { Stack, Text } from "@linky-fit/ui";
 import React from "react";
 import { useExactAmountText } from "../app/hooks/useExactAmountText";
 import type { LightningInvoiceQuoteState } from "../app/state/shell/confirmations";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { PaymentConfirmDialog } from "./PaymentConfirmDialog";
 
 interface LightningInvoiceConfirmModalProps {

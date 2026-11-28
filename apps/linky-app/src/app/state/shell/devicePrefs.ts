@@ -1,4 +1,3 @@
-import { requiresDeviceMotionPermission } from "../../../platform/deviceMotion";
 import {
   SEEN_RECEIPTS_ENABLED_AT_SEC_STORAGE_KEY,
   SHOW_PROFILE_QR_ON_TILT_STORAGE_KEY,
@@ -28,8 +27,8 @@ export const seenReceiptsEnabledAtSecAtom = kvSeededAtom(
 
 /** Flipping the phone top-down shows the profile card; off until motion access is granted. */
 export const showProfileQrOnTiltAtom = kvSeededAtom(
-  (kv) =>
-    !requiresDeviceMotionPermission() &&
+  (kv, { device }) =>
+    !device.requiresMotionPermission() &&
     getInitialShowProfileQrOnTiltEnabled(kv),
   (kv, enabled) =>
     kv.setItem(SHOW_PROFILE_QR_ON_TILT_STORAGE_KEY, enabled ? "1" : "0"),

@@ -30,8 +30,8 @@ import {
   getContactGroups,
   serializeContactGroups,
 } from "@linky-fit/linky-core/utils/contactGroups";
-import { isDeletedContact } from "../../../utils/contactName";
-import { getBestNostrName } from "../../../utils/formatting";
+import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
+import { getBestNostrName } from "@linky-fit/linky-core/utils/formatting";
 import {
   DEFAULT_NIP05_DOMAIN,
   resolveNip05Input,
@@ -69,7 +69,7 @@ import {
   useContactCandidates,
   type ContactSearchCandidate,
 } from "./useContactCandidates";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 const CONTACT_SEARCH_RESULT_LIMIT = 6;
 

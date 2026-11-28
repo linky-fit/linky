@@ -3,7 +3,7 @@ import type {
   RecurringIntervalUnit,
   RecurringPaymentOrder,
 } from "@linky-fit/recurring-payment";
-import type { I18nKey, Translate } from "../../i18n";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 
 const SINGLE_KEYS: Record<RecurringIntervalUnit, I18nKey> = {
   hour: "recurringEveryHour",

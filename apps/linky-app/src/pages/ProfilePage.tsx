@@ -38,7 +38,7 @@ import type { FilePickerHandle } from "../utils/pickFile";
 import {
   formatShortLightningAddress,
   formatShortNpub,
-} from "../utils/formatting";
+} from "@linky-fit/linky-core/utils/formatting";
 import { buildOwnProfileShareUrl } from "../sharedProfileLink";
 import {
   type Nip98AuthHeaderFactory,

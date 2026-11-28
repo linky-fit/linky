@@ -38,9 +38,9 @@ import {
 import { DisplayAmount } from "../components/DisplayAmount";
 import { BankPaymentScreen, InvalidOfferView } from "./BankPaymentOfferViews";
 import { navigateTo } from "../hooks/useRouting";
-import type { I18nKey, Translate } from "../i18n";
-import type { FiatRates } from "../utils/displayAmounts";
-import { formatInteger } from "../utils/formatting";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
+import type { FiatRates } from "@linky-fit/linky-core/utils/displayAmounts";
+import { formatInteger } from "@linky-fit/linky-core/utils/formatting";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useBankPaymentOfferContacts } from "../app/hooks/contacts/useContactsList";
 import { useBankOfferCommands } from "../app/hooks/useBankPaymentOffers";

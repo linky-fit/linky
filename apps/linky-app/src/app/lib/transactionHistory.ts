@@ -11,7 +11,7 @@ import {
   type TransactionStatus,
 } from "@linky-fit/linksync";
 import { Option, Schema } from "effect";
-import type { I18nKey } from "../../i18n";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { JsonValue } from "@linky-fit/linky-core/types/json";
 import { isRecord } from "@linky-fit/linky-core/utils/unknown";
 import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";

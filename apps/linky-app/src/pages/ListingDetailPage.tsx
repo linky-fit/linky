@@ -64,8 +64,8 @@ import { currentPubkeyAtom } from "../app/state/session/session";
 import { ListingImage } from "../components/ListingImage";
 import { UnitCyclePressable } from "../components/UnitCyclePressable";
 import { navigateTo } from "../hooks/useRouting";
-import { isDeletedContact } from "../utils/contactName";
-import { firstName } from "../utils/formatting";
+import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
+import { firstName } from "@linky-fit/linky-core/utils/formatting";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 
 interface ListingDetailPageProps {

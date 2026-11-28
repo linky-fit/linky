@@ -13,7 +13,7 @@ import {
 } from "@linky-fit/linkshu/payment-request";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
-import type { DisplayAmountParts } from "../../../utils/displayAmounts";
+import type { DisplayAmountParts } from "@linky-fit/linky-core/utils/displayAmounts";
 import { getLightningInvoicePreview } from "@linky-fit/linkshu";
 import { MAIN_MINT_URL, normalizeMintUrl } from "../../../utils/mint";
 import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
@@ -25,7 +25,7 @@ import type {
   ResumePendingCashuTopups,
   StartCashuTopup,
 } from "../composition/useLinkshuComposition";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import {
   activeTopupAtom,
   topupAmountAtom,

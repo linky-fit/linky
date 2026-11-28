@@ -12,7 +12,10 @@ import { recurringRecipientLabel } from "../app/hooks/payments/useRecurringPayme
 import { formatRecurringAmountText } from "../app/lib/recurringAmount";
 import { describeRecurringInterval } from "../app/lib/recurringPaymentDisplay";
 import { navigateTo } from "../hooks/useRouting";
-import { formatChatDayLabel, formatClockTime } from "../utils/formatting";
+import {
+  formatChatDayLabel,
+  formatClockTime,
+} from "@linky-fit/linky-core/utils/formatting";
 import { ContactSummaryAvatar } from "./ContactSummaryAvatar";
 
 /** Rows of recurring payments with their interval pill, amount, and next due date. */

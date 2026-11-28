@@ -1,5 +1,5 @@
 import type { Tone } from "@linky-fit/ui";
-import type { I18nKey } from "../i18n";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 
 interface StatusStyle {
   tone: Tone;

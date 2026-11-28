@@ -1,8 +1,8 @@
 import React from "react";
 import type { ContactId } from "../../../evolu";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { navigateTo, type useRouting } from "../../../hooks/useRouting";
-import type { DisplayAmountParts } from "../../../utils/displayAmounts";
+import type { DisplayAmountParts } from "@linky-fit/linky-core/utils/displayAmounts";
 import {
   paidOverlayContact,
   type PaidOverlayDetails,

@@ -20,7 +20,10 @@ import {
   type OnchainTransferView,
 } from "../app/lib/onchainTransfers";
 import { navigateTo } from "../hooks/useRouting";
-import { formatClockTime, formatTimeAgo } from "../utils/formatting";
+import {
+  formatClockTime,
+  formatTimeAgo,
+} from "@linky-fit/linky-core/utils/formatting";
 
 export function OnchainTransferPhasePill({
   transfer,

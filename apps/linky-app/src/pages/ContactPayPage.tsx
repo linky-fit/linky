@@ -31,7 +31,7 @@ import {
 } from "../hooks/useLnurlPayPreview";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { useWalletCommands } from "../app/hooks/wallet/useWalletCommands";
-import { contactPictureUrl } from "../derivedProfile";
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 
 interface Contact {
   id: ContactId;

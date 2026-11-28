@@ -9,7 +9,7 @@ import {
   TXID,
 } from "../testUtils/onchainTransfers";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
-import { groupAddress } from "../utils/formatting";
+import { groupAddress } from "@linky-fit/linky-core/utils/formatting";
 import { OnchainTransferDetail } from "./OnchainTransferPage";
 
 const COPY: Partial<Record<string, string>> = {

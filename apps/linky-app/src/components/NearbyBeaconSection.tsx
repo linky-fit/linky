@@ -11,7 +11,7 @@ import {
 } from "@linky-fit/ui";
 import React from "react";
 import { useBeacon, type UseBeacon } from "../app/hooks/useBeacon";
-import type { I18nKey, Translate } from "../i18n";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 import { getPlatformTarget } from "../platform/runtime";
 
 const beaconStatusText = (

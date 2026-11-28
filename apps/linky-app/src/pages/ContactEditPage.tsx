@@ -12,7 +12,7 @@ import { contactGroupsAtom } from "../app/state/contacts/readModel";
 import type { Route } from "../types/route";
 import type { ContactId } from "../evolu";
 import { ContactFields, type ContactFormData } from "./ContactNewPage";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { PageCard } from "../components/PageCard";
 
 interface Contact {

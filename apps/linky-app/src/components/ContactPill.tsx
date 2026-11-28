@@ -1,5 +1,5 @@
 import { Avatar, Icon, Pill, Row } from "@linky-fit/ui";
-import { deriveDefaultProfile } from "../derivedProfile";
+import { deriveDefaultProfile } from "@linky-fit/linky-core/lib/derivedProfile";
 import type { NpubMessageContactInfo } from "./ChatMessage";
 
 interface ContactPillProps {

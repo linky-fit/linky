@@ -12,9 +12,12 @@ import {
 } from "@linky-fit/linkstr-react";
 import { Exit } from "effect";
 import React from "react";
-import { omitSyntheticContactLightningAddress } from "../../../derivedProfile";
+import { omitSyntheticContactLightningAddress } from "@linky-fit/linky-core/lib/derivedProfile";
 import { getProfilePictureUrl } from "../../../profileCache";
-import { formatShortNpub, getBestNostrName } from "../../../utils/formatting";
+import {
+  formatShortNpub,
+  getBestNostrName,
+} from "@linky-fit/linky-core/utils/formatting";
 import { isLinkyProfile } from "../../lib/linkyProfile";
 import { contactSuggestionsAtom } from "../../state/contacts/contactForm";
 

@@ -1,6 +1,6 @@
 import React from "react";
 import { parseStatusFilterValue } from "@linky-fit/linky-core/lib/nostrStatus";
-import { isDeletedContact } from "../../../utils/contactName";
+import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
 import type { ContactIdLike, ContactNameRowLike } from "../../types/appTypes";
 
 type ContactRow = ContactNameRowLike;

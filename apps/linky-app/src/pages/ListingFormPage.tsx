@@ -55,7 +55,7 @@ import {
 import { allowedDisplayCurrenciesAtom } from "../app/state/shell/displayPrefs";
 import { ListingImage } from "../components/ListingImage";
 import { navigateTo } from "../hooks/useRouting";
-import type { I18nKey } from "../i18n";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { pickFile } from "../utils/pickFile";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";

@@ -50,9 +50,9 @@ import { CashuTokenProofStatus } from "../components/CashuTokenProofStatus";
 import type { InspectCashuProofStates } from "../app/hooks/composition/useLinkshuComposition";
 import type { CashuOperationId } from "../evolu";
 import { navigateTo } from "../hooks/useRouting";
-import type { I18nKey } from "../i18n";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { buildCashuShareUrl } from "../utils/deepLinks";
-import { formatTimeAgo } from "../utils/formatting";
+import { formatTimeAgo } from "@linky-fit/linky-core/utils/formatting";
 import { canWriteNfc, useWriteCashuTokenToNfc } from "../app/hooks/shell/nfc";
 import { useShareCashuToken } from "../app/hooks/shell/share";
 

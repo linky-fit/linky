@@ -3,7 +3,7 @@ import {
   formatDisplayAmountParts,
   formatDisplayAmountText,
   isFiatDisplayCurrency,
-} from "../../utils/displayAmounts";
+} from "@linky-fit/linky-core/utils/displayAmounts";
 import { useDisplayAmounts, useTranslation } from "./shell";
 
 /**

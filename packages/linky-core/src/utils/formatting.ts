@@ -1,6 +1,6 @@
-import { normalizeProfileName } from "@linky-fit/linky-core/utils/profileName";
-import type { Translate } from "../i18n";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
+import { normalizeProfileName } from "./profileName";
+import type { Translate } from "../i18n/index";
+import { nowSeconds } from "./time";
 
 export const firstName = (name: string): string =>
   name.trim().split(/\s+/)[0] ?? name;
@@ -71,6 +71,13 @@ export const getBestNostrName = (metadata: {
   return null;
 };
 
+let fallbackLanguage = (): string => "";
+
+/** Where formatting finds the language when a caller passes none; each app installs its reader at boot. */
+export const installFallbackLanguage = (read: () => string): void => {
+  fallbackLanguage = read;
+};
+
 export const normalizeLocale = (lang?: string): string => {
   const raw = (lang ?? "").trim();
   if (raw) {
@@ -81,25 +88,13 @@ export const normalizeLocale = (lang?: string): string => {
     if (raw === "en") return "en-US";
     return raw;
   }
-  if (typeof document !== "undefined") {
-    const docLang = (document.documentElement?.lang ?? "").trim();
-    if (docLang) {
-      if (docLang === "cs") return "cs-CZ";
-      if (docLang === "de") return "de-DE";
-      if (docLang === "pt") return "pt-BR";
-      if (docLang === "sk") return "sk-SK";
-      return docLang;
-    }
-  }
-  if (typeof navigator !== "undefined") {
-    const navLang = navigator.language.trim();
-    if (navLang) {
-      if (navLang === "cs") return "cs-CZ";
-      if (navLang === "de") return "de-DE";
-      if (navLang === "pt") return "pt-BR";
-      if (navLang === "sk") return "sk-SK";
-      return navLang;
-    }
+  const fallback = fallbackLanguage().trim();
+  if (fallback) {
+    if (fallback === "cs") return "cs-CZ";
+    if (fallback === "de") return "de-DE";
+    if (fallback === "pt") return "pt-BR";
+    if (fallback === "sk") return "sk-SK";
+    return fallback;
   }
   return "en-US";
 };

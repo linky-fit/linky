@@ -1,6 +1,6 @@
 import { Button, Dialog, Notice, Stack, Text } from "@linky-fit/ui";
 import type { ReactNode } from "react";
-import type { DisplayAmountParts } from "../utils/displayAmounts";
+import type { DisplayAmountParts } from "@linky-fit/linky-core/utils/displayAmounts";
 import { DisplayAmount } from "./DisplayAmount";
 
 interface PaymentConfirmDialogProps {

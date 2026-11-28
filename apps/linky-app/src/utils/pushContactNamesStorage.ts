@@ -1,5 +1,8 @@
 import { Schema } from "effect";
-import { createContactNameFormatter, getContactName } from "./contactName";
+import {
+  createContactNameFormatter,
+  getContactName,
+} from "@linky-fit/linky-core/utils/contactName";
 import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 const PUSH_CONTACT_NAMES_DB_NAME = "linky-push-contact-names-v1";
 const PUSH_CONTACT_NAMES_DB_VERSION = 1;

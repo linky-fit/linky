@@ -12,7 +12,7 @@ import { useRouting } from "../../hooks/useRouting";
 import { ContactsPage } from "../../pages/ContactsPage";
 import { WalletPage } from "../../pages/WalletPage";
 import { boundedMemo } from "@linky-fit/linky-core/utils/boundedMemo";
-import { createContactNameFormatter } from "../../utils/contactName";
+import { createContactNameFormatter } from "@linky-fit/linky-core/utils/contactName";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
@@ -55,7 +55,7 @@ import {
 import { lastVisibleMessageByContactIdAtom } from "../state/contacts/displayContacts";
 import type { ContactRowLike } from "../types/appTypes";
 import { getDesktopActiveContactId } from "./desktopRouteSection";
-import { contactPictureUrl } from "../../derivedProfile";
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 
 type ActiveBankPaymentOfferContacts = (nowSec: number) => {
   contactIds: ReadonlySet<string>;

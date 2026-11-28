@@ -32,7 +32,7 @@ import {
   type ScanEntryPoint,
 } from "../state/shell/scan";
 import { useContactsGuide } from "./guide/useContactsGuide";
-import type { I18nKey, Translate } from "../../i18n";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 
 export type { ScanDiagnostics };
 

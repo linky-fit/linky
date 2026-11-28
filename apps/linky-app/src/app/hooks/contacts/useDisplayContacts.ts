@@ -5,12 +5,12 @@ import React from "react";
 import {
   contactPictureUrl,
   deriveDefaultProfile,
-} from "../../../derivedProfile";
+} from "@linky-fit/linky-core/lib/derivedProfile";
 import type { Route } from "../../../types/route";
 import type { ProfileStatusCurrency } from "@linky-fit/linky-core/lib/nostrStatus";
 import { getContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
-import { formatShortNpub } from "../../../utils/formatting";
-import { isDeletedContact } from "../../../utils/contactName";
+import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
+import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { unknownNamesAtom } from "../../state/contacts/chatContacts";
 import {

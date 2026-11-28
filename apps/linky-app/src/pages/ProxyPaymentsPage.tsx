@@ -19,7 +19,7 @@ import { usePushNotificationsSetting } from "../app/hooks/usePushNotificationsSe
 import type { ProxyPaymentPayerContact } from "../app/types/appTypes";
 import { PeopleRow } from "../components/PeopleRow";
 import { navigateTo } from "../hooks/useRouting";
-import type { I18nKey } from "../i18n";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import {
   PROFILE_STATUS_CURRENCIES,
   type ProfileStatusCurrency,

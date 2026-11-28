@@ -7,14 +7,21 @@ import {
   FIAT_RATES_CACHE_STORAGE_KEY,
   UNIT_TOGGLE_STORAGE_KEY,
 } from "@linky-fit/linky-core/utils/constants";
-import type { DisplayCurrency, FiatRates } from "../../../utils/displayAmounts";
-import { readStoredLang, storeLang, type Lang } from "../../../utils/lang";
+import type {
+  DisplayCurrency,
+  FiatRates,
+} from "@linky-fit/linky-core/utils/displayAmounts";
+import {
+  readStoredLang,
+  storeLang,
+  type Lang,
+} from "@linky-fit/linky-core/utils/lang";
 import {
   getInitialAllowedDisplayCurrencies,
   getInitialDecimalAmountInputEnabled,
   getInitialDisplayCurrency,
 } from "../../../utils/storage";
-import { resolveDisplayCurrencies } from "../../lib/displayCurrenciesSetting";
+import { resolveDisplayCurrencies } from "@linky-fit/linky-core/lib/displayCurrenciesSetting";
 import { kvSeededAtom, platformAtom } from "../platform";
 import { liveSettingAtom } from "../session/settings";
 
@@ -26,8 +33,8 @@ export interface DisplayPrefs {
 
 /** How amounts and copy are shown on this device. */
 export const displayPrefsAtom = kvSeededAtom(
-  (kv): DisplayPrefs => ({
-    lang: readStoredLang(kv),
+  (kv, { device }): DisplayPrefs => ({
+    lang: readStoredLang(kv, device.preferredLanguage()),
     displayCurrency: getInitialDisplayCurrency(kv),
     decimalAmountInputEnabled: getInitialDecimalAmountInputEnabled(kv),
   }),

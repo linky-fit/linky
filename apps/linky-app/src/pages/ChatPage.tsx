@@ -142,10 +142,13 @@ import {
   useListingPriceText,
   useMentionListings,
 } from "../app/hooks/useCollaboration";
-import { firstName } from "../utils/formatting";
+import { firstName } from "@linky-fit/linky-core/utils/formatting";
 import { navigateTo } from "../hooks/useRouting";
-import type { Translate } from "../i18n";
-import { formatChatDayLabel, normalizeLocale } from "../utils/formatting";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
+import {
+  formatChatDayLabel,
+  normalizeLocale,
+} from "@linky-fit/linky-core/utils/formatting";
 import type { MintIcon } from "../utils/mint";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { boundedMemo } from "@linky-fit/linky-core/utils/boundedMemo";
