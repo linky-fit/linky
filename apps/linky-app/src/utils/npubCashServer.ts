@@ -1,3 +1,4 @@
+import type { NpubCashServers } from "@linky-fit/linky-core/platform/ports";
 import {
   envNpubCashServerUrl,
   envNpubCashUpstreamUrl,
@@ -18,5 +19,8 @@ export const NPUB_CASH_UPSTREAM_BASE_URL: string | null =
     ? "https://npub.cash"
     : envNpubCashUpstreamUrl || null;
 
-/** Bounds each request, so a stalled server never holds the claim poll's lock. */
-export const NPUB_CASH_REQUEST_TIMEOUT_MS = 15_000;
+/** The build's hosts, as `AppConfig.npubCash`. */
+export const npubCashServers: NpubCashServers = {
+  serverUrl: NPUB_CASH_SERVER_BASE_URL,
+  upstreamUrl: NPUB_CASH_UPSTREAM_BASE_URL,
+};

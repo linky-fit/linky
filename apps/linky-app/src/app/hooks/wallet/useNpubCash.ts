@@ -26,12 +26,13 @@ import {
   npubCashSyncedMintAtom,
   updateNpubCashMint,
   type NpubCashClaimEvents,
-} from "../../state/wallet/npubCash";
+} from "@linky-fit/linky-core/state/wallet/npubCash";
 import {
   currentNpubAtom,
   currentNsecAtom,
 } from "@linky-fit/linky-core/state/session/session";
 import { usePushToast, useSetStatus, useTranslation } from "../shell";
+import { NPUB_CASH_SERVER_BASE_URL } from "../../../utils/npubCashServer";
 import type { LocalMintInfoRow } from "@linky-fit/linky-core/types/appTypes";
 
 /** Signs npub.cash calls with the session's nostr key. */
@@ -114,6 +115,7 @@ export const useOwnedLightningAddresses = ({
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const load = async () => {
       const info = await fetchNpubCashInfo(
+        NPUB_CASH_SERVER_BASE_URL,
         currentNsec,
         controller.signal,
       ).catch(() => null);
@@ -182,11 +184,14 @@ export const useNpubCash = ({
     if (!cleaned || !defaultMintChoice.chosen) return;
     if (registry.get(npubCashSyncedMintAtom) === cleaned) return;
     registry.set(npubCashSyncedMintAtom, cleaned);
-    void updateNpubCashMint({ currentNpub, currentNsec, mint: cleaned }).catch(
-      () => {
-        registry.set(npubCashSyncedMintAtom, null);
-      },
-    );
+    void updateNpubCashMint({
+      currentNpub,
+      currentNsec,
+      mint: cleaned,
+      serverUrl: NPUB_CASH_SERVER_BASE_URL,
+    }).catch(() => {
+      registry.set(npubCashSyncedMintAtom, null);
+    });
   }, [currentNpub, currentNsec, defaultMintChoice, registry]);
 
   useOwnedLightningAddresses({
@@ -277,7 +282,11 @@ export const useNpubCash = ({
         return;
       npubCashInfoInFlightRef.current = true;
       try {
-        const info = await fetchNpubCashInfo(currentNsec, controller.signal);
+        const info = await fetchNpubCashInfo(
+          NPUB_CASH_SERVER_BASE_URL,
+          currentNsec,
+          controller.signal,
+        );
         if (info === null || controller.signal.aborted) return;
         const { mintUrl } = parseNpubCashProfileInfo(info);
         if (mintUrl) suggestDefaultMint(mintUrl);
@@ -341,7 +350,12 @@ export const useApplyDefaultMint = () => {
       }
       try {
         setStatus(t("mintUpdating"));
-        await updateNpubCashMint({ currentNpub, currentNsec, mint: cleaned });
+        await updateNpubCashMint({
+          currentNpub,
+          currentNsec,
+          mint: cleaned,
+          serverUrl: NPUB_CASH_SERVER_BASE_URL,
+        });
       } catch (error) {
         pushToast(
           String(error ?? "").includes("Missing nsec")

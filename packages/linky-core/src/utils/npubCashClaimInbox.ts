@@ -1,11 +1,6 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
-import {
-  safeLocalStorageGet,
-  safeLocalStorageKeys,
-  safeLocalStorageRemove,
-  tryLocalStorageSet,
-} from "./storage";
+import type { KeyValuePort } from "../platform/ports";
 
 /**
  * Tokens Linky's npub.cash server handed out, each only once: kept on this
@@ -20,20 +15,27 @@ const entryPrefix = (inboxKey: string): string => `${inboxKey}.`;
 const entryKey = (inboxKey: string, token: string): string =>
   entryPrefix(inboxKey) + bytesToHex(sha256(utf8ToBytes(token)));
 
-export const readClaimInbox = (inboxKey: string): readonly string[] =>
-  safeLocalStorageKeys()
+export const readClaimInbox = (
+  kv: KeyValuePort,
+  inboxKey: string,
+): readonly string[] =>
+  kv
+    .keys()
     .filter((key) => key.startsWith(entryPrefix(inboxKey)))
-    .flatMap((key) => safeLocalStorageGet(key) || []);
+    .flatMap((key) => kv.getItem(key) || []);
 
 /** Returns the tokens storage refused, which the inbox does not keep. */
 export const addToClaimInbox = (
+  kv: KeyValuePort,
   inboxKey: string,
   tokens: readonly string[],
 ): readonly string[] =>
-  tokens.filter(
-    (token) => !tryLocalStorageSet(entryKey(inboxKey, token), token),
-  );
+  tokens.filter((token) => !kv.trySetItem(entryKey(inboxKey, token), token));
 
-export const removeFromClaimInbox = (inboxKey: string, token: string): void => {
-  safeLocalStorageRemove(entryKey(inboxKey, token));
+export const removeFromClaimInbox = (
+  kv: KeyValuePort,
+  inboxKey: string,
+  token: string,
+): void => {
+  kv.removeItem(entryKey(inboxKey, token));
 };

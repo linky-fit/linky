@@ -11,12 +11,18 @@ import type {
 import { makeAppRegistry } from "../registry";
 import { inMemoryKeyValueStore } from "@linky-fit/linkshu";
 
-const memoryKv = (initial: Record<string, string> = {}) => {
+/** A key-value port over a map the test can inspect. */
+export const memoryKv = (initial: Record<string, string> = {}) => {
   const items = new Map(Object.entries(initial));
   const kv: KeyValuePort = {
     getItem: (key) => items.get(key) ?? null,
     setItem: (key, value) => void items.set(key, value),
     removeItem: (key) => void items.delete(key),
+    keys: () => [...items.keys()],
+    trySetItem: (key, value) => {
+      items.set(key, value);
+      return true;
+    },
   };
   return { items, kv };
 };
@@ -38,12 +44,14 @@ export const testPlatformPorts = (
     mainMintUrl: "https://cashu.cz",
     appVersion: "test",
     nostrRelays: { allowInsecureLocalhostRelays: false, pinnedRelays: [] },
+    npubCash: { serverUrl: "https://npub.linky.fit", upstreamUrl: null },
     onchainOperator: null,
     recommendedRelays: { nostr: [], evolu: [] },
   },
   lifecycle: {
     reload: () => {},
     deferUpdateWhile: () => {},
+    withTabLockIfFree: ({ fn }) => fn(),
     isOnline: () => true,
   },
   device: {

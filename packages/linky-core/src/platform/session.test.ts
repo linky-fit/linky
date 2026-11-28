@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { testPlatformPorts } from "../testing/appRegistry";
+import { memoryKv, testPlatformPorts } from "../testing/appRegistry";
 import type { SecretRead } from "./ports";
 import { loadSession } from "./session";
 
@@ -20,13 +20,8 @@ const ports = (
   secure: Readonly<Record<string, SecretRead | Promise<SecretRead>>>,
   local: Readonly<Record<string, string>> = {},
 ) => {
-  const items = new Map(Object.entries(local));
   return testPlatformPorts({
-    kv: {
-      getItem: (key) => items.get(key) ?? null,
-      setItem: (key, value) => void items.set(key, value),
-      removeItem: (key) => void items.delete(key),
-    },
+    kv: memoryKv(local).kv,
     secrets: {
       ...testPlatformPorts().secrets,
       read: (key) =>

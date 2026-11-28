@@ -18,6 +18,11 @@ const memoryKv = (): KeyValuePort => {
     getItem: (key) => store.get(key) ?? null,
     setItem: (key, value) => void store.set(key, value),
     removeItem: (key) => void store.delete(key),
+    keys: () => [...store.keys()],
+    trySetItem: (key, value) => {
+      store.set(key, value);
+      return true;
+    },
   };
 };
 

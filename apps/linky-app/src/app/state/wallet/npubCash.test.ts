@@ -3,9 +3,13 @@ import { Result } from "effect";
 import { nip19 } from "nostr-tools";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
-import { localStorageKv } from "../../../utils/storage";
+import { localStorageKv, withTabLockIfFree } from "../../../utils/storage";
+import { npubCashServers } from "../../../utils/npubCashServer";
 import type { ReceiveCashuToken } from "@linky-fit/linky-core/state/linkshu/commands";
-import { makeNpubCashCommands, makeNpubCashSession } from "./npubCash";
+import {
+  makeNpubCashCommands,
+  makeNpubCashSession,
+} from "@linky-fit/linky-core/state/wallet/npubCash";
 import { makeWalletOps } from "@linky-fit/linky-core/state/wallet/opQueue";
 import {
   Amount,
@@ -26,7 +30,7 @@ import {
 import {
   addToClaimInbox,
   readClaimInbox,
-} from "../../../utils/npubCashClaimInbox";
+} from "@linky-fit/linky-core/utils/npubCashClaimInbox";
 
 const makeLocalStorageKey = (prefix: string): string => `${prefix}.owner`;
 const inboxKey = makeLocalStorageKey(
@@ -105,7 +109,9 @@ const renderClaim = async (
     logPaymentEvent: () => undefined,
     ops: makeWalletOps(() => {}),
     ownerKey: makeLocalStorageKey,
+    servers: npubCashServers,
     session: makeNpubCashSession(),
+    withTabLockIfFree,
   });
   const offers: string[] = [];
   const claim = async (): Promise<void> => {
@@ -136,7 +142,7 @@ const claimRequests = (): number =>
     .mocked(fetch)
     .mock.calls.filter(([url]) => String(url).includes("/api/v1/claim")).length;
 
-const inbox = (): readonly string[] => readClaimInbox(inboxKey);
+const inbox = (): readonly string[] => readClaimInbox(localStorageKv, inboxKey);
 
 /** Web Locks shared by every tab rendered in this document. */
 const stubWebLocks = (): void => {
@@ -240,7 +246,7 @@ describe("npub.cash claim", () => {
 
   it("receives a token a closed tab claimed but never received", async () => {
     stubClaimServer([]);
-    addToClaimInbox(inboxKey, [claimed]);
+    addToClaimInbox(localStorageKv, inboxKey, [claimed]);
     const receive = vi.fn<ReceiveCashuToken>().mockResolvedValue(received);
     const { poll, unmount } = await renderClaim(receive);
 
@@ -254,7 +260,7 @@ describe("npub.cash claim", () => {
   it("receives saved tokens before asking the claim server, and gives up on a claim request that stalls", async () => {
     stubWebLocks();
     const server = stubStalledClaimServer();
-    addToClaimInbox(inboxKey, [claimed]);
+    addToClaimInbox(localStorageKv, inboxKey, [claimed]);
     const receive = vi.fn<ReceiveCashuToken>().mockResolvedValue(received);
     const tabA = await renderClaim(receive);
     const tabB = await renderClaim(receive);
@@ -372,7 +378,9 @@ describe("npub.cash claim", () => {
       logPaymentEvent,
       ops: makeWalletOps(() => {}),
       ownerKey: makeLocalStorageKey,
+      servers: npubCashServers,
       session: makeNpubCashSession(),
+      withTabLockIfFree,
     });
     const events = {
       onReceived,
