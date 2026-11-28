@@ -125,6 +125,7 @@
         "@expo/metro-runtime": "~58.0.17",
         "@linky-fit/identity": "workspace:*",
         "@linky-fit/linksync": "workspace:*",
+        "@linky-fit/linky-core": "workspace:*",
         "@linky-fit/recurring-payment": "workspace:*",
         "@linky-fit/ui": "workspace:*",
         "effect": "^4.0.0",
