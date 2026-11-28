@@ -13,8 +13,6 @@ const platformMessage =
 const platformImportPatterns = [
   {
     group: [
-      "react",
-      "react/*",
       "react-dom",
       "react-dom/*",
       "react-native",

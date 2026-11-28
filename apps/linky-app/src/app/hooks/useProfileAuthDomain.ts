@@ -1,8 +1,7 @@
 import { navigateTo } from "../../hooks/useRouting";
-import {
-  appOwnerFromMnemonic,
-  type IdentityRepository,
-  type InboxCursorsRepository,
+import type {
+  IdentityRepository,
+  InboxCursorsRepository,
 } from "@linky-fit/linksync";
 import React from "react";
 import {
@@ -59,9 +58,9 @@ import {
 import {
   createSlip39Seed,
   deriveCashuBip85MnemonicFromSlip39,
-  deriveEvoluOwnerMnemonicFromSlip39,
   deriveNostrKeysFromSlip39,
 } from "@linky-fit/linky-core/utils/slip39Nostr";
+import { identitySecretsFromSlip39 } from "@linky-fit/linky-core/lib/accountSetup";
 import { looksLikeSlip39Share } from "@linky-fit/identity";
 import { myProfileMetadataAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import {
@@ -298,23 +297,6 @@ export const useProfileAuthDomain = ({
     [deriveNpubFromNsec, identityRepository],
   );
 
-  const deriveAppMnemonicFromSlip39 = React.useCallback(
-    async (seed: string): Promise<string | null> => {
-      const normalizedSeed = seed.trim();
-      if (!normalizedSeed) return null;
-
-      const metaMnemonic = await deriveEvoluOwnerMnemonicFromSlip39(
-        normalizedSeed,
-        "meta",
-        0,
-      );
-      if (!metaMnemonic || appOwnerFromMnemonic(metaMnemonic) === null)
-        return null;
-      return metaMnemonic;
-    },
-    [],
-  );
-
   React.useEffect(() => {
     const normalizedSeed = (slip39Seed ?? "").trim();
     if (!normalizedSeed) {
@@ -507,25 +489,23 @@ export const useProfileAuthDomain = ({
         return;
       }
 
-      const appMnemonic = await deriveAppMnemonicFromSlip39(normalizedSlip39);
-      if (!appMnemonic) {
-        pushToast(t(invalidMessageKey));
-        return;
-      }
-
-      const derivedCashuMnemonic =
-        await deriveCashuBip85MnemonicFromSlip39(normalizedSlip39);
-      if (!derivedCashuMnemonic) {
-        pushToast(t(invalidMessageKey));
-        return;
-      }
-
       const identitySource = options?.identitySource ?? "derived";
       const changedAtSec = Math.ceil(Date.now() / 1000);
       const switchedAtSec =
         identitySource === "custom"
           ? (options?.switchedAtSec ?? changedAtSec)
           : null;
+      const secrets = await identitySecretsFromSlip39(
+        raw,
+        normalizedSlip39,
+        identitySource,
+        switchedAtSec,
+      );
+      if (!secrets) {
+        pushToast(t(invalidMessageKey));
+        return;
+      }
+      const { appMnemonic, cashuMnemonic: derivedCashuMnemonic } = secrets;
       const previousNsec = (currentNsec ?? "").trim();
       const shouldRecordChatNotice =
         options?.recordChatNotice === true &&
@@ -542,14 +522,7 @@ export const useProfileAuthDomain = ({
 
       if (options?.attachNsec)
         await writeStoredAttachedNsec(options.attachNsec);
-      await persistIdentitySecrets({
-        appMnemonic,
-        cashuMnemonic: derivedCashuMnemonic,
-        identitySource,
-        nsec: raw,
-        slip39Seed: normalizedSlip39,
-        switchedAtSec,
-      });
+      await persistIdentitySecrets(secrets);
       if (options?.restoredAccount === true)
         markAwaitingFirstHydration(localStorageKv, appMnemonic);
 
@@ -581,7 +554,6 @@ export const useProfileAuthDomain = ({
     },
     [
       currentNsec,
-      deriveAppMnemonicFromSlip39,
       messagesCommands,
       setActiveNostrIdentitySource,
       publishProfileForNewKey,
