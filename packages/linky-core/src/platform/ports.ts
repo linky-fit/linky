@@ -1,4 +1,5 @@
 import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
+import type { RecommendedRelayLists } from "../utils/recommendedRelays";
 
 /** Synchronous device-local storage that swallows storage failures (localStorage on the web). */
 export type KeyValuePort = KeyValueStorage;
@@ -20,6 +21,8 @@ export interface AppConfig {
   readonly isE2e: boolean;
   /** A development build, which may talk to local services over plain http. */
   readonly isDev: boolean;
+  /** The linky.fit relay recommendation the build ships with, until a fetched one is stored. */
+  readonly recommendedRelays: typeof RecommendedRelayLists.Type;
 }
 
 export interface LifecyclePort {

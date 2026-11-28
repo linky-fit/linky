@@ -7,7 +7,7 @@ import {
   getInitialLightningInvoiceAutoPayLimit,
   getInitialPayWithCashuEnabled,
   getInitialReceiveMethod,
-} from "../../../utils/storage";
+} from "@linky-fit/linky-core/utils/storage";
 import { kvSeededAtom } from "../platform";
 
 /** How the topup QR asks to be paid. */

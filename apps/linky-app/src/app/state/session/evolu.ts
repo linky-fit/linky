@@ -7,7 +7,7 @@ import {
   type LinkyEvolu,
 } from "@linky-fit/linksync/evolu";
 import { Atom, type AtomRegistry } from "effect/reactivity";
-import { loadRecommendedRelays } from "../../../utils/recommendedRelays";
+import { loadRecommendedRelays } from "@linky-fit/linky-core/utils/recommendedRelays";
 import { platformAtom } from "../platform";
 import { reportLinkyEvoluEvent } from "@linky-fit/linky-core/state/session/evoluInspector";
 import { sessionAtom, sessionSecrets } from "./session";
@@ -21,7 +21,7 @@ export const evoluRelaySettingsAtom = Atom.keepAlive(
     const { kv, config } = get.once(platformAtom);
     return makeEvoluRelaySettings(kv, {
       envDefaults: config.evoluRelayDefaults,
-      recommended: loadRecommendedRelays().evolu,
+      recommended: loadRecommendedRelays(kv, config.recommendedRelays).evolu,
       hasStoredAccount:
         sessionSecrets(get.once(sessionAtom))?.appMnemonic != null,
       onEvent: reportLinkyEvoluEvent,

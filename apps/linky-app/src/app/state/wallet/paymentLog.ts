@@ -15,7 +15,7 @@ import {
   LOCAL_PAYMENT_EVENTS_STORAGE_KEY_PREFIX,
   LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX,
 } from "@linky-fit/linky-core/utils/constants";
-import { readKvJson, writeKvJson } from "../../../utils/storage";
+import { readKvJson, writeKvJson } from "@linky-fit/linky-core/utils/storage";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { isRecord } from "@linky-fit/linky-core/utils/unknown";
 import { isUnknownContactId } from "../../hooks/messages/contactIdentity";

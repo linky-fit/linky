@@ -3,15 +3,16 @@ import {
   loadCachedRelayLists,
   withRecommendedNostrRelays,
 } from "../../../utils/nostrRelays";
-import { loadRecommendedRelays } from "../../../utils/recommendedRelays";
-import { lazyStateAtom } from "../platform";
+import { loadRecommendedRelays } from "@linky-fit/linky-core/utils/recommendedRelays";
+import { lazyStateAtom, platformAtom } from "../platform";
 import { currentPubkeyAtom } from "../session/session";
 import { ownerCommandsAtom } from "../shell/ownerCommands";
 
 /** The cached linky.fit relay recommendation; `useRecommendedRelays` refreshes it. */
-export const recommendedRelaysAtom = lazyStateAtom(() =>
-  loadRecommendedRelays(),
-);
+export const recommendedRelaysAtom = lazyStateAtom((get) => {
+  const { kv, config } = get(platformAtom);
+  return loadRecommendedRelays(kv, config.recommendedRelays);
+});
 
 /** The identity's Nostr relays, starting from this device's cache of its relay lists. */
 export const nostrRelayUrlsAtom = lazyStateAtom((get): string[] => {

@@ -6,7 +6,8 @@ import { persistSyncedActiveNostrIdentity } from "../../../platform/identitySecr
 import {
   getInitialNostrIdentitySource,
   getInitialNostrIdentitySwitchedAtSec,
-} from "../../../utils/storage";
+} from "@linky-fit/linky-core/utils/storage";
+import { localStorageKv } from "../../../utils/storage";
 import { platformAtom } from "../../state/platform";
 import { identityCommandsAtom } from "../../state/session/identity";
 import { stopBeaconForIdentityChange } from "../../lib/beaconStore";
@@ -72,8 +73,9 @@ export const useIdentityOwnersComposition = ({
   const syncedNostrIdentityMatchesLocal = React.useMemo(() => {
     if (!activeSyncedNostrIdentity) return true;
 
-    const localSource = getInitialNostrIdentitySource();
-    const localSwitchedAtSec = getInitialNostrIdentitySwitchedAtSec();
+    const localSource = getInitialNostrIdentitySource(localStorageKv);
+    const localSwitchedAtSec =
+      getInitialNostrIdentitySwitchedAtSec(localStorageKv);
     const localNsec = currentNsec.trim();
     const syncedSwitchedAtSec = activeSyncedNostrIdentity.switchedAtSec;
     const switchedAtMatches =

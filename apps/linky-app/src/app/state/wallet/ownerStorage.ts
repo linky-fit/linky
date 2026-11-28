@@ -5,7 +5,7 @@ import {
   CASHU_SEEN_MINTS_STORAGE_KEY,
   normalizeMintUrl,
 } from "../../../utils/mint";
-import { readKvJson, writeKvJson } from "../../../utils/storage";
+import { readKvJson, writeKvJson } from "@linky-fit/linky-core/utils/storage";
 import { platformAtom } from "../platform";
 import { appOwnerIdAtom } from "../session/store";
 

@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { expect, it } from "vitest";
 import {
   loadRecommendedRelays,
@@ -29,8 +28,13 @@ it("retires Nostr relays the endpoint stops recommending until it lists them aga
 });
 
 it("persists the fetched recommendation", () => {
-  localStorage.clear();
+  const items = new Map<string, string>();
+  const kv = {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, value),
+    removeItem: (key: string) => void items.delete(key),
+  };
   const relays = { nostr: ["wss://a.example"], evolu: [], retiredNostr: [] };
-  saveRecommendedRelays(relays);
-  expect(loadRecommendedRelays()).toEqual(relays);
+  saveRecommendedRelays(kv, relays);
+  expect(loadRecommendedRelays(kv, { nostr: [], evolu: [] })).toEqual(relays);
 });

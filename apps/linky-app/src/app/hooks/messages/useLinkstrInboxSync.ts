@@ -60,7 +60,8 @@ import {
 import {
   getInitialNostrIdentitySource,
   getInitialNostrIdentitySwitchedAtSec,
-} from "../../../utils/storage";
+} from "@linky-fit/linky-core/utils/storage";
+import { localStorageKv } from "../../../utils/storage";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   allWrites,
@@ -324,8 +325,8 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
     if (!enabled || !currentNsec || myPubkey === null) return;
     reactionSessionStateRef.current = createReactionInboxSessionState();
     identitySinceSecRef.current =
-      getInitialNostrIdentitySource() === "custom"
-        ? getInitialNostrIdentitySwitchedAtSec()
+      getInitialNostrIdentitySource(localStorageKv) === "custom"
+        ? getInitialNostrIdentitySwitchedAtSec(localStorageKv)
         : null;
 
     // One handler object per identity session: a handler swap reopens the

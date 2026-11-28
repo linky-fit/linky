@@ -18,7 +18,7 @@ import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import {
   getInitialBankPaymentOfferRecipientCount,
   getInitialBankPaymentOfferStaggerDelaySec,
-} from "../../../utils/storage";
+} from "@linky-fit/linky-core/utils/storage";
 import {
   buildUnknownContactId,
   readUnknownContactIdPubkey,

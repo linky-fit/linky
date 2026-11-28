@@ -1,6 +1,6 @@
 import { Schema } from "effect";
-import bundledRecommendedRelays from "@linky-fit/linky-site/recommended-relays.json";
-import { safeLocalStorageGetJson, safeLocalStorageSetJson } from "./storage";
+import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
+import { readKvJson, writeKvJson } from "./storage";
 
 const STORAGE_KEY = "linky.recommendedRelays.v1";
 
@@ -19,16 +19,21 @@ const StoredRecommendedRelays = Schema.Struct({
 
 export type RecommendedRelays = typeof StoredRecommendedRelays.Type;
 
-const bundled: RecommendedRelays = {
-  ...Schema.decodeUnknownSync(RecommendedRelayLists)(bundledRecommendedRelays),
-  retiredNostr: [],
-};
+/** The stored recommendation, else `bundled`: the one the build shipped with. */
+export const loadRecommendedRelays = (
+  kv: KeyValueStorage,
+  bundled: typeof RecommendedRelayLists.Type,
+): RecommendedRelays =>
+  readKvJson(kv, STORAGE_KEY, StoredRecommendedRelays, {
+    ...bundled,
+    retiredNostr: [],
+  });
 
-export const loadRecommendedRelays = (): RecommendedRelays =>
-  safeLocalStorageGetJson(STORAGE_KEY, StoredRecommendedRelays, bundled);
-
-export const saveRecommendedRelays = (relays: RecommendedRelays): void => {
-  safeLocalStorageSetJson(STORAGE_KEY, relays);
+export const saveRecommendedRelays = (
+  kv: KeyValueStorage,
+  relays: RecommendedRelays,
+): void => {
+  writeKvJson(kv, STORAGE_KEY, relays);
 };
 
 export const withFetchedRecommendedRelays = (
