@@ -1,53 +1,107 @@
+import type { SecretRead } from "@linky-fit/linky-core/platform/ports";
 import {
   makeTestAppRegistry,
   testPlatformPorts,
 } from "@linky-fit/linky-core/testing/appRegistry";
 import { describe, expect, it, vi } from "vitest";
-import { wipeDeviceData } from "./deviceData.native";
+import { finishPendingSignOut, wipeDeviceData } from "./deviceData.native";
 
-type Deletion =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly error: { readonly type: string } };
+const NSEC = "linky.nostr_nsec";
+const APP_MNEMONIC = "linky.initialMnemonic";
+const WALLET_COUNTER = "linky.cashu.counter";
 
-const fake = vi.hoisted((): { calls: Array<string>; deletion: Deletion } => ({
-  calls: [],
-  deletion: { ok: true },
-}));
-
-vi.mock("./deviceStorage.native", () => ({
-  clearDeviceStorage: () => fake.calls.push("clearDeviceStorage"),
-}));
-
-vi.mock("@linky-fit/linky-core/state/session/evolu", async () => {
-  const { Atom } = await import("effect/reactivity");
-  const deleteDatabase = () => {
-    fake.calls.push("deleteDatabase");
-    return Promise.resolve(fake.deletion);
+/** The phone's storage; `killAt` names the step the app is killed before. */
+const phone = vi.hoisted(() => {
+  const state: {
+    kv: Map<string, string>;
+    secrets: Map<string, string>;
+    databases: Set<string>;
+    killAt: string | null;
+    step: (name: string) => void;
+  } = {
+    kv: new Map(),
+    secrets: new Map(),
+    databases: new Set(),
+    killAt: null,
+    step: (name: string) => {
+      if (state.killAt !== name) return;
+      state.killAt = null;
+      throw new Error(`killed before ${name}`);
+    },
   };
-  return { evoluAtom: Atom.make({ evolu: { deleteDatabase } }) };
+  return state;
 });
 
-const registry = () => {
-  const ports = testPlatformPorts();
-  const clearIdentity = () =>
-    Promise.resolve(void fake.calls.push("clearIdentity"));
-  return makeTestAppRegistry({
-    ports: { ...ports, secrets: { ...ports.secrets, clearIdentity } },
-  });
+vi.mock("./deviceStorage.native", () => ({
+  deviceStorage: {
+    getItem: (key: string) => phone.kv.get(key) ?? null,
+    setItem: (key: string, value: string) => void phone.kv.set(key, value),
+  },
+  clearDeviceStorage: () => {
+    phone.step("clearDeviceStorage");
+    phone.kv.clear();
+  },
+}));
+
+vi.mock("./evoluRun", () => ({ createEvoluRun: () => ({}) }));
+
+vi.mock("@linky-fit/linksync/evolu", () => ({
+  openLinkyEvolu: (_run: unknown, { mnemonic }: { mnemonic: string }) =>
+    Promise.resolve({
+      deleteDatabase: () => {
+        phone.step("deleteDatabase");
+        phone.databases.delete(mnemonic);
+        return Promise.resolve({ ok: true });
+      },
+    }),
+}));
+
+const ports = () => {
+  const base = testPlatformPorts();
+  return {
+    ...base,
+    secrets: {
+      ...base.secrets,
+      read: (key: string): Promise<SecretRead> => {
+        const value = phone.secrets.get(key);
+        return Promise.resolve(
+          value === undefined ? { _tag: "Missing" } : { _tag: "Found", value },
+        );
+      },
+      clearIdentity: () => {
+        phone.step("clearIdentity");
+        phone.secrets.clear();
+        return Promise.resolve();
+      },
+    },
+  };
 };
 
-describe("wipeDeviceData on a phone", () => {
-  it("clears the device storage and the identity before the deletion that restarts the app, and rejects when it fails", async () => {
-    await wipeDeviceData(registry());
-    expect(fake.calls).toEqual([
-      "clearDeviceStorage",
-      "clearIdentity",
-      "deleteDatabase",
-    ]);
+const signIn = () => {
+  phone.kv = new Map([[WALLET_COUNTER, "7"]]);
+  phone.secrets = new Map([
+    [NSEC, "nsec1"],
+    [APP_MNEMONIC, "app"],
+  ]);
+  phone.databases = new Set(["app"]);
+};
 
-    fake.deletion = { ok: false, error: { type: "EvoluDisposedError" } };
-    await expect(wipeDeviceData(registry())).rejects.toThrow(
-      "EvoluDisposedError",
-    );
-  });
+describe("logging out on a phone", () => {
+  it.each(["deleteDatabase", "clearIdentity", "clearDeviceStorage"])(
+    "finishes at the next start a logout killed before %s, never signed in without the wallet's storage",
+    async (killAt) => {
+      signIn();
+      await wipeDeviceData(makeTestAppRegistry());
+
+      phone.killAt = killAt;
+      await expect(finishPendingSignOut(ports())).rejects.toThrow(killAt);
+      expect(phone.secrets.has(NSEC) && !phone.kv.has(WALLET_COUNTER)).toBe(
+        false,
+      );
+
+      await expect(finishPendingSignOut(ports())).resolves.toBe(true);
+      expect(phone.kv.size + phone.secrets.size + phone.databases.size).toBe(0);
+      await expect(finishPendingSignOut(ports())).resolves.toBe(false);
+    },
+  );
 });

@@ -1,12 +1,19 @@
 // @vitest-environment jsdom
+import { testPlatformPorts } from "@linky-fit/linky-core/testing/appRegistry";
 import { describe, expect, it, vi } from "vitest";
 import { finishPendingSignOut } from "./deviceData";
 
 describe("finishPendingSignOut in a browser", () => {
   it("with nothing pending, follows a sign-out another tab starts", async () => {
-    const onSignOutElsewhere = vi.fn();
+    const ports = testPlatformPorts();
+    const reload = vi.fn();
 
-    await expect(finishPendingSignOut(onSignOutElsewhere)).resolves.toBe(false);
+    await expect(
+      finishPendingSignOut({
+        ...ports,
+        lifecycle: { ...ports.lifecycle, reload },
+      }),
+    ).resolves.toBe(false);
     window.dispatchEvent(
       new StorageEvent("storage", {
         key: "linky.logoutPending",
@@ -14,6 +21,6 @@ describe("finishPendingSignOut in a browser", () => {
       }),
     );
 
-    expect(onSignOutElsewhere).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 });
