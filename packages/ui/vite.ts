@@ -49,6 +49,20 @@ export function linkyUi(): Plugin {
           resolveExtensions: extensions,
           // react-native-qrcode-svg publishes JSX in plain .js files: this covers dev prebundling, `transform` covers builds.
           loader: { ".js": "jsx" },
+          plugins: [
+            {
+              // react-native-svg requires this TurboModule only on Android; esbuild would still bundle it and fail on react-native-web.
+              name: "linky-ui-skip-svg-sound-module",
+              setup: (build) =>
+                build.onResolve(
+                  { filter: /\/fabric\/NativeSvgSoundModule$/ },
+                  ({ path }) => ({
+                    path,
+                    external: true,
+                  }),
+                ),
+            },
+          ],
         },
       },
     }),
