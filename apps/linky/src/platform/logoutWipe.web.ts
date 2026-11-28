@@ -4,7 +4,7 @@ import {
   safeLocalStorageGet,
   safeLocalStorageSet,
   safeSessionStorageClear,
-} from "../utils/storage";
+} from "./browserStorage.web";
 
 const LOGOUT_PENDING_STORAGE_KEY = "linky.logoutPending";
 const WIPE_DEADLINE_MS = 10_000;

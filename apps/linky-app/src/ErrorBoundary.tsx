@@ -9,7 +9,7 @@ import {
 } from "@linky-fit/ui";
 import React, { type ReactNode } from "react";
 import { translations } from "@linky-fit/linky-core/i18n/index";
-import { getPrimaryBrowserLanguage } from "./platform/browserLanguage";
+import { getPrimaryBrowserLanguage } from "@linky-fit/linky/platform/browserLanguage.web";
 import { readStoredLang } from "@linky-fit/linky-core/utils/lang";
 import { localStorageKv } from "./utils/storage";
 import { getColorMode } from "./utils/colorMode";

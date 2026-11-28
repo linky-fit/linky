@@ -44,7 +44,7 @@ import {
 } from "../../platform/identitySecrets";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { markAwaitingFirstHydration } from "@linky-fit/linksync/evolu";
-import { markLogoutPending } from "../../platform/logoutWipe";
+import { markLogoutPending } from "@linky-fit/linky/platform/logoutWipe.web";
 import { stopBeaconForIdentityChange } from "../lib/beaconStore";
 import { triggerPasswordManagerSeedSave } from "../../platform/passwordManager";
 import { CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";

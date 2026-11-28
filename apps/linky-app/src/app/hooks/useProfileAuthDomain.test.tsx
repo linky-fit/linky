@@ -63,7 +63,7 @@ vi.mock("../lib/beaconStore", () => ({
   stopBeaconForIdentityChange: () => mocks.calls.push("stopBeacon"),
 }));
 
-vi.mock("../../platform/logoutWipe", () => ({
+vi.mock("@linky-fit/linky/platform/logoutWipe.web", () => ({
   markLogoutPending: () => mocks.calls.push("markLogoutPending"),
 }));
 

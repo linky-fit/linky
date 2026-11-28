@@ -4,6 +4,9 @@
   "license": "0BSD",
   "type": "module",
   "main": "index.ts",
+  "exports": {
+    "./platform/*": "./src/platform/*.ts"
+  },
   "scripts": {
     "dev": "expo start --web --port 5290",
     "start": "expo start --dev-client --port 5290",
@@ -22,6 +25,8 @@
     "@expo-google-fonts/manrope": "^0.4.2",
     "@expo/metro-runtime": "~58.0.17",
     "@linky-fit/identity": "workspace:*",
+    "@linky-fit/linkshu": "workspace:*",
+    "@linky-fit/linkstr": "workspace:*",
     "@linky-fit/linksync": "workspace:*",
     "@linky-fit/linky-core": "workspace:*",
     "@linky-fit/recurring-payment": "workspace:*",
@@ -52,6 +57,7 @@
     "@types/react": "^19.0.0",
     "@typescript/native": "npm:typescript@~7.0.2",
     "eslint": "^9.39.1",
+    "jsdom": "^28.1.0",
     "prettier": "^3.4.2",
     "typescript": "npm:@typescript/typescript6@~6.0.2",
     "vitest": "^4.0.18"

@@ -55,7 +55,7 @@ const calls = vi.hoisted(
     storedCashuMnemonic: null,
   }),
 );
-vi.mock("../../migrations/linkshuStorageMigration", () => ({
+vi.mock("@linky-fit/linky/platform/linkshuStorageMigration.web", () => ({
   migrateLegacyCashuLocalState: () => calls.order.push("migrate"),
 }));
 vi.mock("../../../platform/identitySecrets", () => ({

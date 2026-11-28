@@ -2,11 +2,7 @@ import {
   acquireWalletWorkGuard,
   deferPwaUpdateWhile,
 } from "../utils/pwaUpdate";
-import {
-  localStorageKv,
-  safeLocalStorageGet,
-  withTabLockIfFree,
-} from "../utils/storage";
+import { localStorageKv, withTabLockIfFree } from "../utils/storage";
 import { npubCashServers } from "../utils/npubCashServer";
 import { lnurlProxyOrigin } from "../lnurlPay";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
@@ -19,7 +15,8 @@ import { bundledRecommendedRelays } from "../utils/bundledRecommendedRelays";
 import { MAIN_MINT_URL } from "../utils/mint";
 import { nostrRelayConfig } from "../utils/nostrRelays";
 import { onchainOperator } from "../app/lib/configuredOnchainOperator";
-import { getPrimaryBrowserLanguage } from "./browserLanguage";
+import { getPrimaryBrowserLanguage } from "@linky-fit/linky/platform/browserLanguage.web";
+import { readBrowserSecret } from "@linky-fit/linky/platform/secrets.web";
 import { requiresDeviceMotionPermission } from "./deviceMotion";
 import { isNativePlatform, webTelemetryFacts } from "./runtime";
 import { readNativeSecret } from "./secretStorage";
@@ -30,7 +27,7 @@ import {
   writeStoredCashuMnemonic,
 } from "./identitySecrets";
 import { localStorageKeyValueStore } from "./linkshu/localStorageKeyValueStore";
-import { migrateLegacyCashuLocalState } from "../app/migrations/linkshuStorageMigration";
+import { migrateLegacyCashuLocalState } from "@linky-fit/linky/platform/linkshuStorageMigration.web";
 import { envEvoluServerUrls, isDevBuild, isE2eBuild } from "./buildEnv";
 
 // Undefined: the shell has no native store, so the localStorage copy is the secret.
@@ -42,7 +39,7 @@ const toSecretRead = (value: string | null | undefined): SecretRead => {
 };
 
 const readSecret = async (key: string): Promise<SecretRead> => {
-  if (!isNativePlatform()) return toSecretRead(safeLocalStorageGet(key));
+  if (!isNativePlatform()) return readBrowserSecret(key);
   try {
     return toSecretRead(await readNativeSecret(key));
   } catch (error) {

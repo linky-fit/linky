@@ -174,7 +174,6 @@ export const platformSeamRatchet = [
   "src/utils/pwaUpdate.ts",
   "src/utils/recurringReminderNotes.ts",
   "src/utils/spdPayment.ts",
-  "src/utils/storage.ts",
 ];
 
 export default defineConfig([
@@ -331,12 +330,7 @@ export default defineConfig([
     rules: { "no-restricted-properties": "off" },
   },
   {
-    files: [
-      "src/utils/storage.ts",
-      "src/platform/linkshu/localStorageKeyValueStore.ts",
-      "src/app/migrations/linkshuStorageMigration.ts",
-      "src/app/hooks/useLinkstrConfigSync.ts",
-    ],
+    files: ["src/app/hooks/useLinkstrConfigSync.ts"],
     rules: {
       "no-restricted-globals": "off",
       "no-restricted-syntax": [
