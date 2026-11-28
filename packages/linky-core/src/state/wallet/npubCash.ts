@@ -1,5 +1,4 @@
 import { transactionIdForOperation } from "@linky-fit/linksync";
-import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
 import { parseTokenText, type OperationId } from "@linky-fit/linkshu";
 import {
   decodeNsec,
@@ -8,31 +7,29 @@ import {
 } from "@linky-fit/linkstr";
 import { Result, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
-import { reportInspectorRows } from "@linky-fit/linky-core/inspector/inspector";
-import { JsonValue } from "@linky-fit/linky-core/types/json";
+import { getInspectorEmissionEnabled } from "../../inspector/inspector";
+import { reportInspectorRows } from "../../inspector/inspector";
+import { JsonValue } from "../../types/json";
 import {
   LOCAL_NPUB_CASH_CLAIM_INBOX_STORAGE_KEY_PREFIX,
   LOCAL_NPUB_CASH_CLAIM_LAST_ATTEMPT_STORAGE_KEY_PREFIX,
   LOCAL_NPUB_CASH_CLAIM_LOCK_STORAGE_KEY_PREFIX,
   LOCAL_NPUB_CASH_UPSTREAM_QUOTES_STORAGE_KEY_PREFIX,
   LOCAL_NPUB_LINKY_QUOTES_STORAGE_KEY_PREFIX,
-} from "@linky-fit/linky-core/utils/constants";
-import {
-  isHiddenTestMint,
-  normalizeMintUrl,
-} from "@linky-fit/linky-core/utils/mint";
+  NPUB_CASH_REQUEST_TIMEOUT_MS,
+} from "../../utils/constants";
+import type {
+  KeyValuePort,
+  LifecyclePort,
+  NpubCashServers,
+} from "../../platform/ports";
+import { isHiddenTestMint, normalizeMintUrl } from "../../utils/mint";
 import {
   addToClaimInbox,
   readClaimInbox,
   removeFromClaimInbox,
-} from "../../../utils/npubCashClaimInbox";
-import { extractUniqueClaimTokens } from "@linky-fit/linky-core/utils/npubCashClaimResponse";
-import {
-  NPUB_CASH_REQUEST_TIMEOUT_MS,
-  NPUB_CASH_SERVER_BASE_URL,
-  NPUB_CASH_UPSTREAM_BASE_URL,
-} from "../../../utils/npubCashServer";
+} from "../../utils/npubCashClaimInbox";
+import { extractUniqueClaimTokens } from "../../utils/npubCashClaimResponse";
 import {
   isUpstreamQuoteSettled,
   listUpstreamPaidQuotes,
@@ -41,33 +38,19 @@ import {
   type SettledUpstreamQuote,
   type UpstreamPaidQuote,
   type UpstreamPaidQuotesListing,
-} from "../../../utils/npubCashUpstreamQuotes";
-import { withTabLockIfFree } from "../../../utils/storage";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
-import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
-import { readCashuTokenMemo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
-import type { PaymentTelemetryMethod } from "@linky-fit/linky-core/types/appTypes";
-import {
-  linkshuCommandsAtom,
-  type LinkshuCommands,
-} from "@linky-fit/linky-core/state/linkshu/commands";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
-import {
-  currentNpubAtom,
-  currentNsecAtom,
-} from "@linky-fit/linky-core/state/session/session";
-import {
-  walletOpRunningAtom,
-  walletOpsAtom,
-  type WalletOps,
-} from "@linky-fit/linky-core/state/wallet/opQueue";
-import { ownerStorageAtom } from "@linky-fit/linky-core/state/wallet/ownerStorage";
-import {
-  paymentLogAtom,
-  type PaymentLog,
-} from "@linky-fit/linky-core/state/wallet/paymentLog";
+} from "../../utils/npubCashUpstreamQuotes";
+import { nowSeconds } from "../../utils/time";
+import { getUnknownErrorMessage } from "../../utils/unknown";
+import { describeTaggedCashuError } from "../../lib/cashuStoredError";
+import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
+import type { PaymentTelemetryMethod } from "../../types/appTypes";
+import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
+import { platformAtom } from "../platform";
+import { allowTestMintsAtom } from "../session/settings";
+import { currentNpubAtom, currentNsecAtom } from "../session/session";
+import { walletOpRunningAtom, walletOpsAtom, type WalletOps } from "./opQueue";
+import { ownerStorageAtom } from "./ownerStorage";
+import { paymentLogAtom, type PaymentLog } from "./paymentLog";
 
 const CLAIM_IDLE_MIN_INTERVAL_MS = 25_000;
 const CLAIM_TOPUP_MIN_INTERVAL_MS = 5_000;
@@ -131,16 +114,18 @@ export const updateNpubCashMint = async ({
   currentNpub,
   currentNsec,
   mint,
+  serverUrl,
 }: {
   readonly currentNpub: string | null;
   readonly currentNsec: string | null;
   readonly mint: string;
+  readonly serverUrl: string;
 }): Promise<void> => {
   if (!currentNpub) throw new Error("Missing npub");
   if (!currentNsec) throw new Error("Missing nsec");
   const cleaned = normalizeMintUrl(mint);
   if (!cleaned) return;
-  const url = `${NPUB_CASH_SERVER_BASE_URL}/api/v2/user/mint`;
+  const url = `${serverUrl}/api/v2/user/mint`;
   const payload = { mint_url: cleaned };
   const response = await fetch(url, {
     method: "PATCH",
@@ -160,10 +145,11 @@ export const updateNpubCashMint = async ({
 
 /** The user's npub.cash profile JSON, or null when the server did not answer it. */
 export const fetchNpubCashInfo = async (
+  serverUrl: string,
   currentNsec: string | null,
   signal: AbortSignal,
 ): Promise<JsonValue | null> => {
-  const url = `${NPUB_CASH_SERVER_BASE_URL}/api/v2/user/info`;
+  const url = `${serverUrl}/api/v2/user/info`;
   const response = await fetch(url, {
     method: "GET",
     headers: {
@@ -175,7 +161,7 @@ export const fetchNpubCashInfo = async (
   return Schema.decodeUnknownSync(JsonValue)(await response.json());
 };
 
-const reportClaimsUnsaved = (count: number): void => {
+const reportClaimsUnsaved = (server: string, count: number): void => {
   if (!getInspectorEmissionEnabled()) return;
   reportInspectorRows([
     {
@@ -184,7 +170,7 @@ const reportClaimsUnsaved = (count: number): void => {
       tag: "npubCash.claimsUnsaved",
       summary: `storage refused ${count} claimed npub.cash tokens; kept for this session only`,
       links: {},
-      context: { server: NPUB_CASH_SERVER_BASE_URL },
+      context: { server },
       payload: { count },
     },
   ]);
@@ -248,7 +234,7 @@ export interface NpubCashDeps {
   readonly currentNpub: string | null;
   readonly currentNsec: string | null;
   readonly isWalletBusy: () => boolean;
-  readonly kv: KeyValueStorage;
+  readonly kv: KeyValuePort;
   readonly linkshu: Pick<
     LinkshuCommands,
     "adoptPaidCashuQuote" | "receiveCashuToken"
@@ -256,11 +242,14 @@ export interface NpubCashDeps {
   readonly logPaymentEvent: PaymentLog["logPaymentEvent"];
   readonly ops: Pick<WalletOps, "runQueuedTask">;
   readonly ownerKey: (prefix: string) => string;
+  readonly servers: NpubCashServers;
   readonly session: NpubCashSession;
+  readonly withTabLockIfFree: LifecyclePort["withTabLockIfFree"];
 }
 
 export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
-  const { kv, linkshu, logPaymentEvent, ops, ownerKey, session } = deps;
+  const { kv, linkshu, logPaymentEvent, ops, ownerKey, servers, session } =
+    deps;
   const authHeader = (
     url: string,
     method: string,
@@ -368,7 +357,7 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
   ) => {
     for (const tokenText of tokens) {
       if (await receiveClaimedToken(tokenText, events)) {
-        removeFromClaimInbox(inboxKey, tokenText);
+        removeFromClaimInbox(kv, inboxKey, tokenText);
         session.unsaved = session.unsaved.filter(
           (unsaved) => unsaved !== tokenText,
         );
@@ -383,7 +372,7 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
   };
 
   const claimFromLinkyServer = async (): Promise<readonly string[]> => {
-    const url = `${NPUB_CASH_SERVER_BASE_URL}/api/v1/claim`;
+    const url = `${servers.serverUrl}/api/v1/claim`;
     const response = await fetch(url, {
       method: "GET",
       headers: {
@@ -401,17 +390,17 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
   /** Saved claims are received before the server is asked, so a stalled request never holds them back. */
   const collectFromLinkyServer = async (events: NpubCashClaimEvents) => {
     const inboxKey = ownerKey(LOCAL_NPUB_CASH_CLAIM_INBOX_STORAGE_KEY_PREFIX);
-    session.unsaved = addToClaimInbox(inboxKey, session.unsaved);
+    session.unsaved = addToClaimInbox(kv, inboxKey, session.unsaved);
     await receiveClaims(
       inboxKey,
-      [...readClaimInbox(inboxKey), ...session.unsaved],
+      [...readClaimInbox(kv, inboxKey), ...session.unsaved],
       events,
     );
 
     const claimed = await claimFromLinkyServer();
-    const refused = addToClaimInbox(inboxKey, claimed);
+    const refused = addToClaimInbox(kv, inboxKey, claimed);
     if (refused.length > 0) {
-      reportClaimsUnsaved(refused.length);
+      reportClaimsUnsaved(servers.serverUrl, refused.length);
       session.unsaved = [
         ...session.unsaved,
         ...refused.filter((token) => !session.unsaved.includes(token)),
@@ -518,7 +507,7 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
       if (deps.isWalletBusy()) return;
       if (!deps.currentNpub || !deps.currentNsec || session.inFlight) return;
       try {
-        await withTabLockIfFree({
+        await deps.withTabLockIfFree({
           key: ownerKey(LOCAL_NPUB_CASH_CLAIM_LOCK_STORAGE_KEY_PREFIX),
           ttlMs: CLAIM_LOCK_TTL_MS,
           fn: async () => {
@@ -545,14 +534,14 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
               for (const collect of [
                 collectFromLinkyServer,
                 sweepPaidQuotes(
-                  NPUB_CASH_SERVER_BASE_URL,
+                  servers.serverUrl,
                   LOCAL_NPUB_LINKY_QUOTES_STORAGE_KEY_PREFIX,
                 ),
-                ...(NPUB_CASH_UPSTREAM_BASE_URL === null
+                ...(servers.upstreamUrl === null
                   ? []
                   : [
                       sweepPaidQuotes(
-                        NPUB_CASH_UPSTREAM_BASE_URL,
+                        servers.upstreamUrl,
                         LOCAL_NPUB_CASH_UPSTREAM_QUOTES_STORAGE_KEY_PREFIX,
                       ),
                     ]),
@@ -594,7 +583,9 @@ export const npubCashCommandsAtom = Atom.readable((get) =>
         logPaymentEvent: paymentLog.logPaymentEvent,
         ops: get(walletOpsAtom),
         ownerKey: storage.key,
+        servers: get(platformAtom).config.npubCash,
         session: get(npubCashSessionAtom),
+        withTabLockIfFree: get(platformAtom).lifecycle.withTabLockIfFree,
       }),
   ),
 );

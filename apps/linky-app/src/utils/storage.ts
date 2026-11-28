@@ -251,5 +251,7 @@ export const localStorageKv: KeyValuePort = {
   getItem: safeLocalStorageGet,
   setItem: safeLocalStorageSet,
   removeItem: safeLocalStorageRemove,
+  keys: safeLocalStorageKeys,
+  trySetItem: tryLocalStorageSet,
   onChangedElsewhere: onStorageKeyChangedInAnotherTab,
 };

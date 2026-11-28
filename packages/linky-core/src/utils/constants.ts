@@ -89,3 +89,6 @@ export const LOCAL_NPUB_CASH_CLAIM_INBOX_STORAGE_KEY_PREFIX =
 export const BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY =
   "linky.blocked_nostr_pubkeys.v1";
 export const UNKNOWN_CONTACT_ID_PREFIX = "unknown:";
+
+/** Bounds each npub.cash request, so a stalled server never holds the claim poll's lock. */
+export const NPUB_CASH_REQUEST_TIMEOUT_MS = 15_000;

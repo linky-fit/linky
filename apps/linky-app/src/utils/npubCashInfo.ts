@@ -5,10 +5,8 @@ import {
 } from "@linky-fit/linkstr";
 import { Schema } from "effect";
 import { JsonValue } from "@linky-fit/linky-core/types/json";
-import {
-  NPUB_CASH_REQUEST_TIMEOUT_MS,
-  NPUB_CASH_SERVER_BASE_URL,
-} from "./npubCashServer";
+import { NPUB_CASH_REQUEST_TIMEOUT_MS } from "@linky-fit/linky-core/utils/constants";
+import { NPUB_CASH_SERVER_BASE_URL } from "./npubCashServer";
 import {
   getOwnLightningAddressFromUsername,
   normalizeOwnLightningUsername,

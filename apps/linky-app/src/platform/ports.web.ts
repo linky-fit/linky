@@ -2,7 +2,12 @@ import {
   acquireWalletWorkGuard,
   deferPwaUpdateWhile,
 } from "../utils/pwaUpdate";
-import { localStorageKv, safeLocalStorageGet } from "../utils/storage";
+import {
+  localStorageKv,
+  safeLocalStorageGet,
+  withTabLockIfFree,
+} from "../utils/storage";
+import { npubCashServers } from "../utils/npubCashServer";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 import type {
@@ -65,6 +70,7 @@ export const makeWebPlatformPorts = (): PlatformPorts => ({
     mainMintUrl: MAIN_MINT_URL,
     appVersion: __APP_VERSION__,
     nostrRelays: nostrRelayConfig,
+    npubCash: npubCashServers,
     onchainOperator,
     recommendedRelays: bundledRecommendedRelays,
   },
@@ -72,6 +78,7 @@ export const makeWebPlatformPorts = (): PlatformPorts => ({
     reload: () => globalThis.location.reload(),
     deferUpdateWhile: deferPwaUpdateWhile,
     acquireWalletWorkGuard,
+    withTabLockIfFree,
     isOnline: () =>
       typeof navigator === "undefined" || navigator.onLine !== false,
   },

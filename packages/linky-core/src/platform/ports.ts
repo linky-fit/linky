@@ -11,6 +11,10 @@ import type { RecommendedRelayLists } from "../utils/recommendedRelays";
 
 /** Synchronous device-local storage that swallows storage failures (localStorage on the web). */
 export interface KeyValuePort extends KeyValueStorage {
+  /** Every key the storage holds. */
+  readonly keys: () => ReadonlyArray<string>;
+  /** Like `setItem`, but false when storage refused the write (full or unavailable). */
+  readonly trySetItem: (key: string, value: string) => boolean;
   /**
    * Calls `listener` whenever another tab or process changes `key`; returns
    * the unsubscribe. Absent where nothing else shares the storage.
@@ -35,6 +39,14 @@ export interface SecretsPort {
   readonly writeCashuMnemonic: (mnemonic: string) => Promise<void>;
 }
 
+/** The npub.cash hosts the wallet collects lightning address payments from. */
+export interface NpubCashServers {
+  /** Linky's own npubcash-server, behind every identity's `<npub>@linky.fit` address. */
+  readonly serverUrl: string;
+  /** npub.cash itself, which resolves the same npub; null sweeps only Linky's server. */
+  readonly upstreamUrl: string | null;
+}
+
 /** Build-time settings, read once at boot. */
 export interface AppConfig {
   /** Evolu relays the build pins for a fresh origin. */
@@ -47,6 +59,7 @@ export interface AppConfig {
   /** The app's release version, reported with payment telemetry. */
   readonly appVersion: string;
   readonly nostrRelays: NostrRelayConfig;
+  readonly npubCash: NpubCashServers;
   /** The on-chain operator the build knows; null hides on-chain transfers. */
   readonly onchainOperator: OnchainOperator | null;
   /** The linky.fit relay recommendation the build ships with, until a fetched one is stored. */
@@ -62,6 +75,16 @@ export interface LifecyclePort {
    * the returned release callback runs; rejects when a local database wipe is pending.
    */
   readonly acquireWalletWorkGuard?: () => Promise<() => void>;
+  /**
+   * Runs `fn` unless a run under `key` is already going on in any tab or
+   * process, and returns its result; `undefined` when it did not run.
+   * `ttlMs` bounds a lock that has no process-scoped lease to fall back on.
+   */
+  readonly withTabLockIfFree: <T>(args: {
+    readonly key: string;
+    readonly ttlMs: number;
+    readonly fn: () => Promise<T>;
+  }) => Promise<T | undefined>;
   /** False only while the device reports no network connection. */
   readonly isOnline: () => boolean;
 }

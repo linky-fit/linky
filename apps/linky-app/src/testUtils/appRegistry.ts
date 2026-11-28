@@ -7,8 +7,12 @@ import type {
   SecretRead,
 } from "@linky-fit/linky-core/platform/ports";
 import type { SessionState } from "@linky-fit/linky-core/platform/session";
-import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
-import { localStorageKv } from "../utils/storage";
+import {
+  memoryKv,
+  signedInSession,
+} from "@linky-fit/linky-core/testing/appRegistry";
+import { localStorageKv, withTabLockIfFree } from "../utils/storage";
+import { npubCashServers } from "../utils/npubCashServer";
 import { MAIN_MINT_URL } from "../utils/mint";
 import { nostrRelayConfig } from "../utils/nostrRelays";
 import { onchainOperator } from "../app/lib/configuredOnchainOperator";
@@ -40,12 +44,14 @@ export const testPlatformPorts = (
     mainMintUrl: MAIN_MINT_URL,
     appVersion: "test",
     nostrRelays: nostrRelayConfig,
+    npubCash: npubCashServers,
     onchainOperator,
     recommendedRelays: bundledRecommendedRelays,
   },
   lifecycle: {
     reload: () => {},
     deferUpdateWhile: () => {},
+    withTabLockIfFree,
     isOnline: () =>
       typeof navigator === "undefined" || navigator.onLine !== false,
   },
@@ -63,15 +69,8 @@ export const testPlatformPorts = (
 
 /** Ports over a key-value store whose items the test can inspect. */
 export const memoryKvPorts = (initial: Record<string, string> = {}) => {
-  const items = new Map(Object.entries(initial));
-  const ports = testPlatformPorts({
-    kv: {
-      getItem: (key) => items.get(key) ?? null,
-      setItem: (key, value) => void items.set(key, value),
-      removeItem: (key) => void items.delete(key),
-    },
-  });
-  return { items, ports };
+  const { items, kv } = memoryKv(initial);
+  return { items, ports: testPlatformPorts({ kv }) };
 };
 
 export const makeTestAppRegistry = ({
