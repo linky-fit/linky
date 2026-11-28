@@ -5,7 +5,7 @@ import type {
   GestureResponderEvent,
   PanResponderGestureState,
 } from "react-native";
-import { View } from "tamagui";
+import { View, isWeb } from "tamagui";
 import type { TamaguiElement } from "tamagui";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
@@ -223,8 +223,7 @@ export function SwipeRow({
 
   useEffect(() => {
     const node = frame.current;
-    if (typeof HTMLElement === "undefined" || !(node instanceof HTMLElement))
-      return;
+    if (!isWeb || !(node instanceof HTMLElement)) return;
     // A mouse drag ends in a click on the row underneath, and a press on a row standing open only closes it; neither opens the item.
     const swallow = (event: MouseEvent) => {
       const onAction =
@@ -302,7 +301,7 @@ export function SwipeRow({
   // A row standing open closes when the user turns to anything else, another row included.
   useEffect(() => {
     const node = frame.current;
-    if (!open || !(node instanceof Node)) return;
+    if (!isWeb || !open || !(node instanceof Node)) return;
     const closeOutside = (event: Event) => {
       if (event.target instanceof Node && !node.contains(event.target))
         gesture.close();
