@@ -13,7 +13,7 @@ import type {
   LightningInvoiceQuote,
   PayInvoiceOptions,
   QuoteLightningInvoiceOutcome,
-} from "../../state/wallet/payments";
+} from "@linky-fit/linky-core/state/wallet/payments";
 import type { DisplayAmountParts } from "@linky-fit/linky-core/utils/displayAmounts";
 import {
   paidOverlayContact,
@@ -24,7 +24,7 @@ import {
   type LightningInvoiceQuoteState,
   pendingLightningInvoiceAtom,
   postPaySaveContactAtom,
-} from "../../state/shell/confirmations";
+} from "@linky-fit/linky-core/state/shell/confirmations";
 import { useKnownLnAddressPayContact } from "./usePaymentDrafts";
 import {
   paymentCopy,

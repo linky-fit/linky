@@ -7,7 +7,7 @@ import {
 import {
   makeLightningInvoice,
   invoiceTimestamp,
-} from "../testUtils/lightningInvoice";
+} from "@linky-fit/linky-core/testing/lightningInvoice";
 import { ProfilePage } from "./ProfilePage";
 
 vi.mock("../app/hooks/shell", async () =>

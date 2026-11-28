@@ -13,6 +13,7 @@ import {
 } from "@linky-fit/linky-core/testing/appRegistry";
 import { localStorageKv, withTabLockIfFree } from "../utils/storage";
 import { npubCashServers } from "../utils/npubCashServer";
+import { lnurlProxyOrigin } from "../lnurlPay";
 import { MAIN_MINT_URL } from "../utils/mint";
 import { nostrRelayConfig } from "../utils/nostrRelays";
 import { onchainOperator } from "../app/lib/configuredOnchainOperator";
@@ -45,6 +46,7 @@ export const testPlatformPorts = (
     appVersion: "test",
     nostrRelays: nostrRelayConfig,
     npubCash: npubCashServers,
+    lnurlProxyOrigin: lnurlProxyOrigin(),
     onchainOperator,
     recommendedRelays: bundledRecommendedRelays,
   },

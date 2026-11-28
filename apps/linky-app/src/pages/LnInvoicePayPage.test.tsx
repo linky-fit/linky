@@ -1,6 +1,6 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeLightningInvoice } from "../testUtils/lightningInvoice";
+import { makeLightningInvoice } from "@linky-fit/linky-core/testing/lightningInvoice";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { LnInvoicePayPage } from "./LnInvoicePayPage";
 

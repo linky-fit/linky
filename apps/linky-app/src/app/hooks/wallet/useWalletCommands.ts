@@ -4,7 +4,7 @@ import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/p
 import {
   walletCommandsAtom,
   type OnchainTransferPaymentOptions,
-} from "../../state/wallet/walletCommands";
+} from "@linky-fit/linky-core/state/wallet/walletCommands";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import type { LnurlPayPreview } from "../../../lnurlPay";
 

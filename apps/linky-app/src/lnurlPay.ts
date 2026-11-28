@@ -1,4 +1,5 @@
 import * as lnurl from "@linky-fit/linkshu";
+import { lnurlProxyFallback } from "@linky-fit/linky-core/lib/lnurlPay";
 import { isNativePlatform } from "./platform/runtime";
 export {
   LnurlTagMismatchError,
@@ -15,15 +16,14 @@ export type {
   LnurlWithdrawPreview,
   LnurlPayPreview,
 } from "@linky-fit/linkshu";
-// Throws only when the proxy itself cannot be reached; linkshu reads the
-// proxied status and body so an upstream error keeps its reason.
-const fallback: lnurl.LnurlFallback = async (url) => {
-  if (typeof window === "undefined") throw new Error("LNURL request failed");
-  const origin = isNativePlatform() ? "https://app.linky.fit" : "";
-  return fetch(`${origin}/api/lnurlp?url=${encodeURIComponent(url)}`, {
-    headers: { Accept: "application/json" },
-  });
+/** The LNURL proxy's origin, as `AppConfig.lnurlProxyOrigin`. */
+export const lnurlProxyOrigin = (): string | null => {
+  if (typeof window === "undefined") return null;
+  return isNativePlatform() ? "https://app.linky.fit" : "";
 };
+
+const fallback: lnurl.LnurlFallback = (url) =>
+  lnurlProxyFallback(lnurlProxyOrigin())(url);
 export const fetchLnurlPayPreview = (target: string) =>
   lnurl.fetchLnurlPayPreview(target, fallback);
 export const fetchLnurlInvoiceForTarget = (

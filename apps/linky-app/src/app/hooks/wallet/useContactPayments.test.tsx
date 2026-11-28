@@ -14,7 +14,7 @@ import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import type {
   PayContactOutcome,
   PaymentsCommands,
-} from "../../state/wallet/payments";
+} from "@linky-fit/linky-core/state/wallet/payments";
 import { useContactPayments } from "./useContactPayments";
 
 const { commandsRef, navigateTo } = vi.hoisted(() => {

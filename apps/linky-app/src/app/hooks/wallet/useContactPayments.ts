@@ -7,7 +7,7 @@ import {
   paidOverlayContact,
   type PaidOverlayDetails,
 } from "@linky-fit/linky-core/lib/paidOverlay";
-import type { ContactPayment } from "../../state/wallet/payments";
+import type { ContactPayment } from "@linky-fit/linky-core/state/wallet/payments";
 import type {
   ContactRowLike,
   LocalNostrMessage,

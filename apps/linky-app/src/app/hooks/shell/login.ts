@@ -1,6 +1,6 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import { loginCommandsAtom } from "../../state/shell/confirmations";
+import { loginCommandsAtom } from "@linky-fit/linky-core/state/shell/confirmations";
 
 /** Answers to the LNURL-auth and site login sheets. */
 export const useLoginCommands = () => {

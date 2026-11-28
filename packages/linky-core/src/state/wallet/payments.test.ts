@@ -40,15 +40,18 @@ import { LinkstrNotConfigured } from "@linky-fit/linkstr-react";
 import { Exit, Result, Schema } from "effect";
 import { getPublicKey, nip19 } from "nostr-tools";
 import { afterEach, assert, describe, expect, it, vi } from "vitest";
-import type { LnurlPayInvoiceResult, LnurlPayPreview } from "../../../lnurlPay";
-import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
-import { makeLightningInvoice } from "../../../testUtils/lightningInvoice";
-import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
-import { walletBalancesOf } from "@linky-fit/linky-core/testing/walletFakes";
-import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
-import type { CashuTransferLifecycle } from "@linky-fit/linky-core/state/linkshu/commands";
-import { makeWalletOps } from "@linky-fit/linky-core/state/wallet/opQueue";
+import type {
+  LnurlPayInvoiceResult,
+  LnurlPayPreview,
+} from "@linky-fit/linkshu";
+import { buildCashuToken } from "../../testing/cashuToken";
+import { makeLightningInvoice } from "../../testing/lightningInvoice";
+import { createSecretKey } from "../../testing/nostrKeys";
+import { walletBalancesOf } from "../../testing/walletFakes";
+import type { CashuPaymentRequestMessageInfo } from "../../lib/paymentRequestMessage";
+import { NO_WRITE } from "../../lib/storeWrite";
+import type { CashuTransferLifecycle } from "../linkshu/commands";
+import { makeWalletOps } from "./opQueue";
 import {
   makePaymentsCommands,
   type ContactPayment,
@@ -67,8 +70,8 @@ const { fetchLnurlInvoiceForTarget } = vi.hoisted(() => ({
       ) => Promise<LnurlPayInvoiceResult>
     >(),
 }));
-vi.mock("../../../lnurlPay", () => ({
-  fetchLnurlInvoiceForTarget,
+vi.mock("../../lib/lnurlPay", () => ({
+  makeLnurlInvoiceFetcher: () => fetchLnurlInvoiceForTarget,
   inferLightningAddressFromLnurlTarget: (target: string) =>
     target.includes("@") ? target : null,
 }));
@@ -328,6 +331,7 @@ const setup = ({
     allowTestMints: true,
     chat,
     defaultMint: MINT_URL,
+    lnurlProxyOrigin: null,
     mainMintUrl: "https://cashu.cz",
     currentNpub,
     currentNsec: "nsec-test",

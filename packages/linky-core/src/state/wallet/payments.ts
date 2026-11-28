@@ -30,74 +30,60 @@ import {
 } from "@linky-fit/linkstr";
 import { Array as Arr, Option, Predicate, Result } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { getMintFeePpk } from "@linky-fit/linky-core/lib/mintInfoHelpers";
-import { requestMintUrls } from "@linky-fit/linky-core/lib/requestMintUrls";
+import { reportAppLog } from "../../inspector/appLog";
+import { getMintFeePpk } from "../../lib/mintInfoHelpers";
+import { requestMintUrls } from "../../lib/requestMintUrls";
+import type {
+  LnurlPayPreview,
+  LnurlPaySuccessAction,
+} from "@linky-fit/linkshu";
 import {
-  fetchLnurlInvoiceForTarget,
   inferLightningAddressFromLnurlTarget,
-  type LnurlPayPreview,
-  type LnurlPaySuccessAction,
-} from "../../../lnurlPay";
-import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
-import type { ReplyContext } from "../../hooks/messages/useSendChatMessage";
-import { publishCashuMessagePayment } from "@linky-fit/linky-core/lib/publishCashuMessagePayment";
-import { reportCashuSendForgotten } from "@linky-fit/linky-core/lib/cashuSendInspector";
-import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
-import { isSpellingOf } from "@linky-fit/linky-core/lib/mintSpelling";
+  makeLnurlInvoiceFetcher,
+} from "../../lib/lnurlPay";
+import { normalizeMintUrl } from "../../utils/mint";
+import { getUnknownErrorMessage } from "../../utils/unknown";
+import type { ReplyContext } from "../messages/chat";
+import { publishCashuMessagePayment } from "../../lib/publishCashuMessagePayment";
+import { reportCashuSendForgotten } from "../../lib/cashuSendInspector";
+import { describeTaggedCashuError } from "../../lib/cashuStoredError";
+import { isSpellingOf } from "../../lib/mintSpelling";
 import {
   reportPaymentRequestDelivery,
   reportPaymentRequestLightningMove,
   reportPaymentRequestPlanned,
-} from "@linky-fit/linky-core/lib/paymentRequestInspector";
-import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import { visibleWalletBalances } from "@linky-fit/linky-core/lib/testMintGate";
+} from "../../lib/paymentRequestInspector";
+import type { CashuPaymentRequestMessageInfo } from "../../lib/paymentRequestMessage";
+import { visibleWalletBalances } from "../../lib/testMintGate";
 import type {
   ContactPayRowLike,
   ContactRowLike,
   PaymentTelemetryMethod,
   PaymentTelemetryPaymentType,
-} from "@linky-fit/linky-core/types/appTypes";
+} from "../../types/appTypes";
 import {
   linkshuCommandsAtom,
   type LinkshuCommands,
   type MeltCashuInvoiceArgs,
-} from "@linky-fit/linky-core/state/linkshu/commands";
-import {
-  chatWritesAtom,
-  type ChatWrites,
-} from "@linky-fit/linky-core/state/messages/chatWrites";
+} from "../linkshu/commands";
+import { chatWritesAtom, type ChatWrites } from "../messages/chatWrites";
 import {
   linkstrCommands,
   type LinkstrCommands,
 } from "@linky-fit/linkstr-react";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
-import {
-  currentNpubAtom,
-  currentNsecAtom,
-} from "@linky-fit/linky-core/state/session/session";
-import { defaultMintAtom } from "@linky-fit/linky-core/state/wallet/defaultMint";
-import {
-  mintInfoByUrlAtom,
-  mintInfoDedupedAtom,
-} from "@linky-fit/linky-core/state/wallet/mintInfo";
-import { planDefaultMintMove } from "@linky-fit/linky-core/state/wallet/moveFunds";
+import { platformAtom } from "../platform";
+import { allowTestMintsAtom } from "../session/settings";
+import { currentNpubAtom, currentNsecAtom } from "../session/session";
+import { defaultMintAtom } from "./defaultMint";
+import { mintInfoByUrlAtom, mintInfoDedupedAtom } from "./mintInfo";
+import { planDefaultMintMove } from "./moveFunds";
 import {
   planPaymentRequestMint,
   sendFeeAllowance,
   type PaymentRequestMintPlan,
-} from "@linky-fit/linky-core/state/wallet/paymentRequestPlan";
-import {
-  walletOpsAtom,
-  type WalletOps,
-} from "@linky-fit/linky-core/state/wallet/opQueue";
-import {
-  logPayStep,
-  paymentLogAtom,
-  type PaymentLog,
-} from "@linky-fit/linky-core/state/wallet/paymentLog";
+} from "./paymentRequestPlan";
+import { walletOpsAtom, type WalletOps } from "./opQueue";
+import { logPayStep, paymentLogAtom, type PaymentLog } from "./paymentLog";
 
 /** Whether the wallet can pay an amount from one mint. */
 export type FundsCheck =
@@ -375,6 +361,8 @@ export interface PaymentsDeps {
     "enqueueOutbox" | "sendPaymentNotice"
   >;
   readonly logPaymentEvent: PaymentLog["logPaymentEvent"];
+  /** See `AppConfig.lnurlProxyOrigin`. */
+  readonly lnurlProxyOrigin: string | null;
   readonly mainMintUrl: string;
   /** The stored NUT-02 input fee of a mint in the user's list; null when unknown. */
   readonly mintFeePpk: (mint: string) => number | null;
@@ -407,6 +395,9 @@ const describePostFailure = (
 
 export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
   const { linkshu, logPaymentEvent, ops } = deps;
+  const fetchLnurlInvoiceForTarget = makeLnurlInvoiceFetcher(
+    deps.lnurlProxyOrigin,
+  );
 
   const balances = async (): Promise<WalletBalances> =>
     visibleWalletBalances(
@@ -1528,6 +1519,7 @@ export const paymentsCommandsAtom = Atom.readable((get) =>
         linkshu,
         linkstr: linkstrCommands(get.registry),
         logPaymentEvent: paymentLog.logPaymentEvent,
+        lnurlProxyOrigin: get(platformAtom).config.lnurlProxyOrigin,
         mainMintUrl: get(platformAtom).config.mainMintUrl,
         mintFeePpk: (mint) =>
           getMintFeePpk(

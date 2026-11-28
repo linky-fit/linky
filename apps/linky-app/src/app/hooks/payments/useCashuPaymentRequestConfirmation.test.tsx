@@ -7,7 +7,7 @@ import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/p
 import type {
   PaymentRequestQuote,
   QuotePaymentRequestOutcome,
-} from "../../state/wallet/payments";
+} from "@linky-fit/linky-core/state/wallet/payments";
 import {
   needsPaymentRequestConfirmation,
   useCashuPaymentRequestConfirmation,

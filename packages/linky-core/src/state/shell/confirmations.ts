@@ -4,17 +4,14 @@ import type {
   LnurlWithdrawPreview,
 } from "@linky-fit/linkshu";
 import { Atom } from "effect/reactivity";
-import type { PendingSiteLogin } from "@linky-fit/linky-core/lib/siteLogin";
-import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import type {
-  ContactRowLike,
-  LocalNostrMessage,
-} from "@linky-fit/linky-core/types/appTypes";
+import type { PendingSiteLogin } from "../../lib/siteLogin";
+import type { CashuPaymentRequestMessageInfo } from "../../lib/paymentRequestMessage";
+import type { ContactRowLike, LocalNostrMessage } from "../../types/appTypes";
 import type {
   PaymentRequestQuote,
   QuoteLightningInvoiceOutcome,
 } from "../wallet/payments";
-import { ownerCommandsAtom } from "@linky-fit/linky-core/state/shell/ownerCommands";
+import { ownerCommandsAtom } from "./ownerCommands";
 
 /** A scanned invoice above the auto-pay limit, waiting for the user to pay it. */
 export const pendingLightningInvoiceAtom = Atom.keepAlive(
