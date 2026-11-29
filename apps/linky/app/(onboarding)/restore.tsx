@@ -36,6 +36,7 @@ export default function Restore() {
     empty: t("pasteEmpty"),
     invalid: t("onboardingInvalidSeed"),
     failed: t("restoreFailed"),
+    secretsUnavailable: `${t("secretsUnavailableTitle")}. ${t("secretsUnavailableBody")}`,
   };
 
   const submit = async (backup: string) => {
