@@ -14,7 +14,7 @@ import { AmountKeypad } from "./AmountKeypad";
 import { PaymentNoteInput } from "./PaymentNoteInput";
 import { topupInvoiceRequestAtom } from "./topupInvoiceRequest";
 
-/** The amount and note of a top-up, before its invoice is asked for. */
+/** The amount and note of a topup, before its invoice is asked for. */
 export function TopupScreen() {
   const { t } = useTranslation();
   const { push } = useNavigate();
