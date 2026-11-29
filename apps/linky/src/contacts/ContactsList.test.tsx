@@ -217,6 +217,19 @@ describe("ContactsList", () => {
     expect(registry.get(activeContactGroupAtom)).toBeNull();
   });
 
+  it("focuses the search when the filter opens, not when the list comes back with it open", async () => {
+    const { container, registry } = await renderList();
+    await act(async () => registry.set(contactsFilterOpenAtom, true));
+    expect(document.activeElement).toBe(searchField(container));
+
+    document.body.innerHTML = "";
+    const reopened = await renderList((registry) =>
+      registry.set(contactsFilterOpenAtom, true),
+    );
+    expect(searchField(reopened.container)).not.toBeNull();
+    expect(document.activeElement).not.toBe(searchField(reopened.container));
+  });
+
   it("keeps the search open in the list pane beside the detail", async () => {
     const { container } = await renderList(() => {}, true);
     expect(searchField(container)).not.toBeNull();
