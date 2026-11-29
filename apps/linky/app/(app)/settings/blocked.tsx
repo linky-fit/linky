@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { BlockedScreen } from "../../../src/contacts/BlockedScreen";
 
-export default function SettingsBlockedScreen() {
-  return <NotBuilt kind="settingsBlocked" />;
+export default function SettingsBlockedRoute() {
+  return <BlockedScreen />;
 }

@@ -162,7 +162,7 @@ test("navigation follows browser history without remounting the shell, and a res
   });
 
   await test.step("logging out and restoring the seed signs the same identity back in", async () => {
-    await gotoRoute(page, "contacts");
+    await gotoRoute(page, "settings");
     const signedInNpub = await page.getByTestId("session-npub").textContent();
     const seed = await page.evaluate(
       (key) => localStorage.getItem(key),
@@ -177,7 +177,7 @@ test("navigation follows browser history without remounting the shell, and a res
     // A whole phrase in the first slot submits itself.
     await page.getByLabel("Word 1", { exact: true }).fill(seed);
     await reloaded;
-    await gotoRoute(page, "contacts");
+    await gotoRoute(page, "settings");
     await expect(page.getByTestId("session-npub")).toHaveText(
       signedInNpub ?? "",
       { timeout: 30_000 },

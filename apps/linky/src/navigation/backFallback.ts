@@ -1,5 +1,9 @@
 import type { Route } from "./routes";
 
 /** The browser's back button belongs to the browser; the top bar's back runs `goBack`. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- keeps the native signature
-export const useBackFallback = (_from: Route): void => {};
+export const useBackFallback = (
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- keeps the native signature
+  _from: Route,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- keeps the native signature
+  _onBack?: () => void,
+): void => {};

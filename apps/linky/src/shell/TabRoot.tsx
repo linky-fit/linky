@@ -1,18 +1,63 @@
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { EmptyState, Stack, useMedia } from "@linky-fit/ui";
-import { AppScreen } from "../navigation/AppScreen";
-import { NotBuiltBody } from "../navigation/NotBuilt";
+import { useAtom } from "@linky-fit/linkstr-react";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { contactsFilterOpenAtom } from "@linky-fit/linky-core/state/contacts/contactsList";
+import {
+  EmptyState,
+  IconButton,
+  Screen,
+  ScrollView,
+  Stack,
+  useMedia,
+} from "@linky-fit/ui";
+import type { ReactNode } from "react";
+import { ContactsList } from "../contacts/ContactsList";
+import { AppScreen } from "../navigation/AppScreen";
+import { useNavigate } from "../navigation/navigate";
+import { NotBuiltBody } from "../navigation/NotBuilt";
 import type { Section, TabKind } from "../navigation/routes";
-import { ContactsHome } from "./ContactsHome";
+import { ProfileView } from "../profile/ProfileView";
+import { SessionHome } from "./SessionHome";
+
+/** A scrolling body for a section that does not scroll itself. */
+function Scrolling({ children }: { readonly children: ReactNode }) {
+  return (
+    <ScrollView flex={1} keyboardShouldPersistTaps="handled">
+      <Screen>{children}</Screen>
+    </ScrollView>
+  );
+}
 
 /** What a main section shows: in the list pane beside the detail on wide screens, as the tab on phones. */
-export function SectionHome({ kind }: { readonly kind: TabKind }) {
-  return kind === "contacts" ? (
-    <ContactsHome />
-  ) : (
-    <NotBuiltBody route={{ kind }} />
-  );
+export function SectionHome({
+  kind,
+  inPane = false,
+}: {
+  readonly kind: TabKind;
+  readonly inPane?: boolean;
+}) {
+  switch (kind) {
+    case "contacts":
+      return <ContactsList inPane={inPane} />;
+    case "profile":
+      return (
+        <Scrolling>
+          <ProfileView />
+        </Scrolling>
+      );
+    case "settings":
+      return (
+        <Scrolling>
+          <SessionHome />
+        </Scrolling>
+      );
+    default:
+      return (
+        <Scrolling>
+          <NotBuiltBody route={{ kind }} />
+        </Scrolling>
+      );
+  }
 }
 
 /** Sections whose list moves into the pane beside the detail on wide screens. */
@@ -25,13 +70,47 @@ const SELECT_HINT = {
 const hasListPane = (kind: TabKind): kind is keyof typeof SELECT_HINT =>
   kind in SELECT_HINT;
 
+/** The action a tab root shows where a pushed screen has back: the contacts search, the profile's edit. */
+function TabLeading({ kind }: { readonly kind: TabKind }) {
+  const { t } = useTranslation();
+  const { push } = useNavigate();
+  const [filterOpen, setFilterOpen] = useAtom(contactsFilterOpenAtom);
+  if (kind === "contacts")
+    return (
+      <IconButton
+        icon="Search"
+        size="sm"
+        variant={filterOpen ? "secondary" : "ghost"}
+        accessibilityLabel={t("contactsFilterToggle")}
+        testID="contacts-search-toggle"
+        onPress={() => setFilterOpen(!filterOpen)}
+      />
+    );
+  if (kind === "profile")
+    return (
+      <IconButton
+        icon="Pencil"
+        size="sm"
+        accessibilityLabel={t("edit")}
+        testID="profile-edit-button"
+        onPress={() => push({ kind: "profileEdit" })}
+      />
+    );
+  return null;
+}
+
 /** A tab's screen; on wide screens a section with a list pane shows what to pick instead. */
 export function TabRoot({ kind }: { readonly kind: TabKind }) {
   const { t } = useTranslation();
   const { wide } = useMedia();
+  const picks = wide && hasListPane(kind);
   return (
-    <AppScreen route={{ kind }}>
-      {wide && hasListPane(kind) ? (
+    <AppScreen
+      route={{ kind }}
+      fill
+      leading={picks ? null : <TabLeading kind={kind} />}
+    >
+      {picks ? (
         <Stack flex={1} justifyContent="center">
           <EmptyState
             icon={SELECT_HINT[kind].icon}

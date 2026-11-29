@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { ChatPlaceholder } from "../../../src/contacts/ChatPlaceholder";
 
 export default function ChatScreen() {
-  return <NotBuilt kind="chat" />;
+  return <ChatPlaceholder />;
 }

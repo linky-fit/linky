@@ -1,4 +1,5 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
+import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
@@ -7,7 +8,6 @@ import {
   NavigationRail,
   Pressable,
   Row,
-  ScrollView,
   Stack,
   TabBar,
   Text,
@@ -51,7 +51,15 @@ const useSectionItem = () => {
 
 function ProfileAvatar({ size }: { readonly size?: "xs" | undefined }) {
   const npub = useAtomValue(currentNpubAtom);
-  return <Avatar name={npub ? formatShortNpub(npub) : "?"} size={size} />;
+  const { effectiveProfileName, effectiveProfilePicture } =
+    useEffectiveProfile();
+  return (
+    <Avatar
+      name={effectiveProfileName ?? (npub ? formatShortNpub(npub) : "?")}
+      uri={effectiveProfilePicture ?? undefined}
+      size={size}
+    />
+  );
 }
 
 /** The docked tab bar of phone screens, shown on the tab roots. */
@@ -144,14 +152,12 @@ export function SectionListPane() {
       borderColor="$borderColor"
       testID="section-list-pane"
     >
-      <ScrollView flex={1}>
-        <Stack padding="$xl" gap="$lg">
-          <Text variant="heading" color="$colorStrong" role="heading">
-            {t(titleOf(section))}
-          </Text>
-          <SectionHome kind={section} />
-        </Stack>
-      </ScrollView>
+      <Stack paddingHorizontal="$xl" paddingTop="$xl">
+        <Text variant="heading" color="$colorStrong" role="heading">
+          {t(titleOf(section))}
+        </Text>
+      </Stack>
+      <SectionHome kind={section} inPane />
     </Stack>
   );
 }

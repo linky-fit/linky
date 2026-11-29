@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../../src/navigation/NotBuilt";
+import { ContactEditScreen } from "../../../../src/contacts/ContactEditScreen";
 
-export default function ContactEditScreen() {
-  return <NotBuilt kind="contactEdit" />;
+export default function ContactEditRoute() {
+  return <ContactEditScreen />;
 }
