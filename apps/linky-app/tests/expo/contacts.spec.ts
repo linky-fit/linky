@@ -83,7 +83,10 @@ test("a contact saved by npub follows its profile, and blocking, unblocking and 
       await expectRoute(bob.page, "contacts");
       await expect(bob.page.getByText("No contacts yet.")).toBeVisible();
 
-      await gotoRoute(bob.page, "settings/blocked");
+      await visible(bob.page, "open-menu").click();
+      await expectRoute(bob.page, "settings");
+      await visible(bob.page, "settings-blocked").click();
+      await expectRoute(bob.page, "settings/blocked");
       const unblock = bob.page.getByRole("button", { name: "Unblock" });
       await expect(unblock).toBeVisible();
       await unblock.click();
