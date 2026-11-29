@@ -119,6 +119,7 @@ describe("WalletOverlays", () => {
       sourceMint: "https://other.example",
       targetMint: "https://default.example",
       sourceBalance: 80,
+      maxFromSource: 80,
       targetBalance: 10,
     };
     const renderOffer = async () => {
@@ -156,6 +157,7 @@ describe("WalletOverlays", () => {
       expect(registry.get(mintMoveOfferAtom)).toMatchObject({
         sourceMint: "https://other.example",
         sourceBalance: 60,
+        maxFromSource: 60,
       });
     });
   });

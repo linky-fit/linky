@@ -33,14 +33,16 @@ vi.mock("@linky-fit/linky-core/react/wallet/useMintInfo", () => ({
 
 import { MintMoveFunds } from "./MintMoveFunds";
 
-const estimateOf = (move: MintMove) =>
+const estimateOf = (move: MintMove, lightningFeeReserve = 2) =>
   new AutoswapEstimate({
     sourceMint: MintUrl.make(STORED_SOURCE),
     targetMint: MintUrl.make(move.targetMint),
     amount: Amount.make(move.amountSat ?? 80),
-    lightningFeeReserve: NonNegativeAmount.make(2),
+    lightningFeeReserve: NonNegativeAmount.make(lightningFeeReserve),
     inputFee: NonNegativeAmount.make(1),
-    totalFromSource: Amount.make((move.amountSat ?? 80) + 3),
+    totalFromSource: Amount.make(
+      (move.amountSat ?? 80) + lightningFeeReserve + 1,
+    ),
   });
 
 const renderForm = (available = 80, onMoved = vi.fn()) =>
@@ -66,7 +68,7 @@ describe("MintMoveFunds", () => {
     fake.moveConfirmedMintFunds.mockReset();
   });
 
-  it("prices the move first, then moves exactly the priced source, target, amount and balance", async () => {
+  it("prices the move first, then moves exactly the priced source, target and arrival, at most the priced total", async () => {
     fake.moveConfirmedMintFunds.mockResolvedValue("moved");
     const onMoved = vi.fn();
     const container = await renderForm(80, onMoved);
@@ -81,6 +83,7 @@ describe("MintMoveFunds", () => {
       sourceMint: STORED_SOURCE,
       targetMint: TARGET,
       amountSat: 30,
+      maxFromSource: 33,
       sourceBalance: 80,
     } satisfies ConfirmedMintMove);
     expect(onMoved).toHaveBeenCalledTimes(1);
@@ -104,18 +107,27 @@ describe("MintMoveFunds", () => {
     expect(fake.moveConfirmedMintFunds).toHaveBeenCalledWith({
       sourceMint: STORED_SOURCE,
       targetMint: TARGET,
+      maxFromSource: 80,
       sourceBalance: 80,
-    });
+    } satisfies ConfirmedMintMove);
   });
 
-  it("asks for a new estimate when the move is no longer what was confirmed", async () => {
+  it("prices the move again and shows the new numbers when it is no longer what was confirmed", async () => {
     fake.moveConfirmedMintFunds.mockResolvedValue("changed");
     const onMoved = vi.fn();
     const container = await renderForm(80, onMoved);
+    await key(container, "C");
+    await key(container, "3");
+    await key(container, "0");
     await press(byTestId(container, "mint-move-estimate"));
+    expect(container.textContent).toContain("33 sat");
+    fake.estimateMintMove.mockImplementation(async (move: MintMove) =>
+      estimateOf(move, 6),
+    );
     await press(byTestId(container, "mint-move-confirm"));
-    expect(byTestId(container, "mint-move-confirm")).toBeNull();
-    expect(byTestId(container, "mint-move-estimate")).not.toBeNull();
+    expect(fake.estimateMintMove).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain("37 sat");
+    expect(byTestId(container, "mint-move-confirm")).not.toBeNull();
     expect(onMoved).not.toHaveBeenCalled();
   });
 

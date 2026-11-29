@@ -234,6 +234,7 @@ describe("moveConfirmedMintFunds", () => {
     sourceMint: "https://foreign.example",
     targetMint: TARGET,
     sourceBalance: 80,
+    maxFromSource: 80,
   };
   const offer: ConfirmedMintMove = { ...sweep, targetBalance: 10 };
 
@@ -283,21 +284,51 @@ describe("moveConfirmedMintFunds", () => {
       balances: { [TARGET]: 10, [FOREIGN_STORED]: 30 },
     });
 
-    await commands.moveConfirmedMintFunds({ ...sweep, amountSat: 25 });
+    await commands.moveConfirmedMintFunds({
+      ...sweep,
+      amountSat: 25,
+      maxFromSource: 28,
+    });
 
     expect(linkshu.autoswapCashu).toHaveBeenCalledWith({
       sourceMint: FOREIGN_STORED,
       targetMint: TARGET,
       amountSat: 25,
+      maxFromSourceSat: 28,
     });
+  });
+
+  it("asks again when fresh fees would take more than the confirmed total", async () => {
+    // linkshu refuses an attempt priced above maxFromSource before its melt.
+    const { commands, linkshu } = setup({
+      autoswapCashu: async () =>
+        Result.fail(
+          new InsufficientFunds({
+            mint: MintUrl.make(FOREIGN_STORED),
+            required: Amount.make(29),
+            available: NonNegativeAmount.make(28),
+          }),
+        ),
+    });
+
+    expect(
+      await commands.moveConfirmedMintFunds({
+        ...sweep,
+        amountSat: 25,
+        maxFromSource: 28,
+      }),
+    ).toEqual({ _tag: "Changed" });
+    expect(linkshu.autoswapCashu).toHaveBeenCalledWith(
+      expect.objectContaining({ amountSat: 25, maxFromSourceSat: 28 }),
+    );
   });
 
   it.each([
     ["a sweep whose source balance changed", sweep, { [FOREIGN_STORED]: 79 }],
     [
-      "an amount the source no longer holds",
-      { ...sweep, amountSat: 50 },
-      { [FOREIGN_STORED]: 40 },
+      "an amount and fees the source no longer holds",
+      { ...sweep, amountSat: 50, maxFromSource: 53 },
+      { [FOREIGN_STORED]: 52 },
     ],
     [
       "an offer whose target received funds meanwhile",
