@@ -524,6 +524,8 @@ export const de = {
   mintMoveDone: "{amount} zu {mint} verschoben, Lightning-Gebühr {fee}.",
   mintMovePending:
     "Die Zahlung ist raus; der Ziel-Mint schreibt das Guthaben im Hintergrund gut.",
+  mintMoveChanged:
+    "Die Guthaben haben sich seit deiner Bestätigung geändert. Nichts wurde verschoben; prüfe die Verschiebung und bestätige erneut.",
   mintMoveFailed: "Verschieben fehlgeschlagen",
   allowTestMints: "Test-Mints erlauben",
   mintTestMintNotAllowed:

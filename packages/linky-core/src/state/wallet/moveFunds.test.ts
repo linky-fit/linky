@@ -1,6 +1,9 @@
 import {
+  Amount,
+  InsufficientFunds,
   MintUnreachable,
   MintUrl,
+  NonNegativeAmount,
   PaymentFailed,
   QuoteId,
 } from "@linky-fit/linkshu";
@@ -12,7 +15,11 @@ import {
   walletBalancesOf,
 } from "../../testing/walletFakes";
 import type { LinkshuCommands } from "../linkshu/commands";
-import { makeMoveFundsCommands, type MintMove } from "./moveFunds";
+import {
+  makeMoveFundsCommands,
+  type ConfirmedMintMove,
+  type MintMove,
+} from "./moveFunds";
 import { makeWalletOps } from "./opQueue";
 
 const TARGET = "https://cashu.cz";
@@ -219,5 +226,119 @@ describe("meltToDefaultMint", () => {
       _tag: "Failed",
       detail: expect.any(String),
     });
+  });
+});
+
+describe("moveConfirmedMintFunds", () => {
+  const sweep: ConfirmedMintMove = {
+    sourceMint: "https://foreign.example",
+    targetMint: TARGET,
+    sourceBalance: 80,
+  };
+  const offer: ConfirmedMintMove = { ...sweep, targetBalance: 10 };
+
+  it("sweeps the confirmed source under the spelling linkshu stored", async () => {
+    const { commands, linkshu } = setup();
+    const onStarted = vi.fn();
+
+    const outcome = await commands.moveConfirmedMintFunds(sweep, {
+      onStarted,
+    });
+
+    expect(outcome._tag).toBe("Moved");
+    expect(onStarted).toHaveBeenCalledTimes(1);
+    expect(linkshu.autoswapCashu).toHaveBeenCalledWith({
+      sourceMint: FOREIGN_STORED,
+      targetMint: TARGET,
+    });
+  });
+
+  it("moves exactly the confirmed amount while the source still holds it", async () => {
+    const { commands, linkshu } = setup({
+      balances: { [TARGET]: 10, [FOREIGN_STORED]: 30 },
+    });
+
+    await commands.moveConfirmedMintFunds({ ...sweep, amountSat: 25 });
+
+    expect(linkshu.autoswapCashu).toHaveBeenCalledWith({
+      sourceMint: FOREIGN_STORED,
+      targetMint: TARGET,
+      amountSat: 25,
+    });
+  });
+
+  it.each([
+    ["a sweep whose source balance changed", sweep, { [FOREIGN_STORED]: 79 }],
+    [
+      "an amount the source no longer holds",
+      { ...sweep, amountSat: 50 },
+      { [FOREIGN_STORED]: 40 },
+    ],
+    [
+      "an offer whose target received funds meanwhile",
+      offer,
+      { [TARGET]: 30, [FOREIGN_STORED]: 80 },
+    ],
+    [
+      "an offer whose largest other mint is now another one",
+      offer,
+      {
+        [TARGET]: 10,
+        [FOREIGN_STORED]: 80,
+        "https://bigger.example": 90,
+      },
+    ],
+  ])("asks again instead of moving for %s", async (_case, move, balances) => {
+    const { commands, linkshu } = setup({ balances });
+    const onStarted = vi.fn();
+
+    expect(await commands.moveConfirmedMintFunds(move, { onStarted })).toEqual({
+      _tag: "Changed",
+    });
+    expect(onStarted).not.toHaveBeenCalled();
+    expect(linkshu.autoswapCashu).not.toHaveBeenCalled();
+  });
+
+  it("asks again when the default mint changed since the offer", async () => {
+    const { commands, linkshu } = setup({
+      defaultMint: "https://other-default.example",
+    });
+
+    expect(await commands.moveConfirmedMintFunds(offer)).toEqual({
+      _tag: "Changed",
+    });
+    expect(linkshu.autoswapCashu).not.toHaveBeenCalled();
+  });
+
+  it("asks again when the source can no longer cover the move and its fees", async () => {
+    const { commands } = setup({
+      autoswapCashu: async () =>
+        Result.fail(
+          new InsufficientFunds({
+            mint: MintUrl.make(FOREIGN_STORED),
+            required: Amount.make(82),
+            available: NonNegativeAmount.make(80),
+          }),
+        ),
+    });
+
+    expect(await commands.moveConfirmedMintFunds(sweep)).toEqual({
+      _tag: "Changed",
+    });
+  });
+
+  it("moves once for a double confirmation", async () => {
+    const { commands, linkshu } = setup();
+
+    const outcomes = await Promise.all([
+      commands.moveConfirmedMintFunds(offer),
+      commands.moveConfirmedMintFunds(offer),
+    ]);
+
+    expect(outcomes.map((outcome) => outcome._tag).sort()).toEqual([
+      "Busy",
+      "Moved",
+    ]);
+    expect(linkshu.autoswapCashu).toHaveBeenCalledTimes(1);
   });
 });
