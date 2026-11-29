@@ -25,10 +25,8 @@ import { MeltDraft } from "../melt/domain";
 import type { MeltError, MeltQuote } from "../melt/domain";
 import {
   feeInclusiveTotal,
-  inputFeeAllowance,
-  inputFeeForProofs,
   proofsWorthSpending,
-  selectableForTarget,
+  selectionInputFee,
 } from "../mint/internal/keysetFees";
 import {
   boundKeysetId,
@@ -142,10 +140,7 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
           source,
           quote.amount + quote.feeReserve,
         );
-        return (
-          inputs +
-          inputFeeForProofs(source, selectableForTarget(source, worthy, inputs))
-        );
+        return inputs + selectionInputFee(source, worthy, inputs);
       });
 
     /**
@@ -188,9 +183,9 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
     /**
      * The source's melt quote for `quote`'s invoice, when the most paying it
      * can take (`sourceCost`, as `estimate` prices `totalFromSource`) stays
-     * within `maxFromSource`. `required` leaves out the claim's input-fee
-     * allowance, as the melt's own shortage does, so a sweep steps down by
-     * the same rule.
+     * within `maxFromSource`. `required` leaves out the claim's input fee,
+     * as the melt's own shortage does, so a sweep steps down by the same
+     * rule.
      */
     const meltQuoteWithin = (
       draft: AutoswapDraft,
@@ -356,17 +351,16 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
         return yield* Effect.fromResult(outcome);
       });
 
-    /** Move the whole balance, or `maxFromSource` of it, stepping down until the fees fit. */
+    /** Move `budget`, the whole balance or `maxFromSource` of it, stepping down until the fees fit. */
     const sweep = (
       draft: AutoswapDraft,
       target: LoadedWallet,
       keysetId: PendingAutoswapClaim["keysetId"],
       inputFee: number,
-      available: number,
+      budget: number,
     ): Effect.Effect<AutoswapReceipt, AutoswapError> =>
       Effect.gen(function* () {
-        let amount =
-          Math.min(available, draft.maxFromSource ?? available) - inputFee;
+        let amount = budget - inputFee;
         let shortfall: InsufficientFunds | null = null;
         for (let attempt = 0; attempt < MAX_AMOUNT_ATTEMPTS; attempt += 1) {
           if (amount <= 0) break;
@@ -394,7 +388,7 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
           new InsufficientFunds({
             mint: draft.sourceMint,
             required: Amount.make(Math.max(inputFee, 1)),
-            available: NonNegativeAmount.make(available),
+            available: NonNegativeAmount.make(budget),
           });
       });
 
@@ -414,18 +408,26 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
           unit: sat,
           reason: "autoswap",
         });
-        // Upper bound on what the melt's own swap pays the source mint in
-        // cashu input fees; the Lightning fee reserve is learned per attempt.
-        const inputFeeOf = (selection: SpendSelection) =>
-          inputFeeAllowance(source, selection.spendable.length);
+        // The funding swap's input fee, counted as `estimate` counts it; the
+        // Lightning fee reserve is learned per attempt.
+        const inputFeeOf = (selection: SpendSelection, amount: number) =>
+          selectionInputFee(
+            source,
+            selection.spendable.map(toDomainProof),
+            amount,
+          );
         if (draft.amount === undefined) {
           const selection = yield* selectSource;
+          const budget = Math.min(
+            selection.available,
+            draft.maxFromSource ?? selection.available,
+          );
           return yield* sweep(
             draft,
             target,
             keysetId,
-            inputFeeOf(selection),
-            selection.available,
+            inputFeeOf(selection, budget),
+            budget,
           );
         }
         const [selection, quote] = yield* Effect.all(
@@ -441,7 +443,7 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
           keysetId,
           draft.amount,
           quote,
-          inputFeeOf(selection),
+          inputFeeOf(selection, draft.amount),
           selection.available,
         );
       }).pipe(
