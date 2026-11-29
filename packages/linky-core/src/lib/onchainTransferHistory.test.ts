@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { onchainTransferViewFixture } from "@linky-fit/linky-core/testing/onchainTransfers";
+import { onchainTransferViewFixture } from "../testing/onchainTransfers";
 import { withOnchainTransfers } from "./onchainTransferHistory";
 import type { TransactionItem } from "@linky-fit/linky-core/lib/transactionHistory";
 

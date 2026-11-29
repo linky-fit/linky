@@ -1,7 +1,7 @@
 import { parseTokenText } from "@linky-fit/linkshu";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import { parseProfileShareUrl } from "@linky-fit/linky-core/utils/profileShareUrl";
-import { safeDecodeURIComponent } from "@linky-fit/linky-core/utils/url";
+import { normalizeNpubIdentifier } from "./nostrNpub";
+import { parseProfileShareUrl } from "./profileShareUrl";
+import { safeDecodeURIComponent } from "./url";
 
 interface NativeDeepLinkScanText {
   kind: "scan-text";

@@ -1,13 +1,9 @@
 import { getLightningInvoicePreview } from "@linky-fit/linkshu";
-import type { Tone } from "@linky-fit/ui";
 import React from "react";
-import type { Translate } from "@linky-fit/linky-core/i18n/index";
-import {
-  formatClockTime,
-  formatInteger,
-} from "@linky-fit/linky-core/utils/formatting";
-import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
-import { createCashuTokenId } from "@linky-fit/linky-core/lib/cashuTokenIdentity";
+import type { Translate } from "../../i18n/index";
+import { formatClockTime, formatInteger } from "../../utils/formatting";
+import { asNonEmptyString } from "../../utils/validation";
+import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
 import {
   withOnchainTransfers,
   type HistoryEntry,
@@ -21,22 +17,22 @@ import {
   readStringArrayFromJson,
   transactionTitleKey,
   type TransactionItem,
-} from "@linky-fit/linky-core/lib/transactionHistory";
+} from "../../lib/transactionHistory";
 import {
   receivedSatByRequestId,
   transactionRequestStatus,
   type TransactionRequestStatus,
-} from "@linky-fit/linky-core/lib/paymentRequestStatus";
+} from "../../lib/paymentRequestStatus";
 import { calculateTransactionHistoryFee } from "../../lib/transactionHistoryFee";
-import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
+import { useNostrPictureByNpub } from "../contacts/useProfileCache";
 import { useDisplayAmounts, useTranslation } from "../shell";
 import {
   useContactRows,
   useMessageRows,
   useTransactionRecords,
   useWalletOperations,
-} from "@linky-fit/linky-core/react/useLinksync";
-import { useOnchainTransfers } from "../useOnchainTransfers";
+} from "../useLinksync";
+import { useOnchainTransfers } from "./useOnchainTransfers";
 import { useRecurringPaymentOrders } from "./useRecurringPaymentOrders";
 
 export interface ContactSummary {
@@ -55,6 +51,9 @@ export interface TransactionDetailEntry {
   label: string;
   values: TransactionDetailValue[];
 }
+
+/** A status pill's tone, one of the tones `@linky-fit/ui` components take. */
+export type Tone = "neutral" | "accent" | "warning" | "danger" | "info";
 
 export interface TransactionStatusPill {
   label: string;

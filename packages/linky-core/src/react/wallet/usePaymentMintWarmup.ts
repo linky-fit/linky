@@ -1,12 +1,11 @@
 import type { MintBalance } from "@linky-fit/linkshu";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import type { Route } from "../../../types/route";
-import type { WarmCashuMint } from "@linky-fit/linky-core/state/linkshu/commands";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { useScanIsOpen } from "../shell/scan";
+import type { WarmCashuMint } from "../../state/linkshu/commands";
+import { platformAtom } from "../../state/platform";
+import { scanIsOpenAtom } from "../../state/shell/scan";
 
-const PAYMENT_INTENT_ROUTES = new Set<Route["kind"]>([
+const PAYMENT_INTENT_ROUTES = new Set<string>([
   "manualPay",
   "contactPay",
   "lnAddressPay",
@@ -15,13 +14,13 @@ const PAYMENT_INTENT_ROUTES = new Set<Route["kind"]>([
 ]);
 
 export const isPaymentIntentActive = (
-  routeKind: Route["kind"],
+  routeKind: string,
   scanIsOpen: boolean,
 ): boolean => scanIsOpen || PAYMENT_INTENT_ROUTES.has(routeKind);
 
 interface UsePaymentMintWarmupParams {
   readonly mintBalances: ReadonlyArray<MintBalance>;
-  readonly routeKind: Route["kind"];
+  readonly routeKind: string;
   readonly warmCashuMint: WarmCashuMint | null;
 }
 
@@ -34,7 +33,7 @@ export const usePaymentMintWarmup = ({
   routeKind,
   warmCashuMint,
 }: UsePaymentMintWarmupParams): void => {
-  const scanIsOpen = useScanIsOpen();
+  const scanIsOpen = useAtomValue(scanIsOpenAtom);
   const { lifecycle } = useAtomValue(platformAtom);
   const active = isPaymentIntentActive(routeKind, scanIsOpen);
 

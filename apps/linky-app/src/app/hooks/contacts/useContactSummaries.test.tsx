@@ -6,7 +6,7 @@ import {
   type ContactSummary,
   isPayableContact,
   useContactSummaries,
-} from "./useContactSummaries";
+} from "@linky-fit/linky-core/react/contacts/useContactSummaries";
 
 const rows = vi.hoisted((): ContactRowLike[] => []);
 vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({

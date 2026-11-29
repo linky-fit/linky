@@ -10,7 +10,7 @@ import { vi } from "vitest";
 import type { ProbeLightningFee } from "../app/hooks/composition/useLinkshuComposition";
 import type * as MintInfoHooks from "../app/hooks/mint/useMintInfo";
 import type * as Shell from "../app/hooks/shell";
-import type { MintMove } from "../app/hooks/mint/useMoveMintFunds";
+import type { MintMove } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
 import type { MintRuntime } from "@linky-fit/linky-core/state/wallet/mintInfo";
 import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
 import type { LocalMintInfoRow } from "@linky-fit/linky-core/types/appTypes";

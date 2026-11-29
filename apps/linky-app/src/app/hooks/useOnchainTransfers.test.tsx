@@ -71,7 +71,7 @@ vi.mock("./wallet/useWalletCommands", () => ({
 vi.mock("./contacts/useSaveNpubContact", () => ({
   useSaveNpubContact: () => saveNpubContact,
 }));
-vi.mock("./useOwnNprofile", () => ({
+vi.mock("@linky-fit/linky-core/react/wallet/useOwnNprofile", () => ({
   useOwnNprofile: () => state.ownNprofile,
 }));
 vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({

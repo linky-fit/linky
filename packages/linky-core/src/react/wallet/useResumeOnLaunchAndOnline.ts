@@ -1,12 +1,16 @@
 import React from "react";
 
+/** Calls `listener` each time the device can reach the network again; returns the unsubscribe. */
+export type SubscribeReconnect = (listener: () => void) => () => void;
+
 /**
  * Runs `resume` once per function identity (a new instance arrives with each
- * composed runtime) and again whenever the browser comes back online, because
+ * composed runtime) and again on every `subscribeReconnect` signal, because
  * work interrupted while offline waits for the next resume pass.
  */
 export const useResumeOnLaunchAndOnline = (
   resume: (() => void) | null,
+  subscribeReconnect: SubscribeReconnect,
 ): void => {
   const resumedForRef = React.useRef<(() => void) | null>(null);
 
@@ -16,9 +20,6 @@ export const useResumeOnLaunchAndOnline = (
       resumedForRef.current = resume;
       resume();
     }
-    window.addEventListener("online", resume);
-    return () => {
-      window.removeEventListener("online", resume);
-    };
-  }, [resume]);
+    return subscribeReconnect(resume);
+  }, [resume, subscribeReconnect]);
 };

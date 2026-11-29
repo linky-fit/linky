@@ -1,4 +1,4 @@
-import { useLatest } from "../../hooks/useLatest";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import {
   createAnimatedQrReader,
   isAnimatedQrFrame,

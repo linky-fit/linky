@@ -7,7 +7,7 @@ import {
   useRefreshMintInfo,
 } from "../app/hooks/mint/useMintInfo";
 import { getMintFeePpk } from "@linky-fit/linky-core/lib/mintInfoHelpers";
-import { useLightningFeeProbe } from "../app/hooks/mint/useLightningFeeProbe";
+import { useLightningFeeProbe } from "@linky-fit/linky-core/react/wallet/useLightningFeeProbe";
 import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
 import { formatDisplayAmountText } from "@linky-fit/linky-core/utils/displayAmounts";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";

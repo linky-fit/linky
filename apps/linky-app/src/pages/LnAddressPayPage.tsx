@@ -5,7 +5,7 @@ import { useWalletBalance } from "../app/hooks/wallet/useWalletInventory";
 import {
   useKnownLnAddressPayContact,
   useLnAddressPayDraft,
-} from "../app/hooks/wallet/usePaymentDrafts";
+} from "@linky-fit/linky-core/react/wallet/usePaymentDrafts";
 import { LightningFeeHint } from "../components/LightningFeeHint";
 import { LnurlPayPreviewNotices } from "../components/LnurlPayPreviewNotices";
 import { PaymentAmountPanel } from "../components/PaymentAmountPanel";

@@ -1,6 +1,6 @@
 import { useAtomSuspense } from "@linky-fit/linkstr-react";
-import { ownerStorageAtom } from "@linky-fit/linky-core/state/wallet/ownerStorage";
-import { paymentLogAtom } from "@linky-fit/linky-core/state/wallet/paymentLog";
+import { ownerStorageAtom } from "../../state/wallet/ownerStorage";
+import { paymentLogAtom } from "../../state/wallet/paymentLog";
 
 /** The session owner's payment history and telemetry queue. */
 export const usePaymentLog = () => useAtomSuspense(paymentLogAtom).value;

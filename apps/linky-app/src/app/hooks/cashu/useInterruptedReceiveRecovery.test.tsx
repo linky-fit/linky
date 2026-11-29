@@ -4,7 +4,7 @@ import { DecodedToken, encodeToken, TokenTransfer } from "@linky-fit/linkshu";
 import { createTransferFixture } from "@linky-fit/linky-core/testing/cashuInventory";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import { useInterruptedReceiveRecovery } from "./useInterruptedReceiveRecovery";
+import { useInterruptedReceiveRecovery } from "@linky-fit/linky-core/react/wallet/useInterruptedReceiveRecovery";
 
 const transfer = (
   id: string,

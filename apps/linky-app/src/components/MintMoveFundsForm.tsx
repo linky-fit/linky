@@ -10,7 +10,7 @@ import {
 } from "@linky-fit/ui";
 import React from "react";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
-import type { MintMove } from "../app/hooks/mint/useMoveMintFunds";
+import type { MintMove } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
 import type { MintIcon as MintIconSource } from "@linky-fit/linky-core/utils/mint";
 import {
   formatMintLabel,

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
+import { buildCashuToken } from "../testing/cashuToken";
 import {
   buildCashuDeepLink,
   buildCashuShareUrl,
   parseNativeDeepLinkUrl,
 } from "./deepLinks";
-import { buildProfileShareUrl } from "@linky-fit/linky-core/utils/profileShareUrl";
+import { buildProfileShareUrl } from "./profileShareUrl";
 
 const NPUB = "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
 

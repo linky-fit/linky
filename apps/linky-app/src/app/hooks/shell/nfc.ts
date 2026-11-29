@@ -6,7 +6,7 @@ import {
   startNativeNfcWrite,
   supportsNativeNfcWrite,
 } from "../../../platform/nativeBridge";
-import { buildCashuDeepLink } from "../../../utils/deepLinks";
+import { buildCashuDeepLink } from "@linky-fit/linky-core/utils/deepLinks";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import {

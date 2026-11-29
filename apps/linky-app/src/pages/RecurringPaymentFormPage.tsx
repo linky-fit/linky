@@ -33,15 +33,15 @@ import {
   contactSummaryLabel,
   isPayableContact,
   useContactSummaries,
-} from "../app/hooks/contacts/useContactSummaries";
-import { useRecurringPaymentOrders } from "../app/hooks/payments/useRecurringPaymentOrders";
+} from "@linky-fit/linky-core/react/contacts/useContactSummaries";
+import { useRecurringPaymentOrders } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders";
 import { useLinkyContact } from "../app/hooks/useFeedbackContact";
 import { recurringAmountFromInput } from "../app/lib/recurringAmount";
 import {
   dateTimeLocalToEpoch,
   epochToDateTimeLocal,
   nextFullHourSec,
-} from "../app/lib/recurringPaymentDisplay";
+} from "@linky-fit/linky-core/lib/recurringPaymentDisplay";
 import { AmountKeypad } from "../components/AmountKeypad";
 import { ContactPicker } from "../components/ContactPicker";
 import { PaymentNoteInput } from "../components/PaymentNoteInput";

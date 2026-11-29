@@ -1,5 +1,5 @@
 import { useMintIcons } from "../app/hooks/mint/useMintInfo";
-import { useReceivedSatByRequestId } from "../app/hooks/wallet/useReceivedSatByRequestId";
+import { useReceivedSatByRequestId } from "@linky-fit/linky-core/react/wallet/useReceivedSatByRequestId";
 import { useWalletCommands } from "../app/hooks/wallet/useWalletCommands";
 import {
   Avatar,
@@ -19,7 +19,7 @@ import {
   Text,
 } from "@linky-fit/ui";
 import { useDivRef } from "../hooks/useDivRef";
-import { useLatest } from "../hooks/useLatest";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import {
   memo,
   useCallback,

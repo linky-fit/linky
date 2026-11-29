@@ -1,12 +1,11 @@
 import type { ContactId } from "@linky-fit/linksync";
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import type { Route } from "../../../types/route";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import { lnAddressPayAtom } from "@linky-fit/linky-core/state/wallet/contactPay";
-import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
-import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
+import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { contactsAtom } from "../../state/contacts/readModel";
+import { lnAddressPayAtom } from "../../state/wallet/contactPay";
+import { useNostrPictureByNpub } from "../contacts/useProfileCache";
+import { contactPictureUrl } from "../../lib/derivedProfile";
 
 /** The lightning address pay screen's amount and note, with `useState`-style setters. */
 export const useLnAddressPayDraft = () => {
@@ -40,7 +39,7 @@ export const useLnAddressPayDraft = () => {
 };
 
 // Only a contact the user chose to pay; a lightning address never identifies one.
-export const useKnownLnAddressPayContact = (routeKind: Route["kind"]) => {
+export const useKnownLnAddressPayContact = (routeKind: string) => {
   const contactId = useAtomValue(lnAddressPayAtom, (draft) => draft.contactId);
   const contacts = useAtomValue(contactsAtom);
   const nostrPictureByNpub = useNostrPictureByNpub();

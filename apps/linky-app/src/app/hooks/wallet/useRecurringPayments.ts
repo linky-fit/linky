@@ -15,7 +15,7 @@ import type {
   LocalNostrMessage,
   LoggedPaymentEventParams,
 } from "@linky-fit/linky-core/types/appTypes";
-import { useRecurringPaymentOrders } from "../payments/useRecurringPaymentOrders";
+import { useRecurringPaymentOrders } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders";
 import { useRecurringPaymentsScheduler } from "../payments/useRecurringPaymentsScheduler";
 import { useRecurringReminderSync } from "../payments/useRecurringReminderSync";
 import { useSendTokenMessage } from "../payments/useSendTokenMessage";

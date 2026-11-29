@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { TransactionItem } from "@linky-fit/linky-core/lib/transactionHistory";
-import { historyAmountText, signedAmountText } from "./useTransactionHistory";
+import {
+  historyAmountText,
+  signedAmountText,
+} from "@linky-fit/linky-core/react/wallet/useTransactionHistory";
 
 const history = {
   formatAmountText: (amount: number | null) =>

@@ -1,9 +1,9 @@
 import { Button, Stack, TextField } from "@linky-fit/ui";
 import React from "react";
 import { useSetStatus, useTranslation } from "../app/hooks/shell";
-import { useAllowTestMints } from "../app/hooks/useAllowTestMints";
+import { useAllowTestMints } from "@linky-fit/linky-core/react/wallet/useAllowTestMints";
 import { useApplyDefaultMint } from "../app/hooks/wallet/useNpubCash";
-import { useWalletOps } from "../app/hooks/wallet/useWalletOps";
+import { useWalletOps } from "@linky-fit/linky-core/react/wallet/useWalletOps";
 import { navigateTo } from "../hooks/useRouting";
 import {
   isHiddenTestMint,

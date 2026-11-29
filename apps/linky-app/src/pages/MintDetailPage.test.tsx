@@ -22,13 +22,13 @@ vi.mock("../app/hooks/mint/useMintInfo", async () =>
   ),
 );
 
-vi.mock("../app/hooks/useAllowTestMints", async () =>
+vi.mock("@linky-fit/linky-core/react/wallet/useAllowTestMints", async () =>
   (await import("../testUtils/mintSettings")).mintSettingsMocks.allowTestMints(
     () => mintSettings,
   ),
 );
 
-vi.mock("../app/hooks/wallet/useDefaultMint", async () =>
+vi.mock("@linky-fit/linky-core/react/wallet/useDefaultMint", async () =>
   (await import("../testUtils/mintSettings")).mintSettingsMocks.defaultMint(
     () => mintSettings,
   ),
@@ -46,13 +46,13 @@ vi.mock("../app/hooks/wallet/useWalletInventory", async () =>
   ),
 );
 
-vi.mock("../app/hooks/wallet/useWalletOps", async () =>
+vi.mock("@linky-fit/linky-core/react/wallet/useWalletOps", async () =>
   (await import("../testUtils/mintSettings")).mintSettingsMocks.walletOps(
     () => mintSettings,
   ),
 );
 
-vi.mock("../app/hooks/mint/useMoveMintFunds", async () =>
+vi.mock("@linky-fit/linky-core/react/wallet/useMoveMintFunds", async () =>
   (await import("../testUtils/mintSettings")).mintSettingsMocks.moveMintFunds(
     () => mintSettings,
   ),

@@ -5,8 +5,8 @@ import {
   isTestMintUrl,
   normalizeMintUrl,
   PRODUCTION_MINTS,
-} from "@linky-fit/linky-core/utils/mint";
-import type { ProbeLightningFee } from "../composition/useLinkshuComposition";
+} from "../../utils/mint";
+import type { ProbeLightningFee } from "../../state/linkshu/commands";
 
 // A failed probe is not retried on every navigation; successes persist for a
 // day inside linkshu FeeProbe's own cache, which the probe call reads first.

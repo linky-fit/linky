@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
+import { buildCashuToken } from "../testing/cashuToken";
 import { calculateTransactionHistoryFee } from "./transactionHistoryFee";
 
 describe("calculateTransactionHistoryFee", () => {

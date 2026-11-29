@@ -53,7 +53,7 @@ import {
   useOnchainTransfersRepository,
   useTransactionRecords,
 } from "@linky-fit/linky-core/react/useLinksync";
-import { useOwnNprofile } from "./useOwnNprofile";
+import { useOwnNprofile } from "@linky-fit/linky-core/react/wallet/useOwnNprofile";
 import { useWalletCommands } from "./wallet/useWalletCommands";
 
 /** Derives the transfers' phases from their rows and the payment history into `onchainTransfersAtom`; `OnchainTransfersSync` runs it while the feature shows. */
@@ -77,15 +77,10 @@ export const useOnchainTransfersSync = (): void => {
   React.useEffect(() => () => setTransfers(null), [setTransfers]);
 };
 
-/** Whether on-chain transfers show: an on-chain operator is configured. */
-export const useOnchainTransfersShown = (): boolean =>
-  useAtomValue(onchainTransfersAtom, (transfers) => transfers !== null);
-
-const NO_ONCHAIN_TRANSFERS: readonly OnchainTransferView[] = [];
-
-/** The user's transfers with the on-chain operator, with the phase each is in; none while the feature is hidden. */
-export const useOnchainTransfers = (): readonly OnchainTransferView[] =>
-  useAtomValue(onchainTransfersAtom) ?? NO_ONCHAIN_TRANSFERS;
+export {
+  useOnchainTransfers,
+  useOnchainTransfersShown,
+} from "@linky-fit/linky-core/react/wallet/useOnchainTransfers";
 
 const UNAVAILABLE: OnchainConfigState = { status: "unavailable" };
 

@@ -13,7 +13,7 @@ import {
   historyAmountText,
   readLnurlSuccessMessage,
   type TransactionHistory,
-} from "../app/hooks/payments/useTransactionHistory";
+} from "@linky-fit/linky-core/react/wallet/useTransactionHistory";
 import type { TransactionItem } from "@linky-fit/linky-core/lib/transactionHistory";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 

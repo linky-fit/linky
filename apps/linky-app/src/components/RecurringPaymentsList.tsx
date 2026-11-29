@@ -5,12 +5,12 @@ import {
 } from "@linky-fit/recurring-payment";
 import { ListRow, opacity, Pill, Row, Stack, Text } from "@linky-fit/ui";
 import type { FC } from "react";
-import { useContactSummaries } from "../app/hooks/contacts/useContactSummaries";
+import { useContactSummaries } from "@linky-fit/linky-core/react/contacts/useContactSummaries";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import { useWalletInventory } from "../app/hooks/wallet/useWalletInventory";
-import { recurringRecipientLabel } from "../app/hooks/payments/useRecurringPaymentOrders";
+import { recurringRecipientLabel } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders";
 import { formatRecurringAmountText } from "../app/lib/recurringAmount";
-import { describeRecurringInterval } from "../app/lib/recurringPaymentDisplay";
+import { describeRecurringInterval } from "@linky-fit/linky-core/lib/recurringPaymentDisplay";
 import { navigateTo } from "../hooks/useRouting";
 import {
   formatChatDayLabel,
