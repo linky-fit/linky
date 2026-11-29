@@ -65,11 +65,12 @@ import { lightningInvoiceAutoPayLimitAtom } from "@linky-fit/linky-core/state/wa
 import { receiveTokenDraftAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { readClipboardText, useCopyText } from "../contacts/clipboard";
 import { useCurrentRoute } from "../navigation/navigate";
 import { presetMints } from "../platform/config";
 import { useNetworkReady } from "../shell/useNetworkReady";
+import { guardResumes } from "./guardResumes";
 import { useForgetTopupInvoiceRequestOffRoute } from "./topupInvoiceRequest";
 import { useLinkshuCommands } from "./useLinkshuCommands";
 import { useWalletNavigation } from "./walletNavigation";
@@ -107,8 +108,12 @@ export function WalletSync() {
   const hydrated = useAccountHydrated();
   const networkEnabled = Boolean(currentNsec) && hydrated && ready;
   const commands = useLinkshuCommands();
+  const guarded = useMemo(
+    () => commands && { ...commands, ...guardResumes(commands) },
+    [commands],
+  );
   // A resumer handed its command again runs again, as each time the app becomes ready.
-  const resumers = ready ? commands : null;
+  const resumers = ready ? guarded : null;
   const inventory = useWalletInventory();
   const { runQueued } = useWalletOps();
   const routeKind = useCurrentRoute()?.kind ?? "";
@@ -178,7 +183,7 @@ export function WalletSync() {
     resumePendingCashuTopups: resumers?.resumePendingCashuTopups ?? null,
     routeKind,
     showPaidOverlay,
-    startCashuTopup: commands?.startCashuTopup ?? null,
+    startCashuTopup: guarded?.startCashuTopup ?? null,
     subscribeReconnect: NO_RECONNECT,
     t,
     topupRecipientNprofile: useOwnNprofile(currentNpub),
