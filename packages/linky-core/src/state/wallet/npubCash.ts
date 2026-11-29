@@ -50,7 +50,11 @@ import { allowTestMintsAtom } from "../session/settings";
 import { currentNpubAtom, currentNsecAtom } from "../session/session";
 import { walletOpRunningAtom, walletOpsAtom, type WalletOps } from "./opQueue";
 import { ownerStorageAtom } from "./ownerStorage";
-import { paymentLogAtom, type PaymentLog } from "./paymentLog";
+import {
+  paymentLogAtom,
+  type OkPaymentEvent,
+  type PaymentLog,
+} from "./paymentLog";
 
 const CLAIM_IDLE_MIN_INTERVAL_MS = 25_000;
 const CLAIM_TOPUP_MIN_INTERVAL_MS = 5_000;
@@ -210,8 +214,11 @@ const reportUpstreamQuotesListed = (
  * The lightning-address quotes this device started to adopt and has not
  * settled in the sweep's ledger. A topup resume can mint such a quote before
  * the sweep does; the sweep, not the topup flow, then records its receipt,
- * and `reported` keeps a restart before the ledger write from recording it
- * again.
+ * and `reported` keeps a restart before the ledger write from announcing it
+ * again. An unreported mark stays until the ledger settles its quote, so it
+ * holds one entry per quote the sweep began and its mint has not answered
+ * definitively; a reported one, which only suppresses a repeat, also goes a
+ * day after its quote expired.
  */
 export interface NpubCashAdoptingQuotes {
   readonly start: (quote: UpstreamPaidQuote) => void;
@@ -232,8 +239,8 @@ const decodeAdoptingQuotes = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Array(AdoptingQuote)),
 );
 
-/** A paid quote stays mintable past its invoice's expiry, so a resume after a day offline still finds its mark. */
-const ADOPTING_QUOTE_GRACE_SEC = 24 * 60 * 60;
+/** How long a reported mark outlives its quote's expiry, for a sweep that settles it after a day offline. */
+const REPORTED_QUOTE_GRACE_SEC = 24 * 60 * 60;
 
 export const makeNpubCashAdoptingQuotes = (
   kv: KeyValuePort,
@@ -248,8 +255,10 @@ export const makeNpubCashAdoptingQuotes = (
       decodeAdoptingQuotes(kv.getItem(key) ?? ""),
       () => [],
     ).filter(
-      ({ expiresAt }) =>
-        expiresAt === null || expiresAt + ADOPTING_QUOTE_GRACE_SEC > now,
+      ({ expiresAt, reported }) =>
+        !reported ||
+        expiresAt === null ||
+        expiresAt + REPORTED_QUOTE_GRACE_SEC > now,
     );
   };
   const find = (mint: string, quoteId: string) =>
@@ -279,7 +288,7 @@ export const makeNpubCashAdoptingQuotes = (
       ),
     isReported: (mint, quoteId) => find(mint, quoteId)?.reported === true,
     remove: (mint, quoteId) => {
-      if (find(mint, quoteId) !== undefined) write(without(mint, quoteId));
+      if (kv.getItem(key) !== null) write(without(mint, quoteId));
     },
     has: (mint, quoteId) => find(mint, quoteId) !== undefined,
   };
@@ -327,6 +336,8 @@ export interface NpubCashDeps {
     "adoptPaidCashuQuote" | "readCashuTopupOperation" | "receiveCashuToken"
   >;
   readonly logPaymentEvent: PaymentLog["logPaymentEvent"];
+  readonly writePaymentRow: PaymentLog["writePaymentRow"];
+  readonly queuePaymentTelemetry: PaymentLog["queuePaymentTelemetry"];
   readonly ops: Pick<WalletOps, "runQueuedTask">;
   readonly ownerKey: (prefix: string) => string;
   readonly servers: NpubCashServers;
@@ -342,8 +353,10 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
     logPaymentEvent,
     ops,
     ownerKey,
+    queuePaymentTelemetry,
     servers,
     session,
+    writePaymentRow,
   } = deps;
   const authHeader = (
     url: string,
@@ -351,29 +364,28 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
     payload?: Record<string, string>,
   ) => makeNpubCashAuthHeader(deps.currentNsec, url, method, payload);
 
-  const logReceived = (
+  const receivedEvent = (
     payment: NpubCashReceived & {
       readonly unit: string | null;
       readonly note?: string | null;
       readonly details?: JsonValue;
     },
-  ) =>
-    logPaymentEvent({
-      direction: "in",
-      status: "ok",
-      transactionId: transactionIdForOperation(payment.operationId),
-      amount: payment.amount,
-      fee: null,
-      mint: payment.mint,
-      unit: payment.unit,
-      error: null,
-      contactId: null,
-      method: payment.method,
-      note: payment.note ?? null,
-      paymentType: "received_lightning",
-      phase: "receive",
-      ...(payment.details === undefined ? {} : { details: payment.details }),
-    });
+  ): OkPaymentEvent => ({
+    direction: "in",
+    status: "ok",
+    transactionId: transactionIdForOperation(payment.operationId),
+    amount: payment.amount,
+    fee: null,
+    mint: payment.mint,
+    unit: payment.unit,
+    error: null,
+    contactId: null,
+    method: payment.method,
+    note: payment.note ?? null,
+    paymentType: "received_lightning",
+    phase: "receive",
+    ...(payment.details === undefined ? {} : { details: payment.details }),
+  });
 
   /** True once the token needs no copy here: received, kept by linkshu or refused for good. */
   const receiveClaimedToken = async (
@@ -428,11 +440,13 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
           method: "cashu_receive",
           knownTokens: [tokenRaw, receipt.tokenText],
         } as const;
-        logReceived({
-          ...payment,
-          unit: receipt.unit,
-          note: readCashuTokenMemo(receipt.tokenText),
-        });
+        logPaymentEvent(
+          receivedEvent({
+            ...payment,
+            unit: receipt.unit,
+            note: readCashuTokenMemo(receipt.tokenText),
+          }),
+        );
         events.onReceived(payment);
         return true;
       } catch (error) {
@@ -520,18 +534,24 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
     return adoptOnce(quote, events);
   };
 
-  /** Marked first, in the same synchronous turn as the log and the announcement. */
-  const reportAdopted = (
+  /**
+   * The history row first, which a retry rewrites onto the same row, then the
+   * mark, then the announcement: an exit before the mark only repeats the
+   * row, one after it loses at most the announcement.
+   */
+  const reportAdopted = async (
     quote: UpstreamPaidQuote,
     payment: NpubCashReceived,
     events: NpubCashClaimEvents,
   ) => {
-    adoptingQuotes.markReported(quote.mint, quote.quoteId);
-    logReceived({
+    const event = receivedEvent({
       ...payment,
       unit: "sat",
       details: { lightningInvoice: quote.invoice, quoteId: quote.quoteId },
     });
+    await writePaymentRow(event);
+    adoptingQuotes.markReported(quote.mint, quote.quoteId);
+    queuePaymentTelemetry(event);
     events.onReceived(payment);
   };
 
@@ -562,7 +582,7 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
     });
     if (Result.isSuccess(outcome)) {
       const receipt = outcome.success;
-      reportAdopted(
+      await reportAdopted(
         quote,
         {
           amount: receipt.amount,
@@ -579,7 +599,7 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
     if (error._tag === "QuoteAlreadyIssued") {
       const minted = startedEarlier ? await mintedByResume(quote) : null;
       if (minted !== null)
-        reportAdopted(
+        await reportAdopted(
           quote,
           {
             amount: minted.amount,
@@ -732,6 +752,8 @@ export const npubCashCommandsAtom = Atom.readable((get) =>
         kv: get(platformAtom).kv,
         linkshu,
         logPaymentEvent: paymentLog.logPaymentEvent,
+        writePaymentRow: paymentLog.writePaymentRow,
+        queuePaymentTelemetry: paymentLog.queuePaymentTelemetry,
         ops: get(walletOpsAtom),
         ownerKey: storage.key,
         servers: get(platformAtom).config.npubCash,

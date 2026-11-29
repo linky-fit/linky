@@ -204,6 +204,37 @@ describe("makePaymentLog", () => {
     ).not.toBeNull();
   });
 
+  it("writes a row alone and resolves once it is written, and queues telemetry alone", async () => {
+    let written: () => void = () => undefined;
+    const insert = vi.fn<TransactionInsert>(() =>
+      Effect.promise(() => new Promise<void>((resolve) => (written = resolve))),
+    );
+    const storage = paymentLogOver(appOwnerId, insert);
+    const telemetryKey = `${LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX}.${appOwnerId}`;
+    const event = {
+      amount: 21,
+      direction: "in",
+      method: "lightning_address",
+      status: "ok",
+      transactionId: transactionIdForRequest("request-1"),
+    } as const;
+
+    let resolved = false;
+    const writing = storage
+      .writePaymentRow(event)
+      .then(() => (resolved = true));
+    await settle();
+    expect(insert).toHaveBeenCalledTimes(1);
+    expect(resolved).toBe(false);
+    written();
+    await writing;
+    expect(localStorage.getItem(telemetryKey)).toBeNull();
+
+    storage.queuePaymentTelemetry(event);
+    expect(insert).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(telemetryKey)).not.toBeNull();
+  });
+
   it("merges a repeated write into the existing row", async () => {
     const insert = vi.fn<TransactionInsert>(() => Effect.void);
     const update = vi.fn<Transactions["update"]>(() => Effect.void);

@@ -297,6 +297,11 @@ export const logPayStep = (step: string, data?: PaymentLogData): void => {
   });
 };
 
+export type OkPaymentEvent = Extract<
+  LoggedPaymentEventParams,
+  { status: "ok" }
+>;
+
 export interface PaymentLog {
   /**
    * Records a payment step: an `ok` step becomes (or extends) its transaction
@@ -304,6 +309,13 @@ export interface PaymentLog {
    * not break a payment.
    */
   readonly logPaymentEvent: (event: LoggedPaymentEventParams) => void;
+  /**
+   * `logPaymentEvent`'s transaction row alone, resolved once written; never
+   * rejects. Writing the same event again lands on the same row.
+   */
+  readonly writePaymentRow: (event: OkPaymentEvent) => Promise<void>;
+  /** `logPaymentEvent`'s telemetry alone. Never throws. */
+  readonly queuePaymentTelemetry: (event: LoggedPaymentEventParams) => void;
   /** Copies the pre-Evolu localStorage payment history once per owner. */
   readonly migrateLegacyPaymentEvents: () => void;
 }
@@ -325,15 +337,18 @@ export const makePaymentLog = ({
   const insertTransaction = (
     id: TransactionId,
     payload: TransactionInsertPayload,
-  ): void => {
+  ): Promise<void> => {
     const write = Effect.flatMap(transactions.byId(id), (existing) =>
       existing === null
         ? transactions.insert({ id, ...payload })
         : transactions.update(id, mergeTransactionWrite(existing, payload)),
     );
-    void Effect.runPromise(write).catch((error: unknown) => {
-      console.warn("[linky][transactions] insert failed", error);
-    });
+    return Effect.runPromise(write).then(
+      () => undefined,
+      (error: unknown) => {
+        console.warn("[linky][transactions] insert failed", error);
+      },
+    );
   };
   const telemetryKey = ownerStorageKey(
     LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX,
@@ -341,31 +356,30 @@ export const makePaymentLog = ({
   );
   let legacyMigrated = false;
 
-  const logEvent = (event: LoggedPaymentEventParams): void => {
-    const nowSec = nowSeconds();
-    if (event.status === "ok") {
-      insertTransaction(
-        event.transactionId,
-        buildTransactionInsertPayload({
-          createdAtSec: nowSec,
-          event: {
-            amount: event.amount ?? null,
-            contactId: event.contactId ? event.contactId : null,
-            details: event.details ?? null,
-            direction: event.direction,
-            error: event.error ?? null,
-            fee: event.fee ?? null,
-            method: event.method ?? null,
-            mint: event.mint ?? null,
-            note: event.note ?? null,
-            phase: event.phase ?? null,
-            status: event.status,
-            unit: event.unit ?? null,
-          },
-        }),
-      );
-    }
+  const writeRow = (event: OkPaymentEvent): Promise<void> =>
+    insertTransaction(
+      event.transactionId,
+      buildTransactionInsertPayload({
+        createdAtSec: nowSeconds(),
+        event: {
+          amount: event.amount ?? null,
+          contactId: event.contactId ? event.contactId : null,
+          details: event.details ?? null,
+          direction: event.direction,
+          error: event.error ?? null,
+          fee: event.fee ?? null,
+          method: event.method ?? null,
+          mint: event.mint ?? null,
+          note: event.note ?? null,
+          phase: event.phase ?? null,
+          status: event.status,
+          unit: event.unit ?? null,
+        },
+      }),
+    );
 
+  const queueTelemetry = (event: LoggedPaymentEventParams): void => {
+    const nowSec = nowSeconds();
     const queue = readKvJson(
       kv,
       telemetryKey,
@@ -382,14 +396,30 @@ export const makePaymentLog = ({
     );
   };
 
+  const warnFailed = (error: unknown) =>
+    console.warn("[linky][transactions] payment log failed", error);
+  const safely = (log: () => void): void => {
+    try {
+      log();
+    } catch (error) {
+      warnFailed(error);
+    }
+  };
+
   return {
-    logPaymentEvent: (event) => {
+    logPaymentEvent: (event) =>
+      safely(() => {
+        if (event.status === "ok") void writeRow(event);
+        queueTelemetry(event);
+      }),
+    writePaymentRow: async (event) => {
       try {
-        logEvent(event);
+        await writeRow(event);
       } catch (error) {
-        console.warn("[linky][transactions] payment log failed", error);
+        warnFailed(error);
       }
     },
+    queuePaymentTelemetry: (event) => safely(() => queueTelemetry(event)),
     migrateLegacyPaymentEvents: () => {
       if (legacyMigrated) return;
       legacyMigrated = true;
@@ -408,7 +438,7 @@ export const makePaymentLog = ({
       );
       for (const legacyItem of legacyItems) {
         if (!isLegacyPaymentEvent(legacyItem)) continue;
-        insertTransaction(
+        void insertTransaction(
           createId<"Transaction">(),
           buildTransactionInsertPayload({
             createdAtSec: Math.trunc(legacyItem.createdAtSec),
