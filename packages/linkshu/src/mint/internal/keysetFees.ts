@@ -72,7 +72,7 @@ export const proofsWorthSpending = <P extends PricedProof>(
  * worth that covers `target` alone. Whatever it picks is among them, so
  * their fee bounds the swap's input fee.
  */
-export const selectableForTarget = <P extends PricedProof>(
+const selectableForTarget = <P extends PricedProof>(
   wallet: LoadedWallet,
   proofs: ReadonlyArray<P>,
   target: number,
@@ -84,6 +84,17 @@ export const selectableForTarget = <P extends PricedProof>(
   );
   return worthy.filter((proof) => netWorth(proof) <= cutoff);
 };
+
+/**
+ * The most input fee a fee-inclusive swap covering `target` out of `proofs`
+ * pays: that of every proof its selection can pick.
+ */
+export const selectionInputFee = (
+  wallet: LoadedWallet,
+  proofs: ReadonlyArray<PricedProof>,
+  target: number,
+): number =>
+  inputFeeForProofs(wallet, selectableForTarget(wallet, proofs, target));
 
 /**
  * Proof count of the split a swap produces for `amount` from the bound

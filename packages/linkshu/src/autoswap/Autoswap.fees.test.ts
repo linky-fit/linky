@@ -446,6 +446,42 @@ describe("Autoswap between mints charging input fees", () => {
     expect(arrived).toBe(56);
   });
 
+  /** Twenty fee-free 1 sat proofs of an old keyset, a current keyset charging 1 sat per input. */
+  const oldOnes = async () => {
+    const setup = await setUp(
+      Array.from({ length: 20 }, () => old(1)),
+      { ppk: 1000, oldPpk: 0 },
+    );
+    setup.mints.fees.reserveOf = () => 2;
+    return setup;
+  };
+
+  it("moves the sized amount its estimate prices over fee-free proofs of an old keyset", async () => {
+    const setup = await oldOnes();
+
+    const { estimate, debited, arrived } = await estimateAndMove(setup, 14);
+
+    expect(estimate).toMatchObject({ amount: 14, totalFromSource: 18 });
+    expect(debited).toBe(18);
+    expect(arrived).toBe(14);
+  });
+
+  it("moves the whole balance an offer confirms when the estimate prices a part of it as affordable", async () => {
+    // The offer for a 23 sat payment with 10 sat at the target sweeps all 20.
+    const setup = await oldOnes();
+
+    const moved = await setup.run(
+      Effect.flatMap(Autoswap, (autoswap) =>
+        autoswap.claim(draftOf({ maxFromSource: 20 })),
+      ),
+    );
+
+    assert(Exit.isSuccess(moved));
+    expect(moved.value.movedAmount).toBe(14);
+    expect(10 + moved.value.movedAmount).toBeGreaterThanOrEqual(23);
+    expect(await balanceAt(setup.storage, sourceMint)).toBe(2);
+  });
+
   it("estimates a wallet of fee-free proofs as the amount plus the reserve", async () => {
     const setup = await setUp([64, 32, 4], { ppk: 0 });
     const estimateOf = (amount?: number) =>
