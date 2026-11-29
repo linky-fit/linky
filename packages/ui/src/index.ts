@@ -62,6 +62,8 @@ export { SelectField } from "./select-field";
 export type { SelectFieldProps, SelectOption } from "./select-field";
 export { keepInputFocus } from "./focus";
 export { RichTextInput } from "./rich-text-input";
+export { MessageInput } from "./message-input";
+export type { MessageInputHandle, MessageInputProps } from "./message-input";
 export type { RichTextInputProps } from "./rich-text-input";
 export { Form, SubmitButton } from "./form";
 export type { FormProps, SubmitButtonProps } from "./form";

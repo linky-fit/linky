@@ -117,6 +117,40 @@ export const fields: Section = {
         />
       );
     },
+    MessageInput: () => {
+      const [value, setValue] = useState("");
+      const [sent, setSent] = useState<string[]>([]);
+      const send = () => {
+        if (!value.trim()) return;
+        setSent((previous) => [...previous, value.trim()]);
+        setValue("");
+      };
+      return (
+        <UI.Stack gap="$sm" maxWidth="$sheetWidth">
+          <UI.MessageInput
+            value={value}
+            onChangeText={setValue}
+            onSubmit={send}
+            placeholder="Message"
+            trailing={
+              <UI.IconButton
+                icon="Send"
+                variant="primary"
+                size="sm"
+                accessibilityLabel="Send"
+                disabled={!value.trim()}
+                onPress={send}
+              />
+            }
+          />
+          {sent.map((message, index) => (
+            <UI.Text key={index} variant="caption" color="$colorMuted">
+              {message}
+            </UI.Text>
+          ))}
+        </UI.Stack>
+      );
+    },
     RichTextInput: () => {
       const [empty, setEmpty] = useState(true);
       return (
