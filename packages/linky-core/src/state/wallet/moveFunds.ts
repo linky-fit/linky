@@ -50,6 +50,8 @@ export type MoveConfirmedMintFundsOutcome =
 
 export type EstimateMintMoveOutcome =
   | { readonly _tag: "Estimated"; readonly estimate: AutoswapEstimate }
+  /** The source cannot pay the move and its fees. */
+  | { readonly _tag: "Insufficient"; readonly detail: string }
   | { readonly _tag: "Unavailable" }
   | { readonly _tag: "Failed"; readonly detail: string };
 
@@ -225,9 +227,15 @@ export const makeMoveFundsCommands = ({
           ...move,
           sourceMint: await linkshu.resolveAutoswapSource(move.sourceMint),
         });
-        return Result.isSuccess(outcome)
-          ? { _tag: "Estimated", estimate: outcome.success }
-          : { _tag: "Failed", detail: describeError(outcome.failure) };
+        if (Result.isSuccess(outcome))
+          return { _tag: "Estimated", estimate: outcome.success };
+        return {
+          _tag:
+            outcome.failure._tag === "InsufficientFunds"
+              ? "Insufficient"
+              : "Failed",
+          detail: describeError(outcome.failure),
+        };
       } catch (error) {
         return { _tag: "Failed", detail: describeError(error) };
       }

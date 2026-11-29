@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import {
   mintMoveCovers,
+  type AutoswapEstimate,
   type MintMovePlan,
   type MintUrl,
   type WalletBalances,
@@ -8,7 +9,10 @@ import {
 import { useSetStatus } from "@linky-fit/linky-core/react/shell";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useWalletInventory } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
-import type { ConfirmedMintMove } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
+import {
+  useMoveMintFunds,
+  type ConfirmedMintMove,
+} from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { defaultMintAtom } from "@linky-fit/linky-core/state/wallet/defaultMint";
 import { planDefaultMintMove } from "@linky-fit/linky-core/state/wallet/moveFunds";
@@ -67,6 +71,14 @@ export const replanMintMoveOffer = ({
     : { _tag: "Insufficient" };
 };
 
+/** Whether the move, priced to deliver `estimate.amount`, still makes one mint pay the offer's payment. */
+export const pricedOfferCovers = (
+  offer: MintMoveOffer,
+  estimate: AutoswapEstimate,
+): boolean =>
+  offer.paymentSat === undefined ||
+  (offer.move.targetBalance ?? 0) + estimate.amount >= offer.paymentSat;
+
 /**
  * Offers the move into the default mint over the balances on screen: the
  * largest other mint, all of it. `payment` names the pair a payment's
@@ -111,15 +123,21 @@ export const useMintMoveOffer = () => {
   );
 };
 
-/** After a move changed: offers the move `balances` now call for, or closes and says why there is none. */
+/**
+ * After a move changed: prices the move `balances` now call for and offers
+ * it while its arrival still covers the payment, or closes and says why
+ * there is none. Pricing first keeps a move the fees refuse from being
+ * offered again unchanged.
+ */
 export const useReplanMintMoveOffer = () => {
   const { config } = useAtomValue(platformAtom);
   const defaultMint = useAtomValue(defaultMintAtom);
   const setOffer = useAtomSet(mintMoveOfferAtom);
   const setStatus = useSetStatus();
+  const { priceMintMove } = useMoveMintFunds();
   const { t } = useTranslation();
   return useCallback(
-    (balances: WalletBalances, paymentSat: number | undefined) => {
+    async (balances: WalletBalances, paymentSat: number | undefined) => {
       const replan = replanMintMoveOffer({
         balances,
         defaultMint,
@@ -127,9 +145,29 @@ export const useReplanMintMoveOffer = () => {
         paymentSat,
       });
       switch (replan._tag) {
-        case "Offer":
-          setOffer(replan.offer);
+        case "Offer": {
+          const { offer } = replan;
+          const priced = await priceMintMove({
+            sourceMint: offer.move.sourceMint,
+            targetMint: offer.move.targetMint,
+          });
+          if (
+            priced._tag === "Estimated" &&
+            pricedOfferCovers(offer, priced.estimate)
+          ) {
+            setOffer(offer);
+            return;
+          }
+          setOffer(null);
+          setStatus(
+            priced._tag === "Failed"
+              ? `${t("mintMoveEstimateFailed")}: ${priced.detail}`
+              : priced._tag === "Unavailable"
+                ? t("mintMoveUnavailable")
+                : t("payInsufficient"),
+          );
           return;
+        }
         case "Covered":
           setOffer(null);
           setStatus(t("mintMoveNoLongerNeeded"));
@@ -144,6 +182,6 @@ export const useReplanMintMoveOffer = () => {
           return;
       }
     },
-    [config.mainMintUrl, defaultMint, setOffer, setStatus, t],
+    [config.mainMintUrl, defaultMint, priceMintMove, setOffer, setStatus, t],
   );
 };
