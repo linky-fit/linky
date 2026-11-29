@@ -7,14 +7,12 @@ import { contactNewPrefillAtom } from "@linky-fit/linky-core/state/contacts/cont
 import {
   lightningInvoiceQuoteAtom,
   pendingLightningInvoiceAtom,
-  pendingPaymentMintMoveAtom,
   postPaySaveContactAtom,
   type LightningInvoiceQuoteState,
 } from "@linky-fit/linky-core/state/shell/confirmations";
 import { paidOverlayAtom } from "@linky-fit/linky-core/state/shell/paidOverlay";
 import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { makeExactAmountText } from "@linky-fit/linky-core/utils/exactAmountText";
-import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
 import { Button, Dialog, Notice, Stack, Text } from "@linky-fit/ui";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "../navigation/navigate";
@@ -205,37 +203,6 @@ function LightningInvoiceConfirm({
   );
 }
 
-function PaymentMintMoveConfirm({
-  fromMint,
-  toMint,
-}: {
-  readonly fromMint: string;
-  readonly toMint: string;
-}) {
-  const { t } = useTranslation();
-  const commands = useWalletCommands();
-  const busy = useAtomValue(walletOpRunningAtom);
-  return (
-    <PaymentConfirmDialog
-      testID="payment-mint-move-confirm"
-      amountSat={null}
-      unknownAmountLabel={t("cashuPaymentMeltTitle")}
-      label={t("cashuPaymentMeltTitle")}
-      confirmLabel={t("cashuPaymentMeltConfirm")}
-      cancelLabel={t("payCancel")}
-      description={t("cashuPaymentMeltBody")
-        .replace("{fromMint}", formatMintHost(fromMint))
-        .replace("{toMint}", formatMintHost(toMint))}
-      busy={busy}
-      disabled={commands === null}
-      onClose={() => commands?.().closePaymentMintMeltConfirmation()}
-      onConfirm={async () => {
-        await commands?.().confirmPaymentMintMelt();
-      }}
-    />
-  );
-}
-
 /** After paying a lightning address that is no contact: offers to save it as one. */
 function SaveContactPrompt({
   amountSat,
@@ -290,24 +257,16 @@ function SaveContactPrompt({
 
 /**
  * The confirmations the wallet's flows raise, one at a time and never over
- * the paid banner: a scanned or typed invoice above the auto-pay limit, the
- * move into the default mint a payment needs, and saving a paid address.
+ * the paid banner: a scanned or typed invoice above the auto-pay limit and
+ * saving a paid address.
  */
 export function WalletOverlays() {
   const paidShowing = useAtomValue(paidOverlayAtom) !== null;
   const pendingInvoice = useAtomValue(pendingLightningInvoiceAtom);
   const invoiceQuote = useAtomValue(lightningInvoiceQuoteAtom);
-  const pendingMintMove = useAtomValue(pendingPaymentMintMoveAtom);
   const [saveContact, setSaveContact] = useAtom(postPaySaveContactAtom);
   const balance = useLoadedBalance();
   if (paidShowing) return null;
-  if (pendingMintMove)
-    return (
-      <PaymentMintMoveConfirm
-        fromMint={pendingMintMove.fromMint}
-        toMint={pendingMintMove.toMint}
-      />
-    );
   if (pendingInvoice && balance !== null)
     return (
       <LightningInvoiceConfirm
