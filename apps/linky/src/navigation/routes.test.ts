@@ -5,21 +5,20 @@ import { createId } from "@linky-fit/linksync";
 import { parsePubkey } from "@linky-fit/linkstr";
 import { describe, expect, it } from "vitest";
 import {
-  decodeSegment,
-  destinationFromParams,
   destinationKinds,
-  destinationOfPath,
-  encodeSegment,
   isTab,
-  listingKey,
+  paramId,
   pathOf,
+  routeFromParams,
+  routeOfPath,
+  routePath,
   routes,
-  serviceUrlId,
   upOf,
   type Destination,
   type DestinationKind,
+  type Route,
 } from "./routes";
-import { saltedId } from "./saltedId";
+import { isSaltedId } from "./saltedId";
 
 const pubkey = parsePubkey(
   "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d",
@@ -29,8 +28,9 @@ if (pubkey === null) throw new Error("bad test pubkey");
 const salt = "device-salt";
 
 const awkward = "https://mint.example/a b/%2F~x?y=1&z=ž#frag";
+const offerPayload = "SPD*1.0*ACC:CZ6508000000192000145399*AM:450.00";
 
-/** One destination of every kind, with values that stress the segment encoding. */
+/** One destination of every kind, with values a server could read meaning into. */
 const samples: { [K in DestinationKind]: Destination & { kind: K } } = {
   contacts: { kind: "contacts" },
   wallet: { kind: "wallet" },
@@ -41,16 +41,16 @@ const samples: { [K in DestinationKind]: Destination & { kind: K } } = {
   contact: { kind: "contact", id: createId<"Contact">() },
   contactEdit: { kind: "contactEdit", id: createId<"Contact">() },
   contactPay: { kind: "contactPay", id: createId<"Contact">() },
-  chat: { kind: "chat", id: saltedId(`unknown:${pubkey}`, salt) },
+  chat: { kind: "chat", id: `unknown:${pubkey}` },
   bankPaymentOffer: {
     kind: "bankPaymentOffer",
     id: createId<"Contact">(),
-    offerId: saltedId("o~1", salt),
+    offerId: offerPayload,
   },
   profileEdit: { kind: "profileEdit" },
   sharedListing: {
     kind: "sharedListing",
-    id: saltedId(listingKey(pubkey, "listing/one"), salt),
+    id: { author: pubkey, listingId: "garden chairs/../one" },
     messageId: createId<"Message">(),
   },
   walletHistory: { kind: "walletHistory" },
@@ -85,7 +85,7 @@ const samples: { [K in DestinationKind]: Destination & { kind: K } } = {
   listingEdit: { kind: "listingEdit", id: createId<"Listing">() },
   listing: {
     kind: "listing",
-    id: saltedId(listingKey(pubkey, "my listing%"), salt),
+    id: { author: pubkey, listingId: "my listing%" },
   },
   bankPaymentNew: { kind: "bankPaymentNew" },
   settingsLanguage: { kind: "settingsLanguage" },
@@ -105,19 +105,19 @@ const samples: { [K in DestinationKind]: Destination & { kind: K } } = {
   advancedPushDebug: { kind: "advancedPushDebug" },
   mints: { kind: "mints" },
   mintNew: { kind: "mintNew" },
-  mint: { kind: "mint", id: serviceUrlId("mint", awkward, salt) },
+  mint: { kind: "mint", id: awkward },
   chatStorage: { kind: "chatStorage" },
   nostrRelays: { kind: "nostrRelays" },
   nostrRelayNew: { kind: "nostrRelayNew" },
   nostrRelay: {
     kind: "nostrRelay",
-    id: serviceUrlId("nostrRelay", "wss://relay.example/nostr", salt),
+    id: "wss://relay.example/nostr?token=s3cret",
   },
   evoluServers: { kind: "evoluServers" },
   evoluServerNew: { kind: "evoluServerNew" },
   evoluServer: {
     kind: "evoluServer",
-    id: serviceUrlId("evoluServer", "wss://evolu.example:4000/x", salt),
+    id: " wss://evolu.example:4000/x ",
   },
   evoluCurrentData: { kind: "evoluCurrentData" },
   evoluHistoryData: { kind: "evoluHistoryData" },
@@ -144,146 +144,117 @@ const routerParams = (path: string, kind: DestinationKind) => {
   return params;
 };
 
-describe("segment encoding", () => {
-  it.each([awkward, "a~b", "~2F", "%", "100%25", "ž/š", " spaced ", ".", ".."])(
-    "round-trips %j and reads the same after any number of decodes",
-    (value) => {
-      const segment = encodeSegment(value);
-      expect(segment).not.toMatch(/[/%?#]/);
-      expect(decodeURIComponent(segment)).toBe(segment);
-      expect(decodeSegment(segment)).toBe(value);
-    },
-  );
+const paramsOf = (
+  destination: Destination,
+): Readonly<Record<string, unknown>> => destination;
 
-  it.each([".", ".."])(
-    "keeps a segment of %j, which the browser would drop",
-    (value) => {
-      const path = `/${encodeSegment(value)}`;
-      expect(new URL(path, "https://app.linky.fit").pathname).toBe(path);
-    },
-  );
+/** The text of a param's value, and of each field of a listing. */
+const textsOf = (value: unknown): ReadonlyArray<string> =>
+  typeof value === "string"
+    ? [value, value.trim()]
+    : typeof value === "object" && value !== null
+      ? Object.values(value).flatMap(textsOf)
+      : [];
 
-  it("rejects a malformed escape", () => {
-    expect(decodeSegment("~E2~82")).toBeNull();
-  });
-});
+const windows = (text: string, size: number) =>
+  Array.from({ length: Math.max(0, text.length - size + 1) }, (_, index) =>
+    text.slice(index, index + size),
+  );
 
 describe("routes", () => {
   it.each(destinationKinds)(
-    "%s opens on its own path and reads its params back from the router",
+    "%s opens on its own path and reads its route back from the router",
     (kind) => {
       const destination = samples[kind];
-      const path = pathOf(destination);
-      expect(destinationOfPath(path)).toEqual(destination);
-      expect(destinationFromParams(kind, routerParams(path, kind))).toEqual(
-        destination,
-      );
+      const path = pathOf(destination, salt);
+      const route = routeOfPath(path);
+      expect(route?.kind).toBe(kind);
+      expect(route && routePath(route)).toBe(path);
+      expect(routeFromParams(kind, routerParams(path, kind))).toEqual(route);
     },
   );
 
-  it("names a service entry by a digest of its URL, so the path holds nothing of the URL", () => {
-    const relay = "wss://relay.example/?token=s3cret";
-    expect(
-      pathOf({
-        kind: "nostrRelay",
-        id: serviceUrlId("nostrRelay", relay, salt),
-      }),
-    ).toMatch(/^\/nostr-relay\/[0-9a-f]{16}$/);
-    expect(serviceUrlId("mint", " https://MINT.example/cashu/ ", salt)).toBe(
-      serviceUrlId("mint", "https://mint.example/cashu", salt),
-    );
-    expect(
-      destinationOfPath("/nostr-relay/wss~3A~2F~2Frelay.example"),
-    ).toBeNull();
-  });
-
-  const offerPayload = "SPD*1.0*ACC:CZ6508000000192000145399*AM:450.00";
-  const contactId = createId<"Contact">();
-  const npubText =
-    "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6";
-
-  it.each([
-    {
-      kind: "chat",
-      id: saltedId(`unknown:${pubkey}`, salt),
-    },
-    {
-      kind: "bankPaymentOffer",
-      id: contactId,
-      offerId: saltedId(offerPayload, salt),
-    },
-    {
-      kind: "listing",
-      id: saltedId(listingKey(pubkey, "garden-chairs"), salt),
-    },
-    {
-      kind: "sharedListing",
-      id: saltedId(listingKey(pubkey, "garden-chairs"), salt),
-      messageId: createId<"Message">(),
-    },
-  ] satisfies ReadonlyArray<Destination>)(
-    "holds nothing a peer chose or a pubkey in a $kind path",
-    (destination) => {
-      const path = pathOf(destination);
-      for (const raw of [pubkey, npubText, "unknown", "SPD", "garden"])
-        expect(path).not.toContain(raw);
-      expect(destinationOfPath(path)).toEqual(destination);
+  it.each(destinationKinds)(
+    "%s keeps every param out of its path, holding each as a SaltedId",
+    (kind) => {
+      const destination = samples[kind];
+      const path = pathOf(destination, salt);
+      const pattern = routes[kind].pattern.split("/");
+      const segments = path.split("/");
+      expect(segments).toHaveLength(pattern.length);
+      pattern.forEach((part, index) => {
+        const segment = segments[index] ?? "";
+        if (!part.startsWith("[")) return expect(segment).toBe(part);
+        const value = paramsOf(destination)[part.slice(1, -1)];
+        expect(segment).toSatisfy(isSaltedId);
+        for (const text of textsOf(value))
+          for (const piece of windows(text, 8))
+            expect(segment).not.toContain(piece);
+      });
     },
   );
 
-  it("builds no path from a raw value that skipped saltedId", () => {
-    const chat = { kind: "chat", id: `unknown:${pubkey}` } as const;
-    const offer = {
-      kind: "bankPaymentOffer",
-      id: contactId,
-      offerId: offerPayload,
-    } as const;
-    const listing = { kind: "listing", id: npubText } as const;
-    const shared = {
+  it("holds the SaltedId a screen indexes its items by", () => {
+    const listing = { author: pubkey, listingId: "garden chairs" };
+    const messageId = createId<"Message">();
+    expect(
+      routeOfPath(
+        pathOf({ kind: "sharedListing", id: listing, messageId }, salt),
+      ),
+    ).toEqual({
       kind: "sharedListing",
-      id: npubText,
-      messageId: createId<"Message">(),
-    } as const;
-    // @ts-expect-error a chat id is not a SaltedId
-    expect(() => pathOf(chat)).toThrow();
-    // @ts-expect-error an offer id is not a SaltedId
-    expect(() => pathOf(offer)).toThrow();
-    // @ts-expect-error a listing key is not a SaltedId
-    expect(() => pathOf(listing)).toThrow();
-    // @ts-expect-error a listing key is not a SaltedId
-    expect(() => pathOf(shared)).toThrow();
+      id: paramId("listing", "id", listing, salt),
+      messageId: paramId("sharedListing", "messageId", messageId, salt),
+    });
+    expect(routeOfPath(pathOf({ kind: "mint", id: awkward }, salt))).toEqual({
+      kind: "mint",
+      id: paramId("mint", "id", awkward, salt),
+    });
   });
 
-  it("keys a service entry's id by the device's salt, so a known URL's digest does not name it", () => {
+  it("keys a param's id by the device's salt, so a known value's digest does not name it", () => {
     const relay = "wss://relay.damus.io";
-    expect(serviceUrlId("nostrRelay", relay, "a")).toBe(
-      serviceUrlId("nostrRelay", relay, "a"),
-    );
-    expect(serviceUrlId("nostrRelay", relay, "a")).not.toBe(
-      serviceUrlId("nostrRelay", relay, "b"),
-    );
-    expect(serviceUrlId("nostrRelay", relay, "a")).not.toBe(
+    const idUnder = (deviceSalt: string) =>
+      paramId("nostrRelay", "id", relay, deviceSalt);
+    expect(idUnder("a")).toBe(idUnder("a"));
+    expect(idUnder("a")).not.toBe(idUnder("b"));
+    expect(idUnder("a")).not.toBe(
       createHash("sha256").update(relay).digest("hex").slice(0, 16),
     );
   });
 
-  it("names no destination for params that do not parse", () => {
-    expect(destinationFromParams("contact", { id: "not an id" })).toBeNull();
-    expect(destinationFromParams("chat", {})).toBeNull();
-    expect(destinationOfPath("/contact/not-an-id")).toBeNull();
-    expect(destinationOfPath("/nowhere")).toBeNull();
+  it("names a mint by its normalized URL", () => {
+    expect(paramId("mint", "id", " https://MINT.example/cashu/ ", salt)).toBe(
+      paramId("mint", "id", "https://mint.example/cashu", salt),
+    );
+  });
+
+  it("opens no route for a segment that is not a SaltedId", () => {
+    expect(routeOfPath(`/contact/${createId<"Contact">()}`)).toBeNull();
+    expect(routeOfPath("/nostr-relay/wss~3A~2F~2Frelay.example")).toBeNull();
+    expect(routeFromParams("contact", { id: "not an id" })).toBeNull();
+    expect(routeFromParams("chat", {})).toBeNull();
+    expect(routeOfPath("/nowhere")).toBeNull();
   });
 
   it("prefers a static segment over a dynamic one", () => {
-    expect(destinationOfPath("/contact/new")).toEqual({ kind: "contactNew" });
-    expect(destinationOfPath("/wallet/token/new")).toEqual({
+    expect(routeOfPath("/contact/new")).toEqual({ kind: "contactNew" });
+    expect(routeOfPath("/wallet/token/new")).toEqual({
       kind: "cashuTokenNew",
     });
   });
 
+  it("goes up to the screen of the same item without resolving it", () => {
+    const id = createId<"Contact">();
+    const edit = routeOfPath(pathOf({ kind: "contactEdit", id }, salt));
+    expect(edit && upOf(edit)).toEqual(
+      routeOfPath(pathOf({ kind: "contact", id }, salt)),
+    );
+  });
+
   it("leads every screen up to a tab root", () => {
     for (const kind of destinationKinds) {
-      let current: Destination | null = samples[kind];
+      let current: Route | null = routeOfPath(pathOf(samples[kind], salt));
       const seen = new Set<DestinationKind>();
       while (current !== null && !isTab(current.kind)) {
         expect(seen.has(current.kind)).toBe(false);

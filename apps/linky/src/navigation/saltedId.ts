@@ -2,10 +2,9 @@ import { saltedDigest } from "@linky-fit/linky-core/utils/saltedDigest";
 import { Schema } from "effect";
 
 /**
- * What a path names a value by when the value means something to a server (a
- * service URL, a peer's pubkey, text a peer chose): a digest keyed by the
- * device's salt, so whoever serves the page can neither read it nor match a
- * known one. Only the device's own data resolves it.
+ * What a path names every value by: a digest keyed by the device's salt, so
+ * whoever serves the page can neither read the value nor match a known one.
+ * Only the device's own data resolves it.
  */
 export const SaltedId = Schema.String.check(
   Schema.isPattern(/^[0-9a-f]{16}$/),
@@ -22,14 +21,19 @@ export type SaltedIdResolution<A> =
   | { readonly _tag: "NotFound" }
   | { readonly _tag: "Found"; readonly value: A };
 
-/** The candidate `id` names; `candidates` is null while the device is still loading them. */
+/** A list's items by their `SaltedId`, built once per list. */
+export const saltedIndex = <A>(
+  items: ReadonlyArray<A>,
+  idOf: (item: A) => SaltedId,
+): ReadonlyMap<SaltedId, A> => new Map(items.map((item) => [idOf(item), item]));
+
+/** The item `id` names; `index` is null while the device is still loading its list. */
 export const resolveSaltedId = <A>(
   id: SaltedId,
-  candidates: ReadonlyArray<A> | null,
-  idOf: (candidate: A) => SaltedId,
+  index: ReadonlyMap<SaltedId, A> | null,
 ): SaltedIdResolution<A> => {
-  if (candidates === null) return { _tag: "Loading" };
-  const match = candidates.find((candidate) => idOf(candidate) === id);
+  if (index === null) return { _tag: "Loading" };
+  const match = index.get(id);
   return match === undefined
     ? { _tag: "NotFound" }
     : { _tag: "Found", value: match };

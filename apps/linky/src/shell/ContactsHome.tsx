@@ -21,7 +21,7 @@ export function ContactsHome() {
         <ContactCount />
       </Suspense>
       <SignOutButton />
-      <NotBuiltBody destination={{ kind: "contacts" }} />
+      <NotBuiltBody route={{ kind: "contacts" }} />
     </Stack>
   );
 }
