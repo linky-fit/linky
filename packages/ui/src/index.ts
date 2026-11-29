@@ -85,7 +85,12 @@ export type {
   StatusDotProps,
 } from "./display";
 export { ContactRow, ListRow, VirtualList } from "./lists";
-export type { ContactRowProps, ListRowProps, VirtualListProps } from "./lists";
+export type {
+  ContactRowProps,
+  ListRowProps,
+  VirtualListHandle,
+  VirtualListProps,
+} from "./lists";
 export { SwipeRow } from "./swipe-row";
 export type { SwipeAction, SwipeRowProps } from "./swipe-row";
 export { NearbyAvatar, NearbyBanner, NearbyRow } from "./nearby";
