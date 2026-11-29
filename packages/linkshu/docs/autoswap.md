@@ -18,7 +18,11 @@ const moveAmount = (sourceMint: MintUrl, targetMint: MintUrl, sat: number) =>
       amount: Amount.make(sat),
     });
     const estimate = yield* autoswap.estimate(draft);
-    console.log("at most", estimate.totalFromSource, "sat leaves the source");
+    console.log(
+      "about",
+      estimate.totalFromSource,
+      "sat leaves the source (estimate)",
+    );
     const receipt = yield* autoswap.claim(draft);
     return receipt.movedAmount; // sat that arrived at the target
   });
@@ -73,10 +77,10 @@ A melt `InsufficientFunds` costs only an unpaid quote, because the melt prices i
 A draft carrying `maxFromSource` follows the exact rules, which change three steps:
 
 - Step 1 counts the funding swap's input fee as the exact estimate does, over every confirmed proof its selection can pick for the amount, and a sweep starts at the confirmed balance or `maxFromSource`, whichever is less, minus that fee.
-- Step 2 also quotes the melt at the source and prices it as the exact estimate does. When that total exceeds `maxFromSource`, the attempt fails with `InsufficientFunds` (`available` is the limit, `required` the total less the fee of step 1) before any operation is written, and a sweep steps down as it does after a melt shortage.
+- Step 2 also quotes the melt at the source and prices it as the exact estimate does, over the stored `available` proofs reread without a NUT-07 check. When that total exceeds `maxFromSource`, the attempt fails with `InsufficientFunds` (`available` is the limit, `required` the total less the fee of step 1) before any operation is written, and a sweep steps down as it does after a melt shortage.
 - Step 4 pays the melt quote checked in step 2, with `maxTotal` set to `maxFromSource`, so the inputs it picks cannot take more. When the source's proofs changed since the check and they would, the melt sends nothing, the operation of step 3 closes `failed`, and `claim` fails with `MaxTotalExceeded`.
 
-An exact estimate prices over the proofs the wallet has stored, while steps 1 and 2 run against the proofs the source mint confirms as spendable. A stored proof the mint reports pending is left out, so a move its estimate priced as affordable can fail with `InsufficientFunds` until that proof clears.
+Two pools of proofs are in play. An exact estimate and the price check of step 2 read the `available` proofs the wallet has stored; step 1 sizes against the proofs the source mint confirms as spendable. A stored proof the mint reports pending is left out of step 1, so a move its estimate priced as affordable can fail with `InsufficientFunds` until that proof clears.
 
 ### Planning a move
 
