@@ -7,8 +7,8 @@ import {
   TopBar,
   useMedia,
 } from "@linky-fit/ui";
-import type { ReactNode } from "react";
-import { KeyboardAvoidingView } from "react-native";
+import { useEffect, useState, type ReactNode } from "react";
+import { Keyboard, KeyboardAvoidingView, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBackFallback } from "./backFallback";
 import { goBack } from "./navigate";
@@ -32,6 +32,21 @@ export interface AppScreenProps {
   readonly children: ReactNode;
 }
 
+/** Whether the on-screen keyboard is up; it covers the bottom safe area while it is. */
+const useKeyboardShown = (): boolean => {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const show = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hide = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const subscriptions = [
+      Keyboard.addListener(show, () => setShown(true)),
+      Keyboard.addListener(hide, () => setShown(false)),
+    ];
+    return () => subscriptions.forEach((subscription) => subscription.remove());
+  }, []);
+  return shown;
+};
+
 /** A screen's frame: its top bar with back, the safe-area edges, a scrolling body and its footer, all clear of the on-screen keyboard. */
 export function AppScreen({
   route,
@@ -48,6 +63,7 @@ export function AppScreen({
   const insets = useSafeAreaInsets();
   const { wide } = useMedia();
   const tab = isTab(route.kind);
+  const keyboardShown = useKeyboardShown();
   useBackFallback(route, onBack);
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
@@ -57,7 +73,7 @@ export function AppScreen({
         backgroundColor="$background"
         paddingTop={insets.top}
         // The tab bar keeps the bottom edge of a tab root on phones.
-        paddingBottom={tab && !wide ? 0 : insets.bottom}
+        paddingBottom={(tab && !wide) || keyboardShown ? 0 : insets.bottom}
       >
         <TopBar
           title={title ?? t(titleOf(route.kind))}

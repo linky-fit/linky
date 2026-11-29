@@ -75,6 +75,7 @@ import {
   type VirtualListHandle,
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
+import { Keyboard } from "react-native";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { AppScreen } from "../navigation/AppScreen";
 import {
@@ -295,12 +296,15 @@ function ConversationBody({
   });
   const rowActions = useMemo<ChatRowActions>(
     () => ({
-      onOpenActions: (message: LocalNostrMessage) =>
+      onOpenActions: (message: LocalNostrMessage) => {
+        // The sheet opens at the bottom, where an open keyboard would cover it.
+        Keyboard.dismiss();
         setActionsFor(
           latest.current.viewModels.find(
             (viewModel) => viewModel.message.id === message.id,
           ) ?? null,
-        ),
+        );
+      },
       onReact: (message, emoji) => latest.current.react(message, emoji),
       onOpenNpubContact: (npub) => latest.current.openNpubContact(npub),
       onCycleDisplayUnit: canCycleUnit
