@@ -1432,6 +1432,7 @@ describe("Topup watchers", () => {
   const quoteMint = () => {
     const states = new Map<string, "UNPAID" | "PAID" | "ISSUED">();
     const mints: string[] = [];
+    const checked: string[] = [];
     let created = 0;
     const control = { offline: false };
     const response = (quote: string): MintQuoteBolt11Response => ({
@@ -1449,10 +1450,12 @@ describe("Topup watchers", () => {
         created += 1;
         return Promise.resolve(response(`quote-${created}`));
       },
-      checkMintQuoteBolt11: (quote) =>
-        control.offline
+      checkMintQuoteBolt11: (quote) => {
+        checked.push(quote);
+        return control.offline
           ? Promise.reject(new TypeError("Failed to fetch"))
-          : Promise.resolve(response(quote)),
+          : Promise.resolve(response(quote));
+      },
       mintProofsBolt11: (_amount, quote) => {
         mints.push(quote);
         states.set(quote, "ISSUED");
@@ -1466,7 +1469,7 @@ describe("Topup watchers", () => {
     const pay = (quote: string) => {
       states.set(quote, "PAID");
     };
-    return { wallet, mints, pay, control };
+    return { wallet, mints, checked, pay, control };
   };
 
   const statusOf = (storage: Storage, quote: string) =>
@@ -1739,5 +1742,112 @@ describe("Topup watchers", () => {
     expect(exit.value).toBe(0);
     expect(fake.mints).toEqual(["quote-1"]);
     expect(await statusOf(storage, "quote-1")).toBe("done");
+  });
+
+  const legacyKey =
+    LEGACY_PENDING_TOPUP_KEY_PREFIX +
+    [mint, quoteId].map(encodeURIComponent).join(".");
+
+  /** A pending topup as the pre-inventory releases kept it. */
+  const writeLegacyTopup = (storage: Storage) =>
+    Effect.runPromise(
+      storage.kv.set(
+        legacyKey,
+        JSON.stringify({
+          quoteId,
+          mint,
+          unit: "sat",
+          keysetId: KEYSET_HEX,
+          amount: 16,
+          invoice,
+          expiresAt: null,
+          createdAt: 1000,
+          mintCounter: null,
+        }),
+      ),
+    );
+
+  it("never carries a legacy record over a topup operation already stored for its quote", async () => {
+    const storage = freshStorage();
+    const done = await writePendingTopup(storage, {
+      counter: 1,
+      createdAt: 1000,
+    });
+    await Effect.runPromise(
+      storage.operations.update(done.id, { status: "done" }),
+    );
+    await writeLegacyTopup(storage);
+    const fake = quoteMint();
+    const { run } = makeHarness(fake.wallet, storage);
+
+    const exit = await run(
+      onTestClock(
+        Effect.map(
+          Effect.flatMap(Topup, (topup) => topup.resumePending()),
+          (handles) => handles.length,
+        ),
+      ),
+    );
+
+    assert(Exit.isSuccess(exit));
+    expect(exit.value).toBe(0);
+    expect(fake.checked).toEqual([]);
+    expect(await onlyTopup(storage)).toMatchObject({
+      status: "done",
+      counter: 1,
+    });
+    expect(
+      await Effect.runPromise(
+        storage.kv.listKeys(LEGACY_PENDING_TOPUP_KEY_PREFIX),
+      ),
+    ).toEqual([]);
+  });
+
+  it("carries a legacy record over once while a stalled carry-over of it is pending", async () => {
+    const storage = freshStorage();
+    await writeLegacyTopup(storage);
+    const gate = Effect.runSync(Deferred.make<void>());
+    const inserts = { stalled: false };
+    const gated: Storage = {
+      ...storage,
+      operations: {
+        ...storage.operations,
+        insert: (operation) => {
+          if (inserts.stalled) return storage.operations.insert(operation);
+          inserts.stalled = true;
+          return Effect.andThen(
+            Deferred.await(gate),
+            storage.operations.insert(operation),
+          );
+        },
+      },
+    };
+    const fake = quoteMint();
+    const { run } = makeHarness(fake.wallet, gated);
+
+    const exit = await run(
+      onTestClock(
+        Effect.gen(function* () {
+          const topup = yield* Topup;
+          const stalled = yield* Effect.forkChild(topup.resumePending());
+          yield* until(() => inserts.stalled);
+          const other = yield* Effect.forkChild(topup.resumePending());
+          fake.pay(quoteId);
+          for (let tick = 0; tick < 5; tick += 1) yield* step;
+          yield* Deferred.succeed(gate, undefined);
+          const handles = [
+            ...(yield* Fiber.join(stalled)),
+            ...(yield* Fiber.join(other)),
+          ];
+          yield* finish(handles);
+          return handles.length;
+        }),
+      ),
+    );
+
+    assert(Exit.isSuccess(exit));
+    expect(exit.value).toBe(1);
+    expect(fake.mints).toEqual([quoteId]);
+    expect(await onlyTopup(storage)).toMatchObject({ status: "done" });
   });
 });
