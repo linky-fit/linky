@@ -24,7 +24,7 @@ const moveAmount = (sourceMint: MintUrl, targetMint: MintUrl, sat: number) =>
   });
 ```
 
-Omit `amount` to sweep. To hold a move to what the user confirmed, pass `maxFromSource`, such as the estimate's `totalFromSource` or the balance a sweep showed:
+Omit `amount` to sweep. To hold a move to what the user confirmed, pass `maxFromSource`, such as the estimate's `totalFromSource` or the balance a sweep showed. A sweep without `amount` moves whatever fits after fees; to deliver exactly the arrival a sweep's estimate showed, confirm it as `amount: estimate.amount` with `maxFromSource: estimate.totalFromSource`:
 
 ```ts
 const moveConfirmed = (
@@ -72,7 +72,9 @@ A melt `InsufficientFunds` costs only an unpaid quote, because the melt prices i
 
 ### `estimate`
 
-`estimate(draft)` prices a move without paying anything: a mint quote at the target, a melt quote for its invoice at the source, plus the input-fee allowance over the source's stored `available` proofs. Both quotes expire on their own; no proof changes state and no operation is written. `AutoswapEstimate.totalFromSource = amount + lightningFeeReserve + inputFee` is an upper bound: the melt returns unused fee reserve as change. `claim` does not reuse the estimate's quotes.
+`estimate(draft)` prices a move without paying anything: a mint quote at the target and a melt quote for its invoice at the source, priced by [`Melt.cost`](./melt.md) over the source's stored `available` proofs. `inputFee` is every cashu input fee the move can pay: that of the melt inputs, which the funding swap mints fee-inclusive, plus that of the swap itself over every available proof, whichever of them it ends up spending. `AutoswapEstimate.totalFromSource = amount + lightningFeeReserve + inputFee` is therefore the most the move can take from the source at these quotes; it takes less when the Lightning payment leaves part of the reserve unused, which comes back as change, or when the swap spends fewer proofs.
+
+Without `amount` the estimate prices a sweep: it starts from the balance less the input-fee allowance and, while the total exceeds the balance, quotes again with the amount lowered by the excess (at most four tries, else `InsufficientFunds`). Its `amount` is then an arrival the balance can pay. The quotes expire on their own; no proof changes state and no operation is written. `claim` does not reuse the estimate's quotes, so fees can change in between; a `claim` holding `maxFromSource: totalFromSource` then fails with `InsufficientFunds` instead of taking more.
 
 ### `resumePendingClaims`
 

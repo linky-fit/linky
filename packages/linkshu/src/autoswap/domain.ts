@@ -34,7 +34,10 @@ export class AutoswapDraft extends Schema.Class<AutoswapDraft>("AutoswapDraft")(
   },
 ) {}
 
-/** Upper bound on what moving `amount` costs; nothing was paid for it. */
+/**
+ * What moving `amount` costs at most; nothing was paid for it. A sweep's
+ * `amount` is the most whose `totalFromSource` fits the balance.
+ */
 export class AutoswapEstimate extends Schema.Class<AutoswapEstimate>(
   "AutoswapEstimate",
 )({
@@ -44,9 +47,15 @@ export class AutoswapEstimate extends Schema.Class<AutoswapEstimate>(
   amount: Amount,
   /** Lightning fee reserve the source mint quoted for the invoice. */
   lightningFeeReserve: NonNegativeAmount,
-  /** Cashu input fee allowance over the source's available proofs. */
+  /**
+   * Cashu input fees on top of the invoice and the reserve: the melt
+   * inputs' own fee plus the funding swap's over every available proof.
+   */
   inputFee: NonNegativeAmount,
-  /** `amount + lightningFeeReserve + inputFee`. */
+  /**
+   * `amount + lightningFeeReserve + inputFee`, the most paying the invoice
+   * can take from the source (`Melt.cost`).
+   */
   totalFromSource: Amount,
 }) {}
 
