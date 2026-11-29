@@ -8,6 +8,7 @@ import {
 import { useMemo } from "react";
 import { deviceSaltAtom } from "./deviceSalt";
 import {
+  destinationKinds,
   paramId,
   pathOf,
   routeFromParams,
@@ -22,6 +23,7 @@ import {
   type RouteOf,
   type RouteParams,
   type TabKind,
+  routes,
 } from "./routes";
 import {
   resolveSaltedId,
@@ -29,17 +31,53 @@ import {
   type SaltedIdResolution,
 } from "./saltedId";
 
-/** `push` opens a destination above the current screen; `replace` swaps the current screen for one, e.g. a form for what it saved. */
+interface StackRoute {
+  readonly name: string;
+  readonly params?: object | undefined;
+}
+
+/** The signed-in stack's screens, bottom first. */
+const useAppStack = (): ReadonlyArray<StackRoute> =>
+  useRootNavigationState().routes[0]?.state?.routes.find(
+    (route) => route.name === "(app)",
+  )?.state?.routes ?? [];
+
+/** The path a stacked screen shows; null for the tabs. */
+const stackRoutePath = ({ name, params = {} }: StackRoute): string | null => {
+  const kind = destinationKinds.find((k) => routes[k].pattern === `/${name}`);
+  const raw = Object.fromEntries(
+    Object.entries(params).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string",
+    ),
+  );
+  const route = kind === undefined ? null : routeFromParams(kind, raw);
+  return route && routePath(route);
+};
+
+/**
+ * `push` opens a destination above the current screen; `replace` swaps the
+ * current screen for one, e.g. a form for what it saved. Neither leaves the
+ * same screen twice in a row: a push of the screen on top does nothing, and a
+ * replace with the screen below goes back to it.
+ */
 export const useNavigate = () => {
   const salt = useAtomValue(deviceSaltAtom);
+  const paths = useAppStack().map(stackRoutePath);
+  const top = paths.at(-1);
+  const below = paths.at(-2);
   return useMemo(
     () => ({
-      push: (destination: Destination) =>
-        router.push(pathOf(destination, salt)),
-      replace: (destination: Destination) =>
-        router.replace(pathOf(destination, salt)),
+      push: (destination: Destination) => {
+        const path = pathOf(destination, salt);
+        if (path !== top) router.push(path);
+      },
+      replace: (destination: Destination) => {
+        const path = pathOf(destination, salt);
+        if (path === below) router.back();
+        else router.replace(path);
+      },
     }),
-    [salt],
+    [below, salt, top],
   );
 };
 
@@ -57,9 +95,7 @@ export const openTab = (kind: TabKind, tabsAtBottom: boolean): void => {
 
 /** Whether the tabs are the signed-in stack's bottom screen, which a cold start on a deep link leaves out. */
 export const useTabsAtBottom = (): boolean =>
-  useRootNavigationState().routes[0]?.state?.routes.find(
-    (route) => route.name === "(app)",
-  )?.state?.routes[0]?.name === "(tabs)";
+  useAppStack()[0]?.name === "(tabs)";
 
 /** Returns to the previous screen, or one level up when nothing is behind it, as after a cold start on a deep link. */
 export const goBack = (from: Route): void => {
