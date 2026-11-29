@@ -155,7 +155,6 @@ export const platformSeamRatchet = [
   "src/pages/CashuTokenPage.tsx",
   "src/pages/CashuTokensPage.tsx",
   "src/pages/ChatPage.tsx",
-  "src/pages/ContactNewPage.tsx",
   "src/pages/EvoluReloadNotice.tsx",
   "src/pages/ProfilePage.tsx",
   "src/pages/PushDebugPage.tsx",
