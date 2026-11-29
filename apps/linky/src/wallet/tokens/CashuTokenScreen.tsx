@@ -254,8 +254,18 @@ function TokenDetail({
       ) : null}
       <TokenQr tokenText={tokenText} copyText={copyText} />
       <Stack gap="$sm">
+        {isIssued && contacts.length > 0 ? (
+          <Button
+            testID="token-send-to-contact"
+            onPress={() => void tokens.startSendCashuTokenToContact(id)}
+            disabled={!tokenText.trim()}
+          >
+            {t("cashuSendToContact")}
+          </Button>
+        ) : null}
         {isOpenSend && shareMessage ? (
           <Button
+            variant={isIssued && contacts.length > 0 ? "secondary" : "primary"}
             icon="Share2"
             testID="token-share"
             loading={share.busy}
