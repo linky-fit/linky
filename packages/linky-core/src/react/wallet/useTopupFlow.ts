@@ -2,7 +2,8 @@ import { transactionIdForQuote } from "@linky-fit/linksync";
 import type { TopupError, TopupQuote } from "@linky-fit/linkshu";
 import type { PaidOverlayDetails } from "../../lib/paidOverlay";
 import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
-import { Result } from "effect";
+import { Option, Result } from "effect";
+import { AsyncResult } from "effect/reactivity";
 import React from "react";
 import { useLatest } from "../useLatest";
 import {
@@ -36,6 +37,7 @@ import {
   topupInvoiceQrPayloadAtom,
   topupNoteAtom,
 } from "../../state/wallet/topup";
+import { npubCashAdoptingQuotesAtom } from "../../state/wallet/npubCash";
 import {
   isRequestPaidInFull,
   type ReceivedSatByRequestId,
@@ -157,10 +159,15 @@ export const useTopupFlow = ({
     ],
   );
 
+  const adoptingQuotes = Option.getOrNull(
+    AsyncResult.value(useAtomValue(npubCashAdoptingQuotesAtom)),
+  );
   const completeTopup = React.useCallback(
     (quote: TopupQuote, gainedToken: string | null) => {
       if (finalizedQuoteIdsRef.current.has(quote.quoteId)) return;
       finalizedQuoteIdsRef.current.add(quote.quoteId);
+      // A lightning-address payment the npub.cash sweep began adopting; the sweep reports it.
+      if (adoptingQuotes?.has(quote.mint, quote.quoteId)) return;
 
       const invoicePreview = getLightningInvoicePreview(quote.invoice);
       logPaymentEvent({
@@ -199,6 +206,7 @@ export const useTopupFlow = ({
       closeActiveTopup(quote);
     },
     [
+      adoptingQuotes,
       closeActiveTopup,
       formatDisplayedAmountParts,
       logPaymentEvent,

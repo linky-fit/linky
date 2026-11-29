@@ -69,6 +69,7 @@ import type {
   RestoreReport,
   RestoreProgress,
   SendError,
+  StoredOperation,
   SendReceipt,
   TopupAdoptError,
   TopupError,
@@ -83,6 +84,7 @@ import type {
 import { Effect, Result, Schema, Scope } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { storedMintSpelling } from "../../lib/mintSpelling";
+import { normalizeMintUrl } from "../../utils/mint";
 import {
   linkshuRuntimeAtom,
   NostrKeyOptions,
@@ -127,8 +129,7 @@ interface QuoteCashuMeltArgs {
 export interface MeltCashuInvoiceArgs extends QuoteCashuMeltArgs {
   /** The quote the user confirmed and its `MeltCost.maxTotal`; without it the melt requests a fresh quote. */
   readonly confirmed?:
-    | { readonly quoteId: QuoteId; readonly maxTotal: Amount }
-    | undefined;
+    { readonly quoteId: QuoteId; readonly maxTotal: Amount } | undefined;
 }
 
 /** linkshu Melt; invalid mint/invoice input and defects reject. */
@@ -282,6 +283,12 @@ export type ResumePendingCashuAutoswapClaims = () => Promise<
 
 /** The wallet's balances as stored now (`Tokens.balances`), test mints included. */
 export type ReadWalletBalances = () => Promise<WalletBalances>;
+
+/** The stored topup operation of a mint's quote, in any status; null when none. */
+export type ReadCashuTopupOperation = (
+  mint: string,
+  quoteId: string,
+) => Promise<StoredOperation | null>;
 
 /** Read-only mint status of every unspent proof, for the Tokens page. */
 export type InspectCashuProofStates = () => Promise<
@@ -627,6 +634,20 @@ const makeLinkshuCommands = (run: LinkshuRun) => {
   const readWalletBalances: ReadWalletBalances = () =>
     run(Effect.flatMap(Tokens, (tokens) => tokens.balances));
 
+  const readCashuTopupOperation: ReadCashuTopupOperation = (mint, quoteId) =>
+    run(
+      Effect.map(
+        Effect.flatMap(Tokens, (tokens) => tokens.operations),
+        (operations) =>
+          operations.find(
+            (operation) =>
+              operation.kind === "topup" &&
+              operation.quoteId === quoteId &&
+              normalizeMintUrl(operation.mint) === normalizeMintUrl(mint),
+          ) ?? null,
+      ),
+    );
+
   const inspectCashuProofStates: InspectCashuProofStates = () =>
     run(
       Effect.flatMap(Validation, (validation) => validation.inspectProofStates),
@@ -784,6 +805,7 @@ const makeLinkshuCommands = (run: LinkshuRun) => {
     meltCashuInvoice,
     probeLightningFee,
     quoteCashuMelt,
+    readCashuTopupOperation,
     readWalletBalances,
     receiveCashuToken,
     restoreCashuTokens,
