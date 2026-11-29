@@ -72,6 +72,10 @@ import { ContactPill } from "./ContactPill";
 import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 import { LinkPreviewCard } from "./LinkPreviewCard";
 import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
+import {
+  continuesRun,
+  type BankPaymentOfferPeerNotice,
+} from "@linky-fit/linky-core/lib/chatMessageViewModels";
 import type { ReactionEmojiGroupId } from "@linky-fit/linky-core/lib/reactionEmojis";
 import { MessageActionsMenu } from "./MessageActionsMenu";
 import { MessageReactions } from "./MessageReactions";
@@ -86,9 +90,7 @@ export interface NpubMessageContactInfo {
   pictureUrl: string | null;
 }
 
-export type BankPaymentOfferPeerNotice =
-  | "accepted_by_other"
-  | "backup_recipient";
+export type { BankPaymentOfferPeerNotice };
 
 const MESSAGE_NPUB_PATTERN =
   /^(?:nostr:)?npub1[023456789acdefghjklmnpqrstuvwxyz]+(?:@npub\.cash)?$/i;
@@ -1105,23 +1107,6 @@ function ChatMessageComponent({
         </MessageBubble>
       )}
     </React.Fragment>
-  );
-}
-
-const RUN_GAP_SEC = 5 * 60;
-
-/** Whether `next` continues `message`'s run: same sender, same day, a few minutes apart. */
-function continuesRun(
-  message: LocalNostrMessage | null,
-  next: LocalNostrMessage | null,
-): boolean {
-  if (!message || !next || message.direction !== next.direction) return false;
-  const at = message.createdAtSec || 0;
-  const nextAt = next.createdAtSec || 0;
-  return (
-    nextAt - at < RUN_GAP_SEC &&
-    new Date(at * 1000).toDateString() ===
-      new Date(nextAt * 1000).toDateString()
   );
 }
 
