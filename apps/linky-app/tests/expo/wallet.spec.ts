@@ -408,8 +408,10 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
             .click({ timeout: 5_000 });
           await expect
             .poll(() => routeOf(page), { timeout: 5_000 })
-            .toMatch(/^contact\/\w+$/);
+            .toMatch(/^chat\/\w+$/);
         }).toPass({ timeout: 30_000 });
+        await visible(page, "open-contact").click();
+        await expect.poll(() => routeOf(page)).toMatch(/^contact\/\w+$/);
         await visible(page, "contact-pay").click();
         await expect.poll(() => routeOf(page)).toMatch(/^contact\/\w+\/pay$/);
         await typeAmount(page, 30);

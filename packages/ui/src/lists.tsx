@@ -1,6 +1,6 @@
 import { useContext, useImperativeHandle, useRef } from "react";
 import type { ReactElement, ReactNode, Ref } from "react";
-import { FlatList } from "react-native";
+import { FlatList, View as NativeView } from "react-native";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { Pressable } from "./controls";
 import { Avatar, Pill } from "./display";
@@ -372,7 +372,8 @@ export function VirtualList<T>({
       keyExtractor={keyOf}
       renderItem={({ item }) => renderItem(item)}
       ListHeaderComponent={header}
-      ListEmptyComponent={empty}
+      // The list flips its empty state through a `style` prop, which a plain view takes.
+      ListEmptyComponent={empty ? <NativeView>{empty}</NativeView> : undefined}
       ListFooterComponent={footer}
       inverted={inverted}
       onEndReached={onEndReached}
