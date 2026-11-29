@@ -21,9 +21,10 @@ export function CashuTokenNewScreen() {
     if (!token.trim() || commands === null) return;
     await commands().saveCashuFromText(token, { navigateToTokens: true });
   });
+  // Before the wallet is ready the token stays in the field for Save.
   const receive = (token: string) => {
-    if (commands === null || save.busy) return;
     setDraft(token);
+    if (commands === null || save.busy) return;
     void commands().saveCashuFromText(token, { navigateToTokens: true });
   };
   const onChange = (value: string) => {
