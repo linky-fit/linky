@@ -24,7 +24,27 @@ const moveAmount = (sourceMint: MintUrl, targetMint: MintUrl, sat: number) =>
   });
 ```
 
-Omit `amount` to sweep. At startup, and whenever connectivity returns, drain interrupted swaps:
+Omit `amount` to sweep. To hold a move to what the user confirmed, pass `maxFromSource`, such as the estimate's `totalFromSource` or the balance a sweep showed:
+
+```ts
+const moveConfirmed = (
+  sourceMint: MintUrl,
+  targetMint: MintUrl,
+  shownBalance: number,
+) =>
+  Effect.gen(function* () {
+    const autoswap = yield* Autoswap;
+    return yield* autoswap.claim(
+      new AutoswapDraft({
+        sourceMint,
+        targetMint,
+        maxFromSource: Amount.make(shownBalance),
+      }),
+    );
+  });
+```
+
+At startup, and whenever connectivity returns, drain interrupted swaps:
 
 ```ts
 const resumeSwaps = Effect.gen(function* () {
@@ -38,8 +58,8 @@ const resumeSwaps = Effect.gen(function* () {
 
 ## How it works
 
-1. Size. `available` proofs at the source are NUT-07 filtered; spent ones are marked `spent`. A sweep starts at the confirmed unspent balance minus the source's cashu input-fee allowance. An explicit `amount` plus that allowance must fit the confirmed balance, else `InsufficientFunds` before any operation is written.
-2. Quote at the target for that amount. With an explicit `amount` the quote is asked for while step 1 runs, so an `InsufficientFunds` there leaves an unpaid target quote to expire.
+1. Size. `available` proofs at the source are NUT-07 filtered; spent ones are marked `spent`. A sweep starts at the confirmed unspent balance, or `maxFromSource` when that is less, minus the source's cashu input-fee allowance. An explicit `amount` plus that allowance must fit the confirmed balance, else `InsufficientFunds` before any operation is written.
+2. Quote at the target for that amount. With an explicit `amount` the quote is asked for while step 1 runs, so an `InsufficientFunds` there leaves an unpaid target quote to expire. With `maxFromSource` the source also quotes the melt now; when `amount + lightningFeeReserve + inputFee` exceeds the limit, the attempt fails with `InsufficientFunds` (`available` is the limit, `required` the amount plus the reserve) before any operation is written, and the melt pays the quote checked here.
 3. Persist the claim as a `pending` `autoswap` operation (`mint` is the target, `sourceMint` the source) before the invoice can be paid.
 4. Melt at the source against the target's invoice through [`Melt`](./melt.md): fee-inclusive swap, inputs `held` under a `melt` operation, change persisted.
 5. Wait for the target to see the payment, then mint through the same claim machinery as [topup](./topup.md): proofs stored `available` before the operation closes `done`.
@@ -69,11 +89,11 @@ For every `pending` autoswap, ask the target mint once. The results can omit pen
 
 Every `claim` failure except `InsufficientFunds` leaves the autoswap `pending` on purpose: the source melt may already have paid the invoice. Run `resumePendingClaims` before calling `claim` again, or a second `claim` quotes a new invoice while the first may still settle.
 
-| Tag                 | When                                                                                                                  | What to do                                                                     |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `InsufficientFunds` | no sizing fit within four attempts, nothing to move, or an explicit `amount` plus fees above the balance              | ask for a smaller amount                                                       |
-| `PaymentFailed`     | the source melt failed or its quote expired, or the melt settled but the target still reports `UNPAID` after the poll | `resumePendingClaims` finishes it                                              |
-| `PaymentPending`    | the source melt was sent but the source mint has not settled it                                                       | `Melt.resumePending` settles the source side, `resumePendingClaims` the target |
+| Tag                 | When                                                                                                                                       | What to do                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `InsufficientFunds` | no sizing fit within four attempts, nothing to move, an explicit `amount` plus fees above the balance, or fresh fees above `maxFromSource` | ask for a smaller amount, or price the move again                              |
+| `PaymentFailed`     | the source melt failed or its quote expired, or the melt settled but the target still reports `UNPAID` after the poll                      | `resumePendingClaims` finishes it                                              |
+| `PaymentPending`    | the source melt was sent but the source mint has not settled it                                                                            | `Melt.resumePending` settles the source side, `resumePendingClaims` the target |
 
 `MintUnreachable`, `MintRejected`, and `CounterLockTimeout` are in [errors.md](./errors.md); after any of them, `resumePendingClaims` decides the operation's fate. `estimate` fails only with `InsufficientFunds`, `MintUnreachable`, or `MintRejected` and never leaves an operation behind.
 

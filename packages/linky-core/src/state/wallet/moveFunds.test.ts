@@ -250,6 +250,31 @@ describe("moveConfirmedMintFunds", () => {
     expect(linkshu.autoswapCashu).toHaveBeenCalledWith({
       sourceMint: FOREIGN_STORED,
       targetMint: TARGET,
+      maxFromSourceSat: 80,
+    });
+  });
+
+  it("leaves a credit landing between the check and the claim at the source", async () => {
+    // linkshu selects the source's proofs after the check, by when 20 sat arrived.
+    const sourceAtSelection = 100;
+    const { commands } = setup({
+      autoswapCashu: async (move) =>
+        Result.succeed(
+          autoswapReceiptOf({
+            ...move,
+            movedAmount: Math.min(
+              sourceAtSelection,
+              move.maxFromSourceSat ?? sourceAtSelection,
+            ),
+          }),
+        ),
+    });
+
+    const outcome = await commands.moveConfirmedMintFunds(sweep);
+
+    expect(outcome).toMatchObject({
+      _tag: "Moved",
+      receipt: { movedAmount: sweep.sourceBalance },
     });
   });
 

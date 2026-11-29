@@ -38,10 +38,11 @@ export const autoswapEstimateOf = (move: {
 export const autoswapReceiptOf = (move: {
   readonly sourceMint: string;
   readonly targetMint: string;
+  readonly movedAmount?: number;
 }) =>
   Schema.decodeUnknownSync(AutoswapReceipt)({
-    ...move,
     movedAmount: 50,
+    ...move,
     feePaid: 3,
     operationId: "AAAAAAAAAAAAAAAAAAAAAA",
   });
