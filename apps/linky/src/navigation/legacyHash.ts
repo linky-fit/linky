@@ -9,12 +9,12 @@ import {
 } from "./routes";
 
 /** Hashes the Vite app still parses under an older name. */
-const ALIASES: Readonly<Record<string, string>> = {
-  "": "contacts",
-  "settings/proxy-payments": "proxy",
-  "evolu-data": "evolu-current-data",
-  "profile/claim-lightning": "profile/edit",
-};
+const ALIASES: ReadonlyMap<string, string> = new Map([
+  ["", "contacts"],
+  ["settings/proxy-payments", "proxy"],
+  ["evolu-data", "evolu-current-data"],
+  ["profile/claim-lightning", "profile/edit"],
+]);
 
 /** Hashes whose whole tail is one service URL, as the Vite app reads them. */
 const SERVICE_PREFIXES: ReadonlyArray<readonly [string, ServiceKind]> = [
@@ -61,7 +61,9 @@ export const legacyHashRedirect = (href: string): string | null => {
       ? pathOf({ kind, id: serviceUrlId(kind, serviceUrl) })
       : null;
   }
-  const segments = (ALIASES[fragment] ?? fragment).split("/").map(transcode);
+  const segments = (ALIASES.get(fragment) ?? fragment)
+    .split("/")
+    .map(transcode);
   if (segments.some((segment) => segment === null)) return null;
   const destination = destinationOfPath(`/${segments.join("/")}`);
   if (destination === null) return null;
