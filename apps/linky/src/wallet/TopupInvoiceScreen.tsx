@@ -1,4 +1,4 @@
-import { useAtomValue } from "@linky-fit/linkstr-react";
+import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useTopupInvoice } from "@linky-fit/linky-core/react/wallet/useTopupFlow";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
@@ -9,11 +9,12 @@ import { optimizeCaseInsensitiveQrPayload } from "@linky-fit/linky-core/utils/qr
 import type { ReceiveMethod } from "@linky-fit/linky-core/utils/receiveMethod";
 import { Button, LoadingState, Notice, QRCode, Stack } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
-import { useState } from "react";
+import { useEffect } from "react";
 import { useCopyText } from "../contacts/clipboard";
 import { AppScreen } from "../navigation/AppScreen";
 import { routePath } from "../navigation/routes";
 import { DisplayAmount } from "./DisplayAmount";
+import { topupInvoiceRequestAtom } from "./topupInvoiceRequest";
 
 /** What the QR shows and what copying takes for the user's receive method. */
 const invoicePayloads = ({
@@ -49,8 +50,8 @@ const invoicePayloads = ({
 
 /**
  * The top-up's invoice and QR, asked for when the screen opens and minted in
- * the background once paid, even after the user leaves; opened without an
- * amount, as after a restart, it returns to the amount entry.
+ * the background once paid, even after the user leaves; opened without a
+ * request, as after a restart, it returns to the amount entry.
  */
 export function TopupInvoiceScreen() {
   const { t } = useTranslation();
@@ -59,11 +60,9 @@ export function TopupInvoiceScreen() {
   const receiveMethod = useAtomValue(receiveMethodAtom);
   const defaultMintUrl = useAtomValue(defaultMintAtom);
   const topup = useTopupInvoice();
-  const amountSat = Number.parseInt(topup.topupAmount.trim(), 10);
-  const hasAmount = Number.isFinite(amountSat) && amountSat > 0;
-  // A paid top-up clears its amount while the screen celebrates; only the opening needs one.
-  const [openedWithAmount] = useState(hasAmount);
-  if (!openedWithAmount)
+  const [requestedSat, setRequestedSat] = useAtom(topupInvoiceRequestAtom);
+  useEffect(() => () => setRequestedSat(null), [setRequestedSat]);
+  if (requestedSat === null)
     return <Redirect href={routePath({ kind: "topup" })} />;
   const mint =
     topup.topupMintUrl ??
@@ -86,7 +85,7 @@ export function TopupInvoiceScreen() {
     <AppScreen route={{ kind: "topupInvoice" }}>
       <Stack gap="$lg">
         <DisplayAmount
-          amount={hasAmount ? amountSat : 0}
+          amount={requestedSat}
           accessibilityLabel={t("topupInvoiceTitle")}
           caption={
             mintDisplay

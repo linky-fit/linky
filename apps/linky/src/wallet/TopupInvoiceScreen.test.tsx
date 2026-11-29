@@ -28,6 +28,7 @@ vi.mock("@linky-fit/ui", async (importOriginal) => ({
 }));
 
 import { TopupInvoiceScreen } from "./TopupInvoiceScreen";
+import { topupInvoiceRequestAtom } from "./topupInvoiceRequest";
 
 const INVOICE = "lnbc210n1invoice";
 
@@ -46,6 +47,7 @@ const registryWith = ({
 } = {}) => {
   const registry = makeTestAppRegistry();
   registry.set(topupAmountAtom, amount);
+  registry.set(topupInvoiceRequestAtom, amount ? Number(amount) : null);
   registry.set(topupInvoiceBusyAtom, busy);
   registry.set(topupInvoiceErrorAtom, error);
   registry.set(receiveMethodAtom, receiveMethod);
@@ -80,7 +82,16 @@ describe("TopupInvoiceScreen", () => {
     vi.mocked(Redirect).mockClear();
   });
 
-  it("returns to the amount entry when opened without an amount, as after a restart", async () => {
+  it("keeps showing a top-up the mint paid before the screen first rendered", async () => {
+    const registry = registryWith();
+    registry.set(topupAmountAtom, "");
+    registry.set(activeTopupAtom, null);
+    const container = await render(<TopupInvoiceScreen />, registry);
+    expect(Redirect).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("21");
+  });
+
+  it("returns to the amount entry when opened without a request, as after a restart", async () => {
     await render(<TopupInvoiceScreen />, registryWith({ amount: "" }));
     expect(vi.mocked(Redirect).mock.calls[0]?.[0]).toEqual({
       href: "/wallet/topup",
