@@ -78,7 +78,7 @@ interface FakeWalletArgs {
   /** One entry per `checkMintQuoteBolt11` call; the last one repeats. */
   readonly states?: ReadonlyArray<"UNPAID" | "PAID" | "ISSUED">;
   /** Replaces the state sequence entirely when set. */
-  readonly check?: () => Promise<MintQuoteBolt11Response>;
+  readonly check?: (quote: string) => Promise<MintQuoteBolt11Response>;
   readonly mintProofs?: (counter: number) => Promise<CashuProof[]>;
   readonly restore?: () => Promise<{
     proofs: CashuProof[];
@@ -117,8 +117,8 @@ const makeWallets = (args: FakeWalletArgs) => {
           mintQuoteResponse("UNPAID", quoteId),
         );
       },
-      checkMintQuoteBolt11: () => {
-        if (args.check !== undefined) return args.check();
+      checkMintQuoteBolt11: (quote) => {
+        if (args.check !== undefined) return args.check(quote);
         const states = args.states ?? ["PAID"];
         const state = states[Math.min(checks, states.length - 1)] ?? "PAID";
         checks += 1;
@@ -268,6 +268,7 @@ const writePendingClaim = (
   storage: Storage,
   counter: number | null,
   createdAt: number = Math.floor(Date.now() / 1000),
+  quoteId: string = targetQuoteId,
 ) =>
   Effect.runPromise(
     autoswapRecords({
@@ -275,7 +276,7 @@ const writePendingClaim = (
       operationStore: storage.operations,
       inspector: recordingInspector().service,
     }).create({
-      quoteId: QuoteId.make(targetQuoteId),
+      quoteId: QuoteId.make(quoteId),
       mint: targetMint,
       unit: sat,
       keysetId: KeysetId.make(KEYSET_HEX),
@@ -912,5 +913,62 @@ describe("Autoswap claims in flight", () => {
     expect(exit.value.receipt.movedAmount).toBe(96);
     expect(mint.minted).toHaveLength(1);
     expect(await onlyClaim(storage)).toMatchObject({ status: "done" });
+  });
+
+  it("lets a later pass claim a record an earlier pass is done with while it waits on another", async () => {
+    const storage = freshStorage();
+    await writePendingClaim(storage, null, undefined, "quote-a");
+    await writePendingClaim(storage, null, undefined, "quote-b");
+    const states = new Map<string, "UNPAID" | "PAID" | "ISSUED">();
+    const minted: number[] = [];
+    const quoteB = Effect.runSync(Deferred.make<void>());
+    const checksOfB = { waiting: 0 };
+    const { run } = makeHarness(
+      storage,
+      {
+        check: async (quote) => {
+          if (quote === "quote-b") {
+            checksOfB.waiting += 1;
+            await Effect.runPromise(Deferred.await(quoteB));
+          }
+          return mintQuoteResponse(states.get(quote) ?? "UNPAID", quote);
+        },
+        mintProofs: (counter) => {
+          minted.push(counter);
+          states.set("quote-a", "ISSUED");
+          return Promise.resolve(mintedProofs);
+        },
+      },
+      makeMelt([]),
+    );
+
+    const exit = await run(
+      Effect.gen(function* () {
+        const first = yield* Effect.forkChild(resume);
+        while (checksOfB.waiting === 0) yield* Effect.yieldNow;
+        states.set("quote-a", "PAID");
+        const second = yield* resume;
+        yield* Deferred.succeed(quoteB, undefined);
+        return { first: yield* Fiber.join(first), second };
+      }),
+    );
+
+    assert(Exit.isSuccess(exit));
+    const outcomes = (
+      results: ReadonlyArray<{ quoteId: string; status: string }>,
+    ) => results.map(({ quoteId, status }) => [quoteId, status]);
+    expect(outcomes(exit.value.first)).toEqual([
+      ["quote-a", "not-claimable-yet"],
+      ["quote-b", "not-claimable-yet"],
+    ]);
+    expect(outcomes(exit.value.second)).toEqual([["quote-a", "claimed"]]);
+    expect(minted).toHaveLength(1);
+    const statuses = (await claimOperations(storage)).map(
+      ({ quoteId, status }) => [quoteId, status],
+    );
+    expect(statuses).toEqual([
+      ["quote-a", "done"],
+      ["quote-b", "pending"],
+    ]);
   });
 });
