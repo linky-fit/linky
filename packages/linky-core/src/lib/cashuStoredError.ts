@@ -68,6 +68,8 @@ export const describeTaggedCashuError = (error: unknown): string | null => {
       return withDetail("Lightning payment failed", detail);
     case "PaymentPending":
       return "Lightning payment pending at the mint";
+    case "MaxTotalExceeded":
+      return "The payment now costs more than confirmed; nothing was sent";
     case "QuoteExpired":
       return "The quote expired, try again";
     case "QuoteAlreadyIssued":

@@ -840,7 +840,6 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
         if (total > limit.maxTotal) {
           return yield* new MaxTotalExceeded({
             mint,
-            quoteId: limit.quoteId,
             total: Amount.make(total),
             maxTotal: Amount.make(limit.maxTotal),
           });

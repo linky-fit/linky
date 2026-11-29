@@ -169,7 +169,6 @@ export class MaxTotalExceeded extends Schema.TaggedError<MaxTotalExceeded>()(
   "MaxTotalExceeded",
   {
     mint: MintUrl,
-    quoteId: QuoteId,
     /** What the melt would take from the balance. */
     total: Amount,
     maxTotal: Amount,
