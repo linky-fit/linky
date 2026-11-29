@@ -317,7 +317,7 @@ describe("moveConfirmedMintFunds", () => {
         amountSat: 25,
         maxFromSource: 28,
       }),
-    ).toEqual({ _tag: "Changed" });
+    ).toMatchObject({ _tag: "Changed" });
     expect(linkshu.autoswapCashu).toHaveBeenCalledWith(
       expect.objectContaining({ amountSat: 25, maxFromSourceSat: 28 }),
     );
@@ -344,30 +344,36 @@ describe("moveConfirmedMintFunds", () => {
         "https://bigger.example": 90,
       },
     ],
-  ])("asks again instead of moving for %s", async (_case, move, balances) => {
-    const { commands, linkshu } = setup({ balances });
-    const onStarted = vi.fn();
+  ])(
+    "asks again over the balances now stored instead of moving for %s",
+    async (_case, move, balances) => {
+      const { commands, linkshu } = setup({ balances });
+      const onStarted = vi.fn();
 
-    expect(await commands.moveConfirmedMintFunds(move, { onStarted })).toEqual({
-      _tag: "Changed",
-    });
-    expect(onStarted).not.toHaveBeenCalled();
-    expect(linkshu.autoswapCashu).not.toHaveBeenCalled();
-  });
+      expect(
+        await commands.moveConfirmedMintFunds(move, { onStarted }),
+      ).toEqual({
+        _tag: "Changed",
+        balances: walletBalancesOf(balances),
+      });
+      expect(onStarted).not.toHaveBeenCalled();
+      expect(linkshu.autoswapCashu).not.toHaveBeenCalled();
+    },
+  );
 
   it("asks again when the default mint changed since the offer", async () => {
     const { commands, linkshu } = setup({
       defaultMint: "https://other-default.example",
     });
 
-    expect(await commands.moveConfirmedMintFunds(offer)).toEqual({
+    expect(await commands.moveConfirmedMintFunds(offer)).toMatchObject({
       _tag: "Changed",
     });
     expect(linkshu.autoswapCashu).not.toHaveBeenCalled();
   });
 
-  it("asks again when the source can no longer cover the move and its fees", async () => {
-    const { commands } = setup({
+  it("asks again over the balances read after the claim when the source can no longer cover the move and its fees", async () => {
+    const { commands, linkshu } = setup({
       autoswapCashu: async () =>
         Result.fail(
           new InsufficientFunds({
@@ -378,8 +384,13 @@ describe("moveConfirmedMintFunds", () => {
         ),
     });
 
+    linkshu.readWalletBalances
+      .mockResolvedValueOnce(walletBalancesOf({ [FOREIGN_STORED]: 80 }))
+      .mockResolvedValueOnce(walletBalancesOf({ [FOREIGN_STORED]: 75 }));
+
     expect(await commands.moveConfirmedMintFunds(sweep)).toEqual({
       _tag: "Changed",
+      balances: walletBalancesOf({ [FOREIGN_STORED]: 75 }),
     });
   });
 

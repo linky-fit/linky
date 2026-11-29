@@ -515,6 +515,7 @@ export const cs = {
   mintMovePending: "Platba odešla; cílový mint prostředky připíše na pozadí.",
   mintMoveChanged:
     "Od potvrzení se změnily zůstatky nebo poplatky. Nic se nepřesunulo; zkontroluj přesun a potvrď ho znovu.",
+  mintMoveNoLongerNeeded: "Platbu teď pokryje jeden mint; potvrď ji znovu.",
   mintMoveFailed: "Přesun prostředků selhal",
   allowTestMints: "Povolit testovací minty",
   mintTestMintNotAllowed:

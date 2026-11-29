@@ -45,8 +45,8 @@ export interface ConfirmedMintMove extends MintMove {
 
 export type MoveConfirmedMintFundsOutcome =
   | MoveMintFundsOutcome
-  /** Balances or settings changed since the user confirmed; nothing moved, ask again. */
-  | { readonly _tag: "Changed" };
+  /** Balances, fees or settings changed since the user confirmed; nothing moved, ask again over `balances`. */
+  | { readonly _tag: "Changed"; readonly balances: WalletBalances };
 
 export type EstimateMintMoveOutcome =
   | { readonly _tag: "Estimated"; readonly estimate: AutoswapEstimate }
@@ -237,14 +237,16 @@ export const makeMoveFundsCommands = ({
       return Option.getOrElse(moved, () => ({ _tag: "Busy" }) as const);
     },
     moveConfirmedMintFunds: async (move, options) => {
+      const visibleBalances = async () =>
+        visibleWalletBalances(
+          await linkshu.readWalletBalances(),
+          allowTestMints,
+        );
       const moved = await ops.runExclusiveTask(
         async (): Promise<MoveConfirmedMintFundsOutcome> => {
-          const current = visibleWalletBalances(
-            await linkshu.readWalletBalances(),
-            allowTestMints,
-          );
+          const current = await visibleBalances();
           if (!isStillConfirmable(move, current, defaultMint, mainMintUrl))
-            return { _tag: "Changed" };
+            return { _tag: "Changed", balances: current };
           options?.onStarted?.();
           let sourceMint: string;
           try {
@@ -261,7 +263,7 @@ export const makeMoveFundsCommands = ({
               : { amountSat: move.amountSat }),
           });
           return outcome._tag === "Insufficient"
-            ? { _tag: "Changed" }
+            ? { _tag: "Changed", balances: await visibleBalances() }
             : outcome;
         },
       );

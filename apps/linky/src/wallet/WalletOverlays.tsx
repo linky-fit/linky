@@ -12,8 +12,8 @@ import {
 } from "@linky-fit/linky-core/state/shell/confirmations";
 import { paidOverlayAtom } from "@linky-fit/linky-core/state/shell/paidOverlay";
 import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useMoveMintFunds } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
-import type { ConfirmedMintMove } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
 import { makeExactAmountText } from "@linky-fit/linky-core/utils/exactAmountText";
 import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
 import { Button, Dialog, Notice, Stack, Text } from "@linky-fit/ui";
@@ -21,7 +21,11 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "../navigation/navigate";
 import { DisplayAmount } from "./DisplayAmount";
 import { useLoadedBalance } from "./useBalance";
-import { mintMoveOfferAtom, useMintMoveOffer } from "./useMintMoveOffer";
+import {
+  mintMoveOfferAtom,
+  useReplanMintMoveOffer,
+  type MintMoveOffer,
+} from "./useMintMoveOffer";
 import { useSingleFlight } from "./useSingleFlight";
 import { useWalletCommands } from "./useWalletCommands";
 
@@ -266,32 +270,34 @@ function SaveContactPrompt({
  */
 /**
  * Asks to move all of the largest other mint into the default mint, naming
- * both; confirm moves exactly that pair and balance, or nothing and asks
- * again when balances or the default mint changed since.
+ * both; confirm moves exactly that pair and balance, or nothing and plans
+ * again from the balances and the payment when they changed since.
  */
-function MintMoveConfirm({ offer }: { readonly offer: ConfirmedMintMove }) {
+function MintMoveConfirm({ offer }: { readonly offer: MintMoveOffer }) {
   const { t } = useTranslation();
   const setOffer = useAtomSet(mintMoveOfferAtom);
   const busy = useAtomValue(walletOpRunningAtom);
   const { moveConfirmedMintFunds } = useMoveMintFunds();
-  const offerAgain = useMintMoveOffer();
+  const replanRef = useLatest(useReplanMintMoveOffer());
+  const { move, paymentSat } = offer;
   return (
     <PaymentConfirmDialog
       testID="mint-move-offer"
-      amountSat={offer.sourceBalance}
+      amountSat={move.sourceBalance}
       busy={busy}
       label={t("cashuPaymentMeltTitle")}
       unknownAmountLabel={t("cashuPaymentMeltTitle")}
       confirmLabel={t("cashuPaymentMeltConfirm")}
       cancelLabel={t("payCancel")}
       description={t("cashuPaymentMeltBody")
-        .replace("{fromMint}", formatMintHost(offer.sourceMint))
-        .replace("{toMint}", formatMintHost(offer.targetMint))}
+        .replace("{fromMint}", formatMintHost(move.sourceMint))
+        .replace("{toMint}", formatMintHost(move.targetMint))}
       onClose={() => setOffer(null)}
       onConfirm={async () => {
-        const result = await moveConfirmedMintFunds(offer);
-        setOffer(null);
-        if (result === "changed") offerAgain();
+        const result = await moveConfirmedMintFunds(move);
+        if (result._tag === "Changed")
+          replanRef.current(result.balances, paymentSat);
+        else setOffer(null);
       }}
     />
   );

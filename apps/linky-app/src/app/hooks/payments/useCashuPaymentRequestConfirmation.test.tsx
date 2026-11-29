@@ -249,6 +249,7 @@ describe("useCashuPaymentRequestConfirmation", () => {
         _tag: "NeedsMintMove",
         fromMint: MintUrl.make("https://source.example"),
         toMint: MintUrl.make("https://mint.example"),
+        amountSat: 100,
       }),
     });
     await hook.review(100);

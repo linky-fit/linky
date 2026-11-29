@@ -1,5 +1,5 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import type { AutoswapEstimate } from "@linky-fit/linkshu";
+import type { AutoswapEstimate, WalletBalances } from "@linky-fit/linkshu";
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import React from "react";
@@ -14,8 +14,11 @@ import { useDisplayAmounts, useSetStatus, useTranslation } from "../shell";
 
 export type { ConfirmedMintMove, MintMove } from "../../state/wallet/moveFunds";
 
-/** How a confirmed move ended: funds left the source, the user has to confirm again, or nothing moved. */
-export type ConfirmedMoveResult = "moved" | "changed" | "notMoved";
+/** How a confirmed move ended: funds left the source, the user has to confirm again over `balances`, or nothing moved. */
+export type ConfirmedMoveResult =
+  | { readonly _tag: "Moved" }
+  | { readonly _tag: "Changed"; readonly balances: WalletBalances }
+  | { readonly _tag: "NotMoved" };
 
 /** Moving funds between mints (linkshu Autoswap), with its status lines. */
 export const useMoveMintFunds = () => {
@@ -105,16 +108,16 @@ export const useMoveMintFunds = () => {
     async (move: ConfirmedMintMove): Promise<ConfirmedMoveResult> => {
       if (commands === null) {
         setStatus(t("mintMoveUnavailable"));
-        return "notMoved";
+        return { _tag: "NotMoved" };
       }
       const outcome = await commands.moveConfirmedMintFunds(move, {
         onStarted: () => setStatus(t("mintMoveProcessing")),
       });
       if (outcome._tag === "Changed") {
         setStatus(t("mintMoveChanged"));
-        return "changed";
+        return outcome;
       }
-      return reportMove(move, outcome) ? "moved" : "notMoved";
+      return { _tag: reportMove(move, outcome) ? "Moved" : "NotMoved" };
     },
     [commands, reportMove, setStatus, t],
   );

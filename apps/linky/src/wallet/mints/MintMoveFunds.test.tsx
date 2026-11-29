@@ -9,6 +9,7 @@ import type {
   ConfirmedMoveResult,
   MintMove,
 } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
+import { walletBalancesOf } from "@linky-fit/linky-core/testing/walletFakes";
 import { act, useEffect, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buttonNamed, byTestId, press } from "../../../test/dom";
@@ -69,7 +70,7 @@ describe("MintMoveFunds", () => {
   });
 
   it("prices the move first, then moves exactly the priced source, target and arrival, at most the priced total", async () => {
-    fake.moveConfirmedMintFunds.mockResolvedValue("moved");
+    fake.moveConfirmedMintFunds.mockResolvedValue({ _tag: "Moved" });
     const onMoved = vi.fn();
     const container = await renderForm(80, onMoved);
     expect(byTestId(container, "mint-move-confirm")).toBeNull();
@@ -102,7 +103,7 @@ describe("MintMoveFunds", () => {
     const confirm = byTestId(container, "mint-move-confirm");
     await press(confirm);
     await press(confirm);
-    await act(async () => finish("moved"));
+    await act(async () => finish({ _tag: "Moved" }));
     expect(fake.moveConfirmedMintFunds).toHaveBeenCalledTimes(1);
     expect(fake.moveConfirmedMintFunds).toHaveBeenCalledWith({
       sourceMint: STORED_SOURCE,
@@ -113,7 +114,10 @@ describe("MintMoveFunds", () => {
   });
 
   it("prices the move again and shows the new numbers when it is no longer what was confirmed", async () => {
-    fake.moveConfirmedMintFunds.mockResolvedValue("changed");
+    fake.moveConfirmedMintFunds.mockResolvedValue({
+      _tag: "Changed",
+      balances: walletBalancesOf({}),
+    });
     const onMoved = vi.fn();
     const container = await renderForm(80, onMoved);
     await key(container, "C");

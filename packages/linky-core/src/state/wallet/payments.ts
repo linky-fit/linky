@@ -94,6 +94,8 @@ export type FundsCheck =
       readonly _tag: "NeedsMintMove";
       readonly fromMint: MintUrl;
       readonly toMint: MintUrl;
+      /** The payment the move is for. */
+      readonly amountSat: number;
     };
 
 type Shortfall = Exclude<FundsCheck, { readonly _tag: "Covered" }>;
@@ -388,7 +390,12 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     );
     return plan !== null &&
       mintMoveCovers({ plan, amount: amountSat, spendable: current.spendable })
-      ? { _tag: "NeedsMintMove", fromMint: plan.fromMint, toMint: plan.toMint }
+      ? {
+          _tag: "NeedsMintMove",
+          fromMint: plan.fromMint,
+          toMint: plan.toMint,
+          amountSat,
+        }
       : { _tag: "Insufficient" };
   };
 

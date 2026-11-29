@@ -512,6 +512,8 @@ export const en = {
     "The payment left; the target mint credits the funds in the background.",
   mintMoveChanged:
     "Balances or fees changed since you confirmed. Nothing moved; check the move and confirm again.",
+  mintMoveNoLongerNeeded:
+    "One mint can pay this now; confirm the payment again.",
   mintMoveFailed: "Moving funds failed",
   allowTestMints: "Allow test mints",
   mintTestMintNotAllowed: "Test mints are turned off in Advanced settings.",

@@ -379,6 +379,7 @@ describe("fundsFor", () => {
       _tag: "NeedsMintMove",
       fromMint: FOREIGN,
       toMint: MINT_URL,
+      amountSat: 100,
     });
   });
 
@@ -610,6 +611,7 @@ describe("payLightningInvoice", () => {
       _tag: "NeedsMintMove",
       fromMint: FOREIGN,
       toMint: MINT_URL,
+      amountSat: 2_000,
     });
     expect(linkshu.meltCashuInvoice).not.toHaveBeenCalled();
   });
@@ -871,7 +873,12 @@ describe("payLightningAddress", () => {
         amountSat: 100,
         contact: null,
       }),
-    ).toEqual({ _tag: "NeedsMintMove", fromMint: FOREIGN, toMint: MINT_URL });
+    ).toEqual({
+      _tag: "NeedsMintMove",
+      fromMint: FOREIGN,
+      toMint: MINT_URL,
+      amountSat: 100,
+    });
   });
 });
 
@@ -1275,7 +1282,12 @@ describe("payment requests", () => {
           request({ mintUrls: [] }),
           100,
         ),
-      ).toEqual({ _tag: "NeedsMintMove", fromMint: FOREIGN, toMint: MINT_URL });
+      ).toEqual({
+        _tag: "NeedsMintMove",
+        fromMint: FOREIGN,
+        toMint: MINT_URL,
+        amountSat: 100,
+      });
 
       const unreachable = setup({
         estimateAutoswapCashu: async () =>

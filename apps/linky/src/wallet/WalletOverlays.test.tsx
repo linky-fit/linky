@@ -1,10 +1,13 @@
 import { Amount, MintUrl, QuoteId } from "@linky-fit/linkshu";
+import type { ConfirmedMoveResult } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import {
   lightningInvoiceQuoteAtom,
   pendingLightningInvoiceAtom,
 } from "@linky-fit/linky-core/state/shell/confirmations";
 import { paidOverlayAtom } from "@linky-fit/linky-core/state/shell/paidOverlay";
+import { statusAtom } from "@linky-fit/linky-core/state/shell/status";
+import { walletBalancesOf } from "@linky-fit/linky-core/testing/walletFakes";
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import { act } from "react";
 import { describe, expect, it, vi, type Mock } from "vitest";
@@ -14,7 +17,7 @@ import { fakeWalletCommands } from "../../test/walletCommands";
 
 const wallet: {
   perMint: { mint: string; amount: number }[];
-  moveConfirmedMintFunds: Mock<() => Promise<string>>;
+  moveConfirmedMintFunds: Mock<() => Promise<ConfirmedMoveResult>>;
 } = vi.hoisted(() => ({ perMint: [], moveConfirmedMintFunds: vi.fn() }));
 vi.mock("@linky-fit/linky-core/react/wallet/useWalletInventory", () => ({
   useWalletInventory: () => ({
@@ -115,23 +118,35 @@ describe("WalletOverlays", () => {
   });
 
   describe("the move into the default mint", () => {
-    const offer = {
+    const move = {
       sourceMint: "https://other.example",
       targetMint: "https://default.example",
       sourceBalance: 80,
       maxFromSource: 80,
       targetBalance: 10,
     };
-    const renderOffer = async () => {
+    const renderOffer = async (paymentSat?: number) => {
       const registry = makeTestAppRegistry();
-      registry.set(mintMoveOfferAtom, offer);
+      registry.set(mintMoveOfferAtom, {
+        move,
+        ...(paymentSat === undefined ? {} : { paymentSat }),
+      });
       await render(<WalletOverlays />, registry);
       return registry;
     };
+    /** The move changed against these balances, the main mint being the default. */
+    const changedOver = (perMint: Record<string, number>) => {
+      wallet.moveConfirmedMintFunds.mockReset();
+      wallet.moveConfirmedMintFunds.mockResolvedValue({
+        _tag: "Changed",
+        balances: walletBalancesOf(perMint),
+      });
+    };
+    const MAIN = "https://cashu.cz";
 
     it("moves exactly the pair and balance it named, once for a double tap", async () => {
       wallet.moveConfirmedMintFunds.mockReset();
-      wallet.moveConfirmedMintFunds.mockResolvedValue("moved");
+      wallet.moveConfirmedMintFunds.mockResolvedValue({ _tag: "Moved" });
       const registry = await renderOffer();
       expect(document.body.textContent).toContain("other.example");
       expect(document.body.textContent).toContain("default.example");
@@ -141,23 +156,58 @@ describe("WalletOverlays", () => {
         confirm?.click();
       });
       expect(wallet.moveConfirmedMintFunds).toHaveBeenCalledTimes(1);
-      expect(wallet.moveConfirmedMintFunds).toHaveBeenCalledWith(offer);
+      expect(wallet.moveConfirmedMintFunds).toHaveBeenCalledWith(move);
       expect(registry.get(mintMoveOfferAtom)).toBeNull();
     });
 
-    it("asks again over the balances now on screen when the move changed", async () => {
-      wallet.moveConfirmedMintFunds.mockReset();
-      wallet.moveConfirmedMintFunds.mockResolvedValue("changed");
-      wallet.perMint = [
-        { mint: "https://default.example", amount: 10 },
-        { mint: "https://other.example", amount: 60 },
-      ];
+    it("offers the move the fresh balances call for when a payment still needs one", async () => {
+      // Balances on screen lag behind; the replan reads what the move saw.
+      wallet.perMint = [{ mint: MAIN, amount: 10 }];
+      changedOver({ [MAIN]: 30, "https://other.example": 90 });
+      const registry = await renderOffer(100);
+      await act(async () => confirmButton()?.click());
+      expect(registry.get(mintMoveOfferAtom)).toEqual({
+        move: {
+          sourceMint: "https://other.example",
+          targetMint: MAIN,
+          sourceBalance: 90,
+          maxFromSource: 90,
+          targetBalance: 30,
+        },
+        paymentSat: 100,
+      });
+    });
+
+    it("closes and says so when one mint now pays the payment", async () => {
+      changedOver({ [MAIN]: 120, "https://other.example": 80 });
+      const registry = await renderOffer(100);
+      await act(async () => confirmButton()?.click());
+      expect(registry.get(mintMoveOfferAtom)).toBeNull();
+      expect(registry.get(statusAtom)).toBe(
+        "One mint can pay this now; confirm the payment again.",
+      );
+    });
+
+    it("closes and says so when no move covers the payment any more", async () => {
+      changedOver({ [MAIN]: 10, "https://other.example": 40 });
+      const registry = await renderOffer(100);
+      await act(async () => confirmButton()?.click());
+      expect(registry.get(mintMoveOfferAtom)).toBeNull();
+      expect(registry.get(statusAtom)).toBe("Not enough funds.");
+    });
+
+    it("offers a move asked for on its own again over the fresh balances", async () => {
+      changedOver({ [MAIN]: 10, "https://other.example": 60 });
       const registry = await renderOffer();
       await act(async () => confirmButton()?.click());
-      expect(registry.get(mintMoveOfferAtom)).toMatchObject({
-        sourceMint: "https://other.example",
-        sourceBalance: 60,
-        maxFromSource: 60,
+      expect(registry.get(mintMoveOfferAtom)).toEqual({
+        move: {
+          sourceMint: "https://other.example",
+          targetMint: MAIN,
+          sourceBalance: 60,
+          maxFromSource: 60,
+          targetBalance: 10,
+        },
       });
     });
   });
