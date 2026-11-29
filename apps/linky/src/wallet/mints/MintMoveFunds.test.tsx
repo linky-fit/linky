@@ -34,17 +34,18 @@ vi.mock("@linky-fit/linky-core/react/wallet/useMintInfo", () => ({
 
 import { MintMoveFunds } from "./MintMoveFunds";
 
-const estimateOf = (move: MintMove, lightningFeeReserve = 2) =>
-  new AutoswapEstimate({
+/** A sweep of the 80 sat balance is priced at the most whose fees fit it. */
+const estimateOf = (move: MintMove, lightningFeeReserve = 2) => {
+  const amount = move.amountSat ?? 80 - lightningFeeReserve - 1;
+  return new AutoswapEstimate({
     sourceMint: MintUrl.make(STORED_SOURCE),
     targetMint: MintUrl.make(move.targetMint),
-    amount: Amount.make(move.amountSat ?? 80),
+    amount: Amount.make(amount),
     lightningFeeReserve: NonNegativeAmount.make(lightningFeeReserve),
     inputFee: NonNegativeAmount.make(1),
-    totalFromSource: Amount.make(
-      (move.amountSat ?? 80) + lightningFeeReserve + 1,
-    ),
+    totalFromSource: Amount.make(amount + lightningFeeReserve + 1),
   });
+};
 
 const renderForm = (available = 80, onMoved = vi.fn()) =>
   render(
@@ -105,9 +106,11 @@ describe("MintMoveFunds", () => {
     await press(confirm);
     await act(async () => finish({ _tag: "Moved" }));
     expect(fake.moveConfirmedMintFunds).toHaveBeenCalledTimes(1);
+    // The sweep moves exactly the arrival it showed.
     expect(fake.moveConfirmedMintFunds).toHaveBeenCalledWith({
       sourceMint: STORED_SOURCE,
       targetMint: TARGET,
+      amountSat: 77,
       maxFromSource: 80,
       sourceBalance: 80,
     } satisfies ConfirmedMintMove);

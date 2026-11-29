@@ -34,23 +34,6 @@ interface Estimated {
   readonly estimate: AutoswapEstimate;
 }
 
-/** A sweep's estimate prices its first attempt; the claim steps down until the fees fit the balance. */
-const estimateRows = (
-  estimate: AutoswapEstimate,
-  sweptBalance: number | null,
-) => {
-  const overshoot =
-    sweptBalance === null
-      ? 0
-      : Math.max(0, estimate.totalFromSource - sweptBalance);
-  return {
-    arrives: estimate.amount - overshoot,
-    inputFee: estimate.inputFee,
-    leaves: estimate.totalFromSource - overshoot,
-    lightningFeeReserve: estimate.lightningFeeReserve,
-  };
-};
-
 /**
  * Moves funds from one mint to another: pick the target and amount, price
  * the move, then confirm exactly what was priced: the amount that arrives,
@@ -106,12 +89,8 @@ export function MintMoveFunds({
     estimated.move.amountSat === move.amountSat
       ? estimated
       : null;
-  const rows =
-    current === null
-      ? null
-      : estimateRows(current.estimate, isSweep ? available : null);
-  const exceedsBalance =
-    rows !== null && (rows.leaves > available || rows.arrives <= 0);
+  const priced = current?.estimate ?? null;
+  const exceedsBalance = priced !== null && priced.totalFromSource > available;
 
   const estimate = useSingleFlight(async () => {
     if (move === null) return;
@@ -125,11 +104,13 @@ export function MintMoveFunds({
   // Prices the form as last rendered, not as the confirm closure saw it.
   const estimateLatest = useLatest(estimate.run);
   const confirm = useSingleFlight(async () => {
-    if (current === null || rows === null) return;
+    if (current === null) return;
+    // A sweep moves the arrival its estimate priced, so what arrives is what was shown.
     const result = await moveConfirmedMintFunds({
-      ...current.move,
       sourceMint: current.estimate.sourceMint,
-      maxFromSource: rows.leaves,
+      targetMint: current.move.targetMint,
+      amountSat: current.estimate.amount,
+      maxFromSource: current.estimate.totalFromSource,
       sourceBalance: current.sourceBalance,
     });
     if (result._tag === "NotMoved") return;
@@ -169,24 +150,24 @@ export function MintMoveFunds({
         input={amountInput}
         disabled={busy || confirm.busy}
       />
-      {rows !== null ? (
+      {priced !== null ? (
         <>
           <Stack aria-label={t("mintMoveEstimate")} gap="$xs">
             <ListRow
               title={t("mintMoveArrives")}
-              value={formatDisplayedAmountText(rows.arrives)}
+              value={formatDisplayedAmountText(priced.amount)}
             />
             <ListRow
               title={t("mintMoveFeeLightning")}
-              value={formatDisplayedAmountText(rows.lightningFeeReserve)}
+              value={formatDisplayedAmountText(priced.lightningFeeReserve)}
             />
             <ListRow
               title={t("mintMoveFeeInput")}
-              value={formatDisplayedAmountText(rows.inputFee)}
+              value={formatDisplayedAmountText(priced.inputFee)}
             />
             <ListRow
               title={t("mintMoveTotal")}
-              value={formatDisplayedAmountText(rows.leaves)}
+              value={formatDisplayedAmountText(priced.totalFromSource)}
             />
           </Stack>
           {exceedsBalance ? (
