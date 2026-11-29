@@ -27,7 +27,7 @@ vi.mock("expo-router", () => ({
     canDismiss: () => false,
     dismissAll: vi.fn(),
   },
-  Redirect: () => null,
+  Redirect: vi.fn(() => null),
   useFocusEffect: () => {},
   useLocalSearchParams: () => testRoute.params,
   usePathname: () => testRoute.pathname,
