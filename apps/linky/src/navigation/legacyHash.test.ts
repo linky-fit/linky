@@ -118,6 +118,9 @@ const commands: ReadonlyArray<string> = [
   "#contact/not-an-id",
   "#nowhere",
   "#chat/%E2%82",
+  "#constructor",
+  "#__proto__",
+  "#toString",
 ];
 
 /** Service links, whose whole tail is one URL, and the URL they name. */
