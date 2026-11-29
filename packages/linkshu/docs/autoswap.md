@@ -56,7 +56,7 @@ A melt `InsufficientFunds` costs only an unpaid quote, because the melt prices i
 
 ### `resumePendingClaims`
 
-For every `pending` autoswap, ask the target mint once. The shared rules are in [concepts.md](./concepts.md#resuming-interrupted-operations).
+For every `pending` autoswap, ask the target mint once. An autoswap a `claim` or another pass in this runtime is still working on is left to it and has no result here. The shared rules are in [concepts.md](./concepts.md#resuming-interrupted-operations).
 
 | Mint says                                     | `status`                 | Operation                                      |
 | --------------------------------------------- | ------------------------ | ---------------------------------------------- |

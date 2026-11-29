@@ -52,7 +52,9 @@ Expiry is decided only by the mint: a quote it still reports `UNPAID` after `exp
 
 ### `resumePending`
 
-Pending topups outlive the process. `resumePending()` returns a handle for every `pending` topup, even those past their deadline; the shared rules are in [concepts.md](./concepts.md#resuming-interrupted-operations).
+Pending topups outlive the process. `resumePending()` starts watching every `pending` topup that no watcher in this runtime is watching, even those past their deadline, and returns a handle for each one it started; the shared rules are in [concepts.md](./concepts.md#resuming-interrupted-operations).
+
+A runtime watches each quote at most once. A topup already watched, by `start` or by an earlier resume, keeps its watcher and gets no new handle; await the handle you already hold. Once a watcher ends (minted, expired, failed, gave up offline, or its scope closed), the next resume watches the topup again. So resuming is safe to call as often as you like, concurrently or while a `start` is running, without bookkeeping of your own: a paid quote is credited by the next resume however long another quote stays unpaid. The guarantee covers one runtime; two runtimes over synced stores (two devices) may both watch a quote.
 
 ```ts
 import { Effect, Result } from "effect";
