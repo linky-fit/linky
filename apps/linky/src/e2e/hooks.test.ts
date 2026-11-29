@@ -20,4 +20,5 @@ it("exposes the hooks only in an e2e build, not in a development one", async () 
   vi.resetModules();
   await loadHooks(true);
   expect(window.__linkyE2E?.shellMounts()).toBe(0);
+  expect(window.__linkyE2E?.melts()).toEqual([]);
 });
