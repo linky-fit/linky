@@ -683,8 +683,8 @@ describe("Autoswap.estimate", () => {
 
   it("sweeps the most whose total fits the balance, quoting again after an overshoot", async () => {
     const storage = freshStorage();
-    // 100 sat in three proofs at 1000 ppk: a 3 sat allowance, and a cost
-    // of 4 sat reserve plus 3 sat input fees on top of the amount.
+    // 100 sat in three proofs at 1000 ppk: a cost of 4 sat reserve plus
+    // 3 sat input fees on top of the amount.
     await seedSource(storage);
     const melt = makeMelt([paidReceipt]);
     const harness = makeHarness(storage, { inputFeePpk: 1000 }, melt);
@@ -694,8 +694,9 @@ describe("Autoswap.estimate", () => {
     );
 
     assert(Exit.isSuccess(exit));
-    // 97 costs 104, 4 over the balance; 93 costs exactly 100.
-    expect(harness.quotedAmounts).toEqual([97, 93]);
+    // 100 costs 107, 7 over the balance; 93 costs exactly 100, and 96 and
+    // 94 between them cost too much.
+    expect(harness.quotedAmounts).toEqual([100, 93, 96, 94]);
     expect(exit.value).toMatchObject({
       amount: 93,
       lightningFeeReserve: 4,
@@ -729,7 +730,7 @@ describe("Autoswap.estimate", () => {
       _tag: "InsufficientFunds",
       available: 8,
     });
-    expect(harness.quotedAmounts).toEqual([2]);
+    expect(harness.quotedAmounts).toEqual([8]);
   });
 
   it("fails before quoting when the amount does not fit", async () => {

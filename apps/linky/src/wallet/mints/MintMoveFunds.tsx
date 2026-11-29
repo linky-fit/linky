@@ -91,6 +91,11 @@ export function MintMoveFunds({
       : null;
   const priced = current?.estimate ?? null;
   const exceedsBalance = priced !== null && priced.totalFromSource > available;
+  // Fees come in whole sats, so a sweep's best fit can leave some behind.
+  const remainder =
+    isSweep && priced !== null && !exceedsBalance
+      ? available - priced.totalFromSource
+      : 0;
 
   const estimate = useSingleFlight(async () => {
     if (move === null) return;
@@ -169,12 +174,20 @@ export function MintMoveFunds({
               title={t("mintMoveTotal")}
               value={formatDisplayedAmountText(priced.totalFromSource)}
             />
+            {remainder > 0 ? (
+              <ListRow
+                title={t("mintMoveRemainder")}
+                value={formatDisplayedAmountText(remainder)}
+              />
+            ) : null}
           </Stack>
           {exceedsBalance ? (
             <Notice tone="danger" title={t("mintMoveExceedsBalance")} />
           ) : (
             <Text color="$colorMuted">
-              {isSweep ? t("mintMoveSweepNote") : t("mintMoveEstimateNote")}
+              {isSweep && remainder === 0
+                ? t("mintMoveSweepNote")
+                : t("mintMoveEstimateNote")}
             </Text>
           )}
           <Button

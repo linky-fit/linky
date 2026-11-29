@@ -499,6 +499,68 @@ describe("Autoswap between mints charging input fees", () => {
     }
   });
 
+  it("sweeps 100 of 101 sat when the reserve is a sat per started hundred", async () => {
+    const setup = await setUp([64, 32, 4, 1], { ppk: 0 });
+    setup.mints.fees.reserveOf = (amount) => Math.ceil(amount / 100);
+
+    const { estimate, debited, arrived } = await estimateAndMove(setup);
+
+    expect(estimate).toMatchObject({ amount: 100, totalFromSource: 101 });
+    expect(debited).toBe(101);
+    expect(arrived).toBe(100);
+  });
+
+  it("sweeps the largest amount that fits, one sat more does not", async () => {
+    const balances = [
+      [64, 32, 4, 1],
+      [512],
+      [1000, 400, 81],
+      [256, 128, 64, 32, 16, 8, 4, 2, 1, 1],
+    ];
+    const schedules: ReadonlyArray<FeeSchedule> = [
+      { ppk: 0 },
+      { ppk: 200 },
+      { ppk: 1000 },
+    ];
+    const reserves = [
+      (amount: number) => Math.ceil(amount / 100),
+      (amount: number) => Math.max(2, Math.ceil(amount / 50)),
+    ];
+    for (const balance of balances) {
+      for (const schedule of schedules) {
+        for (const reserveOf of reserves) {
+          const setup = await setUp(balance, schedule);
+          setup.mints.fees.reserveOf = reserveOf;
+          const worthSpending = balance
+            .filter((amount) => amount > schedule.ppk / 1000)
+            .reduce((total, amount) => total + amount, 0);
+          const estimateOf = (amount?: number) =>
+            setup.run(
+              Effect.flatMap(Autoswap, (autoswap) =>
+                autoswap.estimate(draftOf({ amount })),
+              ),
+            );
+
+          const sweep = await estimateOf();
+          assert(Exit.isSuccess(sweep));
+          const oneMore = await estimateOf(sweep.value.amount + 1);
+
+          expect(sweep.value.totalFromSource).toBeLessThanOrEqual(
+            worthSpending,
+          );
+          if (Exit.isSuccess(oneMore)) {
+            expect(oneMore.value.totalFromSource).toBeGreaterThan(
+              worthSpending,
+            );
+          }
+          const { debited, arrived } = await estimateAndMove(setup);
+          expect(debited).toBeLessThanOrEqual(sweep.value.totalFromSource);
+          expect(arrived).toBe(sweep.value.amount);
+        }
+      }
+    }
+  });
+
   it("sweeps without an amount at most the confirmed part of a larger balance", async () => {
     // 600 held, 512 of it confirmed.
     const setup = await setUp([256, 128, 64, 64, 32, 16, 16, 8, 8, 4, 2, 1, 1]);

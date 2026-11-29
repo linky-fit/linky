@@ -502,6 +502,7 @@ export const cs = {
   mintMoveFeeLightning: "Lightning rezerva (nejvýše)",
   mintMoveFeeInput: "Poplatek mintu za vstupy (nejvýše)",
   mintMoveTotal: "Odejde z tohoto mintu (nejvýše)",
+  mintMoveRemainder: "Zůstane v tomto mintu (nejméně)",
   mintMoveEstimateNote:
     "Poplatky jsou horní odhad; nevyužitá Lightning rezerva se vrátí jako drobné.",
   mintMoveSweepNote:

@@ -91,6 +91,33 @@ describe("MintMoveFunds", () => {
     expect(onMoved).toHaveBeenCalledTimes(1);
   });
 
+  it("states what a sweep leaves behind when its fees cannot take the last sat", async () => {
+    fake.estimateMintMove.mockImplementation(
+      async (move: MintMove) =>
+        new AutoswapEstimate({
+          sourceMint: MintUrl.make(STORED_SOURCE),
+          targetMint: MintUrl.make(move.targetMint),
+          amount: Amount.make(76),
+          lightningFeeReserve: NonNegativeAmount.make(2),
+          inputFee: NonNegativeAmount.make(1),
+          totalFromSource: Amount.make(79),
+        }),
+    );
+    const container = await renderForm();
+    await press(byTestId(container, "mint-move-estimate"));
+    expect(container.textContent).toContain(
+      "Stays at this mint (at least)1 sat",
+    );
+    expect(container.textContent).not.toContain("Moves the whole balance");
+  });
+
+  it("claims the whole balance only for a sweep that leaves nothing behind", async () => {
+    const container = await renderForm();
+    await press(byTestId(container, "mint-move-estimate"));
+    expect(container.textContent).toContain("Moves the whole balance");
+    expect(container.textContent).not.toContain("Stays at this mint");
+  });
+
   it("moves once for a double tap", async () => {
     let finish: (result: ConfirmedMoveResult) => void = () => {};
     fake.moveConfirmedMintFunds.mockImplementation(

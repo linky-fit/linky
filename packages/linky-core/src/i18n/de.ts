@@ -510,6 +510,7 @@ export const de = {
   mintMoveFeeLightning: "Lightning-Gebührenreserve (höchstens)",
   mintMoveFeeInput: "Input-Gebühr des Mints (höchstens)",
   mintMoveTotal: "Verlässt diesen Mint (höchstens)",
+  mintMoveRemainder: "Bleibt in diesem Mint (mindestens)",
   mintMoveEstimateNote:
     "Die Gebühren sind Obergrenzen; ungenutzte Lightning-Reserve kommt als Wechselgeld zurück.",
   mintMoveSweepNote:
