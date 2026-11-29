@@ -526,6 +526,8 @@ export const de = {
     "Die Zahlung ist raus; der Ziel-Mint schreibt das Guthaben im Hintergrund gut.",
   mintMoveChanged:
     "Guthaben oder Gebühren haben sich seit deiner Bestätigung geändert. Nichts wurde verschoben; prüfe die Verschiebung und bestätige erneut.",
+  mintMoveNoLongerNeeded:
+    "Ein einzelner Mint kann diese Zahlung jetzt decken; bestätige sie erneut.",
   mintMoveFailed: "Verschieben fehlgeschlagen",
   allowTestMints: "Test-Mints erlauben",
   mintTestMintNotAllowed:

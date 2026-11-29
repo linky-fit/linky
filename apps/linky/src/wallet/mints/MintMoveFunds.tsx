@@ -132,9 +132,9 @@ export function MintMoveFunds({
       maxFromSource: rows.leaves,
       sourceBalance: current.sourceBalance,
     });
-    if (result === "notMoved") return;
+    if (result._tag === "NotMoved") return;
     setEstimated(null);
-    if (result === "moved") {
+    if (result._tag === "Moved") {
       setEditedAmount(null);
       onMoved();
     } else void estimateLatest.current();

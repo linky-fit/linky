@@ -94,6 +94,7 @@ describe("ContactPayScreen", () => {
       _tag: "NeedsMintMove",
       fromMint: MintUrl.make("https://other.example"),
       toMint: MintUrl.make("https://cashu.cz"),
+      amountSat: 100,
     } as const;
     act(() => fake.params?.reportShortfall(shortfall));
     expect(fake.offerMove).toHaveBeenCalledWith(shortfall);

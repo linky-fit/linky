@@ -29,6 +29,8 @@ export type PaymentRequestMintPlan =
       readonly _tag: "NeedsMintMove";
       readonly fromMint: MintUrl;
       readonly toMint: MintUrl;
+      /** The payment the move is for. */
+      readonly amountSat: number;
     }
   /**
    * Lightning moves the amount from a mint the request does not accept into
@@ -129,6 +131,7 @@ export const planPaymentRequestMint = ({
       _tag: "NeedsMintMove",
       fromMint: move.fromMint,
       toMint: move.toMint,
+      amountSat: amount,
     };
 
   const known = userMints.map(normalizeMintUrl);

@@ -301,6 +301,7 @@ describe("useLightningPayments", () => {
       _tag: "NeedsMintMove",
       fromMint: MintUrl.make("https://foreign.example"),
       toMint: MintUrl.make("https://mint.example"),
+      amountSat: 100,
     } as const;
     commandsAnswering({ invoice: shortfall });
     const ui = await render();

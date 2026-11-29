@@ -115,11 +115,17 @@ describe("planPaymentRequestMint", () => {
   it("keeps asking for a move into the default mint when the request accepts it", () => {
     expect(
       plan({ [DEFAULT]: 60, [OTHER]: 80 }, { acceptedMints: [DEFAULT] }),
-    ).toEqual({ _tag: "NeedsMintMove", fromMint: OTHER, toMint: DEFAULT });
+    ).toEqual({
+      _tag: "NeedsMintMove",
+      fromMint: OTHER,
+      toMint: DEFAULT,
+      amountSat: 100,
+    });
     expect(plan({ [DEFAULT]: 60, [OTHER]: 80 })).toEqual({
       _tag: "NeedsMintMove",
       fromMint: OTHER,
       toMint: DEFAULT,
+      amountSat: 100,
     });
   });
 
