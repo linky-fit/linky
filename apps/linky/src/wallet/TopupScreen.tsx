@@ -1,4 +1,4 @@
-import { useAtomValue } from "@linky-fit/linkstr-react";
+import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useAmountInputKeypad } from "@linky-fit/linky-core/react/wallet/useAmountInputKeypad";
@@ -12,6 +12,7 @@ import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate } from "../navigation/navigate";
 import { AmountKeypad } from "./AmountKeypad";
 import { PaymentNoteInput } from "./PaymentNoteInput";
+import { topupInvoiceRequestAtom } from "./topupInvoiceRequest";
 
 /** The amount and note of a top-up, before its invoice is asked for. */
 export function TopupScreen() {
@@ -20,6 +21,7 @@ export function TopupScreen() {
   const currentNpub = useAtomValue(currentNpubAtom);
   const scan = useAtomValue(scanCommandsAtom);
   const onchainShown = useOnchainTransfersShown();
+  const setInvoiceRequest = useAtomSet(topupInvoiceRequestAtom);
   const {
     setTopupAmount,
     setTopupNote,
@@ -70,7 +72,9 @@ export function TopupScreen() {
           data-guide="topup-show-invoice"
           testID="topup-show-invoice"
           onPress={() => {
-            if (!invalid) push({ kind: "topupInvoice" });
+            if (invalid) return;
+            setInvoiceRequest(amountSat);
+            push({ kind: "topupInvoice" });
           }}
         >
           {t("topupShowInvoice")}

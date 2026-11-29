@@ -15,6 +15,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buttonNamed, byTestId, press } from "../../test/dom";
 import { render, settle } from "../../test/render";
 import { TopupScreen } from "./TopupScreen";
+import { topupInvoiceRequestAtom } from "./topupInvoiceRequest";
 
 const pasteScanValue = vi.fn<ScanCommands["pasteScanValue"]>(async () => {});
 
@@ -53,6 +54,7 @@ describe("TopupScreen", () => {
     expect(registry.get(topupAmountAtom)).toBe("21");
     await press(byTestId(container, "topup-show-invoice"));
     expect(router.push).toHaveBeenCalledWith("/wallet/topup/invoice");
+    expect(registry.get(topupInvoiceRequestAtom)).toBe(21);
   });
 
   it("pastes an amount, and hands other clipboard text to the receive scan", async () => {
