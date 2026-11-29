@@ -1,7 +1,13 @@
+import { derivePubkey, encodeNpub, NostrSecretKey } from "@linky-fit/linkstr";
 import type { ContactSearchCandidate } from "@linky-fit/linky-core/react/contacts/useContactCandidates";
+import {
+  makeTestAppRegistry,
+  testPlatformPorts,
+} from "@linky-fit/linky-core/testing/appRegistry";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "../../test/render";
+import { render, settle } from "../../test/render";
 import { ContactSearchCandidateRow } from "./ContactSearchCandidateRow";
 
 const candidate = (
@@ -24,7 +30,10 @@ const marksOf = (container: HTMLElement) =>
     .map((mark) => mark.getAttribute("aria-label"))
     .filter((label) => label !== "Alice");
 
-const renderRow = (found: ContactSearchCandidate) => {
+const renderRow = (
+  found: ContactSearchCandidate,
+  registry = makeTestAppRegistry(),
+) => {
   const onAdd = vi.fn();
   const onOpen = vi.fn();
   return render(
@@ -34,6 +43,7 @@ const renderRow = (found: ContactSearchCandidate) => {
       onAdd={onAdd}
       onOpen={onOpen}
     />,
+    registry,
   ).then((container) => ({ container, onAdd, onOpen }));
 };
 
@@ -80,5 +90,36 @@ describe("ContactSearchCandidateRow", () => {
     expect(
       container.querySelector('[data-testid="contact-candidate-save"]'),
     ).toBeNull();
+  });
+
+  it("verifies a NIP-05 name through the platform's proxy origin when its host refuses the direct request", async () => {
+    const pubkey = derivePubkey(NostrSecretKey.make(createSecretKey(7)));
+    const direct = "https://primal.net/.well-known/nostr.json?name=alice";
+    const proxied = `https://app.linky.fit/api/lnurlp?url=${encodeURIComponent(direct)}`;
+    const fetchMock = vi.fn(async (url: string | URL) => {
+      if (String(url) === proxied)
+        return new Response(JSON.stringify({ names: { alice: pubkey } }));
+      if (String(url) === direct) throw new TypeError("CORS");
+      return new Response(null, { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const ports = testPlatformPorts();
+    const registry = makeTestAppRegistry({
+      ports: {
+        ...ports,
+        config: { ...ports.config, lnurlProxyOrigin: "https://app.linky.fit" },
+      },
+    });
+    try {
+      const { container } = await renderRow(
+        candidate({ nip05: "alice@primal.net", npub: encodeNpub(pubkey) }),
+        registry,
+      );
+      await settle();
+      expect(marksOf(container)).toContain("Verified NIP-05 name");
+      expect(fetchMock).toHaveBeenCalledWith(proxied, expect.anything());
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

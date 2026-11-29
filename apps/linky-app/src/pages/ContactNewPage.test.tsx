@@ -4,8 +4,10 @@ import {
   NostrSecretKey,
   type Pubkey,
 } from "@linky-fit/linkstr";
+import { RegistryContext } from "@linky-fit/linkstr-react";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeTestAppRegistry } from "../testUtils/appRegistry";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { ContactNewPage } from "./ContactNewPage";
@@ -34,22 +36,24 @@ const suggestion = (name: string) => ({
 
 const renderPage = (overrides: Partial<PageProps> = {}) =>
   renderIntoDocument(
-    <ContactNewPage
-      addNewContactFromSearchResult={async () => {}}
-      contactSuggestions={[]}
-      form={{ groups: [], lnAddress: "", name: "", npub: "" }}
-      groupNames={[]}
-      handleSaveContact={() => {}}
-      isSavingContact={false}
-      openContactCandidate={() => {}}
-      openScan={() => {}}
-      searchNewContact={async () => ({ kind: "empty" })}
-      setForm={() => {}}
-      setStep={() => {}}
-      step="search"
-      t={(key) => key}
-      {...overrides}
-    />,
+    <RegistryContext.Provider value={makeTestAppRegistry()}>
+      <ContactNewPage
+        addNewContactFromSearchResult={async () => {}}
+        contactSuggestions={[]}
+        form={{ groups: [], lnAddress: "", name: "", npub: "" }}
+        groupNames={[]}
+        handleSaveContact={() => {}}
+        isSavingContact={false}
+        openContactCandidate={() => {}}
+        openScan={() => {}}
+        searchNewContact={async () => ({ kind: "empty" })}
+        setForm={() => {}}
+        setStep={() => {}}
+        step="search"
+        t={(key) => key}
+        {...overrides}
+      />
+    </RegistryContext.Provider>,
   );
 
 const buttonsOf = (root: Element | null) => [

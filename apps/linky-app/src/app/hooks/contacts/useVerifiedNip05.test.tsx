@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { encodeNpub } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
+import { RegistryContext } from "@linky-fit/linkstr-react";
 import React, { act } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { makeTestAppRegistry } from "../../../testUtils/appRegistry";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import { useVerifiedNip05 } from "@linky-fit/linky-core/react/contacts/useVerifiedNip05";
 
@@ -27,7 +29,11 @@ const renderVerified = async (npub: string, nip05: string) => {
     });
     return null;
   };
-  const view = await renderIntoDocument(<Probe />);
+  const view = await renderIntoDocument(
+    <RegistryContext.Provider value={makeTestAppRegistry()}>
+      <Probe />
+    </RegistryContext.Provider>,
+  );
   await act(async () => {});
   return { seen, unmount: view.unmount };
 };
