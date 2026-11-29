@@ -8,12 +8,15 @@ import {
   RecurringPaymentId,
 } from "@linky-fit/linksync";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
+import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
+import { urlDigest } from "@linky-fit/linky-core/utils/urlDigest";
 import { Schema } from "effect";
 
 /**
  * Every destination of the signed-in app, its path and where it sits. Paths
  * keep the shapes of the Vite app's `#route` hashes, so an old link maps to
- * its path segment by segment.
+ * its path segment by segment, except that a service entry routes by
+ * `serviceUrlId` and the lightning address pay screen takes no address.
  */
 
 interface ParamCodec<A> {
@@ -43,6 +46,20 @@ const brandedId = <A extends string>(schema: {
 
 const isListingWireId = Schema.is(Listing.fields.id);
 
+/** The entries of the device's service lists, each opened by its URL's digest. */
+export type ServiceKind = "mint" | "nostrRelay" | "evoluServer";
+
+/** What a path names a service entry by: a digest, so whoever serves the page never sees the URL or a token in it. */
+export const serviceUrlId = (kind: ServiceKind, url: string): string =>
+  urlDigest(kind === "mint" ? normalizeMintUrl(url) : url.trim());
+
+/** The URL in the device's list that a service entry's id names; null when none does. */
+export const findServiceUrl = (
+  kind: ServiceKind,
+  urls: ReadonlyArray<string>,
+  id: string,
+): string | null => urls.find((url) => serviceUrlId(kind, url) === id) ?? null;
+
 const param = {
   text,
   contactId: brandedId(ContactId),
@@ -53,6 +70,10 @@ const param = {
   cashuOperationId: brandedId(CashuOperationId),
   listingWireId: {
     parse: (value) => (isListingWireId(value) ? value : null),
+    format: String,
+  } satisfies ParamCodec<string>,
+  serviceUrlId: {
+    parse: (value) => (/^[0-9a-f]{16}$/.test(value) ? value : null),
     format: String,
   } satisfies ParamCodec<string>,
   pubkey: {
@@ -199,12 +220,7 @@ export const routes = {
     "spdPaymentTitle",
     "wallet",
   ),
-  lnAddressPay: route(
-    "/payln/[lnAddress]",
-    { lnAddress: param.text },
-    "pay",
-    "wallet",
-  ),
+  lnAddressPay: route("/payln", {}, "pay", "wallet"),
   lnInvoicePay: route("/payinvoice", {}, "pay", "wallet"),
 
   proxyPayments: route("/proxy", {}, "proxyPayments", "collaboration"),
@@ -293,8 +309,8 @@ export const routes = {
   mints: route("/advanced/mints", {}, "mints", "settings"),
   mintNew: route("/advanced/mints/new", {}, "mintAdd", "settings"),
   mint: route(
-    "/advanced/mint/[mintUrl]",
-    { mintUrl: param.text },
+    "/advanced/mint/[id]",
+    { id: param.serviceUrlId },
     "mints",
     "settings",
   ),
@@ -303,7 +319,7 @@ export const routes = {
   nostrRelayNew: route("/nostr-relay/new", {}, "addRelay", "settings"),
   nostrRelay: route(
     "/nostr-relay/[id]",
-    { id: param.text },
+    { id: param.serviceUrlId },
     "nostrRelay",
     "settings",
   ),
@@ -316,7 +332,7 @@ export const routes = {
   ),
   evoluServer: route(
     "/evolu-server/[id]",
-    { id: param.text },
+    { id: param.serviceUrlId },
     "evoluServer",
     "settings",
   ),

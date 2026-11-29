@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { ServiceEntryScreen } from "../../../src/navigation/ServiceEntry";
 
 export default function NostrRelayScreen() {
-  return <NotBuilt kind="nostrRelay" />;
+  return <ServiceEntryScreen kind="nostrRelay" />;
 }

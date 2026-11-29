@@ -21,3 +21,8 @@ export interface LnAddressPayDraft {
 export const lnAddressPayAtom = Atom.keepAlive(
   Atom.make<LnAddressPayDraft>({ amount: "", note: "", contactId: null }),
 );
+
+/** The lightning address the Expo pay screen pays, set by its opener before it navigates; null opens no payment. */
+export const lnAddressPayTargetAtom = Atom.keepAlive(
+  Atom.make<string | null>(null),
+);

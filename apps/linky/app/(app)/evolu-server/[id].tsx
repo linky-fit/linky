@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { ServiceEntryScreen } from "../../../src/navigation/ServiceEntry";
 
 export default function EvoluServerScreen() {
-  return <NotBuilt kind="evoluServer" />;
+  return <ServiceEntryScreen kind="evoluServer" />;
 }

@@ -1,6 +1,12 @@
 import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
 import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
-import { destinationOfPath, encodeSegment, pathOf } from "./routes";
+import {
+  destinationOfPath,
+  encodeSegment,
+  pathOf,
+  serviceUrlId,
+  type ServiceKind,
+} from "./routes";
 
 /** Hashes the Vite app still parses under an older name. */
 const ALIASES: Readonly<Record<string, string>> = {
@@ -10,19 +16,32 @@ const ALIASES: Readonly<Record<string, string>> = {
   "profile/claim-lightning": "profile/edit",
 };
 
-const transcode = (segment: string): string | null => {
+/** Hashes whose whole tail is one service URL, as the Vite app reads them. */
+const SERVICE_PREFIXES: ReadonlyArray<readonly [string, ServiceKind]> = [
+  ["advanced/mint/", "mint"],
+  ["nostr-relay/", "nostrRelay"],
+  ["evolu-server/", "evoluServer"],
+];
+
+const decode = (text: string): string | null => {
   try {
-    return encodeSegment(decodeURIComponent(segment));
+    return decodeURIComponent(text);
   } catch {
     return null;
   }
+};
+
+const transcode = (segment: string): string | null => {
+  const value = decode(segment);
+  return value === null ? null : encodeSegment(value);
 };
 
 /**
  * The path an old `#route` link opens, or null to leave the URL alone. Only a
  * bare route hash on the root URL maps: a hash with a query, a token, or a
  * shape no destination has (`#add/…`, `#linkauth?…`, `#nostrconnect…`, a bank
- * payment or invoice payload) is a command for the inbound-link handling.
+ * payment, invoice or lightning address payload) is a command for the
+ * inbound-link handling. A service URL maps to its `serviceUrlId`.
  */
 export const legacyHashRedirect = (href: string): string | null => {
   const hashIndex = href.indexOf("#");
@@ -32,6 +51,16 @@ export const legacyHashRedirect = (href: string): string | null => {
   const fragment = href.slice(hashIndex + 1);
   if (fragment.includes("?") || extractCashuTokenFromText(fragment) !== null)
     return null;
+  const service = SERVICE_PREFIXES.find(
+    ([prefix]) => fragment.startsWith(prefix) && fragment !== `${prefix}new`,
+  );
+  if (service !== undefined) {
+    const [prefix, kind] = service;
+    const serviceUrl = decode(fragment.slice(prefix.length))?.trim();
+    return serviceUrl
+      ? pathOf({ kind, id: serviceUrlId(kind, serviceUrl) })
+      : null;
+  }
   const segments = (ALIASES[fragment] ?? fragment).split("/").map(transcode);
   if (segments.some((segment) => segment === null)) return null;
   const destination = destinationOfPath(`/${segments.join("/")}`);

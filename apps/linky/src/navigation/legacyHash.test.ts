@@ -2,6 +2,7 @@ import { createId } from "@linky-fit/linksync";
 import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import { describe, expect, it } from "vitest";
 import { legacyHashRedirect } from "./legacyHash";
+import { pathOf, serviceUrlId, type ServiceKind } from "./routes";
 
 const npub = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6";
 const contactId = createId<"Contact">();
@@ -52,10 +53,6 @@ const routes: ReadonlyArray<readonly [string, string]> = [
   ["#advanced/push-debug", "/advanced/push-debug"],
   ["#advanced/mints", "/advanced/mints"],
   ["#advanced/mints/new", "/advanced/mints/new"],
-  [
-    "#advanced/mint/https%3A%2F%2Fmint.example%2Fcashu",
-    "/advanced/mint/https~3A~2F~2Fmint.example~2Fcashu",
-  ],
   ["#profile", "/profile"],
   ["#profile/edit", "/profile/edit"],
   ["#profile/claim-lightning", "/profile/edit"],
@@ -81,23 +78,14 @@ const routes: ReadonlyArray<readonly [string, string]> = [
   ["#wallet/token/new", "/wallet/token/new"],
   ["#wallet/token/emit", "/wallet/token/emit"],
   [`#wallet/token/${tokenId}`, `/wallet/token/${tokenId}`],
-  ["#payln/alice%40example.com", "/payln/alice~40example.com"],
   ["#nostr-relays", "/nostr-relays"],
   ["#nostr-relay/new", "/nostr-relay/new"],
-  [
-    "#nostr-relay/wss%3A%2F%2Frelay.example",
-    "/nostr-relay/wss~3A~2F~2Frelay.example",
-  ],
   ["#advanced/chat-storage", "/advanced/chat-storage"],
   ["#evolu-servers", "/evolu-servers"],
   ["#evolu-current-data", "/evolu-current-data"],
   ["#evolu-data", "/evolu-current-data"],
   ["#evolu-history-data", "/evolu-history-data"],
   ["#evolu-server/new", "/evolu-server/new"],
-  [
-    "#evolu-server/wss%3A%2F%2Fevolu.example",
-    "/evolu-server/wss~3A~2F~2Fevolu.example",
-  ],
   [`#chat/${contactId}`, `/chat/${contactId}`],
   [
     `#chat/${contactId}/bank-payment-offer/offer-1`,
@@ -125,12 +113,52 @@ const commands: ReadonlyArray<string> = [
   "#wallet/bank-payment/SPD*1.0*ACC:CZ6508000000192000145399*AM:450.00",
   "#wallet/bank-payment/SPD*1.0*ACC:CZ6508000000192000145399/edit",
   "#payinvoice/lnbc10u1pjexample",
+  "#payln/alice%40example.com",
+  "#payln/alice@example.com",
   "#contact/not-an-id",
   "#nowhere",
   "#chat/%E2%82",
 ];
 
+/** Service links, whose whole tail is one URL, and the URL they name. */
+const services: ReadonlyArray<readonly [string, ServiceKind, string]> = [
+  [
+    "#advanced/mint/https%3A%2F%2Fmint.example%2Fcashu",
+    "mint",
+    "https://mint.example/cashu",
+  ],
+  [
+    "#advanced/mint/https://mint.example/cashu/",
+    "mint",
+    "https://mint.example/cashu",
+  ],
+  [
+    "#nostr-relay/wss%3A%2F%2Frelay.example%2F%3Ftoken%3Ds3cret",
+    "nostrRelay",
+    "wss://relay.example/?token=s3cret",
+  ],
+  [
+    "#nostr-relay/wss://relay.example/nostr",
+    "nostrRelay",
+    "wss://relay.example/nostr",
+  ],
+  [
+    "#evolu-server/wss%3A%2F%2Fevolu.example",
+    "evoluServer",
+    "wss://evolu.example",
+  ],
+];
+
 describe("legacyHashRedirect", () => {
+  it.each(services)(
+    "maps %s to its URL's digest, keeping the URL out of the path",
+    (hash, kind, url) => {
+      const path = legacyHashRedirect(`https://app.linky.fit/${hash}`);
+      expect(path).toBe(pathOf({ kind, id: serviceUrlId(kind, url) }));
+      expect(path).not.toMatch(/example|token|s3cret/);
+    },
+  );
+
   it.each(routes)("maps %s to %s", (hash, path) => {
     expect(legacyHashRedirect(`https://app.linky.fit/${hash}`)).toBe(path);
   });
