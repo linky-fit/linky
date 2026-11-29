@@ -6,11 +6,16 @@ import React from "react";
 import { formatMintHost } from "../../utils/mint";
 import {
   moveFundsCommandsAtom,
+  type ConfirmedMintMove,
   type MintMove,
+  type MoveConfirmedMintFundsOutcome,
 } from "../../state/wallet/moveFunds";
 import { useDisplayAmounts, useSetStatus, useTranslation } from "../shell";
 
-export type { MintMove } from "../../state/wallet/moveFunds";
+export type { ConfirmedMintMove, MintMove } from "../../state/wallet/moveFunds";
+
+/** How a confirmed move ended: funds left the source, the user has to confirm again, or nothing moved. */
+export type ConfirmedMoveResult = "moved" | "changed" | "notMoved";
 
 /** Moving funds between mints (linkshu Autoswap), with its status lines. */
 export const useMoveMintFunds = () => {
@@ -49,16 +54,12 @@ export const useMoveMintFunds = () => {
     [commands, setStatus, t],
   );
 
-  /** Resolves true once the funds left the source (arrived, or claim pending). */
-  const moveMintFunds = React.useCallback(
-    async (move: MintMove): Promise<boolean> => {
-      if (commands === null) {
-        setStatus(t("mintMoveUnavailable"));
-        return false;
-      }
-      const outcome = await commands.moveMintFunds(move, {
-        onStarted: () => setStatus(t("mintMoveProcessing")),
-      });
+  /** Shows a move's outcome; true once the funds left the source (arrived, or claim pending). */
+  const reportMove = React.useCallback(
+    (
+      move: MintMove,
+      outcome: Exclude<MoveConfirmedMintFundsOutcome, { _tag: "Changed" }>,
+    ): boolean => {
       switch (outcome._tag) {
         case "Moved":
           setStatus(
@@ -81,7 +82,41 @@ export const useMoveMintFunds = () => {
           return false;
       }
     },
-    [commands, formatAmount, setStatus, t],
+    [formatAmount, setStatus, t],
+  );
+
+  /** Resolves true once the funds left the source (arrived, or claim pending). */
+  const moveMintFunds = React.useCallback(
+    async (move: MintMove): Promise<boolean> => {
+      if (commands === null) {
+        setStatus(t("mintMoveUnavailable"));
+        return false;
+      }
+      const outcome = await commands.moveMintFunds(move, {
+        onStarted: () => setStatus(t("mintMoveProcessing")),
+      });
+      return reportMove(move, outcome);
+    },
+    [commands, reportMove, setStatus, t],
+  );
+
+  /** Moves exactly what the user confirmed, or nothing when balances or the default mint changed since. */
+  const moveConfirmedMintFunds = React.useCallback(
+    async (move: ConfirmedMintMove): Promise<ConfirmedMoveResult> => {
+      if (commands === null) {
+        setStatus(t("mintMoveUnavailable"));
+        return "notMoved";
+      }
+      const outcome = await commands.moveConfirmedMintFunds(move, {
+        onStarted: () => setStatus(t("mintMoveProcessing")),
+      });
+      if (outcome._tag === "Changed") {
+        setStatus(t("mintMoveChanged"));
+        return "changed";
+      }
+      return reportMove(move, outcome) ? "moved" : "notMoved";
+    },
+    [commands, reportMove, setStatus, t],
   );
 
   /** "Move to default mint": sweeps the largest other mint, once the user confirmed. */
@@ -126,5 +161,10 @@ export const useMoveMintFunds = () => {
     }
   }, [commands, formatDisplayedAmountParts, setStatus, t]);
 
-  return { estimateMintMove, meltToDefaultMint, moveMintFunds };
+  return {
+    estimateMintMove,
+    meltToDefaultMint,
+    moveConfirmedMintFunds,
+    moveMintFunds,
+  };
 };

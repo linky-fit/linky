@@ -515,6 +515,8 @@ export const sk = {
   mintMoveProcessing: "Presúvam prostriedky…",
   mintMoveDone: "Presunuté {amount} do {mint}, Lightning poplatok {fee}.",
   mintMovePending: "Platba odišla; cieľový mint prostriedky pripíše na pozadí.",
+  mintMoveChanged:
+    "Od potvrdenia sa zmenili zostatky. Nič sa nepresunulo; skontroluj presun a potvrď ho znova.",
   mintMoveFailed: "Presun prostriedkov zlyhal",
   allowTestMints: "Povoliť testovacie minty",
   mintTestMintNotAllowed:

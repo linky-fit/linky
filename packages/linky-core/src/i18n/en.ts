@@ -510,6 +510,8 @@ export const en = {
   mintMoveDone: "Moved {amount} to {mint}, Lightning fee {fee}.",
   mintMovePending:
     "The payment left; the target mint credits the funds in the background.",
+  mintMoveChanged:
+    "Balances changed since you confirmed. Nothing moved; check the move and confirm again.",
   mintMoveFailed: "Moving funds failed",
   allowTestMints: "Allow test mints",
   mintTestMintNotAllowed: "Test mints are turned off in Advanced settings.",
