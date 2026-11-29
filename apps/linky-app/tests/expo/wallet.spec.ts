@@ -4,7 +4,8 @@
 // payment leaves the balance alone, a lightning address and the npub.cash
 // address work, and a payment cut off by a reload is settled on the next launch.
 // The FakeWallet mints settle their own invoices after a few seconds whoever
-// pays them, so a quote's state only paces the steps; the balance is the proof.
+// pays them, so a quote's state only paces the steps; the balance is the proof,
+// and for the payment cut off by a reload, its persisted melt.
 import { expect, test, type Page } from "@playwright/test";
 import { Schema } from "effect";
 import {
@@ -30,6 +31,9 @@ const MintQuote = Schema.Struct({
   request: Schema.String,
 });
 const QuoteState = Schema.Struct({ state: Schema.String });
+const Melts = Schema.Array(
+  Schema.Struct({ status: Schema.String, heldProofs: Schema.Number }),
+);
 
 const visible = (page: Page, testId: string) =>
   page.locator(`[data-testid=${testId}]:visible`);
@@ -49,6 +53,25 @@ const quoteState = async (mint: string, quote: string) =>
   Schema.decodeUnknownSync(QuoteState)(
     await (await fetch(`${mint}/v1/mint/quote/bolt11/${quote}`)).json(),
   ).state;
+
+/** The persisted melts, from the Expo build's e2e hooks: how many are pending or paid, and the proofs they hold. */
+const meltSummary = async (page: Page) => {
+  const melts = Schema.decodeUnknownSync(Melts)(
+    await page.evaluate(() => {
+      const hooks: unknown = Reflect.get(window, "__linkyE2E");
+      const read: unknown =
+        typeof hooks === "object" && hooks !== null
+          ? Reflect.get(hooks, "melts")
+          : null;
+      return typeof read === "function" ? read() : null;
+    }),
+  );
+  return {
+    held: melts.reduce((sum, { heldProofs }) => sum + heldProofs, 0),
+    paid: melts.filter(({ status }) => status === "paid").length,
+    pending: melts.filter(({ status }) => status === "pending").length,
+  };
+};
 
 const openWallet = async (page: Page) => {
   await page.goto("/");
@@ -221,6 +244,7 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
     });
 
     await test.step("a payment cut off by a reload is settled on the next launch, once", async () => {
+      const { paid } = await meltSummary(page);
       const quote = await quoteAt(targetMintUrl, 30);
       // The FakeWallet mint answers a melt after a few seconds; the reload lands before that.
       const meltSent = page.waitForRequest(
@@ -230,9 +254,20 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
       );
       await sendText(page, quote.request);
       await meltSent;
+      // linkshu persists the melt and holds its inputs before the request goes out.
+      await expect
+        .poll(async () => {
+          const { held, pending } = await meltSummary(page);
+          return pending === 1 && held > 0;
+        })
+        .toBe(true);
       await page.reload();
       await expectRoute(page, "wallet/pay");
       await openWallet(page);
+      // Only the recovery settles the melt and releases its inputs; a reload alone leaves both.
+      await expect
+        .poll(() => meltSummary(page), { timeout: 60_000 })
+        .toEqual({ held: 0, paid: paid + 1, pending: 0 });
       await expect
         .poll(() => readBalanceSat(page), { timeout: 60_000 })
         .toBeLessThan(balance - 29);

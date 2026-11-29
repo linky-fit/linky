@@ -8,7 +8,7 @@ import { PaidOverlayHost } from "../../src/shell/PaidOverlayHost";
 import { PeopleSync } from "../../src/shell/PeopleSync";
 import { SyncedIdentityAdoption } from "../../src/shell/SyncedIdentityAdoption";
 import { ToastHost } from "../../src/shell/ToastHost";
-import { useShellMountCount } from "../../src/e2e/hooks";
+import { useE2eMelts, useShellMountCount } from "../../src/e2e/hooks";
 import { WalletOverlays } from "../../src/wallet/WalletOverlays";
 import { WalletSync } from "../../src/wallet/WalletSync";
 
@@ -19,6 +19,7 @@ export default function AppShell() {
   const background =
     themes[useColorScheme() === "dark" ? "dark" : "light"].background;
   useShellMountCount();
+  useE2eMelts();
   return (
     <Row
       flex={1}
