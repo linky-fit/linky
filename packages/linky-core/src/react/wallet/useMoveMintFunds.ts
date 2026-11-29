@@ -7,6 +7,7 @@ import { formatMintHost } from "../../utils/mint";
 import {
   moveFundsCommandsAtom,
   type ConfirmedMintMove,
+  type EstimateMintMoveOutcome,
   type MintMove,
   type MoveConfirmedMintFundsOutcome,
 } from "../../state/wallet/moveFunds";
@@ -36,25 +37,31 @@ export const useMoveMintFunds = () => {
     [formatDisplayedAmountParts],
   );
 
+  /** Prices a move without reporting the outcome. */
+  const priceMintMove = React.useCallback(
+    async (move: MintMove): Promise<EstimateMintMoveOutcome> =>
+      commands === null
+        ? { _tag: "Unavailable" }
+        : commands.estimateMintMove(move),
+    [commands],
+  );
+
   const estimateMintMove = React.useCallback(
     async (move: MintMove): Promise<AutoswapEstimate | null> => {
-      if (commands === null) {
-        setStatus(t("mintMoveUnavailable"));
-        return null;
-      }
-      const outcome = await commands.estimateMintMove(move);
+      const outcome = await priceMintMove(move);
       switch (outcome._tag) {
         case "Estimated":
           return outcome.estimate;
         case "Unavailable":
           setStatus(t("mintMoveUnavailable"));
           return null;
+        case "Insufficient":
         case "Failed":
           setStatus(`${t("mintMoveEstimateFailed")}: ${outcome.detail}`);
           return null;
       }
     },
-    [commands, setStatus, t],
+    [priceMintMove, setStatus, t],
   );
 
   /** Shows a move's outcome; true once the funds left the source (arrived, or claim pending). */
@@ -169,5 +176,6 @@ export const useMoveMintFunds = () => {
     meltToDefaultMint,
     moveConfirmedMintFunds,
     moveMintFunds,
+    priceMintMove,
   };
 };

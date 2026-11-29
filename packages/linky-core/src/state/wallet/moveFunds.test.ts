@@ -119,6 +119,26 @@ describe("estimateMintMove", () => {
       }),
     ).toEqual({ _tag: "Failed", detail: "offline" });
   });
+
+  it("tells a source that cannot pay the move and its fees apart", async () => {
+    const { commands, linkshu } = setup();
+    linkshu.estimateAutoswapCashu.mockResolvedValueOnce(
+      Result.fail(
+        new InsufficientFunds({
+          mint: MintUrl.make(FOREIGN_STORED),
+          required: Amount.make(2),
+          available: NonNegativeAmount.make(1),
+        }),
+      ),
+    );
+
+    expect(
+      await commands.estimateMintMove({
+        sourceMint: FOREIGN_STORED,
+        targetMint: TARGET,
+      }),
+    ).toMatchObject({ _tag: "Insufficient" });
+  });
 });
 
 describe("moveMintFunds", () => {

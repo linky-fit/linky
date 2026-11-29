@@ -296,7 +296,7 @@ function MintMoveConfirm({ offer }: { readonly offer: MintMoveOffer }) {
       onConfirm={async () => {
         const result = await moveConfirmedMintFunds(move);
         if (result._tag === "Changed")
-          replanRef.current(result.balances, paymentSat);
+          await replanRef.current(result.balances, paymentSat);
         else setOffer(null);
       }}
     />
