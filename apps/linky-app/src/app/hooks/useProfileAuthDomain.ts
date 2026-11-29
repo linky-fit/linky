@@ -489,22 +489,19 @@ export const useProfileAuthDomain = ({
         return;
       }
 
+      const derived = await identitySecretsFromSlip39(raw, normalizedSlip39);
+      if (!derived) {
+        pushToast(t(invalidMessageKey));
+        return;
+      }
+
       const identitySource = options?.identitySource ?? "derived";
       const changedAtSec = Math.ceil(Date.now() / 1000);
       const switchedAtSec =
         identitySource === "custom"
           ? (options?.switchedAtSec ?? changedAtSec)
           : null;
-      const secrets = await identitySecretsFromSlip39(
-        raw,
-        normalizedSlip39,
-        identitySource,
-        switchedAtSec,
-      );
-      if (!secrets) {
-        pushToast(t(invalidMessageKey));
-        return;
-      }
+      const secrets = { ...derived, identitySource, switchedAtSec };
       const { appMnemonic, cashuMnemonic: derivedCashuMnemonic } = secrets;
       const previousNsec = (currentNsec ?? "").trim();
       const shouldRecordChatNotice =
