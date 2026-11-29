@@ -636,7 +636,6 @@ describe("Autoswap.claim within maxFromSource", () => {
         Effect.fail(
           new MaxTotalExceeded({
             mint: sourceMint,
-            quoteId: QuoteId.make("melt-quote-1"),
             total: Amount.make(55),
             maxTotal: Amount.make(54),
           }),

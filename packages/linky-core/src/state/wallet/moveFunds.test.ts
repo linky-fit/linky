@@ -178,6 +178,23 @@ describe("moveMintFunds", () => {
     });
   });
 
+  it("reports a melt that refused its maximum total in fixed words", async () => {
+    const { commands } = setup({
+      autoswapCashu: async () =>
+        Result.fail(
+          new MaxTotalExceeded({
+            mint: MintUrl.make(FOREIGN_STORED),
+            total: Amount.make(29),
+            maxTotal: Amount.make(28),
+          }),
+        ),
+    });
+    expect(await commands.moveMintFunds(move)).toEqual({
+      _tag: "Failed",
+      detail: "The payment now costs more than confirmed; nothing was sent",
+    });
+  });
+
   it("drops a move started while another wallet operation runs", async () => {
     const { commands, linkshu, ops } = setup();
     let finish = () => {};
@@ -351,7 +368,6 @@ describe("moveConfirmedMintFunds", () => {
         Result.fail(
           new MaxTotalExceeded({
             mint: MintUrl.make(FOREIGN_STORED),
-            quoteId: QuoteId.make("melt"),
             total: Amount.make(29),
             maxTotal: Amount.make(28),
           }),

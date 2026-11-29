@@ -1339,7 +1339,8 @@ describe("Melt.melt with a maximum total", () => {
       send: () => Promise.resolve({ keep: [], send: swappedThirteen().send }),
       melt: () => Promise.resolve(meltResponse("PAID", [])),
     });
-    return makeHarness(wallet)
+    const harness = makeHarness(wallet);
+    return harness
       .run(
         Effect.gen(function* () {
           yield* seedProofs(mint, [...proofsA, ...proofsB]);
@@ -1355,11 +1356,11 @@ describe("Melt.melt with a maximum total", () => {
           return { receipt, proofs: yield* allProofs };
         }),
       )
-      .then((exit) => ({ exit, sendCalls }));
+      .then((exit) => ({ exit, sendCalls, events: harness.events }));
   };
 
   it("fails before swapping when the fees would exceed it", async () => {
-    const { exit, sendCalls } = await meltWithin(13);
+    const { exit, sendCalls, events } = await meltWithin(13);
     assert(Exit.isSuccess(exit));
     assert(exit.value.receipt._tag === "Failure");
     expect(exit.value.receipt.failure).toMatchObject({
@@ -1367,6 +1368,11 @@ describe("Melt.melt with a maximum total", () => {
       total: 14,
       maxTotal: 13,
     });
+    const failed = events.filter((event) => event._tag === "OperationFailed");
+    expect(failed).toHaveLength(1);
+    expect(JSON.stringify([exit.value.receipt.failure, failed])).not.toContain(
+      "quote-1",
+    );
     expect(sendCalls).toEqual([]);
     expect(proofsIn(exit.value.proofs, "available")).toHaveLength(3);
   });
