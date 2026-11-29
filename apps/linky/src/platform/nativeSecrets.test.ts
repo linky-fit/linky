@@ -78,6 +78,39 @@ describe("makeNativeSecrets", () => {
     expect(items.size).toBe(0);
   });
 
+  it("keeps a replaced single entry when the store fails it, so the active nsec never goes missing", async () => {
+    const { api, items } = fakeSecureStore();
+    items.set("linky.nostr_nsec", "nsec1old");
+    let readable = true;
+    const unreadableAfterWrite: SecureStoreApi = {
+      ...api,
+      getItemAsync: (key) =>
+        readable
+          ? api.getItemAsync(key)
+          : Promise.reject(new Error("User interaction is not allowed")),
+      setItemAsync: async (key, value) => {
+        await api.setItemAsync(key, value);
+        readable = false;
+      },
+    };
+
+    await expect(
+      makeNativeSecrets(unreadableAfterWrite).store.writeSet({
+        "linky.nostr_nsec": "nsec1new",
+      }),
+    ).rejects.toBeInstanceOf(SecretsNotSaved);
+    expect(items.get("linky.nostr_nsec")).toBe("nsec1new");
+
+    const refusing = fakeSecureStore({ refuse: ["linky.nostr_nsec"] });
+    refusing.items.set("linky.nostr_nsec", "nsec1old");
+    await expect(
+      makeNativeSecrets(refusing.api).store.writeSet({
+        "linky.nostr_nsec": "nsec1new",
+      }),
+    ).rejects.toBeInstanceOf(SecretsNotSaved);
+    expect(refusing.items.get("linky.nostr_nsec")).toBe("nsec1old");
+  });
+
   it("writes a set in order, so a save cut short holds none of the later entries", async () => {
     const { api, items } = fakeSecureStore();
     const cutShort: SecureStoreApi = {

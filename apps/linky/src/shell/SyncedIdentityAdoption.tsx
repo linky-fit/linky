@@ -1,32 +1,23 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useSyncedNostrIdentityToAdopt } from "@linky-fit/linky-core/react/useSyncedNostrIdentity";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import {
   sessionAtom,
   sessionSecrets,
 } from "@linky-fit/linky-core/state/session/session";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { adoptSyncedIdentity } from "./adoptSyncedIdentity";
 
-/** Restarts into the identity another device made active once its synced row arrives. */
+/** Restarts into the identity another device made active once its synced row arrives, trying once per launch. */
 export function SyncedIdentityAdoption() {
   const { secrets, lifecycle } = useAtomValue(platformAtom);
   const nsec = sessionSecrets(useAtomValue(sessionAtom))?.nsec ?? "";
   const identity = useSyncedNostrIdentityToAdopt(nsec);
+  const attempted = useRef(false);
   useEffect(() => {
-    if (identity === null) return;
-    reportAppLog({
-      tag: "identity.syncedAdopted",
-      summary: `Restarting into the ${identity.source} identity another device made active`,
-      payload: { source: identity.source },
-    });
-    void secrets
-      .persistActiveNsec({
-        identitySource: identity.source,
-        nsec: identity.nsec,
-        switchedAtSec: identity.switchedAtSec,
-      })
-      .then(() => lifecycle.reload());
+    if (identity === null || attempted.current) return;
+    attempted.current = true;
+    void adoptSyncedIdentity({ secrets, lifecycle }, identity);
   }, [identity, lifecycle, secrets]);
   return null;
 }
