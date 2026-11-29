@@ -1,5 +1,5 @@
 import { parseOnchainOperator } from "../lib/onchainOperator";
-import { FALLBACK_PRODUCTION_MINT_URL } from "../utils/mint";
+import { FALLBACK_PRODUCTION_MINT_URL, PRODUCTION_MINTS } from "../utils/mint";
 import type { NostrRelayConfig } from "../utils/nostrRelays";
 import type { AppConfig, NpubCashServers } from "./ports";
 
@@ -37,6 +37,20 @@ export const nostrRelayConfigFromEnv = (
 
 export const mainMintUrlFromEnv = (value: string | undefined): string =>
   (value ?? "").trim() || FALLBACK_PRODUCTION_MINT_URL;
+
+/** The mints every wallet lists: the build's own mint when it sets one, else the production mints and testnut. */
+export const presetMintsFromEnv = (
+  mainMintUrl: string | undefined,
+): string[] => {
+  const configured = (mainMintUrl ?? "").trim();
+  return configured
+    ? [configured]
+    : [
+        FALLBACK_PRODUCTION_MINT_URL,
+        "https://testnut.cashu.space",
+        ...PRODUCTION_MINTS.slice(1),
+      ];
+};
 
 /**
  * Every identity has a `<npub>@linky.fit` address on Linky's own

@@ -35,7 +35,7 @@ import {
   useSetNavIntent,
 } from "@linky-fit/linky-core/react/navIntents";
 import { useCancelNfcWrite } from "./hooks/shell/nfc";
-import { useProvideOwnerCommands } from "./hooks/shell/ownerCommands";
+import { useProvideOwnerCommands } from "@linky-fit/linky-core/react/useProvideOwnerCommands";
 import { useScanCommands, useScanIsOpen } from "./hooks/shell/scan";
 import { useShareOptions } from "./hooks/shell/share";
 import { useAppLanguage } from "./hooks/useAppLanguage";

@@ -1,10 +1,9 @@
 import React from "react";
-import type { ContactId } from "../../../evolu";
-import type { Route } from "../../../types/route";
-import { useSetNavIntent } from "@linky-fit/linky-core/react/navIntents";
+import type { ContactId } from "@linky-fit/linksync";
+import { useSetNavIntent } from "../navIntents";
 
-interface UseRouteAmountResetEffectsParams {
-  routeKind: Route["kind"];
+export interface UseRouteAmountResetEffectsParams {
+  routeKind: string;
   setContactPaymentIntent: (intent: "pay" | "request") => void;
   setLnAddressPayAmount: (amount: string) => void;
   setLnAddressPayNote: (note: string) => void;

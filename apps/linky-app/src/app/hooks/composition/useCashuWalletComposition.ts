@@ -42,7 +42,7 @@ import {
   usePaymentLog,
 } from "@linky-fit/linky-core/react/wallet/useWalletStorage";
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
-import { useProvideOwnerCommands } from "../shell/ownerCommands";
+import { useProvideOwnerCommands } from "@linky-fit/linky-core/react/useProvideOwnerCommands";
 import { usePaidOverlayCommands } from "../shell";
 import { isPendingDeferredReceive } from "@linky-fit/linky-core/lib/cashuTransfers";
 import { useContactsMessagingComposition } from "./useContactsMessagingComposition";
