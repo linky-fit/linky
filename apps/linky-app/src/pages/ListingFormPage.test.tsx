@@ -10,7 +10,7 @@ import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isDecodableImage } from "../app/lib/privateImageMessage";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
-import { pickFile } from "../utils/pickFile";
+import { pickFile } from "../platform/pickFile";
 import { ListingFormPage } from "./ListingFormPage";
 
 const { insert, navigateTo, records, update } = vi.hoisted(() => ({
@@ -24,7 +24,7 @@ const { insert, navigateTo, records, update } = vi.hoisted(() => ({
 
 vi.mock("../hooks/useRouting", () => ({ navigateTo }));
 
-vi.mock("../utils/pickFile", () => ({ pickFile: vi.fn() }));
+vi.mock("../platform/pickFile", () => ({ pickFile: vi.fn() }));
 
 vi.mock("../app/lib/privateImageMessage", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../app/lib/privateImageMessage")>()),

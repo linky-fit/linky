@@ -35,7 +35,7 @@ import { PrivateFileBubble } from "../components/PrivateFileBubble";
 import { PrivateImageBubble } from "../components/PrivateImageBubble";
 import type { Translate } from "../i18n";
 import { normalizeNpubIdentifier } from "../utils/nostrNpub";
-import { pickFile } from "../utils/pickFile";
+import { pickFile } from "../platform/pickFile";
 import { contactPictureUrl } from "../derivedProfile";
 
 export interface BankPaymentOfferEntry {

@@ -6,7 +6,7 @@ import { useSetNavIntent } from "../app/hooks/shell/navIntents";
 import { useAppDataActions } from "../app/hooks/useAppDataTransfer";
 import { navigateTo } from "../hooks/useRouting";
 import { updateAndReloadApp } from "../platform/serviceWorker";
-import { pickFile } from "../utils/pickFile";
+import { pickFile } from "../platform/pickFile";
 
 /** Advanced and maintenance tools moved off the main Settings screen. */
 export function DeveloperPage(): React.ReactElement {

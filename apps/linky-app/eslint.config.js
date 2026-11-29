@@ -169,7 +169,6 @@ export const platformSeamRatchet = [
   "src/utils/colorMode.ts",
   "src/utils/formatting.ts",
   "src/utils/image.ts",
-  "src/utils/pickFile.ts",
   "src/utils/pushContactNamesStorage.ts",
   "src/utils/pushNotifications.ts",
   "src/utils/pushNsecStorage.ts",

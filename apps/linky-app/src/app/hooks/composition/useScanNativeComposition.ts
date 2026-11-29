@@ -20,7 +20,7 @@ import {
 } from "../../../platform/nativeBridge";
 import { readClipboardText } from "../../../platform/clipboard";
 import { PENDING_DEEP_LINK_TEXT_STORAGE_KEY } from "../../../utils/constants";
-import { pickFile } from "../../../utils/pickFile";
+import { pickFile } from "../../../platform/pickFile";
 import { parseNativeDeepLinkUrl } from "../../../utils/deepLinks";
 import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
 import {

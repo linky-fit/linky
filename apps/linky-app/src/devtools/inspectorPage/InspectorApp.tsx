@@ -19,7 +19,7 @@ import {
 } from "@linky-fit/ui";
 import type { Tone } from "@linky-fit/ui";
 import { useArmedAction } from "../../hooks/useArmedAction";
-import { pickFile } from "../../utils/pickFile";
+import { pickFile } from "../../platform/pickFile";
 import { connectionStatus } from "../../utils/connectionStatus";
 import React from "react";
 

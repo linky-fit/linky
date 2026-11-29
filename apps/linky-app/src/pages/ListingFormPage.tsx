@@ -58,7 +58,7 @@ import { ListingImage } from "../components/ListingImage";
 import { navigateTo } from "../hooks/useRouting";
 import type { I18nKey } from "../i18n";
 import { getUnknownErrorMessage } from "../utils/unknown";
-import { pickFile } from "../utils/pickFile";
+import { pickFile } from "../platform/pickFile";
 import { nowSeconds } from "../utils/time";
 
 const SIDE_KEYS: Record<ListingSide, I18nKey> = {
