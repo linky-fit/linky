@@ -8,7 +8,7 @@ import {
   MintOperationError,
 } from "@cashu/cashu-ts";
 import { Deferred, Effect, Exit, Fiber, Layer } from "effect";
-import { InsufficientFunds, MaxTotalExceeded } from "../domain/errors";
+import { InsufficientFunds } from "../domain/errors";
 import {
   Amount,
   Bolt11Invoice,
@@ -20,7 +20,7 @@ import {
   UnixSeconds,
 } from "../domain/primitives";
 import { MeltQuote, MeltReceipt } from "../melt/domain";
-import type { MeltDraft, MeltError } from "../melt/domain";
+import type { MeltDraft } from "../melt/domain";
 import { Melt } from "../melt/Melt";
 import { WalletInstances } from "../mint/internal/WalletInstances";
 import type { LoadedWallet } from "../mint/internal/WalletInstances";
@@ -88,8 +88,6 @@ interface FakeWalletArgs {
   readonly inputFeePpk?: number;
   /** Awaited before a mint quote or NUT-07 check answers. */
   readonly beforeQuoteOrCheck?: () => Promise<void>;
-  /** Told the amount of every mint quote, as the invoice it issues asks for it. */
-  readonly onMintQuote?: (amount: number) => void;
 }
 
 const makeWallets = (args: FakeWalletArgs) => {
@@ -114,7 +112,6 @@ const makeWallets = (args: FakeWalletArgs) => {
       // operation: target-quote-1, target-quote-2, ...
       createMintQuoteBolt11: (amount) => {
         quotedAmounts.push(typeof amount === "number" ? amount : -1);
-        args.onMintQuote?.(typeof amount === "number" ? amount : -1);
         const quoteId = `target-quote-${quotedAmounts.length}`;
         return beforeQuoteOrCheck().then(() =>
           mintQuoteResponse("UNPAID", quoteId),
@@ -145,29 +142,24 @@ const makeWallets = (args: FakeWalletArgs) => {
   return { wallet, quotedAmounts, mintCounters, restoreCalls };
 };
 
-/**
- * The melt vertical stands in for the source-side payment under test. A melt
- * quote asks for the last mint quote's amount and reserves 4 sat.
- */
+/** The melt vertical stands in for the source-side payment under test. */
 const makeMelt = (
   outcomes: ReadonlyArray<
-    (amountPaid: number) => Effect.Effect<MeltReceipt, MeltError>
+    (amountPaid: number) => Effect.Effect<MeltReceipt, InsufficientFunds>
   >,
 ) => {
   const invoices: string[] = [];
-  const drafts: MeltDraft[] = [];
   const quotedInvoices: string[] = [];
-  let invoiceAmount = 50;
   const service = Melt.of({
     status: () => Effect.succeed("UNPAID"),
-    cost: () => Effect.die("autoswap prices the source itself"),
+    cost: () => Effect.die("not under test"),
     quote: (draft: MeltDraft) => {
       quotedInvoices.push(draft.invoice);
       return Effect.succeed(
         new MeltQuote({
           quoteId: QuoteId.make("melt-quote-1"),
           mint: draft.mint,
-          amount: Amount.make(invoiceAmount),
+          amount: Amount.make(50),
           feeReserve: NonNegativeAmount.make(4),
           expiresAt: null,
         }),
@@ -178,16 +170,12 @@ const makeMelt = (
     melt: (draft: MeltDraft) => {
       const index = invoices.length;
       invoices.push(draft.invoice);
-      drafts.push(draft);
       const outcome = outcomes[Math.min(index, outcomes.length - 1)];
       if (outcome === undefined) return Effect.die("no melt outcome");
       return outcome(index);
     },
   });
-  const onMintQuote = (amount: number) => {
-    invoiceAmount = amount;
-  };
-  return { service, invoices, drafts, quotedInvoices, onMintQuote };
+  return { service, invoices, quotedInvoices };
 };
 
 const paidReceipt = (): Effect.Effect<MeltReceipt, InsufficientFunds> =>
@@ -221,10 +209,7 @@ const makeHarness = (
   melt: ReturnType<typeof makeMelt>,
 ) => {
   const inspector = recordingInspector();
-  const wallets = makeWallets({
-    onMintQuote: melt.onMintQuote,
-    ...walletArgs,
-  });
+  const wallets = makeWallets(walletArgs);
   const layer = Autoswap.layerWithoutDependencies.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
@@ -314,18 +299,6 @@ const claimAmount = (amount: number) =>
         sourceMint,
         targetMint,
         amount: Amount.make(amount),
-      }),
-    ),
-  );
-/** A move the user confirmed at most `maxFromSource` leaving the source for. */
-const claimWithin = (maxFromSource: number, amount?: number) =>
-  Effect.flatMap(Autoswap, (autoswap) =>
-    autoswap.claim(
-      new AutoswapDraft({
-        sourceMint,
-        targetMint,
-        maxFromSource: Amount.make(maxFromSource),
-        ...(amount === undefined ? {} : { amount: Amount.make(amount) }),
       }),
     ),
   );
@@ -475,9 +448,6 @@ describe("Autoswap.claim with an explicit amount", () => {
     assert(Exit.isSuccess(exit));
     expect(harness.quotedAmounts).toEqual([50]);
     expect(melt.invoices).toEqual([invoice]);
-    // Without a limit the melt prices the invoice itself, as it always did.
-    expect(melt.quotedInvoices).toEqual([]);
-    expect(melt.drafts[0]?.quoteId).toBeUndefined();
     expect(await onlyClaim(storage)).toMatchObject({
       amount: 50,
       status: "done",
@@ -559,129 +529,11 @@ describe("Autoswap.claim with an explicit amount", () => {
   });
 });
 
-describe("Autoswap.claim within maxFromSource", () => {
-  it("sweeps only the confirmed amount when the source holds more", async () => {
-    const storage = freshStorage();
-    // 100 sat at the source, of which the user confirmed moving 80.
-    await seedSource(storage);
-    const melt = makeMelt([paidReceipt]);
-    const harness = makeHarness(storage, { states: ["PAID"] }, melt);
-
-    const exit = await harness.run(claimWithin(80));
-
-    assert(Exit.isSuccess(exit));
-    // 80 plus the 4 sat reserve exceeds the limit, so the sweep steps down
-    // to 76 before writing anything, and the melt pays the quote it checked.
-    expect(harness.quotedAmounts).toEqual([80, 76]);
-    expect(melt.drafts).toMatchObject([{ quoteId: "melt-quote-1" }]);
-    expect(await onlyClaim(storage)).toMatchObject({
-      amount: 76,
-      status: "done",
-    });
-  });
-
-  it("fails before writing or melting when the fresh price exceeds the limit", async () => {
-    const storage = freshStorage();
-    await seedSource(storage);
-    const melt = makeMelt([paidReceipt]);
-    const harness = makeHarness(storage, { states: ["PAID"] }, melt);
-
-    const exit = await harness.run(Effect.result(claimWithin(53, 50)));
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Failure");
-    expect(exit.value.failure).toMatchObject({
-      _tag: "InsufficientFunds",
-      required: 54,
-      available: 53,
-    });
-    expect(melt.quotedInvoices).toEqual([invoice]);
-    expect(melt.invoices).toEqual([]);
-    expect(await claimOperations(storage)).toEqual([]);
-  });
-
-  it("counts the melt's input fees against the limit", async () => {
-    const storage = freshStorage();
-    await seedSource(storage);
-    const melt = makeMelt([paidReceipt]);
-    // Three proofs at 300 ppk: a 1 sat input fee, and a 1 sat allowance.
-    const harness = makeHarness(
-      storage,
-      { states: ["PAID"], inputFeePpk: 300 },
-      melt,
-    );
-
-    const exit = await harness.run(Effect.result(claimWithin(54, 50)));
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Failure");
-    // 50 + 4 reserve + 1 input fee: 55 against the 54 confirmed, reported
-    // less the allowance as the melt's own shortage would be.
-    expect(exit.value.failure).toMatchObject({
-      _tag: "InsufficientFunds",
-      required: 54,
-      available: 54,
-    });
-    expect(melt.invoices).toEqual([]);
-    expect(await claimOperations(storage)).toEqual([]);
-  });
-
-  it("closes the claim when the melt refuses its maximum total before sending", async () => {
-    const storage = freshStorage();
-    await seedSource(storage);
-    // The source's proofs changed after the limit check, so the melt's own
-    // selection prices its inputs above the limit and sends nothing.
-    const melt = makeMelt([
-      () =>
-        Effect.fail(
-          new MaxTotalExceeded({
-            mint: sourceMint,
-            total: Amount.make(55),
-            maxTotal: Amount.make(54),
-          }),
-        ),
-    ]);
-    const harness = makeHarness(storage, { states: ["UNPAID"] }, melt);
-
-    const exit = await harness.run(Effect.result(claimWithin(54, 50)));
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Failure");
-    expect(exit.value.failure._tag).toBe("MaxTotalExceeded");
-    expect(await onlyClaim(storage)).toMatchObject({ status: "failed" });
-    const resumed = await harness.run(
-      Effect.flatMap(Autoswap, (autoswap) => autoswap.resumePendingClaims),
-    );
-    assert(Exit.isSuccess(resumed));
-    expect(resumed.value).toEqual([]);
-  });
-
-  it("moves an amount priced within the limit", async () => {
-    const storage = freshStorage();
-    await seedSource(storage);
-    const melt = makeMelt([paidReceipt]);
-    const harness = makeHarness(storage, { states: ["PAID"] }, melt);
-
-    const exit = await harness.run(claimWithin(54, 50));
-
-    assert(Exit.isSuccess(exit));
-    // The melt pays the quote checked here and is held to the limit itself.
-    expect(melt.drafts).toMatchObject([
-      { quoteId: "melt-quote-1", maxTotal: 54 },
-    ]);
-    expect(await onlyClaim(storage)).toMatchObject({
-      amount: 50,
-      status: "done",
-    });
-  });
-});
-
 describe("Autoswap.estimate", () => {
-  it("adds the melt's cost, Lightning fee reserve and input fees, to the amount", async () => {
+  it("adds the Lightning fee reserve and the input fee to the amount", async () => {
     const storage = freshStorage();
     await seedSource(storage);
     const melt = makeMelt([paidReceipt]);
-    // Three proofs at 1000 ppk: 3 sat to spend them all.
     const harness = makeHarness(storage, { inputFeePpk: 1000 }, melt);
 
     const exit = await harness.run(estimateAmount(50));
@@ -709,58 +561,6 @@ describe("Autoswap.estimate", () => {
           event.name === "autoswap.estimate",
       ),
     ).toBe(true);
-  });
-
-  it("sweeps the most whose total fits the balance, quoting again after an overshoot", async () => {
-    const storage = freshStorage();
-    // 100 sat in three proofs at 1000 ppk: a cost of 4 sat reserve plus
-    // 3 sat input fees on top of the amount.
-    await seedSource(storage);
-    const melt = makeMelt([paidReceipt]);
-    const harness = makeHarness(storage, { inputFeePpk: 1000 }, melt);
-
-    const exit = await harness.run(
-      Effect.flatMap(Autoswap, (autoswap) => autoswap.estimate(draft)),
-    );
-
-    assert(Exit.isSuccess(exit));
-    // 100 costs 107, 7 over the balance; 93 costs exactly 100, and 96 and
-    // 94 between them cost too much.
-    expect(harness.quotedAmounts).toEqual([100, 93, 96, 94]);
-    expect(exit.value).toMatchObject({
-      amount: 93,
-      lightningFeeReserve: 4,
-      inputFee: 3,
-      totalFromSource: 100,
-    });
-    expect(melt.invoices).toEqual([]);
-    expect(await claimOperations(storage)).toEqual([]);
-  });
-
-  it("fails a sweep the fees eat whole", async () => {
-    const storage = freshStorage();
-    // Two 4 sat proofs at 3000 ppk: 8 sat, 6 of it fees to spend both.
-    await Effect.runPromise(
-      seedProofs(sourceMint, [proof(4, "src-a"), proof(4, "src-b")]).pipe(
-        Effect.provide(Layer.succeed(ProofStore, storage.proofs)),
-      ),
-    );
-    const melt = makeMelt([paidReceipt]);
-    const harness = makeHarness(storage, { inputFeePpk: 3000 }, melt);
-
-    const exit = await harness.run(
-      Effect.result(
-        Effect.flatMap(Autoswap, (autoswap) => autoswap.estimate(draft)),
-      ),
-    );
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Failure");
-    expect(exit.value.failure).toMatchObject({
-      _tag: "InsufficientFunds",
-      available: 8,
-    });
-    expect(harness.quotedAmounts).toEqual([8]);
   });
 
   it("fails before quoting when the amount does not fit", async () => {

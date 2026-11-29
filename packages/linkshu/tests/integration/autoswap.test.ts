@@ -166,6 +166,7 @@ describe("autoswap between local mints", () => {
               targetMint: targetMintUrl,
               ...(amount === undefined ? {} : { amount: Amount.make(amount) }),
             }),
+            { exact: true },
           );
           // Confirmed the way the app does: the shown arrival, at most the shown total.
           const receipt = yield* autoswap.claim(

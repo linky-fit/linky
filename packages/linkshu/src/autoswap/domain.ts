@@ -27,40 +27,54 @@ export class AutoswapDraft extends Schema.Class<AutoswapDraft>("AutoswapDraft")(
     amount: Schema.optional(Amount),
     /**
      * The most the move may take from the source, input fees included, such
-     * as the estimate's `totalFromSource`. A sweep sizes from at most this
-     * much; an attempt priced above it fails with `InsufficientFunds` before
-     * its operation is written, and the melt is held to it as its `maxTotal`:
-     * a melt that would take more sends nothing, closes the operation and
-     * fails with `MaxTotalExceeded`.
-     * Omitted: no limit beyond the balance.
+     * as an exact estimate's `totalFromSource`. Opts the move into the exact
+     * rules: the funding swap's input fee is counted as an exact estimate
+     * counts it, a sweep sizes from at most this much, an attempt priced
+     * above it fails with `InsufficientFunds` before its operation is
+     * written, and the melt is held to it as its `maxTotal`: a melt that
+     * would take more sends nothing, closes the operation and fails with
+     * `MaxTotalExceeded`.
+     * Omitted: no limit beyond the balance, and the default rules.
      */
     maxFromSource: Schema.optional(Amount),
   },
 ) {}
 
-/**
- * What moving `amount` costs at most; nothing was paid for it. A sweep's
- * `amount` is the largest whose `totalFromSource` fits the balance: one sat
- * more does not.
- */
+/** How `Autoswap.estimate` prices a move. */
+export interface AutoswapEstimateOptions {
+  /**
+   * Count every input fee the move can pay, so `totalFromSource` is the most
+   * a `claim` held to it as `maxFromSource` takes, and price a sweep at the
+   * largest amount whose total fits the balance. Omitted: the default
+   * estimate, whose `inputFee` is an allowance over the source's proofs.
+   */
+  readonly exact?: boolean;
+}
+
+/** What moving `amount` costs; nothing was paid for it. */
 export class AutoswapEstimate extends Schema.Class<AutoswapEstimate>(
   "AutoswapEstimate",
 )({
   sourceMint: MintUrl,
   targetMint: MintUrl,
-  /** What the target mint would issue. */
+  /**
+   * What the target mint would issue. A default sweep prices its first
+   * attempt, the balance less `inputFee`; an exact sweep the largest amount
+   * whose `totalFromSource` fits the balance.
+   */
   amount: Amount,
   /** Lightning fee reserve the source mint quoted for the invoice. */
   lightningFeeReserve: NonNegativeAmount,
   /**
-   * Cashu input fees on top of the invoice and the reserve: the melt
+   * Cashu input fees on top of the invoice and the reserve. By default the
+   * input-fee allowance over the source's available proofs; exact, the melt
    * inputs' own fee plus the funding swap's over every proof its selection
    * can pick for them.
    */
   inputFee: NonNegativeAmount,
   /**
-   * `amount + lightningFeeReserve + inputFee`, the most paying the invoice
-   * can take from the source.
+   * `amount + lightningFeeReserve + inputFee`. Exact, the most paying the
+   * invoice can take from the source.
    */
   totalFromSource: Amount,
 }) {}
