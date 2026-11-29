@@ -1,21 +1,24 @@
+import { useAtomValue } from "@linky-fit/linkstr-react";
 import type { ContactsNavigate } from "@linky-fit/linky-core/react/contacts/contactsDestination";
 import { useCallback } from "react";
+import { deviceSaltAtom } from "../navigation/deviceSalt";
 import {
   goBack,
   openTab,
   useNavigate,
   useTabsAtBottom,
 } from "../navigation/navigate";
-import type { Route } from "../navigation/routes";
+import { paramId, type Route } from "../navigation/routes";
 
 /**
  * Opens where a contacts action leaves the user from the screen on `from`: a
  * tab unwinds the stack, a saved edit returns to its contact, and a form gives
- * way to the contact it found.
+ * way to the contact it found, such as a saved duplicate.
  */
 export const useContactsNavigate = (from: Route): ContactsNavigate => {
   const { push, replace } = useNavigate();
   const tabsAtBottom = useTabsAtBottom();
+  const salt = useAtomValue(deviceSaltAtom);
   return useCallback(
     (destination) => {
       switch (destination.kind) {
@@ -24,8 +27,13 @@ export const useContactsNavigate = (from: Route): ContactsNavigate => {
           openTab(destination.kind, tabsAtBottom);
           return;
         case "contact":
-          if (from.kind === "contactEdit") goBack(from);
-          else if (from.kind === "contactNew") replace(destination);
+          if (
+            from.kind === "contactEdit" &&
+            paramId("contactEdit", "id", destination.id, salt) === from.id
+          )
+            goBack(from);
+          else if (from.kind === "contactEdit" || from.kind === "contactNew")
+            replace(destination);
           else push(destination);
           return;
         case "contactNew":
@@ -34,6 +42,6 @@ export const useContactsNavigate = (from: Route): ContactsNavigate => {
           push(destination);
       }
     },
-    [from, push, replace, tabsAtBottom],
+    [from, push, replace, salt, tabsAtBottom],
   );
 };
