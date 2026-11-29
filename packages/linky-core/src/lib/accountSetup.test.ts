@@ -106,6 +106,27 @@ describe("account setup", () => {
     expect(Object.fromEntries(kvItems)).toEqual({ "linky.unrelated": "kept" });
   });
 
+  it("writes nothing while the secure store cannot say whether it holds an account", async () => {
+    const { secrets } = await newIdentity();
+    const reads: ReadonlyArray<() => Promise<SecretRead>> = [
+      () => Promise.reject(new Error("keychain locked")),
+      () => Promise.resolve({ _tag: "Unavailable", cause: "timed out" }),
+    ];
+    for (const read of reads) {
+      const { items, kvItems, ports } = secureStorePorts();
+
+      expect(
+        await adoptAccount(
+          { ...ports, secrets: { ...ports.secrets, read } },
+          secrets,
+          { restored: true },
+        ),
+      ).toEqual({ _tag: "SecretsUnavailable" });
+      expect(items.size).toBe(0);
+      expect(kvItems.size).toBe(0);
+    }
+  });
+
   it("never holds the nsec while the store drops the account key, and leaves nothing behind", async () => {
     const { secrets } = await newIdentity();
     const { items, kvItems, ports, heldNsec } = secureStorePorts(

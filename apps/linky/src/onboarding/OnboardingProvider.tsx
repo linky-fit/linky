@@ -40,6 +40,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
 
   const onboarding = useMemo<Onboarding>(() => {
     const ports = () => registry.get(platformAtom);
+    const secretsUnavailableMessage = `${t("secretsUnavailableTitle")}. ${t("secretsUnavailableBody")}`;
     const updateDraft = (update: Partial<ProfileDraft>) =>
       setDraft((current) => (current ? { ...current, ...update } : current));
     const whileBusy = async <A,>(work: () => Promise<A>): Promise<A> => {
@@ -110,6 +111,10 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
             const adopted = await adoptAccount(ports(), secrets, {
               restored: false,
             });
+            if (adopted._tag === "SecretsUnavailable") {
+              updateDraft({ error: secretsUnavailableMessage });
+              return;
+            }
             if (adopted._tag === "Adopted")
               ports().kv.setItem(
                 CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY,
@@ -133,7 +138,11 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
           if (parsed._tag === "Empty") return "empty";
           if (parsed._tag === "Invalid") return "invalid";
           try {
-            await adoptAccount(ports(), parsed.secrets, { restored: true });
+            const adopted = await adoptAccount(ports(), parsed.secrets, {
+              restored: true,
+            });
+            if (adopted._tag === "SecretsUnavailable")
+              return "secretsUnavailable";
           } catch (error) {
             reportAppLog({
               tag: "onboarding.restoreFailed",

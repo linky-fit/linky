@@ -92,10 +92,23 @@ const readKey = async (
   };
 };
 
-/** Whether boot would find this device signed in. */
-export const holdsIdentity = async (
-  ports: Pick<PlatformPorts, "secrets" | "kv">,
-): Promise<boolean> => (await readKey(ports, "nsec")).value !== null;
+export type HeldIdentity = "held" | "none" | "unknown";
+
+/** Whether boot would find this device signed in; unknown when the secure store fails and no fallback copy answers. */
+export const heldIdentity = async ({
+  secrets,
+  kv,
+}: Pick<PlatformPorts, "secrets" | "kv">): Promise<HeldIdentity> => {
+  const read = await readWithTimeout(secrets, SECRET_KEYS.nsec).catch(
+    (cause: unknown): SecretRead => ({
+      _tag: "Unavailable",
+      cause: String(cause),
+    }),
+  );
+  if (read._tag === "Found") return "held";
+  if (asNonEmptyString(kv.getItem(SECRET_KEYS.nsec)) !== null) return "held";
+  return read._tag === "Unavailable" ? "unknown" : "none";
+};
 
 const describeFailures = (reads: ReadonlyArray<KeyRead>): string =>
   reads.map(({ key, failure }) => `${key}: ${failure}`).join("; ");

@@ -5,7 +5,12 @@ export interface ProfileDraft extends NewAccountDraft {
   readonly error: string | null;
 }
 
-export type RestoreResult = "restored" | "empty" | "invalid" | "failed";
+export type RestoreResult =
+  | "restored"
+  | "empty"
+  | "invalid"
+  | "failed"
+  | "secretsUnavailable";
 
 export interface Onboarding {
   readonly busy: boolean;
