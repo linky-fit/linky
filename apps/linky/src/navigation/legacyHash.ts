@@ -1,12 +1,23 @@
-import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
-import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
+import { Listing, parsePubkey } from "@linky-fit/linkstr";
+import { ContactId, MessageId } from "@linky-fit/linksync";
 import {
-  destinationOfPath,
+  buildUnknownContactId,
+  readUnknownContactIdPubkey,
+} from "@linky-fit/linky-core/lib/contactIdentity";
+import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
+import { Schema } from "effect";
+import {
+  destinationFromParams,
   encodeSegment,
+  hasSaltedParam,
+  listingKey,
+  pathMatches,
   pathOf,
   serviceUrlId,
+  upOfParams,
   type ServiceKind,
 } from "./routes";
+import { saltedId } from "./saltedId";
 
 /** Hashes the Vite app still parses under an older name. */
 const ALIASES: ReadonlyMap<string, string> = new Map([
@@ -23,6 +34,11 @@ const SERVICE_PREFIXES: ReadonlyArray<readonly [string, ServiceKind]> = [
   ["evolu-server/", "evoluServer"],
 ];
 
+const CHAT = /^chat\/([^/]+)(?:\/bank-payment-offer\/([^/]+))?$/;
+const LISTING = /^collaboration\/listings\/([^/]+)\/([^/]+)(?:\/m\/([^/]+))?$/;
+
+const isListingWireId = Schema.is(Listing.fields.id);
+
 const decode = (text: string): string | null => {
   try {
     return decodeURIComponent(text);
@@ -36,12 +52,62 @@ const transcode = (segment: string): string | null => {
   return value === null ? null : encodeSegment(value);
 };
 
+const chatPath = (
+  rawChat: string,
+  rawOffer: string | undefined,
+  salt: string,
+): string => {
+  const chat = decode(rawChat) ?? "";
+  const contact = ContactId.fromUnknown(chat);
+  if (contact.ok) {
+    const offer = rawOffer === undefined ? null : decode(rawOffer);
+    return pathOf(
+      offer
+        ? {
+            kind: "bankPaymentOffer",
+            id: contact.value,
+            offerId: saltedId(offer, salt),
+          }
+        : { kind: "chat", id: contact.value },
+    );
+  }
+  // The Vite app opens an unknown sender's offer as the conversation.
+  const unknownChat = buildUnknownContactId(readUnknownContactIdPubkey(chat));
+  return pathOf(
+    unknownChat === null
+      ? { kind: "contacts" }
+      : { kind: "chat", id: saltedId(unknownChat, salt) },
+  );
+};
+
+const listingPath = (
+  rawAuthor: string,
+  rawListingId: string,
+  rawMessageId: string | undefined,
+  salt: string,
+): string => {
+  const author = parsePubkey(decode(rawAuthor) ?? "");
+  const listingId = decode(rawListingId);
+  if (author === null || !isListingWireId(listingId))
+    return pathOf({ kind: "listings" });
+  const id = saltedId(listingKey(author, listingId), salt);
+  if (rawMessageId === undefined) return pathOf({ kind: "listing", id });
+  const messageId = MessageId.fromUnknown(decode(rawMessageId));
+  return pathOf(
+    messageId.ok
+      ? { kind: "sharedListing", id, messageId: messageId.value }
+      : { kind: "listings" },
+  );
+};
+
 /**
  * The path an old `#route` link opens, or null to leave the URL alone. Only a
  * bare route hash on the root URL maps: a hash with a query, a token, or a
  * shape no destination has (`#add/…`, `#linkauth?…`, `#nostrconnect…`, a bank
  * payment, invoice or lightning address payload) is a command for the
- * inbound-link handling. A service URL maps to its `serviceUrlId` under `salt`.
+ * inbound-link handling. A param leaves the fragment only as a `SaltedId`
+ * computed under `salt` or as a local id that parses; a destination whose
+ * param is neither opens the nearest destination up whose params parse.
  */
 export const legacyHashRedirect = (
   href: string,
@@ -64,17 +130,22 @@ export const legacyHashRedirect = (
       ? pathOf({ kind, id: serviceUrlId(kind, serviceUrl, salt) })
       : null;
   }
+  const chat = CHAT.exec(fragment);
+  if (chat?.[1] !== undefined) return chatPath(chat[1], chat[2], salt);
+  const listing = LISTING.exec(fragment);
+  if (listing?.[1] !== undefined && listing[2] !== undefined)
+    return listingPath(listing[1], listing[2], listing[3], salt);
   const segments = (ALIASES.get(fragment) ?? fragment)
     .split("/")
     .map(transcode);
   if (segments.some((segment) => segment === null)) return null;
-  const destination = destinationOfPath(`/${segments.join("/")}`);
-  if (destination === null) return null;
-  // The Vite app opens an unknown sender's offer as the conversation.
-  if (
-    destination.kind === "bankPaymentOffer" &&
-    destination.id.toLowerCase().startsWith(UNKNOWN_CONTACT_ID_PREFIX)
-  )
-    return pathOf({ kind: "chat", id: destination.id });
-  return pathOf(destination);
+  const matches = pathMatches(`/${segments.join("/")}`).filter(
+    ({ kind }) => !hasSaltedParam(kind),
+  );
+  for (const { kind, raw } of matches) {
+    const destination = destinationFromParams(kind, raw);
+    if (destination !== null) return pathOf(destination);
+  }
+  const up = matches[0] && upOfParams(matches[0].kind, matches[0].raw);
+  return up ? pathOf(up) : null;
 };

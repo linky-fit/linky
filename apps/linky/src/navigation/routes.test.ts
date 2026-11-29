@@ -10,8 +10,8 @@ import {
   destinationKinds,
   destinationOfPath,
   encodeSegment,
-  findServiceUrl,
   isTab,
+  listingKey,
   pathOf,
   routes,
   serviceUrlId,
@@ -19,6 +19,7 @@ import {
   type Destination,
   type DestinationKind,
 } from "./routes";
+import { saltedId } from "./saltedId";
 
 const pubkey = parsePubkey(
   "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d",
@@ -40,17 +41,20 @@ const samples: { [K in DestinationKind]: Destination & { kind: K } } = {
   contact: { kind: "contact", id: createId<"Contact">() },
   contactEdit: { kind: "contactEdit", id: createId<"Contact">() },
   contactPay: { kind: "contactPay", id: createId<"Contact">() },
-  chat: { kind: "chat", id: `unknown:${pubkey}` },
-  bankPaymentOffer: { kind: "bankPaymentOffer", id: "chat/1", offerId: "o~1" },
+  chat: { kind: "chat", id: saltedId(`unknown:${pubkey}`, salt) },
+  bankPaymentOffer: {
+    kind: "bankPaymentOffer",
+    id: createId<"Contact">(),
+    offerId: saltedId("o~1", salt),
+  },
   profileEdit: { kind: "profileEdit" },
   sharedListing: {
     kind: "sharedListing",
-    author: pubkey,
-    listingId: "listing/one",
+    id: saltedId(listingKey(pubkey, "listing/one"), salt),
     messageId: createId<"Message">(),
   },
   walletHistory: { kind: "walletHistory" },
-  transaction: { kind: "transaction", id: "tx:1/2" },
+  transaction: { kind: "transaction", id: createId<"Transaction">() },
   recurringPaymentNew: { kind: "recurringPaymentNew" },
   recurringPayment: {
     kind: "recurringPayment",
@@ -79,7 +83,10 @@ const samples: { [K in DestinationKind]: Destination & { kind: K } } = {
   listings: { kind: "listings" },
   listingNew: { kind: "listingNew" },
   listingEdit: { kind: "listingEdit", id: createId<"Listing">() },
-  listing: { kind: "listing", author: pubkey, listingId: "my listing%" },
+  listing: {
+    kind: "listing",
+    id: saltedId(listingKey(pubkey, "my listing%"), salt),
+  },
   bankPaymentNew: { kind: "bankPaymentNew" },
   settingsLanguage: { kind: "settingsLanguage" },
   settingsAppearance: { kind: "settingsAppearance" },
@@ -138,7 +145,7 @@ const routerParams = (path: string, kind: DestinationKind) => {
 };
 
 describe("segment encoding", () => {
-  it.each([awkward, "a~b", "~2F", "%", "100%25", "ž/š", " spaced "])(
+  it.each([awkward, "a~b", "~2F", "%", "100%25", "ž/š", " spaced ", ".", ".."])(
     "round-trips %j and reads the same after any number of decodes",
     (value) => {
       const segment = encodeSegment(value);
@@ -149,22 +156,12 @@ describe("segment encoding", () => {
   );
 
   it.each([".", ".."])(
-    "keeps a listing id of %j its own segment, which the browser would drop",
-    (listingId) => {
-      const destination = {
-        kind: "listing",
-        author: pubkey,
-        listingId,
-      } as const;
-      const path = pathOf(destination);
+    "keeps a segment of %j, which the browser would drop",
+    (value) => {
+      const path = `/${encodeSegment(value)}`;
       expect(new URL(path, "https://app.linky.fit").pathname).toBe(path);
-      expect(destinationOfPath(path)).toEqual(destination);
     },
   );
-
-  it("builds no path for an empty id", () => {
-    expect(() => pathOf({ kind: "chat", id: " " })).toThrow();
-  });
 
   it("rejects a malformed escape", () => {
     expect(decodeSegment("~E2~82")).toBeNull();
@@ -184,29 +181,77 @@ describe("routes", () => {
     },
   );
 
-  it("names a service entry by a digest its list resolves, so the path holds nothing of the URL", () => {
+  it("names a service entry by a digest of its URL, so the path holds nothing of the URL", () => {
     const relay = "wss://relay.example/?token=s3cret";
-    const id = serviceUrlId("nostrRelay", relay, salt);
-    expect(pathOf({ kind: "nostrRelay", id })).toMatch(
-      /^\/nostr-relay\/[0-9a-f]{16}$/,
+    expect(
+      pathOf({
+        kind: "nostrRelay",
+        id: serviceUrlId("nostrRelay", relay, salt),
+      }),
+    ).toMatch(/^\/nostr-relay\/[0-9a-f]{16}$/);
+    expect(serviceUrlId("mint", " https://MINT.example/cashu/ ", salt)).toBe(
+      serviceUrlId("mint", "https://mint.example/cashu", salt),
     );
-    expect(
-      findServiceUrl("nostrRelay", ["wss://other.example", relay], id, salt),
-    ).toBe(relay);
-    expect(
-      findServiceUrl("nostrRelay", ["wss://other.example"], id, salt),
-    ).toBeNull();
-    expect(
-      findServiceUrl(
-        "mint",
-        ["https://mint.example/cashu"],
-        serviceUrlId("mint", " https://MINT.example/cashu/ ", salt),
-        salt,
-      ),
-    ).toBe("https://mint.example/cashu");
     expect(
       destinationOfPath("/nostr-relay/wss~3A~2F~2Frelay.example"),
     ).toBeNull();
+  });
+
+  const offerPayload = "SPD*1.0*ACC:CZ6508000000192000145399*AM:450.00";
+  const contactId = createId<"Contact">();
+  const npubText =
+    "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6";
+
+  it.each([
+    {
+      kind: "chat",
+      id: saltedId(`unknown:${pubkey}`, salt),
+    },
+    {
+      kind: "bankPaymentOffer",
+      id: contactId,
+      offerId: saltedId(offerPayload, salt),
+    },
+    {
+      kind: "listing",
+      id: saltedId(listingKey(pubkey, "garden-chairs"), salt),
+    },
+    {
+      kind: "sharedListing",
+      id: saltedId(listingKey(pubkey, "garden-chairs"), salt),
+      messageId: createId<"Message">(),
+    },
+  ] satisfies ReadonlyArray<Destination>)(
+    "holds nothing a peer chose or a pubkey in a $kind path",
+    (destination) => {
+      const path = pathOf(destination);
+      for (const raw of [pubkey, npubText, "unknown", "SPD", "garden"])
+        expect(path).not.toContain(raw);
+      expect(destinationOfPath(path)).toEqual(destination);
+    },
+  );
+
+  it("builds no path from a raw value that skipped saltedId", () => {
+    const chat = { kind: "chat", id: `unknown:${pubkey}` } as const;
+    const offer = {
+      kind: "bankPaymentOffer",
+      id: contactId,
+      offerId: offerPayload,
+    } as const;
+    const listing = { kind: "listing", id: npubText } as const;
+    const shared = {
+      kind: "sharedListing",
+      id: npubText,
+      messageId: createId<"Message">(),
+    } as const;
+    // @ts-expect-error a chat id is not a SaltedId
+    expect(() => pathOf(chat)).toThrow();
+    // @ts-expect-error an offer id is not a SaltedId
+    expect(() => pathOf(offer)).toThrow();
+    // @ts-expect-error a listing key is not a SaltedId
+    expect(() => pathOf(listing)).toThrow();
+    // @ts-expect-error a listing key is not a SaltedId
+    expect(() => pathOf(shared)).toThrow();
   });
 
   it("keys a service entry's id by the device's salt, so a known URL's digest does not name it", () => {

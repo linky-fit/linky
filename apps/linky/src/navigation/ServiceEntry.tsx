@@ -6,17 +6,11 @@ import { ListRow, Stack } from "@linky-fit/ui";
 import { Atom } from "effect/reactivity";
 import { Redirect } from "expo-router";
 import { AppScreen } from "./AppScreen";
+import { deviceSaltAtom } from "./deviceSalt";
 import { push, useDestination } from "./navigate";
 import { NotBuiltBody } from "./NotBuilt";
-import { serviceUrlSaltAtom } from "./serviceUrlSalt";
-import {
-  findServiceUrl,
-  pathOf,
-  routes,
-  serviceUrlId,
-  upOf,
-  type ServiceKind,
-} from "./routes";
+import { pathOf, routes, serviceUrlId, upOf, type ServiceKind } from "./routes";
+import { resolveSaltedId } from "./saltedId";
 
 const serviceUrlsAtoms: Readonly<
   Record<ServiceKind, Atom.Atom<ReadonlyArray<string>>>
@@ -31,7 +25,7 @@ const serviceUrlsAtoms: Readonly<
 /** The device's entries of a service list, each opening its screen. */
 export function ServiceEntryRows({ kind }: { readonly kind: ServiceKind }) {
   const urls = useAtomValue(serviceUrlsAtoms[kind]);
-  const salt = useAtomValue(serviceUrlSaltAtom);
+  const salt = useAtomValue(deviceSaltAtom);
   return (
     <Stack gap="$none">
       {urls.map((url) => (
@@ -50,8 +44,13 @@ export function ServiceEntryRows({ kind }: { readonly kind: ServiceKind }) {
 export function ServiceEntryScreen({ kind }: { readonly kind: ServiceKind }) {
   const destination = useDestination(kind);
   const urls = useAtomValue(serviceUrlsAtoms[kind]);
-  const salt = useAtomValue(serviceUrlSaltAtom);
-  if (destination === null || !findServiceUrl(kind, urls, destination.id, salt))
+  const salt = useAtomValue(deviceSaltAtom);
+  const entry =
+    destination &&
+    resolveSaltedId(destination.id, urls, (url) =>
+      serviceUrlId(kind, url, salt),
+    );
+  if (destination === null || entry?._tag !== "Found")
     return (
       <Redirect
         href={pathOf(

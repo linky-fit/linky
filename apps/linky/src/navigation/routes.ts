@@ -1,4 +1,4 @@
-import { encodeNpub, isPubkey, Listing, parsePubkey } from "@linky-fit/linkstr";
+import type { Pubkey } from "@linky-fit/linkstr";
 import {
   CashuOperationId,
   ContactId,
@@ -6,31 +6,29 @@ import {
   MessageId,
   OnchainTransferId,
   RecurringPaymentId,
+  TransactionId,
 } from "@linky-fit/linksync";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
-import { urlDigest } from "@linky-fit/linky-core/utils/urlDigest";
-import { Schema } from "effect";
+import { isSaltedId, saltedId, type SaltedId } from "./saltedId";
 
 /**
  * Every destination of the signed-in app, its path and where it sits. Paths
  * keep the shapes of the Vite app's `#route` hashes, so an old link maps to
- * its path segment by segment, except that a service entry routes by
- * `serviceUrlId` and the lightning address pay screen takes no address.
+ * its path segment by segment, except that a value meaning something to a
+ * server routes by its `SaltedId` and the lightning address pay screen takes
+ * no address.
  */
 
 interface ParamCodec<A> {
   readonly parse: (text: string) => A | null;
   /** The segment text of a value `parse` returned. */
   readonly format: (value: unknown) => string;
+  /** The param may hold a `SaltedId`, which only the device computes. */
+  readonly salted?: true;
 }
 
 type AnyParamCodec = ParamCodec<unknown>;
-
-const text: ParamCodec<string> = {
-  parse: (value) => value.trim() || null,
-  format: (value) => String(value).trim(),
-};
 
 const brandedId = <A extends string>(schema: {
   readonly fromUnknown: (
@@ -44,51 +42,49 @@ const brandedId = <A extends string>(schema: {
   format: String,
 });
 
-const isListingWireId = Schema.is(Listing.fields.id);
-
-/** The entries of the device's service lists, each opened by its URL's digest. */
+/** The entries of the device's service lists, each opened by its URL's `SaltedId`. */
 export type ServiceKind = "mint" | "nostrRelay" | "evoluServer";
 
-/**
- * What a path names a service entry by: a digest keyed by the device's salt,
- * so whoever serves the page can neither read the URL nor match a known one.
- */
+/** A service entry's `SaltedId`, taken over its URL as the device lists it. */
 export const serviceUrlId = (
   kind: ServiceKind,
   url: string,
   salt: string,
-): string =>
-  urlDigest(kind === "mint" ? normalizeMintUrl(url) : url.trim(), salt);
+): SaltedId =>
+  saltedId(kind === "mint" ? normalizeMintUrl(url) : url.trim(), salt);
 
-/** The URL in the device's list that a service entry's id names; null when none does. */
-export const findServiceUrl = (
-  kind: ServiceKind,
-  urls: ReadonlyArray<string>,
-  id: string,
-  salt: string,
-): string | null =>
-  urls.find((url) => serviceUrlId(kind, url, salt) === id) ?? null;
+/** What a listing's `SaltedId` is taken over: its author and the wire id the author chose. */
+export const listingKey = (author: Pubkey, listingId: string): string =>
+  `${author}:${listingId}`;
+
+/** A contact's conversation, or an unknown sender's by the `SaltedId` of its `unknown:<pubkey>` id. */
+export type ChatId = ContactId | SaltedId;
+
+const contactId = brandedId(ContactId);
+
+const salted: ParamCodec<SaltedId> = {
+  parse: (value) => (isSaltedId(value) ? value : null),
+  format: (value) => (isSaltedId(value) ? value : ""),
+  salted: true,
+};
+
+const chatId: ParamCodec<ChatId> = {
+  parse: (value) => contactId.parse(value) ?? salted.parse(value),
+  format: (value) =>
+    typeof value === "string" ? (chatId.parse(value) ?? "") : "",
+  salted: true,
+};
 
 const param = {
-  text,
-  contactId: brandedId(ContactId),
+  salted,
+  chatId,
+  contactId,
+  transactionId: brandedId(TransactionId),
   listingId: brandedId(ListingId),
   messageId: brandedId(MessageId),
   recurringPaymentId: brandedId(RecurringPaymentId),
   onchainTransferId: brandedId(OnchainTransferId),
   cashuOperationId: brandedId(CashuOperationId),
-  listingWireId: {
-    parse: (value) => (isListingWireId(value) ? value : null),
-    format: String,
-  } satisfies ParamCodec<string>,
-  serviceUrlId: {
-    parse: (value) => (/^[0-9a-f]{16}$/.test(value) ? value : null),
-    format: String,
-  } satisfies ParamCodec<string>,
-  pubkey: {
-    parse: parsePubkey,
-    format: (value) => (isPubkey(value) ? encodeNpub(value) : ""),
-  } satisfies ParamCodec<string>,
 };
 
 export type Section = "contacts" | "wallet" | "collaboration" | "settings";
@@ -150,22 +146,19 @@ export const routes = {
     "contactPayTitle",
     "contacts",
   ),
-  chat: route("/chat/[id]", { id: param.text }, "messagesTitle", "contacts"),
+  chat: route("/chat/[id]", { id: param.chatId }, "messagesTitle", "contacts"),
+  /** An offer by the `SaltedId` of the id its sender chose. */
   bankPaymentOffer: route(
     "/chat/[id]/bank-payment-offer/[offerId]",
-    { id: param.text, offerId: param.text },
+    { id: param.chatId, offerId: param.salted },
     "bankPaymentOfferIncomingTitle",
     "contacts",
   ),
   profileEdit: route("/profile/edit", {}, "profileEditTitle", "contacts"),
-  /** The copy of a listing one message holds. */
+  /** The copy of a listing one message holds, by the `SaltedId` of its `listingKey`. */
   sharedListing: route(
-    "/collaboration/listings/[author]/[listingId]/m/[messageId]",
-    {
-      author: param.pubkey,
-      listingId: param.listingWireId,
-      messageId: param.messageId,
-    },
+    "/collaboration/listing/[id]/m/[messageId]",
+    { id: param.salted, messageId: param.messageId },
     "listingDetailTitle",
     "contacts",
   ),
@@ -173,7 +166,7 @@ export const routes = {
   walletHistory: route("/wallet/history", {}, "walletHistory", "wallet"),
   transaction: route(
     "/wallet/transactions/[id]",
-    { id: param.text },
+    { id: param.transactionId },
     "transactionTitle",
     "wallet",
   ),
@@ -247,9 +240,10 @@ export const routes = {
     "listingEditTitle",
     "collaboration",
   ),
+  /** A peer's listing, by the `SaltedId` of its `listingKey`. */
   listing: route(
-    "/collaboration/listings/[author]/[listingId]",
-    { author: param.pubkey, listingId: param.listingWireId },
+    "/collaboration/listing/[id]",
+    { id: param.salted },
     "listingDetailTitle",
     "collaboration",
   ),
@@ -317,18 +311,13 @@ export const routes = {
   advancedPushDebug: route("/advanced/push-debug", {}, "pushDebug", "settings"),
   mints: route("/advanced/mints", {}, "mints", "settings"),
   mintNew: route("/advanced/mints/new", {}, "mintAdd", "settings"),
-  mint: route(
-    "/advanced/mint/[id]",
-    { id: param.serviceUrlId },
-    "mints",
-    "settings",
-  ),
+  mint: route("/advanced/mint/[id]", { id: param.salted }, "mints", "settings"),
   chatStorage: route("/advanced/chat-storage", {}, "chatStorage", "settings"),
   nostrRelays: route("/nostr-relays", {}, "nostrRelays", "settings"),
   nostrRelayNew: route("/nostr-relay/new", {}, "addRelay", "settings"),
   nostrRelay: route(
     "/nostr-relay/[id]",
-    { id: param.serviceUrlId },
+    { id: param.salted },
     "nostrRelay",
     "settings",
   ),
@@ -341,7 +330,7 @@ export const routes = {
   ),
   evoluServer: route(
     "/evolu-server/[id]",
-    { id: param.serviceUrlId },
+    { id: param.salted },
     "evoluServer",
     "settings",
   ),
@@ -398,6 +387,10 @@ export const isTab = (name: string): name is TabKind =>
   isDestinationKind(name) && "tab" in routes[name];
 
 const specOf = (kind: DestinationKind): RouteSpec => routes[kind];
+
+/** Whether a destination of `kind` may carry a `SaltedId`, which a link from elsewhere cannot hold. */
+export const hasSaltedParam = (kind: DestinationKind): boolean =>
+  Object.values(specOf(kind).params).some((codec) => codec.salted === true);
 
 /**
  * A segment's `%` escapes written with `~` (a literal `~` as `~~`): the result
@@ -476,10 +469,15 @@ export const destinationFromParams = <K extends DestinationKind>(
 const patternSegments = (kind: DestinationKind) =>
   specOf(kind).pattern.split("/").filter(Boolean);
 
-/** The destination a path opens, as expo-router matches it: static segments before dynamic ones. */
-export const destinationOfPath = (path: string): Destination | null => {
+/** The kinds whose pattern a path's static segments match, static before dynamic, with their raw params. */
+export const pathMatches = (
+  path: string,
+): ReadonlyArray<{
+  readonly kind: DestinationKind;
+  readonly raw: Readonly<Record<string, string>>;
+}> => {
   const segments = path.split(/[?#]/)[0]?.split("/").filter(Boolean) ?? [];
-  const candidates = destinationKinds
+  return destinationKinds
     .filter((kind) => patternSegments(kind).length === segments.length)
     .map((kind) => ({ kind, pattern: patternSegments(kind) }))
     .filter(({ pattern }) =>
@@ -491,12 +489,20 @@ export const destinationOfPath = (path: string): Destination | null => {
       (a, b) =>
         a.pattern.filter((part) => part.startsWith("[")).length -
         b.pattern.filter((part) => part.startsWith("[")).length,
-    );
-  for (const { kind, pattern } of candidates) {
-    const raw: Record<string, string> = {};
-    pattern.forEach((part, index) => {
-      if (part.startsWith("[")) raw[part.slice(1, -1)] = segments[index] ?? "";
+    )
+    .map(({ kind, pattern }) => {
+      const raw: Record<string, string> = {};
+      pattern.forEach((part, index) => {
+        if (part.startsWith("["))
+          raw[part.slice(1, -1)] = segments[index] ?? "";
+      });
+      return { kind, raw };
     });
+};
+
+/** The destination a path opens, as expo-router matches it: static segments before dynamic ones. */
+export const destinationOfPath = (path: string): Destination | null => {
+  for (const { kind, raw } of pathMatches(path)) {
     const destination = destinationFromParams(kind, raw);
     if (destination) return destination;
   }
@@ -508,12 +514,8 @@ export const sectionOf = (destination: Destination): Section =>
 
 export const titleOf = (kind: DestinationKind): I18nKey => specOf(kind).title;
 
-/**
- * The screen one level up, which back opens only when nothing is behind the
- * current screen, as after a cold start on a deep link; null on a tab root.
- */
-export const upOf = (destination: Destination): Destination | null => {
-  switch (destination.kind) {
+const upKindOf = (kind: DestinationKind): DestinationKind | null => {
+  switch (kind) {
     case "contacts":
     case "wallet":
     case "collaboration":
@@ -524,14 +526,14 @@ export const upOf = (destination: Destination): Destination | null => {
     case "contact":
     case "chat":
     case "lnAddressPay":
-      return { kind: "contacts" };
+      return "contacts";
     case "contactEdit":
     case "contactPay":
-      return { kind: "contact", id: destination.id };
+      return "contact";
     case "bankPaymentOffer":
-      return { kind: "chat", id: destination.id };
+      return "chat";
     case "profileEdit":
-      return { kind: "profile" };
+      return "profile";
     case "walletHistory":
     case "topup":
     case "onchainSend":
@@ -541,30 +543,30 @@ export const upOf = (destination: Destination): Destination | null => {
     case "lnInvoicePay":
     case "cashuTokens":
     case "cashuTokenEmit":
-      return { kind: "wallet" };
+      return "wallet";
     case "transaction":
     case "recurringPaymentNew":
     case "recurringPayment":
-      return { kind: "walletHistory" };
+      return "walletHistory";
     case "recurringPaymentEdit":
-      return { kind: "recurringPayment", id: destination.id };
+      return "recurringPayment";
     case "topupNoAmount":
     case "topupInvoice":
     case "onchainReceive":
-      return { kind: "topup" };
+      return "topup";
     case "bankPaymentEdit":
-      return { kind: "bankPayment" };
+      return "bankPayment";
     case "proxyPayments":
     case "cash":
     case "listings":
-      return { kind: "collaboration" };
+      return "collaboration";
     case "listingNew":
     case "listingEdit":
     case "listing":
     case "sharedListing":
-      return { kind: "listings" };
+      return "listings";
     case "bankPaymentNew":
-      return { kind: "proxyPayments" };
+      return "proxyPayments";
     case "settingsLanguage":
     case "settingsAppearance":
     case "settingsUnits":
@@ -580,27 +582,51 @@ export const upOf = (destination: Destination): Destination | null => {
     case "mints":
     case "nostrRelays":
     case "evoluServers":
-      return { kind: "settings" };
+      return "settings";
     case "advancedInspector":
-      return { kind: "advanced" };
+      return "advanced";
     case "advancedInspectorTimeline":
     case "advancedPushDebug":
-      return { kind: "advancedInspector" };
+      return "advancedInspector";
     case "mint":
     case "mintNew":
-      return { kind: "mints" };
+      return "mints";
     case "nostrRelay":
     case "nostrRelayNew":
-      return { kind: "nostrRelays" };
+      return "nostrRelays";
     case "evoluServer":
     case "evoluServerNew":
     case "evoluCurrentData":
     case "evoluHistoryData":
     case "chatStorage":
-      return { kind: "evoluServers" };
+      return "evoluServers";
     case "cashuProofs":
     case "cashuTokenNew":
     case "cashuToken":
-      return { kind: "cashuTokens" };
+      return "cashuTokens";
   }
 };
+
+/**
+ * The screen above a destination of `kind` with `params`: it keeps the params
+ * its own kind shares with them, or goes a level higher when they do not
+ * parse; null on a tab root.
+ */
+export const upOfParams = (
+  kind: DestinationKind,
+  params: Readonly<Record<string, unknown>>,
+): Destination | null => {
+  const upKind = upKindOf(kind);
+  if (upKind === null) return null;
+  const up: Record<string, unknown> = { kind: upKind };
+  for (const name of Object.keys(specOf(upKind).params))
+    up[name] = params[name];
+  return isDestinationOf(upKind, up) ? up : upOfParams(upKind, params);
+};
+
+/**
+ * The screen one level up, which back opens only when nothing is behind the
+ * current screen, as after a cold start on a deep link; null on a tab root.
+ */
+export const upOf = (destination: Destination): Destination | null =>
+  upOfParams(destination.kind, destination);

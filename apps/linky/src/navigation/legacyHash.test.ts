@@ -1,18 +1,24 @@
+import { parsePubkey } from "@linky-fit/linkstr";
 import { createId } from "@linky-fit/linksync";
 import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import { describe, expect, it } from "vitest";
 import { legacyHashRedirect } from "./legacyHash";
-import { pathOf, serviceUrlId, type ServiceKind } from "./routes";
+import { listingKey, pathOf, serviceUrlId, type ServiceKind } from "./routes";
+import { saltedId } from "./saltedId";
 
 const npub = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6";
+const pubkey = parsePubkey(npub);
+if (pubkey === null) throw new Error("bad test npub");
 const contactId = createId<"Contact">();
 const recurringId = createId<"RecurringPayment">();
 const transferId = createId<"OnchainTransfer">();
+const transactionId = createId<"Transaction">();
 const tokenId = createId<"CashuOperation">();
 const listingId = createId<"Listing">();
 const messageId = createId<"Message">();
 const token = buildCashuToken();
 const salt = "device-salt";
+const spdPayload = "SPD*1.0*ACC:CZ6508000000192000145399*AM:450.00*MSG:RENT";
 
 /** Every hash shape the Vite app's `parseRouteFromHash` reads, and where it lands. */
 const routes: ReadonlyArray<readonly [string, string]> = [
@@ -37,12 +43,14 @@ const routes: ReadonlyArray<readonly [string, string]> = [
   ["#collaboration/listings/new", "/collaboration/listings/new"],
   [
     `#collaboration/listings/${npub}/my%20listing`,
-    `/collaboration/listings/${npub}/my~20listing`,
+    `/collaboration/listing/${saltedId(listingKey(pubkey, "my listing"), salt)}`,
   ],
   [
     `#collaboration/listings/${npub}/l1/m/${messageId}`,
-    `/collaboration/listings/${npub}/l1/m/${messageId}`,
+    `/collaboration/listing/${saltedId(listingKey(pubkey, "l1"), salt)}/m/${messageId}`,
   ],
+  ["#collaboration/listings/not-an-npub/l1", "/collaboration/listings"],
+  [`#collaboration/listings/${npub}/l1/m/not-an-id`, "/collaboration/listings"],
   [
     `#collaboration/listings/${listingId}`,
     `/collaboration/listings/${listingId}`,
@@ -59,9 +67,14 @@ const routes: ReadonlyArray<readonly [string, string]> = [
   ["#profile/claim-lightning", "/profile/edit"],
   ["#wallet", "/wallet"],
   ["#wallet/history", "/wallet/history"],
-  ["#wallet/transactions/tx%2F1", "/wallet/transactions/tx~2F1"],
+  [
+    `#wallet/transactions/${transactionId}`,
+    `/wallet/transactions/${transactionId}`,
+  ],
+  ["#wallet/transactions/tx%2F1", "/wallet/history"],
   ["#wallet/recurring/new", "/wallet/recurring/new"],
   [`#wallet/recurring/${recurringId}`, `/wallet/recurring/${recurringId}`],
+  ["#wallet/recurring/not-an-id/edit", "/wallet/history"],
   [
     `#wallet/recurring/${recurringId}/edit`,
     `/wallet/recurring/${recurringId}/edit`,
@@ -79,6 +92,7 @@ const routes: ReadonlyArray<readonly [string, string]> = [
   ["#wallet/token/new", "/wallet/token/new"],
   ["#wallet/token/emit", "/wallet/token/emit"],
   [`#wallet/token/${tokenId}`, `/wallet/token/${tokenId}`],
+  ["#wallet/token/not-an-id", "/wallet/tokens"],
   ["#nostr-relays", "/nostr-relays"],
   ["#nostr-relay/new", "/nostr-relay/new"],
   ["#advanced/chat-storage", "/advanced/chat-storage"],
@@ -90,13 +104,23 @@ const routes: ReadonlyArray<readonly [string, string]> = [
   [`#chat/${contactId}`, `/chat/${contactId}`],
   [
     `#chat/${contactId}/bank-payment-offer/offer-1`,
-    `/chat/${contactId}/bank-payment-offer/offer-1`,
+    `/chat/${contactId}/bank-payment-offer/${saltedId("offer-1", salt)}`,
   ],
-  ["#chat/unknown%3Aabc/bank-payment-offer/offer-1", "/chat/unknown~3Aabc"],
+  [`#chat/unknown%3A${pubkey}`, `/chat/${saltedId(`unknown:${pubkey}`, salt)}`],
+  [
+    `#chat/unknown%3A${pubkey.toUpperCase()}/bank-payment-offer/offer-1`,
+    `/chat/${saltedId(`unknown:${pubkey}`, salt)}`,
+  ],
+  ["#chat/unknown%3Aabc/bank-payment-offer/offer-1", "/contacts"],
+  ["#chat/0123456789abcdef", "/contacts"],
+  ["#chat/%E2%82", "/contacts"],
+  [`#chat/not-an-id/bank-payment-offer/${spdPayload}`, "/contacts"],
   ["#contact/new", "/contact/new"],
   [`#contact/${contactId}`, `/contact/${contactId}`],
   [`#contact/${contactId}/edit`, `/contact/${contactId}/edit`],
   [`#contact/${contactId}/pay`, `/contact/${contactId}/pay`],
+  ["#contact/not-an-id", "/contacts"],
+  ["#contact/not-an-id/edit", "/contacts"],
 ];
 
 /** Fragments that are commands or carry payment details: none of them is a route. */
@@ -116,9 +140,8 @@ const commands: ReadonlyArray<string> = [
   "#payinvoice/lnbc10u1pjexample",
   "#payln/alice%40example.com",
   "#payln/alice@example.com",
-  "#contact/not-an-id",
   "#nowhere",
-  "#chat/%E2%82",
+  "#collaboration/listing/0123456789abcdef",
   "#constructor",
   "#__proto__",
   "#toString",
@@ -162,6 +185,26 @@ describe("legacyHashRedirect", () => {
       expect(path).not.toMatch(/example|token|s3cret/);
     },
   );
+
+  it.each([
+    [`#chat/${contactId}/bank-payment-offer/${spdPayload}`, "SPD", "CZ65"],
+    [
+      `#chat/${contactId}/bank-payment-offer/${encodeURIComponent(spdPayload)}`,
+      "SPD",
+      "CZ65",
+    ],
+    [`#chat/unknown%3A${pubkey}`, pubkey, "unknown"],
+    [`#collaboration/listings/${npub}/garden-chairs`, npub, "garden"],
+    [
+      `#collaboration/listings/${npub}/garden-chairs/m/${messageId}`,
+      npub,
+      "garden",
+    ],
+  ])("maps %s to a path holding none of its values", (hash, ...values) => {
+    const path = legacyHashRedirect(`https://app.linky.fit/${hash}`, salt);
+    expect(path).toMatch(/\/[0-9a-f]{16}(\/m\/[\w-]+)?$/);
+    for (const value of [...values, pubkey]) expect(path).not.toContain(value);
+  });
 
   it.each(routes)("maps %s to %s", (hash, path) => {
     expect(legacyHashRedirect(`https://app.linky.fit/${hash}`, salt)).toBe(
