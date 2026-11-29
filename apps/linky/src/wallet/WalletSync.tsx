@@ -50,7 +50,13 @@ import { useIssuedTokenClaimWatch } from "@linky-fit/linky-core/react/wallet/use
 import { usePaymentLog } from "@linky-fit/linky-core/react/wallet/useWalletStorage";
 import { ownedLightningAddressesAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import { localMessagesAtom } from "@linky-fit/linky-core/state/messages/readModel";
+import {
+  chatMessagesAtom,
+  localMessagesAtom,
+  messagesByContactAtom,
+} from "@linky-fit/linky-core/state/messages/readModel";
+import { useCashuMessageAutoAccept } from "@linky-fit/linky-core/react/messages/useCashuMessageAutoAccept";
+import { useCashuTokenMessageInfo } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import {
   currentNpubAtom,
@@ -71,6 +77,7 @@ import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCom
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import type { StoredProof, TokenTransfer } from "@linky-fit/linkshu";
 import { useCallback, useEffect, useRef } from "react";
+import { useOpenChatId } from "../chat/openChat";
 import { readClipboardText, useCopyText } from "../contacts/clipboard";
 import { useCurrentRoute } from "../navigation/navigate";
 import { presetMints } from "../platform/config";
@@ -118,7 +125,7 @@ export function WalletSync() {
   // Network work gets its command only while ready; a resumer handed it again runs again.
   const readyCommands = ready ? commands : null;
   const inventory = useWalletInventory();
-  const { runQueued } = useWalletOps();
+  const { runQueued, walletOpRunning } = useWalletOps();
   const routeKind = useCurrentRoute()?.kind ?? "";
   const transactions = useTransactionsRepository();
   const contactsRepository = useContactsRepository();
@@ -130,7 +137,12 @@ export function WalletSync() {
     migrateLegacyPaymentEvents();
   }, [migrateLegacyPaymentEvents]);
 
-  const { isCashuTokenStored, rememberCashuTokenKnown } = useCashuDomain({
+  const {
+    cashuTokensHydratedRef,
+    isCashuTokenKnownAny,
+    isCashuTokenStored,
+    rememberCashuTokenKnown,
+  } = useCashuDomain({
     cashuTransfers: inventory.transfers,
     walletLoaded: inventory.loaded,
   });
@@ -279,6 +291,22 @@ export function WalletSync() {
     showPaidOverlay,
     t,
     touchMintInfo,
+  });
+  // Message tokens are left out of the interrupted-receive recovery below; this receives and resumes them.
+  const openChatId = useOpenChatId();
+  useCashuMessageAutoAccept({
+    autoAcceptedChatMessageIdsRef: useRef(new Set<string>()),
+    cashuIsBusy: walletOpRunning,
+    cashuTokensHydratedRef,
+    chatOpen: openChatId !== null,
+    chatMessages: useAtomValue(chatMessagesAtom(openChatId)),
+    getCashuTokenMessageInfo: useCashuTokenMessageInfo(),
+    isCashuTokenKnownAny,
+    isCashuTokenStored,
+    kv,
+    nostrBootstrapReady: networkEnabled,
+    nostrMessagesRecent: useAtomValue(messagesByContactAtom).recentMessages,
+    saveCashuFromText,
   });
   useInterruptedReceiveRecovery({
     cashuTransfers: inventory.transfers,

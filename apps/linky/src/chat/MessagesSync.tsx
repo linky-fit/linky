@@ -1,0 +1,203 @@
+import { useAtomValue, useOutboxResults } from "@linky-fit/linkstr-react";
+import { applyOutboxResult } from "@linky-fit/linky-core/lib/outboxResults";
+import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
+import { useDisplayContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { useProfileCache } from "@linky-fit/linky-core/react/contacts/useProfileCache";
+import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
+import { useChatReadCursorSync } from "@linky-fit/linky-core/react/messages/useChatReadCursorSync";
+import { useChatSeenReceiptSync } from "@linky-fit/linky-core/react/messages/useChatSeenReceiptSync";
+import {
+  usePendingUnknownContactAdd,
+  useRestoreContactsWithUnread,
+} from "@linky-fit/linky-core/react/messages/useContactRestore";
+import { useInboxMessageState } from "@linky-fit/linky-core/react/messages/useInboxMessageState";
+import { useLinkstrInboxSync } from "@linky-fit/linky-core/react/messages/useLinkstrInboxSync";
+import { useMessagesCommands } from "@linky-fit/linky-core/react/messages/useMessagesCommands";
+import { usePeerSeenWindows } from "@linky-fit/linky-core/react/messages/usePeerSeenWindows";
+import { useUnknownSenderProfiles } from "@linky-fit/linky-core/react/messages/useUnknownSenderProfiles";
+import { useUnknownSenderReassignment } from "@linky-fit/linky-core/react/messages/useUnknownSenderReassignment";
+import { usePushToast, useSetStatus } from "@linky-fit/linky-core/react/shell";
+import {
+  useAccountHydrated,
+  useConversationsRepository,
+  useUnknownSendersRepository,
+} from "@linky-fit/linky-core/react/useLinksync";
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+import {
+  chatMessagesAtom,
+  messagesVisibleSinceSecAtom,
+} from "@linky-fit/linky-core/state/messages/readModel";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
+import { seenReceiptsEnabledAtSecAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
+import { logPayStep } from "@linky-fit/linky-core/state/wallet/paymentLog";
+import { useCallback, useMemo } from "react";
+import { useNavigate } from "../navigation/navigate";
+import { useAppActive } from "../shell/useAppActive";
+import { useOpenChatId } from "./openChat";
+
+// Bank payment offers and on-chain transfers arrive with their own stages; until then their events are left unapplied.
+const NO_BANK_OFFERS = () => [];
+const NO_APP_MESSAGE = () => NO_WRITE;
+const NO_NOTIFICATION = async () => {};
+
+interface MessagesSyncProps {
+  /** The Nostr runtime may run: hydrated, identity settled, online and in the foreground. */
+  readonly networkEnabled: boolean;
+  /** The block list was merged once, so the inbox can drop blocked senders. */
+  readonly muteListSynced: boolean;
+}
+
+/**
+ * The messaging engine: the one wrap-inbox consumer, the outbox results, read
+ * cursors and seen receipts of the open conversation, unknown senders' names
+ * and their move to a saved contact, and contacts restored by a new message.
+ * The inbox runs only while `networkEnabled`; each time it turns on again the
+ * subscriptions reopen from the stored cursor, so a restart replays at most
+ * the backfill window, which every handler applies idempotently.
+ */
+export function MessagesSync({
+  networkEnabled,
+  muteListSynced,
+}: MessagesSyncProps) {
+  const { kv } = useAtomValue(platformAtom);
+  const nsec = useAtomValue(currentNsecAtom);
+  const { t } = useTranslation();
+  const pushToast = usePushToast();
+  const setStatus = useSetStatus();
+  const { formatDisplayedAmountText } = useDisplayAmounts();
+  const { push, replace } = useNavigate();
+  const hydrated = useAccountHydrated();
+  const active = useAppActive();
+  const conversations = useConversationsRepository();
+  const unknownSendersRepository = useUnknownSendersRepository();
+  const contacts = useAtomValue(contactsAtom);
+  const { unknownContacts } = useDisplayContacts();
+  const openChatId = useOpenChatId();
+  const openChatMessages = useAtomValue(chatMessagesAtom(openChatId));
+  const messagesVisibleSinceSec = useAtomValue(messagesVisibleSinceSecAtom);
+  const seenReceiptsEnabledAtSec = useAtomValue(seenReceiptsEnabledAtSecAtom);
+
+  const inbox = useInboxMessageState({
+    conversations,
+    unknownSenders: unknownSendersRepository,
+  });
+
+  const messagesCommands = useMessagesCommands();
+  const reassign = useCallback(
+    (fromContactId: string, toContactId: string): Promise<number> =>
+      messagesCommands?.reassignContactMessages(fromContactId, toContactId) ??
+      Promise.resolve(0),
+    [messagesCommands],
+  );
+  useUnknownSenderReassignment({
+    contacts,
+    hydrated,
+    reassign,
+    unknownSenders: unknownContacts,
+  });
+
+  const { setPictureByNpub } = useProfileCache();
+  useUnknownSenderProfiles({
+    chatMessages: openChatMessages,
+    enabled: networkEnabled,
+    kv,
+    setNostrPictureByNpub: setPictureByNpub,
+    unknownContacts,
+  });
+
+  useRestoreContactsWithUnread({ accountHydrated: hydrated, contacts });
+  const onUnknownContactSaved = useCallback(
+    (contactId: string) => {
+      setStatus(t("contactSaved"));
+      replace({ kind: "chat", id: contactId });
+    },
+    [replace, setStatus, t],
+  );
+  usePendingUnknownContactAdd({
+    contacts,
+    reassign,
+    onSaved: onUnknownContactSaved,
+  });
+
+  useOutboxResults(async (result) => {
+    applyOutboxResult(result, {
+      updateLocalNostrMessage: inbox.updateLocalNostrMessage,
+      updateLocalNostrReaction: inbox.updateLocalNostrReaction,
+    });
+  });
+
+  const peerSeen = usePeerSeenWindows({ contacts, conversations });
+  const route = useMemo(
+    () =>
+      openChatId === null
+        ? { kind: "none" }
+        : { kind: "chat", id: openChatId },
+    [openChatId],
+  );
+  const isAppActive = useCallback(() => active, [active]);
+  const openChat = useCallback(
+    ({ contactId }: { contactId: string }) =>
+      push({ kind: "chat", id: contactId }),
+    [push],
+  );
+
+  useLinkstrInboxSync({
+    advanceContactPeerSeen: peerSeen.advanceContactPeerSeen,
+    appendLocalNostrMessage: inbox.appendLocalNostrMessage,
+    appendLocalNostrReaction: inbox.appendLocalNostrReaction,
+    applyAppMessage: NO_APP_MESSAGE,
+    applyBankPaymentOfferSnapshot: NO_BANK_OFFERS,
+    contacts,
+    currentNsec: nsec,
+    enabled: networkEnabled && muteListSynced,
+    formatDisplayedAmountText,
+    getPeerSeenWindow: peerSeen.getPeerSeenWindow,
+    isAppVisible: isAppActive,
+    kv,
+    knownReactionKeysRef: inbox.knownReactionKeysRef,
+    latestMessages: inbox.latestMessages,
+    logPayStep,
+    markLocalNostrMessageDeleted: inbox.markLocalNostrMessageDeleted,
+    maybeShowPwaNotification: NO_NOTIFICATION,
+    messagesVisibleSinceSec,
+    nostrMessagesLocal: inbox.nostrMessagesLocal,
+    nostrReactionsLocal: inbox.nostrReactionsLocal,
+    onOpenInboxMessageToast: openChat,
+    pushToast,
+    recordSentSeenReceipt: peerSeen.recordSentSeenReceipt,
+    route,
+    softDeleteLocalNostrReactionsByWrapIds:
+      inbox.softDeleteLocalNostrReactionsByWrapIds,
+    storeRetractedReaction: inbox.storeRetractedReaction,
+    t,
+    updateLocalNostrMessage: inbox.updateLocalNostrMessage,
+    updateLocalNostrReaction: inbox.updateLocalNostrReaction,
+  });
+
+  const openContact = useMemo(
+    () =>
+      openChatId === null
+        ? null
+        : (contacts.find((contact) => contact.id === openChatId) ?? null),
+    [contacts, openChatId],
+  );
+  useChatReadCursorSync({
+    chatMessages: openChatMessages,
+    conversations,
+    documentVisible: active,
+    hydrated,
+    route,
+    selectedContact: openContact,
+  });
+  useChatSeenReceiptSync({
+    chatMessages: openChatMessages,
+    documentVisible: active,
+    seenReceiptsEnabledAtSec,
+    route,
+    selectedContact: openContact,
+    sentUpToSecByPubkeyRef: peerSeen.sentUpToSecByPubkeyRef,
+  });
+  return null;
+}
