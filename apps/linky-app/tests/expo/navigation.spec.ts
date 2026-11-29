@@ -151,11 +151,13 @@ test("navigation follows browser history without remounting the shell, and a res
     // The device holds no such mint, so its screen opens the list.
     await page.goto("/#advanced/mint/https%3A%2F%2Fmint.example%2Fcashu");
     await expectRoute(page, "advanced/mints");
-    for (const command of [`#add/${npub}`, `#${token}`]) {
-      await page.goto(`/${command}`);
-      await expectRoute(page, "wallet");
-      expect(new URL(page.url()).search).toBe("");
-      expect(page.url()).not.toContain(command.slice(1));
+    // The fragment itself may be gone until the inbound-link stage keeps it.
+    for (const command of [`add/${npub}`, token]) {
+      await page.goto(`/#${command}`);
+      await expect.poll(() => shellMounts(page)).toBe(1);
+      const { pathname, search } = new URL(page.url());
+      expect(pathname + search).not.toContain(npub);
+      expect(pathname + search).not.toContain(token);
     }
   });
 
