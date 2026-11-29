@@ -77,7 +77,7 @@ interface KeyRead {
 }
 
 const readKey = async (
-  { secrets, kv }: PlatformPorts,
+  { secrets, kv }: Pick<PlatformPorts, "secrets" | "kv">,
   name: keyof SessionSecrets,
 ): Promise<KeyRead> => {
   const key = SECRET_KEYS[name];
@@ -91,6 +91,11 @@ const readKey = async (
     failure: read._tag === "Unavailable" ? read.cause : null,
   };
 };
+
+/** Whether boot would find this device signed in. */
+export const holdsIdentity = async (
+  ports: Pick<PlatformPorts, "secrets" | "kv">,
+): Promise<boolean> => (await readKey(ports, "nsec")).value !== null;
 
 const describeFailures = (reads: ReadonlyArray<KeyRead>): string =>
   reads.map(({ key, failure }) => `${key}: ${failure}`).join("; ");
