@@ -65,12 +65,11 @@ import { lightningInvoiceAutoPayLimitAtom } from "@linky-fit/linky-core/state/wa
 import { receiveTokenDraftAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { readClipboardText, useCopyText } from "../contacts/clipboard";
 import { useCurrentRoute } from "../navigation/navigate";
 import { presetMints } from "../platform/config";
 import { useNetworkReady } from "../shell/useNetworkReady";
-import { guardResumes } from "./guardResumes";
 import { useForgetTopupInvoiceRequestOffRoute } from "./topupInvoiceRequest";
 import { useLinkshuCommands } from "./useLinkshuCommands";
 import { useWalletNavigation } from "./walletNavigation";
@@ -108,18 +107,8 @@ export function WalletSync() {
   const hydrated = useAccountHydrated();
   const networkEnabled = Boolean(currentNsec) && hydrated && ready;
   const commands = useLinkshuCommands();
-  const guard = useMemo(() => commands && guardResumes(commands), [commands]);
-  useEffect(() => {
-    if (guard === null) return;
-    guard.setReady(ready);
-    return () => guard.setReady(false);
-  }, [guard, ready]);
-  const guarded = useMemo(
-    () => commands && guard && { ...commands, ...guard.commands },
-    [commands, guard],
-  );
   // Network work gets its command only while ready; a resumer handed it again runs again.
-  const readyCommands = ready ? guarded : null;
+  const readyCommands = ready ? commands : null;
   const inventory = useWalletInventory();
   const { runQueued } = useWalletOps();
   const routeKind = useCurrentRoute()?.kind ?? "";
@@ -189,7 +178,7 @@ export function WalletSync() {
     resumePendingCashuTopups: readyCommands?.resumePendingCashuTopups ?? null,
     routeKind,
     showPaidOverlay,
-    startCashuTopup: guarded?.startCashuTopup ?? null,
+    startCashuTopup: commands?.startCashuTopup ?? null,
     subscribeReconnect: NO_RECONNECT,
     t,
     topupRecipientNprofile: useOwnNprofile(currentNpub),
