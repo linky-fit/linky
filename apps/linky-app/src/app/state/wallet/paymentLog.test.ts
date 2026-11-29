@@ -204,7 +204,7 @@ describe("makePaymentLog", () => {
     ).not.toBeNull();
   });
 
-  it("writes a row alone and resolves once it is written, and queues telemetry alone", async () => {
+  it("writes a row alone and resolves true once it is written, and queues telemetry alone", async () => {
     let written: () => void = () => undefined;
     const insert = vi.fn<TransactionInsert>(() =>
       Effect.promise(() => new Promise<void>((resolve) => (written = resolve))),
@@ -222,12 +222,13 @@ describe("makePaymentLog", () => {
     let resolved = false;
     const writing = storage
       .writePaymentRow(event)
-      .then(() => (resolved = true));
+      .then((written) => (resolved = written));
     await settle();
     expect(insert).toHaveBeenCalledTimes(1);
     expect(resolved).toBe(false);
     written();
     await writing;
+    expect(resolved).toBe(true);
     expect(localStorage.getItem(telemetryKey)).toBeNull();
 
     storage.queuePaymentTelemetry(event);
@@ -303,6 +304,22 @@ describe("makePaymentLog", () => {
         `${LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX}.${appOwnerId}`,
       ),
     ).not.toBeNull();
+  });
+
+  it("resolves a row write false when the insert fails", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const storage = paymentLogOver(appOwnerId, () =>
+      Effect.die(new Error("history unavailable")),
+    );
+
+    expect(
+      await storage.writePaymentRow({
+        direction: "in",
+        method: "lightning_address",
+        status: "ok",
+        transactionId: transactionIdForRequest("request-1"),
+      }),
+    ).toBe(false);
   });
 
   it("queues telemetry when the transaction insert fails", async () => {
