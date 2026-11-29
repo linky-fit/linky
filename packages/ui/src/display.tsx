@@ -1,7 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useWindowDimensions } from "react-native";
 import type { ReactNode } from "react";
-import { Image, View, isWeb, styled } from "tamagui";
+import { View, isWeb, styled } from "tamagui";
+import { AvatarPhoto } from "./avatar-photo";
 import type { ColorTokens, TamaguiElement } from "tamagui";
 import { IndicatorDot, Pressable } from "./controls";
 import { Icon } from "./icons";
@@ -93,12 +94,8 @@ export function Avatar({
         backgroundColor={showPhoto ? photoFill : tint.background}
       >
         {showPhoto ? (
-          <Image
-            src={uri}
-            width="100%"
-            height="100%"
-            objectFit="cover"
-            aria-hidden
+          <AvatarPhoto
+            uri={uri}
             onError={() => {
               setFailedUri(uri);
               onError?.(uri);
