@@ -37,6 +37,15 @@ export class SecretsNotSaved extends Error {
   }
 }
 
+/** Every secure-store key an identity occupies. */
+export const IDENTITY_SECRET_KEYS = [
+  NOSTR_NSEC_STORAGE_KEY,
+  NOSTR_ATTACHED_NSEC_STORAGE_KEY,
+  NOSTR_SLIP39_SEED_STORAGE_KEY,
+  CASHU_BIP85_MNEMONIC_STORAGE_KEY,
+  INITIAL_MNEMONIC_STORAGE_KEY,
+] as const;
+
 /** An identity's secure-store entries besides the nsec, whose presence makes the device signed in. */
 const accountSecretEntries = (
   secrets: IdentitySecretsWrite,
@@ -199,15 +208,7 @@ export const makeIdentitySecrets = ({
         await store.read(CASHU_BIP85_MNEMONIC_STORAGE_KEY)
       )?.trim();
       if (current) await wipeSeedBoundState(current);
-      await Promise.all(
-        [
-          NOSTR_NSEC_STORAGE_KEY,
-          NOSTR_ATTACHED_NSEC_STORAGE_KEY,
-          NOSTR_SLIP39_SEED_STORAGE_KEY,
-          CASHU_BIP85_MNEMONIC_STORAGE_KEY,
-          INITIAL_MNEMONIC_STORAGE_KEY,
-        ].map(store.remove),
-      );
+      await Promise.all(IDENTITY_SECRET_KEYS.map(store.remove));
       kv.removeItem(NOSTR_IDENTITY_SOURCE_STORAGE_KEY);
       kv.removeItem(NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY);
       forgetRecoveredMasterSecret();

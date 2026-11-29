@@ -1,13 +1,14 @@
 import { Name } from "@evolu/common";
 import type { DeleteDatabaseFilesDep } from "@evolu/common/local-first";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import type { PlatformPorts } from "@linky-fit/linky-core/platform/ports";
+import { IDENTITY_SECRET_KEYS } from "@linky-fit/linky-core/platform/identitySecrets";
 import { evoluAtom } from "@linky-fit/linky-core/state/session/evolu";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { sleep } from "@linky-fit/linky-core/utils/time";
 import type { AtomRegistry } from "effect/reactivity";
 import { clearDeviceStorage, deviceStorage } from "./deviceStorage.native";
 import { createEvoluRun } from "./evoluRun";
+import { deviceSecureStore } from "./secureStore.native";
 
 const LOGOUT_PENDING_STORAGE_KEY = "linky.logoutPending";
 const CLEAR_IDENTITY_TIMEOUT_MS = 5_000;
@@ -25,9 +26,12 @@ const deleteDatabase = async (name: string): Promise<void> => {
   if (!deleted.ok) throw new Error(deleted.error.type);
 };
 
-const clearIdentity = (ports: PlatformPorts): Promise<string | null> =>
+// Wallet state bound to the cashu mnemonic goes with the whole key-value store, so nothing is read first.
+const deleteIdentitySecrets = (): Promise<string | null> =>
   Promise.race([
-    ports.secrets.clearIdentity().then(
+    Promise.all(
+      IDENTITY_SECRET_KEYS.map(deviceSecureStore.deleteItemAsync),
+    ).then(
       () => null,
       (error: unknown) => getUnknownErrorMessage(error, "unknown"),
     ),
@@ -40,9 +44,9 @@ const clearIdentity = (ports: PlatformPorts): Promise<string | null> =>
  * is gone; an identity the secure store does not clear keeps the logout
  * pending for the next start.
  */
-export const finishPendingSignOut = async (
-  ports: PlatformPorts,
-): Promise<"none" | "restart" | "secretsUnavailable"> => {
+export const finishPendingSignOut = async (): Promise<
+  "none" | "restart" | "secretsUnavailable"
+> => {
   const databaseName = deviceStorage.getItem(LOGOUT_PENDING_STORAGE_KEY);
   if (databaseName === null) return "none";
   try {
@@ -54,7 +58,7 @@ export const finishPendingSignOut = async (
       payload: { error: getUnknownErrorMessage(error, "unknown") },
     });
   }
-  const notCleared = await clearIdentity(ports);
+  const notCleared = await deleteIdentitySecrets();
   if (notCleared !== null) {
     reportAppLog({
       tag: "auth.logoutIdentityNotCleared",
