@@ -144,6 +144,59 @@ describe("autoswap between local mints", () => {
     expect(receipt.movedAmount).toBeGreaterThan(confirmed - 16);
   });
 
+  it.each([
+    ["a sized move", 120],
+    ["a sweep", undefined],
+  ])(
+    "takes at most the estimate's total for %s and delivers its amount",
+    async (_move, amount) => {
+      const { layers } = durableStorage();
+      const funded = await fundToken(256);
+
+      const { estimate, receipt, before, after } = await runLinkshu(
+        { bip39Seed: randomSeed(), ...layers },
+        Effect.gen(function* () {
+          const tokens = yield* Tokens;
+          const autoswap = yield* Autoswap;
+          yield* (yield* Receive).receive(new ReceiveDraft({ text: funded }));
+          const before = yield* tokens.balances;
+          const estimate = yield* autoswap.estimate(
+            new AutoswapDraft({
+              sourceMint: mintUrl,
+              targetMint: targetMintUrl,
+              ...(amount === undefined ? {} : { amount: Amount.make(amount) }),
+            }),
+          );
+          // Confirmed the way the app does: the shown arrival, at most the shown total.
+          const receipt = yield* autoswap.claim(
+            new AutoswapDraft({
+              sourceMint: mintUrl,
+              targetMint: targetMintUrl,
+              amount: estimate.amount,
+              maxFromSource: estimate.totalFromSource,
+            }),
+          );
+          return { estimate, receipt, before, after: yield* tokens.balances };
+        }),
+      );
+
+      const at = (balances: typeof before, mint: string): number =>
+        balances.perMint.find((entry) => entry.mint === mint)?.amount ?? 0;
+      const held = at(before, mintUrl);
+      const debited = held - at(after, mintUrl);
+      expect(estimate.totalFromSource).toBeLessThanOrEqual(held);
+      if (amount === undefined) {
+        // The mint's input fees leave at most a few sat of a sweep behind.
+        expect(estimate.amount).toBeGreaterThan(held - 16);
+      } else {
+        expect(estimate.amount).toBe(amount);
+      }
+      expect(debited).toBeLessThanOrEqual(estimate.totalFromSource);
+      expect(receipt.movedAmount).toBe(estimate.amount);
+      expect(at(after, targetMintUrl)).toBe(estimate.amount);
+    },
+  );
+
   it("claims a pending record left behind by an interrupted run, exactly once", async () => {
     const seed = randomSeed();
     const { proofs, operations, layers } = durableStorage();

@@ -411,9 +411,48 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
         ),
       );
 
+    /** Quotes `amount` at the target and prices paying its invoice from the source. */
+    const priceMove = (
+      draft: AutoswapDraft,
+      target: LoadedWallet,
+      amount: number,
+    ): Effect.Effect<AutoswapEstimate, AutoswapEstimateError> =>
+      Effect.gen(function* () {
+        const targetQuote = yield* createTargetQuote(
+          target,
+          draft.targetMint,
+          amount,
+        );
+        const cost = yield* melt
+          .quote(
+            new MeltDraft({
+              mint: draft.sourceMint,
+              invoice: targetQuote.invoice,
+            }),
+          )
+          .pipe(
+            // A melt quote only prices; it never pays, holds, or counts.
+            Effect.catchTags({
+              PaymentFailed: Effect.die,
+              PaymentPending: Effect.die,
+              QuoteExpired: Effect.die,
+              CounterLockTimeout: Effect.die,
+            }),
+            Effect.flatMap(melt.cost),
+          );
+        return new AutoswapEstimate({
+          sourceMint: draft.sourceMint,
+          targetMint: draft.targetMint,
+          amount: Amount.make(amount),
+          lightningFeeReserve: cost.quote.feeReserve,
+          inputFee: cost.inputFee,
+          totalFromSource: cost.maxTotal,
+        });
+      });
+
     /**
-     * Prices a move without paying anything: a mint quote at the target and a
-     * melt quote for its invoice at the source, both left to expire. Reads
+     * Prices a move without paying anything: mint quotes at the target and
+     * melt quotes for their invoices at the source, all left to expire. Reads
      * the stored `available` proofs without a NUT-07 check, so no proof
      * changes state.
      */
@@ -430,7 +469,7 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
         ).filter((proof) => proof.state === "available");
         const available = totalAmount(candidates);
         const inputFee = inputFeeAllowance(source, candidates.length);
-        const amount = draft.amount ?? available - inputFee;
+        let amount = draft.amount ?? available - inputFee;
         if (amount <= 0 || amount + inputFee > available) {
           return yield* new InsufficientFunds({
             mint: draft.sourceMint,
@@ -438,37 +477,25 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
             available: NonNegativeAmount.make(available),
           });
         }
-        const targetQuote = yield* createTargetQuote(
-          target,
-          draft.targetMint,
-          amount,
-        );
-        const meltQuote = yield* melt
-          .quote(
-            new MeltDraft({
+        let priced = yield* priceMove(draft, target, amount);
+        if (draft.amount !== undefined) return priced;
+        // A sweep gives up what its total overshoots the balance by.
+        for (
+          let attempt = 1;
+          priced.totalFromSource > available;
+          attempt += 1
+        ) {
+          amount -= priced.totalFromSource - available;
+          if (amount <= 0 || attempt >= MAX_AMOUNT_ATTEMPTS) {
+            return yield* new InsufficientFunds({
               mint: draft.sourceMint,
-              invoice: targetQuote.invoice,
-            }),
-          )
-          .pipe(
-            // A melt quote only prices; it never pays, holds, or counts.
-            Effect.catchTags({
-              PaymentFailed: Effect.die,
-              PaymentPending: Effect.die,
-              QuoteExpired: Effect.die,
-              CounterLockTimeout: Effect.die,
-            }),
-          );
-        return new AutoswapEstimate({
-          sourceMint: draft.sourceMint,
-          targetMint: draft.targetMint,
-          amount: Amount.make(amount),
-          lightningFeeReserve: meltQuote.feeReserve,
-          inputFee: NonNegativeAmount.make(inputFee),
-          totalFromSource: Amount.make(
-            amount + meltQuote.feeReserve + inputFee,
-          ),
-        });
+              required: priced.totalFromSource,
+              available: NonNegativeAmount.make(available),
+            });
+          }
+          priced = yield* priceMove(draft, target, amount);
+        }
+        return priced;
       }).pipe(
         inspectOperationWith(
           inspector,
