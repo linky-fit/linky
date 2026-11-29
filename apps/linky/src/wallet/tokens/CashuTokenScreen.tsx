@@ -29,12 +29,13 @@ import {
   Stack,
   Text,
 } from "@linky-fit/ui";
-import { Redirect } from "expo-router";
+import { Redirect, useIsFocused } from "expo-router";
 import { useEffect, useMemo } from "react";
 import { canShareText, shareText, useCopyText } from "../../contacts/clipboard";
 import { AppScreen } from "../../navigation/AppScreen";
 import { useNavigate, useRoute } from "../../navigation/navigate";
 import { routePath, upOf } from "../../navigation/routes";
+import { useNetworkReady } from "../../shell/useNetworkReady";
 import { DisplayAmount } from "../DisplayAmount";
 import { useSingleFlight } from "../useSingleFlight";
 import { TokenHandoff } from "./TokenHandoff";
@@ -164,12 +165,15 @@ function TokenDetail({
             .replace("{url}", shareUrl)
         : t("cashuShareMessage").replace("{url}", shareUrl);
 
-  // While the QR of an issued token is up, a NUT-07 check every 10 s notices its claim and leaves for the list.
+  // While the QR of an issued token is in front, a NUT-07 check every 10 s notices its claim and leaves for the list.
   const checkClaimedRef = useLatest(
     tokens.checkSingleIssuedCashuTokenIsClaimed,
   );
+  const focused = useIsFocused();
+  const network = useNetworkReady();
+  const polling = isIssued && focused && network.ready;
   useEffect(() => {
-    if (!isIssued) return;
+    if (!polling) return;
     let cancelled = false;
     let inFlight = false;
     const tick = async () => {
@@ -190,7 +194,7 @@ function TokenDetail({
       cancelled = true;
       clearInterval(timer);
     };
-  }, [checkClaimedRef, id, isIssued, replace, showPaidOverlay, t]);
+  }, [checkClaimedRef, id, polling, replace, showPaidOverlay, t]);
 
   const share = useSingleFlight(async () => {
     if (canShareText()) await shareText(shareMessage);

@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { testTokenText } from "../../../test/cashuToken";
 import { byTestId, press } from "../../../test/dom";
 import { render } from "../../../test/render";
-import { testRoute } from "../../../test/route";
+import { setTestRouteFocused, testRoute } from "../../../test/route";
 import { deviceSaltAtom } from "../../navigation/deviceSalt";
 import { paramId } from "../../navigation/routes";
 
@@ -84,6 +84,30 @@ vi.mock("../../contacts/clipboard", () => ({
   useCopyText: () => fake.copy,
 }));
 vi.mock("../useWalletCommands", () => ({ useWalletCommands: () => null }));
+const network = vi.hoisted(() => ({
+  ready: true,
+  listeners: new Set<() => void>(),
+}));
+vi.mock("../../shell/useNetworkReady", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const subscribe = (listener: () => void) => {
+    network.listeners.add(listener);
+    return () => {
+      network.listeners.delete(listener);
+    };
+  };
+  return {
+    useNetworkReady: () => ({
+      ready: useSyncExternalStore(subscribe, () => network.ready),
+      readyCount: 1,
+    }),
+  };
+});
+const setNetworkReady = (ready: boolean) =>
+  act(() => {
+    network.ready = ready;
+    network.listeners.forEach((listener) => listener());
+  });
 
 import { CashuTokenScreen } from "./CashuTokenScreen";
 import { CashuTokensScreen } from "./CashuTokensScreen";
@@ -111,6 +135,7 @@ beforeEach(() => {
     if (typeof value === "function") vi.mocked(value).mockClear();
   });
   fake.tokens.checkSingleIssuedCashuTokenIsClaimed.mockResolvedValue(false);
+  network.ready = true;
   fake.share.mockClear();
   fake.copy.mockClear();
   vi.mocked(router.replace).mockClear();
@@ -151,6 +176,43 @@ describe("CashuTokenScreen", () => {
     });
     expect(router.replace).toHaveBeenCalledWith("/wallet/tokens");
   });
+
+  it.each([
+    ["is not in front", () => act(() => setTestRouteFocused(false))],
+    ["is in the background", () => setNetworkReady(false)],
+  ])(
+    "stops checking for the claim while the screen %s and ignores an answer that arrives then",
+    async (_case, leave) => {
+      fake.transfers = [createTransferFixture({ tokenText: TOKEN })];
+      let answer: (claimed: boolean) => void = () => {};
+      fake.tokens.checkSingleIssuedCashuTokenIsClaimed.mockImplementation(
+        () =>
+          new Promise<boolean>((resolve) => {
+            answer = resolve;
+          }),
+      );
+      vi.useFakeTimers();
+      try {
+        await openToken();
+        expect(
+          fake.tokens.checkSingleIssuedCashuTokenIsClaimed,
+        ).toHaveBeenCalledTimes(1);
+
+        await leave();
+        await act(async () => answer(true));
+        await act(async () => {
+          vi.advanceTimersByTime(30_000);
+        });
+
+        expect(router.replace).not.toHaveBeenCalled();
+        expect(
+          fake.tokens.checkSingleIssuedCashuTokenIsClaimed,
+        ).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it("takes an open send back once for a double tap", async () => {
     let finish = () => {};
