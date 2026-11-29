@@ -1850,4 +1850,79 @@ describe("Topup watchers", () => {
     expect(fake.mints).toEqual([quoteId]);
     expect(await onlyTopup(storage)).toMatchObject({ status: "done" });
   });
+
+  it("leaves the quote an adopt holds to it while a resume runs", async () => {
+    const storage = freshStorage();
+    const gate = Effect.runSync(Deferred.make<void>());
+    const inserts = { paused: false };
+    const gated: Storage = {
+      ...storage,
+      operations: {
+        ...storage.operations,
+        insert: (operation) =>
+          Effect.tap(storage.operations.insert(operation), () => {
+            inserts.paused = true;
+            return Deferred.await(gate);
+          }),
+      },
+    };
+    const fake = quoteMint();
+    fake.pay(quoteId);
+    const { run } = makeHarness(fake.wallet, gated);
+
+    const exit = await run(
+      onTestClock(
+        Effect.gen(function* () {
+          const topup = yield* Topup;
+          const adopting = yield* Effect.forkChild(
+            topup.adopt(paidQuote(false)),
+          );
+          yield* until(() => inserts.paused);
+          const resumed = yield* topup.resumePending();
+          for (let tick = 0; tick < 5; tick += 1) yield* step;
+          yield* Deferred.succeed(gate, undefined);
+          const adopted = yield* Effect.result(Fiber.join(adopting));
+          yield* finish(resumed);
+          return { adopted, resumed: resumed.length };
+        }),
+      ),
+    );
+
+    assert(Exit.isSuccess(exit));
+    expect(exit.value.resumed).toBe(0);
+    assert(exit.value.adopted._tag === "Success");
+    expect(exit.value.adopted.success.amount).toBe(16);
+    expect(fake.mints).toEqual([quoteId]);
+    expect(await onlyTopup(storage)).toMatchObject({ status: "done" });
+  });
+
+  it("leaves a quote a watcher holds to it instead of adopting it", async () => {
+    const storage = freshStorage();
+    await writePendingTopup(storage, { counter: null, createdAt: 1000 });
+    const fake = quoteMint();
+    const { run } = makeHarness(fake.wallet, storage);
+
+    const exit = await run(
+      onTestClock(
+        Effect.gen(function* () {
+          const topup = yield* Topup;
+          const watched = yield* topup.resumePending();
+          yield* settlePromises;
+          const checksBefore = fake.checked.length;
+          fake.pay(quoteId);
+          const adopted = yield* Effect.result(topup.adopt(paidQuote(false)));
+          const adoptChecks = fake.checked.length - checksBefore;
+          yield* finish(watched);
+          return { adopted, adoptChecks };
+        }),
+      ),
+    );
+
+    assert(Exit.isSuccess(exit));
+    assert(exit.value.adopted._tag === "Failure");
+    expect(exit.value.adopted.failure._tag).toBe("QuoteInProgress");
+    expect(exit.value.adoptChecks).toBe(0);
+    expect(fake.mints).toEqual([quoteId]);
+    expect(await onlyTopup(storage)).toMatchObject({ status: "done" });
+  });
 });

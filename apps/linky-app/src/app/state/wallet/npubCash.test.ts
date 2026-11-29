@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { localStorageKv, withTabLockIfFree } from "../../../utils/storage";
 import { npubCashServers } from "../../../utils/npubCashServer";
-import type { ReceiveCashuToken } from "@linky-fit/linky-core/state/linkshu/commands";
+import type {
+  AdoptPaidCashuQuote,
+  ReceiveCashuToken,
+} from "@linky-fit/linky-core/state/linkshu/commands";
 import {
   makeNpubCashCommands,
   makeNpubCashSession,
@@ -18,9 +21,12 @@ import {
   KeysetId,
   MintUrl,
   OperationId,
+  QuoteId,
+  QuoteInProgress,
   ReceiveDeferred,
   ReceiveReceipt,
   TokenText,
+  TopupReceipt,
 } from "@linky-fit/linkshu";
 import {
   LOCAL_NPUB_CASH_CLAIM_INBOX_STORAGE_KEY_PREFIX,
@@ -427,5 +433,97 @@ describe("npub.cash claim", () => {
       String(url).endsWith("/api/v1/claim"),
     );
     expect(v1Claim?.[1]?.headers).toMatchObject({ "X-Linky-Client": "v2" });
+  });
+
+  it("leaves a paid quote another call is minting for a later sweep, which records its receipt", async () => {
+    const quote = {
+      quoteId: "upstream-quote-1",
+      mintUrl: mint,
+      amount: 21,
+      request: "lnbc210n1upstream",
+      paidAt: 1_700_000_000,
+      state: "PAID",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const { origin, pathname } = new URL(url);
+        if (pathname !== "/api/v2/wallet/quotes")
+          return new Response("{}", { status: 200 });
+        const quotes = origin === npubCashServers.serverUrl ? [quote] : [];
+        return new Response(JSON.stringify({ data: { quotes } }), {
+          status: 200,
+        });
+      }),
+    );
+    const adoptPaidCashuQuote = vi
+      .fn<AdoptPaidCashuQuote>()
+      .mockResolvedValueOnce(
+        Result.fail(
+          new QuoteInProgress({
+            quoteId: QuoteId.make(quote.quoteId),
+            mint,
+          }),
+        ),
+      )
+      .mockResolvedValue(
+        Result.succeed(
+          new TopupReceipt({
+            operationId,
+            tokenText: TokenText.make("cashuBminted"),
+            mint,
+            amount: Amount.make(21),
+            quoteId: QuoteId.make(quote.quoteId),
+          }),
+        ),
+      );
+    const logPaymentEvent = vi.fn();
+    const commands = makeNpubCashCommands({
+      allowTestMints: true,
+      currentNpub: "npub-test",
+      currentNsec: nsec,
+      isWalletBusy: () => false,
+      kv: localStorageKv,
+      linkshu: {
+        adoptPaidCashuQuote,
+        receiveCashuToken: vi.fn<ReceiveCashuToken>(),
+      },
+      logPaymentEvent,
+      ops: makeWalletOps(() => {}),
+      ownerKey: makeLocalStorageKey,
+      servers: npubCashServers,
+      session: makeNpubCashSession(),
+      withTabLockIfFree,
+    });
+    const sweep = () => {
+      localStorage.removeItem(
+        makeLocalStorageKey(
+          LOCAL_NPUB_CASH_CLAIM_LAST_ATTEMPT_STORAGE_KEY_PREFIX,
+        ),
+      );
+      return commands.claim(
+        { fast: false },
+        {
+          onReceived: () => undefined,
+          onReceiveFailed: () => undefined,
+          onUnsaved: () => undefined,
+        },
+      );
+    };
+
+    await sweep();
+    expect(adoptPaidCashuQuote).toHaveBeenCalledTimes(1);
+    expect(logPaymentEvent).not.toHaveBeenCalled();
+
+    await sweep();
+    expect(adoptPaidCashuQuote).toHaveBeenCalledTimes(2);
+    expect(logPaymentEvent).toHaveBeenCalledTimes(1);
+    expect(logPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "ok",
+        method: "lightning_address",
+        amount: 21,
+      }),
+    );
   });
 });
