@@ -12,6 +12,7 @@ import { isHttpUrl } from "@linky-fit/linky-core/utils/validation";
 import {
   Avatar,
   Button,
+  EmptyState,
   IconButton,
   LoadingState,
   OptionTile,
@@ -45,12 +46,13 @@ export function ProfileEditScreen() {
   const profile = useEffectiveProfile();
   const owned = useAtomValue(ownedLightningAddressesAtom);
   const profileRead = useOwnProfileRead();
+  const isRead = profileRead.read === "read";
   const { isProfileEditing, setIsProfileEditing, toggleProfileEditing } =
     editor;
 
   useEffect(() => {
-    if (profileRead && !isProfileEditing) toggleProfileEditing();
-  }, [isProfileEditing, profileRead, toggleProfileEditing]);
+    if (isRead && !isProfileEditing) toggleProfileEditing();
+  }, [isProfileEditing, isRead, toggleProfileEditing]);
   useEffect(() => () => setIsProfileEditing(false), [setIsProfileEditing]);
 
   const restoreLightningAddress =
@@ -70,7 +72,22 @@ export function ProfileEditScreen() {
     profile.effectiveProfileName ||
     (npub ? formatShortNpub(npub) : "");
 
-  if (!profileRead || !isProfileEditing)
+  if (profileRead.read === "failed")
+    return (
+      <AppScreen route={ROUTE}>
+        <EmptyState
+          icon="CircleAlert"
+          title={t("profileReadFailedTitle")}
+          description={t("profileReadFailedBody")}
+          action={
+            <Button onPress={profileRead.retry} testID="profile-read-retry">
+              {t("profileReadRetry")}
+            </Button>
+          }
+        />
+      </AppScreen>
+    );
+  if (!isRead || !isProfileEditing)
     return (
       <AppScreen route={ROUTE}>
         <LoadingState label={t("loading")} />

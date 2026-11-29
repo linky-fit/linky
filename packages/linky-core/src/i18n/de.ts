@@ -208,6 +208,10 @@ export const de = {
   secretsUnavailableBody:
     "Der sichere Speicher dieses Geräts hat die Schlüssel deines Kontos nicht zurückgegeben. Es wurde nichts geändert. Entsperre das Gerät und versuche es erneut.",
   secretsUnavailableRetry: "Erneut versuchen",
+  profileReadFailedTitle: "Dein Profil konnte nicht geladen werden",
+  profileReadFailedBody:
+    "Profil und Status konnten nicht von den Relays gelesen werden, daher könnte eine Bearbeitung sie jetzt überschreiben. Prüfe die Verbindung und versuche es erneut.",
+  profileReadRetry: "Erneut versuchen",
   screenNotBuilt: "Dieser Bildschirm ist noch nicht fertig.",
 
   paymentsHistoryEmpty:

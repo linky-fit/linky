@@ -263,6 +263,27 @@ describe("Profiles.fetchProfile", () => {
     );
   });
 
+  it("fails when asked for the status answer and no relay answers the status query", async () => {
+    const unansweredStatus = stubPlainTransport([], () => true, {
+      fetch: (relay, filter) =>
+        filter.kinds?.includes(30315) === true
+          ? new RelayUnreachable({ relay, detail: "no EOSE within 5000 ms" })
+          : Effect.succeed([]),
+    });
+    const fetchWith = (requireStatusAnswer: boolean) =>
+      runWith(
+        unansweredStatus,
+        Effect.flatMap(Profiles, (profiles) =>
+          profiles.fetchProfile(bob.pubkey, { requireStatusAnswer }),
+        ),
+      );
+
+    expect(await fetchWith(true)).toEqual(
+      Exit.fail(expect.objectContaining({ _tag: "AllRelaysUnreachable" })),
+    );
+    expect(Exit.isSuccess(await fetchWith(false))).toBe(true);
+  });
+
   it("returns no profile once a relay answers the profile query empty", async () => {
     const exit = await runWith(
       answeringOnlyStatus(true),
