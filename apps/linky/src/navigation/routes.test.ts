@@ -145,6 +145,24 @@ describe("segment encoding", () => {
     },
   );
 
+  it.each([".", ".."])(
+    "keeps a listing id of %j its own segment, which the browser would drop",
+    (listingId) => {
+      const destination = {
+        kind: "listing",
+        author: pubkey,
+        listingId,
+      } as const;
+      const path = pathOf(destination);
+      expect(new URL(path, "https://app.linky.fit").pathname).toBe(path);
+      expect(destinationOfPath(path)).toEqual(destination);
+    },
+  );
+
+  it("builds no path for an empty id", () => {
+    expect(() => pathOf({ kind: "chat", id: " " })).toThrow();
+  });
+
   it("rejects a malformed escape", () => {
     expect(decodeSegment("~E2~82")).toBeNull();
   });
