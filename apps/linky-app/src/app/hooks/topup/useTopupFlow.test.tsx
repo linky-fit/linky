@@ -426,7 +426,15 @@ describe("useTopupFlow", () => {
       localStorageKv,
       (prefix) => `${prefix}.owner`,
     );
-    adoptingQuotes.add(quote.mint, quote.quoteId);
+    adoptingQuotes.start({
+      quoteId: quote.quoteId,
+      mint: quote.mint,
+      amountSat: 21,
+      invoice: quote.invoice,
+      paidAt: 1_700_000_000,
+      expiresAt: null,
+      locked: false,
+    });
     const deferred = deferredHandle(quote);
     const harness = await setup({
       adoptingQuotes,
