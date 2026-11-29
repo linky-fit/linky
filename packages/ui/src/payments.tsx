@@ -14,19 +14,7 @@ import { tooltipProps } from "./styles";
 import { duration, enterScale, shadow, size as sizes, space } from "./tokens";
 
 export type KeypadKey =
-  | "0"
-  | "1"
-  | "2"
-  | "3"
-  | "4"
-  | "5"
-  | "6"
-  | "7"
-  | "8"
-  | "9"
-  | "."
-  | "C"
-  | "⌫";
+  "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "." | "C" | "⌫";
 
 export interface KeypadProps {
   accessibilityLabel: string;

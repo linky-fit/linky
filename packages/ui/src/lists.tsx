@@ -1,5 +1,6 @@
 import { useContext } from "react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
+import { FlatList } from "react-native";
 import { Pressable } from "./controls";
 import { Avatar, Pill } from "./display";
 import { Icon } from "./icons";
@@ -260,6 +261,57 @@ export function ContactRow({
       active={selected}
       onPress={onPress}
       accessibilityLabel={accessibilityLabel ?? name}
+    />
+  );
+}
+
+export interface VirtualListProps<T> {
+  data: ReadonlyArray<T>;
+  keyOf: (item: T) => string;
+  renderItem: (item: T) => ReactElement | null;
+  /** Scrolls above the rows, e.g. a filter. */
+  header?: ReactElement | undefined;
+  /** Shown instead of the rows while `data` is empty. */
+  empty?: ReactElement | undefined;
+  /** Room kept below the last row, e.g. for a `FloatingActionButton`. */
+  bottomInset?: number | undefined;
+  testID?: string | undefined;
+}
+
+/**
+ * A page body of `ListRow`s that renders only the rows near the screen, for
+ * lists that can run to thousands, e.g. contacts. It fills its parent, scrolls
+ * itself and keeps the page gutter.
+ */
+export function VirtualList<T>({
+  data,
+  keyOf,
+  renderItem,
+  header,
+  empty,
+  bottomInset = 0,
+  testID,
+}: VirtualListProps<T>) {
+  return (
+    <FlatList
+      testID={testID}
+      data={data}
+      keyExtractor={keyOf}
+      renderItem={({ item }) => renderItem(item)}
+      ListHeaderComponent={header}
+      ListEmptyComponent={empty}
+      style={{ flex: 1 }}
+      contentContainerStyle={{
+        paddingHorizontal: space.xl,
+        paddingTop: space.lg,
+        paddingBottom: space.lg + bottomInset,
+        gap: space.xs,
+      }}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      initialNumToRender={16}
+      maxToRenderPerBatch={16}
+      windowSize={9}
     />
   );
 }

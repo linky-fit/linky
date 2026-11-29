@@ -163,5 +163,32 @@ export const lists: Section = {
         </UI.Stack>
       );
     },
+    VirtualList: () => {
+      const [selected, setSelected] = useState<number | null>(null);
+      return (
+        // A list that scrolls itself needs a parent with a height.
+        <UI.Stack height={420} borderRadius="$card" overflow="hidden">
+          <UI.VirtualList
+            data={MANY_CONTACTS}
+            keyOf={(index) => String(index)}
+            header={
+              <UI.Text variant="caption" color="$colorMuted">
+                2,000 contacts, rendered as they scroll in
+              </UI.Text>
+            }
+            renderItem={(index) => (
+              <UI.ContactRow
+                name={`Contact ${index + 1}`}
+                preview={index % 3 === 0 ? "See you on Saturday." : undefined}
+                selected={selected === index}
+                onPress={() => setSelected(index)}
+              />
+            )}
+          />
+        </UI.Stack>
+      );
+    },
   },
 };
+
+const MANY_CONTACTS = Array.from({ length: 2000 }, (_, index) => index);

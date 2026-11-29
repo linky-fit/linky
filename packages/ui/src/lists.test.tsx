@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render } from "../test/render";
-import { ListRow } from "./lists";
+import { ListRow, VirtualList } from "./lists";
 
 describe("ListRow", () => {
   it("uses valid button ARIA instead of aria-selected", async () => {
@@ -38,5 +38,37 @@ describe("ListRow", () => {
     expect(container.querySelector('[aria-label="Balance"]')?.textContent).toBe(
       "100 sat",
     );
+  });
+});
+
+describe("VirtualList", () => {
+  it("renders its header and the first rows of a long list, not all of them", async () => {
+    const container = await render(
+      <div style={{ height: 400, display: "flex" }}>
+        <VirtualList
+          data={Array.from({ length: 2000 }, (_, index) => index)}
+          keyOf={String}
+          header={<ListRow title="Header" />}
+          renderItem={(index) => (
+            <ListRow title={`Row ${index}`} onPress={() => {}} />
+          )}
+        />
+      </div>,
+    );
+    expect(container.textContent).toContain("Header");
+    expect(container.textContent).toContain("Row 0");
+    expect(container.textContent).not.toContain("Row 1999");
+  });
+
+  it("shows its empty state without rows", async () => {
+    const container = await render(
+      <VirtualList
+        data={[]}
+        keyOf={String}
+        empty={<ListRow title="Nothing yet" />}
+        renderItem={() => null}
+      />,
+    );
+    expect(container.textContent).toContain("Nothing yet");
   });
 });
