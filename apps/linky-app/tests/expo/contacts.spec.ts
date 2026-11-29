@@ -5,7 +5,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { MOBILE_VIEWPORT, setBaseStorage } from "../helpers/appState";
 import { watchAppErrors } from "../helpers/diagnostics";
 import { stubFiatRates, stubThirdPartyAssets } from "../helpers/network";
-import { expectRoute, gotoRoute } from "../helpers/routes";
+import { expectRoute, gotoRoute, routeOf } from "../helpers/routes";
 
 const visible = (page: Page, testId: string) =>
   page.locator(`[data-testid=${testId}]:visible`);
@@ -112,6 +112,49 @@ test("a contact saved by npub follows its profile, and blocking, unblocking and 
       await expectRoute(bob.page, "contacts");
       await bob.page.getByRole("button", { name: "Undo" }).click();
       await expect(row).toBeVisible();
+    });
+
+    await test.step("on a wide screen, a pane row of the screen already open stacks no copy of it", async () => {
+      const page = bob.page;
+      const pane = page.getByTestId("section-list-pane");
+      const entries = () => page.evaluate(() => history.length);
+      await page.setViewportSize({ width: 1280, height: 800 });
+
+      await gotoRoute(page, "settings");
+      await pane.getByTestId("settings-blocked").click();
+      await expectRoute(page, "settings/blocked");
+      const afterBlocked = await entries();
+      await pane.getByTestId("settings-blocked").click();
+      await expectRoute(page, "settings/blocked");
+      expect(await entries()).toBe(afterBlocked);
+      await visible(page, "topbar-back").click();
+      await expectRoute(page, "settings");
+
+      // A contact with neither npub nor lightning address opens on its own
+      // screen; a name no profile search finds offers the plain form.
+      const nameOnly = "Qzxv Panetest";
+      const nameOnlyRow = pane.getByRole("button", {
+        name: nameOnly,
+        exact: true,
+      });
+      await gotoRoute(page, "contacts");
+      await pane.getByTestId("contact-add-button").click();
+      await visible(page, "contact-search-input").fill(nameOnly);
+      await visible(page, "contact-create-from-query").click();
+      await visible(page, "contact-save").click();
+      await expect(nameOnlyRow).toBeVisible();
+      await gotoRoute(page, "contacts");
+      await nameOnlyRow.click();
+      await expect(visible(page, "contact-edit")).toBeVisible();
+      const contactRoute = routeOf(page);
+      await visible(page, "contact-edit").click();
+      await expectRoute(page, `${contactRoute}/edit`);
+      const afterEdit = await entries();
+      await nameOnlyRow.click();
+      await expectRoute(page, contactRoute);
+      expect(await entries()).toBe(afterEdit);
+      await visible(page, "topbar-back").click();
+      await expectRoute(page, "contacts");
     });
     for (const watcher of errors) watcher.assertClean();
   } finally {
