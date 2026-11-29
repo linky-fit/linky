@@ -5,7 +5,7 @@ import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import {
   chatMessagePlainText,
   formatChatMessagePreviewText,
-} from "../app/lib/chatMessageDisplay";
+} from "@linky-fit/linky-core/lib/chatMessageDisplay";
 import { hasMessageEntityPreview } from "@linky-fit/linky-core/lib/messageEntityPreview";
 import type { CashuTokenMessageInfo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import type {

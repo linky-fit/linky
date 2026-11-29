@@ -79,7 +79,7 @@ import {
   setBankPaymentOfferMinimized,
 } from "../app/lib/bankPaymentOfferStorage";
 import { bankPaymentOfferToOpen } from "@linky-fit/linky-core/lib/bankPaymentOfferRows";
-import { formatChatMessagePreviewText } from "../app/lib/chatMessageDisplay";
+import { formatChatMessagePreviewText } from "@linky-fit/linky-core/lib/chatMessageDisplay";
 import {
   applyEmojiShortcode,
   getEmojiShortcodeQuery,

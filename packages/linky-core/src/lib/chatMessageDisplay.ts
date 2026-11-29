@@ -1,9 +1,6 @@
-import type { Translate } from "@linky-fit/linky-core/i18n/index";
-import {
-  formatShortNpub,
-  previewTokenText,
-} from "@linky-fit/linky-core/utils/formatting";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
+import type { Translate } from "../i18n/index";
+import { formatShortNpub, previewTokenText } from "../utils/formatting";
+import { normalizeNpubIdentifier } from "../utils/nostrNpub";
 import { parseSharedListingMessage } from "@linky-fit/linkstr";
 import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
 import {
@@ -13,12 +10,12 @@ import {
 import {
   parseCashuPaymentRequestMessage,
   parseLinkyPaymentRequestDeclineMessage,
-} from "@linky-fit/linky-core/lib/paymentRequestMessage";
+} from "./paymentRequestMessage";
 import {
   parsePrivateImageMessage,
   privateImagePreviewText,
-} from "@linky-fit/linky-core/lib/privateImageMessage";
-import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
+} from "./privateImageMessage";
+import { extractCashuTokenFromText } from "./tokenText";
 
 const PREVIEW_NPUB_PATTERN =
   /(?:nostr:)?npub1[023456789acdefghjklmnpqrstuvwxyz]+(?:@npub\.cash)?/gi;
