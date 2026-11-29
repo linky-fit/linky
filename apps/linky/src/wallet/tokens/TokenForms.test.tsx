@@ -80,7 +80,31 @@ describe("CashuTokenNewScreen", () => {
     expect(wallet.commands.saveCashuFromText).toHaveBeenCalledTimes(1);
     expect(wallet.commands.saveCashuFromText).toHaveBeenCalledWith(TOKEN, {
       navigateToTokens: true,
+      onResolved: expect.any(Function),
     });
+  });
+
+  it.each([
+    [
+      "empties the field when the pasted token was already saved",
+      "terminal",
+      "",
+    ],
+    [
+      "keeps the pasted token for a retry after a failure worth one",
+      "transient",
+      TOKEN,
+    ],
+  ] as const)("%s", async (_case, resolution, left) => {
+    const { container, wallet } = await renderPaste();
+    // Like the shared flow: an already saved token resolves without touching the field.
+    wallet.commands.saveCashuFromText.mockImplementation(
+      async (_token, options) => options.onResolved?.(resolution),
+    );
+    await type(container, TOKEN);
+    expect(
+      byTestId<HTMLTextAreaElement>(container, "token-paste-input")?.value,
+    ).toBe(left);
   });
 });
 

@@ -48,7 +48,12 @@ export interface WalletCommands {
   ) => Promise<void>;
   readonly saveCashuFromText: (
     text: string,
-    options: { navigateToTokens?: boolean; navigateToWallet?: boolean },
+    options: {
+      navigateToTokens?: boolean;
+      navigateToWallet?: boolean;
+      /** Whether the attempt ended for good (saved, already saved, refused) or is worth a retry. */
+      onResolved?: (resolution: "terminal" | "transient") => void;
+    },
   ) => Promise<void>;
   readonly restoreMissingTokens: () => Promise<void>;
   readonly reclaimHandedOutTokens: () => Promise<void>;
