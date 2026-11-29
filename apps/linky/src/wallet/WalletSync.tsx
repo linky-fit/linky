@@ -15,10 +15,7 @@ import {
 } from "@linky-fit/linky-core/react/useLinksync";
 import { useProvideOwnerCommands } from "@linky-fit/linky-core/react/useProvideOwnerCommands";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import {
-  usePaymentMintMove,
-  useRememberFirstPayment,
-} from "@linky-fit/linky-core/react/wallet/paymentUi";
+import { useRememberFirstPayment } from "@linky-fit/linky-core/react/wallet/paymentUi";
 import { useAllowTestMints } from "@linky-fit/linky-core/react/wallet/useAllowTestMints";
 import { useCashuDomain } from "@linky-fit/linky-core/react/wallet/useCashuDomain";
 import { useDefaultMint } from "@linky-fit/linky-core/react/wallet/useDefaultMint";
@@ -30,7 +27,6 @@ import {
   useMintInfo,
   useMintInfoWatchers,
 } from "@linky-fit/linky-core/react/wallet/useMintInfo";
-import { useMoveMintFunds } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
 import { useNpubCash } from "@linky-fit/linky-core/react/wallet/useNpubCash";
 import { useOnchainTransfersShown } from "@linky-fit/linky-core/react/wallet/useOnchainTransfers";
 import { useOwnNprofile } from "@linky-fit/linky-core/react/wallet/useOwnNprofile";
@@ -114,7 +110,7 @@ export function WalletSync() {
   // A resumer handed its command again runs again, as each time the app becomes ready.
   const resumers = ready ? commands : null;
   const inventory = useWalletInventory();
-  const { runQueued, walletOpRunning } = useWalletOps();
+  const { runQueued } = useWalletOps();
   const routeKind = useCurrentRoute()?.kind ?? "";
   const transactions = useTransactionsRepository();
   const contactsRepository = useContactsRepository();
@@ -171,7 +167,6 @@ export function WalletSync() {
 
   const requestMintUrls = useRequestMintUrls(config.mainMintUrl);
   const receivedSatByRequestId = useReceivedSatByRequestId();
-  const { meltToDefaultMint } = useMoveMintFunds();
   useTopupFlow({
     defaultMintUrl,
     formatDisplayedAmountParts,
@@ -233,18 +228,17 @@ export function WalletSync() {
     setLnAddressPayNote: draft.setLnAddressPayNote,
     setPayAmount: useAtomSet(payAmountAtom),
   });
-  const mintMove = usePaymentMintMove({
-    meltToDefaultMint,
-    setStatus,
-    t,
-    walletOpRunning,
-  });
+  // Moving funds between mints arrives with the mint screens; until then a payment no one mint covers is insufficient.
+  const reportShortfall = useCallback(
+    () => setStatus(t("payInsufficient")),
+    [setStatus, t],
+  );
   const lightning = useLightningPayments({
     dismissPaymentSending,
     formatDisplayedAmountParts,
     leaveToWallet: navigation.leaveToWallet,
     rememberFirstPayment: useRememberFirstPayment(),
-    reportShortfall: mintMove.reportShortfall,
+    reportShortfall,
     routeKind,
     setStatus,
     showPaidOverlay,
@@ -336,11 +330,11 @@ export function WalletSync() {
     closeLightningInvoiceConfirmation:
       lightning.closeLightningInvoiceConfirmation,
     closeLnurlWithdrawConfirmation: notBuilt,
-    closePaymentMintMeltConfirmation: mintMove.closePaymentMintMeltConfirmation,
+    closePaymentMintMeltConfirmation: notBuilt,
     confirmCashuPaymentRequest: notBuilt,
     confirmLightningInvoicePayment: lightning.confirmLightningInvoicePayment,
     confirmLnurlWithdraw: notBuilt,
-    confirmPaymentMintMelt: mintMove.confirmPaymentMintMelt,
+    confirmPaymentMintMelt: notBuilt,
     enterCashuPaymentRequestAmount: notBuilt,
     payChatPaymentRequest: notBuilt,
     payLightningAddressWithCashu: lightning.payLightningAddressWithCashu,

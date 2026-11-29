@@ -3,13 +3,12 @@ import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import {
   lightningInvoiceQuoteAtom,
   pendingLightningInvoiceAtom,
-  pendingPaymentMintMoveAtom,
 } from "@linky-fit/linky-core/state/shell/confirmations";
 import { paidOverlayAtom } from "@linky-fit/linky-core/state/shell/paidOverlay";
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { byTestId, press } from "../../test/dom";
+import { byTestId } from "../../test/dom";
 import { render } from "../../test/render";
 import { fakeWalletCommands } from "../../test/walletCommands";
 
@@ -89,36 +88,16 @@ describe("WalletOverlays", () => {
     expect(confirmButton()?.hasAttribute("disabled")).toBe(true);
   });
 
-  it("asks to move funds into the default mint first, and moves only on confirm", async () => {
-    const wallet = fakeWalletCommands();
-    const registry = makeTestAppRegistry();
-    registry.set(walletCommandsAtom, wallet.owner);
-    registry.set(pendingPaymentMintMoveAtom, {
-      fromMint: "https://from.example",
-      toMint: "https://to.example",
-    });
-    await render(<WalletOverlays />, registry);
-    expect(document.body.textContent).toContain("from.example");
-    expect(wallet.commands.confirmPaymentMintMelt).not.toHaveBeenCalled();
-    await press(confirmButton());
-    expect(wallet.commands.confirmPaymentMintMelt).toHaveBeenCalledTimes(1);
-  });
-
   it("raises nothing over the paid banner", async () => {
-    const wallet = fakeWalletCommands();
-    const registry = makeTestAppRegistry();
-    registry.set(walletCommandsAtom, wallet.owner);
-    registry.set(pendingPaymentMintMoveAtom, {
-      fromMint: "https://from.example",
-      toMint: "https://to.example",
-    });
-    registry.set(paidOverlayAtom, {
-      id: 1,
-      details: null,
-      phase: "sending",
-      title: null,
-    });
-    await render(<WalletOverlays />, registry);
+    const { registry } = await renderInvoice(50);
+    await act(async () =>
+      registry.set(paidOverlayAtom, {
+        id: 1,
+        details: null,
+        phase: "sending",
+        title: null,
+      }),
+    );
     expect(confirmButton()).toBeNull();
   });
 });
