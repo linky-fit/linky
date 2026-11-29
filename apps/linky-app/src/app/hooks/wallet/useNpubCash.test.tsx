@@ -7,7 +7,8 @@ import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
 import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
-import { useApplyDefaultMint, useOwnedLightningAddresses } from "./useNpubCash";
+import { useOwnedLightningAddresses } from "@linky-fit/linky-core/react/profile/useOwnedLightningAddresses";
+import { useApplyDefaultMint } from "./useNpubCash";
 
 const { pushToast, setDefaultMint, setStatus } = vi.hoisted(() => ({
   pushToast: vi.fn(),
@@ -135,6 +136,7 @@ describe("useOwnedLightningAddresses", () => {
       useOwnedLightningAddresses({
         currentNpub: "npub1test",
         currentNsec: validNsec,
+        serverUrl: "https://npub.linky.fit",
         setOwnedProfileLightningAddresses: setAddresses,
         setOwnedProfileLightningAddressesLoading: setLoading,
       });

@@ -6,40 +6,9 @@ import {
 import { Schema } from "effect";
 import { JsonValue } from "@linky-fit/linky-core/types/json";
 import { NPUB_CASH_REQUEST_TIMEOUT_MS } from "@linky-fit/linky-core/utils/constants";
+import { parseNpubCashProfileInfo } from "@linky-fit/linky-core/utils/npubCashInfo";
 import { NPUB_CASH_SERVER_BASE_URL } from "./npubCashServer";
-import {
-  getOwnLightningAddressFromUsername,
-  normalizeOwnLightningUsername,
-} from "@linky-fit/linky-core/utils/npubCashUsernameClaim";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import {
-  asNonEmptyString,
-  asRecord,
-} from "@linky-fit/linky-core/utils/validation";
-
-interface NpubCashProfileInfo {
-  mintUrl: string | null;
-  ownedLightningAddresses: string[];
-}
-
-/** Reads `GET /api/v2/user/info`: `{ data: { user: { name?, mintUrl } } }`. */
-export const parseNpubCashProfileInfo = (
-  value: JsonValue,
-): NpubCashProfileInfo => {
-  const user = asRecord(asRecord(asRecord(value)?.data)?.user);
-  const mintUrl = asNonEmptyString(user?.mintUrl) ?? null;
-  const username =
-    normalizeOwnLightningUsername(asNonEmptyString(user?.name) ?? "") || null;
-
-  const ownedLightningAddresses = username
-    ? [getOwnLightningAddressFromUsername(username)]
-    : [];
-
-  return {
-    mintUrl,
-    ownedLightningAddresses,
-  };
-};
 
 /**
  * The bought linky.fit address of the identity `secretKey` signs for, read
