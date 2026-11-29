@@ -39,3 +39,19 @@ export const normalizeContactSearchQuery = (value: string): string => {
   if (!target) return value.trim();
   return target.kind === "npub" ? target.npub : target.identifier;
 };
+
+/** Prefers the claimed linky.fit name, which reads better in a chat than an npub. */
+export const buildOwnProfileShareUrl = (
+  npub: string,
+  lightningAddress: string | null,
+  ownedLightningAddresses: readonly string[],
+): string => {
+  const [name, domain] = (lightningAddress ?? "").toLowerCase().split("@");
+  const ownsLinkyName =
+    domain === "linky.fit" &&
+    name &&
+    ownedLightningAddresses.some(
+      (owned) => owned.toLowerCase() === `${name}@linky.fit`,
+    );
+  return buildProfileShareUrl(ownsLinkyName ? name : npub);
+};

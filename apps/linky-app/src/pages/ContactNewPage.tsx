@@ -28,6 +28,7 @@ import {
   useContactEditor,
 } from "@linky-fit/linky-core/react/contacts/useContactEditor";
 import { useTranslation } from "../app/hooks/shell";
+import { useContactSearch } from "@linky-fit/linky-core/react/contacts/useContactSearch";
 import { useScanCommands } from "../app/hooks/shell/scan";
 import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import type { Route } from "../types/route";
@@ -38,7 +39,6 @@ import {
 } from "../app/hooks/useBeacon";
 import { getContactQueryPrefill } from "@linky-fit/linky-core/lib/contactQueryPrefill";
 import type { ContactNewStep } from "@linky-fit/linky-core/types/appTypes";
-import { isLightningAddress } from "../lnurlPay";
 
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { BeaconOffer } from "../components/NearbyBeaconSection";
@@ -198,11 +198,6 @@ interface ContactSuggestionCandidate extends Omit<
   displayLnAddress: string;
 }
 
-interface ContactSearchResults {
-  contacts: ContactSearchCandidate[];
-  query: string;
-}
-
 /** Suggested people shown until the row is measured. */
 const DEFAULT_SUGGESTED_PEOPLE = 3;
 
@@ -296,18 +291,18 @@ export const ContactNewPage: FC<ContactNewPageProps> = ({
   step,
   t,
 }) => {
-  const [searchError, setSearchError] = React.useState<string | null>(null);
-  const [searchIsBusy, setSearchIsBusy] = React.useState(false);
-  const [searchResults, setSearchResults] =
-    React.useState<ContactSearchResults | null>(null);
-  const [manualCreateQuery, setManualCreateQuery] = React.useState<
-    string | null
-  >(null);
-  const lastSearchedQueryRef = React.useRef("");
-  const searchQueryRef = React.useRef("");
-  const searchRequestSeqRef = React.useRef(0);
-
-  const searchQuery = form.npub.trim();
+  const {
+    canCreateContactFromSearch,
+    clearSearchFeedback,
+    queryIsLightningAddress,
+    queryTyped,
+    runSearch,
+    searchError,
+    searchPasted,
+    searchQuery,
+    searchResults,
+    showSearchLoader,
+  } = useContactSearch({ query: form.npub, searchNewContact, step, t });
   const [rowWidth, setRowWidth] = React.useState<number | null>(null);
   const beaconSupported = useBeaconSupport();
   useIdentityScan();
@@ -351,99 +346,18 @@ export const ContactNewPage: FC<ContactNewPageProps> = ({
   const showSuggestedPeople = !searchQuery && suggestedPeople.length > 0;
 
   React.useEffect(() => {
-    searchQueryRef.current = searchQuery;
-  }, [searchQuery]);
-
-  React.useEffect(() => {
     if (form.lnAddress.trim()) {
       setStep("details");
     }
   }, [form.lnAddress, setStep]);
 
-  const clearSearchFeedback = React.useCallback(() => {
-    setSearchError(null);
-    setSearchResults(null);
-    setManualCreateQuery(null);
-  }, []);
-
-  const runSearch = React.useCallback(
-    async (query = searchQuery, options?: { silentEmpty?: boolean }) => {
-      const queryText = query.trim();
-      if (!queryText) {
-        if (!options?.silentEmpty) {
-          setSearchError(t("contactSearchEmpty"));
-        }
-        setSearchResults(null);
-        setManualCreateQuery(null);
-        return;
-      }
-
-      const requestSeq = searchRequestSeqRef.current + 1;
-      searchRequestSeqRef.current = requestSeq;
-      lastSearchedQueryRef.current = queryText;
-      setSearchIsBusy(true);
-      clearSearchFeedback();
-      const isCurrentRequest = () =>
-        requestSeq === searchRequestSeqRef.current &&
-        searchQueryRef.current === queryText;
-      const showFound = (result: ContactSearchResult) => {
-        if (!isCurrentRequest() || result.kind !== "found") return;
-        setManualCreateQuery(null);
-        setSearchResults({ contacts: result.contacts, query: queryText });
-      };
-      const result = await searchNewContact(queryText, showFound);
-
-      if (requestSeq !== searchRequestSeqRef.current) return;
-      setSearchIsBusy(false);
-      if (searchQueryRef.current !== queryText) return;
-
-      if (result.kind === "found") {
-        showFound(result);
-        return;
-      }
-
-      if (result.kind === "error") {
-        setManualCreateQuery(null);
-        setSearchError(
-          t("nip05ResolveFailed").replace("{identifier}", result.identifier),
-        );
-        return;
-      }
-
-      if (result.kind === "not_found") {
-        setSearchError(null);
-        setManualCreateQuery(queryText);
-      }
-    },
-    [clearSearchFeedback, searchNewContact, searchQuery, t],
-  );
-
   const pasteSearch = async () => {
     const text = await readClipboardText();
     const queryText = (text ?? "").trim();
     if (!queryText) return;
-    searchQueryRef.current = queryText;
     setForm({ ...form, npub: queryText });
-    await runSearch(queryText);
+    searchPasted(queryText);
   };
-
-  React.useEffect(() => {
-    if (step !== "search") return;
-    if (!searchQuery) {
-      setSearchResults(null);
-      setManualCreateQuery(null);
-      return;
-    }
-
-    if (searchResults?.query === searchQuery) return;
-    if (lastSearchedQueryRef.current === searchQuery) return;
-
-    const timer = window.setTimeout(() => {
-      void runSearch(searchQuery, { silentEmpty: true });
-    }, 900);
-
-    return () => window.clearTimeout(timer);
-  }, [runSearch, searchQuery, searchResults?.query, step]);
 
   const createManualFromSearch = () => {
     const prefill = getContactQueryPrefill(searchQuery);
@@ -456,18 +370,6 @@ export const ContactNewPage: FC<ContactNewPageProps> = ({
     clearSearchFeedback();
     setStep("details");
   };
-
-  // A lightning address can be saved before any lookup settles; other queries only once nothing was found.
-  const queryIsLightningAddress = isLightningAddress(searchQuery);
-  const canCreateContactFromSearch =
-    Boolean(searchQuery) &&
-    (queryIsLightningAddress ||
-      (!searchResults && manualCreateQuery === searchQuery && !searchIsBusy));
-  // Stays visible under partial results until every lookup has settled.
-  const showSearchLoader =
-    Boolean(searchQuery) &&
-    (searchIsBusy ||
-      (!searchResults && !searchError && manualCreateQuery !== searchQuery));
 
   const searchStep = (
     <>
@@ -486,8 +388,7 @@ export const ContactNewPage: FC<ContactNewPageProps> = ({
         label={t("contactSearchLabel")}
         value={form.npub}
         onChange={(event) => {
-          lastSearchedQueryRef.current = "";
-          clearSearchFeedback();
+          queryTyped();
           setForm({ ...form, npub: event.target.value });
         }}
         onKeyDown={(event) => {
@@ -499,9 +400,8 @@ export const ContactNewPage: FC<ContactNewPageProps> = ({
           const queryText = event.clipboardData.getData("text").trim();
           if (!queryText) return;
           event.preventDefault();
-          searchQueryRef.current = queryText;
           setForm({ ...form, npub: queryText });
-          void runSearch(queryText);
+          searchPasted(queryText);
         }}
         placeholder={t("contactSearchPlaceholder")}
         autoComplete="off"
