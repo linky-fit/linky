@@ -36,6 +36,11 @@ export interface ConfirmedMintMove extends MintMove {
    */
   readonly maxFromSource: number;
   /**
+   * Set when the user confirmed a sweep, shown what it leaves at the source:
+   * it runs only while the source still holds `sourceBalance`.
+   */
+  readonly sweep?: boolean;
+  /**
    * Set when a payment offered the move into the default mint: the target
    * balance on screen. That move must still be the one planned, over the
    * same two balances.
@@ -145,7 +150,8 @@ export const isStillConfirmable = (
   const fits =
     move.maxFromSource >= move.sourceBalance
       ? balance === move.sourceBalance
-      : balance >= move.maxFromSource;
+      : balance >=
+        (move.sweep === true ? move.sourceBalance : move.maxFromSource);
   if (!fits) return false;
   if (move.targetBalance === undefined) return true;
   const plan = planDefaultMintMove(current.perMint, defaultMint, mainMintUrl);

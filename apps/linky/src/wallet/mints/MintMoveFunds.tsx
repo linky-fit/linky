@@ -117,6 +117,7 @@ export function MintMoveFunds({
       amountSat: current.estimate.amount,
       maxFromSource: current.estimate.totalFromSource,
       sourceBalance: current.sourceBalance,
+      sweep: current.move.amountSat === undefined,
     });
     if (result._tag === "NotMoved") return;
     setEstimated(null);

@@ -391,6 +391,11 @@ describe("moveConfirmedMintFunds", () => {
       { [FOREIGN_STORED]: 52 },
     ],
     [
+      "a priced sweep whose source holds less than it was priced from",
+      { ...sweep, amountSat: 75, maxFromSource: 78, sweep: true },
+      { [FOREIGN_STORED]: 79 },
+    ],
+    [
       "an offer whose target received funds meanwhile",
       offer,
       { [TARGET]: 30, [FOREIGN_STORED]: 80 },
