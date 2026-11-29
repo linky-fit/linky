@@ -87,6 +87,7 @@ describe("MintMoveFunds", () => {
       amountSat: 30,
       maxFromSource: 33,
       sourceBalance: 80,
+      sweep: false,
     } satisfies ConfirmedMintMove);
     expect(onMoved).toHaveBeenCalledTimes(1);
   });
@@ -140,6 +141,7 @@ describe("MintMoveFunds", () => {
       amountSat: 77,
       maxFromSource: 80,
       sourceBalance: 80,
+      sweep: true,
     } satisfies ConfirmedMintMove);
   });
 
