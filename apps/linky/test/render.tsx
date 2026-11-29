@@ -1,0 +1,40 @@
+import { RegistryContext } from "@linky-fit/linkstr-react";
+import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
+import { UIProvider } from "@linky-fit/ui";
+import type { AtomRegistry } from "effect/reactivity";
+import { act, Suspense, type ReactElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach } from "vitest";
+
+const roots: Root[] = [];
+
+afterEach(async () => {
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  document.body.innerHTML = "";
+});
+
+/** Renders a screen inside the provider and a signed-in test registry; returns the container. */
+export const render = async (
+  element: ReactElement,
+  registry: AtomRegistry.AtomRegistry = makeTestAppRegistry(),
+) => {
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  roots.push(root);
+  await act(async () => {
+    root.render(
+      <RegistryContext.Provider value={registry}>
+        <UIProvider mode="light">
+          <Suspense fallback={null}>{element}</Suspense>
+        </UIProvider>
+      </RegistryContext.Provider>,
+    );
+  });
+  return container;
+};
+
+/** Lets effects and async work settle. */
+export const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
