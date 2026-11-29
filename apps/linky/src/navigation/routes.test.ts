@@ -9,9 +9,11 @@ import {
   destinationKinds,
   destinationOfPath,
   encodeSegment,
+  findServiceUrl,
   isTab,
   pathOf,
   routes,
+  serviceUrlId,
   upOf,
   type Destination,
   type DestinationKind,
@@ -67,7 +69,7 @@ const samples: { [K in DestinationKind]: Destination & { kind: K } } = {
   manualPay: { kind: "manualPay" },
   bankPayment: { kind: "bankPayment" },
   bankPaymentEdit: { kind: "bankPaymentEdit" },
-  lnAddressPay: { kind: "lnAddressPay", lnAddress: "alice+tip@example.com" },
+  lnAddressPay: { kind: "lnAddressPay" },
   lnInvoicePay: { kind: "lnInvoicePay" },
   proxyPayments: { kind: "proxyPayments" },
   cash: { kind: "cash" },
@@ -93,14 +95,20 @@ const samples: { [K in DestinationKind]: Destination & { kind: K } } = {
   advancedPushDebug: { kind: "advancedPushDebug" },
   mints: { kind: "mints" },
   mintNew: { kind: "mintNew" },
-  mint: { kind: "mint", mintUrl: awkward },
+  mint: { kind: "mint", id: serviceUrlId("mint", awkward) },
   chatStorage: { kind: "chatStorage" },
   nostrRelays: { kind: "nostrRelays" },
   nostrRelayNew: { kind: "nostrRelayNew" },
-  nostrRelay: { kind: "nostrRelay", id: "wss://relay.example/nostr" },
+  nostrRelay: {
+    kind: "nostrRelay",
+    id: serviceUrlId("nostrRelay", "wss://relay.example/nostr"),
+  },
   evoluServers: { kind: "evoluServers" },
   evoluServerNew: { kind: "evoluServerNew" },
-  evoluServer: { kind: "evoluServer", id: "wss://evolu.example:4000/x" },
+  evoluServer: {
+    kind: "evoluServer",
+    id: serviceUrlId("evoluServer", "wss://evolu.example:4000/x"),
+  },
   evoluCurrentData: { kind: "evoluCurrentData" },
   evoluHistoryData: { kind: "evoluHistoryData" },
   cashuTokens: { kind: "cashuTokens" },
@@ -155,10 +163,28 @@ describe("routes", () => {
     },
   );
 
-  it("keeps a mint URL in one segment", () => {
-    expect(pathOf(samples.mint)).toBe(
-      "/advanced/mint/https~3A~2F~2Fmint.example~2Fa~20b~2F~252F~~x~3Fy~3D1~26z~3D~C5~BE~23frag",
+  it("names a service entry by a digest its list resolves, so the path holds nothing of the URL", () => {
+    const relay = "wss://relay.example/?token=s3cret";
+    const id = serviceUrlId("nostrRelay", relay);
+    expect(pathOf({ kind: "nostrRelay", id })).toMatch(
+      /^\/nostr-relay\/[0-9a-f]{16}$/,
     );
+    expect(
+      findServiceUrl("nostrRelay", ["wss://other.example", relay], id),
+    ).toBe(relay);
+    expect(
+      findServiceUrl("nostrRelay", ["wss://other.example"], id),
+    ).toBeNull();
+    expect(
+      findServiceUrl(
+        "mint",
+        ["https://mint.example/cashu"],
+        serviceUrlId("mint", " https://MINT.example/cashu/ "),
+      ),
+    ).toBe("https://mint.example/cashu");
+    expect(
+      destinationOfPath("/nostr-relay/wss~3A~2F~2Frelay.example"),
+    ).toBeNull();
   });
 
   it("names no destination for params that do not parse", () => {

@@ -8,7 +8,7 @@ import { MOBILE_VIEWPORT, setBaseStorage } from "../helpers/appState";
 import { watchAppErrors } from "../helpers/diagnostics";
 import { createSeedIdentity } from "../helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "../helpers/network";
-import { expectRoute, gotoRoute, routeUrl } from "../helpers/routes";
+import { expectRoute, gotoRoute } from "../helpers/routes";
 
 test.use({ serviceWorkers: "block", viewport: MOBILE_VIEWPORT });
 
@@ -118,19 +118,27 @@ test("navigation follows browser history without remounting the shell, and a res
     expect(await shellMounts(page)).toBe(1);
   });
 
+  await test.step("a relay opens from its list by a digest of its URL, also after a reload", async () => {
+    await gotoRoute(page, "nostr-relays");
+    await page.locator("[data-testid=open-nostrRelay]:visible").first().click();
+    await expect
+      .poll(() => new URL(page.url()).pathname)
+      .toMatch(/^\/nostr-relay\/[0-9a-f]{16}$/);
+    const path = new URL(page.url()).pathname;
+    await page.reload();
+    await title(page, "Nostr relay");
+    expect(new URL(page.url()).pathname).toBe(path);
+  });
+
   const npub = (await createSeedIdentity()).npub;
   const token = buildCashuToken();
 
   await test.step("an old #route link lands on its path; commands stay out of it", async () => {
     await page.goto("/#settings/language");
     await expectRoute(page, "settings/language");
+    // The device holds no such mint, so its screen opens the list.
     await page.goto("/#advanced/mint/https%3A%2F%2Fmint.example%2Fcashu");
-    expect(new URL(page.url()).pathname).toBe(
-      "/advanced/mint/https~3A~2F~2Fmint.example~2Fcashu",
-    );
-    expect(routeUrl("advanced/mint/https%3A%2F%2Fmint.example%2Fcashu")).toBe(
-      new URL(page.url()).pathname,
-    );
+    await expectRoute(page, "advanced/mints");
     for (const command of [`#add/${npub}`, `#${token}`]) {
       await page.goto(`/${command}`);
       await expectRoute(page, "wallet");
@@ -163,7 +171,12 @@ test("navigation follows browser history without remounting the shell, and a res
   });
 
   expect(
-    requests.filter((url) => url.includes(token) || url.includes(npub)),
+    requests.filter(
+      (url) =>
+        url.includes(token) ||
+        url.includes(npub) ||
+        url.includes("mint.example"),
+    ),
   ).toEqual([]);
   errors.assertClean();
 });
