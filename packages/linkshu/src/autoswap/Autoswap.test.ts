@@ -8,7 +8,7 @@ import {
   MintOperationError,
 } from "@cashu/cashu-ts";
 import { Deferred, Effect, Exit, Fiber, Layer } from "effect";
-import { InsufficientFunds } from "../domain/errors";
+import { InsufficientFunds, MaxTotalExceeded } from "../domain/errors";
 import {
   Amount,
   Bolt11Invoice,
@@ -20,7 +20,7 @@ import {
   UnixSeconds,
 } from "../domain/primitives";
 import { MeltQuote, MeltReceipt } from "../melt/domain";
-import type { MeltDraft } from "../melt/domain";
+import type { MeltDraft, MeltError } from "../melt/domain";
 import { Melt } from "../melt/Melt";
 import { WalletInstances } from "../mint/internal/WalletInstances";
 import type { LoadedWallet } from "../mint/internal/WalletInstances";
@@ -151,7 +151,7 @@ const makeWallets = (args: FakeWalletArgs) => {
  */
 const makeMelt = (
   outcomes: ReadonlyArray<
-    (amountPaid: number) => Effect.Effect<MeltReceipt, InsufficientFunds>
+    (amountPaid: number) => Effect.Effect<MeltReceipt, MeltError>
   >,
 ) => {
   const invoices: string[] = [];
@@ -624,6 +624,37 @@ describe("Autoswap.claim within maxFromSource", () => {
     });
     expect(melt.invoices).toEqual([]);
     expect(await claimOperations(storage)).toEqual([]);
+  });
+
+  it("closes the claim when the melt refuses its maximum total before sending", async () => {
+    const storage = freshStorage();
+    await seedSource(storage);
+    // The source's proofs changed after the limit check, so the melt's own
+    // selection prices its inputs above the limit and sends nothing.
+    const melt = makeMelt([
+      () =>
+        Effect.fail(
+          new MaxTotalExceeded({
+            mint: sourceMint,
+            quoteId: QuoteId.make("melt-quote-1"),
+            total: Amount.make(55),
+            maxTotal: Amount.make(54),
+          }),
+        ),
+    ]);
+    const harness = makeHarness(storage, { states: ["UNPAID"] }, melt);
+
+    const exit = await harness.run(Effect.result(claimWithin(54, 50)));
+
+    assert(Exit.isSuccess(exit));
+    assert(exit.value._tag === "Failure");
+    expect(exit.value.failure._tag).toBe("MaxTotalExceeded");
+    expect(await onlyClaim(storage)).toMatchObject({ status: "failed" });
+    const resumed = await harness.run(
+      Effect.flatMap(Autoswap, (autoswap) => autoswap.resumePendingClaims),
+    );
+    assert(Exit.isSuccess(resumed));
+    expect(resumed.value).toEqual([]);
   });
 
   it("moves an amount priced within the limit", async () => {

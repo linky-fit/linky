@@ -179,7 +179,7 @@ export const makeMoveFundsCommands = ({
 }): MoveFundsCommands => {
   /**
    * `PaymentFailed` at the target means the melt paid and only the claim is
-   * left; `InsufficientFunds` moved nothing.
+   * left; `InsufficientFunds` and `MaxTotalExceeded` moved nothing.
    */
   const claimAttempt = async (
     move: MintMove & { readonly maxFromSourceSat?: number },
@@ -200,7 +200,10 @@ export const makeMoveFundsCommands = ({
         normalizeMintUrl(error.mint) === normalizeMintUrl(move.targetMint)
       )
         return { _tag: "ClaimPending" };
-      if (error._tag === "InsufficientFunds")
+      if (
+        error._tag === "InsufficientFunds" ||
+        error._tag === "MaxTotalExceeded"
+      )
         return { _tag: "Insufficient", detail: describeError(error) };
       return { _tag: "Failed", detail: describeError(error) };
     } catch (error) {

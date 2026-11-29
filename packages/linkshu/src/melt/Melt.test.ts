@@ -1362,7 +1362,11 @@ describe("Melt.melt with a maximum total", () => {
     const { exit, sendCalls } = await meltWithin(13);
     assert(Exit.isSuccess(exit));
     assert(exit.value.receipt._tag === "Failure");
-    expect(exit.value.receipt.failure._tag).toBe("PaymentFailed");
+    expect(exit.value.receipt.failure).toMatchObject({
+      _tag: "MaxTotalExceeded",
+      total: 14,
+      maxTotal: 13,
+    });
     expect(sendCalls).toEqual([]);
     expect(proofsIn(exit.value.proofs, "available")).toHaveLength(3);
   });
