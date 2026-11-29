@@ -1,5 +1,5 @@
 import type { ComponentRef, ReactNode, Ref } from "react";
-import { Slider, Button as TamaguiButton, View } from "tamagui";
+import { Slider, Button as TamaguiButton, useMedia, View } from "tamagui";
 import type { ColorTokens, GetProps } from "tamagui";
 import { Icon } from "./icons";
 import type { IconName, IconSize } from "./icons";
@@ -7,7 +7,7 @@ import { Row, Stack, Text } from "./layout";
 import { Spinner } from "./spinner";
 import { focusRing, toneColors, tooltipProps } from "./styles";
 import type { Tone } from "./tokens";
-import { border, opacity, shadow, size as sizes } from "./tokens";
+import { border, opacity, shadow, size as sizes, space } from "./tokens";
 
 export type PressableProps = GetProps<typeof TamaguiButton> & {
   ref?: Ref<ComponentRef<typeof TamaguiButton>> | undefined;
@@ -586,3 +586,58 @@ export function SliderField({
     </Stack>
   );
 }
+
+export interface FloatingActionButtonProps {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  testID?: string | undefined;
+}
+
+/**
+ * A screen's main action in its bottom corner: a round icon on phones, a
+ * labelled pill on wide screens. The parent is the positioned frame, and its
+ * scrolling content keeps `floatingActionButtonClearance` free at the end.
+ */
+export function FloatingActionButton({
+  icon,
+  label,
+  onPress,
+  testID,
+}: FloatingActionButtonProps) {
+  const { wide } = useMedia();
+  return (
+    <Stack
+      position="absolute"
+      right={wide ? "$xxl" : "$xl"}
+      bottom={wide ? "$xxl" : "$xl"}
+      zIndex="$sticky"
+    >
+      {wide ? (
+        <Button
+          icon={icon}
+          borderRadius="$pill"
+          boxShadow={shadow.raised}
+          onPress={onPress}
+          testID={testID}
+        >
+          {label}
+        </Button>
+      ) : (
+        <IconButton
+          icon={icon}
+          accessibilityLabel={label}
+          variant="primary"
+          size="lg"
+          boxShadow={shadow.raised}
+          onPress={onPress}
+          testID={testID}
+          tooltip={label}
+        />
+      )}
+    </Stack>
+  );
+}
+
+/** Room a scrolling body keeps free below its content for a `FloatingActionButton`. */
+export const floatingActionButtonClearance = sizes.controlLg + space.xxxl;

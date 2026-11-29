@@ -31,6 +31,8 @@ export type { BrandMarkProps } from "./brand-mark";
 export {
   Button,
   Chip,
+  FloatingActionButton,
+  floatingActionButtonClearance,
   IconButton,
   OptionTile,
   Pressable,
@@ -43,6 +45,7 @@ export type {
   ButtonProps,
   ButtonVariant,
   ChipProps,
+  FloatingActionButtonProps,
   IconButtonProps,
   LabeledAction,
   OptionTileProps,
@@ -82,8 +85,8 @@ export type {
   RailPillProps,
   StatusDotProps,
 } from "./display";
-export { ContactRow, ListRow } from "./lists";
-export type { ContactRowProps, ListRowProps } from "./lists";
+export { ContactRow, ListRow, VirtualList } from "./lists";
+export type { ContactRowProps, ListRowProps, VirtualListProps } from "./lists";
 export { SwipeRow } from "./swipe-row";
 export type { SwipeAction, SwipeRowProps } from "./swipe-row";
 export { NearbyAvatar, NearbyBanner, NearbyRow } from "./nearby";
