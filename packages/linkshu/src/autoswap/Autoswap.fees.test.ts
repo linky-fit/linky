@@ -360,7 +360,7 @@ const estimateAndMove = async (
 ) => {
   const estimated = await setup.run(
     Effect.flatMap(Autoswap, (autoswap) =>
-      autoswap.estimate(draftOf({ amount })),
+      autoswap.estimate(draftOf({ amount }), { exact: true }),
     ),
   );
   assert(Exit.isSuccess(estimated));
@@ -487,7 +487,7 @@ describe("Autoswap between mints charging input fees", () => {
     const estimateOf = (amount?: number) =>
       setup.run(
         Effect.flatMap(Autoswap, (autoswap) =>
-          autoswap.estimate(draftOf({ amount })),
+          autoswap.estimate(draftOf({ amount }), { exact: true }),
         ),
       );
 
@@ -573,7 +573,7 @@ describe("Autoswap between mints charging input fees", () => {
           const estimateOf = (amount?: number) =>
             setup.run(
               Effect.flatMap(Autoswap, (autoswap) =>
-                autoswap.estimate(draftOf({ amount })),
+                autoswap.estimate(draftOf({ amount }), { exact: true }),
               ),
             );
 
@@ -620,7 +620,7 @@ describe("Autoswap between mints charging input fees", () => {
     const setup = await setUp([512]);
     const estimated = await setup.run(
       Effect.flatMap(Autoswap, (autoswap) =>
-        autoswap.estimate(draftOf({ amount: 300 })),
+        autoswap.estimate(draftOf({ amount: 300 }), { exact: true }),
       ),
     );
     assert(Exit.isSuccess(estimated));
@@ -651,5 +651,32 @@ describe("Autoswap between mints charging input fees", () => {
       [],
     );
     expect(await balanceAt(setup.storage, sourceMint)).toBe(512);
+  });
+});
+
+describe("Autoswap without maxFromSource", () => {
+  it("sweeps from the balance less the input-fee allowance, whatever the proofs' own fees", async () => {
+    // Twenty fee-free 2 sat proofs of an old keyset; the active keyset
+    // charges 1 sat per input, so the allowance is 20 sat.
+    const setup = await setUp(
+      Array.from({ length: 20 }, () => old(2)),
+      { ppk: 1000, oldPpk: 0 },
+    );
+    setup.mints.fees.reserveOf = () => 2;
+
+    const moved = await setup.run(
+      Effect.flatMap(Autoswap, (autoswap) => autoswap.claim(draftOf({}))),
+    );
+
+    assert(Exit.isSuccess(moved));
+    expect(moved.value.movedAmount).toBe(20);
+    expect(setup.mints.requests).toEqual([
+      "target mint quote",
+      "source melt quote",
+      "source swap",
+      "source melt",
+      "target mint",
+    ]);
+    expect(await balanceAt(setup.storage, targetMint)).toBe(20);
   });
 });
