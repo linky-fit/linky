@@ -11,51 +11,91 @@ export type GuardedCommands = Pick<
   | "startCashuTopup"
 >;
 
+export interface ResumeGuard {
+  readonly commands: GuardedCommands;
+  /** Follow-up resumes run only while ready; the owner sets false when it leaves. */
+  readonly setReady: (ready: boolean) => void;
+}
+
+/**
+ * `run` while nothing tracked is in flight. Requests made while something is
+ * in flight share one follow-up `run`, started once all of it has ended.
+ */
+const makeLane = <A>(
+  run: () => Promise<ReadonlyArray<A>>,
+  isReady: () => boolean,
+) => {
+  let inFlight = 0;
+  let followUp: {
+    readonly promise: Promise<ReadonlyArray<A>>;
+    readonly start: () => void;
+  } | null = null;
+  const track = <T>(work: Promise<T>): Promise<T> => {
+    inFlight += 1;
+    const release = () => {
+      inFlight -= 1;
+      if (inFlight > 0 || followUp === null) return;
+      const { start } = followUp;
+      followUp = null;
+      start();
+    };
+    work.then(release, release);
+    return work;
+  };
+  const request = (): Promise<ReadonlyArray<A>> => {
+    if (inFlight === 0) return track(run());
+    if (followUp !== null) return followUp.promise;
+    let start = () => {};
+    const promise = new Promise<ReadonlyArray<A>>((resolve, reject) => {
+      start = () => {
+        if (isReady()) track(run()).then(resolve, reject);
+        else resolve([]);
+      };
+    });
+    followUp = { promise, start };
+    return promise;
+  };
+  return { track, request };
+};
+
 /**
  * The resumes the app runs each time it comes back to the foreground, made
  * safe to run while earlier work still goes on. linkshu starts a watcher for
  * every pending topup on each resume, and two watchers of one quote race to
- * mint it, so topups resume only while no watcher, from a start or an earlier
- * resume, is still running. One autoswap resume runs at a time.
+ * mint it, so a topup resume waits until every start, resume and watcher
+ * before it has ended. One autoswap resume runs at a time.
  */
 export const guardResumes = ({
   resumePendingCashuAutoswapClaims,
   resumePendingCashuTopups,
   startCashuTopup,
-}: GuardedCommands): GuardedCommands => {
-  const watchedQuoteIds = new Set<string>();
+}: GuardedCommands): ResumeGuard => {
+  let ready = false;
+  const isReady = () => ready;
   const watch = (handle: CashuTopupHandle) => {
-    const { quoteId } = handle.quote;
-    watchedQuoteIds.add(quoteId);
-    const unwatch = () => watchedQuoteIds.delete(quoteId);
-    handle.completion.then(unwatch, unwatch);
+    topups.track(handle.completion);
     return handle;
   };
-  let topupResume: Promise<ReadonlyArray<CashuTopupHandle>> | null = null;
-  let autoswapResume: ReturnType<
-    GuardedCommands["resumePendingCashuAutoswapClaims"]
-  > | null = null;
+  const topups = makeLane(
+    () => resumePendingCashuTopups().then((handles) => handles.map(watch)),
+    isReady,
+  );
+  const autoswaps = makeLane(resumePendingCashuAutoswapClaims, isReady);
 
   return {
-    startCashuTopup: async (args) => {
-      const outcome = await startCashuTopup(args);
-      if (Result.isSuccess(outcome)) watch(outcome.success);
-      return outcome;
+    setReady: (next) => {
+      ready = next;
     },
-    resumePendingCashuTopups: () => {
-      if (watchedQuoteIds.size > 0) return Promise.resolve([]);
-      topupResume ??= resumePendingCashuTopups()
-        .then((handles) => handles.map(watch))
-        .finally(() => {
-          topupResume = null;
-        });
-      return topupResume;
-    },
-    resumePendingCashuAutoswapClaims: () => {
-      autoswapResume ??= resumePendingCashuAutoswapClaims().finally(() => {
-        autoswapResume = null;
-      });
-      return autoswapResume;
+    commands: {
+      startCashuTopup: (args) =>
+        topups.track(
+          startCashuTopup(args).then((outcome) => {
+            if (Result.isSuccess(outcome)) watch(outcome.success);
+            return outcome;
+          }),
+        ),
+      resumePendingCashuTopups: topups.request,
+      resumePendingCashuAutoswapClaims: autoswaps.request,
     },
   };
 };

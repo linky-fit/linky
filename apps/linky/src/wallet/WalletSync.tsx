@@ -108,9 +108,15 @@ export function WalletSync() {
   const hydrated = useAccountHydrated();
   const networkEnabled = Boolean(currentNsec) && hydrated && ready;
   const commands = useLinkshuCommands();
+  const guard = useMemo(() => commands && guardResumes(commands), [commands]);
+  useEffect(() => {
+    if (guard === null) return;
+    guard.setReady(ready);
+    return () => guard.setReady(false);
+  }, [guard, ready]);
   const guarded = useMemo(
-    () => commands && { ...commands, ...guardResumes(commands) },
-    [commands],
+    () => commands && guard && { ...commands, ...guard.commands },
+    [commands, guard],
   );
   // Network work gets its command only while ready; a resumer handed it again runs again.
   const readyCommands = ready ? guarded : null;
