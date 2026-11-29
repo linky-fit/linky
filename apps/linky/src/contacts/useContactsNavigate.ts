@@ -5,6 +5,7 @@ import { deviceSaltAtom } from "../navigation/deviceSalt";
 import {
   goBack,
   openTab,
+  useCurrentRoute,
   useNavigate,
   useTabsAtBottom,
 } from "../navigation/navigate";
@@ -13,12 +14,19 @@ import { paramId, type Route } from "../navigation/routes";
 /**
  * Opens where a contacts action leaves the user from the screen on `from`: a
  * tab unwinds the stack, a saved edit returns to its contact, and a form gives
- * way to the contact it found, such as a saved duplicate.
+ * way to the contact it found, such as a saved duplicate. The list beside
+ * the stack replaces a contact form on top, so two forms never share the draft.
  */
 export const useContactsNavigate = (from: Route): ContactsNavigate => {
   const { push, replace } = useNavigate();
   const tabsAtBottom = useTabsAtBottom();
   const salt = useAtomValue(deviceSaltAtom);
+  const topKind = useCurrentRoute()?.kind;
+  const open =
+    from.kind === "contacts" &&
+    (topKind === "contactEdit" || topKind === "contactNew")
+      ? replace
+      : push;
   return useCallback(
     (destination) => {
       switch (destination.kind) {
@@ -34,14 +42,14 @@ export const useContactsNavigate = (from: Route): ContactsNavigate => {
             goBack(from);
           else if (from.kind === "contactEdit" || from.kind === "contactNew")
             replace(destination);
-          else push(destination);
+          else open(destination);
           return;
         case "contactNew":
         case "contactPay":
         case "chat":
-          push(destination);
+          open(destination);
       }
     },
-    [from, push, replace, salt, tabsAtBottom],
+    [from, open, replace, salt, tabsAtBottom],
   );
 };
