@@ -12,7 +12,7 @@ import {
   useAppOwnerId,
   useInboxCursorsRepository,
 } from "@linky-fit/linky-core/react/useLinksync";
-import { useProvideOwnerCommands } from "../shell/ownerCommands";
+import { useProvideOwnerCommands } from "@linky-fit/linky-core/react/useProvideOwnerCommands";
 import { useProfileAuthDomain } from "../useProfileAuthDomain";
 
 interface UseIdentityOwnersCompositionParams {

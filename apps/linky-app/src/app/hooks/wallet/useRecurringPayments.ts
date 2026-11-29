@@ -1,5 +1,5 @@
 import type { PlanSendMintArgs } from "@linky-fit/linkshu";
-import { useProvideOwnerCommands } from "../shell/ownerCommands";
+import { useProvideOwnerCommands } from "@linky-fit/linky-core/react/useProvideOwnerCommands";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type {
   DisplayAmountParts,

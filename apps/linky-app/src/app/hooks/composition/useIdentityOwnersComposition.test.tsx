@@ -36,7 +36,7 @@ vi.mock("@linky-fit/linky-core/react/useSyncedNostrIdentity", () => ({
 vi.mock("../useProfileAuthDomain", () => ({
   useProfileAuthDomain: () => ({}),
 }));
-vi.mock("../shell/ownerCommands", () => ({
+vi.mock("@linky-fit/linky-core/react/useProvideOwnerCommands", () => ({
   useProvideOwnerCommands: () => {},
 }));
 vi.mock("../../lib/beaconStore", () => ({

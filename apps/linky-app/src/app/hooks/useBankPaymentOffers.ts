@@ -77,7 +77,7 @@ import {
   type RequestedBankPaymentOffer,
 } from "@linky-fit/linky-core/state/messages/bankOffers";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
-import { useProvideOwnerCommands } from "./shell/ownerCommands";
+import { useProvideOwnerCommands } from "@linky-fit/linky-core/react/useProvideOwnerCommands";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 
 const RESPONDER_RETRY_MS = 30_000;

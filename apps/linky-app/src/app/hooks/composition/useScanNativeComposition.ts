@@ -40,7 +40,7 @@ import { operatorTransferUpdate } from "@linky-fit/linky-core/lib/onchainOperato
 import { onchainOperator } from "../../lib/configuredOnchainOperator";
 import { useOnchainTransfersShown } from "../useOnchainTransfers";
 import { useSetNavIntent } from "@linky-fit/linky-core/react/navIntents";
-import { useProvideOwnerCommands } from "../shell/ownerCommands";
+import { useProvideOwnerCommands } from "@linky-fit/linky-core/react/useProvideOwnerCommands";
 import { useGuideScannerDomain } from "../useGuideScannerDomain";
 import { useScannedTextHandler } from "../useScannedTextHandler";
 import {
