@@ -6,6 +6,8 @@ const OWNED_ADDRESSES_RETRY_MS = 15_000;
 
 interface UseOwnedLightningAddressesParams {
   currentNpub: string | null;
+  /** Off while network work must wait; the lookup runs again once it is on. Defaults to on. */
+  enabled?: boolean;
   currentNsec: string | null;
   /** Linky's npubcash-server, `AppConfig.npubCash.serverUrl`. */
   serverUrl: string;
@@ -17,11 +19,13 @@ interface UseOwnedLightningAddressesParams {
 export const useOwnedLightningAddresses = ({
   currentNpub,
   currentNsec,
+  enabled = true,
   serverUrl,
   setOwnedProfileLightningAddresses,
   setOwnedProfileLightningAddressesLoading,
 }: UseOwnedLightningAddressesParams) => {
   React.useEffect(() => {
+    if (!enabled) return;
     setOwnedProfileLightningAddresses([]);
     if (!currentNpub || !currentNsec) {
       setOwnedProfileLightningAddressesLoading(false);
@@ -54,6 +58,7 @@ export const useOwnedLightningAddresses = ({
   }, [
     currentNpub,
     currentNsec,
+    enabled,
     serverUrl,
     setOwnedProfileLightningAddresses,
     setOwnedProfileLightningAddressesLoading,

@@ -112,8 +112,8 @@ export function WalletSync() {
     () => commands && { ...commands, ...guardResumes(commands) },
     [commands],
   );
-  // A resumer handed its command again runs again, as each time the app becomes ready.
-  const resumers = ready ? guarded : null;
+  // Network work gets its command only while ready; a resumer handed it again runs again.
+  const readyCommands = ready ? guarded : null;
   const inventory = useWalletInventory();
   const { runQueued } = useWalletOps();
   const routeKind = useCurrentRoute()?.kind ?? "";
@@ -145,14 +145,14 @@ export function WalletSync() {
   usePaymentMintWarmup({
     mintBalances: inventory.balances.perMint,
     routeKind,
-    warmCashuMint: commands?.warmCashuMint ?? null,
+    warmCashuMint: readyCommands?.warmCashuMint ?? null,
   });
 
   useTransferCleanup({
     chatMessages: NO_MESSAGES,
     contacts,
     currentNpub,
-    lifecycle: commands?.cashuTransferLifecycle ?? null,
+    lifecycle: readyCommands?.cashuTransferLifecycle ?? null,
     nostrMessagesLocal: localMessages,
     nostrMessagesRecent: NO_MESSAGES,
     walletTransfers: inventory.transfers,
@@ -162,8 +162,8 @@ export function WalletSync() {
     operations: inventory.operations,
     pushToast,
     resumePendingCashuAutoswapClaims:
-      resumers?.resumePendingCashuAutoswapClaims ?? null,
-    resumePendingCashuMelts: resumers?.resumePendingCashuMelts ?? null,
+      readyCommands?.resumePendingCashuAutoswapClaims ?? null,
+    resumePendingCashuMelts: readyCommands?.resumePendingCashuMelts ?? null,
     subscribeReconnect: NO_RECONNECT,
     t,
     transactions,
@@ -180,7 +180,7 @@ export function WalletSync() {
     mainMintUrl: config.mainMintUrl,
     receivedSatByRequestId,
     requestMintUrls,
-    resumePendingCashuTopups: resumers?.resumePendingCashuTopups ?? null,
+    resumePendingCashuTopups: readyCommands?.resumePendingCashuTopups ?? null,
     routeKind,
     showPaidOverlay,
     startCashuTopup: guarded?.startCashuTopup ?? null,
@@ -203,6 +203,7 @@ export function WalletSync() {
     npubCashInfoInFlightRef: useRef(false),
     npubCashInfoLoadedAtMsRef: useRef(0),
     npubCashInfoLoadedForNpubRef: useRef<string | null>(null),
+    profileNetworkEnabled: networkEnabled,
     pushToast,
     refreshMintInfo,
     rememberCashuTokenKnown,

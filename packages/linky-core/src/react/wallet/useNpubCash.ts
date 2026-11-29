@@ -43,6 +43,8 @@ export interface UseNpubCashParams {
   npubCashInfoInFlightRef: React.RefObject<boolean>;
   npubCashInfoLoadedAtMsRef: React.RefObject<number>;
   npubCashInfoLoadedForNpubRef: React.RefObject<string | null>;
+  /** Off while the default mint and the owned addresses must not reach npub.cash yet; defaults to on. */
+  profileNetworkEnabled?: boolean;
   pushToast: (message: string, options?: PushToastOptions) => void;
   refreshMintInfo: (mintUrl: string) => Promise<void> | void;
   rememberCashuTokenKnown: (...tokens: readonly string[]) => void;
@@ -76,6 +78,7 @@ export const useNpubCash = ({
   npubCashInfoInFlightRef,
   npubCashInfoLoadedAtMsRef,
   npubCashInfoLoadedForNpubRef,
+  profileNetworkEnabled = true,
   pushToast,
   refreshMintInfo,
   rememberCashuTokenKnown,
@@ -96,6 +99,7 @@ export const useNpubCash = ({
 
   // A choice made on another device reaches npub.cash from here.
   React.useEffect(() => {
+    if (!profileNetworkEnabled) return;
     const cleaned = normalizeMintUrl(defaultMintChoice.mint ?? "");
     if (!cleaned || !defaultMintChoice.chosen) return;
     if (registry.get(npubCashSyncedMintAtom) === cleaned) return;
@@ -108,11 +112,19 @@ export const useNpubCash = ({
     }).catch(() => {
       registry.set(npubCashSyncedMintAtom, null);
     });
-  }, [currentNpub, currentNsec, defaultMintChoice, registry, serverUrl]);
+  }, [
+    currentNpub,
+    currentNsec,
+    defaultMintChoice,
+    profileNetworkEnabled,
+    registry,
+    serverUrl,
+  ]);
 
   useOwnedLightningAddresses({
     currentNpub,
     currentNsec,
+    enabled: profileNetworkEnabled,
     serverUrl,
     setOwnedProfileLightningAddresses,
     setOwnedProfileLightningAddressesLoading,
