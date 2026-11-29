@@ -537,22 +537,24 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
   /**
    * The history row first, which a retry rewrites onto the same row, then the
    * mark, then the announcement: an exit before the mark only repeats the
-   * row, one after it loses at most the announcement.
+   * row, one after it loses at most the announcement. False when the row was
+   * not written, leaving the quote to the next sweep.
    */
   const reportAdopted = async (
     quote: UpstreamPaidQuote,
     payment: NpubCashReceived,
     events: NpubCashClaimEvents,
-  ) => {
+  ): Promise<boolean> => {
     const event = receivedEvent({
       ...payment,
       unit: "sat",
       details: { lightningInvoice: quote.invoice, quoteId: quote.quoteId },
     });
-    await writePaymentRow(event);
+    if (!(await writePaymentRow(event))) return false;
     adoptingQuotes.markReported(quote.mint, quote.quoteId);
     queuePaymentTelemetry(event);
     events.onReceived(payment);
+    return true;
   };
 
   /** A quote an earlier sweep began adopting and a topup resume minted: its receipt is still to report. */
@@ -582,7 +584,7 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
     });
     if (Result.isSuccess(outcome)) {
       const receipt = outcome.success;
-      await reportAdopted(
+      return reportAdopted(
         quote,
         {
           amount: receipt.amount,
@@ -593,24 +595,22 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
         },
         events,
       );
-      return true;
     }
     const error = outcome.failure;
     if (error._tag === "QuoteAlreadyIssued") {
       const minted = startedEarlier ? await mintedByResume(quote) : null;
-      if (minted !== null)
-        await reportAdopted(
-          quote,
-          {
-            amount: minted.amount,
-            mint: minted.mint,
-            operationId: minted.id,
-            method: "lightning_address",
-            knownTokens: [],
-          },
-          events,
-        );
-      return true;
+      if (minted === null) return true;
+      return reportAdopted(
+        quote,
+        {
+          amount: minted.amount,
+          mint: minted.mint,
+          operationId: minted.id,
+          method: "lightning_address",
+          knownTokens: [],
+        },
+        events,
+      );
     }
     // Another call of this wallet is minting it; a later sweep settles it.
     if (error._tag === "QuoteInProgress") return false;

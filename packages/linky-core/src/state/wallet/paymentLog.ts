@@ -310,10 +310,11 @@ export interface PaymentLog {
    */
   readonly logPaymentEvent: (event: LoggedPaymentEventParams) => void;
   /**
-   * `logPaymentEvent`'s transaction row alone, resolved once written; never
-   * rejects. Writing the same event again lands on the same row.
+   * `logPaymentEvent`'s transaction row alone: true once written, false when
+   * the write failed; never rejects. Writing the same event again lands on
+   * the same row.
    */
-  readonly writePaymentRow: (event: OkPaymentEvent) => Promise<void>;
+  readonly writePaymentRow: (event: OkPaymentEvent) => Promise<boolean>;
   /** `logPaymentEvent`'s telemetry alone. Never throws. */
   readonly queuePaymentTelemetry: (event: LoggedPaymentEventParams) => void;
   /** Copies the pre-Evolu localStorage payment history once per owner. */
@@ -337,16 +338,17 @@ export const makePaymentLog = ({
   const insertTransaction = (
     id: TransactionId,
     payload: TransactionInsertPayload,
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     const write = Effect.flatMap(transactions.byId(id), (existing) =>
       existing === null
         ? transactions.insert({ id, ...payload })
         : transactions.update(id, mergeTransactionWrite(existing, payload)),
     );
     return Effect.runPromise(write).then(
-      () => undefined,
+      () => true,
       (error: unknown) => {
         console.warn("[linky][transactions] insert failed", error);
+        return false;
       },
     );
   };
@@ -356,7 +358,7 @@ export const makePaymentLog = ({
   );
   let legacyMigrated = false;
 
-  const writeRow = (event: OkPaymentEvent): Promise<void> =>
+  const writeRow = (event: OkPaymentEvent): Promise<boolean> =>
     insertTransaction(
       event.transactionId,
       buildTransactionInsertPayload({
@@ -414,9 +416,10 @@ export const makePaymentLog = ({
       }),
     writePaymentRow: async (event) => {
       try {
-        await writeRow(event);
+        return await writeRow(event);
       } catch (error) {
         warnFailed(error);
+        return false;
       }
     },
     queuePaymentTelemetry: (event) => safely(() => queueTelemetry(event)),
