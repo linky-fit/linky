@@ -609,6 +609,26 @@ describe("Autoswap.claim within maxFromSource", () => {
     expect(await claimOperations(storage)).toEqual([]);
   });
 
+  it("counts the melt's input fees against the limit", async () => {
+    const storage = freshStorage();
+    await seedSource(storage);
+    const melt = makeMelt([paidReceipt], { inputFee: 1 });
+    const harness = makeHarness(storage, { states: ["PAID"] }, melt);
+
+    const exit = await harness.run(Effect.result(claimWithin(54, 50)));
+
+    assert(Exit.isSuccess(exit));
+    assert(exit.value._tag === "Failure");
+    // 50 + 4 reserve + 1 input fee: 55 against the 54 confirmed.
+    expect(exit.value.failure).toMatchObject({
+      _tag: "InsufficientFunds",
+      required: 55,
+      available: 54,
+    });
+    expect(melt.invoices).toEqual([]);
+    expect(await claimOperations(storage)).toEqual([]);
+  });
+
   it("moves an amount priced within the limit", async () => {
     const storage = freshStorage();
     await seedSource(storage);
@@ -618,7 +638,10 @@ describe("Autoswap.claim within maxFromSource", () => {
     const exit = await harness.run(claimWithin(54, 50));
 
     assert(Exit.isSuccess(exit));
-    expect(melt.drafts).toMatchObject([{ quoteId: "melt-quote-1" }]);
+    // The melt pays the quote checked here and is held to the limit itself.
+    expect(melt.drafts).toMatchObject([
+      { quoteId: "melt-quote-1", maxTotal: 54 },
+    ]);
     expect(await onlyClaim(storage)).toMatchObject({
       amount: 50,
       status: "done",

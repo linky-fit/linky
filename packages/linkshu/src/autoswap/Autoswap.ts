@@ -148,15 +148,15 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
       });
 
     /**
-     * The source's melt quote for `quote`'s invoice while paying it, priced
-     * as `estimate` prices it, stays within `maxFromSource`. `required`
-     * leaves out the input fee, as the melt's own shortage does, so a sweep
-     * steps down by the same rule.
+     * The source's melt quote for `quote`'s invoice, when the most paying it
+     * can take (`Melt.cost`, as `estimate` prices `totalFromSource`) stays
+     * within `maxFromSource`. `required` leaves out the claim's input-fee
+     * allowance, as the melt's own shortage does, so a sweep steps down by
+     * the same rule.
      */
     const meltQuoteWithin = (
       draft: AutoswapDraft,
       quote: DecodedMintQuote,
-      amount: number,
       inputFee: number,
       maxFromSource: number,
     ): Effect.Effect<
@@ -168,17 +168,17 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
           .quote(
             new MeltDraft({ mint: draft.sourceMint, invoice: quote.invoice }),
           )
-          .pipe(Effect.mapError(asAutoswapError)),
-        (priced) =>
-          amount + priced.feeReserve + inputFee > maxFromSource
+          .pipe(Effect.flatMap(melt.cost), Effect.mapError(asAutoswapError)),
+        (cost) =>
+          cost.maxTotal > maxFromSource
             ? Result.fail(
                 new InsufficientFunds({
                   mint: draft.sourceMint,
-                  required: Amount.make(amount + priced.feeReserve),
+                  required: Amount.make(Math.max(cost.maxTotal - inputFee, 1)),
                   available: NonNegativeAmount.make(maxFromSource),
                 }),
               )
-            : Result.succeed(priced.quoteId),
+            : Result.succeed(cost.quote.quoteId),
       );
 
     /** Records the claim on `quote`, pays it from the source, mints at the target. */
@@ -199,7 +199,6 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
           const within = yield* meltQuoteWithin(
             draft,
             quote,
-            amount,
             inputFee,
             draft.maxFromSource,
           );
@@ -226,7 +225,9 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
             new MeltDraft({
               mint: draft.sourceMint,
               invoice: quote.invoice,
-              ...(meltQuoteId === undefined ? {} : { quoteId: meltQuoteId }),
+              ...(meltQuoteId === undefined || draft.maxFromSource === undefined
+                ? {}
+                : { quoteId: meltQuoteId, maxTotal: draft.maxFromSource }),
             }),
           ),
         );

@@ -25,10 +25,11 @@ export class AutoswapDraft extends Schema.Class<AutoswapDraft>("AutoswapDraft")(
      */
     amount: Schema.optional(Amount),
     /**
-     * The most the move may take from the source, priced as `estimate`
-     * prices `totalFromSource`. A sweep sizes from at most this much; an
-     * attempt priced above it fails with `InsufficientFunds` before its
-     * operation is written. Omitted: no limit beyond the balance.
+     * The most the move may take from the source, input fees included, such
+     * as the estimate's `totalFromSource`. A sweep sizes from at most this
+     * much; an attempt priced above it fails with `InsufficientFunds` before
+     * its operation is written, and the melt is held to it as its `maxTotal`.
+     * Omitted: no limit beyond the balance.
      */
     maxFromSource: Schema.optional(Amount),
   },
