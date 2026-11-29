@@ -50,8 +50,10 @@ export const makeNativeSecrets = (api: SecureStoreApi) => {
       const keys = Object.keys(entries);
       for (const key of keys) {
         if (await write(key, entries[key] ?? "")) continue;
-        // A partial set would sign in with secrets of two identities.
-        await Promise.allSettled(keys.map((k) => api.deleteItemAsync(k)));
+        // A partial set would sign in with secrets of two identities; a single
+        // entry, like the active nsec, stays as the store holds it.
+        if (keys.length > 1)
+          await Promise.allSettled(keys.map((k) => api.deleteItemAsync(k)));
         throw new SecretsNotSaved([key]);
       }
     },
