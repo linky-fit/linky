@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../../src/navigation/NotBuilt";
+import { ContactPlaceholder } from "../../../../src/contacts/ContactPlaceholder";
 
 export default function ContactPayScreen() {
-  return <NotBuilt kind="contactPay" />;
+  return <ContactPlaceholder kind="contactPay" />;
 }
