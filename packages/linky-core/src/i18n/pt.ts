@@ -524,7 +524,7 @@ export const pt = {
   mintMovePending:
     "O pagamento saiu; o mint de destino credita os fundos em segundo plano.",
   mintMoveChanged:
-    "Os saldos mudaram desde a sua confirmação. Nada foi movido; confira a movimentação e confirme de novo.",
+    "Os saldos ou as taxas mudaram desde a sua confirmação. Nada foi movido; confira a movimentação e confirme de novo.",
   mintMoveFailed: "A movimentação de fundos falhou",
   allowTestMints: "Permitir mints de teste",
   mintTestMintNotAllowed:

@@ -49,6 +49,7 @@ export const useMintMoveOffer = () => {
         sourceMint: plan.fromMint,
         targetMint: plan.toMint,
         sourceBalance: plan.sourceBalance,
+        maxFromSource: plan.sourceBalance,
         targetBalance: plan.targetBalance,
       });
     },

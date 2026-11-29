@@ -28,8 +28,13 @@ export interface MintMove {
 
 /** A move as the user saw and confirmed it. */
 export interface ConfirmedMintMove extends MintMove {
-  /** The source balance on screen; a sweep moves exactly that. */
+  /** The source balance on screen. */
   readonly sourceBalance: number;
+  /**
+   * The most the source may give, as shown. A move allowed all of
+   * `sourceBalance` runs only while the balance is still exactly that.
+   */
+  readonly maxFromSource: number;
   /**
    * Set when a payment offered the move into the default mint: the target
    * balance on screen. That move must still be the one planned, over the
@@ -136,9 +141,9 @@ export const isStillConfirmable = (
 ): boolean => {
   const balance = balanceAt(current, move.sourceMint);
   const fits =
-    move.amountSat === undefined
+    move.maxFromSource >= move.sourceBalance
       ? balance === move.sourceBalance
-      : balance >= move.amountSat;
+      : balance >= move.maxFromSource;
   if (!fits) return false;
   if (move.targetBalance === undefined) return true;
   const plan = planDefaultMintMove(current.perMint, defaultMint, mainMintUrl);
@@ -247,12 +252,12 @@ export const makeMoveFundsCommands = ({
           } catch (error) {
             return { _tag: "Failed", detail: describeError(error) };
           }
-          // A credit landing after the check stays at the source.
           const outcome = await claimAttempt({
             sourceMint,
             targetMint: move.targetMint,
+            maxFromSourceSat: move.maxFromSource,
             ...(move.amountSat === undefined
-              ? { maxFromSourceSat: move.sourceBalance }
+              ? {}
               : { amountSat: move.amountSat }),
           });
           return outcome._tag === "Insufficient"

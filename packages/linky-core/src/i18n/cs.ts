@@ -514,7 +514,7 @@ export const cs = {
   mintMoveDone: "Přesunuto {amount} do {mint}, Lightning poplatek {fee}.",
   mintMovePending: "Platba odešla; cílový mint prostředky připíše na pozadí.",
   mintMoveChanged:
-    "Od potvrzení se změnily zůstatky. Nic se nepřesunulo; zkontroluj přesun a potvrď ho znovu.",
+    "Od potvrzení se změnily zůstatky nebo poplatky. Nic se nepřesunulo; zkontroluj přesun a potvrď ho znovu.",
   mintMoveFailed: "Přesun prostředků selhal",
   allowTestMints: "Povolit testovací minty",
   mintTestMintNotAllowed:

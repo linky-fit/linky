@@ -1,6 +1,7 @@
 import type { AutoswapEstimate } from "@linky-fit/linkshu";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useAmountInputKeypad } from "@linky-fit/linky-core/react/wallet/useAmountInputKeypad";
 import {
   useMoveMintFunds,
@@ -52,8 +53,9 @@ const estimateRows = (
 
 /**
  * Moves funds from one mint to another: pick the target and amount, price
- * the move, then confirm exactly what was priced. A move the balances no
- * longer allow when confirmed moves nothing and asks for a new estimate.
+ * the move, then confirm exactly what was priced: the amount that arrives,
+ * and at most what leaves. A move the balances or fresh fees no longer allow
+ * moves nothing and is priced again.
  */
 export function MintMoveFunds({
   available,
@@ -120,11 +122,14 @@ export function MintMoveFunds({
         : { move, sourceBalance: available, estimate: result },
     );
   });
+  // Prices the form as last rendered, not as the confirm closure saw it.
+  const estimateLatest = useLatest(estimate.run);
   const confirm = useSingleFlight(async () => {
-    if (current === null) return;
+    if (current === null || rows === null) return;
     const result = await moveConfirmedMintFunds({
       ...current.move,
       sourceMint: current.estimate.sourceMint,
+      maxFromSource: rows.leaves,
       sourceBalance: current.sourceBalance,
     });
     if (result === "notMoved") return;
@@ -132,7 +137,7 @@ export function MintMoveFunds({
     if (result === "moved") {
       setEditedAmount(null);
       onMoved();
-    }
+    } else void estimateLatest.current();
   });
 
   if (targets.length === 0) return <EmptyState title={t("mintMoveNoTarget")} />;
