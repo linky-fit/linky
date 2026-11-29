@@ -63,6 +63,7 @@
     "@linky-fit/config": "workspace:*",
     "@types/node": "^24.10.1",
     "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
     "@typescript/native": "npm:typescript@~7.0.2",
     "eslint": "^9.39.1",
     "jsdom": "^28.1.0",

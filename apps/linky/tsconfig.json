@@ -6,5 +6,5 @@
     "jsx": "react-jsx",
     "types": ["react", "node"]
   },
-  "include": ["app", "src", "*.ts"]
+  "include": ["app", "src", "test", "*.ts"]
 }
