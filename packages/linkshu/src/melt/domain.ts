@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect";
 import {
   CounterLockTimeout,
   InsufficientFunds,
+  MaxTotalExceeded,
   MintRejected,
   MintUnreachable,
   PaymentFailed,
@@ -30,7 +31,7 @@ export class MeltDraft extends Schema.Class<MeltDraft>("MeltDraft")({
   /**
    * The most the melt may take from the balance, such as the
    * `MeltCost.maxTotal` the user confirmed. A melt that would cost more fails
-   * with `PaymentFailed` before any proof moves.
+   * with `MaxTotalExceeded` before any proof moves.
    */
   maxTotal: Schema.optional(Amount),
 }) {}
@@ -100,6 +101,7 @@ export class MeltResumeResult extends Schema.Class<MeltResumeResult>(
 
 export const MeltError = Schema.Union([
   InsufficientFunds,
+  MaxTotalExceeded,
   MintUnreachable,
   MintRejected,
   PaymentFailed,

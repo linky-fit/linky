@@ -1,6 +1,7 @@
 import {
   Amount,
   InsufficientFunds,
+  MaxTotalExceeded,
   MintUnreachable,
   MintUrl,
   NonNegativeAmount,
@@ -321,6 +322,29 @@ describe("moveConfirmedMintFunds", () => {
     expect(linkshu.autoswapCashu).toHaveBeenCalledWith(
       expect.objectContaining({ amountSat: 25, maxFromSourceSat: 28 }),
     );
+  });
+
+  it("asks again when the melt refused the confirmed total before sending", async () => {
+    // The source's proofs changed after linkshu's check; its melt sent nothing.
+    const { commands } = setup({
+      autoswapCashu: async () =>
+        Result.fail(
+          new MaxTotalExceeded({
+            mint: MintUrl.make(FOREIGN_STORED),
+            quoteId: QuoteId.make("melt"),
+            total: Amount.make(29),
+            maxTotal: Amount.make(28),
+          }),
+        ),
+    });
+
+    expect(
+      await commands.moveConfirmedMintFunds({
+        ...sweep,
+        amountSat: 25,
+        maxFromSource: 28,
+      }),
+    ).toMatchObject({ _tag: "Changed" });
   });
 
   it.each([

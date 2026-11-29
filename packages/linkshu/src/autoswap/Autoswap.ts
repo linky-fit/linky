@@ -270,11 +270,17 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
           ),
         );
         if (Result.isFailure(paid)) {
-          if (paid.failure._tag !== "InsufficientFunds") {
-            return yield* Effect.fail(asAutoswapError(paid.failure));
+          const { failure } = paid;
+          if (
+            failure._tag !== "InsufficientFunds" &&
+            failure._tag !== "MaxTotalExceeded"
+          ) {
+            return yield* Effect.fail(asAutoswapError(failure));
           }
           yield* records.settle(record, "failed");
-          return Result.fail(paid.failure);
+          return failure._tag === "InsufficientFunds"
+            ? Result.fail(failure)
+            : yield* failure;
         }
 
         const claimed = yield* awaitClaimable(target, record);
@@ -291,10 +297,11 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
 
     /**
      * One sized attempt: quote at the target, record the claim, melt at the
-     * source, mint at the target. `InsufficientFunds` (the left) is the only
-     * outcome that may retire the record — the melt prices itself before it
-     * touches a proof, so nothing was paid. Every other failure leaves the
-     * record behind, because the invoice may have settled.
+     * source, mint at the target. `InsufficientFunds` (the left) and
+     * `MaxTotalExceeded` are the only outcomes that may retire the record —
+     * the melt refuses both while funding its inputs, before it writes its
+     * own record or sends the melt request, so nothing was paid. Every other
+     * failure leaves the record behind, because the invoice may have settled.
      */
     const swapAmount = (
       draft: AutoswapDraft,
@@ -476,6 +483,7 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
               PaymentPending: Effect.die,
               QuoteExpired: Effect.die,
               CounterLockTimeout: Effect.die,
+              MaxTotalExceeded: Effect.die,
             }),
           );
         const maxTotal = yield* sourceCost(meltQuote);

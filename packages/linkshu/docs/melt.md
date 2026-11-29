@@ -44,7 +44,7 @@ const payQuoted = (
 
 Pick `mint` as for a send: one mint pays the whole invoice, and `planSendMint` ([send.md](./send.md)) chooses it from the per-mint balances.
 
-`cost(quote)` returns a `MeltCost`: `maxTotal = amount + feeReserve + inputFee`, where `inputFee` is the cashu input fee (NUT-02) of the melt inputs plus that of the swap that cuts them out of the balance, counted over every `available` proof at the mint. It reads the stored proofs without a NUT-07 check, so no proof changes state. With `maxTotal` on the draft, `melt` picks the swap's proofs first and fails with `PaymentFailed` before anything moves when that swap and its inputs would cost more, which happens when the balance changed since the cost was read, or when a proof's keyset is missing from the mint's keysets, so its fee is unknown.
+`cost(quote)` returns a `MeltCost`: `maxTotal = amount + feeReserve + inputFee`, where `inputFee` is the cashu input fee (NUT-02) of the melt inputs plus that of the swap that cuts them out of the balance, counted over every `available` proof at the mint. It reads the stored proofs without a NUT-07 check, so no proof changes state. With `maxTotal` on the draft, `melt` picks the swap's proofs first and fails before anything moves, with no melt operation written and no request sent: with `MaxTotalExceeded` (`total` is what it would take) when that swap and its inputs would cost more, which happens when the balance changed since the cost was read, and with `PaymentFailed` when a proof's keyset is missing from the mint's keysets, so its fee is unknown.
 
 The receipt carries `paidAmount`, `feeReserve`, `feePaid` (what the melt inputs lost beyond invoice and change: the Lightning fee and their input fee, may be 0), `swapFee` (the funding swap's input fee; 0 for a melt `resumePending` settled, which does not record it) and `changeAmount` (returned as fresh `available` proofs). The balance went down by `paidAmount + feePaid + swapFee`. Omitting `quoteId` makes `melt` request a fresh quote. `status(quote)` re-reads a quote's state (`"UNPAID" | "PENDING" | "PAID" | null`) without side effects.
 
@@ -119,11 +119,12 @@ The envelope's proofs move `held` under the `melt` operation with the other inpu
 
 ## Errors
 
-| Tag              | Kind       | When                                                                       | Balance                                                                          |
-| ---------------- | ---------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `QuoteExpired`   | definitive | quote past `expiresAt`                                                     | intact; request a new quote                                                      |
-| `PaymentFailed`  | definitive | mint reported `UNPAID`, or the quote was not `UNPAID` when melting started | inputs back in balance; pay again with a new quote                               |
-| `PaymentPending` | pending    | the melt was sent and the mint has not settled it                          | inputs `held` under the `pending` melt `operationId`; `resumePending` settles it |
+| Tag                | Kind       | When                                                                       | Balance                                                                          |
+| ------------------ | ---------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `QuoteExpired`     | definitive | quote past `expiresAt`                                                     | intact; request a new quote                                                      |
+| `PaymentFailed`    | definitive | mint reported `UNPAID`, or the quote was not `UNPAID` when melting started | inputs back in balance; pay again with a new quote                               |
+| `PaymentPending`   | pending    | the melt was sent and the mint has not settled it                          | inputs `held` under the `pending` melt `operationId`; `resumePending` settles it |
+| `MaxTotalExceeded` | definitive | with `maxTotal`: the inputs the melt picked would cost more; nothing sent  | intact; price again                                                              |
 
 `InsufficientFunds` (`required` carries `amount + feeReserve`), `MintRejected`, `MintUnreachable`, and `CounterLockTimeout` are in [errors.md](./errors.md). A `MintUnreachable` from `melt` means the melt request never left: no melt operation exists. When the funding swap's answer was the one lost, the next spend from that mint returns what it took to the balance.
 

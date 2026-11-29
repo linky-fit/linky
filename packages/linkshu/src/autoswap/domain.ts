@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import {
   CounterLockTimeout,
   InsufficientFunds,
+  MaxTotalExceeded,
   MintRejected,
   MintUnreachable,
   PaymentFailed,
@@ -28,7 +29,9 @@ export class AutoswapDraft extends Schema.Class<AutoswapDraft>("AutoswapDraft")(
      * The most the move may take from the source, input fees included, such
      * as the estimate's `totalFromSource`. A sweep sizes from at most this
      * much; an attempt priced above it fails with `InsufficientFunds` before
-     * its operation is written, and the melt is held to it as its `maxTotal`.
+     * its operation is written, and the melt is held to it as its `maxTotal`:
+     * a melt that would take more sends nothing, closes the operation and
+     * fails with `MaxTotalExceeded`.
      * Omitted: no limit beyond the balance.
      */
     maxFromSource: Schema.optional(Amount),
@@ -91,6 +94,7 @@ export class AutoswapClaimResult extends Schema.Class<AutoswapClaimResult>(
 
 export const AutoswapError = Schema.Union([
   InsufficientFunds,
+  MaxTotalExceeded,
   MintUnreachable,
   MintRejected,
   PaymentFailed,
