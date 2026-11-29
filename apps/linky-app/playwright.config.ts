@@ -1,4 +1,26 @@
 import { defineConfig } from "@playwright/test";
+import { EXPO_SPECS } from "./tests/expoSpecs";
+
+/**
+ * Runs against the local docker stack with the app served as a production
+ * build. Deliberately no webServer — compose owns the app; `bun run e2e`
+ * (scripts/e2e.sh) starts it and runs the project.
+ */
+const onLocalStack = {
+  // Three cold app boots plus a full offer state machine; the slowest test
+  // takes about a minute in CI.
+  timeout: 150_000,
+  // Nostr waits until the account's data has arrived from the Evolu relay,
+  // which a cold boot can stretch past the default 5s expect timeout.
+  expect: { timeout: 20_000 },
+  use: {
+    // No slow-motion knob: per-action delays miss topup quote and offer phase deadlines.
+    // Prefer --ui or the trace over --headed.
+    baseURL: `http://localhost:${process.env.LINKY_E2E_WEB_PORT ?? 5176}`,
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+  },
+} as const;
 
 export default defineConfig({
   testDir: "./tests",
@@ -12,24 +34,13 @@ export default defineConfig({
   },
   reporter: [["list"], ["html", { open: "never" }]],
   projects: [
+    // The Vite build; specs under expo/ test the Expo app's own behaviour, such as path routing.
+    { name: "local-stack", testIgnore: "**/expo/**", ...onLocalStack },
+    // The Expo web export of apps/linky (`bun run e2e expo`), on the specs it passes so far.
     {
-      // Runs against the local docker stack with the app served as a
-      // production build. Deliberately no webServer — compose owns the app;
-      // `bun run e2e` (scripts/e2e.sh) starts it and runs this project.
-      name: "local-stack",
-      // Three cold app boots plus a full offer state machine; the slowest test
-      // takes about a minute in CI.
-      timeout: 150_000,
-      // Nostr waits until the account's data has arrived from the Evolu relay,
-      // which a cold boot can stretch past the default 5s expect timeout.
-      expect: { timeout: 20_000 },
-      use: {
-        // No slow-motion knob: per-action delays miss topup quote and offer phase deadlines.
-        // Prefer --ui or the trace over --headed.
-        baseURL: `http://localhost:${process.env.LINKY_E2E_WEB_PORT ?? 5176}`,
-        trace: "retain-on-failure",
-        screenshot: "only-on-failure",
-      },
+      name: "expo",
+      testMatch: EXPO_SPECS.map((spec) => `**/${spec}`),
+      ...onLocalStack,
     },
   ],
 });

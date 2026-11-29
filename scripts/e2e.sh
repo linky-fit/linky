@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs a Playwright suite against a Docker stack owned by this checkout, so worktrees can run e2e side by side.
 #   bun run e2e [playwright args]       linky-app suite (local-stack project)
+#   bun run e2e expo [playwright args]  the specs enabled for the Expo web build of apps/linky (expo project)
 #   bun run e2e site [playwright args]  linky-site suite
 #   bun run e2e down                    stop this checkout's stack and drop its data
 set -euo pipefail
@@ -13,6 +14,7 @@ port=$((20000 + slot * 10))
 
 export COMPOSE_PROJECT_NAME="$name-e2e"
 export LINKY_E2E_WEB_IMAGE="linky-app:$name"
+export LINKY_E2E_WEB_BUNDLER=vite
 export LINKY_E2E_WEB_PORT=$port
 export LINKY_E2E_NOSTR_PORT=$((port + 1))
 export LINKY_E2E_EVOLU_PORT=$((port + 2))
@@ -28,6 +30,7 @@ compose=(docker compose -f "$root/docker-compose.dev.yml" --profile e2e)
 case "${1-}" in
   down) exec "${compose[@]}" down --volumes ;;
   site) shift && app=linky-site ;;
+  expo) shift && app=linky-app && LINKY_E2E_WEB_BUNDLER=expo && LINKY_E2E_WEB_IMAGE="$LINKY_E2E_WEB_IMAGE-expo" && set -- --project=expo "$@" ;;
   *) app=linky-app && set -- --project=local-stack "$@" ;;
 esac
 
