@@ -134,7 +134,7 @@ export const useReplanMintMoveOffer = () => {
   const defaultMint = useAtomValue(defaultMintAtom);
   const setOffer = useAtomSet(mintMoveOfferAtom);
   const setStatus = useSetStatus();
-  const { priceMintMove } = useMoveMintFunds();
+  const { priceMintMove } = useMoveMintFunds({ exactEstimates: true });
   const { t } = useTranslation();
   return useCallback(
     async (balances: WalletBalances, paymentSat: number | undefined) => {

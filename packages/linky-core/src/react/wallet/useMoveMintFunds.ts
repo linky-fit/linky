@@ -21,8 +21,14 @@ export type ConfirmedMoveResult =
   | { readonly _tag: "Changed"; readonly balances: WalletBalances }
   | { readonly _tag: "NotMoved" };
 
-/** Moving funds between mints (linkshu Autoswap), with its status lines. */
-export const useMoveMintFunds = () => {
+/**
+ * Moving funds between mints (linkshu Autoswap), with its status lines.
+ * `exactEstimates` prices by linkshu's exact rules, which a move confirmed
+ * through `moveConfirmedMintFunds` is held to.
+ */
+export const useMoveMintFunds = ({
+  exactEstimates = false,
+}: { readonly exactEstimates?: boolean } = {}) => {
   const { formatDisplayedAmountParts } = useDisplayAmounts();
   const setStatus = useSetStatus();
   const { t } = useTranslation();
@@ -42,8 +48,8 @@ export const useMoveMintFunds = () => {
     async (move: MintMove): Promise<EstimateMintMoveOutcome> =>
       commands === null
         ? { _tag: "Unavailable" }
-        : commands.estimateMintMove(move),
-    [commands],
+        : commands.estimateMintMove(move, { exact: exactEstimates }),
+    [commands, exactEstimates],
   );
 
   const estimateMintMove = React.useCallback(

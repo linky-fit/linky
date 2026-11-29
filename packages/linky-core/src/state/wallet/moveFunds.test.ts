@@ -108,6 +108,19 @@ describe("estimateMintMove", () => {
     });
   });
 
+  it("asks linkshu for the exact estimate only when told to", async () => {
+    const { commands, linkshu } = setup();
+    const move = { sourceMint: FOREIGN_STORED, targetMint: TARGET };
+
+    await commands.estimateMintMove(move);
+    await commands.estimateMintMove(move, { exact: true });
+
+    expect(linkshu.estimateAutoswapCashu.mock.calls).toEqual([
+      [move],
+      [{ ...move, exact: true }],
+    ]);
+  });
+
   it("reports a failed estimate with its detail", async () => {
     const { commands, linkshu } = setup();
     linkshu.estimateAutoswapCashu.mockRejectedValueOnce(new Error("offline"));

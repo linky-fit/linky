@@ -80,6 +80,15 @@ export type MeltToDefaultMintOutcome =
   | { readonly _tag: "Busy" }
   | { readonly _tag: "Failed"; readonly detail: string };
 
+export interface EstimateOptions {
+  /**
+   * Price by linkshu's exact rules, as a confirmed move held to the
+   * estimate's `totalFromSource` needs. Omitted: the default estimate, for a
+   * move without that limit.
+   */
+  readonly exact?: boolean;
+}
+
 interface MoveOptions {
   /** Runs once the wallet queue admitted the move, before any mint call. */
   readonly onStarted?: () => void;
@@ -89,6 +98,7 @@ export interface MoveFundsCommands {
   /** Prices a move; the estimate's `sourceMint` is the spelling a following move must use. */
   readonly estimateMintMove: (
     move: MintMove,
+    options?: EstimateOptions,
   ) => Promise<EstimateMintMoveOutcome>;
   /** Moves from `move.sourceMint` as given, the spelling its estimate priced. */
   readonly moveMintFunds: (
@@ -227,10 +237,11 @@ export const makeMoveFundsCommands = ({
   };
 
   return {
-    estimateMintMove: async (move) => {
+    estimateMintMove: async (move, options) => {
       try {
         const outcome = await linkshu.estimateAutoswapCashu({
           ...move,
+          ...options,
           sourceMint: await linkshu.resolveAutoswapSource(move.sourceMint),
         });
         if (Result.isSuccess(outcome))

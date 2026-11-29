@@ -274,12 +274,18 @@ export type AutoswapCashu = (
   args: AutoswapCashuClaimArgs,
 ) => Promise<Result.Result<AutoswapReceipt, AutoswapError>>;
 
+interface EstimateAutoswapCashuArgs extends AutoswapCashuArgs {
+  /** linkshu `AutoswapEstimateOptions.exact`: the estimate a claim with `maxFromSourceSat` is held to. */
+  readonly exact?: boolean;
+}
+
 /**
  * linkshu Autoswap estimate; pays nothing. Without `amountSat` it prices the
- * sweep's first attempt. Invalid input and defects reject.
+ * sweep's first attempt, or exact, the largest amount whose fees fit.
+ * Invalid input and defects reject.
  */
 export type EstimateAutoswapCashu = (
-  args: AutoswapCashuArgs,
+  args: EstimateAutoswapCashuArgs,
 ) => Promise<Result.Result<AutoswapEstimate, AutoswapEstimateError>>;
 
 /** Drains persisted pending claims (linkshu `Autoswap.resumePendingClaims`). */
@@ -572,6 +578,7 @@ const makeLinkshuCommands = (run: LinkshuRun) => {
     sourceMint,
     targetMint,
     amountSat,
+    exact,
   }) =>
     runResult(
       Effect.suspend(() => {
@@ -580,7 +587,9 @@ const makeLinkshuCommands = (run: LinkshuRun) => {
           targetMint,
           ...(amountSat === undefined ? {} : { amount: amountSat }),
         });
-        return Effect.flatMap(Autoswap, (autoswap) => autoswap.estimate(draft));
+        return Effect.flatMap(Autoswap, (autoswap) =>
+          autoswap.estimate(draft, { exact: exact === true }),
+        );
       }),
     );
 

@@ -25,9 +25,9 @@ const noMintIcon = () => ({
   url: null,
 });
 
-/** A sweep is priced at the most whose total fits the balance. */
+/** A sweep is priced at its first attempt: the balance minus the input fee. */
 const estimateFor = (move: MintMove, feeReserve: number) => {
-  const amount = move.amountSat ?? AVAILABLE - feeReserve - INPUT_FEE;
+  const amount = move.amountSat ?? AVAILABLE - INPUT_FEE;
   return decodeEstimate({
     sourceMint: move.sourceMint,
     targetMint: move.targetMint,
