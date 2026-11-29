@@ -1,4 +1,5 @@
 import type { ProfileMetadata } from "@linky-fit/linkstr";
+import { localStorageKv } from "../../../utils/storage";
 import { useLinkstrCommands } from "@linky-fit/linkstr-react";
 import { Exit } from "effect";
 import React from "react";
@@ -7,7 +8,7 @@ import { useDeferredOnlineReady } from "../../../hooks/useDeferredOnlineReady";
 import { saveCachedProfile } from "../../../profileCache";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { dropNpubNip05 } from "../../lib/profileMetadata";
-import { fetchAndCacheProfile } from "../useLinkstrProfileSync";
+import { fetchAndCacheProfile } from "@linky-fit/linky-core/react/useLinkstrProfileSync";
 
 interface UseNpubNip05CleanupParams {
   currentNpub: string | null;
@@ -38,7 +39,11 @@ export const useNpubNip05Cleanup = ({
 
     void (async () => {
       // Fetched from relays, so a newer profile from another device is never replaced.
-      const newest = await fetchAndCacheProfile(fetchProfile, currentNpub);
+      const newest = await fetchAndCacheProfile(
+        localStorageKv,
+        fetchProfile,
+        currentNpub,
+      );
       const cleaned = newest ? dropNpubNip05(newest) : null;
       if (!newest || !cleaned) return;
 

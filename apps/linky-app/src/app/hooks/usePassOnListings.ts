@@ -4,7 +4,10 @@ import {
   runWrite,
   type WriteOutcome,
 } from "@linky-fit/linky-core/lib/storeWrite";
-import { useSetting, useSettingsRepository } from "./useLinksync";
+import {
+  useSetting,
+  useSettingsRepository,
+} from "@linky-fit/linky-core/react/useLinksync";
 
 /** The synced "Pass contacts' listings on" switch; unset is on. */
 export const usePassOnListings = () => {

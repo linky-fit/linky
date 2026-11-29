@@ -22,12 +22,12 @@ import {
   useDeleteContact,
 } from "../contacts/useContactActions";
 import { useToggleContactsFilter } from "../contacts/useContactsList";
-import {
-  useChatContact,
-  useRouteContact,
-} from "../contacts/useDisplayContacts";
+import { useChatContact, useRouteContact } from "../contacts/useRouteContacts";
 import { useTranslation } from "../shell";
-import { useNavIntent, useSetNavIntent } from "../shell/navIntents";
+import {
+  useNavIntent,
+  useSetNavIntent,
+} from "@linky-fit/linky-core/react/navIntents";
 import { useScanCommands } from "../shell/scan";
 import { useOnchainTransfers } from "../useOnchainTransfers";
 import { useChatIdOfMessage } from "../useSharedListing";

@@ -1,3 +1,5 @@
+import { browserAvatarCache } from "../../../profileCache";
+import { localStorageKv } from "../../../utils/storage";
 import type {
   AppMessageReceived,
   InboxDelivery,
@@ -62,19 +64,19 @@ import { messagesVisibleSinceSecAtom } from "@linky-fit/linky-core/state/message
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { seenReceiptsEnabledAtSecAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import type { PaymentLogData } from "@linky-fit/linky-core/types/appTypes";
+import { useContactEditorParams } from "../contacts/contactsNavigation";
 import {
   useContactEditor,
-  useContactEditorParams,
   useContactEditorWatchers,
-} from "../contacts/useContactEditor";
+} from "@linky-fit/linky-core/react/contacts/useContactEditor";
 import { useOpenNewContactPage } from "../contacts/useContactActions";
+import { useChatContact } from "../contacts/useRouteContacts";
 import {
-  useChatContact,
   useDisplayContacts,
   useProxyPaymentCurrenciesOf,
   type DisplayContact,
-} from "../contacts/useDisplayContacts";
-import { useProfileCache } from "../contacts/useProfileCache";
+} from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { useProfileCache } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useSaveNpubContact } from "../contacts/useSaveNpubContact";
 import { useSharedProfileLink } from "../contacts/useSharedProfileLink";
 import { statusFilterSummary } from "../contacts/useContactsList";
@@ -93,7 +95,7 @@ import { useChatReadCursorSync } from "../messages/useChatReadCursorSync";
 import { useChatSeenReceiptSync } from "../messages/useChatSeenReceiptSync";
 import { useLinkstrInboxSync } from "../messages/useLinkstrInboxSync";
 import { useMessagesCommands } from "../messages/useMessagesCommands";
-import { useMuteListSync } from "../messages/useMuteListSync";
+import { useMuteListSync } from "@linky-fit/linky-core/react/useMuteListSync";
 import { useUnknownSenderReassignment } from "../messages/useUnknownSenderReassignment";
 import { useBankPaymentOffers } from "../useBankPaymentOffers";
 import { useContactsDomain } from "../useContactsDomain";
@@ -102,12 +104,12 @@ import { useLinkstrConfigSync } from "../useLinkstrConfigSync";
 import {
   fetchAndCacheProfiles,
   useLinkstrProfileSync,
-} from "../useLinkstrProfileSync";
+} from "@linky-fit/linky-core/react/useLinkstrProfileSync";
 import {
   useAccountHydrated,
   useOnchainTransfersRepository,
   useUnknownSendersRepository,
-} from "../useLinksync";
+} from "@linky-fit/linky-core/react/useLinksync";
 import { useMessagesDomain } from "../useMessagesDomain";
 import { useOnchainTransfersShown } from "../useOnchainTransfers";
 import { usePushRegistrationLifecycle } from "../usePushRegistrationLifecycle";
@@ -351,6 +353,8 @@ export const useContactsMessagingComposition = ({
   useLinkstrInspectorBridge();
 
   useLinkstrProfileSync({
+    avatarCache: browserAvatarCache,
+    kv: localStorageKv,
     contacts,
     contactsRepository,
     currentNpub,
@@ -495,6 +499,7 @@ export const useContactsMessagingComposition = ({
       for (const npub of uncached) nostrMetadataInFlight.current.add(npub);
       try {
         const fetched = await fetchAndCacheProfiles(
+          localStorageKv,
           fetchProfilesOneShot,
           uncached,
         );

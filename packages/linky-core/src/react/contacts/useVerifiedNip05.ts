@@ -2,7 +2,7 @@ import React from "react";
 import {
   isNpubDefaultNip05,
   resolveVerifiedNip05Identifier,
-} from "../../../utils/nostrNip05";
+} from "../../utils/nostrNip05";
 
 const VERIFY_TIMEOUT_MS = 5000;
 const VERIFIED_CACHE_LIMIT = 200;

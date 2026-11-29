@@ -4,7 +4,7 @@ import { makeIdentity } from "@linky-fit/linkstr/testing";
 import React, { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import { useVerifiedNip05 } from "./useVerifiedNip05";
+import { useVerifiedNip05 } from "@linky-fit/linky-core/react/contacts/useVerifiedNip05";
 
 const ownerKey = makeIdentity().pubkey;
 const owner = encodeNpub(ownerKey);

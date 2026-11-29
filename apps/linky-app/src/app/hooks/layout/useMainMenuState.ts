@@ -3,7 +3,7 @@ import React from "react";
 import { navigateTo } from "../../../hooks/useRouting";
 import type { Route } from "../../../types/route";
 import { mainReturnTabAtom } from "@linky-fit/linky-core/state/shell/topbar";
-import { useSetNavIntent } from "../shell/navIntents";
+import { useSetNavIntent } from "@linky-fit/linky-core/react/navIntents";
 
 const CASHU_TOKEN_ROUTE_KINDS: ReadonlySet<Route["kind"]> = new Set([
   "cashuTokens",

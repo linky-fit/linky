@@ -8,7 +8,7 @@ import { useNpubNip05Cleanup } from "../profile/useNpubNip05Cleanup";
 import {
   useProfileEditing,
   useUpdateMyProfile,
-} from "../profile/useProfileEditor";
+} from "@linky-fit/linky-core/react/profile/useProfileEditor";
 import {
   myProfileMetadataAtom,
   ownedLightningAddressesAtom,

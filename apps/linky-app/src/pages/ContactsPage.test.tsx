@@ -29,17 +29,17 @@ vi.mock("../app/hooks/useBeacon", () => ({
   useNearbyContacts: () => beacon.nearby,
 }));
 
-vi.mock("../app/hooks/useLinksync", () => ({
+vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useContactRows: () => beacon.rows,
 }));
 
-vi.mock("../app/hooks/profile/useEffectiveProfile", () => ({
+vi.mock("@linky-fit/linky-core/react/profile/useEffectiveProfile", () => ({
   useEffectiveProfile: () => ({
     effectiveProfileName: "Alex Rivers",
     effectiveProfilePicture: null,
   }),
 }));
-vi.mock("../app/hooks/contacts/useProfileCache", () => ({
+vi.mock("@linky-fit/linky-core/react/contacts/useProfileCache", () => ({
   useNostrPictureByNpub: () => ({}),
 }));
 

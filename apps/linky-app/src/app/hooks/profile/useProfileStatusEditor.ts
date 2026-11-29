@@ -23,10 +23,13 @@ import {
   currentNpubAtom,
   currentNsecAtom,
 } from "@linky-fit/linky-core/state/session/session";
-import { useSetting, useSettingsRepository } from "../useLinksync";
+import {
+  useSetting,
+  useSettingsRepository,
+} from "@linky-fit/linky-core/react/useLinksync";
 import { useSetStatus, useTranslation } from "../shell";
-import { useUpdateMyProfile } from "./useProfileEditor";
-import { useOwnProxyPaymentCurrencies } from "./useProxyPaymentCurrencies";
+import { useUpdateMyProfile } from "@linky-fit/linky-core/react/profile/useProfileEditor";
+import { useOwnProxyPaymentCurrencies } from "@linky-fit/linky-core/react/profile/useProxyPaymentCurrencies";
 
 interface UseProfileStatusEditorResult {
   profileStatusCurrencies: readonly ProfileStatusCurrency[];

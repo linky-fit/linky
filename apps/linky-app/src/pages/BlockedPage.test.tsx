@@ -36,7 +36,7 @@ vi.mock("../app/hooks/shell", async () =>
 vi.mock("../app/hooks/contacts/useContactActions", () => ({
   useSetPubkeyBlocked: () => setPubkeyBlocked,
 }));
-vi.mock("../app/hooks/contacts/useDisplayContacts", () => ({
+vi.mock("@linky-fit/linky-core/react/contacts/useDisplayContacts", () => ({
   useContacts: () => [
     {
       id: "deleted-contact",

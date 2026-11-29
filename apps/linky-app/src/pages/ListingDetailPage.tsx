@@ -27,9 +27,9 @@ import React from "react";
 import {
   useContacts,
   useNpubMessageContactInfo,
-} from "../app/hooks/contacts/useDisplayContacts";
+} from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
-import { useEffectiveProfile } from "../app/hooks/profile/useEffectiveProfile";
+import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import {
   useHiddenListingKeys,
@@ -38,7 +38,7 @@ import {
   useSetListingPaused,
   useSetListingPinned,
 } from "../app/hooks/useListingMarks";
-import { useListingRecords } from "../app/hooks/useLinksync";
+import { useListingRecords } from "@linky-fit/linky-core/react/useLinksync";
 import {
   useAttachListingToChat,
   useSharedListingOfMessage,

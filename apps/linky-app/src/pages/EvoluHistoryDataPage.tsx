@@ -11,7 +11,7 @@ import { EvoluHistoryTable } from "../components/EvoluHistoryTable";
 import { base64 } from "@scure/base";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../app/hooks/shell";
-import { useSyncOwnerIds } from "../app/hooks/useLinksync";
+import { useSyncOwnerIds } from "@linky-fit/linky-core/react/useLinksync";
 import {
   loadEvoluHistoryData,
   useLinkyEvolu,

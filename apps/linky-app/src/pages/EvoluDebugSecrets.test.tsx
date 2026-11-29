@@ -8,7 +8,9 @@ import { EvoluHistoryTable } from "../components/EvoluHistoryTable";
 vi.mock("../app/hooks/shell", async () =>
   (await import("../testUtils/shellHooks")).shellHooksMock(),
 );
-vi.mock("../app/hooks/useLinksync", () => ({ useSyncOwnerIds: () => [] }));
+vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
+  useSyncOwnerIds: () => [],
+}));
 vi.mock("../app/hooks/settings/useEvoluSettings", () => ({
   useEvoluErrorType: () => null,
   useEvoluReloadRequired: () => false,

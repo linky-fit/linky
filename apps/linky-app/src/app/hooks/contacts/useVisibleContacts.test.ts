@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { useVisibleContacts } from "./useVisibleContacts";
+import { useVisibleContacts } from "@linky-fit/linky-core/react/contacts/useVisibleContacts";
 
 it("orders contacts by their Evolu ISO creation date and leaves undated contacts last", () => {
   const contacts = [

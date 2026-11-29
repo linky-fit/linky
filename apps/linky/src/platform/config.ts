@@ -11,6 +11,7 @@ export const appConfig: AppConfig = appConfigFromEnv(
   {
     evoluServerUrls: process.env.EXPO_PUBLIC_EVOLU_SERVER_URLS,
     nostrRelays: process.env.EXPO_PUBLIC_NOSTR_RELAYS,
+    nostrSearchRelays: process.env.EXPO_PUBLIC_NOSTR_SEARCH_RELAYS,
     allowInsecureLocalhostRelays:
       process.env.EXPO_PUBLIC_ALLOW_INSECURE_LOCALHOST_RELAYS === "1",
     mainMintUrl: process.env.EXPO_PUBLIC_MAIN_MINT_URL,

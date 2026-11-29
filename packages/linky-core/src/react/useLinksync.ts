@@ -32,8 +32,8 @@ import type { StoredOperation } from "@linky-fit/linkshu";
 import { useAtom, useAtomSuspense } from "@linky-fit/linkstr-react";
 import { Effect } from "effect";
 import React from "react";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
+import { reportAppLog } from "../inspector/appLog";
+import { getUnknownErrorMessage } from "../utils/unknown";
 import {
   contactsRepositoryAtom,
   conversationsRepositoryAtom,
@@ -48,8 +48,8 @@ import {
   transactionsRepositoryAtom,
   unknownSendersRepositoryAtom,
   walletRepositoryAtom,
-} from "@linky-fit/linky-core/state/session/store";
-import { rotatingShardScopeAtom } from "@linky-fit/linky-core/state/session/evoluSettings";
+} from "../state/session/store";
+import { rotatingShardScopeAtom } from "../state/session/evoluSettings";
 
 /** The session's shard store; suspends until the local database has answered. */
 export const useLinkyStore = (): LinkyStore =>

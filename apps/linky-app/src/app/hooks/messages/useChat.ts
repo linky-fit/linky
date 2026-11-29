@@ -38,7 +38,7 @@ import { useCopyText, useSetStatus, useTranslation } from "../shell";
 import {
   useConversationsRepository,
   useUnknownSendersRepository,
-} from "../useLinksync";
+} from "@linky-fit/linky-core/react/useLinksync";
 import { useAttachedListing } from "../useSharedListing";
 import { useChatScroll } from "./chatScroll";
 import { useDeleteChatMessage } from "./useDeleteChatMessage";

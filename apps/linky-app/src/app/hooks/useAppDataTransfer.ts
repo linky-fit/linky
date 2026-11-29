@@ -36,7 +36,10 @@ import {
 } from "./composition/useLinkshuComposition";
 import { usePushToast, useTranslation } from "./shell";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
-import { useContactsRepository, useWalletRepository } from "./useLinksync";
+import {
+  useContactsRepository,
+  useWalletRepository,
+} from "@linky-fit/linky-core/react/useLinksync";
 import { useWalletInventory } from "./wallet/useWalletInventory";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 

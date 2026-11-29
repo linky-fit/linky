@@ -46,7 +46,7 @@ import {
   muteListWatchHandlerAtom,
   RegistryContext,
 } from "@linky-fit/linkstr-react";
-import { useMuteListSync } from "./useMuteListSync";
+import { useMuteListSync } from "@linky-fit/linky-core/react/useMuteListSync";
 
 const [me, blockedElsewhere, blockedHere] = [
   makeIdentity(),

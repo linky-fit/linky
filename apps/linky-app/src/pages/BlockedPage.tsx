@@ -11,7 +11,7 @@ import {
 } from "@linky-fit/ui";
 import React from "react";
 import { useSetPubkeyBlocked } from "../app/hooks/contacts/useContactActions";
-import { useContacts } from "../app/hooks/contacts/useDisplayContacts";
+import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useSetStatus, useTranslation } from "../app/hooks/shell";
 import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
 import { profileCacheAtom } from "@linky-fit/linky-core/state/contacts/profiles";

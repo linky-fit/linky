@@ -3,8 +3,13 @@ import { createId } from "@linky-fit/linksync";
 import { Effect, Exit } from "effect";
 import React, { act } from "react";
 import { expect, it, vi } from "vitest";
-import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import { useContactEditor, useContactEditorWatchers } from "./useContactEditor";
+import { RegistryContext } from "@linky-fit/linkstr-react";
+import { makeTestAppRegistry } from "../../../testUtils/appRegistry";
+import { renderIntoDocument as renderBare } from "../../../testUtils/renderIntoDocument";
+import {
+  useContactEditor,
+  useContactEditorWatchers,
+} from "@linky-fit/linky-core/react/contacts/useContactEditor";
 
 const relays = vi.hoisted(() => ({
   fetchProfile: vi.fn(async () => Exit.succeed({ profile: null })),
@@ -22,11 +27,27 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => {
     }),
   };
 });
-vi.mock("./useContactSuggestions", () => ({
+vi.mock("@linky-fit/linky-core/react/contacts/useContactSuggestions", () => ({
   useContactSuggestions: () => {},
 }));
-const routing = vi.hoisted(() => ({ navigateTo: vi.fn() }));
-vi.mock("../../../hooks/useRouting", () => routing);
+
+const registry = makeTestAppRegistry();
+const renderIntoDocument = async (element: React.ReactElement) => {
+  const view = await renderBare(
+    <RegistryContext.Provider value={registry}>
+      {element}
+    </RegistryContext.Provider>,
+  );
+  return {
+    ...view,
+    rerender: (next: React.ReactElement) =>
+      view.rerender(
+        <RegistryContext.Provider value={registry}>
+          {next}
+        </RegistryContext.Provider>,
+      ),
+  };
+};
 
 type Params = Parameters<typeof useContactEditor>[0];
 const contactId = createId<"Contact">();
@@ -39,8 +60,9 @@ const params: Params = {
     update: () => Effect.void,
   },
   currentNpub: null,
+  navigate: vi.fn(),
   restoreContact: vi.fn(async () => ({ ok: true as const })),
-  route: { kind: "contactEdit", id: contactId },
+  screen: "contactEdit",
   selectedContactMetadata: null,
   selectedContact: initialContact,
   setStatus: vi.fn(),
@@ -49,11 +71,10 @@ const params: Params = {
 
 interface EditorProps {
   selectedContact: Params["selectedContact"];
-  route: Params["route"];
 }
 
-const Editor = ({ selectedContact, route }: EditorProps) => {
-  const editorParams = { ...params, selectedContact, route };
+const Editor = ({ selectedContact }: EditorProps) => {
+  const editorParams = { ...params, selectedContact };
   useContactEditorWatchers(editorParams);
   const { editingId, form, setForm } = useContactEditor(editorParams);
   return (
@@ -69,25 +90,19 @@ const Editor = ({ selectedContact, route }: EditorProps) => {
 
 it("keeps unsaved edits through contact updates, but resets them when changing contacts", async () => {
   const view = await renderIntoDocument(
-    <Editor selectedContact={initialContact} route={params.route} />,
+    <Editor selectedContact={initialContact} />,
   );
   await act(async () => {
     view.container.querySelector("button")?.click();
   });
   expect(view.container.querySelector("output")?.textContent).toBe(contactId);
   await view.rerender(
-    <Editor
-      selectedContact={{ ...initialContact, name: "Synced name" }}
-      route={params.route}
-    />,
+    <Editor selectedContact={{ ...initialContact, name: "Synced name" }} />,
   );
   expect(view.container.querySelector("output")?.textContent).toBe(contactId);
   expect(view.container.querySelector("input")?.value).toBe("Unsaved name");
   await view.rerender(
-    <Editor
-      selectedContact={{ id: otherId, name: "Bob" }}
-      route={{ kind: "contactEdit", id: otherId }}
-    />,
+    <Editor selectedContact={{ id: otherId, name: "Bob" }} />,
   );
   expect(view.container.querySelector("output")?.textContent).toBe(otherId);
   expect(view.container.querySelector("input")?.value).toBe("Bob");
@@ -103,7 +118,7 @@ it("looks an npub up by its kind-0 profile only, without a relay text search", a
   const Search = () => {
     const { searchNewContact } = useContactEditor({
       ...params,
-      route: { kind: "contactNew" },
+      screen: "contactNew",
     });
     React.useEffect(() => {
       searches.push(searchNewContact);
@@ -138,7 +153,7 @@ it("restores a deleted contact instead of adding it again", async () => {
       contacts: [{ id: deletedId, npub, archivedAtSec: 10 }],
       contactsRepository: { insert, update: () => Effect.void },
       restoreContact,
-      route: { kind: "contactNew" },
+      screen: "contactNew",
     });
     React.useEffect(() => {
       adders.push(addNewContactFromSearchResult);
@@ -163,7 +178,7 @@ it("restores a deleted contact instead of adding it again", async () => {
 
   expect(restoreContact).toHaveBeenCalledWith(deletedId);
   expect(insert).not.toHaveBeenCalled();
-  expect(routing.navigateTo).toHaveBeenCalledWith({ route: "contacts" });
+  expect(params.navigate).toHaveBeenCalledWith({ kind: "contacts" });
   await view.unmount();
 });
 
@@ -196,7 +211,7 @@ it("drops search hits claiming a NIP-05 the domain verified to someone else", as
   const Search = () => {
     const { searchNewContact } = useContactEditor({
       ...params,
-      route: { kind: "contactNew" },
+      screen: "contactNew",
     });
     React.useEffect(() => {
       searches.push(searchNewContact);

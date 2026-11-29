@@ -8,8 +8,8 @@ import {
   Stack,
   Text,
 } from "@linky-fit/ui";
-import type { ContactSearchCandidate } from "../app/hooks/contacts/useContactCandidates";
-import { useVerifiedNip05 } from "../app/hooks/contacts/useVerifiedNip05";
+import type { ContactSearchCandidate } from "@linky-fit/linky-core/react/contacts/useContactCandidates";
+import { useVerifiedNip05 } from "@linky-fit/linky-core/react/contacts/useVerifiedNip05";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import {
   formatShortLightningAddress,

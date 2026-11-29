@@ -1,7 +1,4 @@
-import {
-  toContactText,
-  toContactTextFields,
-} from "@linky-fit/linky-core/lib/contactFields";
+import { toContactText, toContactTextFields } from "../../lib/contactFields";
 import {
   encodeNpub,
   type ProfileMetadata,
@@ -22,32 +19,26 @@ import {
 } from "@linky-fit/linksync";
 import { Exit } from "effect";
 import React from "react";
-import { ContactId } from "@linky-fit/linky-core/lib/evoluIds";
-import { navigateTo } from "../../../hooks/useRouting";
-import { loadCachedProfile, saveCachedProfile } from "../../../profileCache";
-import type { Route } from "../../../types/route";
+import { ContactId } from "../../lib/evoluIds";
+import { loadCachedProfile, saveCachedProfile } from "../../lib/profileCache";
 import {
   getContactGroups,
   serializeContactGroups,
-} from "@linky-fit/linky-core/utils/contactGroups";
-import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
-import { getBestNostrName } from "@linky-fit/linky-core/utils/formatting";
+} from "../../utils/contactGroups";
+import { isDeletedContact } from "../../utils/contactName";
+import { getBestNostrName } from "../../utils/formatting";
 import {
   DEFAULT_NIP05_DOMAIN,
   resolveNip05Input,
-} from "../../../utils/nostrNip05";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import { NOSTR_SEARCH_RELAYS } from "../../../utils/nostrRelays";
-import { normalizeContactSearchQuery } from "../../../utils/profileShareUrl";
+} from "../../utils/nostrNip05";
+import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { normalizeContactSearchQuery } from "../../utils/profileShareUrl";
 import {
   getContactPublicProfile,
   resolveContactProfile,
 } from "../../lib/contactProfile";
-import {
-  runWrite,
-  type WriteOutcome,
-} from "@linky-fit/linky-core/lib/storeWrite";
-import { contactsCommandsAtom } from "@linky-fit/linky-core/state/contacts/commands";
+import { runWrite, type WriteOutcome } from "../../lib/storeWrite";
+import { contactsCommandsAtom } from "../../state/contacts/commands";
 import {
   contactFormAtom,
   contactNewPrefillAtom,
@@ -56,23 +47,23 @@ import {
   makeEmptyContactForm,
   recentlyAddedContactIdAtom,
   type ContactFormDraft,
-} from "@linky-fit/linky-core/state/contacts/contactForm";
-import { profileCacheAtom } from "@linky-fit/linky-core/state/contacts/profiles";
-import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
-import type {
-  ContactFormState,
-  ContactRowLike,
-} from "@linky-fit/linky-core/types/appTypes";
+} from "../../state/contacts/contactForm";
+import { profileCacheAtom } from "../../state/contacts/profiles";
+import { currentNpubAtom } from "../../state/session/session";
+import type { ContactFormState, ContactRowLike } from "../../types/appTypes";
 import { useSetStatus, useTranslation } from "../shell";
-import { useReadNavIntent, useSetNavIntent } from "../shell/navIntents";
+import { platformAtom } from "../../state/platform";
+import { makeNostrRelays } from "../../utils/nostrRelays";
+import { useReadNavIntent, useSetNavIntent } from "../navIntents";
 import { useContactsRepository } from "../useLinksync";
-import { useContacts, useRouteContact } from "./useDisplayContacts";
+import { useContacts } from "./useDisplayContacts";
+import type { ContactsNavigate } from "./contactsDestination";
 import { useContactSuggestions } from "./useContactSuggestions";
 import {
   useContactCandidates,
   type ContactSearchCandidate,
 } from "./useContactCandidates";
-import type { Translate } from "@linky-fit/linky-core/i18n/index";
+import type { Translate } from "../../i18n/index";
 
 const CONTACT_SEARCH_RESULT_LIMIT = 6;
 
@@ -88,13 +79,17 @@ type SelectedContactRow = ContactRowLike & { id: ContactId };
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 type ContactFieldsPatch = Mutable<ContactPatch> & { id: ContactId };
 
+/** The contact form screen on display; `other` is any screen without the form. */
+export type ContactEditorScreen = "contactNew" | "contactEdit" | "other";
+
 interface UseContactEditorParams {
   contacts: readonly ContactRow[];
   contactsRepository: Pick<ContactsRepository, "insert" | "update">;
   currentNpub: string | null;
   /** Brings a deleted contact back; a duplicate of one is restored, not added twice. */
   restoreContact: (id: ContactId) => Promise<WriteOutcome>;
-  route: Route;
+  screen: ContactEditorScreen;
+  navigate: ContactsNavigate;
   selectedContactMetadata: ProfileMetadata | null | undefined;
   selectedContact: SelectedContactRow | null;
   setStatus: (status: string) => void;
@@ -135,14 +130,27 @@ const useContactFormState = () => {
   };
 };
 
-/** The editor's inputs for the contact the route is about. */
-export const useContactEditorParams = (
-  route: Route,
-): UseContactEditorParams => {
+/** The editor's inputs for the screen on display and the contact it is about. */
+export const useContactEditorParams = ({
+  screen,
+  selectedContactId,
+  navigate,
+}: {
+  readonly screen: ContactEditorScreen;
+  readonly selectedContactId: string | null;
+  readonly navigate: ContactsNavigate;
+}): UseContactEditorParams => {
+  const { kv } = useAtomValue(platformAtom);
   const contacts = useContacts();
   const contactsRepository = useContactsRepository();
   const currentNpub = useAtomValue(currentNpubAtom);
-  const selectedContact = useRouteContact(route);
+  const selectedContact = React.useMemo(
+    () =>
+      selectedContactId
+        ? (contacts.find((contact) => contact.id === selectedContactId) ?? null)
+        : null,
+    [contacts, selectedContactId],
+  );
   const metadataByNpub = useAtomValue(
     profileCacheAtom,
     (cache) => cache.metadataByNpub,
@@ -159,8 +167,8 @@ export const useContactEditorParams = (
     ) {
       return metadataByNpub[selectedContactNpub];
     }
-    return loadCachedProfile(selectedContactNpub)?.metadata ?? undefined;
-  }, [metadataByNpub, selectedContactNpub]);
+    return loadCachedProfile(kv, selectedContactNpub)?.metadata ?? undefined;
+  }, [kv, metadataByNpub, selectedContactNpub]);
   const setStatus = useSetStatus();
   const { t } = useTranslation();
   const { restoreContact } = useAtomSuspense(contactsCommandsAtom).value;
@@ -168,8 +176,9 @@ export const useContactEditorParams = (
     contacts,
     contactsRepository,
     currentNpub,
+    navigate,
     restoreContact,
-    route,
+    screen,
     selectedContact,
     selectedContactMetadata,
     setStatus,
@@ -185,7 +194,8 @@ export const useContactEditorParams = (
 export const useContactEditorWatchers = ({
   contacts,
   currentNpub,
-  route,
+  navigate,
+  screen,
   selectedContactMetadata,
   selectedContact,
 }: UseContactEditorParams) => {
@@ -195,7 +205,7 @@ export const useContactEditorWatchers = ({
     contactNewPrefillAtom,
   );
   const setContactNewStep = useAtomSet(contactNewStepAtom);
-  const previousRouteKindRef = React.useRef<Route["kind"] | null>(null);
+  const previousScreenRef = React.useRef<ContactEditorScreen | null>(null);
   const readSavedContactNpub = useReadNavIntent("openSavedContactNpub");
   const setSavedContactNpub = useSetNavIntent("openSavedContactNpub");
 
@@ -212,17 +222,17 @@ export const useContactEditorWatchers = ({
     .sort()
     .join("\n");
   useContactSuggestions(
-    route.kind === "contactNew",
+    screen === "contactNew",
     contactSuggestionKnownNpubsKey,
   );
 
   const seededEditContactIdRef = React.useRef<ContactId | null>(null);
 
   React.useEffect(() => {
-    const previousRouteKind = previousRouteKindRef.current;
-    previousRouteKindRef.current = route.kind;
+    const previousScreen = previousScreenRef.current;
+    previousScreenRef.current = screen;
 
-    if (route.kind === "contactNew") {
+    if (screen === "contactNew") {
       seededEditContactIdRef.current = null;
       setEditingId(null);
       setContactEditInitial(null);
@@ -234,14 +244,14 @@ export const useContactEditorWatchers = ({
           groups: [],
         });
         setContactNewPrefill(null);
-      } else if (previousRouteKind !== "contactNew") {
+      } else if (previousScreen !== "contactNew") {
         setForm(makeEmptyContactForm());
         setContactNewStep("search");
       }
       return;
     }
 
-    if (route.kind !== "contactEdit") {
+    if (screen !== "contactEdit") {
       seededEditContactIdRef.current = null;
       return;
     }
@@ -279,7 +289,7 @@ export const useContactEditorWatchers = ({
     });
   }, [
     contactNewPrefill,
-    route.kind,
+    screen,
     selectedContactMetadata,
     selectedContact,
     setContactEditInitial,
@@ -299,8 +309,8 @@ export const useContactEditorWatchers = ({
     );
     if (!existing?.id) return;
     setSavedContactNpub(null);
-    navigateTo({ route: "contact", id: ContactId.orThrow(existing.id) });
-  }, [contacts, readSavedContactNpub, setSavedContactNpub]);
+    navigate({ kind: "contact", id: ContactId.orThrow(existing.id) });
+  }, [contacts, navigate, readSavedContactNpub, setSavedContactNpub]);
 };
 
 /** The new/edit contact form and its actions; free of effects, so any screen may use it. */
@@ -308,13 +318,15 @@ export const useContactEditor = ({
   contacts,
   contactsRepository,
   currentNpub,
+  navigate,
   restoreContact,
-  route,
+  screen,
   selectedContactMetadata,
   selectedContact,
   setStatus,
   t,
 }: UseContactEditorParams) => {
+  const { kv, config } = useAtomValue(platformAtom);
   const {
     contactEditInitial,
     editingId,
@@ -347,7 +359,7 @@ export const useContactEditor = ({
         setRecentlyAddedContactId(id);
         setStatus(t("contactRestored"));
         clearContactForm();
-        navigateTo({ route: "contacts" });
+        navigate({ kind: "contacts" });
       } else {
         setStatus(`${t("errorPrefix")}: ${result.error}`);
       }
@@ -355,6 +367,7 @@ export const useContactEditor = ({
     },
     [
       clearContactForm,
+      navigate,
       restoreContact,
       setIsSavingContact,
       setRecentlyAddedContactId,
@@ -386,9 +399,9 @@ export const useContactEditor = ({
 
     return getContactPublicProfile(
       npub,
-      loadCachedProfile(npub)?.metadata ?? undefined,
+      loadCachedProfile(kv, npub)?.metadata ?? undefined,
     );
-  }, [form.npub, selectedContact, selectedContactMetadata]);
+  }, [form.npub, kv, selectedContact, selectedContactMetadata]);
 
   const handleSaveContact = React.useCallback(async () => {
     if (isSavingContact) return; // Prevent double-click
@@ -411,7 +424,9 @@ export const useContactEditor = ({
     let lnAddress = lnAddressInput;
 
     if (rawNpub) {
-      const nip05Result = await resolveNip05Input(rawNpub);
+      const nip05Result = await resolveNip05Input(rawNpub, {
+        proxyOrigin: config.lnurlProxyOrigin,
+      });
       if (nip05Result.kind === "resolved") {
         npub = nip05Result.npub;
         if (
@@ -445,7 +460,7 @@ export const useContactEditor = ({
 
     if (npub && currentProfileNpub && npub === currentProfileNpub) {
       setStatus(t("contactIsYou"));
-      navigateTo({ route: "profile" });
+      navigate({ kind: "profile" });
       setIsSavingContact(false);
       return;
     }
@@ -464,7 +479,7 @@ export const useContactEditor = ({
         }
         setIsSavingContact(false);
         setStatus(t("contactExists"));
-        navigateTo({ route: "contact", id: ContactId.orThrow(duplicate.id) });
+        navigate({ kind: "contact", id: ContactId.orThrow(duplicate.id) });
         return;
       }
     }
@@ -478,7 +493,7 @@ export const useContactEditor = ({
     });
     const selectedNpub = normalizeNpubIdentifier(selectedContact?.npub ?? "");
     const cachedMetadata = npub
-      ? (loadCachedProfile(npub)?.metadata ?? undefined)
+      ? (loadCachedProfile(kv, npub)?.metadata ?? undefined)
       : undefined;
     const publicProfile =
       editingId && selectedContact && npub && selectedNpub === npub
@@ -606,20 +621,21 @@ export const useContactEditor = ({
       }
     }
 
-    if (route.kind === "contactEdit" && editingId) {
-      navigateTo({ route: "contact", id: editingId });
+    if (screen === "contactEdit" && editingId) {
+      navigate({ kind: "contact", id: editingId });
       setIsSavingContact(false);
       return;
     }
 
     clearContactForm();
-    navigateTo({ route: "contacts" });
+    navigate({ kind: "contacts" });
     setIsSavingContact(false);
   }, [
     setIsSavingContact,
     clearContactForm,
     contactEditInitial,
     contacts,
+    config.lnurlProxyOrigin,
     contactsRepository,
     currentNpub,
     editingId,
@@ -628,8 +644,10 @@ export const useContactEditor = ({
     form.name,
     form.npub,
     isSavingContact,
+    kv,
+    navigate,
     restoreDuplicate,
-    route.kind,
+    screen,
     selectedContact,
     setRecentlyAddedContactId,
     setStatus,
@@ -652,7 +670,7 @@ export const useContactEditor = ({
       const toCandidates = (hits: ReadonlyArray<ProfileSearchHit>) =>
         hits.map((hit) => {
           const npub = encodeNpub(hit.pubkey);
-          saveCachedProfile(npub, hit.metadata, hit.updatedAt);
+          saveCachedProfile(kv, npub, hit.metadata, hit.updatedAt);
           return toSearchCandidate(npub, hit.metadata, rawQuery, {
             isExactMatch: false,
             lnAddress: "",
@@ -662,7 +680,7 @@ export const useContactEditor = ({
       const exit = await searchProfilesOneShot({
         options: {
           limit: CONTACT_SEARCH_RESULT_LIMIT,
-          searchRelays: NOSTR_SEARCH_RELAYS,
+          searchRelays: makeNostrRelays(config.nostrRelays).searchRelays,
           // Linky users first; fresh accounts carry only the synthetic
           // `npub…@linky.fit` lud16, so the raw suffix is the signal.
           preferredDomains: [DEFAULT_NIP05_DOMAIN],
@@ -672,7 +690,7 @@ export const useContactEditor = ({
       });
       return Exit.isFailure(exit) ? [] : toCandidates(exit.value);
     },
-    [searchProfilesOneShot, toSearchCandidate],
+    [config.nostrRelays, kv, searchProfilesOneShot, toSearchCandidate],
   );
 
   /**
@@ -685,7 +703,7 @@ export const useContactEditor = ({
       query?: string,
       onProgress?: (result: ContactSearchResult) => void,
     ): Promise<ContactSearchResult> => {
-      if (route.kind !== "contactNew") return { kind: "empty" };
+      if (screen !== "contactNew") return { kind: "empty" };
 
       const rawQuery = normalizeContactSearchQuery(query ?? form.npub);
       if (!rawQuery) return { kind: "empty" };
@@ -730,7 +748,7 @@ export const useContactEditor = ({
       }
       return { kind: "not_found", query: rawQuery };
     },
-    [form.npub, resolveExactContact, route.kind, searchProfileCandidates],
+    [form.npub, resolveExactContact, screen, searchProfileCandidates],
   );
 
   const addNewContactFromSearchResult = React.useCallback(
@@ -746,7 +764,7 @@ export const useContactEditor = ({
       const currentProfileNpub = normalizeNpubIdentifier(currentNpub ?? "");
       if (currentProfileNpub && npub === currentProfileNpub) {
         setStatus(t("contactIsYou"));
-        navigateTo({ route: "profile" });
+        navigate({ kind: "profile" });
         return;
       }
 
@@ -759,7 +777,7 @@ export const useContactEditor = ({
           return;
         }
         setStatus(t("contactExists"));
-        navigateTo({ route: "contact", id: ContactId.orThrow(duplicate.id) });
+        navigate({ kind: "contact", id: ContactId.orThrow(duplicate.id) });
         return;
       }
 
@@ -791,7 +809,7 @@ export const useContactEditor = ({
       setRecentlyAddedContactId(id);
       setStatus(t("contactSaved"));
       clearContactForm();
-      navigateTo({ route: "contacts" });
+      navigate({ kind: "contacts" });
       setIsSavingContact(false);
     },
     [
@@ -801,6 +819,7 @@ export const useContactEditor = ({
       contactsRepository,
       currentNpub,
       isSavingContact,
+      navigate,
       restoreDuplicate,
       setRecentlyAddedContactId,
       setStatus,
@@ -836,12 +855,12 @@ export const useContactEditor = ({
   // and empties the form field, so the public value shows as placeholder.
   const resetEditedContactFieldFromNostr = React.useCallback(
     (field: "name" | "lnAddress") => {
-      if (route.kind !== "contactEdit") return;
+      if (screen !== "contactEdit") return;
       if (!editingId) return;
 
       const npub = normalizeNpubIdentifier(form.npub);
       const metadata = npub
-        ? (loadCachedProfile(npub)?.metadata ?? null)
+        ? (loadCachedProfile(kv, npub)?.metadata ?? null)
         : null;
 
       if (field === "name") {
@@ -868,7 +887,8 @@ export const useContactEditor = ({
     [
       editingId,
       form.npub,
-      route.kind,
+      kv,
+      screen,
       setContactEditInitial,
       setForm,
       updateContactFields,
@@ -877,7 +897,7 @@ export const useContactEditor = ({
 
   const contactEditsSavable = React.useMemo(() => {
     if (!editingId) return false;
-    if (route.kind !== "contactEdit") return false;
+    if (screen !== "contactEdit") return false;
     const initial = contactEditInitial;
     if (!initial || initial.id !== editingId) return false;
 
@@ -903,7 +923,7 @@ export const useContactEditor = ({
     form.lnAddress,
     form.name,
     form.npub,
-    route.kind,
+    screen,
   ]);
 
   return {

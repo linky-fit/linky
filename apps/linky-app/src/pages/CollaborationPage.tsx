@@ -1,6 +1,6 @@
 import { ListRow, Section, Stack, Text } from "@linky-fit/ui";
 import React from "react";
-import { useProxyPaymentPayerContacts } from "../app/hooks/contacts/useDisplayContacts";
+import { useProxyPaymentPayerContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useTranslation } from "../app/hooks/shell";
 import {
   useCashContacts,

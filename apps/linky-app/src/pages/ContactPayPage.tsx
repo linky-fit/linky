@@ -10,8 +10,8 @@ import {
 } from "@linky-fit/ui";
 import { useEffect, useState, type FC } from "react";
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
-import { useRoutePeopleContact } from "../app/hooks/contacts/useDisplayContacts";
-import { useNostrPictureByNpub } from "../app/hooks/contacts/useProfileCache";
+import { useRoutePeopleContact } from "../app/hooks/contacts/useRouteContacts";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import { useWalletBalance } from "../app/hooks/wallet/useWalletInventory";
 import {

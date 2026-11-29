@@ -52,7 +52,7 @@ import {
   useOnchainTransferRecords,
   useOnchainTransfersRepository,
   useTransactionRecords,
-} from "./useLinksync";
+} from "@linky-fit/linky-core/react/useLinksync";
 import { useOwnNprofile } from "./useOwnNprofile";
 import { useWalletCommands } from "./wallet/useWalletCommands";
 

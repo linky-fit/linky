@@ -7,7 +7,7 @@ import {
   contactSummaryLabel,
   type ContactSummary,
 } from "../contacts/useContactSummaries";
-import { useRecurringPaymentRecords } from "../useLinksync";
+import { useRecurringPaymentRecords } from "@linky-fit/linky-core/react/useLinksync";
 
 /** Live recurring payments, soonest due first. */
 export const useRecurringPaymentOrders = (): RecurringPaymentOrder[] => {

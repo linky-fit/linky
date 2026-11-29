@@ -1,7 +1,7 @@
 import { Avatar, NavigationRail, Pressable } from "@linky-fit/ui";
 import React from "react";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import { useEffectiveProfile } from "../app/hooks/profile/useEffectiveProfile";
+import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
 import { useTranslation } from "../app/hooks/shell";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import {

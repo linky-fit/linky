@@ -2,7 +2,7 @@ import React from "react";
 import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
-import { useContactRows } from "../useLinksync";
+import { useContactRows } from "@linky-fit/linky-core/react/useLinksync";
 
 export interface ContactSummary {
   deleted: boolean;

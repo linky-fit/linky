@@ -16,14 +16,14 @@ import {
 } from "@linky-fit/ui";
 import type { FC } from "react";
 import React from "react";
-import { useNostrPictureByNpub } from "../app/hooks/contacts/useProfileCache";
-import { useEffectiveProfile } from "../app/hooks/profile/useEffectiveProfile";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
+import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
 import {
   useBeacon,
   useBeaconSupport,
   useNearbyContacts,
 } from "../app/hooks/useBeacon";
-import { useContactRows } from "../app/hooks/useLinksync";
+import { useContactRows } from "@linky-fit/linky-core/react/useLinksync";
 import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import { navigateTo } from "../hooks/useRouting";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";

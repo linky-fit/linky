@@ -22,7 +22,7 @@ import { useSendTokenMessage } from "../payments/useSendTokenMessage";
 import {
   useAccountHydrated,
   useRecurringPaymentsRepository,
-} from "../useLinksync";
+} from "@linky-fit/linky-core/react/useLinksync";
 
 interface UseRecurringPaymentsParams {
   dismissPaymentSending: () => void;

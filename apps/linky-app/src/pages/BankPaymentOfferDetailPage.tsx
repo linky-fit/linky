@@ -1,11 +1,9 @@
 import { Button, Row, Text } from "@linky-fit/ui";
 import React from "react";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import {
-  useChatContact,
-  useContacts,
-} from "../app/hooks/contacts/useDisplayContacts";
-import { useNostrPictureByNpub } from "../app/hooks/contacts/useProfileCache";
+import { useChatContact } from "../app/hooks/contacts/useRouteContacts";
+import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useChatMessages, useChatSend } from "../app/hooks/messages/useChat";
 import {
   useCopyText,

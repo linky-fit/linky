@@ -10,7 +10,16 @@ export interface NostrRelayConfig {
   readonly allowInsecureLocalhostRelays: boolean;
   /** Relays the build uses instead of the recommendation; empty keeps it. */
   readonly pinnedRelays: ReadonlyArray<string>;
+  /** NIP-50 relays for profile text search; empty takes Linky's defaults. */
+  readonly searchRelays: ReadonlyArray<string>;
 }
+
+// The default read relays do not index kind-0 content, so contact search
+// would find nothing without NIP-50 relays.
+const DEFAULT_NOSTR_SEARCH_RELAYS = [
+  "wss://search.nos.today",
+  "wss://nostr.wine",
+];
 
 export const relayIdentity = (url: string): string => new URL(url).href;
 
@@ -32,12 +41,14 @@ type CachedRelayLists = typeof CachedRelayListsSchema.Type;
 export const makeNostrRelays = ({
   allowInsecureLocalhostRelays,
   pinnedRelays,
+  searchRelays,
 }: NostrRelayConfig) => {
   const isRelayUrl = (value: string): value is RelayUrl =>
     Schema.is(RelayUrl)(value) &&
     (new URL(value).protocol === "wss:" || allowInsecureLocalhostRelays);
 
   const envRelays = Array.from(new Set(pinnedRelays.filter(isRelayUrl)));
+  const envSearchRelays = Array.from(new Set(searchRelays.filter(isRelayUrl)));
 
   const recommendedNostrRelays = (
     recommended: RecommendedRelays,
@@ -47,6 +58,10 @@ export const makeNostrRelays = ({
   return {
     isRelayUrl,
     recommendedNostrRelays,
+    searchRelays:
+      envSearchRelays.length > 0
+        ? envSearchRelays
+        : DEFAULT_NOSTR_SEARCH_RELAYS.filter(isRelayUrl),
 
     isRecommendedNostrRelay: (
       url: string,

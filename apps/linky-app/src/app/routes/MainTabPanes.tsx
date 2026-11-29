@@ -20,22 +20,20 @@ import {
   useOpenNewContactPage,
   useOpenContactCandidate,
 } from "../hooks/contacts/useContactActions";
-import {
-  useContactEditor,
-  useContactEditorParams,
-} from "../hooks/contacts/useContactEditor";
+import { useContactEditorParams } from "../hooks/contacts/contactsNavigation";
+import { useContactEditor } from "@linky-fit/linky-core/react/contacts/useContactEditor";
 import {
   isContactsSearchExact,
   useContactsSearchPeer,
-} from "../hooks/contacts/useContactsSearchPeer";
+} from "@linky-fit/linky-core/react/contacts/useContactsSearchPeer";
 import { useContactsListView } from "../hooks/contacts/useContactsList";
 import {
   useDisplayContacts,
   useNostrStatusByNpub,
   useNpubMessageContactInfo,
   type DisplayContact,
-} from "../hooks/contacts/useDisplayContacts";
-import { useNostrPictureByNpub } from "../hooks/contacts/useProfileCache";
+} from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useStartContactsGuide } from "../hooks/guide/useContactsGuideControls";
 import { useContactsOnboarding } from "../hooks/guide/useContactsOnboarding";
 import { useMintIcons } from "../hooks/mint/useMintInfo";

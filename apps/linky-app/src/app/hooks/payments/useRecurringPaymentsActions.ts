@@ -28,7 +28,7 @@ import {
   recurringSchedulerAtom,
 } from "@linky-fit/linky-core/state/wallet/recurring";
 import { usePushToast, useTranslation } from "../shell";
-import { useRecurringPaymentsRepository } from "../useLinksync";
+import { useRecurringPaymentsRepository } from "@linky-fit/linky-core/react/useLinksync";
 
 export type { RecurringPaymentInput } from "@linky-fit/linky-core/lib/recurringPaymentStore";
 

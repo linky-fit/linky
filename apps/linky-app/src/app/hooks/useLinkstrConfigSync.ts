@@ -12,7 +12,7 @@ import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/ins
 import { buildLinkstrConfig as buildCoreLinkstrConfig } from "@linky-fit/linky-core/lib/linkstrConfig";
 import { nostrRelayConfig } from "../../utils/nostrRelays";
 import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
-import { useInboxCursorsRepository } from "./useLinksync";
+import { useInboxCursorsRepository } from "@linky-fit/linky-core/react/useLinksync";
 
 /** `inboxCursors` is null before sign-in, where the cursor stays on this device. */
 export const buildLinkstrConfig = (

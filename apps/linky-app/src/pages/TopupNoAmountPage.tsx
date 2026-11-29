@@ -1,6 +1,6 @@
 import { Button, EmptyState, QRCode, Stack, Text } from "@linky-fit/ui";
 import React from "react";
-import { useEffectiveProfile } from "../app/hooks/profile/useEffectiveProfile";
+import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
 import { useCopyText, useTranslation } from "../app/hooks/shell";
 import { formatShortLightningAddress } from "@linky-fit/linky-core/utils/formatting";
 

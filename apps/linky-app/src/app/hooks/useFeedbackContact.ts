@@ -12,8 +12,11 @@ import {
   type ContactSummary,
 } from "./contacts/useContactSummaries";
 import { usePushToast, useTranslation } from "./shell";
-import { useNavIntent, useSetNavIntent } from "./shell/navIntents";
-import { useContactsRepository } from "./useLinksync";
+import {
+  useNavIntent,
+  useSetNavIntent,
+} from "@linky-fit/linky-core/react/navIntents";
+import { useContactsRepository } from "@linky-fit/linky-core/react/useLinksync";
 
 type FeedbackContactRow = ContactNameRowLike & {
   id: ContactId;

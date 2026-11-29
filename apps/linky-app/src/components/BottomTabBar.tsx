@@ -2,7 +2,7 @@ import { Avatar, Stack, TabBar } from "@linky-fit/ui";
 import type { NavItem } from "@linky-fit/ui";
 import React from "react";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import { useEffectiveProfile } from "../app/hooks/profile/useEffectiveProfile";
+import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { navigateTo } from "../hooks/useRouting";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";

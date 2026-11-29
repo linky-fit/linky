@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { usePushToast, useSetStatus } from "@linky-fit/linky-core/react/shell";
 import { writeClipboardText } from "../../../platform/clipboard";
 import {
   applyAmountInputKey,
@@ -21,13 +22,12 @@ import {
   paidOverlayAtom,
   paidOverlayCommandsAtom,
 } from "@linky-fit/linky-core/state/shell/paidOverlay";
-import { statusAtom } from "@linky-fit/linky-core/state/shell/status";
-import { toastCommandsAtom } from "@linky-fit/linky-core/state/shell/toasts";
 
 // The page-facing shell: copy, amounts, statuses, toasts and the paid
 // overlay. Screens import these from this module, so tests mock it once.
 
 export { useTranslation };
+export { usePushToast, useSetStatus };
 
 /** Amounts in the user's display currency, and the amount keypad's input rules. */
 export const useDisplayAmounts = () => {
@@ -87,11 +87,6 @@ export const useDisplayCurrencyCycle = () => {
   );
   return { allowedDisplayCurrencies, cycleDisplayCurrency };
 };
-
-/** Reports a status line, shown as a toast. */
-export const useSetStatus = () => useAtomSet(statusAtom);
-
-export const usePushToast = () => useAtomValue(toastCommandsAtom).pushToast;
 
 export const useCopyText = (): ((value: string) => Promise<void>) => {
   const pushToast = usePushToast();

@@ -1,6 +1,6 @@
 import { Stack, StatusLine } from "@linky-fit/ui";
 import React from "react";
-import { useAccountHydrated } from "../app/hooks/useLinksync";
+import { useAccountHydrated } from "@linky-fit/linky-core/react/useLinksync";
 import { useDeferredOnlineReady } from "../hooks/useDeferredOnlineReady";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 

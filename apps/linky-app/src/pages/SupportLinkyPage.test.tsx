@@ -22,7 +22,7 @@ const { createRecurringPayment, navigateTo, pushToast } = vi.hoisted(() => ({
 vi.mock("../app/hooks/shell", async () =>
   (await import("../testUtils/shellHooks")).shellHooksMock({ pushToast }),
 );
-vi.mock("../app/hooks/shell/navIntents", () => ({
+vi.mock("@linky-fit/linky-core/react/navIntents", () => ({
   useSetNavIntent: () => vi.fn(),
 }));
 vi.mock("../app/hooks/payments/useRecurringPaymentsActions", () => ({
@@ -41,7 +41,7 @@ vi.mock("../app/hooks/useFeedbackContact", () => ({
     saved: true,
   }),
 }));
-vi.mock("../app/hooks/contacts/useDisplayContacts", () => ({
+vi.mock("@linky-fit/linky-core/react/contacts/useDisplayContacts", () => ({
   useContacts: () => [{ id: LINKY_ID, npub: FEEDBACK_CONTACT_NPUB }],
 }));
 vi.mock("../hooks/useRouting", () => ({ navigateTo }));

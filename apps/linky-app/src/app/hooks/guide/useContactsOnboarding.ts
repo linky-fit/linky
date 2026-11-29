@@ -13,7 +13,10 @@ import {
   contactsOnboardingDismissedAtom,
 } from "@linky-fit/linky-core/state/shell/guide";
 import { useTranslation } from "../shell";
-import { useSetting, useSettingsRepository } from "../useLinksync";
+import {
+  useSetting,
+  useSettingsRepository,
+} from "@linky-fit/linky-core/react/useLinksync";
 import { useWalletBalance } from "../wallet/useWalletInventory";
 import { useStopContactsGuide } from "./useContactsGuideControls";
 import {

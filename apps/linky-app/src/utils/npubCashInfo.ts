@@ -10,7 +10,7 @@ import { NPUB_CASH_SERVER_BASE_URL } from "./npubCashServer";
 import {
   getOwnLightningAddressFromUsername,
   normalizeOwnLightningUsername,
-} from "./npubCashUsernameClaim";
+} from "@linky-fit/linky-core/utils/npubCashUsernameClaim";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   asNonEmptyString,

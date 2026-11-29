@@ -15,7 +15,7 @@ import {
   useShardRotation,
   useShardSummaries,
   useSyncOwnerIds,
-} from "../useLinksync";
+} from "@linky-fit/linky-core/react/useLinksync";
 
 export const useEvoluErrorType = () =>
   useAtomValue(evoluLastErrorAtom)?.type ?? null;

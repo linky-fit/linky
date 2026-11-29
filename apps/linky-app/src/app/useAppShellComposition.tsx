@@ -30,7 +30,10 @@ import {
   useSetStatus,
 } from "./hooks/shell";
 import { useLoginCommands } from "./hooks/shell/login";
-import { useNavIntent, useSetNavIntent } from "./hooks/shell/navIntents";
+import {
+  useNavIntent,
+  useSetNavIntent,
+} from "@linky-fit/linky-core/react/navIntents";
 import { useCancelNfcWrite } from "./hooks/shell/nfc";
 import { useProvideOwnerCommands } from "./hooks/shell/ownerCommands";
 import { useScanCommands, useScanIsOpen } from "./hooks/shell/scan";
@@ -43,7 +46,7 @@ import {
   useConversationsRepository,
   useSetting,
   useTransactionsRepository,
-} from "./hooks/useLinksync";
+} from "@linky-fit/linky-core/react/useLinksync";
 import { useLnurlAuth } from "./hooks/useLnurlAuth";
 import { useChatIdOfMessage } from "./hooks/useSharedListing";
 import { useSiteLogin } from "./hooks/useSiteLogin";

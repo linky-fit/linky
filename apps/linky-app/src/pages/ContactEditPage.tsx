@@ -2,11 +2,9 @@ import { Button, EmptyState, IconButton, Row } from "@linky-fit/ui";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import type { FC } from "react";
 import { useBlockEditedContact } from "../app/hooks/contacts/useContactActions";
-import {
-  useContactEditor,
-  useContactEditorParams,
-} from "../app/hooks/contacts/useContactEditor";
-import { useRoutePeopleContact } from "../app/hooks/contacts/useDisplayContacts";
+import { useContactEditorParams } from "../app/hooks/contacts/contactsNavigation";
+import { useContactEditor } from "@linky-fit/linky-core/react/contacts/useContactEditor";
+import { useRoutePeopleContact } from "../app/hooks/contacts/useRouteContacts";
 import { useTranslation } from "../app/hooks/shell";
 import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import type { Route } from "../types/route";

@@ -11,7 +11,7 @@ import {
   useIdentityRepository,
   useAppOwnerId,
   useInboxCursorsRepository,
-} from "../useLinksync";
+} from "@linky-fit/linky-core/react/useLinksync";
 import { useProvideOwnerCommands } from "../shell/ownerCommands";
 import { useProfileAuthDomain } from "../useProfileAuthDomain";
 

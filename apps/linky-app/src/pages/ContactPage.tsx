@@ -11,12 +11,12 @@ import {
 import { useMemo, type FC } from "react";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useOpenContactPay } from "../app/hooks/contacts/useContactActions";
+import { useRoutePeopleContact } from "../app/hooks/contacts/useRouteContacts";
 import {
   useNostrStatusByNpub,
   useProxyPaymentCurrenciesOf,
-  useRoutePeopleContact,
-} from "../app/hooks/contacts/useDisplayContacts";
-import { useNostrPictureByNpub } from "../app/hooks/contacts/useProfileCache";
+} from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useCopyText, useTranslation } from "../app/hooks/shell";
 import { useWalletBalance } from "../app/hooks/wallet/useWalletInventory";
 import { payWithCashuEnabledAtom } from "@linky-fit/linky-core/state/wallet/prefs";
@@ -33,7 +33,7 @@ import {
   formatShortLightningAddress,
   formatShortNpub,
 } from "@linky-fit/linky-core/utils/formatting";
-import { useVerifiedNip05 } from "../app/hooks/contacts/useVerifiedNip05";
+import { useVerifiedNip05 } from "@linky-fit/linky-core/react/contacts/useVerifiedNip05";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 

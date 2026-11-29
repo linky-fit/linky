@@ -7,14 +7,14 @@ import type { ContactId } from "@linky-fit/linksync";
 import type { RecurringIntervalUnit } from "@linky-fit/recurring-payment";
 import { Button, SegmentedControl, Stack, Text } from "@linky-fit/ui";
 import React from "react";
-import { useContacts } from "../app/hooks/contacts/useDisplayContacts";
+import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useRecurringPaymentsActions } from "../app/hooks/payments/useRecurringPaymentsActions";
 import {
   useDisplayAmounts,
   usePushToast,
   useTranslation,
 } from "../app/hooks/shell";
-import { useSetNavIntent } from "../app/hooks/shell/navIntents";
+import { useSetNavIntent } from "@linky-fit/linky-core/react/navIntents";
 import { useLinkyContact } from "../app/hooks/useFeedbackContact";
 import { recurringAmountFromInput } from "../app/lib/recurringAmount";
 import { nextFullHourSec } from "../app/lib/recurringPaymentDisplay";

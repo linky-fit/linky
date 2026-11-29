@@ -6,7 +6,7 @@ import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { checkOnchainPayouts } from "../lib/onchainPayouts";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { onchainTransfersAtom } from "@linky-fit/linky-core/state/wallet/onchainTransfers";
-import { useOnchainTransfersRepository } from "./useLinksync";
+import { useOnchainTransfersRepository } from "@linky-fit/linky-core/react/useLinksync";
 
 /**
  * Looks on chain for the payout of the paid sends to `payoutAddress` the

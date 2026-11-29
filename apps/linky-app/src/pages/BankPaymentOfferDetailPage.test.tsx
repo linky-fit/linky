@@ -18,7 +18,7 @@ const { appShellMock } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("../app/hooks/contacts/useProfileCache", () => ({
+vi.mock("@linky-fit/linky-core/react/contacts/useProfileCache", () => ({
   useNostrPictureByNpub: () => ({
     npub1alice: "https://example.com/alice.jpg",
   }),
