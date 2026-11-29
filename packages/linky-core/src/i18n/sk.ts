@@ -606,6 +606,7 @@ export const sk = {
   chatReplyUnavailable: "Pôvodná správa nie je dostupná",
   chatEditing: "Upravujete",
   chatEdited: "upravené",
+  chatUnreadDivider: "Nové správy",
   send: "Odoslať",
 
   profile: "Profil",

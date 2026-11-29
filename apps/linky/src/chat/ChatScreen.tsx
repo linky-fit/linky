@@ -1,0 +1,551 @@
+import { decodeNpub } from "@linky-fit/linkstr";
+import { useAtomValue } from "@linky-fit/linkstr-react";
+import { formatChatMessagePreviewText } from "@linky-fit/linky-core/lib/chatMessageDisplay";
+import {
+  buildChatMessageViewModels,
+  type ChatMessageViewModel,
+} from "@linky-fit/linky-core/lib/chatMessageViewModels";
+import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
+import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
+import type { ContactsNavigate } from "@linky-fit/linky-core/react/contacts/contactsDestination";
+import {
+  useOpenContactPay,
+  useOpenNpubMessageContact,
+  useUnknownSenderActions,
+} from "@linky-fit/linky-core/react/contacts/useContactActions";
+import { useChatContactById } from "@linky-fit/linky-core/react/contacts/useChatContact";
+import {
+  useDisplayContacts,
+  useMentionContacts,
+  useNpubMessageContactInfo,
+  type ChatSelectedContact,
+} from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
+import {
+  useDisplayAmounts,
+  useDisplayCurrencyCycle,
+} from "@linky-fit/linky-core/react/displayAmounts";
+import {
+  useChatReplyEdit,
+  useResetChatContexts,
+} from "@linky-fit/linky-core/react/messages/useChatComposer";
+import { useSetStatus } from "@linky-fit/linky-core/react/shell";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { useCashuTokenMessageInfo } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
+import { useMintIcons } from "@linky-fit/linky-core/react/wallet/useMintInfo";
+import { useReceivedSatByRequestId } from "@linky-fit/linky-core/react/wallet/useReceivedSatByRequestId";
+import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
+import {
+  contactsAtom,
+  contactsLoadedAtom,
+} from "@linky-fit/linky-core/state/contacts/readModel";
+import {
+  chatMessagesAtom,
+  messageRowsAtom,
+  reactionsByMessageIdAtom,
+} from "@linky-fit/linky-core/state/messages/readModel";
+import {
+  currentNpubAtom,
+  currentPubkeyAtom,
+} from "@linky-fit/linky-core/state/session/session";
+import { payWithCashuEnabledAtom } from "@linky-fit/linky-core/state/wallet/prefs";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import { FEEDBACK_CONTACT_NPUB } from "@linky-fit/linky-core/utils/constants";
+import {
+  formatChatDayLabel,
+  normalizeLocale,
+} from "@linky-fit/linky-core/utils/formatting";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
+import {
+  Avatar,
+  Button,
+  Dialog,
+  EmptyState,
+  IconButton,
+  LoadingState,
+  Notice,
+  Pressable,
+  Row,
+  shadow,
+  Stack,
+  Text,
+  VirtualList,
+  type VirtualListHandle,
+} from "@linky-fit/ui";
+import { Redirect } from "expo-router";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { AppScreen } from "../navigation/AppScreen";
+import {
+  openTab,
+  useNavigate,
+  useRoute,
+  useRouteItem,
+  useTabsAtBottom,
+} from "../navigation/navigate";
+import { routePath, type RouteOf } from "../navigation/routes";
+import { useWalletCommands } from "../wallet/useWalletCommands";
+import { useLoadedBalance } from "../wallet/useBalance";
+import { ChatComposer } from "./ChatComposer";
+import { ChatMessageRow, type ChatRowActions } from "./ChatMessageRow";
+import { MessageActionsSheet } from "./MessageActionsSheet";
+import { usePublishOpenChat } from "./openChat";
+import { useChatActions } from "./useChatActions";
+
+/** Messages added to the list each time it scrolls near its oldest one. */
+const PAGE_SIZE = 60;
+
+const chatIdOf = (id: string) => id;
+const keyOfRow = (viewModel: ChatMessageViewModel) => viewModel.message.id;
+
+/** The conversation ids the device knows: saved contacts, unknown senders and peers opened from a search. */
+const useKnownChatIds = (): ReadonlyArray<string> | null => {
+  const contacts = useAtomValue(contactsAtom);
+  const contactsLoaded = useAtomValue(contactsLoadedAtom);
+  const messageRows = useAtomValue(messageRowsAtom);
+  const unknownNames = useAtomValue(unknownNamesAtom);
+  const { unknownContacts } = useDisplayContacts();
+  return useMemo(() => {
+    if (!contactsLoaded || messageRows === null) return null;
+    const opened = Object.keys(unknownNames).flatMap((npub) => {
+      const id = buildUnknownContactId(decodeNpub(npub));
+      return id ? [id] : [];
+    });
+    return [
+      ...contacts.map((contact) => String(contact.id)),
+      ...unknownContacts.map((contact) => String(contact.id)),
+      ...opened,
+    ];
+  }, [contacts, contactsLoaded, messageRows, unknownContacts, unknownNames]);
+};
+
+/** A conversation with a contact or an unknown sender. */
+export function ChatScreen() {
+  const { t } = useTranslation();
+  const route = useRoute("chat");
+  const chat = useRouteItem("chat", "id", useKnownChatIds(), chatIdOf);
+  if (route === null || chat._tag === "NotFound")
+    return <Redirect href={routePath({ kind: "contacts" })} />;
+  if (chat._tag === "Loading")
+    return (
+      <AppScreen route={route} fill>
+        <LoadingState label={t("loading")} />
+      </AppScreen>
+    );
+  return <Conversation key={chat.value} route={route} chatId={chat.value} />;
+}
+
+function Conversation({
+  route,
+  chatId,
+}: {
+  readonly route: RouteOf<"chat">;
+  readonly chatId: string;
+}) {
+  const { t } = useTranslation();
+  const contact = useChatContactById(chatId);
+  usePublishOpenChat(chatId);
+  if (contact === null)
+    return (
+      <AppScreen route={route} fill>
+        <EmptyState title={t("contactNotFound")} />
+      </AppScreen>
+    );
+  return <ConversationBody route={route} chatId={chatId} contact={contact} />;
+}
+
+function ConversationBody({
+  route,
+  chatId,
+  contact,
+}: {
+  readonly route: RouteOf<"chat">;
+  readonly chatId: string;
+  readonly contact: ChatSelectedContact;
+}) {
+  const { lang, t } = useTranslation();
+  const setStatus = useSetStatus();
+  const { push, replace } = useNavigate();
+  const tabsAtBottom = useTabsAtBottom();
+  const { formatDisplayedAmountText } = useDisplayAmounts();
+  const { allowedDisplayCurrencies, cycleDisplayCurrency } =
+    useDisplayCurrencyCycle();
+  const { getMintIconUrl, markMintIconFailed } = useMintIcons();
+  const getCashuTokenMessageInfo = useCashuTokenMessageInfo();
+  const getNpubMessageContactInfo = useNpubMessageContactInfo();
+  const mentionContacts = useMentionContacts();
+  const receivedSatByRequestId = useReceivedSatByRequestId();
+  const reactionsByMessageId = useAtomValue(reactionsByMessageIdAtom);
+  const chatMessages = useAtomValue(chatMessagesAtom(chatId));
+  const ownPubkey = useAtomValue(currentPubkeyAtom);
+  const ownNpub = useAtomValue(currentNpubAtom);
+  const payWithCashuEnabled = useAtomValue(payWithCashuEnabledAtom);
+  const balance = useLoadedBalance();
+  const walletCommands = useWalletCommands();
+  const contacts = useAtomValue(contactsAtom);
+  const list = useRef<VirtualListHandle>(null);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [away, setAway] = useState(false);
+  const [actionsFor, setActionsFor] = useState<ChatMessageViewModel | null>(
+    null,
+  );
+  const [confirmBlock, setConfirmBlock] = useState(false);
+
+  const navigate = useCallback<ContactsNavigate>(
+    (destination) => {
+      switch (destination.kind) {
+        case "contacts":
+        case "profile":
+          openTab(destination.kind, tabsAtBottom);
+          return;
+        case "chat":
+          replace(destination);
+          return;
+        default:
+          push(destination);
+      }
+    },
+    [push, replace, tabsAtBottom],
+  );
+  const openContactPay = useOpenContactPay(navigate);
+  const openNpubContact = useOpenNpubMessageContact(navigate);
+  const { addUnknownContactFromChat, blockUnknownContactFromChat } =
+    useUnknownSenderActions(contact, navigate);
+
+  const scrollToLatest = useCallback(
+    () => list.current?.scrollToStart({ animated: false }),
+    [],
+  );
+  const actions = useChatActions(chatId, contact, scrollToLatest);
+  const composer = useChatReplyEdit(chatId);
+  const resetContexts = useResetChatContexts();
+
+  // The cursor as the conversation opened, so the divider stays where the unread messages began.
+  const [unreadAfterSec] = useState(
+    () =>
+      contacts.find((candidate) => candidate.id === chatId)
+        ?.chatLastSeenAtSec ?? 0,
+  );
+
+  const npub = normalizeNpubIdentifier(contact.npub ?? "");
+  const hasUnknownPubkey = Boolean((contact.unknownPubkeyHex ?? "").trim());
+  const isUnknown = contact.isUnknownContact === true;
+  const ln = (contact.lnAddress ?? "").trim();
+  const cashuBalance = balance?.cashuBalance ?? 0;
+  const viewModels = useMemo(
+    () =>
+      buildChatMessageViewModels({
+        bankPaymentOfferMessages: [],
+        cashuBalanceAfterMelt: balance?.cashuBalanceAfterMelt ?? 0,
+        cashuIsBusy: balance?.cashuIsBusy ?? false,
+        chatMessages,
+        chatOwnPubkeyHex: ownPubkey,
+        formatDisplayedAmountText,
+        peerSeenSinceSec: contact.chatPeerSeenSinceSec ?? 0,
+        peerSeenUpToSec: contact.chatPeerSeenAtSec ?? 0,
+        reactionsByMessageId,
+        receivedSatByRequestId,
+        t,
+      }),
+    [
+      balance?.cashuBalanceAfterMelt,
+      balance?.cashuIsBusy,
+      chatMessages,
+      contact.chatPeerSeenAtSec,
+      contact.chatPeerSeenSinceSec,
+      formatDisplayedAmountText,
+      ownPubkey,
+      reactionsByMessageId,
+      receivedSatByRequestId,
+      t,
+    ],
+  );
+  const firstUnreadId = useMemo(
+    () =>
+      unreadAfterSec > 0
+        ? (chatMessages.find(
+            (message) =>
+              message.direction === "in" &&
+              (message.createdAtSec || 0) > unreadAfterSec,
+          )?.id ?? null)
+        : null,
+    [chatMessages, unreadAfterSec],
+  );
+  const rows = useMemo(
+    () => viewModels.slice(-visibleCount).reverse(),
+    [viewModels, visibleCount],
+  );
+
+  const locale = normalizeLocale(lang);
+  const dayLabel = useCallback(
+    (ms: number) => formatChatDayLabel(ms, lang, t),
+    [lang, t],
+  );
+  const canCycleUnit = allowedDisplayCurrencies.length > 1;
+  // Rows keep one set of actions, so a row re-renders only when what it shows changes.
+  const latest = useLatest({
+    viewModels,
+    react: actions.react,
+    decline: actions.declinePaymentRequest,
+    openNpubContact,
+    cycleDisplayCurrency,
+    markMintIconFailed,
+    walletCommands,
+  });
+  const rowActions = useMemo<ChatRowActions>(
+    () => ({
+      onOpenActions: (message: LocalNostrMessage) =>
+        setActionsFor(
+          latest.current.viewModels.find(
+            (viewModel) => viewModel.message.id === message.id,
+          ) ?? null,
+        ),
+      onReact: (message, emoji) => latest.current.react(message, emoji),
+      onOpenNpubContact: (npub) => latest.current.openNpubContact(npub),
+      onCycleDisplayUnit: canCycleUnit
+        ? () => latest.current.cycleDisplayCurrency()
+        : undefined,
+      onMintIconError: (url) => latest.current.markMintIconFailed(url),
+      onPayPaymentRequest: (message, request) =>
+        void latest.current
+          .walletCommands?.()
+          .payChatPaymentRequest(message, request),
+      onDeclinePaymentRequest: (message) =>
+        void latest.current.decline(message),
+    }),
+    [canCycleUnit, latest],
+  );
+
+  const replyPreviewText = useMemo(() => {
+    const reply = composer.replyContext;
+    if (reply?.replyToContent)
+      return formatChatMessagePreviewText({
+        content: reply.replyToContent,
+        formatDisplayedAmountText,
+        t,
+      });
+    if (!reply?.replyToId) return "";
+    const replied = chatMessages.find(
+      (message) => (message.rumorId ?? "").trim() === reply.replyToId,
+    );
+    return formatChatMessagePreviewText({
+      content: replied?.content ?? "",
+      deleted: replied ? isDeletedMessage(replied) : false,
+      direction: replied?.direction ?? null,
+      formatDisplayedAmountText,
+      t,
+    });
+  }, [chatMessages, composer.replyContext, formatDisplayedAmountText, t]);
+
+  const pictures = useNostrPictureByNpub();
+  const name = (contact.name ?? "").trim();
+  const savedId = isUnknown ? null : contacts.find((c) => c.id === chatId)?.id;
+  const canPay =
+    !isUnknown && (Boolean(ln) || (payWithCashuEnabled && Boolean(npub)));
+  const canStartPay = Boolean(ln || npub) && cashuBalance > 0;
+  const hasRecipient = Boolean(npub || hasUnknownPubkey);
+
+  const closeActions = () => setActionsFor(null);
+  const selected = actionsFor;
+
+  return (
+    <AppScreen
+      route={route}
+      fill
+      onBack={undefined}
+      content={
+        <Pressable
+          gap="$sm"
+          flexShrink={1}
+          testID="chat-contact"
+          aria-label={savedId ? t("contact") : t("messagesTitle")}
+          disabled={!savedId}
+          onPress={() => {
+            if (savedId) push({ kind: "contact", id: savedId });
+          }}
+        >
+          <Avatar
+            name={name}
+            uri={contactPictureUrl(npub ?? "", pictures) ?? undefined}
+            size="sm"
+          />
+          <Text variant="title" color="$colorStrong" numberOfLines={1}>
+            {name || t("messagesTitle")}
+          </Text>
+        </Pressable>
+      }
+      trailing={
+        savedId ? (
+          <IconButton
+            icon="Pencil"
+            size="sm"
+            accessibilityLabel={t("edit")}
+            testID="chat-edit-contact"
+            onPress={() => push({ kind: "contactEdit", id: savedId })}
+          />
+        ) : null
+      }
+    >
+      <Stack testID="chat-panel" flex={1} minHeight={0} gap="$none">
+        {isUnknown ? (
+          <Stack paddingHorizontal="$xl" paddingTop="$sm">
+            <Notice
+              tone="accent"
+              icon="Info"
+              title={t("chatUnknownContactWarning")}
+              description={
+                <Row gap="$sm" paddingTop="$xs">
+                  <Button
+                    flex={1}
+                    testID="chat-unknown-add"
+                    onPress={() => void addUnknownContactFromChat()}
+                  >
+                    {t("addContact")}
+                  </Button>
+                  <Button
+                    flex={1}
+                    variant="secondary"
+                    testID="chat-unknown-block"
+                    onPress={() => setConfirmBlock(true)}
+                  >
+                    {t("blockContact")}
+                  </Button>
+                </Row>
+              }
+            />
+          </Stack>
+        ) : null}
+        {!hasRecipient ? (
+          <Stack paddingHorizontal="$xl" paddingTop="$sm">
+            <Notice tone="accent" title={t("chatMissingContactNpub")} />
+          </Stack>
+        ) : null}
+        <Stack
+          flex={1}
+          minHeight={0}
+          position="relative"
+          width="100%"
+          maxWidth="$contentWidth"
+          alignSelf="center"
+        >
+          <VirtualList
+            ref={list}
+            testID="chat-messages"
+            inverted
+            gap="xxs"
+            gutter="lg"
+            data={rows}
+            keyOf={keyOfRow}
+            onEndReached={() =>
+              setVisibleCount((count) =>
+                count < viewModels.length ? count + PAGE_SIZE : count,
+              )
+            }
+            onAwayFromStartChange={setAway}
+            empty={<EmptyState title={t("chatEmpty")} />}
+            renderItem={(viewModel) => (
+              <ChatMessageRow
+                viewModel={viewModel}
+                firstUnread={viewModel.message.id === firstUnreadId}
+                locale={locale}
+                t={t}
+                formatChatDayLabel={dayLabel}
+                formatDisplayedAmountText={formatDisplayedAmountText}
+                getCashuTokenMessageInfo={getCashuTokenMessageInfo}
+                getMintIconUrl={getMintIconUrl}
+                getNpubMessageContactInfo={getNpubMessageContactInfo}
+                actions={rowActions}
+              />
+            )}
+          />
+          {away ? (
+            <Stack
+              position="absolute"
+              right="$lg"
+              bottom="$md"
+              zIndex="$sticky"
+            >
+              <IconButton
+                icon="ChevronDown"
+                variant="secondary"
+                accessibilityLabel={t("chatScrollToLatest")}
+                testID="chat-scroll-latest"
+                boxShadow={shadow.raised}
+                onPress={() => list.current?.scrollToStart()}
+              />
+            </Stack>
+          ) : null}
+        </Stack>
+        <ChatComposer
+          draft={actions.chatDraft}
+          setDraft={actions.setChatDraft}
+          sendBusy={actions.chatSendIsBusy}
+          onSend={actions.send}
+          canSend={
+            hasRecipient &&
+            !actions.chatSendIsBusy &&
+            Boolean(actions.chatDraft.trim())
+          }
+          replyContext={composer.replyContext}
+          replyPreviewText={replyPreviewText}
+          onCancelReply={composer.onCancelReply}
+          editContext={composer.editContext}
+          onCancelEdit={composer.onCancelEdit}
+          mentionContacts={mentionContacts}
+          ownNpub={ownNpub}
+          payment={{
+            canPay,
+            canRequest: !isUnknown && hasRecipient,
+            canStartPay,
+            busy: balance?.cashuIsBusy ?? false,
+            isFeedbackContact: npub === FEEDBACK_CONTACT_NPUB,
+            pay: () => openContactPay(chatId, true),
+            request: () => openContactPay(chatId, true, "request"),
+          }}
+          onAttach={() => setStatus(t("screenNotBuilt"))}
+          getCashuTokenMessageInfo={getCashuTokenMessageInfo}
+          getMintIconUrl={getMintIconUrl}
+          getNpubMessageContactInfo={getNpubMessageContactInfo}
+        />
+      </Stack>
+      {selected ? (
+        <MessageActionsSheet
+          canCopy={!selected.privateImageInfo}
+          canDelete={selected.canDelete}
+          canEdit={selected.canEdit}
+          canReplyOrReact={selected.canReplyOrReact}
+          onClose={closeActions}
+          onCopy={() => actions.copy(selected.message)}
+          onDelete={() => void actions.deleteMessage(selected.message)}
+          onEdit={() => composer.onEditChatMessage(selected.message)}
+          onReact={(emoji) => actions.react(selected.message, emoji)}
+          onReply={() => composer.onReplyToChatMessage(selected.message)}
+        />
+      ) : null}
+      <Dialog
+        open={confirmBlock}
+        onOpenChange={setConfirmBlock}
+        title={t("chatUnknownContactBlockConfirm")}
+        actions={
+          <>
+            <Button
+              variant="danger"
+              testID="chat-unknown-block-confirm"
+              onPress={() => {
+                setConfirmBlock(false);
+                resetContexts();
+                void blockUnknownContactFromChat();
+              }}
+            >
+              {t("blockContact")}
+            </Button>
+            <Button variant="secondary" onPress={() => setConfirmBlock(false)}>
+              {t("cancel")}
+            </Button>
+          </>
+        }
+      />
+    </AppScreen>
+  );
+}

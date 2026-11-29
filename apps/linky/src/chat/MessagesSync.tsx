@@ -131,9 +131,7 @@ export function MessagesSync({
   const peerSeen = usePeerSeenWindows({ contacts, conversations });
   const route = useMemo(
     () =>
-      openChatId === null
-        ? { kind: "none" }
-        : { kind: "chat", id: openChatId },
+      openChatId === null ? { kind: "none" } : { kind: "chat", id: openChatId },
     [openChatId],
   );
   const isAppActive = useCallback(() => active, [active]);

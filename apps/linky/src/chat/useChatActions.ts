@@ -1,0 +1,206 @@
+import {
+  RegistryContext,
+  useAtom,
+  useAtomSuspense,
+  useAtomValue,
+} from "@linky-fit/linkstr-react";
+import { buildLinkyPaymentRequestDeclineMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
+import { parsePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
+import type { ChatSelectedContact } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import {
+  chatMessageCopyText,
+  useChatDraft,
+} from "@linky-fit/linky-core/react/messages/useChatComposer";
+import { useDeleteChatMessage } from "@linky-fit/linky-core/react/messages/useDeleteChatMessage";
+import { useEditChatMessage } from "@linky-fit/linky-core/react/messages/useEditChatMessage";
+import { useMessageWrites } from "@linky-fit/linky-core/react/messages/useMessageWrites";
+import { useSendChatMessage } from "@linky-fit/linky-core/react/messages/useSendChatMessage";
+import { useSendReaction } from "@linky-fit/linky-core/react/messages/useSendReaction";
+import { useSetStatus } from "@linky-fit/linky-core/react/shell";
+import {
+  useConversationsRepository,
+  useUnknownSendersRepository,
+} from "@linky-fit/linky-core/react/useLinksync";
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import {
+  chatSendBusyAtom,
+  editContextAtom,
+  replyContextAtom,
+} from "@linky-fit/linky-core/state/messages/chat";
+import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
+import { reactionsByMessageIdAtom } from "@linky-fit/linky-core/state/messages/readModel";
+import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import {
+  useCallback,
+  useContext,
+  useRef,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
+import { useCopyText } from "../contacts/clipboard";
+
+// The send and edit hooks serve several screens; this one is always the conversation.
+const CHAT_ROUTE = { kind: "chat" } as const;
+
+/**
+ * Sending, editing, reacting to, deleting and copying the messages of the
+ * conversation with `contact`. A send asked for while one runs is dropped,
+ * so a double tap sends once, and text typed while it runs stays in the field.
+ */
+export const useChatActions = (
+  chatId: string,
+  contact: ChatSelectedContact | null,
+  onSent: () => void,
+) => {
+  const { t } = useTranslation();
+  const setStatus = useSetStatus();
+  const copyText = useCopyText();
+  const registry = useContext(RegistryContext);
+  const chatWrites = useAtomSuspense(chatWritesAtom).value;
+  const currentNsec = useAtomValue(currentNsecAtom);
+  const [chatDraft, setChatDraft] = useChatDraft(chatId);
+  const [replyContext, setReplyContext] = useAtom(replyContextAtom);
+  const [editContext, setEditContext] = useAtom(editContextAtom);
+  const [chatSendIsBusy, setChatSendIsBusy] = useAtom(chatSendBusyAtom);
+  const reactionsByMessageId = useAtomValue(reactionsByMessageIdAtom);
+  const writes = useMessageWrites({
+    conversations: useConversationsRepository(),
+    unknownSenders: useUnknownSendersRepository(),
+  });
+
+  const sentDraftRef = useRef<string | null>(null);
+  const keepNewerDraft = useCallback<Dispatch<SetStateAction<string>>>(
+    (next) =>
+      setChatDraft((current) => {
+        const value = typeof next === "function" ? next(current) : next;
+        return value === "" && current !== sentDraftRef.current
+          ? current
+          : value;
+      }),
+    [setChatDraft],
+  );
+  const readReplyContext = useCallback(
+    () => registry.get(replyContextAtom),
+    [registry],
+  );
+
+  const sendChatMessage = useSendChatMessage({
+    appendLocalNostrMessage: chatWrites.appendLocalNostrMessage,
+    attachedListing: null,
+    chatDraft,
+    chatSendIsBusy,
+    clearAttachedListing: () => {},
+    currentNsec,
+    route: CHAT_ROUTE,
+    replyContext,
+    readReplyContext,
+    selectedContact: contact,
+    setReplyContext,
+    setChatDraft: keepNewerDraft,
+    setChatSendIsBusy,
+    setStatus,
+    t,
+    triggerChatScrollToBottom: onSent,
+    updateLocalNostrMessage: chatWrites.updateLocalNostrMessage,
+    privateImages: null,
+  });
+  const editChatMessage = useEditChatMessage({
+    chatDraft,
+    chatSendIsBusy,
+    currentNsec,
+    editContext,
+    route: CHAT_ROUTE,
+    selectedContact: contact,
+    setChatDraft: keepNewerDraft,
+    setChatSendIsBusy,
+    setEditContext,
+    setStatus,
+    t,
+    updateLocalNostrMessage: chatWrites.updateLocalNostrMessage,
+  });
+
+  const runningRef = useRef(false);
+  const send = useCallback(async () => {
+    if (runningRef.current) return;
+    runningRef.current = true;
+    sentDraftRef.current = chatDraft;
+    try {
+      if (editContext) await editChatMessage();
+      else await sendChatMessage();
+    } finally {
+      runningRef.current = false;
+      sentDraftRef.current = null;
+    }
+  }, [chatDraft, editChatMessage, editContext, sendChatMessage]);
+
+  const declinePaymentRequest = useCallback(
+    async (message: LocalNostrMessage) => {
+      const requestRumorId = (message.rumorId ?? "").trim();
+      if (!requestRumorId) return;
+      await sendChatMessage({
+        clearDraft: false,
+        replyContext: {
+          replyToId: requestRumorId,
+          rootMessageId: (message.rootMessageId ?? "").trim() || requestRumorId,
+          replyToContent: message.content.trim() || null,
+        },
+        text: buildLinkyPaymentRequestDeclineMessage(requestRumorId),
+      });
+    },
+    [sendChatMessage],
+  );
+
+  const sendReaction = useSendReaction({
+    appendLocalNostrReaction: writes.appendLocalNostrReaction,
+    currentNsec,
+    reactionsByMessageId,
+    route: CHAT_ROUTE,
+    selectedContact: contact,
+    setStatus,
+    softDeleteLocalNostrReaction: writes.softDeleteLocalNostrReaction,
+    t,
+    updateLocalNostrReaction: writes.updateLocalNostrReaction,
+  });
+  const react = useCallback(
+    (message: LocalNostrMessage, emoji: string) => {
+      const messageRumorId = (message.rumorId ?? "").trim();
+      const messageAuthorPubkey = message.pubkey.trim();
+      if (!messageRumorId || !messageAuthorPubkey) return;
+      void sendReaction({
+        emoji,
+        messageAuthorPubkey,
+        messageRumorId,
+        targetKind: parsePrivateImageMessage(message.content)
+          ? "image"
+          : "text",
+      });
+    },
+    [sendReaction],
+  );
+
+  const deleteMessage = useDeleteChatMessage({
+    currentNsec,
+    markLocalNostrMessageDeleted: writes.markLocalNostrMessageDeleted,
+    selectedContact: contact,
+    setStatus,
+    t,
+  });
+
+  const copy = useCallback(
+    (message: LocalNostrMessage) =>
+      void copyText(chatMessageCopyText(message.content, t)),
+    [copyText, t],
+  );
+
+  return {
+    chatDraft,
+    chatSendIsBusy,
+    copy,
+    declinePaymentRequest,
+    deleteMessage,
+    react,
+    send,
+    setChatDraft,
+  };
+};

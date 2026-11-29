@@ -1,5 +1,5 @@
-import { ContactPlaceholder } from "../../../src/contacts/ContactPlaceholder";
+import { ChatScreen } from "../../../src/chat/ChatScreen";
 
-export default function ChatScreen() {
-  return <ContactPlaceholder kind="chat" />;
+export default function ChatRoute() {
+  return <ChatScreen />;
 }
