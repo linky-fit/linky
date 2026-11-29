@@ -97,6 +97,17 @@ describe("ManualPayScreen", () => {
     );
   });
 
+  it("waits for the wallet's owner before it sends anything", async () => {
+    const container = await render(<ManualPayScreen />, makeTestAppRegistry());
+    await typeInto(
+      byTestId<HTMLInputElement>(container, "manual-pay-input"),
+      "lnbc10n1invoice",
+    );
+    expect(
+      byTestId(container, "manual-pay-continue")?.hasAttribute("disabled"),
+    ).toBe(true);
+  });
+
   it("sends a double tap once", async () => {
     const container = await renderScreen();
     await typeInto(

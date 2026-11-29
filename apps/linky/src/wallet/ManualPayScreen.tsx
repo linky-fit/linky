@@ -45,13 +45,13 @@ export function ManualPayScreen() {
     [contacts, normalizedQuery],
   );
   const submit = useSingleFlight(async () => {
-    if (!query) return;
+    if (!query || scan === null) return;
     const exact = findExactContact(contacts, query);
     if (exact) {
       push({ kind: "contactPay", id: exact.id });
       return;
     }
-    await scan?.read().handleScannedText(expandedAlias ?? query);
+    await scan.read().handleScannedText(expandedAlias ?? query);
   });
   return (
     <AppScreen route={{ kind: "manualPay" }}>
@@ -78,9 +78,10 @@ export function ManualPayScreen() {
                 : t("manualPayFormatsHint")
             }
           />
+          {/* The wallet's owner mounts once the account's stores are read. */}
           <Button
-            disabled={!query || submit.busy}
-            loading={submit.busy}
+            disabled={!query || submit.busy || scan === null}
+            loading={submit.busy || scan === null}
             testID="manual-pay-continue"
             onPress={() => void submit.run()}
           >

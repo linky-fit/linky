@@ -89,6 +89,7 @@ export function TopupScreen() {
             variant="ghost"
             size="sm"
             icon="ClipboardPaste"
+            disabled={scan === null}
             onPress={() => void pasteAmountOrScanValue()}
           >
             {t("paste")}
