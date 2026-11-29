@@ -22,15 +22,16 @@ import {
   currentNsecAtom,
   currentPubkeyAtom,
 } from "@linky-fit/linky-core/state/session/session";
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
+import { MessagesSync } from "../chat/MessagesSync";
 import { useCurrentRoute } from "../navigation/navigate";
 import { useNetworkReady } from "./useNetworkReady";
 
 /**
  * The signed-in identity's Nostr runtime with the people watchers: the
- * profiles of every contact and the own one, and the mute list. They run once
- * the account is hydrated and its identity settled, while the device is online
- * and the app in the foreground.
+ * profiles of every contact and the own one, the mute list, and the messaging
+ * engine. They run once the account is hydrated and its identity settled,
+ * while the device is online and the app in the foreground.
  */
 export function PeopleSync() {
   const { kv, config } = useAtomValue(platformAtom);
@@ -59,7 +60,11 @@ export function PeopleSync() {
     );
   }, [config.nostrRelays, inboxCursors, kv, nsec, relayUrls, setLinkstrConfig]);
 
-  useMuteListSync({ enabled, pubkey, retryKey: network.readyCount });
+  const { muteListSynced } = useMuteListSync({
+    enabled,
+    pubkey,
+    retryKey: network.readyCount,
+  });
 
   const { cache, setMetadataByNpub, setPictureByNpub, setStatusByNpub } =
     useProfileCache();
@@ -81,5 +86,10 @@ export function PeopleSync() {
     pictureByNpub: cache.pictureByNpub,
     statusByNpub: cache.statusByNpub,
   });
-  return null;
+  return (
+    // The message store opens after the people watchers; waiting for it must not hold them back.
+    <Suspense fallback={null}>
+      <MessagesSync networkEnabled={enabled} muteListSynced={muteListSynced} />
+    </Suspense>
+  );
 }
