@@ -44,8 +44,9 @@ export class AutoswapDraft extends Schema.Class<AutoswapDraft>("AutoswapDraft")(
 export interface AutoswapEstimateOptions {
   /**
    * Count every input fee the move can pay, so `totalFromSource` is the most
-   * a `claim` held to it as `maxFromSource` takes, and price a sweep at the
-   * largest amount whose total fits the balance. Omitted: the default
+   * a `claim` held to it as `maxFromSource` takes, and price a sweep by a
+   * bounded search for an amount whose total fits the balance, the largest
+   * such amount only when the total grows with the amount. Omitted: the default
    * estimate, whose `inputFee` is an allowance over the source's proofs.
    */
   readonly exact?: boolean;
@@ -59,8 +60,9 @@ export class AutoswapEstimate extends Schema.Class<AutoswapEstimate>(
   targetMint: MintUrl,
   /**
    * What the target mint would issue. A default sweep prices its first
-   * attempt, the balance less `inputFee`; an exact sweep the largest amount
-   * whose `totalFromSource` fits the balance.
+   * attempt, the balance less `inputFee`; an exact sweep an amount whose
+   * `totalFromSource` fits the balance, found by a bounded search, which is
+   * the largest that fits only when the total grows with the amount.
    */
   amount: Amount,
   /** Lightning fee reserve the source mint quoted for the invoice. */
