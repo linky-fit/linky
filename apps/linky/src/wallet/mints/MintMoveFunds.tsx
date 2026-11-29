@@ -1,0 +1,216 @@
+import type { AutoswapEstimate } from "@linky-fit/linkshu";
+import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { useAmountInputKeypad } from "@linky-fit/linky-core/react/wallet/useAmountInputKeypad";
+import {
+  useMoveMintFunds,
+  type MintMove,
+} from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
+import {
+  Button,
+  EmptyState,
+  ListRow,
+  Notice,
+  Section,
+  Stack,
+  Text,
+} from "@linky-fit/ui";
+import { useState } from "react";
+import { readClipboardText } from "../../contacts/clipboard";
+import { AmountKeypad } from "../AmountKeypad";
+import { useSingleFlight } from "../useSingleFlight";
+import { MintRow } from "./MintParts";
+
+const parseSat = (value: string): number | null => {
+  const amount = Number.parseInt(value.trim(), 10);
+  return Number.isSafeInteger(amount) && amount > 0 ? amount : null;
+};
+
+/** The move the user priced, with the source balance it was priced against. */
+interface Estimated {
+  readonly move: MintMove;
+  readonly sourceBalance: number;
+  readonly estimate: AutoswapEstimate;
+}
+
+/** A sweep's estimate prices its first attempt; the claim steps down until the fees fit the balance. */
+const estimateRows = (
+  estimate: AutoswapEstimate,
+  sweptBalance: number | null,
+) => {
+  const overshoot =
+    sweptBalance === null
+      ? 0
+      : Math.max(0, estimate.totalFromSource - sweptBalance);
+  return {
+    arrives: estimate.amount - overshoot,
+    inputFee: estimate.inputFee,
+    leaves: estimate.totalFromSource - overshoot,
+    lightningFeeReserve: estimate.lightningFeeReserve,
+  };
+};
+
+/**
+ * Moves funds from one mint to another: pick the target and amount, price
+ * the move, then confirm exactly what was priced. A move the balances no
+ * longer allow when confirmed moves nothing and asks for a new estimate.
+ */
+export function MintMoveFunds({
+  available,
+  busy,
+  onMoved,
+  sourceMint,
+  targets,
+}: {
+  /** Sat available at the source mint. */
+  readonly available: number;
+  /** Another wallet operation runs. */
+  readonly busy: boolean;
+  readonly onMoved: () => void;
+  readonly sourceMint: string;
+  /** Candidate target mints, the preferred one first. */
+  readonly targets: ReadonlyArray<string>;
+}) {
+  const { t } = useTranslation();
+  const displayAmounts = useDisplayAmounts();
+  const { formatDisplayedAmountText } = displayAmounts;
+  const { estimateMintMove, moveConfirmedMintFunds } = useMoveMintFunds();
+  const [targetMint, setTargetMint] = useState(targets[0] ?? "");
+  // Sat; null until edited means the whole balance.
+  const [editedAmount, setEditedAmount] = useState<string | null>(null);
+  const amount = editedAmount ?? String(available);
+  const amountInput = useAmountInputKeypad({
+    amount,
+    onAmountChange: setEditedAmount,
+    displayAmounts,
+    readClipboardText,
+  });
+  const [estimated, setEstimated] = useState<Estimated | null>(null);
+
+  const target = targets.includes(targetMint) ? targetMint : targets[0];
+  const amountSat = parseSat(amount);
+  const isSweep = amountSat === available;
+  const move: MintMove | null =
+    target === undefined || amountSat === null || amountSat > available
+      ? null
+      : isSweep
+        ? { sourceMint, targetMint: target }
+        : { sourceMint, targetMint: target, amountSat };
+  const current =
+    estimated !== null &&
+    move !== null &&
+    estimated.sourceBalance === available &&
+    estimated.move.targetMint === move.targetMint &&
+    estimated.move.amountSat === move.amountSat
+      ? estimated
+      : null;
+  const rows =
+    current === null
+      ? null
+      : estimateRows(current.estimate, isSweep ? available : null);
+  const exceedsBalance =
+    rows !== null && (rows.leaves > available || rows.arrives <= 0);
+
+  const estimate = useSingleFlight(async () => {
+    if (move === null) return;
+    const result = await estimateMintMove(move);
+    setEstimated(
+      result === null
+        ? null
+        : { move, sourceBalance: available, estimate: result },
+    );
+  });
+  const confirm = useSingleFlight(async () => {
+    if (current === null) return;
+    const result = await moveConfirmedMintFunds({
+      ...current.move,
+      sourceMint: current.estimate.sourceMint,
+      sourceBalance: current.sourceBalance,
+    });
+    if (result === "notMoved") return;
+    setEstimated(null);
+    if (result === "moved") {
+      setEditedAmount(null);
+      onMoved();
+    }
+  });
+
+  if (targets.length === 0) return <EmptyState title={t("mintMoveNoTarget")} />;
+
+  return (
+    <Stack testID="mint-move-form" gap="$sm">
+      <Section title={t("mintMoveTarget")}>
+        <Stack role="group" aria-label={t("mintMoveTarget")} gap="$xs">
+          {targets.map((mint) => (
+            <MintRow
+              key={mint}
+              mint={mint}
+              chevron={false}
+              disabled={busy || confirm.busy}
+              selected={mint === target}
+              onPress={() => setTargetMint(mint)}
+            />
+          ))}
+        </Stack>
+      </Section>
+      <Text variant="caption" color="$colorMuted" textAlign="center">
+        {t("mintMoveMaximum").replace(
+          "{amount}",
+          formatDisplayedAmountText(available),
+        )}
+      </Text>
+      <AmountKeypad
+        amount={amount}
+        input={amountInput}
+        disabled={busy || confirm.busy}
+      />
+      {rows !== null ? (
+        <>
+          <Stack aria-label={t("mintMoveEstimate")} gap="$xs">
+            <ListRow
+              title={t("mintMoveArrives")}
+              value={formatDisplayedAmountText(rows.arrives)}
+            />
+            <ListRow
+              title={t("mintMoveFeeLightning")}
+              value={formatDisplayedAmountText(rows.lightningFeeReserve)}
+            />
+            <ListRow
+              title={t("mintMoveFeeInput")}
+              value={formatDisplayedAmountText(rows.inputFee)}
+            />
+            <ListRow
+              title={t("mintMoveTotal")}
+              value={formatDisplayedAmountText(rows.leaves)}
+            />
+          </Stack>
+          {exceedsBalance ? (
+            <Notice tone="danger" title={t("mintMoveExceedsBalance")} />
+          ) : (
+            <Text color="$colorMuted">
+              {isSweep ? t("mintMoveSweepNote") : t("mintMoveEstimateNote")}
+            </Text>
+          )}
+          <Button
+            testID="mint-move-confirm"
+            loading={confirm.busy}
+            disabled={busy || confirm.busy || exceedsBalance}
+            onPress={() => void confirm.run()}
+          >
+            {t("mintMoveConfirm")}
+          </Button>
+        </>
+      ) : (
+        <Button
+          testID="mint-move-estimate"
+          variant="secondary"
+          loading={estimate.busy}
+          disabled={busy || move === null}
+          onPress={() => void estimate.run()}
+        >
+          {t("mintMoveEstimate")}
+        </Button>
+      )}
+    </Stack>
+  );
+}

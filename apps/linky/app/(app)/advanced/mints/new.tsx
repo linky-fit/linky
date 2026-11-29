@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../../src/navigation/NotBuilt";
+import { MintNewScreen } from "../../../../src/wallet/mints/MintNewScreen";
 
-export default function MintNewScreen() {
-  return <NotBuilt kind="mintNew" />;
+export default function MintNewRoute() {
+  return <MintNewScreen />;
 }
