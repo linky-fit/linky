@@ -2,13 +2,9 @@ import type { ProfileMetadata } from "@linky-fit/linkstr";
 import { useAtomSet } from "@linky-fit/linkstr-react";
 import React from "react";
 import type { useRouting } from "../../../hooks/useRouting";
-import { getBestNostrName } from "@linky-fit/linky-core/utils/formatting";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { useNpubNip05Cleanup } from "../profile/useNpubNip05Cleanup";
-import {
-  useProfileEditing,
-  useUpdateMyProfile,
-} from "@linky-fit/linky-core/react/profile/useProfileEditor";
+import { useProfileEditing } from "@linky-fit/linky-core/react/profile/useProfileEditor";
+import { useOwnProfileFromWatch } from "@linky-fit/linky-core/react/profile/useOwnProfileFromWatch";
 import {
   myProfileMetadataAtom,
   ownedLightningAddressesAtom,
@@ -36,7 +32,6 @@ export const useProfileComposition = ({
   nostrBootstrapReady,
   route,
 }: UseProfileCompositionParams) => {
-  const updateMyProfile = useUpdateMyProfile();
   const setMyProfileMetadata = useAtomSet(myProfileMetadataAtom);
   const setOwned = useAtomSet(ownedLightningAddressesAtom);
   const { isProfileEditing, setIsProfileEditing, toggleProfileEditing } =
@@ -46,46 +41,12 @@ export const useProfileComposition = ({
   const npubCashInfoLoadedForNpubRef = React.useRef<string | null>(null);
   const npubCashInfoLoadedAtMsRef = React.useRef<number>(0);
 
-  // The own pubkey is part of the profile watch; mirror its map entries into
-  // the my-profile state the editor also writes optimistically.
-  const ownNpub = React.useMemo(
-    () => normalizeNpubIdentifier(currentNpub ?? ""),
-    [currentNpub],
-  );
-  const watchedMetadata = ownNpub
-    ? (nostrMetadataByNpub[ownNpub] ?? null)
-    : null;
-  const watchedPicture =
-    ownNpub && ownNpub in nostrPictureByNpub
-      ? (nostrPictureByNpub[ownNpub] ?? null)
-      : undefined;
-  const watchedStatus =
-    ownNpub && ownNpub in nostrStatusByNpub
-      ? (nostrStatusByNpub[ownNpub] ?? null)
-      : undefined;
-
-  React.useEffect(() => {
-    if (!watchedMetadata) return;
-    setMyProfileMetadata(watchedMetadata);
-    const bestName = getBestNostrName(watchedMetadata);
-    const ln =
-      (watchedMetadata.lud16 ?? "").trim() ||
-      (watchedMetadata.lud06 ?? "").trim();
-    updateMyProfile({
-      ...(bestName ? { name: bestName } : {}),
-      lnAddress: ln || null,
-    });
-  }, [setMyProfileMetadata, updateMyProfile, watchedMetadata]);
-
-  React.useEffect(() => {
-    if (watchedPicture === undefined) return;
-    updateMyProfile({ picture: watchedPicture });
-  }, [updateMyProfile, watchedPicture]);
-
-  React.useEffect(() => {
-    if (watchedStatus === undefined) return;
-    updateMyProfile({ status: watchedStatus });
-  }, [updateMyProfile, watchedStatus]);
+  useOwnProfileFromWatch({
+    currentNpub,
+    metadataByNpub: nostrMetadataByNpub,
+    pictureByNpub: nostrPictureByNpub,
+    statusByNpub: nostrStatusByNpub,
+  });
 
   useNpubNip05Cleanup({
     currentNpub,

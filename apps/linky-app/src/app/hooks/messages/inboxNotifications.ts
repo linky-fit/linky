@@ -7,7 +7,7 @@ import {
   type BankPaymentOffer,
 } from "@linky-fit/proxy-payment";
 import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
-import { formatChatMessagePreviewText } from "../../lib/chatMessageDisplay";
+import { formatChatMessagePreviewText } from "@linky-fit/linky-core/lib/chatMessageDisplay";
 import {
   isOpenBankPaymentOffer,
   isOpenChatForContact,

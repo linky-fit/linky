@@ -9,9 +9,9 @@ import {
 import { encode } from "cbor-x";
 import { getPublicKey } from "nostr-tools";
 import { describe, expect, it } from "vitest";
-import { createLinkyBankPaymentOfferEvent } from "@linky-fit/linky-core/testing/bankPaymentOfferEvent";
-import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
-import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";
+import { createLinkyBankPaymentOfferEvent } from "../testing/bankPaymentOfferEvent";
+import { createSecretKey } from "../testing/nostrKeys";
+import { encodeBase64Url } from "../utils/base64";
 import {
   chatMessagePlainText,
   formatChatMessagePreviewText,
