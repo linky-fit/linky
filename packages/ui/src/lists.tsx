@@ -273,6 +273,8 @@ export interface VirtualListProps<T> {
   header?: ReactElement | undefined;
   /** Shown instead of the rows while `data` is empty. */
   empty?: ReactElement | undefined;
+  /** Scrolls below the rows, e.g. an action that concerns all of them. */
+  footer?: ReactElement | undefined;
   /** Room kept below the last row, e.g. for a `FloatingActionButton`. */
   bottomInset?: number | undefined;
   testID?: string | undefined;
@@ -289,6 +291,7 @@ export function VirtualList<T>({
   renderItem,
   header,
   empty,
+  footer,
   bottomInset = 0,
   testID,
 }: VirtualListProps<T>) {
@@ -300,6 +303,7 @@ export function VirtualList<T>({
       renderItem={({ item }) => renderItem(item)}
       ListHeaderComponent={header}
       ListEmptyComponent={empty}
+      ListFooterComponent={footer}
       style={{ flex: 1 }}
       contentContainerStyle={{
         paddingHorizontal: space.xl,

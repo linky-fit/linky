@@ -176,6 +176,11 @@ export const lists: Section = {
                 2,000 contacts, rendered as they scroll in
               </UI.Text>
             }
+            footer={
+              <UI.Button variant="secondary" onPress={() => setSelected(null)}>
+                Clear selection
+              </UI.Button>
+            }
             renderItem={(index) => (
               <UI.ContactRow
                 name={`Contact ${index + 1}`}
