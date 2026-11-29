@@ -7,16 +7,29 @@ import {
 import { paidOverlayAtom } from "@linky-fit/linky-core/state/shell/paidOverlay";
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import { act } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, type Mock } from "vitest";
 import { byTestId } from "../../test/dom";
 import { render } from "../../test/render";
 import { fakeWalletCommands } from "../../test/walletCommands";
 
+const wallet: {
+  perMint: { mint: string; amount: number }[];
+  moveConfirmedMintFunds: Mock<() => Promise<string>>;
+} = vi.hoisted(() => ({ perMint: [], moveConfirmedMintFunds: vi.fn() }));
 vi.mock("@linky-fit/linky-core/react/wallet/useWalletInventory", () => ({
-  useWalletInventory: () => ({ loaded: true }),
+  useWalletInventory: () => ({
+    loaded: true,
+    balances: { perMint: wallet.perMint },
+  }),
   useWalletBalance: () => ({ cashuBalanceAfterMelt: 100 }),
 }));
+vi.mock("@linky-fit/linky-core/react/wallet/useMoveMintFunds", () => ({
+  useMoveMintFunds: () => ({
+    moveConfirmedMintFunds: wallet.moveConfirmedMintFunds,
+  }),
+}));
 
+import { mintMoveOfferAtom } from "./useMintMoveOffer";
 import { WalletOverlays } from "./WalletOverlays";
 
 const INVOICE = "lnbc500n1invoice";
@@ -99,5 +112,51 @@ describe("WalletOverlays", () => {
       }),
     );
     expect(confirmButton()).toBeNull();
+  });
+
+  describe("the move into the default mint", () => {
+    const offer = {
+      sourceMint: "https://other.example",
+      targetMint: "https://default.example",
+      sourceBalance: 80,
+      targetBalance: 10,
+    };
+    const renderOffer = async () => {
+      const registry = makeTestAppRegistry();
+      registry.set(mintMoveOfferAtom, offer);
+      await render(<WalletOverlays />, registry);
+      return registry;
+    };
+
+    it("moves exactly the pair and balance it named, once for a double tap", async () => {
+      wallet.moveConfirmedMintFunds.mockReset();
+      wallet.moveConfirmedMintFunds.mockResolvedValue("moved");
+      const registry = await renderOffer();
+      expect(document.body.textContent).toContain("other.example");
+      expect(document.body.textContent).toContain("default.example");
+      const confirm = confirmButton();
+      await act(async () => {
+        confirm?.click();
+        confirm?.click();
+      });
+      expect(wallet.moveConfirmedMintFunds).toHaveBeenCalledTimes(1);
+      expect(wallet.moveConfirmedMintFunds).toHaveBeenCalledWith(offer);
+      expect(registry.get(mintMoveOfferAtom)).toBeNull();
+    });
+
+    it("asks again over the balances now on screen when the move changed", async () => {
+      wallet.moveConfirmedMintFunds.mockReset();
+      wallet.moveConfirmedMintFunds.mockResolvedValue("changed");
+      wallet.perMint = [
+        { mint: "https://default.example", amount: 10 },
+        { mint: "https://other.example", amount: 60 },
+      ];
+      const registry = await renderOffer();
+      await act(async () => confirmButton()?.click());
+      expect(registry.get(mintMoveOfferAtom)).toMatchObject({
+        sourceMint: "https://other.example",
+        sourceBalance: 60,
+      });
+    });
   });
 });
