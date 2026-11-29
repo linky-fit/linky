@@ -149,6 +149,7 @@ const makeMelt = (
   >,
 ) => {
   const invoices: string[] = [];
+  const drafts: MeltDraft[] = [];
   const quotedInvoices: string[] = [];
   const service = Melt.of({
     status: () => Effect.succeed("UNPAID"),
@@ -170,12 +171,13 @@ const makeMelt = (
     melt: (draft: MeltDraft) => {
       const index = invoices.length;
       invoices.push(draft.invoice);
+      drafts.push(draft);
       const outcome = outcomes[Math.min(index, outcomes.length - 1)];
       if (outcome === undefined) return Effect.die("no melt outcome");
       return outcome(index);
     },
   });
-  return { service, invoices, quotedInvoices };
+  return { service, invoices, drafts, quotedInvoices };
 };
 
 const paidReceipt = (): Effect.Effect<MeltReceipt, InsufficientFunds> =>
@@ -299,6 +301,18 @@ const claimAmount = (amount: number) =>
         sourceMint,
         targetMint,
         amount: Amount.make(amount),
+      }),
+    ),
+  );
+/** A move the user confirmed at most `maxFromSource` leaving the source for. */
+const claimWithin = (maxFromSource: number, amount?: number) =>
+  Effect.flatMap(Autoswap, (autoswap) =>
+    autoswap.claim(
+      new AutoswapDraft({
+        sourceMint,
+        targetMint,
+        maxFromSource: Amount.make(maxFromSource),
+        ...(amount === undefined ? {} : { amount: Amount.make(amount) }),
       }),
     ),
   );
@@ -448,6 +462,9 @@ describe("Autoswap.claim with an explicit amount", () => {
     assert(Exit.isSuccess(exit));
     expect(harness.quotedAmounts).toEqual([50]);
     expect(melt.invoices).toEqual([invoice]);
+    // Without a limit the melt prices the invoice itself, as it always did.
+    expect(melt.quotedInvoices).toEqual([]);
+    expect(melt.drafts[0]?.quoteId).toBeUndefined();
     expect(await onlyClaim(storage)).toMatchObject({
       amount: 50,
       status: "done",
@@ -526,6 +543,64 @@ describe("Autoswap.claim with an explicit amount", () => {
     });
     expect(harness.quotedAmounts).toEqual([100]);
     expect(await pendingClaims(storage)).toEqual([]);
+  });
+});
+
+describe("Autoswap.claim within maxFromSource", () => {
+  it("sweeps only the confirmed amount when the source holds more", async () => {
+    const storage = freshStorage();
+    // 100 sat at the source, of which the user confirmed moving 80.
+    await seedSource(storage);
+    const melt = makeMelt([paidReceipt]);
+    const harness = makeHarness(storage, { states: ["PAID"] }, melt);
+
+    const exit = await harness.run(claimWithin(80));
+
+    assert(Exit.isSuccess(exit));
+    // 80 plus the 4 sat reserve exceeds the limit, so the sweep steps down
+    // to 76 before writing anything, and the melt pays the quote it checked.
+    expect(harness.quotedAmounts).toEqual([80, 76]);
+    expect(melt.drafts).toMatchObject([{ quoteId: "melt-quote-1" }]);
+    expect(await onlyClaim(storage)).toMatchObject({
+      amount: 76,
+      status: "done",
+    });
+  });
+
+  it("fails before writing or melting when the fresh price exceeds the limit", async () => {
+    const storage = freshStorage();
+    await seedSource(storage);
+    const melt = makeMelt([paidReceipt]);
+    const harness = makeHarness(storage, { states: ["PAID"] }, melt);
+
+    const exit = await harness.run(Effect.result(claimWithin(53, 50)));
+
+    assert(Exit.isSuccess(exit));
+    assert(exit.value._tag === "Failure");
+    expect(exit.value.failure).toMatchObject({
+      _tag: "InsufficientFunds",
+      required: 54,
+      available: 53,
+    });
+    expect(melt.quotedInvoices).toEqual([invoice]);
+    expect(melt.invoices).toEqual([]);
+    expect(await claimOperations(storage)).toEqual([]);
+  });
+
+  it("moves an amount priced within the limit", async () => {
+    const storage = freshStorage();
+    await seedSource(storage);
+    const melt = makeMelt([paidReceipt]);
+    const harness = makeHarness(storage, { states: ["PAID"] }, melt);
+
+    const exit = await harness.run(claimWithin(54, 50));
+
+    assert(Exit.isSuccess(exit));
+    expect(melt.drafts).toMatchObject([{ quoteId: "melt-quote-1" }]);
+    expect(await onlyClaim(storage)).toMatchObject({
+      amount: 50,
+      status: "done",
+    });
   });
 });
 

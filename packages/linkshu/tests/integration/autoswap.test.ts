@@ -12,6 +12,7 @@ import {
   Receive,
   ReceiveDraft,
   runLinkshu,
+  Tokens,
   UnixSeconds,
 } from "../../src";
 import {
@@ -106,6 +107,41 @@ describe("autoswap between local mints", () => {
     expect(receipt.movedAmount - receivedAmount).toBeLessThanOrEqual(2);
     const after = await receiver.checkProofsStates(targetProofs);
     expect(after.every((proof) => proof.state === "SPENT")).toBe(true);
+  });
+
+  it("sweeps at most maxFromSource, leaving a later credit at the source", async () => {
+    const { layers } = durableStorage();
+    const funded = await fundToken(256);
+    const credit = await fundToken(64);
+
+    const { confirmed, receipt, after } = await runLinkshu(
+      { bip39Seed: randomSeed(), ...layers },
+      Effect.gen(function* () {
+        const receive = yield* Receive;
+        const tokens = yield* Tokens;
+        yield* receive.receive(new ReceiveDraft({ text: funded }));
+        const confirmed =
+          (yield* tokens.balances).perMint.find(
+            (entry) => entry.mint === mintUrl,
+          )?.amount ?? 0;
+        yield* receive.receive(new ReceiveDraft({ text: credit }));
+        const receipt = yield* (yield* Autoswap).claim(
+          new AutoswapDraft({
+            sourceMint: mintUrl,
+            targetMint: targetMintUrl,
+            maxFromSource: Amount.make(confirmed),
+          }),
+        );
+        return { confirmed, receipt, after: yield* tokens.balances };
+      }),
+    );
+
+    const sourceAfter =
+      after.perMint.find((entry) => entry.mint === mintUrl)?.amount ?? 0;
+    // The credit, less its receive fee, and the confirmed sweep's change stay.
+    expect(sourceAfter).toBeGreaterThanOrEqual(60);
+    expect(receipt.movedAmount).toBeLessThan(confirmed);
+    expect(receipt.movedAmount).toBeGreaterThan(confirmed - 16);
   });
 
   it("claims a pending record left behind by an interrupted run, exactly once", async () => {

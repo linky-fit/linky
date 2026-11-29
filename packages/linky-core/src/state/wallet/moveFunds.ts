@@ -177,7 +177,7 @@ export const makeMoveFundsCommands = ({
    * left; `InsufficientFunds` moved nothing.
    */
   const claimAttempt = async (
-    move: MintMove,
+    move: MintMove & { readonly maxFromSourceSat?: number },
   ): Promise<
     | { readonly _tag: "Moved"; readonly receipt: AutoswapReceipt }
     | { readonly _tag: "ClaimPending" }
@@ -247,11 +247,12 @@ export const makeMoveFundsCommands = ({
           } catch (error) {
             return { _tag: "Failed", detail: describeError(error) };
           }
+          // A credit landing after the check stays at the source.
           const outcome = await claimAttempt({
             sourceMint,
             targetMint: move.targetMint,
             ...(move.amountSat === undefined
-              ? {}
+              ? { maxFromSourceSat: move.sourceBalance }
               : { amountSat: move.amountSat }),
           });
           return outcome._tag === "Insufficient"

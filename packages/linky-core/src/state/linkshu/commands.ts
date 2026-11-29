@@ -258,6 +258,11 @@ interface AutoswapCashuArgs {
   readonly amountSat?: number;
 }
 
+interface AutoswapCashuClaimArgs extends AutoswapCashuArgs {
+  /** linkshu `AutoswapDraft.maxFromSource`: the most the source may give. */
+  readonly maxFromSourceSat?: number;
+}
+
 /**
  * The spelling linkshu holds a mint's funds under. A move resolves it once
  * and hands the same source to the estimate and the claim.
@@ -266,7 +271,7 @@ export type ResolveAutoswapSource = (mint: string) => Promise<string>;
 
 /** linkshu Autoswap claim; invalid mint/amount input and defects reject. */
 export type AutoswapCashu = (
-  args: AutoswapCashuArgs,
+  args: AutoswapCashuClaimArgs,
 ) => Promise<Result.Result<AutoswapReceipt, AutoswapError>>;
 
 /**
@@ -547,6 +552,7 @@ const makeLinkshuCommands = (run: LinkshuRun) => {
     sourceMint,
     targetMint,
     amountSat,
+    maxFromSourceSat,
   }) =>
     runResult(
       Effect.suspend(() => {
@@ -554,6 +560,9 @@ const makeLinkshuCommands = (run: LinkshuRun) => {
           sourceMint,
           targetMint,
           ...(amountSat === undefined ? {} : { amount: amountSat }),
+          ...(maxFromSourceSat === undefined
+            ? {}
+            : { maxFromSource: maxFromSourceSat }),
         });
         return Effect.flatMap(Autoswap, (autoswap) => autoswap.claim(draft));
       }),

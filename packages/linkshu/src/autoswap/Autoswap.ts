@@ -2,7 +2,7 @@ import { Context, Duration, Effect, Layer, Result } from "effect";
 import { InsufficientFunds, PaymentFailed } from "../domain/errors";
 import type { MintRejected, MintUnreachable } from "../domain/errors";
 import { Amount, NonNegativeAmount, UnixSeconds } from "../domain/primitives";
-import type { MintUrl } from "../domain/primitives";
+import type { MintUrl, QuoteId } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
 import { makeHeldQuotes } from "../internal/heldQuotes";
 import { inspectOperationWith } from "../internal/operations";
@@ -147,18 +147,65 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
         return yield* claimMintQuote(claimContext(wallet), pending);
       });
 
+    /**
+     * The source's melt quote for `quote`'s invoice while paying it, priced
+     * as `estimate` prices it, stays within `maxFromSource`. `required`
+     * leaves out the input fee, as the melt's own shortage does, so a sweep
+     * steps down by the same rule.
+     */
+    const meltQuoteWithin = (
+      draft: AutoswapDraft,
+      quote: DecodedMintQuote,
+      amount: number,
+      inputFee: number,
+      maxFromSource: number,
+    ): Effect.Effect<
+      Result.Result<QuoteId, InsufficientFunds>,
+      AutoswapError
+    > =>
+      Effect.map(
+        melt
+          .quote(
+            new MeltDraft({ mint: draft.sourceMint, invoice: quote.invoice }),
+          )
+          .pipe(Effect.mapError(asAutoswapError)),
+        (priced) =>
+          amount + priced.feeReserve + inputFee > maxFromSource
+            ? Result.fail(
+                new InsufficientFunds({
+                  mint: draft.sourceMint,
+                  required: Amount.make(amount + priced.feeReserve),
+                  available: NonNegativeAmount.make(maxFromSource),
+                }),
+              )
+            : Result.succeed(priced.quoteId),
+      );
+
     /** Records the claim on `quote`, pays it from the source, mints at the target. */
     const payAndClaim = (
       draft: AutoswapDraft,
       target: LoadedWallet,
       keysetId: PendingAutoswapClaim["keysetId"],
       amount: number,
+      inputFee: number,
       quote: DecodedMintQuote,
     ): Effect.Effect<
       Result.Result<AutoswapReceipt, InsufficientFunds>,
       AutoswapError
     > =>
       Effect.gen(function* () {
+        let meltQuoteId: QuoteId | undefined;
+        if (draft.maxFromSource !== undefined) {
+          const within = yield* meltQuoteWithin(
+            draft,
+            quote,
+            amount,
+            inputFee,
+            draft.maxFromSource,
+          );
+          if (Result.isFailure(within)) return Result.fail(within.failure);
+          meltQuoteId = within.success;
+        }
         // The record lands before the melt can pay the invoice.
         const record = yield* records.create({
           quoteId: quote.quoteId,
@@ -176,7 +223,11 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
 
         const paid = yield* Effect.result(
           melt.melt(
-            new MeltDraft({ mint: draft.sourceMint, invoice: quote.invoice }),
+            new MeltDraft({
+              mint: draft.sourceMint,
+              invoice: quote.invoice,
+              ...(meltQuoteId === undefined ? {} : { quoteId: meltQuoteId }),
+            }),
           ),
         );
         if (Result.isFailure(paid)) {
@@ -211,6 +262,7 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
       target: LoadedWallet,
       keysetId: PendingAutoswapClaim["keysetId"],
       amount: number,
+      inputFee: number,
       prepared?: DecodedMintQuote,
     ): Effect.Effect<
       Result.Result<AutoswapReceipt, InsufficientFunds>,
@@ -224,7 +276,7 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
         return yield* Effect.acquireUseRelease(
           // Held before the record lands, so no resume that reads it claims it too.
           Effect.sync(() => inFlight.hold(held)),
-          () => payAndClaim(draft, target, keysetId, amount, quote),
+          () => payAndClaim(draft, target, keysetId, amount, inputFee, quote),
           () => inFlight.release(held),
         );
       });
@@ -252,12 +304,13 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
           target,
           keysetId,
           amount,
+          inputFee,
           quote,
         );
         return yield* Effect.fromResult(outcome);
       });
 
-    /** Move the whole balance, stepping down until the fees fit. */
+    /** Move the whole balance, or `maxFromSource` of it, stepping down until the fees fit. */
     const sweep = (
       draft: AutoswapDraft,
       target: LoadedWallet,
@@ -266,11 +319,18 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
       available: number,
     ): Effect.Effect<AutoswapReceipt, AutoswapError> =>
       Effect.gen(function* () {
-        let amount = available - inputFee;
+        let amount =
+          Math.min(available, draft.maxFromSource ?? available) - inputFee;
         let shortfall: InsufficientFunds | null = null;
         for (let attempt = 0; attempt < MAX_AMOUNT_ATTEMPTS; attempt += 1) {
           if (amount <= 0) break;
-          const outcome = yield* swapAmount(draft, target, keysetId, amount);
+          const outcome = yield* swapAmount(
+            draft,
+            target,
+            keysetId,
+            amount,
+            inputFee,
+          );
           if (Result.isSuccess(outcome)) return outcome.success;
           shortfall = outcome.failure;
           // The shortage prices this attempt's Lightning fee reserve
