@@ -5,7 +5,7 @@ import {
   usePathname,
   useRootNavigationState,
 } from "expo-router";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { deviceSaltAtom } from "./deviceSalt";
 import {
   destinationKinds,
@@ -54,10 +54,19 @@ const stackRoutePath = ({ name, params = {} }: StackRoute): string | null => {
   return route && routePath(route);
 };
 
+/** A push expo-router queued and applies on a later render, over the screen that was on top. */
+interface QueuedPush {
+  readonly path: string;
+  readonly over: string | null | undefined;
+  readonly atMs: number;
+}
+const QUEUED_PUSH_MS = 1000;
+
 /**
- * `push` opens a destination above the current screen; `replace` swaps the
- * current screen for one, e.g. a form for what it saved. Neither leaves the
- * same screen twice in a row: a push of the screen on top does nothing, and a
+ * `push` opens a destination above the current screen, `pushRoute` a route
+ * already salted; `replace` swaps the current screen for one, e.g. a form for
+ * what it saved. None leaves the same screen twice in a row: a push of the
+ * screen on top, or of the one a push just queued, does nothing, and a
  * replace with the screen below goes back to it.
  */
 export const useNavigate = () => {
@@ -65,20 +74,30 @@ export const useNavigate = () => {
   const paths = useAppStack().map(stackRoutePath);
   const top = paths.at(-1);
   const below = paths.at(-2);
-  return useMemo(
-    () => ({
-      push: (destination: Destination) => {
-        const path = pathOf(destination, salt);
-        if (path !== top) router.push(path);
-      },
+  const queuedPush = useRef<QueuedPush | null>(null);
+  return useMemo(() => {
+    const pushPath = (path: string) => {
+      const queued = queuedPush.current;
+      const pending =
+        queued !== null &&
+        queued.over === top &&
+        Date.now() - queued.atMs < QUEUED_PUSH_MS
+          ? queued.path
+          : null;
+      if (path === top || path === pending) return;
+      queuedPush.current = { path, over: top, atMs: Date.now() };
+      router.push(path);
+    };
+    return {
+      push: (destination: Destination) => pushPath(pathOf(destination, salt)),
+      pushRoute: (route: Route) => pushPath(routePath(route)),
       replace: (destination: Destination) => {
         const path = pathOf(destination, salt);
         if (path === below) router.back();
         else router.replace(path);
       },
-    }),
-    [below, salt, top],
-  );
+    };
+  }, [below, salt, top]);
 };
 
 /**

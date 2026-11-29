@@ -116,6 +116,21 @@ test("navigation follows browser history without remounting the shell, and a res
     expect(await shellMounts(page)).toBe(1);
   });
 
+  await test.step("a list-pane row clicked twice opens its screen once", async () => {
+    const rail = page.getByRole("navigation", { name: "Menu" });
+    await rail.getByRole("button", { name: "Settings" }).click();
+    await expectRoute(page, "settings");
+    await page
+      .getByTestId("section-list-pane")
+      .getByTestId("open-settingsLanguage")
+      .dblclick();
+    await expectRoute(page, "settings/language");
+    await page.goBack();
+    await expectRoute(page, "settings");
+    await rail.getByRole("button", { name: "Wallet" }).click();
+    await expectRoute(page, "wallet");
+  });
+
   await test.step("after a cold start on a deep link, a rail click takes the detail's place", async () => {
     const rail = page.getByRole("navigation", { name: "Menu" });
     await gotoRoute(page, "advanced/inspector");
