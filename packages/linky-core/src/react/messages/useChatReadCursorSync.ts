@@ -1,16 +1,16 @@
 import type { ConversationsRepository } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import React from "react";
-import type { ContactId } from "../../../evolu";
+import type { ContactId } from "@linky-fit/linksync";
 import {
   resolveChatLastSeenAdvance,
   summarizeConversationReadTimes,
-} from "@linky-fit/linky-core/lib/chatUnread";
-import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
+} from "../../lib/chatUnread";
+import { runWrite } from "../../lib/storeWrite";
 import type {
   LocalNostrMessage,
   RouteWithOptionalId,
-} from "@linky-fit/linky-core/types/appTypes";
+} from "../../types/appTypes";
 
 interface ChatReadCursorContact {
   chatLastSeenAtSec?: number | null;

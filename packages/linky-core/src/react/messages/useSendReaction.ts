@@ -11,15 +11,16 @@ import {
 import { useLinkstrCommands } from "@linky-fit/linkstr-react";
 import { Cause, Exit, Schema } from "effect";
 import React from "react";
-import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
+import { makeLocalId } from "../../utils/validation";
 import type {
   AppendLocalNostrReaction,
   ContactIdentityRowLike,
   LocalNostrReaction,
   UpdateLocalNostrReaction,
-} from "@linky-fit/linky-core/types/appTypes";
-import { resolveNostrChatIdentity } from "@linky-fit/linky-core/lib/contactIdentity";
-import type { Translate } from "@linky-fit/linky-core/i18n/index";
+} from "../../types/appTypes";
+import { resolveNostrChatIdentity } from "../../lib/contactIdentity";
+import type { Translate } from "../../i18n/index";
+import { browserReportsOffline } from "../../utils/browserState";
 
 const isPubkey = Schema.is(Pubkey);
 const isRumorId = Schema.is(RumorId);
@@ -94,8 +95,7 @@ export const useSendReaction = <
           return;
         }
         const { contactPubHex, myPubHex } = identity;
-        const isOffline =
-          typeof navigator !== "undefined" && navigator.onLine === false;
+        const isOffline = browserReportsOffline();
 
         // One reaction per user per message: replace mine, or toggle off on
         // the same emoji. UX policy lives here, not in linkstr.

@@ -68,8 +68,8 @@ import { payWithCashuEnabledAtom } from "@linky-fit/linky-core/state/wallet/pref
 import type { Route } from "../types/route";
 import { FEEDBACK_CONTACT_NPUB } from "@linky-fit/linky-core/utils/constants";
 import { useNearbyContact } from "../app/hooks/useBeacon";
-import { aggregateReactions } from "../app/hooks/messages/chatReactions";
-import type { EditChatContext } from "../app/hooks/messages/useEditChatMessage";
+import { aggregateReactions } from "@linky-fit/linky-core/lib/chatReactions";
+import type { EditChatContext } from "@linky-fit/linky-core/react/messages/useEditChatMessage";
 import type { ReplyContext } from "../app/hooks/messages/useSendChatMessage";
 import {
   type BankPaymentOfferInfo,
@@ -85,7 +85,7 @@ import {
   applyEmojiShortcode,
   getEmojiShortcodeQuery,
   searchEmojis,
-} from "../app/lib/emojiSearch";
+} from "@linky-fit/linky-core/lib/emojiSearch";
 import { useEmojiSearchIndex } from "../app/hooks/messages/useEmojiSearchIndex";
 import {
   captureChatViewportAnchor,

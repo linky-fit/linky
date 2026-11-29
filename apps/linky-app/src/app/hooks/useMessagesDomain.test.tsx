@@ -36,7 +36,7 @@ import type { NewLocalNostrMessage } from "@linky-fit/linky-core/types/appTypes"
 import type { Route } from "../../types/route";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
-import { applyChatMessageReceived } from "./messages/chatInbox";
+import { applyChatMessageReceived } from "@linky-fit/linky-core/lib/chatInbox";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({

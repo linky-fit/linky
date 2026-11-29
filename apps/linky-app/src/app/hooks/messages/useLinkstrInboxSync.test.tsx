@@ -16,6 +16,7 @@ import { nsecEncode } from "nostr-tools/nip19";
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
+import { localStorageKv } from "../../../utils/storage";
 import {
   NO_WRITE,
   runWrite,
@@ -48,7 +49,7 @@ vi.mock("@linky-fit/linkstr-react", () => ({
   },
 }));
 
-import { useLinkstrInboxSync } from "./useLinkstrInboxSync";
+import { useLinkstrInboxSync } from "@linky-fit/linky-core/react/messages/useLinkstrInboxSync";
 
 const me = makeIdentity();
 const peer = makeIdentity();
@@ -118,6 +119,7 @@ const render = async (writes: {
   };
   const Probe = () => {
     useLinkstrInboxSync({
+      kv: localStorageKv,
       advanceContactPeerSeen: () => NO_WRITE,
       appendLocalNostrMessage,
       appendLocalNostrReaction,

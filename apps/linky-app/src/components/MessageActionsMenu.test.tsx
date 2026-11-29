@@ -5,7 +5,7 @@ import { MessageActionsMenu } from "./MessageActionsMenu";
 
 // Rendering the real list of a few hundred emojis in jsdom is slow enough to
 // time out under load; the picker's behaviour is the same with a short one.
-vi.mock("../app/lib/reactionEmojis", () => ({
+vi.mock("@linky-fit/linky-core/lib/reactionEmojis", () => ({
   QUICK_REACTION_EMOJIS: ["❤️", "👍"],
   REACTION_EMOJI_GROUPS: [
     { id: "smileysAndPeople", icon: "Smile", emojis: ["😀", "😂", "😍"] },

@@ -1,24 +1,22 @@
 import type { PaymentNoticeReceived } from "@linky-fit/linkstr";
 import { encodeNpub, parsePubkey } from "@linky-fit/linkstr";
-import type { PushToastOptions } from "../../../hooks/useToasts";
-import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
+import type { PushToastOptions } from "../state/shell/toasts";
+import { formatShortNpub } from "../utils/formatting";
 import {
   isTerminalBankPaymentOfferStatus,
   type BankPaymentOffer,
 } from "@linky-fit/proxy-payment";
-import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
-import { formatChatMessagePreviewText } from "@linky-fit/linky-core/lib/chatMessageDisplay";
+import { extractCashuTokenFromText } from "./tokenText";
+import { formatChatMessagePreviewText } from "./chatMessageDisplay";
 import {
   isOpenBankPaymentOffer,
   isOpenChatForContact,
-} from "@linky-fit/linky-core/lib/inboxNotificationRoute";
-import type {
-  LocalNostrMessage,
-  RouteWithOptionalId,
-} from "@linky-fit/linky-core/types/appTypes";
+} from "./inboxNotificationRoute";
+import type { LocalNostrMessage, RouteWithOptionalId } from "../types/appTypes";
 import type { InsertedChatMessage } from "./chatInbox";
-import { trimString } from "@linky-fit/linky-core/utils/validation";
-import type { Translate } from "@linky-fit/linky-core/i18n/index";
+import { trimString } from "../utils/validation";
+import type { Translate } from "../i18n/index";
+import { documentIsVisible } from "../utils/browserState";
 
 const PAYMENT_NOTICE_MATCH_WINDOW_SECONDS = 120;
 
@@ -44,6 +42,8 @@ export interface InboxNotificationsContext {
   pushToast: (message: string, options?: PushToastOptions) => void;
   route: RouteWithOptionalId;
   t: Translate;
+  /** Whether the app is in view; omitted, the document's visibility decides. */
+  isAppVisible?: (() => boolean) | undefined;
 }
 
 const senderLabel = (
@@ -74,12 +74,13 @@ const notificationTitle = (
 
 /** A toast only while the app is in view; a hidden app gets the PWA notification instead. */
 export const showVisibleToast = (
-  ctx: Pick<InboxNotificationsContext, "pushToast">,
+  ctx: Pick<InboxNotificationsContext, "pushToast" | "isAppVisible">,
   message: string,
   options?: PushToastOptions,
 ): void => {
   try {
-    if (document.visibilityState === "visible") {
+    const visible = ctx.isAppVisible ? ctx.isAppVisible() : documentIsVisible();
+    if (visible) {
       if (options) ctx.pushToast(message, options);
       else ctx.pushToast(message);
     }

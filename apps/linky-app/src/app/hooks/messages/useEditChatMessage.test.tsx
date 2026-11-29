@@ -31,7 +31,7 @@ vi.mock("@linky-fit/linkstr-react", () => ({
   useLinkstrCommands: () => ({ enqueueOutbox: enqueueOutboxMock }),
 }));
 
-import { useEditChatMessage } from "./useEditChatMessage";
+import { useEditChatMessage } from "@linky-fit/linky-core/react/messages/useEditChatMessage";
 
 const MY_PRIVATE_KEY = createSecretKey(3);
 const CONTACT_PRIVATE_KEY = createSecretKey(4);

@@ -8,11 +8,11 @@ import {
 } from "@linky-fit/linkstr";
 import { getPublicKey } from "nostr-tools";
 import { describe, expect, it, vi } from "vitest";
-import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
-import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
-import type { PushToastOptions } from "../../../hooks/useToasts";
+import { createSecretKey } from "../testing/nostrKeys";
+import { buildCashuToken } from "../testing/cashuToken";
+import type { PushToastOptions } from "../state/shell/toasts";
 import type { BankPaymentOffer } from "@linky-fit/proxy-payment";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import type { LocalNostrMessage } from "../types/appTypes";
 import {
   handlePaymentNoticeReceived,
   notifyBankOfferSnapshot,

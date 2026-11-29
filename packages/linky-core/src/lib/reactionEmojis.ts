@@ -1,5 +1,3 @@
-import type { IconName } from "@linky-fit/ui";
-
 // Generated from unicode-emoji-json 0.9.0 (Unicode RGI emoji, base forms
 // without skin tones) up to Emoji 15.1, so older phones show no missing
 // glyphs. The groups are the tabs of Signal's picker: its first tab merges
@@ -17,10 +15,21 @@ export type ReactionEmojiGroupId =
   | "symbols"
   | "flags";
 
+/** The `@linky-fit/ui` icons the group tabs use. */
+export type ReactionEmojiGroupIcon =
+  | "Smile"
+  | "PawPrint"
+  | "Pizza"
+  | "Volleyball"
+  | "Car"
+  | "Lightbulb"
+  | "Hash"
+  | "Flag";
+
 export interface ReactionEmojiGroup {
   readonly id: ReactionEmojiGroupId;
   /** The tab icon, as Signal shows its categories. */
-  readonly icon: IconName;
+  readonly icon: ReactionEmojiGroupIcon;
   readonly emojis: readonly string[];
 }
 

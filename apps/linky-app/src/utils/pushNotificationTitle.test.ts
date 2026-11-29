@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createContactNameFormatter } from "@linky-fit/linky-core/utils/contactName";
 import { buildPushNotificationTitle } from "./pushNotificationTitle";
-import { notifyInsertedChatMessage } from "../app/hooks/messages/inboxNotifications";
+import { notifyInsertedChatMessage } from "@linky-fit/linky-core/lib/inboxNotifications";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 
 const alice = "npub1gcxzte5zlkncx26j68ez60fzkvtkm9e0vrwdcvsjakxf9mu9qewqlfnj5z";

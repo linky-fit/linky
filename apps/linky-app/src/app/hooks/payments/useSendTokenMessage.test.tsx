@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import { applyOutboxResult } from "../messages/outboxResults";
+import { applyOutboxResult } from "@linky-fit/linky-core/lib/outboxResults";
 import type { publishCashuMessagePayment } from "@linky-fit/linky-core/lib/publishCashuMessagePayment";
 import {
   RELAY_ACCEPT_WAIT_MS,

@@ -1,9 +1,7 @@
+import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
 import { Schema } from "effect";
-import {
-  safeLocalStorageGetJson,
-  safeLocalStorageSetJson,
-} from "../../utils/storage";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import type { LocalNostrMessage } from "../types/appTypes";
+import { readKvJson, writeKvJson } from "../utils/storage";
 
 // Rumor ids (row ids in older entries) of messages whose cashu token the
 // message-driven auto-accept has already resolved terminally — received,
@@ -23,23 +21,26 @@ type KeyedMessage = Pick<LocalNostrMessage, "id" | "rumorId">;
 export const cashuAutoAcceptKey = (message: KeyedMessage): string =>
   (message.rumorId ?? "").trim() || message.id.trim();
 
-const read = (): readonly string[] =>
-  safeLocalStorageGetJson(STORAGE_KEY, MessageKeys, []);
+const read = (kv: KeyValueStorage): readonly string[] =>
+  readKvJson(kv, STORAGE_KEY, MessageKeys, []);
 
-export const isCashuAutoAcceptResolved = (message: KeyedMessage): boolean => {
+export const isCashuAutoAcceptResolved = (
+  kv: KeyValueStorage,
+  message: KeyedMessage,
+): boolean => {
   const keys = [cashuAutoAcceptKey(message), message.id.trim()].filter(Boolean);
-  const resolved = read();
+  const resolved = read(kv);
   return keys.some((key) => resolved.includes(key));
 };
 
-export const markCashuAutoAcceptResolved = (message: KeyedMessage): void => {
+export const markCashuAutoAcceptResolved = (
+  kv: KeyValueStorage,
+  message: KeyedMessage,
+): void => {
   const key = cashuAutoAcceptKey(message);
   if (!key) return;
-  const current = read();
+  const current = read(kv);
   if (current.includes(key)) return;
   // Bounded FIFO: newest kept, oldest dropped.
-  safeLocalStorageSetJson(
-    STORAGE_KEY,
-    [...current, key].slice(-MAX_TRACKED_IDS),
-  );
+  writeKvJson(kv, STORAGE_KEY, [...current, key].slice(-MAX_TRACKED_IDS));
 };

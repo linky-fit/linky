@@ -13,38 +13,28 @@ import {
 import { RegistryContext, useAtomSuspense } from "@linky-fit/linkstr-react";
 import { Effect } from "effect";
 import React from "react";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import {
-  makeLocalId,
-  trimString,
-} from "@linky-fit/linky-core/utils/validation";
-import { DELETED_MESSAGE_CONTENT } from "@linky-fit/linky-core/lib/deletedMessage";
-import {
-  allWrites,
-  NO_WRITE,
-  type WriteOutcome,
-} from "@linky-fit/linky-core/lib/storeWrite";
-import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
+import { reportAppLog } from "../../inspector/appLog";
+import { nowSeconds } from "../../utils/time";
+import { makeLocalId, trimString } from "../../utils/validation";
+import { DELETED_MESSAGE_CONTENT } from "../../lib/deletedMessage";
+import { allWrites, NO_WRITE, type WriteOutcome } from "../../lib/storeWrite";
+import { chatWritesAtom } from "../../state/messages/chatWrites";
 import {
   contactMessagesAtom,
   localReactionsAtom,
-} from "@linky-fit/linky-core/state/messages/readModel";
+} from "../../state/messages/readModel";
 import type {
   AppendedRow,
   AppendLocalNostrReaction,
   LocalNostrMessage,
   UpdateLocalNostrReaction,
-} from "@linky-fit/linky-core/types/appTypes";
+} from "../../types/appTypes";
 import {
   isUnknownContactId,
   readUnknownContactIdPubkey,
-} from "@linky-fit/linky-core/lib/contactIdentity";
-import {
-  toReactionPatch,
-  toReactionWriteRow,
-} from "@linky-fit/linky-core/lib/messageRows";
-import { buildReactionUpdate } from "@linky-fit/linky-core/lib/messageUpdates";
+} from "../../lib/contactIdentity";
+import { toReactionPatch, toReactionWriteRow } from "../../lib/messageRows";
+import { buildReactionUpdate } from "../../lib/messageUpdates";
 
 const NOT_APPENDED: AppendedRow = { id: "", written: NO_WRITE };
 
