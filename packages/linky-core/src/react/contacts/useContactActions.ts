@@ -9,8 +9,14 @@ import {
 import React from "react";
 import { reportAppLog } from "../../inspector/appLog";
 import { blockPubkey, unblockPubkey } from "../../lib/blockList";
-import { buildUnknownContactId } from "../../lib/contactIdentity";
-import { unknownNamesAtom } from "../../state/contacts/chatContacts";
+import {
+  buildUnknownContactId,
+  normalizePubkeyHex,
+} from "../../lib/contactIdentity";
+import {
+  pendingUnknownContactAddAtom,
+  unknownNamesAtom,
+} from "../../state/contacts/chatContacts";
 import { contactsCommandsAtom } from "../../state/contacts/commands";
 import {
   contactFormAtom,
@@ -22,18 +28,25 @@ import { syncMuteListAtom } from "../../state/contacts/muteList";
 import { profileCacheAtom } from "../../state/contacts/profiles";
 import { contactsAtom } from "../../state/contacts/readModel";
 import { platformAtom } from "../../state/platform";
-import { currentNsecAtom } from "../../state/session/session";
+import { currentNpubAtom, currentNsecAtom } from "../../state/session/session";
 import {
   contactPaymentIntentAtom,
   payAmountAtom,
 } from "../../state/wallet/contactPay";
 import { isDeletedContact } from "../../utils/contactName";
 import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { useMessageWrites } from "../messages/useMessageWrites";
+import { useMessagesCommands } from "../messages/useMessagesCommands";
 import { useSetNavIntent } from "../navIntents";
 import { usePushToast, useSetStatus, useTranslation } from "../shell";
 import type { ContactsNavigate } from "./contactsDestination";
+import {
+  useConversationsRepository,
+  useUnknownSendersRepository,
+} from "../useLinksync";
 import type { ContactSearchCandidate } from "./useContactCandidates";
-import { useContacts } from "./useDisplayContacts";
+import { useContacts, type ChatSelectedContact } from "./useDisplayContacts";
+import { useSaveNpubContact } from "./useSaveNpubContact";
 
 /** Empties the new/edit contact form. */
 export const useClearContactForm = () => {
@@ -342,5 +355,144 @@ export const useOpenContactDetail = (navigate: ContactsNavigate) => {
       navigate({ kind: "chat", id: knownContact.id });
     },
     [contacts, navigate, openContactPay, setContactPayBackToChat],
+  );
+};
+
+const useRemoveContactMessages = () =>
+  useMessageWrites({
+    conversations: useConversationsRepository(),
+    unknownSenders: useUnknownSendersRepository(),
+  }).removeLocalNostrMessagesByContactId;
+
+/** Saving or blocking the unknown sender whose conversation is open. */
+export const useUnknownSenderActions = (
+  selectedChatContact: ChatSelectedContact | null,
+  navigate: ContactsNavigate,
+) => {
+  const { t } = useTranslation();
+  const setStatus = useSetStatus();
+  const saveNpubContact = useSaveNpubContact();
+  const messagesCommands = useMessagesCommands();
+  const setPendingUnknownContactAdd = useAtomSet(pendingUnknownContactAddAtom);
+  const setPubkeyBlocked = useSetPubkeyBlocked();
+  const removeLocalNostrMessagesByContactId = useRemoveContactMessages();
+
+  const addUnknownContactFromChat = React.useCallback(async () => {
+    if (!selectedChatContact?.isUnknownContact) return;
+
+    const contactId = selectedChatContact.id.trim();
+    const npub = normalizeNpubIdentifier(selectedChatContact.npub ?? "");
+    if (!contactId || !npub) {
+      setStatus(t("chatUnknownContactAddFailed"));
+      return;
+    }
+
+    const saved = saveNpubContact(npub);
+    if (!saved) return;
+    if (!saved.created) {
+      void messagesCommands?.reassignContactMessages(
+        contactId,
+        saved.contact.id,
+      );
+      setStatus(t("contactSaved"));
+      navigate({ kind: "chat", id: saved.contact.id });
+      return;
+    }
+    setPendingUnknownContactAdd({
+      sourceContactId: contactId,
+      targetNpub: npub,
+    });
+  }, [
+    messagesCommands,
+    navigate,
+    saveNpubContact,
+    selectedChatContact,
+    setPendingUnknownContactAdd,
+    setStatus,
+    t,
+  ]);
+
+  const blockUnknownContactFromChat = React.useCallback(async () => {
+    if (!selectedChatContact?.isUnknownContact) return;
+
+    const contactId = selectedChatContact.id.trim();
+    if (!contactId) return;
+
+    const unknownPubkeyHex = (() => {
+      const directPubkey = normalizePubkeyHex(
+        selectedChatContact.unknownPubkeyHex,
+      );
+      if (directPubkey) return directPubkey;
+
+      const normalizedNpub = normalizeNpubIdentifier(
+        selectedChatContact.npub ?? "",
+      );
+      if (!normalizedNpub) return null;
+
+      return decodeNpub(normalizedNpub);
+    })();
+
+    if (!unknownPubkeyHex) return;
+
+    setPubkeyBlocked(unknownPubkeyHex, true);
+
+    removeLocalNostrMessagesByContactId(contactId);
+    setStatus(t("chatUnknownContactBlocked"));
+    navigate({ kind: "contacts" });
+  }, [
+    navigate,
+    removeLocalNostrMessagesByContactId,
+    selectedChatContact,
+    setPubkeyBlocked,
+    setStatus,
+    t,
+  ]);
+
+  return { addUnknownContactFromChat, blockUnknownContactFromChat };
+};
+
+/** Opens the npub a message mentions: its contact, the own profile, or a new contact. */
+export const useOpenNpubMessageContact = (navigate: ContactsNavigate) => {
+  const { t } = useTranslation();
+  const setStatus = useSetStatus();
+  const contacts = useContacts();
+  const currentNpub = useAtomValue(currentNpubAtom);
+  const saveNpubContact = useSaveNpubContact();
+  const openSavedContact = useSetNavIntent("openSavedContactNpub");
+  return React.useCallback(
+    (rawNpub: string) => {
+      const npub = normalizeNpubIdentifier(rawNpub);
+      if (!npub) return;
+
+      const existing = contacts.find(
+        (contact) =>
+          !isDeletedContact(contact) &&
+          normalizeNpubIdentifier(contact.npub ?? "") === npub,
+      );
+      if (existing?.id) {
+        navigate({ kind: "contact", id: existing.id });
+        return;
+      }
+
+      const myNpub = normalizeNpubIdentifier(currentNpub ?? "");
+      if (myNpub && myNpub === npub) {
+        navigate({ kind: "profile" });
+        return;
+      }
+
+      const saved = saveNpubContact(npub);
+      if (!saved) return;
+      openSavedContact(saved.npub);
+      setStatus(t("contactSaved"));
+    },
+    [
+      contacts,
+      currentNpub,
+      navigate,
+      openSavedContact,
+      saveNpubContact,
+      setStatus,
+      t,
+    ],
   );
 };
