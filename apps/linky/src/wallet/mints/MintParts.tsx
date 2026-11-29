@@ -5,12 +5,10 @@ import { useMintIcons } from "@linky-fit/linky-core/react/wallet/useMintInfo";
 import {
   fallbackLetterOf,
   formatMintLabel,
-  getNextMintIconUrl,
   mintKindBadge,
   type MintBadgeKind,
 } from "@linky-fit/linky-core/utils/mint";
 import { Avatar, Icon, ListRow, Pill, type AvatarSize } from "@linky-fit/ui";
-import { useState } from "react";
 
 const BADGE_LABEL: Record<MintBadgeKind, I18nKey> = {
   default: "defaultMintBadge",
@@ -37,24 +35,14 @@ export function MintIcon({
   readonly mint: string;
   readonly size?: AvatarSize;
 }) {
-  const icon = useMintIcons().getMintIconUrl(mint);
-  const [fallback, setFallback] = useState<{
-    readonly from: string | null;
-    readonly url: string | null;
-  } | null>(null);
-  const shown = fallback?.from === icon.url ? fallback.url : icon.url;
+  const { getMintIconUrl, markMintIconFailed } = useMintIcons();
   return (
     <Avatar
       name={formatMintLabel(mint)}
-      uri={shown ?? undefined}
+      uri={getMintIconUrl(mint).url ?? undefined}
       size={size}
       fallback={fallbackLetterOf(mint)}
-      onError={(failedUrl) =>
-        setFallback({
-          from: icon.url,
-          url: getNextMintIconUrl(failedUrl, icon.origin),
-        })
-      }
+      onError={markMintIconFailed}
     />
   );
 }
