@@ -3,7 +3,17 @@ import {
   encodeNpub,
   encodeNsec,
   NostrSecretKey,
+  ProfileFetchResult,
+  ProfileMetadata,
+  ProfileUpdated,
+  StatusUpdated,
+  UnixSeconds,
 } from "@linky-fit/linkstr";
+import {
+  linkstrConfigAtom,
+  LinkstrNotConfigured,
+} from "@linky-fit/linkstr-react";
+import { buildLinkstrConfig } from "@linky-fit/linky-core/lib/linkstrConfig";
 import {
   myProfileAtom,
   ownedLightningAddressesAtom,
@@ -21,6 +31,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, settle } from "../../test/render";
 
 const relays = vi.hoisted(() => ({
+  fetchProfile: vi.fn(),
   publishProfile: vi.fn(async () => Exit.succeed(undefined)),
   publishStatus: vi.fn(async () => Exit.succeed(undefined)),
 }));
@@ -36,10 +47,26 @@ vi.mock(
 import { ProfileEditScreen } from "./ProfileEditScreen";
 
 const secretKey = NostrSecretKey.make(createSecretKey(6));
-const npub = encodeNpub(derivePubkey(secretKey));
+const pubkey = derivePubkey(secretKey);
+const npub = encodeNpub(pubkey);
+
+const testIdOf = (container: HTMLElement, testId: string) =>
+  container.querySelector<HTMLInputElement>(`[data-testid="${testId}"]`);
+
+const typeInto = (input: HTMLInputElement | null, value: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set?.call(input, value);
+    input?.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 
 describe("ProfileEditScreen", () => {
   it("offers save once a field changed, publishes the profile and caches it, then opens the profile", async () => {
+    relays.fetchProfile.mockResolvedValue(
+      Exit.succeed(new ProfileFetchResult({ profile: null, status: null })),
+    );
     const { ports } = memoryKvPorts();
     const registry = makeTestAppRegistry({
       ports,
@@ -85,5 +112,106 @@ describe("ProfileEditScreen", () => {
     );
     expect(registry.get(myProfileAtom).name).toBe("Alice B");
     expect(router.navigate).toHaveBeenCalledWith("/profile");
+  });
+
+  it("waits for the published profile and status before it seeds the form, so a name-only edit keeps them", async () => {
+    let answer: (exit: Exit.Exit<ProfileFetchResult>) => void = () => {};
+    relays.fetchProfile.mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    );
+    const registry = makeTestAppRegistry({
+      ports: memoryKvPorts().ports,
+      session: signedInSession({ nsec: encodeNsec(secretKey) }),
+    });
+    registry.set(ownedLightningAddressesAtom, {
+      addresses: [],
+      loading: false,
+    });
+    const container = await render(<ProfileEditScreen />, registry);
+    await settle();
+    expect(testIdOf(container, "profile-edit-name")).toBeNull();
+    expect(testIdOf(container, "profile-save")).toBeNull();
+
+    await act(async () =>
+      answer(
+        Exit.succeed(
+          new ProfileFetchResult({
+            profile: new ProfileUpdated({
+              pubkey,
+              metadata: new ProfileMetadata({
+                name: "Alice",
+                picture: "https://example.com/alice.png",
+                lud16: "alice@example.com",
+              }),
+              updatedAt: UnixSeconds.make(100),
+            }),
+            status: new StatusUpdated({
+              pubkey,
+              content: "Hiking",
+              expiresAt: null,
+              updatedAt: UnixSeconds.make(100),
+            }),
+          }),
+        ),
+      ),
+    );
+    await settle();
+    expect(testIdOf(container, "profile-edit-name")?.value).toBe("Alice");
+    expect(testIdOf(container, "profile-edit-status")?.value).toBe("Hiking");
+
+    await typeInto(testIdOf(container, "profile-edit-name"), "Alice B");
+    await act(async () => testIdOf(container, "profile-save")?.click());
+    await settle();
+    expect(relays.publishProfile).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        name: "Alice B",
+        picture: "https://example.com/alice.png",
+        lud16: "alice@example.com",
+      }),
+    );
+    expect(relays.publishStatus).toHaveBeenLastCalledWith(
+      expect.objectContaining({ content: "Hiking" }),
+    );
+  });
+
+  it("reads the profile again once the relays are configured, when the first read came too early", async () => {
+    relays.fetchProfile
+      .mockResolvedValueOnce(Exit.fail(new LinkstrNotConfigured()))
+      .mockResolvedValue(
+        Exit.succeed(
+          new ProfileFetchResult({
+            profile: new ProfileUpdated({
+              pubkey,
+              metadata: new ProfileMetadata({ name: "Alice" }),
+              updatedAt: UnixSeconds.make(100),
+            }),
+            status: null,
+          }),
+        ),
+      );
+    const { ports } = memoryKvPorts();
+    const registry = makeTestAppRegistry({
+      ports,
+      session: signedInSession({ nsec: encodeNsec(secretKey) }),
+    });
+    const container = await render(<ProfileEditScreen />, registry);
+    await settle();
+    expect(testIdOf(container, "profile-edit-name")).toBeNull();
+
+    await act(async () =>
+      registry.set(
+        linkstrConfigAtom,
+        buildLinkstrConfig({
+          nsec: encodeNsec(secretKey),
+          fetchRelays: [],
+          inboxCursors: null,
+          storage: ports.kv,
+          nostrRelays: ports.config.nostrRelays,
+          inspector: false,
+        }),
+      ),
+    );
+    await settle();
+    expect(testIdOf(container, "profile-edit-name")?.value).toBe("Alice");
   });
 });

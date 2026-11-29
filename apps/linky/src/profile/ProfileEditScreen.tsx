@@ -13,6 +13,7 @@ import {
   Avatar,
   Button,
   IconButton,
+  LoadingState,
   OptionTile,
   Stack,
   TextField,
@@ -20,6 +21,7 @@ import {
 import { useEffect, useMemo } from "react";
 import { useContactsNavigate } from "../contacts/useContactsNavigate";
 import { AppScreen } from "../navigation/AppScreen";
+import { useOwnProfileRead } from "./useOwnProfileRead";
 
 const ROUTE = { kind: "profileEdit" } as const;
 
@@ -42,12 +44,13 @@ export function ProfileEditScreen() {
   const npub = useAtomValue(currentNpubAtom);
   const profile = useEffectiveProfile();
   const owned = useAtomValue(ownedLightningAddressesAtom);
+  const profileRead = useOwnProfileRead();
   const { isProfileEditing, setIsProfileEditing, toggleProfileEditing } =
     editor;
 
   useEffect(() => {
-    if (!isProfileEditing) toggleProfileEditing();
-  }, [isProfileEditing, toggleProfileEditing]);
+    if (profileRead && !isProfileEditing) toggleProfileEditing();
+  }, [isProfileEditing, profileRead, toggleProfileEditing]);
   useEffect(() => () => setIsProfileEditing(false), [setIsProfileEditing]);
 
   const restoreLightningAddress =
@@ -67,6 +70,12 @@ export function ProfileEditScreen() {
     profile.effectiveProfileName ||
     (npub ? formatShortNpub(npub) : "");
 
+  if (!profileRead || !isProfileEditing)
+    return (
+      <AppScreen route={ROUTE}>
+        <LoadingState label={t("loading")} />
+      </AppScreen>
+    );
   return (
     <AppScreen
       route={ROUTE}
