@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { ManualPayScreen } from "../../../src/wallet/ManualPayScreen";
 
-export default function ManualPayScreen() {
-  return <NotBuilt kind="manualPay" />;
+export default function ManualPayRoute() {
+  return <ManualPayScreen />;
 }

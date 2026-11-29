@@ -1,4 +1,7 @@
-import { appConfigFromEnv } from "@linky-fit/linky-core/platform/appConfig";
+import {
+  appConfigFromEnv,
+  presetMintsFromEnv,
+} from "@linky-fit/linky-core/platform/appConfig";
 import type { AppConfig } from "@linky-fit/linky-core/platform/ports";
 import { RecommendedRelayLists } from "@linky-fit/linky-core/utils/recommendedRelays";
 import bundledRecommendedRelays from "@linky-fit/linky-site/recommended-relays.json";
@@ -29,4 +32,9 @@ export const appConfig: AppConfig = appConfigFromEnv(
       bundledRecommendedRelays,
     ),
   },
+);
+
+/** The mints every wallet lists, as the Vite app derives them from the same variable. */
+export const presetMints: ReadonlyArray<string> = presetMintsFromEnv(
+  process.env.EXPO_PUBLIC_MAIN_MINT_URL,
 );

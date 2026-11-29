@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../src/navigation/NotBuilt";
+import { LnInvoicePayScreen } from "../../src/wallet/LnInvoicePayScreen";
 
-export default function LnInvoicePayScreen() {
-  return <NotBuilt kind="lnInvoicePay" />;
+export default function LnInvoicePayRoute() {
+  return <LnInvoicePayScreen />;
 }

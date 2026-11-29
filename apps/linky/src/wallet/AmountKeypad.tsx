@@ -1,0 +1,55 @@
+import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import type { AmountInput } from "@linky-fit/linky-core/react/wallet/useAmountInputKeypad";
+import { Keypad, Stack } from "@linky-fit/ui";
+import type { ReactNode } from "react";
+import { DisplayAmount } from "./DisplayAmount";
+
+/** The typed amount above the keypad that edits it; `amount` is sat, as the keypad input keeps it. */
+export function AmountKeypad({
+  amount,
+  input,
+  disabled,
+  below,
+}: {
+  readonly amount: string;
+  readonly input: AmountInput;
+  readonly disabled?: boolean | undefined;
+  /** Sits between the amount and the keys, e.g. the payment note. */
+  readonly below?: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const { displayUnit } = useDisplayAmounts();
+  const amountSat = Number.parseInt(amount.trim(), 10);
+  return (
+    <>
+      {/* On phones the keys sit at the bottom, in thumb reach, with the amount centred above them. */}
+      <Stack
+        flexGrow={1}
+        justifyContent="center"
+        gap="$md"
+        $wide={{ flexGrow: 0 }}
+      >
+        <Stack testID="amount-display" paddingVertical="$xl">
+          <DisplayAmount
+            amount={Number.isFinite(amountSat) && amountSat > 0 ? amountSat : 0}
+            typedValue={input.inputDisplayValue}
+            size="lg"
+          />
+        </Stack>
+        {below}
+      </Stack>
+      <Keypad
+        accessibilityLabel={`${t("payAmount")} (${displayUnit})`}
+        decimal={input.decimalKeyEnabled}
+        disabled={disabled}
+        onKeyPress={input.onKeyPress}
+        labels={{
+          clear: t("clearForm"),
+          decimal: t("decimalPoint"),
+          delete: t("delete"),
+        }}
+      />
+    </>
+  );
+}

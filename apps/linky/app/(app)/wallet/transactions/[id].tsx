@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../../src/navigation/NotBuilt";
+import { TransactionScreen } from "../../../../src/wallet/TransactionScreen";
 
-export default function TransactionScreen() {
-  return <NotBuilt kind="transaction" />;
+export default function TransactionRoute() {
+  return <TransactionScreen />;
 }
