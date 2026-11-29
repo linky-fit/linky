@@ -1,6 +1,7 @@
-import { useContext } from "react";
-import type { ReactElement, ReactNode } from "react";
+import { useContext, useImperativeHandle, useRef } from "react";
+import type { ReactElement, ReactNode, Ref } from "react";
 import { FlatList } from "react-native";
+import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { Pressable } from "./controls";
 import { Avatar, Pill } from "./display";
 import { Icon } from "./icons";
@@ -265,25 +266,54 @@ export function ContactRow({
   );
 }
 
+export interface VirtualListHandle {
+  /** Scrolls to the first row: the top, or the bottom of an inverted list. */
+  scrollToStart: (options?: { animated?: boolean }) => void;
+  /** Scrolls the row with `key` to the middle of the list. */
+  scrollToKey: (key: string, options?: { animated?: boolean }) => void;
+}
+
 export interface VirtualListProps<T> {
   data: ReadonlyArray<T>;
   keyOf: (item: T) => string;
   renderItem: (item: T) => ReactElement | null;
-  /** Scrolls above the rows, e.g. a filter. */
+  /** Scrolls above the rows, e.g. a filter; below them when inverted. */
   header?: ReactElement | undefined;
   /** Shown instead of the rows while `data` is empty. */
   empty?: ReactElement | undefined;
-  /** Scrolls below the rows, e.g. an action that concerns all of them. */
+  /** Scrolls below the rows, e.g. an action that concerns all of them; above them when inverted. */
   footer?: ReactElement | undefined;
   /** Room kept below the last row, e.g. for a `FloatingActionButton`. */
   bottomInset?: number | undefined;
+  /**
+   * Lays the rows out from the bottom with `data` newest first, like a
+   * conversation: the list opens at its first row and keeps its place while
+   * rows are added after the last one. On native it also keeps the place of a
+   * scrolled-up list when rows are added before the first, and follows them
+   * while it is at the start.
+   */
+  inverted?: boolean | undefined;
+  /** Called as the last row nears the screen (the top when inverted), e.g. to load older rows. */
+  onEndReached?: (() => void) | undefined;
+  /** Called with whether the list has scrolled away from its first row. */
+  onAwayFromStartChange?: ((away: boolean) => void) | undefined;
+  /** Space between rows. */
+  gap?: "none" | "xxs" | "xs" | undefined;
+  /** The side gutter. */
+  gutter?: "lg" | "xl" | undefined;
+  ref?: Ref<VirtualListHandle> | undefined;
   testID?: string | undefined;
 }
 
+/** How far from its first row a list counts as scrolled away. */
+const AWAY_FROM_START_PX = 160;
+/** Within this distance of its first row an inverted list follows new rows. */
+const FOLLOW_START_PX = 80;
+
 /**
- * A page body of `ListRow`s that renders only the rows near the screen, for
- * lists that can run to thousands, e.g. contacts. It fills its parent, scrolls
- * itself and keeps the page gutter.
+ * A page body of rows that renders only those near the screen, for lists
+ * that can run to thousands, e.g. contacts or a conversation. It fills its
+ * parent, scrolls itself and keeps the page gutter.
  */
 export function VirtualList<T>({
   data,
@@ -293,10 +323,50 @@ export function VirtualList<T>({
   empty,
   footer,
   bottomInset = 0,
+  inverted = false,
+  onEndReached,
+  onAwayFromStartChange,
+  gap = "xs",
+  gutter = "xl",
+  ref,
   testID,
 }: VirtualListProps<T>) {
+  const listRef = useRef<FlatList<T>>(null);
+  const awayRef = useRef(false);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      scrollToStart: (options) =>
+        listRef.current?.scrollToOffset({
+          offset: 0,
+          animated: options?.animated ?? true,
+        }),
+      scrollToKey: (key, options) => {
+        const index = data.findIndex((item) => keyOf(item) === key);
+        if (index < 0) return;
+        listRef.current?.scrollToIndex({
+          index,
+          viewPosition: 0.5,
+          animated: options?.animated ?? true,
+        });
+      },
+    }),
+    [data, keyOf],
+  );
+
+  const onScroll = onAwayFromStartChange
+    ? (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        const away = event.nativeEvent.contentOffset.y > AWAY_FROM_START_PX;
+        if (away === awayRef.current) return;
+        awayRef.current = away;
+        onAwayFromStartChange(away);
+      }
+    : undefined;
+
   return (
     <FlatList
+      ref={listRef}
       testID={testID}
       data={data}
       keyExtractor={keyOf}
@@ -304,12 +374,38 @@ export function VirtualList<T>({
       ListHeaderComponent={header}
       ListEmptyComponent={empty}
       ListFooterComponent={footer}
+      inverted={inverted}
+      onEndReached={onEndReached}
+      onEndReachedThreshold={1}
+      onScroll={onScroll}
+      scrollEventThrottle={onAwayFromStartChange ? 16 : undefined}
+      onScrollToIndexFailed={({ averageItemLength, index }) => {
+        // Rows far off screen are not measured yet: jump near, then retry once they render.
+        listRef.current?.scrollToOffset({
+          offset: averageItemLength * index,
+          animated: false,
+        });
+        setTimeout(
+          () =>
+            listRef.current?.scrollToIndex({
+              index,
+              viewPosition: 0.5,
+              animated: true,
+            }),
+          100,
+        );
+      }}
+      maintainVisibleContentPosition={
+        inverted
+          ? { minIndexForVisible: 0, autoscrollToTopThreshold: FOLLOW_START_PX }
+          : undefined
+      }
       style={{ flex: 1 }}
       contentContainerStyle={{
-        paddingHorizontal: space.xl,
+        paddingHorizontal: space[gutter],
         paddingTop: space.lg,
         paddingBottom: space.lg + bottomInset,
-        gap: space.xs,
+        gap: space[gap],
       }}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render } from "../test/render";
-import { ListRow, VirtualList } from "./lists";
+import { ListRow, VirtualList, type VirtualListHandle } from "./lists";
 
 describe("ListRow", () => {
   it("uses valid button ARIA instead of aria-selected", async () => {
@@ -70,5 +70,24 @@ describe("VirtualList", () => {
       />,
     );
     expect(container.textContent).toContain("Nothing yet");
+  });
+
+  it("renders a conversation from its first row when inverted, and scrolls to it through the handle", async () => {
+    const handle: { current: VirtualListHandle | null } = { current: null };
+    const container = await render(
+      <div style={{ height: 400, display: "flex" }}>
+        <VirtualList
+          ref={handle}
+          inverted
+          data={Array.from({ length: 3000 }, (_, index) => index)}
+          keyOf={String}
+          renderItem={(index) => <ListRow title={`Message ${index}`} />}
+        />
+      </div>,
+    );
+    expect(container.textContent).toContain("Message 0");
+    expect(container.textContent).not.toContain("Message 2999");
+    expect(() => handle.current?.scrollToStart()).not.toThrow();
+    expect(() => handle.current?.scrollToKey("1")).not.toThrow();
   });
 });
