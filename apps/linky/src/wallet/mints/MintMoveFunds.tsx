@@ -59,7 +59,9 @@ export function MintMoveFunds({
   const { t } = useTranslation();
   const displayAmounts = useDisplayAmounts();
   const { formatDisplayedAmountText } = displayAmounts;
-  const { estimateMintMove, moveConfirmedMintFunds } = useMoveMintFunds();
+  const { estimateMintMove, moveConfirmedMintFunds } = useMoveMintFunds({
+    exactEstimates: true,
+  });
   const [targetMint, setTargetMint] = useState(targets[0] ?? "");
   // Sat; null until edited means the whole balance.
   const [editedAmount, setEditedAmount] = useState<string | null>(null);

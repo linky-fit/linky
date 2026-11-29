@@ -38,6 +38,30 @@ const parseSat = (value: string): number | null => {
   return Number.isSafeInteger(amount) && amount > 0 ? amount : null;
 };
 
+interface MoveEstimateRows {
+  readonly arrives: number;
+  readonly inputFee: number;
+  readonly leaves: number;
+  readonly lightningFeeReserve: number;
+}
+
+/** A sweep's estimate prices its first attempt; the claim steps down until the fees fit the balance. */
+const estimateRows = (
+  estimate: AutoswapEstimate,
+  sweptBalance: number | null,
+): MoveEstimateRows => {
+  const overshoot =
+    sweptBalance === null
+      ? 0
+      : Math.max(0, estimate.totalFromSource - sweptBalance);
+  return {
+    arrives: estimate.amount - overshoot,
+    inputFee: estimate.inputFee,
+    leaves: estimate.totalFromSource - overshoot,
+    lightningFeeReserve: estimate.lightningFeeReserve,
+  };
+};
+
 export function MintMoveFundsForm({
   available,
   busy,
@@ -73,14 +97,15 @@ export function MintMoveFundsForm({
       : isSweep
         ? { sourceMint, targetMint: target }
         : { sourceMint, targetMint: target, amountSat };
-  const priced =
+  const rows =
     estimated !== null &&
     move !== null &&
     estimated.move.targetMint === move.targetMint &&
     estimated.move.amountSat === move.amountSat
-      ? estimated.estimate
+      ? estimateRows(estimated.estimate, isSweep ? available : null)
       : null;
-  const exceedsBalance = priced !== null && priced.totalFromSource > available;
+  const exceedsBalance =
+    rows !== null && (rows.leaves > available || rows.arrives <= 0);
 
   if (targets.length === 0) {
     return <EmptyState title={t("mintMoveNoTarget")} />;
@@ -135,24 +160,24 @@ export function MintMoveFundsForm({
       </Text>
       <AmountKeypad amount={amount} input={amountInput} disabled={busy} />
 
-      {priced !== null ? (
+      {rows !== null ? (
         <>
           <Stack aria-label={t("mintMoveEstimate")} gap="$xs">
             <ListRow
               title={t("mintMoveArrives")}
-              value={formatDisplayedAmountText(priced.amount)}
+              value={formatDisplayedAmountText(rows.arrives)}
             />
             <ListRow
               title={t("mintMoveFeeLightning")}
-              value={formatDisplayedAmountText(priced.lightningFeeReserve)}
+              value={formatDisplayedAmountText(rows.lightningFeeReserve)}
             />
             <ListRow
               title={t("mintMoveFeeInput")}
-              value={formatDisplayedAmountText(priced.inputFee)}
+              value={formatDisplayedAmountText(rows.inputFee)}
             />
             <ListRow
               title={t("mintMoveTotal")}
-              value={formatDisplayedAmountText(priced.totalFromSource)}
+              value={formatDisplayedAmountText(rows.leaves)}
             />
           </Stack>
           {exceedsBalance ? (
