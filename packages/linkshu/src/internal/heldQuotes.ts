@@ -12,6 +12,12 @@ export interface HeldQuotes {
   /** Holds the quote; false when it is held already. */
   readonly hold: (quote: QuoteKey) => boolean;
   readonly release: (quote: QuoteKey) => Effect.Effect<void>;
+  /** Runs `work` holding the quote, or `whenHeld` when it is held already. */
+  readonly holding: <A, E, R>(
+    quote: QuoteKey,
+    work: Effect.Effect<A, E, R>,
+    whenHeld: Effect.Effect<A, E, R>,
+  ) => Effect.Effect<A, E, R>;
   /**
    * Holds every pending record nobody holds and returns those still pending
    * once held: a holder that settled one during the first read released it
@@ -37,6 +43,16 @@ export const makeHeldQuotes = (): HeldQuotes => {
     Effect.sync(() => {
       held.delete(keyOf(quote));
     });
+  const holding = <A, E, R>(
+    quote: QuoteKey,
+    work: Effect.Effect<A, E, R>,
+    whenHeld: Effect.Effect<A, E, R>,
+  ) =>
+    Effect.uninterruptibleMask((restore) =>
+      hold(quote)
+        ? Effect.ensuring(restore(work), release(quote))
+        : restore(whenHeld),
+    );
   const holdPending = <R extends QuoteRecord>(records: QuoteRecordStore<R>) =>
     Effect.gen(function* () {
       const taken = (yield* records.readAll).filter(hold);
@@ -53,5 +69,5 @@ export const makeHeldQuotes = (): HeldQuotes => {
       }
       return stillPending;
     });
-  return { hold, release, holdPending };
+  return { hold, release, holding, holdPending };
 };

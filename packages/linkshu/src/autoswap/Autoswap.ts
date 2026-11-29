@@ -488,13 +488,31 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
         ),
       );
 
+    /**
+     * Held only while it is worked on, so a later pass can recheck a claim
+     * this pass is done with. Read again once held: a fiber that settled it
+     * meanwhile released it only after that write.
+     */
+    const resumeUnlessInFlight = (
+      listed: PendingAutoswapClaim,
+    ): Effect.Effect<ReadonlyArray<AutoswapClaimResult>> =>
+      inFlight.holding(
+        listed,
+        Effect.flatMap(records.read(listed.mint, listed.quoteId), (pending) =>
+          pending === null
+            ? Effect.succeed([])
+            : Effect.map(resumeOne(pending), (result) => [result]),
+        ),
+        Effect.succeed([]),
+      );
+
     /** Claims another fiber is working on are left to it. */
     const resumePendingClaims: Effect.Effect<
       ReadonlyArray<AutoswapClaimResult>
-    > = Effect.acquireUseRelease(
-      inFlight.holdPending(records),
-      (pending) => Effect.forEach(pending, resumeOne),
-      (pending) => Effect.forEach(pending, inFlight.release, { discard: true }),
+    > = Effect.flatMap(records.readAll, (listed) =>
+      Effect.map(Effect.forEach(listed, resumeUnlessInFlight), (results) =>
+        results.flat(),
+      ),
     ).pipe(
       inspectOperationWith(
         inspector,
