@@ -36,7 +36,6 @@ import {
   listUpstreamPaidQuotes,
   parseUpstreamQuoteLedger,
   settleUpstreamQuotes,
-  type SettledUpstreamQuote,
   type UpstreamPaidQuote,
   type UpstreamPaidQuotesListing,
 } from "../../utils/npubCashUpstreamQuotes";
@@ -209,18 +208,32 @@ const reportUpstreamQuotesListed = (
 
 /**
  * The lightning-address quotes this device started to adopt and has not
- * settled. A topup resume can mint such a quote before the sweep does; the
- * sweep, not the topup flow, then records its receipt.
+ * settled in the sweep's ledger. A topup resume can mint such a quote before
+ * the sweep does; the sweep, not the topup flow, then records its receipt,
+ * and `reported` keeps a restart before the ledger write from recording it
+ * again.
  */
 export interface NpubCashAdoptingQuotes {
-  readonly add: (mint: string, quoteId: string) => void;
+  readonly start: (quote: UpstreamPaidQuote) => void;
+  readonly markReported: (mint: string, quoteId: string) => void;
+  readonly isReported: (mint: string, quoteId: string) => boolean;
   readonly remove: (mint: string, quoteId: string) => void;
   readonly has: (mint: string, quoteId: string) => boolean;
 }
 
+const AdoptingQuote = Schema.Struct({
+  quote: Schema.String,
+  expiresAt: Schema.NullOr(Schema.Number),
+  reported: Schema.Boolean,
+});
+type AdoptingQuote = typeof AdoptingQuote.Type;
+
 const decodeAdoptingQuotes = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Array(Schema.String)),
+  Schema.fromJsonString(Schema.Array(AdoptingQuote)),
 );
+
+/** A paid quote stays mintable past its invoice's expiry, so a resume after a day offline still finds its mark. */
+const ADOPTING_QUOTE_GRACE_SEC = 24 * 60 * 60;
 
 export const makeNpubCashAdoptingQuotes = (
   kv: KeyValuePort,
@@ -229,26 +242,46 @@ export const makeNpubCashAdoptingQuotes = (
   const key = ownerKey(LOCAL_NPUB_CASH_ADOPTING_QUOTES_STORAGE_KEY_PREFIX);
   const entryOf = (mint: string, quoteId: string) =>
     `${normalizeMintUrl(mint)} ${quoteId}`;
-  const read = (): ReadonlyArray<string> =>
-    Option.getOrElse(decodeAdoptingQuotes(kv.getItem(key) ?? ""), () => []);
-  const write = (entries: ReadonlyArray<string>) => {
+  const read = (): ReadonlyArray<AdoptingQuote> => {
+    const now = nowSeconds();
+    return Option.getOrElse(
+      decodeAdoptingQuotes(kv.getItem(key) ?? ""),
+      () => [],
+    ).filter(
+      ({ expiresAt }) =>
+        expiresAt === null || expiresAt + ADOPTING_QUOTE_GRACE_SEC > now,
+    );
+  };
+  const find = (mint: string, quoteId: string) =>
+    read().find(({ quote }) => quote === entryOf(mint, quoteId));
+  const write = (entries: ReadonlyArray<AdoptingQuote>) => {
     if (entries.length === 0) kv.removeItem(key);
     // Refused storage leaves the receipt to whichever call mints the quote, as before the marks.
     else kv.trySetItem(key, JSON.stringify(entries));
   };
+  const without = (mint: string, quoteId: string) =>
+    read().filter(({ quote }) => quote !== entryOf(mint, quoteId));
   return {
-    add: (mint, quoteId) => {
-      const entry = entryOf(mint, quoteId);
-      const entries = read();
-      if (!entries.includes(entry)) write([...entries, entry]);
+    start: ({ mint, quoteId, expiresAt }) => {
+      if (find(mint, quoteId) === undefined)
+        write([
+          ...read(),
+          { quote: entryOf(mint, quoteId), expiresAt, reported: false },
+        ]);
     },
+    markReported: (mint, quoteId) =>
+      write(
+        read().map((entry) =>
+          entry.quote === entryOf(mint, quoteId)
+            ? { ...entry, reported: true }
+            : entry,
+        ),
+      ),
+    isReported: (mint, quoteId) => find(mint, quoteId)?.reported === true,
     remove: (mint, quoteId) => {
-      const entry = entryOf(mint, quoteId);
-      const entries = read();
-      if (entries.includes(entry))
-        write(entries.filter((known) => known !== entry));
+      if (find(mint, quoteId) !== undefined) write(without(mint, quoteId));
     },
-    has: (mint, quoteId) => read().includes(entryOf(mint, quoteId)),
+    has: (mint, quoteId) => find(mint, quoteId) !== undefined,
   };
 };
 
@@ -482,17 +515,18 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
   ): Promise<boolean> => {
     // Left in the ledger: turning test mints back on adopts it.
     if (isHiddenTestMint(quote.mint, deps.allowTestMints)) return false;
-    adoptingQuotes.add(quote.mint, quote.quoteId);
-    const settled = await adoptOnce(quote, events);
-    if (settled) adoptingQuotes.remove(quote.mint, quote.quoteId);
-    return settled;
+    // Reported before the app exited ahead of the ledger write.
+    if (adoptingQuotes.isReported(quote.mint, quote.quoteId)) return true;
+    return adoptOnce(quote, events);
   };
 
+  /** Marked first, in the same synchronous turn as the log and the announcement. */
   const reportAdopted = (
     quote: UpstreamPaidQuote,
     payment: NpubCashReceived,
     events: NpubCashClaimEvents,
   ) => {
+    adoptingQuotes.markReported(quote.mint, quote.quoteId);
     logReceived({
       ...payment,
       unit: "sat",
@@ -501,9 +535,8 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
     events.onReceived(payment);
   };
 
-  /** A quote this device began adopting and a topup resume minted: its receipt is still to report. */
+  /** A quote an earlier sweep began adopting and a topup resume minted: its receipt is still to report. */
   const mintedByResume = async (quote: UpstreamPaidQuote) => {
-    if (!adoptingQuotes.has(quote.mint, quote.quoteId)) return null;
     const operation = await linkshu.readCashuTopupOperation(
       quote.mint,
       quote.quoteId,
@@ -515,16 +548,18 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
     quote: UpstreamPaidQuote,
     events: NpubCashClaimEvents,
   ): Promise<boolean> => {
-    const outcome = await ops.runQueuedTask(() =>
-      linkshu.adoptPaidCashuQuote({
+    const startedEarlier = adoptingQuotes.has(quote.mint, quote.quoteId);
+    const outcome = await ops.runQueuedTask(() => {
+      adoptingQuotes.start(quote);
+      return linkshu.adoptPaidCashuQuote({
         mint: quote.mint,
         quoteId: quote.quoteId,
         amountSat: quote.amountSat,
         invoice: quote.invoice,
         expiresAt: quote.expiresAt,
         locked: quote.locked,
-      }),
-    );
+      });
+    });
     if (Result.isSuccess(outcome)) {
       const receipt = outcome.success;
       reportAdopted(
@@ -542,7 +577,7 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
     }
     const error = outcome.failure;
     if (error._tag === "QuoteAlreadyIssued") {
-      const minted = await mintedByResume(quote);
+      const minted = startedEarlier ? await mintedByResume(quote) : null;
       if (minted !== null)
         reportAdopted(
           quote,
@@ -593,7 +628,7 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
         (quote) => !isUpstreamQuoteSettled(ledger, quote.quoteId),
       );
       reportUpstreamQuotesListed(baseUrl, listing, fresh, ledger.since);
-      const settled: SettledUpstreamQuote[] = [];
+      const settled: UpstreamPaidQuote[] = [];
       for (const quote of fresh) {
         if (await adoptUpstreamQuote(quote, events)) settled.push(quote);
       }
@@ -608,6 +643,8 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
           ),
         ),
       );
+      for (const quote of settled)
+        adoptingQuotes.remove(quote.mint, quote.quoteId);
     };
 
   return {
