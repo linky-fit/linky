@@ -14,6 +14,7 @@ import { formatMiddleDots } from "@linky-fit/linky-core/utils/formatting";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { Button, ContactRow, Section, Stack, TextField } from "@linky-fit/ui";
 import { useMemo, useState } from "react";
+import { Keyboard } from "react-native";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate } from "../navigation/navigate";
 import { useSingleFlight } from "./useSingleFlight";
@@ -46,6 +47,8 @@ export function ManualPayScreen() {
   );
   const submit = useSingleFlight(async () => {
     if (!query || scan === null) return;
+    // A confirmation may open next, which the keyboard would cover.
+    Keyboard.dismiss();
     const exact = findExactContact(contacts, query);
     if (exact) {
       push({ kind: "contactPay", id: exact.id });
