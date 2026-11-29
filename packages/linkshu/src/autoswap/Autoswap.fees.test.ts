@@ -420,4 +420,60 @@ describe("Autoswap between mints charging input fees", () => {
       expect(arrived).toBe(estimate.amount);
     }
   });
+
+  it("sweeps without an amount at most the confirmed part of a larger balance", async () => {
+    // 600 held, 512 of it confirmed.
+    const setup = await setUp([256, 128, 64, 64, 32, 16, 16, 8, 8, 4, 2, 1, 1]);
+
+    const moved = await setup.run(
+      Effect.flatMap(Autoswap, (autoswap) =>
+        autoswap.claim(draftOf({ maxFromSource: 512 })),
+      ),
+    );
+
+    assert(Exit.isSuccess(moved));
+    expect(
+      600 - (await balanceAt(setup.storage, sourceMint)),
+    ).toBeLessThanOrEqual(512);
+    expect(await balanceAt(setup.storage, targetMint)).toBe(
+      moved.value.movedAmount,
+    );
+  });
+
+  it("fails before writing anything when fresh fees exceed the confirmed total", async () => {
+    const setup = await setUp([512]);
+    const estimated = await setup.run(
+      Effect.flatMap(Autoswap, (autoswap) =>
+        autoswap.estimate(draftOf({ amount: 300 })),
+      ),
+    );
+    assert(Exit.isSuccess(estimated));
+    setup.mints.fees.reserveOf = () => 10;
+    setup.mints.requests.length = 0;
+
+    const moved = await setup.run(
+      Effect.result(
+        Effect.flatMap(Autoswap, (autoswap) =>
+          autoswap.claim(
+            draftOf({
+              amount: 300,
+              maxFromSource: estimated.value.totalFromSource,
+            }),
+          ),
+        ),
+      ),
+    );
+
+    assert(Exit.isSuccess(moved));
+    assert(moved.value._tag === "Failure");
+    expect(moved.value.failure._tag).toBe("InsufficientFunds");
+    expect(setup.mints.requests).toEqual([
+      "target mint quote",
+      "source melt quote",
+    ]);
+    expect(await Effect.runPromise(setup.storage.operations.loadAll)).toEqual(
+      [],
+    );
+    expect(await balanceAt(setup.storage, sourceMint)).toBe(512);
+  });
 });
