@@ -358,19 +358,20 @@ export function ContactsList({
   );
   return (
     <Stack flex={1} gap="$none" position="relative">
+      {/* Above the list, so it stays in view however far the list scrolled. */}
+      <Stack paddingHorizontal="$xl" paddingTop="$sm">
+        <ContactsFilter
+          alwaysOpen={inPane}
+          options={contactFilterOptions}
+          // A single option filters nothing.
+          showGroupFilter={contactFilterOptions.length > 1 && showGroupFilter}
+        />
+      </Stack>
       <VirtualList
         testID="contacts-list"
         data={items}
         keyOf={keyOf}
         renderItem={renderItem}
-        header={
-          <ContactsFilter
-            alwaysOpen={inPane}
-            options={contactFilterOptions}
-            // A single option filters nothing.
-            showGroupFilter={contactFilterOptions.length > 1 && showGroupFilter}
-          />
-        }
         empty={
           isContactsSearchExact(search) ? (
             <SearchPeer search={search} />
