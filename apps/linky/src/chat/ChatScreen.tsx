@@ -358,7 +358,7 @@ function ConversationBody({
         <Pressable
           gap="$sm"
           flexShrink={1}
-          testID="chat-contact"
+          testID="open-contact"
           aria-label={savedId ? t("contact") : t("messagesTitle")}
           disabled={!savedId}
           onPress={() => {
