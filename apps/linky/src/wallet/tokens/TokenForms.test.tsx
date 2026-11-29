@@ -77,6 +77,26 @@ describe("CashuTokenNewScreen", () => {
   });
 });
 
+describe("CashuTokenNewScreen before the wallet is ready", () => {
+  it("keeps a pasted token in the field for Save", async () => {
+    const container = await render(<CashuTokenNewScreen />);
+    await act(async () => {
+      const field = byTestId<HTMLTextAreaElement>(
+        container,
+        "token-paste-input",
+      );
+      Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value",
+      )?.set?.call(field, TOKEN);
+      field?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(
+      byTestId<HTMLTextAreaElement>(container, "token-paste-input")?.value,
+    ).toBe(TOKEN);
+  });
+});
+
 describe("CashuProofsScreen", () => {
   beforeEach(() => {
     fake.offerMove.mockClear();
