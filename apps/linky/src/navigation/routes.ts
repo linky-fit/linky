@@ -49,16 +49,25 @@ const isListingWireId = Schema.is(Listing.fields.id);
 /** The entries of the device's service lists, each opened by its URL's digest. */
 export type ServiceKind = "mint" | "nostrRelay" | "evoluServer";
 
-/** What a path names a service entry by: a digest, so whoever serves the page never sees the URL or a token in it. */
-export const serviceUrlId = (kind: ServiceKind, url: string): string =>
-  urlDigest(kind === "mint" ? normalizeMintUrl(url) : url.trim());
+/**
+ * What a path names a service entry by: a digest keyed by the device's salt,
+ * so whoever serves the page can neither read the URL nor match a known one.
+ */
+export const serviceUrlId = (
+  kind: ServiceKind,
+  url: string,
+  salt: string,
+): string =>
+  urlDigest(kind === "mint" ? normalizeMintUrl(url) : url.trim(), salt);
 
 /** The URL in the device's list that a service entry's id names; null when none does. */
 export const findServiceUrl = (
   kind: ServiceKind,
   urls: ReadonlyArray<string>,
   id: string,
-): string | null => urls.find((url) => serviceUrlId(kind, url) === id) ?? null;
+  salt: string,
+): string | null =>
+  urls.find((url) => serviceUrlId(kind, url, salt) === id) ?? null;
 
 const param = {
   text,

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { createId } from "@linky-fit/linksync";
@@ -23,6 +24,8 @@ const pubkey = parsePubkey(
   "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d",
 );
 if (pubkey === null) throw new Error("bad test pubkey");
+
+const salt = "device-salt";
 
 const awkward = "https://mint.example/a b/%2F~x?y=1&z=ž#frag";
 
@@ -95,19 +98,19 @@ const samples: { [K in DestinationKind]: Destination & { kind: K } } = {
   advancedPushDebug: { kind: "advancedPushDebug" },
   mints: { kind: "mints" },
   mintNew: { kind: "mintNew" },
-  mint: { kind: "mint", id: serviceUrlId("mint", awkward) },
+  mint: { kind: "mint", id: serviceUrlId("mint", awkward, salt) },
   chatStorage: { kind: "chatStorage" },
   nostrRelays: { kind: "nostrRelays" },
   nostrRelayNew: { kind: "nostrRelayNew" },
   nostrRelay: {
     kind: "nostrRelay",
-    id: serviceUrlId("nostrRelay", "wss://relay.example/nostr"),
+    id: serviceUrlId("nostrRelay", "wss://relay.example/nostr", salt),
   },
   evoluServers: { kind: "evoluServers" },
   evoluServerNew: { kind: "evoluServerNew" },
   evoluServer: {
     kind: "evoluServer",
-    id: serviceUrlId("evoluServer", "wss://evolu.example:4000/x"),
+    id: serviceUrlId("evoluServer", "wss://evolu.example:4000/x", salt),
   },
   evoluCurrentData: { kind: "evoluCurrentData" },
   evoluHistoryData: { kind: "evoluHistoryData" },
@@ -183,26 +186,40 @@ describe("routes", () => {
 
   it("names a service entry by a digest its list resolves, so the path holds nothing of the URL", () => {
     const relay = "wss://relay.example/?token=s3cret";
-    const id = serviceUrlId("nostrRelay", relay);
+    const id = serviceUrlId("nostrRelay", relay, salt);
     expect(pathOf({ kind: "nostrRelay", id })).toMatch(
       /^\/nostr-relay\/[0-9a-f]{16}$/,
     );
     expect(
-      findServiceUrl("nostrRelay", ["wss://other.example", relay], id),
+      findServiceUrl("nostrRelay", ["wss://other.example", relay], id, salt),
     ).toBe(relay);
     expect(
-      findServiceUrl("nostrRelay", ["wss://other.example"], id),
+      findServiceUrl("nostrRelay", ["wss://other.example"], id, salt),
     ).toBeNull();
     expect(
       findServiceUrl(
         "mint",
         ["https://mint.example/cashu"],
-        serviceUrlId("mint", " https://MINT.example/cashu/ "),
+        serviceUrlId("mint", " https://MINT.example/cashu/ ", salt),
+        salt,
       ),
     ).toBe("https://mint.example/cashu");
     expect(
       destinationOfPath("/nostr-relay/wss~3A~2F~2Frelay.example"),
     ).toBeNull();
+  });
+
+  it("keys a service entry's id by the device's salt, so a known URL's digest does not name it", () => {
+    const relay = "wss://relay.damus.io";
+    expect(serviceUrlId("nostrRelay", relay, "a")).toBe(
+      serviceUrlId("nostrRelay", relay, "a"),
+    );
+    expect(serviceUrlId("nostrRelay", relay, "a")).not.toBe(
+      serviceUrlId("nostrRelay", relay, "b"),
+    );
+    expect(serviceUrlId("nostrRelay", relay, "a")).not.toBe(
+      createHash("sha256").update(relay).digest("hex").slice(0, 16),
+    );
   });
 
   it("names no destination for params that do not parse", () => {
