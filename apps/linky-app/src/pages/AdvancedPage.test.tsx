@@ -29,7 +29,7 @@ vi.mock("../app/hooks/settings/useIdentitySettings", () => ({
     seedMnemonic: "abandon abandon abandon",
   }),
 }));
-vi.mock("../app/hooks/wallet/useDefaultMint", () => ({
+vi.mock("@linky-fit/linky-core/react/wallet/useDefaultMint", () => ({
   useDefaultMintDisplay: () => "mint.example",
 }));
 vi.mock("../app/hooks/settings/useDeviceSettings", () => ({
@@ -45,7 +45,7 @@ vi.mock("../app/hooks/settings/useDeviceSettings", () => ({
 vi.mock("../app/hooks/useFeedbackContact", () => ({
   useOpenFeedbackContact: () => vi.fn(),
 }));
-vi.mock("../app/hooks/useAllowTestMints", () => ({
+vi.mock("@linky-fit/linky-core/react/wallet/useAllowTestMints", () => ({
   useAllowTestMints: () => ({
     allowTestMints: false,
     setAllowTestMints: vi.fn(async () => ({ ok: true as const })),

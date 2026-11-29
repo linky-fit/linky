@@ -18,7 +18,7 @@ import {
   usePushToast,
   useTranslation,
 } from "../app/hooks/shell";
-import { useDefaultMintDisplay } from "../app/hooks/wallet/useDefaultMint";
+import { useDefaultMintDisplay } from "@linky-fit/linky-core/react/wallet/useDefaultMint";
 import { nostrRelayUrlsAtom } from "@linky-fit/linky-core/state/messages/relays";
 import {
   lightningInvoiceAutoPayLimitAtom,
@@ -32,7 +32,7 @@ import {
 import { useOpenFeedbackContact } from "../app/hooks/useFeedbackContact";
 import { LogoutRow } from "../components/LogoutRow";
 import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
-import { useAllowTestMints } from "../app/hooks/useAllowTestMints";
+import { useAllowTestMints } from "@linky-fit/linky-core/react/wallet/useAllowTestMints";
 import {
   countConnectedRelays,
   overallRelayStatus,

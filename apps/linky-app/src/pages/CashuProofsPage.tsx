@@ -15,7 +15,7 @@ import {
 import type { FC, ReactNode } from "react";
 import { useEffect, useMemo, useRef } from "react";
 import type { InspectCashuProofStates } from "../app/hooks/composition/useLinkshuComposition";
-import { useMoveMintFunds } from "../app/hooks/mint/useMoveMintFunds";
+import { useMoveMintFunds } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import {
   useWalletBalance,

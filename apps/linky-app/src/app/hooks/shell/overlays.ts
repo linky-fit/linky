@@ -1,6 +1,6 @@
 import { useAtomSet } from "@linky-fit/linkstr-react";
 import React from "react";
-import { useLatest } from "../../../hooks/useLatest";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { localOverlayDismissStackAtom } from "@linky-fit/linky-core/state/shell/overlays";
 
 /** Registers an open route-local sheet or modal so Android Back dismisses it before the route behind it. */

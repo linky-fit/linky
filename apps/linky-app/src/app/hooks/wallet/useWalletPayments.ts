@@ -8,7 +8,10 @@ import type { LoggedPaymentEventParams } from "@linky-fit/linky-core/types/appTy
 import type { useContactsMessagingComposition } from "../composition/useContactsMessagingComposition";
 import { useContactPayMethod } from "../payments/useContactPayMethod";
 import { useRouteAmountResetEffects } from "../payments/useRouteAmountResetEffects";
-import { usePaymentMintMove, useRememberFirstPayment } from "./paymentUi";
+import {
+  usePaymentMintMove,
+  useRememberFirstPayment,
+} from "@linky-fit/linky-core/react/wallet/paymentUi";
 import { useCashuPaymentRequests } from "./useCashuPaymentRequests";
 import { useContactPayments } from "./useContactPayments";
 import {
@@ -17,7 +20,7 @@ import {
   payAmountAtom,
 } from "@linky-fit/linky-core/state/wallet/contactPay";
 import { useLightningPayments } from "./useLightningPayments";
-import { useLnAddressPayDraft } from "./usePaymentDrafts";
+import { useLnAddressPayDraft } from "@linky-fit/linky-core/react/wallet/usePaymentDrafts";
 
 type ContactsMessaging = ReturnType<typeof useContactsMessagingComposition>;
 

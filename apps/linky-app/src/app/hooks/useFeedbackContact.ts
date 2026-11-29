@@ -3,6 +3,7 @@ import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import { navigateTo } from "../../hooks/useRouting";
 import { FEEDBACK_CONTACT_NPUB } from "@linky-fit/linky-core/utils/constants";
+import { isLinkyContact } from "@linky-fit/linky-core/lib/feedbackContact";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import type { ContactNameRowLike } from "@linky-fit/linky-core/types/appTypes";
@@ -10,7 +11,7 @@ import { useSaveNpubContact } from "./contacts/useSaveNpubContact";
 import {
   useContactSummaries,
   type ContactSummary,
-} from "./contacts/useContactSummaries";
+} from "@linky-fit/linky-core/react/contacts/useContactSummaries";
 import { usePushToast, useTranslation } from "./shell";
 import {
   useNavIntent,
@@ -30,10 +31,7 @@ const findFeedbackContact = <TContact extends FeedbackContactRow>(
     (contact) => (contact.npub ?? "").trim() === FEEDBACK_CONTACT_NPUB,
   );
 
-/** Whether the contact is the Linky team, the recipient of feedback and support. */
-export const isLinkyContact = (contact: {
-  readonly npub?: string | null | undefined;
-}): boolean => (contact.npub ?? "").trim() === FEEDBACK_CONTACT_NPUB;
+export { isLinkyContact };
 
 export interface LinkyContact {
   /** The saved row, or a stand-in with the team's npub until `ensure` saves it. */

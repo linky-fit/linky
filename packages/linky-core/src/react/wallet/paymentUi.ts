@@ -7,16 +7,16 @@ import {
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import React from "react";
-import type { Translate } from "@linky-fit/linky-core/i18n/index";
-import type { DisplayAmountParts } from "@linky-fit/linky-core/utils/displayAmounts";
+import type { Translate } from "../../i18n/index";
+import type { DisplayAmountParts } from "../../utils/displayAmounts";
 import {
   contactsOnboardingHasPaidAtom,
   contactsOnboardingHasSupportedAtom,
-} from "@linky-fit/linky-core/state/contacts/onboarding";
-import { isLinkyContact } from "../useFeedbackContact";
-import { pendingPaymentMintMoveAtom } from "@linky-fit/linky-core/state/shell/confirmations";
-import type { FundsCheck } from "@linky-fit/linky-core/state/wallet/payments";
-import { paymentsCommandsAtom } from "@linky-fit/linky-core/state/wallet/payments";
+} from "../../state/contacts/onboarding";
+import { isLinkyContact } from "../../lib/feedbackContact";
+import { pendingPaymentMintMoveAtom } from "../../state/shell/confirmations";
+import type { FundsCheck } from "../../state/wallet/payments";
+import { paymentsCommandsAtom } from "../../state/wallet/payments";
 
 /** A paid/queued copy template with its `{amount}`, `{unit}` and `{name}` filled in. */
 export const paymentCopy = (

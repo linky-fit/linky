@@ -9,7 +9,7 @@ import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import React from "react";
 import type { CashuOperationId } from "../../../evolu";
-import { useLatest } from "../../../hooks/useLatest";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { navigateTo } from "../../../hooks/useRouting";
 import { MAIN_MINT_URL } from "../../../utils/mint";
 import { isIssuedTransfer } from "@linky-fit/linky-core/lib/cashuTransfers";

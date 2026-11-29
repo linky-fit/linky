@@ -2,7 +2,7 @@ import { AutoswapEstimate } from "@linky-fit/linkshu";
 import { Schema } from "effect";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { MintMove } from "../app/hooks/mint/useMoveMintFunds";
+import type { MintMove } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { MintMoveFundsForm } from "./MintMoveFundsForm";
 

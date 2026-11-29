@@ -7,7 +7,7 @@ import {
   Text,
 } from "@linky-fit/ui";
 import { useDivRef } from "../hooks/useDivRef";
-import { useLatest } from "../hooks/useLatest";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import React from "react";
 import {
   renderPdfPages,

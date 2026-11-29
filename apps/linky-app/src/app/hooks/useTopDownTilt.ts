@@ -1,5 +1,5 @@
 import React from "react";
-import { useLatest } from "../../hooks/useLatest";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 
 const STANDARD_GRAVITY = 9.81;
 // Hysteresis in degrees of the screen-top elevation: negative means the top

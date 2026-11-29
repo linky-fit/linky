@@ -4,7 +4,7 @@ import { transactionIdForRequest } from "@linky-fit/linksync";
 import { decodeNpub, encodeNpub, parsePubkey } from "@linky-fit/linkstr";
 import React from "react";
 import { useExclusiveRun } from "../../../hooks/useExclusiveRun";
-import { useLatest } from "../../../hooks/useLatest";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { navigateTo, type useRouting } from "../../../hooks/useRouting";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { DisplayAmountParts } from "@linky-fit/linky-core/utils/displayAmounts";
@@ -44,7 +44,7 @@ import type {
 import type { useContactsMessagingComposition } from "../composition/useContactsMessagingComposition";
 import { normalizePubkeyHex } from "@linky-fit/linky-core/lib/contactIdentity";
 import { useRequestMintUrls } from "../mint/useRequestMintUrls";
-import { useOwnNprofile } from "../useOwnNprofile";
+import { useOwnNprofile } from "@linky-fit/linky-core/react/wallet/useOwnNprofile";
 import { useMintInfoByUrl, useTouchMintInfo } from "../mint/useMintInfo";
 import {
   useCashuPaymentRequestConfirmation,
@@ -56,7 +56,11 @@ import {
   useReadNavIntent,
   useSetNavIntent,
 } from "@linky-fit/linky-core/react/navIntents";
-import { paymentCopy, usePaymentsCommands, type Shortfall } from "./paymentUi";
+import {
+  paymentCopy,
+  usePaymentsCommands,
+  type Shortfall,
+} from "@linky-fit/linky-core/react/wallet/paymentUi";
 import { useWalletInventory } from "./useWalletInventory";
 
 type ContactsMessaging = ReturnType<typeof useContactsMessagingComposition>;

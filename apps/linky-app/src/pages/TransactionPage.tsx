@@ -12,7 +12,7 @@ import React from "react";
 import {
   signedAmountText,
   useTransactionHistory,
-} from "../app/hooks/payments/useTransactionHistory";
+} from "@linky-fit/linky-core/react/wallet/useTransactionHistory";
 import { useCopyText, useTranslation } from "../app/hooks/shell";
 import { readRepeatablePayment } from "@linky-fit/linky-core/lib/transactionHistory";
 import { TransactionAvatar } from "../components/TransactionRow";

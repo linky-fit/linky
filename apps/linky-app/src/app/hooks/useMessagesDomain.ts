@@ -7,7 +7,7 @@ import {
 import { useAtomSuspense, useAtomValue } from "@linky-fit/linkstr-react";
 import { Effect, Schema } from "effect";
 import React from "react";
-import { useLatest } from "../../hooks/useLatest";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import type { Route } from "../../types/route";
 import { LOCAL_NOSTR_MESSAGES_STORAGE_KEY_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";

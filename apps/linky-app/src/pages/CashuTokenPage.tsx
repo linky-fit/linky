@@ -4,7 +4,7 @@ import {
 } from "../components/CashuTokenHandoff";
 import { tokenChatMessages } from "@linky-fit/linky-core/lib/pendingTokenTransfers";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import { useLatest } from "../hooks/useLatest";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import {
   OperationId,
   type StoredProof,
@@ -51,7 +51,7 @@ import type { InspectCashuProofStates } from "../app/hooks/composition/useLinksh
 import type { CashuOperationId } from "../evolu";
 import { navigateTo } from "../hooks/useRouting";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
-import { buildCashuShareUrl } from "../utils/deepLinks";
+import { buildCashuShareUrl } from "@linky-fit/linky-core/utils/deepLinks";
 import { formatTimeAgo } from "@linky-fit/linky-core/utils/formatting";
 import { canWriteNfc, useWriteCashuTokenToNfc } from "../app/hooks/shell/nfc";
 import { useShareCashuToken } from "../app/hooks/shell/share";

@@ -32,7 +32,7 @@ import {
 import { Effect, Result } from "effect";
 import React from "react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { useLatest } from "../../../hooks/useLatest";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 import type {
   DisplayAmountParts,

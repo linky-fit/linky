@@ -7,7 +7,7 @@ import {
 } from "@linky-fit/recurring-payment";
 import React from "react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { useLatest } from "../../../hooks/useLatest";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { RECURRING_REMINDERS_SYNCED_STORAGE_KEY_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import {
   storeRecurringReminderNotes,

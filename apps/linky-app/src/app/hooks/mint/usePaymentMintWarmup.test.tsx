@@ -8,7 +8,7 @@ import type { Route } from "../../../types/route";
 import type { WarmCashuMint } from "@linky-fit/linky-core/state/linkshu/commands";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { scanIsOpenAtom } from "@linky-fit/linky-core/state/shell/scan";
-import { usePaymentMintWarmup } from "./usePaymentMintWarmup";
+import { usePaymentMintWarmup } from "@linky-fit/linky-core/react/wallet/usePaymentMintWarmup";
 
 const MINT_A = MintUrl.make("https://mint-a.example");
 const MINT_B = MintUrl.make("https://mint-b.example");

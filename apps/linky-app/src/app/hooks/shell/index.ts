@@ -1,92 +1,24 @@
-import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
+import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
+import {
+  useDisplayAmounts,
+  useDisplayCurrencyCycle,
+} from "@linky-fit/linky-core/react/displayAmounts";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { usePushToast, useSetStatus } from "@linky-fit/linky-core/react/shell";
+import {
+  usePaidOverlayCommands,
+  usePushToast,
+  useSetStatus,
+} from "@linky-fit/linky-core/react/shell";
 import { writeClipboardText } from "../../../platform/clipboard";
-import {
-  applyAmountInputKey,
-  applyAmountInputKeyWithDraft,
-  formatDisplayAmountParts,
-  formatDisplayAmountText,
-  getDisplayUnitLabel,
-  getNextDisplayCurrency,
-  isFiatDisplayCurrency,
-} from "@linky-fit/linky-core/utils/displayAmounts";
-import type { PaidOverlayDetails } from "@linky-fit/linky-core/lib/paidOverlay";
-import {
-  allowedDisplayCurrenciesAtom,
-  displayPrefsAtom,
-  fiatRatesAtom,
-} from "@linky-fit/linky-core/state/shell/displayPrefs";
-import {
-  paidOverlayAtom,
-  paidOverlayCommandsAtom,
-} from "@linky-fit/linky-core/state/shell/paidOverlay";
+import { paidOverlayAtom } from "@linky-fit/linky-core/state/shell/paidOverlay";
 
 // The page-facing shell: copy, amounts, statuses, toasts and the paid
 // overlay. Screens import these from this module, so tests mock it once.
 
 export { useTranslation };
-export { usePushToast, useSetStatus };
-
-/** Amounts in the user's display currency, and the amount keypad's input rules. */
-export const useDisplayAmounts = () => {
-  const { decimalAmountInputEnabled, displayCurrency, lang } =
-    useAtomValue(displayPrefsAtom);
-  const fiatRates = useAtomValue(fiatRatesAtom);
-  return React.useMemo(() => {
-    const options = { displayCurrency, fiatRates, lang };
-    // Bitcoin amounts are fractions, so ₿ always takes decimals.
-    const decimalAmountInputKeyVisible =
-      displayCurrency === "btc" ||
-      (decimalAmountInputEnabled &&
-        isFiatDisplayCurrency(displayCurrency) &&
-        fiatRates !== null);
-    return {
-      applyAmountInputKey: (currentAmount: string, key: string) =>
-        applyAmountInputKey(currentAmount, key, options),
-      applyAmountInputKeyWithDraft: (
-        currentAmount: string,
-        currentDisplayValue: string | null,
-        key: string,
-      ) =>
-        applyAmountInputKeyWithDraft(
-          currentAmount,
-          currentDisplayValue,
-          key,
-          options,
-          decimalAmountInputKeyVisible,
-        ),
-      decimalAmountInputEnabled,
-      decimalAmountInputKeyVisible,
-      displayCurrency,
-      displayUnit: getDisplayUnitLabel(displayCurrency, lang),
-      fiatRates,
-      formatDisplayedAmountParts: (amountSat: number) =>
-        formatDisplayAmountParts(amountSat, options),
-      formatDisplayedAmountText: (amountSat: number) =>
-        formatDisplayAmountText(amountSat, options),
-    };
-  }, [decimalAmountInputEnabled, displayCurrency, fiatRates, lang]);
-};
-
-/** The display currencies enabled in Settings, and a step to the next one. */
-export const useDisplayCurrencyCycle = () => {
-  const allowedDisplayCurrencies = useAtomValue(allowedDisplayCurrenciesAtom);
-  const setPrefs = useAtomSet(displayPrefsAtom);
-  const cycleDisplayCurrency = React.useCallback(
-    () =>
-      setPrefs((prefs) => ({
-        ...prefs,
-        displayCurrency: getNextDisplayCurrency(
-          prefs.displayCurrency,
-          allowedDisplayCurrencies,
-        ),
-      })),
-    [allowedDisplayCurrencies, setPrefs],
-  );
-  return { allowedDisplayCurrencies, cycleDisplayCurrency };
-};
+export { usePaidOverlayCommands, usePushToast, useSetStatus };
+export { useDisplayAmounts, useDisplayCurrencyCycle };
 
 export const useCopyText = (): ((value: string) => Promise<void>) => {
   const pushToast = usePushToast();
@@ -102,22 +34,6 @@ export const useCopyText = (): ((value: string) => Promise<void>) => {
     },
     [pushToast, t],
   );
-};
-
-/** Opens and settles the paid overlay; `showPaidOverlay` titles it "Paid" unless told otherwise. */
-export const usePaidOverlayCommands = () => {
-  const commands = useAtomValue(paidOverlayCommandsAtom);
-  const { t } = useTranslation();
-  const showPaidOverlay = React.useCallback(
-    (title?: string, details?: PaidOverlayDetails) =>
-      commands.showPaid(title ?? t("paid"), details ?? null),
-    [commands, t],
-  );
-  return {
-    dismissPaymentSending: commands.dismissPaymentSending,
-    showPaidOverlay,
-    showPaymentSending: commands.showPaymentSending,
-  };
 };
 
 /** The paid overlay as the layout renders it. */

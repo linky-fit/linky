@@ -23,7 +23,7 @@ import { createTransferFixture } from "@linky-fit/linky-core/testing/cashuInvent
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { ReceiveCashuToken } from "../composition/useLinkshuComposition";
-import { useCashuDomain } from "../useCashuDomain";
+import { useCashuDomain } from "@linky-fit/linky-core/react/wallet/useCashuDomain";
 import { useSaveCashuFromText } from "./useSaveCashuFromText";
 
 type SaveCashuFromText = ReturnType<typeof useSaveCashuFromText>;

@@ -4,7 +4,7 @@ import { Effect, Schema } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { usePaymentsCommands } from "../../hooks/wallet/paymentUi";
+import { usePaymentsCommands } from "@linky-fit/linky-core/react/wallet/paymentUi";
 import {
   makeTestAppRegistry,
   openTestEvolu,

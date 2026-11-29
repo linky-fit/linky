@@ -3,7 +3,7 @@ import React from "react";
 import {
   contactSummaryLabel,
   type ContactSummary,
-} from "../app/hooks/contacts/useContactSummaries";
+} from "@linky-fit/linky-core/react/contacts/useContactSummaries";
 import { useTranslation } from "../app/hooks/shell";
 import { ContactSummaryAvatar } from "./ContactSummaryAvatar";
 

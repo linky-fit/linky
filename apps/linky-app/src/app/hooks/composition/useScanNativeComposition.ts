@@ -21,7 +21,7 @@ import {
 import { readClipboardText } from "../../../platform/clipboard";
 import { PENDING_DEEP_LINK_TEXT_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { pickFile } from "../../../utils/pickFile";
-import { parseNativeDeepLinkUrl } from "../../../utils/deepLinks";
+import { parseNativeDeepLinkUrl } from "@linky-fit/linky-core/utils/deepLinks";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import {
   safeLocalStorageGet,

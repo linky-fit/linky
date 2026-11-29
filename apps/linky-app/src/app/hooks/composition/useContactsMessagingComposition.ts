@@ -24,7 +24,7 @@ import React, { useMemo } from "react";
 import { useLinkstrInspectorBridge } from "../../../devtools/inspector/useLinkstrInspectorBridge";
 import { useDeferredOnlineReady } from "../../../hooks/useDeferredOnlineReady";
 import { useDocumentVisible } from "../../../hooks/useDocumentVisible";
-import { useLatest } from "../../../hooks/useLatest";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useOnline } from "../../../hooks/useOnline";
 import { useOfflinePaymentQueueDrain } from "../../migrations/useOfflinePaymentQueueDrain";
 import { navigateTo, useRouting } from "../../../hooks/useRouting";

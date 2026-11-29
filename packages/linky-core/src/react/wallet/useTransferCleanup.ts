@@ -1,13 +1,10 @@
 import type { TokenTransfer } from "@linky-fit/linkshu";
 import React from "react";
-import { isOpenTransfer } from "@linky-fit/linky-core/lib/cashuTransfers";
-import { tokenProofsKey } from "@linky-fit/linky-core/lib/tokenText";
-import type { CashuTransferLifecycle } from "@linky-fit/linky-core/state/linkshu/commands";
-import type {
-  ContactRowLike,
-  LocalNostrMessage,
-} from "@linky-fit/linky-core/types/appTypes";
-import { decodeNpubOnce } from "@linky-fit/linky-core/lib/contactIdentity";
+import { isOpenTransfer } from "../../lib/cashuTransfers";
+import { tokenProofsKey } from "../../lib/tokenText";
+import type { CashuTransferLifecycle } from "../../state/linkshu/commands";
+import type { ContactRowLike, LocalNostrMessage } from "../../types/appTypes";
+import { decodeNpubOnce } from "../../lib/contactIdentity";
 
 interface UseTransferCleanupParams {
   chatMessages: readonly LocalNostrMessage[];

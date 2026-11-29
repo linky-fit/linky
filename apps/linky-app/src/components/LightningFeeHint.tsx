@@ -3,7 +3,7 @@ import { useAtomValue } from "@linky-fit/linkstr-react";
 import { Text } from "@linky-fit/ui";
 import React from "react";
 import { useLinkshuCommands } from "../app/hooks/composition/useLinkshuComposition";
-import { useLightningFeeProbe } from "../app/hooks/mint/useLightningFeeProbe";
+import { useLightningFeeProbe } from "@linky-fit/linky-core/react/wallet/useLightningFeeProbe";
 import { useTranslation } from "../app/hooks/shell";
 import { useWalletInventory } from "../app/hooks/wallet/useWalletInventory";
 import { isSpellingOf } from "@linky-fit/linky-core/lib/mintSpelling";

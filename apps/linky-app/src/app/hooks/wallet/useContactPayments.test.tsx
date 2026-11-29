@@ -22,10 +22,15 @@ const { commandsRef, navigateTo } = vi.hoisted(() => {
   return { commandsRef, navigateTo: vi.fn() };
 });
 vi.mock("../../../hooks/useRouting", () => ({ navigateTo }));
-vi.mock("./paymentUi", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./paymentUi")>()),
-  usePaymentsCommands: () => commandsRef.current,
-}));
+vi.mock(
+  "@linky-fit/linky-core/react/wallet/paymentUi",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@linky-fit/linky-core/react/wallet/paymentUi")
+    >()),
+    usePaymentsCommands: () => commandsRef.current,
+  }),
+);
 
 const CONTACT_ID = createIdFromString<"Contact">("contact");
 const contact = { id: CONTACT_ID, name: "Alice", npub: "npub1alice" };

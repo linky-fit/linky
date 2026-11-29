@@ -3,14 +3,14 @@ import type { AutoswapEstimate } from "@linky-fit/linkshu";
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import React from "react";
-import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
+import { formatMintHost } from "../../utils/mint";
 import {
   moveFundsCommandsAtom,
   type MintMove,
-} from "@linky-fit/linky-core/state/wallet/moveFunds";
+} from "../../state/wallet/moveFunds";
 import { useDisplayAmounts, useSetStatus, useTranslation } from "../shell";
 
-export type { MintMove } from "@linky-fit/linky-core/state/wallet/moveFunds";
+export type { MintMove } from "../../state/wallet/moveFunds";
 
 /** Moving funds between mints (linkshu Autoswap), with its status lines. */
 export const useMoveMintFunds = () => {

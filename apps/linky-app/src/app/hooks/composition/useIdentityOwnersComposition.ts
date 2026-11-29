@@ -1,6 +1,6 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import { useLatest } from "../../../hooks/useLatest";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import type { Lang, Translate } from "@linky-fit/linky-core/i18n/index";
 import { persistSyncedActiveNostrIdentity } from "../../../platform/identitySecrets";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";

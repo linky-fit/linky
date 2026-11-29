@@ -1,8 +1,8 @@
 import { Divider, Progress, Row, Stack, Text } from "@linky-fit/ui";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import { useMintIcons } from "../app/hooks/mint/useMintInfo";
-import { useAllowTestMints } from "../app/hooks/useAllowTestMints";
-import { useDefaultMintUrl } from "../app/hooks/wallet/useDefaultMint";
+import { useAllowTestMints } from "@linky-fit/linky-core/react/wallet/useAllowTestMints";
+import { useDefaultMintUrl } from "@linky-fit/linky-core/react/wallet/useDefaultMint";
 import { useWalletInventory } from "../app/hooks/wallet/useWalletInventory";
 import { holdingOf, mintHoldings } from "../app/lib/mintHoldings";
 import {

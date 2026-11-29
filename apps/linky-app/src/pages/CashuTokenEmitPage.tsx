@@ -1,7 +1,7 @@
 import { Button, Notice, Stack } from "@linky-fit/ui";
 import { useState, type FC } from "react";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
-import { useMoveMintFunds } from "../app/hooks/mint/useMoveMintFunds";
+import { useMoveMintFunds } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
 import { useWalletBalance } from "../app/hooks/wallet/useWalletInventory";
 import { useWalletTokens } from "../app/hooks/wallet/useWalletTokens";
 import { AmountKeypad } from "../components/AmountKeypad";

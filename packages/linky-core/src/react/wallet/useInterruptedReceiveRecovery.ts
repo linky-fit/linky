@@ -1,8 +1,8 @@
 import type { TokenTransfer } from "@linky-fit/linkshu";
 import React from "react";
-import { isInterruptedReceive } from "@linky-fit/linky-core/lib/cashuTransfers";
-import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import { isInterruptedReceive } from "../../lib/cashuTransfers";
+import { extractCashuTokenFromText } from "../../lib/tokenText";
+import type { LocalNostrMessage } from "../../types/appTypes";
 import type { SaveCashuFromTextOptions } from "./useSaveCashuFromText";
 
 interface UseInterruptedReceiveRecoveryParams {

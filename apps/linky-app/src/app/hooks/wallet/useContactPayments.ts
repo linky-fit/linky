@@ -21,7 +21,7 @@ import {
   usePaymentsCommands,
   useRememberLinkySupport,
   type Shortfall,
-} from "./paymentUi";
+} from "@linky-fit/linky-core/react/wallet/paymentUi";
 
 /** Resolves true once the token is made and handed to the outbox. */
 type PayContactWithCashuMessage = (args: ContactPayment) => Promise<boolean>;
