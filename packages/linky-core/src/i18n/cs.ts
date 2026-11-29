@@ -202,6 +202,7 @@ export const cs = {
   secretsUnavailableBody:
     "Zabezpečené úložiště zařízení nevrátilo klíče vašeho účtu. Nic se nezměnilo. Odemkněte zařízení a zkuste to znovu.",
   secretsUnavailableRetry: "Zkusit znovu",
+  screenNotBuilt: "Tahle obrazovka ještě není hotová.",
 
   paymentsHistoryEmpty: "Tady se ukážou platby, které pošlete a přijmete.",
   paymentsHistoryFee: "Poplatek",

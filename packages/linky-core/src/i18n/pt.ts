@@ -207,6 +207,7 @@ export const pt = {
   secretsUnavailableBody:
     "O armazenamento seguro deste dispositivo não devolveu as chaves da sua conta. Nada foi alterado. Desbloqueie o dispositivo e tente de novo.",
   secretsUnavailableRetry: "Tentar de novo",
+  screenNotBuilt: "Esta tela ainda não está pronta.",
 
   paymentsHistoryEmpty:
     "Os pagamentos que você enviar e receber aparecem aqui.",
