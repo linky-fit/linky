@@ -1,9 +1,7 @@
-import { decodeNpub } from "@linky-fit/linkstr";
 import type { ContactId } from "@linky-fit/linksync";
-import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
+import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { navigateTo } from "../../../hooks/useRouting";
 import type { Route } from "../../../types/route";
 import {
   normalizeContactGroups,
@@ -15,22 +13,13 @@ import type { MessageContactsGroupAssignment } from "../../../components/ChatMes
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import {
   pendingContactsGroupAssignmentAtom,
-  pendingUnknownContactAddAtom,
   type PendingContactsGroupAssignment,
 } from "@linky-fit/linky-core/state/contacts/chatContacts";
 import { contactNewStepAtom } from "@linky-fit/linky-core/state/contacts/contactForm";
 import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
-import { normalizePubkeyHex } from "@linky-fit/linky-core/lib/contactIdentity";
-import { useMessageWrites } from "@linky-fit/linky-core/react/messages/useMessageWrites";
-import { useMessagesCommands } from "@linky-fit/linky-core/react/messages/useMessagesCommands";
-import { useSetNavIntent } from "@linky-fit/linky-core/react/navIntents";
 import { useSetStatus, useTranslation } from "../shell";
-import {
-  useContactsRepository,
-  useConversationsRepository,
-  useUnknownSendersRepository,
-} from "@linky-fit/linky-core/react/useLinksync";
+import { useContactsRepository } from "@linky-fit/linky-core/react/useLinksync";
 import type { ChatSelectedContact } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useSaveNpubContact } from "./useSaveNpubContact";
@@ -42,7 +31,9 @@ import {
   useOpenContactDetail as useOpenContactDetailVia,
   useOpenContactPay as useOpenContactPayVia,
   useOpenNewContactPage as useOpenNewContactPageVia,
+  useOpenNpubMessageContact as useOpenNpubMessageContactVia,
   useSetPubkeyBlocked,
+  useUnknownSenderActions as useUnknownSenderActionsVia,
 } from "@linky-fit/linky-core/react/contacts/useContactActions";
 import { navigateToContactsDestination } from "./contactsNavigation";
 
@@ -85,138 +76,19 @@ export const useBackFromContactNew = () => {
   }, [closeContactDetail, setStep, step]);
 };
 
-const useRemoveContactMessages = () =>
-  useMessageWrites({
-    conversations: useConversationsRepository(),
-    unknownSenders: useUnknownSendersRepository(),
-  }).removeLocalNostrMessagesByContactId;
-
 /** Saving or blocking the unknown sender whose conversation is open. */
 export const useUnknownSenderActions = (
   route: Route,
   selectedChatContact: ChatSelectedContact | null,
-) => {
-  const { t } = useTranslation();
-  const setStatus = useSetStatus();
-  const saveNpubContact = useSaveNpubContact();
-  const messagesCommands = useMessagesCommands();
-  const setPendingUnknownContactAdd = useAtomSet(pendingUnknownContactAddAtom);
-  const setPubkeyBlocked = useSetPubkeyBlocked();
-  const removeLocalNostrMessagesByContactId = useRemoveContactMessages();
-
-  const addUnknownContactFromChat = React.useCallback(async () => {
-    if (route.kind !== "chat") return;
-    if (!selectedChatContact?.isUnknownContact) return;
-
-    const contactId = selectedChatContact.id.trim();
-    const npub = normalizeNpubIdentifier(selectedChatContact.npub ?? "");
-    if (!contactId || !npub) {
-      setStatus(t("chatUnknownContactAddFailed"));
-      return;
-    }
-
-    const saved = saveNpubContact(npub);
-    if (!saved) return;
-    if (!saved.created) {
-      void messagesCommands?.reassignContactMessages(
-        contactId,
-        saved.contact.id,
-      );
-      setStatus(t("contactSaved"));
-      navigateTo({ route: "chat", id: saved.contact.id });
-      return;
-    }
-    setPendingUnknownContactAdd({
-      sourceContactId: contactId,
-      targetNpub: npub,
-    });
-  }, [
-    messagesCommands,
-    route.kind,
-    saveNpubContact,
-    selectedChatContact,
-    setPendingUnknownContactAdd,
-    setStatus,
-    t,
-  ]);
-
-  const blockUnknownContactFromChat = React.useCallback(async () => {
-    if (route.kind !== "chat") return;
-    if (!selectedChatContact?.isUnknownContact) return;
-
-    const contactId = selectedChatContact.id.trim();
-    if (!contactId) return;
-
-    const unknownPubkeyHex = (() => {
-      const directPubkey = normalizePubkeyHex(
-        selectedChatContact.unknownPubkeyHex,
-      );
-      if (directPubkey) return directPubkey;
-
-      const normalizedNpub = normalizeNpubIdentifier(
-        selectedChatContact.npub ?? "",
-      );
-      if (!normalizedNpub) return null;
-
-      return decodeNpub(normalizedNpub);
-    })();
-
-    if (!unknownPubkeyHex) return;
-
-    setPubkeyBlocked(unknownPubkeyHex, true);
-
-    removeLocalNostrMessagesByContactId(contactId);
-    setStatus(t("chatUnknownContactBlocked"));
-    navigateTo({ route: "contacts" });
-  }, [
-    removeLocalNostrMessagesByContactId,
-    route.kind,
-    selectedChatContact,
-    setPubkeyBlocked,
-    setStatus,
-    t,
-  ]);
-
-  return { addUnknownContactFromChat, blockUnknownContactFromChat };
-};
+) =>
+  useUnknownSenderActionsVia(
+    route.kind === "chat" ? selectedChatContact : null,
+    navigateToContactsDestination,
+  );
 
 /** Opens the npub a message mentions: its contact, the own profile, or a new contact. */
-export const useOpenNpubMessageContact = () => {
-  const { t } = useTranslation();
-  const setStatus = useSetStatus();
-  const contacts = useContacts();
-  const currentNpub = useAtomValue(currentNpubAtom);
-  const saveNpubContact = useSaveNpubContact();
-  const openSavedContact = useSetNavIntent("openSavedContactNpub");
-  return React.useCallback(
-    (rawNpub: string) => {
-      const npub = normalizeNpubIdentifier(rawNpub);
-      if (!npub) return;
-
-      const existing = contacts.find(
-        (contact) =>
-          !isDeletedContact(contact) &&
-          normalizeNpubIdentifier(contact.npub ?? "") === npub,
-      );
-      if (existing?.id) {
-        navigateTo({ route: "contact", id: existing.id });
-        return;
-      }
-
-      const myNpub = normalizeNpubIdentifier(currentNpub ?? "");
-      if (myNpub && myNpub === npub) {
-        navigateTo({ route: "profile" });
-        return;
-      }
-
-      const saved = saveNpubContact(npub);
-      if (!saved) return;
-      openSavedContact(saved.npub);
-      setStatus(t("contactSaved"));
-    },
-    [contacts, currentNpub, openSavedContact, saveNpubContact, setStatus, t],
-  );
-};
+export const useOpenNpubMessageContact = () =>
+  useOpenNpubMessageContactVia(navigateToContactsDestination);
 
 const reportContactsAddedToGroup = (
   pending: PendingContactsGroupAssignment,
