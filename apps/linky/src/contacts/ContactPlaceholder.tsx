@@ -11,15 +11,19 @@ import { useNavigate, useRouteItem } from "../navigation/navigate";
 
 const idOf = (contact: { readonly id: ContactId }): string => contact.id;
 
-/** Until the conversation screen arrives: the placeholder, with the saved contact's screen one tap away as in its top bar. */
-export function ChatPlaceholder() {
+/** Until the conversation and pay screens arrive: the placeholder, with the saved contact's screen one tap away as in their top bars. */
+export function ContactPlaceholder({
+  kind,
+}: {
+  readonly kind: "chat" | "contactPay";
+}) {
   const { t } = useTranslation();
   const { push } = useNavigate();
   const contacts = useAtomValue(contactsAtom);
   const loaded = useAtomValue(contactsLoadedAtom);
-  const contact = useRouteItem("chat", "id", loaded ? contacts : null, idOf);
+  const contact = useRouteItem(kind, "id", loaded ? contacts : null, idOf);
   return (
-    <NotBuilt kind="chat">
+    <NotBuilt kind={kind}>
       {contact._tag === "Found" ? (
         <ListRow
           icon="User"
