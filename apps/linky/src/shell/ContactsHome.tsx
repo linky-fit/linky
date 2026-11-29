@@ -3,17 +3,17 @@ import { useAtomSuspense, useAtomValue } from "@linky-fit/linkstr-react";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { contactsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
-import { LoadingState, Screen, Text } from "@linky-fit/ui";
+import { LoadingState, Stack, Text } from "@linky-fit/ui";
 import { Suspense } from "react";
-import { SignOutButton } from "../../src/SignOutButton";
+import { NotBuiltBody } from "../navigation/NotBuilt";
+import { SignOutButton } from "../SignOutButton";
 
 /** Placeholder proving the session until the contacts screens arrive. */
-export default function Contacts() {
+export function ContactsHome() {
   const { t } = useTranslation();
   const npub = useAtomValue(currentNpubAtom);
   return (
-    <Screen flex={1} gap="$lg">
-      <Text variant="heading">{t("contactsTitle")}</Text>
+    <Stack gap="$lg">
       <Text variant="caption" testID="session-npub">
         {npub}
       </Text>
@@ -21,7 +21,8 @@ export default function Contacts() {
         <ContactCount />
       </Suspense>
       <SignOutButton />
-    </Screen>
+      <NotBuiltBody destination={{ kind: "contacts" }} />
+    </Stack>
   );
 }
 

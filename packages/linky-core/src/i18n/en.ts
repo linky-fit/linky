@@ -202,6 +202,7 @@ export const en = {
   secretsUnavailableBody:
     "This device's secure storage did not return your account keys. Nothing was changed. Unlock the device and try again.",
   secretsUnavailableRetry: "Try again",
+  screenNotBuilt: "This screen is not built yet.",
 
   paymentsHistoryEmpty: "Payments you send and receive show up here.",
   paymentsHistoryFee: "Fee",

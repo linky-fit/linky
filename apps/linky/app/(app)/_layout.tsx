@@ -1,0 +1,46 @@
+import { Row, Stack, themes, useMedia } from "@linky-fit/ui";
+import { Stack as RouterStack } from "expo-router";
+import { Suspense } from "react";
+import { useColorScheme } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppRail, SectionListPane } from "../../src/shell/Navigation";
+import { PaidOverlayHost } from "../../src/shell/PaidOverlayHost";
+import { SyncedIdentityAdoption } from "../../src/shell/SyncedIdentityAdoption";
+import { ToastHost } from "../../src/shell/ToastHost";
+import { useShellMountCount } from "../../src/e2e/hooks";
+
+/** The signed-in app: navigation chrome and app-wide overlays around one stack, mounted once. */
+export default function AppShell() {
+  const { wide } = useMedia();
+  const insets = useSafeAreaInsets();
+  const background =
+    themes[useColorScheme() === "dark" ? "dark" : "light"].background;
+  useShellMountCount();
+  return (
+    <Row
+      flex={1}
+      alignItems="stretch"
+      gap="$none"
+      backgroundColor="$background"
+      paddingLeft={insets.left}
+      paddingRight={insets.right}
+    >
+      {/* Rail and pane keep their slots while hidden, so a resize never remounts the stack. */}
+      {wide ? <AppRail /> : null}
+      {wide ? <SectionListPane /> : null}
+      <Stack flex={1} minWidth={0}>
+        <RouterStack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: background },
+          }}
+        />
+      </Stack>
+      <PaidOverlayHost />
+      <ToastHost />
+      <Suspense fallback={null}>
+        <SyncedIdentityAdoption />
+      </Suspense>
+    </Row>
+  );
+}

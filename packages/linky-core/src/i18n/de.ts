@@ -208,6 +208,7 @@ export const de = {
   secretsUnavailableBody:
     "Der sichere Speicher dieses Geräts hat die Schlüssel deines Kontos nicht zurückgegeben. Es wurde nichts geändert. Entsperre das Gerät und versuche es erneut.",
   secretsUnavailableRetry: "Erneut versuchen",
+  screenNotBuilt: "Dieser Bildschirm ist noch nicht fertig.",
 
   paymentsHistoryEmpty:
     "Hier erscheinen Zahlungen, die du sendest und empfängst.",
