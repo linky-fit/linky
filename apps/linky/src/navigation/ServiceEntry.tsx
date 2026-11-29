@@ -1,9 +1,12 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { nostrRelayUrlsAtom } from "@linky-fit/linky-core/state/messages/relays";
 import { evoluServersAtom } from "@linky-fit/linky-core/state/session/evoluSettings";
+import { appOwnerIdAtom } from "@linky-fit/linky-core/state/session/store";
 import { mintInfoDedupedAtom } from "@linky-fit/linky-core/state/wallet/mintInfo";
-import { ListRow, Stack } from "@linky-fit/ui";
-import { Atom } from "effect/reactivity";
+import { ListRow, LoadingState, Stack } from "@linky-fit/ui";
+import { Option } from "effect";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { Redirect } from "expo-router";
 import { AppScreen } from "./AppScreen";
 import { deviceSaltAtom } from "./deviceSalt";
@@ -12,11 +15,15 @@ import { NotBuiltBody } from "./NotBuilt";
 import { pathOf, routes, serviceUrlId, upOf, type ServiceKind } from "./routes";
 import { resolveSaltedId } from "./saltedId";
 
+/** Each service list as the device holds it; null while it is still loading. */
 const serviceUrlsAtoms: Readonly<
-  Record<ServiceKind, Atom.Atom<ReadonlyArray<string>>>
+  Record<ServiceKind, Atom.Atom<ReadonlyArray<string> | null>>
 > = {
+  // The mint list is the app owner's, so it is there only once the store names the owner.
   mint: Atom.readable((get) =>
-    get(mintInfoDedupedAtom).map(({ canonicalUrl }) => canonicalUrl),
+    Option.isSome(AsyncResult.value(get(appOwnerIdAtom)))
+      ? get(mintInfoDedupedAtom).map(({ canonicalUrl }) => canonicalUrl)
+      : null,
   ),
   nostrRelay: nostrRelayUrlsAtom,
   evoluServer: Atom.readable((get) => get(evoluServersAtom).configuredUrls),
@@ -24,7 +31,7 @@ const serviceUrlsAtoms: Readonly<
 
 /** The device's entries of a service list, each opening its screen. */
 export function ServiceEntryRows({ kind }: { readonly kind: ServiceKind }) {
-  const urls = useAtomValue(serviceUrlsAtoms[kind]);
+  const urls = useAtomValue(serviceUrlsAtoms[kind]) ?? [];
   const salt = useAtomValue(deviceSaltAtom);
   return (
     <Stack gap="$none">
@@ -42,6 +49,7 @@ export function ServiceEntryRows({ kind }: { readonly kind: ServiceKind }) {
 
 /** A service entry's screen, opening its list when the device holds no entry the path names. */
 export function ServiceEntryScreen({ kind }: { readonly kind: ServiceKind }) {
+  const { t } = useTranslation();
   const destination = useDestination(kind);
   const urls = useAtomValue(serviceUrlsAtoms[kind]);
   const salt = useAtomValue(deviceSaltAtom);
@@ -50,7 +58,7 @@ export function ServiceEntryScreen({ kind }: { readonly kind: ServiceKind }) {
     resolveSaltedId(destination.id, urls, (url) =>
       serviceUrlId(kind, url, salt),
     );
-  if (destination === null || entry?._tag !== "Found")
+  if (destination === null || entry?._tag === "NotFound")
     return (
       <Redirect
         href={pathOf(
@@ -60,7 +68,11 @@ export function ServiceEntryScreen({ kind }: { readonly kind: ServiceKind }) {
     );
   return (
     <AppScreen destination={destination}>
-      <NotBuiltBody destination={destination} />
+      {entry?._tag === "Loading" ? (
+        <LoadingState label={t("loading")} />
+      ) : (
+        <NotBuiltBody destination={destination} />
+      )}
     </AppScreen>
   );
 }
