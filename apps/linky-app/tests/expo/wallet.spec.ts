@@ -3,10 +3,14 @@
 // an invoice of the second mint is paid once despite a double tap, a failing
 // payment leaves the balance alone, a lightning address and the npub.cash
 // address work, and a payment cut off by a reload is settled on the next launch.
+// A token issued once despite a double tap is received by pasting it in a
+// second account and then shows as claimed; the second mint added becomes the
+// default without moving funds, a double-tapped move between mints moves once,
+// and a contact is paid by a token.
 // The FakeWallet mints settle their own invoices after a few seconds whoever
 // pays them, so a quote's state only paces the steps; the balance is the proof,
 // and for the payment cut off by a reload, its persisted melt.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 import { Schema } from "effect";
 import {
   mintUrl,
@@ -21,7 +25,7 @@ import { watchAppErrors } from "../helpers/diagnostics";
 import { createSeedIdentity, setSeedLoginStorage } from "../helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "../helpers/network";
 import { payLightningAddress } from "../helpers/npubCash";
-import { expectRoute } from "../helpers/routes";
+import { expectRoute, gotoRoute, routeOf } from "../helpers/routes";
 
 test.use({ serviceWorkers: "block", viewport: MOBILE_VIEWPORT });
 
@@ -112,9 +116,10 @@ const sendText = async (page: Page, text: string) => {
 test("the wallet tops up, pays invoices and addresses once, and settles what a reload cut off", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(420_000);
   const identity = await createSeedIdentity();
   const context = await browser.newContext({
+    permissions: ["clipboard-read", "clipboard-write"],
     serviceWorkers: "block",
     viewport: MOBILE_VIEWPORT,
   });
@@ -285,8 +290,144 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
         .toBeGreaterThanOrEqual(balance + 300);
     });
     expect(mintUrl).not.toBe(targetMintUrl);
+
+    balance = await readBalanceSat(page);
+    const bob = await openSecondAccount(browser);
+    try {
+      await test.step("a token issued once despite a double tap is received by pasting it in a second account, and then shows as claimed", async () => {
+        await gotoRoute(page, "wallet/tokens");
+        await visible(page, "tokens-emit").click();
+        await expectRoute(page, "wallet/token/emit");
+        await typeAmount(page, 50);
+        await visible(page, "token-emit-submit").dblclick();
+        await expect.poll(() => routeOf(page)).toMatch(tokenRoute);
+        await visible(page, "token-qr-show").click();
+        await visible(page, "token-qr").click();
+        const token = await page.evaluate(() => navigator.clipboard.readText());
+        expect(token).toMatch(/^cashu/);
+        await expect
+          .poll(() => readBalanceSat(page))
+          .toBeLessThan(balance - 49);
+        // A second token would have taken another 50.
+        expect(await readBalanceSat(page)).toBeGreaterThan(balance - 100);
+
+        await gotoRoute(bob.page, "wallet/token/new");
+        await visible(bob.page, "token-paste-input").fill(token);
+        await expectRoute(bob.page, "wallet/tokens");
+        await bob.page.goto("/");
+        await expect
+          .poll(() => readBalanceSat(bob.page), { timeout: 30_000 })
+          .toBeGreaterThan(45);
+        // The issued token's screen notices the claim and returns to the list.
+        await expectRoute(page, "wallet/tokens");
+        await page.goto("/");
+        balance = await readBalanceSat(page);
+      });
+
+      await test.step("the second mint added becomes the default and moves nothing", async () => {
+        await gotoRoute(page, "advanced/mints/new");
+        await visible(page, "mint-url").fill(targetMintUrl);
+        await visible(page, "mint-add-submit").click();
+        await expect.poll(() => routeOf(page)).toMatch(/^advanced\/mint\/\w+$/);
+        await expect(visible(page, "mint-detail-badges")).toContainText(
+          "Default",
+        );
+        await expect(visible(page, "mint-fees")).toBeVisible();
+        await page.goto("/");
+        expect(await readBalanceSat(page)).toBe(balance);
+      });
+
+      await test.step("a double-tapped move from the first mint to the second moves once", async () => {
+        const melts: string[] = [];
+        page.on("request", (request) => {
+          if (
+            request.method() === "POST" &&
+            new URL(request.url()).pathname === "/v1/melt/bolt11"
+          )
+            melts.push(request.url());
+        });
+        await gotoRoute(page, "advanced/mints");
+        await visible(page, "mint-choice")
+          .filter({ hasText: new URL(mintUrl).host })
+          .getByRole("button")
+          .first()
+          .click();
+        await visible(page, "mint-move-open").click();
+        const form = visible(page, "mint-move-form");
+        await form
+          .getByRole("button", { exact: true, name: "Clear form" })
+          .click();
+        for (const digit of "100")
+          await form.getByRole("button", { exact: true, name: digit }).click();
+        await visible(page, "mint-move-estimate").click();
+        await visible(page, "mint-move-confirm").dblclick();
+        await expect(form).toHaveCount(0, { timeout: 60_000 });
+        expect(melts).toHaveLength(1);
+        await page.goto("/");
+        const after = await readBalanceSat(page);
+        expect(after).toBeLessThan(balance);
+        expect(after).toBeGreaterThan(balance - 10);
+        balance = after;
+        await gotoRoute(page, "advanced/mints");
+        await visible(page, "mint-choice")
+          .filter({ hasText: new URL(targetMintUrl).host })
+          .getByRole("button")
+          .first()
+          .click();
+        await expect(visible(page, "mint-balance")).toContainText("100");
+      });
+
+      await test.step("a contact is paid by a token in a message", async () => {
+        await gotoRoute(bob.page, "profile/edit");
+        await visible(bob.page, "profile-edit-name").fill("Bob Expo");
+        await visible(bob.page, "profile-save").click();
+        await expectRoute(bob.page, "profile");
+        await gotoRoute(page, "contacts");
+        await visible(page, "contact-add-button").click();
+        await visible(page, "contact-search-input").fill(bob.npub);
+        await visible(page, "contact-search-input").press("Enter");
+        await visible(page, "contact-candidate-save").click({
+          timeout: 30_000,
+        });
+        await page
+          .getByRole("button", { name: "Bob Expo" })
+          .click({ timeout: 30_000 });
+        await visible(page, "contact-pay").click();
+        await expect.poll(() => routeOf(page)).toMatch(/^contact\/\w+\/pay$/);
+        await typeAmount(page, 30);
+        await visible(page, "pay-send").click();
+        await expect.poll(() => routeOf(page)).toMatch(/^chat\/\w+$/);
+        await page.goto("/");
+        await expect
+          .poll(() => readBalanceSat(page))
+          .toBeLessThan(balance - 29);
+        expect(await readBalanceSat(page)).toBeGreaterThan(balance - 40);
+      });
+      bob.errors.assertClean();
+    } finally {
+      await bob.context.close();
+    }
     errors.assertClean();
   } finally {
     await context.close();
   }
 });
+
+const tokenRoute = /^wallet\/token\/[0-9a-f]+$/;
+
+/** A second funded-from-nothing account on its own context, its wallet open. */
+const openSecondAccount = async (browser: Browser) => {
+  const identity = await createSeedIdentity();
+  const context = await browser.newContext({
+    serviceWorkers: "block",
+    viewport: MOBILE_VIEWPORT,
+  });
+  const page = await context.newPage();
+  const errors = watchAppErrors(page, "expo-wallet-bob");
+  await setBaseStorage(page);
+  await setSeedLoginStorage(page, identity);
+  await stubFiatRates(page);
+  await stubThirdPartyAssets(page);
+  await openWallet(page);
+  return { context, errors, npub: identity.npub, page };
+};
