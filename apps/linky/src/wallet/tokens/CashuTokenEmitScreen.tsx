@@ -87,7 +87,7 @@ function EmitForm({
           icon="CircleAlert"
           title={t("cashuMultipleMintsWarningTitle")}
           description={t("cashuMultipleMintsWarningBody")}
-          action={{ label: moveOfferLabel, onPress: offerMove }}
+          action={{ label: moveOfferLabel, onPress: () => offerMove() }}
           dismiss={{
             label: t("close"),
             onPress: () => setWarningDismissed(true),
