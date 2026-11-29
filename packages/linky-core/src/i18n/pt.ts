@@ -207,6 +207,10 @@ export const pt = {
   secretsUnavailableBody:
     "O armazenamento seguro deste dispositivo não devolveu as chaves da sua conta. Nada foi alterado. Desbloqueie o dispositivo e tente de novo.",
   secretsUnavailableRetry: "Tentar de novo",
+  profileReadFailedTitle: "Não foi possível carregar seu perfil",
+  profileReadFailedBody:
+    "Não foi possível ler seu perfil e status dos relays, então editá-los agora poderia sobrescrevê-los. Verifique a conexão e tente de novo.",
+  profileReadRetry: "Tentar de novo",
   screenNotBuilt: "Esta tela ainda não está pronta.",
 
   paymentsHistoryEmpty:

@@ -1,6 +1,7 @@
 import type { ProfileFetchResult } from "@linky-fit/linkstr";
 import {
   linkstrConfigAtom,
+  LinkstrNotConfigured,
   useAtomSet,
   useAtomValue,
   useLinkstrCommands,
@@ -21,8 +22,8 @@ import {
 } from "@linky-fit/linky-core/state/session/session";
 import { getBestNostrName } from "@linky-fit/linky-core/utils/formatting";
 import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
-import { Exit } from "effect";
-import { useEffect, useState } from "react";
+import { Cause, Exit, Option } from "effect";
+import { useCallback, useEffect, useState } from "react";
 
 const cacheNewer = (
   kv: KeyValueStorage,
@@ -41,13 +42,26 @@ const cacheNewer = (
     saveCachedStatus(kv, npub, status.content, status.updatedAt);
 };
 
+const isNotConfigured = (exit: Exit.Exit<unknown, unknown>): boolean =>
+  Exit.isFailure(exit) &&
+  Option.exists(
+    Cause.findErrorOption(exit.cause),
+    (error) => error instanceof LinkstrNotConfigured,
+  );
+
+export type OwnProfileRead = "reading" | "read" | "failed";
+
 /**
  * Reads the own profile and status from the relays once, so a form seeded
  * after it cannot publish defaults over fields a restored device had not
- * synced yet. Offline, a profile cached on this device counts as read; a
- * read made before the relays were configured runs again once they are.
+ * synced yet. Offline, a profile cached on this device counts as read;
+ * otherwise a failed read stays `failed` until `retry`. A read made before
+ * the relays were configured runs again once they are.
  */
-export const useOwnProfileRead = (): boolean => {
+export const useOwnProfileRead = (): {
+  read: OwnProfileRead;
+  retry: () => void;
+} => {
   const { kv } = useAtomValue(platformAtom);
   const npub = useAtomValue(currentNpubAtom);
   const pubkey = useAtomValue(currentPubkeyAtom);
@@ -55,16 +69,27 @@ export const useOwnProfileRead = (): boolean => {
   const linkstrConfig = useAtomValue(linkstrConfigAtom);
   const setMyProfileMetadata = useAtomSet(myProfileMetadataAtom);
   const updateMyProfile = useUpdateMyProfile();
-  const [readFor, setReadFor] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [outcome, setOutcome] = useState<{
+    npub: string;
+    read: OwnProfileRead;
+  } | null>(null);
 
   useEffect(() => {
     if (!npub || !pubkey) return;
     let cancelled = false;
-    void fetchProfile(pubkey).then((exit) => {
-      if (cancelled) return;
+    void fetchProfile(pubkey, { requireStatusAnswer: true }).then((exit) => {
+      if (cancelled || isNotConfigured(exit)) return;
       if (Exit.isSuccess(exit)) cacheNewer(kv, npub, exit.value);
       const profile = loadCachedProfile(kv, npub);
-      if (Exit.isFailure(exit) && !profile) return;
+      if (Exit.isFailure(exit) && !profile) {
+        setOutcome((prev) =>
+          prev?.npub === npub && prev.read === "read"
+            ? prev
+            : { npub, read: "failed" },
+        );
+        return;
+      }
       const status = loadCachedStatus(kv, npub);
       if (profile) {
         const name = getBestNostrName(profile.metadata);
@@ -79,12 +104,13 @@ export const useOwnProfileRead = (): boolean => {
         });
       }
       if (status) updateMyProfile({ status: status.content || null });
-      setReadFor(npub);
+      setOutcome({ npub, read: "read" });
     });
     return () => {
       cancelled = true;
     };
   }, [
+    attempt,
     fetchProfile,
     kv,
     linkstrConfig,
@@ -94,5 +120,9 @@ export const useOwnProfileRead = (): boolean => {
     updateMyProfile,
   ]);
 
-  return npub !== null && readFor === npub;
+  const retry = useCallback(() => {
+    setOutcome(null);
+    setAttempt((count) => count + 1);
+  }, []);
+  return { read: outcome?.npub === npub ? outcome.read : "reading", retry };
 };

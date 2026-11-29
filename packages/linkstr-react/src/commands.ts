@@ -21,6 +21,7 @@ import type {
   AppMessageDraft,
   BankOfferDraft,
   DiscoverActiveProfilesOptions,
+  FetchProfileOptions,
   ListingsDraft,
   NostrConnectRequest,
   OutboxRef,
@@ -103,8 +104,12 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
     run(Effect.flatMap(Profiles, (profiles) => profiles.publishStatus(draft))),
   republishOwnProfile: () =>
     run(Effect.flatMap(Profiles, (profiles) => profiles.republishOwnProfile())),
-  fetchProfile: (pubkey: Pubkey) =>
-    run(Effect.flatMap(Profiles, (profiles) => profiles.fetchProfile(pubkey))),
+  fetchProfile: (pubkey: Pubkey, options?: FetchProfileOptions) =>
+    run(
+      Effect.flatMap(Profiles, (profiles) =>
+        profiles.fetchProfile(pubkey, options),
+      ),
+    ),
   fetchProfiles: (pubkeys: ReadonlyArray<Pubkey>) =>
     run(
       Effect.flatMap(Profiles, (profiles) => profiles.fetchProfiles(pubkeys)),

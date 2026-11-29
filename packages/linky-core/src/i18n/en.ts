@@ -202,6 +202,10 @@ export const en = {
   secretsUnavailableBody:
     "This device's secure storage did not return your account keys. Nothing was changed. Unlock the device and try again.",
   secretsUnavailableRetry: "Try again",
+  profileReadFailedTitle: "Your profile could not be loaded",
+  profileReadFailedBody:
+    "Your profile and status could not be read from the relays, so editing them now could overwrite them. Check your connection and try again.",
+  profileReadRetry: "Try again",
   screenNotBuilt: "This screen is not built yet.",
 
   paymentsHistoryEmpty: "Payments you send and receive show up here.",

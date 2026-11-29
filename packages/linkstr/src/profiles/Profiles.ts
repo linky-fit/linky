@@ -54,6 +54,11 @@ const DISCOVERY_ACTIVITY_KINDS: ReadonlyArray<number> = [
 const DISCOVERY_ACTIVE_WINDOW_SECONDS = 45 * 24 * 60 * 60;
 const DISCOVERY_AUTHOR_SCAN_LIMIT = 64;
 
+export interface FetchProfileOptions {
+  /** Fail unless some relay answered the status query too, not only the profile query. */
+  readonly requireStatusAnswer?: boolean;
+}
+
 export interface DiscoverActiveProfilesOptions {
   readonly activityKinds?: ReadonlyArray<number>;
   readonly activeWindowSeconds?: number;
@@ -210,10 +215,10 @@ export class Profiles extends Context.Service<Profiles>()("linkstr/Profiles", {
         inspectPlainOperation(inspector, "profiles.publishStatus", draft),
       );
 
-    /** `requireProfileAnswer` fails unless some relay answered the kind 0 query. */
+    /** Fails unless some relay answered the query of each of `requiredKinds`. */
     const fetchProfileEntries = (
       pubkeys: ReadonlyArray<Pubkey>,
-      requireProfileAnswer = false,
+      requiredKinds: ReadonlyArray<number> = [],
     ): Effect.Effect<
       { result: Array<ProfileFetchEntry>; eventIds: Array<EventId> },
       AllRelaysUnreachable | NoReadRelaysConfigured
@@ -237,14 +242,14 @@ export class Profiles extends Context.Service<Profiles>()("linkstr/Profiles", {
         if (eventsPerFilter.length === 0 && firstFailure !== undefined) {
           return yield* Effect.fail(firstFailure.failure);
         }
-        const [profileFailure] = outcomes.flatMap((outcome, index) =>
+        const [requiredFailure] = outcomes.flatMap((outcome, index) =>
           Result.isFailure(outcome) &&
-          filters[index]?.kinds?.includes(PROFILE_KIND) === true
+          filters[index]?.kinds?.some((kind) => requiredKinds.includes(kind))
             ? [outcome.failure]
             : [],
         );
-        if (requireProfileAnswer && profileFailure !== undefined) {
-          return yield* Effect.fail(profileFailure);
+        if (requiredFailure !== undefined) {
+          return yield* Effect.fail(requiredFailure);
         }
         const now: UnixSeconds = yield* nowSeconds;
 
@@ -286,11 +291,17 @@ export class Profiles extends Context.Service<Profiles>()("linkstr/Profiles", {
 
     const fetchProfile = (
       pubkey: Pubkey,
+      options: FetchProfileOptions = {},
     ): Effect.Effect<
       ProfileFetchResult,
       AllRelaysUnreachable | NoReadRelaysConfigured
     > =>
-      fetchProfileEntries([pubkey], true).pipe(
+      fetchProfileEntries(
+        [pubkey],
+        options.requireStatusAnswer === true
+          ? [PROFILE_KIND, STATUS_KIND]
+          : [PROFILE_KIND],
+      ).pipe(
         Effect.map(({ result, eventIds }) => ({
           result: new ProfileFetchResult({
             profile: result[0]?.profile ?? null,

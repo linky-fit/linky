@@ -202,6 +202,10 @@ export const cs = {
   secretsUnavailableBody:
     "Zabezpečené úložiště zařízení nevrátilo klíče vašeho účtu. Nic se nezměnilo. Odemkněte zařízení a zkuste to znovu.",
   secretsUnavailableRetry: "Zkusit znovu",
+  profileReadFailedTitle: "Profil se nepodařilo načíst",
+  profileReadFailedBody:
+    "Profil a status se nepodařilo načíst z relayů, takže by je úprava teď mohla přepsat. Zkontroluj připojení a zkus to znovu.",
+  profileReadRetry: "Zkusit znovu",
   screenNotBuilt: "Tahle obrazovka ještě není hotová.",
 
   paymentsHistoryEmpty: "Tady se ukážou platby, které pošlete a přijmete.",
