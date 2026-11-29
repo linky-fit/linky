@@ -4,6 +4,7 @@ import type { MintRejected, MintUnreachable } from "../domain/errors";
 import { Amount, NonNegativeAmount, UnixSeconds } from "../domain/primitives";
 import type { MintUrl } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
+import { makeHeldQuotes } from "../internal/heldQuotes";
 import { inspectOperationWith } from "../internal/operations";
 import { pollUntil } from "../internal/poll";
 import {
@@ -82,6 +83,8 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
     const melt = yield* Melt;
     const inspector = yield* Inspector.orNoop;
     const records = autoswapRecords({ kv, operationStore, inspector });
+    /** Claims a fiber of this runtime is working on: one at a time per quote. */
+    const inFlight = makeHeldQuotes();
 
     const claimContext = (
       wallet: LoadedWallet,
@@ -144,27 +147,18 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
         return yield* claimMintQuote(claimContext(wallet), pending);
       });
 
-    /**
-     * One sized attempt: quote at the target, record the claim, melt at the
-     * source, mint at the target. `InsufficientFunds` (the left) is the only
-     * outcome that may retire the record — the melt prices itself before it
-     * touches a proof, so nothing was paid. Every other failure leaves the
-     * record behind, because the invoice may have settled.
-     */
-    const swapAmount = (
+    /** Records the claim on `quote`, pays it from the source, mints at the target. */
+    const payAndClaim = (
       draft: AutoswapDraft,
       target: LoadedWallet,
       keysetId: PendingAutoswapClaim["keysetId"],
       amount: number,
-      prepared?: DecodedMintQuote,
+      quote: DecodedMintQuote,
     ): Effect.Effect<
       Result.Result<AutoswapReceipt, InsufficientFunds>,
       AutoswapError
     > =>
       Effect.gen(function* () {
-        const quote =
-          prepared ??
-          (yield* createTargetQuote(target, draft.targetMint, amount));
         // The record lands before the melt can pay the invoice.
         const record = yield* records.create({
           quoteId: quote.quoteId,
@@ -202,6 +196,36 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
             feePaid: paid.success.feePaid,
             operationId: claimed.operationId,
           }),
+        );
+      });
+
+    /**
+     * One sized attempt: quote at the target, record the claim, melt at the
+     * source, mint at the target. `InsufficientFunds` (the left) is the only
+     * outcome that may retire the record — the melt prices itself before it
+     * touches a proof, so nothing was paid. Every other failure leaves the
+     * record behind, because the invoice may have settled.
+     */
+    const swapAmount = (
+      draft: AutoswapDraft,
+      target: LoadedWallet,
+      keysetId: PendingAutoswapClaim["keysetId"],
+      amount: number,
+      prepared?: DecodedMintQuote,
+    ): Effect.Effect<
+      Result.Result<AutoswapReceipt, InsufficientFunds>,
+      AutoswapError
+    > =>
+      Effect.gen(function* () {
+        const quote =
+          prepared ??
+          (yield* createTargetQuote(target, draft.targetMint, amount));
+        const held = { mint: draft.targetMint, quoteId: quote.quoteId };
+        return yield* Effect.acquireUseRelease(
+          // Held before the record lands, so no resume that reads it claims it too.
+          Effect.sync(() => inFlight.hold(held)),
+          () => payAndClaim(draft, target, keysetId, amount, quote),
+          () => inFlight.release(held),
         );
       });
 
@@ -464,15 +488,14 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
         ),
       );
 
+    /** Claims another fiber is working on are left to it. */
     const resumePendingClaims: Effect.Effect<
       ReadonlyArray<AutoswapClaimResult>
-    > = Effect.gen(function* () {
-      const results: AutoswapClaimResult[] = [];
-      for (const pending of yield* records.readAll) {
-        results.push(yield* resumeOne(pending));
-      }
-      return results;
-    }).pipe(
+    > = Effect.acquireUseRelease(
+      inFlight.holdPending(records),
+      (pending) => Effect.forEach(pending, resumeOne),
+      (pending) => Effect.forEach(pending, inFlight.release, { discard: true }),
+    ).pipe(
       inspectOperationWith(
         inspector,
         "autoswap.resumePendingClaims",

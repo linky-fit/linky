@@ -11,6 +11,7 @@ import {
 import type { MintUnreachable } from "../domain/errors";
 import { UnixSeconds } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
+import { makeHeldQuotes } from "../internal/heldQuotes";
 import { inspectOperationWith, redactReceipt } from "../internal/operations";
 import {
   checkMintQuote,
@@ -132,6 +133,8 @@ export class Topup extends Context.Service<Topup>()("linkshu/Topup", {
     const instances = yield* WalletInstances;
     const inspector = yield* Inspector.orNoop;
     const records = topupRecords({ kv, operationStore, inspector });
+    /** Quotes with a live watcher in this runtime: one watcher per quote. */
+    const watched = makeHeldQuotes();
 
     /**
      * Polls until the mint reports the invoice settled, slower as the quote
@@ -291,18 +294,23 @@ export class Topup extends Context.Service<Topup>()("linkshu/Topup", {
       );
 
     /**
-     * Polling runs in the scope, not in `result`: the topup completes itself
-     * even when nobody awaits the handle, and closing the scope stops it
-     * while the persisted record keeps the quote claimable.
+     * Forks the watcher of a quote held in `watched`; its end releases the
+     * quote. Polling runs in the scope, not in `result`: the topup completes
+     * itself even when nobody awaits the handle, and closing the scope stops
+     * it while the persisted record keeps the quote claimable.
      */
-    const handleFor = (
+    const watch = (
       pending: PendingTopup,
       options: TopupLockingOptions,
     ): Effect.Effect<TopupHandle, never, Scope.Scope> =>
-      Effect.map(Effect.forkScoped(complete(pending, options)), (fiber) => ({
-        quote: quoteOf(pending),
-        result: Fiber.join(fiber),
-      }));
+      Effect.map(
+        // Started at once so that interrupting it before its first step still releases the quote.
+        Effect.forkScoped(
+          Effect.ensuring(complete(pending, options), watched.release(pending)),
+          { startImmediately: true },
+        ),
+        (fiber) => ({ quote: quoteOf(pending), result: Fiber.join(fiber) }),
+      );
 
     /**
      * The record is persisted before the handle exists, so the invoice the
@@ -344,20 +352,30 @@ export class Topup extends Context.Service<Topup>()("linkshu/Topup", {
           catch: (error) => classifyMintError(draft.mint, error),
         });
         const quote = yield* decodeMintQuote(draft.mint, raw);
-        const pending = yield* records.create({
-          quoteId: quote.quoteId,
-          mint: draft.mint,
-          unit: sat,
-          keysetId,
-          amount: draft.amount,
-          invoice: quote.invoice,
-          expiresAt: quote.expiresAt,
-          createdAt: UnixSeconds.make(yield* nowSeconds),
-          counter: null,
-          locked: lockingPubkey !== null,
-        });
-        emitQuoteState(inspector, "topup", pending, quote.state);
-        return yield* handleFor(pending, options);
+        const createdAt = UnixSeconds.make(yield* nowSeconds);
+        const held = { mint: draft.mint, quoteId: quote.quoteId };
+        // Held before the record lands, so no resume that reads it watches it too.
+        return yield* Effect.uninterruptibleMask((restore) =>
+          Effect.gen(function* () {
+            watched.hold(held);
+            const pending = yield* restore(
+              records.create({
+                quoteId: quote.quoteId,
+                mint: draft.mint,
+                unit: sat,
+                keysetId,
+                amount: draft.amount,
+                invoice: quote.invoice,
+                expiresAt: quote.expiresAt,
+                createdAt,
+                counter: null,
+                locked: lockingPubkey !== null,
+              }),
+            ).pipe(Effect.onError(() => watched.release(held)));
+            emitQuoteState(inspector, "topup", pending, quote.state);
+            return yield* watch(pending, options);
+          }),
+        );
       }).pipe(
         inspectOperationWith(
           inspector,
@@ -444,21 +462,19 @@ export class Topup extends Context.Service<Topup>()("linkshu/Topup", {
       );
 
     /**
-     * Every record gets a handle — even one past its deadline. Only the
-     * mint's own answer may retire a record (confirmed UNPAID → expired,
-     * PAID/ISSUED → minted or reclaimed); a local clock check could prune a
-     * quote that was paid right before the crash.
+     * Every record without a watcher gets one — even one past its deadline.
+     * Only the mint's own answer may retire a record (confirmed UNPAID →
+     * expired, PAID/ISSUED → minted or reclaimed); a local clock check could
+     * prune a quote that was paid right before the crash.
      */
     const resumePending = (
       options: TopupLockingOptions = {},
     ): Effect.Effect<ReadonlyArray<TopupHandle>, never, Scope.Scope> =>
-      Effect.gen(function* () {
-        const handles: TopupHandle[] = [];
-        for (const pending of yield* records.readAll) {
-          handles.push(yield* handleFor(pending, options));
-        }
-        return handles;
-      }).pipe(
+      Effect.uninterruptible(
+        Effect.flatMap(watched.holdPending(records), (pending) =>
+          Effect.forEach(pending, (record) => watch(record, options)),
+        ),
+      ).pipe(
         inspectOperationWith(
           inspector,
           "topup.resumePending",

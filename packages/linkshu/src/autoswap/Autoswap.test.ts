@@ -7,7 +7,7 @@ import {
   Keyset,
   MintOperationError,
 } from "@cashu/cashu-ts";
-import { Effect, Exit, Layer } from "effect";
+import { Deferred, Effect, Exit, Fiber, Layer } from "effect";
 import { InsufficientFunds } from "../domain/errors";
 import {
   Amount,
@@ -839,5 +839,78 @@ describe("Autoswap.resumePendingClaims", () => {
         storage.kv.listKeys(LEGACY_PENDING_CLAIM_KEY_PREFIX),
       ),
     ).toEqual([]);
+  });
+});
+
+describe("Autoswap claims in flight", () => {
+  /** A target mint whose quote reads PAID until minted, then ISSUED. */
+  const issuingMint = () => {
+    const minted: number[] = [];
+    const args: FakeWalletArgs = {
+      check: () =>
+        Promise.resolve(
+          mintQuoteResponse(minted.length === 0 ? "PAID" : "ISSUED"),
+        ),
+      mintProofs: (counter) => {
+        minted.push(counter);
+        return Promise.resolve(mintedProofs);
+      },
+    };
+    return { args, minted };
+  };
+
+  it("claims a pending record once however many resume passes overlap", async () => {
+    const storage = freshStorage();
+    // Past its deadline, so a pass that lost the race would retire it failed.
+    await writePendingClaim(
+      storage,
+      null,
+      Math.floor(Date.now() / 1000) - 2 * 24 * 60 * 60,
+    );
+    const mint = issuingMint();
+    const { run } = makeHarness(storage, mint.args, makeMelt([]));
+
+    const exit = await run(
+      Effect.all([resume, resume, resume], { concurrency: "unbounded" }),
+    );
+
+    assert(Exit.isSuccess(exit));
+    expect(exit.value.flat().map((result) => result.status)).toEqual([
+      "claimed",
+    ]);
+    expect(mint.minted).toHaveLength(1);
+    expect(await onlyClaim(storage)).toMatchObject({ status: "done" });
+  });
+
+  it("leaves the claim a running swap is paying to that swap", async () => {
+    const storage = freshStorage();
+    await seedSource(storage);
+    const gate = Effect.runSync(Deferred.make<void>());
+    const mint = issuingMint();
+    const { run } = makeHarness(
+      storage,
+      mint.args,
+      makeMelt([() => Effect.andThen(Deferred.await(gate), paidReceipt())]),
+    );
+
+    const exit = await run(
+      Effect.gen(function* () {
+        const swapping = yield* Effect.forkChild(claimDraft);
+        while (
+          (yield* Effect.promise(() => pendingClaims(storage))).length === 0
+        )
+          yield* Effect.yieldNow;
+        const resumed = yield* resume;
+        yield* Deferred.succeed(gate, undefined);
+        const receipt = yield* Fiber.join(swapping);
+        return { resumed, receipt };
+      }),
+    );
+
+    assert(Exit.isSuccess(exit));
+    expect(exit.value.resumed).toEqual([]);
+    expect(exit.value.receipt.movedAmount).toBe(96);
+    expect(mint.minted).toHaveLength(1);
+    expect(await onlyClaim(storage)).toMatchObject({ status: "done" });
   });
 });
