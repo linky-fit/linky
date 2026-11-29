@@ -113,9 +113,21 @@ test("navigation follows browser history without remounting the shell, and a res
     await expect(tabBar).toHaveCount(0);
     await rail.getByRole("button", { name: "Wallet" }).click();
     await expectRoute(page, "wallet");
-    await page.setViewportSize(MOBILE_VIEWPORT);
-    await expect(tabBar).toBeVisible();
     expect(await shellMounts(page)).toBe(1);
+  });
+
+  await test.step("after a cold start on a deep link, a rail click takes the detail's place", async () => {
+    const rail = page.getByRole("navigation", { name: "Menu" });
+    await gotoRoute(page, "advanced/inspector");
+    await title(page, "Inspector");
+    const entries = await page.evaluate(() => history.length);
+    await rail.getByRole("button", { name: "Collaboration" }).click();
+    await expectRoute(page, "collaboration");
+    expect(await page.evaluate(() => history.length)).toBe(entries);
+    await page.goBack();
+    await expectRoute(page, "wallet");
+    await page.setViewportSize(MOBILE_VIEWPORT);
+    await expect(page.getByRole("tablist")).toBeVisible();
   });
 
   await test.step("a relay opens from its list by a digest of its URL, also after a reload", async () => {

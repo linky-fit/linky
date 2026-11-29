@@ -15,7 +15,11 @@ import {
   type NavItem,
 } from "@linky-fit/ui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { openTab, useCurrentDestination } from "../navigation/navigate";
+import {
+  openTab,
+  useCurrentDestination,
+  useTabsAtBottom,
+} from "../navigation/navigate";
 import {
   sectionOf,
   titleOf,
@@ -74,7 +78,7 @@ export function AppTabBar({ active }: { readonly active: TabKind }) {
         items={items}
         value={active}
         onValueChange={(tab) => {
-          if (tab !== active) openTab(tab);
+          if (tab !== active) openTab(tab, true);
         }}
       />
     </Stack>
@@ -87,6 +91,7 @@ export function AppRail() {
   const insets = useSafeAreaInsets();
   const item = useSectionItem();
   const current = useCurrentDestination();
+  const tabsAtBottom = useTabsAtBottom();
   const profileIsOpen =
     current?.kind === "profile" || current?.kind === "profileEdit";
   return (
@@ -106,7 +111,7 @@ export function AppRail() {
             aria-current={profileIsOpen ? "page" : undefined}
             aria-label={t("profile")}
             testID="profile-qr-button"
-            onPress={() => openTab("profile")}
+            onPress={() => openTab("profile", tabsAtBottom)}
           >
             <ProfileAvatar />
           </Pressable>
@@ -116,7 +121,7 @@ export function AppRail() {
         value={
           profileIsOpen || current === null ? undefined : sectionOf(current)
         }
-        onValueChange={openTab}
+        onValueChange={(section) => openTab(section, tabsAtBottom)}
       />
     </Row>
   );

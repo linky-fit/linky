@@ -1,4 +1,9 @@
-import { router, useLocalSearchParams, usePathname } from "expo-router";
+import {
+  router,
+  useLocalSearchParams,
+  usePathname,
+  useRootNavigationState,
+} from "expo-router";
 import {
   destinationFromParams,
   destinationOfPath,
@@ -18,11 +23,23 @@ export const push = (destination: Destination): void =>
 export const replace = (destination: Destination): void =>
   router.replace(pathOf(destination));
 
-/** Shows a main section's root, unwinding any screens above the tabs. */
-export const openTab = (kind: TabKind): void => {
+/**
+ * Shows a main section's root, unwinding any screens above the tabs; without
+ * tabs at the bottom, as after a cold start on a deep link, the screen left
+ * there gives way to it.
+ */
+export const openTab = (kind: TabKind, tabsAtBottom: boolean): void => {
+  const path = pathOf({ kind });
   if (router.canDismiss()) router.dismissAll();
-  router.navigate(pathOf({ kind }));
+  if (tabsAtBottom) router.navigate(path);
+  else router.replace(path);
 };
+
+/** Whether the tabs are the signed-in stack's bottom screen, which a cold start on a deep link leaves out. */
+export const useTabsAtBottom = (): boolean =>
+  useRootNavigationState().routes[0]?.state?.routes.find(
+    (route) => route.name === "(app)",
+  )?.state?.routes[0]?.name === "(tabs)";
 
 /** Returns to the previous screen, or one level up when nothing is behind it, as after a cold start on a deep link. */
 export const goBack = (from: Destination): void => {
