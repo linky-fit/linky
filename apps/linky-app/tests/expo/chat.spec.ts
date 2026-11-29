@@ -1,0 +1,250 @@
+// Two Expo web accounts on the local stack talk over the Nostr relay: an
+// unknown sender's message arrives and is saved as a contact, messages go both
+// ways, and a reply, a reaction, an edit and a deletion reach the other side.
+// A draft stays with the chat it was typed in, and a token sent in the chat is
+// received once.
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
+import {
+  MOBILE_VIEWPORT,
+  readBalanceSat,
+  setBaseStorage,
+} from "../helpers/appState";
+import { watchAppErrors } from "../helpers/diagnostics";
+import { stubFiatRates, stubThirdPartyAssets } from "../helpers/network";
+import { expectRoute, gotoRoute, routeOf } from "../helpers/routes";
+
+const visible = (page: Page, testId: string) =>
+  page.locator(`[data-testid=${testId}]:visible`);
+
+const bubble = (page: Page, text: string, direction?: "in" | "out") =>
+  page.locator(
+    `[data-testid=chat-message]${direction ? `[data-direction=${direction}]` : ""}:visible`,
+    { hasText: text },
+  );
+
+const newAccount = async (browser: Browser, name: string) => {
+  const context = await browser.newContext({
+    serviceWorkers: "block",
+    viewport: MOBILE_VIEWPORT,
+  });
+  const page = await context.newPage();
+  await setBaseStorage(page);
+  await stubFiatRates(page);
+  await stubThirdPartyAssets(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Create a profile" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Confirm profile" }).click();
+  await expectRoute(page, "wallet");
+  await gotoRoute(page, "profile/edit");
+  await visible(page, "profile-edit-name").fill(name);
+  await visible(page, "profile-save").click();
+  await expectRoute(page, "profile");
+  await gotoRoute(page, "settings");
+  const npub = (await visible(page, "session-npub").textContent()) ?? "";
+  expect(npub).toMatch(/^npub1/);
+  return { context, page, npub };
+};
+
+/** Saves `npub` from the contacts tab, reached through the UI so in-memory state survives. */
+const saveContact = async (page: Page, npub: string) => {
+  await page.getByRole("tab", { name: "Contacts" }).click();
+  await expectRoute(page, "contacts");
+  await visible(page, "contact-add-button").click();
+  await expectRoute(page, "contact/new");
+  await visible(page, "contact-search-input").fill(npub);
+  await visible(page, "contact-search-input").press("Enter");
+  await visible(page, "contact-candidate-save").click({ timeout: 30_000 });
+  await expectRoute(page, "contacts");
+};
+
+const send = async (page: Page, text: string) => {
+  await visible(page, "chat-input").fill(text);
+  await visible(page, "chat-send").click();
+  await expect(bubble(page, text)).toHaveAttribute("data-direction", "out");
+  await expect(bubble(page, text)).not.toHaveAttribute("data-pending", "true", {
+    timeout: 30_000,
+  });
+};
+
+/** Opens a message's actions as a right click does on the web. */
+const messageAction = async (page: Page, text: string, action: string) => {
+  await bubble(page, text).click({ button: "right" });
+  await visible(page, "message-action").filter({ hasText: action }).click();
+};
+
+test("two accounts chat both ways, save an unknown sender, keep drafts per chat and receive a token once", async ({
+  browser,
+}) => {
+  test.setTimeout(300_000);
+  const [alice, bob] = await Promise.all([
+    newAccount(browser, "Alice Chat"),
+    newAccount(browser, "Bob Chat"),
+  ]);
+  const errors = [
+    watchAppErrors(alice.page, "alice"),
+    watchAppErrors(bob.page, "bob"),
+  ];
+  try {
+    await test.step("Alice writes to Bob, who sees an unknown sender and saves her", async () => {
+      await saveContact(alice.page, bob.npub);
+      await alice.page.getByRole("button", { name: "Bob Chat" }).click({
+        timeout: 30_000,
+      });
+      await expect.poll(() => routeOf(alice.page)).toMatch(/^chat\//);
+      await send(alice.page, "Hello Bob from Alice");
+
+      await gotoRoute(bob.page, "contacts");
+      await visible(bob.page, "contact-row-unknown").click({
+        timeout: 30_000,
+      });
+      await expect(bubble(bob.page, "Hello Bob from Alice")).toHaveAttribute(
+        "data-direction",
+        "in",
+      );
+      const unknownChat = routeOf(bob.page);
+      await visible(bob.page, "chat-unknown-add").click();
+      await expect.poll(() => routeOf(bob.page)).not.toBe(unknownChat);
+      await expect(visible(bob.page, "chat-unknown-add")).toHaveCount(0);
+      await expect(bubble(bob.page, "Hello Bob from Alice")).toBeVisible();
+    });
+
+    await test.step("Bob answers and Alice replies to it, reacts, edits and deletes", async () => {
+      await send(bob.page, "Hi Alice, Bob here");
+      await expect(bubble(alice.page, "Hi Alice, Bob here")).toHaveAttribute(
+        "data-direction",
+        "in",
+        { timeout: 30_000 },
+      );
+
+      await bubble(alice.page, "Hi Alice, Bob here", "in").click({
+        button: "right",
+      });
+      await visible(alice.page, "message-action")
+        .filter({ hasText: "Reply" })
+        .click();
+      await send(alice.page, "This is a reply");
+      await expect(
+        bubble(alice.page, "This is a reply").getByTestId("chat-reply-quote"),
+      ).toHaveText("Hi Alice, Bob here");
+      await expect(
+        bubble(bob.page, "This is a reply").getByTestId("chat-reply-quote"),
+      ).toHaveText("Hi Alice, Bob here", { timeout: 30_000 });
+
+      await bubble(alice.page, "Hi Alice, Bob here", "in").click({
+        button: "right",
+      });
+      await alice.page.getByRole("button", { exact: true, name: "👍" }).click();
+      await expect(
+        bubble(bob.page, "Hi Alice, Bob here", "out").getByTestId(
+          "message-reactions",
+        ),
+      ).toHaveText("👍", { timeout: 30_000 });
+
+      await messageAction(alice.page, "This is a reply", "Edit");
+      await expect(visible(alice.page, "chat-input")).toHaveValue(
+        "This is a reply",
+      );
+      await visible(alice.page, "chat-input").fill("This is an edited reply");
+      await visible(alice.page, "chat-send").click();
+      await expect(bubble(bob.page, "This is an edited reply")).toContainText(
+        "edited",
+        { timeout: 30_000 },
+      );
+
+      await messageAction(alice.page, "Hello Bob from Alice", "Delete");
+      await expect(bubble(alice.page, "Hello Bob from Alice")).toHaveCount(0);
+      await expect(bubble(bob.page, "Hello Bob from Alice")).toHaveCount(0, {
+        timeout: 30_000,
+      });
+      await expect(
+        bob.page.locator("[data-testid=chat-message][data-deleted=true]"),
+      ).toHaveCount(1);
+    });
+
+    await test.step("Bob's draft stays with Alice's chat and does not follow into another", async () => {
+      const aliceChat = routeOf(bob.page);
+      await visible(bob.page, "chat-input").fill("A draft for Alice");
+      const stranger = nip19.npubEncode(getPublicKey(generateSecretKey()));
+      await visible(bob.page, "topbar-back").click();
+      await saveContact(bob.page, stranger);
+      await visible(bob.page, "contact-row-saved")
+        .filter({ hasNotText: "Alice Chat" })
+        .first()
+        .click();
+      await expect.poll(() => routeOf(bob.page)).toMatch(/^chat\//);
+      await expect(visible(bob.page, "chat-input")).toHaveValue("");
+      await visible(bob.page, "topbar-back").click();
+      await expectRoute(bob.page, "contacts");
+      await bob.page.getByRole("button", { name: "Alice Chat" }).click();
+      await expect.poll(() => routeOf(bob.page)).toBe(aliceChat);
+      await expect(visible(bob.page, "chat-input")).toHaveValue(
+        "A draft for Alice",
+      );
+      await visible(bob.page, "chat-input").fill("");
+    });
+
+    await test.step("a token Alice sends Bob in the chat is received once", async () => {
+      await gotoRoute(alice.page, "wallet");
+      await visible(alice.page, "wallet-receive").click();
+      await expectRoute(alice.page, "wallet/topup");
+      for (const digit of "300")
+        await alice.page
+          .getByRole("button", { exact: true, name: digit })
+          .click();
+      const quoteCreated = alice.page.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" &&
+          new URL(response.url()).pathname === "/v1/mint/quote/bolt11",
+        { timeout: 60_000 },
+      );
+      await visible(alice.page, "topup-show-invoice").click();
+      await expectRoute(alice.page, "wallet/topup/invoice");
+      await quoteCreated;
+      await alice.page.goto("/");
+      await expect
+        .poll(() => readBalanceSat(alice.page), { timeout: 60_000 })
+        .toBeGreaterThanOrEqual(300);
+
+      await gotoRoute(alice.page, "wallet/tokens");
+      await visible(alice.page, "tokens-emit").click();
+      for (const digit of "50")
+        await alice.page
+          .getByRole("button", { exact: true, name: digit })
+          .click();
+      await visible(alice.page, "token-emit-submit").click();
+      await visible(alice.page, "token-send-to-contact").click({
+        timeout: 30_000,
+      });
+      await expectRoute(alice.page, "contacts");
+      await expect(
+        visible(alice.page, "token-contact-send-banner"),
+      ).toBeVisible();
+      await alice.page.getByRole("button", { name: "Bob Chat" }).click();
+      await expect.poll(() => routeOf(alice.page)).toMatch(/^chat\//);
+      await expect(visible(alice.page, "cashu-token-pill")).toBeVisible({
+        timeout: 30_000,
+      });
+
+      await gotoRoute(bob.page, "contacts");
+      await bob.page.getByRole("button", { name: "Alice Chat" }).click();
+      await expect(visible(bob.page, "cashu-token-pill")).toBeVisible({
+        timeout: 30_000,
+      });
+      await bob.page.goto("/");
+      await expect
+        .poll(() => readBalanceSat(bob.page), { timeout: 60_000 })
+        .toBeGreaterThanOrEqual(45);
+      const received = await readBalanceSat(bob.page);
+      await bob.page.reload();
+      await expect(bob.page.getByLabel("Available balance")).toBeVisible();
+      // eslint-disable-next-line no-restricted-properties -- asserting the token is not received a second time after a restart
+      await bob.page.waitForTimeout(5_000);
+      expect(await readBalanceSat(bob.page)).toBe(received);
+    });
+    for (const watcher of errors) watcher.assertClean();
+  } finally {
+    await Promise.all([alice.context.close(), bob.context.close()]);
+  }
+});
