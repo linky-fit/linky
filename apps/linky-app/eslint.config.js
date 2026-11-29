@@ -141,7 +141,6 @@ export const platformSeamRatchet = [
   "src/components/SelfieCaptureModal.tsx",
   "src/evolu.ts",
   "src/hooks/subscribeOnline.ts",
-  "src/hooks/useArmedAction.ts",
   "src/hooks/useDeferredOnlineReady.ts",
   "src/hooks/useDesktopSplitView.ts",
   "src/hooks/useDocumentVisible.ts",
