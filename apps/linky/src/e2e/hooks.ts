@@ -15,10 +15,9 @@ declare global {
 
 let shellMounts = 0;
 
-if (appConfig.isE2e || appConfig.isDev)
-  window.__linkyE2E = { shellMounts: () => shellMounts };
+if (appConfig.isE2e) window.__linkyE2E = { shellMounts: () => shellMounts };
 
 export const useShellMountCount = (): void =>
   useEffect(() => {
-    shellMounts += 1;
+    if (appConfig.isE2e) shellMounts += 1;
   }, []);
