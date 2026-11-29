@@ -6,4 +6,5 @@
 export const EXPO_SPECS: ReadonlyArray<string> = [
   "expo/navigation.spec.ts",
   "expo/contacts.spec.ts",
+  "expo/wallet.spec.ts",
 ];
