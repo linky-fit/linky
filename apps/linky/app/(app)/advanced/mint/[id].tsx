@@ -1,5 +1,5 @@
-import { ServiceEntryScreen } from "../../../../src/navigation/ServiceEntry";
+import { MintScreen } from "../../../../src/wallet/mints/MintScreen";
 
-export default function MintScreen() {
-  return <ServiceEntryScreen kind="mint" />;
+export default function MintRoute() {
+  return <MintScreen />;
 }

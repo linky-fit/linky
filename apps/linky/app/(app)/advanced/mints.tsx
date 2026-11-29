@@ -1,10 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
-import { ServiceEntryRows } from "../../../src/navigation/ServiceEntry";
+import { MintsScreen } from "../../../src/wallet/mints/MintsScreen";
 
-export default function MintsScreen() {
-  return (
-    <NotBuilt kind="mints">
-      <ServiceEntryRows kind="mint" />
-    </NotBuilt>
-  );
+export default function MintsRoute() {
+  return <MintsScreen />;
 }

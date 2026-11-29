@@ -12,12 +12,16 @@ import {
 } from "@linky-fit/linky-core/state/shell/confirmations";
 import { paidOverlayAtom } from "@linky-fit/linky-core/state/shell/paidOverlay";
 import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
+import { useMoveMintFunds } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
+import type { ConfirmedMintMove } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
 import { makeExactAmountText } from "@linky-fit/linky-core/utils/exactAmountText";
+import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
 import { Button, Dialog, Notice, Stack, Text } from "@linky-fit/ui";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "../navigation/navigate";
 import { DisplayAmount } from "./DisplayAmount";
 import { useLoadedBalance } from "./useBalance";
+import { mintMoveOfferAtom, useMintMoveOffer } from "./useMintMoveOffer";
 import { useSingleFlight } from "./useSingleFlight";
 import { useWalletCommands } from "./useWalletCommands";
 
@@ -260,8 +264,42 @@ function SaveContactPrompt({
  * the paid banner: a scanned or typed invoice above the auto-pay limit and
  * saving a paid address.
  */
+/**
+ * Asks to move all of the largest other mint into the default mint, naming
+ * both; confirm moves exactly that pair and balance, or nothing and asks
+ * again when balances or the default mint changed since.
+ */
+function MintMoveConfirm({ offer }: { readonly offer: ConfirmedMintMove }) {
+  const { t } = useTranslation();
+  const setOffer = useAtomSet(mintMoveOfferAtom);
+  const busy = useAtomValue(walletOpRunningAtom);
+  const { moveConfirmedMintFunds } = useMoveMintFunds();
+  const offerAgain = useMintMoveOffer();
+  return (
+    <PaymentConfirmDialog
+      testID="mint-move-offer"
+      amountSat={offer.sourceBalance}
+      busy={busy}
+      label={t("cashuPaymentMeltTitle")}
+      unknownAmountLabel={t("cashuPaymentMeltTitle")}
+      confirmLabel={t("cashuPaymentMeltConfirm")}
+      cancelLabel={t("payCancel")}
+      description={t("cashuPaymentMeltBody")
+        .replace("{fromMint}", formatMintHost(offer.sourceMint))
+        .replace("{toMint}", formatMintHost(offer.targetMint))}
+      onClose={() => setOffer(null)}
+      onConfirm={async () => {
+        const result = await moveConfirmedMintFunds(offer);
+        setOffer(null);
+        if (result === "changed") offerAgain();
+      }}
+    />
+  );
+}
+
 export function WalletOverlays() {
   const paidShowing = useAtomValue(paidOverlayAtom) !== null;
+  const mintMoveOffer = useAtomValue(mintMoveOfferAtom);
   const pendingInvoice = useAtomValue(pendingLightningInvoiceAtom);
   const invoiceQuote = useAtomValue(lightningInvoiceQuoteAtom);
   const [saveContact, setSaveContact] = useAtom(postPaySaveContactAtom);
@@ -279,6 +317,7 @@ export function WalletOverlays() {
         }
       />
     );
+  if (mintMoveOffer) return <MintMoveConfirm offer={mintMoveOffer} />;
   if (saveContact)
     return (
       <SaveContactPrompt
