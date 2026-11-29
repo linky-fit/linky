@@ -95,7 +95,7 @@ A lightning-address server can create a mint quote for the wallet and pay its in
 
 A pending topup already recorded for the quote is minted through the same claim. Otherwise the mint's `UNPAID` answer is a `MintRejected`, and already issued without a local record is `QuoteAlreadyIssued` (another wallet minted it).
 
-`adopt` works on the quote the way a watcher does, from before it reads the record until it returns, so a resume leaves it alone meanwhile. A quote a watcher or another `adopt` in this runtime is working on fails with `QuoteInProgress` before any mint call and leaves the operation as it is: that call finishes it and reports the outcome (the watcher through its handle). Adopt it again later if you need the answer here.
+`adopt` works on the quote the way a watcher does, from before it reads the record until it returns, so a resume leaves it alone meanwhile. A quote a watcher or another `adopt` in this runtime is working on fails with `QuoteInProgress` before any mint call and leaves the operation as it is: that call finishes it and reports the outcome (the watcher through its handle), and only that call: adopting the quote again once that call minted it fails with `QuoteAlreadyIssued`, not with its receipt.
 
 A claim that finds the quote already issued restores the outputs its record reserved (NUT-09). When the record reserved none, or the restore finds nothing or only proofs the mint reports spent, another wallet minted the quote: `result` and `adopt` fail with `QuoteAlreadyIssued` and the operation closes `failed`. A mint call refused because the quote is already issued stays a `MintRejected` with the operation `pending`, so a lost response is still reclaimed on resume.
 
