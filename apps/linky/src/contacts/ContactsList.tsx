@@ -1,6 +1,12 @@
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
-import { formatChatMessagePreviewText } from "@linky-fit/linky-core/lib/chatMessageDisplay";
+import {
+  chatMessagePlainText,
+  formatChatMessagePreviewText,
+} from "@linky-fit/linky-core/lib/chatMessageDisplay";
+import { useTokenContactSend } from "@linky-fit/linky-core/react/wallet/useWalletTokens";
+import { useCashuTokenMessageInfo } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
+import { boundedMemo } from "@linky-fit/linky-core/utils/boundedMemo";
 import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
 import { parseProfileGeneralStatus } from "@linky-fit/linky-core/lib/nostrStatus";
 import {
@@ -24,6 +30,7 @@ import {
 } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import {
   activeContactGroupAtom,
   contactsFilterOpenAtom,
@@ -53,6 +60,7 @@ import {
   floatingActionButtonClearance,
   IconButton,
   LoadingState,
+  Notice,
   Row,
   ScrollView,
   Section,
@@ -63,7 +71,7 @@ import {
 } from "@linky-fit/ui";
 import { useCallback, useMemo, useState, type ReactElement } from "react";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
-import { useCurrentRoute } from "../navigation/navigate";
+import { useCurrentRoute, useNavigate } from "../navigation/navigate";
 import { paramId } from "../navigation/routes";
 import { ContactListRow, type ContactListRowProps } from "./ContactListRow";
 import { ContactSearchCandidateRow } from "./ContactSearchCandidateRow";
@@ -105,12 +113,29 @@ const useContactRowProps = () => {
   const fiatRates = useAtomValue(fiatRatesAtom);
   const salt = useAtomValue(deviceSaltAtom);
   const openId = useOpenContactSaltedId();
+  const { push } = useNavigate();
   const openContactDetail = useOpenContactDetail(
     useContactsNavigate(CONTACTS_ROUTE),
   );
+  const { pendingCashuTokenContactPickId, sendCashuTokenToContact } =
+    useTokenContactSend((id) => push({ kind: "chat", id }));
   const onSelect = useCallback(
-    (contact: DisplayContact) => openContactDetail(contact),
-    [openContactDetail],
+    (contact: DisplayContact) => {
+      if (pendingCashuTokenContactPickId)
+        void sendCashuTokenToContact(contact, pendingCashuTokenContactPickId);
+      else openContactDetail(contact);
+    },
+    [
+      openContactDetail,
+      pendingCashuTokenContactPickId,
+      sendCashuTokenToContact,
+    ],
+  );
+  const getCashuTokenMessageInfo = useCashuTokenMessageInfo();
+  // One info object per preview text, so token rows keep their props until the wallet changes.
+  const tokenInfoFor = useMemo(
+    () => boundedMemo(getCashuTokenMessageInfo, 1_000),
+    [getCashuTokenMessageInfo],
   );
   const formatName = useMemo(
     () => createContactNameFormatter(Array.from(displayContactById.values())),
@@ -155,6 +180,10 @@ const useContactRowProps = () => {
             ? `${previewText.slice(0, 40)}…`
             : previewText,
         direction: previewText ? direction : null,
+        entityText: last
+          ? chatMessagePlainText((last.content ?? "").trim())
+          : "",
+        tokenInfo: last ? tokenInfoFor((last.content ?? "").trim()) : null,
         time: last ? formatContactMessageTimestamp(last.createdAtSec) : "",
         unread: unread.has(id),
         active:
@@ -176,10 +205,41 @@ const useContactRowProps = () => {
       salt,
       statuses,
       t,
+      tokenInfoFor,
       unread,
     ],
   );
 };
+
+/** While an issued token waits for the contact to send it to: its amount, and cancelling, which returns it to the wallet. */
+function TokenContactSendBanner() {
+  const { t } = useTranslation();
+  const { push } = useNavigate();
+  const { formatDisplayedAmountText } = useDisplayAmounts();
+  const { cancelPendingCashuContactSend, pendingCashuContactSend } =
+    useTokenContactSend((id) => push({ kind: "chat", id }));
+  if (!pendingCashuContactSend) return null;
+  return (
+    <Stack
+      testID="token-contact-send-banner"
+      paddingHorizontal="$xl"
+      paddingTop="$sm"
+    >
+      <Notice
+        solid
+        icon="Send"
+        title={t("cashuContactSendPendingBanner").replace(
+          "{amount}",
+          formatDisplayedAmountText(pendingCashuContactSend.amountSat),
+        )}
+        action={{
+          label: t("cancel"),
+          onPress: () => void cancelPendingCashuContactSend(),
+        }}
+      />
+    </Stack>
+  );
+}
 
 /** The profile a search names exactly when no contact matches it, to open or save. */
 function SearchPeer({ search }: { readonly search: string }) {
@@ -360,6 +420,7 @@ export function ContactsList({
   );
   return (
     <Stack flex={1} gap="$none" position="relative">
+      <TokenContactSendBanner />
       {/* Above the list, so it stays in view however far the list scrolled. */}
       <Stack paddingHorizontal="$xl" paddingTop="$sm">
         <ContactsFilter
