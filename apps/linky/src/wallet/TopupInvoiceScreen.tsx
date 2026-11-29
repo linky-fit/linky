@@ -1,4 +1,4 @@
-import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
+import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useTopupInvoice } from "@linky-fit/linky-core/react/wallet/useTopupFlow";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
@@ -9,7 +9,6 @@ import { optimizeCaseInsensitiveQrPayload } from "@linky-fit/linky-core/utils/qr
 import type { ReceiveMethod } from "@linky-fit/linky-core/utils/receiveMethod";
 import { Button, LoadingState, Notice, QRCode, Stack } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
-import { useEffect } from "react";
 import { useCopyText } from "../contacts/clipboard";
 import { AppScreen } from "../navigation/AppScreen";
 import { routePath } from "../navigation/routes";
@@ -60,8 +59,7 @@ export function TopupInvoiceScreen() {
   const receiveMethod = useAtomValue(receiveMethodAtom);
   const defaultMintUrl = useAtomValue(defaultMintAtom);
   const topup = useTopupInvoice();
-  const [requestedSat, setRequestedSat] = useAtom(topupInvoiceRequestAtom);
-  useEffect(() => () => setRequestedSat(null), [setRequestedSat]);
+  const requestedSat = useAtomValue(topupInvoiceRequestAtom);
   if (requestedSat === null)
     return <Redirect href={routePath({ kind: "topup" })} />;
   const mint =

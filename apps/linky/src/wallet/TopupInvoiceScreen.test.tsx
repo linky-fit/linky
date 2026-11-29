@@ -91,6 +91,16 @@ describe("TopupInvoiceScreen", () => {
     expect(container.textContent).toContain("21");
   });
 
+  it("stays on the invoice under Strict Mode's remount", async () => {
+    const registry = registryWith();
+    const container = await render(<TopupInvoiceScreen />, registry, {
+      strict: true,
+    });
+    expect(Redirect).not.toHaveBeenCalled();
+    expect(registry.get(topupInvoiceRequestAtom)).toBe(21);
+    expect(qrValue(container)).not.toBeNull();
+  });
+
   it("returns to the amount entry when opened without a request, as after a restart", async () => {
     await render(<TopupInvoiceScreen />, registryWith({ amount: "" }));
     expect(vi.mocked(Redirect).mock.calls[0]?.[0]).toEqual({
