@@ -218,7 +218,6 @@ export const useTopupFlow = ({
       console.warn("[linky][topup] topup ended without minting", {
         error: error._tag,
         mint: quote.mint,
-        quoteId: quote.quoteId,
       });
       if (!isActive) return;
       setActiveTopup(null);
