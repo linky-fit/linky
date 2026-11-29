@@ -449,6 +449,8 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
     }
     const error = outcome.failure;
     if (error._tag === "QuoteAlreadyIssued") return true;
+    // Another call of this wallet is minting it; a later sweep settles it.
+    if (error._tag === "QuoteInProgress") return false;
     const definitive = error._tag === "MintRejected";
     logPaymentEvent({
       direction: "in",

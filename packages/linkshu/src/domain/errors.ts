@@ -190,6 +190,19 @@ export class QuoteAlreadyIssued extends Schema.TaggedError<QuoteAlreadyIssued>()
 ) {}
 
 /**
+ * Another call in this runtime (a topup's watcher or another `adopt`) is
+ * working on this quote, so `adopt` left it to that call without asking the
+ * mint; the outcome arrives there.
+ */
+export class QuoteInProgress extends Schema.TaggedError<QuoteInProgress>()(
+  "QuoteInProgress",
+  {
+    quoteId: QuoteId,
+    mint: MintUrl,
+  },
+) {}
+
+/**
  * A cross-context lease could not be acquired in time; another tab/process
  * holds it. `keysetId` names the deterministic counter the lease protects,
  * or is null for the lease over the mint's receives.

@@ -7,6 +7,7 @@ import {
   MintRejected,
   QuoteAlreadyIssued,
   QuoteExpired,
+  QuoteInProgress,
 } from "../domain/errors";
 import type { MintUnreachable } from "../domain/errors";
 import { UnixSeconds } from "../domain/primitives";
@@ -133,7 +134,7 @@ export class Topup extends Context.Service<Topup>()("linkshu/Topup", {
     const instances = yield* WalletInstances;
     const inspector = yield* Inspector.orNoop;
     const records = topupRecords({ kv, operationStore, inspector });
-    /** Quotes with a live watcher in this runtime: one watcher per quote. */
+    /** Quotes a watcher or an `adopt` of this runtime works on: one at a time. */
     const watched = makeHeldQuotes();
 
     /**
@@ -391,16 +392,9 @@ export class Topup extends Context.Service<Topup>()("linkshu/Topup", {
         ),
       );
 
-    /**
-     * Mints a quote someone else created and paid for this wallet. The
-     * caller vouches that the invoice settled, so there is no poll: the mint
-     * is asked once, and a quote it already issued belongs to whichever
-     * wallet minted it — unless a record of ours proves the attempt was
-     * ours, in which case the claim's reclaim path takes over as usual.
-     */
-    const adopt = (
+    const adoptHeld = (
       draft: PaidQuoteDraft,
-      options: TopupLockingOptions = {},
+      options: TopupLockingOptions,
     ): Effect.Effect<TopupReceipt, TopupAdoptError> =>
       Effect.gen(function* () {
         const wallet = yield* instances.get(draft.mint, sat);
@@ -447,19 +441,41 @@ export class Topup extends Context.Service<Topup>()("linkshu/Topup", {
         const pending = yield* records.create(draftRecord);
         const mintConfig = yield* mintConfigFor(pending, options);
         return yield* mintUnderLock(wallet, pending, mintConfig);
-      }).pipe(
-        inspectOperationWith(
-          inspector,
-          "topup.adopt",
-          {
-            mint: draft.mint,
-            quoteId: draft.quoteId,
-            amount: draft.amount,
-            locked: draft.locked,
-          },
-          redactReceipt,
-        ),
-      );
+      });
+
+    /**
+     * Mints a quote someone else created and paid for this wallet. The
+     * caller vouches that the invoice settled, so there is no poll: the mint
+     * is asked once, and a quote it already issued belongs to whichever
+     * wallet minted it — unless a record of ours proves the attempt was
+     * ours, in which case the claim's reclaim path takes over as usual. A
+     * quote another call of this runtime holds is left to it.
+     */
+    const adopt = (
+      draft: PaidQuoteDraft,
+      options: TopupLockingOptions = {},
+    ): Effect.Effect<TopupReceipt, TopupAdoptError> =>
+      watched
+        .holding(
+          draft,
+          adoptHeld(draft, options),
+          Effect.fail(
+            new QuoteInProgress({ quoteId: draft.quoteId, mint: draft.mint }),
+          ),
+        )
+        .pipe(
+          inspectOperationWith(
+            inspector,
+            "topup.adopt",
+            {
+              mint: draft.mint,
+              quoteId: draft.quoteId,
+              amount: draft.amount,
+              locked: draft.locked,
+            },
+            redactReceipt,
+          ),
+        );
 
     /**
      * Every record without a watcher gets one — even one past its deadline.
