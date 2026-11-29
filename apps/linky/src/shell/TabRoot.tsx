@@ -17,6 +17,7 @@ import { useNavigate } from "../navigation/navigate";
 import { NotBuiltBody } from "../navigation/NotBuilt";
 import type { Section, TabKind } from "../navigation/routes";
 import { ProfileView } from "../profile/ProfileView";
+import { WalletHome } from "../wallet/WalletHome";
 import { SessionHome } from "./SessionHome";
 
 /** A scrolling body for a section that does not scroll itself. */
@@ -49,6 +50,12 @@ export function SectionHome({
       return (
         <Scrolling>
           <SessionHome />
+        </Scrolling>
+      );
+    case "wallet":
+      return (
+        <Scrolling>
+          <WalletHome />
         </Scrolling>
       );
     default:

@@ -9,6 +9,8 @@ import { PeopleSync } from "../../src/shell/PeopleSync";
 import { SyncedIdentityAdoption } from "../../src/shell/SyncedIdentityAdoption";
 import { ToastHost } from "../../src/shell/ToastHost";
 import { useShellMountCount } from "../../src/e2e/hooks";
+import { WalletOverlays } from "../../src/wallet/WalletOverlays";
+import { WalletSync } from "../../src/wallet/WalletSync";
 
 /** The signed-in app: navigation chrome and app-wide overlays around one stack, mounted once. */
 export default function AppShell() {
@@ -42,6 +44,8 @@ export default function AppShell() {
       <Suspense fallback={null}>
         <SyncedIdentityAdoption />
         <PeopleSync />
+        <WalletSync />
+        <WalletOverlays />
       </Suspense>
     </Row>
   );

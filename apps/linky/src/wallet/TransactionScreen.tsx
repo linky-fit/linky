@@ -1,0 +1,159 @@
+import type { TransactionRecord } from "@linky-fit/linksync";
+import { useLiveValue } from "@linky-fit/linksync/react";
+import { readRecurringRunRef } from "@linky-fit/recurring-payment";
+import type { TransactionItem } from "@linky-fit/linky-core/lib/transactionHistory";
+import { useTransactionsRepository } from "@linky-fit/linky-core/react/useLinksync";
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import {
+  signedAmountText,
+  useTransactionHistory,
+  type TransactionHistory,
+} from "@linky-fit/linky-core/react/wallet/useTransactionHistory";
+import { formatDateTime } from "@linky-fit/linky-core/utils/formatting";
+import {
+  Button,
+  ListRow,
+  LoadingState,
+  Pill,
+  Section,
+  Stack,
+  Text,
+} from "@linky-fit/ui";
+import { Redirect } from "expo-router";
+import { useMemo } from "react";
+import { useCopyText } from "../contacts/clipboard";
+import { AppScreen } from "../navigation/AppScreen";
+import { useNavigate, useRoute, useRouteItem } from "../navigation/navigate";
+import { routePath, upOf } from "../navigation/routes";
+import { UnitCyclePressable } from "./DisplayAmount";
+import { TransactionAvatar } from "./TransactionRow";
+
+const withoutScheme = (value: string) => value.replace(/^https?:\/\//u, "");
+const idOf = (record: TransactionRecord) => record.id;
+
+/** One transaction of the payment history: its row, then what is known about it. */
+export function TransactionScreen() {
+  const { t } = useTranslation();
+  const route = useRoute("transaction");
+  const records = useLiveValue<ReadonlyArray<TransactionRecord> | null>(
+    useTransactionsRepository(),
+    null,
+  );
+  const resolved = useRouteItem("transaction", "id", records, idOf);
+  const history = useTransactionHistory();
+  const up = routePath(
+    upOf(route ?? { kind: "walletHistory" }) ?? { kind: "wallet" },
+  );
+  if (route === null || resolved._tag === "NotFound")
+    return <Redirect href={up} />;
+  // The history reads the same records itself and may answer a moment later.
+  const item =
+    resolved._tag === "Found"
+      ? (history.transactionsById.get(resolved.value.id) ?? null)
+      : null;
+  return (
+    <AppScreen route={route}>
+      {item === null ? (
+        <LoadingState label={t("loading")} />
+      ) : (
+        <TransactionDetail history={history} item={item} />
+      )}
+    </AppScreen>
+  );
+}
+
+function TransactionDetail({
+  history,
+  item,
+}: {
+  readonly history: TransactionHistory;
+  readonly item: TransactionItem;
+}) {
+  const { lang, t } = useTranslation();
+  const copyText = useCopyText();
+  const { push } = useNavigate();
+  const detailEntries = useMemo(
+    () => history.buildDetailEntries(item),
+    [history, item],
+  );
+  const problem = history.buildProblemStatusPill(
+    item,
+    history.getRequestStatus(item),
+  );
+  const recurringPaymentId =
+    readRecurringRunRef(item.details)?.recurringPaymentId ?? null;
+  return (
+    <Stack gap="$xl" paddingTop="$sm">
+      <Stack alignItems="center" gap="$sm">
+        <TransactionAvatar history={history} item={item} size="lg" />
+        <Text variant="title" textAlign="center">
+          {history.buildTitle(item)}
+        </Text>
+        <UnitCyclePressable cycles={!item.unit || item.unit === "sat"}>
+          <Text
+            variant="amount"
+            color={item.direction === "in" ? "$accentText" : "$colorStrong"}
+            textAlign="center"
+            fontVariant={["tabular-nums"]}
+            testID="transaction-amount"
+          >
+            {signedAmountText(history, item)}
+          </Text>
+        </UnitCyclePressable>
+        {problem ? <Pill label={problem.label} tone={problem.tone} /> : null}
+        {item.note ? (
+          <Text color="$colorSubtle" textAlign="center">
+            {item.note}
+          </Text>
+        ) : null}
+      </Stack>
+      <Section grouped>
+        <ListRow
+          title={t("transactionWhen")}
+          value={formatDateTime(item.createdAtSec * 1000, lang)}
+        />
+        {detailEntries.map((field, index) => (
+          <ListRow
+            key={`${field.label}:${index}`}
+            title={field.label}
+            trailing={
+              <Stack gap="$xxs" alignItems="flex-end">
+                {field.values.map((value, valueIndex) => {
+                  const key = `${field.label}:${index}:${valueIndex}`;
+                  const { copyValue } = value;
+                  return copyValue ? (
+                    <Button
+                      key={key}
+                      variant="ghost"
+                      size="sm"
+                      icon="Copy"
+                      tooltip={t("copy")}
+                      onPress={() => void copyText(copyValue)}
+                    >
+                      {value.value}
+                    </Button>
+                  ) : (
+                    <Text key={key} variant="label" color="$colorMuted">
+                      {withoutScheme(value.value)}
+                    </Text>
+                  );
+                })}
+              </Stack>
+            }
+          />
+        ))}
+      </Section>
+      {recurringPaymentId ? (
+        <Button
+          variant="secondary"
+          icon="Repeat"
+          onPress={() =>
+            push({ kind: "recurringPayment", id: recurringPaymentId })
+          }
+        >
+          {t("recurringPaymentTitle")}
+        </Button>
+      ) : null}
+    </Stack>
+  );
+}

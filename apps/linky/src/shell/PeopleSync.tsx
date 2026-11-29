@@ -6,7 +6,6 @@ import {
 import { buildLinkstrConfig } from "@linky-fit/linky-core/lib/linkstrConfig";
 import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useProfileCache } from "@linky-fit/linky-core/react/contacts/useProfileCache";
-import { useOwnedLightningAddresses } from "@linky-fit/linky-core/react/profile/useOwnedLightningAddresses";
 import { useOwnProfileFromWatch } from "@linky-fit/linky-core/react/profile/useOwnProfileFromWatch";
 import { useLinkstrProfileSync } from "@linky-fit/linky-core/react/useLinkstrProfileSync";
 import {
@@ -16,7 +15,6 @@ import {
 } from "@linky-fit/linky-core/react/useLinksync";
 import { useMuteListSync } from "@linky-fit/linky-core/react/useMuteListSync";
 import { useSyncedNostrIdentityToAdopt } from "@linky-fit/linky-core/react/useSyncedNostrIdentity";
-import { ownedLightningAddressesAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import { nostrRelayUrlsAtom } from "@linky-fit/linky-core/state/messages/relays";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import {
@@ -24,7 +22,7 @@ import {
   currentNsecAtom,
   currentPubkeyAtom,
 } from "@linky-fit/linky-core/state/session/session";
-import { useCallback, useEffect } from "react";
+import { useEffect } from "react";
 import { useCurrentRoute } from "../navigation/navigate";
 import { useNetworkReady } from "./useNetworkReady";
 
@@ -32,8 +30,7 @@ import { useNetworkReady } from "./useNetworkReady";
  * The signed-in identity's Nostr runtime with the people watchers: the
  * profiles of every contact and the own one, and the mute list. They run once
  * the account is hydrated and its identity settled, while the device is online
- * and the app in the foreground. Also loads the linky.fit addresses the
- * identity owns, which retries on its own.
+ * and the app in the foreground.
  */
 export function PeopleSync() {
   const { kv, config } = useAtomValue(platformAtom);
@@ -83,20 +80,6 @@ export function PeopleSync() {
     metadataByNpub: cache.metadataByNpub,
     pictureByNpub: cache.pictureByNpub,
     statusByNpub: cache.statusByNpub,
-  });
-  const setOwned = useAtomSet(ownedLightningAddressesAtom);
-  useOwnedLightningAddresses({
-    currentNpub: npub,
-    currentNsec: nsec,
-    serverUrl: config.npubCash.serverUrl,
-    setOwnedProfileLightningAddresses: useCallback(
-      (addresses: string[]) => setOwned((owned) => ({ ...owned, addresses })),
-      [setOwned],
-    ),
-    setOwnedProfileLightningAddressesLoading: useCallback(
-      (loading: boolean) => setOwned((owned) => ({ ...owned, loading })),
-      [setOwned],
-    ),
   });
   return null;
 }

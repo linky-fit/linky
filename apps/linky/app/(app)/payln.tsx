@@ -1,15 +1,5 @@
-import { useAtomValue } from "@linky-fit/linkstr-react";
-import { lnAddressPayTargetAtom } from "@linky-fit/linky-core/state/wallet/contactPay";
-import { Redirect } from "expo-router";
-import { NotBuilt } from "../../src/navigation/NotBuilt";
-import { routePath, upOf } from "../../src/navigation/routes";
+import { LnAddressPayScreen } from "../../src/wallet/LnAddressPayScreen";
 
-export default function LnAddressPayScreen() {
-  if (useAtomValue(lnAddressPayTargetAtom) === null)
-    return (
-      <Redirect
-        href={routePath(upOf({ kind: "lnAddressPay" }) ?? { kind: "wallet" })}
-      />
-    );
-  return <NotBuilt kind="lnAddressPay" />;
+export default function LnAddressPayRoute() {
+  return <LnAddressPayScreen />;
 }

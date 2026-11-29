@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { TopupScreen } from "../../../src/wallet/TopupScreen";
 
-export default function TopupScreen() {
-  return <NotBuilt kind="topup" />;
+export default function TopupRoute() {
+  return <TopupScreen />;
 }

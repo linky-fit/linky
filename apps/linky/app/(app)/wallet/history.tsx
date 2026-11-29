@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { WalletHistoryScreen } from "../../../src/wallet/WalletHistoryScreen";
 
-export default function WalletHistoryScreen() {
-  return <NotBuilt kind="walletHistory" />;
+export default function WalletHistoryRoute() {
+  return <WalletHistoryScreen />;
 }
