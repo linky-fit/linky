@@ -61,7 +61,7 @@ import {
   TextField,
   VirtualList,
 } from "@linky-fit/ui";
-import { useCallback, useMemo, type ReactElement } from "react";
+import { useCallback, useMemo, useState, type ReactElement } from "react";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
 import { useCurrentRoute } from "../navigation/navigate";
 import { paramId } from "../navigation/routes";
@@ -227,6 +227,8 @@ function ContactsFilter({
   const [search, setSearch] = useAtom(contactsSearchAtom);
   const [activeGroup, setActiveGroup] = useAtom(activeContactGroupAtom);
   const filterOpen = useAtomValue(contactsFilterOpenAtom) || alwaysOpen;
+  // Only opening the filter focuses the field; a filter left open stays unfocused.
+  const [openedClosed] = useState(!filterOpen);
   const trimmed = search.trim();
   if (!filterOpen) {
     if (!trimmed && activeGroup === null) return null;
@@ -267,7 +269,7 @@ function ContactsFilter({
         placeholder={t("contactsSearchPlaceholder")}
         value={search}
         onChangeText={setSearch}
-        autoFocus={!alwaysOpen}
+        autoFocus={openedClosed}
         autoCapitalize="none"
         autoCorrect={false}
         enterKeyHint="search"
