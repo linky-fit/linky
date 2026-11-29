@@ -1,4 +1,6 @@
+import { useAtomSet } from "@linky-fit/linkstr-react";
 import { Atom } from "effect/reactivity";
+import { useEffect } from "react";
 
 /**
  * The sats the open topup invoice was asked for, set by the amount screen
@@ -9,3 +11,11 @@ import { Atom } from "effect/reactivity";
 export const topupInvoiceRequestAtom = Atom.keepAlive(
   Atom.make<number | null>(null),
 );
+
+/** Forgets the request once the user leaves the invoice screen's route. */
+export const useForgetTopupInvoiceRequestOffRoute = (routeKind: string) => {
+  const setRequest = useAtomSet(topupInvoiceRequestAtom);
+  useEffect(() => {
+    if (routeKind !== "topupInvoice") setRequest(null);
+  }, [routeKind, setRequest]);
+};

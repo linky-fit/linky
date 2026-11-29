@@ -74,6 +74,7 @@ import { readClipboardText, useCopyText } from "../contacts/clipboard";
 import { useCurrentRoute } from "../navigation/navigate";
 import { presetMints } from "../platform/config";
 import { useNetworkReady } from "../shell/useNetworkReady";
+import { useForgetTopupInvoiceRequestOffRoute } from "./topupInvoiceRequest";
 import { useLinkshuCommands } from "./useLinkshuCommands";
 import { useWalletNavigation } from "./walletNavigation";
 
@@ -222,6 +223,7 @@ export function WalletSync() {
     touchMintInfo,
   });
 
+  useForgetTopupInvoiceRequestOffRoute(routeKind);
   const draft = useLnAddressPayDraft();
   useRouteAmountResetEffects({
     routeKind,
