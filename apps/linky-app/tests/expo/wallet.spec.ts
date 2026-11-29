@@ -119,7 +119,6 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
   test.setTimeout(420_000);
   const identity = await createSeedIdentity();
   const context = await browser.newContext({
-    permissions: ["clipboard-read", "clipboard-write"],
     serviceWorkers: "block",
     viewport: MOBILE_VIEWPORT,
   });
@@ -155,6 +154,16 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
   const errors = watchAppErrors(page, "expo-wallet");
   await setBaseStorage(page);
   await setSeedLoginStorage(page, identity);
+  // Copies land in session storage, where the token step reads them back.
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) =>
+          sessionStorage.setItem("test.clipboard", text),
+      },
+    }),
+  );
   // Invoices up to 100 sat pay at once, larger ones ask first, as the setting allows.
   await page.addInitScript(() =>
     localStorage.setItem("linky.lightning_invoice_auto_pay_limit", "100"),
@@ -303,13 +312,10 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
         await expect.poll(() => routeOf(page)).toMatch(tokenRoute);
         await visible(page, "token-qr-show").click();
         await visible(page, "token-qr").click();
-        const token = await page.evaluate(() => navigator.clipboard.readText());
+        const token = await page.evaluate(
+          () => sessionStorage.getItem("test.clipboard") ?? "",
+        );
         expect(token).toMatch(/^cashu/);
-        await expect
-          .poll(() => readBalanceSat(page))
-          .toBeLessThan(balance - 49);
-        // A second token would have taken another 50.
-        expect(await readBalanceSat(page)).toBeGreaterThan(balance - 100);
 
         await gotoRoute(bob.page, "wallet/token/new");
         await visible(bob.page, "token-paste-input").fill(token);
@@ -321,7 +327,11 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
         // The issued token's screen notices the claim and returns to the list.
         await expectRoute(page, "wallet/tokens");
         await page.goto("/");
-        balance = await readBalanceSat(page);
+        const after = await readBalanceSat(page);
+        expect(after).toBeLessThan(balance - 49);
+        // A second token would have taken another 50.
+        expect(after).toBeGreaterThan(balance - 100);
+        balance = after;
       });
 
       await test.step("the second mint added becomes the default and moves nothing", async () => {
@@ -389,9 +399,17 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
         await visible(page, "contact-candidate-save").click({
           timeout: 30_000,
         });
-        await page
-          .getByRole("button", { name: "Bob Expo" })
-          .click({ timeout: 30_000 });
+        await expectRoute(page, "contacts");
+        // The list may still settle under the first tap.
+        await expect(async () => {
+          await page
+            .getByRole("button", { name: "Bob Expo" })
+            .first()
+            .click({ timeout: 5_000 });
+          await expect
+            .poll(() => routeOf(page), { timeout: 5_000 })
+            .toMatch(/^contact\/\w+$/);
+        }).toPass({ timeout: 30_000 });
         await visible(page, "contact-pay").click();
         await expect.poll(() => routeOf(page)).toMatch(/^contact\/\w+\/pay$/);
         await typeAmount(page, 30);

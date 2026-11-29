@@ -16,6 +16,7 @@ import { watchAppErrors } from "./helpers/diagnostics";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { fetchUserInfo, payLightningAddress } from "./helpers/npubCash";
+import { gotoRoute, routeOf } from "./helpers/routes";
 import { targetMintUrl } from "../../../packages/linkshu/tests/integration/helpers";
 
 test.use({ serviceWorkers: "block", viewport: MOBILE_VIEWPORT });
@@ -32,7 +33,7 @@ test("a payment to the address is minted from its quote, and a new default mint 
   await setSeedLoginStorage(page, identity);
   await stubFiatRates(page);
   await stubThirdPartyAssets(page);
-  await page.goto("/#wallet");
+  await gotoRoute(page, "wallet");
   await waitForNetworkReady(page);
 
   await payLightningAddress(identity.npub, RECEIVED_SAT);
@@ -41,11 +42,11 @@ test("a payment to the address is minted from its quote, and a new default mint 
     .poll(() => readBalanceSat(page), { timeout: 60_000 })
     .toBe(RECEIVED_SAT);
 
-  await page.goto("/#advanced/mints/new");
+  await gotoRoute(page, "advanced/mints/new");
   // A bare host would get https:// prepended, which the local mint does not serve.
   await page.getByLabel("Mint URL").fill(targetMintUrl);
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.waitForURL(/#advanced\/mint\//);
+  await expect.poll(() => routeOf(page)).toMatch(/^advanced\/mint\//);
   expect((await fetchUserInfo(identity.nsec)).mintUrl).toBe(targetMintUrl);
   errors.assertClean();
 });
