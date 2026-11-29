@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { ContactScreen } from "../../../src/contacts/ContactScreen";
 
-export default function ContactScreen() {
-  return <NotBuilt kind="contact" />;
+export default function ContactRoute() {
+  return <ContactScreen />;
 }

@@ -15,6 +15,11 @@ import {
 } from "@linky-fit/linky-core/lib/accountSetup";
 import { buildLoreleiAvatarUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 import { buildLinkstrConfig } from "@linky-fit/linky-core/lib/linkstrConfig";
+import {
+  saveCachedProfile,
+  saveCachedStatus,
+} from "@linky-fit/linky-core/lib/profileCache";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
@@ -67,16 +72,18 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       });
       if (linkstrConfig === null) throw new Error(t("onboardingCreateFailed"));
       setLinkstrConfig(linkstrConfig);
-      const published = await publishProfile(
-        newAccountProfile({
-          name: account.name,
-          lnAddress: account.lnAddress,
-          picture: account.pictureUrl,
-        }),
-      );
+      const metadata = newAccountProfile({
+        name: account.name,
+        lnAddress: account.lnAddress,
+        picture: account.pictureUrl,
+      });
+      const published = await publishProfile(metadata);
       if (Exit.isFailure(published)) throw new Error("nostr publish failed");
+      saveCachedProfile(kv, account.npub, metadata, nowSeconds());
       // Contact suggestions find new users by their status; without it only discovery suffers.
-      await publishStatus(new StatusDraft({ content: "" }));
+      const status = await publishStatus(new StatusDraft({ content: "" }));
+      if (Exit.isSuccess(status))
+        saveCachedStatus(kv, account.npub, "", nowSeconds());
     };
 
     return {

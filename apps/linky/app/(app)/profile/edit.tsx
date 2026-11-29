@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { ProfileEditScreen } from "../../../src/profile/ProfileEditScreen";
 
-export default function ProfileEditScreen() {
-  return <NotBuilt kind="profileEdit" />;
+export default function ProfileEditRoute() {
+  return <ProfileEditScreen />;
 }
