@@ -4,7 +4,10 @@ import { useMintIcons } from "../app/hooks/mint/useMintInfo";
 import { useAllowTestMints } from "@linky-fit/linky-core/react/wallet/useAllowTestMints";
 import { useDefaultMintUrl } from "@linky-fit/linky-core/react/wallet/useDefaultMint";
 import { useWalletInventory } from "../app/hooks/wallet/useWalletInventory";
-import { holdingOf, mintHoldings } from "../app/lib/mintHoldings";
+import {
+  holdingOf,
+  mintHoldings,
+} from "@linky-fit/linky-core/lib/mintHoldings";
 import {
   FloatingActionButton,
   floatingActionButtonClearance,

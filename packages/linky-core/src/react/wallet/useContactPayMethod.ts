@@ -1,9 +1,8 @@
 import React from "react";
-import type { Route } from "../../../types/route";
 
 interface UseContactPayMethodParams {
   payWithCashuEnabled: boolean;
-  routeKind: Route["kind"];
+  routeKind: string;
   selectedContactLnAddress: string;
   selectedContactNpub: string;
   setContactPayMethod: (method: null | "cashu" | "lightning") => void;

@@ -1,7 +1,7 @@
 import type { ProofStateSnapshot } from "@linky-fit/linkshu";
 import { useEffect, useState } from "react";
-import type { InspectCashuProofStates } from "../app/hooks/composition/useLinkshuComposition";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
+import type { InspectCashuProofStates } from "../../state/linkshu/commands";
+import { nowSeconds } from "../../utils/time";
 
 interface Snapshot<Token> {
   inspect: InspectCashuProofStates;
