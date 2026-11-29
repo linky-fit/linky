@@ -6,6 +6,7 @@ import {
   Avatar,
   NavigationRail,
   Pressable,
+  Row,
   ScrollView,
   Stack,
   TabBar,
@@ -89,7 +90,8 @@ export function AppRail() {
   const profileIsOpen =
     current?.kind === "profile" || current?.kind === "profileEdit";
   return (
-    <Stack
+    <Row
+      alignItems="stretch"
       backgroundColor="$surface"
       paddingTop={insets.top}
       paddingBottom={insets.bottom}
@@ -116,7 +118,7 @@ export function AppRail() {
         }
         onValueChange={openTab}
       />
-    </Stack>
+    </Row>
   );
 }
 
