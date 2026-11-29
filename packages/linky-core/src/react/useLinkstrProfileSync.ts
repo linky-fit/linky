@@ -25,20 +25,19 @@ import {
 import { Exit } from "effect";
 import React from "react";
 import {
-  cacheProfileAvatarFromUrl,
-  deleteCachedProfileAvatar,
   getProfilePictureUrl,
   loadCachedProfile,
-  loadCachedProfileAvatarObjectUrl,
   loadCachedStatus,
   saveCachedProfile,
   saveCachedStatus,
-} from "../../profileCache";
-import { getBestNostrName } from "@linky-fit/linky-core/utils/formatting";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
+  type AvatarCache,
+} from "../lib/profileCache";
+import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
+import { getBestNostrName } from "../utils/formatting";
+import { normalizeNpubIdentifier } from "../utils/nostrNpub";
 import { getContactPublicProfile } from "../lib/contactProfile";
-import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
-import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
+import { runWrite } from "../lib/storeWrite";
+import type { ContactRowLike } from "../types/appTypes";
 
 const decodeNpubToPubkey = (npub: string): Pubkey | null => {
   return decodeNpub(npub);
@@ -60,13 +59,14 @@ const supersedesCache = (
     JSON.stringify(fact.metadata) !== JSON.stringify(cached.metadata));
 
 const cacheFetchedProfile = (
+  kv: KeyValueStorage,
   npub: string,
   profile: ProfileUpdated | null,
 ): ProfileMetadata | null => {
   if (!profile) return null;
-  const cached = loadCachedProfile(npub);
+  const cached = loadCachedProfile(kv, npub);
   if (cached && !supersedesCache(cached, profile)) return cached.metadata;
-  saveCachedProfile(npub, profile.metadata, profile.updatedAt);
+  saveCachedProfile(kv, npub, profile.metadata, profile.updatedAt);
   return profile.metadata;
 };
 
@@ -75,6 +75,7 @@ const cacheFetchedProfile = (
  * search and unknown-sender previews. Feeds the same v2 cache as the watch.
  */
 export const fetchAndCacheProfile = async (
+  kv: KeyValueStorage,
   fetchProfile: (
     pubkey: Pubkey,
   ) => Promise<Exit.Exit<ProfileFetchResult, unknown>>,
@@ -84,7 +85,7 @@ export const fetchAndCacheProfile = async (
   if (!pubkey) return null;
   const exit = await fetchProfile(pubkey);
   if (Exit.isFailure(exit)) return null;
-  return cacheFetchedProfile(npub, exit.value.profile);
+  return cacheFetchedProfile(kv, npub, exit.value.profile);
 };
 
 /**
@@ -93,6 +94,7 @@ export const fetchAndCacheProfile = async (
  * fetches map to null, mirroring the single-npub behavior.
  */
 export const fetchAndCacheProfiles = async (
+  kv: KeyValueStorage,
   fetchProfiles: (
     pubkeys: ReadonlyArray<Pubkey>,
   ) => Promise<Exit.Exit<ReadonlyArray<ProfileFetchEntry>, unknown>>,
@@ -117,7 +119,7 @@ export const fetchAndCacheProfiles = async (
   for (const [pubkey, npub] of npubByPubkey) {
     metadataByNpub.set(
       npub,
-      cacheFetchedProfile(npub, profileByPubkey.get(pubkey) ?? null),
+      cacheFetchedProfile(kv, npub, profileByPubkey.get(pubkey) ?? null),
     );
   }
   return metadataByNpub;
@@ -128,6 +130,10 @@ type SetByNpub<T> = React.Dispatch<
 >;
 
 interface ProfileSyncContext {
+  /** Holds the v2 profile and status caches. */
+  kv: KeyValueStorage;
+  /** Offline copies of the pictures; null where the platform keeps none. */
+  avatarCache: AvatarCache | null;
   contacts: readonly (ContactRowLike & { id: ContactId })[];
   contactsRepository: Pick<ContactsRepository, "update">;
   routeKind: string;
@@ -208,28 +214,28 @@ const applyProfileUpdated = (
   fact: ProfileUpdated,
   ctx: ProfileSyncContext,
 ): void => {
-  const cached = loadCachedProfile(npub);
+  const cached = loadCachedProfile(ctx.kv, npub);
   if (cached && !supersedesCache(cached, fact)) {
     // A one-shot fetch may have cached this fact before a new contact's row existed.
     syncContactsFromProfile(npub, cached.metadata, cached.metadata, ctx);
     return;
   }
-  saveCachedProfile(npub, fact.metadata, fact.updatedAt);
+  saveCachedProfile(ctx.kv, npub, fact.metadata, fact.updatedAt);
 
   ctx.setNostrMetadataByNpub((prev) => ({ ...prev, [npub]: fact.metadata }));
 
   const previousUrl = getProfilePictureUrl(cached?.metadata);
   const url = getProfilePictureUrl(fact.metadata);
   if (url === null) {
-    void deleteCachedProfileAvatar(npub);
+    void ctx.avatarCache?.delete(npub);
     ctx.setNostrPictureByNpub((prev) => ({ ...prev, [npub]: null }));
   } else if (url !== previousUrl) {
     ctx.setNostrPictureByNpub((prev) => ({ ...prev, [npub]: url }));
-    void cacheProfileAvatarFromUrl(npub, url).then((blobUrl) => {
+    void ctx.avatarCache?.cache(npub, url).then((blobUrl) => {
       if (blobUrl) {
         ctx.setNostrPictureByNpub((prev) => ({ ...prev, [npub]: blobUrl }));
       } else {
-        void deleteCachedProfileAvatar(npub);
+        void ctx.avatarCache?.delete(npub);
       }
     });
   }
@@ -242,9 +248,9 @@ const applyStatusUpdated = (
   fact: StatusUpdated,
   ctx: ProfileSyncContext,
 ): void => {
-  const cached = loadCachedStatus(npub);
+  const cached = loadCachedStatus(ctx.kv, npub);
   if (cached && fact.updatedAt <= cached.updatedAt) return;
-  saveCachedStatus(npub, fact.content, fact.updatedAt);
+  saveCachedStatus(ctx.kv, npub, fact.content, fact.updatedAt);
   ctx.setNostrStatusByNpub((prev) => ({
     ...prev,
     [npub]: fact.content || null,
@@ -290,7 +296,7 @@ export const useLinkstrProfileSync = ({
     void republishOwnProfile();
   }, [enabled, republishOwnProfile, writeRelaysKey]);
 
-  const { contacts, routeKind } = context;
+  const { avatarCache, contacts, kv, routeKind } = context;
   const contactFormOpen = isContactFormRoute(routeKind);
   const {
     setNostrMetadataByNpub,
@@ -346,7 +352,7 @@ export const useLinkstrProfileSync = ({
   React.useEffect(() => {
     if (contactFormOpen) return;
     for (const npub of watchedNpubs) {
-      const cachedProfile = loadCachedProfile(npub);
+      const cachedProfile = loadCachedProfile(kv, npub);
       if (!cachedProfile) continue;
       syncContactsFromProfile(
         npub,
@@ -355,13 +361,13 @@ export const useLinkstrProfileSync = ({
         contextRef.current,
       );
     }
-  }, [contactFormOpen, watchedNpubs]);
+  }, [contactFormOpen, kv, watchedNpubs]);
 
   React.useEffect(() => {
     let cancelled = false;
 
     for (const npub of watchedNpubs) {
-      const cachedProfile = loadCachedProfile(npub);
+      const cachedProfile = loadCachedProfile(kv, npub);
       if (cachedProfile) {
         const metadata = cachedProfile.metadata;
         setNostrMetadataByNpub((prev) =>
@@ -372,7 +378,7 @@ export const useLinkstrProfileSync = ({
           npub in prev ? prev : { ...prev, [npub]: url },
         );
         if (url) {
-          void loadCachedProfileAvatarObjectUrl(npub).then((blobUrl) => {
+          void avatarCache?.load(npub).then((blobUrl) => {
             if (cancelled || !blobUrl) return;
             setNostrPictureByNpub((prev) =>
               prev[npub] === url ? { ...prev, [npub]: blobUrl } : prev,
@@ -381,7 +387,7 @@ export const useLinkstrProfileSync = ({
         }
       }
 
-      const cachedStatus = loadCachedStatus(npub);
+      const cachedStatus = loadCachedStatus(kv, npub);
       if (cachedStatus) {
         setNostrStatusByNpub((prev) =>
           npub in prev
@@ -395,6 +401,8 @@ export const useLinkstrProfileSync = ({
       cancelled = true;
     };
   }, [
+    avatarCache,
+    kv,
     setNostrMetadataByNpub,
     setNostrPictureByNpub,
     setNostrStatusByNpub,

@@ -28,14 +28,14 @@ import {
   type TransactionRequestStatus,
 } from "@linky-fit/linky-core/lib/paymentRequestStatus";
 import { calculateTransactionHistoryFee } from "../../lib/transactionHistoryFee";
-import { useNostrPictureByNpub } from "../contacts/useProfileCache";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useDisplayAmounts, useTranslation } from "../shell";
 import {
   useContactRows,
   useMessageRows,
   useTransactionRecords,
   useWalletOperations,
-} from "../useLinksync";
+} from "@linky-fit/linky-core/react/useLinksync";
 import { useOnchainTransfers } from "../useOnchainTransfers";
 import { useRecurringPaymentOrders } from "./useRecurringPaymentOrders";
 

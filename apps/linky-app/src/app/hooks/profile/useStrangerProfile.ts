@@ -1,9 +1,10 @@
 import type { ProfileMetadata } from "@linky-fit/linkstr";
+import { localStorageKv } from "../../../utils/storage";
 import { useLinkstrCommands } from "@linky-fit/linkstr-react";
 import React from "react";
 import { getProfilePictureUrl, loadCachedProfile } from "../../../profileCache";
 import { getBestNostrName } from "@linky-fit/linky-core/utils/formatting";
-import { fetchAndCacheProfile } from "../useLinkstrProfileSync";
+import { fetchAndCacheProfile } from "@linky-fit/linky-core/react/useLinkstrProfileSync";
 
 /** The public name and photo of someone who is not a contact, from the profile cache or fetched once; null until known or while `enabled` is false. */
 export const useStrangerProfile = (
@@ -29,7 +30,8 @@ export const useStrangerProfile = (
     };
     const cached = loadCachedProfile(npub);
     if (cached) apply(cached.metadata);
-    else void fetchAndCacheProfile(fetchProfile, npub).then(apply);
+    else
+      void fetchAndCacheProfile(localStorageKv, fetchProfile, npub).then(apply);
     return () => {
       cancelled = true;
     };

@@ -5,7 +5,9 @@ import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { AsyncResult, Atom } from "effect/reactivity";
 import React, { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
+import { RegistryContext } from "@linky-fit/linkstr-react";
+import { makeTestAppRegistry } from "../../../testUtils/appRegistry";
+import { renderIntoDocument as renderBare } from "../../../testUtils/renderIntoDocument";
 import { readBlockList } from "@linky-fit/linky-core/lib/blockList";
 import { localStorageKv } from "../../../utils/storage";
 import type { PushToastOptions } from "@linky-fit/linky-core/state/shell/toasts";
@@ -39,13 +41,13 @@ const mocks = vi.hoisted(() => {
   };
 });
 
-vi.mock("../shell", async () =>
+vi.mock("@linky-fit/linky-core/react/shell", async () =>
   (await import("../../../testUtils/shellHooks")).shellHooksMock({
     pushToast: (message, options) => mocks.pushToast(message, options),
   }),
 );
 vi.mock("../../../hooks/useRouting", () => ({ navigateTo: vi.fn() }));
-vi.mock("./useDisplayContacts", () => ({
+vi.mock("@linky-fit/linky-core/react/contacts/useDisplayContacts", () => ({
   useContacts: () => mocks.contacts,
 }));
 vi.mock(
@@ -86,6 +88,13 @@ import {
   useDeleteContact,
   useOpenContactCandidate,
 } from "./useContactActions";
+
+const renderIntoDocument = (element: React.ReactElement) =>
+  renderBare(
+    <RegistryContext.Provider value={makeTestAppRegistry()}>
+      {element}
+    </RegistryContext.Provider>,
+  );
 
 const peer = makeIdentity();
 const withNpub = { id: createId<"Contact">(), npub: encodeNpub(peer.pubkey) };

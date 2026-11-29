@@ -1,12 +1,6 @@
-import { decodeNpub, type Pubkey } from "@linky-fit/linkstr";
+import { decodeNpub } from "@linky-fit/linkstr";
 import type { ContactId } from "@linky-fit/linksync";
-import {
-  RegistryContext,
-  useAtom,
-  useAtomSet,
-  useAtomSuspense,
-  useAtomValue,
-} from "@linky-fit/linkstr-react";
+import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { navigateTo } from "../../../hooks/useRouting";
@@ -18,262 +12,68 @@ import {
 import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import type { MessageContactsGroupAssignment } from "../../../components/ChatMessage";
-import {
-  blockPubkey,
-  unblockPubkey,
-} from "@linky-fit/linky-core/lib/blockList";
-import { localStorageKv } from "../../../utils/storage";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import {
   pendingContactsGroupAssignmentAtom,
   pendingUnknownContactAddAtom,
-  unknownNamesAtom,
   type PendingContactsGroupAssignment,
 } from "@linky-fit/linky-core/state/contacts/chatContacts";
-import { contactsCommandsAtom } from "@linky-fit/linky-core/state/contacts/commands";
-import {
-  contactFormAtom,
-  contactNewPrefillAtom,
-  contactNewStepAtom,
-  makeEmptyContactForm,
-} from "@linky-fit/linky-core/state/contacts/contactForm";
-import { syncMuteListAtom } from "@linky-fit/linky-core/state/contacts/muteList";
-import { profileCacheAtom } from "@linky-fit/linky-core/state/contacts/profiles";
-import {
-  contactGroupsAtom,
-  contactsAtom,
-} from "@linky-fit/linky-core/state/contacts/readModel";
-import {
-  currentNpubAtom,
-  currentNsecAtom,
-} from "@linky-fit/linky-core/state/session/session";
-import {
-  contactPaymentIntentAtom,
-  payAmountAtom,
-} from "@linky-fit/linky-core/state/wallet/contactPay";
-import {
-  buildUnknownContactId,
-  normalizePubkeyHex,
-} from "@linky-fit/linky-core/lib/contactIdentity";
+import { contactNewStepAtom } from "@linky-fit/linky-core/state/contacts/contactForm";
+import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
+import { normalizePubkeyHex } from "@linky-fit/linky-core/lib/contactIdentity";
 import { useMessageWrites } from "../messages/useMessageWrites";
 import { useMessagesCommands } from "../messages/useMessagesCommands";
-import { useSetNavIntent } from "../shell/navIntents";
-import { usePushToast, useSetStatus, useTranslation } from "../shell";
+import { useSetNavIntent } from "@linky-fit/linky-core/react/navIntents";
+import { useSetStatus, useTranslation } from "../shell";
 import {
   useContactsRepository,
   useConversationsRepository,
   useUnknownSendersRepository,
-} from "../useLinksync";
-import type { ContactSearchCandidate } from "./useContactCandidates";
-import type { ChatSelectedContact } from "./useDisplayContacts";
-import { useContacts } from "./useDisplayContacts";
+} from "@linky-fit/linky-core/react/useLinksync";
+import type { ChatSelectedContact } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useSaveNpubContact } from "./useSaveNpubContact";
-
-/** Empties the new/edit contact form. */
-const useClearContactForm = () => {
-  const setContactForm = useAtomSet(contactFormAtom);
-  return React.useCallback(
-    () =>
-      setContactForm((draft) => ({
-        ...draft,
-        form: makeEmptyContactForm(),
-        editingId: null,
-        initial: null,
-      })),
-    [setContactForm],
-  );
-};
+import {
+  useBlockEditedContact as useBlockEditedContactVia,
+  useCloseContactDetail as useCloseContactDetailVia,
+  useDeleteContact as useDeleteContactVia,
+  useOpenContactCandidate as useOpenContactCandidateVia,
+  useOpenContactDetail as useOpenContactDetailVia,
+  useOpenContactPay as useOpenContactPayVia,
+  useOpenNewContactPage as useOpenNewContactPageVia,
+  useSetPubkeyBlocked,
+} from "@linky-fit/linky-core/react/contacts/useContactActions";
+import { navigateToContactsDestination } from "./contactsNavigation";
 
 /** Leaves a contact's screens for the contact list. */
-export const useCloseContactDetail = () => {
-  const clearContactForm = useClearContactForm();
-  return React.useCallback(() => {
-    clearContactForm();
-    navigateTo({ route: "contacts" });
-  }, [clearContactForm]);
-};
+export const useCloseContactDetail = () =>
+  useCloseContactDetailVia(navigateToContactsDestination);
 
 /** Opens the pay screen for a saved contact; `fromChat` makes back return to the conversation. */
-export const useOpenContactPay = () => {
-  const contacts = useContacts();
-  const setContactPayBackToChat = useSetNavIntent("contactPayBackToChat");
-  const setContactPaymentIntent = useAtomSet(contactPaymentIntentAtom);
-  return React.useCallback(
-    (
-      contactId: string,
-      fromChat = false,
-      intent: "pay" | "request" = "pay",
-    ) => {
-      const knownContact =
-        contacts.find((row) => row.id.trim() === contactId) ?? null;
-      if (!knownContact) return;
-
-      setContactPayBackToChat(fromChat ? knownContact.id : null);
-      setContactPaymentIntent(intent);
-      navigateTo({ route: "contactPay", id: knownContact.id });
-    },
-    [contacts, setContactPayBackToChat, setContactPaymentIntent],
-  );
-};
-
-/** Blocks or unblocks a pubkey on this device and publishes the mute list, best effort. */
-export const useSetPubkeyBlocked = () => {
-  const currentNsec = useAtomValue(currentNsecAtom);
-  const syncMuteList = useAtomValue(syncMuteListAtom);
-  return React.useCallback(
-    (pubkey: Pubkey, blocked: boolean) => {
-      if (blocked) blockPubkey(localStorageKv, pubkey);
-      else unblockPubkey(localStorageKv, pubkey);
-      reportAppLog({
-        tag: blocked ? "blockList.blocked" : "blockList.unblocked",
-        summary: blocked ? "Blocked a pubkey" : "Unblocked a pubkey",
-        links: { pubkey: [pubkey] },
-        payload: { pubkey },
-      });
-      // The local block list applies either way; the mute list is best effort.
-      if (currentNsec) void syncMuteList();
-    },
-    [currentNsec, syncMuteList],
-  );
-};
-
-const contactPubkey = (npub: string | null | undefined): Pubkey | null => {
-  const normalized = normalizeNpubIdentifier(npub ?? "");
-  return normalized ? decodeNpub(normalized) : null;
-};
-
-/**
- * Blocks a contact's npub, first deleting the contact unless it already is
- * deleted when the block runs; the toast that follows offers to undo both.
- */
-const useBlockContact = () => {
-  const registry = React.useContext(RegistryContext);
-  const { t } = useTranslation();
-  const setStatus = useSetStatus();
-  const pushToast = usePushToast();
-  const contactsCommands = useAtomSuspense(contactsCommandsAtom).value;
-  const setPubkeyBlocked = useSetPubkeyBlocked();
-  const closeContactDetail = useCloseContactDetail();
-
-  return React.useCallback(
-    async (id: ContactId, pubkey: Pubkey) => {
-      // Read now: a toast runs this seconds later, when a message may have restored the contact.
-      const contact = registry.get(contactsAtom).find((row) => row.id === id);
-      const deletes = contact !== undefined && !isDeletedContact(contact);
-      if (deletes) {
-        const result = await contactsCommands.deleteContact(id);
-        if (!result.ok) {
-          setStatus(`${t("errorPrefix")}: ${result.error}`);
-          return;
-        }
-      }
-      setPubkeyBlocked(pubkey, true);
-      closeContactDetail();
-      pushToast(t("contactBlocked"), {
-        actions: [
-          {
-            label: t("undo"),
-            onClick: () => {
-              setPubkeyBlocked(pubkey, false);
-              if (!deletes) {
-                setStatus(t("contactUnblocked"));
-                return;
-              }
-              void contactsCommands
-                .restoreContact(id)
-                .then((result) =>
-                  setStatus(
-                    result.ok
-                      ? t("contactUnblocked")
-                      : `${t("errorPrefix")}: ${result.error}`,
-                  ),
-                );
-            },
-          },
-        ],
-      });
-    },
-    [
-      closeContactDetail,
-      contactsCommands,
-      pushToast,
-      registry,
-      setPubkeyBlocked,
-      setStatus,
-      t,
-    ],
-  );
-};
+export const useOpenContactPay = () =>
+  useOpenContactPayVia(navigateToContactsDestination);
 
 /** Blocks and deletes the edited contact; null when it has no npub to block. */
-export const useBlockEditedContact = (
-  id: ContactId | null,
-): (() => void) | null => {
-  const contacts = useContacts();
-  const blockContact = useBlockContact();
-  const contact = contacts.find((row) => row.id === id);
-  const pubkey = contactPubkey(contact?.npub);
-  if (!id || !contact || !pubkey) return null;
-  return () => void blockContact(id, pubkey);
-};
+export const useBlockEditedContact = (id: ContactId | null) =>
+  useBlockEditedContactVia(id, navigateToContactsDestination);
 
-// Deleting runs on one click; the toast that follows offers to undo it, or
-// to go further and block the contact.
-export const useDeleteContact = () => {
-  const { t } = useTranslation();
-  const setStatus = useSetStatus();
-  const pushToast = usePushToast();
-  const contacts = useContacts();
-  const contactsCommands = useAtomSuspense(contactsCommandsAtom).value;
-  const closeContactDetail = useCloseContactDetail();
-  const blockContact = useBlockContact();
+export const useDeleteContact = () =>
+  useDeleteContactVia(navigateToContactsDestination);
 
-  const undoDelete = React.useCallback(
-    async (id: ContactId) => {
-      const result = await contactsCommands.restoreContact(id);
-      setStatus(
-        result.ok
-          ? t("contactRestored")
-          : `${t("errorPrefix")}: ${result.error}`,
-      );
-    },
-    [contactsCommands, setStatus, t],
-  );
+/** Opens the new-contact form, empty or with the prefill a payment left. */
+export const useOpenNewContactPage = () =>
+  useOpenNewContactPageVia(navigateToContactsDestination);
 
-  return React.useCallback(
-    async (id: ContactId) => {
-      const pubkey = contactPubkey(contacts.find((row) => row.id === id)?.npub);
-      const result = await contactsCommands.deleteContact(id);
-      if (!result.ok) {
-        setStatus(`${t("errorPrefix")}: ${result.error}`);
-        return;
-      }
-      closeContactDetail();
-      const undo = { label: t("undo"), onClick: () => void undoDelete(id) };
-      pushToast(t("contactDeleted"), {
-        actions: pubkey
-          ? [
-              undo,
-              {
-                label: t("blockContact"),
-                onClick: () => void blockContact(id, pubkey),
-              },
-            ]
-          : [undo],
-      });
-    },
-    [
-      blockContact,
-      closeContactDetail,
-      contacts,
-      contactsCommands,
-      pushToast,
-      setStatus,
-      t,
-      undoDelete,
-    ],
-  );
-};
+/** Opens a found profile without saving it, see the core hook. */
+export const useOpenContactCandidate = () =>
+  useOpenContactCandidateVia(navigateToContactsDestination);
+
+/** Opens a contact from the list, see the core hook. */
+export const useOpenContactDetail = () =>
+  useOpenContactDetailVia(navigateToContactsDestination);
+
+export { useSetPubkeyBlocked };
 
 /** Back leaves the details form for the search first, and the page only from there. */
 export const useBackFromContactNew = () => {
@@ -562,106 +362,4 @@ export const useNpubMessageContacts = () => {
     );
 
   return { addNpubMessageContacts, contactsGroupAssignment };
-};
-
-/** Opens the new-contact form, empty or with the prefill a payment left. */
-export const useOpenNewContactPage = () => {
-  const registry = React.useContext(RegistryContext);
-  return React.useCallback(() => {
-    registry.set(payAmountAtom, "");
-    registry.set(contactNewStepAtom, "search");
-    const prefill = registry.get(contactNewPrefillAtom);
-    registry.set(contactNewPrefillAtom, null);
-    registry.update(contactFormAtom, (draft) => ({
-      ...draft,
-      editingId: null,
-      form: prefill
-        ? {
-            name: prefill.suggestedName ?? "",
-            npub: prefill.npub ?? "",
-            lnAddress: prefill.lnAddress,
-            groups: [],
-          }
-        : makeEmptyContactForm(),
-      initial: null,
-    }));
-    navigateTo({ route: "contactNew" });
-  }, [registry]);
-};
-
-/**
- * Opens a found profile without saving it: the user's own profile, a saved
- * contact's conversation, or else a conversation with them as an unknown sender.
- */
-export const useOpenContactCandidate = () => {
-  const openContactDetail = useOpenContactDetail();
-  const setUnknownNames = useAtomSet(unknownNamesAtom);
-  const setProfileCache = useAtomSet(profileCacheAtom);
-  return React.useCallback(
-    (candidate: ContactSearchCandidate) => {
-      if (candidate.isSelf) {
-        navigateTo({ route: "profile" });
-        return;
-      }
-      if (candidate.existingContactId) {
-        openContactDetail({ id: candidate.existingContactId });
-        return;
-      }
-      const chatId = buildUnknownContactId(decodeNpub(candidate.npub));
-      if (!chatId) return;
-      // A conversation with no messages yet has no other source for the peer's name and picture.
-      const { name, npub, pictureUrl } = candidate;
-      if (name) setUnknownNames((names) => ({ ...names, [npub]: name }));
-      if (pictureUrl)
-        setProfileCache((cache) => ({
-          ...cache,
-          pictureByNpub: { ...cache.pictureByNpub, [npub]: pictureUrl },
-        }));
-      navigateTo({ route: "chat", id: chatId });
-    },
-    [openContactDetail, setProfileCache, setUnknownNames],
-  );
-};
-
-/** Opens a contact from the list: its conversation, or its page or pay screen without an npub. */
-export const useOpenContactDetail = () => {
-  const contacts = useContacts();
-  const openContactPay = useOpenContactPay();
-  const setContactPayBackToChat = useSetNavIntent("contactPayBackToChat");
-  return React.useCallback(
-    (contact: {
-      readonly id?: string | null;
-      readonly isUnknownContact?: boolean;
-    }) => {
-      const contactId = (contact.id ?? "").trim();
-      if (!contactId) return;
-
-      setContactPayBackToChat(null);
-
-      if (contact.isUnknownContact) {
-        navigateTo({ route: "chat", id: contactId });
-        return;
-      }
-
-      const knownContact =
-        contacts.find((row) => row.id.trim() === contactId) ?? null;
-      if (!knownContact) {
-        navigateTo({ route: "contacts" });
-        return;
-      }
-
-      const npub = (knownContact.npub ?? "").trim();
-      const ln = (knownContact.lnAddress ?? "").trim();
-      if (!npub) {
-        if (ln) {
-          openContactPay(knownContact.id);
-          return;
-        }
-        navigateTo({ route: "contact", id: knownContact.id });
-        return;
-      }
-      navigateTo({ route: "chat", id: knownContact.id });
-    },
-    [contacts, openContactPay, setContactPayBackToChat],
-  );
 };

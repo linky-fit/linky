@@ -1,7 +1,7 @@
 import {
   makeLightningInvoice,
   invoiceTimestamp,
-} from "@linky-fit/linky-core/testing/lightningInvoice";
+} from "../testing/lightningInvoice";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   finalizeOwnLightningAddressClaim,

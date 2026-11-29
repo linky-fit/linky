@@ -1,5 +1,5 @@
 import { linkyScopes, type LinkyScope } from "@linky-fit/linksync";
-import type { ShardSummary } from "../hooks/useLinksync";
+import type { ShardSummary } from "@linky-fit/linky-core/react/useLinksync";
 
 const SCOPES = Object.keys(linkyScopes).filter((scope): scope is LinkyScope =>
   Object.hasOwn(linkyScopes, scope),

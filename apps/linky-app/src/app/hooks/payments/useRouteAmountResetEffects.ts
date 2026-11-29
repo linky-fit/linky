@@ -1,7 +1,7 @@
 import React from "react";
 import type { ContactId } from "../../../evolu";
 import type { Route } from "../../../types/route";
-import { useSetNavIntent } from "../shell/navIntents";
+import { useSetNavIntent } from "@linky-fit/linky-core/react/navIntents";
 
 interface UseRouteAmountResetEffectsParams {
   routeKind: Route["kind"];

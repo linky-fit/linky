@@ -1,12 +1,8 @@
-import type { JsonValue } from "@linky-fit/linky-core/types/json";
 import type { PayableLightningInvoice } from "@linky-fit/linkshu";
 import { getPayableLightningInvoice } from "@linky-fit/linkshu";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
-import {
-  asNonEmptyString,
-  asRecord,
-} from "@linky-fit/linky-core/utils/validation";
-import { nowSeconds, sleep } from "@linky-fit/linky-core/utils/time";
+import { getUnknownErrorMessage } from "./unknown";
+import { asNonEmptyString, asRecord } from "./validation";
+import { nowSeconds, sleep } from "./time";
 
 export const OWN_LIGHTNING_ADDRESS_DOMAIN = "linky.fit";
 const OWN_LIGHTNING_USERNAME_MIN_LENGTH = 3;
@@ -58,19 +54,20 @@ export interface Nip98AuthHeaderFactory {
   ): Promise<string>;
 }
 
-const parseResponseJson = async (response: Response): Promise<JsonValue> => {
+const parseResponseJson = async (
+  response: Response,
+): Promise<Record<string, unknown> | null> => {
   try {
-    const json: JsonValue = await response.json();
-    return json;
+    return asRecord(await response.json());
   } catch {
     return null;
   }
 };
 
-const getResponseMessage = (json: JsonValue, fallback: string): string => {
-  const root = asRecord(json);
-  return asNonEmptyString(root?.message) ?? fallback;
-};
+const getResponseMessage = (
+  root: Record<string, unknown> | null,
+  fallback: string,
+): string => asNonEmptyString(root?.message) ?? fallback;
 
 export const normalizeOwnLightningUsername = (value: string): string => {
   return value.trim().toLowerCase();

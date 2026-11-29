@@ -39,7 +39,7 @@ vi.mock("../app/hooks/shell", async () =>
   (await import("../testUtils/shellHooks")).shellHooksMock(),
 );
 
-vi.mock("../app/hooks/useLinksync", () => ({
+vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useContactRows: () => [],
   useRecurringPaymentRecords: () => records.current,
   useRecurringPaymentsRepository: () => repositoryRef.current,

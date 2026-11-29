@@ -1,6 +1,6 @@
 import { decodeNpub } from "@linky-fit/linkstr";
 import { parseNip05IdentifierInput } from "./nostrNip05";
-import { safeDecodeURIComponent } from "@linky-fit/linky-core/utils/url";
+import { safeDecodeURIComponent } from "./url";
 
 // Trailing slash, query and hash are tolerated so a link copied from a
 // browser bar or a messenger preview still parses.

@@ -9,7 +9,9 @@ import {
 } from "./useContactSummaries";
 
 const rows = vi.hoisted((): ContactRowLike[] => []);
-vi.mock("../useLinksync", () => ({ useContactRows: () => rows }));
+vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
+  useContactRows: () => rows,
+}));
 
 it("keeps deleted contacts for naming but not for paying", async () => {
   rows.push(

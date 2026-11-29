@@ -1,18 +1,19 @@
 import { useAtomValue, useLinkstrCommands } from "@linky-fit/linkstr-react";
+import { localStorageKv } from "../utils/storage";
 import { Avatar, Button, Card, Pill, Row, Stack, Text } from "@linky-fit/ui";
 import React from "react";
-import { useEffectiveProfile } from "../app/hooks/profile/useEffectiveProfile";
+import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
 import {
   useCopyNostrKeys,
   useIdentitySettings,
 } from "../app/hooks/settings/useIdentitySettings";
 import { useCopyText, usePushToast, useTranslation } from "../app/hooks/shell";
-import { fetchAndCacheProfile } from "../app/hooks/useLinkstrProfileSync";
+import { fetchAndCacheProfile } from "@linky-fit/linky-core/react/useLinkstrProfileSync";
 import {
   currentNpubAtom,
   currentNsecAtom,
 } from "@linky-fit/linky-core/state/session/session";
-import { getContactPublicProfile } from "../app/lib/contactProfile";
+import { getContactPublicProfile } from "@linky-fit/linky-core/lib/contactProfile";
 import { IdentityProfileChoiceSheet } from "../components/IdentityProfileChoiceSheet";
 import { deriveDefaultProfile } from "@linky-fit/linky-core/lib/derivedProfile";
 import { useArmedAction } from "../hooks/useArmedAction";
@@ -92,15 +93,17 @@ const useIdentityPreview = (npub: string | null): IdentityPreview | null => {
   React.useEffect(() => {
     if (!npub) return;
     let cancelled = false;
-    void fetchAndCacheProfile(fetchProfile, npub).then((metadata) => {
-      if (cancelled || !metadata) return;
-      setFetched({
-        lnAddress: getContactPublicProfile(npub, metadata).lnAddress,
-        name: getBestNostrName(metadata),
-        npub,
-        pictureUrl: getProfilePictureUrl(metadata),
-      });
-    });
+    void fetchAndCacheProfile(localStorageKv, fetchProfile, npub).then(
+      (metadata) => {
+        if (cancelled || !metadata) return;
+        setFetched({
+          lnAddress: getContactPublicProfile(npub, metadata).lnAddress,
+          name: getBestNostrName(metadata),
+          npub,
+          pictureUrl: getProfilePictureUrl(metadata),
+        });
+      },
+    );
     return () => {
       cancelled = true;
     };

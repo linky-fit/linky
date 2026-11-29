@@ -2,7 +2,7 @@ import { ListRow, Section, Spinner, Stack } from "@linky-fit/ui";
 import React from "react";
 import { useDedupeContacts } from "../app/hooks/contacts/useDedupeContacts";
 import { useTranslation } from "../app/hooks/shell";
-import { useSetNavIntent } from "../app/hooks/shell/navIntents";
+import { useSetNavIntent } from "@linky-fit/linky-core/react/navIntents";
 import { useAppDataActions } from "../app/hooks/useAppDataTransfer";
 import { navigateTo } from "../hooks/useRouting";
 import { updateAndReloadApp } from "../platform/serviceWorker";

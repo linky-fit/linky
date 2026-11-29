@@ -21,7 +21,7 @@ import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import {
   useListingRecords,
   useListingsRepository,
-} from "../app/hooks/useLinksync";
+} from "@linky-fit/linky-core/react/useLinksync";
 import {
   encodeListingImage,
   LISTING_SIDES,

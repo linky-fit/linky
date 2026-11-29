@@ -12,7 +12,7 @@ import { evoluSyncStatus } from "../utils/connectionStatus";
 
 import React from "react";
 import { useTranslation } from "../app/hooks/shell";
-import { useSetNavIntent } from "../app/hooks/shell/navIntents";
+import { useSetNavIntent } from "@linky-fit/linky-core/react/navIntents";
 import { useEvoluSettings } from "../app/hooks/settings/useEvoluSettings";
 import { deriveEvoluServerState } from "../app/lib/evoluServerState";
 import { navigateTo } from "../hooks/useRouting";

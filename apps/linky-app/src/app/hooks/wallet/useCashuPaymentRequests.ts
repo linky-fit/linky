@@ -52,7 +52,10 @@ import {
   type ReviewedCashuPaymentRequest,
   type UnpayableQuote,
 } from "../payments/useCashuPaymentRequestConfirmation";
-import { useReadNavIntent, useSetNavIntent } from "../shell/navIntents";
+import {
+  useReadNavIntent,
+  useSetNavIntent,
+} from "@linky-fit/linky-core/react/navIntents";
 import { paymentCopy, usePaymentsCommands, type Shortfall } from "./paymentUi";
 import { useWalletInventory } from "./useWalletInventory";
 

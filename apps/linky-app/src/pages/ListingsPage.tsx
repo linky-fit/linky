@@ -20,7 +20,7 @@ import {
   usePeerListings,
   type PeerListing,
 } from "../app/hooks/useCollaboration";
-import { useListingRecords } from "../app/hooks/useLinksync";
+import { useListingRecords } from "@linky-fit/linky-core/react/useLinksync";
 import {
   useSetListingHidden,
   useSetListingPaused,

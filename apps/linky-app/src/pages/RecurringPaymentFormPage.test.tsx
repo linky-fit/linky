@@ -27,7 +27,7 @@ vi.mock("../app/hooks/payments/useRecurringPaymentsActions", () => ({
   }),
 }));
 
-vi.mock("../app/hooks/useLinksync", () => ({
+vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useContactRows: () => [
     { id: CONTACT_ID, name: "Alice", npub: "npub1alice" },
     ...contactRows,

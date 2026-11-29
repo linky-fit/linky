@@ -7,6 +7,7 @@ import type { AppConfig, NpubCashServers } from "./ports";
 export interface BuildEnv {
   readonly evoluServerUrls?: string | undefined;
   readonly nostrRelays?: string | undefined;
+  readonly nostrSearchRelays?: string | undefined;
   readonly allowInsecureLocalhostRelays: boolean;
   readonly mainMintUrl?: string | undefined;
   readonly npubCashServerUrl?: string | undefined;
@@ -27,9 +28,11 @@ export const evoluRelayDefaultsFromEnv = (
 export const nostrRelayConfigFromEnv = (
   pinnedRelays: string | undefined,
   allowInsecureLocalhostRelays: boolean,
+  searchRelays?: string | undefined,
 ): NostrRelayConfig => ({
   allowInsecureLocalhostRelays,
   pinnedRelays: splitList(pinnedRelays),
+  searchRelays: splitList(searchRelays),
 });
 
 export const mainMintUrlFromEnv = (value: string | undefined): string =>
@@ -63,6 +66,7 @@ export const appConfigFromEnv = (
   nostrRelays: nostrRelayConfigFromEnv(
     env.nostrRelays,
     env.allowInsecureLocalhostRelays,
+    env.nostrSearchRelays,
   ),
   npubCash: npubCashServersFromEnv(
     env.npubCashServerUrl,

@@ -13,7 +13,7 @@ import { dedupeContactsBusyAtom } from "@linky-fit/linky-core/state/contacts/con
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { useMessagesCommands } from "../messages/useMessagesCommands";
 import { usePushToast, useTranslation } from "../shell";
-import { useContactsRepository } from "../useLinksync";
+import { useContactsRepository } from "@linky-fit/linky-core/react/useLinksync";
 
 /** Merges contacts saved twice under one npub, moving their messages to the one kept. */
 export const useDedupeContacts = () => {

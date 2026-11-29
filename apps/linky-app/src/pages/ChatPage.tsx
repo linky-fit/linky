@@ -38,11 +38,11 @@ import {
 } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { MessageId } from "@linky-fit/linksync";
+import { useChatContact } from "../app/hooks/contacts/useRouteContacts";
 import {
-  useChatContact,
   useMentionContacts,
   useNpubMessageContactInfo,
-} from "../app/hooks/contacts/useDisplayContacts";
+} from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import {
   useNpubMessageContacts,
   useOpenContactPay,

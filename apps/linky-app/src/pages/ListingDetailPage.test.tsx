@@ -148,7 +148,7 @@ vi.mock("../app/hooks/useListingMarks", () => ({
   useSetListingPaused: () => setListingPaused,
   useSetListingPinned: () => setListingPinned,
 }));
-vi.mock("../app/hooks/useLinksync", () => ({
+vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useListingRecords: () => [
     {
       ...ownRecord,
@@ -156,7 +156,7 @@ vi.mock("../app/hooks/useLinksync", () => ({
     },
   ],
 }));
-vi.mock("../app/hooks/contacts/useDisplayContacts", () => ({
+vi.mock("@linky-fit/linky-core/react/contacts/useDisplayContacts", () => ({
   useContacts: () => state.contacts,
   useNpubMessageContactInfo: () => (npub: string) => ({
     displayName:
@@ -165,7 +165,7 @@ vi.mock("../app/hooks/contacts/useDisplayContacts", () => ({
     pictureUrl: null,
   }),
 }));
-vi.mock("../app/hooks/profile/useEffectiveProfile", () => ({
+vi.mock("@linky-fit/linky-core/react/profile/useEffectiveProfile", () => ({
   useEffectiveProfile: () => ({
     effectiveProfileName: "Me",
     effectiveProfilePicture: null,

@@ -21,7 +21,7 @@ import {
   currentNpubAtom,
   currentNsecAtom,
 } from "@linky-fit/linky-core/state/session/session";
-import { useEffectiveProfile } from "../profile/useEffectiveProfile";
+import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
 import { usePushToast, useTranslation } from "../shell";
 
 export const useSeedMnemonic = () => useAtomValue(seedMnemonicAtom);

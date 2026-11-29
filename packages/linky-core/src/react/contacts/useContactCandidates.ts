@@ -1,19 +1,23 @@
 import { decodeNpub, type ProfileMetadata } from "@linky-fit/linkstr";
-import { useLinkstrCommands } from "@linky-fit/linkstr-react";
+import { useAtomValue, useLinkstrCommands } from "@linky-fit/linkstr-react";
 import React from "react";
-import { getProfilePictureUrl, loadCachedProfile } from "../../../profileCache";
-import { getBestNostrName } from "@linky-fit/linky-core/utils/formatting";
+import {
+  getProfilePictureUrl,
+  loadCachedProfile,
+} from "../../lib/profileCache";
+import { getBestNostrName } from "../../utils/formatting";
 import {
   DEFAULT_NIP05_DOMAIN,
   parseNip05IdentifierInput,
   resolveNip05Input,
-} from "../../../utils/nostrNip05";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
+} from "../../utils/nostrNip05";
+import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
 import { getContactPublicProfile } from "../../lib/contactProfile";
 import { getContactQueryPrefill } from "../../lib/contactQueryPrefill";
 import { isLinkyAddress, isLinkyProfile } from "../../lib/linkyProfile";
-import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
+import type { ContactRowLike } from "../../types/appTypes";
 import { fetchAndCacheProfile } from "../useLinkstrProfileSync";
+import { platformAtom } from "../../state/platform";
 
 export interface ContactSearchCandidate {
   existingContactId?: string;
@@ -66,6 +70,7 @@ export const useContactCandidates = (
   contacts: readonly ContactRowLike[],
   currentNpub: string | null,
 ) => {
+  const { kv, config } = useAtomValue(platformAtom);
   const { fetchProfile: fetchProfileOneShot } = useLinkstrCommands();
 
   const toSearchCandidate = React.useCallback(
@@ -120,15 +125,17 @@ export const useContactCandidates = (
             ...fallback,
             isExactMatch: true,
           });
-        const cachedMetadata = loadCachedProfile(npub)?.metadata ?? null;
+        const cachedMetadata = loadCachedProfile(kv, npub)?.metadata ?? null;
         onCandidate(candidateWith(cachedMetadata));
-        const fetched = fetchAndCacheProfile(fetchProfileOneShot, npub).then(
-          (metadata) => {
-            const contact = candidateWith(metadata ?? cachedMetadata);
-            onCandidate(contact);
-            return contact;
-          },
-        );
+        const fetched = fetchAndCacheProfile(
+          kv,
+          fetchProfileOneShot,
+          npub,
+        ).then((metadata) => {
+          const contact = candidateWith(metadata ?? cachedMetadata);
+          onCandidate(contact);
+          return contact;
+        });
         // The identity is settled; a slow profile fetch keeps filling the
         // candidate in through onCandidate instead of holding the result.
         const contact = await settleWithin(fetched, EXACT_PROFILE_WAIT_MS);
@@ -145,6 +152,7 @@ export const useContactCandidates = (
 
       const queryPrefill = getContactQueryPrefill(rawQuery);
       const nip05Result = await resolveNip05Input(rawQuery, {
+        proxyOrigin: config.lnurlProxyOrigin,
         signal: AbortSignal.timeout(NIP05_RESOLVE_TIMEOUT_MS),
       });
       if (nip05Result.kind === "none" || nip05Result.kind === "not_found") {
@@ -167,7 +175,7 @@ export const useContactCandidates = (
         verifiedNip05: identifier.identifier,
       });
     },
-    [fetchProfileOneShot, toSearchCandidate],
+    [config.lnurlProxyOrigin, fetchProfileOneShot, kv, toSearchCandidate],
   );
 
   return { resolveExactContact, toSearchCandidate };

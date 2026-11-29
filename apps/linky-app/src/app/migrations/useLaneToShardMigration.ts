@@ -48,7 +48,7 @@ import {
 } from "../../evolu";
 import { readStoredSlip39Seed } from "../../platform/identitySecrets";
 import { localStorageKeyValueStore } from "../../platform/linkshu/localStorageKeyValueStore";
-import { useLinkyStore } from "../hooks/useLinksync";
+import { useLinkyStore } from "@linky-fit/linky-core/react/useLinksync";
 import { linkshuSeedAtom } from "@linky-fit/linky-core/state/linkshu/runtime";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { legacyProofsToMarkSpent } from "./legacySpentProofs";

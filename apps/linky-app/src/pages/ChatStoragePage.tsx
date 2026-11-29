@@ -2,7 +2,10 @@ import { Button, ListRow, Notice, Section, Stack, Text } from "@linky-fit/ui";
 import { useState } from "react";
 import { keepNewest, linkyScopes, messageScopes } from "@linky-fit/linksync";
 import { usePushToast, useTranslation } from "../app/hooks/shell";
-import { useLinkyStore, useShardSummaries } from "../app/hooks/useLinksync";
+import {
+  useLinkyStore,
+  useShardSummaries,
+} from "@linky-fit/linky-core/react/useLinksync";
 import { forgetChatShards } from "../evolu";
 import { useArmedAction } from "../hooks/useArmedAction";
 

@@ -21,12 +21,12 @@ import { useAtomValue } from "@linky-fit/linkstr-react";
 import type { FC } from "react";
 import React from "react";
 import { useOpenContactCandidate } from "../app/hooks/contacts/useContactActions";
-import type { ContactSearchCandidate } from "../app/hooks/contacts/useContactCandidates";
+import type { ContactSearchCandidate } from "@linky-fit/linky-core/react/contacts/useContactCandidates";
+import { useContactEditorParams } from "../app/hooks/contacts/contactsNavigation";
 import {
   type ContactSearchResult,
   useContactEditor,
-  useContactEditorParams,
-} from "../app/hooks/contacts/useContactEditor";
+} from "@linky-fit/linky-core/react/contacts/useContactEditor";
 import { useTranslation } from "../app/hooks/shell";
 import { useScanCommands } from "../app/hooks/shell/scan";
 import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
@@ -36,7 +36,7 @@ import {
   useIdentityScan,
   useNearbyIdentities,
 } from "../app/hooks/useBeacon";
-import { getContactQueryPrefill } from "../app/lib/contactQueryPrefill";
+import { getContactQueryPrefill } from "@linky-fit/linky-core/lib/contactQueryPrefill";
 import type { ContactNewStep } from "@linky-fit/linky-core/types/appTypes";
 import { isLightningAddress } from "../lnurlPay";
 

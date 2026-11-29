@@ -51,7 +51,7 @@ import {
   currentNsecAtom,
 } from "@linky-fit/linky-core/state/session/session";
 
-vi.mock("../app/hooks/useLinkstrProfileSync", () => ({
+vi.mock("@linky-fit/linky-core/react/useLinkstrProfileSync", () => ({
   fetchAndCacheProfile: async () => null,
 }));
 
@@ -61,7 +61,7 @@ vi.mock("../app/hooks/shell", async () =>
     pushToast,
   }),
 );
-vi.mock("../app/hooks/profile/useEffectiveProfile", () => ({
+vi.mock("@linky-fit/linky-core/react/profile/useEffectiveProfile", () => ({
   useEffectiveProfile: () => ({
     effectiveMyLightningAddress: "me@linky.fit",
     effectiveProfileName: "Me Myself",

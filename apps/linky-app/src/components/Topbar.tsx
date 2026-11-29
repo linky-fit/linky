@@ -7,7 +7,7 @@ import {
   TopBar,
 } from "@linky-fit/ui";
 import React from "react";
-import { useNostrPictureByNpub } from "../app/hooks/contacts/useProfileCache";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useTopbar } from "../app/hooks/layout/useTopbar";
 import { useTranslation } from "../app/hooks/shell";
 import { useRouting } from "../hooks/useRouting";

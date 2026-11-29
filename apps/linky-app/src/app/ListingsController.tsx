@@ -30,8 +30,8 @@ import {
   useListingRecords,
   useSetting,
   useSettingsRepository,
-} from "./hooks/useLinksync";
-import { ownProxyPaymentCurrencies } from "./hooks/profile/useProxyPaymentCurrencies";
+} from "@linky-fit/linky-core/react/useLinksync";
+import { ownProxyPaymentCurrencies } from "@linky-fit/linky-core/react/profile/useProxyPaymentCurrencies";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { useProxyPaymentCurrenciesMigration } from "./migrations/useProxyPaymentCurrenciesMigration";
 import {

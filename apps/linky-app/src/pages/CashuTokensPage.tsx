@@ -25,7 +25,7 @@ import {
 } from "../app/hooks/wallet/useWalletInventory";
 import { useWalletTokens } from "../app/hooks/wallet/useWalletTokens";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import { useContacts } from "../app/hooks/contacts/useDisplayContacts";
+import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { localMessagesAtom } from "@linky-fit/linky-core/state/messages/readModel";
 import {
   pendingTokenTransfers,

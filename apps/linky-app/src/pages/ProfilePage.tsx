@@ -20,7 +20,7 @@ import {
   useDisplayAmounts,
   useTranslation,
 } from "../app/hooks/shell";
-import { useEffectiveProfile } from "../app/hooks/profile/useEffectiveProfile";
+import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
 import { useProfileEditor } from "../app/hooks/profile/useProfileEditor";
 import { useWalletBalance } from "../app/hooks/wallet/useWalletInventory";
 import { useNpubCashAuthHeader } from "../app/hooks/wallet/useNpubCash";
@@ -48,7 +48,7 @@ import {
   getOwnLightningAddressInputCandidate,
   purchaseOwnLightningAddressClaim,
   requestOwnLightningAddressClaimPreview,
-} from "../utils/npubCashUsernameClaim";
+} from "@linky-fit/linky-core/utils/npubCashUsernameClaim";
 import { PageCard } from "../components/PageCard";
 import { canWriteNfc, useWriteCurrentNpubToNfc } from "../app/hooks/shell/nfc";
 import { useShareText } from "../app/hooks/shell/share";

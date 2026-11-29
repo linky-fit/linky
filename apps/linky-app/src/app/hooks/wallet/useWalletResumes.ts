@@ -9,7 +9,7 @@ import type {
   ResumePendingCashuMelts,
 } from "@linky-fit/linky-core/state/linkshu/commands";
 import { useMeltRecovery } from "../payments/useMeltRecovery";
-import { useTransactionRecords } from "../useLinksync";
+import { useTransactionRecords } from "@linky-fit/linky-core/react/useLinksync";
 import { useResumeOnLaunchAndOnline } from "../useResumeOnLaunchAndOnline";
 
 interface UseWalletResumesParams {

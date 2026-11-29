@@ -1,7 +1,7 @@
 import { Button, ContactRow, Section, Stack, TextField } from "@linky-fit/ui";
 import React, { type FC } from "react";
-import { useContacts } from "../app/hooks/contacts/useDisplayContacts";
-import { useNostrPictureByNpub } from "../app/hooks/contacts/useProfileCache";
+import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useTranslation } from "../app/hooks/shell";
 import type { ContactId } from "../evolu";
 import { navigateTo } from "../hooks/useRouting";

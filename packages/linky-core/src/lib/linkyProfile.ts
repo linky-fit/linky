@@ -1,5 +1,5 @@
 import type { ProfileMetadata } from "@linky-fit/linkstr";
-import { DEFAULT_NIP05_DOMAIN } from "../../utils/nostrNip05";
+import { DEFAULT_NIP05_DOMAIN } from "../utils/nostrNip05";
 
 const LINKY_ADDRESS_SUFFIX = `@${DEFAULT_NIP05_DOMAIN}`;
 

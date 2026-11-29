@@ -30,15 +30,18 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
     publishStatus: mocks.publishStatus,
   }),
 }));
-vi.mock("../shell", async () =>
+vi.mock("@linky-fit/linky-core/react/shell", async () =>
   (await import("../../../testUtils/shellHooks")).shellHooksMock({
     setStatus: mocks.setStatus,
   }),
 );
 
-vi.mock("./useProxyPaymentCurrencies", () => ({
-  useOwnProxyPaymentCurrencies: () => [],
-}));
+vi.mock(
+  "@linky-fit/linky-core/react/profile/useProxyPaymentCurrencies",
+  () => ({
+    useOwnProxyPaymentCurrencies: () => [],
+  }),
+);
 
 const nsec = nip19.nsecEncode(createSecretKey(3));
 
@@ -47,11 +50,7 @@ vi.mock("../../lib/profilePicture", () => ({
 }));
 
 vi.mock("../../../profileCache", () => ({
-  cacheProfileAvatarFromUrl: vi.fn(),
-  deleteCachedProfileAvatar: vi.fn(),
-  loadCachedProfile: vi.fn(),
-  saveCachedProfile: vi.fn(),
-  saveCachedStatus: vi.fn(),
+  browserAvatarCache: { cache: vi.fn(), delete: vi.fn(), load: vi.fn() },
 }));
 
 describe("profile editor", () => {

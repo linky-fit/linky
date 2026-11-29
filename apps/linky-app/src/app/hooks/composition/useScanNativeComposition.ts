@@ -39,7 +39,7 @@ import { isAnimatedQrFrame } from "../../../utils/animatedQr";
 import { operatorTransferUpdate } from "@linky-fit/linky-core/lib/onchainOperator";
 import { onchainOperator } from "../../lib/configuredOnchainOperator";
 import { useOnchainTransfersShown } from "../useOnchainTransfers";
-import { useSetNavIntent } from "../shell/navIntents";
+import { useSetNavIntent } from "@linky-fit/linky-core/react/navIntents";
 import { useProvideOwnerCommands } from "../shell/ownerCommands";
 import { useGuideScannerDomain } from "../useGuideScannerDomain";
 import { useScannedTextHandler } from "../useScannedTextHandler";

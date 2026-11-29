@@ -46,7 +46,11 @@ export const testPlatformPorts = (
     isDev: false,
     mainMintUrl: "https://cashu.cz",
     appVersion: "test",
-    nostrRelays: { allowInsecureLocalhostRelays: false, pinnedRelays: [] },
+    nostrRelays: {
+      allowInsecureLocalhostRelays: false,
+      pinnedRelays: [],
+      searchRelays: [],
+    },
     npubCash: { serverUrl: "https://npub.linky.fit", upstreamUrl: null },
     lnurlProxyOrigin: null,
     onchainOperator: null,

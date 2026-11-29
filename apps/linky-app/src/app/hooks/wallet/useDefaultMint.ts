@@ -5,7 +5,7 @@ import {
   defaultMintChoiceAtom,
   defaultMintCommandsAtom,
 } from "@linky-fit/linky-core/state/wallet/defaultMint";
-import { useSetting } from "../useLinksync";
+import { useSetting } from "@linky-fit/linky-core/react/useLinksync";
 
 /** The mint new funds arrive at. */
 export const useDefaultMintUrl = () => useAtomValue(defaultMintAtom);

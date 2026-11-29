@@ -29,7 +29,7 @@ vi.mock("../app/hooks/shell", async () =>
   }),
 );
 
-vi.mock("../app/hooks/useLinksync", () => ({
+vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useListingRecords: () => records,
   useListingsRepository: () => ({ insert, update }),
 }));

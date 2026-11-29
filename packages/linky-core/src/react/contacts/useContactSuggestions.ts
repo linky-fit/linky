@@ -12,17 +12,14 @@ import {
 } from "@linky-fit/linkstr-react";
 import { Exit } from "effect";
 import React from "react";
-import { omitSyntheticContactLightningAddress } from "@linky-fit/linky-core/lib/derivedProfile";
-import { getProfilePictureUrl } from "../../../profileCache";
-import {
-  formatShortNpub,
-  getBestNostrName,
-} from "@linky-fit/linky-core/utils/formatting";
+import { omitSyntheticContactLightningAddress } from "../../lib/derivedProfile";
+import { getProfilePictureUrl } from "../../lib/profileCache";
+import { formatShortNpub, getBestNostrName } from "../../utils/formatting";
 import { isLinkyProfile } from "../../lib/linkyProfile";
 import {
   contactSuggestionsAtom,
   type ContactSuggestionCandidate,
-} from "@linky-fit/linky-core/state/contacts/contactForm";
+} from "../../state/contacts/contactForm";
 
 const CONTACT_SUGGESTION_LIMIT = 3;
 const CONTACT_SUGGESTION_WINDOW_SECONDS = 60 * 60;

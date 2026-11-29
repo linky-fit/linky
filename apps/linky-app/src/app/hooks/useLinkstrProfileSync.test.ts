@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { browserAvatarCache } from "../../profileCache";
+import { localStorageKv } from "../../utils/storage";
 import {
   decodeNpub,
   ProfileMetadata,
@@ -12,7 +14,7 @@ import {
 import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadCachedProfile, saveCachedProfile } from "../../profileCache";
-import { applyProfileWatchEvent } from "./useLinkstrProfileSync";
+import { applyProfileWatchEvent } from "@linky-fit/linky-core/react/useLinkstrProfileSync";
 
 const NPUB = "npub1gcxzte5zlkncx26j68ez60fzkvtkm9e0vrwdcvsjakxf9mu9qewqlfnj5z";
 
@@ -39,6 +41,8 @@ const c1 = createIdFromString<"Contact">("c1");
 const makeCtx = (contacts: SyncContext["contacts"], routeKind = "contacts") => {
   const update = vi.fn<ContactsRepository["update"]>(() => Effect.void);
   const ctx: SyncContext = {
+    avatarCache: browserAvatarCache,
+    kv: localStorageKv,
     contacts,
     contactsRepository: { update },
     routeKind,

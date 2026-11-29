@@ -1,5 +1,5 @@
 import { decodeNpub } from "@linky-fit/linkstr";
-import { buildProfileShareUrl } from "./utils/profileShareUrl";
+import { buildProfileShareUrl } from "@linky-fit/linky-core/utils/profileShareUrl";
 
 const ADD_CONTACT_HASH = /^#add\/(npub1[a-z0-9]+)$/i;
 

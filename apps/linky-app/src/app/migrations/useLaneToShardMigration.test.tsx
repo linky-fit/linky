@@ -67,7 +67,7 @@ vi.mock("../../evolu", () => {
     transactionsAllQuery: "transaction",
   };
 });
-vi.mock("../hooks/useLinksync", () => ({
+vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useLinkyStore: () => use(legacy.store),
 }));
 vi.mock("../../platform/identitySecrets", () => ({

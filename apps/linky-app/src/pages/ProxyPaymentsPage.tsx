@@ -11,7 +11,7 @@ import {
 } from "@linky-fit/ui";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import { useProxyPaymentPayerContacts } from "../app/hooks/contacts/useDisplayContacts";
+import { useProxyPaymentPayerContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useProfileStatusEditor } from "../app/hooks/profile/useProfileStatusEditor";
 import { usePushToast, useTranslation } from "../app/hooks/shell";
 import { useScanCommands } from "../app/hooks/shell/scan";

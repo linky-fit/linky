@@ -60,7 +60,7 @@ vi.mock("./shell", async () =>
     t: (key) => (key === "onchainSendConfirmSummary" ? "Send {amount}" : key),
   }),
 );
-vi.mock("./useLinksync", () => ({
+vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useOnchainTransferRecords: () => state.rows,
   useOnchainTransfersRepository: () => state.repository ?? {},
   useTransactionRecords: () => [],

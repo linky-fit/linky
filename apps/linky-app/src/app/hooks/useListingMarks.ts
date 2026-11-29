@@ -19,7 +19,7 @@ import {
   hiddenListingsRepositoryAtom,
   pinnedListingsRepositoryAtom,
 } from "@linky-fit/linky-core/state/session/store";
-import { useListingsRepository } from "./useLinksync";
+import { useListingsRepository } from "@linky-fit/linky-core/react/useLinksync";
 
 const useHiddenListingsRepository = (): HiddenListingsRepository =>
   useAtomSuspense(hiddenListingsRepositoryAtom).value;

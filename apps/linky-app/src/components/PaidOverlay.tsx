@@ -1,7 +1,7 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { PaymentBanner } from "@linky-fit/ui";
 import React from "react";
-import { useNostrPictureByNpub } from "../app/hooks/contacts/useProfileCache";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useDisplayAmounts } from "../app/hooks/shell";
 import type {
   PaidOverlayDetails,

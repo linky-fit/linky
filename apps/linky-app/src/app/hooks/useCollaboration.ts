@@ -22,10 +22,10 @@ import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import {
   useContacts,
   useNpubMessageContactInfo,
-} from "./contacts/useDisplayContacts";
+} from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useDisplayAmounts, useTranslation } from "./shell";
 import { useHiddenListingKeys, usePinnedListingKeys } from "./useListingMarks";
-import { useListingRecords } from "./useLinksync";
+import { useListingRecords } from "@linky-fit/linky-core/react/useLinksync";
 
 /** A saved contact who shares with this identity, with what they share. */
 export interface SharingContact {

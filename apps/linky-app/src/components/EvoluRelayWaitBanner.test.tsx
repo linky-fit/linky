@@ -4,7 +4,7 @@ import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 
 const state = vi.hoisted(() => ({ hydrated: false, online: true }));
 
-vi.mock("../app/hooks/useLinksync", () => ({
+vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useAccountHydrated: () => state.hydrated,
 }));
 vi.mock("../hooks/useOnline", () => ({ useOnline: () => state.online }));

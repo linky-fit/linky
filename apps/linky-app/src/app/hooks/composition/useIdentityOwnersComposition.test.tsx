@@ -24,7 +24,7 @@ const mocks = vi.hoisted(() => {
   return { calls: new Array<string>(), synced };
 });
 
-vi.mock("../useLinksync", () => ({
+vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useAppOwnerId: () => "owner-1",
   useIdentityRepository: () => null,
   useInboxCursorsRepository: () => null,

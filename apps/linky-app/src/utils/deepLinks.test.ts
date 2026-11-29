@@ -5,7 +5,7 @@ import {
   buildCashuShareUrl,
   parseNativeDeepLinkUrl,
 } from "./deepLinks";
-import { buildProfileShareUrl } from "./profileShareUrl";
+import { buildProfileShareUrl } from "@linky-fit/linky-core/utils/profileShareUrl";
 
 const NPUB = "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
 
