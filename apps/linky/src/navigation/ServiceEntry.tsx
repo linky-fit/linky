@@ -8,6 +8,7 @@ import { Redirect } from "expo-router";
 import { AppScreen } from "./AppScreen";
 import { push, useDestination } from "./navigate";
 import { NotBuiltBody } from "./NotBuilt";
+import { serviceUrlSaltAtom } from "./serviceUrlSalt";
 import {
   findServiceUrl,
   pathOf,
@@ -30,6 +31,7 @@ const serviceUrlsAtoms: Readonly<
 /** The device's entries of a service list, each opening its screen. */
 export function ServiceEntryRows({ kind }: { readonly kind: ServiceKind }) {
   const urls = useAtomValue(serviceUrlsAtoms[kind]);
+  const salt = useAtomValue(serviceUrlSaltAtom);
   return (
     <Stack gap="$none">
       {urls.map((url) => (
@@ -37,7 +39,7 @@ export function ServiceEntryRows({ kind }: { readonly kind: ServiceKind }) {
           key={url}
           title={url}
           testID={`open-${kind}`}
-          onPress={() => push({ kind, id: serviceUrlId(kind, url) })}
+          onPress={() => push({ kind, id: serviceUrlId(kind, url, salt) })}
         />
       ))}
     </Stack>
@@ -48,7 +50,8 @@ export function ServiceEntryRows({ kind }: { readonly kind: ServiceKind }) {
 export function ServiceEntryScreen({ kind }: { readonly kind: ServiceKind }) {
   const destination = useDestination(kind);
   const urls = useAtomValue(serviceUrlsAtoms[kind]);
-  if (destination === null || !findServiceUrl(kind, urls, destination.id))
+  const salt = useAtomValue(serviceUrlSaltAtom);
+  if (destination === null || !findServiceUrl(kind, urls, destination.id, salt))
     return (
       <Redirect
         href={pathOf(

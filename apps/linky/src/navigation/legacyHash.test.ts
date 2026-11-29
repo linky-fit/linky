@@ -12,6 +12,7 @@ const tokenId = createId<"CashuOperation">();
 const listingId = createId<"Listing">();
 const messageId = createId<"Message">();
 const token = buildCashuToken();
+const salt = "device-salt";
 
 /** Every hash shape the Vite app's `parseRouteFromHash` reads, and where it lands. */
 const routes: ReadonlyArray<readonly [string, string]> = [
@@ -156,27 +157,31 @@ describe("legacyHashRedirect", () => {
   it.each(services)(
     "maps %s to its URL's digest, keeping the URL out of the path",
     (hash, kind, url) => {
-      const path = legacyHashRedirect(`https://app.linky.fit/${hash}`);
-      expect(path).toBe(pathOf({ kind, id: serviceUrlId(kind, url) }));
+      const path = legacyHashRedirect(`https://app.linky.fit/${hash}`, salt);
+      expect(path).toBe(pathOf({ kind, id: serviceUrlId(kind, url, salt) }));
       expect(path).not.toMatch(/example|token|s3cret/);
     },
   );
 
   it.each(routes)("maps %s to %s", (hash, path) => {
-    expect(legacyHashRedirect(`https://app.linky.fit/${hash}`)).toBe(path);
+    expect(legacyHashRedirect(`https://app.linky.fit/${hash}`, salt)).toBe(
+      path,
+    );
   });
 
   it.each(commands)("leaves %s alone", (hash) => {
-    expect(legacyHashRedirect(`https://app.linky.fit/${hash}`)).toBeNull();
+    expect(
+      legacyHashRedirect(`https://app.linky.fit/${hash}`, salt),
+    ).toBeNull();
   });
 
   it("maps only a hash on the bare root URL", () => {
-    expect(legacyHashRedirect("https://app.linky.fit/")).toBeNull();
+    expect(legacyHashRedirect("https://app.linky.fit/", salt)).toBeNull();
     expect(
-      legacyHashRedirect("https://app.linky.fit/wallet#contacts"),
+      legacyHashRedirect("https://app.linky.fit/wallet#contacts", salt),
     ).toBeNull();
     expect(
-      legacyHashRedirect("https://app.linky.fit/?x=1#contacts"),
+      legacyHashRedirect("https://app.linky.fit/?x=1#contacts", salt),
     ).toBeNull();
   });
 });

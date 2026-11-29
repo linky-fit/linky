@@ -41,9 +41,12 @@ const transcode = (segment: string): string | null => {
  * bare route hash on the root URL maps: a hash with a query, a token, or a
  * shape no destination has (`#add/…`, `#linkauth?…`, `#nostrconnect…`, a bank
  * payment, invoice or lightning address payload) is a command for the
- * inbound-link handling. A service URL maps to its `serviceUrlId`.
+ * inbound-link handling. A service URL maps to its `serviceUrlId` under `salt`.
  */
-export const legacyHashRedirect = (href: string): string | null => {
+export const legacyHashRedirect = (
+  href: string,
+  salt: string,
+): string | null => {
   const hashIndex = href.indexOf("#");
   if (hashIndex < 0) return null;
   const url = new URL(href);
@@ -58,7 +61,7 @@ export const legacyHashRedirect = (href: string): string | null => {
     const [prefix, kind] = service;
     const serviceUrl = decode(fragment.slice(prefix.length))?.trim();
     return serviceUrl
-      ? pathOf({ kind, id: serviceUrlId(kind, serviceUrl) })
+      ? pathOf({ kind, id: serviceUrlId(kind, serviceUrl, salt) })
       : null;
   }
   const segments = (ALIASES.get(fragment) ?? fragment)
