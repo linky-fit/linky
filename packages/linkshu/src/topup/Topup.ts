@@ -305,9 +305,13 @@ export class Topup extends Context.Service<Topup>()("linkshu/Topup", {
       options: TopupLockingOptions,
     ): Effect.Effect<TopupHandle, never, Scope.Scope> =>
       Effect.map(
-        // Started at once so that interrupting it before its first step still releases the quote.
+        // Started at once so its release is installed before an interrupt can
+        // land; the yield lets a closed scope interrupt it before any work.
         Effect.forkScoped(
-          Effect.ensuring(complete(pending, options), watched.release(pending)),
+          Effect.ensuring(
+            Effect.andThen(Effect.yieldNow, complete(pending, options)),
+            watched.release(pending),
+          ),
           { startImmediately: true },
         ),
         (fiber) => ({ quote: quoteOf(pending), result: Fiber.join(fiber) }),

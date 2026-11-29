@@ -37,7 +37,7 @@ const topupOnce = (
   );
 ```
 
-`start` needs a `Scope`: the poll and any websocket subscription run as fibers in it. Close the scope and both stop; the persisted `topup` operation stays claimable through `resumePending`. `TopupHandle` is `{ quote: TopupQuote, result: Effect<TopupReceipt, TopupError> }`; the receipt's `tokenText` encodes the minted proofs, which are stored `available`.
+`start` needs a `Scope`: the poll and any websocket subscription run as fibers in it. Close the scope and both stop; the persisted `topup` operation stays claimable through `resumePending`. A watcher forked into a scope that is already closed stops before it asks the mint anything. `TopupHandle` is `{ quote: TopupQuote, result: Effect<TopupReceipt, TopupError> }`; the receipt's `tokenText` encodes the minted proofs, which are stored `available`.
 
 The `lockingKey` is optional, but without it anyone who learns the quote id can mint the top-up once the invoice is paid (NUT-04). See [locked quotes](#locked-quotes-nut-20).
 

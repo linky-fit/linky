@@ -9,9 +9,8 @@ import {
   MintInfo as CashuMintInfo,
   MintOperationError,
 } from "@cashu/cashu-ts";
-import { Deferred, Effect, Exit, Fiber, Layer } from "effect";
+import { Deferred, Effect, Exit, Fiber, Layer, Scope } from "effect";
 import { TestClock } from "effect/testing";
-import type { Scope } from "effect";
 import {
   Amount,
   Bolt11Invoice,
@@ -1922,6 +1921,43 @@ describe("Topup watchers", () => {
     assert(exit.value.adopted._tag === "Failure");
     expect(exit.value.adopted.failure._tag).toBe("QuoteInProgress");
     expect(exit.value.adoptChecks).toBe(0);
+    expect(fake.mints).toEqual([quoteId]);
+    expect(await onlyTopup(storage)).toMatchObject({ status: "done" });
+  });
+
+  it("asks the mint nothing and holds no quote when the watcher's scope is already closed", async () => {
+    const storage = freshStorage();
+    await writePendingTopup(storage, { counter: null, createdAt: 1000 });
+    const fake = quoteMint();
+    const { run } = makeHarness(fake.wallet, storage);
+
+    const exit = await run(
+      onTestClock(
+        Effect.gen(function* () {
+          const topup = yield* Topup;
+          const closed = yield* Scope.make();
+          yield* Scope.close(closed, Exit.void);
+          const orphaned = yield* Scope.provide(topup.resumePending(), closed);
+          yield* settlePromises;
+          const checksInClosedScope = fake.checked.length;
+          const resumed = yield* topup.resumePending();
+          fake.pay(quoteId);
+          yield* finish(resumed);
+          return {
+            orphaned: orphaned.length,
+            checksInClosedScope,
+            resumed: resumed.length,
+          };
+        }),
+      ),
+    );
+
+    assert(Exit.isSuccess(exit));
+    expect(exit.value).toEqual({
+      orphaned: 1,
+      checksInClosedScope: 0,
+      resumed: 1,
+    });
     expect(fake.mints).toEqual([quoteId]);
     expect(await onlyTopup(storage)).toMatchObject({ status: "done" });
   });
