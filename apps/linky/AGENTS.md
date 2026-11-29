@@ -6,6 +6,7 @@ The Expo rewrite of Linky for web, iOS and Android, built with expo-router. It n
 - `ios/` and `android/` come from `bun run native:prebuild` and are not committed; native changes go into `app.config.ts` or a config plugin. CocoaPods needs a UTF-8 locale (`LANG=en_US.UTF-8`).
 - Local builds use the app id `fit.linky.expo.dev` on both platforms, so they never install over the Capacitor app `fit.linky.app`.
 - Run a Release build (Hermes bytecode) before calling native work done: Debug builds hide Hermes compile failures.
+- Gradle skips re-bundling when only `packages/` changed, so remove `android/app/build/generated/assets/react` before an Android Release build.
 - On the web, Metro bundles `@evolu/web`'s Db and Shared workers itself and serves the sqlite wasm as an asset (`metro.config.cjs`). Production exports must not enable `EXPO_UNSTABLE_TREE_SHAKING`, which drops worker bundles.
 - The web build opens the OPFS database the Vite app wrote on the same origin: the Evolu app name, `@evolu/common` version and every `localStorage` key linksync writes must match the Vite app's.
 - A platform split is `x.ts` (web) beside `x.native.ts`, so the typecheck reads the web side. Browser implementations the Vite app imports are `src/platform/*.web.ts`, imported by their full `.web` name, and import nothing from the Vite app (lint enforces it).
