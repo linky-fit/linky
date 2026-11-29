@@ -11,7 +11,7 @@ export function SectionHome({ kind }: { readonly kind: TabKind }) {
   return kind === "contacts" ? (
     <ContactsHome />
   ) : (
-    <NotBuiltBody destination={{ kind }} />
+    <NotBuiltBody route={{ kind }} />
   );
 }
 
@@ -30,7 +30,7 @@ export function TabRoot({ kind }: { readonly kind: TabKind }) {
   const { t } = useTranslation();
   const { wide } = useMedia();
   return (
-    <AppScreen destination={{ kind }}>
+    <AppScreen route={{ kind }}>
       {wide && hasListPane(kind) ? (
         <Stack flex={1} justifyContent="center">
           <EmptyState

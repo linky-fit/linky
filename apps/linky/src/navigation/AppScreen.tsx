@@ -11,11 +11,11 @@ import type { ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBackFallback } from "./backFallback";
 import { goBack } from "./navigate";
-import { isTab, titleOf, type Destination } from "./routes";
+import { isTab, titleOf, type Route } from "./routes";
 
 export interface AppScreenProps {
-  readonly destination: Destination;
-  /** Replaces the destination's own title, e.g. with a contact's name. */
+  readonly route: Route;
+  /** Replaces the route's own title, e.g. with a contact's name. */
   readonly title?: string | undefined;
   /** Replaces the title with richer content, e.g. a contact button. */
   readonly content?: ReactNode;
@@ -29,7 +29,7 @@ export interface AppScreenProps {
 
 /** A screen's frame: its top bar with back, the safe-area edges, and a scrolling body. */
 export function AppScreen({
-  destination,
+  route,
   title,
   content,
   leading,
@@ -40,8 +40,8 @@ export function AppScreen({
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { wide } = useMedia();
-  const tab = isTab(destination.kind);
-  useBackFallback(destination);
+  const tab = isTab(route.kind);
+  useBackFallback(route);
   return (
     <Stack
       flex={1}
@@ -52,7 +52,7 @@ export function AppScreen({
       paddingBottom={tab && !wide ? 0 : insets.bottom}
     >
       <TopBar
-        title={title ?? t(titleOf(destination.kind))}
+        title={title ?? t(titleOf(route.kind))}
         content={content}
         large={tab}
         leading={
@@ -65,7 +65,7 @@ export function AppScreen({
               variant="ghost"
               accessibilityLabel={t("back")}
               testID="topbar-back"
-              onPress={() => goBack(destination)}
+              onPress={() => goBack(route)}
             />
           )
         }

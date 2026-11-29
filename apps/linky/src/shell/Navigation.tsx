@@ -17,7 +17,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   openTab,
-  useCurrentDestination,
+  useCurrentRoute,
   useTabsAtBottom,
 } from "../navigation/navigate";
 import {
@@ -90,7 +90,7 @@ export function AppRail() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const item = useSectionItem();
-  const current = useCurrentDestination();
+  const current = useCurrentRoute();
   const tabsAtBottom = useTabsAtBottom();
   const profileIsOpen =
     current?.kind === "profile" || current?.kind === "profileEdit";
@@ -131,7 +131,7 @@ export function AppRail() {
 export function SectionListPane() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const current = useCurrentDestination();
+  const current = useCurrentRoute();
   if (current === null || current.kind === "wallet") return null;
   const section = sectionOf(current);
   return (

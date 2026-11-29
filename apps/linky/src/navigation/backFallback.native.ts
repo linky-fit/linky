@@ -1,12 +1,12 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback } from "react";
 import { BackHandler } from "react-native";
-import { pathOf, upOf, type Destination } from "./routes";
+import { routePath, upOf, type Route } from "./routes";
 
 /** Gives Android back the fallback of `goBack` while nothing is behind the focused screen; open dialogs answer first. */
-export const useBackFallback = (from: Destination): void => {
+export const useBackFallback = (from: Route): void => {
   const up = upOf(from);
-  const upPath = up === null ? null : pathOf(up);
+  const upPath = up === null ? null : routePath(up);
   useFocusEffect(
     useCallback(() => {
       const subscription = BackHandler.addEventListener(

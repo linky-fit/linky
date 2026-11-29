@@ -1,91 +1,60 @@
 import type { Pubkey } from "@linky-fit/linkstr";
 import {
-  CashuOperationId,
-  ContactId,
-  ListingId,
-  MessageId,
-  OnchainTransferId,
-  RecurringPaymentId,
-  TransactionId,
+  listingKey,
+  type CashuOperationId,
+  type ContactId,
+  type ListingId,
+  type MessageId,
+  type OnchainTransferId,
+  type RecurringPaymentId,
+  type TransactionId,
 } from "@linky-fit/linksync";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
 import { isSaltedId, saltedId, type SaltedId } from "./saltedId";
 
 /**
- * Every destination of the signed-in app, its path and where it sits. Paths
- * keep the shapes of the Vite app's `#route` hashes, so an old link maps to
- * its path segment by segment, except that a value meaning something to a
- * server routes by its `SaltedId` and the lightning address pay screen takes
- * no address.
+ * Every destination of the signed-in app, its path and where it sits. A
+ * destination takes its real values, and its path holds each one only as a
+ * `SaltedId`, a digest keyed by the device's salt, so whoever serves the page
+ * can neither read a value nor match a known one. Paths keep the shapes of the
+ * Vite app's `#route` hashes, except that a listing takes one segment and the
+ * lightning address pay screen takes no address.
  */
 
-interface ParamCodec<A> {
-  readonly parse: (text: string) => A | null;
-  /** The segment text of a value `parse` returned. */
-  readonly format: (value: unknown) => string;
-  /** The param may hold a `SaltedId`, which only the device computes. */
-  readonly salted?: true;
+interface Param<A> {
+  /** The text a value's `SaltedId` is taken over. */
+  key(value: A): string;
 }
 
-type AnyParamCodec = ParamCodec<unknown>;
+const id = <A extends string>(): Param<A> => ({ key: (value) => value });
 
-const brandedId = <A extends string>(schema: {
-  readonly fromUnknown: (
-    value: unknown,
-  ) => { readonly ok: true; readonly value: A } | { readonly ok: false };
-}): ParamCodec<A> => ({
-  parse: (value) => {
-    const result = schema.fromUnknown(value.trim());
-    return result.ok ? result.value : null;
-  },
-  format: String,
-});
-
-/** The entries of the device's service lists, each opened by its URL's `SaltedId`. */
-export type ServiceKind = "mint" | "nostrRelay" | "evoluServer";
-
-/** A service entry's `SaltedId`, taken over its URL as the device lists it. */
-export const serviceUrlId = (
-  kind: ServiceKind,
-  url: string,
-  salt: string,
-): SaltedId =>
-  saltedId(kind === "mint" ? normalizeMintUrl(url) : url.trim(), salt);
-
-/** What a listing's `SaltedId` is taken over: its author and the wire id the author chose. */
-export const listingKey = (author: Pubkey, listingId: string): string =>
-  `${author}:${listingId}`;
-
-/** A contact's conversation, or an unknown sender's by the `SaltedId` of its `unknown:<pubkey>` id. */
-export type ChatId = ContactId | SaltedId;
-
-const contactId = brandedId(ContactId);
-
-const salted: ParamCodec<SaltedId> = {
-  parse: (value) => (isSaltedId(value) ? value : null),
-  format: (value) => (isSaltedId(value) ? value : ""),
-  salted: true,
-};
-
-const chatId: ParamCodec<ChatId> = {
-  parse: (value) => contactId.parse(value) ?? salted.parse(value),
-  format: (value) =>
-    typeof value === "string" ? (chatId.parse(value) ?? "") : "",
-  salted: true,
-};
+/** A listing as its author names it. */
+export interface ListingRef {
+  readonly author: Pubkey;
+  readonly listingId: string;
+}
 
 const param = {
-  salted,
-  chatId,
-  contactId,
-  transactionId: brandedId(TransactionId),
-  listingId: brandedId(ListingId),
-  messageId: brandedId(MessageId),
-  recurringPaymentId: brandedId(RecurringPaymentId),
-  onchainTransferId: brandedId(OnchainTransferId),
-  cashuOperationId: brandedId(CashuOperationId),
+  /** A contact's id, or an unknown sender's `unknown:<pubkey>`. */
+  chatId: id<string>(),
+  contactId: id<ContactId>(),
+  offerId: id<string>(),
+  transactionId: id<TransactionId>(),
+  listingId: id<ListingId>(),
+  messageId: id<MessageId>(),
+  recurringPaymentId: id<RecurringPaymentId>(),
+  onchainTransferId: id<OnchainTransferId>(),
+  cashuOperationId: id<CashuOperationId>(),
+  listing: {
+    key: ({ author, listingId }: ListingRef) => listingKey(author, listingId),
+  },
+  mintUrl: { key: normalizeMintUrl },
+  serviceUrl: { key: (url: string) => url.trim() },
 };
+
+/** The service lists whose entries open by their URL. */
+export type ServiceKind = "mint" | "nostrRelay" | "evoluServer";
 
 export type Section = "contacts" | "wallet" | "collaboration" | "settings";
 
@@ -97,7 +66,7 @@ type PatternParams<P extends string> =
 interface RouteSpec {
   /** The expo-router path under `app/(app)`, dynamic segments in brackets. */
   readonly pattern: string;
-  readonly params: Readonly<Record<string, AnyParamCodec>>;
+  readonly params: Readonly<Record<string, Param<unknown>>>;
   readonly title: I18nKey;
   readonly section: Section;
   /** A main section's root, which the tab bar and the rail switch between. */
@@ -106,7 +75,7 @@ interface RouteSpec {
 
 const route = <
   const P extends string,
-  const Params extends { readonly [K in PatternParams<P>]: AnyParamCodec },
+  const Params extends { readonly [K in PatternParams<P>]: Param<never> },
 >(
   pattern: P,
   params: Params,
@@ -147,18 +116,17 @@ export const routes = {
     "contacts",
   ),
   chat: route("/chat/[id]", { id: param.chatId }, "messagesTitle", "contacts"),
-  /** An offer by the `SaltedId` of the id its sender chose. */
   bankPaymentOffer: route(
     "/chat/[id]/bank-payment-offer/[offerId]",
-    { id: param.chatId, offerId: param.salted },
+    { id: param.chatId, offerId: param.offerId },
     "bankPaymentOfferIncomingTitle",
     "contacts",
   ),
   profileEdit: route("/profile/edit", {}, "profileEditTitle", "contacts"),
-  /** The copy of a listing one message holds, by the `SaltedId` of its `listingKey`. */
+  /** The copy of a listing one message holds. */
   sharedListing: route(
     "/collaboration/listing/[id]/m/[messageId]",
-    { id: param.salted, messageId: param.messageId },
+    { id: param.listing, messageId: param.messageId },
     "listingDetailTitle",
     "contacts",
   ),
@@ -240,10 +208,10 @@ export const routes = {
     "listingEditTitle",
     "collaboration",
   ),
-  /** A peer's listing, by the `SaltedId` of its `listingKey`. */
+  /** A peer's listing. */
   listing: route(
     "/collaboration/listing/[id]",
-    { id: param.salted },
+    { id: param.listing },
     "listingDetailTitle",
     "collaboration",
   ),
@@ -311,13 +279,18 @@ export const routes = {
   advancedPushDebug: route("/advanced/push-debug", {}, "pushDebug", "settings"),
   mints: route("/advanced/mints", {}, "mints", "settings"),
   mintNew: route("/advanced/mints/new", {}, "mintAdd", "settings"),
-  mint: route("/advanced/mint/[id]", { id: param.salted }, "mints", "settings"),
+  mint: route(
+    "/advanced/mint/[id]",
+    { id: param.mintUrl },
+    "mints",
+    "settings",
+  ),
   chatStorage: route("/advanced/chat-storage", {}, "chatStorage", "settings"),
   nostrRelays: route("/nostr-relays", {}, "nostrRelays", "settings"),
   nostrRelayNew: route("/nostr-relay/new", {}, "addRelay", "settings"),
   nostrRelay: route(
     "/nostr-relay/[id]",
-    { id: param.salted },
+    { id: param.serviceUrl },
     "nostrRelay",
     "settings",
   ),
@@ -330,7 +303,7 @@ export const routes = {
   ),
   evoluServer: route(
     "/evolu-server/[id]",
-    { id: param.salted },
+    { id: param.serviceUrl },
     "evoluServer",
     "settings",
   ),
@@ -361,24 +334,38 @@ export const routes = {
 type Routes = typeof routes;
 export type DestinationKind = keyof Routes;
 
-type ParamValue<C> = C extends ParamCodec<infer A> ? A : never;
+type ParamValue<C> = C extends Param<infer A> ? A : never;
+export type ParamName<K extends DestinationKind> = keyof Routes[K]["params"] &
+  string;
 
-const isDestinationKind = (name: string): name is DestinationKind =>
-  Object.hasOwn(routes, name);
+export type ParamsOf<K extends DestinationKind> = {
+  readonly [P in ParamName<K>]: ParamValue<Routes[K]["params"][P]>;
+};
 
+/** What a destination opens: its kind and the real value of each param. */
 export type DestinationOf<K extends DestinationKind> = K extends DestinationKind
-  ? { readonly kind: K } & {
-      readonly [P in keyof Routes[K]["params"]]: ParamValue<
-        Routes[K]["params"][P]
-      >;
-    }
+  ? { readonly kind: K } & ParamsOf<K>
   : never;
 
 export type Destination = DestinationOf<DestinationKind>;
 
+export type RouteParams<K extends DestinationKind> = {
+  readonly [P in ParamName<K>]: SaltedId;
+};
+
+/** What a path holds of a destination: its kind and each param's `SaltedId`. */
+export type RouteOf<K extends DestinationKind> = K extends DestinationKind
+  ? { readonly kind: K } & RouteParams<K>
+  : never;
+
+export type Route = RouteOf<DestinationKind>;
+
 export type TabKind = {
   [K in DestinationKind]: Routes[K] extends { readonly tab: true } ? K : never;
 }[DestinationKind];
+
+const isDestinationKind = (name: string): name is DestinationKind =>
+  Object.hasOwn(routes, name);
 
 export const destinationKinds: ReadonlyArray<DestinationKind> =
   Object.keys(routes).filter(isDestinationKind);
@@ -388,82 +375,66 @@ export const isTab = (name: string): name is TabKind =>
 
 const specOf = (kind: DestinationKind): RouteSpec => routes[kind];
 
-/** Whether a destination of `kind` may carry a `SaltedId`, which a link from elsewhere cannot hold. */
-export const hasSaltedParam = (kind: DestinationKind): boolean =>
-  Object.values(specOf(kind).params).some((codec) => codec.salted === true);
-
-/**
- * A segment's `%` escapes written with `~` (a literal `~` as `~~`): the result
- * holds no `%` and no `/`, so it reads the same however often a router decodes
- * it. expo-router 58 decodes a dynamic segment twice (once matching the path,
- * once in `useLocalSearchParams`), which turns `%252F` into a separator.
- * A segment of only dots is escaped too, since the browser drops `.` and `..`.
- */
-export const encodeSegment = (value: string): string => {
-  const segment = encodeURIComponent(value)
-    .replaceAll("~", "~~")
-    .replaceAll("%", "~");
-  return /^\.+$/.test(segment) ? segment.replaceAll(".", "~2E") : segment;
-};
-
-export const decodeSegment = (segment: string): string | null => {
-  try {
-    return decodeURIComponent(
-      segment.replace(/~(~|[0-9A-Fa-f]{2})/g, (_escape, code: string) =>
-        code === "~" ? "%7E" : `%${code}`,
-      ),
-    );
-  } catch {
-    return null;
-  }
-};
-
 const fieldsOf = (
-  destination: Destination,
-): Readonly<Record<string, unknown>> => destination;
+  value: Destination | Route,
+): Readonly<Record<string, unknown>> => value;
 
-/** The path that opens a destination; throws when a param is empty, which would drop its segment. */
-export const pathOf = (destination: Destination): string =>
-  specOf(destination.kind).pattern.replace(
-    /\[(\w+)\]/g,
-    (_match, name: string) => {
-      const codec = specOf(destination.kind).params[name];
-      const value = fieldsOf(destination)[name];
-      const segment = codec ? codec.format(value) : String(value);
-      if (segment === "")
-        throw new Error(`A ${destination.kind} destination needs its ${name}`);
-      return encodeSegment(segment);
-    },
+const saltParam = (
+  kind: DestinationKind,
+  name: string,
+  value: unknown,
+  salt: string,
+): SaltedId => {
+  const spec = specOf(kind).params[name];
+  if (spec === undefined) throw new Error(`A ${kind} takes no ${name}`);
+  return saltedId(spec.key(value), salt);
+};
+
+/** The `SaltedId` a destination's path holds for one param's value. */
+export const paramId: <K extends DestinationKind, N extends ParamName<K>>(
+  kind: K,
+  name: N,
+  value: ParamsOf<K>[N],
+  salt: string,
+) => SaltedId = saltParam;
+
+const fillPattern = (
+  kind: DestinationKind,
+  segmentOf: (name: string) => unknown,
+): string =>
+  specOf(kind).pattern.replace(/\[(\w+)\]/g, (_match, name: string) =>
+    String(segmentOf(name)),
   );
 
-/** Whether `value` names a destination of `kind`: each param reads back through its codec. */
-const isDestinationOf = <K extends DestinationKind>(
+/** The path that opens a destination, each param salted under the device's `salt`. */
+export const pathOf = (destination: Destination, salt: string): string =>
+  fillPattern(destination.kind, (name) =>
+    saltParam(destination.kind, name, fieldsOf(destination)[name], salt),
+  );
+
+/** The path of a route read from a path or derived from one. */
+export const routePath = (route: Route): string =>
+  fillPattern(route.kind, (name) => fieldsOf(route)[name]);
+
+const isRouteOf = <K extends DestinationKind>(
   kind: K,
   value: Readonly<Record<string, unknown>>,
-): value is DestinationOf<K> =>
+): value is RouteOf<K> =>
   value.kind === kind &&
-  Object.entries(specOf(kind).params).every(
-    ([name, codec]) => codec.parse(codec.format(value[name])) !== null,
-  );
+  Object.keys(specOf(kind).params).every((name) => isSaltedId(value[name]));
 
 type RawParams = Readonly<
   Record<string, string | ReadonlyArray<string> | undefined>
 >;
 
-/** The destination a screen of `kind` shows for its raw route params; null when they do not name one. */
-export const destinationFromParams = <K extends DestinationKind>(
+/** The route a screen of `kind` shows for its raw route params; null unless each is a `SaltedId`. */
+export const routeFromParams = <K extends DestinationKind>(
   kind: K,
   raw: RawParams,
-): DestinationOf<K> | null => {
+): RouteOf<K> | null => {
   const fields: Record<string, unknown> = { kind };
-  for (const [name, codec] of Object.entries(specOf(kind).params)) {
-    const value = raw[name];
-    const segment = typeof value === "string" ? decodeSegment(value) : null;
-    const parsed = segment === null ? null : codec.parse(segment);
-    if (parsed === null) return null;
-    fields[name] = parsed;
-  }
-  return isDestinationOf(kind, fields) ? fields : null;
+  for (const name of Object.keys(specOf(kind).params)) fields[name] = raw[name];
+  return isRouteOf(kind, fields) ? fields : null;
 };
 
 const patternSegments = (kind: DestinationKind) =>
@@ -500,17 +471,16 @@ export const pathMatches = (
     });
 };
 
-/** The destination a path opens, as expo-router matches it: static segments before dynamic ones. */
-export const destinationOfPath = (path: string): Destination | null => {
+/** The route a path opens, as expo-router matches it: static segments before dynamic ones. */
+export const routeOfPath = (path: string): Route | null => {
   for (const { kind, raw } of pathMatches(path)) {
-    const destination = destinationFromParams(kind, raw);
-    if (destination) return destination;
+    const route = routeFromParams(kind, raw);
+    if (route) return route;
   }
   return null;
 };
 
-export const sectionOf = (destination: Destination): Section =>
-  specOf(destination.kind).section;
+export const sectionOf = (route: Route): Section => specOf(route.kind).section;
 
 export const titleOf = (kind: DestinationKind): I18nKey => specOf(kind).title;
 
@@ -607,26 +577,22 @@ const upKindOf = (kind: DestinationKind): DestinationKind | null => {
   }
 };
 
-/**
- * The screen above a destination of `kind` with `params`: it keeps the params
- * its own kind shares with them, or goes a level higher when they do not
- * parse; null on a tab root.
- */
-export const upOfParams = (
+const upOfFields = (
   kind: DestinationKind,
-  params: Readonly<Record<string, unknown>>,
-): Destination | null => {
+  fields: Readonly<Record<string, unknown>>,
+): Route | null => {
   const upKind = upKindOf(kind);
   if (upKind === null) return null;
   const up: Record<string, unknown> = { kind: upKind };
   for (const name of Object.keys(specOf(upKind).params))
-    up[name] = params[name];
-  return isDestinationOf(upKind, up) ? up : upOfParams(upKind, params);
+    up[name] = fields[name];
+  return isRouteOf(upKind, up) ? up : upOfFields(upKind, fields);
 };
 
 /**
- * The screen one level up, which back opens only when nothing is behind the
- * current screen, as after a cold start on a deep link; null on a tab root.
+ * The screen one level up, keeping the `SaltedId`s it shares with `route`;
+ * back opens it only when nothing is behind the current screen, as after a
+ * cold start on a deep link. Null on a tab root.
  */
-export const upOf = (destination: Destination): Destination | null =>
-  upOfParams(destination.kind, destination);
+export const upOf = (route: Route): Route | null =>
+  upOfFields(route.kind, fieldsOf(route));

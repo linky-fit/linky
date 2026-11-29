@@ -1,26 +1,26 @@
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { Button, CodeBlock, ListRow, Sheet, Stack, Text } from "@linky-fit/ui";
-import { Redirect } from "expo-router";
+import { Redirect, router } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { AppScreen } from "./AppScreen";
-import { push, useDestination } from "./navigate";
+import { useRoute } from "./navigate";
 import {
-  destinationFromParams,
   destinationKinds,
-  pathOf,
+  routeFromParams,
+  routePath,
   routes,
   titleOf,
   upOf,
-  type Destination,
   type DestinationKind,
+  type Route,
 } from "./routes";
 
-const childrenOf = (destination: Destination): ReadonlyArray<Destination> =>
+const childrenOf = (route: Route): ReadonlyArray<Route> =>
   destinationKinds
-    .map((kind) => destinationFromParams(kind, {}))
+    .map((kind) => routeFromParams(kind, {}))
     .filter(
-      (child): child is Destination =>
-        child !== null && upOf(child)?.kind === destination.kind,
+      (child): child is Route =>
+        child !== null && upOf(child)?.kind === route.kind,
     );
 
 /** Until a destination's screen is built: its title, the screens below it and its path in a sheet. Deleted with the last placeholder. */
@@ -32,21 +32,21 @@ export function NotBuilt({
   /** What the placeholder already lists, e.g. a list's entries. */
   readonly children?: ReactNode;
 }) {
-  const destination = useDestination(kind);
-  if (destination === null)
-    return <Redirect href={pathOf({ kind: routes[kind].section })} />;
+  const route = useRoute(kind);
+  if (route === null)
+    return <Redirect href={routePath({ kind: routes[kind].section })} />;
   return (
-    <AppScreen destination={destination}>
-      <NotBuiltBody destination={destination}>{children}</NotBuiltBody>
+    <AppScreen route={route}>
+      <NotBuiltBody route={route}>{children}</NotBuiltBody>
     </AppScreen>
   );
 }
 
 export function NotBuiltBody({
-  destination,
+  route,
   children,
 }: {
-  readonly destination: Destination;
+  readonly route: Route;
   readonly children?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -56,12 +56,12 @@ export function NotBuiltBody({
       <Text color="$colorMuted">{t("screenNotBuilt")}</Text>
       {children}
       <Stack gap="$none">
-        {childrenOf(destination).map((child) => (
+        {childrenOf(route).map((child) => (
           <ListRow
             key={child.kind}
             title={t(titleOf(child.kind))}
             testID={`open-${child.kind}`}
-            onPress={() => push(child)}
+            onPress={() => router.push(routePath(child))}
           />
         ))}
       </Stack>
@@ -73,7 +73,7 @@ export function NotBuiltBody({
         onOpenChange={setDetailsOpen}
         title={t("details")}
       >
-        <CodeBlock>{pathOf(destination)}</CodeBlock>
+        <CodeBlock>{routePath(route)}</CodeBlock>
       </Sheet>
     </Stack>
   );
