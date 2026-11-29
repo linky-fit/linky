@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { AutoPayLimitScreen } from "../../../src/wallet/AutoPayLimitScreen";
 
-export default function AdvancedAutoPayLimitScreen() {
-  return <NotBuilt kind="advancedAutoPayLimit" />;
+export default function AdvancedAutoPayLimitRoute() {
+  return <AutoPayLimitScreen />;
 }
