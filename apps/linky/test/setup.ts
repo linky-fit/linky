@@ -1,7 +1,10 @@
 import { afterEach, vi } from "vitest";
 import {
   setTestRouteFocused,
+  setTestStack,
   subscribeTestRouteFocus,
+  subscribeTestStack,
+  TABS_ONLY,
   testRoute,
 } from "./route";
 
@@ -20,7 +23,10 @@ window.matchMedia = (media: string): MediaQueryList => ({
   dispatchEvent: () => false,
 });
 
-afterEach(() => setTestRouteFocused(true));
+afterEach(() => {
+  setTestRouteFocused(true);
+  setTestStack(TABS_ONLY);
+});
 
 // Screens render outside a navigator; they read their route from `testRoute`.
 vi.mock("expo-router", async () => {
@@ -41,13 +47,20 @@ vi.mock("expo-router", async () => {
       useSyncExternalStore(subscribeTestRouteFocus, () => testRoute.focused),
     useLocalSearchParams: () => testRoute.params,
     usePathname: () => testRoute.pathname,
-    // The tabs sit at the bottom of the signed-in stack, as after a normal start.
     useRootNavigationState: () => ({
       routes: [
         {
           state: {
             routes: [
-              { name: "(app)", state: { routes: [{ name: "(tabs)" }] } },
+              {
+                name: "(app)",
+                state: {
+                  routes: useSyncExternalStore(
+                    subscribeTestStack,
+                    () => testRoute.stack,
+                  ),
+                },
+              },
             ],
           },
         },

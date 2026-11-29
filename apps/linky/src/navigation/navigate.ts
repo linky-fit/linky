@@ -5,7 +5,7 @@ import {
   usePathname,
   useRootNavigationState,
 } from "expo-router";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { deviceSaltAtom } from "./deviceSalt";
 import {
   destinationKinds,
@@ -54,7 +54,7 @@ const stackRoutePath = ({ name, params = {} }: StackRoute): string | null => {
   return route && routePath(route);
 };
 
-/** A push expo-router queued and applies on a later render, over the screen that was on top. */
+/** A push expo-router queued and applies on a later render, over the screen that was on top; dropped once applied. */
 interface QueuedPush {
   readonly path: string;
   readonly over: string | null | undefined;
@@ -75,6 +75,9 @@ export const useNavigate = () => {
   const top = paths.at(-1);
   const below = paths.at(-2);
   const queuedPush = useRef<QueuedPush | null>(null);
+  useEffect(() => {
+    if (queuedPush.current?.path === top) queuedPush.current = null;
+  }, [top]);
   return useMemo(() => {
     const pushPath = (path: string) => {
       const queued = queuedPush.current;

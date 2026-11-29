@@ -116,14 +116,23 @@ test("navigation follows browser history without remounting the shell, and a res
     expect(await shellMounts(page)).toBe(1);
   });
 
-  await test.step("a list-pane row clicked twice opens its screen once", async () => {
+  await test.step("a list-pane row clicked twice opens its screen once, and opens it again right after back", async () => {
     const rail = page.getByRole("navigation", { name: "Menu" });
     await rail.getByRole("button", { name: "Settings" }).click();
     await expectRoute(page, "settings");
-    await page
+    const row = page
       .getByTestId("section-list-pane")
-      .getByTestId("open-settingsLanguage")
-      .dblclick();
+      .getByTestId("open-settingsLanguage");
+    await row.dblclick();
+    await expectRoute(page, "settings/language");
+    await page.goBack();
+    await expectRoute(page, "settings");
+    // Within the second a queued push is remembered.
+    await row.click();
+    await expectRoute(page, "settings/language");
+    await topBarBack(page);
+    await expectRoute(page, "settings");
+    await row.click();
     await expectRoute(page, "settings/language");
     await page.goBack();
     await expectRoute(page, "settings");
