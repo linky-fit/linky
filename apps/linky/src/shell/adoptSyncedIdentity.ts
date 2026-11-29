@@ -1,19 +1,29 @@
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import type { SyncedNostrIdentity } from "@linky-fit/linky-core/lib/syncedNostrIdentity";
+import {
+  syncedNostrIdentityMatchesLocal,
+  type SyncedNostrIdentity,
+} from "@linky-fit/linky-core/lib/syncedNostrIdentity";
 import type {
+  KeyValuePort,
   LifecyclePort,
   SecretsPort,
 } from "@linky-fit/linky-core/platform/ports";
 import { NOSTR_NSEC_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
+import {
+  getInitialNostrIdentitySource,
+  getInitialNostrIdentitySwitchedAtSec,
+} from "@linky-fit/linky-core/utils/storage";
 
 /**
  * Makes the identity another device switched to this device's active one and
- * restarts into it once its nsec reads back; a store that did not keep it
+ * restarts into it once boot would read it back as adopted: the nsec, the
+ * identity source and the switch time. A store that did not keep one of them
  * leaves the adoption to the next launch.
  */
 export const adoptSyncedIdentity = async (
   ports: {
     readonly secrets: Pick<SecretsPort, "persistActiveNsec" | "read">;
+    readonly kv: Pick<KeyValuePort, "getItem" | "setItem" | "removeItem">;
     readonly lifecycle: Pick<LifecyclePort, "reload">;
   },
   identity: SyncedNostrIdentity,
@@ -34,7 +44,14 @@ export const adoptSyncedIdentity = async (
       () => ports.secrets.read(NOSTR_NSEC_STORAGE_KEY),
       () => null,
     );
-  if (stored?._tag === "Found" && stored.value === identity.nsec) {
+  if (
+    stored?._tag === "Found" &&
+    syncedNostrIdentityMatchesLocal(identity, {
+      nsec: stored.value,
+      source: getInitialNostrIdentitySource(ports.kv),
+      switchedAtSec: getInitialNostrIdentitySwitchedAtSec(ports.kv),
+    })
+  ) {
     ports.lifecycle.reload();
     return;
   }
