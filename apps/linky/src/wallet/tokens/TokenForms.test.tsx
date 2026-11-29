@@ -5,7 +5,7 @@ import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCom
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { act } from "react";
 import { testTokenText } from "../../../test/cashuToken";
-import { byTestId, press } from "../../../test/dom";
+import { buttonNamed, byTestId, press } from "../../../test/dom";
 import { render, settle } from "../../../test/render";
 import { fakeWalletCommands } from "../../../test/walletCommands";
 
@@ -22,6 +22,9 @@ vi.mock("@linky-fit/linky-core/react/wallet/useWalletTokens", () => ({
 }));
 vi.mock("./useWalletTokens", () => ({
   useWalletTokens: () => ({
+    cashuEmitAmount: "1200",
+    setCashuEmitAmount: vi.fn(),
+    emitCashuToken: vi.fn(async () => {}),
     cashuBulkCheckIsBusy: false,
     checkAllCashuTokensAndDeleteInvalid: vi.fn(async () => {}),
     checkIssuedCashuTokensAndDeleteClaimed: vi.fn(async () => ({
@@ -31,6 +34,9 @@ vi.mock("./useWalletTokens", () => ({
 }));
 vi.mock("../useBalance", () => ({
   useLoadedBalance: () => ({
+    cashuBalance: 996,
+    cashuBalanceAfterMelt: 1490,
+    cashuHasMultipleAcceptedMints: true,
     cashuIsBusy: false,
     cashuMeltToMainMintButtonLabel: "Move funds to cashu.cz",
   }),
@@ -40,6 +46,7 @@ vi.mock("../useMintMoveOffer", () => ({
 }));
 
 import { CashuProofsScreen } from "./CashuProofsScreen";
+import { CashuTokenEmitScreen } from "./CashuTokenEmitScreen";
 import { CashuTokenNewScreen } from "./CashuTokenNewScreen";
 
 const TOKEN = testTokenText;
@@ -128,5 +135,16 @@ describe("CashuProofsScreen", () => {
     expect(rows[1]?.textContent).toMatch(/unknown/i);
     await press(byTestId(container, "proofs-move-to-default"));
     expect(fake.offerMove).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("CashuTokenEmitScreen", () => {
+  beforeEach(() => fake.offerMove.mockClear());
+
+  it("offers the move into the default mint for an amount only the other mint's funds cover", async () => {
+    const container = await render(<CashuTokenEmitScreen />);
+    await press(buttonNamed(container, "Move funds to cashu.cz"));
+    // An argument would name the shortfall's pair, which this offer has none of.
+    expect(fake.offerMove).toHaveBeenCalledWith();
   });
 });
