@@ -158,6 +158,8 @@ services:
         VITE_PUSH_SERVER_URL: http://localhost:8787
         # Installs window.__linkyE2E, the seed/read hooks the Playwright suites use.
         VITE_E2E: "1"
+        # `bun run e2e expo` builds the Expo web export of apps/linky instead.
+        WEB_BUNDLER: ${LINKY_E2E_WEB_BUNDLER:-vite}
     ports:
       - "${LINKY_E2E_WEB_PORT:-5176}:80"
     healthcheck:

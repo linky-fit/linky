@@ -1,0 +1,6 @@
+/**
+ * The specs the Expo web build of apps/linky passes, run by `bun run e2e expo`.
+ * Each stage of the rewrite adds the specs its screens satisfy; the Vite
+ * target runs every spec but `expo/`, whatever this list holds.
+ */
+export const EXPO_SPECS: ReadonlyArray<string> = ["expo/navigation.spec.ts"];
