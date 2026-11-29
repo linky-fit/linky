@@ -395,9 +395,14 @@ const specOf = (kind: DestinationKind): RouteSpec => routes[kind];
  * holds no `%` and no `/`, so it reads the same however often a router decodes
  * it. expo-router 58 decodes a dynamic segment twice (once matching the path,
  * once in `useLocalSearchParams`), which turns `%252F` into a separator.
+ * A segment of only dots is escaped too, since the browser drops `.` and `..`.
  */
-export const encodeSegment = (value: string): string =>
-  encodeURIComponent(value).replaceAll("~", "~~").replaceAll("%", "~");
+export const encodeSegment = (value: string): string => {
+  const segment = encodeURIComponent(value)
+    .replaceAll("~", "~~")
+    .replaceAll("%", "~");
+  return /^\.+$/.test(segment) ? segment.replaceAll(".", "~2E") : segment;
+};
 
 export const decodeSegment = (segment: string): string | null => {
   try {
@@ -415,14 +420,17 @@ const fieldsOf = (
   destination: Destination,
 ): Readonly<Record<string, unknown>> => destination;
 
-/** The path that opens a destination. */
+/** The path that opens a destination; throws when a param is empty, which would drop its segment. */
 export const pathOf = (destination: Destination): string =>
   specOf(destination.kind).pattern.replace(
     /\[(\w+)\]/g,
     (_match, name: string) => {
       const codec = specOf(destination.kind).params[name];
       const value = fieldsOf(destination)[name];
-      return encodeSegment(codec ? codec.format(value) : String(value));
+      const segment = codec ? codec.format(value) : String(value);
+      if (segment === "")
+        throw new Error(`A ${destination.kind} destination needs its ${name}`);
+      return encodeSegment(segment);
     },
   );
 
