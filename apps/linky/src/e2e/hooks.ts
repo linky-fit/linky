@@ -34,10 +34,9 @@ export const useShellMountCount = (): void =>
     if (appConfig.isE2e) shellMounts += 1;
   }, []);
 
-export const useE2eMelts = (): void => {
+const useMeltsObserver = (): void => {
   const { operations, unspentProofs } = useWalletInventory();
   useEffect(() => {
-    if (!appConfig.isE2e) return;
     melts = operations
       .filter(({ kind }) => kind === "melt")
       .map(({ id, status }) => ({
@@ -48,3 +47,7 @@ export const useE2eMelts = (): void => {
       }));
   }, [operations, unspentProofs]);
 };
+
+export const useE2eMelts: () => void = appConfig.isE2e
+  ? useMeltsObserver
+  : () => {};
