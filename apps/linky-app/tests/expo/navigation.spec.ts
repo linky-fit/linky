@@ -80,7 +80,7 @@ test("navigation follows browser history without remounting the shell, and a res
     await tab(page, "Contacts");
     await expectRoute(page, "contacts");
     expect(await page.evaluate(() => history.length)).toBe(entries);
-    await open(page, "contactNew");
+    await page.locator("[data-testid=contact-add-button]:visible").click();
     await expectRoute(page, "contact/new");
     await page.goBack();
     await expectRoute(page, "contacts");

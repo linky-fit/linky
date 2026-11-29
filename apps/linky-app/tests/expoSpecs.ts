@@ -3,4 +3,7 @@
  * Each stage of the rewrite adds the specs its screens satisfy; the Vite
  * target runs every spec but `expo/`, whatever this list holds.
  */
-export const EXPO_SPECS: ReadonlyArray<string> = ["expo/navigation.spec.ts"];
+export const EXPO_SPECS: ReadonlyArray<string> = [
+  "expo/navigation.spec.ts",
+  "expo/contacts.spec.ts",
+];
