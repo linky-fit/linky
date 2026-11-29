@@ -502,12 +502,14 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
       });
 
     /**
-     * The largest amount whose total fits `spendable`. Nothing above
-     * `spendable` fits, since the total is at least the amount. Stepping down
-     * by each overshoot reaches a fitting amount (at most
+     * A bounded search for an amount whose total fits `spendable`. Nothing
+     * above `spendable` fits, since the total is at least the amount.
+     * Stepping down by each overshoot reaches a fitting amount (at most
      * `MAX_AMOUNT_ATTEMPTS` pricings); bisecting between it and the smallest
-     * amount priced over then finds the one whose next sat up does not fit,
-     * in `ceil(log2(that overshoot))` more pricings.
+     * amount priced over takes `ceil(log2(that overshoot))` more. The result
+     * is the largest fitting amount when the total grows with the amount; a
+     * split into more proofs can make a smaller amount cost more, and the
+     * bisection may then return a smaller amount that fits.
      */
     const priceSweep = (
       draft: AutoswapDraft,
