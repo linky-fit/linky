@@ -5,12 +5,13 @@ import {
   makeNip98AuthHeader,
   UnixSeconds,
 } from "@linky-fit/linkstr";
-import { Result, Schema } from "effect";
+import { Option, Result, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { getInspectorEmissionEnabled } from "../../inspector/inspector";
 import { reportInspectorRows } from "../../inspector/inspector";
 import { JsonValue } from "../../types/json";
 import {
+  LOCAL_NPUB_CASH_ADOPTING_QUOTES_STORAGE_KEY_PREFIX,
   LOCAL_NPUB_CASH_CLAIM_INBOX_STORAGE_KEY_PREFIX,
   LOCAL_NPUB_CASH_CLAIM_LAST_ATTEMPT_STORAGE_KEY_PREFIX,
   LOCAL_NPUB_CASH_CLAIM_LOCK_STORAGE_KEY_PREFIX,
@@ -206,12 +207,64 @@ const reportUpstreamQuotesListed = (
   ]);
 };
 
-/** Claim state of the page: tokens kept only in memory, and whether a claim runs. */
+/**
+ * The lightning-address quotes this device started to adopt and has not
+ * settled. A topup resume can mint such a quote before the sweep does; the
+ * sweep, not the topup flow, then records its receipt.
+ */
+export interface NpubCashAdoptingQuotes {
+  readonly add: (mint: string, quoteId: string) => void;
+  readonly remove: (mint: string, quoteId: string) => void;
+  readonly has: (mint: string, quoteId: string) => boolean;
+}
+
+const decodeAdoptingQuotes = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Array(Schema.String)),
+);
+
+export const makeNpubCashAdoptingQuotes = (
+  kv: KeyValuePort,
+  ownerKey: (prefix: string) => string,
+): NpubCashAdoptingQuotes => {
+  const key = ownerKey(LOCAL_NPUB_CASH_ADOPTING_QUOTES_STORAGE_KEY_PREFIX);
+  const entryOf = (mint: string, quoteId: string) =>
+    `${normalizeMintUrl(mint)} ${quoteId}`;
+  const read = (): ReadonlyArray<string> =>
+    Option.getOrElse(decodeAdoptingQuotes(kv.getItem(key) ?? ""), () => []);
+  const write = (entries: ReadonlyArray<string>) => {
+    if (entries.length === 0) kv.removeItem(key);
+    // Refused storage leaves the receipt to whichever call mints the quote, as before the marks.
+    else kv.trySetItem(key, JSON.stringify(entries));
+  };
+  return {
+    add: (mint, quoteId) => {
+      const entry = entryOf(mint, quoteId);
+      const entries = read();
+      if (!entries.includes(entry)) write([...entries, entry]);
+    },
+    remove: (mint, quoteId) => {
+      const entry = entryOf(mint, quoteId);
+      const entries = read();
+      if (entries.includes(entry))
+        write(entries.filter((known) => known !== entry));
+    },
+    has: (mint, quoteId) => read().includes(entryOf(mint, quoteId)),
+  };
+};
+
+/** The session owner's adopting quotes, once the owner is known. */
+export const npubCashAdoptingQuotesAtom = Atom.readable((get) =>
+  AsyncResult.map(get(ownerStorageAtom), (storage) =>
+    makeNpubCashAdoptingQuotes(get(platformAtom).kv, storage.key),
+  ),
+);
+
 /** The default mint npub.cash last accepted from this device, so a choice is sent there once. */
 export const npubCashSyncedMintAtom = Atom.keepAlive(
   Atom.make<string | null>(null),
 );
 
+/** Claim state of the page: tokens kept only in memory, and whether a claim runs. */
 export interface NpubCashSession {
   inFlight: boolean;
   unsaved: ReadonlyArray<string>;
@@ -230,6 +283,7 @@ const npubCashSessionAtom = Atom.keepAlive(
 );
 
 export interface NpubCashDeps {
+  readonly adoptingQuotes: NpubCashAdoptingQuotes;
   readonly allowTestMints: boolean;
   readonly currentNpub: string | null;
   readonly currentNsec: string | null;
@@ -237,7 +291,7 @@ export interface NpubCashDeps {
   readonly kv: KeyValuePort;
   readonly linkshu: Pick<
     LinkshuCommands,
-    "adoptPaidCashuQuote" | "receiveCashuToken"
+    "adoptPaidCashuQuote" | "readCashuTopupOperation" | "receiveCashuToken"
   >;
   readonly logPaymentEvent: PaymentLog["logPaymentEvent"];
   readonly ops: Pick<WalletOps, "runQueuedTask">;
@@ -248,8 +302,16 @@ export interface NpubCashDeps {
 }
 
 export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
-  const { kv, linkshu, logPaymentEvent, ops, ownerKey, servers, session } =
-    deps;
+  const {
+    adoptingQuotes,
+    kv,
+    linkshu,
+    logPaymentEvent,
+    ops,
+    ownerKey,
+    servers,
+    session,
+  } = deps;
   const authHeader = (
     url: string,
     method: string,
@@ -420,6 +482,39 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
   ): Promise<boolean> => {
     // Left in the ledger: turning test mints back on adopts it.
     if (isHiddenTestMint(quote.mint, deps.allowTestMints)) return false;
+    adoptingQuotes.add(quote.mint, quote.quoteId);
+    const settled = await adoptOnce(quote, events);
+    if (settled) adoptingQuotes.remove(quote.mint, quote.quoteId);
+    return settled;
+  };
+
+  const reportAdopted = (
+    quote: UpstreamPaidQuote,
+    payment: NpubCashReceived,
+    events: NpubCashClaimEvents,
+  ) => {
+    logReceived({
+      ...payment,
+      unit: "sat",
+      details: { lightningInvoice: quote.invoice, quoteId: quote.quoteId },
+    });
+    events.onReceived(payment);
+  };
+
+  /** A quote this device began adopting and a topup resume minted: its receipt is still to report. */
+  const mintedByResume = async (quote: UpstreamPaidQuote) => {
+    if (!adoptingQuotes.has(quote.mint, quote.quoteId)) return null;
+    const operation = await linkshu.readCashuTopupOperation(
+      quote.mint,
+      quote.quoteId,
+    );
+    return operation?.status === "done" ? operation : null;
+  };
+
+  const adoptOnce = async (
+    quote: UpstreamPaidQuote,
+    events: NpubCashClaimEvents,
+  ): Promise<boolean> => {
     const outcome = await ops.runQueuedTask(() =>
       linkshu.adoptPaidCashuQuote({
         mint: quote.mint,
@@ -432,23 +527,36 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
     );
     if (Result.isSuccess(outcome)) {
       const receipt = outcome.success;
-      const payment = {
-        amount: receipt.amount,
-        mint: receipt.mint,
-        operationId: receipt.operationId,
-        method: "lightning_address",
-        knownTokens: [receipt.tokenText],
-      } as const;
-      logReceived({
-        ...payment,
-        unit: "sat",
-        details: { lightningInvoice: quote.invoice, quoteId: quote.quoteId },
-      });
-      events.onReceived(payment);
+      reportAdopted(
+        quote,
+        {
+          amount: receipt.amount,
+          mint: receipt.mint,
+          operationId: receipt.operationId,
+          method: "lightning_address",
+          knownTokens: [receipt.tokenText],
+        },
+        events,
+      );
       return true;
     }
     const error = outcome.failure;
-    if (error._tag === "QuoteAlreadyIssued") return true;
+    if (error._tag === "QuoteAlreadyIssued") {
+      const minted = await mintedByResume(quote);
+      if (minted !== null)
+        reportAdopted(
+          quote,
+          {
+            amount: minted.amount,
+            mint: minted.mint,
+            operationId: minted.id,
+            method: "lightning_address",
+            knownTokens: [],
+          },
+          events,
+        );
+      return true;
+    }
     // Another call of this wallet is minting it; a later sweep settles it.
     if (error._tag === "QuoteInProgress") return false;
     const definitive = error._tag === "MintRejected";
@@ -576,6 +684,10 @@ export const npubCashCommandsAtom = Atom.readable((get) =>
     }),
     ({ linkshu, paymentLog, storage }) =>
       makeNpubCashCommands({
+        adoptingQuotes: makeNpubCashAdoptingQuotes(
+          get(platformAtom).kv,
+          storage.key,
+        ),
         allowTestMints: get(allowTestMintsAtom),
         currentNpub: get(currentNpubAtom),
         currentNsec: get(currentNsecAtom),

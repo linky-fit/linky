@@ -12,6 +12,7 @@ import {
 import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
 import { PaymentRequestId } from "@linky-fit/linkshu/payment-request";
 import { Result } from "effect";
+import { AsyncResult } from "effect/reactivity";
 import { nip19 } from "nostr-tools";
 import React, { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -30,6 +31,12 @@ vi.mock("../../../hooks/useRouting", () => ({
 }));
 
 import { parseCashuPaymentRequestMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
+import {
+  makeNpubCashAdoptingQuotes,
+  npubCashAdoptingQuotesAtom,
+  type NpubCashAdoptingQuotes,
+} from "@linky-fit/linky-core/state/wallet/npubCash";
+import { localStorageKv } from "../../../utils/storage";
 import type { ReceivedSatByRequestId } from "@linky-fit/linky-core/lib/paymentRequestStatus";
 import { useTopupFlow, useTopupInvoice } from "./useTopupFlow";
 
@@ -89,6 +96,7 @@ type Flow = ReturnType<typeof useTopupFlow> &
   ReturnType<typeof useTopupInvoice>;
 
 interface SetupOptions {
+  adoptingQuotes?: NpubCashAdoptingQuotes;
   resumePendingCashuTopups?: ResumePendingCashuTopups;
   routeKind?: Route["kind"];
   startCashuTopup?: StartCashuTopup;
@@ -96,6 +104,7 @@ interface SetupOptions {
 }
 
 const setup = async ({
+  adoptingQuotes,
   resumePendingCashuTopups,
   routeKind = "topupInvoice",
   startCashuTopup,
@@ -149,7 +158,19 @@ const setup = async ({
   };
 
   const { unmount } = await renderIntoDocument(
-    <RegistryContext.Provider value={AtomRegistry.make()}>
+    <RegistryContext.Provider
+      value={AtomRegistry.make({
+        initialValues:
+          adoptingQuotes === undefined
+            ? []
+            : [
+                [
+                  npubCashAdoptingQuotesAtom,
+                  AsyncResult.success(adoptingQuotes),
+                ],
+              ],
+      })}
+    >
       <Harness />
     </RegistryContext.Provider>,
   );
@@ -397,6 +418,28 @@ describe("useTopupFlow", () => {
     );
     expect(harness.flow().topupInvoice).toBeNull();
     await harness.unmount();
+  });
+
+  it("leaves a resumed quote the npub.cash sweep began adopting to the sweep's receipt", async () => {
+    const quote = topupQuote("quote-adopting");
+    const adoptingQuotes = makeNpubCashAdoptingQuotes(
+      localStorageKv,
+      (prefix) => `${prefix}.owner`,
+    );
+    adoptingQuotes.add(quote.mint, quote.quoteId);
+    const deferred = deferredHandle(quote);
+    const harness = await setup({
+      adoptingQuotes,
+      resumePendingCashuTopups: async () => [deferred.handle],
+      routeKind: "wallet",
+    });
+
+    await deferred.settle(Result.succeed(topupReceipt(quote)));
+
+    expect(harness.logPaymentEvent).not.toHaveBeenCalled();
+    expect(harness.showPaidOverlay).not.toHaveBeenCalled();
+    await harness.unmount();
+    localStorage.clear();
   });
 });
 
