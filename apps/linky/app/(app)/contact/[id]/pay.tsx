@@ -1,5 +1,5 @@
-import { ContactPlaceholder } from "../../../../src/contacts/ContactPlaceholder";
+import { ContactPayScreen } from "../../../../src/wallet/ContactPayScreen";
 
-export default function ContactPayScreen() {
-  return <ContactPlaceholder kind="contactPay" />;
+export default function ContactPayRoute() {
+  return <ContactPayScreen />;
 }

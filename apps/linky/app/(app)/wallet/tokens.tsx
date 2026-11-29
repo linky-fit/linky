@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { CashuTokensScreen } from "../../../src/wallet/tokens/CashuTokensScreen";
 
-export default function CashuTokensScreen() {
-  return <NotBuilt kind="cashuTokens" />;
+export default function CashuTokensRoute() {
+  return <CashuTokensScreen />;
 }

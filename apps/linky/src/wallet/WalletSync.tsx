@@ -15,7 +15,10 @@ import {
 } from "@linky-fit/linky-core/react/useLinksync";
 import { useProvideOwnerCommands } from "@linky-fit/linky-core/react/useProvideOwnerCommands";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { useRememberFirstPayment } from "@linky-fit/linky-core/react/wallet/paymentUi";
+import {
+  useRememberFirstPayment,
+  type Shortfall,
+} from "@linky-fit/linky-core/react/wallet/paymentUi";
 import { useAllowTestMints } from "@linky-fit/linky-core/react/wallet/useAllowTestMints";
 import { useCashuDomain } from "@linky-fit/linky-core/react/wallet/useCashuDomain";
 import { useDefaultMint } from "@linky-fit/linky-core/react/wallet/useDefaultMint";
@@ -43,6 +46,7 @@ import { useTransferCleanup } from "@linky-fit/linky-core/react/wallet/useTransf
 import { useWalletInventory } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
 import { useWalletOps } from "@linky-fit/linky-core/react/wallet/useWalletOps";
 import { useWalletResumes } from "@linky-fit/linky-core/react/wallet/useWalletResumes";
+import { useIssuedTokenClaimWatch } from "@linky-fit/linky-core/react/wallet/useWalletTokens";
 import { usePaymentLog } from "@linky-fit/linky-core/react/wallet/useWalletStorage";
 import { ownedLightningAddressesAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
@@ -65,6 +69,7 @@ import { lightningInvoiceAutoPayLimitAtom } from "@linky-fit/linky-core/state/wa
 import { receiveTokenDraftAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import type { StoredProof, TokenTransfer } from "@linky-fit/linkshu";
 import { useCallback, useEffect, useRef } from "react";
 import { readClipboardText, useCopyText } from "../contacts/clipboard";
 import { useCurrentRoute } from "../navigation/navigate";
@@ -72,9 +77,12 @@ import { presetMints } from "../platform/config";
 import { useNetworkReady } from "../shell/useNetworkReady";
 import { useForgetTopupInvoiceRequestOffRoute } from "./topupInvoiceRequest";
 import { useLinkshuCommands } from "./useLinkshuCommands";
+import { useMintMoveOffer } from "./useMintMoveOffer";
 import { useWalletNavigation } from "./walletNavigation";
 
 const NO_MESSAGES: ReadonlyArray<LocalNostrMessage> = [];
+const NO_PROOFS: ReadonlyArray<StoredProof> = [];
+const NO_TRANSFERS: ReadonlyArray<TokenTransfer> = [];
 // The resumers run again when their commands come back with the app becoming ready.
 const NO_RECONNECT: SubscribeReconnect = () => () => {};
 const NO_NOTIFICATION = async () => {};
@@ -229,10 +237,13 @@ export function WalletSync() {
     setLnAddressPayNote: draft.setLnAddressPayNote,
     setPayAmount: useAtomSet(payAmountAtom),
   });
-  // Moving funds between mints arrives with the mint screens; until then a payment no one mint covers is insufficient.
+  const offerMintMove = useMintMoveOffer();
   const reportShortfall = useCallback(
-    () => setStatus(t("payInsufficient")),
-    [setStatus, t],
+    (shortfall: Shortfall) => {
+      if (shortfall._tag === "NeedsMintMove") offerMintMove(shortfall);
+      else setStatus(t("payInsufficient"));
+    },
+    [offerMintMove, setStatus, t],
   );
   const lightning = useLightningPayments({
     dismissPaymentSending,
@@ -275,6 +286,11 @@ export function WalletSync() {
     ready:
       inventory.loaded && networkEnabled && commands?.receiveCashuToken != null,
     saveCashuFromText,
+  });
+  // Claims of issued tokens elsewhere: checked when ready and every minute while any token is out.
+  useIssuedTokenClaimWatch({
+    walletProofs: ready ? inventory.proofs : NO_PROOFS,
+    walletTransfers: ready ? inventory.transfers : NO_TRANSFERS,
   });
   useDeferredReceiveRetry({
     // Hidden test-mint deferrals are retried too, so they keep the backoff running.

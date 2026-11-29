@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { ReceiveMethodScreen } from "../../../src/wallet/ReceiveMethodScreen";
 
-export default function SettingsReceiveMethodScreen() {
-  return <NotBuilt kind="settingsReceiveMethod" />;
+export default function SettingsReceiveMethodRoute() {
+  return <ReceiveMethodScreen />;
 }

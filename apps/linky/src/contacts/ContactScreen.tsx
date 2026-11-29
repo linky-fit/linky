@@ -34,6 +34,7 @@ import { Redirect } from "expo-router";
 import { useMemo } from "react";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate, useRoute } from "../navigation/navigate";
+import { useLoadedBalance } from "../wallet/useBalance";
 import { routePath, type RouteOf } from "../navigation/routes";
 import { useCopyText } from "./clipboard";
 import { useRouteContact, type SavedContact } from "./useRouteContact";
@@ -93,6 +94,7 @@ function ContactDetail({
   const currenciesOf = useProxyPaymentCurrenciesOf();
   const payWithCashuEnabled = useAtomValue(payWithCashuEnabledAtom);
   const openContactPay = useOpenContactPay(useContactsNavigate(route));
+  const balance = useLoadedBalance();
   const npub = normalizeNpubIdentifier(contact.npub ?? "");
   const ln = (contact.lnAddress ?? "").trim();
   const verifiedNip05Npub = ln ? npub : null;
@@ -111,6 +113,8 @@ function ContactDetail({
   const verified =
     Boolean(verifiedNip05) && verifiedNip05?.toLowerCase() === ln.toLowerCase();
   const canPay = ln.length > 0 || (payWithCashuEnabled && canMessage);
+  const canStartPay =
+    balance !== null && balance.cashuBalance > 0 && !balance.cashuIsBusy;
   const isFeedbackContact = npub === FEEDBACK_CONTACT_NPUB;
   const status = formatDisplayGeneralStatus({
     status: npub ? (statuses[npub] ?? null) : null,
@@ -181,6 +185,8 @@ function ContactDetail({
               icon={isFeedbackContact ? "HeartHandshake" : "HandCoins"}
               label={isFeedbackContact ? t("donate") : t("pay")}
               backgroundColor="$accentSoft"
+              testID="contact-pay"
+              disabled={!canStartPay}
               onPress={() => openContactPay(contact.id)}
             />
           ) : null}

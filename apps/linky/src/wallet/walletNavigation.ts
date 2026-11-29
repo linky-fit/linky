@@ -13,7 +13,7 @@ import { openTab, useNavigate, useTabsAtBottom } from "../navigation/navigate";
 /** Where the wallet's flows lead; a payment detail goes into its screen's atom before the screen opens. */
 export const useWalletNavigation = () => {
   const tabsAtBottom = useTabsAtBottom();
-  const { push } = useNavigate();
+  const { push, replace } = useNavigate();
   const setStatus = useSetStatus();
   const { t } = useTranslation();
   const setLnAddressTarget = useAtomSet(lnAddressPayTargetAtom);
@@ -24,7 +24,7 @@ export const useWalletNavigation = () => {
       leaveToWallet,
       afterTokenSaved: (destination: SaveCashuDestination) => {
         if (destination === "wallet") leaveToWallet();
-        else push({ kind: "cashuTokens" });
+        else replace({ kind: "cashuTokens" });
       },
       openScanned: (destination: ScanDestination) => {
         switch (destination.route) {
@@ -51,6 +51,7 @@ export const useWalletNavigation = () => {
     };
   }, [
     push,
+    replace,
     setLnAddressTarget,
     setLnInvoiceTarget,
     setStatus,
