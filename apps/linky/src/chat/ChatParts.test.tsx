@@ -1,0 +1,323 @@
+import { translations } from "@linky-fit/linky-core/i18n/index";
+import { buildChatMessageViewModels } from "@linky-fit/linky-core/lib/chatMessageViewModels";
+import { serializePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
+import type { CashuTokenMessageInfo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
+import type {
+  LocalNostrMessage,
+  LocalNostrReaction,
+} from "@linky-fit/linky-core/types/appTypes";
+import { act } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { buttonNamed, byTestId, press } from "../../test/dom";
+import { render } from "../../test/render";
+import { ChatComposer, type ChatComposerProps } from "./ChatComposer";
+import { ChatMessageRow, type ChatRowActions } from "./ChatMessageRow";
+
+const t = (key: keyof typeof translations.en) => translations.en[key];
+const BOB = "b".repeat(64);
+const AT = 1_790_000_000;
+
+const message = (
+  id: string,
+  fields: Partial<LocalNostrMessage> = {},
+): LocalNostrMessage => ({
+  id,
+  contactId: "contact-1",
+  direction: "in",
+  content: `text of ${id}`,
+  wrapId: `wrap-${id}`,
+  rumorId: id.padEnd(64, "0"),
+  pubkey: BOB,
+  createdAtSec: AT,
+  status: "sent",
+  ...fields,
+});
+
+const actions = (): ChatRowActions => ({
+  onOpenActions: vi.fn(),
+  onReact: vi.fn(),
+  onOpenNpubContact: vi.fn(),
+  onCycleDisplayUnit: undefined,
+  onMintIconError: vi.fn(),
+  onPayPaymentRequest: vi.fn(),
+  onDeclinePaymentRequest: vi.fn(),
+});
+
+const token = (
+  fields: Partial<CashuTokenMessageInfo>,
+): CashuTokenMessageInfo => ({
+  amount: 21,
+  isHiddenTestMint: false,
+  isValid: true,
+  memo: null,
+  mintDisplay: "mint.test",
+  mintUrl: "https://mint.test",
+  received: false,
+  sent: null,
+  tokenRaw: "cashuBtoken",
+  unit: "sat",
+  ...fields,
+});
+
+const renderRows = async (
+  messages: LocalNostrMessage[],
+  {
+    reactions = new Map<string, LocalNostrReaction[]>(),
+    tokenInfo = () => null,
+    rowActions = actions(),
+    peerSeenUpToSec = 0,
+  }: {
+    reactions?: Map<string, LocalNostrReaction[]>;
+    tokenInfo?: (text: string) => CashuTokenMessageInfo | null;
+    rowActions?: ChatRowActions;
+    peerSeenUpToSec?: number;
+  } = {},
+) => {
+  const viewModels = buildChatMessageViewModels({
+    bankPaymentOfferMessages: [],
+    cashuBalanceAfterMelt: 0,
+    cashuIsBusy: false,
+    chatMessages: messages,
+    chatOwnPubkeyHex: "a".repeat(64),
+    formatDisplayedAmountText: (amount) => `${amount} sat`,
+    peerSeenSinceSec: peerSeenUpToSec > 0 ? 1 : 0,
+    peerSeenUpToSec,
+    reactionsByMessageId: reactions,
+    receivedSatByRequestId: new Map(),
+    t,
+  });
+  return render(
+    <>
+      {viewModels.map((viewModel, index) => (
+        <ChatMessageRow
+          key={viewModel.message.id}
+          viewModel={viewModel}
+          firstUnread={index === 1}
+          locale="en-US"
+          t={t}
+          formatChatDayLabel={() => "Today"}
+          formatDisplayedAmountText={(amount) => `${amount} sat`}
+          getCashuTokenMessageInfo={tokenInfo}
+          getMintIconUrl={() => ({
+            failed: false,
+            host: "mint.test",
+            origin: null,
+            url: null,
+          })}
+          getNpubMessageContactInfo={() => null}
+          actions={rowActions}
+        />
+      ))}
+    </>,
+  );
+};
+
+describe("ChatMessageRow", () => {
+  it("shows the day once, the unread divider before the first unread message, and delivery and seen state", async () => {
+    const container = await renderRows(
+      [
+        message("m1", { direction: "out", createdAtSec: AT }),
+        message("m2", { createdAtSec: AT + 10 }),
+        message("m3", {
+          direction: "out",
+          status: "pending",
+          createdAtSec: AT + 20,
+        }),
+      ],
+      { peerSeenUpToSec: AT + 5 },
+    );
+    expect(container.textContent?.match(/Today/g)).toHaveLength(1);
+    expect(byTestId(container, "chat-unread-divider")?.textContent).toBe(
+      t("chatUnreadDivider"),
+    );
+    const bubbles = container.querySelectorAll("[data-testid=chat-message]");
+    expect(bubbles[0]?.getAttribute("data-seen")).toBe("true");
+    expect(bubbles[2]?.getAttribute("data-pending")).toBe("true");
+    expect(bubbles[2]?.textContent).toContain(t("chatPendingShort"));
+  });
+
+  it("quotes the replied message, marks an edit and leaves a placeholder for a deletion", async () => {
+    const first = message("m1");
+    const container = await renderRows([
+      first,
+      message("m2", {
+        direction: "out",
+        replyToId: first.rumorId,
+        isEdited: true,
+      }),
+      message("m3", { deletedAtSec: AT + 30 }),
+    ]);
+    expect(byTestId(container, "chat-reply-quote")?.textContent).toBe(
+      "text of m1",
+    );
+    expect(container.textContent).toContain(t("chatEdited"));
+    expect(
+      container
+        .querySelector("[data-deleted=true]")
+        ?.textContent?.includes(t("chatMessageDeleted")),
+    ).toBe(true);
+  });
+
+  it("shows a link and a token pill with its state inside the text, and a reaction chip that reacts again", async () => {
+    const rowActions = actions();
+    const reacted = message("m1", {
+      content: "see https://linky.fit and cashuBtoken",
+    });
+    const container = await renderRows([reacted], {
+      rowActions,
+      tokenInfo: (text) =>
+        text === "cashuBtoken"
+          ? token({ isValid: false, received: true })
+          : null,
+      reactions: new Map([
+        [
+          reacted.rumorId ?? "",
+          [
+            {
+              id: "r1",
+              messageId: reacted.rumorId ?? "",
+              reactorPubkey: BOB,
+              emoji: "👍",
+              createdAtSec: AT,
+              wrapId: "w",
+              status: "sent",
+            },
+          ],
+        ],
+      ]),
+    });
+    expect(container.querySelector("a")?.getAttribute("href")).toBe(
+      "https://linky.fit/",
+    );
+    expect(byTestId(container, "cashu-token-pill")?.textContent).toContain(
+      t("cashuAccepted"),
+    );
+    await press(buttonNamed(container, "👍"));
+    expect(rowActions.onReact).toHaveBeenCalledWith(reacted, "👍");
+  });
+
+  it("names an attachment instead of downloading it", async () => {
+    const container = await renderRows([
+      message("m1", {
+        content: serializePrivateImageMessage({
+          encryptedSha256: "a".repeat(64),
+          encryptedSize: 4,
+          encryptionAlgorithm: "aes-gcm",
+          fileName: "receipt.pdf",
+          fileType: "application/pdf",
+          key: "k".repeat(43),
+          nonce: "n".repeat(16),
+          originalSha256: "b".repeat(64),
+          storageEncoding: "raw",
+          type: "linky.private_image.v1",
+          url: "https://blossom.test/file",
+        }),
+      }),
+    ]);
+    expect(byTestId(container, "chat-attachment-row")?.textContent).toBe(
+      `${t("chatPdfMessage")} · receipt.pdf`,
+    );
+    expect(container.querySelector("img")).toBeNull();
+  });
+});
+
+const composerProps = (
+  fields: Partial<ChatComposerProps> = {},
+): ChatComposerProps => ({
+  draft: "",
+  setDraft: vi.fn(),
+  sendBusy: false,
+  onSend: vi.fn(async () => {}),
+  canSend: false,
+  replyContext: null,
+  replyPreviewText: "",
+  onCancelReply: vi.fn(),
+  editContext: null,
+  onCancelEdit: vi.fn(),
+  mentionContacts: [],
+  ownNpub: null,
+  payment: {
+    canPay: true,
+    canRequest: true,
+    canStartPay: true,
+    busy: false,
+    isFeedbackContact: false,
+    pay: vi.fn(),
+    request: vi.fn(),
+  },
+  onAttach: vi.fn(),
+  getCashuTokenMessageInfo: () => null,
+  getMintIconUrl: () => ({
+    failed: false,
+    host: null,
+    origin: null,
+    url: null,
+  }),
+  getNpubMessageContactInfo: () => null,
+  ...fields,
+});
+
+describe("ChatComposer", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("offers pay and request while nothing is typed, and send once there is text", async () => {
+    const empty = composerProps();
+    const container = await render(<ChatComposer {...empty} />);
+    await press(byTestId(container, "chat-pay"));
+    expect(empty.payment.pay).toHaveBeenCalled();
+    expect(byTestId(container, "chat-send")).toBeNull();
+
+    const typed = composerProps({ draft: "Hi", canSend: true });
+    const withText = await render(<ChatComposer {...typed} />);
+    expect(byTestId(withText, "chat-pay")).toBeNull();
+    await press(byTestId(withText, "chat-send"));
+    expect(typed.onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the reply in progress and cancels it", async () => {
+    const props = composerProps({
+      replyContext: {
+        replyToId: "r".repeat(64),
+        rootMessageId: null,
+        replyToContent: "the question",
+      },
+      replyPreviewText: "the question",
+    });
+    const container = await render(<ChatComposer {...props} />);
+    expect(container.textContent).toContain(t("chatReplyingTo"));
+    expect(container.textContent).toContain("the question");
+    await press(
+      container.querySelector<HTMLElement>(`[aria-label="${t("close")}"]`),
+    );
+    expect(props.onCancelReply).toHaveBeenCalled();
+  });
+
+  it("suggests the contacts an @ mention names and inserts the chosen one's npub", async () => {
+    const setDraft = vi.fn();
+    const npub = `npub1${"q".repeat(58)}`;
+    const container = await render(
+      <ChatComposer
+        {...composerProps({
+          draft: "hello @ali",
+          setDraft,
+          mentionContacts: [
+            {
+              name: "Alice",
+              npub,
+              groupName: null,
+              groupNames: [],
+              statusNames: [],
+            },
+          ],
+        })}
+      />,
+    );
+    const area = container.querySelector("textarea");
+    await act(async () => {
+      area?.setSelectionRange(10, 10);
+      area?.dispatchEvent(new Event("select", { bubbles: true }));
+    });
+    await press(byTestId(container, "chat-mention-suggestion"));
+    expect(setDraft).toHaveBeenCalledWith(`hello ${npub} `);
+  });
+});
