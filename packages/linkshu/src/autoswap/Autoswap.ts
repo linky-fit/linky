@@ -15,15 +15,21 @@ import {
 import type { ClaimedQuote, QuoteClaimContext } from "../internal/quoteClaim";
 import { decodeMintQuote, emitQuoteState } from "../internal/quotes";
 import type { DecodedMintQuote } from "../internal/quotes";
-import { proofsAt, totalAmount } from "../internal/proofs";
+import { proofsAt, toDomainProof, totalAmount } from "../internal/proofs";
 import { selectSpendableProofs } from "../internal/spend";
 import type { SpendSelection } from "../internal/spend";
 import { nowSeconds } from "../internal/time";
 import { sat } from "../internal/units";
 import { Melt } from "../melt/Melt";
 import { MeltDraft } from "../melt/domain";
-import type { MeltError } from "../melt/domain";
-import { inputFeeAllowance } from "../mint/internal/keysetFees";
+import type { MeltError, MeltQuote } from "../melt/domain";
+import {
+  feeInclusiveTotal,
+  inputFeeAllowance,
+  inputFeeForProofs,
+  proofsWorthSpending,
+  selectableForTarget,
+} from "../mint/internal/keysetFees";
 import {
   boundKeysetId,
   classifyMintError,
@@ -110,6 +116,38 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
         (raw) => decodeMintQuote(mint, raw),
       );
 
+    /** The stored `available` proofs at `mint` a melt can spend, without a NUT-07 check. */
+    const storedWorthSpending = (wallet: LoadedWallet, mint: MintUrl) =>
+      Effect.map(proofStore.loadUnspent, (proofs) =>
+        proofsWorthSpending(
+          wallet,
+          proofsAt(proofs, mint, sat)
+            .filter((proof) => proof.state === "available")
+            .map(toDomainProof),
+        ),
+      );
+
+    /**
+     * The most paying `quote` can take from the source: the melt inputs,
+     * minted fee-inclusive, plus the funding swap's fee over every proof its
+     * selection can pick for them.
+     */
+    const sourceCost = (
+      quote: MeltQuote,
+    ): Effect.Effect<number, MintUnreachable | MintRejected> =>
+      Effect.gen(function* () {
+        const source = yield* instances.get(quote.mint, sat);
+        const worthy = yield* storedWorthSpending(source, quote.mint);
+        const inputs = feeInclusiveTotal(
+          source,
+          quote.amount + quote.feeReserve,
+        );
+        return (
+          inputs +
+          inputFeeForProofs(source, selectableForTarget(source, worthy, inputs))
+        );
+      });
+
     /**
      * The melt settled at the source, so the target mint sees the payment
      * within a poll or two. Until it does the record stays: `resumePending`
@@ -149,7 +187,7 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
 
     /**
      * The source's melt quote for `quote`'s invoice, when the most paying it
-     * can take (`Melt.cost`, as `estimate` prices `totalFromSource`) stays
+     * can take (`sourceCost`, as `estimate` prices `totalFromSource`) stays
      * within `maxFromSource`. `required` leaves out the claim's input-fee
      * allowance, as the melt's own shortage does, so a sweep steps down by
      * the same rule.
@@ -163,23 +201,23 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
       Result.Result<QuoteId, InsufficientFunds>,
       AutoswapError
     > =>
-      Effect.map(
-        melt
+      Effect.gen(function* () {
+        const meltQuote = yield* melt
           .quote(
             new MeltDraft({ mint: draft.sourceMint, invoice: quote.invoice }),
           )
-          .pipe(Effect.flatMap(melt.cost), Effect.mapError(asAutoswapError)),
-        (cost) =>
-          cost.maxTotal > maxFromSource
-            ? Result.fail(
-                new InsufficientFunds({
-                  mint: draft.sourceMint,
-                  required: Amount.make(Math.max(cost.maxTotal - inputFee, 1)),
-                  available: NonNegativeAmount.make(maxFromSource),
-                }),
-              )
-            : Result.succeed(cost.quote.quoteId),
-      );
+          .pipe(Effect.mapError(asAutoswapError));
+        const maxTotal = yield* sourceCost(meltQuote);
+        return maxTotal > maxFromSource
+          ? Result.fail(
+              new InsufficientFunds({
+                mint: draft.sourceMint,
+                required: Amount.make(Math.max(maxTotal - inputFee, 1)),
+                available: NonNegativeAmount.make(maxFromSource),
+              }),
+            )
+          : Result.succeed(meltQuote.quoteId);
+      });
 
     /** Records the claim on `quote`, pays it from the source, mints at the target. */
     const payAndClaim = (
@@ -424,7 +462,7 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
           draft.targetMint,
           amount,
         );
-        const cost = yield* melt
+        const meltQuote = yield* melt
           .quote(
             new MeltDraft({
               mint: draft.sourceMint,
@@ -439,15 +477,17 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
               QuoteExpired: Effect.die,
               CounterLockTimeout: Effect.die,
             }),
-            Effect.flatMap(melt.cost),
           );
+        const maxTotal = yield* sourceCost(meltQuote);
         return new AutoswapEstimate({
           sourceMint: draft.sourceMint,
           targetMint: draft.targetMint,
           amount: Amount.make(amount),
-          lightningFeeReserve: cost.quote.feeReserve,
-          inputFee: cost.inputFee,
-          totalFromSource: cost.maxTotal,
+          lightningFeeReserve: meltQuote.feeReserve,
+          inputFee: NonNegativeAmount.make(
+            maxTotal - meltQuote.amount - meltQuote.feeReserve,
+          ),
+          totalFromSource: Amount.make(maxTotal),
         });
       });
 
@@ -463,18 +503,14 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
       Effect.gen(function* () {
         const source = yield* instances.get(draft.sourceMint, sat);
         const target = yield* instances.get(draft.targetMint, sat);
-        const candidates = proofsAt(
-          yield* proofStore.loadUnspent,
-          draft.sourceMint,
-          sat,
-        ).filter((proof) => proof.state === "available");
-        const available = totalAmount(candidates);
-        const inputFee = inputFeeAllowance(source, candidates.length);
+        const worthy = yield* storedWorthSpending(source, draft.sourceMint);
+        const available = totalAmount(worthy);
+        const inputFee = inputFeeAllowance(source, worthy.length);
         let amount = draft.amount ?? available - inputFee;
-        if (amount <= 0 || amount + inputFee > available) {
+        if (amount <= 0 || amount > available) {
           return yield* new InsufficientFunds({
             mint: draft.sourceMint,
-            required: Amount.make(Math.max(amount, 1) + inputFee),
+            required: Amount.make(Math.max(amount, 1)),
             available: NonNegativeAmount.make(available),
           });
         }

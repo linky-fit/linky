@@ -50,12 +50,13 @@ export class AutoswapEstimate extends Schema.Class<AutoswapEstimate>(
   lightningFeeReserve: NonNegativeAmount,
   /**
    * Cashu input fees on top of the invoice and the reserve: the melt
-   * inputs' own fee plus the funding swap's over every available proof.
+   * inputs' own fee plus the funding swap's over every proof its selection
+   * can pick for them.
    */
   inputFee: NonNegativeAmount,
   /**
    * `amount + lightningFeeReserve + inputFee`, the most paying the invoice
-   * can take from the source (`Melt.cost`).
+   * can take from the source.
    */
   totalFromSource: Amount,
 }) {}
