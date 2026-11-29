@@ -1,9 +1,8 @@
 import type { OutboxRef, OutboxResult } from "@linky-fit/linkstr";
-import { appendPushDebugLog } from "../../../utils/pushDebugLog";
 import type {
   UpdateLocalNostrMessage,
   UpdateLocalNostrReaction,
-} from "@linky-fit/linky-core/types/appTypes";
+} from "../types/appTypes";
 
 type ParsedOutboxRef =
   | { id: string; kind: "deletion" }
@@ -30,21 +29,33 @@ export const onMessageJobFailed = (
   return () => messageJobFailedListeners.delete(listener);
 };
 
+export interface OutboxFailureLog {
+  readonly detail: string;
+  readonly reason: string;
+  readonly ref: OutboxRef;
+}
+
 export interface OutboxResultTargets {
   readonly updateLocalNostrMessage: UpdateLocalNostrMessage;
   readonly updateLocalNostrReaction: UpdateLocalNostrReaction;
+  /** Records a job the outbox gave up on, e.g. in the push debug log. */
+  readonly logJobFailed?: ((failure: OutboxFailureLog) => void) | undefined;
 }
 
 /** Reconciles one outbox terminal into the local row its `ref` names. */
 export const applyOutboxResult = (
   result: OutboxResult,
-  { updateLocalNostrMessage, updateLocalNostrReaction }: OutboxResultTargets,
+  {
+    updateLocalNostrMessage,
+    updateLocalNostrReaction,
+    logJobFailed,
+  }: OutboxResultTargets,
 ): void => {
   const parsedRef = parseOutboxRef(result.ref);
   if (!parsedRef) return;
 
   if (result._tag === "OutboxJobFailed") {
-    appendPushDebugLog("client", "outbox job failed", {
+    logJobFailed?.({
       detail: result.detail,
       reason: result.reason,
       ref: result.ref,

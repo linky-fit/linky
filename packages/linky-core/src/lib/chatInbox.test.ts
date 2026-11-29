@@ -1,6 +1,6 @@
 import { PaymentRequestId } from "@linky-fit/linkshu/payment-request";
 import { encodeNprofile } from "@linky-fit/linkstr";
-import { buildCashuPaymentRequestMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
+import { buildCashuPaymentRequestMessage } from "./paymentRequestMessage";
 import {
   ChatMessageDeleted,
   ChatMessageReceived,
@@ -16,20 +16,20 @@ import {
 } from "@linky-fit/linkstr";
 import { getPublicKey } from "nostr-tools";
 import { describe, expect, it, vi } from "vitest";
-import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
-import { parsePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
-import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
+import { createSecretKey } from "../testing/nostrKeys";
+import { parsePrivateImageMessage } from "./privateImageMessage";
+import { NO_WRITE } from "./storeWrite";
 import type {
   LocalNostrMessage,
   NewLocalNostrMessage,
-} from "@linky-fit/linky-core/types/appTypes";
+} from "../types/appTypes";
 import {
   applyChatMessageDeletion,
   applyChatMessageReceived,
   applyOwnChatMessageConfirmed,
   type ChatInboxContext,
 } from "./chatInbox";
-import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
+import { buildUnknownContactId } from "./contactIdentity";
 
 const peerPubkey = getPublicKey(createSecretKey(2));
 const unknownSenderPubkey = getPublicKey(createSecretKey(3));

@@ -9,14 +9,15 @@ import {
 import { useLinkstrCommands } from "@linky-fit/linkstr-react";
 import { Cause, Result, Exit, Schema } from "effect";
 import React from "react";
-import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
+import { makeLocalId } from "../../utils/validation";
 import type {
   ContactIdentityRowLike,
   UpdateLocalNostrMessage,
-} from "@linky-fit/linky-core/types/appTypes";
-import type { EditChatContext } from "@linky-fit/linky-core/state/messages/chat";
-import { resolveNostrChatIdentity } from "@linky-fit/linky-core/lib/contactIdentity";
-import type { Translate } from "@linky-fit/linky-core/i18n/index";
+} from "../../types/appTypes";
+import type { EditChatContext } from "../../state/messages/chat";
+import { resolveNostrChatIdentity } from "../../lib/contactIdentity";
+import type { Translate } from "../../i18n/index";
+import { browserReportsOffline } from "../../utils/browserState";
 
 const isPubkey = Schema.is(Pubkey);
 const isRumorId = Schema.is(RumorId);
@@ -136,7 +137,7 @@ export const useEditChatMessage = <
         rumorId: editedFromId,
       });
 
-      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      if (browserReportsOffline()) {
         setStatus(t("chatQueued"));
       }
     } catch (e) {

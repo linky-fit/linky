@@ -10,7 +10,7 @@ import type { Route } from "../../../types/route";
 import {
   showVisibleToast,
   type InboxNotificationsContext,
-} from "./inboxNotifications";
+} from "@linky-fit/linky-core/lib/inboxNotifications";
 
 export type OnchainTransferNotificationsContext = Pick<
   InboxNotificationsContext,

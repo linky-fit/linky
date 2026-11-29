@@ -1,4 +1,4 @@
-import type { Lang } from "@linky-fit/linky-core/utils/lang";
+import type { Lang } from "../utils/lang";
 import { REACTION_EMOJIS } from "./reactionEmojis";
 
 /** Emoji → its `|`-joined name, shortcodes and keywords. */

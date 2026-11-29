@@ -72,7 +72,7 @@ import { ContactPill } from "./ContactPill";
 import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 import { LinkPreviewCard } from "./LinkPreviewCard";
 import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
-import type { ReactionEmojiGroupId } from "../app/lib/reactionEmojis";
+import type { ReactionEmojiGroupId } from "@linky-fit/linky-core/lib/reactionEmojis";
 import { MessageActionsMenu } from "./MessageActionsMenu";
 import { MessageReactions } from "./MessageReactions";
 import { PrivateFileBubble } from "./PrivateFileBubble";

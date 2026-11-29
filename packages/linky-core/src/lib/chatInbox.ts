@@ -1,5 +1,5 @@
-import { parseCashuPaymentRequestMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { parseCashuPaymentRequestMessage } from "./paymentRequestMessage";
+import { reportAppLog } from "../inspector/appLog";
 import type {
   ChatMessageDeleted,
   ChatMessageReceived,
@@ -7,28 +7,21 @@ import type {
   OwnChatMessageConfirmed,
   OwnChatMessageDeletionConfirmed,
 } from "@linky-fit/linkstr";
-import { serializePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
-import {
-  allWrites,
-  NO_WRITE,
-  type WriteOutcome,
-} from "@linky-fit/linky-core/lib/storeWrite";
+import { serializePrivateImageMessage } from "./privateImageMessage";
+import { allWrites, NO_WRITE, type WriteOutcome } from "./storeWrite";
 import type {
   AppendLocalNostrMessage,
   LocalNostrMessage,
   PaymentLogData,
   UpdateLocalNostrMessage,
-} from "@linky-fit/linky-core/types/appTypes";
+} from "../types/appTypes";
 import {
   carriesPayment,
   DELETED_MESSAGE_CONTENT,
   isDeletedMessage,
-} from "@linky-fit/linky-core/lib/deletedMessage";
-import {
-  buildUnknownContactId,
-  normalizePubkeyHex,
-} from "@linky-fit/linky-core/lib/contactIdentity";
-import { trimString } from "@linky-fit/linky-core/utils/validation";
+} from "./deletedMessage";
+import { buildUnknownContactId, normalizePubkeyHex } from "./contactIdentity";
+import { trimString } from "../utils/validation";
 
 const chatMessageContentFromBody = (body: MessageBody): string => {
   switch (body._tag) {

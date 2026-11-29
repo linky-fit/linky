@@ -3,7 +3,7 @@ import { useLinkstrCommands } from "@linky-fit/linkstr-react";
 import React from "react";
 import type { ContactId } from "../../../evolu";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
-import { onMessageJobFailed } from "../messages/outboxResults";
+import { onMessageJobFailed } from "@linky-fit/linky-core/lib/outboxResults";
 import { sleep } from "@linky-fit/linky-core/utils/time";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import type {

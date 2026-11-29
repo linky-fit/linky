@@ -1,4 +1,4 @@
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { reportAppLog } from "../../inspector/appLog";
 import { identityFromNsec, UnixSeconds } from "@linky-fit/linkstr";
 import type {
   AppMessageReceived,
@@ -15,8 +15,8 @@ import {
   wrapInboxHandlerAtom,
 } from "@linky-fit/linkstr-react";
 import React from "react";
-import type { PushToastOptions } from "../../../hooks/useToasts";
-import { isBlockedPubkey as isBlockedPubkeyIn } from "@linky-fit/linky-core/lib/blockList";
+import type { PushToastOptions } from "../../state/shell/toasts";
+import { isBlockedPubkey as isBlockedPubkeyIn } from "../../lib/blockList";
 import type {
   AppendLocalNostrMessage,
   AppendLocalNostrReaction,
@@ -26,55 +26,48 @@ import type {
   RouteWithOptionalId,
   UpdateLocalNostrMessage,
   UpdateLocalNostrReaction,
-} from "@linky-fit/linky-core/types/appTypes";
+} from "../../types/appTypes";
 import {
   applyChatMessageDeletion,
   applyChatMessageReceived,
   applyOwnChatMessageConfirmed,
   type ChatInboxContext,
-} from "./chatInbox";
+} from "../../lib/chatInbox";
 import {
   buildUnknownContactId,
   normalizePubkeyHex,
-} from "@linky-fit/linky-core/lib/contactIdentity";
+} from "../../lib/contactIdentity";
 import {
   buildContactIndex,
   type InboxContactRowLike,
-} from "./inboxContactIndex";
+} from "../../lib/inboxContactIndex";
 import {
   notifyBankOfferSnapshot,
   handlePaymentNoticeReceived,
   notifyInsertedChatMessage,
   type InboxContact,
   type InboxNotificationsContext,
-} from "./inboxNotifications";
+} from "../../lib/inboxNotifications";
 import {
   createReactionInboxSessionState,
   processReactionInboxEvent,
   retryDeferredReactions,
   type ReactionInboxContext,
-} from "@linky-fit/linky-core/lib/reactionInbox";
+} from "../../lib/reactionInbox";
 import {
   applyOwnSeenReceiptConfirmed,
   applySeenReceiptReceived,
   type PeerSeenWindow,
   type SeenReceiptInboxContext,
-} from "./seenReceiptInbox";
+} from "../../lib/seenReceiptInbox";
 import {
   getInitialNostrIdentitySource,
   getInitialNostrIdentitySwitchedAtSec,
-} from "@linky-fit/linky-core/utils/storage";
-import { localStorageKv } from "../../../utils/storage";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import {
-  allWrites,
-  NO_WRITE,
-  type WriteOutcome,
-} from "@linky-fit/linky-core/lib/storeWrite";
-import type { Translate } from "@linky-fit/linky-core/i18n/index";
-
-const isBlockedPubkey = (pubkey: string): boolean =>
-  isBlockedPubkeyIn(localStorageKv, pubkey);
+} from "../../utils/storage";
+import { nowSeconds } from "../../utils/time";
+import { allWrites, NO_WRITE, type WriteOutcome } from "../../lib/storeWrite";
+import type { Translate } from "../../i18n/index";
+import type { KeyValuePort } from "../../platform/ports";
 
 // Fallback backfill window for a first session without a persisted cursor.
 const INBOX_BACKFILL_SINCE_SEC = 3 * 24 * 60 * 60;
@@ -101,6 +94,10 @@ interface UseLinkstrInboxSyncParams {
   enabled: boolean;
   formatDisplayedAmountText: (amountSat: number) => string;
   getPeerSeenWindow: (contactId: string) => PeerSeenWindow | null;
+  /** See `InboxNotificationsContext.isAppVisible`. */
+  isAppVisible?: (() => boolean) | undefined;
+  /** Device storage holding the block list and the identity source. */
+  kv: KeyValuePort;
   logPayStep: (step: string, data?: PaymentLogData) => void;
   /** See `ChatInboxContext.visibleSinceSec`. */
   messagesVisibleSinceSec: number | null;
@@ -167,6 +164,8 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
 
   const buildHandlers = React.useCallback((myPubkeyHex: Pubkey) => {
     const latest = paramsRef.current;
+    const isBlockedPubkey = (pubkey: string): boolean =>
+      isBlockedPubkeyIn(paramsRef.current.kv, pubkey);
 
     const findContact = (pubkey: string): InboxContact | null => {
       if (contactIndexRef.current.contacts !== paramsRef.current.contacts) {
@@ -222,6 +221,7 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
     const notificationsCtx: InboxNotificationsContext = {
       findContact,
       formatDisplayedAmountText: latest.formatDisplayedAmountText,
+      isAppVisible: latest.isAppVisible,
       maybeShowPwaNotification: latest.maybeShowPwaNotification,
       messages: latest.latestMessages(),
       onOpenInboxMessageToast: latest.onOpenInboxMessageToast,
@@ -230,14 +230,25 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
       t: latest.t,
     };
 
-    return { chatCtx, notificationsCtx, reactionCtx, seenReceiptCtx };
+    return {
+      chatCtx,
+      isBlockedPubkey,
+      notificationsCtx,
+      reactionCtx,
+      seenReceiptCtx,
+    };
   }, []);
 
   const dispatchInboxEvent = React.useCallback<DispatchInboxEvent>(
     (event, delivery) => {
       if (!enabled || myPubkey === null) return NO_WRITE;
-      const { chatCtx, notificationsCtx, reactionCtx, seenReceiptCtx } =
-        buildHandlers(myPubkey);
+      const {
+        chatCtx,
+        isBlockedPubkey,
+        notificationsCtx,
+        reactionCtx,
+        seenReceiptCtx,
+      } = buildHandlers(myPubkey);
       const cutoff = identitySinceSecRef.current;
       switch (event._tag) {
         case "ReactionAdded":
@@ -330,9 +341,10 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
   React.useEffect(() => {
     if (!enabled || !currentNsec || myPubkey === null) return;
     reactionSessionStateRef.current = createReactionInboxSessionState();
+    const { kv } = paramsRef.current;
     identitySinceSecRef.current =
-      getInitialNostrIdentitySource(localStorageKv) === "custom"
-        ? getInitialNostrIdentitySwitchedAtSec(localStorageKv)
+      getInitialNostrIdentitySource(kv) === "custom"
+        ? getInitialNostrIdentitySwitchedAtSec(kv)
         : null;
 
     // One handler object per identity session: a handler swap reopens the

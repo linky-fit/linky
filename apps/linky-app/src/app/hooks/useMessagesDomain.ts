@@ -1,16 +1,14 @@
-import type { Pubkey, RumorId } from "@linky-fit/linkstr";
-import {
-  nostrReactionIdFor,
-  type ConversationsRepository,
-  type UnknownSendersRepository,
+import type {
+  ConversationsRepository,
+  UnknownSendersRepository,
 } from "@linky-fit/linksync";
-import { useAtomSuspense, useAtomValue } from "@linky-fit/linkstr-react";
-import { Effect, Schema } from "effect";
+import { useAtomValue } from "@linky-fit/linkstr-react";
+import { Schema } from "effect";
 import React from "react";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
+import { useInboxMessageState } from "@linky-fit/linky-core/react/messages/useInboxMessageState";
 import type { Route } from "../../types/route";
 import { LOCAL_NOSTR_MESSAGES_STORAGE_KEY_PREFIX } from "@linky-fit/linky-core/utils/constants";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { UnknownRecord } from "@linky-fit/linky-core/utils/schema";
 import {
   safeLocalStorageGet,
@@ -21,20 +19,11 @@ import {
 } from "../../utils/storage";
 import { trimString } from "@linky-fit/linky-core/utils/validation";
 import {
-  allWrites,
-  type WriteOutcome,
-} from "@linky-fit/linky-core/lib/storeWrite";
-import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
-import {
   chatMessagesAtom,
-  localMessagesAtom,
-  localReactionsAtom,
   messageRowsAtom,
   messagesByContactAtom,
   reactionsByMessageIdAtom,
-  storedReactionsAtom,
 } from "@linky-fit/linky-core/state/messages/readModel";
-import { useMessageWrites } from "./messages/useMessageWrites";
 import { useUnknownSenderOverlayMigration } from "../migrations/useUnknownSenderOverlayMigration";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import {
@@ -43,10 +32,6 @@ import {
   getLocalNostrMessageRumorKey,
 } from "@linky-fit/linky-core/lib/messageHelpers";
 import { normalizeLegacyLocalMessage } from "@linky-fit/linky-core/lib/messageRows";
-import {
-  reactionKey,
-  storedReactionKey,
-} from "@linky-fit/linky-core/lib/reactionInbox";
 
 interface UseMessagesDomainParams {
   appOwnerId: string | null;
@@ -100,33 +85,10 @@ export const useMessagesDomain = ({
   // Null until the first read answers, so the legacy import below cannot
   // duplicate rows it has not seen yet.
   const loadedMessageRows = useAtomValue(messageRowsAtom);
-  const nostrMessagesLocal = useAtomValue(localMessagesAtom);
-  const normalizedReactionRows = useAtomValue(storedReactionsAtom);
-  const nostrReactionsLocal = useAtomValue(localReactionsAtom);
-
-  const chatWrites = useAtomSuspense(chatWritesAtom).value;
-  const write = chatWrites.queueWrite;
 
   useUnknownSenderOverlayMigration({ appOwnerId, hydrated, unknownSenders });
-  const {
-    appendLocalNostrReaction,
-    markLocalNostrMessageDeleted,
-    removeLocalNostrMessagesByContactId,
-    removeNostrReaction,
-    softDeleteLocalNostrReaction,
-    updateLocalNostrReaction,
-  } = useMessageWrites({ conversations, unknownSenders });
-
-  const knownReactionKeysRef = React.useRef<Set<string>>(new Set());
-  const nostrReactionsLatestRef = useLatest(nostrReactionsLocal);
-
-  React.useEffect(() => {
-    chatWrites.syncLatestMessages(nostrMessagesLocal);
-  }, [chatWrites, nostrMessagesLocal]);
-
-  React.useEffect(() => {
-    knownReactionKeysRef.current = new Set(normalizedReactionRows.seenKeys);
-  }, [normalizedReactionRows]);
+  const inbox = useInboxMessageState({ conversations, unknownSenders });
+  const { chatWrites, nostrMessagesLocal } = inbox;
 
   const legacyImportDoneRef = React.useRef(false);
 
@@ -208,78 +170,30 @@ export const useMessagesDomain = ({
     [chatWrites, scrollActiveChatToBottomRef],
   );
 
-  const softDeleteLocalNostrReactionsByWrapIds = React.useCallback(
-    (wrapIds: readonly string[]): Promise<WriteOutcome> => {
-      const targetWrapIds = new Set(
-        wrapIds.map((value) => trimString(value)).filter(Boolean),
-      );
-      const removals: Array<Promise<WriteOutcome>> = [];
-      for (const reaction of nostrReactionsLatestRef.current) {
-        const wrapId = trimString(reaction.wrapId);
-        if (!targetWrapIds.has(wrapId)) continue;
-        const key = storedReactionKey(reaction.reactorPubkey, wrapId);
-        if (key !== null) knownReactionKeysRef.current.add(key);
-        removals.push(removeNostrReaction(reaction.id));
-      }
-      return allWrites(removals);
-    },
-    [nostrReactionsLatestRef, removeNostrReaction],
-  );
-
-  const storeRetractedReaction = React.useCallback(
-    (reactionId: RumorId, retractor: Pubkey): Promise<WriteOutcome> => {
-      knownReactionKeysRef.current.add(reactionKey(retractor, reactionId));
-      const id = nostrReactionIdFor(reactionId, retractor);
-      const recordRemoval = Effect.tap(
-        conversations.reactions.removeIfAbsent({
-          id,
-          reactorPubkey: retractor,
-          wrapId: reactionId,
-        }),
-        (stored) =>
-          Effect.sync(() => {
-            if (!stored) return;
-            reportAppLog({
-              tag: "reactions.retractionStored",
-              summary:
-                "Stored the removal of a reaction that has not arrived yet",
-              links: { rumor: reactionId, reaction: id, pubkey: retractor },
-              payload: null,
-            });
-          }),
-      );
-      return write(
-        "reaction retraction",
-        conversations.reactions
-          .remove(id)
-          .pipe(Effect.catchTag("RowNotFound", () => recordRemoval)),
-      );
-    },
-    [conversations, write],
-  );
-
   const { lastMessageByContactId, recentMessages: nostrMessagesRecent } =
     useAtomValue(messagesByContactAtom);
   const reactionsByMessageId = useAtomValue(reactionsByMessageIdAtom);
   const chatMessages = useAtomValue(chatMessagesAtom(activeChatRouteId));
 
   return {
-    appendLocalNostrMessage: chatWrites.appendLocalNostrMessage,
-    appendLocalNostrReaction,
+    appendLocalNostrMessage: inbox.appendLocalNostrMessage,
+    appendLocalNostrReaction: inbox.appendLocalNostrReaction,
     chatMessages,
     lastMessageByContactId,
-    latestMessages: chatWrites.latestMessages,
+    latestMessages: inbox.latestMessages,
     nostrMessagesLocal,
     nostrMessagesRecent,
-    knownReactionKeysRef,
-    markLocalNostrMessageDeleted,
-    nostrReactionsLocal,
+    knownReactionKeysRef: inbox.knownReactionKeysRef,
+    markLocalNostrMessageDeleted: inbox.markLocalNostrMessageDeleted,
+    nostrReactionsLocal: inbox.nostrReactionsLocal,
     reactionsByMessageId,
-    removeLocalNostrMessagesByContactId,
-    softDeleteLocalNostrReaction,
-    softDeleteLocalNostrReactionsByWrapIds,
-    storeRetractedReaction,
-    updateLocalNostrMessage: chatWrites.updateLocalNostrMessage,
-    updateLocalNostrReaction,
+    removeLocalNostrMessagesByContactId:
+      inbox.removeLocalNostrMessagesByContactId,
+    softDeleteLocalNostrReaction: inbox.softDeleteLocalNostrReaction,
+    softDeleteLocalNostrReactionsByWrapIds:
+      inbox.softDeleteLocalNostrReactionsByWrapIds,
+    storeRetractedReaction: inbox.storeRetractedReaction,
+    updateLocalNostrMessage: inbox.updateLocalNostrMessage,
+    updateLocalNostrReaction: inbox.updateLocalNostrReaction,
   };
 };

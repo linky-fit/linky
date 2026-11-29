@@ -8,12 +8,12 @@ import {
 import type { IconName } from "@linky-fit/ui";
 import { useMemo, useState, type FC } from "react";
 import { useEmojiSearchIndex } from "../app/hooks/messages/useEmojiSearchIndex";
-import { searchEmojis } from "../app/lib/emojiSearch";
+import { searchEmojis } from "@linky-fit/linky-core/lib/emojiSearch";
 import {
   QUICK_REACTION_EMOJIS,
   REACTION_EMOJI_GROUPS,
   type ReactionEmojiGroupId,
-} from "../app/lib/reactionEmojis";
+} from "@linky-fit/linky-core/lib/reactionEmojis";
 
 interface MessageImageActions {
   canShare: boolean;

@@ -22,8 +22,8 @@ import { contactNewStepAtom } from "@linky-fit/linky-core/state/contacts/contact
 import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { normalizePubkeyHex } from "@linky-fit/linky-core/lib/contactIdentity";
-import { useMessageWrites } from "../messages/useMessageWrites";
-import { useMessagesCommands } from "../messages/useMessagesCommands";
+import { useMessageWrites } from "@linky-fit/linky-core/react/messages/useMessageWrites";
+import { useMessagesCommands } from "@linky-fit/linky-core/react/messages/useMessagesCommands";
 import { useSetNavIntent } from "@linky-fit/linky-core/react/navIntents";
 import { useSetStatus, useTranslation } from "../shell";
 import {

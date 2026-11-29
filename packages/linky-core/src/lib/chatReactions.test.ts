@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LocalNostrReaction } from "@linky-fit/linky-core/types/appTypes";
+import type { LocalNostrReaction } from "../types/appTypes";
 import { aggregateReactions } from "./chatReactions";
 
 const makeReaction = (

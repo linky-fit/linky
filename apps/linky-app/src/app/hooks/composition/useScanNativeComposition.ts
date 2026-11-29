@@ -31,7 +31,7 @@ import {
 import { useStopContactsGuide } from "../guide/useContactsGuideControls";
 import { useContactsOnboardingProgress } from "../guide/useContactsOnboardingProgress";
 import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
-import type { DispatchInboxEvent } from "../messages/useLinkstrInboxSync";
+import type { DispatchInboxEvent } from "@linky-fit/linky-core/react/messages/useLinkstrInboxSync";
 import type { LnurlAuthResult } from "../useLnurlAuth";
 import type { SiteLoginResult } from "../useSiteLogin";
 import { takeSiteLoginHashLink } from "../../../siteLogin";

@@ -1,19 +1,8 @@
 import React from "react";
 import { CHAT_NEAR_BOTTOM_PX } from "../../lib/chatViewport";
 import type { Route } from "../../../types/route";
-import {
-  cashuAutoAcceptKey,
-  isCashuAutoAcceptResolved,
-  markCashuAutoAcceptResolved,
-} from "../../lib/autoAcceptedCashuMessages";
-import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
-import { useAtomValue } from "@linky-fit/linkstr-react";
-import type { PaymentRequestId } from "@linky-fit/linkshu/payment-request";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { paymentRequestIdOfPayment } from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import { requestIdFulfilledBy } from "@linky-fit/linky-core/lib/paymentRequestStatus";
-import { messagesByContactAtom } from "@linky-fit/linky-core/state/messages/readModel";
-import { parsePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
+import { useCashuMessageAutoAccept } from "@linky-fit/linky-core/react/messages/useCashuMessageAutoAccept";
+import { localStorageKv } from "../../../utils/storage";
 import type {
   ContactRowLike,
   LocalNostrMessage,
@@ -50,26 +39,6 @@ interface UseChatMessageEffectsParams<TContact extends ContactRowLike> {
   selectedContact: TContact | null;
 }
 
-const reportPaymentRequestLink = (
-  message: LocalNostrMessage,
-  requestId: PaymentRequestId,
-  linked: boolean,
-): void =>
-  reportAppLog({
-    tag: linked
-      ? "paymentRequest.paymentLinked"
-      : "paymentRequest.paymentUnlinked",
-    summary: linked
-      ? "Linked an incoming payment to the user's payment request"
-      : "An incoming payment names a request id the user did not send in this conversation",
-    links: {
-      paymentRequest: requestId,
-      ...(message.rumorId ? { rumor: message.rumorId } : {}),
-      contact: message.contactId,
-    },
-    payload: null,
-  });
-
 export const useChatMessageEffects = <TContact extends ContactRowLike>({
   autoAcceptedChatMessageIdsRef,
   cashuIsBusy,
@@ -90,92 +59,20 @@ export const useChatMessageEffects = <TContact extends ContactRowLike>({
   saveCashuFromText,
   selectedContact,
 }: UseChatMessageEffectsParams<TContact>) => {
-  const { messagesByContactId } = useAtomValue(messagesByContactAtom);
-
-  const autoAcceptCashuTokenFromMessages = React.useCallback(
-    (messages: readonly LocalNostrMessage[], newestFirst: boolean): void => {
-      const candidates = newestFirst ? [...messages].reverse() : messages;
-
-      for (const message of candidates) {
-        const key = cashuAutoAcceptKey(message);
-        if (!key) continue;
-        if (autoAcceptedChatMessageIdsRef.current.has(key)) continue;
-        if (isCashuAutoAcceptResolved(message)) continue;
-        if (message.direction !== "in") continue;
-
-        const content = message.content;
-        if (decodeBankPaymentOffer(content)) continue;
-        if (parsePrivateImageMessage(content)) continue;
-
-        const info = getCashuTokenMessageInfo(content);
-        if (!info) continue;
-        // Not marked attempted: allowing test mints later accepts it.
-        if (info.isHiddenTestMint) continue;
-
-        autoAcceptedChatMessageIdsRef.current.add(key);
-        if (!info.isValid) continue;
-        if (isCashuTokenKnownAny(info.tokenRaw)) continue;
-        if (isCashuTokenStored(info.tokenRaw)) continue;
-
-        const contactId = message.contactId.trim();
-        // Recorded even when unlinked: the topup QR's request is no chat message.
-        const requestId = paymentRequestIdOfPayment(content);
-        if (requestId) {
-          const conversation = messagesByContactId.get(contactId) ?? [];
-          reportPaymentRequestLink(
-            message,
-            requestId,
-            requestIdFulfilledBy(message, conversation) !== null,
-          );
-        }
-        void saveCashuFromText(info.tokenRaw, {
-          automatic: true,
-          ...(contactId ? { contactId } : {}),
-          ...(requestId ? { requestId } : {}),
-          onResolved: (resolution) => {
-            if (resolution === "terminal") markCashuAutoAcceptResolved(message);
-          },
-        });
-        return;
-      }
-    },
-    [
-      autoAcceptedChatMessageIdsRef,
-      getCashuTokenMessageInfo,
-      isCashuTokenKnownAny,
-      isCashuTokenStored,
-      messagesByContactId,
-      saveCashuFromText,
-    ],
-  );
-
-  React.useEffect(() => {
-    // Auto-accept Cashu tokens received from others into the wallet.
-    if (route.kind !== "chat") return;
-    if (cashuIsBusy) return;
-    if (!cashuTokensHydratedRef.current || !nostrBootstrapReady) return;
-    autoAcceptCashuTokenFromMessages(chatMessages, true);
-  }, [
-    autoAcceptCashuTokenFromMessages,
+  useCashuMessageAutoAccept({
+    autoAcceptedChatMessageIdsRef,
     cashuIsBusy,
-    chatMessages,
-    nostrBootstrapReady,
-    route.kind,
     cashuTokensHydratedRef,
-  ]);
-
-  React.useEffect(() => {
-    // Auto-accept Cashu tokens from incoming messages even when chat isn't open.
-    if (cashuIsBusy) return;
-    if (!cashuTokensHydratedRef.current || !nostrBootstrapReady) return;
-    autoAcceptCashuTokenFromMessages(nostrMessagesRecent, false);
-  }, [
-    autoAcceptCashuTokenFromMessages,
-    cashuIsBusy,
+    chatOpen: route.kind === "chat",
+    chatMessages,
+    getCashuTokenMessageInfo,
+    isCashuTokenKnownAny,
+    isCashuTokenStored,
+    kv: localStorageKv,
     nostrBootstrapReady,
     nostrMessagesRecent,
-    cashuTokensHydratedRef,
-  ]);
+    saveCashuFromText,
+  });
 
   React.useEffect(() => {
     if (route.kind !== "chat") {

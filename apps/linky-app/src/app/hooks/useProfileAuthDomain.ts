@@ -76,7 +76,7 @@ import {
   type PendingIdentitySwitch,
 } from "@linky-fit/linky-core/state/session/identity";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
-import { useMessagesCommands } from "./messages/useMessagesCommands";
+import { useMessagesCommands } from "@linky-fit/linky-core/react/messages/useMessagesCommands";
 import { buildLinkstrConfig } from "./useLinkstrConfigSync";
 import { clearLegacyLaneStorage } from "../migrations/laneToShardMigration";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
