@@ -6,7 +6,7 @@ import type { DisplayAmountParts } from "@linky-fit/linky-core/utils/displayAmou
 import type { PaidOverlayDetails } from "@linky-fit/linky-core/lib/paidOverlay";
 import type { LoggedPaymentEventParams } from "@linky-fit/linky-core/types/appTypes";
 import type { useContactsMessagingComposition } from "../composition/useContactsMessagingComposition";
-import { useContactPayMethod } from "../payments/useContactPayMethod";
+import { useContactPayMethod } from "@linky-fit/linky-core/react/wallet/useContactPayMethod";
 import { useRouteAmountResetEffects } from "@linky-fit/linky-core/react/wallet/useRouteAmountResetEffects";
 import {
   usePaymentMintMove,

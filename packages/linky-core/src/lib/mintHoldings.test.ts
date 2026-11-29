@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   createStoredProofFixture,
   createTransferFixture,
-} from "@linky-fit/linky-core/testing/cashuInventory";
+} from "../testing/cashuInventory";
 import { holdingOf, mintHoldings } from "./mintHoldings";
 
 const proof = (mint: string, amount: number, state: StoredProof["state"]) =>

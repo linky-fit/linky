@@ -31,7 +31,10 @@ import { useDefaultMintUrl } from "@linky-fit/linky-core/react/wallet/useDefault
 import { useApplyDefaultMint } from "../app/hooks/wallet/useNpubCash";
 import { useWalletInventory } from "../app/hooks/wallet/useWalletInventory";
 import { useWalletOps } from "@linky-fit/linky-core/react/wallet/useWalletOps";
-import { holdingOf, mintHoldings } from "../app/lib/mintHoldings";
+import {
+  holdingOf,
+  mintHoldings,
+} from "@linky-fit/linky-core/lib/mintHoldings";
 import { MintBadge } from "../components/MintBadge";
 import { MintDeferredReceives } from "../components/MintDeferredReceives";
 import { MintFees } from "../components/MintFees";

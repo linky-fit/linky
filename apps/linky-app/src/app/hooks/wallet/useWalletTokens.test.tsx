@@ -40,14 +40,14 @@ const { fake, inventory, navigateTo, ui } = vi.hoisted(() => {
   };
 });
 vi.mock("../../../hooks/useRouting", () => ({ navigateTo }));
-vi.mock("../shell", async () =>
+vi.mock("@linky-fit/linky-core/react/shell", async () =>
   (await import("../../../testUtils/shellHooks")).shellHooksMock({
     pushToast: ui.pushToast,
     setStatus: ui.setStatus,
     t: (key) => key,
   }),
 );
-vi.mock("./useWalletInventory", () => ({
+vi.mock("@linky-fit/linky-core/react/wallet/useWalletInventory", () => ({
   useWalletBalance: () => ({ cashuBalance: 100 }),
   useWalletInventory: () => inventory,
 }));

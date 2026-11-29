@@ -1,5 +1,5 @@
 import type { StoredOperation, StoredProof } from "@linky-fit/linkshu";
-import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
+import { normalizeMintUrl } from "../utils/mint";
 
 export interface MintHolding {
   /** Sum of `available` proofs, in sat. */

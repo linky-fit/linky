@@ -16,7 +16,7 @@ const { pushToast, setDefaultMint, setStatus } = vi.hoisted(() => ({
   setStatus: vi.fn(),
 }));
 
-vi.mock("../shell", async () =>
+vi.mock("@linky-fit/linky-core/react/shell", async () =>
   (await import("../../../testUtils/shellHooks")).shellHooksMock({
     pushToast: (message) => pushToast(message),
     setStatus: (message) => setStatus(message),
