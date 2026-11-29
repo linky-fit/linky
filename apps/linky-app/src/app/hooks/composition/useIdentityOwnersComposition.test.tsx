@@ -16,6 +16,7 @@ import {
   sessionAtom,
   sessionSecrets,
 } from "@linky-fit/linky-core/state/session/session";
+import { toSyncedNostrIdentity } from "@linky-fit/linky-core/lib/syncedNostrIdentity";
 import { useIdentityOwnersComposition } from "./useIdentityOwnersComposition";
 
 const mocks = vi.hoisted(() => {
@@ -27,7 +28,10 @@ vi.mock("../useLinksync", () => ({
   useAppOwnerId: () => "owner-1",
   useIdentityRepository: () => null,
   useInboxCursorsRepository: () => null,
-  useSyncedNostrIdentityRow: () => mocks.synced.row,
+}));
+vi.mock("@linky-fit/linky-core/react/useSyncedNostrIdentity", () => ({
+  useSyncedNostrIdentityToAdopt: () =>
+    mocks.synced.row ? toSyncedNostrIdentity(mocks.synced.row) : null,
 }));
 vi.mock("../useProfileAuthDomain", () => ({
   useProfileAuthDomain: () => ({}),
