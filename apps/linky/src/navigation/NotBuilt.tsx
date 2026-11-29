@@ -1,9 +1,9 @@
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { Button, CodeBlock, ListRow, Sheet, Stack, Text } from "@linky-fit/ui";
-import { Redirect, router } from "expo-router";
+import { Redirect } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { AppScreen } from "./AppScreen";
-import { useRoute } from "./navigate";
+import { useNavigate, useRoute } from "./navigate";
 import {
   destinationKinds,
   routeFromParams,
@@ -50,6 +50,7 @@ export function NotBuiltBody({
   readonly children?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const { pushRoute } = useNavigate();
   const [detailsOpen, setDetailsOpen] = useState(false);
   return (
     <Stack gap="$lg">
@@ -61,7 +62,7 @@ export function NotBuiltBody({
             key={child.kind}
             title={t(titleOf(child.kind))}
             testID={`open-${child.kind}`}
-            onPress={() => router.push(routePath(child))}
+            onPress={() => pushRoute(child)}
           />
         ))}
       </Stack>
