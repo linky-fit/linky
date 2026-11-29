@@ -15,7 +15,10 @@ import {
   LinkstrNotConfigured,
 } from "@linky-fit/linkstr-react";
 import { buildLinkstrConfig } from "@linky-fit/linky-core/lib/linkstrConfig";
-import { saveCachedProfile } from "@linky-fit/linky-core/lib/profileCache";
+import {
+  saveCachedProfile,
+  saveCachedStatus,
+} from "@linky-fit/linky-core/lib/profileCache";
 import {
   myProfileAtom,
   ownedLightningAddressesAtom,
@@ -275,7 +278,7 @@ describe("ProfileEditScreen", () => {
     expect(testIdOf(container, "profile-read-retry")).not.toBeNull();
   });
 
-  it("opens the form from the cached profile when the read fails", async () => {
+  it("shows the read failure when the read fails with a cached profile but no known status", async () => {
     relays.fetchProfile.mockResolvedValue(
       Exit.fail(new AllRelaysUnreachable({ failures: [] })),
     );
@@ -292,8 +295,72 @@ describe("ProfileEditScreen", () => {
     });
     const container = await render(<ProfileEditScreen />, registry);
     await settle();
+    expect(testIdOf(container, "profile-read-retry")).not.toBeNull();
+    expect(testIdOf(container, "profile-edit-name")).toBeNull();
+    expect(testIdOf(container, "profile-save")).toBeNull();
+  });
+
+  it("opens the form from the cached profile and remembered status when the read fails", async () => {
+    relays.fetchProfile.mockResolvedValue(
+      Exit.fail(new AllRelaysUnreachable({ failures: [] })),
+    );
+    const { ports } = memoryKvPorts();
+    saveCachedProfile(
+      ports.kv,
+      npub,
+      new ProfileMetadata({ name: "Cached Alice" }),
+      UnixSeconds.make(100),
+    );
+    saveCachedStatus(ports.kv, npub, "Hiking", UnixSeconds.make(100));
+    const registry = makeTestAppRegistry({
+      ports,
+      session: signedInSession({ nsec: encodeNsec(secretKey) }),
+    });
+    const container = await render(<ProfileEditScreen />, registry);
+    await settle();
     expect(testIdOf(container, "profile-edit-name")?.value).toBe(
       "Cached Alice",
     );
+    expect(testIdOf(container, "profile-edit-status")?.value).toBe("Hiking");
+
+    await typeInto(testIdOf(container, "profile-edit-name"), "Alice B");
+    await act(async () => testIdOf(container, "profile-save")?.click());
+    await settle();
+    expect(relays.publishStatus).toHaveBeenLastCalledWith(
+      expect.objectContaining({ content: "Hiking" }),
+    );
+  });
+
+  it("remembers an answered empty status, so a later failed read still opens the form", async () => {
+    relays.fetchProfile
+      .mockResolvedValueOnce(
+        Exit.succeed(
+          new ProfileFetchResult({
+            profile: new ProfileUpdated({
+              pubkey,
+              metadata: new ProfileMetadata({ name: "Alice" }),
+              updatedAt: UnixSeconds.make(100),
+            }),
+            status: null,
+          }),
+        ),
+      )
+      .mockResolvedValue(Exit.fail(new AllRelaysUnreachable({ failures: [] })));
+    const { ports } = memoryKvPorts();
+    const session = signedInSession({ nsec: encodeNsec(secretKey) });
+    const first = await render(
+      <ProfileEditScreen />,
+      makeTestAppRegistry({ ports, session }),
+    );
+    await settle();
+    expect(testIdOf(first, "profile-edit-status")?.value).toBe("");
+
+    const second = await render(
+      <ProfileEditScreen />,
+      makeTestAppRegistry({ ports, session }),
+    );
+    await settle();
+    expect(testIdOf(second, "profile-read-retry")).toBeNull();
+    expect(testIdOf(second, "profile-edit-name")?.value).toBe("Alice");
   });
 });

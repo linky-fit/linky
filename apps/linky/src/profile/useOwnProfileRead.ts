@@ -25,20 +25,22 @@ import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
 import { Cause, Exit, Option } from "effect";
 import { useCallback, useEffect, useState } from "react";
 
+// An answered "no status" is remembered as a cleared status older than any event.
+const noStatus = { content: "", updatedAt: 0 };
+
 const cacheNewer = (
   kv: KeyValueStorage,
   npub: string,
-  { profile, status }: ProfileFetchResult,
+  fetched: ProfileFetchResult,
 ) => {
+  const { profile } = fetched;
+  const status = fetched.status ?? noStatus;
   if (
     profile &&
     profile.updatedAt > (loadCachedProfile(kv, npub)?.updatedAt ?? -1)
   )
     saveCachedProfile(kv, npub, profile.metadata, profile.updatedAt);
-  if (
-    status &&
-    status.updatedAt > (loadCachedStatus(kv, npub)?.updatedAt ?? -1)
-  )
+  if (status.updatedAt > (loadCachedStatus(kv, npub)?.updatedAt ?? -1))
     saveCachedStatus(kv, npub, status.content, status.updatedAt);
 };
 
@@ -54,8 +56,8 @@ export type OwnProfileRead = "reading" | "read" | "failed";
 /**
  * Reads the own profile and status from the relays once, so a form seeded
  * after it cannot publish defaults over fields a restored device had not
- * synced yet. Offline, a profile cached on this device counts as read;
- * otherwise a failed read stays `failed` until `retry`. A read made before
+ * synced yet. Offline, a profile and a status both cached on this device
+ * count as read; otherwise a failed read stays `failed` until `retry`. A read made before
  * the relays were configured runs again once they are.
  */
 export const useOwnProfileRead = (): {
@@ -82,7 +84,8 @@ export const useOwnProfileRead = (): {
       if (cancelled || isNotConfigured(exit)) return;
       if (Exit.isSuccess(exit)) cacheNewer(kv, npub, exit.value);
       const profile = loadCachedProfile(kv, npub);
-      if (Exit.isFailure(exit) && !profile) {
+      const status = loadCachedStatus(kv, npub);
+      if (Exit.isFailure(exit) && !(profile && status)) {
         setOutcome((prev) =>
           prev?.npub === npub && prev.read === "read"
             ? prev
@@ -90,7 +93,6 @@ export const useOwnProfileRead = (): {
         );
         return;
       }
-      const status = loadCachedStatus(kv, npub);
       if (profile) {
         const name = getBestNostrName(profile.metadata);
         const lnAddress =
