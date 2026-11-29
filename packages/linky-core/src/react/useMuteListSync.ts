@@ -18,6 +18,8 @@ interface UseMuteListSyncParams {
   enabled: boolean;
   /** The identity's pubkey; a new identity merges its own mute list too. */
   pubkey: string | null;
+  /** A new value retries a start merge that could not fetch the list. */
+  retryKey?: number;
 }
 
 /**
@@ -26,13 +28,22 @@ interface UseMuteListSyncParams {
  * when it differs from the list. `muteListSynced` holds the inbox only until
  * this device's first merge for the identity has run.
  */
-export const useMuteListSync = ({ enabled, pubkey }: UseMuteListSyncParams) => {
+export const useMuteListSync = ({
+  enabled,
+  pubkey,
+  retryKey,
+}: UseMuteListSyncParams) => {
   const { kv } = useAtomValue(platformAtom);
   const syncMuteList = useAtomValue(syncMuteListAtom);
   const mergeWatchedMuteList = useAtomValue(mergeWatchedMuteListAtom);
   const setWatchHandler = useAtomSet(muteListWatchHandlerAtom);
   useAtomMount(muteListWatchAtom);
-  const [syncedPubkey, setSyncedPubkey] = React.useState<string | null>(null);
+  const [synced, setSynced] = React.useState<{
+    pubkey: string;
+    merged: boolean;
+    retryKey: number | undefined;
+  } | null>(null);
+  const syncedPubkey = synced?.pubkey ?? null;
 
   const mergedBefore = React.useMemo(
     () => pubkey !== null && hasMergedMuteList(kv, pubkey),
@@ -40,12 +51,17 @@ export const useMuteListSync = ({ enabled, pubkey }: UseMuteListSyncParams) => {
   );
 
   React.useEffect(() => {
-    if (!enabled || pubkey === null || syncedPubkey === pubkey) return;
+    if (!enabled || pubkey === null) return;
+    if (
+      synced?.pubkey === pubkey &&
+      (synced.merged || synced.retryKey === retryKey)
+    )
+      return;
     void syncMuteList().then((merged) => {
       if (merged) recordMuteListMerged(kv, pubkey);
-      setSyncedPubkey(pubkey);
+      setSynced({ pubkey, merged, retryKey });
     });
-  }, [enabled, kv, pubkey, syncMuteList, syncedPubkey]);
+  }, [enabled, kv, pubkey, retryKey, syncMuteList, synced]);
 
   React.useEffect(() => {
     if (!enabled || pubkey === null) return;
