@@ -1,4 +1,4 @@
-// The Expo web wallet on the local stack: a top-up from the local mint reaches
+// The Expo web wallet on the local stack: a topup from the local mint reaches
 // the balance and the history, also across a reload while its invoice waits;
 // an invoice of the second mint is paid once despite a double tap, a failing
 // payment leaves the balance alone, a lightning address and the npub.cash
@@ -63,7 +63,7 @@ const typeAmount = async (page: Page, sats: number) => {
     await page.getByRole("button", { exact: true, name: digit }).click();
 };
 
-/** Starts a top-up and waits for the mint quote, which the FakeWallet mint pays on its own a few seconds later. */
+/** Starts a topup and waits for the mint quote, which the FakeWallet mint pays on its own a few seconds later. */
 const startTopup = async (page: Page, sats: number) => {
   await visible(page, "wallet-receive").click();
   await expectRoute(page, "wallet/topup");
@@ -138,7 +138,7 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
     await openWallet(page);
     expect(await readBalanceSat(page)).toBe(0);
 
-    await test.step("a top-up from the local mint reaches the balance and the history", async () => {
+    await test.step("a topup from the local mint reaches the balance and the history", async () => {
       await startTopup(page, 2000);
       await expectRoute(page, "wallet");
       await expect.poll(() => readBalanceSat(page)).toBe(2000);
@@ -150,7 +150,7 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
       await page.goto("/");
     });
 
-    await test.step("a top-up whose invoice was open when the page reloaded arrives on the next launch", async () => {
+    await test.step("a topup whose invoice was open when the page reloaded arrives on the next launch", async () => {
       await openWallet(page);
       await startTopup(page, 300);
       await page.reload();

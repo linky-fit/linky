@@ -40,7 +40,7 @@ export function PaymentAmountPanel({
   readonly onAmountChange: Dispatch<SetStateAction<string>>;
   readonly onSubmit: () => Promise<void>;
   readonly submitDisabled: boolean;
-  /** Why the amount cannot be sent, e.g. not enough funds. */
+  /** Why the amount cannot be sent, e.g. a balance too small. */
   readonly submitBlockedReason?: string | undefined;
 }) {
   const { t } = useTranslation();

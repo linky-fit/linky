@@ -4,7 +4,7 @@ import { TextField } from "@linky-fit/ui";
 /** Fits a bolt11 description and the LUD-12 comment most providers allow. */
 const PAYMENT_NOTE_MAX_LENGTH = 140;
 
-/** The optional note a payment or a top-up carries, typed under the amount. */
+/** The optional note a payment or a topup carries, typed under the amount. */
 export function PaymentNoteInput({
   disabled,
   maxLength,

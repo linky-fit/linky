@@ -84,7 +84,7 @@ const NO_NOTIFICATION = async () => {};
 
 /**
  * The wallet's one owner: the work that keeps it healthy without a screen
- * (resumed top-ups, melts, mint moves and receives, transfer cleanup, mint
+ * (resumed topups, melts, autoswaps and receives, transfer cleanup, mint
  * info, npub.cash collection, fiat rates) and the payments and confirmations
  * the wallet screens start. Network work runs while the device is online and
  * the app in the foreground; each time it becomes so, the resumers run again,

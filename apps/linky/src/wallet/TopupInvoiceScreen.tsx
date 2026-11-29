@@ -49,7 +49,7 @@ const invoicePayloads = ({
 };
 
 /**
- * The top-up's invoice and QR, asked for when the screen opens and minted in
+ * The topup's invoice and QR, asked for when the screen opens and minted in
  * the background once paid, even after the user leaves; opened without a
  * request, as after a restart, it returns to the amount entry.
  */
