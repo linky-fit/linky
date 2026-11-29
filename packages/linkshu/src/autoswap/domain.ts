@@ -37,7 +37,8 @@ export class AutoswapDraft extends Schema.Class<AutoswapDraft>("AutoswapDraft")(
 
 /**
  * What moving `amount` costs at most; nothing was paid for it. A sweep's
- * `amount` is the most whose `totalFromSource` fits the balance.
+ * `amount` is the largest whose `totalFromSource` fits the balance: one sat
+ * more does not.
  */
 export class AutoswapEstimate extends Schema.Class<AutoswapEstimate>(
   "AutoswapEstimate",

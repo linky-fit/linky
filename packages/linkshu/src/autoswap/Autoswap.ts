@@ -492,6 +492,57 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
       });
 
     /**
+     * The largest amount whose total fits `spendable`. Nothing above
+     * `spendable` fits, since the total is at least the amount. Stepping down
+     * by each overshoot reaches a fitting amount (at most
+     * `MAX_AMOUNT_ATTEMPTS` pricings); bisecting between it and the smallest
+     * amount priced over then finds the one whose next sat up does not fit,
+     * in `ceil(log2(that overshoot))` more pricings.
+     */
+    const priceSweep = (
+      draft: AutoswapDraft,
+      target: LoadedWallet,
+      spendable: number,
+    ): Effect.Effect<AutoswapEstimate, AutoswapEstimateError> =>
+      Effect.gen(function* () {
+        const fits = (priced: AutoswapEstimate) =>
+          priced.totalFromSource <= spendable;
+        let over = yield* priceMove(draft, target, spendable);
+        if (fits(over)) return over;
+        let fit: AutoswapEstimate;
+        for (let attempt = 1; ; attempt += 1) {
+          const amount = over.amount - (over.totalFromSource - spendable);
+          if (amount <= 0 || attempt >= MAX_AMOUNT_ATTEMPTS) {
+            return yield* new InsufficientFunds({
+              mint: draft.sourceMint,
+              required: over.totalFromSource,
+              available: NonNegativeAmount.make(spendable),
+            });
+          }
+          const priced: AutoswapEstimate = yield* priceMove(
+            draft,
+            target,
+            amount,
+          );
+          if (fits(priced)) {
+            fit = priced;
+            break;
+          }
+          over = priced;
+        }
+        while (over.amount - fit.amount > 1) {
+          const priced: AutoswapEstimate = yield* priceMove(
+            draft,
+            target,
+            Math.floor((fit.amount + over.amount) / 2),
+          );
+          if (fits(priced)) fit = priced;
+          else over = priced;
+        }
+        return fit;
+      });
+
+    /**
      * Prices a move without paying anything: mint quotes at the target and
      * melt quotes for their invoices at the source, all left to expire. Reads
      * the stored `available` proofs without a NUT-07 check, so no proof
@@ -503,36 +554,20 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
       Effect.gen(function* () {
         const source = yield* instances.get(draft.sourceMint, sat);
         const target = yield* instances.get(draft.targetMint, sat);
-        const worthy = yield* storedWorthSpending(source, draft.sourceMint);
-        const available = totalAmount(worthy);
-        const inputFee = inputFeeAllowance(source, worthy.length);
-        let amount = draft.amount ?? available - inputFee;
-        if (amount <= 0 || amount > available) {
+        const spendable = totalAmount(
+          yield* storedWorthSpending(source, draft.sourceMint),
+        );
+        const amount = draft.amount ?? spendable;
+        if (amount <= 0 || amount > spendable) {
           return yield* new InsufficientFunds({
             mint: draft.sourceMint,
             required: Amount.make(Math.max(amount, 1)),
-            available: NonNegativeAmount.make(available),
+            available: NonNegativeAmount.make(spendable),
           });
         }
-        let priced = yield* priceMove(draft, target, amount);
-        if (draft.amount !== undefined) return priced;
-        // A sweep gives up what its total overshoots the balance by.
-        for (
-          let attempt = 1;
-          priced.totalFromSource > available;
-          attempt += 1
-        ) {
-          amount -= priced.totalFromSource - available;
-          if (amount <= 0 || attempt >= MAX_AMOUNT_ATTEMPTS) {
-            return yield* new InsufficientFunds({
-              mint: draft.sourceMint,
-              required: priced.totalFromSource,
-              available: NonNegativeAmount.make(available),
-            });
-          }
-          priced = yield* priceMove(draft, target, amount);
-        }
-        return priced;
+        return draft.amount === undefined
+          ? yield* priceSweep(draft, target, spendable)
+          : yield* priceMove(draft, target, amount);
       }).pipe(
         inspectOperationWith(
           inspector,

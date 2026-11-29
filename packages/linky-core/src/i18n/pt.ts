@@ -511,6 +511,7 @@ export const pt = {
   mintMoveFeeLightning: "Reserva de taxa Lightning (no máximo)",
   mintMoveFeeInput: "Taxa de entrada do mint (no máximo)",
   mintMoveTotal: "Sai deste mint (no máximo)",
+  mintMoveRemainder: "Fica neste mint (no mínimo)",
   mintMoveEstimateNote:
     "As taxas são limites máximos; a reserva Lightning não usada volta como troco.",
   mintMoveSweepNote:

@@ -498,6 +498,7 @@ export const en = {
   mintMoveFeeLightning: "Lightning fee reserve (at most)",
   mintMoveFeeInput: "Mint input fee (at most)",
   mintMoveTotal: "Leaves this mint (at most)",
+  mintMoveRemainder: "Stays at this mint (at least)",
   mintMoveEstimateNote:
     "Fees are upper bounds; unused Lightning reserve comes back as change.",
   mintMoveSweepNote:
