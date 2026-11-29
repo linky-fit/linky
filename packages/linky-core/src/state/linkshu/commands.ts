@@ -129,7 +129,8 @@ interface QuoteCashuMeltArgs {
 export interface MeltCashuInvoiceArgs extends QuoteCashuMeltArgs {
   /** The quote the user confirmed and its `MeltCost.maxTotal`; without it the melt requests a fresh quote. */
   readonly confirmed?:
-    { readonly quoteId: QuoteId; readonly maxTotal: Amount } | undefined;
+    | { readonly quoteId: QuoteId; readonly maxTotal: Amount }
+    | undefined;
 }
 
 /** linkshu Melt; invalid mint/invoice input and defects reject. */
