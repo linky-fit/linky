@@ -12,3 +12,14 @@ The Expo rewrite of Linky for web, iOS and Android, built with expo-router. It n
 - The web ports read and write the storage the Vite build wrote on the same origin: its `localStorage` keys, its identity secrets in `localStorage`, its linkshu store and its Evolu database. The phone ports keep the same keys in the expo-sqlite key-value table and the identity secrets in expo-secure-store only.
 - `src/installPolyfills.native.ts` runs before any other module on Hermes: it installs react-native-quick-crypto (identity's PBKDF2 and slip39-ts need `crypto.subtle`, slip39-ts at load) and then Evolu's polyfills.
 - `.env.development` points `EXPO_PUBLIC_*` at the local stack from `docker-compose.dev.yml`; Release bundles skip it, so pass the variables in the environment, and prebuild with `LINKY_NATIVE_SERVICES=local` so Android Release allows the relay's cleartext `ws://`. The Android emulator reaches the host's relay after `adb reverse tcp:4001 tcp:4001`.
+
+## Screens and navigation
+
+- Every signed-in destination is an entry in `src/navigation/routes.ts`, and its screen is the file under `app/(app)` at the entry's pattern (a test pairs them). Paths keep the Vite app's `#route` shapes, so `legacyHash.ts` maps old links by the same table.
+- Build paths with `pathOf` and move with `push`, `replace`, `openTab` and `goBack` from `src/navigation/navigate.ts`; a screen reads its params with `useDestination(kind)`, which is null when they name nothing. Segments are written by `encodeSegment`, because expo-router decodes a dynamic segment twice.
+- Payment details and secrets (a bank QR payload, an invoice, an on-chain address and amount, a token, a prefill) never go into a destination: the opener puts them in a core atom before `push`, and the screen opened without them, as after a reload, replaces itself with its `upOf` destination.
+- A screen renders inside `AppScreen`: it draws the top bar with its title, back on pushed screens and the screen's own `leading` and `trailing` actions, keeps the safe-area edges, and scrolls the body unless `fill` is set.
+- Back follows the stack: `goBack` falls back to `upOf` only when nothing is behind the screen. Tab switches replace their history entry, and back on a tab root leaves the app on Android.
+- On wide screens a section's list sits beside the stack (`SectionHome` in `src/shell/TabRoot.tsx`); a section's list screen goes there and its tab root shows what to pick.
+- Screens read core state with the `@linky-fit/linkstr-react` hooks on `@linky-fit/linky-core` atoms, and copy goes through `useTranslation`.
+- `NotBuilt` stands in for every screen not built yet; delete it with the last placeholder.
