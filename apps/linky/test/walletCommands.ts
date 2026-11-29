@@ -25,7 +25,7 @@ export const fakeWalletCommands = () => {
     requestSelectedContact: vi.fn(later),
     restoreAndReclaimAllTokens: vi.fn(later),
     restoreMissingTokens: vi.fn(later),
-    saveCashuFromText: vi.fn(later),
+    saveCashuFromText: vi.fn<WalletCommands["saveCashuFromText"]>(later),
     settleBankPaymentOffer: vi.fn(later),
   } satisfies WalletCommands;
   return { commands, owner: { read: () => commands }, settle };
