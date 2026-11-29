@@ -24,11 +24,13 @@ import {
 } from "@linky-fit/linky-core/state/session/session";
 import { useEffect } from "react";
 import { useCurrentRoute } from "../navigation/navigate";
+import { useNetworkReady } from "./useNetworkReady";
 
 /**
  * The signed-in identity's Nostr runtime with the people watchers: the
- * profiles of every contact and the own one, and the mute list. They start
- * once the account is hydrated and its identity settled.
+ * profiles of every contact and the own one, and the mute list. They run
+ * once the account is hydrated and its identity settled, while the device is
+ * online and the app in the foreground.
  */
 export function PeopleSync() {
   const { kv, config } = useAtomValue(platformAtom);
@@ -40,7 +42,9 @@ export function PeopleSync() {
   const setLinkstrConfig = useAtomSet(linkstrConfigAtom);
   const hydrated = useAccountHydrated();
   const identityToAdopt = useSyncedNostrIdentityToAdopt(nsec ?? "");
-  const enabled = Boolean(nsec) && hydrated && identityToAdopt === null;
+  const network = useNetworkReady();
+  const enabled =
+    Boolean(nsec) && hydrated && identityToAdopt === null && network.ready;
 
   useEffect(() => {
     setLinkstrConfig(
@@ -55,7 +59,7 @@ export function PeopleSync() {
     );
   }, [config.nostrRelays, inboxCursors, kv, nsec, relayUrls, setLinkstrConfig]);
 
-  useMuteListSync({ enabled, pubkey });
+  useMuteListSync({ enabled, pubkey, retryKey: network.readyCount });
 
   const { cache, setMetadataByNpub, setPictureByNpub, setStatusByNpub } =
     useProfileCache();
