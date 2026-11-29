@@ -91,6 +91,21 @@ describe("account setup", () => {
     expect(isAwaitingFirstHydration(restored.kv, owner.id)).toBe(true);
   });
 
+  it("writes nothing on a device that signed in meanwhile", async () => {
+    const { secrets } = await newIdentity();
+    const { items, kvItems, ports } = secureStorePorts();
+    items.set("linky.nostr_nsec", "nsec-other");
+    kvItems.set("linky.unrelated", "kept");
+
+    expect(await adoptAccount(ports, secrets, { restored: true })).toEqual({
+      _tag: "AlreadySignedIn",
+    });
+    expect(Object.fromEntries(items)).toEqual({
+      "linky.nostr_nsec": "nsec-other",
+    });
+    expect(Object.fromEntries(kvItems)).toEqual({ "linky.unrelated": "kept" });
+  });
+
   it("never holds the nsec while the store drops the account key, and leaves nothing behind", async () => {
     const { secrets } = await newIdentity();
     const { items, kvItems, ports, heldNsec } = secureStorePorts(

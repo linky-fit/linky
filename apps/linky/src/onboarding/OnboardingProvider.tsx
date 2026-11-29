@@ -107,8 +107,14 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
               draft.slip39Seed,
             );
             if (secrets === null) throw new Error(t("onboardingCreateFailed"));
-            await adoptAccount(ports(), secrets, { restored: false });
-            ports().kv.setItem(CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY, "1");
+            const adopted = await adoptAccount(ports(), secrets, {
+              restored: false,
+            });
+            if (adopted._tag === "Adopted")
+              ports().kv.setItem(
+                CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY,
+                "1",
+              );
             ports().lifecycle.reload();
           } catch (error) {
             reportAppLog({

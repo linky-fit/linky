@@ -11,6 +11,7 @@ import type {
   KeyValuePort,
   PlatformPorts,
 } from "../platform/ports";
+import { holdsIdentity } from "../platform/session";
 import { normalizeSlip39Input } from "../utils/slip39Input";
 import {
   createSlip39Seed,
@@ -124,16 +125,24 @@ const markRestoredAccount = (kv: KeyValuePort, appMnemonic: string): void => {
     throw new Error("The device's storage did not save the restore marker");
 };
 
+export type AdoptOutcome =
+  | { readonly _tag: "Adopted" }
+  | { readonly _tag: "AlreadySignedIn" };
+
 /**
- * Saves the identity as this device's account; a restored one holds every
- * write until its data arrives. Rejects when the secure store did not keep
- * the secrets, in which case nothing is signed in. The caller then reloads.
+ * Saves the identity as this signed-out device's account; a restored one
+ * holds every write until its data arrives. A device that signed in since
+ * keeps its account and nothing is written. Rejects when the secure store did
+ * not keep the secrets, in which case nothing is signed in. The caller then
+ * reloads.
  */
 export const adoptAccount = async (
-  { secrets: secretsPort, kv }: Pick<PlatformPorts, "secrets" | "kv">,
+  ports: Pick<PlatformPorts, "secrets" | "kv">,
   secrets: IdentitySecretsWrite,
   { restored }: { readonly restored: boolean },
-): Promise<void> => {
-  if (restored) markRestoredAccount(kv, secrets.appMnemonic);
-  await secretsPort.adoptIdentity(secrets);
+): Promise<AdoptOutcome> => {
+  if (await holdsIdentity(ports)) return { _tag: "AlreadySignedIn" };
+  if (restored) markRestoredAccount(ports.kv, secrets.appMnemonic);
+  await ports.secrets.adoptIdentity(secrets);
+  return { _tag: "Adopted" };
 };
