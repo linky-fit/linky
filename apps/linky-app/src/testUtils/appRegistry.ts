@@ -24,6 +24,7 @@ import { webTelemetryFacts } from "../platform/runtime";
 import {
   clearIdentitySecrets,
   adoptIdentitySecrets,
+  persistSyncedActiveNostrIdentity,
   readStoredCashuMnemonic,
   writeStoredCashuMnemonic,
 } from "../platform/identitySecrets";
@@ -40,6 +41,7 @@ export const testPlatformPorts = (
     readCashuMnemonic: () => readStoredCashuMnemonic(),
     writeCashuMnemonic: (mnemonic) => writeStoredCashuMnemonic(mnemonic),
     adoptIdentity: (secrets) => adoptIdentitySecrets(secrets),
+    persistActiveNsec: (write) => persistSyncedActiveNostrIdentity(write),
     clearIdentity: () => clearIdentitySecrets(),
   },
   config: {

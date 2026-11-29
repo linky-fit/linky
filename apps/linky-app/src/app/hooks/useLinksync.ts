@@ -13,7 +13,6 @@ import {
   type MessageRecord,
   type OnchainTransferRecord,
   type OnchainTransfersRepository,
-  type NostrIdentityRecord,
   type SettingKey,
   type RecurringPaymentRecord,
   type RecurringPaymentsRepository,
@@ -83,16 +82,6 @@ export const useMessageRows = (): ReadonlyArray<MessageRecord> =>
 
 export const useIdentityRepository = (): IdentityRepository =>
   useAtomSuspense(identityRepositoryAtom).value;
-
-/** The synced active Nostr identity row, kept current; null until one syncs. */
-export const useSyncedNostrIdentityRow = (): NostrIdentityRecord | null => {
-  const { current, subscribe } = useIdentityRepository();
-  const source = React.useMemo(
-    () => ({ all: current, subscribe }),
-    [current, subscribe],
-  );
-  return useLiveValue<NostrIdentityRecord | null>(source, null);
-};
 
 export const useSettingsRepository = (): SettingsRepository =>
   useAtomSuspense(settingsRepositoryAtom).value;

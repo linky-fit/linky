@@ -23,6 +23,7 @@ import { readNativeSecret } from "./secretStorage";
 import {
   clearIdentitySecrets,
   adoptIdentitySecrets,
+  persistSyncedActiveNostrIdentity,
   readStoredCashuMnemonic,
   writeStoredCashuMnemonic,
 } from "./identitySecrets";
@@ -58,6 +59,7 @@ export const makeWebPlatformPorts = (): PlatformPorts => ({
     readCashuMnemonic: readStoredCashuMnemonic,
     writeCashuMnemonic: writeStoredCashuMnemonic,
     adoptIdentity: adoptIdentitySecrets,
+    persistActiveNsec: persistSyncedActiveNostrIdentity,
     clearIdentity: clearIdentitySecrets,
   },
   config: {

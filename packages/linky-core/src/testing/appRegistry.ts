@@ -37,6 +37,7 @@ export const testPlatformPorts = (
     readCashuMnemonic: () => Promise.resolve(null),
     writeCashuMnemonic: () => Promise.resolve(),
     adoptIdentity: () => Promise.resolve(),
+    persistActiveNsec: () => Promise.resolve(),
     clearIdentity: () => Promise.resolve(),
   },
   config: {

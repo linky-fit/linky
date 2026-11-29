@@ -26,3 +26,24 @@ export const toSyncedNostrIdentity = (
         : null,
   };
 };
+
+export interface LocalNostrIdentity {
+  readonly nsec: string;
+  readonly source: "custom" | "derived";
+  readonly switchedAtSec: number | null;
+}
+
+/** Whether this device already runs on the synced identity, switched at the same time. */
+export const syncedNostrIdentityMatchesLocal = (
+  synced: SyncedNostrIdentity,
+  local: LocalNostrIdentity,
+): boolean => {
+  const switchedAtMatches =
+    local.switchedAtSec === synced.switchedAtSec ||
+    (!local.switchedAtSec && !synced.switchedAtSec);
+  return (
+    local.nsec.trim() === synced.nsec &&
+    local.source === synced.source &&
+    switchedAtMatches
+  );
+};
