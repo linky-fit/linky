@@ -601,6 +601,7 @@ export const en = {
   chatReplyUnavailable: "Original message unavailable",
   chatEditing: "Editing",
   chatEdited: "edited",
+  chatUnreadDivider: "New messages",
   send: "Send",
 
   profile: "Profile",

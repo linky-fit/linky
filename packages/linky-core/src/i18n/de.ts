@@ -618,6 +618,7 @@ export const de = {
   chatReplyUnavailable: "Ursprüngliche Nachricht nicht verfügbar",
   chatEditing: "Wird bearbeitet",
   chatEdited: "bearbeitet",
+  chatUnreadDivider: "Neue Nachrichten",
   send: "Senden",
 
   profile: "Profil",

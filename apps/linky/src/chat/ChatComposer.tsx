@@ -1,0 +1,365 @@
+import {
+  applyEmojiShortcode,
+  getEmojiShortcodeQuery,
+  searchEmojis,
+} from "@linky-fit/linky-core/lib/emojiSearch";
+import {
+  applyMessageMentionSuggestion,
+  getMessageMentionQuery,
+  getMessageMentionSuggestions,
+  type MessageMentionContact,
+  type MessageMentionSuggestion,
+} from "@linky-fit/linky-core/lib/messageMentions";
+import type {
+  EditChatContext,
+  ReplyContext,
+} from "@linky-fit/linky-core/state/messages/chat";
+import { useEmojiSearchIndex } from "@linky-fit/linky-core/react/messages/useEmojiSearchIndex";
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import {
+  Avatar,
+  Button,
+  ComposerMenuItem,
+  EmojiPicker,
+  IconButton,
+  ListRow,
+  MessageComposerFrame,
+  MessageInput,
+  ReplyPreview,
+  Stack,
+  type MessageInputHandle,
+} from "@linky-fit/ui";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  MessageEntityPreview,
+  type GetContactInfo,
+  type GetMintIcon,
+  type GetTokenInfo,
+} from "./MessagePills";
+
+const EMOJI_SUGGESTION_LIMIT = 8;
+const ENTITY_IN_DRAFT = /npub1|cashu/i;
+
+export interface ChatComposerProps {
+  readonly draft: string;
+  readonly setDraft: (draft: string) => void;
+  readonly sendBusy: boolean;
+  readonly onSend: () => Promise<void>;
+  readonly canSend: boolean;
+  readonly replyContext: ReplyContext | null;
+  readonly replyPreviewText: string;
+  readonly onCancelReply: () => void;
+  readonly editContext: EditChatContext | null;
+  readonly onCancelEdit: () => void;
+  readonly mentionContacts: readonly MessageMentionContact[];
+  readonly ownNpub: string | null;
+  readonly payment: {
+    readonly canPay: boolean;
+    readonly canRequest: boolean;
+    readonly canStartPay: boolean;
+    readonly busy: boolean;
+    readonly isFeedbackContact: boolean;
+    readonly pay: () => void;
+    readonly request: () => void;
+  };
+  readonly onAttach: () => void;
+  readonly getCashuTokenMessageInfo: GetTokenInfo;
+  readonly getMintIconUrl: GetMintIcon;
+  readonly getNpubMessageContactInfo: GetContactInfo;
+}
+
+/**
+ * The message being written: a plain text field, so a mention or a token
+ * is its text, shown as pills in a line above the field; suggestions for
+ * `@` mentions and `:` emoji shortcodes at the caret; the reply or edit in
+ * progress; and paying or requesting while nothing is typed.
+ */
+export function ChatComposer({
+  draft,
+  setDraft,
+  sendBusy,
+  onSend,
+  canSend,
+  replyContext,
+  replyPreviewText,
+  onCancelReply,
+  editContext,
+  onCancelEdit,
+  mentionContacts,
+  ownNpub,
+  payment,
+  onAttach,
+  getCashuTokenMessageInfo,
+  getMintIconUrl,
+  getNpubMessageContactInfo,
+}: ChatComposerProps) {
+  const { lang, t } = useTranslation();
+  const input = useRef<MessageInputHandle>(null);
+  const [caret, setCaret] = useState(draft.length);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const mentionQuery = useMemo(
+    () => getMessageMentionQuery(draft, caret),
+    [caret, draft],
+  );
+  const mentionSuggestions = useMemo(
+    () =>
+      mentionQuery
+        ? getMessageMentionSuggestions(
+            [...mentionContacts],
+            mentionQuery.query,
+            ownNpub,
+          )
+        : [],
+    [mentionContacts, mentionQuery, ownNpub],
+  );
+  const emojiShortcode = useMemo(
+    () => getEmojiShortcodeQuery(draft, caret),
+    [caret, draft],
+  );
+  const emojiIndex = useEmojiSearchIndex(emojiShortcode !== null, lang);
+  const emojiSuggestions = useMemo(
+    () =>
+      emojiShortcode && emojiIndex
+        ? searchEmojis(emojiIndex, emojiShortcode.query, EMOJI_SUGGESTION_LIMIT)
+        : [],
+    [emojiIndex, emojiShortcode],
+  );
+
+  useEffect(() => {
+    if (replyContext || editContext) input.current?.focus();
+  }, [editContext, replyContext]);
+
+  const replace = (next: { caret: number; value: string }) => {
+    setDraft(next.value);
+    setCaret(next.caret);
+    input.current?.focus();
+  };
+  const selectMention = (suggestion: MessageMentionSuggestion) => {
+    if (mentionQuery)
+      replace(applyMessageMentionSuggestion(draft, mentionQuery, suggestion));
+  };
+  const selectEmoji = (emoji: string) => {
+    if (emojiShortcode)
+      replace(applyEmojiShortcode(draft, emojiShortcode, emoji));
+  };
+
+  const hasDraft = Boolean(draft.trim());
+  const showMenu = hasDraft && !editContext;
+  if (menuOpen && !showMenu) setMenuOpen(false);
+  const pick = (action: () => void) => () => {
+    setMenuOpen(false);
+    action();
+  };
+  const payIcon = payment.isFeedbackContact ? "HeartHandshake" : "HandCoins";
+  const payLabel = payment.isFeedbackContact ? t("donate") : t("pay");
+  const payDisabled = payment.busy || !payment.canStartPay;
+  const submit = () => {
+    if (canSend) void onSend();
+  };
+
+  const header =
+    replyContext ||
+    editContext ||
+    emojiSuggestions.length > 0 ||
+    mentionSuggestions.length > 0 ||
+    ENTITY_IN_DRAFT.test(draft) ? (
+      <>
+        {replyContext ? (
+          <ReplyPreview
+            author={t("chatReplyingTo")}
+            body={replyPreviewText || t("chatReplyUnavailable")}
+            dismiss={{ label: t("close"), onPress: onCancelReply }}
+          />
+        ) : null}
+        {editContext ? (
+          <ReplyPreview
+            author={t("chatEditing")}
+            body={editContext.originalContent || t("chatEmpty")}
+            dismiss={{ label: t("close"), onPress: onCancelEdit }}
+          />
+        ) : null}
+        {ENTITY_IN_DRAFT.test(draft) ? (
+          <Stack testID="chat-draft-entities" paddingHorizontal="$sm">
+            <MessageEntityPreview
+              content={draft}
+              direction={null}
+              getCashuTokenMessageInfo={getCashuTokenMessageInfo}
+              getMintIconUrl={getMintIconUrl}
+              getNpubMessageContactInfo={getNpubMessageContactInfo}
+            />
+          </Stack>
+        ) : null}
+        {emojiSuggestions.length > 0 ? (
+          <Stack
+            paddingVertical="$xs"
+            paddingHorizontal="$md"
+            borderRadius="$control"
+            backgroundColor="$surfaceRaised"
+          >
+            <EmojiPicker
+              accessibilityLabel={t("chatEmojiSuggestions")}
+              emojis={emojiSuggestions}
+              onSelect={selectEmoji}
+            />
+          </Stack>
+        ) : null}
+        {mentionSuggestions.length > 0 ? (
+          <Stack
+            role="list"
+            maxHeight="$qr"
+            overflow="scroll"
+            paddingVertical="$xs"
+            paddingHorizontal="$md"
+            borderRadius="$control"
+            backgroundColor="$surfaceRaised"
+          >
+            {mentionSuggestions.map((suggestion) =>
+              suggestion.kind === "group" ? (
+                <ListRow
+                  key={`group-${suggestion.groupName}`}
+                  title={`@${suggestion.groupName}`}
+                  meta={t("chatMentionGroupCount").replace(
+                    "{count}",
+                    String(suggestion.contacts.length),
+                  )}
+                  chevron={false}
+                  onPress={() => selectMention(suggestion)}
+                />
+              ) : (
+                <ListRow
+                  key={`contact-${suggestion.contact.npub}`}
+                  testID="chat-mention-suggestion"
+                  leading={
+                    <Avatar
+                      name={suggestion.contact.name}
+                      uri={
+                        getNpubMessageContactInfo(suggestion.contact.npub)
+                          ?.pictureUrl ?? undefined
+                      }
+                      size="sm"
+                    />
+                  }
+                  title={suggestion.contact.name}
+                  meta={suggestion.contact.groupName ?? undefined}
+                  chevron={false}
+                  onPress={() => selectMention(suggestion)}
+                />
+              ),
+            )}
+          </Stack>
+        ) : null}
+      </>
+    ) : null;
+
+  return (
+    <Stack
+      testID="chat-compose"
+      width="100%"
+      maxWidth="$contentWidth"
+      alignSelf="center"
+    >
+      <MessageComposerFrame
+        header={header}
+        actions={
+          payment.canPay && !hasDraft ? (
+            <>
+              {payment.canRequest ? (
+                <Button
+                  variant="secondary"
+                  icon="Request"
+                  borderRadius="$pill"
+                  $compact={{ flex: 1 }}
+                  onPress={payment.request}
+                  disabled={payment.busy}
+                >
+                  {t("requestPayment")}
+                </Button>
+              ) : null}
+              <Button
+                icon={payIcon}
+                borderRadius="$pill"
+                $compact={{ flex: 1 }}
+                onPress={payment.pay}
+                disabled={payDisabled}
+                testID="chat-pay"
+              >
+                {payLabel}
+              </Button>
+            </>
+          ) : null
+        }
+        menu={
+          showMenu
+            ? {
+                label: t("chatMoreActions"),
+                open: menuOpen,
+                onOpenChange: setMenuOpen,
+                items: (
+                  <>
+                    <ComposerMenuItem
+                      icon="Images"
+                      tone="info"
+                      label={t("chatMenuAttach")}
+                      onPress={pick(onAttach)}
+                    />
+                    {payment.canPay && payment.canRequest ? (
+                      <ComposerMenuItem
+                        icon="Request"
+                        tone="neutral"
+                        label={t("requestPayment")}
+                        onPress={pick(payment.request)}
+                        disabled={payment.busy}
+                      />
+                    ) : null}
+                    {payment.canPay ? (
+                      <ComposerMenuItem
+                        icon={payIcon}
+                        label={payLabel}
+                        onPress={pick(payment.pay)}
+                        disabled={payDisabled}
+                      />
+                    ) : null}
+                  </>
+                ),
+              }
+            : undefined
+        }
+      >
+        <MessageInput
+          ref={input}
+          testID="chat-input"
+          value={draft}
+          onChangeText={setDraft}
+          onCaretChange={setCaret}
+          onSubmit={submit}
+          placeholder={t("chatPlaceholder")}
+          trailing={
+            hasDraft ? (
+              <IconButton
+                icon="Send"
+                variant="primary"
+                size="sm"
+                testID="chat-send"
+                accessibilityLabel={
+                  editContext ? t("chatSaveAction") : t("send")
+                }
+                loading={sendBusy}
+                onPress={submit}
+                disabled={!canSend}
+              />
+            ) : (
+              <IconButton
+                icon="Images"
+                variant="secondary"
+                size="sm"
+                accessibilityLabel={t("chatImageAttach")}
+                onPress={onAttach}
+              />
+            )
+          }
+        />
+      </MessageComposerFrame>
+    </Stack>
+  );
+}
