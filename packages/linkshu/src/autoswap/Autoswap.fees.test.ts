@@ -40,42 +40,33 @@ import { AutoswapDraft } from "./domain";
 const sourceMint = MintUrl.make("https://source.example");
 const targetMint = MintUrl.make("https://target.example");
 
-/** Both mints charge 200 ppk per input: 1 sat for up to five proofs. */
-const INPUT_FEE_PPK = 200;
-const feeOf = (inputs: number) => Math.ceil((INPUT_FEE_PPK * inputs) / 1000);
+/** An inactive keyset the source still holds proofs of. */
+const OLD_KEYSET_HEX = "00ffee0011223344";
 
-const keyset = (() => {
-  const published = new Keyset(KEYSET_HEX, "sat", true, INPUT_FEE_PPK);
+interface FeeSchedule {
+  /** Input fee of the active keyset both mints sign with. */
+  readonly ppk: number;
+  /** Input fee of `OLD_KEYSET_HEX` at the source. */
+  readonly oldPpk?: number;
+}
+
+/** By default both mints charge 200 ppk per input: 1 sat for up to five proofs. */
+const DEFAULT_SCHEDULE: FeeSchedule = { ppk: 200 };
+
+const activeKeyset = (ppk: number) => {
+  const published = new Keyset(KEYSET_HEX, "sat", true, ppk);
   const keys: Record<number, string> = {};
   for (let amount = 1; amount <= 4096; amount *= 2) {
     keys[amount] = "02" + "ab".repeat(32);
   }
   published.keys = keys;
   return published;
-})();
-
-/** cashu-ts's own selection, which reads only each keyset's fee. */
-const selectionChain = KeyChain.fromCache(
-  sourceMint,
-  "sat",
-  KeyChain.mintToCacheDTO(
-    sourceMint,
-    [
-      {
-        id: KEYSET_HEX,
-        unit: "sat",
-        active: true,
-        input_fee_ppk: INPUT_FEE_PPK,
-      },
-    ],
-    [],
-  ),
-);
+};
 
 const split = (amount: number): number[] =>
   amount === 0
     ? []
-    : splitAmount(amount, keyset.keys).map((part) => part.toNumber());
+    : splitAmount(amount, activeKeyset(0).keys).map((part) => part.toNumber());
 const sum = (proofs: ReadonlyArray<ProofLike>) =>
   proofs.reduce(
     (total, entry) => total + CashuAmount.from(entry.amount).toNumber(),
@@ -87,7 +78,32 @@ const sum = (proofs: ReadonlyArray<ProofLike>) =>
  * fees on every swap and melt the way a Nutshell mint does, and a Lightning
  * fee of the whole reserve, so a move takes the most it can.
  */
-const makeMints = () => {
+const makeMints = (schedule: FeeSchedule) => {
+  const ppkOf = (id: string) =>
+    id === OLD_KEYSET_HEX ? (schedule.oldPpk ?? 0) : schedule.ppk;
+  const feeOf = (inputs: ReadonlyArray<{ readonly id: string }>) =>
+    Math.ceil(inputs.reduce((sum, input) => sum + ppkOf(input.id), 0) / 1000);
+  const outputFeeOf = (outputs: number) =>
+    feeOf(Array.from({ length: outputs }, () => ({ id: KEYSET_HEX })));
+  const keysets = [
+    activeKeyset(schedule.ppk),
+    new Keyset(OLD_KEYSET_HEX, "sat", false, schedule.oldPpk ?? 0),
+  ];
+  /** cashu-ts's own selection, which reads only each keyset's fee. */
+  const selectionChain = KeyChain.fromCache(
+    sourceMint,
+    "sat",
+    KeyChain.mintToCacheDTO(
+      sourceMint,
+      keysets.map((keyset) => ({
+        id: keyset.id,
+        unit: "sat",
+        active: keyset.isActive,
+        input_fee_ppk: keyset.fee,
+      })),
+      [],
+    ),
+  );
   let issued = 0;
   const fresh = (amounts: ReadonlyArray<number>): CashuProof[] =>
     amounts.map((amount) => proof(amount, `fresh-${(issued += 1)}`));
@@ -126,8 +142,9 @@ const makeMints = () => {
    * split of a fee that covers spending all of them.
    */
   const feeInclusiveOutputs = (amount: number) => {
-    let fee = feeOf(split(amount).length);
-    while (feeOf(split(amount).length + split(fee).length) > fee) fee += 1;
+    let fee = outputFeeOf(split(amount).length);
+    while (outputFeeOf(split(amount).length + split(fee).length) > fee)
+      fee += 1;
     return [...split(amount), ...split(fee)];
   };
 
@@ -137,7 +154,7 @@ const makeMints = () => {
   >();
   const source: LoadedWallet = fakeWallet({
     keysetId: KEYSET_HEX,
-    keyChain: fakeKeyChain([keyset]),
+    keyChain: fakeKeyChain(keysets),
     checkProofsStates: answerProofStates(),
     selectProofsToSend: (proofs, amount, includeFees) =>
       selectProofsRGLI(proofs, amount, selectionChain, includeFees),
@@ -153,12 +170,12 @@ const makeMints = () => {
         selectionChain,
         true,
       );
-      const change = sum(inputs) - total - feeOf(inputs.length);
+      const change = sum(inputs) - total - feeOf(inputs);
       if (inputs.length === 0 || change < 0)
         return Promise.reject(new Error("Not enough funds available to send"));
       const preview: SwapPreview = {
         amount: CashuAmount.from(total),
-        fees: CashuAmount.from(feeOf(inputs.length)),
+        fees: CashuAmount.from(feeOf(inputs)),
         keysetId: KEYSET_HEX,
         inputs,
         sendOutputs: send.map(plannedOutput),
@@ -212,9 +229,7 @@ const makeMints = () => {
     meltProofsBolt11: (quote, inputs) => {
       requests.push("source melt");
       const owed =
-        quote.amount.toNumber() +
-        quote.fee_reserve.toNumber() +
-        feeOf(inputs.length);
+        quote.amount.toNumber() + quote.fee_reserve.toNumber() + feeOf(inputs);
       if (sum(inputs) < owed)
         return Promise.reject(
           new MintOperationError(11000, "inputs below amount plus fees"),
@@ -234,7 +249,7 @@ const makeMints = () => {
 
   const target: LoadedWallet = fakeWallet({
     keysetId: KEYSET_HEX,
-    keyChain: fakeKeyChain([keyset]),
+    keyChain: fakeKeyChain([activeKeyset(schedule.ppk)]),
     checkProofsStates: answerProofStates(),
     createMintQuoteBolt11: (amount) => {
       requests.push("target mint quote");
@@ -300,16 +315,26 @@ const balanceAt = (storage: Storage, mint: MintUrl) =>
       .reduce((total, entry) => total + entry.amount, 0),
   );
 
+/** A proof of the old keyset, which charges `FeeSchedule.oldPpk`. */
+const old = (amount: number) => ({ amount, keyset: OLD_KEYSET_HEX });
+
 /** A source holding `amounts`, and the two mints over it. */
-const setUp = async (amounts: ReadonlyArray<number>) => {
+const setUp = async (
+  amounts: ReadonlyArray<number | ReturnType<typeof old>>,
+  schedule: FeeSchedule = DEFAULT_SCHEDULE,
+) => {
   const storage = freshStorage();
   await Effect.runPromise(
     seedProofs(
       sourceMint,
-      amounts.map((amount, index) => proof(amount, `seed-${index}`)),
+      amounts.map((entry, index) =>
+        typeof entry === "number"
+          ? proof(entry, `seed-${index}`)
+          : { ...proof(entry.amount, `seed-${index}`), id: entry.keyset },
+      ),
     ).pipe(Effect.provide(Layer.succeed(ProofStore, storage.proofs))),
   );
-  const mints = makeMints();
+  const mints = makeMints(schedule);
   return { storage, mints, run: makeHarness(storage, mints) };
 };
 
@@ -401,6 +426,59 @@ describe("Autoswap between mints charging input fees", () => {
 
       expect(debited).toBeLessThanOrEqual(estimate.totalFromSource);
       expect(arrived).toBe(amount);
+    }
+  });
+
+  it("prices only the proofs the selection can pick, so a move a fee-free proof covers stays affordable", async () => {
+    // A fee-free 64 and an old-keyset 1 that costs 10 sat to spend.
+    const setup = await setUp([64, old(1)], { ppk: 0, oldPpk: 10_000 });
+    setup.mints.fees.reserveOf = () => 2;
+
+    const { estimate, debited, arrived } = await estimateAndMove(setup, 56);
+
+    expect(estimate).toMatchObject({
+      amount: 56,
+      lightningFeeReserve: 2,
+      inputFee: 0,
+      totalFromSource: 58,
+    });
+    expect(debited).toBe(58);
+    expect(arrived).toBe(56);
+  });
+
+  it("estimates a wallet of fee-free proofs as the amount plus the reserve", async () => {
+    const setup = await setUp([64, 32, 4], { ppk: 0 });
+    const estimateOf = (amount?: number) =>
+      setup.run(
+        Effect.flatMap(Autoswap, (autoswap) =>
+          autoswap.estimate(draftOf({ amount })),
+        ),
+      );
+
+    const sized = await estimateOf(50);
+    const sweep = await estimateOf();
+
+    assert(Exit.isSuccess(sized) && Exit.isSuccess(sweep));
+    expect(sized.value).toMatchObject({ inputFee: 0, totalFromSource: 52 });
+    expect(sweep.value).toMatchObject({ amount: 98, totalFromSource: 100 });
+  });
+
+  it("never debits more than the estimate's total over proofs of keysets with different fees", async () => {
+    for (const amount of [5, 37, 120, 333, 401]) {
+      for (let run = 0; run < 5; run += 1) {
+        const setup = await setUp(
+          [old(256), 128, old(64), 32, 16, old(8), 4, 2, old(1), 1],
+          { ppk: 200, oldPpk: 1500 },
+        );
+
+        const { estimate, debited, arrived } = await estimateAndMove(
+          setup,
+          amount,
+        );
+
+        expect(debited).toBeLessThanOrEqual(estimate.totalFromSource);
+        expect(arrived).toBe(amount);
+      }
     }
   });
 
