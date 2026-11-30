@@ -29,7 +29,8 @@ import {
   rememberBankPaymentOfferSpdPayload,
   reserveBankPaymentOfferBankDetails,
   rememberBankPaymentOfferStaggerQueue,
-} from "../lib/bankPaymentOfferStorage";
+  webBankPaymentOfferStorage,
+} from "@linky-fit/linky/platform/bankPaymentOfferStorage.web";
 import type {
   ContactRowLike,
   LocalNostrMessage,
@@ -61,7 +62,7 @@ import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
 import {
   useActiveBankPaymentOfferContacts,
   useBankPaymentOffers,
-} from "./useBankPaymentOffers";
+} from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
 
 const owner = makeIdentity();
 const recipient = makeIdentity();
@@ -186,6 +187,7 @@ const setup = async ({
   const params: Parameters<typeof useBankPaymentOffers>[0] = {
     currentNsec,
     setStatus: vi.fn(),
+    storage: webBankPaymentOfferStorage,
     t: (key) => key,
   };
   const registry = AtomRegistry.make({

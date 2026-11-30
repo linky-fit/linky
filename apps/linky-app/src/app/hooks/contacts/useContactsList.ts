@@ -11,7 +11,7 @@ import {
 } from "@linky-fit/linky-core/state/contacts/contactsList";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { useRouting } from "../../../hooks/useRouting";
-import { useRecentBankPaymentOfferOutcomes } from "../useBankPaymentOffers";
+import { useRecentBankPaymentOfferOutcomes } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
 
 export { statusFilterSummary } from "@linky-fit/linky-core/react/contacts/useContactsList";
 

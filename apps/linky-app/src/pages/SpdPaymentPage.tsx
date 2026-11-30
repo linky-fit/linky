@@ -43,7 +43,7 @@ import type { FiatRates } from "@linky-fit/linky-core/utils/displayAmounts";
 import { formatInteger } from "@linky-fit/linky-core/utils/formatting";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useBankPaymentOfferContacts } from "../app/hooks/contacts/useContactsList";
-import { useBankOfferCommands } from "../app/hooks/useBankPaymentOffers";
+import { useBankOfferCommands } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
 import { bankOfferDefaultsAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
 
 interface SpdPaymentPageProps {

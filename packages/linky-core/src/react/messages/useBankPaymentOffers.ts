@@ -44,30 +44,19 @@ import {
 } from "@linky-fit/proxy-payment";
 import { Exit } from "effect";
 import React from "react";
-import { reportInspectorRows } from "@linky-fit/linky-core/inspector/inspector";
-import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
-import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import {
-  canLockAcrossTabs,
-  withLocalStorageLeaseLock,
-} from "../../utils/storage";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
-import { makeLocalId } from "@linky-fit/linky-core/utils/validation";
+  getInspectorEmissionEnabled,
+  reportInspectorRows,
+} from "../../inspector/inspector";
+import type { Translate } from "../../i18n/index";
+import { nowSeconds } from "../../utils/time";
+import { getUnknownErrorMessage } from "../../utils/unknown";
+import { makeLocalId } from "../../utils/validation";
 import {
   BANK_PAYMENT_OFFER_DETAILS_LOCK_KEY_PREFIX,
   BANK_PAYMENT_OFFER_STAGGER_LOCK_KEY_PREFIX,
-  forgetBankPaymentOfferSpdPayloads,
-  forgetBankPaymentOfferStaggerQueue,
-  markBankPaymentOfferBankDetailsDelivered,
-  readBankPaymentOfferIdsForSpdPayload,
-  readBankPaymentOfferSpdRecord,
-  readBankPaymentOfferStaggerRecords,
-  rememberBankPaymentOfferSpdPayload,
-  reserveBankPaymentOfferBankDetails,
-  rememberBankPaymentOfferStaggerQueue,
-  removeBankPaymentOfferStaggerRecipients,
-} from "../lib/bankPaymentOfferStorage";
+  type BankPaymentOfferStorage,
+} from "../../lib/bankPaymentOfferStorage";
 import {
   bankOfferCommandsAtom,
   bankOfferDefaultsAtom,
@@ -75,10 +64,10 @@ import {
   contactPubkeysAtom,
   type BankPaymentOfferRequest,
   type RequestedBankPaymentOffer,
-} from "@linky-fit/linky-core/state/messages/bankOffers";
-import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
-import { useProvideOwnerCommands } from "@linky-fit/linky-core/react/useProvideOwnerCommands";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+} from "../../state/messages/bankOffers";
+import { currentPubkeyAtom } from "../../state/session/session";
+import { useProvideOwnerCommands } from "../useProvideOwnerCommands";
+import type { LocalNostrMessage } from "../../types/appTypes";
 
 const RESPONDER_RETRY_MS = 30_000;
 // Three dots say how a contact has been doing lately; more would be noise.
@@ -105,7 +94,7 @@ const useSerialPasses = <Owner>(
     let cancelled = false;
     let running = false;
     let again = false;
-    let timeoutId: number | undefined;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
     const isCancelled = () => cancelled;
     const kick = () => {
       if (cancelled) return;
@@ -114,7 +103,7 @@ const useSerialPasses = <Owner>(
         return;
       }
       running = true;
-      window.clearTimeout(timeoutId);
+      clearTimeout(timeoutId);
       void (async () => {
         let delayMs: number | null = null;
         try {
@@ -126,7 +115,7 @@ const useSerialPasses = <Owner>(
           running = false;
         }
         if (!cancelled && delayMs !== null) {
-          timeoutId = window.setTimeout(kick, delayMs);
+          timeoutId = setTimeout(kick, delayMs);
         }
       })();
     };
@@ -134,7 +123,7 @@ const useSerialPasses = <Owner>(
     kick();
     return () => {
       cancelled = true;
-      window.clearTimeout(timeoutId);
+      clearTimeout(timeoutId);
     };
   }, [owner]);
   return React.useCallback(() => kickRef.current(), []);
@@ -143,12 +132,15 @@ const useSerialPasses = <Owner>(
 interface UseBankPaymentOffersParams {
   currentNsec: string | null;
   setStatus: React.Dispatch<React.SetStateAction<string | null>>;
+  /** The offerer's crash-safe records, locks and minimized offers on this device. */
+  storage: BankPaymentOfferStorage;
   t: Translate;
 }
 
 export const useBankPaymentOffers = ({
   currentNsec,
   setStatus,
+  storage,
   t,
 }: UseBankPaymentOffersParams) => {
   const { sendBankOffer } = useLinkstrCommands();
@@ -247,7 +239,7 @@ export const useBankPaymentOffers = ({
       }
       try {
         if (nextStatus === "bank_details_sent") {
-          const reserved = await reserveBankPaymentOfferBankDetails({
+          const reserved = await storage.reserveBankPaymentOfferBankDetails({
             offerId: offer.offerId,
             ownerPubkey: myPubHex ?? "",
             peer: offer.peer,
@@ -270,7 +262,7 @@ export const useBankPaymentOffers = ({
                   client: draft.clientId ?? "",
                 },
                 payload: {
-                  crossTabLock: canLockAcrossTabs(),
+                  crossTabLock: storage.canLockAcrossTabs(),
                   offerId: offer.offerId,
                   peer: offer.peer,
                 },
@@ -287,7 +279,7 @@ export const useBankPaymentOffers = ({
       }
       return false;
     },
-    [myPubHex, publish, setStatus, t],
+    [myPubHex, publish, setStatus, storage, t],
   );
 
   // UI rows only name the thread; every field comes from the authenticated state.
@@ -381,7 +373,7 @@ export const useBankPaymentOffers = ({
   const kickStaggeredOffers = useSerialPasses(
     myPubHex,
     async (me, isCancelled): Promise<number | null> => {
-      const records = readBankPaymentOfferStaggerRecords(me);
+      const records = storage.readBankPaymentOfferStaggerRecords(me);
       if (records.length === 0) return null;
 
       const offers = readState().offers;
@@ -391,7 +383,7 @@ export const useBankPaymentOffers = ({
 
       for (const record of records) {
         if (!isBankPaymentOfferStaggerQueueOpen(record, offers)) {
-          forgetBankPaymentOfferStaggerQueue(record.offerId);
+          storage.forgetBankPaymentOfferStaggerQueue(record.offerId);
           if (getInspectorEmissionEnabled()) {
             reportInspectorRows([
               {
@@ -430,14 +422,14 @@ export const useBankPaymentOffers = ({
       for (const record of dueRecords) {
         if (isCancelled()) return null;
         try {
-          await withLocalStorageLeaseLock({
+          await storage.withLeaseLock({
             key: `${BANK_PAYMENT_OFFER_STAGGER_LOCK_KEY_PREFIX}.${record.offerId}`,
             timeoutMs: 0,
             fn: async () => {
               // Re-read under the lock: another tab may have just sent.
-              const locked = readBankPaymentOfferStaggerRecords(me).find(
-                (candidate) => candidate.offerId === record.offerId,
-              );
+              const locked = storage
+                .readBankPaymentOfferStaggerRecords(me)
+                .find((candidate) => candidate.offerId === record.offerId);
               if (!locked) {
                 progressed = true;
                 return;
@@ -479,7 +471,7 @@ export const useBankPaymentOffers = ({
                 }
               }
               if (dequeue.length > 0) {
-                removeBankPaymentOfferStaggerRecipients(
+                storage.removeBankPaymentOfferStaggerRecipients(
                   record.offerId,
                   dequeue,
                 );
@@ -504,12 +496,13 @@ export const useBankPaymentOffers = ({
   const findLiveOfferForSpdPayload = React.useCallback(
     async (spdPayload: string): Promise<RequestedBankPaymentOffer | null> => {
       if (!myPubHex || !spdPayload) return null;
-      const offerIds = await readBankPaymentOfferIdsForSpdPayload({
+      const offerIds = await storage.readBankPaymentOfferIdsForSpdPayload({
         ownerPubkey: myPubHex,
         spdPayload,
       });
       const nowSec = nowSeconds();
-      const staggerRecords = readBankPaymentOfferStaggerRecords(myPubHex);
+      const staggerRecords =
+        storage.readBankPaymentOfferStaggerRecords(myPubHex);
       for (const offerId of offerIds) {
         const threads = bankPaymentOffersOf(readState().offers, offerId);
         const [livePeer] = activeBankPaymentOffers(threads, nowSec).peers;
@@ -524,7 +517,7 @@ export const useBankPaymentOffers = ({
       }
       return null;
     },
-    [contactIdFor, myPubHex, readState],
+    [contactIdFor, myPubHex, readState, storage],
   );
 
   const sendNewBankPaymentOffer = React.useCallback(
@@ -570,7 +563,7 @@ export const useBankPaymentOffers = ({
         if (spdPayload) {
           // Persisted so the offer survives an app reload: the auto-responder
           // needs this payload when a recipient's acceptance arrives later.
-          await rememberBankPaymentOfferSpdPayload({
+          await storage.rememberBankPaymentOfferSpdPayload({
             offerId,
             ownerPubkey: myPubHex,
             singleTabRiskAccepted: args.singleTabRiskAccepted === true,
@@ -618,7 +611,7 @@ export const useBankPaymentOffers = ({
           peers: queued,
         });
         if (queue) {
-          rememberBankPaymentOfferStaggerQueue(queue);
+          storage.rememberBankPaymentOfferStaggerQueue(queue);
           kickStaggeredOffers();
         }
 
@@ -642,6 +635,7 @@ export const useBankPaymentOffers = ({
       pubkeyFor,
       sendOffered,
       setStatus,
+      storage,
       t,
       setOfferDefaults,
     ],
@@ -722,7 +716,7 @@ export const useBankPaymentOffers = ({
       const sendBankDetails = async (
         offerId: BankOfferId,
       ): Promise<boolean> => {
-        const record = await readBankPaymentOfferSpdRecord({
+        const record = await storage.readBankPaymentOfferSpdRecord({
           offerId,
           ownerPubkey: me,
         });
@@ -739,7 +733,7 @@ export const useBankPaymentOffers = ({
           spdPayload: record.spdPayload,
         });
         if (!sent) return true;
-        await markBankPaymentOfferBankDetailsDelivered({
+        await storage.markBankPaymentOfferBankDetailsDelivered({
           offerId,
           peer: recipient.peer,
         });
@@ -749,14 +743,14 @@ export const useBankPaymentOffers = ({
       let owed = false;
       try {
         const steps = bankPaymentOfferResponderSteps(readState().offers, me);
-        await forgetBankPaymentOfferSpdPayloads(
+        await storage.forgetBankPaymentOfferSpdPayloads(
           steps.flatMap((step) => (step.ended ? [step.offerId] : [])),
         );
         for (const step of steps) {
           if (isCancelled()) return null;
           if (step.ended || (!step.winner && !step.candidate)) continue;
           try {
-            await withLocalStorageLeaseLock({
+            await storage.withLeaseLock({
               key: `${BANK_PAYMENT_OFFER_DETAILS_LOCK_KEY_PREFIX}.${step.offerId}`,
               timeoutMs: 0,
               fn: async () => {
@@ -808,11 +802,11 @@ export const useBankPaymentOffers = ({
     if (!Number.isFinite(nextExpiryAtSec)) return;
 
     let cancelled = false;
-    let timeoutId = 0;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
     const expireDueGroups = () => {
       if (cancelled) return;
       if (expiryInFlightRef.current) {
-        timeoutId = window.setTimeout(expireDueGroups, 100);
+        timeoutId = setTimeout(expireDueGroups, 100);
         return;
       }
       expiryInFlightRef.current = true;
@@ -831,13 +825,13 @@ export const useBankPaymentOffers = ({
         }
       })();
     };
-    timeoutId = window.setTimeout(
+    timeoutId = setTimeout(
       expireDueGroups,
       Math.max(0, nextExpiryAtSec * 1000 - Date.now()),
     );
     return () => {
       cancelled = true;
-      window.clearTimeout(timeoutId);
+      clearTimeout(timeoutId);
     };
   }, [expiryGroups, respondToOffer]);
 

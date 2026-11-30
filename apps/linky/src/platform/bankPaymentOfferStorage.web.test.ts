@@ -15,7 +15,7 @@ import {
   reserveBankPaymentOfferBankDetails,
   rememberBankPaymentOfferStaggerQueue,
   removeBankPaymentOfferStaggerRecipients,
-} from "./bankPaymentOfferStorage";
+} from "./bankPaymentOfferStorage.web";
 
 const NOW = 1_700_000_000;
 const SPD = "SPD*1.0*ACC:CZ6508000000192000145399";

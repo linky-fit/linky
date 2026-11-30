@@ -76,7 +76,8 @@ import { useLinkstrInboxSync } from "@linky-fit/linky-core/react/messages/useLin
 import { useMessagesCommands } from "@linky-fit/linky-core/react/messages/useMessagesCommands";
 import { useMuteListSync } from "@linky-fit/linky-core/react/useMuteListSync";
 import { useUnknownSenderReassignment } from "@linky-fit/linky-core/react/messages/useUnknownSenderReassignment";
-import { useBankPaymentOffers } from "../useBankPaymentOffers";
+import { useBankPaymentOffers } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
+import { webBankPaymentOfferStorage } from "@linky-fit/linky/platform/bankPaymentOfferStorage.web";
 import { useContactsDomain } from "../useContactsDomain";
 import { useFeedbackContactWatcher } from "../useFeedbackContact";
 import { useLinkstrConfigSync } from "../useLinkstrConfigSync";
@@ -329,6 +330,7 @@ export const useContactsMessagingComposition = ({
   } = useBankPaymentOffers({
     currentNsec,
     setStatus,
+    storage: webBankPaymentOfferStorage,
     t,
   });
   const bankPaymentOfferMessages = useAtomValue(bankPaymentOfferMessagesAtom);

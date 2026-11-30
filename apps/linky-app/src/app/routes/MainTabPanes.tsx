@@ -39,7 +39,7 @@ import { useContactsOnboarding } from "../hooks/guide/useContactsOnboarding";
 import { useMintIcons } from "../hooks/mint/useMintInfo";
 import { useTranslation } from "../hooks/shell";
 import { useScanCommands, useScanIsOpen } from "../hooks/shell/scan";
-import { useActiveBankPaymentOfferContacts } from "../hooks/useBankPaymentOffers";
+import { useActiveBankPaymentOfferContacts } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
 import { useChatIdOfMessage } from "../hooks/useSharedListing";
 import { useCashuTokenMessageInfo } from "../hooks/wallet/useWalletInventory";
 import { useTokenContactSend } from "../hooks/wallet/useWalletTokens";
