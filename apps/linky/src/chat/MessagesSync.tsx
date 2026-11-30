@@ -9,6 +9,7 @@ import {
   useRestoreContactsWithUnread,
 } from "@linky-fit/linky-core/react/messages/useContactRestore";
 import { useInboxMessageState } from "@linky-fit/linky-core/react/messages/useInboxMessageState";
+import { useBankPaymentOffers } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
 import { useLinkstrInboxSync } from "@linky-fit/linky-core/react/messages/useLinkstrInboxSync";
 import { useMessagesCommands } from "@linky-fit/linky-core/react/messages/useMessagesCommands";
 import { usePeerSeenWindows } from "@linky-fit/linky-core/react/messages/usePeerSeenWindows";
@@ -36,11 +37,11 @@ import { seenReceiptsEnabledAtSecAtom } from "@linky-fit/linky-core/state/shell/
 import { logPayStep } from "@linky-fit/linky-core/state/wallet/paymentLog";
 import { useCallback, useMemo } from "react";
 import { useNavigate } from "../navigation/navigate";
+import { bankPaymentOfferStorage } from "../platform/bankPaymentOfferStorage";
 import { useAppActive } from "../shell/useAppActive";
 import { useOpenChatId, useOpenChatReadSync } from "./openChat";
 
-// Bank payment offers and on-chain transfers arrive with their own stages; until then their events stay unapplied and come back on every start.
-const NO_BANK_OFFERS = () => [];
+// On-chain transfers arrive with their own stage; until then their events stay unapplied and come back on every start.
 const NO_APP_MESSAGE = () => FOR_NOW;
 const NO_NOTIFICATION = async () => {};
 
@@ -54,7 +55,9 @@ interface MessagesSyncProps {
 /**
  * The messaging engine: the one wrap-inbox consumer, the outbox results, read
  * cursors and seen receipts of the open conversation, unknown senders' names
- * and their move to a saved contact, and contacts restored by a new message.
+ * and their move to a saved contact, contacts restored by a new message, and
+ * the proxy payment offers with their watchers (the offerer's responder, the
+ * staggered sends and the expiry), which pause while the network is off.
  * The inbox runs only while `networkEnabled`; each time it turns on again the
  * subscriptions reopen from the stored cursor and replay the backfill window,
  * skipping the wraps this device already handled for good, and every handler
@@ -82,6 +85,14 @@ export function MessagesSync({
   const openChatMessages = useAtomValue(chatMessagesAtom(openChatId));
   const messagesVisibleSinceSec = useAtomValue(messagesVisibleSinceSecAtom);
   const seenReceiptsEnabledAtSec = useAtomValue(seenReceiptsEnabledAtSecAtom);
+
+  const bankOffers = useBankPaymentOffers({
+    active: networkEnabled,
+    currentNsec: nsec,
+    setStatus,
+    storage: bankPaymentOfferStorage,
+    t,
+  });
 
   const inbox = useInboxMessageState({
     conversations,
@@ -158,7 +169,7 @@ export function MessagesSync({
     appendLocalNostrMessage: inbox.appendLocalNostrMessage,
     appendLocalNostrReaction: inbox.appendLocalNostrReaction,
     applyAppMessage: NO_APP_MESSAGE,
-    applyBankPaymentOfferSnapshot: NO_BANK_OFFERS,
+    applyBankPaymentOfferSnapshot: bankOffers.applyBankPaymentOfferSnapshot,
     contacts,
     currentNsec: nsec,
     enabled: networkEnabled && muteListSynced,
