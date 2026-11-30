@@ -478,7 +478,8 @@ export function WalletSync() {
     payChatPaymentRequest: paymentRequests.onPayChatPaymentRequest,
     payLightningAddressWithCashu: lightning.payLightningAddressWithCashu,
     payLightningInvoiceWithCashu: lightning.payLightningInvoiceWithCashu,
-    payOnchainTransferPaymentRequest: notBuilt,
+    payOnchainTransferPaymentRequest:
+      paymentRequests.payOnchainTransferPaymentRequest,
     paySelectedContact: notBuilt,
     reclaimHandedOutTokens: notBuilt,
     requestSelectedContact: notBuilt,

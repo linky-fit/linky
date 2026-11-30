@@ -1,6 +1,7 @@
 import { useAtomValue, useOutboxResults } from "@linky-fit/linkstr-react";
+import { applyOnchainTransferAppMessage } from "@linky-fit/linky-core/lib/onchainTransferInbox";
+import { notifyOnchainTransferUpdate } from "@linky-fit/linky-core/lib/onchainTransferNotifications";
 import { applyOutboxResult } from "@linky-fit/linky-core/lib/outboxResults";
-import { FOR_NOW } from "@linky-fit/linky-core/lib/storeWrite";
 import { useDisplayContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useProfileCache } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
@@ -18,8 +19,10 @@ import { usePushToast, useSetStatus } from "@linky-fit/linky-core/react/shell";
 import {
   useAccountHydrated,
   useConversationsRepository,
+  useOnchainTransfersRepository,
   useUnknownSendersRepository,
 } from "@linky-fit/linky-core/react/useLinksync";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import {
@@ -34,6 +37,8 @@ import {
 import { kvSentSeenReceipts } from "@linky-fit/linky-core/lib/sentSeenReceipts";
 import { seenReceiptsEnabledAtSecAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import { logPayStep } from "@linky-fit/linky-core/state/wallet/paymentLog";
+import type { AppMessageReceived, InboxDelivery } from "@linky-fit/linkstr";
+import type { OnchainTransferId } from "@linky-fit/linksync";
 import { useCallback, useMemo } from "react";
 import { useNavigate } from "../navigation/navigate";
 import { bankPaymentOfferStorage } from "../platform/bankPaymentOfferStorage";
@@ -42,8 +47,6 @@ import { useProxyPaymentOffers } from "../proxy/useProxyPaymentOffers";
 import { useAppActive } from "../shell/useAppActive";
 import { useOpenChatId, useOpenChatReadSync } from "./openChat";
 
-// On-chain transfers arrive with their own stage; until then their events stay unapplied and come back on every start.
-const NO_APP_MESSAGE = () => FOR_NOW;
 const NO_NOTIFICATION = async () => {};
 
 interface MessagesSyncProps {
@@ -56,10 +59,11 @@ interface MessagesSyncProps {
 /**
  * The messaging engine: the one wrap-inbox consumer, the outbox results, read
  * cursors and seen receipts of the open conversation, unknown senders' names
- * and their move to a saved contact, contacts restored by a new message, and
- * the proxy payment offers with their watchers (the offerer's responder, the
- * staggered sends and the expiry), which pause while the network is off and
- * until the inbox has caught up on each open.
+ * and their move to a saved contact, contacts restored by a new message, the
+ * on-chain operator's transfer updates, told by a toast when they arrive live,
+ * and the proxy payment offers with their watchers (the offerer's responder,
+ * the staggered sends and the expiry), which pause while the network is off
+ * and until the inbox has caught up on each open.
  * The inbox runs only while `networkEnabled`; each time it turns on again the
  * subscriptions reopen from the stored cursor and replay the backfill window,
  * skipping the wraps this device already handled for good, and every handler
@@ -69,7 +73,7 @@ export function MessagesSync({
   networkEnabled,
   muteListSynced,
 }: MessagesSyncProps) {
-  const { kv } = useAtomValue(platformAtom);
+  const { config, kv } = useAtomValue(platformAtom);
   const nsec = useAtomValue(currentNsecAtom);
   const pubkey = useAtomValue(currentPubkeyAtom);
   const { t } = useTranslation();
@@ -160,6 +164,36 @@ export function MessagesSync({
     [openChatId],
   );
   const isAppActive = useCallback(() => active, [active]);
+  const toastRoute = useInboxToastRoute();
+
+  const onchainTransfers = useOnchainTransfersRepository();
+  const onchainNotifications = useLatest({
+    formatDisplayedAmountText,
+    isAppVisible: isAppActive,
+    maybeShowPwaNotification: NO_NOTIFICATION,
+    openOnchainTransfer: (id: OnchainTransferId) =>
+      push({ kind: "onchainTransfer", id }),
+    pushToast,
+    route: toastRoute,
+    t,
+  });
+  const operator = config.onchainOperator?.pubkey ?? null;
+  const applyAppMessage = useCallback(
+    (event: AppMessageReceived, delivery: InboxDelivery) =>
+      applyOnchainTransferAppMessage(event, {
+        operator,
+        transfers: onchainTransfers,
+        onUpdated: (update, transfer) => {
+          if (delivery === "live")
+            notifyOnchainTransferUpdate(
+              update,
+              transfer,
+              onchainNotifications.current,
+            );
+        },
+      }),
+    [onchainNotifications, onchainTransfers, operator],
+  );
   const openChat = useCallback(
     ({ contactId }: { contactId: string }) =>
       push({ kind: "chat", id: contactId }),
@@ -170,7 +204,7 @@ export function MessagesSync({
     advanceContactPeerSeen: peerSeen.advanceContactPeerSeen,
     appendLocalNostrMessage: inbox.appendLocalNostrMessage,
     appendLocalNostrReaction: inbox.appendLocalNostrReaction,
-    applyAppMessage: NO_APP_MESSAGE,
+    applyAppMessage,
     applyBankPaymentOfferSnapshot: bankOffers.applyBankPaymentOfferSnapshot,
     contacts,
     currentNsec: nsec,
@@ -190,7 +224,7 @@ export function MessagesSync({
     onOpenInboxMessageToast: openChat,
     pushToast,
     recordSentSeenReceipt: peerSeen.recordSentSeenReceipt,
-    route: useInboxToastRoute(),
+    route: toastRoute,
     softDeleteLocalNostrReactionsByWrapIds:
       inbox.softDeleteLocalNostrReactionsByWrapIds,
     storeRetractedReaction: inbox.storeRetractedReaction,
