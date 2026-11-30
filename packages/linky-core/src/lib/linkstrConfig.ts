@@ -6,7 +6,9 @@ import {
 } from "@linky-fit/linkstr";
 import type { LinkstrConfig } from "@linky-fit/linkstr-react";
 import type { InboxCursorsRepository } from "@linky-fit/linksync";
+import type { KeyValuePort } from "../platform/ports";
 import { makeNostrRelays, type NostrRelayConfig } from "../utils/nostrRelays";
+import { kvHandledWrapStore } from "./handledWrapStore";
 import {
   localInboxCursorKey,
   syncedInboxCursorStore,
@@ -17,7 +19,8 @@ const OUTBOX_STORAGE_KEY = "linky.outbox";
 /**
  * The linkstr runtime's config for `nsec`, with its outbox and inbox cursor
  * in `storage`; null without a valid nsec. `inboxCursors` is null before
- * sign-in, where the cursor stays on this device.
+ * sign-in, where the cursor stays on this device. With `handledWraps`, the
+ * inbox skips the wraps this device handled for good, recorded there.
  */
 export const buildLinkstrConfig = ({
   nsec,
@@ -26,6 +29,7 @@ export const buildLinkstrConfig = ({
   storage,
   nostrRelays,
   inspector,
+  handledWraps,
 }: {
   readonly nsec: string | null;
   readonly fetchRelays: ReadonlyArray<string>;
@@ -33,6 +37,7 @@ export const buildLinkstrConfig = ({
   readonly storage: StringStorage;
   readonly nostrRelays: NostrRelayConfig;
   readonly inspector: boolean;
+  readonly handledWraps?: KeyValuePort;
 }): LinkstrConfig | null => {
   if (!nsec) return null;
   const identity = identityFromNsec(nsec.trim());
@@ -56,5 +61,10 @@ export const buildLinkstrConfig = ({
             cursors: inboxCursors,
           }),
     inspector,
+    ...(handledWraps === undefined
+      ? {}
+      : {
+          handledWrapStore: kvHandledWrapStore(handledWraps, identity.pubkey),
+        }),
   };
 };

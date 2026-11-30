@@ -69,6 +69,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         storage: kv,
         nostrRelays: config.nostrRelays,
         inspector: false,
+        handledWraps: kv,
       });
       if (linkstrConfig === null) throw new Error(t("onboardingCreateFailed"));
       setLinkstrConfig(linkstrConfig);
