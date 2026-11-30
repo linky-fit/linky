@@ -1,12 +1,13 @@
 import DateTimePicker, {
   DateTimePickerAndroid,
 } from "@react-native-community/datetimepicker";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { Keyboard, Platform } from "react-native";
 import { IconButton, Pressable } from "./controls";
 import { FieldFrame } from "./fields";
 import { Icon } from "./icons";
 import { Row, Text } from "./layout";
+import { Sheet } from "./overlays";
 import { fieldStyle } from "./styles";
 import {
   dateTimeFieldDate,
@@ -46,8 +47,9 @@ const DISPLAY: Record<DateTimeFieldMode, Intl.DateTimeFormatOptions> = {
 /**
  * A date, and a time unless in date mode, picked with the platform picker:
  * compact on iOS, a date then a time dialog on Android. Without a value it
- * shows `placeholder`, and a tap on iOS starts from today. A touch on the
- * field closes the keyboard of the text field focused before it.
+ * shows `placeholder`, and a tap opens the picker at today; the value
+ * changes only once the user picks one. A touch on the field closes the
+ * keyboard of the text field focused before it.
  */
 export function DateTimeField({
   label,
@@ -64,6 +66,7 @@ export function DateTimeField({
   const id = useId();
   const date = dateTimeFieldDate(value, mode);
   const minimumDate = dateTimeFieldDate(min, mode);
+  const [iosPickerStart, setIosPickerStart] = useState<Date | null>(null);
   const background = error ? "$dangerSoft" : "$neutralSoft";
   const pick = (_event: unknown, picked: Date) =>
     onChangeText(dateTimeFieldValue(picked, mode));
@@ -111,7 +114,9 @@ export function DateTimeField({
         backgroundColor={background}
         justifyContent="space-between"
         onPress={() =>
-          Platform.OS === "ios" ? pick(null, new Date()) : openAndroidPicker()
+          Platform.OS === "ios"
+            ? setIosPickerStart(new Date())
+            : openAndroidPicker()
         }
       >
         <Text numberOfLines={1} {...(date ? {} : { color: "$colorMuted" })}>
@@ -139,6 +144,27 @@ export function DateTimeField({
           />
         ) : null}
       </Row>
+      {iosPickerStart ? (
+        <Sheet
+          open
+          onOpenChange={(open) => {
+            if (!open) setIosPickerStart(null);
+          }}
+          title={label}
+        >
+          <DateTimePicker
+            accessibilityLabel={label}
+            mode={mode}
+            display="inline"
+            value={iosPickerStart}
+            {...(minimumDate ? { minimumDate } : {})}
+            onValueChange={(event, picked) => {
+              setIosPickerStart(null);
+              pick(event, picked);
+            }}
+          />
+        </Sheet>
+      ) : null}
     </FieldFrame>
   );
 }
