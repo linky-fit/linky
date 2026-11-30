@@ -56,7 +56,7 @@ import {
   Text,
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate, useRoute, useRouteItem } from "../navigation/navigate";
 import { routePath, upOf } from "../navigation/routes";
@@ -354,9 +354,14 @@ function RequestContact({
     updateLocalNostrMessage: chatWrites.updateLocalNostrMessage,
     privateImages: null,
   });
+  // The screen stays pressable while the stack animates it away, so a request that went out stays sent.
+  const requested = useRef(false);
   const requestContact = useContactPaymentRequest({
     currentNpub: useAtomValue(currentNpubAtom),
-    leaveTo: (kind, id) => replace({ kind, id }),
+    leaveTo: (kind, id) => {
+      requested.current = true;
+      replace({ kind, id });
+    },
     logPaymentEvent: usePaymentLog().logPaymentEvent,
     mainMintUrl: config.mainMintUrl,
     payAmount,
@@ -400,7 +405,10 @@ function RequestContact({
         )
       }
       onAmountChange={setPayAmount}
-      onSubmit={() => requestContact({ note: note.trim() || null })}
+      onSubmit={async () => {
+        if (!requested.current)
+          await requestContact({ note: note.trim() || null });
+      }}
       submitDisabled={!npub || !Number.isFinite(amountSat) || amountSat <= 0}
       submitIcon="Request"
       submitLabel={t("requestPaymentSend")}

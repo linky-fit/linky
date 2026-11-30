@@ -10,7 +10,7 @@ import { MintUrl } from "@linky-fit/linkshu";
 import { router } from "expo-router";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import { byTestId } from "../../test/dom";
+import { byTestId, press } from "../../test/dom";
 import { render } from "../../test/render";
 import { testRoute } from "../../test/route";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
@@ -164,5 +164,17 @@ describe("ContactPayScreen", () => {
 
     act(() => requests.params?.leaveTo("chat", BOB));
     expect(router.replace).toHaveBeenCalled();
+  });
+
+  it("sends nothing more for a tap that lands after the request went out, while the screen leaves", async () => {
+    const registry = await openPay("request");
+    await act(async () => registry.set(payAmountAtom, "2100"));
+    requests.request.mockClear();
+    requests.request.mockImplementationOnce(async () =>
+      requests.params?.leaveTo("chat", BOB),
+    );
+    await press(byTestId(document.body, "pay-send"));
+    await press(byTestId(document.body, "pay-send"));
+    expect(requests.request).toHaveBeenCalledOnce();
   });
 });
