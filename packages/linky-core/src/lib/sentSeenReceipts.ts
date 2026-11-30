@@ -10,6 +10,12 @@ export interface SentSeenReceipts {
   readonly record: (peerPubkey: string, seenUpToSec: number) => boolean;
 }
 
+/**
+ * The seen receipts this device is sending, by client id: each resolves once
+ * its send settles, to whether its outcome is kept for good.
+ */
+export type OwnSeenReceiptSends = Map<string, Promise<boolean>>;
+
 export const sentSeenReceiptsKey = (pubkey: Pubkey): string =>
   `linky.seen_receipts_sent.${pubkey}`;
 
