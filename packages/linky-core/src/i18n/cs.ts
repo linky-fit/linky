@@ -932,6 +932,8 @@ export const cs = {
   bankPaymentOfferMarkPaid: "Zaplaceno",
   bankPaymentOfferMarkDone: "Dokončit",
   bankPaymentOfferSettle: "Potvrdit vyrovnání",
+  bankPaymentOfferSettleNotSent:
+    "Saty se neodeslaly, takže nabídka zůstává otevřená. Nové dokončení pošle nový token; ten vytvořený teď zůstane v historii, kde ho můžete získat zpět.",
   bankPaymentOfferNotPaid: "Nebylo zaplaceno",
   bankPaymentOfferRejectedTitle: "Proplacení zamítnuto",
   bankPaymentOfferRejectedDescription:

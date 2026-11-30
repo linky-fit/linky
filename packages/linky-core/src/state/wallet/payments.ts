@@ -158,7 +158,7 @@ export type PayContactOutcome =
       readonly _tag: "Sent";
       readonly receipt: SendReceipt;
       readonly contactId: ContactId;
-      /** The token message is stored but no relay took it yet. */
+      /** The token's message is stored, but the outbox did not take it. */
       readonly queued: boolean;
       readonly publishErrors: ReadonlyArray<string>;
     }

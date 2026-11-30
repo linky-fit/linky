@@ -933,6 +933,8 @@ export const sk = {
   bankPaymentOfferMarkPaid: "Zaplatené",
   bankPaymentOfferMarkDone: "Dokončiť",
   bankPaymentOfferSettle: "Potvrdiť vyrovnanie",
+  bankPaymentOfferSettleNotSent:
+    "Saty sa neodoslali, takže ponuka zostáva otvorená. Nové dokončenie pošle nový token; ten vytvorený teraz zostane v histórii, kde ho môžete získať späť.",
   bankPaymentOfferNotPaid: "Nebolo zaplatené",
   bankPaymentOfferRejectedTitle: "Preplatenie zamietnuté",
   bankPaymentOfferRejectedDescription:

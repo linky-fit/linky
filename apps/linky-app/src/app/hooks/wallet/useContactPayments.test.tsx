@@ -1,3 +1,4 @@
+import { BankOfferId, Pubkey, RumorId } from "@linky-fit/linkstr";
 import { createIdFromString } from "@linky-fit/linksync";
 import {
   Amount,
@@ -8,6 +9,8 @@ import {
   SendReceipt,
   TokenText,
 } from "@linky-fit/linkshu";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import type { BankPaymentOffer } from "@linky-fit/proxy-payment";
 import { act, useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
@@ -16,6 +19,7 @@ import type {
   PaymentsCommands,
 } from "@linky-fit/linky-core/state/wallet/payments";
 import { useContactPayments } from "./useContactPayments";
+import type { UseContactPaymentsParams } from "@linky-fit/linky-core/react/wallet/useContactPayments";
 
 const { commandsRef, navigateTo } = vi.hoisted(() => {
   const commandsRef: { current: PaymentsCommands | null } = { current: null };
@@ -66,7 +70,16 @@ const commandsPaying = (outcome: PayContactOutcome) => {
   return payContact;
 };
 
-const render = async () => {
+const render = async (
+  settlement: Partial<
+    Pick<
+      UseContactPaymentsParams,
+      | "getBankPaymentOfferForSettlement"
+      | "respondToBankPaymentOfferWithGroupState"
+      | "settleOnlyEnqueuedTokens"
+    >
+  > = {},
+) => {
   const ui = {
     dismissPaymentSending: vi.fn(),
     pushToast: vi.fn(),
@@ -99,6 +112,7 @@ const render = async () => {
       setLnAddressPay: () => {},
       t: (key) => key,
       walletOpRunning: false,
+      ...settlement,
     });
     useEffect(() => {
       hook.current = payments;
@@ -110,7 +124,9 @@ const render = async () => {
     act(() =>
       hook.current?.payContactWithCashuMessage({ amountSat: 600, contact }),
     );
-  return { ...ui, pay, view };
+  const settle = (message: LocalNostrMessage) =>
+    act(() => hook.current?.settleBankPaymentOffer(message));
+  return { ...ui, pay, settle, view };
 };
 
 afterEach(() => {
@@ -197,6 +213,100 @@ describe("useContactPayments", () => {
     expect(ui.setStatus).toHaveBeenCalledWith(
       "errorPrefix: Cashu storage is not ready",
     );
+    await ui.view.unmount();
+  });
+});
+
+describe("settleBankPaymentOffer", () => {
+  const peer = Pubkey.make("ab".repeat(32));
+  const offer: BankPaymentOffer = {
+    acceptedAtSec: 1,
+    amountSat: 600,
+    amountText: "250 CZK",
+    bankDetailsSentAtSec: 1,
+    bankPaidAtSec: 2,
+    clientId: null,
+    content: "{}",
+    createdAtSec: 1,
+    currency: null,
+    expiresAtSec: null,
+    extensionSec: null,
+    initiatedAtSec: 1,
+    offerId: BankOfferId.make("offer-1"),
+    offererPublicKey: peer,
+    peer,
+    snapshotId: RumorId.make("cd".repeat(32)),
+    spdPayload: null,
+    status: "bank_paid",
+    statusUpdatedAtSec: 2,
+    text: "",
+  };
+  const message: LocalNostrMessage = {
+    contactId: CONTACT_ID,
+    content: "{}",
+    createdAtSec: 2,
+    direction: "in",
+    id: "offer-message",
+    pubkey: peer,
+    rumorId: null,
+    wrapId: "wrap",
+  };
+  const settling = (settleOnlyEnqueuedTokens?: boolean) => {
+    const respond = vi.fn(async () => true);
+    return {
+      respond,
+      render: () =>
+        render({
+          getBankPaymentOfferForSettlement: () => offer,
+          respondToBankPaymentOfferWithGroupState: respond,
+          ...(settleOnlyEnqueuedTokens === undefined
+            ? {}
+            : { settleOnlyEnqueuedTokens }),
+        }),
+    };
+  };
+  const sent = (queued: boolean): PayContactOutcome => ({
+    _tag: "Sent",
+    receipt,
+    contactId: CONTACT_ID,
+    queued,
+    publishErrors: queued ? ["LinkstrNotConfigured"] : [],
+  });
+
+  it.each([undefined, true])(
+    "settles a token the outbox took (settleOnlyEnqueuedTokens: %s)",
+    async (settleOnlyEnqueuedTokens) => {
+      commandsPaying(sent(false));
+      const { respond, render } = settling(settleOnlyEnqueuedTokens);
+      const ui = await render();
+
+      await ui.settle(message);
+
+      expect(respond).toHaveBeenCalledWith(message, "settled");
+      await ui.view.unmount();
+    },
+  );
+
+  it("settles a token the outbox did not take unless only enqueued tokens settle", async () => {
+    commandsPaying(sent(true));
+    const { respond, render } = settling();
+    const ui = await render();
+
+    await ui.settle(message);
+
+    expect(respond).toHaveBeenCalledWith(message, "settled");
+    await ui.view.unmount();
+  });
+
+  it("keeps the offer open and tells the user when only enqueued tokens settle and the outbox did not take the token", async () => {
+    commandsPaying(sent(true));
+    const { respond, render } = settling(true);
+    const ui = await render();
+
+    await ui.settle(message);
+
+    expect(respond).not.toHaveBeenCalled();
+    expect(ui.setStatus).toHaveBeenCalledWith("bankPaymentOfferSettleNotSent");
     await ui.view.unmount();
   });
 });
