@@ -11,8 +11,10 @@ import type {
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { Atom } from "effect/reactivity";
 import { act } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { byTestId, press } from "../../test/dom";
 import { render } from "../../test/render";
+import { ChatComposer } from "./ChatComposer";
 import { useChatActions } from "./useChatActions";
 
 interface Sent {
@@ -147,6 +149,57 @@ function Conversation({
   return null;
 }
 
+/** A conversation's composer, wired to its actions as the chat screen wires them. */
+function ConversationComposer({
+  chatId,
+}: {
+  readonly chatId: keyof typeof messagesOf;
+}) {
+  const deletedIds = useAtomValue(deletedIdsAtom);
+  const actions = useChatActions(
+    chatId,
+    contactOf(chatId),
+    shownAs(deletedIds, messagesOf[chatId]),
+    () => {},
+  );
+  mounted.set(chatId, actions);
+  const { composer } = actions;
+  return (
+    <ChatComposer
+      draft={composer.text}
+      setDraft={composer.setText}
+      sendBusy={actions.chatSendIsBusy}
+      onSend={actions.send}
+      canSend={!actions.chatSendIsBusy && Boolean(composer.text.trim())}
+      replyContext={composer.replyContext}
+      replyPreviewText=""
+      onCancelReply={composer.onCancelReply}
+      editContext={composer.editContext}
+      onCancelEdit={composer.onCancelEdit}
+      mentionContacts={[]}
+      ownNpub={null}
+      payment={{
+        canPay: false,
+        canRequest: false,
+        canStartPay: false,
+        busy: false,
+        isFeedbackContact: false,
+        pay: () => {},
+        request: () => {},
+      }}
+      onAttach={() => {}}
+      getCashuTokenMessageInfo={() => null}
+      getMintIconUrl={() => ({
+        failed: false,
+        host: null,
+        origin: null,
+        url: null,
+      })}
+      getNpubMessageContactInfo={() => null}
+    />
+  );
+}
+
 /** Both conversations mounted at once, as when one stays under the other on the stack. */
 const renderBoth = (registry = makeTestAppRegistry()) =>
   render(
@@ -166,6 +219,10 @@ const run = (step: () => unknown) =>
   act(async () => {
     await step();
   });
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 beforeEach(() => {
   outgoing.sent = [];
@@ -264,5 +321,31 @@ describe("a conversation's reply and edit", () => {
 
     expect(outgoing.sent).toEqual([]);
     expect(chat(A).composer.text).toBe("unsent\nedited");
+  });
+
+  it("does not send the recovered text on the second press of a double tap on Save, only on a later press", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const registry = makeTestAppRegistry();
+    const container = await render(
+      <ConversationComposer chatId={A} />,
+      registry,
+    );
+    await run(() => chat(A).composer.setText("unsent"));
+    await run(() => chat(A).composer.onEditChatMessage(messagesOf[A][1]!));
+    await run(() => chat(A).composer.setText("edited"));
+    await run(() => registry.set(deletedIdsAtom, ["a2"]));
+
+    await press(byTestId(container, "chat-send"));
+    await press(byTestId(container, "chat-send"));
+
+    expect(outgoing.sent).toEqual([]);
+    expect(outgoing.edited).toEqual([]);
+    expect(chat(A).composer.text).toBe("unsent\nedited");
+
+    vi.setSystemTime(Date.now() + 1_000);
+    await press(byTestId(container, "chat-send"));
+    expect(outgoing.sent).toEqual([
+      { to: A, text: "unsent\nedited", reply: null },
+    ]);
   });
 });

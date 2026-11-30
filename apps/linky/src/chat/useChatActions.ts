@@ -31,10 +31,19 @@ import { useConversationComposer } from "./useConversationComposer";
 const CHAT_ROUTE = { kind: "chat" } as const;
 
 /**
+ * How long after an edit turns back into a draft a send is dropped: Android
+ * counts a touch within 300 ms of the last one as a double tap, and a tap
+ * lasts up to about 200 ms, so a press handled sooner began before the user
+ * could have read the draft.
+ */
+const RECOVERED_DRAFT_HOLD_MS = 500;
+
+/**
  * Sending, editing, reacting to, deleting and copying the messages of the
  * conversation with `contact`, whose loaded messages are `chatMessages`. A
  * send asked for while one runs is dropped, so a double tap sends once, and
- * text typed while it runs stays in the field.
+ * text typed while it runs stays in the field; so is one asked for just
+ * after an edit that can no longer be sent turned back into the draft.
  */
 export const useChatActions = (
   chatId: string,
@@ -104,8 +113,9 @@ export const useChatActions = (
   });
 
   const runningRef = useRef(false);
+  const heldUntilMsRef = useRef(0);
   const send = useCallback(async () => {
-    if (runningRef.current) return;
+    if (runningRef.current || Date.now() < heldUntilMsRef.current) return;
     runningRef.current = true;
     try {
       if (editContext) {
@@ -113,6 +123,7 @@ export const useChatActions = (
         else {
           composer.endEditKeepingText();
           pushToast(t("chatEditNoLongerPossible"));
+          heldUntilMsRef.current = Date.now() + RECOVERED_DRAFT_HOLD_MS;
         }
       } else {
         sentDraftRef.current = chatDraft;
