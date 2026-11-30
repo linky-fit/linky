@@ -70,6 +70,18 @@ const setup = (peer: Pubkey = operator) => {
 const storedRevision = (row: { updateJson: string | null } | null) =>
   decodeTransferUpdateColumn(row?.updateJson ?? null)?.revision ?? null;
 
+const withSides = (
+  transfers: OnchainTransfersRepository,
+  sides: { role: string | null; peerPubkey: string | null },
+): OnchainTransfersRepository => ({
+  ...transfers,
+  byId: (transferId) =>
+    Effect.map(
+      transfers.byId(transferId),
+      (stored) => stored && { ...stored, ...sides },
+    ),
+});
+
 const accepted = (id: OnchainTransferId, revision = 1) =>
   onchainTransferUpdateFixture(id, {
     revision,
@@ -154,14 +166,7 @@ describe("applyOnchainTransferAppMessage", () => {
 
   it("confirms an update for a row whose sides have not synced only for now, and applies it once they have", async () => {
     const { id, row, transfers } = setup();
-    const withoutSides: OnchainTransfersRepository = {
-      ...transfers,
-      byId: (transferId) =>
-        Effect.map(
-          transfers.byId(transferId),
-          (stored) => stored && { ...stored, role: null, peerPubkey: null },
-        ),
-    };
+    const withoutSides = withSides(transfers, { role: null, peerPubkey: null });
     const update = received(accepted(id));
 
     expect(
@@ -176,5 +181,40 @@ describe("applyOnchainTransferAppMessage", () => {
       await applyOnchainTransferAppMessage(update, { operator, transfers }),
     ).toEqual({ ok: true });
     expect(row()).toMatchObject({ depositAddress: REGTEST_ADDRESS });
+  });
+
+  it("confirms for good an update a half-synced row already rules out by its peer or role", async () => {
+    const stranger = Pubkey.make(makeIdentity().pubkey);
+    const { id, row, transfers } = setup();
+    const update = received(accepted(id));
+
+    for (const sides of [
+      { role: null, peerPubkey: stranger },
+      { role: "operator", peerPubkey: null },
+    ]) {
+      expect(
+        await applyOnchainTransferAppMessage(update, {
+          operator,
+          transfers: withSides(transfers, sides),
+        }),
+      ).toEqual({ ok: true });
+    }
+    expect(row()?.updateJson).toBeNull();
+  });
+
+  it("confirms for good an update no newer than the revision a half-synced row stores", async () => {
+    const { apply, id, row, transfers } = setup();
+    await apply(received(accepted(id, 2)));
+    const withoutSides = withSides(transfers, { role: null, peerPubkey: null });
+    const deliver = (revision: number) =>
+      applyOnchainTransferAppMessage(received(accepted(id, revision)), {
+        operator,
+        transfers: withoutSides,
+      });
+
+    expect(await deliver(2)).toEqual({ ok: true });
+    expect(await deliver(1)).toEqual({ ok: true });
+    expect(await deliver(3)).toEqual({ ok: true, forNow: true });
+    expect(storedRevision(row())).toBe(2);
   });
 });

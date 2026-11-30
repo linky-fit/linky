@@ -79,6 +79,11 @@ const isUserOnchainTransferWith = (
   operator: Pubkey,
 ): boolean => row.role === "user" && sameText(row.peerPubkey, operator);
 
+/** Whether a row has synced both of its sides, so they decide what an update from the operator changes. */
+export const hasSyncedOnchainTransferSides = (
+  row: OnchainTransferSides,
+): boolean => row.role !== null && row.peerPubkey !== null;
+
 /** What the payment history paid and received per request id. */
 export interface OnchainTransferPaymentHistory {
   readonly paidAtSec: PaidAtSecByRequestId;
@@ -328,13 +333,19 @@ export interface OnchainTransferUpdatePatch {
 /**
  * What an update from the operator changes on the user's row: nothing for
  * a row of another peer or role, or an update no newer than the stored one.
+ * A side the row has not synced yet rules nothing out, so the caller writes
+ * the patch only once `hasSyncedOnchainTransferSides`.
  */
 export const onchainTransferUpdatePatch = (
   row: OnchainTransferSides & { readonly updateJson: string | null },
   operator: Pubkey,
   update: OnchainTransferUpdate,
 ): OnchainTransferUpdatePatch | null => {
-  if (!isUserOnchainTransferWith(row, operator)) return null;
+  const sides = {
+    role: row.role ?? "user",
+    peerPubkey: row.peerPubkey ?? operator,
+  };
+  if (!isUserOnchainTransferWith(sides, operator)) return null;
   const current = decodeTransferUpdateColumn(row.updateJson);
   if (newerTransferUpdate(current, update) !== update) return null;
   const updateJson = textColumn(encodeTransferUpdateColumn(update));

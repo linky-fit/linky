@@ -7,7 +7,10 @@ import type { OnchainTransferUpdate } from "@linky-fit/onchain-transfer";
 import { Effect } from "effect";
 import { reportAppLog } from "../inspector/appLog";
 import { operatorTransferUpdate } from "./onchainOperator";
-import { onchainTransferUpdatePatch } from "./onchainTransfers";
+import {
+  hasSyncedOnchainTransferSides,
+  onchainTransferUpdatePatch,
+} from "./onchainTransfers";
 import { FOR_NOW, NO_WRITE, runWrite, type WriteOutcome } from "./storeWrite";
 
 export interface OnchainTransferInboxContext {
@@ -50,9 +53,9 @@ const reportUpdateReceived = (
  * Applies the on-chain operator's update to the user's transfer it names. Only the
  * operator is trusted, only for a transfer held with it as the peer, and only a
  * newer revision changes the row, so inbox replays write nothing. An update
- * for a transfer not stored here, or whose sides have not synced yet, is
- * confirmed only for now, so a device that records handled wraps gets it again
- * once the row may have synced.
+ * for a transfer not stored here, or one only the row's unsynced sides can
+ * still rule out, is confirmed only for now, so a device that records handled
+ * wraps gets it again once the row may have synced.
  */
 export const applyOnchainTransferAppMessage = (
   event: AppMessageReceived,
@@ -60,13 +63,13 @@ export const applyOnchainTransferAppMessage = (
 ): Promise<WriteOutcome> => {
   const update = operatorTransferUpdate(event, operator);
   if (operator === null || update === null) return NO_WRITE;
-  let sidesSynced = false;
+  let pending = false;
   return runWrite(
     Effect.flatMap(transfers.byId(update.transferId), (row) => {
-      sidesSynced =
-        row !== null && row.role !== null && row.peerPubkey !== null;
       const patch = row && onchainTransferUpdatePatch(row, operator, update);
-      if (!row || !patch) return Effect.void;
+      pending =
+        row === null || (patch !== null && !hasSyncedOnchainTransferSides(row));
+      if (!row || !patch || pending) return Effect.void;
       return transfers.update(update.transferId, patch).pipe(
         Effect.tap(() =>
           Effect.sync(() => {
@@ -76,5 +79,5 @@ export const applyOnchainTransferAppMessage = (
         ),
       );
     }),
-  ).then((outcome) => (outcome.ok && !sidesSynced ? FOR_NOW : outcome));
+  ).then((outcome) => (outcome.ok && pending ? FOR_NOW : outcome));
 };
