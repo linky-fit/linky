@@ -32,12 +32,15 @@ const consume = Effect.scoped(
 - Run `ackForNow` instead when the event's effect is not stored yet, such as a reaction waiting for its message, or state you keep only in memory. The cursor moves as on `ack`, but a `HandledWrapStore` does not record the wrap, so later opens deliver it again ([below](#skipping-handled-wraps-handledwrapstore)). Only the first of `ack` and `ackForNow` counts.
 - `delivery` is `"backfill"` for stored wraps and `"live"` for wraps a relay pushes after its EOSE. Interrupt the user (toast, notification) for live events only. After a reconnect the relay's window is fetched again, so those arrivals are backfill again.
 - Each read relay runs its own subscription and reconnect loop (exponential backoff with jitter from `resubscribeDelay`, capped at 12×), so one dead relay never stalls the others.
+- `feed.caughtUp` is an `Effect<void>` that completes once this open has caught up: every read relay has finished its [backfill](#backfill) walk or was given up, and every event delivered so far was confirmed with `ack` or `ackForNow`. It stays complete while the feed is open, and every open has its own. Wait for it before acting on state the backfill may still change, such as a deadline that passed while the app was closed. It never affects what `feed.events` delivers or when.
 
 ## Backfill
 
 Each attempt on a relay opens a live subscription that asks for a single stored wrap (`limit: 1`; some relays never answer `limit: 0` with EOSE). Once the relay answers it with EOSE, the inbox walks the relay's stored wraps back in pages: `limit` 200, newest first, each page's `until` set to the oldest wrap of the page before, down to the backfill start. An empty page ends the walk. A page repeating the boundary second moves the walk below that second, so repeated wraps never hide older history.
 
 If that boundary fills the largest page the relay has served during this walk, the inbox first retries it with `limit` 400. If it still fills the page, the relay may be hiding more wraps in that second. The walk continues through older history, but the cursor cannot pass that unresolved timestamp. Restarts keep those wraps in the backfill window; a relay with a larger result cap can recover them.
+
+A relay that never answers holds `caughtUp` only until it is given up, which takes three failed attempts (`InboxWalkGivenUp`, [diagnostics.md](./diagnostics.md#event-families)): an attempt fails when the relay cannot be reached, and a relay that connects but stays silent fails it when the first page goes unanswered past the transport's EOSE timeout. A relay that answers after it was given up does not take `caughtUp` back. An event the consumer never confirms holds `caughtUp` for the whole open, as it holds the cursor.
 
 The backfill starts at the cursor minus the two-day backdate margin, but never more than `MAX_BACKFILL_AGE_SECONDS` (30 days) ago; older wraps are skipped. The start is fixed when the feed opens, so every attempt on every relay walks back to the same point.
 

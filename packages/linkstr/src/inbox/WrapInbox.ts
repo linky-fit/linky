@@ -106,6 +106,13 @@ export interface WrapFetchOptions {
 export interface WrapInboxFeed {
   /** Single-consumer: fan out downstream if multiple listeners are needed. */
   readonly events: Stream.Stream<DeliveredInboxEvent>;
+  /**
+   * Completes once this open has caught up: every read relay finished its
+   * backfill walk or was given up, and the consumer confirmed every event
+   * delivered so far. It stays complete while the feed is open; a new open
+   * has its own.
+   */
+  readonly caughtUp: Effect.Effect<void>;
 }
 
 interface RawArrival {
@@ -264,6 +271,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
           const walking = new Set<RelayUrl>(relays);
           const unresolvedBoundaries = new Map<RelayUrl, number>();
           let closed = false;
+          const caughtUp = yield* Deferred.make<void>();
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => {
               closed = true;
@@ -283,6 +291,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
           const advanceWhenSettled = Effect.suspend(() => {
             if (closed || outstanding > 0 || walking.size > 0)
               return Effect.void;
+            Deferred.doneUnsafe(caughtUp, Exit.void);
             const confirmed = Math.min(
               newestConfirmed,
               ...unresolvedBoundaries.values(),
@@ -548,7 +557,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
             Stream.map(({ value }) => value),
           );
 
-          return { events };
+          return { events, caughtUp: Deferred.await(caughtUp) };
         });
 
       return { fetchWrapEvent, open } as const;

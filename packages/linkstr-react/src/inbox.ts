@@ -37,6 +37,28 @@ export interface WrapInboxHandler {
 /** Null keeps the inbox closed; the app registers a handler to open it. */
 export const wrapInboxHandlerAtom = Atom.make<WrapInboxHandler | null>(null);
 
+interface InboxOpen {
+  readonly handler: WrapInboxHandler;
+  readonly runtime: Atom.Type<typeof linkstrRuntimeAtom>;
+}
+
+const caughtUpOpenAtom = Atom.keepAlive(Atom.make<InboxOpen | null>(null));
+
+/**
+ * True once the open inbox has caught up (`WrapInboxFeed.caughtUp`): every
+ * read relay finished its backfill walk or was given up, and the handler
+ * stored every event delivered so far. False without a handler or runtime,
+ * and from every handler or config change until the new open catches up.
+ */
+export const wrapInboxCaughtUpAtom = Atom.make((get): boolean => {
+  const open = get(caughtUpOpenAtom);
+  return (
+    open !== null &&
+    open.handler === get(wrapInboxHandlerAtom) &&
+    open.runtime === get(linkstrRuntimeAtom)
+  );
+});
+
 /**
  * While mounted (and a handler is registered), runs the single kind-1059
  * subscription, feeds every typed inbox event through the handler and
@@ -47,12 +69,19 @@ export const wrapInboxHandlerAtom = Atom.make<WrapInboxHandler | null>(null);
 export const wrapInboxAtom = linkstrRuntimeAtom.atom((get) => {
   const handler = get(wrapInboxHandlerAtom);
   if (handler === null) return Stream.empty;
+  const open: InboxOpen = { handler, runtime: get(linkstrRuntimeAtom) };
   return Stream.unwrap(
     Effect.gen(function* () {
       const inbox = yield* WrapInbox;
       const inspector = yield* Inspector.orNoop;
       const feed = yield* inbox.open(
         handler.since === undefined ? {} : { since: handler.since },
+      );
+      yield* Effect.forkScoped(
+        Effect.andThen(
+          feed.caughtUp,
+          Effect.sync(() => get.set(caughtUpOpenAtom, open)),
+        ),
       );
       const reportUnconfirmed =
         ({ wrapId, delivery, event }: DeliveredInboxEvent) =>
