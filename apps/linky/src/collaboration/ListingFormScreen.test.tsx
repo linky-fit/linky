@@ -420,6 +420,27 @@ describe("the listing edit", () => {
     expect(registry.get(statusAtom)).toBe(t("listingNotFound"));
   });
 
+  it("stays on Goods & services when a save in flight returns after a sync removed the listing", async () => {
+    const registry = await openEdit(storedEggs(createIdFromString("eggs")));
+    if (stored.records === null) throw new Error("no listings atom");
+    const records = stored.records;
+    let finishSave = () => {};
+    fake.update.mockImplementationOnce(() =>
+      Effect.promise(
+        () =>
+          new Promise<void>((resolve) => {
+            finishSave = resolve;
+          }),
+      ),
+    );
+    await press(button("listing-save"));
+    await act(async () => registry.set(records, []));
+    await act(async () => finishSave());
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith(
+      pathOf({ kind: "listings" }, registry.get(deviceSaltAtom)),
+    );
+  });
+
   it("says nothing of a missing listing after removing it itself, even when the row goes before the write returns", async () => {
     const id = createIdFromString<"Listing">("eggs");
     const registry = await openEdit(storedEggs(id));
