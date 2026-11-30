@@ -58,8 +58,8 @@ export interface ChatWrites {
   /** Stores a message unless the latest messages already hold it. */
   readonly appendLocalNostrMessage: AppendLocalNostrMessage;
   /**
-   * How a latest message's row is stored: its insert's outcome while that is
-   * pending, for now once it failed, final for a row read from the store.
+   * How a latest message's row is stored: an incoming row's insert outcome
+   * while that is pending (for now if it fails), otherwise final.
    */
   readonly writtenOf: (messageId: string) => Promise<WriteOutcome>;
   readonly updateLocalNostrMessage: UpdateLocalNostrMessage;
@@ -189,6 +189,22 @@ export const makeChatWrites = ({
       : insertNostrMessage(message, id, wrapId);
   };
 
+  const trackIncomingInsert = (
+    id: string,
+    written: Promise<WriteOutcome>,
+  ): void => {
+    pendingInserts.set(
+      id,
+      written.then((outcome) => {
+        pendingInserts.delete(id);
+        if (outcome.ok) return outcome;
+        // A copy delivered again must store the message instead of matching this row.
+        latest = latest.filter((current) => current.id !== id);
+        return FOR_NOW;
+      }),
+    );
+  };
+
   const appendLocalNostrMessage: AppendLocalNostrMessage = (message) => {
     const contactId = trimString(message.contactId);
     const direction = trimString(message.direction);
@@ -220,18 +236,7 @@ export const makeChatWrites = ({
     const { id } = stored.message;
     // Messages arriving in one burst read this before the next store read.
     latest = dedupeNostrMessagesByPriority([...latest, stored.message]);
-    pendingInserts.set(
-      id,
-      stored.written.then((outcome) => {
-        if (outcome.ok) {
-          pendingInserts.delete(id);
-          return outcome;
-        }
-        // A copy delivered again must store the message instead of matching this row.
-        latest = latest.filter((current) => current.id !== id);
-        return FOR_NOW;
-      }),
-    );
+    if (direction === "in") trackIncomingInsert(id, stored.written);
     for (const listener of appendedListeners) listener(contactId);
     return { id, written: stored.written };
   };
