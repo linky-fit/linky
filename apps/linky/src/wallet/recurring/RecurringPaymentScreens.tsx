@@ -70,7 +70,7 @@ import {
   type AvatarSize,
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { readClipboardText } from "../../contacts/clipboard";
 import { AppScreen } from "../../navigation/AppScreen";
 import { useNavigate, useRoute, useRouteItem } from "../../navigation/navigate";
@@ -354,8 +354,10 @@ function RecurringPaymentForm({
     displayValue: amountInput.inputDisplayValue,
     fiatRates,
   });
+  // The screen stays pressable while the stack animates it away, so a save that went through stays done.
+  const saved = useRef(false);
   const save = useSingleFlight(async () => {
-    if (!contact) return;
+    if (!contact || saved.current) return;
     if (recurringAmount === null || firstRunSec === null) {
       setError(t("recurringInvalidForm"));
       return;
@@ -371,13 +373,14 @@ function RecurringPaymentForm({
       interval,
       note: note.trim() || null,
     };
-    const saved = order
+    const wrote = order
       ? await updateRecurringPayment(order, input)
       : await createRecurringPayment(input);
-    if (!saved) {
+    if (!wrote) {
       setError(t("recurringInvalidForm"));
       return;
     }
+    saved.current = true;
     replace(
       order
         ? { kind: "recurringPayment", id: order.id }

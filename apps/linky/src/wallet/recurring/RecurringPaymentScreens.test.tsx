@@ -198,6 +198,13 @@ describe("the new recurring payment form", () => {
     });
     expect(router.replace).toHaveBeenCalled();
   });
+
+  it("saves nothing more for a tap that lands after the save went through, while the screen leaves", async () => {
+    await openNew({ amountSat: 10, contactId: ALICE });
+    await press(saveButton());
+    await press(saveButton());
+    expect(fake.create).toHaveBeenCalledOnce();
+  });
 });
 
 describe("a recurring payment's screen", () => {
