@@ -11,9 +11,8 @@ import {
 import type { ListingRecord } from "@linky-fit/linksync";
 import { createId, OwnerId } from "@linky-fit/linksync";
 import { describe, expect, it } from "vitest";
-import type { DisplayAmountOptions } from "@linky-fit/linky-core/utils/displayAmounts";
+import type { DisplayAmountOptions } from "../utils/displayAmounts";
 import {
-  beaconTradeOfCashIntent,
   encodeListingImage,
   formatListingPrice,
   listingPriceFollowsDisplayUnit,
@@ -143,14 +142,6 @@ describe("listingsPublishFingerprint", () => {
         listingsPublishFingerprint({ ...publication, ...changed }),
       ).not.toBe(fingerprint);
     }
-  });
-});
-
-describe("cash intent", () => {
-  it("maps to the beacon trade", () => {
-    expect(beaconTradeOfCashIntent("offer")).toBe("buy");
-    expect(beaconTradeOfCashIntent("want")).toBe("sell");
-    expect(beaconTradeOfCashIntent(null)).toBe("none");
   });
 });
 

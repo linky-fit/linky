@@ -19,18 +19,21 @@ import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import {
   usePeerListings,
   type PeerListing,
-} from "../app/hooks/useCollaboration";
+} from "@linky-fit/linky-core/react/collaboration/useCollaboration";
 import { useListingRecords } from "@linky-fit/linky-core/react/useLinksync";
 import {
   useSetListingHidden,
   useSetListingPaused,
   useSetListingPinned,
-} from "../app/hooks/useListingMarks";
-import { formatListingPrice, listingOfRecord } from "../app/lib/listings";
+} from "@linky-fit/linky-core/react/collaboration/useListingMarks";
+import {
+  formatListingPrice,
+  listingOfRecord,
+} from "@linky-fit/linky-core/lib/listings";
 import {
   listingAudienceLabel,
   listingAudienceOfRecord,
-} from "../app/lib/listingAudience";
+} from "@linky-fit/linky-core/lib/listingAudience";
 import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import type { DisplayAmountOptions } from "@linky-fit/linky-core/utils/displayAmounts";

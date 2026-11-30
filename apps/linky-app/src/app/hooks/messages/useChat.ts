@@ -40,7 +40,7 @@ import {
   useConversationsRepository,
   useUnknownSendersRepository,
 } from "@linky-fit/linky-core/react/useLinksync";
-import { useAttachedListing } from "../useSharedListing";
+import { useAttachedListing } from "@linky-fit/linky-core/react/collaboration/useSharedListing";
 import { useChatScroll } from "./chatScroll";
 import { useDeleteChatMessage } from "@linky-fit/linky-core/react/messages/useDeleteChatMessage";
 import { useEditChatMessage } from "@linky-fit/linky-core/react/messages/useEditChatMessage";

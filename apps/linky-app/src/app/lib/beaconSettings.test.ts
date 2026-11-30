@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  beaconTradeOfCashIntent,
   readBeaconEnabled,
   readBeaconIntroSeen,
   readBeaconTrade,
@@ -47,5 +48,13 @@ describe("beacon settings", () => {
     localStorage.setItem("linky.beacon.trade.v1", "none");
     expect(readBeaconEnabled()).toBe(false);
     expect(readBeaconTrade()).toBe("none");
+  });
+});
+
+describe("cash intent", () => {
+  it("maps to the beacon trade", () => {
+    expect(beaconTradeOfCashIntent("offer")).toBe("buy");
+    expect(beaconTradeOfCashIntent("want")).toBe("sell");
+    expect(beaconTradeOfCashIntent(null)).toBe("none");
   });
 });

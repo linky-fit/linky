@@ -1,10 +1,10 @@
 // Migration bridge; removal gate in app/migrations/AGENTS.md
 import type { SettingsRepository } from "@linky-fit/linksync";
 import React from "react";
-import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
-import { reportInspectorRows } from "@linky-fit/linky-core/inspector/inspector";
-import { parseProfileGeneralStatus } from "@linky-fit/linky-core/lib/nostrStatus";
-import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
+import { getInspectorEmissionEnabled } from "../../inspector/inspector";
+import { reportInspectorRows } from "../../inspector/inspector";
+import { parseProfileGeneralStatus } from "../../lib/nostrStatus";
+import { runWrite } from "../../lib/storeWrite";
 
 /**
  * Carries the currencies the own profile status offers into the synced

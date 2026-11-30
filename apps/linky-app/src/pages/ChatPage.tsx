@@ -122,11 +122,11 @@ import {
   type NpubMessageContactInfo,
 } from "../components/ChatMessage";
 import { ChatMessageEditor } from "../components/ChatMessageEditor";
-import { useAttachedListing } from "../app/hooks/useSharedListing";
+import { useAttachedListing } from "@linky-fit/linky-core/react/collaboration/useSharedListing";
 import {
   useListingPriceText,
   useMentionListings,
-} from "../app/hooks/useCollaboration";
+} from "@linky-fit/linky-core/react/collaboration/useCollaboration";
 import { firstName } from "@linky-fit/linky-core/utils/formatting";
 import { navigateTo } from "../hooks/useRouting";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";

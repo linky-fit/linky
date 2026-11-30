@@ -1,13 +1,7 @@
 import React from "react";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import {
-  runWrite,
-  type WriteOutcome,
-} from "@linky-fit/linky-core/lib/storeWrite";
-import {
-  useSetting,
-  useSettingsRepository,
-} from "@linky-fit/linky-core/react/useLinksync";
+import { reportAppLog } from "../../inspector/appLog";
+import { runWrite, type WriteOutcome } from "../../lib/storeWrite";
+import { useSetting, useSettingsRepository } from "../useLinksync";
 
 /** The synced "Pass contacts' listings on" switch; unset is on. */
 export const usePassOnListings = () => {

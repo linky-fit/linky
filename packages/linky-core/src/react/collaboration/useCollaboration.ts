@@ -3,29 +3,29 @@ import { listingKey } from "@linky-fit/linksync";
 import type { Pubkey } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
+import { isDeletedContact } from "../../utils/contactName";
+import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { blockListAtom } from "../../state/contacts/blockList";
 import {
   peerListingsAtom,
   peerListingsReachReader,
-} from "@linky-fit/linky-core/state/contacts/listings";
-import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
-import type { MessageMentionListing } from "@linky-fit/linky-core/lib/messageMentions";
-import { formatListingPrice, listingOfRecord } from "../lib/listings";
+} from "../../state/contacts/listings";
+import type { ContactRowLike } from "../../types/appTypes";
+import type { MessageMentionListing } from "../../lib/messageMentions";
+import { formatListingPrice, listingOfRecord } from "../../lib/listings";
 import {
   partitionPeerListings,
   peerListingEntries,
   type ListingSource,
-} from "../lib/listingAudience";
-import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+} from "../../lib/listingAudience";
+import { currentPubkeyAtom } from "../../state/session/session";
 import {
   useContacts,
   useNpubMessageContactInfo,
-} from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
-import { useDisplayAmounts, useTranslation } from "./shell";
+} from "../contacts/useDisplayContacts";
+import { useDisplayAmounts, useTranslation } from "../shell";
 import { useHiddenListingKeys, usePinnedListingKeys } from "./useListingMarks";
-import { useListingRecords } from "@linky-fit/linky-core/react/useLinksync";
+import { useListingRecords } from "../useLinksync";
 
 /** A saved contact who shares with this identity, with what they share. */
 export interface SharingContact {

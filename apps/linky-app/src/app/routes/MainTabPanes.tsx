@@ -40,7 +40,7 @@ import { useTranslation } from "../hooks/shell";
 import { useScanCommands, useScanIsOpen } from "../hooks/shell/scan";
 import { useActiveBankPaymentOfferContacts } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
 import { useVisibleContactSections } from "@linky-fit/linky-core/react/contacts/useVisibleContactSections";
-import { useChatIdOfMessage } from "../hooks/useSharedListing";
+import { useChatIdOfMessage } from "@linky-fit/linky-core/react/collaboration/useSharedListing";
 import { useCashuTokenMessageInfo } from "../hooks/wallet/useWalletInventory";
 import { useTokenContactSend } from "../hooks/wallet/useWalletTokens";
 import {

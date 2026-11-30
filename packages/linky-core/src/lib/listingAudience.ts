@@ -15,10 +15,10 @@ import {
   type ListingRecord,
 } from "@linky-fit/linksync";
 import { Option, Schema } from "effect";
-import type { Translate } from "@linky-fit/linky-core/i18n/index";
-import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
-import { getContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
+import type { Translate } from "../i18n/index";
+import { isDeletedContact } from "../utils/contactName";
+import { getContactGroups } from "../utils/contactGroups";
+import { normalizeNpubIdentifier } from "../utils/nostrNpub";
 import { listingOfRecord } from "./listings";
 
 /** Who sees a listing: the contacts, their contacts too, or one contact group only. */

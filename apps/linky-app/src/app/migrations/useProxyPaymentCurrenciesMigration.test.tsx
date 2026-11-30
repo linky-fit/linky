@@ -4,7 +4,7 @@ import { act } from "react";
 import { expect, it } from "vitest";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
-import { useProxyPaymentCurrenciesMigration } from "./useProxyPaymentCurrenciesMigration";
+import { useProxyPaymentCurrenciesMigration } from "@linky-fit/linky-core/react/profile/useProxyPaymentCurrenciesMigration";
 
 const migrate = async (
   setting: ReadonlyArray<string> | null,

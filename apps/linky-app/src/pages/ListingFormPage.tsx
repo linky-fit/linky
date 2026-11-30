@@ -34,7 +34,7 @@ import {
   listingPriceUnits,
   listingWireCurrency,
   normalizeListingAmount,
-} from "../app/lib/listings";
+} from "@linky-fit/linky-core/lib/listings";
 import {
   getChatAttachmentRejection,
   uploadPrivateImage,
@@ -45,7 +45,7 @@ import {
   listingAudienceColumn,
   listingAudienceOfRecord,
   type ListingAudience,
-} from "../app/lib/listingAudience";
+} from "@linky-fit/linky-core/lib/listingAudience";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import {

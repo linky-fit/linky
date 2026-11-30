@@ -17,7 +17,7 @@ import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { useBeacon, useBeaconSupport } from "./hooks/useBeacon";
-import { useCashIntent } from "./hooks/useCashIntent";
+import { useCashIntent } from "@linky-fit/linky-core/react/collaboration/useCashIntent";
 import {
   useContactRows,
   useConversationRows,
@@ -25,7 +25,6 @@ import {
 } from "@linky-fit/linky-core/react/useLinksync";
 import { contactIdByConversationId } from "@linky-fit/linky-core/lib/messageRows";
 import { beaconKeysFor } from "./lib/beaconKeys";
-import { beaconTradeOfCashIntent } from "./lib/listings";
 import {
   getBeaconSnapshot,
   NO_BEACON_PEERS,
@@ -35,6 +34,7 @@ import {
   subscribeBeacon,
   takeBeaconPendingOpen,
 } from "./lib/beaconStore";
+import { beaconTradeOfCashIntent } from "./lib/beaconSettings";
 import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
 
 const KEY_TABLE_DEBOUNCE_MS = 500;

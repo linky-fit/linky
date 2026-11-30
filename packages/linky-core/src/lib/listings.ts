@@ -6,7 +6,6 @@ import {
   ListingsDraft,
   PrivateImage,
   SharedListing,
-  type CashIntent,
   type ListingSide,
   type RelayUrl,
 } from "@linky-fit/linkstr";
@@ -21,9 +20,8 @@ import {
   parseDisplayCurrency,
   type DisplayAmountOptions,
   type DisplayCurrency,
-} from "@linky-fit/linky-core/utils/displayAmounts";
-import type { Translate } from "@linky-fit/linky-core/i18n/index";
-import type { BeaconTrade } from "./beaconSettings";
+} from "../utils/displayAmounts";
+import type { Translate } from "../i18n/index";
 
 export const LISTING_SIDES = [
   "offer",
@@ -96,12 +94,6 @@ export const listingsPublishFingerprint = ({
     relays: [...relays].sort(),
     refreshPeriod,
   });
-
-/** Offering cash means buying bitcoin for it; wanting cash means selling. */
-export const beaconTradeOfCashIntent = (
-  cash: CashIntent | null,
-): BeaconTrade =>
-  cash === "offer" ? "buy" : cash === "want" ? "sell" : "none";
 
 /** `BTC` is a form-only unit: the wire prices bitcoin in whole sats. */
 export const LISTING_BTC_UNIT = "BTC";

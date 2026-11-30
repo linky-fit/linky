@@ -7,15 +7,16 @@ import {
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import React from "react";
-import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
-import { reportInspectorRows } from "@linky-fit/linky-core/inspector/inspector";
-import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
+import { getInspectorEmissionEnabled } from "../../inspector/inspector";
+import { reportInspectorRows } from "../../inspector/inspector";
+import { runWrite } from "../../lib/storeWrite";
+import type { KeyValuePort } from "../../platform/ports";
 import {
   forgetLocalHiddenListings,
   hiddenListingsToMove,
   readLocalHiddenListings,
   type HiddenListingsMigration,
-} from "./hiddenListingsMigration";
+} from "../../lib/hiddenListingsMigration";
 
 const reportMoved = ({ moves, contactsToClear }: HiddenListingsMigration) => {
   if (!getInspectorEmissionEnabled()) return;
@@ -37,6 +38,7 @@ export const useHiddenListingsMigration = ({
   contactsRepository,
   hiddenListingsRepository,
   hydrated,
+  kv,
 }: {
   readonly contactRows: ReadonlyArray<ContactRecord>;
   readonly contactsRepository: Pick<ContactsRepository, "update">;
@@ -45,12 +47,14 @@ export const useHiddenListingsMigration = ({
     "insertIfAbsent"
   >;
   readonly hydrated: boolean;
+  /** Where releases before the table kept this device's hides. */
+  readonly kv: KeyValuePort;
 }): void => {
   const runningRef = React.useRef(false);
   React.useEffect(() => {
     if (!hydrated || runningRef.current) return;
     const migration = hiddenListingsToMove(
-      readLocalHiddenListings(),
+      readLocalHiddenListings(kv),
       contactRows,
     );
     if (migration.moves.length === 0 && migration.contactsToClear.length === 0)
@@ -71,8 +75,8 @@ export const useHiddenListingsMigration = ({
     ).then((outcome) => {
       runningRef.current = false;
       if (!outcome.ok) return;
-      forgetLocalHiddenListings();
+      forgetLocalHiddenListings(kv);
       reportMoved(migration);
     });
-  }, [contactRows, contactsRepository, hiddenListingsRepository, hydrated]);
+  }, [contactRows, contactsRepository, hiddenListingsRepository, hydrated, kv]);
 };

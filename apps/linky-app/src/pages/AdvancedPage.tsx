@@ -38,7 +38,7 @@ import {
   overallRelayStatus,
   useRelayHealth,
 } from "../app/hooks/useRelayHealth";
-import { usePassOnListings } from "../app/hooks/usePassOnListings";
+import { usePassOnListings } from "@linky-fit/linky-core/react/collaboration/usePassOnListings";
 import { usePushNotificationsSetting } from "../app/hooks/usePushNotificationsSetting";
 import { useColorModePreference } from "../hooks/useColorMode";
 import { navigateTo, useRouting } from "../hooks/useRouting";
