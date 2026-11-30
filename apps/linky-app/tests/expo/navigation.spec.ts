@@ -195,6 +195,9 @@ test("navigation follows browser history without remounting the shell, and a res
     if (!seed) throw new Error("the account kept no recovery seed");
     await page.getByRole("button", { name: "Log out" }).click();
     await page
+      .getByRole("button", { name: "I have a backup, log out" })
+      .click();
+    await page
       .getByRole("button", { name: "I already have a profile" })
       .click();
     const reloaded = page.waitForEvent("load");
