@@ -26,10 +26,6 @@ import {
   useDisplayAmounts,
   useDisplayCurrencyCycle,
 } from "@linky-fit/linky-core/react/displayAmounts";
-import {
-  useChatReplyEdit,
-  useResetChatContexts,
-} from "@linky-fit/linky-core/react/messages/useChatComposer";
 import { useSetStatus } from "@linky-fit/linky-core/react/shell";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -218,9 +214,8 @@ function ConversationBody({
     () => list.current?.scrollToStart({ animated: false }),
     [],
   );
-  const actions = useChatActions(chatId, contact, scrollToLatest);
-  const composer = useChatReplyEdit(chatId);
-  const resetContexts = useResetChatContexts();
+  const actions = useChatActions(chatId, contact, chatMessages, scrollToLatest);
+  const { composer } = actions;
 
   // The cursor as the conversation opened, so the divider stays where the unread messages began.
   const [unreadAfterSec] = useState(
@@ -482,14 +477,14 @@ function ConversationBody({
           ) : null}
         </Stack>
         <ChatComposer
-          draft={actions.chatDraft}
-          setDraft={actions.setChatDraft}
+          draft={composer.text}
+          setDraft={composer.setText}
           sendBusy={actions.chatSendIsBusy}
           onSend={actions.send}
           canSend={
             hasRecipient &&
             !actions.chatSendIsBusy &&
-            Boolean(actions.chatDraft.trim())
+            Boolean(composer.text.trim())
           }
           replyContext={composer.replyContext}
           replyPreviewText={replyPreviewText}
@@ -538,7 +533,7 @@ function ConversationBody({
               testID="chat-unknown-block-confirm"
               onPress={() => {
                 setConfirmBlock(false);
-                resetContexts();
+                composer.clear();
                 void blockUnknownContactFromChat();
               }}
             >
