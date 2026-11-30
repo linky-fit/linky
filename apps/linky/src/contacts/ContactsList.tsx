@@ -1,4 +1,8 @@
-import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
+import {
+  RegistryContext,
+  useAtom,
+  useAtomValue,
+} from "@linky-fit/linkstr-react";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 import {
   chatMessagePlainText,
@@ -38,6 +42,7 @@ import {
   unreadByContactIdAtom,
 } from "@linky-fit/linky-core/state/contacts/contactsList";
 import { lastVisibleMessageByContactIdAtom } from "@linky-fit/linky-core/state/contacts/displayContacts";
+import { tokenContactPickAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
 import {
   displayPrefsAtom,
   fiatRatesAtom,
@@ -69,7 +74,13 @@ import {
   TextField,
   VirtualList,
 } from "@linky-fit/ui";
-import { useCallback, useMemo, useState, type ReactElement } from "react";
+import {
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  type ReactElement,
+} from "react";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
 import { useCurrentRoute, useNavigate } from "../navigation/navigate";
 import { paramId } from "../navigation/routes";
@@ -117,17 +128,25 @@ const useContactRowProps = () => {
   const openContactDetail = useOpenContactDetail(
     useContactsNavigate(CONTACTS_ROUTE),
   );
+  const registry = useContext(RegistryContext);
   const { pendingCashuTokenContactPickId, sendCashuTokenToContact } =
     useTokenContactSend((id) => push({ kind: "chat", id }));
   const onSelect = useCallback(
     (contact: DisplayContact) => {
-      if (pendingCashuTokenContactPickId)
-        void sendCashuTokenToContact(contact, pendingCashuTokenContactPickId);
-      else openContactDetail(contact);
+      if (!pendingCashuTokenContactPickId) {
+        openContactDetail(contact);
+        return;
+      }
+      // Taken from the registry, so a second press before the next render finds it gone.
+      const tokenId = registry.get(tokenContactPickAtom);
+      if (tokenId === null) return;
+      registry.set(tokenContactPickAtom, null);
+      void sendCashuTokenToContact(contact, tokenId);
     },
     [
       openContactDetail,
       pendingCashuTokenContactPickId,
+      registry,
       sendCashuTokenToContact,
     ],
   );

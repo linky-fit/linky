@@ -6,7 +6,8 @@ import {
   contactsSearchAtom,
 } from "@linky-fit/linky-core/state/contacts/contactsList";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
-import { createIdFromString } from "@linky-fit/linksync";
+import { createId, createIdFromString } from "@linky-fit/linksync";
+import { tokenContactPickAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
 import { router } from "expo-router";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -91,6 +92,39 @@ vi.mock(
   },
 );
 
+const tokenSends = vi.hoisted(
+  (): Array<{ contact: string; tokenId: string }> => [],
+);
+vi.mock(
+  "@linky-fit/linky-core/react/wallet/useWalletTokens",
+  async (importOriginal) => {
+    const { useAtom } = await import("@linky-fit/linkstr-react");
+    const { tokenContactPickAtom } =
+      await import("@linky-fit/linky-core/state/wallet/tokenActivity");
+    return {
+      ...(await importOriginal<
+        typeof import("@linky-fit/linky-core/react/wallet/useWalletTokens")
+      >()),
+      // As the real hook does: clears the pick, then sends what it was handed.
+      useTokenContactSend: () => {
+        const [pick, setPick] = useAtom(tokenContactPickAtom);
+        return {
+          cancelPendingCashuContactSend: async () => {},
+          pendingCashuContactSend: null,
+          pendingCashuTokenContactPickId: pick,
+          sendCashuTokenToContact: async (
+            contact: { name?: string | null },
+            tokenId: string,
+          ) => {
+            setPick(null);
+            tokenSends.push({ contact: contact.name ?? "", tokenId });
+          },
+        };
+      },
+    };
+  },
+);
+
 import { ContactsList } from "./ContactsList";
 
 const renderList = async (
@@ -115,6 +149,7 @@ describe("ContactsList", () => {
     view.sections = { conversations: [], others: [], pinned: [] };
     view.peer = { candidate: null, searching: false };
     vi.mocked(router.push).mockClear();
+    tokenSends.length = 0;
   });
 
   it("says there are no contacts yet, with the add action", async () => {
@@ -233,6 +268,28 @@ describe("ContactsList", () => {
   it("keeps the search open in the list pane beside the detail", async () => {
     const { container } = await renderList(() => {}, true);
     expect(searchField(container)).not.toBeNull();
+  });
+
+  it("sends a token waiting for its contact once, however fast the contact is pressed twice", async () => {
+    view.sections = {
+      pinned: [],
+      conversations: [],
+      others: [contact("Nostr", { npub: "npub1nostr" })],
+    };
+    const tokenId = createId<"CashuOperation">();
+    const { container, registry } = await renderList((registry) =>
+      registry.set(tokenContactPickAtom, tokenId),
+    );
+    const row = container.querySelector<HTMLElement>('[aria-label="Nostr"]');
+
+    await act(async () => {
+      row?.click();
+      row?.click();
+    });
+
+    expect(tokenSends).toEqual([{ contact: "Nostr", tokenId }]);
+    expect(registry.get(tokenContactPickAtom)).toBeNull();
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it("opens a contact with an npub in its conversation and one without on its page", async () => {
