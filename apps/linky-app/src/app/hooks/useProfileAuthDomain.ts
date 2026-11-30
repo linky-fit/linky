@@ -87,12 +87,13 @@ import { prepareProfilePicture } from "../lib/profilePicture";
 import {
   checkIdentityForSwitch,
   profileForIdentitySwitch,
-} from "../lib/keySwitchProfile";
+} from "@linky-fit/linky-core/lib/keySwitchProfile";
 import {
   type IdentityProfileSource,
   type IdentitySwitchTarget,
 } from "@linky-fit/linky-core/state/session/identity";
-import { fetchOwnedLightningAddress } from "../../utils/npubCashInfo";
+import { fetchOwnedLightningAddress } from "@linky-fit/linky-core/utils/npubCashOwnedAddress";
+import { NPUB_CASH_SERVER_BASE_URL } from "../../utils/npubCashServer";
 import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 
 export type { NostrIdentitySource };
@@ -1013,7 +1014,8 @@ export const useProfileAuthDomain = ({
       const checked = await Promise.race([
         checkIdentityForSwitch({
           fetchProfile,
-          lookupOwnedAddress: () => fetchOwnedLightningAddress(secretKey),
+          lookupOwnedAddress: () =>
+            fetchOwnedLightningAddress(NPUB_CASH_SERVER_BASE_URL, secretKey),
           npub,
           pubkey,
           target,

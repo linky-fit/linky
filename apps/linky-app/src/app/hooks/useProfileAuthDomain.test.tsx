@@ -6,7 +6,7 @@ import { AsyncResult, type Atom } from "effect/reactivity";
 import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
-import type { IdentitySwitchCheck } from "../lib/keySwitchProfile";
+import type { IdentitySwitchCheck } from "@linky-fit/linky-core/lib/keySwitchProfile";
 import { myProfileMetadataAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import { messagesCommandsAtom } from "@linky-fit/linky-core/state/messages/commands";
 import { useProfileAuthDomain } from "./useProfileAuthDomain";
@@ -48,10 +48,15 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => {
   };
 });
 
-vi.mock("../lib/keySwitchProfile", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../lib/keySwitchProfile")>()),
-  checkIdentityForSwitch: mocks.checkIdentityForSwitch,
-}));
+vi.mock(
+  "@linky-fit/linky-core/lib/keySwitchProfile",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@linky-fit/linky-core/lib/keySwitchProfile")
+    >()),
+    checkIdentityForSwitch: mocks.checkIdentityForSwitch,
+  }),
+);
 
 vi.mock("../../evolu", () => ({}));
 

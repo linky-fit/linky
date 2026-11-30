@@ -12,7 +12,7 @@ import {
 } from "@linky-fit/ui";
 import React from "react";
 import type { PendingIdentitySwitch } from "../app/hooks/useProfileAuthDomain";
-import { profileForIdentitySwitch } from "../app/lib/keySwitchProfile";
+import { profileForIdentitySwitch } from "@linky-fit/linky-core/lib/keySwitchProfile";
 import { type IdentityProfileSource } from "@linky-fit/linky-core/state/session/identity";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { getProfilePictureUrl } from "../profileCache";

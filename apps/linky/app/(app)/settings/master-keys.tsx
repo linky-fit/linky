@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { MasterKeysScreen } from "../../../src/settings/identity/MasterKeysScreen";
 
-export default function SettingsMasterKeysScreen() {
-  return <NotBuilt kind="settingsMasterKeys" />;
+export default function SettingsMasterKeysRoute() {
+  return <MasterKeysScreen />;
 }

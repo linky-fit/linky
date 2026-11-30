@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { NostrIdentityScreen } from "../../../src/settings/identity/NostrIdentityScreen";
 
-export default function SettingsNostrIdentityScreen() {
-  return <NotBuilt kind="settingsNostrIdentity" />;
+export default function SettingsNostrIdentityRoute() {
+  return <NostrIdentityScreen />;
 }

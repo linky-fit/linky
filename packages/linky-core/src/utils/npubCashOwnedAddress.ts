@@ -4,21 +4,21 @@ import {
   type NostrSecretKey,
 } from "@linky-fit/linkstr";
 import { Schema } from "effect";
-import { JsonValue } from "@linky-fit/linky-core/types/json";
-import { NPUB_CASH_REQUEST_TIMEOUT_MS } from "@linky-fit/linky-core/utils/constants";
-import { parseNpubCashProfileInfo } from "@linky-fit/linky-core/utils/npubCashInfo";
-import { NPUB_CASH_SERVER_BASE_URL } from "./npubCashServer";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
+import { JsonValue } from "../types/json";
+import { NPUB_CASH_REQUEST_TIMEOUT_MS } from "./constants";
+import { parseNpubCashProfileInfo } from "./npubCashInfo";
+import { nowSeconds } from "./time";
 
 /**
  * The bought linky.fit address of the identity `secretKey` signs for, read
- * from its npub.cash account; null when it has none. Rejects when the server
- * does not answer with its info.
+ * from its npub.cash account at `serverUrl`; null when it has none. Rejects
+ * when the server does not answer with its info.
  */
 export const fetchOwnedLightningAddress = async (
+  serverUrl: string,
   secretKey: NostrSecretKey,
 ): Promise<string | null> => {
-  const url = `${NPUB_CASH_SERVER_BASE_URL}/api/v2/user/info`;
+  const url = `${serverUrl}/api/v2/user/info`;
   const response = await fetch(url, {
     headers: {
       Authorization: makeNip98AuthHeader(
