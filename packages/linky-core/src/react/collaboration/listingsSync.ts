@@ -89,8 +89,8 @@ const usePeerListingsRepository = (): PeerListingsRepository =>
  * Keeps the contacts' documents in the synced `peerListings` table, so every
  * device shows the last one any of them read while relays do not: stored
  * documents seed the atom and documents newer than their stored copy are
- * written once the account is hydrated. Returns whether the stored documents
- * were read.
+ * written once the account is hydrated. Returns whether the atom holds the
+ * stored documents, so what reads the atom sees them.
  */
 export const usePeerListingsStore = (ownPubkey: Pubkey): boolean => {
   const kv = useAtomValue(platformAtom).kv;
@@ -105,6 +105,10 @@ export const usePeerListingsStore = (ownPubkey: Pubkey): boolean => {
       }),
     [rows],
   );
+  const stored = React.useMemo(
+    () => peerListingsOfRecords(records, ownPubkey),
+    [ownPubkey, records],
+  );
   const hydrated = useAccountHydrated();
   const peerListings = useAtomValue(peerListingsAtom);
   const setPeerListings = useAtomSet(peerListingsAtom);
@@ -116,15 +120,9 @@ export const usePeerListingsStore = (ownPubkey: Pubkey): boolean => {
 
   React.useEffect(() => {
     setPeerListings((current) =>
-      withNewerPeerListings(
-        current,
-        peerListingsOfRecords(records, ownPubkey),
-        {
-          takeEqual: false,
-        },
-      ),
+      withNewerPeerListings(current, stored, { takeEqual: false }),
     );
-  }, [ownPubkey, records, setPeerListings]);
+  }, [setPeerListings, stored]);
 
   const writingRef = React.useRef(false);
   React.useEffect(() => {
@@ -149,7 +147,11 @@ export const usePeerListingsStore = (ownPubkey: Pubkey): boolean => {
       });
     });
   }, [hydrated, kv, ownPubkey, peerListings, records, repository]);
-  return loadedRows !== undefined;
+  return (
+    loadedRows !== undefined &&
+    withNewerPeerListings(peerListings, stored, { takeEqual: false }) ===
+      peerListings
+  );
 };
 
 /** Follows the recipients' listings events into the atom, newest per author. */
