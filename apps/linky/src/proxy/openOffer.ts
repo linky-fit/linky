@@ -1,0 +1,35 @@
+import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
+import { useIsFocused } from "expo-router";
+import { Atom } from "effect/reactivity";
+import { useEffect, useMemo } from "react";
+import { useOpenChatId } from "../chat/openChat";
+
+/** The proxy payment offer whose screen is focused; null when none is. */
+const openOfferIdAtom = Atom.keepAlive(Atom.make<string | null>(null));
+
+/** Marks `offerId` as the offer on screen while its screen is focused. */
+export const useObserveOpenOffer = (offerId: string): void => {
+  const focused = useIsFocused();
+  const setOpenOffer = useAtomSet(openOfferIdAtom);
+  useEffect(() => {
+    if (!focused) return;
+    setOpenOffer(offerId);
+    return () =>
+      setOpenOffer((current) => (current === offerId ? null : current));
+  }, [focused, offerId, setOpenOffer]);
+};
+
+/** The screen whose own news the inbox shows no toast for: the focused offer, else the focused conversation. */
+export const useInboxToastRoute = () => {
+  const openOfferId = useAtomValue(openOfferIdAtom);
+  const openChatId = useOpenChatId();
+  return useMemo(
+    () =>
+      openOfferId !== null
+        ? { kind: "bankPaymentOffer", offerId: openOfferId }
+        : openChatId !== null
+          ? { kind: "chat", id: openChatId }
+          : { kind: "none" },
+    [openChatId, openOfferId],
+  );
+};

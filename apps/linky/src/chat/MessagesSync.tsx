@@ -38,6 +38,7 @@ import { logPayStep } from "@linky-fit/linky-core/state/wallet/paymentLog";
 import { useCallback, useMemo } from "react";
 import { useNavigate } from "../navigation/navigate";
 import { bankPaymentOfferStorage } from "../platform/bankPaymentOfferStorage";
+import { useInboxToastRoute } from "../proxy/openOffer";
 import { useAppActive } from "../shell/useAppActive";
 import { useOpenChatId, useOpenChatReadSync } from "./openChat";
 
@@ -188,7 +189,7 @@ export function MessagesSync({
     onOpenInboxMessageToast: openChat,
     pushToast,
     recordSentSeenReceipt: peerSeen.recordSentSeenReceipt,
-    route,
+    route: useInboxToastRoute(),
     softDeleteLocalNostrReactionsByWrapIds:
       inbox.softDeleteLocalNostrReactionsByWrapIds,
     storeRetractedReaction: inbox.storeRetractedReaction,

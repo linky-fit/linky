@@ -61,6 +61,7 @@ import { goBack, useRoute, useRouteItem } from "../navigation/navigate";
 import { routePath, upOf, type RouteOf } from "../navigation/routes";
 import { bankPaymentOfferStorage } from "../platform/bankPaymentOfferStorage";
 import { DisplayAmount } from "../wallet/DisplayAmount";
+import { useObserveOpenOffer } from "./openOffer";
 import { useSingleFlight } from "../wallet/useSingleFlight";
 import { useWalletCommands } from "../wallet/useWalletCommands";
 
@@ -123,6 +124,7 @@ function OfferDetail({
   const [errorText, setErrorText] = useState<string | null>(null);
   const [showPaymentRows, setShowPaymentRows] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  useObserveOpenOffer(offerId);
 
   const offerEntries = useMemo(
     () => findOfferEntries(offerMessages, offerId),
