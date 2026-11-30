@@ -2,7 +2,7 @@ import {
   useOnchainConfig as useCoreOnchainConfig,
   useOnchainTransferCommands as useCoreOnchainTransferCommands,
   useOnchainTransfersSync as useCoreOnchainTransfersSync,
-  type OnchainTransferNavigation,
+  type OnchainTransferCommandsOptions,
 } from "@linky-fit/linky-core/react/wallet/useOnchainTransferCommands";
 import type { OnchainConfigState } from "@linky-fit/linky-core/state/wallet/onchainConfig";
 import { navigateTo } from "../../hooks/useRouting";
@@ -13,7 +13,7 @@ export {
   useOnchainTransfersShown,
 } from "@linky-fit/linky-core/react/wallet/useOnchainTransfers";
 
-const navigation: OnchainTransferNavigation = {
+const navigation: OnchainTransferCommandsOptions = {
   openChat: (id) => navigateTo({ route: "chat", id }),
   openTransfer: (id) => navigateTo({ route: "onchainTransfer", id }),
 };

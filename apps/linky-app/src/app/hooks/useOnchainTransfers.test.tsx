@@ -103,6 +103,7 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
 }));
 vi.mock("../../hooks/useRouting", () => ({ navigateTo }));
 
+import { useOnchainTransferCommands as useCoreOnchainTransferCommands } from "@linky-fit/linky-core/react/wallet/useOnchainTransferCommands";
 import {
   useOnchainTransferCommands,
   useOnchainTransfers,
@@ -156,8 +157,8 @@ interface Hook {
   commands: ReturnType<typeof useOnchainTransferCommands>;
 }
 
-/** Renders the sync and, while `page` is true, a probe exposing the transfers and the commands. */
-const renderHook = async () => {
+/** Renders the sync and, while `page` is true, a probe exposing the transfers and the commands; `rememberPaidSends` takes the core hook as the Expo app does. */
+const renderHook = async ({ rememberPaidSends = false } = {}) => {
   const hook: { current: Hook | null } = { current: null };
   const Sync = (): null => {
     useOnchainTransfersSync();
@@ -165,7 +166,13 @@ const renderHook = async () => {
   };
   const Page = (): null => {
     const transfers = useOnchainTransfers();
-    const commands = useOnchainTransferCommands();
+    const vite = useOnchainTransferCommands();
+    const expo = useCoreOnchainTransferCommands(state.operator, {
+      openChat: navigateTo,
+      openTransfer: navigateTo,
+      rememberPaidSends: true,
+    });
+    const commands = rememberPaidSends ? expo : vite;
     React.useEffect(() => {
       hook.current = { transfers, commands };
     });
@@ -257,6 +264,30 @@ describe("useOnchainTransferCommands", () => {
       expect(callbacks?.isPaymentAuthorized()).toBe(false);
     }
     await rendered.unmount();
+  });
+
+  it("refuses a second payment of a send paid in this run before the history shows it, where the caller opts in", async () => {
+    const id = createId<"OnchainTransfer">();
+    state.rows = storedOnchainSend(id, "accepted");
+    state.repository = makeOnchainTransfersRepository(
+      makeTestLinkyStore().store,
+    );
+    for (const rememberPaidSends of [false, true]) {
+      payOnchainTransferPaymentRequest.mockReset();
+      const { hook, rendered } = await renderHook({ rememberPaidSends });
+      const [transfer] = hook.current?.transfers ?? [];
+      act(() =>
+        hook.current?.commands.sendOnchainTransferPayment(
+          transfer,
+          onchainConfigFixture(),
+        ),
+      );
+      const [, first] = payOnchainTransferPaymentRequest.mock.calls[0] ?? [];
+      act(() => first?.onPaid());
+      // The rows still show the send unpaid, as before the history catches up.
+      expect(first?.isPaymentAuthorized()).toBe(!rememberPaidSends);
+      await rendered.unmount();
+    }
   });
 
   it("requests a receive of any amount with an amountless payment request, refunded to the sender", async () => {
