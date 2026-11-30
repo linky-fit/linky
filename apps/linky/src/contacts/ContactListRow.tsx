@@ -97,6 +97,7 @@ export const ContactListRow = memo(function ContactListRow({
   return (
     <Stack
       testID={`contact-row-${contact.isUnknownContact ? "unknown" : "saved"}`}
+      data-unread={unread ? "true" : undefined}
     >
       <ContactRow
         name={name}

@@ -1,7 +1,17 @@
-import { useContext, useImperativeHandle, useRef } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+} from "react";
 import type { ReactElement, ReactNode, Ref } from "react";
 import { FlatList, View as NativeView } from "react-native";
-import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
+import type {
+  FlatListProps,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+} from "react-native";
 import { Pressable } from "./controls";
 import { Avatar, Pill } from "./display";
 import { Icon } from "./icons";
@@ -297,6 +307,11 @@ export interface VirtualListProps<T> {
   onEndReached?: (() => void) | undefined;
   /** Called with whether the list has scrolled away from its first row. */
   onAwayFromStartChange?: ((away: boolean) => void) | undefined;
+  /**
+   * Called with the keys of the rows at least half on screen, each time they
+   * change; give it for the list's whole life or never.
+   */
+  onViewableKeysChange?: ((keys: ReadonlyArray<string>) => void) | undefined;
   /** Space between rows. */
   gap?: "none" | "xxs" | "xs" | undefined;
   /** The side gutter. */
@@ -309,6 +324,7 @@ export interface VirtualListProps<T> {
 const AWAY_FROM_START_PX = 160;
 /** Within this distance of its first row an inverted list follows new rows. */
 const FOLLOW_START_PX = 80;
+const VIEWABILITY = { itemVisiblePercentThreshold: 50 };
 
 /**
  * A page body of rows that renders only those near the screen, for lists
@@ -326,6 +342,7 @@ export function VirtualList<T>({
   inverted = false,
   onEndReached,
   onAwayFromStartChange,
+  onViewableKeysChange,
   gap = "xs",
   gutter = "xl",
   ref,
@@ -333,6 +350,20 @@ export function VirtualList<T>({
 }: VirtualListProps<T>) {
   const listRef = useRef<FlatList<T>>(null);
   const awayRef = useRef(false);
+  const viewableKeysChangeRef = useRef(onViewableKeysChange);
+  useEffect(() => {
+    viewableKeysChangeRef.current = onViewableKeysChange;
+  });
+  // FlatList refuses a viewability callback that changes after mount.
+  const onViewableItemsChanged = useCallback<
+    NonNullable<FlatListProps<T>["onViewableItemsChanged"]>
+  >(
+    ({ viewableItems }) =>
+      viewableKeysChangeRef.current?.(
+        viewableItems.flatMap(({ key }) => (key ? [key] : [])),
+      ),
+    [],
+  );
 
   useImperativeHandle(
     ref,
@@ -379,6 +410,10 @@ export function VirtualList<T>({
       onEndReached={onEndReached}
       onEndReachedThreshold={1}
       onScroll={onScroll}
+      onViewableItemsChanged={
+        onViewableKeysChange ? onViewableItemsChanged : undefined
+      }
+      viewabilityConfig={onViewableKeysChange ? VIEWABILITY : undefined}
       scrollEventThrottle={onAwayFromStartChange ? 16 : undefined}
       onScrollToIndexFailed={({ averageItemLength, index }) => {
         // Rows far off screen are not measured yet: jump near, then retry once they render.

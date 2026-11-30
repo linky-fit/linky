@@ -167,6 +167,7 @@ export const lists: Section = {
       const [selected, setSelected] = useState<number | null>(null);
       const [loaded, setLoaded] = useState(60);
       const [away, setAway] = useState(false);
+      const [onScreen, setOnScreen] = useState<ReadonlyArray<string>>([]);
       const conversation = useRef<UI.VirtualListHandle>(null);
       return (
         <UI.Stack gap="$lg">
@@ -215,6 +216,7 @@ export const lists: Section = {
                 setLoaded((count) => Math.min(count + 60, MANY_MESSAGES.length))
               }
               onAwayFromStartChange={setAway}
+              onViewableKeysChange={setOnScreen}
               footer={
                 <UI.Text
                   variant="caption"
@@ -246,6 +248,10 @@ export const lists: Section = {
               </UI.Stack>
             ) : null}
           </UI.Stack>
+          {/* A conversation marks as seen only what was on screen. */}
+          <UI.Text variant="caption" color="$colorMuted">
+            {`${onScreen.length} messages on screen, keys ${onScreen.join(", ")}`}
+          </UI.Text>
         </UI.Stack>
       );
     },

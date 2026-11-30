@@ -1,8 +1,9 @@
 // Two Expo web accounts on the local stack talk over the Nostr relay: an
 // unknown sender's message arrives and is saved as a contact, messages go both
 // ways, and a reply, a reaction, an edit and a deletion reach the other side.
-// A draft and an edit stay with the chat they were started in, and a token
-// sent in the chat is received once.
+// A draft and an edit stay with the chat they were started in, a message that
+// arrives while the chat is scrolled back stays unread and unseen until it is
+// on screen, and a token sent in the chat is received once.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import {
@@ -209,6 +210,56 @@ test("two accounts chat both ways, save an unknown sender, keep drafts per chat 
       await expect(
         bubble(alice.page, "Hi Alice, Bob here", "in"),
       ).not.toContainText("edited");
+    });
+
+    await test.step("a message that arrives while Bob is scrolled back stays unread for him and unseen for Alice until he scrolls to it", async () => {
+      const filler = (n: number) =>
+        `Filler ${n}: ${"a long line that wraps over several rows of the bubble ".repeat(5)}`;
+      for (let n = 1; n <= 6; n++) await send(alice.page, filler(n));
+      await expect(bubble(alice.page, filler(6))).toHaveAttribute(
+        "data-seen",
+        "true",
+        { timeout: 30_000 },
+      );
+
+      await visible(bob.page, "chat-messages").hover();
+      await bob.page.mouse.wheel(0, -5_000);
+      await expect(visible(bob.page, "chat-scroll-latest")).toBeVisible();
+      // Read state is kept in whole seconds, so the new message must not share the last seen one's second.
+      const seenSecond = Math.floor(Date.now() / 1000);
+      await expect
+        .poll(() => Math.floor(Date.now() / 1000))
+        .toBeGreaterThan(seenSecond);
+      await send(alice.page, "Arrives while Bob reads back");
+      await expect(
+        bob.page.locator("[data-testid=chat-message]", {
+          hasText: "Arrives while Bob reads back",
+        }),
+      ).toHaveCount(1, { timeout: 30_000 });
+      // eslint-disable-next-line no-restricted-properties -- asserting no seen receipt goes out while the message is off screen
+      await bob.page.waitForTimeout(5_000);
+      await expect(
+        bubble(alice.page, "Arrives while Bob reads back"),
+      ).not.toHaveAttribute("data-seen", "true");
+
+      await visible(bob.page, "topbar-back").click();
+      await expectRoute(bob.page, "contacts");
+      await expect(
+        visible(bob.page, "contact-row-saved").filter({
+          hasText: "Alice Chat",
+        }),
+      ).toHaveAttribute("data-unread", "true");
+      await expect(
+        bubble(alice.page, "Arrives while Bob reads back"),
+      ).not.toHaveAttribute("data-seen", "true");
+
+      await bob.page.getByRole("button", { name: "Alice Chat" }).click();
+      await expect(
+        bubble(bob.page, "Arrives while Bob reads back"),
+      ).toBeInViewport();
+      await expect(
+        bubble(alice.page, "Arrives while Bob reads back"),
+      ).toHaveAttribute("data-seen", "true", { timeout: 30_000 });
     });
 
     await test.step("a token Alice sends Bob in the chat is received once", async () => {
