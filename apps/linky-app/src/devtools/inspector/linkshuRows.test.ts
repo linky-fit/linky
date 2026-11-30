@@ -8,7 +8,10 @@ import {
   parseMintUrl,
 } from "@linky-fit/linkshu";
 import { describe, expect, it } from "vitest";
-import { isInspectorChannel, parseInspectorRow } from "./inspectorRows";
+import {
+  isInspectorChannel,
+  parseInspectorRow,
+} from "@linky-fit/linky-core/inspector/inspectorRows";
 import { linkshuEventToRow } from "@linky-fit/linky-core/inspector/linkshuRows";
 
 const mint = (() => {

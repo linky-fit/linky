@@ -26,17 +26,17 @@ import React from "react";
 import {
   inspectorLinkIds,
   type CollectedInspectorRow,
-} from "../inspector/inspectorRows";
-import { INSPECTOR_MAX_ROWS } from "../inspector/inspectorStore";
+} from "@linky-fit/linky-core/inspector/inspectorRows";
+import { INSPECTOR_MAX_ROWS } from "@linky-fit/linky-core/inspector/inspectorStore";
 import {
   createStaticInspectorDataSource,
   type InspectorDataSource,
 } from "./inspectorDataSource";
-import { describeInspectorRow } from "./inspectorGlossary";
+import { describeInspectorRow } from "@linky-fit/linky-core/inspector/inspectorGlossary";
 import {
   parseInspectorNdjson,
   type InspectorImportResult,
-} from "./inspectorImport";
+} from "@linky-fit/linky-core/inspector/inspectorImport";
 
 const MAX_RENDERED_ROWS = 2_000;
 const FLUSH_INTERVAL_MS = 100;

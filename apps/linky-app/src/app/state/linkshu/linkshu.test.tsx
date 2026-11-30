@@ -22,7 +22,7 @@ import {
   openTestEvolu,
 } from "../../../testUtils/appRegistry";
 import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
-import { INSPECTOR_REPORT_PATH } from "../../../devtools/inspector/inspectorRows";
+import { INSPECTOR_REPORT_PATH } from "@linky-fit/linky-core/inspector/inspectorRows";
 import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";

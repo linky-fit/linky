@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { CollectedInspectorRow } from "../inspector/inspectorRows";
-import { INSPECTOR_MAX_ROWS } from "../inspector/inspectorStore";
+import type { CollectedInspectorRow } from "./inspectorRows";
+import { INSPECTOR_MAX_ROWS } from "./inspectorStore";
 import { parseInspectorNdjson } from "./inspectorImport";
 
 const row = (id: number): CollectedInspectorRow => ({

@@ -4,15 +4,18 @@ import { clientInspectorStore } from "./clientInspectorStore";
 import { safeLocalStorageGet, safeLocalStorageSet } from "../../utils/storage";
 import { isDevBuild } from "../../platform/buildEnv";
 
-const INSPECTOR_ENABLED_STORAGE_KEY = "linky.inspector_enabled";
-const INSPECTOR_LOGS_ENABLED_STORAGE_KEY = "linky.inspector_logs_enabled";
+import {
+  INSPECTOR_ENABLED_STORAGE_KEY,
+  INSPECTOR_LOGS_ENABLED_STORAGE_KEY,
+  readInspectorPreference,
+  resolveInspectorEmissionEnabled,
+  resolveInspectorEnabled,
+} from "@linky-fit/linky-core/inspector/inspectorPrefs";
 
-const readPreference = (key: string): boolean | null => {
-  const stored = safeLocalStorageGet(key);
-  if (stored === "true") return true;
-  if (stored === "false") return false;
-  return null;
-};
+export { resolveInspectorEmissionEnabled, resolveInspectorEnabled };
+
+const readPreference = (key: string): boolean | null =>
+  readInspectorPreference(safeLocalStorageGet(key));
 
 let preference = readPreference(INSPECTOR_ENABLED_STORAGE_KEY);
 let logsPreference =
@@ -20,21 +23,10 @@ let logsPreference =
 const listeners = new Set<() => void>();
 const logsListeners = new Set<() => void>();
 
-export const resolveInspectorEnabled = (
-  storedPreference: boolean | null,
-  isDev: boolean,
-): boolean => storedPreference ?? isDev;
-
 export const getInspectorEnabled = (): boolean =>
   resolveInspectorEnabled(preference, isDevBuild);
 
 export const getInspectorLogsEnabled = (): boolean => logsPreference;
-
-export const resolveInspectorEmissionEnabled = (
-  isDev: boolean,
-  liveEnabled: boolean,
-  logsEnabled: boolean,
-): boolean => isDev || liveEnabled || logsEnabled;
 
 export const getInspectorEmissionEnabled = (): boolean =>
   resolveInspectorEmissionEnabled(

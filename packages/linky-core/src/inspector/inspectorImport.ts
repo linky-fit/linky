@@ -1,8 +1,8 @@
 import {
   parseCollectedInspectorRow,
   type CollectedInspectorRow,
-} from "../inspector/inspectorRows";
-import { INSPECTOR_MAX_ROWS } from "../inspector/inspectorStore";
+} from "./inspectorRows";
+import { INSPECTOR_MAX_ROWS } from "./inspectorStore";
 
 export interface InspectorImportResult {
   rows: CollectedInspectorRow[];

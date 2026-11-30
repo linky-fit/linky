@@ -2,15 +2,14 @@ import {
   safeSessionStorageGet,
   safeSessionStorageSet,
 } from "../../utils/storage";
-import type { JsonRecord, JsonValue } from "@linky-fit/linky-core/types/json";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
+import { prepareInspectorRows } from "@linky-fit/linky-core/inspector/prepareRows";
 import { clientInspectorStore } from "./clientInspectorStore";
 import {
   getInspectorEmissionEnabled,
   getInspectorEnabled,
   getInspectorLogsEnabled,
 } from "./inspectorEnabled";
-import { INSPECTOR_REPORT_PATH } from "./inspectorRows";
+import { INSPECTOR_REPORT_PATH } from "@linky-fit/linky-core/inspector/inspectorRows";
 import type {
   InspectorRow,
   InspectorSink,
@@ -23,9 +22,6 @@ import { isDevBuild } from "../../platform/buildEnv";
 const FLUSH_DELAY_MS = 250;
 const MAX_PENDING_ROWS = 1_000;
 const FAILURE_BACKOFF_MS = 5_000;
-const MAX_PAYLOAD_STRING_LENGTH = 10_000;
-const MAX_PAYLOAD_ARRAY_LENGTH = 500;
-const MAX_PAYLOAD_DEPTH = 10;
 
 let cachedClientId: string | null = null;
 
@@ -38,42 +34,6 @@ const getClientId = (): string => {
     safeSessionStorageGet("linky.inspector_client_id") ?? crypto.randomUUID();
   safeSessionStorageSet("linky.inspector_client_id", cachedClientId);
   return cachedClientId;
-};
-
-// Payloads come from arbitrary linkstr events; collapse whatever
-// JSON.stringify would choke on (or bloat on) before buffering.
-const toJsonSafe = (value: unknown, depth: number): JsonValue => {
-  if (value === null || typeof value === "boolean") return value;
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? value : String(value);
-  }
-  if (typeof value === "string") {
-    if (value.length <= MAX_PAYLOAD_STRING_LENGTH) return value;
-    return `${value.slice(0, MAX_PAYLOAD_STRING_LENGTH)}…(+${value.length - MAX_PAYLOAD_STRING_LENGTH} chars)`;
-  }
-  if (value instanceof Uint8Array) return `Uint8Array(${value.length})`;
-  if (value instanceof Error) {
-    return { name: value.name, message: getUnknownErrorMessage(value, "") };
-  }
-  if (depth >= MAX_PAYLOAD_DEPTH) return "…(max depth)";
-  if (Array.isArray(value)) {
-    const items = value
-      .slice(0, MAX_PAYLOAD_ARRAY_LENGTH)
-      .map((entry) => toJsonSafe(entry, depth + 1));
-    if (value.length > MAX_PAYLOAD_ARRAY_LENGTH) {
-      items.push(`…(+${value.length - MAX_PAYLOAD_ARRAY_LENGTH} more)`);
-    }
-    return items;
-  }
-  if (typeof value === "object") {
-    const out: JsonRecord = {};
-    for (const [key, entry] of Object.entries(value)) {
-      if (entry === undefined) continue;
-      out[key] = toJsonSafe(entry, depth + 1);
-    }
-    return out;
-  }
-  return String(value);
 };
 
 const pendingRows: InspectorRow[] = [];
@@ -115,12 +75,7 @@ const scheduleFlush = (): void => {
 const reportInspectorRows = (rows: InspectorRow[]): void => {
   if (rows.length === 0) return;
 
-  const preparedRows = rows.map(
-    (row): InspectorRow => ({
-      ...row,
-      payload: toJsonSafe(row.payload, 0),
-    }),
-  );
+  const preparedRows = prepareInspectorRows(rows);
   const clientId = getClientId();
   if (getInspectorEnabled()) {
     clientInspectorStore.append(clientId, preparedRows);

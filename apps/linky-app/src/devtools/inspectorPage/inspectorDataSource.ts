@@ -3,8 +3,8 @@ import {
   INSPECTOR_STREAM_PATH,
   parseCollectedInspectorRow,
   type CollectedInspectorRow,
-} from "../inspector/inspectorRows";
-import type { InspectorStore } from "../inspector/inspectorStore";
+} from "@linky-fit/linky-core/inspector/inspectorRows";
+import type { InspectorStore } from "@linky-fit/linky-core/inspector/inspectorStore";
 
 interface InspectorDataSourceHandlers {
   onClear: () => void;

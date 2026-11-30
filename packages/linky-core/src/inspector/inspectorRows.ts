@@ -1,7 +1,7 @@
 import { Option, Schema } from "effect";
-import type { InspectorRow } from "@linky-fit/linky-core/inspector/inspector";
+import type { InspectorRow } from "./inspector";
 // Relative, not the package: the Vite config bundles relative imports and leaves package ones to Node.
-import { isRecord } from "../../../../../packages/linky-core/src/utils/unknown";
+import { isRecord } from "../utils/unknown";
 // Shared contract between the reporter (app side), the Vite collector
 // middleware (server/inspectorCollector.ts), and the standalone inspector page
 // (/inspector.html). Keep this file free of browser and Vite globals: it is

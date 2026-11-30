@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { InspectorRow } from "../../devtools/inspector/inspectorRows";
+import type { InspectorRow } from "@linky-fit/linky-core/inspector/inspectorRows";
 import { reportInspectorRows } from "@linky-fit/linky-core/inspector/inspector";
 import {
   downloadPrivateImageBlob,
