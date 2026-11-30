@@ -72,7 +72,7 @@ import {
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
 import { Keyboard } from "react-native";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppScreen } from "../navigation/AppScreen";
 import {
   openTab,
@@ -288,6 +288,14 @@ function ConversationBody({
     [viewModels, visibleCount],
   );
   const shownIds = useRef(new Set<string>());
+  const lastSeenAtSec =
+    contacts.find((candidate) => candidate.id === chatId)?.chatLastSeenAtSec ??
+    0;
+  const reportShown = useCallback(
+    () => onShown(readUpToSec(chatMessages, shownIds.current, lastSeenAtSec)),
+    [chatMessages, lastSeenAtSec, onShown],
+  );
+  useEffect(reportShown, [reportShown]);
 
   const locale = normalizeLocale(lang);
   const dayLabel = useCallback(
@@ -460,7 +468,7 @@ function ConversationBody({
             onAwayFromStartChange={setAway}
             onViewableKeysChange={(keys) => {
               for (const key of keys) shownIds.current.add(key);
-              onShown(readUpToSec(chatMessages, shownIds.current));
+              reportShown();
             }}
             empty={<EmptyState title={t("chatEmpty")} />}
             renderItem={(viewModel) => (

@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { useChatReadCursorSync } from "@linky-fit/linky-core/react/messages/useChatReadCursorSync";
 import { useChatSeenReceiptSync } from "@linky-fit/linky-core/react/messages/useChatSeenReceiptSync";
+import { summarizeConversationReadTimes } from "@linky-fit/linky-core/lib/chatUnread";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { useIsFocused } from "expo-router";
 import { Atom } from "effect/reactivity";
@@ -21,22 +22,33 @@ export const useOpenChatId = (): string | null =>
 const atSecOf = (message: LocalNostrMessage) => message.createdAtSec || 0;
 
 /**
- * How far a conversation is read once the messages `shownIds` have been on
- * screen: up to the newest of them, but short of its second while another
- * message of that second has not been, since read state counts whole seconds.
+ * The latest second such that every incoming message at or before it has been
+ * on screen or was already read (after `lastSeenAtSec`, or without a cursor
+ * after our last word, as `isConversationUnread` counts), up to the newest
+ * message. Deleted and outgoing messages hold nothing.
  */
 export const readUpToSec = (
   messages: ReadonlyArray<LocalNostrMessage>,
   shownIds: ReadonlySet<string>,
+  lastSeenAtSec: number,
 ): number => {
-  const newest = Math.max(
-    0,
-    ...messages.filter(({ id }) => shownIds.has(id)).map(atSecOf),
-  );
-  const secondUnseen = messages.some(
-    (message) => atSecOf(message) === newest && !shownIds.has(message.id),
-  );
-  return newest > 0 && secondUnseen ? newest - 1 : newest;
+  const readAtSec =
+    lastSeenAtSec > 0
+      ? lastSeenAtSec
+      : summarizeConversationReadTimes(messages).newestOutgoingAtSec;
+  let newestSec = readAtSec;
+  let firstUnseenSec = Infinity;
+  for (const message of messages) {
+    const atSec = atSecOf(message);
+    newestSec = Math.max(newestSec, atSec);
+    const unseen =
+      message.direction === "in" &&
+      !message.deletedAtSec &&
+      atSec > readAtSec &&
+      !shownIds.has(message.id);
+    if (unseen) firstUnseenSec = Math.min(firstUnseenSec, atSec);
+  }
+  return Math.min(newestSec, firstUnseenSec - 1);
 };
 
 /** Marks `chatId` as the conversation on screen while its screen is focused, with how far the rows it has shown read it. */
@@ -62,8 +74,8 @@ type SeenReceiptParams = Parameters<typeof useChatSeenReceiptSync>[0];
 
 /**
  * Advances the focused conversation's read cursor and reports it to the peer,
- * as far as the newest message its screen has shown: seeing a row reads what
- * came before it, and a row never on screen stays unread and unreported.
+ * as far as `readUpToSec` counts its screen's rows read: a message never on
+ * screen stays unread and unreported, and so does every message after it.
  */
 export const useOpenChatReadSync = ({
   chatMessages,

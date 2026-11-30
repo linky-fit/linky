@@ -152,18 +152,116 @@ describe("the focused conversation's read state", () => {
 });
 
 describe("how far the rows on screen read a conversation", () => {
-  const sameSecond = { ...incoming(300), id: "m-300-b" };
+  const message = (
+    id: string,
+    createdAtSec: number,
+    direction: "in" | "out" = "in",
+  ): LocalNostrMessage => ({ ...incoming(createdAtSec), id, direction });
+  const sameSecond = message("m-300-b", 300);
   const messages = [incoming(100), incoming(200), incoming(300), sameSecond];
 
   it("stops short of a second whose other message has not been on screen", () => {
-    expect(readUpToSec(messages, new Set(["m-300"]))).toBe(299);
+    expect(readUpToSec(messages, new Set(["m-300"]), 200)).toBe(299);
   });
 
   it("reaches the second once all its messages have been on screen", () => {
-    expect(readUpToSec(messages, new Set(["m-300", "m-300-b"]))).toBe(300);
+    expect(readUpToSec(messages, new Set(["m-300", "m-300-b"]), 200)).toBe(300);
   });
 
-  it("reads the messages before the newest one on screen, shown or not", () => {
-    expect(readUpToSec(messages, new Set(["m-200"]))).toBe(200);
+  it("stops short of an earlier message never on screen, whatever newer rows were", () => {
+    const offScreen = message("off-screen", 300);
+    const sequence = [message("on-screen", 300), offScreen];
+    expect(readUpToSec(sequence, new Set(["on-screen"]), 0)).toBe(299);
+
+    const later = [...sequence, message("later", 301)];
+    expect(readUpToSec(later, new Set(["on-screen", "later"]), 0)).toBe(299);
+  });
+
+  it("counts the messages up to the read cursor as read", () => {
+    expect(readUpToSec(messages, new Set(["m-300", "m-300-b"]), 100)).toBe(199);
+    expect(readUpToSec(messages, new Set(["m-300", "m-300-b"]), 200)).toBe(300);
+  });
+
+  it("counts the messages before our last word as read in a conversation without a cursor", () => {
+    const sequence = [
+      incoming(100),
+      message("ours", 200, "out"),
+      incoming(300),
+    ];
+    expect(readUpToSec(sequence, new Set(["m-300"]), 0)).toBe(300);
+  });
+
+  it("reads a conversation shorter than the screen to its newest message", () => {
+    const sequence = [
+      incoming(100),
+      message("ours", 150, "out"),
+      incoming(200),
+    ];
+    expect(
+      readUpToSec(sequence, new Set(sequence.map(({ id }) => id)), 0),
+    ).toBe(200);
+  });
+
+  it("moves past a message that was never on screen once it is deleted", () => {
+    const sequence = [incoming(100), incoming(200)];
+    expect(readUpToSec(sequence, new Set(["m-200"]), 0)).toBe(99);
+
+    const deleted = [{ ...incoming(100), deletedAtSec: 250 }, incoming(200)];
+    expect(readUpToSec(deleted, new Set(["m-200"]), 0)).toBe(200);
+  });
+
+  it("is not held by our own messages that were never on screen", () => {
+    const sequence = [
+      message("ours-1", 100, "out"),
+      incoming(200),
+      message("ours-2", 300, "out"),
+    ];
+    expect(readUpToSec(sequence, new Set(["m-200"]), 50)).toBe(300);
+  });
+
+  it("never covers a message not yet on screen, and covers every second whose messages all were", () => {
+    // A seeded generator, so a failure reproduces.
+    let seed = 42;
+    const random = (below: number) => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31;
+      return seed % below;
+    };
+    for (let run = 0; run < 500; run++) {
+      const sequence = Array.from({ length: 1 + random(12) }, (_, index) =>
+        message(`m${index}`, 1 + random(6), random(3) === 0 ? "out" : "in"),
+      );
+      const lastSeenAtSec = random(3) === 0 ? random(7) : 0;
+      const readAtSec =
+        lastSeenAtSec ||
+        Math.max(
+          0,
+          ...sequence.filter((m) => m.direction === "out").map(atSec),
+        );
+      const newestSec = Math.max(readAtSec, ...sequence.map(atSec));
+      const unseenBy = (shown: ReadonlySet<string>, sec: number) =>
+        sequence.some(
+          (m) =>
+            m.direction === "in" &&
+            atSec(m) > readAtSec &&
+            atSec(m) <= sec &&
+            !shown.has(m.id),
+        );
+      const shown = new Set<string>();
+      const order = [...sequence];
+      for (let index = order.length - 1; index > 0; index--) {
+        const other = random(index + 1);
+        [order[index], order[other]] = [order[other]!, order[index]!];
+      }
+      for (const next of [null, ...order]) {
+        if (next !== null) shown.add(next.id);
+        const position = readUpToSec(sequence, shown, lastSeenAtSec);
+        expect(unseenBy(shown, position)).toBe(false);
+        let expected = newestSec;
+        while (unseenBy(shown, expected)) expected--;
+        expect(position).toBe(expected);
+      }
+    }
   });
 });
+
+const atSec = (message: LocalNostrMessage) => message.createdAtSec || 0;

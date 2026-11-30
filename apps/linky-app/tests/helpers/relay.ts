@@ -4,8 +4,13 @@ import {
   type WebSocket as PlaywrightWebSocket,
 } from "@playwright/test";
 import { Option, Schema } from "effect";
-import { finalizeEvent, nip19, type NostrEvent } from "nostr-tools";
-import { wrapEvent } from "nostr-tools/nip59";
+import {
+  finalizeEvent,
+  getPublicKey,
+  nip19,
+  type NostrEvent,
+} from "nostr-tools";
+import { unwrapEvent, wrapEvent } from "nostr-tools/nip59";
 
 import { isNostrRelay, NOSTR_RELAY_URL } from "./stack";
 
@@ -245,6 +250,44 @@ export const sendDirectMessage = (
       recipient,
     ),
   );
+};
+
+const decodeSignedEvent = Schema.decodeUnknownOption(
+  Schema.Struct({
+    id: Schema.String,
+    pubkey: Schema.String,
+    created_at: Schema.Number,
+    kind: Schema.Number,
+    tags: Schema.Array(Schema.Array(Schema.String)),
+    content: Schema.String,
+    sig: Schema.String,
+  }),
+);
+
+/** The newest position the seen receipts of `fromNpub` on the relay report to the holder of `recipientNsec`; 0 without one. */
+export const seenUpToSecReported = async (
+  recipientNsec: string,
+  fromNpub: string,
+): Promise<number> => {
+  const secretKey = nsecToSecretKey(recipientNsec);
+  const from = npubToHex(fromNpub);
+  const wraps = await queryRelay(
+    { kinds: [1059], "#p": [getPublicKey(secretKey)] },
+    10_000,
+  );
+  let newest = 0;
+  for (const wrap of wraps) {
+    const event = decodeSignedEvent(wrap);
+    if (Option.isNone(event)) continue;
+    const rumor = unwrapEvent(
+      { ...event.value, tags: event.value.tags.map((tag) => [...tag]) },
+      secretKey,
+    );
+    if (rumor.kind === 24136 && rumor.pubkey === from) {
+      newest = Math.max(newest, Number(rumor.content));
+    }
+  }
+  return newest;
 };
 
 /** Block until the account's newest mute list on the relay lists the pubkey, or no longer does. */
