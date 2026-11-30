@@ -12,8 +12,8 @@ import {
   type DisplayAmountParts,
   type DisplayCurrency,
   type FiatRates,
-} from "@linky-fit/linky-core/utils/displayAmounts";
-import { normalizeLocale } from "@linky-fit/linky-core/utils/formatting";
+} from "../utils/displayAmounts";
+import { normalizeLocale } from "../utils/formatting";
 
 const parseDisplayValue = (value: string): number | null => {
   const normalized = value.trim().replace(",", ".");

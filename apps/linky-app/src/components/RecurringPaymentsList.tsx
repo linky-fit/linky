@@ -9,7 +9,7 @@ import { useContactSummaries } from "@linky-fit/linky-core/react/contacts/useCon
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import { useWalletInventory } from "../app/hooks/wallet/useWalletInventory";
 import { recurringRecipientLabel } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders";
-import { formatRecurringAmountText } from "../app/lib/recurringAmount";
+import { formatRecurringAmountText } from "@linky-fit/linky-core/lib/recurringAmount";
 import { describeRecurringInterval } from "@linky-fit/linky-core/lib/recurringPaymentDisplay";
 import { navigateTo } from "../hooks/useRouting";
 import {

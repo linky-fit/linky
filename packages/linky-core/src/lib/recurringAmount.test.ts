@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { FiatRates } from "@linky-fit/linky-core/utils/displayAmounts";
-import { formatDisplayAmountParts } from "@linky-fit/linky-core/utils/displayAmounts";
+import type { FiatRates } from "../utils/displayAmounts";
+import { formatDisplayAmountParts } from "../utils/displayAmounts";
 import {
   formatRecurringAmountParts,
   recurringAmountFromInput,

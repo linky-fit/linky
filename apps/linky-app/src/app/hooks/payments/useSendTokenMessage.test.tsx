@@ -16,7 +16,7 @@ import {
   useSendTokenMessage,
   type SendTokenMessage,
   type TokenMessage,
-} from "./useSendTokenMessage";
+} from "@linky-fit/linky-core/react/messages/useSendTokenMessage";
 
 const publishMock = vi.hoisted(() =>
   vi.fn<typeof publishCashuMessagePayment>(),
