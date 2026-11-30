@@ -258,6 +258,7 @@ export const useContactsMessagingComposition = ({
     storeRetractedReaction,
     updateLocalNostrMessage,
     updateLocalNostrReaction,
+    writtenOf,
   } = useMessagesDomain({
     appOwnerId,
     chatForceScrollToBottomRef,
@@ -508,6 +509,7 @@ export const useContactsMessagingComposition = ({
     t,
     updateLocalNostrMessage,
     updateLocalNostrReaction,
+    writtenOf,
   });
 
   const documentVisible = useDocumentVisible();

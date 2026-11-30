@@ -155,6 +155,7 @@ const Probe = ({ device, enabled, chatOpen, sentReceipts }: ProbeProps) => {
     t: (key) => key,
     updateLocalNostrMessage: () => NO_WRITE,
     updateLocalNostrReaction: () => NO_WRITE,
+    writtenOf: () => NO_WRITE,
   });
   useChatSeenReceiptSync({
     chatMessages: device.messages,

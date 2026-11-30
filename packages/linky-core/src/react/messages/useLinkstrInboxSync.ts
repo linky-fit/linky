@@ -129,6 +129,7 @@ interface UseLinkstrInboxSyncParams {
   t: Translate;
   updateLocalNostrMessage: UpdateLocalNostrMessage;
   updateLocalNostrReaction: UpdateLocalNostrReaction;
+  writtenOf: ChatInboxContext["writtenOf"];
 }
 
 /** Handles an inbox event; resolves once everything it stored is written. */
@@ -211,6 +212,7 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
       resolveContactId: (peerPubkey) => findContact(peerPubkey)?.id ?? null,
       updateLocalNostrMessage: latest.updateLocalNostrMessage,
       visibleSinceSec: latest.messagesVisibleSinceSec,
+      writtenOf: latest.writtenOf,
     };
 
     const seenReceiptCtx: SeenReceiptInboxContext = {

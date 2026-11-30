@@ -430,6 +430,7 @@ describe("useMessagesDomain", () => {
           resolveContactId: () => null,
           updateLocalNostrMessage: current.updateLocalNostrMessage,
           visibleSinceSec: null,
+          writtenOf: current.writtenOf,
         },
       );
     };

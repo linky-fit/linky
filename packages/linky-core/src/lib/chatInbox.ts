@@ -64,6 +64,8 @@ export interface ChatInboxContext {
   /** Known-contact lookup; unknown senders fall back to a synthetic id. */
   resolveContactId: (peerPubkey: string) => string | null;
   updateLocalNostrMessage: UpdateLocalNostrMessage;
+  /** See `ChatWrites.writtenOf`: a duplicate of a row is as final as the row's own write. */
+  writtenOf: (messageId: string) => Promise<WriteOutcome>;
   /**
    * When the oldest visible messages shard began; a message or reaction sent
    * before it is not stored, since its row may sit in a forgotten shard (a
@@ -158,7 +160,7 @@ export const applyChatMessageReceived = (
       if (isDeletedMessage(target)) return NOTHING_INSERTED;
       // A replayed backfill must not roll an already-applied newer edit back.
       if (target.isEdited && (target.editedAtSec ?? 0) >= event.sentAt) {
-        return NOTHING_INSERTED;
+        return updatedOnly(ctx.writtenOf(trimString(target.id)));
       }
       const targetId = trimString(target.id);
       if (!targetId) return NOTHING_INSERTED;
@@ -223,7 +225,7 @@ export const applyChatMessageReceived = (
             status: "sent",
           }),
         )
-      : NOTHING_INSERTED;
+      : updatedOnly(ctx.writtenOf(trimString(existing.id)));
   }
 
   const appended = ctx.appendLocalNostrMessage({
@@ -367,7 +369,11 @@ export const applyChatMessageDeletion = (
   const targets = matches.filter(
     (message) => !isDeletedMessage(message) && !carriesPayment(message.content),
   );
-  if (targets.length === 0) return NO_WRITE;
+  if (targets.length === 0) {
+    return allWrites(
+      matches.map((message) => ctx.writtenOf(trimString(message.id))),
+    );
+  }
   reportAppLog({
     tag: byPeer ? "messages.deletedByPeer" : "messages.deletionConfirmed",
     summary: byPeer

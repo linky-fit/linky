@@ -147,6 +147,7 @@ const render = async (writes: {
       t: (key: string) => key,
       updateLocalNostrMessage: () => NO_WRITE,
       updateLocalNostrReaction: () => NO_WRITE,
+      writtenOf: () => NO_WRITE,
     });
     return null;
   };

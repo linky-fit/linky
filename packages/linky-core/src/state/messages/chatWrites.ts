@@ -28,7 +28,12 @@ import {
   toUnknownSenderWriteRow,
 } from "../../lib/messageRows";
 import { buildMessageUpdate } from "../../lib/messageUpdates";
-import { NO_WRITE, runWrite, type WriteOutcome } from "../../lib/storeWrite";
+import {
+  FOR_NOW,
+  NO_WRITE,
+  runWrite,
+  type WriteOutcome,
+} from "../../lib/storeWrite";
 import type {
   AppendedRow,
   AppendLocalNostrMessage,
@@ -52,6 +57,11 @@ export interface StoredMessage {
 export interface ChatWrites {
   /** Stores a message unless the latest messages already hold it. */
   readonly appendLocalNostrMessage: AppendLocalNostrMessage;
+  /**
+   * How a latest message's row is stored: its insert's outcome while that is
+   * pending, for now once it failed, final for a row read from the store.
+   */
+  readonly writtenOf: (messageId: string) => Promise<WriteOutcome>;
   readonly updateLocalNostrMessage: UpdateLocalNostrMessage;
   /** Stores a message as it is, without checking for a stored copy; null when it is not storable. */
   readonly storeMessage: (
@@ -93,7 +103,7 @@ const nostrMessageIdOf = (message: NewLocalNostrMessage): MessageId | null => {
   return isRumorId(rumorId) ? nostrMessageIdFor(rumorId) : null;
 };
 
-const makeChatWrites = ({
+export const makeChatWrites = ({
   conversations,
   unknownSenders,
 }: {
@@ -113,6 +123,7 @@ const makeChatWrites = ({
   };
 
   let latest: readonly LocalNostrMessage[] = [];
+  const pendingInserts = new Map<string, Promise<WriteOutcome>>();
   const appendedListeners = new Set<(contactId: string) => void>();
 
   const insertNostrMessage = (
@@ -199,15 +210,34 @@ const makeChatWrites = ({
         current.createdAtSec === message.createdAtSec
       );
     });
-    if (existing) return { id: trimString(existing.id), written: NO_WRITE };
+    if (existing) {
+      const id = trimString(existing.id);
+      return { id, written: writtenOf(id) };
+    }
 
     const stored = storeMessage(message);
     if (!stored) return NOT_APPENDED;
+    const { id } = stored.message;
     // Messages arriving in one burst read this before the next store read.
     latest = dedupeNostrMessagesByPriority([...latest, stored.message]);
+    pendingInserts.set(
+      id,
+      stored.written.then((outcome) => {
+        if (outcome.ok) {
+          pendingInserts.delete(id);
+          return outcome;
+        }
+        // A copy delivered again must store the message instead of matching this row.
+        latest = latest.filter((current) => current.id !== id);
+        return FOR_NOW;
+      }),
+    );
     for (const listener of appendedListeners) listener(contactId);
-    return { id: stored.message.id, written: stored.written };
+    return { id, written: stored.written };
   };
+
+  const writtenOf: ChatWrites["writtenOf"] = (messageId) =>
+    pendingInserts.get(messageId) ?? NO_WRITE;
 
   const updateLocalNostrMessage: UpdateLocalNostrMessage = (id, updates) => {
     const messageId = parseMessageId(trimString(id));
@@ -248,6 +278,7 @@ const makeChatWrites = ({
       latest = messages;
     },
     updateLocalNostrMessage,
+    writtenOf,
   };
 };
 

@@ -195,5 +195,6 @@ export const useMessagesDomain = ({
     storeRetractedReaction: inbox.storeRetractedReaction,
     updateLocalNostrMessage: inbox.updateLocalNostrMessage,
     updateLocalNostrReaction: inbox.updateLocalNostrReaction,
+    writtenOf: inbox.writtenOf,
   };
 };
