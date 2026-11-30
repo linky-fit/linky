@@ -3,7 +3,9 @@
 // ways, and a reply, a reaction, an edit and a deletion reach the other side.
 // A draft and an edit stay with the chat they were started in, a message that
 // arrives while the chat is scrolled back stays unread and unseen until it is
-// on screen, and a token sent in the chat is received once.
+// on screen, messages arriving while the chat is open are seen one by one but
+// one arriving while it is scrolled back only once scrolled to, and a token
+// sent in the chat is received once.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import {
@@ -259,6 +261,45 @@ test("two accounts chat both ways, save an unknown sender, keep drafts per chat 
       ).toBeInViewport();
       await expect(
         bubble(alice.page, "Arrives while Bob reads back"),
+      ).toHaveAttribute("data-seen", "true", { timeout: 30_000 });
+    });
+
+    await test.step("messages arriving in Bob's open chat are seen one by one, and one arriving while he is scrolled back only once he scrolls to it", async () => {
+      for (let n = 1; n <= 3; n++) {
+        const text = `Arrives in the open chat ${n}: ${"a line that wraps ".repeat(8)}`;
+        await send(alice.page, text);
+        await expect(bubble(alice.page, text)).toHaveAttribute(
+          "data-seen",
+          "true",
+          { timeout: 30_000 },
+        );
+      }
+
+      await visible(bob.page, "chat-messages").hover();
+      await bob.page.mouse.wheel(0, -5_000);
+      await expect(visible(bob.page, "chat-scroll-latest")).toBeVisible();
+      const seenSecond = Math.floor(Date.now() / 1000);
+      await expect
+        .poll(() => Math.floor(Date.now() / 1000))
+        .toBeGreaterThan(seenSecond);
+      await send(alice.page, "Arrives while Bob is scrolled back");
+      await expect(
+        bob.page.locator("[data-testid=chat-message]", {
+          hasText: "Arrives while Bob is scrolled back",
+        }),
+      ).toHaveCount(1, { timeout: 30_000 });
+      // eslint-disable-next-line no-restricted-properties -- asserting no seen receipt goes out while the message is off screen
+      await bob.page.waitForTimeout(5_000);
+      await expect(
+        bubble(alice.page, "Arrives while Bob is scrolled back"),
+      ).not.toHaveAttribute("data-seen", "true");
+
+      await visible(bob.page, "chat-scroll-latest").click();
+      await expect(
+        bubble(bob.page, "Arrives while Bob is scrolled back"),
+      ).toBeInViewport();
+      await expect(
+        bubble(alice.page, "Arrives while Bob is scrolled back"),
       ).toHaveAttribute("data-seen", "true", { timeout: 30_000 });
     });
 
