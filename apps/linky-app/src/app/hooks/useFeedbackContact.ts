@@ -7,11 +7,6 @@ import { isLinkyContact } from "@linky-fit/linky-core/lib/feedbackContact";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import type { ContactNameRowLike } from "@linky-fit/linky-core/types/appTypes";
-import { useSaveNpubContact } from "./contacts/useSaveNpubContact";
-import {
-  useContactSummaries,
-  type ContactSummary,
-} from "@linky-fit/linky-core/react/contacts/useContactSummaries";
 import { usePushToast, useTranslation } from "./shell";
 import {
   useNavIntent,
@@ -33,43 +28,10 @@ const findFeedbackContact = <TContact extends FeedbackContactRow>(
 
 export { isLinkyContact };
 
-export interface LinkyContact {
-  /** The saved row, or a stand-in with the team's npub until `ensure` saves it. */
-  readonly contact: ContactSummary;
-  /** Saves (or restores) the contact and answers with its id; null while the store is not ready. */
-  readonly ensure: () => ContactId | null;
-  readonly saved: boolean;
-}
-
-/** The Linky team as a contact to pay, e.g. first in the recipient picker. */
-export const useLinkyContact = (): LinkyContact => {
-  const contacts = useContactSummaries();
-  const saveNpubContact = useSaveNpubContact();
-  const { t } = useTranslation();
-  const existing = React.useMemo(
-    () =>
-      Array.from(contacts.values()).find(
-        (contact) => isLinkyContact(contact) && !contact.deleted,
-      ) ?? null,
-    [contacts],
-  );
-  const contact = React.useMemo(
-    (): ContactSummary =>
-      existing ?? {
-        deleted: false,
-        id: "",
-        lnAddress: null,
-        name: t("appTitle"),
-        npub: FEEDBACK_CONTACT_NPUB,
-      },
-    [existing, t],
-  );
-  const ensure = React.useCallback((): ContactId | null => {
-    if (existing) return ContactId.orThrow(existing.id);
-    return saveNpubContact(FEEDBACK_CONTACT_NPUB)?.contact.id ?? null;
-  }, [existing, saveNpubContact]);
-  return { contact, ensure, saved: existing !== null };
-};
+export {
+  useLinkyContact,
+  type LinkyContact,
+} from "@linky-fit/linky-core/react/contacts/useLinkyContact";
 
 /** Opens the conversation with the Linky team, saving the contact first if needed. */
 export const useOpenFeedbackContact = () => {
