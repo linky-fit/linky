@@ -147,9 +147,9 @@ export function BankOfferCard({
         </Text>
       )}
       {canOpenDetails && !isTerminalBankPaymentOfferStatus(info.status) ? (
-        <Row gap="$sm">
+        // Stacked, as a bubble is too narrow on phones for two labelled buttons side by side.
+        <Stack gap="$sm">
           <Button
-            flex={1}
             icon="Info"
             variant={canSettle ? "secondary" : "primary"}
             testID="chat-bank-payment-offer-details"
@@ -159,7 +159,6 @@ export function BankOfferCard({
           </Button>
           {canSettle ? (
             <Button
-              flex={1}
               icon="Check"
               loading={settle.busy}
               disabled={settleDisabled || settle.busy}
@@ -169,7 +168,7 @@ export function BankOfferCard({
               {t("bankPaymentOfferMarkDone")}
             </Button>
           ) : null}
-        </Row>
+        </Stack>
       ) : null}
     </Stack>
   );
