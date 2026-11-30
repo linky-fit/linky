@@ -24,13 +24,14 @@ import {
 } from "@linky-fit/linky-core/state/session/session";
 import { Suspense, useEffect } from "react";
 import { MessagesSync } from "../chat/MessagesSync";
+import { ListingsSync } from "../collaboration/ListingsSync";
 import { useCurrentRoute } from "../navigation/navigate";
 import { useNetworkReady } from "./useNetworkReady";
 
 /**
  * The signed-in identity's Nostr runtime with the people watchers: the
- * profiles of every contact and the own one, the mute list, and the messaging
- * engine. They run once the account is hydrated and its identity settled,
+ * profiles of every contact and the own one, the mute list, the messaging
+ * engine and the listings documents. They run once the account is hydrated and its identity settled,
  * while the device is online and the app in the foreground.
  */
 export function PeopleSync() {
@@ -88,9 +89,17 @@ export function PeopleSync() {
     statusByNpub: cache.statusByNpub,
   });
   return (
-    // The message store opens after the people watchers; waiting for it must not hold them back.
-    <Suspense fallback={null}>
-      <MessagesSync networkEnabled={enabled} muteListSynced={muteListSynced} />
-    </Suspense>
+    // The stores open after the people watchers; waiting for one must not hold back the rest.
+    <>
+      <Suspense fallback={null}>
+        <MessagesSync
+          networkEnabled={enabled}
+          muteListSynced={muteListSynced}
+        />
+      </Suspense>
+      <Suspense fallback={null}>
+        <ListingsSync networkEnabled={enabled} />
+      </Suspense>
+    </>
   );
 }
