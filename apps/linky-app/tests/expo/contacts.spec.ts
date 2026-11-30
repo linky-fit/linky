@@ -102,7 +102,9 @@ test("a contact saved by npub follows its profile, and blocking, unblocking and 
       await visible(bob.page, "contact-candidate-open").click({
         timeout: 30_000,
       });
-      const row = bob.page.getByRole("button", { name: "Alice Renamed" });
+      const row = visible(bob.page, "contact-row-saved").getByRole("button", {
+        name: "Alice Renamed",
+      });
       await expect(row).toBeVisible();
 
       await row.click();
