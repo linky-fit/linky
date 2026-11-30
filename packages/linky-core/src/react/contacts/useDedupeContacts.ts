@@ -1,19 +1,19 @@
 import type { ContactId } from "@linky-fit/linksync";
 import { RegistryContext, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { reportAppLog } from "../../inspector/appLog";
 import {
   getContactGroups,
   normalizeContactGroups,
   serializeContactGroups,
-} from "@linky-fit/linky-core/utils/contactGroups";
-import { toContactTextFields } from "@linky-fit/linky-core/lib/contactFields";
-import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
-import { dedupeContactsBusyAtom } from "@linky-fit/linky-core/state/contacts/contactForm";
-import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import { useMessagesCommands } from "@linky-fit/linky-core/react/messages/useMessagesCommands";
+} from "../../utils/contactGroups";
+import { toContactTextFields } from "../../lib/contactFields";
+import { runWrite } from "../../lib/storeWrite";
+import { dedupeContactsBusyAtom } from "../../state/contacts/contactForm";
+import { contactsAtom } from "../../state/contacts/readModel";
+import { useMessagesCommands } from "../messages/useMessagesCommands";
 import { usePushToast, useTranslation } from "../shell";
-import { useContactsRepository } from "@linky-fit/linky-core/react/useLinksync";
+import { useContactsRepository } from "../useLinksync";
 
 /** Merges contacts saved twice under one npub, moving their messages to the one kept. */
 export const useDedupeContacts = () => {

@@ -1,6 +1,9 @@
 import { Directory, Filesystem } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
+import { downloadFileInBrowser } from "@linky-fit/linky/platform/fileTransfer.web";
 import { isNativePlatform } from "./runtime";
+
+export { downloadFileInBrowser };
 
 const NATIVE_EXPORT_DIRECTORY = "linky-exports";
 
@@ -35,18 +38,6 @@ const blobToBase64 = (blob: Blob): Promise<string> =>
     };
     reader.readAsDataURL(blob);
   });
-
-export const downloadFileInBrowser = (blob: Blob, fileName: string): void => {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = fileName;
-  anchor.rel = "noopener";
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-};
 
 // Capacitor's WebView has no download handler, so an anchor pointing at a
 // blob: URL does nothing there; the file is written to the app cache and handed

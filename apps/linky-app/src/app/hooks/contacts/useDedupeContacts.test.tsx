@@ -9,10 +9,10 @@ import {
 } from "../../../testUtils/appRegistry";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import { useDedupeContacts } from "./useDedupeContacts";
+import { useDedupeContacts } from "@linky-fit/linky-core/react/contacts/useDedupeContacts";
 
 const pushToast = vi.hoisted(() => vi.fn<(message: string) => void>());
-vi.mock("../shell", async () =>
+vi.mock("@linky-fit/linky-core/react/shell", async () =>
   (await import("../../../testUtils/shellHooks")).shellHooksMock({
     pushToast: (message) => pushToast(message),
   }),
