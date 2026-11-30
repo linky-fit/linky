@@ -11,6 +11,7 @@ import { makeIdentity } from "@linky-fit/linkstr-react/testing";
 import { translations } from "@linky-fit/linky-core/i18n/index";
 import { blockPubkey } from "@linky-fit/linky-core/lib/blockList";
 import { peerListingsAtom } from "@linky-fit/linky-core/state/contacts/listings";
+import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
 import { attachedListingsAtom } from "@linky-fit/linky-core/state/messages/chat";
 import {
   makeTestAppRegistry,
@@ -290,6 +291,10 @@ describe("a listing's screen", () => {
     await press(byTestId(body(), "listing-contact-author"));
     expect(router.push).toHaveBeenLastCalledWith(
       pathOf({ kind: "chat", id: `unknown:${STRANGER}` }, salt),
+    );
+    // The chat screen knows the stranger as a peer the user opened, under their profile name.
+    expect(registry.get(unknownNamesAtom)[encodeNpub(STRANGER)]).toBe(
+      "Carol Seller",
     );
     expect(byTestId(body(), "listing-via-contacts")?.textContent).toContain(
       "Alice",
