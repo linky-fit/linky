@@ -6,6 +6,7 @@ import {
   resolveChatLastSeenAdvance,
   summarizeConversationReadTimes,
 } from "../../lib/chatUnread";
+import { readCursorUpTo } from "../../lib/observedReadState";
 import { runWrite } from "../../lib/storeWrite";
 import type {
   LocalNostrMessage,
@@ -25,6 +26,8 @@ interface UseChatReadCursorSyncParams {
   hydrated: boolean;
   route: RouteWithOptionalId;
   selectedContact: ChatReadCursorContact | null;
+  /** The rows on screen during this visit; when given, the cursor moves only as far as `readCursorUpTo` counts them read. */
+  observedIds?: ReadonlySet<string> | undefined;
 }
 
 // Advances the conversation's read cursor while its chat is open. Nothing is
@@ -37,6 +40,7 @@ export const useChatReadCursorSync = ({
   hydrated,
   route,
   selectedContact,
+  observedIds,
 }: UseChatReadCursorSyncParams): void => {
   const lastWrittenAtSecByContactIdRef = React.useRef(
     new Map<string, number>(),
@@ -55,10 +59,13 @@ export const useChatReadCursorSync = ({
       lastWrittenAtSecByContactIdRef.current.get(contactId) ?? 0,
     );
 
-    const target = resolveChatLastSeenAdvance(
-      summarizeConversationReadTimes(chatMessages),
-      lastSeenAtSec > 0 ? lastSeenAtSec : null,
-    );
+    const target =
+      observedIds === undefined
+        ? resolveChatLastSeenAdvance(
+            summarizeConversationReadTimes(chatMessages),
+            lastSeenAtSec > 0 ? lastSeenAtSec : null,
+          )
+        : readCursorUpTo(chatMessages, observedIds, lastSeenAtSec);
     if (target === null || !Number.isSafeInteger(target) || target <= 0) return;
 
     lastWrittenAtSecByContactIdRef.current.set(contactId, target);
@@ -76,6 +83,7 @@ export const useChatReadCursorSync = ({
     conversations,
     documentVisible,
     hydrated,
+    observedIds,
     route,
     selectedContact,
   ]);

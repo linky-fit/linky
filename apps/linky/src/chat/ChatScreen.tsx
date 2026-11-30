@@ -72,7 +72,7 @@ import {
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
 import { Keyboard } from "react-native";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { AppScreen } from "../navigation/AppScreen";
 import {
   openTab,
@@ -87,7 +87,7 @@ import { useLoadedBalance } from "../wallet/useBalance";
 import { ChatComposer } from "./ChatComposer";
 import { ChatMessageRow, type ChatRowActions } from "./ChatMessageRow";
 import { MessageActionsSheet } from "./MessageActionsSheet";
-import { readUpToSec, usePublishOpenChat } from "./openChat";
+import { useObserveOpenChat } from "./openChat";
 import { useChatActions } from "./useChatActions";
 
 /** Messages added to the list each time it scrolls near its oldest one. */
@@ -142,12 +142,7 @@ function Conversation({
 }) {
   const { t } = useTranslation();
   const contact = useChatContactById(chatId);
-  const [shownUpToSec, setShownUpToSec] = useState(0);
-  usePublishOpenChat(chatId, shownUpToSec);
-  const onShown = useCallback(
-    (atSec: number) => setShownUpToSec((current) => Math.max(current, atSec)),
-    [],
-  );
+  const onViewableKeysChange = useObserveOpenChat(chatId);
   if (contact === null)
     return (
       <AppScreen route={route} fill>
@@ -159,7 +154,7 @@ function Conversation({
       route={route}
       chatId={chatId}
       contact={contact}
-      onShown={onShown}
+      onViewableKeysChange={onViewableKeysChange}
     />
   );
 }
@@ -168,13 +163,12 @@ function ConversationBody({
   route,
   chatId,
   contact,
-  onShown,
+  onViewableKeysChange,
 }: {
   readonly route: RouteOf<"chat">;
   readonly chatId: string;
   readonly contact: ChatSelectedContact;
-  /** Called with how far the rows that have been on screen read the conversation. */
-  readonly onShown: (atSec: number) => void;
+  readonly onViewableKeysChange: (keys: ReadonlyArray<string>) => void;
 }) {
   const { lang, t } = useTranslation();
   const setStatus = useSetStatus();
@@ -287,15 +281,6 @@ function ConversationBody({
     () => viewModels.slice(-visibleCount).reverse(),
     [viewModels, visibleCount],
   );
-  const shownIds = useRef(new Set<string>());
-  const lastSeenAtSec =
-    contacts.find((candidate) => candidate.id === chatId)?.chatLastSeenAtSec ??
-    0;
-  const reportShown = useCallback(
-    () => onShown(readUpToSec(chatMessages, shownIds.current, lastSeenAtSec)),
-    [chatMessages, lastSeenAtSec, onShown],
-  );
-  useEffect(reportShown, [reportShown]);
 
   const locale = normalizeLocale(lang);
   const dayLabel = useCallback(
@@ -466,10 +451,7 @@ function ConversationBody({
               )
             }
             onAwayFromStartChange={setAway}
-            onViewableKeysChange={(keys) => {
-              for (const key of keys) shownIds.current.add(key);
-              reportShown();
-            }}
+            onViewableKeysChange={onViewableKeysChange}
             empty={<EmptyState title={t("chatEmpty")} />}
             renderItem={(viewModel) => (
               <ChatMessageRow

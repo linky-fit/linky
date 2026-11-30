@@ -1,98 +1,84 @@
 import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { useChatReadCursorSync } from "@linky-fit/linky-core/react/messages/useChatReadCursorSync";
 import { useChatSeenReceiptSync } from "@linky-fit/linky-core/react/messages/useChatSeenReceiptSync";
-import { summarizeConversationReadTimes } from "@linky-fit/linky-core/lib/chatUnread";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { useIsFocused } from "expo-router";
 import { Atom } from "effect/reactivity";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useAppActive } from "../shell/useAppActive";
 
 interface OpenChat {
   readonly id: string;
-  /** How far the rows its screen has shown while focused read it, as `readUpToSec` counts. */
-  readonly shownUpToSec: number;
+  /** The ids of the rows on screen since the chat last came into focus in the foreground. */
+  readonly observedIds: ReadonlySet<string>;
 }
 
 /** The conversation whose screen is focused; null when none is. */
 const openChatAtom = Atom.keepAlive(Atom.make<OpenChat | null>(null));
 
+const NOTHING_OBSERVED: ReadonlySet<string> = new Set();
+
 export const useOpenChatId = (): string | null =>
   useAtomValue(openChatAtom)?.id ?? null;
 
-const atSecOf = (message: LocalNostrMessage) => message.createdAtSec || 0;
-
 /**
- * The latest second such that every incoming message at or before it has been
- * on screen or was already read (after `lastSeenAtSec`, or without a cursor
- * after our last word, as `isConversationUnread` counts), up to the newest
- * message. Deleted and outgoing messages hold nothing.
+ * Marks `chatId` as the conversation on screen while its screen is focused,
+ * and collects the rows on screen while it is focused in the foreground,
+ * starting over each time it comes back to both. Returns the list's
+ * `onViewableKeysChange`.
  */
-export const readUpToSec = (
-  messages: ReadonlyArray<LocalNostrMessage>,
-  shownIds: ReadonlySet<string>,
-  lastSeenAtSec: number,
-): number => {
-  const readAtSec =
-    lastSeenAtSec > 0
-      ? lastSeenAtSec
-      : summarizeConversationReadTimes(messages).newestOutgoingAtSec;
-  let newestSec = readAtSec;
-  let firstUnseenSec = Infinity;
-  for (const message of messages) {
-    const atSec = atSecOf(message);
-    newestSec = Math.max(newestSec, atSec);
-    const unseen =
-      message.direction === "in" &&
-      !message.deletedAtSec &&
-      atSec > readAtSec &&
-      !shownIds.has(message.id);
-    if (unseen) firstUnseenSec = Math.min(firstUnseenSec, atSec);
-  }
-  return Math.min(newestSec, firstUnseenSec - 1);
-};
-
-/** Marks `chatId` as the conversation on screen while its screen is focused, with how far the rows it has shown read it. */
-export const usePublishOpenChat = (
-  chatId: string | null,
-  shownUpToSec: number,
-): void => {
+export const useObserveOpenChat = (
+  chatId: string,
+): ((keys: ReadonlyArray<string>) => void) => {
   const focused = useIsFocused();
+  const active = useAppActive();
   const setOpenChat = useAtomSet(openChatAtom);
+  const onScreen = useRef<ReadonlyArray<string>>([]);
   useEffect(() => {
-    if (!focused || chatId === null) return;
-    setOpenChat({ id: chatId, shownUpToSec });
-  }, [chatId, focused, setOpenChat, shownUpToSec]);
+    if (!focused) return;
+    setOpenChat({
+      id: chatId,
+      observedIds: active ? new Set(onScreen.current) : NOTHING_OBSERVED,
+    });
+  }, [active, chatId, focused, setOpenChat]);
   useEffect(() => {
-    if (!focused || chatId === null) return;
+    if (!focused) return;
     return () =>
       setOpenChat((current) => (current?.id === chatId ? null : current));
   }, [chatId, focused, setOpenChat]);
+  return useCallback(
+    (keys) => {
+      onScreen.current = keys;
+      if (!focused || !active) return;
+      setOpenChat((current) =>
+        current?.id !== chatId ||
+        keys.every((key) => current.observedIds.has(key))
+          ? current
+          : {
+              id: chatId,
+              observedIds: new Set([...current.observedIds, ...keys]),
+            },
+      );
+    },
+    [active, chatId, focused, setOpenChat],
+  );
 };
 
 type ReadCursorParams = Parameters<typeof useChatReadCursorSync>[0];
 type SeenReceiptParams = Parameters<typeof useChatSeenReceiptSync>[0];
 
 /**
- * Advances the focused conversation's read cursor and reports it to the peer,
- * as far as `readUpToSec` counts its screen's rows read: a message never on
- * screen stays unread and unreported, and so does every message after it.
+ * Advances the focused conversation's read cursor and reports to the peer
+ * what its screen has shown, both recomputed from the rows observed so far.
  */
-export const useOpenChatReadSync = ({
-  chatMessages,
-  ...params
-}: ReadCursorParams & SeenReceiptParams): void => {
-  const shownUpToSec = useAtomValue(openChatAtom)?.shownUpToSec ?? 0;
-  const shown = useMemo(
-    () =>
-      chatMessages.filter(
-        (message) => (message.createdAtSec || 0) <= shownUpToSec,
-      ),
-    [chatMessages, shownUpToSec],
-  );
-  useChatReadCursorSync({ ...params, chatMessages: shown });
+export const useOpenChatReadSync = (
+  params: Omit<ReadCursorParams & SeenReceiptParams, "observedIds">,
+): void => {
+  const observedIds =
+    useAtomValue(openChatAtom)?.observedIds ?? NOTHING_OBSERVED;
+  useChatReadCursorSync({ ...params, observedIds });
   useChatSeenReceiptSync({
     ...params,
-    chatMessages: shown,
+    observedIds,
     recheckAfterSend: true,
     recipientFirst: true,
   });
