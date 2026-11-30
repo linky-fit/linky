@@ -25,6 +25,8 @@ import {
   useNpubMessageContactInfo,
   type ChatSelectedContact,
 } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { useMentionListings } from "@linky-fit/linky-core/react/collaboration/useCollaboration";
+import { MessageId } from "@linky-fit/linksync";
 import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import {
   useDisplayAmounts,
@@ -189,6 +191,7 @@ function ConversationBody({
   const getCashuTokenMessageInfo = useCashuTokenMessageInfo();
   const getNpubMessageContactInfo = useNpubMessageContactInfo();
   const mentionContacts = useMentionContacts();
+  const mentionListings = useMentionListings();
   const receivedSatByRequestId = useReceivedSatByRequestId();
   const reactionsByMessageId = useAtomValue(reactionsByMessageIdAtom);
   const chatMessages = useAtomValue(chatMessagesAtom(chatId));
@@ -354,6 +357,18 @@ function ConversationBody({
       },
       onSettleBankPaymentOffer: async (message) => {
         await latest.current.walletCommands?.().settleBankPaymentOffer(message);
+      },
+      onOpenSharedListing: (message, { author, listing }) => {
+        const messageId = MessageId.fromUnknown(message.id);
+        latest.current.push(
+          messageId.ok
+            ? {
+                kind: "sharedListing",
+                id: { author, listingId: listing.id },
+                messageId: messageId.value,
+              }
+            : { kind: "listing", id: { author, listingId: listing.id } },
+        );
       },
     }),
     [canCycleUnit, latest],
@@ -543,7 +558,8 @@ function ConversationBody({
           canSend={
             hasRecipient &&
             !actions.chatSendIsBusy &&
-            Boolean(composer.text.trim())
+            (Boolean(composer.text.trim()) ||
+              (actions.listing.attached !== null && !composer.editContext))
           }
           replyContext={composer.replyContext}
           replyPreviewText={replyPreviewText}
@@ -552,6 +568,12 @@ function ConversationBody({
           onCancelEdit={composer.onCancelEdit}
           mentionContacts={mentionContacts}
           ownNpub={ownNpub}
+          listing={{
+            attached: actions.listing.attached,
+            mentionable: mentionListings,
+            attach: actions.listing.attach,
+            clear: actions.listing.clear,
+          }}
           payment={{
             canPay,
             canRequest: !isUnknown && hasRecipient,

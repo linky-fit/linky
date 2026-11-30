@@ -3,13 +3,19 @@ import {
   getEmojiShortcodeQuery,
   searchEmojis,
 } from "@linky-fit/linky-core/lib/emojiSearch";
+import type { SharedListing } from "@linky-fit/linkstr";
 import {
   applyMessageMentionSuggestion,
+  getListingMentionSuggestions,
   getMessageMentionQuery,
   getMessageMentionSuggestions,
+  removeMessageMentionQuery,
   type MessageMentionContact,
+  type MessageMentionListing,
   type MessageMentionSuggestion,
 } from "@linky-fit/linky-core/lib/messageMentions";
+import { useListingPriceText } from "@linky-fit/linky-core/react/collaboration/useCollaboration";
+import { firstName } from "@linky-fit/linky-core/utils/formatting";
 import type {
   EditChatContext,
   ReplyContext,
@@ -27,6 +33,7 @@ import {
   MessageInput,
   ReplyPreview,
   Stack,
+  Text,
   type MessageInputHandle,
 } from "@linky-fit/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -53,6 +60,13 @@ export interface ChatComposerProps {
   readonly onCancelEdit: () => void;
   readonly mentionContacts: readonly MessageMentionContact[];
   readonly ownNpub: string | null;
+  /** The listing the next message carries, the ones `@` offers, and attaching or dropping one. */
+  readonly listing: {
+    readonly attached: SharedListing | null;
+    readonly mentionable: readonly MessageMentionListing[];
+    readonly attach: (shared: SharedListing) => void;
+    readonly clear: () => void;
+  };
   readonly payment: {
     readonly canPay: boolean;
     readonly canRequest: boolean;
@@ -87,6 +101,7 @@ export function ChatComposer({
   onCancelEdit,
   mentionContacts,
   ownNpub,
+  listing,
   payment,
   onAttach,
   getCashuTokenMessageInfo,
@@ -113,6 +128,15 @@ export function ChatComposer({
         : [],
     [mentionContacts, mentionQuery, ownNpub],
   );
+  const listingSuggestions = useMemo(
+    () =>
+      mentionQuery && !editContext
+        ? getListingMentionSuggestions(listing.mentionable, mentionQuery.query)
+        : [],
+    [editContext, listing.mentionable, mentionQuery],
+  );
+  const listingPriceText = useListingPriceText();
+  const attachedListing = editContext ? null : listing.attached;
   const emojiShortcode = useMemo(
     () => getEmojiShortcodeQuery(draft, caret),
     [caret, draft],
@@ -127,8 +151,8 @@ export function ChatComposer({
   );
 
   useEffect(() => {
-    if (replyContext || editContext) input.current?.focus();
-  }, [editContext, replyContext]);
+    if (replyContext || editContext || attachedListing) input.current?.focus();
+  }, [attachedListing, editContext, replyContext]);
 
   const replace = (next: { caret: number; value: string }) => {
     setDraft(next.value);
@@ -139,12 +163,18 @@ export function ChatComposer({
     if (mentionQuery)
       replace(applyMessageMentionSuggestion(draft, mentionQuery, suggestion));
   };
+  const selectListing = ({ shared }: MessageMentionListing) => {
+    if (!mentionQuery) return;
+    replace(removeMessageMentionQuery(draft, mentionQuery));
+    listing.attach(shared);
+  };
   const selectEmoji = (emoji: string) => {
     if (emojiShortcode)
       replace(applyEmojiShortcode(draft, emojiShortcode, emoji));
   };
 
   const hasDraft = Boolean(draft.trim());
+  const hasMessage = hasDraft || attachedListing !== null;
   const showMenu = hasDraft && !editContext;
   if (menuOpen && !showMenu) setMenuOpen(false);
   const pick = (action: () => void) => () => {
@@ -161,8 +191,10 @@ export function ChatComposer({
   const header =
     replyContext ||
     editContext ||
+    attachedListing ||
     emojiSuggestions.length > 0 ||
     mentionSuggestions.length > 0 ||
+    listingSuggestions.length > 0 ||
     ENTITY_IN_DRAFT.test(draft) ? (
       <>
         {replyContext ? (
@@ -177,6 +209,13 @@ export function ChatComposer({
             author={t("chatEditing")}
             body={editContext.originalContent || t("chatEmpty")}
             dismiss={{ label: t("close"), onPress: onCancelEdit }}
+          />
+        ) : null}
+        {attachedListing ? (
+          <ReplyPreview
+            author={attachedListing.listing.title}
+            body={listingPriceText(attachedListing.listing)}
+            dismiss={{ label: t("chatListingRemove"), onPress: listing.clear }}
           />
         ) : null}
         {ENTITY_IN_DRAFT.test(draft) ? (
@@ -204,7 +243,7 @@ export function ChatComposer({
             />
           </Stack>
         ) : null}
-        {mentionSuggestions.length > 0 ? (
+        {mentionSuggestions.length > 0 || listingSuggestions.length > 0 ? (
           <Stack
             role="list"
             maxHeight="$qr"
@@ -247,6 +286,29 @@ export function ChatComposer({
                 />
               ),
             )}
+            {listingSuggestions.length > 0 ? (
+              <Stack role="group" aria-label={t("chatMentionListings")}>
+                <Text eyebrow paddingTop="$xs">
+                  {t("chatMentionListings")}
+                </Text>
+                {listingSuggestions.map((suggestion) => (
+                  <ListRow
+                    key={`listing-${suggestion.shared.author}-${suggestion.shared.listing.id}`}
+                    icon="Package"
+                    title={suggestion.shared.listing.title}
+                    description={
+                      suggestion.authorName === null
+                        ? t("listingYours")
+                        : firstName(suggestion.authorName)
+                    }
+                    value={listingPriceText(suggestion.shared.listing)}
+                    chevron={false}
+                    onPress={() => selectListing(suggestion)}
+                    testID="chat-mention-listing"
+                  />
+                ))}
+              </Stack>
+            ) : null}
           </Stack>
         ) : null}
       </>
@@ -262,7 +324,7 @@ export function ChatComposer({
       <MessageComposerFrame
         header={header}
         actions={
-          payment.canPay && !hasDraft ? (
+          payment.canPay && !hasMessage ? (
             <>
               {payment.canRequest ? (
                 <Button
@@ -336,7 +398,7 @@ export function ChatComposer({
           onSubmit={submit}
           placeholder={t("chatPlaceholder")}
           trailing={
-            hasDraft ? (
+            hasMessage ? (
               <IconButton
                 icon="Send"
                 variant="primary"

@@ -1,3 +1,4 @@
+import type { SharedListing } from "@linky-fit/linkstr";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { ChatMessageViewModel } from "@linky-fit/linky-core/lib/chatMessageViewModels";
 import { continuesRun } from "@linky-fit/linky-core/lib/chatMessageViewModels";
@@ -16,6 +17,7 @@ import type { BankPaymentOfferInfo } from "@linky-fit/proxy-payment";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import {
   Amount,
+  Divider,
   border,
   Button,
   Chip,
@@ -31,6 +33,7 @@ import {
 } from "@linky-fit/ui";
 import { memo, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
+import { SharedListingCard } from "../collaboration/SharedListingCard";
 import { BankOfferCard } from "../proxy/BankOfferCard";
 import {
   CashuTokenAmount,
@@ -80,6 +83,10 @@ export interface ChatRowActions {
     offer: BankPaymentOfferInfo,
   ) => void;
   onSettleBankPaymentOffer: (message: LocalNostrMessage) => Promise<void>;
+  onOpenSharedListing: (
+    message: LocalNostrMessage,
+    shared: SharedListing,
+  ) => void;
 }
 
 export interface ChatMessageRowProps {
@@ -338,7 +345,23 @@ export const ChatMessageRow = memo(function ChatMessageRow({
         </Row>
       );
     }
-    if (sharedListing) return <Text userSelect="text">{message.content}</Text>;
+    if (sharedListing)
+      return (
+        <Stack width="$qr" maxWidth="100%">
+          <SharedListingCard
+            shared={sharedListing.shared}
+            onOpen={() =>
+              actions.onOpenSharedListing(message, sharedListing.shared)
+            }
+          />
+          {sharedListing.note ? (
+            <>
+              <Divider marginVertical="$xs" />
+              {inlineContent(sharedListing.note)}
+            </>
+          ) : null}
+        </Stack>
+      );
     const standalone = isStandaloneCashuTokenMessage(message.content)
       ? getCashuTokenMessageInfo(message.content)
       : null;
