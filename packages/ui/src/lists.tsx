@@ -4,6 +4,7 @@ import {
   useImperativeHandle,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import type { ReactElement, ReactNode, Ref } from "react";
 import { FlatList, View as NativeView } from "react-native";
@@ -356,6 +357,12 @@ export function VirtualList<T>({
 }: VirtualListProps<T>) {
   const listRef = useRef<FlatList<T>>(null);
   const awayRef = useRef(false);
+  const lengthsRef = useRef({ rows: 0, list: 0 });
+  const [overflowing, setOverflowing] = useState(false);
+  const measure = (part: "rows" | "list", length: number) => {
+    lengthsRef.current[part] = length;
+    setOverflowing(lengthsRef.current.rows > lengthsRef.current.list);
+  };
   const viewableKeysChangeRef = useRef(onViewableKeysChange);
   useEffect(() => {
     viewableKeysChangeRef.current = onViewableKeysChange;
@@ -442,8 +449,17 @@ export function VirtualList<T>({
           100,
         );
       }}
-      maintainVisibleContentPosition={
+      onLayout={
         inverted
+          ? (event) => measure("list", event.nativeEvent.layout.height)
+          : undefined
+      }
+      onContentSizeChange={
+        inverted ? (_, height) => measure("rows", height) : undefined
+      }
+      // Only rows taller than the list have a place to keep. While they fit, Android can't scroll to keep it, sends no scroll event, and the list reports no rows on screen until one arrives.
+      maintainVisibleContentPosition={
+        inverted && overflowing
           ? { minIndexForVisible: 0, autoscrollToTopThreshold: FOLLOW_START_PX }
           : undefined
       }
