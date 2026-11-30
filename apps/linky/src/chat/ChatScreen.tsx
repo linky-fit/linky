@@ -87,7 +87,7 @@ import { useLoadedBalance } from "../wallet/useBalance";
 import { ChatComposer } from "./ChatComposer";
 import { ChatMessageRow, type ChatRowActions } from "./ChatMessageRow";
 import { MessageActionsSheet } from "./MessageActionsSheet";
-import { usePublishOpenChat } from "./openChat";
+import { readUpToSec, usePublishOpenChat } from "./openChat";
 import { useChatActions } from "./useChatActions";
 
 /** Messages added to the list each time it scrolls near its oldest one. */
@@ -95,17 +95,6 @@ const PAGE_SIZE = 60;
 
 const chatIdOf = (id: string) => id;
 const keyOfRow = (viewModel: ChatMessageViewModel) => viewModel.message.id;
-
-const newestShownAtSec = (
-  rows: ReadonlyArray<ChatMessageViewModel>,
-  keys: ReadonlyArray<string>,
-): number =>
-  Math.max(
-    0,
-    ...rows
-      .filter((row) => keys.includes(keyOfRow(row)))
-      .map((row) => row.message.createdAtSec || 0),
-  );
 
 /** The conversation ids the device knows: saved contacts, unknown senders and peers opened from a search. */
 const useKnownChatIds = (): ReadonlyArray<string> | null => {
@@ -184,7 +173,7 @@ function ConversationBody({
   readonly route: RouteOf<"chat">;
   readonly chatId: string;
   readonly contact: ChatSelectedContact;
-  /** Called with the newest message time among the rows on screen. */
+  /** Called with how far the rows that have been on screen read the conversation. */
   readonly onShown: (atSec: number) => void;
 }) {
   const { lang, t } = useTranslation();
@@ -298,6 +287,7 @@ function ConversationBody({
     () => viewModels.slice(-visibleCount).reverse(),
     [viewModels, visibleCount],
   );
+  const shownIds = useRef(new Set<string>());
 
   const locale = normalizeLocale(lang);
   const dayLabel = useCallback(
@@ -468,9 +458,10 @@ function ConversationBody({
               )
             }
             onAwayFromStartChange={setAway}
-            onViewableKeysChange={(keys) =>
-              onShown(newestShownAtSec(rows, keys))
-            }
+            onViewableKeysChange={(keys) => {
+              for (const key of keys) shownIds.current.add(key);
+              onShown(readUpToSec(chatMessages, shownIds.current));
+            }}
             empty={<EmptyState title={t("chatEmpty")} />}
             renderItem={(viewModel) => (
               <ChatMessageRow
