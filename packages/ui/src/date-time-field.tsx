@@ -2,7 +2,7 @@ import DateTimePicker, {
   DateTimePickerAndroid,
 } from "@react-native-community/datetimepicker";
 import { useId } from "react";
-import { Platform } from "react-native";
+import { Keyboard, Platform } from "react-native";
 import { IconButton, Pressable } from "./controls";
 import { FieldFrame } from "./fields";
 import { Icon } from "./icons";
@@ -46,7 +46,8 @@ const DISPLAY: Record<DateTimeFieldMode, Intl.DateTimeFormatOptions> = {
 /**
  * A date, and a time unless in date mode, picked with the platform picker:
  * compact on iOS, a date then a time dialog on Android. Without a value it
- * shows `placeholder`, and a tap on iOS starts from today.
+ * shows `placeholder`, and a tap on iOS starts from today. A touch on the
+ * field closes the keyboard of the text field focused before it.
  */
 export function DateTimeField({
   label,
@@ -124,7 +125,11 @@ export function DateTimeField({
     );
   return (
     <FieldFrame id={id} label={label} hint={hint} error={error}>
-      <Row gap="$xs" alignItems="center">
+      <Row
+        gap="$xs"
+        alignItems="center"
+        onTouchStart={() => Keyboard.dismiss()}
+      >
         {field}
         {clearLabel && date ? (
           <IconButton
