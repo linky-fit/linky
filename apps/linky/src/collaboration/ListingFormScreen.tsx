@@ -1,0 +1,517 @@
+import {
+  LISTING_DESCRIPTION_MAX_LENGTH,
+  listingPriceKind,
+  type ListingSide,
+} from "@linky-fit/linkstr";
+import { useAtomValue } from "@linky-fit/linkstr-react";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import {
+  contactGroupLabel,
+  LISTING_AUDIENCE_KINDS,
+  listingAudienceColumn,
+  listingAudienceOfRecord,
+  type ListingAudience,
+} from "@linky-fit/linky-core/lib/listingAudience";
+import {
+  defaultListingUnit,
+  filterListingAmountInput,
+  LISTING_SIDES,
+  listingCurrencyLabel,
+  listingFractionDigits,
+  listingOfRecord,
+  listingPriceInput,
+  listingPriceUnits,
+  listingWireCurrency,
+  normalizeListingAmount,
+} from "@linky-fit/linky-core/lib/listings";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
+import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
+import { useSetStatus } from "@linky-fit/linky-core/react/shell";
+import { useListingsRepository } from "@linky-fit/linky-core/react/useLinksync";
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { listingRecordsAtom } from "@linky-fit/linky-core/state/contacts/listingRows";
+import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import { allowedDisplayCurrenciesAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
+import { createId, type ListingRecord } from "@linky-fit/linksync";
+import {
+  Button,
+  LoadingState,
+  Row,
+  SegmentedControl,
+  SelectField,
+  Stack,
+  Text,
+  TextField,
+} from "@linky-fit/ui";
+import { Redirect } from "expo-router";
+import { useMemo, useRef, useState } from "react";
+import { AppScreen } from "../navigation/AppScreen";
+import { useNavigate, useRoute, useRouteItem } from "../navigation/navigate";
+import { routePath, upOf } from "../navigation/routes";
+import { useSingleFlight } from "../wallet/useSingleFlight";
+import { ListingImage } from "./ListingImage";
+
+const SIDE_KEYS: Record<ListingSide, I18nKey> = {
+  offer: "listingSideOffer",
+  want: "listingSideWant",
+};
+
+const isSide = (side: string): side is ListingSide =>
+  LISTING_SIDES.some((value) => value === side);
+
+type AudienceKind = ListingAudience["kind"];
+
+const AUDIENCE_KEYS: Record<AudienceKind, { label: I18nKey; hint: I18nKey }> = {
+  network: {
+    label: "listingAudienceNetwork",
+    hint: "listingAudienceNetworkHint",
+  },
+  contacts: {
+    label: "listingAudienceContacts",
+    hint: "listingAudienceContactsHint",
+  },
+  group: { label: "listingAudienceGroup", hint: "listingAudienceGroupHint" },
+};
+
+const idOf = (record: ListingRecord) => record.id;
+
+interface FormInitial {
+  readonly side: ListingSide;
+  readonly audience: ListingAudience | null;
+  readonly title: string;
+  readonly description: string;
+  readonly unit: string;
+  readonly amount: string;
+  readonly currency: string;
+}
+
+/**
+ * Adds a listing, or edits `existing`. The price is in one of the display
+ * units enabled in Settings, bitcoin stored as sats; zero makes the listing
+ * free and no price leaves it to be agreed.
+ */
+function ListingForm({
+  existing,
+}: {
+  readonly existing: ListingRecord | null;
+}) {
+  const { lang, t } = useTranslation();
+  const { replace } = useNavigate();
+  const setStatus = useSetStatus();
+  const { displayCurrency } = useDisplayAmounts();
+  const allowedDisplayCurrencies = useAtomValue(allowedDisplayCurrenciesAtom);
+  const repository = useListingsRepository();
+  const ownPubkey = useAtomValue(currentPubkeyAtom);
+  const { groupNames, groupCounts } = useAtomValue(contactGroupsAtom);
+  const enabledUnits = useMemo(
+    () => listingPriceUnits(allowedDisplayCurrencies),
+    [allowedDisplayCurrencies],
+  );
+  // The form takes the stored row once; a sync while the user types must not reset the fields.
+  const [initial] = useState((): FormInitial => {
+    if (existing === null)
+      return {
+        side: "offer",
+        audience: { kind: "contacts" },
+        title: "",
+        description: "",
+        unit: "",
+        amount: "",
+        currency: defaultListingUnit(displayCurrency, enabledUnits),
+      };
+    const price = listingPriceInput(
+      existing.amount,
+      existing.currency,
+      enabledUnits,
+    );
+    const listing = listingOfRecord(existing);
+    const byAgreement =
+      listing !== null && listingPriceKind(listing) === "by-agreement";
+    return {
+      side: isSide(existing.side) ? existing.side : "offer",
+      audience: listingAudienceOfRecord(existing),
+      title: existing.title,
+      description: existing.description ?? "",
+      unit: existing.unit,
+      amount: byAgreement ? "" : price.amount,
+      currency: price.unit,
+    };
+  });
+  const [side, setSide] = useState<ListingSide>(initial.side);
+  const [audienceKind, setAudienceKind] = useState<AudienceKind>(
+    initial.audience?.kind ?? "contacts",
+  );
+  const [group, setGroup] = useState<string | null>(
+    initial.audience?.kind === "group" ? initial.audience.group : null,
+  );
+  // An edit saves the stored audience back unchanged, even one this release cannot read, until the user picks another.
+  const [audienceChanged, setAudienceChanged] = useState(false);
+  // An edited listing keeps its group even when no contact is in it any more.
+  const groupChoices =
+    group !== null && !groupNames.includes(group)
+      ? [...groupNames, group]
+      : groupNames;
+  const chosenGroup = group ?? groupNames[0] ?? null;
+  const [title, setTitle] = useState(initial.title);
+  const [description, setDescription] = useState(initial.description);
+  const [amount, setAmount] = useState(initial.amount);
+  const [unit, setUnit] = useState(initial.unit);
+  const [currency, setCurrency] = useState(initial.currency);
+  const storedImage = useMemo(
+    () => (existing ? (listingOfRecord(existing)?.image ?? null) : null),
+    [existing],
+  );
+  const [keepsStoredImage, setKeepsStoredImage] = useState(true);
+  const image = keepsStoredImage ? storedImage : null;
+  const [error, setError] = useState<string | null>(null);
+  // Add is disabled with gaps; pressing it anyway marks them, and until then an empty form is not an error.
+  const [attempted, setAttempted] = useState(false);
+  // The screen stays pressable while the stack animates it away, so a save or removal that went through stays done.
+  const done = useRef(false);
+
+  // Tapping the unit cycles through the enabled display units; an edited listing's own currency stays available when Settings no longer list it.
+  const currencyChoices = enabledUnits.includes(currency)
+    ? enabledUnits
+    : [...enabledUnits, currency];
+  const nextCurrency = () => {
+    const index = currencyChoices.indexOf(currency);
+    const next = currencyChoices[(index + 1) % currencyChoices.length];
+    if (next === undefined) return;
+    setCurrency(next);
+    setAmount(filterListingAmountInput(amount, next));
+  };
+
+  // Without a typed price the listing is stored as zero, flagged to be agreed.
+  const priceByAgreement = amount.trim().length === 0;
+  const normalizedAmount = priceByAgreement
+    ? "0"
+    : normalizeListingAmount(amount, currency);
+  const titleMissing = title.trim().length === 0;
+  const unitMissing = unit.trim().length === 0;
+  const amountInvalid = normalizedAmount === null;
+  const groupMissing = audienceKind === "group" && chosenGroup === null;
+  const canSave =
+    !titleMissing && !unitMissing && !amountInvalid && !groupMissing;
+  const audience: ListingAudience =
+    audienceKind === "group"
+      ? { kind: "group", group: chosenGroup ?? "" }
+      : { kind: audienceKind };
+  const fieldError = (missing: boolean, key: I18nKey): string | undefined =>
+    attempted && missing ? t(key) : undefined;
+  // Photos are picked and uploaded with the capabilities a later stage brings.
+  const photoNotYet = () => setStatus(t("screenNotBuilt"));
+
+  const save = useSingleFlight(async () => {
+    if (done.current || !canSave || normalizedAmount === null) return;
+    setError(null);
+    const trimmedDescription = description.trim();
+    const descriptionValue = trimmedDescription || null;
+    const audienceValue = listingAudienceColumn(audience);
+    const imageValue =
+      storedImage !== null && !keepsStoredImage ? null : undefined;
+    const columns = {
+      side,
+      title: title.trim(),
+      amount: normalizedAmount,
+      currency: listingWireCurrency(currency),
+      unit: unit.trim(),
+      ...(imageValue === undefined ? {} : { image: imageValue }),
+    };
+    const priceByAgreementValue = priceByAgreement ? true : null;
+    const outcome = await runWrite(
+      existing
+        ? repository.update(existing.id, {
+            ...columns,
+            description: descriptionValue,
+            priceByAgreement: priceByAgreementValue,
+            ...(audienceChanged ? { audience: audienceValue } : {}),
+          })
+        : repository.insert({
+            id: createId<"Listing">(),
+            createdAtSec: nowSeconds(),
+            ...columns,
+            ...(descriptionValue === null
+              ? {}
+              : { description: descriptionValue }),
+            ...(priceByAgreementValue === null
+              ? {}
+              : { priceByAgreement: priceByAgreementValue }),
+            ...(audienceValue === null ? {} : { audience: audienceValue }),
+          }),
+    );
+    if (!outcome.ok) {
+      setError(outcome.error);
+      return;
+    }
+    done.current = true;
+    reportAppLog({
+      tag: existing ? "listings.edited" : "listings.added",
+      summary: `Listing ${existing ? "edited" : "added"}: ${side}`,
+      payload: {
+        side,
+        currency,
+        hasImage: image !== null,
+        audience: audience.kind,
+      },
+    });
+    replace(
+      existing && ownPubkey
+        ? {
+            kind: "listing",
+            id: { author: ownPubkey, listingId: existing.id },
+          }
+        : { kind: "listings" },
+    );
+  });
+
+  const remove = useSingleFlight(async () => {
+    if (done.current || !existing) return;
+    const outcome = await runWrite(repository.remove(existing.id));
+    if (!outcome.ok) {
+      setError(outcome.error);
+      return;
+    }
+    done.current = true;
+    reportAppLog({
+      tag: "listings.removed",
+      summary: "Listing removed",
+      payload: {},
+    });
+    replace({ kind: "listings" });
+  });
+  const busy = save.busy || remove.busy;
+
+  return (
+    <Stack gap="$lg" width="100%" maxWidth="$form" alignSelf="center">
+      <SegmentedControl
+        accessibilityLabel={t("listingSide")}
+        value={side}
+        options={LISTING_SIDES.map((value) => ({
+          value,
+          label: t(SIDE_KEYS[value]),
+        }))}
+        onValueChange={setSide}
+      />
+      <TextField
+        label={t("listingTitle")}
+        placeholder={t("listingTitlePlaceholder")}
+        value={title}
+        onChangeText={setTitle}
+        maxLength={120}
+        error={fieldError(titleMissing, "listingTitleMissing")}
+        testID="listing-title"
+      />
+      <TextField
+        multiline
+        label={t("listingDescription")}
+        placeholder={t("listingDescriptionPlaceholder")}
+        value={description}
+        onChangeText={setDescription}
+        maxLength={LISTING_DESCRIPTION_MAX_LENGTH}
+        testID="listing-description"
+      />
+      <Row
+        gap="$sm"
+        alignItems="flex-start"
+        $compact={{ flexDirection: "column", alignItems: "stretch" }}
+      >
+        <Stack
+          flex={1}
+          minWidth={0}
+          $compact={{ flexGrow: 0, flexShrink: 0, flexBasis: "auto" }}
+        >
+          <TextField
+            label={t("listingPrice")}
+            placeholder={t("listingPriceByAgreement")}
+            inputMode={
+              listingFractionDigits(currency) > 0 ? "decimal" : "numeric"
+            }
+            value={amount}
+            onChangeText={(text) =>
+              setAmount(filterListingAmountInput(text, currency))
+            }
+            error={fieldError(amountInvalid, "listingPriceInvalid")}
+            trailing={
+              <Button
+                variant="ghost"
+                size="sm"
+                onPress={nextCurrency}
+                disabled={currencyChoices.length < 2}
+                tooltip={t("listingCurrency")}
+                aria-label={`${t("listingCurrency")}: ${listingCurrencyLabel(currency, lang)}`}
+                testID="listing-currency"
+              >
+                {listingCurrencyLabel(currency, lang)}
+              </Button>
+            }
+            testID="listing-amount"
+          />
+        </Stack>
+        <Stack
+          flex={1}
+          minWidth={0}
+          $compact={{ flexGrow: 0, flexShrink: 0, flexBasis: "auto" }}
+        >
+          <TextField
+            label={t("listingUnit")}
+            placeholder={t("listingUnitPlaceholder")}
+            value={unit}
+            onChangeText={setUnit}
+            maxLength={40}
+            error={fieldError(unitMissing, "listingUnitMissing")}
+            testID="listing-unit"
+          />
+        </Stack>
+      </Row>
+      <Stack gap="$sm">
+        <Text variant="label">{t("listingAudience")}</Text>
+        <SegmentedControl
+          accessibilityLabel={t("listingAudience")}
+          value={audienceKind}
+          options={LISTING_AUDIENCE_KINDS.map((value) => ({
+            value,
+            label: t(AUDIENCE_KEYS[value].label),
+          }))}
+          onValueChange={(next) => {
+            setAudienceKind(next);
+            setAudienceChanged(true);
+          }}
+        />
+        {audienceKind === "group" && chosenGroup !== null ? (
+          <SelectField
+            label={t("listingAudienceGroupPick")}
+            value={chosenGroup}
+            options={groupChoices.map((name) => ({
+              value: name,
+              label: contactGroupLabel(name, groupCounts),
+            }))}
+            onValueChange={(next) => {
+              setGroup(next);
+              setAudienceChanged(true);
+            }}
+          />
+        ) : null}
+        <Text
+          variant="caption"
+          color={groupMissing ? "$dangerText" : "$colorMuted"}
+          testID="listing-audience-hint"
+        >
+          {t(
+            groupMissing
+              ? "listingAudienceNoGroups"
+              : AUDIENCE_KEYS[audienceKind].hint,
+          )}
+        </Text>
+      </Stack>
+      {image ? (
+        <Stack gap="$sm">
+          <ListingImage source={image} label={t("listingImage")} />
+          <Row gap="$sm">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon="ImagePlus"
+              disabled={busy}
+              onPress={photoNotYet}
+              testID="listing-image-replace"
+            >
+              {t("listingImageReplace")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              icon="Trash2"
+              disabled={busy}
+              onPress={() => setKeepsStoredImage(false)}
+              testID="listing-image-remove"
+            >
+              {t("listingImageRemove")}
+            </Button>
+          </Row>
+        </Stack>
+      ) : (
+        <Button
+          variant="secondary"
+          icon="ImagePlus"
+          disabled={busy}
+          onPress={photoNotYet}
+          testID="listing-image-add"
+        >
+          {t("listingImageAdd")}
+        </Button>
+      )}
+      {error ? (
+        <Text variant="caption" color="$dangerText">
+          {error}
+        </Text>
+      ) : null}
+      <Button
+        icon="Check"
+        disabled={!canSave || busy}
+        loading={save.busy}
+        onDisabledPress={() => setAttempted(true)}
+        onPress={() => void save.run()}
+        testID="listing-save"
+      >
+        {t(existing ? "listingSave" : "listingAdd")}
+      </Button>
+      {existing ? (
+        <Button
+          variant="ghost"
+          icon="Trash2"
+          disabled={busy}
+          loading={remove.busy}
+          onPress={() => void remove.run()}
+          testID="listing-remove"
+        >
+          {t("listingRemove")}
+        </Button>
+      ) : null}
+    </Stack>
+  );
+}
+
+/** A new listing. */
+export function ListingNewScreen() {
+  const route = useRoute("listingNew");
+  if (route === null) return null;
+  return (
+    <AppScreen route={route}>
+      <ListingForm existing={null} />
+    </AppScreen>
+  );
+}
+
+/** One of the user's listings, edited in place or removed. */
+export function ListingEditScreen() {
+  const { t } = useTranslation();
+  const route = useRoute("listingEdit");
+  const record = useRouteItem(
+    "listingEdit",
+    "id",
+    useAtomValue(listingRecordsAtom),
+    idOf,
+  );
+  // Once shown, the form leaves on its own after a removal; only a listing never found sends the user up.
+  const [shown, setShown] = useState(false);
+  if (record._tag === "Found" && !shown) setShown(true);
+  if (record._tag === "NotFound" && shown) return null;
+  if (route === null || record._tag === "NotFound")
+    return (
+      <Redirect
+        href={routePath((route && upOf(route)) ?? { kind: "listings" })}
+      />
+    );
+  return (
+    <AppScreen route={route}>
+      {record._tag === "Loading" ? (
+        <LoadingState label={t("loading")} />
+      ) : (
+        <ListingForm key={record.value.id} existing={record.value} />
+      )}
+    </AppScreen>
+  );
+}

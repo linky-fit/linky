@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../../src/navigation/NotBuilt";
+import { ListingNewScreen } from "../../../../src/collaboration/ListingFormScreen";
 
-export default function ListingNewScreen() {
-  return <NotBuilt kind="listingNew" />;
+export default function ListingNewRoute() {
+  return <ListingNewScreen />;
 }

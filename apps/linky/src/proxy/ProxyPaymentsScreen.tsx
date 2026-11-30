@@ -1,5 +1,5 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import {
   PROFILE_STATUS_CURRENCIES,
   type ProfileStatusCurrency,
@@ -17,13 +17,12 @@ import {
   ListRow,
   Pill,
   Row,
-  Section,
   Stack,
   Switch,
   Text,
 } from "@linky-fit/ui";
 import { AppScreen } from "../navigation/AppScreen";
-import { useCurrentRoute, useNavigate } from "../navigation/navigate";
+import { useNavigate } from "../navigation/navigate";
 
 const CURRENCY_LABEL_KEYS: Record<ProfileStatusCurrency, I18nKey> = {
   BRL: "proxyPaymentsProvideBrl",
@@ -167,70 +166,5 @@ export function ProxyPaymentsScreen() {
         </Stack>
       </Stack>
     </AppScreen>
-  );
-}
-
-type CountKeys = readonly [one: I18nKey, few: I18nKey, other: I18nKey];
-
-/** Czech counts "1 kontakt", "2 kontakty", "5 kontaktů"; the other locales use `few` for everything above one. */
-const countText = (count: number, keys: CountKeys, t: Translate): string =>
-  t(
-    count === 1 ? keys[0] : count >= 2 && count <= 4 ? keys[1] : keys[2],
-  ).replace("{count}", String(count));
-
-const CONTACTS_PAY: CountKeys = [
-  "collaborationContactsPayOne",
-  "collaborationContactsPayFew",
-  "collaborationContactsPayOther",
-];
-
-/** The collaboration tab: proxy payments, cash and listings. */
-export function CollaborationHome() {
-  const { t } = useTranslation();
-  const { push } = useNavigate();
-  const routeKind = useCurrentRoute()?.kind;
-  const payers = useProxyPaymentPayerContacts();
-  return (
-    <Stack gap="$xl">
-      <Text color="$colorSubtle">{t("collaborationBody")}</Text>
-      <Section grouped>
-        <ListRow
-          icon="QrCode"
-          iconTone="accent"
-          title={t("collaborationProxy")}
-          description={
-            payers.length === 0
-              ? t("collaborationProxyHint")
-              : countText(payers.length, CONTACTS_PAY, t)
-          }
-          active={routeKind === "proxyPayments"}
-          onPress={() => push({ kind: "proxyPayments" })}
-          testID="open-proxy"
-        />
-        <ListRow
-          icon="Banknote"
-          iconTone="warning"
-          title={t("cash")}
-          description={t("collaborationCashHint")}
-          active={routeKind === "cash"}
-          onPress={() => push({ kind: "cash" })}
-          testID="open-cash"
-        />
-        <ListRow
-          icon="Package"
-          iconTone="info"
-          title={t("listings")}
-          description={t("collaborationListingsHint")}
-          active={
-            routeKind === "listings" ||
-            routeKind === "listingNew" ||
-            routeKind === "listingEdit" ||
-            routeKind === "listing"
-          }
-          onPress={() => push({ kind: "listings" })}
-          testID="open-listings"
-        />
-      </Section>
-    </Stack>
   );
 }

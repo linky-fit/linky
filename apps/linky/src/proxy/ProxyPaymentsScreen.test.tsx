@@ -32,7 +32,7 @@ vi.mock("@linky-fit/linky-core/react/profile/useProfileStatusEditor", () => ({
   }),
 }));
 
-import { CollaborationHome, ProxyPaymentsScreen } from "./ProxyPaymentsScreen";
+import { ProxyPaymentsScreen } from "./ProxyPaymentsScreen";
 
 beforeEach(() => {
   fake.payers = [
@@ -73,12 +73,5 @@ describe("the proxy payments page", () => {
       ),
     );
     expect(fake.toggle).toHaveBeenCalledWith("EUR");
-  });
-
-  it("counts the payers on the collaboration tab", async () => {
-    await render(<CollaborationHome />, makeTestAppRegistry());
-    expect(byTestId(document.body, "open-proxy")?.textContent).toContain(
-      t("collaborationContactsPayFew").replace("{count}", "2"),
-    );
   });
 });
