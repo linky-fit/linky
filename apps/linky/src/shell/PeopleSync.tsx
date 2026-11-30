@@ -26,6 +26,10 @@ import { Suspense, useEffect } from "react";
 import { MessagesSync } from "../chat/MessagesSync";
 import { ListingsSync } from "../collaboration/ListingsSync";
 import { RelaySync } from "../settings/RelaySync";
+import {
+  LinkstrInspectorBridge,
+  useInspectorPrefs,
+} from "../inspector/useInspector";
 import { useCurrentRoute } from "../navigation/navigate";
 import { useNetworkReady } from "./useNetworkReady";
 
@@ -43,6 +47,7 @@ export function PeopleSync() {
   const relayUrls = useAtomValue(nostrRelayUrlsAtom);
   const inboxCursors = useInboxCursorsRepository();
   const setLinkstrConfig = useAtomSet(linkstrConfigAtom);
+  const inspecting = useInspectorPrefs().emitting;
   const hydrated = useAccountHydrated();
   const identityToAdopt = useSyncedNostrIdentityToAdopt(nsec ?? "");
   const network = useNetworkReady();
@@ -57,11 +62,19 @@ export function PeopleSync() {
         inboxCursors,
         storage: kv,
         nostrRelays: config.nostrRelays,
-        inspector: false,
+        inspector: inspecting,
         handledWraps: kv,
       }),
     );
-  }, [config.nostrRelays, inboxCursors, kv, nsec, relayUrls, setLinkstrConfig]);
+  }, [
+    config.nostrRelays,
+    inboxCursors,
+    inspecting,
+    kv,
+    nsec,
+    relayUrls,
+    setLinkstrConfig,
+  ]);
 
   const { muteListSynced, startSyncSettled } = useMuteListSync({
     enabled,
@@ -93,6 +106,7 @@ export function PeopleSync() {
     // The stores open after the people watchers; waiting for one must not hold back the rest.
     <>
       <RelaySync networkEnabled={enabled} />
+      <LinkstrInspectorBridge />
       <Suspense fallback={null}>
         <MessagesSync
           networkEnabled={enabled}

@@ -33,7 +33,7 @@ import {
 } from "@linky-fit/linky-core/state/session/store";
 import { makeWalletKeyValueStore } from "../../platform/linkshu/localStorageKeyValueStore";
 import { clientInspectorStore } from "../inspector/clientInspectorStore";
-import type { CollectedInspectorRow } from "../inspector/inspectorRows";
+import type { CollectedInspectorRow } from "@linky-fit/linky-core/inspector/inspectorRows";
 import {
   seedAccountHistory,
   type AccountHistory,

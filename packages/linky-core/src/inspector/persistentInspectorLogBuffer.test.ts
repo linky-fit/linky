@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseInspectorNdjson } from "../inspectorPage/inspectorImport";
+import { parseInspectorNdjson } from "./inspectorImport";
 import type { CollectedInspectorRow, InspectorRow } from "./inspectorRows";
 import {
   appendPersistentInspectorLogRows,

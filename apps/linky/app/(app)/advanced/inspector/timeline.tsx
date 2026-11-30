@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../../src/navigation/NotBuilt";
+import { InspectorTimelineScreen } from "../../../../src/inspector/InspectorScreens";
 
-export default function AdvancedInspectorTimelineScreen() {
-  return <NotBuilt kind="advancedInspectorTimeline" />;
+export default function AdvancedInspectorTimelineRoute() {
+  return <InspectorTimelineScreen />;
 }

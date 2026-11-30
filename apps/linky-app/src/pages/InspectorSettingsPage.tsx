@@ -7,7 +7,7 @@ import {
   useInspectorEnabled,
   useInspectorLogsEnabled,
 } from "../devtools/inspector/inspectorEnabled";
-import type { PersistentInspectorLogStats } from "../devtools/inspector/persistentInspectorLogBuffer";
+import type { PersistentInspectorLogStats } from "@linky-fit/linky-core/inspector/persistentInspectorLogBuffer";
 import { useArmedAction } from "../hooks/useArmedAction";
 import { navigateTo } from "../hooks/useRouting";
 import { formatBytes } from "@linky-fit/linky-core/utils/formatting";

@@ -13,6 +13,7 @@ import {
 } from "@linky-fit/linky-core/state/session/evolu";
 import type { AtomRegistry } from "effect/reactivity";
 import { finishPendingEvoluWipe } from "./evoluWipe";
+import { appInspector } from "./inspector/appInspector";
 import { finishPendingSignOut } from "./platform/deviceData";
 import { showAppLanguage } from "./platform/appLanguage";
 import { createEvoluRun } from "./platform/evoluRun";
@@ -35,6 +36,7 @@ const awaitsHydration = (ports: PlatformPorts, session: SessionState) => {
 /** Reads the session and, signed in, opens its database; null when the app reloads instead. */
 export const boot = async (): Promise<Booted | null> => {
   const ports = makePlatformPorts();
+  appInspector.configure({ kv: ports.kv, isDev: ports.config.isDev });
   const pendingSignOut = await finishPendingSignOut(ports);
   if (pendingSignOut === "restart") {
     ports.lifecycle.reload();

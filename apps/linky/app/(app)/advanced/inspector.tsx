@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { InspectorSettingsScreen } from "../../../src/inspector/InspectorScreens";
 
-export default function AdvancedInspectorScreen() {
-  return <NotBuilt kind="advancedInspector" />;
+export default function AdvancedInspectorRoute() {
+  return <InspectorSettingsScreen />;
 }
