@@ -50,9 +50,11 @@ In React use the `sendSeenReceipt` command ([react.md](./react.md)). When a send
 
 `send(draft)` is direct only, and silent by design: not an outbox operation, because a retried receipt would republish a cursor that a later receipt already superseded, and a lost send self-heals on the next trigger. No `["linky", "push"]` marker on either wrap, so a receipt never produces a notification.
 
+By default both copies publish in parallel, so a relay may accept your self copy and reject the peer's: an `OwnSeenReceiptConfirmed` then reports a receipt the peer never got. Set `recipientFirst: true` on the draft when you seed "already reported up to" from echoes: the self copy is then published only after a relay accepted the peer's copy, so any echo, on any of your devices and after any restart, proves the peer's copy landed. It costs one more round trip before the self copy goes out, and a peer copy no relay accepts fails with `NoRelayReachable`, with no self copy published.
+
 ## Wire format
 
-Two gift wraps, self and peer, never push-marked ([wire conventions](./concepts.md#wire-conventions)).
+Two gift wraps, self and peer, in parallel or peer first, never push-marked ([wire conventions](./concepts.md#wire-conventions)).
 
 Kind 24136. Tags, in order: `p` to, `p` author, `client`, `["linky", "seen_receipt"]`, `["since", sinceSec]`. Content: `seenUpToSec` as a decimal string. Both numbers must be positive integers of at most eleven digits with `since` below the content.
 

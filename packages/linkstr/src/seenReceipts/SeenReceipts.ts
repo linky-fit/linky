@@ -19,6 +19,7 @@ export class SeenReceipts extends Context.Service<SeenReceipts>()(
         sendToPeer(context, "seenReceipts.send", draft, {
           encode: encodeSeenReceiptRumor,
           receipt: (outcome) => new SeenReceiptSendReceipt(outcome),
+          order: draft.recipientFirst === true ? "recipientFirst" : "parallel",
         });
 
       return { send } as const;

@@ -37,6 +37,8 @@ interface UseChatSeenReceiptSyncParams {
   ownSends?: OwnSeenReceiptSends | undefined;
   /** Looks again once a send succeeds, sending a position that advanced while it ran. */
   recheckAfterSend?: boolean;
+  /** Publishes the copy to ourselves only after a relay accepted the peer's, so its echo on any device proves delivery. */
+  recipientFirst?: boolean;
 }
 
 /**
@@ -54,6 +56,7 @@ export const useChatSeenReceiptSync = ({
   recordSentSeenReceipt,
   ownSends,
   recheckAfterSend = false,
+  recipientFirst = false,
 }: UseChatSeenReceiptSyncParams): void => {
   const { sendSeenReceipt } = useLinkstrCommands();
   const inFlightRef = React.useRef(false);
@@ -93,6 +96,7 @@ export const useChatSeenReceiptSync = ({
         sinceSec: UnixSeconds.make(enabledAtSec),
         seenUpToSec: UnixSeconds.make(target),
         ...(clientId === undefined ? {} : { clientId }),
+        ...(recipientFirst ? { recipientFirst } : {}),
       }),
     ).then((exit) => {
       inFlightRef.current = false;
@@ -114,6 +118,7 @@ export const useChatSeenReceiptSync = ({
     documentVisible,
     ownSends,
     recheckAfterSend,
+    recipientFirst,
     route,
     seenReceiptsEnabledAtSec,
     sendsSucceeded,

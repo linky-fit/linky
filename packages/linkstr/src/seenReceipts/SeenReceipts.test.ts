@@ -79,4 +79,30 @@ describe("SeenReceipts.send", () => {
       expect(tagValues(rumor.tags, "p")).toEqual([bob.pubkey, alice.pubkey]);
     }
   });
+
+  it("with recipientFirst, publishes the self copy only after a relay accepted the peer's", async () => {
+    const published: Array<SignedWrapEvent> = [];
+    const exit = await runWith(
+      stubWrapTransport(published),
+      Effect.flatMap(SeenReceipts, (receipts) =>
+        receipts.send(new SeenReceiptDraft({ ...draft, recipientFirst: true })),
+      ),
+    );
+
+    assert(Exit.isSuccess(exit));
+    expect(published.map(recipientOf)).toEqual([bob.pubkey, alice.pubkey]);
+  });
+
+  it("with recipientFirst, publishes no self copy when every relay rejects the peer's", async () => {
+    const published: Array<SignedWrapEvent> = [];
+    const exit = await runWith(
+      stubWrapTransport(published, (wrap) => recipientOf(wrap) !== bob.pubkey),
+      Effect.flatMap(SeenReceipts, (receipts) =>
+        receipts.send(new SeenReceiptDraft({ ...draft, recipientFirst: true })),
+      ),
+    );
+
+    assert(Exit.isFailure(exit));
+    expect(published.map(recipientOf)).toEqual([bob.pubkey]);
+  });
 });

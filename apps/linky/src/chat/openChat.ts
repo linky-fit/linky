@@ -94,5 +94,6 @@ export const useOpenChatReadSync = ({
     ...params,
     chatMessages: shown,
     recheckAfterSend: true,
+    recipientFirst: true,
   });
 };
