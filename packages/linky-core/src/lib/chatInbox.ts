@@ -266,7 +266,8 @@ export const applyChatMessageReceived = (
 /**
  * Reconcile-only by design: same-identity devices share Evolu, so the sending
  * device's row is the sole cross-device propagation path for own messages. An
- * echo that matches no row is dropped, never appended.
+ * echo that matches no row is never appended; it stays for now, since the row
+ * may not have synced yet.
  */
 export const applyOwnChatMessageConfirmed = (
   event: OwnChatMessageConfirmed,
@@ -285,7 +286,7 @@ export const applyOwnChatMessageConfirmed = (
         )
       : undefined) ??
     outgoing.find((message) => trimString(message.rumorId) === event.messageId);
-  if (!row) return NO_WRITE;
+  if (!row) return FOR_NOW;
   if ((row.status ?? "sent") !== "pending") return NO_WRITE;
 
   const written = ctx.updateLocalNostrMessage(trimString(row.id), {
@@ -341,7 +342,7 @@ const appendDeletedPlaceholder = (
  * that arrives before its message leaves a placeholder under that rumor id,
  * which the message then dedupes against. The own echo mostly finds nothing
  * left to do, since the deleting device marked the row and Evolu synced that;
- * it stays idempotent.
+ * it stays idempotent, and stays for now while the row has not synced.
  */
 export const applyChatMessageDeletion = (
   event: ChatMessageDeleted | OwnChatMessageDeletionConfirmed,
@@ -364,7 +365,7 @@ export const applyChatMessageDeletion = (
         trimString(message.editedFromId) === event.deleteOf),
   );
   if (matches.length === 0) {
-    return byPeer ? appendDeletedPlaceholder(event, contactId, ctx) : NO_WRITE;
+    return byPeer ? appendDeletedPlaceholder(event, contactId, ctx) : FOR_NOW;
   }
   const targets = matches.filter(
     (message) => !isDeletedMessage(message) && !carriesPayment(message.content),
