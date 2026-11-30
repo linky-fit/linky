@@ -135,7 +135,7 @@ describe("applyOnchainTransferAppMessage", () => {
     expect(other.row()?.updateJson).toBeNull();
   });
 
-  it("ignores requests, cancels, other apps and unknown transfers", async () => {
+  it("ignores requests, cancels, other apps and, for now, unknown transfers", async () => {
     const { apply, id, row, transfers } = setup();
     await apply(received({ v: 1, type: "cancel", transferId: id }));
     await apply(
@@ -144,7 +144,10 @@ describe("applyOnchainTransferAppMessage", () => {
     expect(row()?.updateJson).toBeNull();
 
     const unknown = createId<"OnchainTransfer">();
-    expect(await apply(received(accepted(unknown)))).toEqual({ ok: true });
+    expect(await apply(received(accepted(unknown)))).toEqual({
+      ok: true,
+      forNow: true,
+    });
     expect(Effect.runSync(transfers.byId(unknown))).toBeNull();
   });
 });

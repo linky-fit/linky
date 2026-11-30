@@ -8,7 +8,7 @@ import { Effect } from "effect";
 import { reportAppLog } from "../inspector/appLog";
 import { operatorTransferUpdate } from "./onchainOperator";
 import { onchainTransferUpdatePatch } from "./onchainTransfers";
-import { NO_WRITE, runWrite, type WriteOutcome } from "./storeWrite";
+import { FOR_NOW, NO_WRITE, runWrite, type WriteOutcome } from "./storeWrite";
 
 export interface OnchainTransferInboxContext {
   /** Null when this build knows no on-chain operator. */
@@ -49,7 +49,9 @@ const reportUpdateReceived = (
 /**
  * Applies the on-chain operator's update to the user's transfer it names. Only the
  * operator is trusted, only for a transfer held with it as the peer, and only a
- * newer revision changes the row, so inbox replays write nothing.
+ * newer revision changes the row, so inbox replays write nothing. An update
+ * for a transfer not stored here is confirmed only for now, so a device that
+ * records handled wraps gets it again once the row may have synced.
  */
 export const applyOnchainTransferAppMessage = (
   event: AppMessageReceived,
@@ -57,8 +59,10 @@ export const applyOnchainTransferAppMessage = (
 ): Promise<WriteOutcome> => {
   const update = operatorTransferUpdate(event, operator);
   if (operator === null || update === null) return NO_WRITE;
+  let held = false;
   return runWrite(
     Effect.flatMap(transfers.byId(update.transferId), (row) => {
+      held = Boolean(row);
       const patch = row && onchainTransferUpdatePatch(row, operator, update);
       if (!row || !patch) return Effect.void;
       return transfers.update(update.transferId, patch).pipe(
@@ -70,5 +74,5 @@ export const applyOnchainTransferAppMessage = (
         ),
       );
     }),
-  );
+  ).then((outcome) => (outcome.ok && !held ? FOR_NOW : outcome));
 };
