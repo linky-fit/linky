@@ -606,6 +606,8 @@ export const sk = {
   chatReplyUnavailable: "Pôvodná správa nie je dostupná",
   chatEditing: "Upravujete",
   chatEdited: "upravené",
+  chatEditNoLongerPossible:
+    "Túto správu už nemožno upraviť. Váš text zostal v poli pre správu.",
   chatUnreadDivider: "Nové správy",
   send: "Odoslať",
 

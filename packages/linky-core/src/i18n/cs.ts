@@ -604,6 +604,8 @@ export const cs = {
   chatReplyUnavailable: "Původní zpráva není dostupná",
   chatEditing: "Upravujete",
   chatEdited: "upraveno",
+  chatEditNoLongerPossible:
+    "Tuto zprávu už nelze upravit. Váš text zůstal v poli pro zprávu.",
   chatUnreadDivider: "Nové zprávy",
   send: "Odeslat",
 
