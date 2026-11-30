@@ -191,8 +191,11 @@ const startOfferer = async (
       registry
         .get(bankPaymentOfferStateAtom)
         .offers.map(({ status }) => status),
-    /** Opens the inbox, serves `backfill` and waits until the inbox caught up. */
-    open: async (backfill: ReadonlyArray<PublishedEvent>) => {
+    /** Opens the inbox, serves `backfill`, runs `beforeEose` and waits until the inbox caught up. */
+    open: async (
+      backfill: ReadonlyArray<PublishedEvent>,
+      beforeEose: () => void = () => {},
+    ) => {
       const before = [...subscriptions];
       await show(true);
       await act(async () => {
@@ -203,6 +206,10 @@ const startOfferer = async (
           (sub) => !before.includes(sub),
         );
         for (const wrap of backfill) subscription?.onEvent(wrap);
+        await expect
+          .poll(() => registry.get(bankPaymentOfferStateAtom).offers)
+          .not.toHaveLength(0);
+        beforeEose();
         subscription?.eose();
         await expect.poll(() => registry.get(wrapInboxCaughtUpAtom)).toBe(true);
         // Lets every watcher that turned active run its pass.
@@ -267,6 +274,31 @@ describe("the proxy payment offer watchers after the app was away", () => {
 
     expect(app.statuses()).toEqual(["accepted"]);
     expect(app.sentTo(firstPayer.pubkey)).toEqual([]);
+    await app.stop();
+  });
+
+  it("cancels an acceptance whose deadline passed before the inbox caught up, without sending the bank details", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW * 1000);
+    const storage = makeKvBankPaymentOfferStorage(memoryKvPorts().ports.kv);
+    await storage.rememberBankPaymentOfferSpdPayload({
+      offerId,
+      ownerPubkey: offerer.pubkey,
+      singleTabRiskAccepted: true,
+      spdPayload: "SPD*1.0*ACC:CZ5855000000001265098001*AM:250.00*CC:CZK",
+    });
+    const { offered, accepted } = await offerAndAcceptance(
+      NOW - 290,
+      NOW - 250,
+    );
+
+    const app = await startOfferer(storage);
+    await app.open([offered, accepted], () =>
+      vi.setSystemTime((NOW + 60) * 1000),
+    );
+
+    expect(app.statuses()).toEqual(["canceled"]);
+    expect(app.sentTo(firstPayer.pubkey)).toHaveLength(1);
     await app.stop();
   });
 });
