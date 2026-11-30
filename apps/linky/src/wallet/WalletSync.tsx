@@ -22,7 +22,9 @@ import {
   type Shortfall,
 } from "@linky-fit/linky-core/react/wallet/paymentUi";
 import { useAllowTestMints } from "@linky-fit/linky-core/react/wallet/useAllowTestMints";
+import { useBankPaymentOfferSettlement } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
 import { useCashuPaymentRequests } from "@linky-fit/linky-core/react/wallet/useCashuPaymentRequests";
+import { useContactPayments } from "@linky-fit/linky-core/react/wallet/useContactPayments";
 import { useCashuDomain } from "@linky-fit/linky-core/react/wallet/useCashuDomain";
 import { useDefaultMint } from "@linky-fit/linky-core/react/wallet/useDefaultMint";
 import { useDeferredReceiveRetry } from "@linky-fit/linky-core/react/wallet/useDeferredReceiveRetry";
@@ -386,6 +388,33 @@ export function WalletSync() {
     walletOpRunning,
   });
 
+  // Only settling an offer pays from here; the contact pay screen runs its own payments.
+  const { settleBankPaymentOffer } = useContactPayments({
+    ...useBankPaymentOfferSettlement(),
+    cashuBalance: inventory.balances.spendable,
+    contactPayMethod: null,
+    contacts,
+    dismissPaymentSending,
+    formatDisplayedAmountParts,
+    openChat: useCallback(
+      (id: ContactId) => push({ kind: "chat", id }),
+      [push],
+    ),
+    openLnAddressPay: () => {},
+    payAmount: "",
+    pushToast,
+    rememberFirstPayment: useRememberFirstPayment(),
+    reportShortfall,
+    routeKind,
+    selectedContact: null,
+    setLnAddressPay: () => {},
+    setStatus,
+    showPaidOverlay,
+    showPaymentSending,
+    t,
+    walletOpRunning,
+  });
+
   const notBuilt = async () => setStatus(t("screenNotBuilt"));
   const handleScannedText = useScannedTextHandler({
     canPayCashuRequest: paymentRequests.canPayCashuRequest,
@@ -441,7 +470,7 @@ export function WalletSync() {
     restoreAndReclaimAllTokens: notBuilt,
     restoreMissingTokens: notBuilt,
     saveCashuFromText,
-    settleBankPaymentOffer: notBuilt,
+    settleBankPaymentOffer,
   });
   useProvideOwnerCommands(scanCommandsAtom, {
     closeScan: () => {},
