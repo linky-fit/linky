@@ -1,6 +1,6 @@
 import { ListRow, Section, Spinner, Stack } from "@linky-fit/ui";
 import React from "react";
-import { useDedupeContacts } from "../app/hooks/contacts/useDedupeContacts";
+import { useDedupeContacts } from "@linky-fit/linky-core/react/contacts/useDedupeContacts";
 import { useTranslation } from "../app/hooks/shell";
 import { useSetNavIntent } from "@linky-fit/linky-core/react/navIntents";
 import { useAppDataActions } from "../app/hooks/useAppDataTransfer";

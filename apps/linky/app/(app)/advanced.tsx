@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../src/navigation/NotBuilt";
+import { AdvancedScreen } from "../../src/settings/AdvancedScreen";
 
-export default function AdvancedScreen() {
-  return <NotBuilt kind="advanced" />;
+export default function AdvancedRoute() {
+  return <AdvancedScreen />;
 }
