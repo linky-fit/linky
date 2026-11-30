@@ -4,7 +4,8 @@
 // A draft and an edit stay with the chat they were started in, a message that
 // arrives while the chat is scrolled back stays unread and unseen until it is
 // on screen, messages arriving while the chat is open are seen one by one but
-// one arriving while it is scrolled back only once scrolled to, and a token
+// one arriving while it is scrolled back only once scrolled to, a message
+// never on screen is not reported seen by a later one that was, and a token
 // sent in the chat is received once.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
@@ -15,6 +16,7 @@ import {
 } from "../helpers/appState";
 import { watchAppErrors } from "../helpers/diagnostics";
 import { stubFiatRates, stubThirdPartyAssets } from "../helpers/network";
+import { sendDirectMessage, seenUpToSecReported } from "../helpers/relay";
 import { expectRoute, gotoRoute, routeOf } from "../helpers/routes";
 
 const visible = (page: Page, testId: string) =>
@@ -301,6 +303,57 @@ test("two accounts chat both ways, save an unknown sender, keep drafts per chat 
       await expect(
         bubble(alice.page, "Arrives while Bob is scrolled back"),
       ).toHaveAttribute("data-seen", "true", { timeout: 30_000 });
+    });
+
+    await test.step("of two messages in one second, the one never on Bob's screen is not reported seen when a later message is on it", async () => {
+      const aliceNsec = await alice.page.evaluate(() =>
+        localStorage.getItem("linky.nostr_nsec"),
+      );
+      expect(aliceNsec).toMatch(/^nsec1/);
+      // A second ahead, so no message Bob has already reported shares it.
+      const atSec = Math.floor(Date.now() / 1000) + 1;
+      const offScreen = `Never on screen: ${"a line that wraps ".repeat(300)}`;
+      const sameSecond = "Same second, on screen";
+      const later = `A second later: ${"a line that wraps ".repeat(40)}`;
+      // Bob is away from the chat while they arrive, so he opens it knowing all three and no scroll passes over the long one.
+      await visible(bob.page, "topbar-back").click();
+      await expectRoute(bob.page, "contacts");
+      for (const [text, sec] of [
+        [offScreen, atSec],
+        [sameSecond, atSec],
+        [later, atSec + 1],
+      ] as const)
+        await sendDirectMessage(aliceNsec!, bob.npub, text, sec);
+      const aliceRow = visible(bob.page, "contact-row-saved").filter({
+        hasText: "A second later",
+      });
+      await expect(aliceRow).toHaveAttribute("data-unread", "true", {
+        timeout: 30_000,
+      });
+
+      await aliceRow.click();
+      await expect(bubble(bob.page, later)).toBeInViewport({ ratio: 0.5 });
+      await expect(bubble(bob.page, sameSecond)).toBeInViewport({
+        ratio: 0.5,
+      });
+      // eslint-disable-next-line no-restricted-properties -- asserting no seen receipt covers the message while it is off screen
+      await bob.page.waitForTimeout(5_000);
+      expect(await seenUpToSecReported(aliceNsec!, bob.npub)).toBeLessThan(
+        atSec,
+      );
+
+      await visible(bob.page, "chat-messages").hover();
+      for (let step = 0; step < 6; step++) {
+        await bob.page.mouse.wheel(0, -300);
+        // eslint-disable-next-line no-restricted-properties -- lets each scroll step report its rows on screen
+        await bob.page.waitForTimeout(300);
+      }
+      await visible(bob.page, "chat-scroll-latest").click();
+      await expect
+        .poll(() => seenUpToSecReported(aliceNsec!, bob.npub), {
+          timeout: 30_000,
+        })
+        .toBe(atSec + 1);
     });
 
     await test.step("a token Alice sends Bob in the chat is received once", async () => {
