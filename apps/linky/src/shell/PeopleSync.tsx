@@ -56,6 +56,7 @@ export function PeopleSync() {
         storage: kv,
         nostrRelays: config.nostrRelays,
         inspector: false,
+        handledWraps: kv,
       }),
     );
   }, [config.nostrRelays, inboxCursors, kv, nsec, relayUrls, setLinkstrConfig]);
