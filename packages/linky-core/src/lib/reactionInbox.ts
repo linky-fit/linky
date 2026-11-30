@@ -15,6 +15,7 @@ import type {
   UpdateLocalNostrReaction,
 } from "../types/appTypes";
 import { trimString } from "../utils/validation";
+import { isUnknownContactId } from "./contactIdentity";
 
 const MAX_DEFERRED_REACTIONS = 1000;
 
@@ -139,10 +140,12 @@ const applyReaction = (
   );
   if (isDuplicate) return NO_WRITE;
 
-  const targetIsLocal = ctx.messages.some(
+  const target = ctx.messages.find(
     (message) => trimString(message.rumorId) === event.target,
   );
-  if (!targetIsLocal) return "deferred";
+  if (!target) return "deferred";
+  // An unknown sender's message has no conversation to hold the reaction until the sender is saved.
+  if (isUnknownContactId(target.contactId)) return FOR_NOW;
 
   return ctx.appendLocalNostrReaction({
     createdAtSec: event.sentAt,
@@ -238,10 +241,13 @@ export const retryDeferredReactions = (
 ): Promise<WriteOutcome> => {
   const pending = [...ctx.state.deferredReactions.values()];
   ctx.state.deferredReactions.clear();
+  // Each reaction's own wrap was left for now when it was deferred, so only a failure counts here.
   return allWrites(
     pending.map((event) => {
       const applied = applyOrDefer(event, ctx);
-      return applied === "deferred" ? NO_WRITE : applied;
+      return applied === "deferred"
+        ? NO_WRITE
+        : applied.then((outcome) => (outcome.ok ? { ok: true } : outcome));
     }),
   );
 };
