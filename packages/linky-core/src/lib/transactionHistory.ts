@@ -1,4 +1,7 @@
-import type { StoredOperation } from "@linky-fit/linkshu";
+import {
+  formatLightningDescription,
+  type StoredOperation,
+} from "@linky-fit/linkshu";
 import {
   transactionIdForOperation,
   type MessageRecord,
@@ -235,7 +238,10 @@ const toTransactionItem = (
   isReturned: operation?.kind === "send" && operation.status === "returned",
   method: asNonEmptyString(record.method),
   mint: asNonEmptyString(record.mint),
-  note: asNonEmptyString(record.note),
+  note:
+    record.category === "lightning"
+      ? formatLightningDescription(asNonEmptyString(record.note))
+      : asNonEmptyString(record.note),
   pendingLabel: asNonEmptyString(record.pendingLabel),
   // A pending row follows its operation to the mint's final answer; a row a
   // receipt confirmed keeps its word.
