@@ -19,7 +19,7 @@ import type { Section, TabKind } from "../navigation/routes";
 import { ProfileView } from "../profile/ProfileView";
 import { CollaborationHome } from "../collaboration/CollaborationHome";
 import { WalletHome } from "../wallet/WalletHome";
-import { SessionHome } from "./SessionHome";
+import { SettingsHome } from "../settings/SettingsHome";
 
 /** A scrolling body for a section that does not scroll itself. */
 function Scrolling({ children }: { readonly children: ReactNode }) {
@@ -50,7 +50,7 @@ export function SectionHome({
     case "settings":
       return (
         <Scrolling>
-          <SessionHome />
+          <SettingsHome />
         </Scrolling>
       );
     case "wallet":

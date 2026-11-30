@@ -2,7 +2,10 @@ import { Pill, Row, Section, Stack, Text } from "@linky-fit/ui";
 import React from "react";
 import changelogMarkdown from "../../CHANGELOG.md?raw";
 import { useTranslation } from "../app/hooks/shell";
-import { changelogNotesFor, parseChangelog } from "../app/lib/changelog";
+import {
+  changelogNotesFor,
+  parseChangelog,
+} from "@linky-fit/linky-core/lib/changelog";
 import { isDevBuild } from "../platform/buildEnv";
 import { isNightlyOrigin } from "../platform/runtime";
 import { normalizeLocale } from "@linky-fit/linky-core/utils/formatting";

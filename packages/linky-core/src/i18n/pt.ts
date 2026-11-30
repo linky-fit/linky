@@ -212,6 +212,7 @@ export const pt = {
     "Não foi possível ler seu perfil e status dos relays, então editá-los agora poderia sobrescrevê-los. Verifique a conexão e tente de novo.",
   profileReadRetry: "Tentar de novo",
   screenNotBuilt: "Esta tela ainda não está pronta.",
+  notBuiltYet: "Ainda não está pronto",
 
   paymentsHistoryEmpty:
     "Os pagamentos que você enviar e receber aparecem aqui.",

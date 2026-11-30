@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppRail, SectionListPane } from "../../src/shell/Navigation";
 import { PaidOverlayHost } from "../../src/shell/PaidOverlayHost";
 import { PeopleSync } from "../../src/shell/PeopleSync";
+import { SettingsSync } from "../../src/settings/SettingsSync";
 import { SyncedIdentityAdoption } from "../../src/shell/SyncedIdentityAdoption";
 import { ToastHost } from "../../src/shell/ToastHost";
 import { useE2eMelts, useShellMountCount } from "../../src/e2e/hooks";
@@ -47,6 +48,7 @@ export default function AppShell() {
       <Suspense fallback={null}>
         <SyncedIdentityAdoption />
         <PeopleSync />
+        <SettingsSync />
         <WalletSync />
         <RecurringPaymentsSync />
         <OnchainTransfersSync />

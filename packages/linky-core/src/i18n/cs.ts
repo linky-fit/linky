@@ -207,6 +207,7 @@ export const cs = {
     "Profil a status se nepodařilo načíst z relayů, takže by je úprava teď mohla přepsat. Zkontroluj připojení a zkus to znovu.",
   profileReadRetry: "Zkusit znovu",
   screenNotBuilt: "Tahle obrazovka ještě není hotová.",
+  notBuiltYet: "Zatím není hotové",
 
   paymentsHistoryEmpty: "Tady se ukážou platby, které pošlete a přijmete.",
   paymentsHistoryFee: "Poplatek",

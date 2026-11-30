@@ -6,12 +6,14 @@ import {
   type SessionState,
 } from "@linky-fit/linky-core/platform/session";
 import { makeAppRegistry } from "@linky-fit/linky-core/registry";
+import { displayPrefsAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
 import {
   evoluRelaySettingsAtom,
   openSessionEvolu,
 } from "@linky-fit/linky-core/state/session/evolu";
 import type { AtomRegistry } from "effect/reactivity";
 import { finishPendingSignOut } from "./platform/deviceData";
+import { showAppLanguage } from "./platform/appLanguage";
 import { createEvoluRun } from "./platform/evoluRun";
 import { makePlatformPorts } from "./platform/ports";
 
@@ -42,6 +44,8 @@ export const boot = async (): Promise<Booted | null> => {
       ? { _tag: "SecretsUnavailable", cause: "logout pending" }
       : await loadSession(ports);
   const registry = makeAppRegistry({ ports, session });
+  // Before the first render, which may format without naming a language.
+  showAppLanguage(registry.get(displayPrefsAtom).lang);
   // Built on every boot: building it migrates the stored relay list once.
   registry.get(evoluRelaySettingsAtom);
   if (session._tag !== "SignedIn")

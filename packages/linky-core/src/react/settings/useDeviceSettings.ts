@@ -1,33 +1,13 @@
-import {
-  RegistryContext,
-  useAtom,
-  useAtomSet,
-  useAtomValue,
-} from "@linky-fit/linkstr-react";
+import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import type { Lang } from "@linky-fit/linky-core/i18n/index";
-import { requestDeviceMotionPermission } from "../../../platform/deviceMotion";
-import type { DisplayCurrency } from "@linky-fit/linky-core/utils/displayAmounts";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import {
-  motionPermissionPendingAtom,
-  seenReceiptsEnabledAtSecAtom,
-  showProfileQrOnTiltAtom,
-} from "@linky-fit/linky-core/state/shell/devicePrefs";
+import type { DisplayCurrency } from "../../utils/displayAmounts";
+import { nowSeconds } from "../../utils/time";
+import { seenReceiptsEnabledAtSecAtom } from "../../state/shell/devicePrefs";
 import {
   allowedDisplayCurrenciesAtom,
   displayPrefsAtom,
-} from "@linky-fit/linky-core/state/shell/displayPrefs";
-import { useAllowedDisplayCurrencies } from "../useAllowedDisplayCurrencies";
-
-export const useSetLang = () => {
-  const setPrefs = useAtomSet(displayPrefsAtom);
-  return React.useCallback(
-    (lang: Lang) => setPrefs((prefs) => ({ ...prefs, lang })),
-    [setPrefs],
-  );
-};
+} from "../../state/shell/displayPrefs";
+import { useAllowedDisplayCurrencies } from "./useAllowedDisplayCurrencies";
 
 /** The display currency, the currencies Settings enables and the keypad's decimal input. */
 export const useDisplaySettings = () => {
@@ -88,31 +68,4 @@ export const useSeenReceiptsSetting = () => {
     sendReadReceiptsEnabled: enabledAtSec !== null,
     toggleSendReadReceipts,
   };
-};
-
-export const useTiltSetting = () => {
-  const registry = React.useContext(RegistryContext);
-  const [showProfileQrOnTiltEnabled, setEnabled] = useAtom(
-    showProfileQrOnTiltAtom,
-  );
-  const toggleShowProfileQrOnTilt = React.useCallback(async () => {
-    if (registry.get(motionPermissionPendingAtom)) return;
-    registry.set(motionPermissionPendingAtom, true);
-    const enabled = showProfileQrOnTiltEnabled
-      ? false
-      : await requestDeviceMotionPermission();
-    setEnabled(enabled);
-    registry.set(motionPermissionPendingAtom, false);
-    reportAppLog({
-      tag: "profileShare.tiltSettingChanged",
-      summary: enabled
-        ? "Tilt to show profile enabled"
-        : "Tilt to show profile disabled",
-      payload: {
-        enabled,
-        permissionGranted: showProfileQrOnTiltEnabled ? null : enabled,
-      },
-    });
-  }, [registry, setEnabled, showProfileQrOnTiltEnabled]);
-  return { showProfileQrOnTiltEnabled, toggleShowProfileQrOnTilt };
 };

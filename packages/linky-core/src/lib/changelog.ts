@@ -1,4 +1,4 @@
-import type { Lang } from "@linky-fit/linky-core/i18n/index";
+import type { Lang } from "../i18n/index";
 
 export type ChangelogLocale = "en-US" | "cs-CZ";
 

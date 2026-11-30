@@ -207,6 +207,7 @@ export const en = {
     "Your profile and status could not be read from the relays, so editing them now could overwrite them. Check your connection and try again.",
   profileReadRetry: "Try again",
   screenNotBuilt: "This screen is not built yet.",
+  notBuiltYet: "Not built yet",
 
   paymentsHistoryEmpty: "Payments you send and receive show up here.",
   paymentsHistoryFee: "Fee",

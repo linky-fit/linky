@@ -32,11 +32,13 @@ vi.mock("../app/hooks/settings/useIdentitySettings", () => ({
 vi.mock("@linky-fit/linky-core/react/wallet/useDefaultMint", () => ({
   useDefaultMintDisplay: () => "mint.example",
 }));
-vi.mock("../app/hooks/settings/useDeviceSettings", () => ({
+vi.mock("@linky-fit/linky-core/react/settings/useDeviceSettings", () => ({
   useSeenReceiptsSetting: () => ({
     sendReadReceiptsEnabled: true,
     toggleSendReadReceipts: vi.fn(),
   }),
+}));
+vi.mock("../app/hooks/settings/useTiltSetting", () => ({
   useTiltSetting: () => ({
     showProfileQrOnTiltEnabled: false,
     toggleShowProfileQrOnTilt: vi.fn(),

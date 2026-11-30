@@ -1,4 +1,6 @@
-import type { ExpoConfig } from "expo/config";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { ConfigContext, ExpoConfig } from "expo/config";
 import { withAndroidManifest, type ConfigPlugin } from "expo/config-plugins";
 
 const appId = "fit.linky.expo.dev";
@@ -30,7 +32,28 @@ const config: ExpoConfig = {
   ],
 };
 
-export default (): ExpoConfig =>
-  process.env.LINKY_NATIVE_SERVICES === "local"
-    ? withCleartextTraffic(config)
-    : config;
+/** Linky's version and changelog, which the Vite app's package keeps until this app takes them over. */
+const linkyRelease = (projectRoot: string) => {
+  const linkyApp = join(projectRoot, "../linky-app");
+  const manifest: unknown = JSON.parse(
+    readFileSync(join(linkyApp, "package.json"), "utf8"),
+  );
+  if (
+    typeof manifest !== "object" ||
+    manifest === null ||
+    !("version" in manifest) ||
+    typeof manifest.version !== "string"
+  )
+    throw new Error("apps/linky-app/package.json names no version");
+  return {
+    version: manifest.version,
+    extra: { changelog: readFileSync(join(linkyApp, "CHANGELOG.md"), "utf8") },
+  };
+};
+
+export default ({ projectRoot }: ConfigContext): ExpoConfig => {
+  const released = { ...config, ...linkyRelease(projectRoot) };
+  return process.env.LINKY_NATIVE_SERVICES === "local"
+    ? withCleartextTraffic(released)
+    : released;
+};

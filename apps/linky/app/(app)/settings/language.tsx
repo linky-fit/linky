@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { LanguageScreen } from "../../../src/settings/PreferenceScreens";
 
-export default function SettingsLanguageScreen() {
-  return <NotBuilt kind="settingsLanguage" />;
+export default function SettingsLanguageRoute() {
+  return <LanguageScreen />;
 }

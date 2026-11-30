@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { SupportScreen } from "../../../src/settings/SupportScreen";
 
-export default function SettingsSupportScreen() {
-  return <NotBuilt kind="settingsSupport" />;
+export default function SettingsSupportRoute() {
+  return <SupportScreen />;
 }
