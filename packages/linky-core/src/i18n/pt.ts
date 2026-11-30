@@ -941,6 +941,8 @@ export const pt = {
   bankPaymentOfferMarkPaid: "Eu paguei",
   bankPaymentOfferMarkDone: "Marcar como concluído",
   bankPaymentOfferSettle: "Confirmar liquidação",
+  bankPaymentOfferSettleNotSent:
+    "Os sats não foram enviados, então a oferta continua aberta. Concluir de novo envia um novo token; o criado agora fica no seu histórico, onde você pode recuperá-lo.",
   bankPaymentOfferNotPaid: "Não pago",
   bankPaymentOfferRejectedTitle: "Pagamento dos sats rejeitado",
   bankPaymentOfferRejectedDescription:

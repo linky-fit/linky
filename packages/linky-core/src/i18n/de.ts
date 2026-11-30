@@ -938,6 +938,8 @@ export const de = {
   bankPaymentOfferMarkPaid: "Ich habe bezahlt",
   bankPaymentOfferMarkDone: "Erledigen",
   bankPaymentOfferSettle: "Abschluss bestätigen",
+  bankPaymentOfferSettleNotSent:
+    "Die Sats wurden nicht gesendet, das Angebot bleibt daher offen. Ein erneutes Erledigen sendet einen neuen Token; der jetzt erstellte bleibt im Verlauf, wo du ihn zurückfordern kannst.",
   bankPaymentOfferRejectedTitle: "Auszahlung abgelehnt",
   bankPaymentOfferRejectedDescription:
     "{name} hat die Auszahlung abgelehnt und die Banküberweisung als nicht erhalten markiert. Falls du sie gesendet hast, kläre es im Chat.",

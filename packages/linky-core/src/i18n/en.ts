@@ -924,6 +924,8 @@ export const en = {
   bankPaymentOfferMarkPaid: "I paid",
   bankPaymentOfferMarkDone: "Mark done",
   bankPaymentOfferSettle: "Confirm settlement",
+  bankPaymentOfferSettleNotSent:
+    "The sats didn't go out, so the offer stays open. Settling it again sends a new token; the one made now stays in your history, where you can reclaim it.",
   bankPaymentOfferNotPaid: "Not paid",
   bankPaymentOfferRejectedTitle: "Payout rejected",
   bankPaymentOfferRejectedDescription:

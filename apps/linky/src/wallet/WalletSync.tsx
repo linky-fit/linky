@@ -417,6 +417,7 @@ export function WalletSync() {
     selectedContact: null,
     setLnAddressPay: () => {},
     setStatus,
+    settleOnlyEnqueuedTokens: true,
     showPaidOverlay,
     showPaymentSending,
     t,

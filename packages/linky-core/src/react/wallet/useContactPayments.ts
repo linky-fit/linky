@@ -18,8 +18,11 @@ import {
   type Shortfall,
 } from "./paymentUi";
 
-/** Resolves true once the token is made and handed to the outbox. */
+/** Resolves true once the token is made and its message stored. */
 type PayContactWithCashuMessage = (args: ContactPayment) => Promise<boolean>;
+
+/** "stored" when the message holding the token is stored but the outbox did not take it. */
+type TokenMessageSent = "enqueued" | "stored" | null;
 
 export interface UseContactPaymentsParams {
   cashuBalance: number;
@@ -39,6 +42,8 @@ export interface UseContactPaymentsParams {
     message: LocalNostrMessage,
     nextStatus: "settled",
   ) => Promise<boolean>;
+  /** Settles an offer only once the outbox took the payer's token; otherwise the offer stays open. */
+  settleOnlyEnqueuedTokens?: boolean;
   routeKind: string;
   selectedContact: ReturnType<typeof useContacts>[number] | null;
   /** The conversation a token payment went to. */
@@ -80,6 +85,7 @@ export const useContactPayments = ({
   openLnAddressPay,
   setLnAddressPay,
   setStatus,
+  settleOnlyEnqueuedTokens = false,
   showPaidOverlay,
   showPaymentSending,
   t,
@@ -88,89 +94,94 @@ export const useContactPayments = ({
   const commands = usePaymentsCommands();
   const rememberLinkySupport = useRememberLinkySupport();
 
+  const sendTokenMessage = React.useCallback(
+    async (args: ContactPayment): Promise<TokenMessageSent> => {
+      if (commands === null) {
+        setStatus(`${t("errorPrefix")}: Cashu storage is not ready`);
+        return null;
+      }
+      const { amountSat, contact } = args;
+      const displayName =
+        (contact.name ?? "").trim() ||
+        (contact.lnAddress ?? "").trim() ||
+        t("appTitle");
+      const overlayContact = paidOverlayContact(contact);
+      // On screen before the wallet is even asked, so the user sees the payment start at once.
+      showPaymentSending({
+        direction: "out",
+        amountSat,
+        contact: overlayContact,
+      });
+      const outcome = await commands.payContact(args);
+      dismissPaymentSending();
+      switch (outcome._tag) {
+        case "Sent":
+          for (const error of outcome.publishErrors)
+            pushToast(`${t("payFailed")}: ${error}`);
+          showPaidOverlay(
+            paymentCopy(
+              outcome.queued ? t("paidQueuedTo") : t("paidSentTo"),
+              formatDisplayedAmountParts(outcome.receipt.amount),
+              displayName,
+            ),
+            {
+              direction: "out",
+              amountSat: outcome.receipt.amount,
+              contact: overlayContact,
+            },
+          );
+          rememberFirstPayment();
+          rememberLinkySupport(contact);
+          openChat(outcome.contactId);
+          return outcome.queued ? "stored" : "enqueued";
+        case "AuthorizationChanged":
+          setStatus(t("payApprovalChanged"));
+          return null;
+        case "MissingIdentity":
+          setStatus(t("profileMissingNpub"));
+          return null;
+        case "MissingContactNpub":
+          setStatus(t("chatMissingContactNpub"));
+          return null;
+        case "InvalidContact":
+          setStatus(t("payFailed"));
+          return null;
+        case "Insufficient":
+          setStatus(t("payInsufficient"));
+          return null;
+        case "NetworkError":
+          setStatus(t("payNetworkError"));
+          return null;
+        case "Failed":
+          setStatus(
+            outcome.insufficient
+              ? t("payInsufficient")
+              : `${t("payFailed")}: ${outcome.detail}`,
+          );
+          return null;
+        case "Busy":
+          return null;
+      }
+    },
+    [
+      commands,
+      dismissPaymentSending,
+      formatDisplayedAmountParts,
+      openChat,
+      pushToast,
+      rememberFirstPayment,
+      rememberLinkySupport,
+      setStatus,
+      showPaidOverlay,
+      showPaymentSending,
+      t,
+    ],
+  );
+
   const payContactWithCashuMessage =
     React.useCallback<PayContactWithCashuMessage>(
-      async (args) => {
-        if (commands === null) {
-          setStatus(`${t("errorPrefix")}: Cashu storage is not ready`);
-          return false;
-        }
-        const { amountSat, contact } = args;
-        const displayName =
-          (contact.name ?? "").trim() ||
-          (contact.lnAddress ?? "").trim() ||
-          t("appTitle");
-        const overlayContact = paidOverlayContact(contact);
-        // On screen before the wallet is even asked, so the user sees the payment start at once.
-        showPaymentSending({
-          direction: "out",
-          amountSat,
-          contact: overlayContact,
-        });
-        const outcome = await commands.payContact(args);
-        dismissPaymentSending();
-        switch (outcome._tag) {
-          case "Sent":
-            for (const error of outcome.publishErrors)
-              pushToast(`${t("payFailed")}: ${error}`);
-            showPaidOverlay(
-              paymentCopy(
-                outcome.queued ? t("paidQueuedTo") : t("paidSentTo"),
-                formatDisplayedAmountParts(outcome.receipt.amount),
-                displayName,
-              ),
-              {
-                direction: "out",
-                amountSat: outcome.receipt.amount,
-                contact: overlayContact,
-              },
-            );
-            rememberFirstPayment();
-            rememberLinkySupport(contact);
-            openChat(outcome.contactId);
-            return true;
-          case "AuthorizationChanged":
-            setStatus(t("payApprovalChanged"));
-            return false;
-          case "MissingIdentity":
-            setStatus(t("profileMissingNpub"));
-            return false;
-          case "MissingContactNpub":
-            setStatus(t("chatMissingContactNpub"));
-            return false;
-          case "InvalidContact":
-            setStatus(t("payFailed"));
-            return false;
-          case "Insufficient":
-            setStatus(t("payInsufficient"));
-            return false;
-          case "NetworkError":
-            setStatus(t("payNetworkError"));
-            return false;
-          case "Failed":
-            setStatus(
-              outcome.insufficient
-                ? t("payInsufficient")
-                : `${t("payFailed")}: ${outcome.detail}`,
-            );
-            return false;
-          case "Busy":
-            return false;
-        }
-      },
-      [
-        commands,
-        dismissPaymentSending,
-        formatDisplayedAmountParts,
-        openChat,
-        pushToast,
-        rememberFirstPayment,
-        rememberLinkySupport,
-        setStatus,
-        showPaidOverlay,
-        showPaymentSending,
-        t,
-      ],
+      async (args) => (await sendTokenMessage(args)) !== null,
+      [sendTokenMessage],
     );
 
   /** False when no single mint covers it; the shortfall is reported then. */
@@ -263,23 +274,28 @@ export const useContactPayments = ({
         return;
       }
 
-      const sent = await payContactWithCashuMessage({
+      const sent = await sendTokenMessage({
         contact,
         amountSat: offer.amountSat,
         logCompletedOnly: true,
         paymentNoticeContext: "bank_payment_offer",
         paymentNoticeOfferId: offer.offerId,
       });
-      if (sent)
-        await respondToBankPaymentOfferWithGroupState(message, "settled");
+      if (sent === null) return;
+      if (sent === "stored" && settleOnlyEnqueuedTokens) {
+        setStatus(t("bankPaymentOfferSettleNotSent"));
+        return;
+      }
+      await respondToBankPaymentOfferWithGroupState(message, "settled");
     },
     [
       contacts,
       getBankPaymentOfferForSettlement,
       isBankPaymentOfferCanceled,
-      payContactWithCashuMessage,
       respondToBankPaymentOfferWithGroupState,
+      sendTokenMessage,
       setStatus,
+      settleOnlyEnqueuedTokens,
       t,
       walletOpRunning,
     ],
