@@ -569,6 +569,25 @@ describe("what a reaction's handling leaves for later", () => {
     ]);
   });
 
+  it("stores a reaction to an unknown sender's message once the sender is saved, without a restart", async () => {
+    const unknownSenderMessage = createStoredMessage({
+      contactId: buildUnknownContactId(peerPubkey) ?? "",
+    });
+    const harness = createHarness({ messages: [unknownSenderMessage] });
+    await processReactionInboxEvent(reactionAdded(), harness.ctx);
+    expect(harness.reactions).toEqual([]);
+
+    unknownSenderMessage.contactId = "contact-1";
+    await retryDeferredReactions(harness.ctx);
+
+    expect(harness.reactions).toEqual([
+      expect.objectContaining({
+        messageId: TARGET_RUMOR_ID,
+        wrapId: REACTION_ID,
+      }),
+    ]);
+  });
+
   it("keeps an unknown sender's message final while a reaction to it waits for the sender to be saved", async () => {
     const harness = createHarness();
     await processReactionInboxEvent(reactionAdded(), harness.ctx);
