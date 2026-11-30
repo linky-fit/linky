@@ -4,8 +4,6 @@ import { FOR_NOW } from "@linky-fit/linky-core/lib/storeWrite";
 import { useDisplayContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useProfileCache } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
-import { useChatReadCursorSync } from "@linky-fit/linky-core/react/messages/useChatReadCursorSync";
-import { useChatSeenReceiptSync } from "@linky-fit/linky-core/react/messages/useChatSeenReceiptSync";
 import {
   usePendingUnknownContactAdd,
   useRestoreContactsWithUnread,
@@ -35,7 +33,7 @@ import { logPayStep } from "@linky-fit/linky-core/state/wallet/paymentLog";
 import { useCallback, useMemo } from "react";
 import { useNavigate } from "../navigation/navigate";
 import { useAppActive } from "../shell/useAppActive";
-import { useOpenChatId } from "./openChat";
+import { useOpenChatId, useOpenChatReadSync } from "./openChat";
 
 // Bank payment offers and on-chain transfers arrive with their own stages; until then their events stay unapplied and come back on every start.
 const NO_BANK_OFFERS = () => [];
@@ -183,19 +181,13 @@ export function MessagesSync({
         : (contacts.find((contact) => contact.id === openChatId) ?? null),
     [contacts, openChatId],
   );
-  useChatReadCursorSync({
+  useOpenChatReadSync({
     chatMessages: openChatMessages,
     conversations,
     documentVisible: active,
     hydrated,
     route,
-    selectedContact: openContact,
-  });
-  useChatSeenReceiptSync({
-    chatMessages: openChatMessages,
-    documentVisible: active,
     seenReceiptsEnabledAtSec,
-    route,
     selectedContact: openContact,
     sentUpToSecByPubkeyRef: peerSeen.sentUpToSecByPubkeyRef,
   });

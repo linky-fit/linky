@@ -96,6 +96,17 @@ const PAGE_SIZE = 60;
 const chatIdOf = (id: string) => id;
 const keyOfRow = (viewModel: ChatMessageViewModel) => viewModel.message.id;
 
+const newestShownAtSec = (
+  rows: ReadonlyArray<ChatMessageViewModel>,
+  keys: ReadonlyArray<string>,
+): number =>
+  Math.max(
+    0,
+    ...rows
+      .filter((row) => keys.includes(keyOfRow(row)))
+      .map((row) => row.message.createdAtSec || 0),
+  );
+
 /** The conversation ids the device knows: saved contacts, unknown senders and peers opened from a search. */
 const useKnownChatIds = (): ReadonlyArray<string> | null => {
   const contacts = useAtomValue(contactsAtom);
@@ -142,24 +153,39 @@ function Conversation({
 }) {
   const { t } = useTranslation();
   const contact = useChatContactById(chatId);
-  usePublishOpenChat(chatId);
+  const [shownUpToSec, setShownUpToSec] = useState(0);
+  usePublishOpenChat(chatId, shownUpToSec);
+  const onShown = useCallback(
+    (atSec: number) => setShownUpToSec((current) => Math.max(current, atSec)),
+    [],
+  );
   if (contact === null)
     return (
       <AppScreen route={route} fill>
         <EmptyState title={t("contactNotFound")} />
       </AppScreen>
     );
-  return <ConversationBody route={route} chatId={chatId} contact={contact} />;
+  return (
+    <ConversationBody
+      route={route}
+      chatId={chatId}
+      contact={contact}
+      onShown={onShown}
+    />
+  );
 }
 
 function ConversationBody({
   route,
   chatId,
   contact,
+  onShown,
 }: {
   readonly route: RouteOf<"chat">;
   readonly chatId: string;
   readonly contact: ChatSelectedContact;
+  /** Called with the newest message time among the rows on screen. */
+  readonly onShown: (atSec: number) => void;
 }) {
   const { lang, t } = useTranslation();
   const setStatus = useSetStatus();
@@ -442,6 +468,9 @@ function ConversationBody({
               )
             }
             onAwayFromStartChange={setAway}
+            onViewableKeysChange={(keys) =>
+              onShown(newestShownAtSec(rows, keys))
+            }
             empty={<EmptyState title={t("chatEmpty")} />}
             renderItem={(viewModel) => (
               <ChatMessageRow
