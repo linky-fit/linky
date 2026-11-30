@@ -71,6 +71,22 @@ export const parseChatMessageContent = boundedMemo(
   5_000,
 );
 
+/** Whether the conversation offers to edit `message`. */
+export const canEditChatMessage = (message: LocalNostrMessage): boolean => {
+  const parsed = parseChatMessageContent(message.content);
+  return (
+    message.direction === "out" &&
+    Boolean((message.rumorId ?? "").trim()) &&
+    !isDeletedMessage(message) &&
+    !parsed.isCashuToken &&
+    !parsed.paymentRequestInfo &&
+    !parsed.privateImageInfo &&
+    !parsed.bankPaymentOfferInfo &&
+    !parsed.declineInfo &&
+    !parsed.sharedListing
+  );
+};
+
 const NO_REACTIONS: readonly ChatReactionChip[] = [];
 
 const chipsByReactions = new WeakMap<
@@ -275,16 +291,7 @@ export const buildChatMessageViewModels = ({
         message.direction === "in" &&
         !message.isEdited &&
         paymentRequestStatus === "requested",
-      canEdit:
-        message.direction === "out" &&
-        Boolean(rumorId) &&
-        !isDeleted &&
-        !parsed.isCashuToken &&
-        !parsed.paymentRequestInfo &&
-        !parsed.privateImageInfo &&
-        !parsed.bankPaymentOfferInfo &&
-        !parsed.declineInfo &&
-        !parsed.sharedListing,
+      canEdit: canEditChatMessage(message),
       canDelete:
         Boolean(rumorId) &&
         !isDeleted &&

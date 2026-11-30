@@ -1,4 +1,5 @@
 import { RegistryContext, useAtom } from "@linky-fit/linkstr-react";
+import { canEditChatMessage } from "@linky-fit/linky-core/lib/chatMessageViewModels";
 import { useChatDraft } from "@linky-fit/linky-core/react/messages/useChatComposer";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import type {
@@ -74,6 +75,16 @@ export const useConversationComposer = (
   const replyContext = replyIn(messages, replies[chatId]);
   const editContext = editIn(messages, edits[chatId]);
 
+  const editIsSendable = useCallback(() => {
+    const edit = registry.get(editsAtom)[chatId];
+    return (
+      edit !== undefined &&
+      latestMessages.current.some(
+        (message) =>
+          message.id === edit.messageId && canEditChatMessage(message),
+      )
+    );
+  }, [chatId, latestMessages, registry]);
   const readReplyContext = useCallback(
     () => replyIn(latestMessages.current, registry.get(repliesAtom)[chatId]),
     [chatId, latestMessages, registry],
@@ -156,6 +167,7 @@ export const useConversationComposer = (
       clear,
       draft,
       editContext,
+      editIsSendable,
       endEdit,
       onCancelEdit,
       onCancelReply,
@@ -174,6 +186,7 @@ export const useConversationComposer = (
       clear,
       draft,
       editContext,
+      editIsSendable,
       endEdit,
       onCancelEdit,
       onCancelReply,
