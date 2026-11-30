@@ -2,6 +2,7 @@ import { ContactId, type ConversationsRepository } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import React from "react";
 import type { PeerSeenWindow } from "../../lib/seenReceiptInbox";
+import type { SentSeenReceipts } from "../../lib/sentSeenReceipts";
 import { NO_WRITE, runWrite, type WriteOutcome } from "../../lib/storeWrite";
 import { useLatest } from "../useLatest";
 
@@ -14,6 +15,8 @@ interface PeerSeenContact {
 interface UsePeerSeenWindowsParams {
   contacts: readonly PeerSeenContact[];
   conversations: ConversationsRepository;
+  /** Where the receipts sent are kept across starts; without it they live in memory, rebuilt from the echoes. */
+  sentReceipts?: SentSeenReceipts | undefined;
 }
 
 /**
@@ -24,21 +27,27 @@ interface UsePeerSeenWindowsParams {
 export const usePeerSeenWindows = ({
   contacts,
   conversations,
+  sentReceipts,
 }: UsePeerSeenWindowsParams) => {
   const contactsLatestRef = useLatest(contacts);
   const peerSeenWrittenByContactIdRef = React.useRef(
     new Map<string, PeerSeenWindow>(),
   );
-  const sentUpToSecByPubkeyRef = React.useRef(new Map<string, number>());
+  const sentUpToSecByPubkeyRef = React.useMemo(
+    () => ({ current: new Map(sentReceipts?.entries()) }),
+    [sentReceipts],
+  );
 
+  /** True once the receipt is kept across starts. */
   const recordSentSeenReceipt = React.useCallback(
-    (peerPubkey: string, seenUpToSec: number) => {
+    (peerPubkey: string, seenUpToSec: number): boolean => {
       const key = peerPubkey.trim();
-      if (!key) return;
+      if (!key) return false;
       const sent = sentUpToSecByPubkeyRef.current;
       if (seenUpToSec > (sent.get(key) ?? 0)) sent.set(key, seenUpToSec);
+      return sentReceipts?.record(key, seenUpToSec) ?? false;
     },
-    [],
+    [sentReceipts, sentUpToSecByPubkeyRef],
   );
 
   const getPeerSeenWindow = React.useCallback(

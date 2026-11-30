@@ -24,6 +24,8 @@ interface UseChatSeenReceiptSyncParams {
   selectedContact: SeenReceiptContact | null;
   /** "Already reported up to" per peer pubkey, echo-seeded by the inbox. */
   sentUpToSecByPubkeyRef: React.MutableRefObject<Map<string, number>>;
+  /** Called once a receipt is sent, to keep it across starts. */
+  recordSentSeenReceipt?: (peerPubkey: string, seenUpToSec: number) => void;
 }
 
 /**
@@ -38,6 +40,7 @@ export const useChatSeenReceiptSync = ({
   route,
   selectedContact,
   sentUpToSecByPubkeyRef,
+  recordSentSeenReceipt,
 }: UseChatSeenReceiptSyncParams): void => {
   const { sendSeenReceipt } = useLinkstrCommands();
   const inFlightRef = React.useRef(false);
@@ -73,7 +76,10 @@ export const useChatSeenReceiptSync = ({
       }),
     ).then((exit) => {
       inFlightRef.current = false;
-      if (Exit.isSuccess(exit)) return;
+      if (Exit.isSuccess(exit)) {
+        recordSentSeenReceipt?.(peerPubkey, target);
+        return;
+      }
       // Roll back only our own optimistic bump; an echo may have raced past it.
       if (sentByPubkey.get(peerPubkey) !== target) return;
       if (lastSentUpToSec > 0) sentByPubkey.set(peerPubkey, lastSentUpToSec);
@@ -84,6 +90,7 @@ export const useChatSeenReceiptSync = ({
     documentVisible,
     route,
     seenReceiptsEnabledAtSec,
+    recordSentSeenReceipt,
     selectedContact,
     sendSeenReceipt,
     sentUpToSecByPubkeyRef,

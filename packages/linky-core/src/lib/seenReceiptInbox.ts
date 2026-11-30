@@ -24,7 +24,8 @@ export interface SeenReceiptInboxContext {
   identitySinceSec: number | null;
   isBlockedPubkey: (pubkey: string) => boolean;
   nowSec: number;
-  recordSentSeenReceipt: (peerPubkey: string, seenUpToSec: number) => void;
+  /** True once the receipt is kept across starts. */
+  recordSentSeenReceipt: (peerPubkey: string, seenUpToSec: number) => boolean;
 }
 
 /**
@@ -72,13 +73,11 @@ export const applySeenReceiptReceived = (
 /**
  * Echo of a receipt we sent (this or another device). Seeds the "already
  * reported up to" map so sessions and devices don't resend receipts the peer
- * already has. The map lives in memory only, so the echo stays for now and
+ * already has. Where the map lives in memory only, the echo stays for now and
  * the 2-day inbox replay restores it on every startup.
  */
 export const applyOwnSeenReceiptConfirmed = (
   event: OwnSeenReceiptConfirmed,
   ctx: SeenReceiptInboxContext,
-): Promise<WriteOutcome> => {
-  ctx.recordSentSeenReceipt(event.to, event.seenUpToSec);
-  return FOR_NOW;
-};
+): Promise<WriteOutcome> =>
+  ctx.recordSentSeenReceipt(event.to, event.seenUpToSec) ? NO_WRITE : FOR_NOW;

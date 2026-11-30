@@ -121,7 +121,7 @@ interface UseLinkstrInboxSyncParams {
     messageId?: string;
   }) => void;
   pushToast: (message: string, options?: PushToastOptions) => void;
-  recordSentSeenReceipt: (peerPubkey: string, seenUpToSec: number) => void;
+  recordSentSeenReceipt: SeenReceiptInboxContext["recordSentSeenReceipt"];
   markLocalNostrMessageDeleted: ChatInboxContext["markLocalNostrMessageDeleted"];
   route: RouteWithOptionalId;
   softDeleteLocalNostrReactionsByWrapIds: ReactionInboxContext["softDeleteLocalNostrReactionsByWrapIds"];
