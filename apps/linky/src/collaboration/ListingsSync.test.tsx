@@ -78,6 +78,19 @@ const fake = vi.hoisted(
   } => ({ store: null, held: null, gate: Promise.resolve() }),
 );
 
+/** While set, the app leaves the foreground the moment the publisher starts listening for it. */
+const leaving = vi.hoisted(() => ({ onSubscribe: false }));
+
+vi.mock("../platform/appHidden", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../platform/appHidden")>();
+  return {
+    subscribeAppHidden: (listener: () => void) => {
+      if (leaving.onSubscribe) listener();
+      return actual.subscribeAppHidden(listener);
+    },
+  };
+});
+
 vi.mock("@linky-fit/linky-core/state/session/store", async (importOriginal) => {
   const actual =
     await importOriginal<
@@ -463,6 +476,29 @@ describe("the shell's listings owner", () => {
     if (latest === undefined) throw new Error("no document");
     expect((await readAs(bob, latest)).document.cash).toBe("want");
   }, 20_000);
+
+  it("passes the stored documents' listings on when the app leaves the foreground as they are read", async () => {
+    const { published, setNetwork, release } = await mount({
+      held: "peerListings",
+    });
+    await setNetwork(true);
+    leaving.onSubscribe = true;
+    try {
+      await release();
+    } finally {
+      leaving.onSubscribe = false;
+    }
+    await expect
+      .poll(() => listingsEvents(published).length, { timeout: 5_000 })
+      .toBeGreaterThan(0);
+    const [event] = listingsEvents(published);
+    if (event === undefined) throw new Error("no document");
+    expect(
+      (await readAs(dave, event)).document.passedOn?.map(
+        ({ listing }) => listing.title,
+      ),
+    ).toEqual(["Chair"]);
+  });
 
   it("sends a waiting publish at once when the app leaves the foreground, before the network gate closes", async () => {
     const { published, settings, setNetwork } = await mount();
