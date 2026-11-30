@@ -1,0 +1,227 @@
+import {
+  encodeNsec,
+  NostrSecretKey,
+  type ProfileMetadata,
+} from "@linky-fit/linkstr";
+import {
+  SecretsNotSaved,
+  type SecretStore,
+} from "@linky-fit/linky-core/platform/identitySecrets";
+import {
+  makeTestAppRegistry,
+  memoryKv,
+  signedInSession,
+  testPlatformPorts,
+} from "@linky-fit/linky-core/testing/appRegistry";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
+import {
+  CONTACTS_ONBOARDING_HAS_BACKUPED_KEYS_STORAGE_KEY,
+  NOSTR_ATTACHED_NSEC_STORAGE_KEY,
+  NOSTR_IDENTITY_SOURCE_STORAGE_KEY,
+  NOSTR_NSEC_STORAGE_KEY,
+} from "@linky-fit/linky-core/utils/constants";
+import {
+  createSlip39Seed,
+  deriveNostrKeysFromSlip39,
+} from "@linky-fit/linky-core/utils/slip39Nostr";
+import { Effect, Exit } from "effect";
+import * as Clipboard from "expo-clipboard";
+import {
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+  type Mock,
+} from "vitest";
+import { byTestId, press } from "../../../test/dom";
+import { render, settle } from "../../../test/render";
+
+const CUSTOM = encodeNsec(NostrSecretKey.make(createSecretKey(7)));
+
+const fake: {
+  items: Map<string, string>;
+  refuseNsec: boolean;
+  publishProfile: Mock<(metadata: ProfileMetadata) => Promise<Exit.Exit<void>>>;
+  setIdentity: Mock<(row: unknown) => Effect.Effect<void>>;
+  appendNotices: Mock<(input: unknown) => Promise<void>>;
+} = vi.hoisted(() => ({
+  items: new Map(),
+  refuseNsec: false,
+  publishProfile: vi.fn(),
+  setIdentity: vi.fn(),
+  appendNotices: vi.fn(async () => {}),
+}));
+
+vi.mock("../../platform/secretStore", () => {
+  const store: SecretStore = {
+    read: async (key) => fake.items.get(key) ?? null,
+    writeSet: async (entries) => {
+      for (const [key, value] of Object.entries(entries)) {
+        if (key === NOSTR_NSEC_STORAGE_KEY && fake.refuseNsec)
+          throw new SecretsNotSaved([key]);
+        fake.items.set(key, value);
+      }
+    },
+    remove: async (key) => void fake.items.delete(key),
+  };
+  return { deviceSecretStore: store };
+});
+vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
+  useLinkstrCommands: () => ({
+    publishProfile: fake.publishProfile,
+    fetchProfile: async () => Exit.fail("offline"),
+  }),
+}));
+vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
+  useInboxCursorsRepository: () => null,
+  useIdentityRepository: () => ({ set: fake.setIdentity }),
+}));
+vi.mock("@linky-fit/linky-core/react/messages/useMessagesCommands", () => ({
+  useMessagesCommands: () => ({
+    appendIdentityChangeNotices: fake.appendNotices,
+  }),
+}));
+vi.mock("@linky-fit/linky-core/utils/npubCashOwnedAddress", () => ({
+  fetchOwnedLightningAddress: async () => null,
+}));
+vi.mock("@linky-fit/linky-core/react/profile/useEffectiveProfile", () => ({
+  useEffectiveProfile: () => ({
+    effectiveMyLightningAddress: "me@linky.fit",
+    effectiveProfileName: "Me Myself",
+    effectiveProfilePicture: null,
+  }),
+}));
+
+import { MasterKeysScreen } from "./MasterKeysScreen";
+import { NostrIdentityScreen } from "./NostrIdentityScreen";
+
+let seed = "";
+let derived = "";
+
+beforeAll(async () => {
+  seed = (await createSlip39Seed()) ?? "";
+  derived = (await deriveNostrKeysFromSlip39(seed))?.nsec ?? "";
+});
+
+afterEach(() => {
+  fake.items.clear();
+  fake.refuseNsec = false;
+  fake.publishProfile.mockReset();
+  fake.setIdentity.mockReset();
+  fake.appendNotices.mockClear();
+  vi.mocked(Clipboard.setStringAsync).mockClear();
+  vi.mocked(Clipboard.getStringAsync).mockReset();
+});
+
+const mount = async (identity: "derived" | "custom") => {
+  const nsec = identity === "derived" ? derived : CUSTOM;
+  fake.items.set(NOSTR_NSEC_STORAGE_KEY, nsec);
+  if (identity === "custom")
+    fake.items.set(NOSTR_ATTACHED_NSEC_STORAGE_KEY, CUSTOM);
+  const { kv, items } = memoryKv({
+    [NOSTR_IDENTITY_SOURCE_STORAGE_KEY]: identity,
+  });
+  const reload = vi.fn();
+  const base = testPlatformPorts({ kv });
+  const registry = makeTestAppRegistry({
+    ports: { ...base, lifecycle: { ...base.lifecycle, reload } },
+    session: signedInSession({ nsec, slip39Seed: seed }),
+  });
+  fake.publishProfile.mockResolvedValue(Exit.succeed(undefined));
+  fake.setIdentity.mockReturnValue(Effect.void);
+  const container = await render(<NostrIdentityScreen />, registry);
+  await settle();
+  return { container, kvItems: items, reload };
+};
+
+describe("NostrIdentityScreen", () => {
+  it("marks the derived identity in use and copies its nsec only on the second press", async () => {
+    const { container } = await mount("derived");
+    expect(
+      byTestId(container, "nostr-identity-current")?.textContent,
+    ).toContain("Me Myself");
+    await press(byTestId(container, "copy-nostr-keys"));
+    expect(Clipboard.setStringAsync).not.toHaveBeenCalled();
+    await press(byTestId(container, "copy-nostr-keys"));
+    expect(Clipboard.setStringAsync).toHaveBeenCalledExactlyOnceWith(derived);
+  });
+
+  it("switches to a pasted custom identity: publishes its profile, stores it, mirrors it and restarts", async () => {
+    vi.mocked(Clipboard.getStringAsync).mockResolvedValue(CUSTOM);
+    const { container, kvItems, reload } = await mount("derived");
+    await press(byTestId(container, "paste-nostr-keys"));
+    await settle();
+    // Relays did not answer, so the user picks the profile the identity publishes.
+    expect(fake.publishProfile).not.toHaveBeenCalled();
+    await press(byTestId(document.body, "identity-profile-confirm"));
+    await settle();
+    expect(fake.publishProfile).toHaveBeenCalledOnce();
+    expect(fake.items.get(NOSTR_NSEC_STORAGE_KEY)).toBe(CUSTOM);
+    expect(fake.items.get(NOSTR_ATTACHED_NSEC_STORAGE_KEY)).toBe(CUSTOM);
+    expect(kvItems.get(NOSTR_IDENTITY_SOURCE_STORAGE_KEY)).toBe("custom");
+    expect(fake.setIdentity).toHaveBeenCalledWith(
+      expect.objectContaining({ nsec: CUSTOM, source: "custom" }),
+    );
+    expect(fake.appendNotices).toHaveBeenCalledWith(
+      expect.objectContaining({ identitySource: "custom" }),
+    );
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("stays on the old identity and restarts nothing when the device does not keep the new one", async () => {
+    vi.mocked(Clipboard.getStringAsync).mockResolvedValue(CUSTOM);
+    fake.refuseNsec = true;
+    const { container, kvItems, reload } = await mount("derived");
+    await press(byTestId(container, "paste-nostr-keys"));
+    await settle();
+    await press(byTestId(document.body, "identity-profile-confirm"));
+    await settle();
+    expect(fake.publishProfile).toHaveBeenCalledOnce();
+    expect(fake.items.get(NOSTR_NSEC_STORAGE_KEY)).toBe(derived);
+    expect(fake.items.has(NOSTR_ATTACHED_NSEC_STORAGE_KEY)).toBe(false);
+    expect(kvItems.get(NOSTR_IDENTITY_SOURCE_STORAGE_KEY)).toBe("derived");
+    expect(fake.setIdentity).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("with a custom identity switches back to the derived one on the second press, keeping the custom one attached", async () => {
+    const { container, kvItems, reload } = await mount("custom");
+    const toDerived = () => byTestId(container, "switch-to-derived-identity");
+    await press(toDerived());
+    expect(fake.publishProfile).not.toHaveBeenCalled();
+    await press(toDerived());
+    await settle();
+    await press(byTestId(document.body, "identity-profile-confirm"));
+    await settle();
+    expect(fake.items.get(NOSTR_NSEC_STORAGE_KEY)).toBe(derived);
+    expect(fake.items.get(NOSTR_ATTACHED_NSEC_STORAGE_KEY)).toBe(CUSTOM);
+    expect(kvItems.get(NOSTR_IDENTITY_SOURCE_STORAGE_KEY)).toBe("derived");
+    expect(reload).toHaveBeenCalledOnce();
+  });
+});
+
+describe("MasterKeysScreen", () => {
+  it("masks the recovery seed until the user shows it and copies it only when asked", async () => {
+    const { kv, items } = memoryKv();
+    const registry = makeTestAppRegistry({
+      ports: testPlatformPorts({ kv }),
+      session: signedInSession({ slip39Seed: seed }),
+    });
+    const container = await render(<MasterKeysScreen />, registry);
+    const words = () => byTestId(container, "seed-words")?.textContent ?? "";
+    const first = seed.split(" ")[0] ?? "";
+    expect(words()).not.toContain(first);
+    expect(Clipboard.setStringAsync).not.toHaveBeenCalled();
+    await press(byTestId(container, "seed-toggle"));
+    expect(words()).toContain(first);
+    await press(byTestId(container, "seed-copy"));
+    await settle();
+    expect(Clipboard.setStringAsync).toHaveBeenCalledExactlyOnceWith(seed);
+    expect(items.get(CONTACTS_ONBOARDING_HAS_BACKUPED_KEYS_STORAGE_KEY)).toBe(
+      "1",
+    );
+  });
+});

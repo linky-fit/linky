@@ -14,7 +14,7 @@ import {
 
 const mocks = vi.hoisted(() => ({ reportAppLog: vi.fn() }));
 
-vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
+vi.mock("../inspector/appLog", () => ({
   reportAppLog: mocks.reportAppLog,
 }));
 

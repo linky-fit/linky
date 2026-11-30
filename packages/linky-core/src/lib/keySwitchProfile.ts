@@ -4,14 +4,14 @@ import {
   type Pubkey,
 } from "@linky-fit/linkstr";
 import { Exit, Struct } from "effect";
-import { deriveDefaultLightningAddress } from "@linky-fit/linky-core/lib/derivedProfile";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { getProfileNip05 } from "../../utils/nostrNip05";
+import { deriveDefaultLightningAddress } from "./derivedProfile";
+import { reportAppLog } from "../inspector/appLog";
+import { getProfileNip05 } from "../utils/nostrNip05";
 import type {
   IdentityProfileCheck,
   IdentityProfileSource,
   IdentitySwitchTarget,
-} from "@linky-fit/linky-core/state/session/identity";
+} from "../state/session/identity";
 
 export interface IdentitySwitchCheck {
   check: IdentityProfileCheck;
