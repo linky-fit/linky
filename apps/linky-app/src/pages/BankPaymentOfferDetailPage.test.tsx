@@ -6,7 +6,7 @@ import type { BankOfferStatus } from "@linky-fit/proxy-payment";
 import type { LocalNostrMessage } from "../app/types/appTypes";
 import { createLinkyBankPaymentOfferEvent } from "../testUtils/bankPaymentOfferEvent";
 import { createSecretKey } from "../testUtils/nostrKeys";
-import { pickFile } from "../utils/pickFile";
+import { pickFile } from "../platform/pickFile";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { BankPaymentOfferDetailPage } from "./BankPaymentOfferDetailPage";
 
@@ -34,7 +34,7 @@ vi.mock("../app/hooks/shell", async () => ({
   }),
 }));
 
-vi.mock("../utils/pickFile", () => ({ pickFile: vi.fn() }));
+vi.mock("../platform/pickFile", () => ({ pickFile: vi.fn() }));
 
 vi.mock("../components/PrivateImageBubble", () => ({
   PrivateImageBubble: () => <div data-testid="payment-confirmation-image" />,

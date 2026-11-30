@@ -38,7 +38,7 @@ import {
   type ProfileDraft,
 } from "../../state/contacts/profiles";
 import { currentNpubAtom, currentNsecAtom } from "../../state/session/session";
-import type { FilePickerHandle } from "../../../utils/pickFile";
+import type { FilePickerHandle } from "../../../platform/pickFile";
 import { nowSeconds } from "../../../utils/time";
 import { useOwnProxyPaymentCurrencies } from "./useProxyPaymentCurrencies";
 import { useSetStatus, useTranslation } from "../shell";

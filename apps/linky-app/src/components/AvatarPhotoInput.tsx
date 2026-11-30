@@ -9,8 +9,8 @@ import type { ImageCropCenter } from "@linky-fit/ui";
 import React from "react";
 import type { Translate } from "../i18n";
 import { createSquareAvatarDataUrl } from "../utils/image";
-import type { FilePickerHandle } from "../utils/pickFile";
-import { pickFile } from "../utils/pickFile";
+import type { FilePickerHandle } from "../platform/pickFile";
+import { pickFile } from "../platform/pickFile";
 
 interface PendingPhoto {
   file: File;

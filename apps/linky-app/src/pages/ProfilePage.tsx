@@ -34,7 +34,7 @@ import { ProfileAvatarEditor } from "../components/ProfileAvatarEditor";
 import { ProfileShareSheet } from "../components/ProfileShareSheet";
 import { OwnLightningAddressClaimedModal } from "../components/OwnLightningAddressClaimedModal";
 import { parseProfileGeneralStatus } from "../nostrStatus";
-import type { FilePickerHandle } from "../utils/pickFile";
+import type { FilePickerHandle } from "../platform/pickFile";
 import {
   formatShortLightningAddress,
   formatShortNpub,

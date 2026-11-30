@@ -148,7 +148,7 @@ import { formatChatDayLabel, normalizeLocale } from "../utils/formatting";
 import type { MintIcon } from "../utils/mint";
 import { normalizeNpubIdentifier } from "../utils/nostrNpub";
 import { boundedMemo } from "../utils/boundedMemo";
-import { pickFiles } from "../utils/pickFile";
+import { pickFiles } from "../platform/pickFile";
 import { nowSeconds } from "../utils/time";
 import { isDeletedMessage } from "../app/lib/deletedMessage";
 

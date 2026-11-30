@@ -37,6 +37,7 @@ import {
 } from "../app/lib/listings";
 import {
   getChatAttachmentRejection,
+  isDecodableImage,
   uploadPrivateImage,
 } from "../app/lib/privateImageMessage";
 import {
@@ -57,7 +58,7 @@ import { ListingImage } from "../components/ListingImage";
 import { navigateTo } from "../hooks/useRouting";
 import type { I18nKey } from "../i18n";
 import { getUnknownErrorMessage } from "../utils/unknown";
-import { pickFile } from "../utils/pickFile";
+import { pickFile } from "../platform/pickFile";
 import { nowSeconds } from "../utils/time";
 
 const SIDE_KEYS: Record<ListingSide, I18nKey> = {
@@ -199,8 +200,22 @@ export function ListingFormPage({
     const rejection = file.type.startsWith("image/")
       ? getChatAttachmentRejection(file)
       : "chatAttachmentUnsupported";
-    setError(rejection ? t(rejection) : null);
-    if (!rejection) setPickedImage(file);
+    if (rejection) {
+      setError(t(rejection));
+      return;
+    }
+    // A picked file can still be unreadable or no image the browser decodes.
+    if (!(await isDecodableImage(file))) {
+      reportAppLog({
+        tag: "listings.imageUnreadable",
+        summary: "Picked listing photo could not be read",
+        payload: { fileType: file.type, size: file.size },
+      });
+      setError(t("listingImageUnreadable"));
+      return;
+    }
+    setError(null);
+    setPickedImage(file);
   };
 
   const removeImage = () => {

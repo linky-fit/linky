@@ -82,7 +82,7 @@ import { buildLinkstrConfig } from "./useLinkstrConfigSync";
 import { clearLegacyLaneStorage } from "../migrations/laneToShardMigration";
 import { runWrite } from "../lib/storeWrite";
 import { localStorageKv, safeLocalStorageSet } from "../../utils/storage";
-import type { FilePickerHandle } from "../../utils/pickFile";
+import type { FilePickerHandle } from "../../platform/pickFile";
 import { nowSeconds } from "../../utils/time";
 import { prepareProfilePicture } from "../lib/profilePicture";
 import {

@@ -1456,6 +1456,7 @@ export const pt = {
   listingImageReplace: "Trocar foto",
   listingImageRemove: "Remover foto",
   listingImageUploading: "Enviando foto…",
+  listingImageUnreadable: "Não foi possível ler esta foto. Escolha outra.",
   listingImageUploadFailed: "Não foi possível enviar a foto. Tente novamente.",
   listingVia: "via",
   listingViaLead: "Chegou até você pelos seus contatos. Pergunte a eles:",

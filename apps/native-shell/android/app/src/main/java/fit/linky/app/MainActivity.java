@@ -152,6 +152,7 @@ public class MainActivity extends BridgeActivity {
 		// uses bridgePreferences and beaconBridge — so they must be initialized first.
 		bridgePreferences = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
 		beaconBridge = new LinkyNativeBeaconBridge(this, bridgePreferences);
+		registerPlugin(LinkyFilePickerPlugin.class);
 		super.onCreate(savedInstanceState);
 		activeInstanceRef = new WeakReference<>(this);
 		getOnBackPressedDispatcher().addCallback(this, appNavigationBackCallback);

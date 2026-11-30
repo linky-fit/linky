@@ -37,7 +37,7 @@ import {
   SLIP39_WORD_COUNT,
 } from "../utils/slip39Input";
 import { AvatarPhotoInput } from "./AvatarPhotoInput";
-import type { FilePickerHandle } from "../utils/pickFile";
+import type { FilePickerHandle } from "../platform/pickFile";
 import { StickyTopBar } from "./StickyTopBar";
 import { SelfieCaptureModal } from "./SelfieCaptureModal";
 

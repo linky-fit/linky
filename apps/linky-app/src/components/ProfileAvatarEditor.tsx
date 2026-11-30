@@ -2,7 +2,7 @@ import { Avatar, Icon, OptionTile, Row, Stack } from "@linky-fit/ui";
 import React from "react";
 import type { Translate } from "../i18n";
 import { formatShortNpub } from "../utils/formatting";
-import type { FilePickerHandle } from "../utils/pickFile";
+import type { FilePickerHandle } from "../platform/pickFile";
 import { AvatarPhotoInput } from "./AvatarPhotoInput";
 
 interface ProfileAvatarEditorProps {
