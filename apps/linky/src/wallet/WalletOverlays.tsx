@@ -230,8 +230,8 @@ const useExactAmount = () => {
 
 /**
  * A NUT-18 payment request held for review: its amount (or a field for it),
- * payee, paying mint and fees, and warnings for a mint it adds, a payee
- * other than the conversation's and a plain-HTTP transport.
+ * where the proofs go, paying mint and fees, and warnings for a mint it adds,
+ * a destination other than the conversation's contact and a plain-HTTP one.
  */
 function CashuPaymentRequestConfirm({
   confirmation,
@@ -252,20 +252,23 @@ function CashuPaymentRequestConfirm({
     summary,
   } = confirmation;
   const description = summary ?? request.description;
+  // The wallet sends the proofs over the request's first usable transport.
+  const postUrl =
+    request.preferredTransport === "post" ? request.transportPostUrl : null;
   const recipient =
-    recipientName ||
-    (request.transportPubkeyHex !== null
-      ? formatShortNpub(encodeNpub(request.transportPubkeyHex))
-      : request.transportPostUrl !== null
-        ? (hostOf(request.transportPostUrl) ?? request.transportPostUrl)
-        : null);
+    postUrl !== null
+      ? (hostOf(postUrl) ?? postUrl)
+      : recipientName ||
+        (request.transportPubkeyHex !== null
+          ? formatShortNpub(encodeNpub(request.transportPubkeyHex))
+          : null);
+  const notTheChatContact =
+    postUrl !== null ? confirmation.chat !== null : recipientDiffers;
   const paymentMint =
     quote === null
       ? null
       : formatMintHost(quote._tag === "Direct" ? quote.mint : quote.targetMint);
-  const insecureTransport =
-    request.transportPubkeyHex === null &&
-    (request.transportPostUrl ?? "").toLowerCase().startsWith("http://");
+  const insecureTransport = (postUrl ?? "").toLowerCase().startsWith("http://");
   const close = () => commands?.().closeCashuPaymentRequestConfirmation();
 
   const meta = (
@@ -312,7 +315,7 @@ function CashuPaymentRequestConfirm({
           title={t("paymentRequestAddMint").replace("{mint}", paymentMint)}
         />
       ) : null}
-      {recipientDiffers && recipient ? (
+      {notTheChatContact && recipient ? (
         <Notice
           tone="danger"
           title={t("paymentRequestOtherRecipient").replace(
