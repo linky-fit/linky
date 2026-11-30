@@ -9,6 +9,9 @@ import { expect, test, type Page } from "@playwright/test";
  */
 const pathRouting = (): boolean => test.info().project.name === "expo";
 
+/** Whether the test runs against the Expo web build, for helpers whose screens differ between the apps. */
+export const onExpoBuild = pathRouting;
+
 export const routeUrl = (route: string): string =>
   pathRouting() ? `/${route}` : `/#${route}`;
 

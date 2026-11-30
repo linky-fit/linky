@@ -1,5 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
+import { saveContact } from "./expoAccounts";
+import { onExpoBuild } from "./routes";
 
 /**
  * Add a contact by npub and return its local contact id.
@@ -63,3 +65,24 @@ export const waitForContactStatusFetched = async (
     )
     .not.toBeNull();
 };
+
+/** Saves `npub` as a contact through the contacts tab of either app. */
+export const saveContactByNpub = async (
+  page: Page,
+  npub: string,
+): Promise<void> => {
+  if (onExpoBuild()) await saveContact(page, npub);
+  else await addContactByNpub(page, npub);
+};
+
+/** The saved contacts' rows in the contacts list of either app. */
+export const savedContactRows = (page: Page) =>
+  page.locator(
+    `[data-guide='contact-card']:not([data-guide-contact-id^='${UNKNOWN_CONTACT_ID_PREFIX}']), [data-testid=contact-row-saved]:visible`,
+  );
+
+/** The rows of unknown senders in the contacts list of either app. */
+export const unknownContactRows = (page: Page) =>
+  page.locator(
+    `[data-guide='contact-card'][data-guide-contact-id^='${UNKNOWN_CONTACT_ID_PREFIX}'], [data-testid=contact-row-unknown]:visible`,
+  );
