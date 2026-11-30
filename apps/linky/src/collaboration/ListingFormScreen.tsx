@@ -47,7 +47,7 @@ import {
   TextField,
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate, useRoute, useRouteItem } from "../navigation/navigate";
 import { routePath, upOf } from "../navigation/routes";
@@ -95,8 +95,11 @@ interface FormInitial {
  */
 function ListingForm({
   existing,
+  onRemoving,
 }: {
   readonly existing: ListingRecord | null;
+  /** Told whether this form is removing `existing`, before the row goes. */
+  readonly onRemoving?: (removing: boolean) => void;
 }) {
   const { lang, t } = useTranslation();
   const { replace } = useNavigate();
@@ -269,8 +272,10 @@ function ListingForm({
 
   const remove = useSingleFlight(async () => {
     if (done.current || !existing) return;
+    onRemoving?.(true);
     const outcome = await runWrite(repository.remove(existing.id));
     if (!outcome.ok) {
+      onRemoving?.(false);
       setError(outcome.error);
       return;
     }
@@ -495,9 +500,18 @@ export function ListingEditScreen() {
     useAtomValue(listingRecordsAtom),
     idOf,
   );
-  // Once shown, the form leaves on its own after a removal; only a listing never found sends the user up.
+  const { replace } = useNavigate();
+  const setStatus = useSetStatus();
+  // Once shown, the form leaves on its own after its own removal; a listing never found sends the user up.
   const [shown, setShown] = useState(false);
+  const [removingHere, setRemovingHere] = useState(false);
   if (record._tag === "Found" && !shown) setShown(true);
+  const removedElsewhere = record._tag === "NotFound" && shown && !removingHere;
+  useEffect(() => {
+    if (!removedElsewhere) return;
+    setStatus(t("listingNotFound"));
+    replace({ kind: "listings" });
+  }, [removedElsewhere, replace, setStatus, t]);
   if (record._tag === "NotFound" && shown) return null;
   if (route === null || record._tag === "NotFound")
     return (
@@ -510,7 +524,11 @@ export function ListingEditScreen() {
       {record._tag === "Loading" ? (
         <LoadingState label={t("loading")} />
       ) : (
-        <ListingForm key={record.value.id} existing={record.value} />
+        <ListingForm
+          key={record.value.id}
+          existing={record.value}
+          onRemoving={setRemovingHere}
+        />
       )}
     </AppScreen>
   );
