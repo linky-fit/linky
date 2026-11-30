@@ -20,6 +20,12 @@ import {
   type PublishedEvent,
 } from "@linky-fit/linkstr-react/testing";
 import { blockPubkey } from "@linky-fit/linky-core/lib/blockList";
+import {
+  useListingsPublisher,
+  useListingsRecipients,
+  useListingsWatch,
+  usePeerListingsStore,
+} from "@linky-fit/linky-core/react/collaboration/listingsSync";
 import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
 import {
   makeTestAppRegistry,
@@ -42,6 +48,7 @@ import { Atom } from "effect/reactivity";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "../../test/render";
+import { subscribeAppHidden } from "../platform/appHidden";
 import { ListingsSync } from "./ListingsSync";
 
 const DEBOUNCE_MS = 1_500;
@@ -209,7 +216,7 @@ const encodeDocument = Schema.encodeSync(
 const seedAccount = async (
   store: LinkyStore,
   kv: KeyValuePort,
-  { blockCarol = true, passOn = true } = {},
+  { blockCarol = true, passOn = true, settingsAbsent = false } = {},
 ) => {
   const contacts = makeContactsRepository(store);
   for (const [identity, groupName] of [
@@ -248,8 +255,10 @@ const seedAccount = async (
   await listing("Jam", 3, { audience: '{"kind":"group","group":"Family"}' });
   await listing("Lamp", 4, { pausedAtSec: 5 });
   const settings = makeSettingsRepository(store);
-  await run(settings.set("cashIntent", "offer"));
-  await run(settings.set("proxyPaymentCurrencies", ["EUR"]));
+  if (!settingsAbsent) {
+    await run(settings.set("cashIntent", "offer"));
+    await run(settings.set("proxyPaymentCurrencies", ["EUR"]));
+  }
   if (!passOn) await run(settings.set("passOnListings", false));
   await run(
     makePeerListingsRepository(store).record({
@@ -273,18 +282,37 @@ const seedAccount = async (
   );
 };
 
+/** The Vite app's listings controller, which publishes without waiting for its reads. */
+function ViteListingsController() {
+  const recipients = useListingsRecipients(me.pubkey);
+  usePeerListingsStore(me.pubkey);
+  useListingsWatch(recipients);
+  useListingsPublisher(me.pubkey, recipients, { subscribeAppHidden });
+  return null;
+}
+
 /**
  * The shell's listings owner over a seeded account, with the network gate in
- * the test's hand; `held` keeps one input loading until `release`. A held mute
- * list blocks Carol, as a block made on another device, when it settles.
+ * the test's hand, or the Vite controller with `vite`; `held` keeps one input
+ * loading until `release`. A held mute list blocks Carol, as a block made on
+ * another device, when it settles.
  */
-const mount = async ({ held }: { readonly held?: Input } = {}) => {
+const mount = async ({
+  held,
+  vite = false,
+  settingsAbsent = false,
+}: {
+  readonly held?: Input;
+  readonly vite?: boolean;
+  readonly settingsAbsent?: boolean;
+} = {}) => {
   const { store } = makeTestLinkyStore();
   fake.store = store;
   const { ports } = memoryKvPorts();
   await seedAccount(store, ports.kv, {
     blockCarol: held !== "muteList",
-    passOn: held !== "passOnListings",
+    passOn: settingsAbsent || held !== "passOnListings",
+    settingsAbsent,
   });
   let release = () => {};
   fake.held = held ?? null;
@@ -312,7 +340,7 @@ const mount = async ({ held }: { readonly held?: Input } = {}) => {
       />
     );
   }
-  await render(<Shell />, registry);
+  await render(vite ? <ViteListingsController /> : <Shell />, registry);
   return {
     published,
     subscriptions,
@@ -456,4 +484,22 @@ describe("the shell's listings owner", () => {
       .toBe(2);
     visibility.mockRestore();
   }, 20_000);
+});
+
+describe("the Vite app's listings controller", () => {
+  it.each<Input>(["cashIntent", "passOnListings", "proxyPaymentCurrencies"])(
+    "keeps a waiting publish's debounce when %s is read as absent",
+    async (held) => {
+      const { published, release } = await mount({
+        held,
+        vite: true,
+        settingsAbsent: true,
+      });
+      await wait(DEBOUNCE_MS - 300);
+      await release();
+      await wait(700);
+      expect(listingsEvents(published)).toHaveLength(1);
+    },
+    20_000,
+  );
 });

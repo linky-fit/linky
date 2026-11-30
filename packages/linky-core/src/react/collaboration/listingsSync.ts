@@ -17,7 +17,6 @@ import {
 import {
   listingKeysOf,
   normalizePeerListings,
-  type ListingRecord,
   type PeerListingsRepository,
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
@@ -58,30 +57,33 @@ import {
 
 const PUBLISHED_STORAGE_PREFIX = "linky.listings.published.v1.";
 const noRelays: ReadonlyArray<RelayUrl> = [];
-const NO_RECIPIENTS: ReadonlyArray<ListingsRecipient> = [];
-const NO_RECORDS: ReadonlyArray<ListingRecord> = [];
+const NO_ROWS: ReadonlyArray<never> = [];
+
+const useRecipientsRead = (ownPubkey: Pubkey | null) => {
+  const rows = useLoadedRows(useContactsRepository());
+  const blockList = useAtomValue(blockListAtom);
+  const recipients = React.useMemo(
+    () => listingsRecipients(rows ?? NO_ROWS, blockList, ownPubkey),
+    [blockList, ownPubkey, rows],
+  );
+  return { recipients, read: rows !== undefined };
+};
 
 /** The saved contacts who get a key slot in the user's listings document; `undefined` until the contacts were read. */
 export const useLoadedListingsRecipients = (
   ownPubkey: Pubkey | null,
 ): ReadonlyArray<ListingsRecipient> | undefined => {
-  const rows = useLoadedRows(useContactsRepository());
-  const blockList = useAtomValue(blockListAtom);
-  return React.useMemo(
-    () => rows && listingsRecipients(rows, blockList, ownPubkey),
-    [blockList, ownPubkey, rows],
-  );
+  const { recipients, read } = useRecipientsRead(ownPubkey);
+  return read ? recipients : undefined;
 };
 
 /** The saved contacts who get a key slot in the user's listings document. */
 export const useListingsRecipients = (
   ownPubkey: Pubkey | null,
-): ReadonlyArray<ListingsRecipient> =>
-  useLoadedListingsRecipients(ownPubkey) ?? NO_RECIPIENTS;
+): ReadonlyArray<ListingsRecipient> => useRecipientsRead(ownPubkey).recipients;
 
 const usePeerListingsRepository = (): PeerListingsRepository =>
   useAtomSuspense(peerListingsRepositoryAtom).value;
-const NO_PEER_ROWS: ReadonlyArray<never> = [];
 
 /**
  * Keeps the contacts' documents in the synced `peerListings` table, so every
@@ -94,7 +96,7 @@ export const usePeerListingsStore = (ownPubkey: Pubkey): boolean => {
   const kv = useAtomValue(platformAtom).kv;
   const repository = usePeerListingsRepository();
   const loadedRows = useLoadedRows(repository);
-  const rows = loadedRows ?? NO_PEER_ROWS;
+  const rows = loadedRows ?? NO_ROWS;
   const records = React.useMemo(
     () =>
       rows.flatMap((row) => {
@@ -201,7 +203,7 @@ export const useListingsWatch = (
   }, [watched, setWatched]);
 };
 
-/** The own proxy payment currencies as the document names them: none until the setting is set or carried over from the status; `undefined` until the setting was read. */
+/** The own proxy payment currencies as the document names them: none until the setting is set or carried over from the status. */
 const useDocumentProxyPaymentCurrencies = () => {
   const loaded = useLoadedSetting("proxyPaymentCurrencies");
   const setting = loaded ?? null;
@@ -216,7 +218,7 @@ const useDocumentProxyPaymentCurrencies = () => {
     () => (setting === null ? null : ownProxyPaymentCurrencies(setting, null)),
     [setting],
   );
-  return loaded === undefined ? undefined : currencies;
+  return { currencies, read: loaded !== undefined };
 };
 
 /**
@@ -238,43 +240,50 @@ export const useListingsPublisher = (
     readonly subscribeAppHidden: (listener: () => void) => () => void;
   },
 ): void => {
-  const records = useLoadedRows(useListingsRepository());
-  const cashIntent = useLoadedSetting("cashIntent");
+  const loadedRecords = useLoadedRows(useListingsRepository());
+  const loadedCash = useLoadedSetting("cashIntent");
   const proxyPaymentCurrencies = useDocumentProxyPaymentCurrencies();
   const peerDocuments = useAtomValue(peerListingsAtom);
-  const passOnListings = useLoadedSetting("passOnListings");
+  const loadedPassOn = useLoadedSetting("passOnListings");
   const hiddenRows = useLoadedRows(
     useAtomSuspense(hiddenListingsRepositoryAtom).value,
+  );
+  // The draft takes the values an absent setting means, so a read that finds it absent leaves the draft as it was.
+  const records = loadedRecords ?? NO_ROWS;
+  const cash = loadedCash ?? null;
+  // Unset is on.
+  const passOn = loadedPassOn ?? true;
+  const hidden = React.useMemo(
+    () => listingKeysOf(hiddenRows ?? NO_ROWS),
+    [hiddenRows],
   );
   const draft = React.useMemo(
     () =>
       buildListingsDraft({
-        records: records ?? NO_RECORDS,
-        cash: cashIntent ?? null,
-        proxyPaymentCurrencies: proxyPaymentCurrencies ?? null,
+        records,
+        cash,
+        proxyPaymentCurrencies: proxyPaymentCurrencies.currencies,
         recipients,
         peerDocuments,
-        // Unset is on.
-        passOn: passOnListings ?? true,
-        hidden: listingKeysOf(hiddenRows ?? []),
+        passOn,
+        hidden,
       }),
     [
-      cashIntent,
-      hiddenRows,
-      passOnListings,
+      cash,
+      hidden,
+      passOn,
       peerDocuments,
-      proxyPaymentCurrencies,
+      proxyPaymentCurrencies.currencies,
       recipients,
       records,
     ],
   );
-  const read = [
-    records,
-    cashIntent,
-    proxyPaymentCurrencies,
-    passOnListings,
-    hiddenRows,
-  ].every((input) => input !== undefined);
+  const read =
+    loadedRecords !== undefined &&
+    loadedCash !== undefined &&
+    proxyPaymentCurrencies.read &&
+    loadedPassOn !== undefined &&
+    hiddenRows !== undefined;
   usePublishWhenChanged({
     kv: useAtomValue(platformAtom).kv,
     storageKey: PUBLISHED_STORAGE_PREFIX + ownPubkey,
