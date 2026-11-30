@@ -2,7 +2,10 @@
 // for 2 sat with a payment request in their conversation, the other pays it
 // once despite a double tap, and both see it paid; then the payer creates a
 // recurring payment to the requester due at once, whose first run is paid
-// once, the balances adding up on both sides.
+// once, the balances adding up on both sides. A second pair runs a proxy
+// payment: the offerer types a bank payment in by hand and offers it to a
+// contact who pays in CZK, who accepts it, gets the bank details, marks the
+// transfer paid and is paid its sats once, every committing button tapped twice.
 import { expect, test, type Page } from "@playwright/test";
 import { readBalanceSat } from "../helpers/appState";
 import { watchAppErrors } from "../helpers/diagnostics";
@@ -24,6 +27,22 @@ const openChatWith = async (page: Page, name: string) => {
     .click({ timeout: 30_000 });
   await expect.poll(() => routeOf(page)).toMatch(/^chat\//);
 };
+
+/** Goes back through the pushed screens until the tab bar shows, keeping in-memory state. */
+const backToTabs = async (page: Page) => {
+  const back = visible(page, "topbar-back");
+  await expect(async () => {
+    if (await back.count()) await back.first().click();
+    await expect(page.getByRole("tab", { name: "Contacts" })).toBeVisible({
+      timeout: 1_000,
+    });
+  }).toPass({ timeout: 30_000 });
+};
+
+const offerCard = (page: Page, status: string) =>
+  page.locator(
+    `[data-testid=chat-bank-payment-offer-card][data-status=${status}]:visible`,
+  );
 
 const requestCard = (page: Page, status?: string) =>
   page.locator(
@@ -132,5 +151,113 @@ test("a payment request is paid once and shown paid on both sides, and a recurri
     for (const watcher of errors) watcher.assertClean();
   } finally {
     await Promise.all([alice.context.close(), bob.context.close()]);
+  }
+});
+
+test("a proxy payment typed in by hand is accepted, paid at the bank and settled once in sats", async ({
+  browser,
+}) => {
+  test.setTimeout(300_000);
+  const [offerer, payer] = await Promise.all([
+    newAccount(browser, "Olga Offer"),
+    newAccount(browser, "Pavel Payer"),
+  ]);
+  const errors = [
+    watchAppErrors(offerer.page, "offerer"),
+    watchAppErrors(payer.page, "payer"),
+  ];
+  try {
+    await topUpExpo(offerer.page, 100);
+    const offererBefore = await readBalanceSat(offerer.page);
+
+    await test.step("the payer advertises CZK before the offerer saves them", async () => {
+      await payer.page.getByRole("tab", { name: "Collaboration" }).click();
+      await visible(payer.page, "open-proxy").click();
+      await expectRoute(payer.page, "proxy");
+      const czk = payer.page.getByRole("switch", { name: "Payments in CZK" });
+      await czk.click();
+      await expect(czk).toBeChecked({ timeout: 30_000 });
+      await backToTabs(payer.page);
+      await saveContact(payer.page, offerer.npub);
+      await saveContact(offerer.page, payer.npub);
+      await openChatWith(payer.page, "Olga Offer");
+    });
+
+    await test.step("the offerer types the bank payment in and offers it once despite double taps", async () => {
+      await offerer.page.getByRole("tab", { name: "Collaboration" }).click();
+      await visible(offerer.page, "open-proxy").click();
+      await visible(offerer.page, "proxy-enter-manually").click();
+      await expectRoute(offerer.page, "wallet/bank-payment/new");
+      await visible(offerer.page, "bank-payment-field-ACC").fill(
+        "19-2000145399/0800",
+      );
+      await visible(offerer.page, "bank-payment-field-AM").fill("1");
+      await visible(offerer.page, "bank-payment-edit-confirm").dblclick();
+      await expectRoute(offerer.page, "wallet/bank-payment");
+      await expect(visible(offerer.page, "bank-payment-row")).toHaveCount(1);
+      const tile = visible(offerer.page, "bank-payment-offer-contact");
+      await expect(tile).toHaveCount(1, { timeout: 60_000 });
+      await expect(tile).toHaveAttribute("aria-pressed", "true");
+      const ask = visible(offerer.page, "bank-payment-request");
+      await expect(ask).toHaveText("Ask 1 contact to pay");
+      await ask.dblclick();
+      await expect
+        .poll(() => routeOf(offerer.page), { timeout: 60_000 })
+        .toMatch(/^chat\/[^/]+\/bank-payment-offer\/[^/]+$/);
+    });
+
+    await test.step("the payer's chat opens the offer, which they accept once", async () => {
+      await expect
+        .poll(() => routeOf(payer.page), { timeout: 60_000 })
+        .toMatch(/^chat\/[^/]+\/bank-payment-offer\/[^/]+$/);
+      await visible(payer.page, "bank-payment-offer-accept").dblclick();
+    });
+
+    await test.step("the bank details reach the payer, who marks the transfer paid once", async () => {
+      await expect(
+        payer.page.getByRole("img", { name: "Bank payment QR code" }),
+      ).toBeVisible({ timeout: 60_000 });
+      await payer.page.getByRole("button", { name: "Payment details" }).click();
+      await expect(visible(payer.page, "bank-payment-fields")).toContainText(
+        "CZ6508000000192000145399",
+      );
+      await visible(payer.page, "bank-payment-offer-paid").dblclick();
+      await expect(
+        payer.page.getByText("Waiting for your sats", { exact: false }),
+      ).toBeVisible({ timeout: 60_000 });
+      await backToTabs(payer.page);
+      await openChatWith(payer.page, "Olga Offer");
+      await expect(
+        visible(payer.page, "chat-bank-payment-offer-card"),
+        "one offer despite the double tap",
+      ).toHaveCount(1);
+    });
+
+    await test.step("the offerer settles from the chat once and the payer gets the sats", async () => {
+      await backToTabs(offerer.page);
+      await openChatWith(offerer.page, "Pavel Payer");
+      const settle = visible(offerer.page, "chat-bank-payment-offer-settle");
+      await expect(settle).toBeEnabled({ timeout: 60_000 });
+      let swaps = 0;
+      offerer.page.on("request", (request) => {
+        if (new URL(request.url()).pathname === "/v1/swap") swaps++;
+      });
+      await settle.dblclick();
+      await expect(offerCard(offerer.page, "settled")).toHaveCount(1, {
+        timeout: 60_000,
+      });
+      expect(swaps, "one token made for the payer").toBe(1);
+      // 1 CZK is 40 sat at the stubbed rate; the dev mint takes a sat per swap.
+      await expect
+        .poll(() => balanceOf(payer.page), { timeout: 60_000 })
+        .toBeGreaterThanOrEqual(38);
+      expect(await balanceOf(payer.page)).toBeLessThanOrEqual(40);
+      const spent = offererBefore - (await balanceOf(offerer.page));
+      expect(spent).toBeGreaterThanOrEqual(40);
+      expect(spent).toBeLessThan(80);
+    });
+    for (const watcher of errors) watcher.assertClean();
+  } finally {
+    await Promise.all([offerer.context.close(), payer.context.close()]);
   }
 });
