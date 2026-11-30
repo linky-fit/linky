@@ -2,11 +2,11 @@ import { RegistryContext } from "@linky-fit/linkstr-react";
 import { esploraApiUrl, makeEsploraClient } from "@linky-fit/onchain-transfer";
 import { Effect } from "effect";
 import React from "react";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { checkOnchainPayouts } from "../lib/onchainPayouts";
-import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
-import { onchainTransfersAtom } from "@linky-fit/linky-core/state/wallet/onchainTransfers";
-import { useOnchainTransfersRepository } from "@linky-fit/linky-core/react/useLinksync";
+import { reportAppLog } from "../../inspector/appLog";
+import { checkOnchainPayouts } from "../../lib/onchainPayouts";
+import { runWrite } from "../../lib/storeWrite";
+import { onchainTransfersAtom } from "../../state/wallet/onchainTransfers";
+import { useOnchainTransfersRepository } from "../useLinksync";
 
 /**
  * Looks on chain for the payout of the paid sends to `payoutAddress` the

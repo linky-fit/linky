@@ -55,20 +55,41 @@ vi.mock("../lib/configuredOnchainOperator", () => ({
     return state.operator;
   },
 }));
-vi.mock("./shell", async () =>
-  (await import("../../testUtils/shellHooks")).shellHooksMock({
-    t: (key) => (key === "onchainSendConfirmSummary" ? "Send {amount}" : key),
-  }),
-);
+const { shellHooks } = vi.hoisted(() => ({
+  shellHooks: async () =>
+    (await import("../../testUtils/shellHooks")).shellHooksMock({
+      t: (key) => (key === "onchainSendConfirmSummary" ? "Send {amount}" : key),
+    }),
+}));
+vi.mock("@linky-fit/linky-core/react/useTranslation", async () => ({
+  useTranslation: (await shellHooks()).useTranslation,
+}));
+vi.mock("@linky-fit/linky-core/react/displayAmounts", async () => ({
+  useDisplayAmounts: (await shellHooks()).useDisplayAmounts,
+}));
+vi.mock("@linky-fit/linky-core/react/shell", async () => ({
+  useSetStatus: (await shellHooks()).useSetStatus,
+}));
 vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useOnchainTransferRecords: () => state.rows,
   useOnchainTransfersRepository: () => state.repository ?? {},
   useTransactionRecords: () => [],
 }));
-vi.mock("./wallet/useWalletCommands", () => ({
-  useWalletCommands: () => ({ payOnchainTransferPaymentRequest }),
-}));
-vi.mock("./contacts/useSaveNpubContact", () => ({
+vi.mock(
+  "@linky-fit/linky-core/state/wallet/walletCommands",
+  async (importOriginal) => {
+    const { Atom } = await import("effect/reactivity");
+    return {
+      ...(await importOriginal<
+        typeof import("@linky-fit/linky-core/state/wallet/walletCommands")
+      >()),
+      walletCommandsAtom: Atom.make({
+        read: () => ({ payOnchainTransferPaymentRequest }),
+      }),
+    };
+  },
+);
+vi.mock("@linky-fit/linky-core/react/contacts/useSaveNpubContact", () => ({
   useSaveNpubContact: () => saveNpubContact,
 }));
 vi.mock("@linky-fit/linky-core/react/wallet/useOwnNprofile", () => ({

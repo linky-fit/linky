@@ -1,21 +1,30 @@
-import type { OnchainTransferStoredRow } from "@linky-fit/linksync";
+import type {
+  OnchainTransferId,
+  OnchainTransferStoredRow,
+} from "@linky-fit/linksync";
 import {
   OnchainTransferDirection,
   type OnchainTransferUpdate,
 } from "@linky-fit/onchain-transfer";
 import { Schema } from "effect";
-import { navigateTo } from "../../../hooks/useRouting";
-import type { Translate } from "@linky-fit/linky-core/i18n/index";
-import type { Route } from "../../../types/route";
+import type { Translate } from "../i18n/index";
+import type { RouteWithOptionalId } from "../types/appTypes";
 import {
   showVisibleToast,
   type InboxNotificationsContext,
-} from "@linky-fit/linky-core/lib/inboxNotifications";
+} from "./inboxNotifications";
 
 export type OnchainTransferNotificationsContext = Pick<
   InboxNotificationsContext,
-  "formatDisplayedAmountText" | "maybeShowPwaNotification" | "pushToast" | "t"
-> & { readonly route: Route };
+  | "formatDisplayedAmountText"
+  | "isAppVisible"
+  | "maybeShowPwaNotification"
+  | "pushToast"
+  | "t"
+> & {
+  readonly route: RouteWithOptionalId;
+  readonly openOnchainTransfer: (id: OnchainTransferId) => void;
+};
 
 /** What an update means for the user: ready (what to pay or send, apart from what arrives), a send completed, declined or refunded; null for the steps in between and a receive the operator calls completed, which only its own ecash completes. */
 export const onchainTransferNotice = (
@@ -82,8 +91,7 @@ export const notifyOnchainTransferUpdate = (
   );
   if (text === null) return;
   showVisibleToast(ctx, text, {
-    onClick: () =>
-      navigateTo({ route: "onchainTransfer", id: update.transferId }),
+    onClick: () => ctx.openOnchainTransfer(update.transferId),
   });
   void ctx.maybeShowPwaNotification(
     ctx.t("appTitle"),

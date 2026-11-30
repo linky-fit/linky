@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   onchainTransferUpdateFixture,
   onchainTransferViewFixture,
-} from "@linky-fit/linky-core/testing/onchainTransfers";
+} from "../testing/onchainTransfers";
 import { onchainTransferHistoryAmount } from "./onchainTransferLabels";
 
 const transfer = onchainTransferViewFixture();
