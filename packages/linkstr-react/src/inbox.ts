@@ -1,4 +1,5 @@
 import { Atom } from "effect/reactivity";
+import type { AtomRegistry } from "effect/reactivity";
 import {
   InboxEventUnconfirmed,
   Inspector,
@@ -37,27 +38,24 @@ export interface WrapInboxHandler {
 /** Null keeps the inbox closed; the app registers a handler to open it. */
 export const wrapInboxHandlerAtom = Atom.make<WrapInboxHandler | null>(null);
 
-interface InboxOpen {
-  readonly handler: WrapInboxHandler;
-  readonly runtime: Atom.Type<typeof linkstrRuntimeAtom>;
-}
-
-const caughtUpOpenAtom = Atom.keepAlive(Atom.make<InboxOpen | null>(null));
+const caughtUpOpenAtom = Atom.keepAlive(Atom.make<object | null>(null));
 
 /**
  * True once the open inbox has caught up (`WrapInboxFeed.caughtUp`): every
  * read relay finished its backfill walk or was given up, and the handler
- * stored every event delivered so far. False without a handler or runtime,
- * and from every handler or config change until the new open catches up.
+ * stored every event delivered so far. False while no open runs, and from
+ * every new open (a handler or config change, a remount) until it catches up.
  */
-export const wrapInboxCaughtUpAtom = Atom.make((get): boolean => {
-  const open = get(caughtUpOpenAtom);
-  return (
-    open !== null &&
-    open.handler === get(wrapInboxHandlerAtom) &&
-    open.runtime === get(linkstrRuntimeAtom)
-  );
-});
+export const wrapInboxCaughtUpAtom = Atom.make(
+  (get): boolean => get(caughtUpOpenAtom) !== null,
+);
+
+const endOpen = (registry: AtomRegistry.AtomRegistry, open: object) => {
+  // A disposing registry has dropped every node already and throws on writes.
+  if (!registry.getNodes().has(caughtUpOpenAtom)) return;
+  if (registry.get(caughtUpOpenAtom) === open)
+    registry.set(caughtUpOpenAtom, null);
+};
 
 /**
  * While mounted (and a handler is registered), runs the single kind-1059
@@ -69,7 +67,8 @@ export const wrapInboxCaughtUpAtom = Atom.make((get): boolean => {
 export const wrapInboxAtom = linkstrRuntimeAtom.atom((get) => {
   const handler = get(wrapInboxHandlerAtom);
   if (handler === null) return Stream.empty;
-  const open: InboxOpen = { handler, runtime: get(linkstrRuntimeAtom) };
+  const open = {};
+  get.addFinalizer(() => endOpen(get.registry, open));
   return Stream.unwrap(
     Effect.gen(function* () {
       const inbox = yield* WrapInbox;
