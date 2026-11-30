@@ -140,7 +140,7 @@ const render = async (writes: {
       nostrReactionsLocal: [],
       onOpenInboxMessageToast: () => {},
       pushToast: () => {},
-      recordSentSeenReceipt: () => {},
+      recordSentSeenReceipt: () => false,
       markLocalNostrMessageDeleted: () => NO_WRITE,
       route: { kind: "contacts" },
       softDeleteLocalNostrReactionsByWrapIds: () => NO_WRITE,

@@ -152,25 +152,33 @@ describe("applySeenReceiptReceived", () => {
 });
 
 describe("applyOwnSeenReceiptConfirmed", () => {
-  it("seeds the sent map with the echoed cursor, for now only, since the map lives in memory", async () => {
-    const recordSentSeenReceipt = vi.fn();
-    const outcome = await applyOwnSeenReceiptConfirmed(
-      new OwnSeenReceiptConfirmed({
-        receiptId: RumorId.make(RECEIPT_ID),
-        to: Pubkey.make(peerPubkey),
-        sinceSec: UnixSeconds.make(SINCE_SEC),
-        seenUpToSec: UnixSeconds.make(SEEN_UP_TO_SEC),
-        clientId: null,
-        sentAt: UnixSeconds.make(SEEN_UP_TO_SEC),
-      }),
-      createContext({ recordSentSeenReceipt }),
-    );
-    expect(recordSentSeenReceipt).toHaveBeenCalledWith(
-      peerPubkey,
-      SEEN_UP_TO_SEC,
-    );
-    expect(outcome).toEqual({ ok: true, forNow: true });
-  });
+  it.each([
+    ["for now while the sent receipts live in memory only", false, true],
+    ["final once the sent receipts keep it across starts", true, false],
+  ])(
+    "seeds the sent receipts with the echoed cursor, %s",
+    async (_case, kept, forNow) => {
+      const recordSentSeenReceipt = vi.fn(() => kept);
+      const outcome = await applyOwnSeenReceiptConfirmed(
+        new OwnSeenReceiptConfirmed({
+          receiptId: RumorId.make(RECEIPT_ID),
+          to: Pubkey.make(peerPubkey),
+          sinceSec: UnixSeconds.make(SINCE_SEC),
+          seenUpToSec: UnixSeconds.make(SEEN_UP_TO_SEC),
+          clientId: null,
+          sentAt: UnixSeconds.make(SEEN_UP_TO_SEC),
+        }),
+        createContext({ recordSentSeenReceipt }),
+      );
+      expect(recordSentSeenReceipt).toHaveBeenCalledWith(
+        peerPubkey,
+        SEEN_UP_TO_SEC,
+      );
+      expect(outcome).toEqual(
+        forNow ? { ok: true, forNow: true } : { ok: true },
+      );
+    },
+  );
 });
 
 describe("what a seen receipt's handling leaves for later", () => {

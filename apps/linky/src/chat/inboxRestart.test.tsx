@@ -30,25 +30,49 @@ import type {
 } from "@linky-fit/linkstr-react/testing";
 import { HANDLED_WRAPS_FLUSH_DELAY_MS } from "@linky-fit/linky-core/lib/handledWrapStore";
 import { buildLinkstrConfig } from "@linky-fit/linky-core/lib/linkstrConfig";
+import { kvSentSeenReceipts } from "@linky-fit/linky-core/lib/sentSeenReceipts";
 import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
 import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
 import { useChatSeenReceiptSync } from "@linky-fit/linky-core/react/messages/useChatSeenReceiptSync";
 import { useLinkstrInboxSync } from "@linky-fit/linky-core/react/messages/useLinkstrInboxSync";
+import { usePeerSeenWindows } from "@linky-fit/linky-core/react/messages/usePeerSeenWindows";
 import {
   makeTestAppRegistry,
   memoryKvPorts,
   signedInSession,
 } from "@linky-fit/linky-core/testing/appRegistry";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import type {
   LocalNostrMessage,
   NewLocalNostrMessage,
   NewLocalNostrReaction,
 } from "@linky-fit/linky-core/types/appTypes";
+import { makeConversationsRepository } from "@linky-fit/linksync";
 import { Effect } from "effect";
-import { act, useRef } from "react";
+import { act, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import { RegistryContext } from "@linky-fit/linkstr-react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+const unwraps = vi.hoisted(() => ({ count: 0 }));
+
+/** Counts unwraps: each one is the two NIP-44 decryptions of a wrap and its seal. */
+vi.mock(
+  "../../../../packages/linkstr/src/internal/giftWrap",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("../../../../packages/linkstr/src/internal/giftWrap")
+      >();
+    return {
+      ...actual,
+      unwrapToRumor: (...args: Parameters<typeof actual.unwrapToRumor>) => {
+        unwraps.count++;
+        return actual.unwrapToRumor(...args);
+      },
+    };
+  },
+);
 
 const me = makeIdentity();
 const peer = makeIdentity();
@@ -105,12 +129,23 @@ interface ProbeProps {
   readonly enabled: boolean;
   /** The peer's chat is open, so seen receipts are reported. */
   readonly chatOpen: boolean;
-  readonly sentReceipts: Map<string, number>;
 }
 
 /** The messaging engine's inbox consumer and seen-receipt sender, over the device's stores. */
-const Probe = ({ device, enabled, chatOpen, sentReceipts }: ProbeProps) => {
-  const sentUpToSecByPubkeyRef = useRef(sentReceipts);
+const Probe = ({ device, enabled, chatOpen }: ProbeProps) => {
+  const conversations = useMemo(
+    () => makeConversationsRepository(makeTestLinkyStore().store),
+    [],
+  );
+  const sentReceipts = useMemo(
+    () => kvSentSeenReceipts(device.kv, me.pubkey),
+    [device.kv],
+  );
+  const peerSeen = usePeerSeenWindows({
+    contacts: [],
+    conversations,
+    sentReceipts,
+  });
   useLinkstrInboxSync({
     kv: device.kv,
     advanceContactPeerSeen: () => NO_WRITE,
@@ -144,10 +179,7 @@ const Probe = ({ device, enabled, chatOpen, sentReceipts }: ProbeProps) => {
     nostrReactionsLocal: [],
     onOpenInboxMessageToast: () => {},
     pushToast: () => {},
-    recordSentSeenReceipt: (peerPubkey, seenUpToSec) => {
-      if (seenUpToSec > (sentReceipts.get(peerPubkey) ?? 0))
-        sentReceipts.set(peerPubkey, seenUpToSec);
-    },
+    recordSentSeenReceipt: peerSeen.recordSentSeenReceipt,
     markLocalNostrMessageDeleted: () => NO_WRITE,
     route: { kind: "none" },
     softDeleteLocalNostrReactionsByWrapIds: () => NO_WRITE,
@@ -163,7 +195,8 @@ const Probe = ({ device, enabled, chatOpen, sentReceipts }: ProbeProps) => {
     seenReceiptsEnabledAtSec: 1,
     route: chatOpen ? { kind: "chat", id: PEER_CONTACT_ID } : { kind: "none" },
     selectedContact: { id: PEER_CONTACT_ID, npub: encodeNpub(peer.pubkey) },
-    sentUpToSecByPubkeyRef,
+    sentUpToSecByPubkeyRef: peerSeen.sentUpToSecByPubkeyRef,
+    recordSentSeenReceipt: peerSeen.recordSentSeenReceipt,
   });
   return null;
 };
@@ -176,7 +209,9 @@ const Probe = ({ device, enabled, chatOpen, sentReceipts }: ProbeProps) => {
 const startApp = async (
   device: Device,
   backfill: ReadonlyArray<PublishedEvent>,
+  { chatOpen = false }: { readonly chatOpen?: boolean } = {},
 ) => {
+  unwraps.count = 0;
   const subscriptions: Array<FakeSubscription> = [];
   const registry = makeTestAppRegistry({
     ports: device.ports,
@@ -198,15 +233,14 @@ const startApp = async (
     writeRelays: [relayA],
     transport: fakeTransportLayer(device.published, subscriptions),
   });
-  const sentReceipts = new Map<string, number>();
   const root = createRoot(
     document.body.appendChild(document.createElement("div")),
   );
-  const show = (props: Omit<ProbeProps, "device" | "sentReceipts">) =>
+  const show = (props: Omit<ProbeProps, "device">) =>
     act(async () =>
       root.render(
         <RegistryContext.Provider value={registry}>
-          <Probe device={device} sentReceipts={sentReceipts} {...props} />
+          <Probe device={device} {...props} />
         </RegistryContext.Provider>,
       ),
     );
@@ -216,10 +250,15 @@ const startApp = async (
     for (const wrap of backfill) subscriptions[0]?.onEvent(wrap);
     subscriptions[0]?.eose();
   };
-  await show({ enabled: true, chatOpen: false });
+  await show({ enabled: true, chatOpen });
   await replay();
   return {
-    sentReceipts,
+    /** The unwraps since this start, or since the last call. */
+    takeUnwraps: () => {
+      const count = unwraps.count;
+      unwraps.count = 0;
+      return count;
+    },
     show,
     replay,
     /** Stops the inbox as on a move to the background, and starts it again. */
@@ -311,9 +350,38 @@ describe("the inbox across starts of the app", () => {
     await second.stop();
   });
 
-  it("does not send a seen receipt again after a restart: the echo of the one sent before is delivered again", async () => {
+  it("sends no second seen receipt on a cold start into the conversation it reported", async () => {
     const device = newDevice();
-    const seenUpToSec = UnixSeconds.make(nowSec() - 60);
+    device.messages.push({
+      id: "seen-message",
+      contactId: PEER_CONTACT_ID,
+      content: "seen before",
+      createdAtSec: nowSec() - 60,
+      direction: "in",
+      pubkey: peer.pubkey,
+      rumorId: RumorId.make("cd".repeat(32)),
+      status: "sent",
+      wrapId: "cd".repeat(32),
+    });
+    const receiptsToPeer = () =>
+      device.published.filter((event) => recipientOf(event) === peer.pubkey);
+
+    const first = await startApp(device, [], { chatOpen: true });
+    await expect.poll(() => receiptsToPeer().length).toBe(1);
+    await first.stop();
+
+    const echoes = device.published.filter(
+      (event) => recipientOf(event) === me.pubkey,
+    );
+    const second = await startApp(device, echoes, { chatOpen: true });
+    await afterStoreWrites();
+
+    expect(receiptsToPeer()).toHaveLength(1);
+    await second.stop();
+  });
+
+  it("does not unwrap again, after a restart, the echo of a seen receipt it kept", async () => {
+    const device = newDevice();
     const echo = await wrapOf(
       me,
       me,
@@ -322,38 +390,21 @@ describe("the inbox across starts of the app", () => {
           new SeenReceiptDraft({
             to: peer.pubkey,
             sinceSec: UnixSeconds.make(1),
-            seenUpToSec,
+            seenUpToSec: UnixSeconds.make(nowSec() - 60),
           }),
         ),
       ),
     );
-    device.messages.push({
-      id: "seen-message",
-      contactId: PEER_CONTACT_ID,
-      content: "seen before",
-      createdAtSec: seenUpToSec,
-      direction: "in",
-      pubkey: peer.pubkey,
-      rumorId: RumorId.make("cd".repeat(32)),
-      status: "sent",
-      wrapId: "cd".repeat(32),
-    });
 
     const first = await startApp(device, [echo]);
-    await expect
-      .poll(() => first.sentReceipts.get(peer.pubkey))
-      .toBe(seenUpToSec);
     await afterStoreWrites();
+    expect(first.takeUnwraps()).toBe(1);
     await first.stop();
 
     const second = await startApp(device, [echo]);
-    await expect
-      .poll(() => second.sentReceipts.get(peer.pubkey))
-      .toBe(seenUpToSec);
-    await second.show({ enabled: true, chatOpen: true });
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await afterStoreWrites();
 
-    expect(device.published).toEqual([]);
+    expect(second.takeUnwraps()).toBe(0);
     await second.stop();
   });
 });

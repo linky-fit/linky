@@ -27,7 +27,11 @@ import {
   messagesVisibleSinceSecAtom,
 } from "@linky-fit/linky-core/state/messages/readModel";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
+import {
+  currentNsecAtom,
+  currentPubkeyAtom,
+} from "@linky-fit/linky-core/state/session/session";
+import { kvSentSeenReceipts } from "@linky-fit/linky-core/lib/sentSeenReceipts";
 import { seenReceiptsEnabledAtSecAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import { logPayStep } from "@linky-fit/linky-core/state/wallet/paymentLog";
 import { useCallback, useMemo } from "react";
@@ -62,6 +66,7 @@ export function MessagesSync({
 }: MessagesSyncProps) {
   const { kv } = useAtomValue(platformAtom);
   const nsec = useAtomValue(currentNsecAtom);
+  const pubkey = useAtomValue(currentPubkeyAtom);
   const { t } = useTranslation();
   const pushToast = usePushToast();
   const setStatus = useSetStatus();
@@ -127,7 +132,15 @@ export function MessagesSync({
     });
   });
 
-  const peerSeen = usePeerSeenWindows({ contacts, conversations });
+  const sentReceipts = useMemo(
+    () => (pubkey === null ? undefined : kvSentSeenReceipts(kv, pubkey)),
+    [kv, pubkey],
+  );
+  const peerSeen = usePeerSeenWindows({
+    contacts,
+    conversations,
+    sentReceipts,
+  });
   const route = useMemo(
     () =>
       openChatId === null ? { kind: "none" } : { kind: "chat", id: openChatId },
@@ -190,6 +203,7 @@ export function MessagesSync({
     seenReceiptsEnabledAtSec,
     selectedContact: openContact,
     sentUpToSecByPubkeyRef: peerSeen.sentUpToSecByPubkeyRef,
+    recordSentSeenReceipt: peerSeen.recordSentSeenReceipt,
   });
   return null;
 }
