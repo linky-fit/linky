@@ -87,6 +87,7 @@ import { useOpenChatId } from "../chat/openChat";
 import { readClipboardText, useCopyText } from "../contacts/clipboard";
 import { useCurrentRoute, useNavigate } from "../navigation/navigate";
 import { presetMints } from "../platform/config";
+import { makeOfferSettlement } from "../proxy/offerSettlement";
 import { useNetworkReady } from "../shell/useNetworkReady";
 import { useForgetTopupInvoiceRequestOffRoute } from "./topupInvoiceRequest";
 import { useLinkshuCommands } from "./useLinkshuCommands";
@@ -388,9 +389,16 @@ export function WalletSync() {
     walletOpRunning,
   });
 
+  const offerSettlement = useMemo(() => makeOfferSettlement(kv), [kv]);
+  const settlement = useBankPaymentOfferSettlement();
+  const publishSettled = settlement.respondToBankPaymentOfferWithGroupState;
   // Only settling an offer pays from here; the contact pay screen runs its own payments.
-  const { settleBankPaymentOffer } = useContactPayments({
-    ...useBankPaymentOfferSettlement(),
+  const { settleBankPaymentOffer: payAndPublishSettled } = useContactPayments({
+    ...settlement,
+    respondToBankPaymentOfferWithGroupState: useMemo(
+      () => offerSettlement.recordingDebit(publishSettled),
+      [offerSettlement, publishSettled],
+    ),
     cashuBalance: inventory.balances.spendable,
     contactPayMethod: null,
     contacts,
@@ -414,6 +422,12 @@ export function WalletSync() {
     t,
     walletOpRunning,
   });
+
+  const settleBankPaymentOffer = useCallback(
+    (message: LocalNostrMessage) =>
+      offerSettlement.settle(message, payAndPublishSettled, publishSettled),
+    [offerSettlement, payAndPublishSettled, publishSettled],
+  );
 
   const notBuilt = async () => setStatus(t("screenNotBuilt"));
   const handleScannedText = useScannedTextHandler({
