@@ -8,15 +8,15 @@ import {
   StatusDot,
   Pill,
 } from "@linky-fit/ui";
-import { evoluSyncStatus } from "../utils/connectionStatus";
+import { evoluSyncStatus } from "@linky-fit/linky-core/utils/connectionStatus";
 
 import React from "react";
 import { useTranslation } from "../app/hooks/shell";
 import { useSetNavIntent } from "@linky-fit/linky-core/react/navIntents";
-import { useEvoluSettings } from "../app/hooks/settings/useEvoluSettings";
-import { deriveEvoluServerState } from "../app/lib/evoluServerState";
+import { useEvoluSettings } from "@linky-fit/linky-core/react/settings/useEvoluSettings";
+import { deriveEvoluServerState } from "@linky-fit/linky-core/lib/evoluServerState";
 import { navigateTo } from "../hooks/useRouting";
-import { formatEvoluRowCount } from "../utils/evoluRowCount";
+import { formatEvoluRowCount } from "@linky-fit/linky-core/utils/evoluRowCount";
 import { EvoluReloadNotice } from "./EvoluReloadNotice";
 import { EvoluSyncErrorNotice } from "./EvoluSyncErrorNotice";
 export function EvoluServersPage(): React.ReactElement {

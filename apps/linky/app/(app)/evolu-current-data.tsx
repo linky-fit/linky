@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../src/navigation/NotBuilt";
+import { EvoluCurrentDataScreen } from "../../src/settings/EvoluDataScreens";
 
-export default function EvoluCurrentDataScreen() {
-  return <NotBuilt kind="evoluCurrentData" />;
+export default function EvoluCurrentDataRoute() {
+  return <EvoluCurrentDataScreen />;
 }

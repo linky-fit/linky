@@ -12,12 +12,12 @@ import {
 } from "@linky-fit/ui";
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "../app/hooks/shell";
-import { useEvoluSettings } from "../app/hooks/settings/useEvoluSettings";
+import { useEvoluSettings } from "@linky-fit/linky-core/react/settings/useEvoluSettings";
 import { readRowOwnerId } from "@linky-fit/linky-core/lib/rowOwnerId";
 import {
   filterRowsToVisibleShards,
   scopeOfTable,
-} from "../app/lib/shardTables";
+} from "@linky-fit/linky-core/lib/shardTables";
 import { EvoluCurrentTable } from "../components/EvoluCurrentTable";
 import { loadEvoluCurrentData, useLinkyEvolu } from "../evolu";
 

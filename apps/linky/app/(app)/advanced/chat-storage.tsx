@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { ChatStorageScreen } from "../../../src/settings/ChatStorageScreen";
 
-export default function ChatStorageScreen() {
-  return <NotBuilt kind="chatStorage" />;
+export default function ChatStorageRoute() {
+  return <ChatStorageScreen />;
 }

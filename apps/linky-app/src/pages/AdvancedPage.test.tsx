@@ -16,7 +16,7 @@ vi.mock("../app/hooks/shell", async () =>
     lang: "en",
   }),
 );
-vi.mock("../app/hooks/settings/useEvoluSettings", () => ({
+vi.mock("@linky-fit/linky-core/react/settings/useEvoluSettings", () => ({
   useEvoluStatusSummary: () => ({
     evoluConnectedServerCount: 1,
     evoluOverallStatus: "connected",
@@ -53,7 +53,7 @@ vi.mock("@linky-fit/linky-core/react/wallet/useAllowTestMints", () => ({
     setAllowTestMints: vi.fn(async () => ({ ok: true as const })),
   }),
 }));
-vi.mock("../app/hooks/useRelayHealth", () => ({
+vi.mock("@linky-fit/linky-core/react/settings/useRelayHealth", () => ({
   countConnectedRelays: () => 1,
   overallRelayStatus: () => "connected",
   useRelayHealth: () => new Map(),

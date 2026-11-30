@@ -3,36 +3,37 @@ import {
   RelayListEntry,
   RelayListsDraft,
 } from "@linky-fit/linkstr";
-import { useAtom, useLinkstrCommands } from "@linky-fit/linkstr-react";
+import {
+  useAtom,
+  useAtomValue,
+  useLinkstrCommands,
+} from "@linky-fit/linkstr-react";
 import { Exit } from "effect";
 import React from "react";
-import { navigateTo } from "../../hooks/useRouting";
-import type { Route } from "../../types/route";
-import {
-  isRecommendedNostrRelay,
-  isRelayUrl,
-  loadCachedRelayLists,
-  relayIdentity,
-  saveCachedRelayLists,
-  withRecommendedNostrRelays,
-} from "../../utils/nostrRelays";
+import { makeNostrRelays, relayIdentity } from "../../utils/nostrRelays";
+import { platformAtom } from "../../state/platform";
 import {
   newRelayUrlAtom,
   nostrRelayUrlsAtom,
   pendingRelayDeleteUrlAtom,
   relayCommandsAtom,
-} from "@linky-fit/linky-core/state/messages/relays";
-import { useProvideOwnerCommands } from "@linky-fit/linky-core/react/useProvideOwnerCommands";
+} from "../../state/messages/relays";
+import { useProvideOwnerCommands } from "../../react/useProvideOwnerCommands";
 import { useRecommendedRelays } from "./useRecommendedRelays";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import type { Translate } from "@linky-fit/linky-core/i18n/index";
+import { nowSeconds } from "../../utils/time";
+import type { Translate } from "../../i18n/index";
 
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { reportAppLog } from "../../inspector/appLog";
 interface UseRelayDomainParams {
   currentNpub: string | null;
   currentNsec: string | null;
   networkEnabled: boolean;
-  route: Route;
+  /** The relay whose screen is open, which a delete removes; null elsewhere. */
+  selectedRelayUrl: string | null;
+  /** Opens the relay list, as a saved or deleted relay leaves the user. */
+  openRelays: () => void;
+  /** The build points at local services, so the recommendation is never fetched. */
+  usesEnvRelays: boolean;
   setStatus: (value: string | null) => void;
   t: Translate;
 }
@@ -50,6 +51,7 @@ interface UseRelayDomainResult {
 }
 
 function haveSameRelayUrls(
+  isRelayUrl: (url: string) => boolean,
   left: readonly string[],
   right: readonly string[],
 ): boolean {
@@ -60,10 +62,6 @@ function haveSameRelayUrls(
     [...leftIds].every((id) => rightIds.has(id))
   );
 }
-
-const loadCachedRelayUrls = (pubkey: string | null): string[] => [
-  ...((pubkey === null ? null : loadCachedRelayLists(pubkey))?.relayUrls ?? []),
-];
 
 function newestUpdatedAt(lists: {
   relaysUpdatedAt: number | null;
@@ -84,11 +82,19 @@ export const useRelayDomain = ({
   currentNpub,
   currentNsec,
   networkEnabled,
-  route,
+  selectedRelayUrl,
+  openRelays,
+  usesEnvRelays,
   setStatus,
   t,
 }: UseRelayDomainParams): UseRelayDomainResult => {
   const [newRelayUrl, setNewRelayUrl] = useAtom(newRelayUrlAtom);
+  const { kv, config } = useAtomValue(platformAtom);
+  const relays = React.useMemo(
+    () => makeNostrRelays(config.nostrRelays),
+    [config.nostrRelays],
+  );
+  const { isRelayUrl } = relays;
 
   // Hex pubkey derived synchronously from the nsec (currentNpub arrives a
   // render later), so the cache below is usable from the very first render.
@@ -98,59 +104,60 @@ export const useRelayDomain = ({
     return identityFromNsec(nsec)?.pubkey ?? null;
   }, [currentNsec]);
 
-  const { recommendedRelays, unretireNostrRelay } =
-    useRecommendedRelays(networkEnabled);
+  const { recommendedRelays, unretireNostrRelay } = useRecommendedRelays(
+    networkEnabled,
+    usesEnvRelays,
+  );
 
   // Keeps the array identity while the relays stay the same, because a new
   // array rebuilds the Nostr runtime and replays the inbox.
   const [relayUrls, setRelayUrls] = useAtom(nostrRelayUrlsAtom);
   const updateRelayUrls = React.useCallback(
     (urls: readonly string[]) => {
-      const next = withRecommendedNostrRelays(urls, recommendedRelays);
+      const next = relays.withRecommendedNostrRelays(urls, recommendedRelays);
       setRelayUrls((current) =>
-        haveSameRelayUrls(current, next) ? current : next,
+        haveSameRelayUrls(isRelayUrl, current, next) ? current : next,
       );
     },
-    [recommendedRelays, setRelayUrls],
+    [isRelayUrl, recommendedRelays, relays, setRelayUrls],
   );
 
   React.useEffect(() => {
-    updateRelayUrls(loadCachedRelayUrls(cachePubkey));
-  }, [cachePubkey, updateRelayUrls]);
+    updateRelayUrls([
+      ...((cachePubkey === null
+        ? null
+        : relays.loadCachedRelayLists(kv, cachePubkey)
+      )?.relayUrls ?? []),
+    ]);
+  }, [cachePubkey, kv, relays, updateRelayUrls]);
 
   const isRecommendedRelay = React.useCallback(
-    (url: string) => isRecommendedNostrRelay(url, recommendedRelays),
-    [recommendedRelays],
+    (url: string) => relays.isRecommendedNostrRelay(url, recommendedRelays),
+    [recommendedRelays, relays],
   );
 
   const persistLocalRelayUrls = React.useCallback(
     (urls: readonly string[]) => {
       if (cachePubkey === null) return;
       const nowSec = nowSeconds();
-      saveCachedRelayLists(cachePubkey, {
+      relays.saveCachedRelayLists(kv, cachePubkey, {
         relayUrls: urls,
         relaysUpdatedAt: nowSec,
         dmRelaysUpdatedAt: nowSec,
       });
     },
-    [cachePubkey],
+    [cachePubkey, kv, relays],
   );
   const [pendingRelayDeleteUrl, setPendingRelayDeleteUrl] = useAtom(
     pendingRelayDeleteUrlAtom,
   );
   React.useEffect(() => {
     if (!pendingRelayDeleteUrl) return;
-    const timeoutId = window.setTimeout(() => {
+    const timeoutId = setTimeout(() => {
       setPendingRelayDeleteUrl(null);
     }, 5000);
-    return () => window.clearTimeout(timeoutId);
+    return () => clearTimeout(timeoutId);
   }, [pendingRelayDeleteUrl, setPendingRelayDeleteUrl]);
-
-  const selectedRelayUrl = React.useMemo(() => {
-    if (route.kind !== "nostrRelay") return null;
-    const url = route.id.trim();
-    return url || null;
-  }, [route]);
 
   const { publishRelayLists, fetchOwnRelayLists } = useLinkstrCommands();
 
@@ -175,7 +182,7 @@ export const useRelayDomain = ({
       }
       return exit.value;
     },
-    [currentNsec, publishRelayLists],
+    [currentNsec, isRelayUrl, publishRelayLists],
   );
 
   const relayProfileSyncForNpubRef = React.useRef<string | null>(null);
@@ -190,7 +197,7 @@ export const useRelayDomain = ({
 
     let cancelled = false;
     let publishing = false;
-    let retryTimeout: number | undefined;
+    let retryTimeout: ReturnType<typeof setTimeout> | undefined;
 
     const run = async () => {
       try {
@@ -210,21 +217,26 @@ export const useRelayDomain = ({
         if (cancelled) return;
 
         const cached =
-          cachePubkey === null ? null : loadCachedRelayLists(cachePubkey);
+          cachePubkey === null
+            ? null
+            : relays.loadCachedRelayLists(kv, cachePubkey);
         // A relay can serve lists older than the ones this device last saved.
         const source =
           publishedUrls.length === 0 ||
           (cached !== null && newestUpdatedAt(lists) < newestUpdatedAt(cached))
             ? (cached?.relayUrls ?? [])
             : publishedUrls;
-        const urls = withRecommendedNostrRelays(source, recommendedRelays);
+        const urls = relays.withRecommendedNostrRelays(
+          source,
+          recommendedRelays,
+        );
 
         if (
-          haveSameRelayUrls(relayListUrls, urls) &&
-          haveSameRelayUrls(inboxRelayUrls, urls)
+          haveSameRelayUrls(isRelayUrl, relayListUrls, urls) &&
+          haveSameRelayUrls(isRelayUrl, inboxRelayUrls, urls)
         ) {
           if (cachePubkey !== null) {
-            saveCachedRelayLists(cachePubkey, {
+            relays.saveCachedRelayLists(kv, cachePubkey, {
               relayUrls: urls,
               relaysUpdatedAt: lists.relaysUpdatedAt,
               dmRelaysUpdatedAt: lists.dmRelaysUpdatedAt,
@@ -237,7 +249,7 @@ export const useRelayDomain = ({
           const receipt = await publishNostrRelayLists(urls);
           if (cancelled) return;
           if (cachePubkey !== null) {
-            saveCachedRelayLists(cachePubkey, {
+            relays.saveCachedRelayLists(kv, cachePubkey, {
               relayUrls: urls,
               relaysUpdatedAt: receipt.relayList.sentAt,
               dmRelaysUpdatedAt: receipt.dmRelayList.sentAt,
@@ -265,7 +277,7 @@ export const useRelayDomain = ({
         if (cancelled) return;
         relayProfileSyncForNpubRef.current = null;
         if (publishing) {
-          retryTimeout = window.setTimeout(retrySync, 30_000);
+          retryTimeout = setTimeout(retrySync, 30_000);
         }
         reportAppLog({
           tag: "relayList.syncFailed",
@@ -278,17 +290,20 @@ export const useRelayDomain = ({
     void run();
     return () => {
       cancelled = true;
-      window.clearTimeout(retryTimeout);
+      clearTimeout(retryTimeout);
     };
   }, [
     cachePubkey,
     currentNpub,
     currentNsec,
     fetchOwnRelayLists,
+    isRelayUrl,
+    kv,
     networkEnabled,
     publishNostrRelayLists,
     recommendedRelays,
     relayUrls,
+    relays,
     syncAttempt,
     updateRelayUrls,
   ]);
@@ -309,7 +324,7 @@ export const useRelayDomain = ({
       (u) => relayIdentity(u) === relayIdentity(url),
     );
     if (already) {
-      navigateTo({ route: "nostrRelays" });
+      openRelays();
       return;
     }
 
@@ -334,10 +349,12 @@ export const useRelayDomain = ({
     });
 
     setNewRelayUrl("");
-    navigateTo({ route: "nostrRelays" });
+    openRelays();
   }, [
     currentNpub,
+    isRelayUrl,
     newRelayUrl,
+    openRelays,
     persistLocalRelayUrls,
     publishNostrRelayLists,
     relayUrls,
@@ -349,7 +366,6 @@ export const useRelayDomain = ({
   ]);
 
   const requestDeleteSelectedRelay = React.useCallback(() => {
-    if (route.kind !== "nostrRelay") return;
     if (!selectedRelayUrl) return;
     if (isRecommendedRelay(selectedRelayUrl)) return;
     if (relayUrls.length <= 1) {
@@ -375,7 +391,7 @@ export const useRelayDomain = ({
           payload: { error: e, relayCount: nextUrls.length },
         });
       });
-      navigateTo({ route: "nostrRelays" });
+      openRelays();
       return;
     }
 
@@ -384,11 +400,11 @@ export const useRelayDomain = ({
   }, [
     currentNpub,
     isRecommendedRelay,
+    openRelays,
     pendingRelayDeleteUrl,
     persistLocalRelayUrls,
     publishNostrRelayLists,
     relayUrls,
-    route.kind,
     selectedRelayUrl,
     setPendingRelayDeleteUrl,
     setRelayUrls,

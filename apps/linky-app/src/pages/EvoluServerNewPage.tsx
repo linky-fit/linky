@@ -1,7 +1,7 @@
 import { Form, SubmitButton, TextField } from "@linky-fit/ui";
 import React from "react";
 import { usePushToast, useTranslation } from "../app/hooks/shell";
-import { useEvoluSettings } from "../app/hooks/settings/useEvoluSettings";
+import { useEvoluSettings } from "@linky-fit/linky-core/react/settings/useEvoluSettings";
 import { normalizeEvoluServerUrl } from "../evolu";
 import { navigateTo } from "../hooks/useRouting";
 

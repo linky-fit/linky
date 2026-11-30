@@ -1,10 +1,5 @@
-import { NotBuilt } from "../../src/navigation/NotBuilt";
-import { ServiceEntryRows } from "../../src/navigation/ServiceEntry";
+import { NostrRelaysScreen } from "../../src/settings/NostrRelayScreens";
 
-export default function NostrRelaysScreen() {
-  return (
-    <NotBuilt kind="nostrRelays">
-      <ServiceEntryRows kind="nostrRelay" />
-    </NotBuilt>
-  );
+export default function NostrRelaysRoute() {
+  return <NostrRelaysScreen />;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveEvoluServerState } from "../app/lib/evoluServerState";
+import { deriveEvoluServerState } from "./evoluServerState";
 
 describe("Evolu relay reachability", () => {
   it("keeps a reachable relay apart from an unreachable one when an owner has a sync error", () => {

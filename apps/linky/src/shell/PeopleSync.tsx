@@ -25,6 +25,7 @@ import {
 import { Suspense, useEffect } from "react";
 import { MessagesSync } from "../chat/MessagesSync";
 import { ListingsSync } from "../collaboration/ListingsSync";
+import { RelaySync } from "../settings/RelaySync";
 import { useCurrentRoute } from "../navigation/navigate";
 import { useNetworkReady } from "./useNetworkReady";
 
@@ -91,6 +92,7 @@ export function PeopleSync() {
   return (
     // The stores open after the people watchers; waiting for one must not hold back the rest.
     <>
+      <RelaySync networkEnabled={enabled} />
       <Suspense fallback={null}>
         <MessagesSync
           networkEnabled={enabled}
