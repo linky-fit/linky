@@ -35,6 +35,7 @@ import {
   makePeerListingsRepository,
   makeSettingsRepository,
   type LinkyStore,
+  type SettingsRepository,
 } from "@linky-fit/linksync";
 import { Effect, Layer, Option, Schema, Stream } from "effect";
 import { Atom } from "effect/reactivity";
@@ -46,12 +47,29 @@ import { ListingsSync } from "./ListingsSync";
 const DEBOUNCE_MS = 1_500;
 /** The shell's network gate: online, in the foreground, identity settled. */
 const networkAtom = Atom.make(false);
+/** This start's mute list sync for the identity finished. */
+const muteListSettledAtom = Atom.make(true);
 const LISTINGS_KIND = 34133;
 
-/** The store the next registry opens. */
-const fake = vi.hoisted((): { store: LinkyStore | null } => ({
-  store: null,
-}));
+/** An input of the document that may still be loading. */
+type Input =
+  | "contacts"
+  | "listings"
+  | "cashIntent"
+  | "passOnListings"
+  | "proxyPaymentCurrencies"
+  | "hiddenListings"
+  | "peerListings"
+  | "muteList";
+
+/** The store the next registry opens, and the one input whose reads wait for `gate`. */
+const fake = vi.hoisted(
+  (): {
+    store: LinkyStore | null;
+    held: string | null;
+    gate: Promise<void>;
+  } => ({ store: null, held: null, gate: Promise.resolve() }),
+);
 
 vi.mock("@linky-fit/linky-core/state/session/store", async (importOriginal) => {
   const actual =
@@ -70,15 +88,44 @@ vi.mock("@linky-fit/linky-core/state/session/store", async (importOriginal) => {
         }),
       ),
     );
+  const heldFor = <A, Err>(input: string, read: Effect.Effect<A, Err>) =>
+    E.suspend(() =>
+      fake.held === input
+        ? E.andThen(
+            E.promise(() => fake.gate),
+            read,
+          )
+        : read,
+    );
+  const rowsHeldAs =
+    <R extends { readonly all: Effect.Effect<unknown, unknown> }>(
+      input: string,
+      make: (store: LinkyStore) => R,
+    ) =>
+    (store: LinkyStore): R => {
+      const repository = make(store);
+      return { ...repository, all: heldFor(input, repository.all) };
+    };
   return {
     ...actual,
     linkyStoreAtom: opened((store) => store),
-    contactsRepositoryAtom: opened(linksync.makeContactsRepository),
-    listingsRepositoryAtom: opened(linksync.makeListingsRepository),
-    settingsRepositoryAtom: opened(linksync.makeSettingsRepository),
-    hiddenListingsRepositoryAtom: opened(linksync.makeHiddenListingsRepository),
+    contactsRepositoryAtom: opened(
+      rowsHeldAs("contacts", linksync.makeContactsRepository),
+    ),
+    listingsRepositoryAtom: opened(
+      rowsHeldAs("listings", linksync.makeListingsRepository),
+    ),
+    settingsRepositoryAtom: opened((store): SettingsRepository => {
+      const settings = linksync.makeSettingsRepository(store);
+      return { ...settings, get: (key) => heldFor(key, settings.get(key)) };
+    }),
+    hiddenListingsRepositoryAtom: opened(
+      rowsHeldAs("hiddenListings", linksync.makeHiddenListingsRepository),
+    ),
     pinnedListingsRepositoryAtom: opened(linksync.makePinnedListingsRepository),
-    peerListingsRepositoryAtom: opened(linksync.makePeerListingsRepository),
+    peerListingsRepositoryAtom: opened(
+      rowsHeldAs("peerListings", linksync.makePeerListingsRepository),
+    ),
   };
 });
 
@@ -158,8 +205,12 @@ const encodeDocument = Schema.encodeSync(
   Schema.fromJsonString(ListingsDocument),
 );
 
-/** Contacts with a group, a block, the user's listings and cash intent, a hide and Bob's stored document, as a hydrated account holds them. */
-const seedAccount = async (store: LinkyStore, kv: KeyValuePort) => {
+/** Contacts with a group, a block, the user's listings, cash intent and proxy payment currencies, a hide and Bob's stored document, as a hydrated account holds them. */
+const seedAccount = async (
+  store: LinkyStore,
+  kv: KeyValuePort,
+  { blockCarol = true, passOn = true } = {},
+) => {
   const contacts = makeContactsRepository(store);
   for (const [identity, groupName] of [
     [bob, "Family"],
@@ -173,7 +224,7 @@ const seedAccount = async (store: LinkyStore, kv: KeyValuePort) => {
         ...(groupName ? { groupName } : {}),
       }),
     );
-  blockPubkey(kv, carol.pubkey);
+  if (blockCarol) blockPubkey(kv, carol.pubkey);
   const listings = makeListingsRepository(store);
   const listing = (
     title: string,
@@ -196,7 +247,10 @@ const seedAccount = async (store: LinkyStore, kv: KeyValuePort) => {
   await listing("Bike", 2, { audience: '{"kind":"network"}' });
   await listing("Jam", 3, { audience: '{"kind":"group","group":"Family"}' });
   await listing("Lamp", 4, { pausedAtSec: 5 });
-  await run(makeSettingsRepository(store).set("cashIntent", "offer"));
+  const settings = makeSettingsRepository(store);
+  await run(settings.set("cashIntent", "offer"));
+  await run(settings.set("proxyPaymentCurrencies", ["EUR"]));
+  if (!passOn) await run(settings.set("passOnListings", false));
   await run(
     makePeerListingsRepository(store).record({
       reader: me.pubkey,
@@ -219,12 +273,24 @@ const seedAccount = async (store: LinkyStore, kv: KeyValuePort) => {
   );
 };
 
-/** The shell's listings owner over a seeded account, with the network gate in the test's hand. */
-const mount = async () => {
+/**
+ * The shell's listings owner over a seeded account, with the network gate in
+ * the test's hand; `held` keeps one input loading until `release`. A held mute
+ * list blocks Carol, as a block made on another device, when it settles.
+ */
+const mount = async ({ held }: { readonly held?: Input } = {}) => {
   const { store } = makeTestLinkyStore();
   fake.store = store;
   const { ports } = memoryKvPorts();
-  await seedAccount(store, ports.kv);
+  await seedAccount(store, ports.kv, {
+    blockCarol: held !== "muteList",
+    passOn: held !== "passOnListings",
+  });
+  let release = () => {};
+  fake.held = held ?? null;
+  fake.gate = new Promise((resolve) => {
+    release = resolve;
+  });
   const published: Array<PublishedEvent> = [];
   const subscriptions: Array<FakeSubscription> = [];
   const registry = makeTestAppRegistry({
@@ -237,8 +303,14 @@ const mount = async () => {
     writeRelays: [relayA],
     transport: fakeTransportLayer(published, subscriptions),
   });
+  registry.set(muteListSettledAtom, held !== "muteList");
   function Shell() {
-    return <ListingsSync networkEnabled={useAtomValue(networkAtom)} />;
+    return (
+      <ListingsSync
+        networkEnabled={useAtomValue(networkAtom)}
+        muteListSettled={useAtomValue(muteListSettledAtom)}
+      />
+    );
   }
   await render(<Shell />, registry);
   return {
@@ -247,6 +319,14 @@ const mount = async () => {
     settings: makeSettingsRepository(store),
     setNetwork: (enabled: boolean) =>
       act(async () => registry.set(networkAtom, enabled)),
+    release: () =>
+      act(async () => {
+        if (held === "muteList") {
+          blockPubkey(ports.kv, carol.pubkey);
+          registry.set(muteListSettledAtom, true);
+        }
+        release();
+      }),
   };
 };
 
@@ -284,6 +364,46 @@ describe("the shell's listings owner", () => {
     ).toEqual([[bob.pubkey, "Chair"]]);
     expect((await readAs(carol, event)).reachesReader).toBe(false);
   });
+
+  it.each<Input>([
+    "contacts",
+    "listings",
+    "cashIntent",
+    "passOnListings",
+    "proxyPaymentCurrencies",
+    "hiddenListings",
+    "peerListings",
+    "muteList",
+  ])(
+    "publishes nothing while %s is loading, then once the document built from what was read",
+    async (held) => {
+      const { published, setNetwork, release } = await mount({ held });
+      await setNetwork(true);
+      await wait(DEBOUNCE_MS + 300);
+      expect(listingsEvents(published)).toHaveLength(0);
+
+      await release();
+      await expect
+        .poll(() => listingsEvents(published).length, { timeout: 5_000 })
+        .toBe(1);
+      await wait(DEBOUNCE_MS + 300);
+      expect(listingsEvents(published)).toHaveLength(1);
+      const [event] = listingsEvents(published);
+      if (event === undefined) throw new Error("no document");
+      expect(event.tags.filter(([name]) => name === "slot")).toHaveLength(2);
+      const forBob = await readAs(bob, event);
+      expect(forBob.document.cash).toBe("offer");
+      expect(forBob.document.proxyPaymentCurrencies).toEqual(["EUR"]);
+      expect(titles(forBob.document.listings)).toEqual(["Eggs", "Bike", "Jam"]);
+      expect(
+        (await readAs(dave, event)).document.passedOn?.map(
+          ({ listing }) => listing.title,
+        ) ?? [],
+      ).toEqual(held === "passOnListings" ? [] : ["Chair"]);
+      expect((await readAs(carol, event)).reachesReader).toBe(false);
+    },
+    20_000,
+  );
 
   it("watches the documents again on every return to the foreground and publishes again only when something changed", async () => {
     const { published, subscriptions, settings, setNetwork } = await mount();
