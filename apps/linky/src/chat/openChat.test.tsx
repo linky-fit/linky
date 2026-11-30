@@ -1,10 +1,13 @@
-import { encodeNpub, type SeenReceiptDraft } from "@linky-fit/linkstr";
+import { encodeNpub } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr-react/testing";
+import { SEEN_RECEIPT_RETRY_DELAYS_MS } from "@linky-fit/linky-core/lib/seenReceiptSender";
+import { kvSentSeenReceipts } from "@linky-fit/linky-core/lib/sentSeenReceipts";
+import { memoryKv } from "@linky-fit/linky-core/testing/appRegistry";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { createId, makeConversationsRepository } from "@linky-fit/linksync";
-import { Effect, Exit } from "effect";
-import { act, useEffect, useRef, useState } from "react";
+import { Effect } from "effect";
+import { act, useEffect, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, settle } from "../../test/render";
 import { setTestRouteFocused } from "../../test/route";
@@ -12,23 +15,38 @@ import { useObserveOpenChat, useOpenChatReadSync } from "./openChat";
 
 const receipts = vi.hoisted((): number[] => []);
 const recipientFirst = vi.hoisted((): Array<boolean | undefined> => []);
-/** The next send waits for this before it succeeds. */
-const nextSend = vi.hoisted((): { held: Promise<void> | null } => ({
-  held: null,
+const nextSend = vi.hoisted(
+  (): {
+    /** The next send connects to a relay once this resolves. */
+    connecting: Promise<void> | null;
+    /** The next send waits for this after publishing, before it settles. */
+    held: Promise<void> | null;
+    /** The next send's copy to the peer is rejected. */
+    fails: boolean;
+  } => ({ connecting: null, held: null, fails: false }),
+);
+
+/** One object, as the real hook keeps one per registry. */
+const commands = vi.hoisted(() => ({
+  sendLatestSeenReceipt: async (
+    draftNow: () => { seenUpToSec: number; recipientFirst?: boolean } | null,
+  ) => {
+    const { Exit } = await import("effect");
+    const { connecting, held, fails } = nextSend;
+    Object.assign(nextSend, { connecting: null, held: null, fails: false });
+    await connecting;
+    const draft = draftNow();
+    if (draft === null) return Exit.succeed(null);
+    receipts.push(draft.seenUpToSec);
+    recipientFirst.push(draft.recipientFirst);
+    await held;
+    return fails ? Exit.fail("rejected") : Exit.succeed("published");
+  },
 }));
 
 vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
-  useLinkstrCommands: () => ({
-    sendSeenReceipt: async (draft: SeenReceiptDraft) => {
-      receipts.push(draft.seenUpToSec);
-      recipientFirst.push(draft.recipientFirst);
-      const { held } = nextSend;
-      nextSend.held = null;
-      await held;
-      return Exit.void;
-    },
-  }),
+  useLinkstrCommands: () => commands,
 }));
 
 const PEER = makeIdentity().pubkey;
@@ -56,6 +74,8 @@ const mount = async (initial: ReadonlyArray<LocalNostrMessage>) => {
     onScreen: (keys: ReadonlyArray<string>) => void;
   } = { setMessages: () => {}, onScreen: () => {} };
 
+  const sentReceipts = kvSentSeenReceipts(memoryKv().kv, makeIdentity().pubkey);
+
   function App() {
     const [messages, setMessages] = useState(initial);
     const onScreen = useObserveOpenChat(contactId);
@@ -75,7 +95,7 @@ const mount = async (initial: ReadonlyArray<LocalNostrMessage>) => {
         chatLastSeenAtSec: null,
         npub: encodeNpub(PEER),
       },
-      sentUpToSecByPubkeyRef: useRef(new Map<string, number>()),
+      sentReceipts,
     });
     return null;
   }
@@ -109,7 +129,7 @@ const setPageVisible = (visible: boolean) => {
 beforeEach(() => {
   receipts.length = 0;
   recipientFirst.length = 0;
-  nextSend.held = null;
+  Object.assign(nextSend, { connecting: null, held: null, fails: false });
   setPageVisible(true);
 });
 
@@ -209,6 +229,45 @@ describe("the focused conversation's read state", () => {
 
     expect(recipientFirst).toEqual([true]);
   });
+
+  it("reports the position as it stands once a relay is connected, held by an older message that arrived while the send waited", async () => {
+    let connect = () => {};
+    nextSend.connecting = new Promise((resolve) => {
+      connect = resolve;
+    });
+    const chat = await mount([incoming(300)]);
+    await chat.onScreen("m-300");
+    await chat.arrive([incoming(300), incoming(150)]);
+
+    await act(async () => connect());
+    await settle();
+    expect(receipts).toEqual([]);
+
+    await chat.onScreen("m-150");
+    expect(receipts).toEqual([300]);
+  });
+
+  it(
+    "sends again from the rows seen since, a while after a send fails, while the chat stays open",
+    { timeout: 10_000 },
+    async () => {
+      let release = () => {};
+      nextSend.held = new Promise((resolve) => {
+        release = resolve;
+      });
+      nextSend.fails = true;
+      const chat = await mount([incoming(100), incoming(200)]);
+      await chat.onScreen("m-100");
+      await chat.onScreen("m-200");
+      await act(async () => release());
+      await settle();
+      expect(receipts).toEqual([100]);
+
+      await vi.waitFor(() => expect(receipts).toEqual([100, 200]), {
+        timeout: SEEN_RECEIPT_RETRY_DELAYS_MS[0] + 1_000,
+      });
+    },
+  );
 
   it("reads nothing before a row is on screen", async () => {
     const chat = await mount([incoming(100)]);

@@ -122,7 +122,6 @@ interface UseLinkstrInboxSyncParams {
   }) => void;
   pushToast: (message: string, options?: PushToastOptions) => void;
   recordSentSeenReceipt: SeenReceiptInboxContext["recordSentSeenReceipt"];
-  ownSeenReceiptSends?: SeenReceiptInboxContext["ownSends"];
   markLocalNostrMessageDeleted: ChatInboxContext["markLocalNostrMessageDeleted"];
   route: RouteWithOptionalId;
   softDeleteLocalNostrReactionsByWrapIds: ReactionInboxContext["softDeleteLocalNostrReactionsByWrapIds"];
@@ -224,7 +223,6 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
       isBlockedPubkey,
       nowSec: nowSeconds(),
       recordSentSeenReceipt: latest.recordSentSeenReceipt,
-      ownSends: latest.ownSeenReceiptSends,
     };
 
     const notificationsCtx: InboxNotificationsContext = {
