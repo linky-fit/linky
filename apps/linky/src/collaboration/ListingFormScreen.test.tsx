@@ -18,6 +18,7 @@ import {
   type ListingRecord,
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
+import type { Atom } from "effect/reactivity";
 import { router } from "expo-router";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -37,9 +38,12 @@ const fake = vi.hoisted(() => ({
   ),
   remove: vi.fn<(id: string) => Effect.Effect<void>>(() => Effect.void),
 }));
-const stored = vi.hoisted((): { records: ListingRecord[] } => ({
-  records: [],
-}));
+/** The own listings the screen reads, set per registry. */
+const stored = vi.hoisted(
+  (): {
+    records: Atom.Writable<ReadonlyArray<ListingRecord> | null> | null;
+  } => ({ records: null }),
+);
 
 vi.mock("@linky-fit/linky-core/react/useLinksync", async (importOriginal) => ({
   ...(await importOriginal<
@@ -49,8 +53,9 @@ vi.mock("@linky-fit/linky-core/react/useLinksync", async (importOriginal) => ({
 }));
 vi.mock("@linky-fit/linky-core/state/contacts/listingRows", async () => {
   const { Atom } = await import("effect/reactivity");
+  stored.records = Atom.make<ReadonlyArray<ListingRecord> | null>([]);
   return {
-    listingRecordsAtom: Atom.readable(() => stored.records),
+    listingRecordsAtom: stored.records,
     peerListingsStoredReadAtom: Atom.make(true),
   };
 });
@@ -189,7 +194,8 @@ const openEdit = async (record: ListingRecord) => {
   const registry = makeTestAppRegistry({
     session: signedInSession({ nsec: encodeNsec(me.secretKey) }),
   });
-  stored.records = [record];
+  if (stored.records === null) throw new Error("no listings atom");
+  registry.set(stored.records, [record]);
   testRoute.params = {
     id: paramId("listingEdit", "id", record.id, registry.get(deviceSaltAtom)),
   };
@@ -401,5 +407,31 @@ describe("the listing edit", () => {
     expect(router.replace).toHaveBeenCalledWith(
       pathOf({ kind: "listings" }, registry.get(deviceSaltAtom)),
     );
+  });
+
+  it("returns to the listings, saying the listing is gone, when a sync removes it while the form is open", async () => {
+    const registry = await openEdit(storedEggs(createIdFromString("eggs")));
+    if (stored.records === null) throw new Error("no listings atom");
+    const records = stored.records;
+    await act(async () => registry.set(records, []));
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith(
+      pathOf({ kind: "listings" }, registry.get(deviceSaltAtom)),
+    );
+    expect(registry.get(statusAtom)).toBe(t("listingNotFound"));
+  });
+
+  it("says nothing of a missing listing after removing it itself, even when the row goes before the write returns", async () => {
+    const id = createIdFromString<"Listing">("eggs");
+    const registry = await openEdit(storedEggs(id));
+    if (stored.records === null) throw new Error("no listings atom");
+    const records = stored.records;
+    fake.remove.mockImplementationOnce(() =>
+      Effect.sync(() => registry.set(records, [])),
+    );
+    await press(button("listing-remove"));
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith(
+      pathOf({ kind: "listings" }, registry.get(deviceSaltAtom)),
+    );
+    expect(registry.get(statusAtom)).not.toBe(t("listingNotFound"));
   });
 });
