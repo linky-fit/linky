@@ -9,6 +9,7 @@ import { PeopleSync } from "../../src/shell/PeopleSync";
 import { SyncedIdentityAdoption } from "../../src/shell/SyncedIdentityAdoption";
 import { ToastHost } from "../../src/shell/ToastHost";
 import { useE2eMelts, useShellMountCount } from "../../src/e2e/hooks";
+import { OnchainTransfersSync } from "../../src/wallet/onchain/OnchainTransfersSync";
 import { WalletOverlays } from "../../src/wallet/WalletOverlays";
 import { RecurringPaymentsSync } from "../../src/wallet/RecurringPaymentsSync";
 import { WalletSync } from "../../src/wallet/WalletSync";
@@ -48,6 +49,7 @@ export default function AppShell() {
         <PeopleSync />
         <WalletSync />
         <RecurringPaymentsSync />
+        <OnchainTransfersSync />
         <WalletOverlays />
       </Suspense>
     </Row>
