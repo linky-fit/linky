@@ -53,6 +53,9 @@ interface Account {
   page: Page;
 }
 
+/** A `SaltedId`, which names every dynamic segment of an Expo path. */
+const SALTED = "[0-9a-f]{16}";
+
 /** The Expo build picks and uploads photos with the capabilities stage; until then its listings go without one. */
 const uploadsPhotos = () => !onExpoBuild();
 
@@ -247,7 +250,11 @@ test("a listing and the cash intent reach a contact who saved the author back", 
       await card.click();
       await expect
         .poll(() => routeOf(a.page))
-        .toMatch(/^collaboration\/listings?\/[^/]+(\/[^/]+)?\/m\//);
+        .toMatch(
+          onExpoBuild()
+            ? new RegExp(`^collaboration/listing/${SALTED}/m/${SALTED}$`)
+            : /^collaboration\/listings\/npub1[^/]+\/[^/]+\/m\//,
+        );
       await expect(
         a.page.getByRole("heading", { name: "Eggs from the garden" }),
       ).toBeVisible();
@@ -339,8 +346,12 @@ test("a network listing reaches a contact's contact, listed through the contact 
       await gotoRoute(c.page, "collaboration/listings");
       await c.page.getByTestId("peer-listing").click();
       await c.page.getByTestId("listing-contact-author").click();
-      // The Expo path salts the chat id, so A's list below tells that C wrote as an unknown sender.
-      await expect.poll(() => routeOf(c.page)).toMatch(/^chat\/[^/]+$/);
+      // The Expo path salts the chat id, so there only A's list below tells that C wrote as an unknown sender.
+      if (onExpoBuild())
+        await expect
+          .poll(() => routeOf(c.page))
+          .toMatch(new RegExp(`^chat/${SALTED}$`));
+      else await expect(c.page).toHaveURL(/#chat\/unknown(:|%3A)[0-9a-f]+$/);
       await expect(c.page.getByTestId("chat-compose")).toContainText(
         "Old bike",
       );
