@@ -54,6 +54,12 @@ vi.mock("../app/hooks/shell", async () =>
     cycleDisplayCurrency: cycleDisplayCurrencyMock,
   }),
 );
+vi.mock("@linky-fit/linky-core/react/shell", async () =>
+  (await import("../testUtils/shellHooks")).shellHooksMock({
+    allowedDisplayCurrencies: ["sat", "btc"],
+    cycleDisplayCurrency: cycleDisplayCurrencyMock,
+  }),
+);
 
 const makeMessage = (
   content: string,

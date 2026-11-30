@@ -1,14 +1,8 @@
 import type { CashIntent } from "@linky-fit/linkstr";
 import React from "react";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import {
-  runWrite,
-  type WriteOutcome,
-} from "@linky-fit/linky-core/lib/storeWrite";
-import {
-  useSetting,
-  useSettingsRepository,
-} from "@linky-fit/linky-core/react/useLinksync";
+import { reportAppLog } from "../../inspector/appLog";
+import { runWrite, type WriteOutcome } from "../../lib/storeWrite";
+import { useSetting, useSettingsRepository } from "../useLinksync";
 
 /** The synced cash intent: offering cash for bitcoin, wanting it, or neither (`null`). */
 export const useCashIntent = () => {

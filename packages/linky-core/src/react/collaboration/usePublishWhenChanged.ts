@@ -5,11 +5,10 @@ import {
 } from "@linky-fit/linkstr";
 import { Cause, Exit } from "effect";
 import React from "react";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { subscribeAppHidden } from "../../platform/appHidden";
-import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { listingsPublishFingerprint } from "../lib/listings";
+import { reportAppLog } from "../../inspector/appLog";
+import type { KeyValuePort } from "../../platform/ports";
+import { nowSeconds } from "../../utils/time";
+import { listingsPublishFingerprint } from "../../lib/listings";
 
 /** Edits settle before the relays hear about them. */
 const PUBLISH_DEBOUNCE_MS = 1_500;
@@ -29,6 +28,8 @@ interface PublishWhenChangedInput {
   readonly publish: (
     draft: ListingsDraft,
   ) => Promise<Exit.Exit<unknown, unknown>>;
+  /** Calls the listener whenever the app goes to the background, where the OS may suspend its timers; returns the unsubscribe. */
+  readonly subscribeAppHidden: (listener: () => void) => () => void;
 }
 
 /**
@@ -45,6 +46,7 @@ export const usePublishWhenChanged = ({
   draft,
   relays,
   publish,
+  subscribeAppHidden,
 }: PublishWhenChangedInput): void => {
   const inFlight = React.useRef(false);
   // Bumped when a superseded publish settles, so the newest state is compared with what it left on the relays.
@@ -112,5 +114,14 @@ export const usePublishWhenChanged = ({
       unsubscribeHidden();
       if (timeout !== null) clearTimeout(timeout);
     };
-  }, [draft, hydrated, kv, publish, relays, settled, storageKey]);
+  }, [
+    draft,
+    hydrated,
+    kv,
+    publish,
+    relays,
+    settled,
+    storageKey,
+    subscribeAppHidden,
+  ]);
 };

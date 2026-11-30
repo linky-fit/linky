@@ -9,17 +9,14 @@ import type { Pubkey } from "@linky-fit/linkstr";
 import { useAtomSuspense } from "@linky-fit/linkstr-react";
 import { Effect } from "effect";
 import React from "react";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import {
-  runWrite,
-  type WriteOutcome,
-} from "@linky-fit/linky-core/lib/storeWrite";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
+import { reportAppLog } from "../../inspector/appLog";
+import { runWrite, type WriteOutcome } from "../../lib/storeWrite";
+import { nowSeconds } from "../../utils/time";
 import {
   hiddenListingsRepositoryAtom,
   pinnedListingsRepositoryAtom,
-} from "@linky-fit/linky-core/state/session/store";
-import { useListingsRepository } from "@linky-fit/linky-core/react/useLinksync";
+} from "../../state/session/store";
+import { useListingsRepository } from "../useLinksync";
 
 const useHiddenListingsRepository = (): HiddenListingsRepository =>
   useAtomSuspense(hiddenListingsRepositoryAtom).value;

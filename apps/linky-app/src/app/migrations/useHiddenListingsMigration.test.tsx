@@ -11,8 +11,9 @@ import { act } from "react";
 import { afterEach, expect, it } from "vitest";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
-import { LOCAL_HIDDEN_LISTINGS_KEY } from "./hiddenListingsMigration";
-import { useHiddenListingsMigration } from "./useHiddenListingsMigration";
+import { localStorageKv } from "../../utils/storage";
+import { LOCAL_HIDDEN_LISTINGS_KEY } from "@linky-fit/linky-core/lib/hiddenListingsMigration";
+import { useHiddenListingsMigration } from "@linky-fit/linky-core/react/collaboration/useHiddenListingsMigration";
 
 const ALICE = Pubkey.make(
   "32e1827635450ebb3c5a7d12c1f8e7b2b514439ac10a67eef3d9fd9c5c68e245",
@@ -49,6 +50,7 @@ it("moves the hides into the table without hiding again what another device show
       contactsRepository: contacts,
       hiddenListingsRepository: hidden,
       hydrated: true,
+      kv: localStorageKv,
     });
     return null;
   };

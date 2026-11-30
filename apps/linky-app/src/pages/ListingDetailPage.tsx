@@ -37,26 +37,26 @@ import {
   useSetListingHidden,
   useSetListingPaused,
   useSetListingPinned,
-} from "../app/hooks/useListingMarks";
+} from "@linky-fit/linky-core/react/collaboration/useListingMarks";
 import { useListingRecords } from "@linky-fit/linky-core/react/useLinksync";
 import {
   useAttachListingToChat,
   useSharedListingOfMessage,
-} from "../app/hooks/useSharedListing";
+} from "@linky-fit/linky-core/react/collaboration/useSharedListing";
 import {
   formatListingPrice,
   listingOfRecord,
   listingPriceFollowsDisplayUnit,
-} from "../app/lib/listings";
+} from "@linky-fit/linky-core/lib/listings";
 import {
   listingAudienceLabel,
   listingAudienceOfRecord,
   type ListingAudience,
-} from "../app/lib/listingAudience";
+} from "@linky-fit/linky-core/lib/listingAudience";
 import {
   useAllPeerListings,
   type PeerListing,
-} from "../app/hooks/useCollaboration";
+} from "@linky-fit/linky-core/react/collaboration/useCollaboration";
 import { useStrangerProfile } from "../app/hooks/profile/useStrangerProfile";
 import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
 import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
@@ -74,6 +74,8 @@ interface ListingDetailPageProps {
   /** The message whose copy of the listing to show, instead of the live one. */
   messageId: MessageId | null;
 }
+
+const openChat = (id: string) => navigateTo({ route: "chat", id });
 
 const asContactId = (id: unknown): ContactId | null => {
   const result = ContactId.fromUnknown(id);
@@ -199,7 +201,7 @@ export function ListingDetailPage({
   // Writing to an author who is not a contact keeps them an unknown sender until the user adds them.
   const blocked = useAtomValue(blockListAtom).includes(author);
   const unknownChatId = blocked ? null : buildUnknownContactId(author);
-  const attachListingToChat = useAttachListingToChat();
+  const attachListingToChat = useAttachListingToChat(openChat);
   const setListingPinned = useSetListingPinned();
   const setListingPaused = useSetListingPaused();
   const pinned = usePinnedListingKeys().has(listingKey(author, listingId));

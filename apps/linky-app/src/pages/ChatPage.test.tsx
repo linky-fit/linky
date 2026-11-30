@@ -37,6 +37,9 @@ vi.mock("../app/hooks/useBeacon", () => ({
 vi.mock("../app/hooks/shell", async () =>
   (await import("../testUtils/shellHooks")).shellHooksMock(),
 );
+vi.mock("@linky-fit/linky-core/react/shell", async () =>
+  (await import("../testUtils/shellHooks")).shellHooksMock(),
+);
 
 const rows = vi.hoisted(() => {
   const canDelete = new Map<string, boolean>();

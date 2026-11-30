@@ -15,8 +15,9 @@ import {
   conversationRowsAtom,
 } from "@linky-fit/linky-core/state/contacts/readModel";
 import { useConversationArchiveMigration } from "../migrations/useConversationArchiveMigration";
-import { useHiddenListingsMigration } from "../migrations/useHiddenListingsMigration";
+import { useHiddenListingsMigration } from "@linky-fit/linky-core/react/collaboration/useHiddenListingsMigration";
 import { hiddenListingsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
 
 interface UseContactsDomainParams {
   accountHydrated: boolean;
@@ -47,6 +48,7 @@ export const useContactsDomain = ({
     hiddenListingsRepository: useAtomSuspense(hiddenListingsRepositoryAtom)
       .value,
     hydrated: accountHydrated,
+    kv: useAtomValue(platformAtom).kv,
   });
 
   const contacts = useAtomValue(contactsAtom);

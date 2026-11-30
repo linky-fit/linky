@@ -48,7 +48,7 @@ import {
   useTransactionsRepository,
 } from "@linky-fit/linky-core/react/useLinksync";
 import { useLnurlAuth } from "./hooks/useLnurlAuth";
-import { useChatIdOfMessage } from "./hooks/useSharedListing";
+import { useChatIdOfMessage } from "@linky-fit/linky-core/react/collaboration/useSharedListing";
 import { useSiteLogin } from "./hooks/useSiteLogin";
 import { useStatusToasts } from "@linky-fit/linky-core/react/useStatusToasts";
 import { useStoragePersistRequestEffect } from "./hooks/useStoragePersistRequestEffect";

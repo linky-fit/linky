@@ -10,7 +10,8 @@ import React, { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
-import { usePublishWhenChanged } from "./usePublishWhenChanged";
+import { usePublishWhenChanged } from "@linky-fit/linky-core/react/collaboration/usePublishWhenChanged";
+import { subscribeAppHidden } from "../../platform/appHidden";
 
 const memoryKv = (): KeyValuePort => {
   const store = new Map<string, string>();
@@ -54,6 +55,7 @@ const publisherOf = (
       draft,
       relays,
       publish,
+      subscribeAppHidden,
     });
     return null;
   };

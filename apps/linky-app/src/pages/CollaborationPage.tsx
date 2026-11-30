@@ -5,7 +5,7 @@ import { useTranslation } from "../app/hooks/shell";
 import {
   useCashContacts,
   usePeerListings,
-} from "../app/hooks/useCollaboration";
+} from "@linky-fit/linky-core/react/collaboration/useCollaboration";
 import { navigateTo, useRouting } from "../hooks/useRouting";
 import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 

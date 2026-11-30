@@ -9,11 +9,9 @@
 import { parsePubkey, type Pubkey } from "@linky-fit/linkstr";
 import type { ContactId, ContactRecord } from "@linky-fit/linksync";
 import { Option, Schema } from "effect";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import {
-  safeLocalStorageGetJson,
-  safeLocalStorageRemove,
-} from "../../utils/storage";
+import type { KeyValuePort } from "../platform/ports";
+import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import { readKvJson } from "../utils/storage";
 
 export const LOCAL_HIDDEN_LISTINGS_KEY = "linky.listings.hidden.v1";
 
@@ -29,15 +27,13 @@ export interface HiddenListingsMigration {
 }
 
 /** The stored keys, `<author pubkey>:<listing id>`; empty once migrated. */
-export const readLocalHiddenListings = (): ReadonlyArray<string> =>
-  safeLocalStorageGetJson(
-    LOCAL_HIDDEN_LISTINGS_KEY,
-    Schema.Array(Schema.String),
-    [],
-  );
+export const readLocalHiddenListings = (
+  kv: KeyValuePort,
+): ReadonlyArray<string> =>
+  readKvJson(kv, LOCAL_HIDDEN_LISTINGS_KEY, Schema.Array(Schema.String), []);
 
-export const forgetLocalHiddenListings = (): void =>
-  safeLocalStorageRemove(LOCAL_HIDDEN_LISTINGS_KEY);
+export const forgetLocalHiddenListings = (kv: KeyValuePort): void =>
+  kv.removeItem(LOCAL_HIDDEN_LISTINGS_KEY);
 
 const decodeContactColumn = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Array(Schema.String)),

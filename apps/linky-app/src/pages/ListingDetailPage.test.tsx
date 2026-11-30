@@ -141,7 +141,10 @@ import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readMode
 vi.mock("../app/hooks/shell", async () =>
   (await import("../testUtils/shellHooks")).shellHooksMock(),
 );
-vi.mock("../app/hooks/useListingMarks", () => ({
+vi.mock("@linky-fit/linky-core/react/shell", async () =>
+  (await import("../testUtils/shellHooks")).shellHooksMock(),
+);
+vi.mock("@linky-fit/linky-core/react/collaboration/useListingMarks", () => ({
   useHiddenListingKeys: () => state.hidden,
   usePinnedListingKeys: () => state.pinned,
   useSetListingHidden: () => setListingHidden,
@@ -171,7 +174,7 @@ vi.mock("@linky-fit/linky-core/react/profile/useEffectiveProfile", () => ({
     effectiveProfilePicture: null,
   }),
 }));
-vi.mock("../app/hooks/useSharedListing", () => ({
+vi.mock("@linky-fit/linky-core/react/collaboration/useSharedListing", () => ({
   useAttachListingToChat: () => attachListingToChat,
   useSharedListingOfMessage: () => state.snapshot,
 }));

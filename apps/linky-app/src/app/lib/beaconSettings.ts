@@ -1,3 +1,4 @@
+import type { CashIntent } from "@linky-fit/linkstr";
 import { Option, Schema } from "effect";
 import {
   safeLocalStorageGet,
@@ -46,3 +47,9 @@ export const writeBeaconTrade = (trade: BeaconTrade): void => {
   if (trade === "none") safeLocalStorageRemove(TRADE_STORAGE_KEY);
   else safeLocalStorageSet(TRADE_STORAGE_KEY, trade);
 };
+
+/** Offering cash means buying bitcoin for it; wanting cash means selling. */
+export const beaconTradeOfCashIntent = (
+  cash: CashIntent | null,
+): BeaconTrade =>
+  cash === "offer" ? "buy" : cash === "want" ? "sell" : "none";

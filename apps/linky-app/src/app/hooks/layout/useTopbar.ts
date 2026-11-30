@@ -30,7 +30,7 @@ import {
 } from "@linky-fit/linky-core/react/navIntents";
 import { useScanCommands } from "../shell/scan";
 import { useOnchainTransfers } from "../useOnchainTransfers";
-import { useChatIdOfMessage } from "../useSharedListing";
+import { useChatIdOfMessage } from "@linky-fit/linky-core/react/collaboration/useSharedListing";
 import { useMainMenu } from "./useMainMenuState";
 
 const parseContactId = (value: unknown): ContactId | null => {

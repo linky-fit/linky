@@ -56,7 +56,7 @@ vi.mock("../app/hooks/useRelayHealth", () => ({
   overallRelayStatus: () => "connected",
   useRelayHealth: () => new Map(),
 }));
-vi.mock("../app/hooks/usePassOnListings", () => ({
+vi.mock("@linky-fit/linky-core/react/collaboration/usePassOnListings", () => ({
   usePassOnListings: () => ({
     passOnListings: false,
     setPassOnListings: vi.fn(async () => ({ ok: true as const })),

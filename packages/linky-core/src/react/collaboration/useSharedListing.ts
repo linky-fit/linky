@@ -5,10 +5,9 @@ import {
 import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import type { MessageId } from "@linky-fit/linksync";
 import React from "react";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { navigateTo } from "../../hooks/useRouting";
-import { attachedListingsAtom } from "@linky-fit/linky-core/state/messages/chat";
-import { storedMessageAtom } from "@linky-fit/linky-core/state/messages/readModel";
+import { reportAppLog } from "../../inspector/appLog";
+import { attachedListingsAtom } from "../../state/messages/chat";
+import { storedMessageAtom } from "../../state/messages/readModel";
 
 /** The listing copy the stored message `messageId` carries; null while there is none. */
 export const useSharedListingOfMessage = (
@@ -63,17 +62,16 @@ export const useAttachedListing = (chatId: string) => {
   return { attached: attachedListings[chatId] ?? null, attach, clear };
 };
 
-/** Opens the chat `chatId`, a contact's or an unknown peer's, with a listing attached to its composer. */
-export const useAttachListingToChat = (): ((
-  chatId: string,
-  shared: SharedListing,
-) => void) => {
+/** Opens the chat `chatId`, a contact's or an unknown peer's, through `openChat`, with a listing attached to its composer. */
+export const useAttachListingToChat = (
+  openChat: (chatId: string) => void,
+): ((chatId: string, shared: SharedListing) => void) => {
   const setAttachedListings = useAtomSet(attachedListingsAtom);
   return React.useCallback(
     (chatId, shared) => {
       setAttachedListings(withAttached(chatId, shared));
-      navigateTo({ route: "chat", id: chatId });
+      openChat(chatId);
     },
-    [setAttachedListings],
+    [openChat, setAttachedListings],
   );
 };
