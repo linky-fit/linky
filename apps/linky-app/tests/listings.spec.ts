@@ -361,14 +361,18 @@ test("a network listing reaches a contact's contact, listed through the contact 
       await gotoRoute(c.page, "collaboration/listings");
       await c.page.getByTestId("peer-listing").click();
       await c.page.getByTestId("listing-hide").click();
+      // The reload below must not cut off the write the screen shows done.
+      await expect(c.page.getByTestId("listing-show")).toBeVisible();
       await gotoRoute(c.page, "collaboration/listings");
+      await expect(c.page.getByTestId("hidden-listings")).toBeVisible();
       await expect(c.page.getByTestId("peer-listing")).toHaveCount(0);
       await c.page.getByTestId("hidden-listings").click();
       await c.page.getByTestId("peer-listing").click();
       await c.page.getByTestId("listing-show").click();
+      await expect(c.page.getByTestId("listing-hide")).toBeVisible();
       await gotoRoute(c.page, "collaboration/listings");
-      await expect(c.page.getByTestId("hidden-listings")).toHaveCount(0);
       await expect(c.page.getByTestId("peer-listing")).toHaveCount(1);
+      await expect(c.page.getByTestId("hidden-listings")).toHaveCount(0);
     });
 
     await test.step("A narrows it to the contacts and C stops seeing it", async () => {
