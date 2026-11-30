@@ -73,7 +73,7 @@ import type { BankPaymentOfferInfo } from "@linky-fit/proxy-payment";
 import {
   isBankPaymentOfferMinimized,
   setBankPaymentOfferMinimized,
-} from "@linky-fit/linky/platform/bankPaymentOfferStorage.web";
+} from "@linky-fit/linky/platform/browserBankPaymentOfferStorage.web";
 import { bankPaymentOfferToOpen } from "@linky-fit/linky-core/lib/bankPaymentOfferRows";
 import { formatChatMessagePreviewText } from "@linky-fit/linky-core/lib/chatMessageDisplay";
 import {

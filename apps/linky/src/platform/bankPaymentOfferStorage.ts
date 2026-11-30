@@ -1,1 +1,1 @@
-export { webBankPaymentOfferStorage as bankPaymentOfferStorage } from "./bankPaymentOfferStorage.web";
+export { webBankPaymentOfferStorage as bankPaymentOfferStorage } from "./browserBankPaymentOfferStorage.web";

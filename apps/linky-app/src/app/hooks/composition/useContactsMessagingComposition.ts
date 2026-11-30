@@ -77,7 +77,7 @@ import { useMessagesCommands } from "@linky-fit/linky-core/react/messages/useMes
 import { useMuteListSync } from "@linky-fit/linky-core/react/useMuteListSync";
 import { useUnknownSenderReassignment } from "@linky-fit/linky-core/react/messages/useUnknownSenderReassignment";
 import { useBankPaymentOffers } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
-import { webBankPaymentOfferStorage } from "@linky-fit/linky/platform/bankPaymentOfferStorage.web";
+import { webBankPaymentOfferStorage } from "@linky-fit/linky/platform/browserBankPaymentOfferStorage.web";
 import { useContactsDomain } from "../useContactsDomain";
 import { useFeedbackContactWatcher } from "../useFeedbackContact";
 import { useLinkstrConfigSync } from "../useLinkstrConfigSync";

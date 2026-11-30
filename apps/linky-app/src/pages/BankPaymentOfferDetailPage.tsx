@@ -25,7 +25,7 @@ import {
 import {
   readBankPaymentOfferStaggerRecords,
   setBankPaymentOfferMinimized,
-} from "@linky-fit/linky/platform/bankPaymentOfferStorage.web";
+} from "@linky-fit/linky/platform/browserBankPaymentOfferStorage.web";
 import {
   openSpdPaymentInBank,
   shareSpdPaymentQrJpeg,
