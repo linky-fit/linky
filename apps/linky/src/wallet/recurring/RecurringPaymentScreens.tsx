@@ -55,6 +55,7 @@ import {
   Amount,
   Avatar,
   Button,
+  DateTimeField,
   EmptyState,
   IconButton,
   ListRow,
@@ -441,10 +442,8 @@ function RecurringPaymentForm({
           onValueChange={setFrequency}
         />
       </Stack>
-      <TextField
+      <DateTimeField
         label={order ? t("recurringNextRun") : t("recurringFirstRunLabel")}
-        // The web shows a date and time picker; the phones take the same YYYY-MM-DDTHH:MM text.
-        type="datetime-local"
         testID="recurring-first-run"
         min={epochToDateTimeLocal(earliestFirstRunSec)}
         value={firstRunText ?? epochToDateTimeLocal(defaultFirstRunSec)}
