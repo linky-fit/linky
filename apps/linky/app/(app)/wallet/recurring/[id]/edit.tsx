@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../../../src/navigation/NotBuilt";
+import { RecurringPaymentEditScreen } from "../../../../../src/wallet/recurring/RecurringPaymentScreens";
 
-export default function RecurringPaymentEditScreen() {
-  return <NotBuilt kind="recurringPaymentEdit" />;
+export default function RecurringPaymentEditRoute() {
+  return <RecurringPaymentEditScreen />;
 }

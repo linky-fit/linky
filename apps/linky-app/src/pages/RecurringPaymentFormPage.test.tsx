@@ -35,7 +35,12 @@ vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useRecurringPaymentRecords: () => [],
 }));
 
-vi.mock("../app/hooks/contacts/useSaveNpubContact", () => ({
+// The Linky team's contact comes from linky-core, which reads the translations there.
+vi.mock("@linky-fit/linky-core/react/useTranslation", () => ({
+  useTranslation: () => ({ lang: "en", t: (key: string) => key }),
+}));
+
+vi.mock("@linky-fit/linky-core/react/contacts/useSaveNpubContact", () => ({
   useSaveNpubContact: () => saveNpubContact,
 }));
 

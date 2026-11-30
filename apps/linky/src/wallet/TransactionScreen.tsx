@@ -1,7 +1,12 @@
 import type { TransactionRecord } from "@linky-fit/linksync";
 import { useLiveValue } from "@linky-fit/linksync/react";
 import { readRecurringRunRef } from "@linky-fit/recurring-payment";
-import type { TransactionItem } from "@linky-fit/linky-core/lib/transactionHistory";
+import { useAtomSet } from "@linky-fit/linkstr-react";
+import {
+  readRepeatablePayment,
+  type TransactionItem,
+} from "@linky-fit/linky-core/lib/transactionHistory";
+import { recurringPaymentPrefillAtom } from "@linky-fit/linky-core/state/wallet/recurring";
 import { useTransactionsRepository } from "@linky-fit/linky-core/react/useLinksync";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import {
@@ -72,6 +77,7 @@ function TransactionDetail({
   const { lang, t } = useTranslation();
   const copyText = useCopyText();
   const { push } = useNavigate();
+  const setRecurringPrefill = useAtomSet(recurringPaymentPrefillAtom);
   const detailEntries = useMemo(
     () => history.buildDetailEntries(item),
     [history, item],
@@ -82,6 +88,9 @@ function TransactionDetail({
   );
   const recurringPaymentId =
     readRecurringRunRef(item.details)?.recurringPaymentId ?? null;
+  const repeatable = recurringPaymentId
+    ? null
+    : readRepeatablePayment(item, history.contactsById);
   return (
     <Stack gap="$xl" paddingTop="$sm">
       <Stack alignItems="center" gap="$sm">
@@ -152,6 +161,19 @@ function TransactionDetail({
           }
         >
           {t("recurringPaymentTitle")}
+        </Button>
+      ) : null}
+      {repeatable ? (
+        <Button
+          variant="secondary"
+          icon="Repeat"
+          testID="transaction-repeat"
+          onPress={() => {
+            setRecurringPrefill(repeatable);
+            push({ kind: "recurringPaymentNew" });
+          }}
+        >
+          {t("recurringRepeatAction")}
         </Button>
       ) : null}
     </Stack>
