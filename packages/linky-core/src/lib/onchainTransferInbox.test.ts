@@ -2,6 +2,7 @@ import {
   createId,
   makeOnchainTransfersRepository,
   type OnchainTransferId,
+  type OnchainTransfersRepository,
 } from "@linky-fit/linksync";
 import {
   AppMessageReceived,
@@ -149,5 +150,31 @@ describe("applyOnchainTransferAppMessage", () => {
       forNow: true,
     });
     expect(Effect.runSync(transfers.byId(unknown))).toBeNull();
+  });
+
+  it("confirms an update for a row whose sides have not synced only for now, and applies it once they have", async () => {
+    const { id, row, transfers } = setup();
+    const withoutSides: OnchainTransfersRepository = {
+      ...transfers,
+      byId: (transferId) =>
+        Effect.map(
+          transfers.byId(transferId),
+          (stored) => stored && { ...stored, role: null, peerPubkey: null },
+        ),
+    };
+    const update = received(accepted(id));
+
+    expect(
+      await applyOnchainTransferAppMessage(update, {
+        operator,
+        transfers: withoutSides,
+      }),
+    ).toEqual({ ok: true, forNow: true });
+    expect(row()?.depositAddress).toBeNull();
+
+    expect(
+      await applyOnchainTransferAppMessage(update, { operator, transfers }),
+    ).toEqual({ ok: true });
+    expect(row()).toMatchObject({ depositAddress: REGTEST_ADDRESS });
   });
 });
