@@ -394,7 +394,8 @@ export function OnchainTransferDetail(props: OnchainTransferDetailProps) {
           testID="onchain-transfer-support"
         />
       ) : null}
-      {confirmingCancel ? (
+      {/* A second tap of a double tap reopens it from behind the closing dialog; the cancel it confirmed closes it. */}
+      {confirmingCancel && canCancel ? (
         <Dialog
           open
           onOpenChange={(open) => {
