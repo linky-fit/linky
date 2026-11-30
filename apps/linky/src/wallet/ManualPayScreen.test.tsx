@@ -92,6 +92,27 @@ describe("ManualPayScreen", () => {
     ]);
   });
 
+  it.each([
+    ["mainnet address", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"],
+    ["mainnet P2SH address", "3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy"],
+    ["testnet address", "mipcBbFg9gMiCh81Kj8tqqdgoZub1ZJRfn"],
+    ["signet address", "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx"],
+    ["regtest address", REGTEST_ADDRESS],
+    ["bitcoin: link", `bitcoin:${REGTEST_ADDRESS}?amount=0.001`],
+  ])(
+    "sends a typed %s as itself, never as a linky.fit alias",
+    async (_, address) => {
+      const container = await renderScreen();
+      await typeInto(
+        byTestId<HTMLInputElement>(container, "manual-pay-input"),
+        address,
+      );
+      expect(container.textContent).not.toContain("@linky.fit");
+      await submit(container, address);
+      expect(handleScannedText).toHaveBeenCalledExactlyOnceWith(address);
+    },
+  );
+
   it("opens the pay screen of a contact typed by name", async () => {
     const container = await renderScreen();
     await submit(container, "bob");

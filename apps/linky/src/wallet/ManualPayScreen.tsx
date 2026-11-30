@@ -6,6 +6,7 @@ import {
   normalizeSearch,
   shouldTryLinkyAlias,
 } from "@linky-fit/linky-core/lib/manualPayTarget";
+import { onchainPayoutTarget } from "@linky-fit/linky-core/lib/onchainTransfers";
 import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -40,9 +41,10 @@ export function ManualPayScreen() {
   const [value, setValue] = useState("");
   const query = value.trim();
   const normalizedQuery = normalizeSearch(query);
-  const expandedAlias = shouldTryLinkyAlias(query)
-    ? `${query}@linky.fit`
-    : null;
+  const expandedAlias =
+    shouldTryLinkyAlias(query) && onchainPayoutTarget(query) === null
+      ? `${query}@linky.fit`
+      : null;
   const suggestions = useMemo(
     () =>
       normalizedQuery
