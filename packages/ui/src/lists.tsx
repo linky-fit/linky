@@ -1,8 +1,8 @@
 import {
-  useCallback,
   useContext,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
 } from "react";
 import type { ReactElement, ReactNode, Ref } from "react";
@@ -308,8 +308,9 @@ export interface VirtualListProps<T> {
   /** Called with whether the list has scrolled away from its first row. */
   onAwayFromStartChange?: ((away: boolean) => void) | undefined;
   /**
-   * Called with the keys of the rows at least half on screen, each time they
-   * change; give it for the list's whole life or never.
+   * Called with the keys of the rows at least half on screen or covering at
+   * least half of it, each time they change; give it for the list's whole
+   * life or never.
    */
   onViewableKeysChange?: ((keys: ReadonlyArray<string>) => void) | undefined;
   /** Space between rows. */
@@ -324,7 +325,11 @@ export interface VirtualListProps<T> {
 const AWAY_FROM_START_PX = 160;
 /** Within this distance of its first row an inverted list follows new rows. */
 const FOLLOW_START_PX = 80;
-const VIEWABILITY = { itemVisiblePercentThreshold: 50 };
+/** A row is on screen when half of it is, or when it covers half the screen, as a row taller than the screen does. */
+const ON_SCREEN = [
+  { itemVisiblePercentThreshold: 50 },
+  { viewAreaCoveragePercentThreshold: 50 },
+];
 
 /**
  * A page body of rows that renders only those near the screen, for lists
@@ -354,16 +359,21 @@ export function VirtualList<T>({
   useEffect(() => {
     viewableKeysChangeRef.current = onViewableKeysChange;
   });
-  // FlatList refuses a viewability callback that changes after mount.
-  const onViewableItemsChanged = useCallback<
-    NonNullable<FlatListProps<T>["onViewableItemsChanged"]>
-  >(
-    ({ viewableItems }) =>
-      viewableKeysChangeRef.current?.(
-        viewableItems.flatMap(({ key }) => (key ? [key] : [])),
-      ),
-    [],
-  );
+  // FlatList refuses viewability callbacks that change after mount.
+  const viewabilityPairs = useMemo<
+    NonNullable<FlatListProps<T>["viewabilityConfigCallbackPairs"]>
+  >(() => {
+    const keysByRule = ON_SCREEN.map((): ReadonlyArray<string> => []);
+    return ON_SCREEN.map((viewabilityConfig, rule) => ({
+      viewabilityConfig,
+      onViewableItemsChanged: ({ viewableItems }) => {
+        keysByRule[rule] = viewableItems.flatMap(({ key }) =>
+          key ? [key] : [],
+        );
+        viewableKeysChangeRef.current?.([...new Set(keysByRule.flat())]);
+      },
+    }));
+  }, []);
 
   useImperativeHandle(
     ref,
@@ -410,10 +420,9 @@ export function VirtualList<T>({
       onEndReached={onEndReached}
       onEndReachedThreshold={1}
       onScroll={onScroll}
-      onViewableItemsChanged={
-        onViewableKeysChange ? onViewableItemsChanged : undefined
+      viewabilityConfigCallbackPairs={
+        onViewableKeysChange ? viewabilityPairs : undefined
       }
-      viewabilityConfig={onViewableKeysChange ? VIEWABILITY : undefined}
       scrollEventThrottle={onAwayFromStartChange ? 16 : undefined}
       onScrollToIndexFailed={({ averageItemLength, index }) => {
         // Rows far off screen are not measured yet: jump near, then retry once they render.

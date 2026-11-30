@@ -7,7 +7,11 @@ import { Effect, Exit } from "effect";
 import { act, useEffect, useRef, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, settle } from "../../test/render";
-import { usePublishOpenChat, useOpenChatReadSync } from "./openChat";
+import {
+  readUpToSec,
+  usePublishOpenChat,
+  useOpenChatReadSync,
+} from "./openChat";
 
 const receipts = vi.hoisted((): number[] => []);
 /** The next send waits for this before it succeeds. */
@@ -144,5 +148,22 @@ describe("the focused conversation's read state", () => {
 
     expect(await chat.readCursor()).toBeNull();
     expect(receipts).toEqual([]);
+  });
+});
+
+describe("how far the rows on screen read a conversation", () => {
+  const sameSecond = { ...incoming(300), id: "m-300-b" };
+  const messages = [incoming(100), incoming(200), incoming(300), sameSecond];
+
+  it("stops short of a second whose other message has not been on screen", () => {
+    expect(readUpToSec(messages, new Set(["m-300"]))).toBe(299);
+  });
+
+  it("reaches the second once all its messages have been on screen", () => {
+    expect(readUpToSec(messages, new Set(["m-300", "m-300-b"]))).toBe(300);
+  });
+
+  it("reads the messages before the newest one on screen, shown or not", () => {
+    expect(readUpToSec(messages, new Set(["m-200"]))).toBe(200);
   });
 });
