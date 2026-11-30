@@ -227,7 +227,12 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     if (request) {
       const status = viewModel.paymentRequestStatus ?? "requested";
       return (
-        <Stack testID="chat-payment-request-card" gap="$sm" minWidth="$qr">
+        <Stack
+          testID="chat-payment-request-card"
+          data-status={status}
+          gap="$sm"
+          minWidth="$qr"
+        >
           <Row justifyContent="space-between" gap="$sm">
             <Text eyebrow>{t("requestPaymentLabel")}</Text>
             {status === "requested" && !isOut ? null : (
@@ -271,6 +276,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                 flex={1}
                 icon="HandCoins"
                 disabled={viewModel.payPaymentRequestDisabled}
+                testID="chat-payment-request-pay"
                 onPress={() => actions.onPayPaymentRequest(message, request)}
               >
                 {t("pay")}
