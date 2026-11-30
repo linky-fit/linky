@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { WhatsNewScreen } from "../../../src/settings/WhatsNewScreen";
 
-export default function SettingsWhatsNewScreen() {
-  return <NotBuilt kind="settingsWhatsNew" />;
+export default function SettingsWhatsNewRoute() {
+  return <WhatsNewScreen />;
 }

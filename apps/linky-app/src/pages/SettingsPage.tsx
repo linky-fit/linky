@@ -9,7 +9,7 @@ import {
 } from "@linky-fit/ui";
 import React from "react";
 import { useTranslation } from "../app/hooks/shell";
-import { useDisplaySettings } from "../app/hooks/settings/useDeviceSettings";
+import { useDisplaySettings } from "@linky-fit/linky-core/react/settings/useDeviceSettings";
 import {
   DISPLAY_CURRENCIES,
   getDisplayUnitLabel,

@@ -14,6 +14,7 @@ import { useColorScheme } from "react-native";
 import { isLang, translations } from "@linky-fit/linky-core/i18n/index";
 import { boot, type Booted } from "../src/boot";
 import { colorModePreferenceAtom } from "../src/colorMode";
+import { AppLanguage } from "../src/settings/AppLanguage";
 import { useManrope } from "../src/fonts";
 import { HydrationScreen, StoreHydration } from "../src/HydrationScreen";
 import { deviceLanguage } from "../src/platform/deviceLanguage";
@@ -92,6 +93,7 @@ function App({ booted }: { readonly booted: Booted }) {
   return (
     <UIProvider mode={mode}>
       <StatusBar style={mode === "dark" ? "light" : "dark"} />
+      <AppLanguage />
       <HydrationGate active={booted.awaitingHydration}>
         <Stack
           screenOptions={{

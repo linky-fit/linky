@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { UnitsScreen } from "../../../src/settings/PreferenceScreens";
 
-export default function SettingsUnitsScreen() {
-  return <NotBuilt kind="settingsUnits" />;
+export default function SettingsUnitsRoute() {
+  return <UnitsScreen />;
 }

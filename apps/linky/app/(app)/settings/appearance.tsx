@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { AppearanceScreen } from "../../../src/settings/PreferenceScreens";
 
-export default function SettingsAppearanceScreen() {
-  return <NotBuilt kind="settingsAppearance" />;
+export default function SettingsAppearanceRoute() {
+  return <AppearanceScreen />;
 }

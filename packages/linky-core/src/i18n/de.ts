@@ -213,6 +213,7 @@ export const de = {
     "Profil und Status konnten nicht von den Relays gelesen werden, daher könnte eine Bearbeitung sie jetzt überschreiben. Prüfe die Verbindung und versuche es erneut.",
   profileReadRetry: "Erneut versuchen",
   screenNotBuilt: "Dieser Bildschirm ist noch nicht fertig.",
+  notBuiltYet: "Noch nicht fertig",
 
   paymentsHistoryEmpty:
     "Hier erscheinen Zahlungen, die du sendest und empfängst.",

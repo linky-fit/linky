@@ -25,10 +25,8 @@ import {
   payWithCashuEnabledAtom,
   receiveMethodAtom,
 } from "@linky-fit/linky-core/state/wallet/prefs";
-import {
-  useSeenReceiptsSetting,
-  useTiltSetting,
-} from "../app/hooks/settings/useDeviceSettings";
+import { useSeenReceiptsSetting } from "@linky-fit/linky-core/react/settings/useDeviceSettings";
+import { useTiltSetting } from "../app/hooks/settings/useTiltSetting";
 import { useOpenFeedbackContact } from "../app/hooks/useFeedbackContact";
 import { LogoutRow } from "../components/LogoutRow";
 import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
@@ -52,7 +50,7 @@ import { getDisplayUnitLabel } from "@linky-fit/linky-core/utils/displayAmounts"
 import { isDesktopShell, isNightlyOrigin } from "../platform/runtime";
 import { COLOR_MODE_PREFERENCE_LABEL_KEYS } from "../utils/colorMode";
 import { RECEIVE_METHOD_LABEL_KEYS } from "@linky-fit/linky-core/utils/receiveMethod";
-import { LANGUAGE_LABEL_KEYS } from "./LanguagePage";
+import { LANGUAGE_LABEL_KEYS } from "@linky-fit/linky-core/i18n/languageLabels";
 
 export function AdvancedPage(): React.ReactElement {
   const route = useRouting();
