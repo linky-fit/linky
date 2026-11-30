@@ -5,7 +5,7 @@ import {
   type Listing,
   type Pubkey,
 } from "@linky-fit/linkstr";
-import { useAtomValue } from "@linky-fit/linkstr-react";
+import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
 import {
   listingAudienceLabel,
@@ -38,6 +38,7 @@ import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffe
 import { useStrangerProfile } from "@linky-fit/linky-core/react/profile/useStrangerProfile";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
+import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
 import {
   listingRecordsAtom,
   peerListingsStoredReadAtom,
@@ -262,9 +263,6 @@ function ListingDetail({
   // Writing to an author who is not a contact keeps them an unknown sender until the user adds them.
   const blocked = useAtomValue(blockListAtom).includes(author);
   const unknownChatId = blocked ? null : buildUnknownContactId(author);
-  const attachListingToChat = useAttachListingToChat(
-    useCallback((chatId: string) => push({ kind: "chat", id: chatId }), [push]),
-  );
   const setListingPinned = useSetListingPinned();
   const setListingPaused = useSetListingPaused();
   const setListingHidden = useSetListingHidden();
@@ -275,6 +273,23 @@ function ListingDetail({
     !isOwn && contactId === null && !blocked,
   );
   const { groupCounts } = useAtomValue(contactGroupsAtom);
+  const setUnknownNames = useAtomSet(unknownNamesAtom);
+  const strangerName = stranger?.name ?? null;
+  const attachListingToChat = useAttachListingToChat(
+    useCallback(
+      (chatId: string) => {
+        // A conversation with no messages yet is known only as a peer the user opened.
+        if (chatId === unknownChatId)
+          setUnknownNames((names) =>
+            authorNpub in names
+              ? names
+              : { ...names, [authorNpub]: strangerName },
+          );
+        push({ kind: "chat", id: chatId });
+      },
+      [authorNpub, push, setUnknownNames, strangerName, unknownChatId],
+    ),
+  );
   const pin = useToggle(
     useCallback(async () => {
       await setListingPinned(author, listingId, !pinned);
