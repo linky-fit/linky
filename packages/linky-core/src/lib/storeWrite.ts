@@ -1,10 +1,22 @@
 import { Effect } from "effect";
 import { getUnknownErrorMessage } from "../utils/unknown";
 
-export type WriteOutcome = { ok: true } | { ok: false; error: string };
+/** `forNow`: nothing failed, but the effect is not stored for good yet. */
+export type WriteOutcome =
+  | { ok: true; forNow?: true }
+  | { ok: false; error: string };
 
-/** The outcome of handling that stores nothing. */
+/** The outcome of handling that stores nothing, because nothing is left to store. */
 export const NO_WRITE: Promise<WriteOutcome> = Promise.resolve({ ok: true });
+
+/**
+ * The outcome of handling whose effect is not stored yet, or depends on state
+ * that may still change: the inbox delivers the event again on its next open.
+ */
+export const FOR_NOW: Promise<WriteOutcome> = Promise.resolve({
+  ok: true,
+  forNow: true,
+});
 
 const failed = (error: unknown): WriteOutcome => ({
   ok: false,
@@ -22,10 +34,12 @@ export const runWrite = (
     }),
   ).catch(failed);
 
-/** Resolves once every write has finished, with the first failure or success. */
+/** Resolves once every write has finished, with the first failure, else the first for-now outcome. */
 export const allWrites = (
   writes: ReadonlyArray<Promise<WriteOutcome>>,
 ): Promise<WriteOutcome> =>
   Promise.all(writes).then(
-    (outcomes) => outcomes.find((outcome) => !outcome.ok) ?? { ok: true },
+    (outcomes) =>
+      outcomes.find((outcome) => !outcome.ok) ??
+      outcomes.find((outcome) => outcome.ok && outcome.forNow) ?? { ok: true },
   );

@@ -2,7 +2,7 @@ import type {
   OwnSeenReceiptConfirmed,
   SeenReceiptReceived,
 } from "@linky-fit/linkstr";
-import { NO_WRITE, type WriteOutcome } from "./storeWrite";
+import { FOR_NOW, NO_WRITE, type WriteOutcome } from "./storeWrite";
 
 /** Peer's reported seen window: our messages in (sinceSec, seenUpToSec]. */
 export interface PeerSeenWindow {
@@ -49,14 +49,15 @@ export const applySeenReceiptReceived = (
   event: SeenReceiptReceived,
   ctx: SeenReceiptInboxContext,
 ): Promise<WriteOutcome> => {
-  if (ctx.isBlockedPubkey(event.from)) return NO_WRITE;
+  if (ctx.isBlockedPubkey(event.from)) return FOR_NOW;
   if (ctx.identitySinceSec !== null && event.sentAt < ctx.identitySinceSec) {
     return NO_WRITE;
   }
   // Receipts from unknown-contact threads are dropped: they have no contact
-  // row to hold the window, and their chats show no seen state anyway.
+  // row to hold the window, and their chats show no seen state anyway. Saving
+  // the contact later gives them one.
   const contactId = ctx.findContactId(event.from);
-  if (contactId === null) return NO_WRITE;
+  if (contactId === null) return FOR_NOW;
 
   const advance = resolvePeerSeenAdvance(
     ctx.getPeerSeenWindow(contactId),
@@ -71,11 +72,13 @@ export const applySeenReceiptReceived = (
 /**
  * Echo of a receipt we sent (this or another device). Seeds the "already
  * reported up to" map so sessions and devices don't resend receipts the peer
- * already has — the 2-day inbox replay restores it on every startup.
+ * already has. The map lives in memory only, so the echo stays for now and
+ * the 2-day inbox replay restores it on every startup.
  */
 export const applyOwnSeenReceiptConfirmed = (
   event: OwnSeenReceiptConfirmed,
   ctx: SeenReceiptInboxContext,
-): void => {
+): Promise<WriteOutcome> => {
   ctx.recordSentSeenReceipt(event.to, event.seenUpToSec);
+  return FOR_NOW;
 };

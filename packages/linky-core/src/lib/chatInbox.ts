@@ -8,7 +8,7 @@ import type {
   OwnChatMessageDeletionConfirmed,
 } from "@linky-fit/linkstr";
 import { serializePrivateImageMessage } from "./privateImageMessage";
-import { allWrites, NO_WRITE, type WriteOutcome } from "./storeWrite";
+import { allWrites, FOR_NOW, NO_WRITE, type WriteOutcome } from "./storeWrite";
 import type {
   AppendLocalNostrMessage,
   LocalNostrMessage,
@@ -92,6 +92,12 @@ const NOTHING_INSERTED: HandledChatMessage = {
   written: NO_WRITE,
 };
 
+/** Dropped by state that may still change, such as the block list. */
+const NOT_INSERTED_FOR_NOW: HandledChatMessage = {
+  inserted: null,
+  written: FOR_NOW,
+};
+
 const updatedOnly = (written: Promise<WriteOutcome>): HandledChatMessage => ({
   inserted: null,
   written,
@@ -110,12 +116,12 @@ export const applyChatMessageReceived = (
   event: ChatMessageReceived,
   ctx: ChatInboxContext,
 ): HandledChatMessage => {
-  if (ctx.isBlockedPubkey(event.from)) return NOTHING_INSERTED;
+  if (ctx.isBlockedPubkey(event.from)) return NOT_INSERTED_FOR_NOW;
   if (ctx.identitySinceSec !== null && event.sentAt < ctx.identitySinceSec) {
     return NOTHING_INSERTED;
   }
   if (ctx.visibleSinceSec !== null && event.sentAt < ctx.visibleSinceSec) {
-    return NOTHING_INSERTED;
+    return NOT_INSERTED_FOR_NOW;
   }
   const contactId =
     ctx.resolveContactId(event.from) ?? buildUnknownContactId(event.from);
@@ -300,7 +306,7 @@ const appendDeletedPlaceholder = (
   ctx: ChatInboxContext,
 ): Promise<WriteOutcome> => {
   if (ctx.visibleSinceSec !== null && event.sentAt < ctx.visibleSinceSec) {
-    return NO_WRITE;
+    return FOR_NOW;
   }
   reportAppLog({
     tag: "messages.deletedBeforeArrival",
@@ -341,7 +347,7 @@ export const applyChatMessageDeletion = (
 ): Promise<WriteOutcome> => {
   const byPeer = event._tag === "ChatMessageDeleted";
   const peer = byPeer ? event.from : event.to;
-  if (byPeer && ctx.isBlockedPubkey(peer)) return NO_WRITE;
+  if (byPeer && ctx.isBlockedPubkey(peer)) return FOR_NOW;
   if (ctx.identitySinceSec !== null && event.sentAt < ctx.identitySinceSec) {
     return NO_WRITE;
   }

@@ -65,7 +65,12 @@ import {
   getInitialNostrIdentitySwitchedAtSec,
 } from "../../utils/storage";
 import { nowSeconds } from "../../utils/time";
-import { allWrites, NO_WRITE, type WriteOutcome } from "../../lib/storeWrite";
+import {
+  allWrites,
+  FOR_NOW,
+  NO_WRITE,
+  type WriteOutcome,
+} from "../../lib/storeWrite";
 import type { Translate } from "../../i18n/index";
 import type { KeyValuePort } from "../../platform/ports";
 
@@ -241,7 +246,7 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
 
   const dispatchInboxEvent = React.useCallback<DispatchInboxEvent>(
     (event, delivery) => {
-      if (!enabled || myPubkey === null) return NO_WRITE;
+      if (!enabled || myPubkey === null) return FOR_NOW;
       const {
         chatCtx,
         isBlockedPubkey,
@@ -274,7 +279,7 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
         case "OwnChatMessageDeletionConfirmed":
           return applyChatMessageDeletion(event, chatCtx);
         case "PaymentNoticeReceived": {
-          if (isBlockedPubkey(event.from)) return NO_WRITE;
+          if (isBlockedPubkey(event.from)) return FOR_NOW;
           if (cutoff !== null && event.sentAt < cutoff) return NO_WRITE;
           const contactId =
             notificationsCtx.findContact(event.from)?.id ??
@@ -295,20 +300,23 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
             event._tag === "OwnBankOfferSnapshotConfirmed"
               ? event.to
               : event.from;
-          if (isBlockedPubkey(peerPubkey)) return NO_WRITE;
+          if (isBlockedPubkey(peerPubkey)) return FOR_NOW;
           const contactId =
             notificationsCtx.findContact(peerPubkey)?.id ??
             buildUnknownContactId(peerPubkey);
           if (!contactId) return NO_WRITE;
           const accepted =
             paramsRef.current.applyBankPaymentOfferSnapshot(event);
-          if (accepted.length === 0)
+          if (accepted.length === 0) {
             reportAppLog({
               tag: "bankOffer.snapshotNotAuthorized",
               summary: "Bank offer snapshot lacks matching authorization",
               links: { rumor: event.snapshotId, offer: event.offerId },
               payload: { status: event.status },
             });
+            // Its authorization may still arrive.
+            return FOR_NOW;
+          }
           for (const { event: snapshot, offer } of accepted)
             notifyBankOfferSnapshot(
               offer,
@@ -327,8 +335,7 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
         case "SeenReceiptReceived":
           return applySeenReceiptReceived(event, seenReceiptCtx);
         case "OwnSeenReceiptConfirmed":
-          applyOwnSeenReceiptConfirmed(event, seenReceiptCtx);
-          return NO_WRITE;
+          return applyOwnSeenReceiptConfirmed(event, seenReceiptCtx);
         case "AppMessageReceived":
           return paramsRef.current.applyAppMessage(event, delivery);
         case "WrapDropped":
@@ -356,6 +363,7 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
       onEvent: async (event, delivery) => {
         const outcome = await dispatchInboxEvent(event, delivery);
         if (!outcome.ok) throw new Error(outcome.error);
+        return outcome.forNow ? "for-now" : undefined;
       },
     });
     return () => setWrapInboxHandler(null);

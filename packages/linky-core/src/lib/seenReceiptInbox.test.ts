@@ -152,9 +152,9 @@ describe("applySeenReceiptReceived", () => {
 });
 
 describe("applyOwnSeenReceiptConfirmed", () => {
-  it("seeds the sent map with the echoed cursor", () => {
+  it("seeds the sent map with the echoed cursor, for now only, since the map lives in memory", async () => {
     const recordSentSeenReceipt = vi.fn();
-    applyOwnSeenReceiptConfirmed(
+    const outcome = await applyOwnSeenReceiptConfirmed(
       new OwnSeenReceiptConfirmed({
         receiptId: RumorId.make(RECEIPT_ID),
         to: Pubkey.make(peerPubkey),
@@ -168,6 +168,41 @@ describe("applyOwnSeenReceiptConfirmed", () => {
     expect(recordSentSeenReceipt).toHaveBeenCalledWith(
       peerPubkey,
       SEEN_UP_TO_SEC,
+    );
+    expect(outcome).toEqual({ ok: true, forNow: true });
+  });
+});
+
+describe("what a seen receipt's handling leaves for later", () => {
+  it.each([
+    [
+      "from a blocked peer",
+      createContext({ isBlockedPubkey: () => true }),
+      { ok: true, forNow: true },
+    ],
+    [
+      "from an unknown sender's thread",
+      createContext({ findContactId: () => null }),
+      { ok: true, forNow: true },
+    ],
+    [
+      "older than the identity switch",
+      createContext({ identitySinceSec: SEEN_UP_TO_SEC + 1 }),
+      { ok: true },
+    ],
+    [
+      "already covered by the stored window",
+      createContext({
+        getPeerSeenWindow: () => ({
+          sinceSec: SINCE_SEC,
+          seenUpToSec: SEEN_UP_TO_SEC,
+        }),
+      }),
+      { ok: true },
+    ],
+  ] as const)("a receipt %s", async (_case, ctx, expected) => {
+    expect(await applySeenReceiptReceived(receiptReceived(), ctx)).toEqual(
+      expected,
     );
   });
 });
