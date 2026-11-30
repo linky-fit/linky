@@ -178,6 +178,12 @@ function ConversationComposer({
       onCancelEdit={composer.onCancelEdit}
       mentionContacts={[]}
       ownNpub={null}
+      listing={{
+        attached: actions.listing.attached,
+        mentionable: [],
+        attach: actions.listing.attach,
+        clear: actions.listing.clear,
+      }}
       payment={{
         canPay: false,
         canRequest: false,

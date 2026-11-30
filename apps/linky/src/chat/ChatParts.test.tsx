@@ -73,6 +73,7 @@ const actions = (): ChatRowActions => ({
   onDeclinePaymentRequest: vi.fn(),
   onOpenBankPaymentOffer: vi.fn(),
   onSettleBankPaymentOffer: vi.fn(async () => {}),
+  onOpenSharedListing: vi.fn(),
 });
 
 const token = (
@@ -338,6 +339,7 @@ const composerProps = (
   onCancelEdit: vi.fn(),
   mentionContacts: [],
   ownNpub: null,
+  listing: { attached: null, mentionable: [], attach: vi.fn(), clear: vi.fn() },
   payment: {
     canPay: true,
     canRequest: true,

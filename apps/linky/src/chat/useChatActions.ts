@@ -5,6 +5,7 @@ import {
 } from "@linky-fit/linkstr-react";
 import { buildLinkyPaymentRequestDeclineMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { parsePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
+import { useAttachedListing } from "@linky-fit/linky-core/react/collaboration/useSharedListing";
 import type { ChatSelectedContact } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { chatMessageCopyText } from "@linky-fit/linky-core/react/messages/useChatComposer";
 import { useDeleteChatMessage } from "@linky-fit/linky-core/react/messages/useDeleteChatMessage";
@@ -58,6 +59,7 @@ export const useChatActions = (
   const chatWrites = useAtomSuspense(chatWritesAtom).value;
   const currentNsec = useAtomValue(currentNsecAtom);
   const composer = useConversationComposer(chatId, chatMessages);
+  const listing = useAttachedListing(chatId);
   const { draft: chatDraft, editContext, setDraft: setChatDraft } = composer;
   const [chatSendIsBusy, setChatSendIsBusy] = useAtom(chatSendBusyAtom);
   const reactionsByMessageId = useAtomValue(reactionsByMessageIdAtom);
@@ -79,10 +81,10 @@ export const useChatActions = (
   );
   const sendChatMessage = useSendChatMessage({
     appendLocalNostrMessage: chatWrites.appendLocalNostrMessage,
-    attachedListing: null,
+    attachedListing: listing.attached,
     chatDraft,
     chatSendIsBusy,
-    clearAttachedListing: () => {},
+    clearAttachedListing: listing.clear,
     currentNsec,
     route: CHAT_ROUTE,
     replyContext: composer.replyContext,
@@ -208,6 +210,7 @@ export const useChatActions = (
     copy,
     declinePaymentRequest,
     deleteMessage,
+    listing,
     react,
     send,
   };
