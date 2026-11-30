@@ -11,25 +11,21 @@ import {
   PROFILE_STATUS_CURRENCIES,
   type ProfileStatusCurrency,
   parseProfileGeneralStatus,
-} from "@linky-fit/linky-core/lib/nostrStatus";
-import { saveCachedStatus } from "../../../profileCache";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
+} from "../../lib/nostrStatus";
+import { saveCachedStatus } from "../../lib/profileCache";
+import { nowSeconds } from "../../utils/time";
+import { runWrite } from "../../lib/storeWrite";
 import {
   myProfileAtom,
   profileStatusSavingAtom,
-} from "@linky-fit/linky-core/state/contacts/profiles";
-import {
-  currentNpubAtom,
-  currentNsecAtom,
-} from "@linky-fit/linky-core/state/session/session";
-import {
-  useSetting,
-  useSettingsRepository,
-} from "@linky-fit/linky-core/react/useLinksync";
-import { useSetStatus, useTranslation } from "../shell";
-import { useUpdateMyProfile } from "@linky-fit/linky-core/react/profile/useProfileEditor";
-import { useOwnProxyPaymentCurrencies } from "@linky-fit/linky-core/react/profile/useProxyPaymentCurrencies";
+} from "../../state/contacts/profiles";
+import { platformAtom } from "../../state/platform";
+import { currentNpubAtom, currentNsecAtom } from "../../state/session/session";
+import { useSetting, useSettingsRepository } from "../useLinksync";
+import { useSetStatus } from "../shell";
+import { useTranslation } from "../useTranslation";
+import { useUpdateMyProfile } from "./useProfileEditor";
+import { useOwnProxyPaymentCurrencies } from "./useProxyPaymentCurrencies";
 
 interface UseProfileStatusEditorResult {
   profileStatusCurrencies: readonly ProfileStatusCurrency[];
@@ -48,6 +44,7 @@ interface UseProfileStatusEditorResult {
 export const useProfileStatusEditor = (): UseProfileStatusEditorResult => {
   const { t } = useTranslation();
   const setStatus = useSetStatus();
+  const { kv } = useAtomValue(platformAtom);
   const currentNpub = useAtomValue(currentNpubAtom);
   const currentNsec = useAtomValue(currentNsecAtom);
   const myProfileStatus = useAtomValue(myProfileAtom, (my) => my.status);
@@ -107,7 +104,7 @@ export const useProfileStatusEditor = (): UseProfileStatusEditorResult => {
           await restoreSetting();
           throw new Error("publish failed");
         }
-        saveCachedStatus(currentNpub, nextStatus ?? "", nowSeconds());
+        saveCachedStatus(kv, currentNpub, nextStatus ?? "", nowSeconds());
       } catch (error) {
         setMyProfileStatus(previousStatus);
         setStatus(`${t("errorPrefix")}: ${String(error ?? "unknown")}`);
@@ -119,6 +116,7 @@ export const useProfileStatusEditor = (): UseProfileStatusEditorResult => {
       currenciesSetting,
       currentNpub,
       currentNsec,
+      kv,
       myProfileStatus,
       profileStatusIsSaving,
       publishStatus,

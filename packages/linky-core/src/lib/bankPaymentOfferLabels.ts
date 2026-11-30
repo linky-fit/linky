@@ -58,3 +58,17 @@ export const getBankPaymentOfferStatusLabel = (
       return t("bankPaymentOfferStatusOffered");
   }
 };
+
+export const bankPaymentOfferStatusTones: Record<
+  BankOfferStatus,
+  "accent" | "info" | "neutral" | "warning"
+> = {
+  accepted: "accent",
+  accepted_by_other: "neutral",
+  bank_details_sent: "info",
+  bank_paid: "accent",
+  canceled: "neutral",
+  declined: "neutral",
+  offered: "warning",
+  settled: "accent",
+};
