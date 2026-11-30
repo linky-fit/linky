@@ -16,6 +16,7 @@ import type {
 } from "../../types/appTypes";
 import { resolveSeenReceiptAdvance } from "../../lib/chatSeenReceipt";
 import { summarizeConversationReadTimes } from "../../lib/chatUnread";
+import { seenReceiptUpTo } from "../../lib/observedReadState";
 
 interface SeenReceiptContact {
   id?: string | null;
@@ -39,6 +40,8 @@ interface UseChatSeenReceiptSyncParams {
   recheckAfterSend?: boolean;
   /** Publishes the copy to ourselves only after a relay accepted the peer's, so its echo on any device proves delivery. */
   recipientFirst?: boolean;
+  /** The rows on screen during this visit; when given, the receipt covers only what `seenReceiptUpTo` counts seen. */
+  observedIds?: ReadonlySet<string> | undefined;
 }
 
 /**
@@ -57,6 +60,7 @@ export const useChatSeenReceiptSync = ({
   ownSends,
   recheckAfterSend = false,
   recipientFirst = false,
+  observedIds,
 }: UseChatSeenReceiptSyncParams): void => {
   const { sendSeenReceipt } = useLinkstrCommands();
   const inFlightRef = React.useRef(false);
@@ -79,11 +83,19 @@ export const useChatSeenReceiptSync = ({
 
     const sentByPubkey = sentUpToSecByPubkeyRef.current;
     const lastSentUpToSec = sentByPubkey.get(peerPubkey) ?? 0;
-    const target = resolveSeenReceiptAdvance(
-      summarizeConversationReadTimes(chatMessages),
-      lastSentUpToSec,
-      enabledAtSec,
-    );
+    // The peer marks only what is after the receipt's `sinceSec`, so older messages hold nothing.
+    const target =
+      observedIds === undefined
+        ? resolveSeenReceiptAdvance(
+            summarizeConversationReadTimes(chatMessages),
+            lastSentUpToSec,
+            enabledAtSec,
+          )
+        : seenReceiptUpTo(
+            chatMessages,
+            observedIds,
+            Math.max(lastSentUpToSec, enabledAtSec),
+          );
     if (target === null || inFlightRef.current) return;
 
     inFlightRef.current = true;
@@ -116,6 +128,7 @@ export const useChatSeenReceiptSync = ({
   }, [
     chatMessages,
     documentVisible,
+    observedIds,
     ownSends,
     recheckAfterSend,
     recipientFirst,

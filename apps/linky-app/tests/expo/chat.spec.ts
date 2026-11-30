@@ -5,8 +5,9 @@
 // arrives while the chat is scrolled back stays unread and unseen until it is
 // on screen, messages arriving while the chat is open are seen one by one but
 // one arriving while it is scrolled back only once scrolled to, a message
-// never on screen is not reported seen by a later one that was, and a token
-// sent in the chat is received once.
+// never on screen is not reported seen by a later one that was, by our reply
+// in a chat without a read cursor, or by an older message arriving off screen
+// after it, and a token sent in the chat is received once.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import {
@@ -354,6 +355,93 @@ test("two accounts chat both ways, save an unknown sender, keep drafts per chat 
           timeout: 30_000,
         })
         .toBe(atSec + 1);
+    });
+
+    await test.step("an older message Bob never had on screen is not reported seen after he replies in a chat without a read cursor and a newer message is on screen", async () => {
+      const peerKey = generateSecretKey();
+      const peerNsec = nip19.nsecEncode(peerKey);
+      const peerNpub = nip19.npubEncode(getPublicKey(peerKey));
+      await visible(bob.page, "topbar-back").click();
+      await expectRoute(bob.page, "contacts");
+      await saveContact(bob.page, peerNpub);
+
+      const atSec = Math.floor(Date.now() / 1000) - 20;
+      const offScreen = `Older, never on screen: ${"a line that wraps ".repeat(300)}`;
+      const filler = `Fills Bob's screen: ${"a line that wraps ".repeat(70)}`;
+      await sendDirectMessage(peerNsec, bob.npub, offScreen, atSec);
+      await sendDirectMessage(peerNsec, bob.npub, filler, atSec + 1);
+      const peerRow = visible(bob.page, "contact-row-saved").filter({
+        hasText: "Fills Bob's screen",
+      });
+      await expect(peerRow).toHaveAttribute("data-unread", "true", {
+        timeout: 30_000,
+      });
+      await peerRow.click();
+      await expect(bubble(bob.page, filler)).toBeInViewport({ ratio: 0.5 });
+      await expect(bubble(bob.page, offScreen)).not.toBeInViewport();
+
+      await send(bob.page, "A reply without scrolling up");
+      const newer = "Newer, on Bob's screen";
+      await sendDirectMessage(peerNsec, bob.npub, newer);
+      await expect(bubble(bob.page, newer)).toBeInViewport({ timeout: 30_000 });
+      // eslint-disable-next-line no-restricted-properties -- asserting no seen receipt covers the message while it is off screen
+      await bob.page.waitForTimeout(5_000);
+      expect(await seenUpToSecReported(peerNsec, bob.npub)).toBeLessThan(atSec);
+
+      await visible(bob.page, "topbar-back").click();
+      await expectRoute(bob.page, "contacts");
+      // Bob's own badge still counts the messages before his reply as read.
+      const readRow = visible(bob.page, "contact-row-saved").filter({
+        hasText: newer,
+      });
+      await expect(readRow).toBeVisible();
+      await expect(readRow).not.toHaveAttribute("data-unread", "true");
+    });
+
+    await test.step("a message arriving off screen older than another off-screen one is not reported seen to Alice until Bob scrolls to both", async () => {
+      const aliceNsec = await alice.page.evaluate(() =>
+        localStorage.getItem("linky.nostr_nsec"),
+      );
+      expect(aliceNsec).toMatch(/^nsec1/);
+      await bob.page.getByRole("button", { name: "Alice Chat" }).click();
+      await expect.poll(() => routeOf(bob.page)).toMatch(/^chat\//);
+      const reported = await seenUpToSecReported(aliceNsec!, bob.npub);
+      // The older message must still be newer than every position Bob reported.
+      await expect
+        .poll(() => Math.floor(Date.now() / 1000))
+        .toBeGreaterThan(reported + 2);
+
+      await visible(bob.page, "chat-messages").hover();
+      await bob.page.mouse.wheel(0, -5_000);
+      await expect(visible(bob.page, "chat-scroll-latest")).toBeVisible();
+      const newer = "Newest, sent while Bob is scrolled back";
+      const olderAtSec = Math.floor(Date.now() / 1000) - 1;
+      await send(alice.page, newer);
+      await expect(
+        bob.page.locator("[data-testid=chat-message]", { hasText: newer }),
+      ).toHaveCount(1, { timeout: 30_000 });
+      const older = "Older, arriving after it while Bob is scrolled back";
+      await sendDirectMessage(aliceNsec!, bob.npub, older, olderAtSec);
+      await expect(
+        bob.page.locator("[data-testid=chat-message]", { hasText: older }),
+      ).toHaveCount(1, { timeout: 30_000 });
+      // eslint-disable-next-line no-restricted-properties -- asserting no seen receipt goes out while both messages are off screen
+      await bob.page.waitForTimeout(5_000);
+      await expect(bubble(alice.page, newer)).not.toHaveAttribute(
+        "data-seen",
+        "true",
+      );
+      expect(await seenUpToSecReported(aliceNsec!, bob.npub)).toBeLessThan(
+        olderAtSec,
+      );
+
+      await visible(bob.page, "chat-scroll-latest").click();
+      await expect(bubble(bob.page, older)).toBeInViewport();
+      await expect(bubble(alice.page, newer)).toHaveAttribute(
+        "data-seen",
+        "true",
+        { timeout: 30_000 },
+      );
     });
 
     await test.step("a token Alice sends Bob in the chat is received once", async () => {
