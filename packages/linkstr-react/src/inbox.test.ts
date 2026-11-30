@@ -353,4 +353,32 @@ describe("wrapInboxCaughtUpAtom", () => {
     unmount();
     registry.dispose();
   });
+
+  it("belongs to one open: false once the inbox closes, and false on a reopen with the same handler and config until that open catches up", async () => {
+    const registry = AtomRegistry.make();
+    const subscriptions: Array<FakeSubscription> = [];
+    const caughtUp = () => registry.get(wrapInboxCaughtUpAtom);
+    registry.mount(wrapInboxHandlerAtom);
+    registry.mount(wrapInboxCaughtUpAtom);
+
+    registry.set(linkstrConfigAtom, twoRelayConfig(alice, [], subscriptions));
+    registry.set(wrapInboxHandlerAtom, { onEvent: () => {} });
+    const unmountFirst = registry.mount(wrapInboxAtom);
+    await expect.poll(() => subscriptions.length).toBe(2);
+    for (const subscription of subscriptions) subscription.eose();
+    await expect.poll(caughtUp).toBe(true);
+
+    unmountFirst();
+    await expect.poll(() => subscriptions.length).toBe(0);
+    expect(caughtUp()).toBe(false);
+
+    registry.mount(wrapInboxAtom);
+    await expect.poll(() => subscriptions.length).toBe(2);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(caughtUp()).toBe(false);
+    for (const subscription of subscriptions) subscription.eose();
+    await expect.poll(caughtUp).toBe(true);
+
+    expect(() => registry.dispose()).not.toThrow();
+  });
 });
