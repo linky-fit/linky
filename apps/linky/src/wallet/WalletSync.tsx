@@ -294,6 +294,7 @@ export function WalletSync() {
   });
   // Message tokens are left out of the interrupted-receive recovery below; this receives and resumes them.
   const openChatId = useOpenChatId();
+  const recentMessages = useAtomValue(messagesByContactAtom).recentMessages;
   useCashuMessageAutoAccept({
     autoAcceptedChatMessageIdsRef: useRef(new Set<string>()),
     cashuIsBusy: walletOpRunning,
@@ -305,12 +306,12 @@ export function WalletSync() {
     isCashuTokenStored,
     kv,
     nostrBootstrapReady: networkEnabled,
-    nostrMessagesRecent: useAtomValue(messagesByContactAtom).recentMessages,
+    nostrMessagesRecent: recentMessages,
     saveCashuFromText,
   });
   useInterruptedReceiveRecovery({
     cashuTransfers: inventory.transfers,
-    messages: localMessages,
+    messages: recentMessages,
     ready:
       inventory.loaded && networkEnabled && commands?.receiveCashuToken != null,
     saveCashuFromText,
