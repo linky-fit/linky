@@ -13,16 +13,16 @@ import {
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { Result } from "effect";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { fetchLnurlInvoiceForTarget } from "../../../lnurlPay";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
-import { describeTaggedCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
-import type { LoggedPaymentEventParams } from "@linky-fit/linky-core/types/appTypes";
+import { reportAppLog } from "../../inspector/appLog";
+import { getUnknownErrorMessage } from "../../utils/unknown";
+import { describeTaggedCashuError } from "../../lib/cashuStoredError";
+import type { LoggedPaymentEventParams } from "../../types/appTypes";
 import type {
   CashuEnvelopeRef,
   CashuEnvelopes,
-} from "../composition/useLinkshuComposition";
-import type { SendTokenMessage } from "./useSendTokenMessage";
+} from "../../state/linkshu/commands";
+import type { makeLnurlInvoiceFetcher } from "../../lib/lnurlPay";
+import type { SendTokenMessage } from "../messages/useSendTokenMessage";
 
 /**
  * `paid`: the envelope was delivered now, or found already spent (redeemed
@@ -50,6 +50,8 @@ export type RecurringRunResult =
 
 export interface RecurringRunDependencies {
   envelopes: CashuEnvelopes;
+  /** Fetches a Lightning address's invoice, through the build's LNURL proxy where the browser cannot reach it. */
+  fetchLnurlInvoice: ReturnType<typeof makeLnurlInvoiceFetcher>;
   logPaymentEvent: (event: LoggedPaymentEventParams) => void;
   sendTokenMessage: SendTokenMessage;
 }
@@ -182,7 +184,7 @@ const meltToAddress = async (
   let invoice: string;
   try {
     invoice = (
-      await fetchLnurlInvoiceForTarget(
+      await deps.fetchLnurlInvoice(
         lnAddress,
         amountSat,
         run.order.note ?? undefined,

@@ -1,18 +1,18 @@
 import type { ClientId } from "@linky-fit/linkstr";
 import { useLinkstrCommands } from "@linky-fit/linkstr-react";
 import React from "react";
-import type { ContactId } from "../../../evolu";
-import { useLatest } from "@linky-fit/linky-core/react/useLatest";
-import { onMessageJobFailed } from "@linky-fit/linky-core/lib/outboxResults";
-import { sleep } from "@linky-fit/linky-core/utils/time";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
+import type { ContactId } from "@linky-fit/linksync";
+import { useLatest } from "../useLatest";
+import { onMessageJobFailed } from "../../lib/outboxResults";
+import { sleep } from "../../utils/time";
+import { getUnknownErrorMessage } from "../../utils/unknown";
 import type {
   AppendLocalNostrMessage,
   LocalNostrMessage,
   PaymentLogData,
   UpdateLocalNostrMessage,
-} from "@linky-fit/linky-core/types/appTypes";
-import { publishCashuMessagePayment } from "@linky-fit/linky-core/lib/publishCashuMessagePayment";
+} from "../../types/appTypes";
+import { publishCashuMessagePayment } from "../../lib/publishCashuMessagePayment";
 
 export interface TokenMessage {
   amount: number;

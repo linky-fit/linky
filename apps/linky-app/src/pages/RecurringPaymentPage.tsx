@@ -17,7 +17,7 @@ import {
   recurringRecipientLabel,
   useRecurringPaymentOrders,
 } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders";
-import { formatRecurringAmountText } from "../app/lib/recurringAmount";
+import { formatRecurringAmountText } from "@linky-fit/linky-core/lib/recurringAmount";
 import {
   describeRecurringInterval,
   recurringLastRunLabel,

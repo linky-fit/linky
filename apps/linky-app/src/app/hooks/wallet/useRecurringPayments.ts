@@ -18,7 +18,7 @@ import type {
 import { useRecurringPaymentOrders } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders";
 import { useRecurringPaymentsScheduler } from "../payments/useRecurringPaymentsScheduler";
 import { useRecurringReminderSync } from "../payments/useRecurringReminderSync";
-import { useSendTokenMessage } from "../payments/useSendTokenMessage";
+import { useSendTokenMessage } from "@linky-fit/linky-core/react/messages/useSendTokenMessage";
 import {
   useAccountHydrated,
   useRecurringPaymentsRepository,

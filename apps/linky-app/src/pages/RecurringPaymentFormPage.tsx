@@ -36,7 +36,7 @@ import {
 } from "@linky-fit/linky-core/react/contacts/useContactSummaries";
 import { useRecurringPaymentOrders } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders";
 import { useLinkyContact } from "../app/hooks/useFeedbackContact";
-import { recurringAmountFromInput } from "../app/lib/recurringAmount";
+import { recurringAmountFromInput } from "@linky-fit/linky-core/lib/recurringAmount";
 import {
   dateTimeLocalToEpoch,
   epochToDateTimeLocal,
