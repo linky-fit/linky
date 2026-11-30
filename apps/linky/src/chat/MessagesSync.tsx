@@ -9,7 +9,6 @@ import {
   useRestoreContactsWithUnread,
 } from "@linky-fit/linky-core/react/messages/useContactRestore";
 import { useInboxMessageState } from "@linky-fit/linky-core/react/messages/useInboxMessageState";
-import { useBankPaymentOffers } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
 import { useLinkstrInboxSync } from "@linky-fit/linky-core/react/messages/useLinkstrInboxSync";
 import { useMessagesCommands } from "@linky-fit/linky-core/react/messages/useMessagesCommands";
 import { usePeerSeenWindows } from "@linky-fit/linky-core/react/messages/usePeerSeenWindows";
@@ -39,6 +38,7 @@ import { useCallback, useMemo } from "react";
 import { useNavigate } from "../navigation/navigate";
 import { bankPaymentOfferStorage } from "../platform/bankPaymentOfferStorage";
 import { useInboxToastRoute } from "../proxy/openOffer";
+import { useProxyPaymentOffers } from "../proxy/useProxyPaymentOffers";
 import { useAppActive } from "../shell/useAppActive";
 import { useOpenChatId, useOpenChatReadSync } from "./openChat";
 
@@ -58,7 +58,8 @@ interface MessagesSyncProps {
  * cursors and seen receipts of the open conversation, unknown senders' names
  * and their move to a saved contact, contacts restored by a new message, and
  * the proxy payment offers with their watchers (the offerer's responder, the
- * staggered sends and the expiry), which pause while the network is off.
+ * staggered sends and the expiry), which pause while the network is off and
+ * until the inbox has caught up on each open.
  * The inbox runs only while `networkEnabled`; each time it turns on again the
  * subscriptions reopen from the stored cursor and replay the backfill window,
  * skipping the wraps this device already handled for good, and every handler
@@ -87,8 +88,8 @@ export function MessagesSync({
   const messagesVisibleSinceSec = useAtomValue(messagesVisibleSinceSecAtom);
   const seenReceiptsEnabledAtSec = useAtomValue(seenReceiptsEnabledAtSecAtom);
 
-  const bankOffers = useBankPaymentOffers({
-    active: networkEnabled,
+  const bankOffers = useProxyPaymentOffers({
+    networkEnabled,
     currentNsec: nsec,
     setStatus,
     storage: bankPaymentOfferStorage,
