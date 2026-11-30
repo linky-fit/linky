@@ -168,10 +168,17 @@ export const ChatMessageRow = memo(function ChatMessageRow({
       const start = match.index;
       if (start > cursor) segments.push(content.slice(cursor, start));
       const link = normalizeMessageLinkMatch(text);
+      // A share link such as https://linky.fit/cashu/#<token> carries the token itself.
+      const linkToken = link
+        ? getCashuTokenMessageInfo(link.displayText)
+        : null;
       const npub = MESSAGE_NPUB_PATTERN.test(text)
         ? normalizeNpubIdentifier(text)
         : null;
-      if (link) {
+      if (link && linkToken) {
+        segments.push(tokenPill(linkToken, `cashu-${start}`, CashuTokenPill));
+        if (link.trailingText) segments.push(link.trailingText);
+      } else if (link) {
         segments.push(
           <MessageLink key={`link-${start}`} href={link.url}>
             {link.displayText}

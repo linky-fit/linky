@@ -196,6 +196,26 @@ describe("ChatMessageRow", () => {
     expect(rowActions.onReact).toHaveBeenCalledWith(reacted, "👍");
   });
 
+  it("shows a link carrying a token as the token's pill, not as a link", async () => {
+    const container = await renderRows(
+      [
+        message("m1", {
+          content: "take https://linky.fit/cashu/#cashuBtoken.",
+        }),
+      ],
+      {
+        tokenInfo: (text) =>
+          text.includes("cashuBtoken") ? token({ amount: 21 }) : null,
+      },
+    );
+
+    expect(container.querySelector("a")).toBeNull();
+    expect(byTestId(container, "cashu-token-pill")?.textContent).toContain(
+      "21 sat",
+    );
+    expect(container.textContent).not.toContain("linky.fit");
+  });
+
   it("names an attachment instead of downloading it", async () => {
     const container = await renderRows([
       message("m1", {
