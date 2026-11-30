@@ -129,7 +129,13 @@ const useSerialPasses = <Owner>(
   return React.useCallback(() => kickRef.current(), []);
 };
 
+/** The payer paid the bank transfer of `me`'s offer, so `me` owes them the sats. */
+const isSettleableBy = (offer: BankPaymentOffer, me: string | null) =>
+  me !== null && offer.offererPublicKey === me && offer.status === "bank_paid";
+
 interface UseBankPaymentOffersParams {
+  /** False pauses the responder, the stagger and the expiry until it turns true; offers and commands stay. */
+  active?: boolean;
   currentNsec: string | null;
   setStatus: React.Dispatch<React.SetStateAction<string | null>>;
   /** The offerer's crash-safe records, locks and minimized offers on this device. */
@@ -138,6 +144,7 @@ interface UseBankPaymentOffersParams {
 }
 
 export const useBankPaymentOffers = ({
+  active = true,
   currentNsec,
   setStatus,
   storage,
@@ -149,6 +156,7 @@ export const useBankPaymentOffers = ({
       currentNsec ? (identityFromNsec(currentNsec)?.pubkey ?? null) : null,
     [currentNsec],
   );
+  const watcherPubHex = active ? myPubHex : null;
   const { contactIdFor, pubkeyFor } = useAtomValue(contactPubkeysAtom);
 
   const setOfferDefaults = useAtomSet(bankOfferDefaultsAtom);
@@ -341,12 +349,7 @@ export const useBankPaymentOffers = ({
   const getBankPaymentOfferForSettlement = React.useCallback(
     (message: LocalNostrMessage): BankPaymentOffer | null => {
       const offer = resolveOffer(message);
-      return offer &&
-        myPubHex &&
-        offer.offererPublicKey === myPubHex &&
-        offer.status === "bank_paid"
-        ? offer
-        : null;
+      return offer && isSettleableBy(offer, myPubHex) ? offer : null;
     },
     [myPubHex, resolveOffer],
   );
@@ -371,7 +374,7 @@ export const useBankPaymentOffers = ({
   // receive the offer once their delay elapses, unless the offer meanwhile
   // found a winner or ended.
   const kickStaggeredOffers = useSerialPasses(
-    myPubHex,
+    watcherPubHex,
     async (me, isCancelled): Promise<number | null> => {
       const records = storage.readBankPaymentOfferStaggerRecords(me);
       if (records.length === 0) return null;
@@ -698,7 +701,7 @@ export const useBankPaymentOffers = ({
   // lease lock across tabs; everyone else who is still offered or accepted
   // learns that someone else won.
   const kickResponder = useSerialPasses(
-    myPubHex,
+    watcherPubHex,
     async (me, isCancelled): Promise<number | null> => {
       if (readState().offers.length === 0) return null;
 
@@ -788,10 +791,10 @@ export const useBankPaymentOffers = ({
 
   const expiryGroups = React.useMemo(
     () =>
-      myPubHex
-        ? ownBankPaymentOfferExpiries(offers, myPubHex, nowSeconds())
+      watcherPubHex
+        ? ownBankPaymentOfferExpiries(offers, watcherPubHex, nowSeconds())
         : [],
-    [myPubHex, offers],
+    [offers, watcherPubHex],
   );
   const expiryInFlightRef = React.useRef(false);
 
@@ -914,5 +917,33 @@ export const useBankOfferCommands = () => {
           .respondToBankPaymentOffer(message, nextStatus, options)) ?? false,
     }),
     [commands],
+  );
+};
+
+/** What settling an offer from a chat row needs, for a wallet owner that does not run the offer watchers. */
+export const useBankPaymentOfferSettlement = () => {
+  const offers = useAtomValue(
+    bankPaymentOfferStateAtom,
+    (state) => state.offers,
+  );
+  const { pubkeyFor } = useAtomValue(contactPubkeysAtom);
+  const myPubHex = useAtomValue(currentPubkeyAtom);
+  const { respondToBankPaymentOffer } = useBankOfferCommands();
+  return React.useMemo(
+    () => ({
+      getBankPaymentOfferForSettlement: (
+        message: LocalNostrMessage,
+      ): BankPaymentOffer | null => {
+        const offerId = decodeBankPaymentOffer(message.content)?.offerId;
+        const peer = pubkeyFor(message.contactId);
+        const offer =
+          offerId && peer ? findBankPaymentOffer(offers, peer, offerId) : null;
+        return offer && isSettleableBy(offer, myPubHex) ? offer : null;
+      },
+      isBankPaymentOfferCanceled: (offerId: BankOfferId) =>
+        isBankPaymentOfferCanceled(offers, offerId),
+      respondToBankPaymentOfferWithGroupState: respondToBankPaymentOffer,
+    }),
+    [myPubHex, offers, pubkeyFor, respondToBankPaymentOffer],
   );
 };

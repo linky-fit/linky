@@ -32,6 +32,7 @@ import {
 } from "@linky-fit/proxy-payment";
 import {
   applyBankPaymentEdits,
+  bankPaymentAmountText,
   buildSpdRows,
   clampOfferDelaySec,
   createDraftFields,
@@ -50,7 +51,6 @@ import { DisplayAmount } from "../components/DisplayAmount";
 import { BankPaymentScreen, InvalidOfferView } from "./BankPaymentOfferViews";
 import { navigateTo } from "../hooks/useRouting";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
-import { formatInteger } from "@linky-fit/linky-core/utils/formatting";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useBankPaymentOfferContacts } from "../app/hooks/contacts/useContactsList";
 import { useBankOfferCommands } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
@@ -188,14 +188,15 @@ export const SpdPaymentPage: React.FC<SpdPaymentPageProps> = ({
   const amountSat = activePayment
     ? getSpdAmountSat(activePayment, fiatRates)
     : null;
-  const amountText =
-    displayCurrency === "hidden" && amount !== null
-      ? "*****"
-      : amount !== null && currency === displayCurrency
-        ? `~${formatInteger(Math.round(amount), lang)} ${displayUnit}`
-        : amountSat === null
-          ? ""
-          : formatDisplayedAmountText(amountSat);
+  const amountText = bankPaymentAmountText({
+    amount,
+    amountSat,
+    currency,
+    displayCurrency,
+    displayUnit,
+    formatDisplayedAmountText,
+    lang,
+  });
   const rows = buildSpdRows(activePayment ?? payment, t);
   const editableKeys = getBankPaymentEditableFieldKeys(payment.format);
   // Untouched scanned values are always valid; an untouched manual form is
