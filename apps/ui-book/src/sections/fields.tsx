@@ -128,12 +128,14 @@ export const fields: Section = {
             onChangeText={setWhen}
             min="2026-11-30T00:00"
             hint="Then every week"
+            confirmLabel="Done"
           />
           <UI.DateTimeField
             label="Next payment"
             value="2026-11-01T09:30"
             onChangeText={() => {}}
             error="This time has already passed"
+            confirmLabel="Done"
           />
           <UI.DateTimeField
             label="Due date"
@@ -142,6 +144,7 @@ export const fields: Section = {
             onChangeText={setDue}
             placeholder="No due date"
             clearLabel="Clear the due date"
+            confirmLabel="Done"
           />
         </UI.Stack>
       );

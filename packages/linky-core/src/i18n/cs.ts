@@ -810,6 +810,7 @@ export const cs = {
   newContact: "Přidat kontakt",
   close: "Zavřít",
   continue: "Pokračovat",
+  done: "Hotovo",
 
   contactNotFound: "Kontakt nenalezen.",
   name: "Jméno",

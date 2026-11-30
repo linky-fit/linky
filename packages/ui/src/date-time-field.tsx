@@ -3,7 +3,7 @@ import DateTimePicker, {
 } from "@react-native-community/datetimepicker";
 import { useId, useState } from "react";
 import { Keyboard, Platform } from "react-native";
-import { IconButton, Pressable } from "./controls";
+import { Button, IconButton, Pressable } from "./controls";
 import { FieldFrame } from "./fields";
 import { Icon } from "./icons";
 import { Row, Text } from "./layout";
@@ -28,6 +28,8 @@ export interface DateTimeFieldProps {
   placeholder?: string | undefined;
   /** The label of a button that clears the value; without it the field cannot be emptied. */
   clearLabel?: string | undefined;
+  /** The label of the button that takes the date the iOS picker shows for an empty field. */
+  confirmLabel: string;
   hint?: string | undefined;
   error?: string | undefined;
   testID?: string | undefined;
@@ -48,7 +50,8 @@ const DISPLAY: Record<DateTimeFieldMode, Intl.DateTimeFormatOptions> = {
  * A date, and a time unless in date mode, picked with the platform picker:
  * compact on iOS, a date then a time dialog on Android. Without a value it
  * shows `placeholder`, and a tap opens the picker at today; the value
- * changes only once the user picks one. A touch on the field closes the
+ * changes only once the user picks a date or, on iOS, confirms the one the
+ * picker shows. A touch on the field closes the
  * keyboard of the text field focused before it.
  */
 export function DateTimeField({
@@ -59,6 +62,7 @@ export function DateTimeField({
   min,
   placeholder,
   clearLabel,
+  confirmLabel,
   hint,
   error,
   testID,
@@ -70,6 +74,10 @@ export function DateTimeField({
   const background = error ? "$dangerSoft" : "$neutralSoft";
   const pick = (_event: unknown, picked: Date) =>
     onChangeText(dateTimeFieldValue(picked, mode));
+  const pickFromSheet = (picked: Date) => {
+    setIosPickerStart(null);
+    pick(null, picked);
+  };
   const openAndroidPicker = () =>
     DateTimePickerAndroid.open({
       mode: "date",
@@ -158,11 +166,11 @@ export function DateTimeField({
             display="inline"
             value={iosPickerStart}
             {...(minimumDate ? { minimumDate } : {})}
-            onValueChange={(event, picked) => {
-              setIosPickerStart(null);
-              pick(event, picked);
-            }}
+            onValueChange={(_event, picked) => pickFromSheet(picked)}
           />
+          <Button onPress={() => pickFromSheet(iosPickerStart)}>
+            {confirmLabel}
+          </Button>
         </Sheet>
       ) : null}
     </FieldFrame>

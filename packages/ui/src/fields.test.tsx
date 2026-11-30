@@ -79,6 +79,7 @@ describe("DateTimeField on the web", () => {
         await render(
           <DateTimeField
             label="Due"
+            confirmLabel="Done"
             mode={mode}
             value={value}
             onChangeText={() => {}}
@@ -97,6 +98,7 @@ describe("an optional DateTimeField", () => {
     const field = (value: string) => (
       <DateTimeField
         label="Due"
+        confirmLabel="Done"
         mode="date"
         clearLabel="Clear the date"
         value={value}

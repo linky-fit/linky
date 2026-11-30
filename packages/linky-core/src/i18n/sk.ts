@@ -812,6 +812,7 @@ export const sk = {
   newContact: "Pridať kontakt",
   close: "Zavrieť",
   continue: "Pokračovať",
+  done: "Hotovo",
 
   contactNotFound: "Kontakt sa nenašiel.",
   name: "Meno",

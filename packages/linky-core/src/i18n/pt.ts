@@ -821,6 +821,7 @@ export const pt = {
   newContact: "Adicionar contato",
   close: "Fechar",
   continue: "Continuar",
+  done: "Concluído",
 
   contactNotFound: "Contato não encontrado.",
   name: "Nome",

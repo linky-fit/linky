@@ -530,6 +530,7 @@ function BankPaymentFieldsForm({
               mode="date"
               placeholder={t("spdPaymentDueDateNone")}
               clearLabel={t("spdPaymentDueDateClear")}
+              confirmLabel={t("done")}
               value={toDateInputValue(fields[key] ?? "")}
               onChangeText={(value) => update(key, fromDateInputValue(value))}
             />
