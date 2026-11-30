@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../../../../src/navigation/NotBuilt";
+import { SharedListingScreen } from "../../../../../../src/collaboration/ListingScreen";
 
-export default function SharedListingScreen() {
-  return <NotBuilt kind="sharedListing" />;
+export default function SharedListingRoute() {
+  return <SharedListingScreen />;
 }

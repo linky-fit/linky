@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../../src/navigation/NotBuilt";
+import { ListingScreen } from "../../../../src/collaboration/ListingScreen";
 
-export default function ListingScreen() {
-  return <NotBuilt kind="listing" />;
+export default function ListingRoute() {
+  return <ListingScreen />;
 }

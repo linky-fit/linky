@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { CashScreen } from "../../../src/collaboration/CashScreen";
 
-export default function CashScreen() {
-  return <NotBuilt kind="cash" />;
+export default function CashRoute() {
+  return <CashScreen />;
 }

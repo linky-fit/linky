@@ -17,7 +17,7 @@ import { useNavigate } from "../navigation/navigate";
 import { NotBuiltBody } from "../navigation/NotBuilt";
 import type { Section, TabKind } from "../navigation/routes";
 import { ProfileView } from "../profile/ProfileView";
-import { CollaborationHome } from "../proxy/ProxyPaymentsScreen";
+import { CollaborationHome } from "../collaboration/CollaborationHome";
 import { WalletHome } from "../wallet/WalletHome";
 import { SessionHome } from "./SessionHome";
 
