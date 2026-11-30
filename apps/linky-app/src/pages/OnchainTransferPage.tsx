@@ -33,13 +33,14 @@ import { useWalletBalance } from "../app/hooks/wallet/useWalletInventory";
 import {
   ONCHAIN_TRANSFER_PHASE_LABEL_KEYS,
   ONCHAIN_TRANSFER_PHASE_TONES,
+  UNSUCCESSFUL_PHASES,
+  phaseHint,
 } from "@linky-fit/linky-core/lib/onchainTransferLabels";
 import {
   isOnchainSendUnpaid,
   type OnchainTransferView,
 } from "@linky-fit/linky-core/lib/onchainTransfers";
 import { useExactAmountText } from "../app/hooks/useExactAmountText";
-import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { openInBrowser } from "../platform/textShare";
 import { groupAddress } from "@linky-fit/linky-core/utils/formatting";
 
@@ -57,70 +58,6 @@ interface OnchainTransferDetailProps {
   onOpenPayoutAddress: () => void;
   onSend: () => void;
 }
-
-/** On-chain amounts the user moves themselves in sats, everything else in the display currency. */
-type AmountText = ReturnType<typeof useExactAmountText> & {
-  readonly display: (amountSat: number) => string;
-};
-
-/** What the phase means for the user, if the label alone does not say; the operator's reason replaces the hint of an ending it explains. */
-const phaseHint = (
-  transfer: OnchainTransferView,
-  sendBusy: boolean,
-  t: Translate,
-  { btc, display, exact, sats }: AmountText,
-): string | null => {
-  const amount = display(transfer.amount);
-  const reason = transfer.update?.reason?.trim() || null;
-  switch (transfer.phase) {
-    case "waitingForDetails":
-      return transfer.direction === "send"
-        ? t(sendBusy ? "onchainSendPayingHint" : "onchainSendUnpaidHint")
-        : t("onchainTransferWaitingForDetailsHint");
-    case "readyToSend":
-      return t("onchainSendReadyHint");
-    case "sent":
-      return t("onchainSendSentHint").replace("{amount}", amount);
-    case "awaitingDeposit":
-      return t("onchainReceiveAwaitingDepositHint").replace(
-        "{amount}",
-        `${sats(transfer.sendAmount)} (${btc(transfer.sendAmount)})`,
-      );
-    // The deposit is being processed; what that takes was told before the address.
-    case "depositSeen":
-    case "depositConfirming":
-      return null;
-    case "shortDeposit": {
-      const received = transfer.update?.receivedAmount ?? 0;
-      return t("onchainReceiveShortDepositHint")
-        .replace("{received}", exact(received))
-        .replace("{missing}", exact(transfer.sendAmount - received))
-        .replace("{total}", exact(transfer.sendAmount));
-    }
-    case "waitingForEcash":
-      return t("onchainReceiveWaitingForEcashHint").replace("{amount}", amount);
-    case "completed":
-      return t(
-        transfer.direction === "send"
-          ? "onchainSendCompletedHint"
-          : "onchainReceiveCompletedHint",
-      ).replace("{amount}", amount);
-    case "denied":
-      return reason ?? t("onchainTransferDeniedHint");
-    case "cancelled":
-      return reason ?? t("onchainTransferCancelledHint");
-    case "refunded":
-      return reason ?? t("onchainTransferRefundedHint");
-  }
-};
-
-/** Phases in which the money did not move as agreed, so the agreed amounts are only the original terms. */
-const UNSUCCESSFUL_PHASES: ReadonlySet<OnchainTransferView["phase"]> = new Set([
-  "denied",
-  "cancelled",
-  "refunded",
-  "shortDeposit",
-]);
 
 /** What actually moved: what the operator got where it differs from the terms, what came back and, for a completed receive, what reached the balance. */
 function MovedAmounts({
