@@ -18,13 +18,13 @@ import {
 } from "@linky-fit/onchain-transfer";
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
+import { makeTestLinkyStore } from "../testing/linkyStore";
 import {
   REGTEST_ADDRESS,
   onchainConfigFixture,
   onchainTransferUpdateFixture,
-} from "@linky-fit/linky-core/testing/onchainTransfers";
-import { planOnchainTransfer } from "@linky-fit/linky-core/lib/onchainTransfers";
+} from "../testing/onchainTransfers";
+import { planOnchainTransfer } from "./onchainTransfers";
 import { applyOnchainTransferAppMessage } from "./onchainTransferInbox";
 
 const me = makeIdentity().pubkey;

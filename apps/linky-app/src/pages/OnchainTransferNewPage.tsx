@@ -31,7 +31,7 @@ import {
   useOnchainTransfersShown,
 } from "../app/hooks/useOnchainTransfers";
 import { useWalletBalance } from "../app/hooks/wallet/useWalletInventory";
-import { formatServiceFeePercent } from "../app/lib/onchainTransferLabels";
+import { formatServiceFeePercent } from "@linky-fit/linky-core/lib/onchainTransferLabels";
 import {
   newOnchainTransferProblem,
   openOnchainReceive,

@@ -1,7 +1,7 @@
 import type { OnchainTransferId } from "@linky-fit/linksync";
 import { findPayout, type EsploraClient } from "@linky-fit/onchain-transfer";
 import { Effect, Result } from "effect";
-import type { OnchainTransferView } from "@linky-fit/linky-core/lib/onchainTransfers";
+import type { OnchainTransferView } from "./onchainTransfers";
 
 /** send: paid, yet without an outcome from the operator, who may have settled it by hand without telling. */
 export const isAwaitingPayout = (

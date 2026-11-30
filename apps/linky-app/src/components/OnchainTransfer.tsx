@@ -14,7 +14,7 @@ import {
   ONCHAIN_TRANSFER_PHASE_LABEL_KEYS,
   ONCHAIN_TRANSFER_PHASE_TONES,
   onchainTransferHistoryAmount,
-} from "../app/lib/onchainTransferLabels";
+} from "@linky-fit/linky-core/lib/onchainTransferLabels";
 import {
   isFinishedOnchainTransferPhase,
   type OnchainTransferView,

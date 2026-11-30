@@ -4,7 +4,7 @@ import type { ContactId } from "../../evolu";
 import { navigateTo, returnFromBankPaymentOffer } from "../../hooks/useRouting";
 import type { Route } from "../../types/route";
 import { setBankPaymentOfferMinimized } from "@linky-fit/linky/platform/browserBankPaymentOfferStorage.web";
-import { ONCHAIN_TRANSFER_TITLE_KEYS } from "./onchainTransferLabels";
+import { ONCHAIN_TRANSFER_TITLE_KEYS } from "@linky-fit/linky-core/lib/onchainTransferLabels";
 import type { IconName, Tone } from "@linky-fit/ui";
 import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 

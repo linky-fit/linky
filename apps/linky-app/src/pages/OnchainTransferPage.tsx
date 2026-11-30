@@ -28,12 +28,12 @@ import {
   useOnchainTransferCommands,
   useOnchainTransfers,
 } from "../app/hooks/useOnchainTransfers";
-import { useOnchainPayoutCheck } from "../app/hooks/useOnchainPayoutCheck";
+import { useOnchainPayoutCheck } from "@linky-fit/linky-core/react/wallet/useOnchainPayoutCheck";
 import { useWalletBalance } from "../app/hooks/wallet/useWalletInventory";
 import {
   ONCHAIN_TRANSFER_PHASE_LABEL_KEYS,
   ONCHAIN_TRANSFER_PHASE_TONES,
-} from "../app/lib/onchainTransferLabels";
+} from "@linky-fit/linky-core/lib/onchainTransferLabels";
 import {
   isOnchainSendUnpaid,
   type OnchainTransferView,

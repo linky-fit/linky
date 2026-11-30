@@ -4,6 +4,7 @@ import type { AppMessageReceived, InboxDelivery } from "@linky-fit/linkstr";
 import type {
   ContactsRepository,
   ConversationsRepository,
+  OnchainTransferId,
 } from "@linky-fit/linksync";
 import { decodeNpub } from "@linky-fit/linkstr";
 import { useAtomValue, useOutboxResults } from "@linky-fit/linkstr-react";
@@ -62,8 +63,8 @@ import {
 import { usePeerSeenWindows } from "@linky-fit/linky-core/react/messages/usePeerSeenWindows";
 import { useUnknownSenderProfiles } from "@linky-fit/linky-core/react/messages/useUnknownSenderProfiles";
 import { appendPushDebugLog } from "../../../utils/pushDebugLog";
-import { applyOnchainTransferAppMessage } from "../messages/onchainTransferInbox";
-import { notifyOnchainTransferUpdate } from "../messages/onchainTransferNotifications";
+import { applyOnchainTransferAppMessage } from "@linky-fit/linky-core/lib/onchainTransferInbox";
+import { notifyOnchainTransferUpdate } from "@linky-fit/linky-core/lib/onchainTransferNotifications";
 import {
   useChatSend,
   useResetChatContexts,
@@ -455,12 +456,17 @@ export const useContactsMessagingComposition = ({
   } = usePeerSeenWindows({ contacts, conversations: conversationsRepository });
 
   const onchainTransfersRepository = useOnchainTransfersRepository();
+  const openOnchainTransfer = React.useCallback(
+    (id: OnchainTransferId) => navigateTo({ route: "onchainTransfer", id }),
+    [],
+  );
   const onchainTransfersShown = useOnchainTransfersShown();
   const onchainTransferNotificationsRef = useLatest(
     onchainTransfersShown
       ? {
           formatDisplayedAmountText,
           maybeShowPwaNotification,
+          openOnchainTransfer,
           pushToast,
           route,
           t,

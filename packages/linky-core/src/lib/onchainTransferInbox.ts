@@ -5,14 +5,10 @@ import type {
 import type { AppMessageReceived, Pubkey } from "@linky-fit/linkstr";
 import type { OnchainTransferUpdate } from "@linky-fit/onchain-transfer";
 import { Effect } from "effect";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { operatorTransferUpdate } from "@linky-fit/linky-core/lib/onchainOperator";
-import { onchainTransferUpdatePatch } from "@linky-fit/linky-core/lib/onchainTransfers";
-import {
-  NO_WRITE,
-  runWrite,
-  type WriteOutcome,
-} from "@linky-fit/linky-core/lib/storeWrite";
+import { reportAppLog } from "../inspector/appLog";
+import { operatorTransferUpdate } from "./onchainOperator";
+import { onchainTransferUpdatePatch } from "./onchainTransfers";
+import { NO_WRITE, runWrite, type WriteOutcome } from "./storeWrite";
 
 export interface OnchainTransferInboxContext {
   /** Null when this build knows no on-chain operator. */
