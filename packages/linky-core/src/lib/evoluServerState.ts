@@ -1,7 +1,7 @@
 import type {
   ConnectionState,
   EvoluSyncState,
-} from "../../utils/connectionStatus";
+} from "../utils/connectionStatus";
 
 interface DeriveEvoluServerStateOptions {
   evoluHasError: boolean;

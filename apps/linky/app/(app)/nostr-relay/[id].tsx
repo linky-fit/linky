@@ -1,5 +1,5 @@
-import { ServiceEntryScreen } from "../../../src/navigation/ServiceEntry";
+import { NostrRelayScreen } from "../../../src/settings/NostrRelayScreens";
 
-export default function NostrRelayScreen() {
-  return <ServiceEntryScreen kind="nostrRelay" />;
+export default function NostrRelayRoute() {
+  return <NostrRelayScreen />;
 }

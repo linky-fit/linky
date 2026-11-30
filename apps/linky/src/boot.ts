@@ -12,6 +12,7 @@ import {
   openSessionEvolu,
 } from "@linky-fit/linky-core/state/session/evolu";
 import type { AtomRegistry } from "effect/reactivity";
+import { finishPendingEvoluWipe } from "./evoluWipe";
 import { finishPendingSignOut } from "./platform/deviceData";
 import { showAppLanguage } from "./platform/appLanguage";
 import { createEvoluRun } from "./platform/evoluRun";
@@ -47,7 +48,16 @@ export const boot = async (): Promise<Booted | null> => {
   // Before the first render, which may format without naming a language.
   showAppLanguage(registry.get(displayPrefsAtom).lang);
   // Built on every boot: building it migrates the stored relay list once.
-  registry.get(evoluRelaySettingsAtom);
+  const evoluRelays = registry.get(evoluRelaySettingsAtom);
+  const wipe = await finishPendingEvoluWipe(
+    ports.kv,
+    session,
+    evoluRelays.activeUrls(),
+  );
+  if (wipe === "restart") {
+    ports.lifecycle.reload();
+    return null;
+  }
   if (session._tag !== "SignedIn")
     return { registry, session, awaitingHydration: false };
   const awaitingHydration = awaitsHydration(ports, session);

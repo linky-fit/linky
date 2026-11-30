@@ -1,9 +1,12 @@
 import { Button, ListRow, Notice, Stack, StatusDot, Text } from "@linky-fit/ui";
-import { connectionStatus } from "../utils/connectionStatus";
+import { connectionStatus } from "@linky-fit/linky-core/utils/connectionStatus";
 import React from "react";
 import { useTranslation } from "../app/hooks/shell";
 import { useRelaySettings } from "../app/hooks/settings/useRelaySettings";
-import { relayDotState, useRelayHealth } from "../app/hooks/useRelayHealth";
+import {
+  relayDotState,
+  useRelayHealth,
+} from "@linky-fit/linky-core/react/settings/useRelayHealth";
 import { formatTimeAgo } from "@linky-fit/linky-core/utils/formatting";
 export function NostrRelayPage(): React.ReactElement {
   const {

@@ -11,7 +11,7 @@ vi.mock("../app/hooks/shell", async () =>
 vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useSyncOwnerIds: () => [],
 }));
-vi.mock("../app/hooks/settings/useEvoluSettings", () => ({
+vi.mock("@linky-fit/linky-core/react/settings/useEvoluSettings", () => ({
   useEvoluErrorType: () => null,
   useEvoluReloadRequired: () => false,
   useEvoluSettings: () => ({

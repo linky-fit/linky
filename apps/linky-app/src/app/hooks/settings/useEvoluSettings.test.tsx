@@ -8,10 +8,10 @@ import {
   evoluServersAtom,
   evoluStorageCommandsAtom,
 } from "@linky-fit/linky-core/state/session/evoluSettings";
-import { useClearEvoluDatabase } from "./useEvoluSettings";
+import { useClearEvoluDatabase } from "@linky-fit/linky-core/react/settings/useEvoluSettings";
 
 const pushToast = vi.hoisted(() => vi.fn<(message: string) => void>());
-vi.mock("../shell", async () =>
+vi.mock("@linky-fit/linky-core/react/shell", async () =>
   (await import("../../../testUtils/shellHooks")).shellHooksMock({
     pushToast: (message) => pushToast(message),
   }),

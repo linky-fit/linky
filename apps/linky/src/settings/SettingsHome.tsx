@@ -38,6 +38,8 @@ import { useCurrentRoute, useNavigate } from "../navigation/navigate";
 import type { Destination, DestinationKind } from "../navigation/routes";
 import { useOpenFeedbackContact } from "./useOpenFeedbackContact";
 import { useSyncedValue } from "./useSyncedValue";
+import { useEvoluStatusSummary } from "@linky-fit/linky-core/react/settings/useEvoluSettings";
+import { EvoluStatus, NostrRelaysStatus } from "./NetworkStatus";
 import { SignOutRow } from "./SignOutRow";
 
 /** The destinations each settings row stands for, so the row stays highlighted while one is open beside the list. */
@@ -137,6 +139,8 @@ export function SettingsHome() {
     setAllowTestMints,
   );
   const openFeedback = useOpenFeedbackContact();
+  const evoluConnected =
+    useEvoluStatusSummary().evoluOverallStatus === "connected";
 
   const linkRow = (
     destination: Destination,
@@ -255,9 +259,11 @@ export function SettingsHome() {
 
       <Section grouped title={t("settingsNetwork")}>
         {linkRow({ kind: "nostrRelays" }, "RadioTower", "Nostr", {
+          trailing: <NostrRelaysStatus />,
           opens: OPENS.nostrRelays,
         })}
         {linkRow({ kind: "evoluServers" }, "Cloud", "Evolu", {
+          trailing: <EvoluStatus />,
           opens: OPENS.evoluServers,
         })}
         {linkRow({ kind: "mints" }, "Landmark", "Mint", {
@@ -287,7 +293,7 @@ export function SettingsHome() {
           { disabled: !nsec?.trim() },
         )}
         <SignOutRow
-          evoluConnected={false}
+          evoluConnected={evoluConnected}
           onBackUpKeys={
             seed?.trim() ? () => push({ kind: "settingsMasterKeys" }) : null
           }

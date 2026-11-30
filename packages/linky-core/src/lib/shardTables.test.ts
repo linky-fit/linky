@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ShardSummary } from "@linky-fit/linky-core/react/useLinksync";
+import type { ShardSummary } from "../react/useLinksync";
 import { filterRowsToVisibleShards, scopeOfTable } from "./shardTables";
 
 const shards: ShardSummary[] = [

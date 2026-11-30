@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { NostrRelayNewScreen } from "../../../src/settings/NostrRelayScreens";
 
-export default function NostrRelayNewScreen() {
-  return <NotBuilt kind="nostrRelayNew" />;
+export default function NostrRelayNewRoute() {
+  return <NostrRelayNewScreen />;
 }

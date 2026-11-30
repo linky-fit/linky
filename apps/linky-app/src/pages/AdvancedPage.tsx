@@ -11,7 +11,7 @@ import {
 import type { IconName } from "@linky-fit/ui";
 import React, { useCallback } from "react";
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
-import { useEvoluStatusSummary } from "../app/hooks/settings/useEvoluSettings";
+import { useEvoluStatusSummary } from "@linky-fit/linky-core/react/settings/useEvoluSettings";
 import { useIdentitySettings } from "../app/hooks/settings/useIdentitySettings";
 import {
   useDisplayAmounts,
@@ -35,7 +35,7 @@ import {
   countConnectedRelays,
   overallRelayStatus,
   useRelayHealth,
-} from "../app/hooks/useRelayHealth";
+} from "@linky-fit/linky-core/react/settings/useRelayHealth";
 import { usePassOnListings } from "@linky-fit/linky-core/react/collaboration/usePassOnListings";
 import { usePushNotificationsSetting } from "../app/hooks/usePushNotificationsSetting";
 import { useColorModePreference } from "../hooks/useColorMode";
@@ -45,7 +45,7 @@ import type { Route } from "../types/route";
 import {
   connectionStatus,
   type ConnectionState,
-} from "../utils/connectionStatus";
+} from "@linky-fit/linky-core/utils/connectionStatus";
 import { getDisplayUnitLabel } from "@linky-fit/linky-core/utils/displayAmounts";
 import { isDesktopShell, isNightlyOrigin } from "../platform/runtime";
 import { COLOR_MODE_PREFERENCE_LABEL_KEYS } from "../utils/colorMode";

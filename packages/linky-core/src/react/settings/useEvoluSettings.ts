@@ -1,6 +1,6 @@
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import { useEvoluServers } from "../../../evolu";
+import { useEvoluServers } from "./evolu";
 import {
   evoluClearArm,
   evoluDatabaseInfoAtom,
@@ -8,14 +8,14 @@ import {
   evoluStorageCommandsAtom,
   evoluWipeBusyAtom,
   newEvoluServerUrlAtom,
-} from "@linky-fit/linky-core/state/session/evoluSettings";
+} from "../../state/session/evoluSettings";
 import { usePushToast, useSetStatus, useTranslation } from "../shell";
 import {
   useAppOwnerId,
   useShardRotation,
   useShardSummaries,
   useSyncOwnerIds,
-} from "@linky-fit/linky-core/react/useLinksync";
+} from "../useLinksync";
 
 export const useEvoluErrorType = () =>
   useAtomValue(evoluLastErrorAtom)?.type ?? null;

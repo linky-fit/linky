@@ -65,6 +65,13 @@ vi.mock(
     }),
   }),
 );
+vi.mock("@linky-fit/linky-core/react/settings/useEvoluSettings", () => ({
+  useEvoluStatusSummary: () => ({
+    evoluConnectedServerCount: 1,
+    evoluOverallStatus: "connected",
+    evoluServerUrls: ["wss://evolu.example"],
+  }),
+}));
 vi.mock("@linky-fit/linky-core/react/wallet/useDefaultMint", () => ({
   useDefaultMintDisplay: () => "mint.example",
 }));

@@ -1,5 +1,7 @@
-import type { Tone } from "@linky-fit/ui";
-import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
+import type { I18nKey } from "../i18n/index";
+
+/** The `@linky-fit/ui` tones a status dot takes. */
+type Tone = "accent" | "warning" | "danger" | "neutral";
 
 interface StatusStyle {
   tone: Tone;

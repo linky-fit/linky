@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { EvoluServerNewScreen } from "../../../src/settings/EvoluScreens";
 
-export default function EvoluServerNewScreen() {
-  return <NotBuilt kind="evoluServerNew" />;
+export default function EvoluServerNewRoute() {
+  return <EvoluServerNewScreen />;
 }

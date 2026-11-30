@@ -91,10 +91,16 @@ import {
 import { useMessagesDomain } from "../useMessagesDomain";
 import { useOnchainTransfersShown } from "../useOnchainTransfers";
 import { usePushRegistrationLifecycle } from "../usePushRegistrationLifecycle";
-import { useRelayDomain } from "../useRelayDomain";
+import { useRelayDomain } from "@linky-fit/linky-core/react/settings/useRelayDomain";
 import { useIdentityOwnersComposition } from "./useIdentityOwnersComposition";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { PushToastOptions } from "../../../hooks/useToasts";
+import { envEvoluServerUrls, envNostrRelays } from "../../../platform/buildEnv";
+
+const openNostrRelays = () => navigateTo({ route: "nostrRelays" });
+
+// Dev and e2e builds point at local services and never fetch the recommendation.
+const USES_ENV_RELAYS = Boolean(envNostrRelays || envEvoluServerUrls);
 
 export type { DisplayContact };
 
@@ -302,7 +308,10 @@ export const useContactsMessagingComposition = ({
     currentNpub,
     currentNsec,
     networkEnabled: canRunNostrNetworkWork,
-    route,
+    selectedRelayUrl:
+      route.kind === "nostrRelay" ? route.id.trim() || null : null,
+    openRelays: openNostrRelays,
+    usesEnvRelays: USES_ENV_RELAYS,
     setStatus,
     t,
   });

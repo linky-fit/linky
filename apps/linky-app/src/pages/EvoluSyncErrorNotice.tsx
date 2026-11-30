@@ -1,7 +1,7 @@
 import { Notice } from "@linky-fit/ui";
 import React from "react";
 import { useTranslation } from "../app/hooks/shell";
-import { useEvoluErrorType } from "../app/hooks/settings/useEvoluSettings";
+import { useEvoluErrorType } from "@linky-fit/linky-core/react/settings/useEvoluSettings";
 
 export function EvoluSyncErrorNotice(): React.ReactElement | null {
   const evoluErrorType = useEvoluErrorType();

@@ -1,6 +1,6 @@
 import { DataTable, DataValue } from "@linky-fit/ui";
 import type { EvoluHistoryRow } from "../evolu";
-import { formatEvoluDebugValue } from "../utils/evoluDebugValue";
+import { formatEvoluDebugValue } from "@linky-fit/linky-core/utils/evoluDebugValue";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 interface EvoluHistoryTableProps {

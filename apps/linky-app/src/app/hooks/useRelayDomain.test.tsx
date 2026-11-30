@@ -28,7 +28,8 @@ import {
 import { saveRecommendedRelays } from "@linky-fit/linky-core/utils/recommendedRelays";
 import { localStorageKv } from "../../utils/storage";
 import type { Route } from "../../types/route";
-import { useRelayDomain } from "./useRelayDomain";
+import { navigateTo } from "../../hooks/useRouting";
+import { useRelayDomain } from "@linky-fit/linky-core/react/settings/useRelayDomain";
 import { useLinkstrInspectorBridge } from "../../devtools/inspector/useLinkstrInspectorBridge";
 import InspectorPage from "../../pages/InspectorPage";
 import { testPlatformPorts } from "../../testUtils/appRegistry";
@@ -55,6 +56,7 @@ const published: PublishedEvent[] = [];
 const views: Array<Awaited<ReturnType<typeof renderIntoDocument>>> = [];
 const registries: Array<AtomRegistry.AtomRegistry> = [];
 const setStatus = vi.fn();
+const openRelays = () => navigateTo({ route: "nostrRelays" });
 let runtimeBuilds = 0;
 let state: ReturnType<typeof useRelayDomain> | undefined;
 
@@ -96,7 +98,10 @@ const mount = async (
       currentNpub: npub,
       currentNsec: nsec,
       networkEnabled: enabled,
-      route,
+      selectedRelayUrl:
+        route.kind === "nostrRelay" ? route.id.trim() || null : null,
+      openRelays,
+      usesEnvRelays: false,
       setStatus,
       t: (key) => key,
     });
