@@ -1,7 +1,7 @@
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useAmountInputKeypad } from "@linky-fit/linky-core/react/wallet/useAmountInputKeypad";
-import { Button, Stack, Text } from "@linky-fit/ui";
+import { Button, Stack, Text, type IconName } from "@linky-fit/ui";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { readClipboardText } from "../contacts/clipboard";
 import { AmountKeypad } from "./AmountKeypad";
@@ -20,6 +20,8 @@ export function PaymentAmountPanel({
   onSubmit,
   submitDisabled,
   submitBlockedReason,
+  submitIcon = "HandCoins",
+  submitLabel,
 }: {
   /** Sat, as the keypad input keeps it. */
   readonly amount: string;
@@ -42,6 +44,9 @@ export function PaymentAmountPanel({
   readonly submitDisabled: boolean;
   /** Why the amount cannot be sent, e.g. a balance too small. */
   readonly submitBlockedReason?: string | undefined;
+  readonly submitIcon?: IconName;
+  /** Pay when not given. */
+  readonly submitLabel?: string;
 }) {
   const { t } = useTranslation();
   const input = useAmountInputKeypad({
@@ -91,14 +96,14 @@ export function PaymentAmountPanel({
           }
         />
         <Button
-          icon="HandCoins"
+          icon={submitIcon}
           loading={busy || send.busy}
           disabled={busy || send.busy || submitDisabled}
           tooltip={submitBlockedReason}
           testID="pay-send"
           onPress={() => void send.run()}
         >
-          {t("paySend")}
+          {submitLabel ?? t("paySend")}
         </Button>
       </Stack>
     </Stack>

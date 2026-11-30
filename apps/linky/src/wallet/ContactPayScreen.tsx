@@ -1,5 +1,10 @@
 import type { ContactId } from "@linky-fit/linksync";
-import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
+import {
+  useAtom,
+  useAtomSet,
+  useAtomSuspense,
+  useAtomValue,
+} from "@linky-fit/linkstr-react";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
@@ -10,7 +15,16 @@ import {
 } from "@linky-fit/linky-core/react/shell";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useRememberFirstPayment } from "@linky-fit/linky-core/react/wallet/paymentUi";
+import { useSendChatMessage } from "@linky-fit/linky-core/react/messages/useSendChatMessage";
+import { useContactPaymentRequest } from "@linky-fit/linky-core/react/wallet/useContactPaymentRequest";
 import { useContactPayMethod } from "@linky-fit/linky-core/react/wallet/useContactPayMethod";
+import { usePaymentLog } from "@linky-fit/linky-core/react/wallet/useWalletStorage";
+import { chatSendBusyAtom } from "@linky-fit/linky-core/state/messages/chat";
+import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
+import {
+  currentNpubAtom,
+  currentNsecAtom,
+} from "@linky-fit/linky-core/state/session/session";
 import { useContactPayments } from "@linky-fit/linky-core/react/wallet/useContactPayments";
 import {
   getLnurlPayAmountRangeError,
@@ -34,7 +48,6 @@ import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import {
   Avatar,
   Button,
-  EmptyState,
   IconButton,
   LoadingState,
   Notice,
@@ -60,6 +73,9 @@ const idOf = (contact: Contact) => contact.id;
 const NO_BANK_OFFER = () => null;
 const NOT_CANCELED = () => false;
 const NO_BANK_RESPONSE = async () => false;
+const NOTHING = () => {};
+const NO_REPLY = () => null;
+const CONTACT_PAY_ROUTE = { kind: "contactPay" } as const;
 
 /** Pays a saved contact by token over a message or over their lightning address, as the contact allows. */
 export function ContactPayScreen() {
@@ -188,7 +204,13 @@ function PayContact({
     setPayAmount((current) => (current === next ? current : next));
   }, [fixedAmountSat, setPayAmount]);
 
-  if (intent === "request") return <EmptyState title={t("screenNotBuilt")} />;
+  if (intent === "request")
+    return (
+      <RequestContact
+        contact={contact}
+        pictureUrl={contactPictureUrl(npub, pictureByNpub)}
+      />
+    );
 
   const amountSat = Number.parseInt(payAmount.trim(), 10);
   const validAmount =
@@ -292,6 +314,96 @@ function PayContact({
         lnurlRangeError ??
         (validAmount > cashuBalanceAfterMelt ? t("payInsufficient") : undefined)
       }
+    />
+  );
+}
+
+/** Asks a saved contact to pay an amount, by a NUT-18 payment request message in their conversation. */
+function RequestContact({
+  contact,
+  pictureUrl,
+}: {
+  readonly contact: Contact;
+  readonly pictureUrl: string | null;
+}) {
+  const { t } = useTranslation();
+  const { config } = useAtomValue(platformAtom);
+  const { replace } = useNavigate();
+  const setStatus = useSetStatus();
+  const [payAmount, setPayAmount] = useAtom(payAmountAtom);
+  const [note, setNote] = useState("");
+  const chatWrites = useAtomSuspense(chatWritesAtom).value;
+  const [chatSendIsBusy, setChatSendIsBusy] = useAtom(chatSendBusyAtom);
+  const sendChatMessage = useSendChatMessage({
+    appendLocalNostrMessage: chatWrites.appendLocalNostrMessage,
+    attachedListing: null,
+    chatDraft: "",
+    chatSendIsBusy,
+    clearAttachedListing: NOTHING,
+    currentNsec: useAtomValue(currentNsecAtom),
+    route: CONTACT_PAY_ROUTE,
+    replyContext: null,
+    readReplyContext: NO_REPLY,
+    selectedContact: contact,
+    setReplyContext: NOTHING,
+    setChatDraft: NOTHING,
+    setChatSendIsBusy,
+    setStatus,
+    t,
+    triggerChatScrollToBottom: NOTHING,
+    updateLocalNostrMessage: chatWrites.updateLocalNostrMessage,
+    privateImages: null,
+  });
+  const requestContact = useContactPaymentRequest({
+    currentNpub: useAtomValue(currentNpubAtom),
+    leaveTo: (kind, id) => replace({ kind, id }),
+    logPaymentEvent: usePaymentLog().logPaymentEvent,
+    mainMintUrl: config.mainMintUrl,
+    payAmount,
+    contactId: contact.id,
+    selectedContact: contact,
+    sendChatMessage,
+    setStatus,
+    t,
+  });
+  const npub = normalizeNpubIdentifier(contact.npub ?? "");
+  const amountSat = Number.parseInt(payAmount.trim(), 10);
+  return (
+    <PaymentAmountPanel
+      amount={payAmount}
+      busy={chatSendIsBusy}
+      header={
+        <Stack alignItems="center" gap="$xs">
+          <Avatar
+            name={contact.name ?? ""}
+            uri={pictureUrl ?? undefined}
+            size="md"
+          />
+          {contact.name ? (
+            <Text variant="title" numberOfLines={1}>
+              {contact.name}
+            </Text>
+          ) : null}
+          <Text color="$colorMuted" textAlign="center">
+            {t("requestPaymentHint")}
+          </Text>
+        </Stack>
+      }
+      note={{
+        maxLength: Number.MAX_SAFE_INTEGER,
+        onChange: setNote,
+        value: note,
+      }}
+      notices={
+        npub ? null : (
+          <Notice tone="danger" title={t("chatMissingContactNpub")} />
+        )
+      }
+      onAmountChange={setPayAmount}
+      onSubmit={() => requestContact({ note: note.trim() || null })}
+      submitDisabled={!npub || !Number.isFinite(amountSat) || amountSat <= 0}
+      submitIcon="Request"
+      submitLabel={t("requestPaymentSend")}
     />
   );
 }
