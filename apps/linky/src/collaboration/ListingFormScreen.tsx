@@ -47,10 +47,10 @@ import {
   TextField,
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate, useRoute, useRouteItem } from "../navigation/navigate";
-import { routePath, upOf } from "../navigation/routes";
+import { routePath, upOf, type Destination } from "../navigation/routes";
 import { useSingleFlight } from "../wallet/useSingleFlight";
 import { ListingImage } from "./ListingImage";
 
@@ -89,20 +89,41 @@ interface FormInitial {
 }
 
 /**
+ * The form screen's one way out: the first exit leaves, and every later one,
+ * from the form or the screen, stays put. The screen stays pressable while the
+ * stack animates it away, so `left` also keeps a done save or removal done.
+ */
+const useLeaveOnce = () => {
+  const { replace } = useNavigate();
+  const left = useRef(false);
+  const leave = useCallback(
+    (to: Destination): boolean => {
+      if (left.current) return false;
+      left.current = true;
+      replace(to);
+      return true;
+    },
+    [replace],
+  );
+  return { left, leave };
+};
+
+/**
  * Adds a listing, or edits `existing`. The price is in one of the display
  * units enabled in Settings, bitcoin stored as sats; zero makes the listing
  * free and no price leaves it to be agreed.
  */
 function ListingForm({
   existing,
+  exit: { left, leave },
   onRemoving,
 }: {
   readonly existing: ListingRecord | null;
+  readonly exit: ReturnType<typeof useLeaveOnce>;
   /** Told whether this form is removing `existing`, before the row goes. */
   readonly onRemoving?: (removing: boolean) => void;
 }) {
   const { lang, t } = useTranslation();
-  const { replace } = useNavigate();
   const setStatus = useSetStatus();
   const { displayCurrency } = useDisplayAmounts();
   const allowedDisplayCurrencies = useAtomValue(allowedDisplayCurrenciesAtom);
@@ -172,8 +193,6 @@ function ListingForm({
   const [error, setError] = useState<string | null>(null);
   // Add is disabled with gaps; pressing it anyway marks them, and until then an empty form is not an error.
   const [attempted, setAttempted] = useState(false);
-  // The screen stays pressable while the stack animates it away, so a save or removal that went through stays done.
-  const done = useRef(false);
 
   // Tapping the unit cycles through the enabled display units; an edited listing's own currency stays available when Settings no longer list it.
   const currencyChoices = enabledUnits.includes(currency)
@@ -208,7 +227,7 @@ function ListingForm({
   const photoNotYet = () => setStatus(t("screenNotBuilt"));
 
   const save = useSingleFlight(async () => {
-    if (done.current || !canSave || normalizedAmount === null) return;
+    if (left.current || !canSave || normalizedAmount === null) return;
     setError(null);
     const trimmedDescription = description.trim();
     const descriptionValue = trimmedDescription || null;
@@ -249,7 +268,6 @@ function ListingForm({
       setError(outcome.error);
       return;
     }
-    done.current = true;
     reportAppLog({
       tag: existing ? "listings.edited" : "listings.added",
       summary: `Listing ${existing ? "edited" : "added"}: ${side}`,
@@ -260,7 +278,7 @@ function ListingForm({
         audience: audience.kind,
       },
     });
-    replace(
+    leave(
       existing && ownPubkey
         ? {
             kind: "listing",
@@ -271,7 +289,7 @@ function ListingForm({
   });
 
   const remove = useSingleFlight(async () => {
-    if (done.current || !existing) return;
+    if (left.current || !existing) return;
     onRemoving?.(true);
     const outcome = await runWrite(repository.remove(existing.id));
     if (!outcome.ok) {
@@ -279,13 +297,12 @@ function ListingForm({
       setError(outcome.error);
       return;
     }
-    done.current = true;
     reportAppLog({
       tag: "listings.removed",
       summary: "Listing removed",
       payload: {},
     });
-    replace({ kind: "listings" });
+    leave({ kind: "listings" });
   });
   const busy = save.busy || remove.busy;
 
@@ -482,10 +499,11 @@ function ListingForm({
 /** A new listing. */
 export function ListingNewScreen() {
   const route = useRoute("listingNew");
+  const exit = useLeaveOnce();
   if (route === null) return null;
   return (
     <AppScreen route={route}>
-      <ListingForm existing={null} />
+      <ListingForm existing={null} exit={exit} />
     </AppScreen>
   );
 }
@@ -500,7 +518,8 @@ export function ListingEditScreen() {
     useAtomValue(listingRecordsAtom),
     idOf,
   );
-  const { replace } = useNavigate();
+  const exit = useLeaveOnce();
+  const { leave } = exit;
   const setStatus = useSetStatus();
   // Once shown, the form leaves on its own after its own removal; a listing never found sends the user up.
   const [shown, setShown] = useState(false);
@@ -508,10 +527,9 @@ export function ListingEditScreen() {
   if (record._tag === "Found" && !shown) setShown(true);
   const removedElsewhere = record._tag === "NotFound" && shown && !removingHere;
   useEffect(() => {
-    if (!removedElsewhere) return;
-    setStatus(t("listingNotFound"));
-    replace({ kind: "listings" });
-  }, [removedElsewhere, replace, setStatus, t]);
+    if (removedElsewhere && leave({ kind: "listings" }))
+      setStatus(t("listingNotFound"));
+  }, [leave, removedElsewhere, setStatus, t]);
   if (record._tag === "NotFound" && shown) return null;
   if (route === null || record._tag === "NotFound")
     return (
@@ -527,6 +545,7 @@ export function ListingEditScreen() {
         <ListingForm
           key={record.value.id}
           existing={record.value}
+          exit={exit}
           onRemoving={setRemovingHere}
         />
       )}
