@@ -1,4 +1,6 @@
 import { Amount, MintUrl, QuoteId } from "@linky-fit/linkshu";
+import { encodeNpub } from "@linky-fit/linkstr";
+import { makeIdentity } from "@linky-fit/linkstr/testing";
 import type {
   ConfirmedMoveResult,
   MintMove,
@@ -341,6 +343,61 @@ describe("WalletOverlays", () => {
       expect(text).toContain("target.example");
       expect(byTestId(document.body, "payment-request-confirm")).not.toBeNull();
       expect(text.match(/Alice/g)?.length).toBeGreaterThanOrEqual(2);
+    });
+
+    describe("listing a POST endpoint and the chat contact's key", () => {
+      const bob = makeIdentity();
+      const chat: PendingCashuPaymentRequest["chat"] = {
+        contact: {
+          id: "contact-bob",
+          name: "Bob",
+          npub: encodeNpub(bob.pubkey),
+        },
+        message: {
+          contactId: "contact-bob",
+          content: "creqA",
+          createdAtSec: 1_800_000_000,
+          direction: "in",
+          id: "m-1",
+          pubkey: bob.pubkey,
+          rumorId: "rumor-1",
+          status: "sent",
+          wrapId: "wrap-1",
+        },
+      };
+      const bothTransports = {
+        ...request,
+        transportPostUrl: "http://pay.example/callback",
+        transportPubkeyHex: bob.pubkey,
+      };
+      const otherRecipient = (name: string) =>
+        `This payment goes to ${name}, not to the person in this chat.`;
+
+      it("names the endpoint listed first, where the proofs go, and warns that it is not the chat's contact and not secure", async () => {
+        await renderRequest({
+          request: { ...bothTransports, preferredTransport: "post" },
+          chat,
+          recipientName: "Bob",
+        });
+        const text = document.body.textContent ?? "";
+        expect(text).toContain("Recipient: pay.example");
+        expect(text).not.toContain("Bob");
+        expect(text).toContain(otherRecipient("pay.example"));
+        expect(text).toContain("insecure (http) connection");
+      });
+
+      it("names the contact listed first, with no warning", async () => {
+        await renderRequest({
+          request: bothTransports,
+          chat,
+          recipientName: "Bob",
+        });
+        const text = document.body.textContent ?? "";
+        expect(text).toContain("Recipient: Bob");
+        expect(text).not.toContain("pay.example");
+        expect(text).not.toContain("not to the person in this chat");
+        expect(text).not.toContain("insecure (http) connection");
+      });
     });
 
     it("takes the amount of an amountless request, and refuses the one no mint covers", async () => {
