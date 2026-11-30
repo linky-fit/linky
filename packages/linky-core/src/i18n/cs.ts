@@ -1000,6 +1000,8 @@ export const cs = {
   spdPaymentConstantSymbol: "Konstantní symbol",
   spdPaymentMessage: "Zpráva",
   spdPaymentDueDate: "Splatnost",
+  spdPaymentDueDateClear: "Smazat splatnost",
+  spdPaymentDueDateNone: "Bez splatnosti",
   spdPaymentEditFields: "Upravit údaje",
   spdPaymentEditConfirm: "Potvrdit úpravy",
   spdPaymentEditInvalid: "Upravené údaje platby nejsou platné.",

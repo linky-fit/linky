@@ -1008,6 +1008,8 @@ export const de = {
   spdPaymentConstantSymbol: "Konstantes Symbol",
   spdPaymentMessage: "Nachricht",
   spdPaymentDueDate: "Fälligkeitsdatum",
+  spdPaymentDueDateClear: "Fälligkeitsdatum löschen",
+  spdPaymentDueDateNone: "Kein Fälligkeitsdatum",
   spdPaymentEditFields: "Angaben bearbeiten",
   spdPaymentEditConfirm: "Änderungen bestätigen",
   spdPaymentEditInvalid: "Die bearbeiteten Zahlungsangaben sind ungültig.",

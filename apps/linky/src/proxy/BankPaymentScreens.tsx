@@ -44,6 +44,7 @@ import {
 import {
   Avatar,
   Button,
+  DateTimeField,
   EmptyState,
   IconButton,
   ListRow,
@@ -60,7 +61,6 @@ import {
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Platform } from "react-native";
 import { AppScreen } from "../navigation/AppScreen";
 import { goBack, useCurrentRoute, useNavigate } from "../navigation/navigate";
 import { routePath, upOf } from "../navigation/routes";
@@ -516,28 +516,31 @@ function BankPaymentFieldsForm({
           />
         ) : null}
         {keys.map((key) => {
-          const isDate = key === "DT";
           const fieldError: I18nKey | null =
             shownError?.field === key ? shownError.key : null;
-          return (
+          const shared = {
+            label: t(getFieldLabelKey(payment.format, key)),
+            testID: `bank-payment-field-${key}`,
+            ...(fieldError ? { error: t(fieldError) } : {}),
+          };
+          return key === "DT" ? (
+            <DateTimeField
+              key={key}
+              {...shared}
+              mode="date"
+              placeholder={t("spdPaymentDueDateNone")}
+              clearLabel={t("spdPaymentDueDateClear")}
+              value={toDateInputValue(fields[key] ?? "")}
+              onChangeText={(value) => update(key, fromDateInputValue(value))}
+            />
+          ) : (
             <TextField
               key={key}
               id={`bank-payment-field-${key}`}
-              testID={`bank-payment-field-${key}`}
-              label={t(getFieldLabelKey(payment.format, key))}
-              {...(fieldError ? { error: t(fieldError) } : {})}
+              {...shared}
               inputMode={key === "AM" ? "decimal" : undefined}
-              // Phones take the due date typed as YYYY-MM-DD.
-              type={isDate && Platform.OS === "web" ? "date" : undefined}
-              placeholder={isDate ? "YYYY-MM-DD" : undefined}
-              value={
-                isDate
-                  ? toDateInputValue(fields[key] ?? "")
-                  : (fields[key] ?? "")
-              }
-              onChangeText={(value) =>
-                update(key, isDate ? fromDateInputValue(value) : value)
-              }
+              value={fields[key] ?? ""}
+              onChangeText={(value) => update(key, value)}
               trailing={key === "AM" ? (fields["CC"] ?? "") : undefined}
               // A scanned code without an amount opens here to get one.
               autoFocus={key === "AM" && !fields[key]}

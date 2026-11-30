@@ -251,6 +251,25 @@ describe("the bank payment fields", () => {
     ).toBe(true);
   });
 
+  it("takes the due date from a date picker that can clear it", async () => {
+    const registry = await open("edit", `${SPD}*DT:20261205`);
+    const due = () =>
+      byTestId<HTMLInputElement>(document.body, "bank-payment-field-DT");
+    expect(due()?.getAttribute("type")).toBe("date");
+    expect(due()?.value).toBe("2026-12-05");
+    await press(
+      document.querySelector<HTMLElement>(
+        `[aria-label="${t("spdPaymentDueDateClear")}"]`,
+      ),
+    );
+    expect(due()?.value).toBe("");
+    await typeInto(due(), "2027-01-31");
+    await press(byTestId(document.body, "bank-payment-edit-confirm"));
+    expect(registry.get(bankPaymentEditsAtom)).toMatchObject({
+      confirmed: { DT: "20270131" },
+    });
+  });
+
   it("opens a payment typed in by hand for review", async () => {
     const registry = await open("new", null);
     await typeInto(
