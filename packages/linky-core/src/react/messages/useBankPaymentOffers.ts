@@ -133,9 +133,24 @@ const useSerialPasses = <Owner>(
 const isSettleableBy = (offer: BankPaymentOffer, me: string | null) =>
   me !== null && offer.offererPublicKey === me && offer.status === "bank_paid";
 
+/** The expiry is about to cancel the offer: the deadline of its most advanced phase has passed. */
+const isOwnOfferDue = (
+  offers: readonly BankPaymentOffer[],
+  me: Pubkey,
+  offerId: BankOfferId,
+  nowSec: number,
+) =>
+  ownBankPaymentOfferExpiries(offers, me, nowSec).some(
+    (group) =>
+      group.expiresAtSec <= nowSec &&
+      group.offers.some((offer) => offer.offerId === offerId),
+  );
+
 interface UseBankPaymentOffersParams {
   /** False pauses the responder, the stagger and the expiry until it turns true; offers and commands stay. */
   active?: boolean;
+  /** The responder skips an offer whose deadline has passed, so the expiry cancels it before any bank details go out. */
+  leaveDueOffersToExpiry?: boolean;
   currentNsec: string | null;
   setStatus: React.Dispatch<React.SetStateAction<string | null>>;
   /** The offerer's crash-safe records, locks and minimized offers on this device. */
@@ -145,6 +160,7 @@ interface UseBankPaymentOffersParams {
 
 export const useBankPaymentOffers = ({
   active = true,
+  leaveDueOffersToExpiry = false,
   currentNsec,
   setStatus,
   storage,
@@ -752,6 +768,11 @@ export const useBankPaymentOffers = ({
         for (const step of steps) {
           if (isCancelled()) return null;
           if (step.ended || (!step.winner && !step.candidate)) continue;
+          if (
+            leaveDueOffersToExpiry &&
+            isOwnOfferDue(readState().offers, me, step.offerId, nowSeconds())
+          )
+            continue;
           try {
             await storage.withLeaseLock({
               key: `${BANK_PAYMENT_OFFER_DETAILS_LOCK_KEY_PREFIX}.${step.offerId}`,
