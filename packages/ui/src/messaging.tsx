@@ -79,8 +79,8 @@ export function MessageBubble({
         <Theme name={outgoing ? "outgoing" : null}>
           <Row
             testID={testID}
-            flexWrap="wrap"
-            // A column keeps the time line out of the bubble's width, so a card sets it alone.
+            // A column keeps the time line out of the bubble's width, so a card sets it alone; Yoga sizes a wrapping column to the available height.
+            flexWrap={timeBelow ? "nowrap" : "wrap"}
             flexDirection={timeBelow ? "column" : "row"}
             alignItems={timeBelow ? "stretch" : "flex-end"}
             columnGap="$sm"
@@ -100,7 +100,11 @@ export function MessageBubble({
             </Stack>
             {time ? (
               // Grows into the line's spare width, so the time stays at the end even when it wraps below wide content.
-              <Row flexGrow={1} flexShrink={0} justifyContent="flex-end">
+              <Row
+                flexGrow={timeBelow ? 0 : 1}
+                flexShrink={0}
+                justifyContent="flex-end"
+              >
                 {typeof time === "string" ? (
                   <Text variant="caption" color="$colorMuted">
                     {time}
