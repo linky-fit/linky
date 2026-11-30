@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { bytesToHex } from "@noble/hashes/utils.js";
+import { describe, expect, it, vi } from "vitest";
 import {
+  decryptPrivateImageDataUri,
   isPrivatePdfPayload,
   parsePrivateImageMessage,
   privateImagePreviewText,
   serializePrivateImageMessage,
+  sha256Hex,
   type PrivateImageMessagePayload,
 } from "./privateImageMessage";
 
@@ -78,5 +81,61 @@ describe("privateImageMessage legacy JSON format", () => {
     );
     expect(parsePrivateImageMessage("hello there")).toBeNull();
     expect(parsePrivateImageMessage(`[${JSON.stringify(base)}]`)).toBeNull();
+  });
+});
+
+describe("decryptPrivateImageDataUri", () => {
+  const original = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
+
+  /** An upload of `original` as the wallet makes it, served by a stubbed fetch. */
+  const upload = async () => {
+    const key = crypto.getRandomValues(new Uint8Array(32));
+    const nonce = crypto.getRandomValues(new Uint8Array(12));
+    const cryptoKey = await crypto.subtle.importKey(
+      "raw",
+      key,
+      { name: "AES-GCM" },
+      false,
+      ["encrypt"],
+    );
+    const encrypted = new Uint8Array(
+      await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv: nonce },
+        cryptoKey,
+        original,
+      ),
+    );
+    const payload = {
+      encryptedSha256: sha256Hex(encrypted),
+      encryptedSize: encrypted.byteLength,
+      fileType: "image/png",
+      key: bytesToHex(key),
+      nonce: bytesToHex(nonce),
+      originalSha256: sha256Hex(original),
+      storageEncoding: "raw" as const,
+      url: "https://blossom.example/blob",
+    };
+    return { encrypted, payload };
+  };
+
+  it("decrypts the upload into a data URI of its file type", async () => {
+    const { encrypted, payload } = await upload();
+    vi.stubGlobal("fetch", async () => new Response(encrypted));
+    expect(await decryptPrivateImageDataUri(payload)).toBe(
+      `data:image/png;base64,${Buffer.from(original).toString("base64")}`,
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it("refuses a download whose hash differs", async () => {
+    const { encrypted, payload } = await upload();
+    vi.stubGlobal("fetch", async () => new Response(encrypted));
+    await expect(
+      decryptPrivateImageDataUri({
+        ...payload,
+        encryptedSha256: "0".repeat(64),
+      }),
+    ).rejects.toThrow("chat-image-hash-mismatch");
+    vi.unstubAllGlobals();
   });
 });

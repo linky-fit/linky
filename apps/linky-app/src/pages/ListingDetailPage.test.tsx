@@ -129,7 +129,7 @@ vi.mock(
 vi.mock("@linky-fit/linky-core/state/contacts/readModel", () => ({
   contactGroupsAtom: { id: "contactGroups" },
 }));
-vi.mock("../app/hooks/profile/useStrangerProfile", () => ({
+vi.mock("@linky-fit/linky-core/react/profile/useStrangerProfile", () => ({
   useStrangerProfile: (_npub: string, enabled: boolean) =>
     enabled ? { name: "Carol Seller", pictureUrl: null } : null,
 }));

@@ -57,7 +57,7 @@ import {
   useAllPeerListings,
   type PeerListing,
 } from "@linky-fit/linky-core/react/collaboration/useCollaboration";
-import { useStrangerProfile } from "../app/hooks/profile/useStrangerProfile";
+import { useStrangerProfile } from "@linky-fit/linky-core/react/profile/useStrangerProfile";
 import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
 import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";

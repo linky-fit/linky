@@ -1,4 +1,5 @@
 import { PrivateImage } from "@linky-fit/linkstr";
+import { base64 } from "@scure/base";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { decodeBase64Url, encodeBase64Url } from "../utils/base64";
@@ -276,9 +277,10 @@ export type PrivateImageSource = Pick<
   | "url"
 >;
 
-export const decryptPrivateImageMessage = async (
+/** Downloads and decrypts the file, checking its size and both hashes. */
+const decryptPrivateImageBytes = async (
   payload: PrivateImageSource,
-): Promise<Blob> => {
+): Promise<Uint8Array> => {
   const response = await fetch(payload.url);
   if (!response.ok) throw new Error("chat-image-download-failed");
 
@@ -317,9 +319,21 @@ export const decryptPrivateImageMessage = async (
   if (isPdfFileType(payload.fileType) && !hasPdfMagic(decryptedBytes)) {
     throw new Error("chat-file-not-pdf");
   }
-
-  return new Blob([decryptedBytes], { type: payload.fileType });
+  return decryptedBytes;
 };
+
+export const decryptPrivateImageMessage = async (
+  payload: PrivateImageSource,
+): Promise<Blob> =>
+  new Blob([await decryptPrivateImageBytes(payload)], {
+    type: payload.fileType,
+  });
+
+/** The decrypted file as a `data:` URI, which the image views of every platform load. */
+export const decryptPrivateImageDataUri = async (
+  payload: PrivateImageSource,
+): Promise<string> =>
+  `data:${payload.fileType};base64,${base64.encode(await decryptPrivateImageBytes(payload))}`;
 
 export const privateImagePreviewText = (
   t: Translate,
