@@ -299,10 +299,12 @@ describe("the inbox across starts of the app", () => {
 
     const app = await startApp(device, [message]);
     await expect.poll(() => device.storedMessages.length).toBe(1);
+    expect(app.takeUnwraps()).toBe(1);
 
     await app.backgroundAndReturn();
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await afterStoreWrites();
 
+    expect(app.takeUnwraps()).toBe(0);
     expect(device.storedMessages).toHaveLength(1);
     await app.stop();
   });
