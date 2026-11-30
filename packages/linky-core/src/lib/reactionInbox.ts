@@ -84,7 +84,7 @@ const reactorOf = (
   ctx: ReactionInboxContext,
 ): Pubkey => (event._tag === "ReactionAdded" ? event.from : ctx.myPubkey);
 
-/** The reaction's write, or "deferred" while its message is not stored. */
+/** The reaction's write, or "deferred" while its message is not stored in a conversation. */
 const applyReaction = (
   event: DeferrableReactionEvent,
   ctx: ReactionInboxContext,
@@ -143,9 +143,8 @@ const applyReaction = (
   const target = ctx.messages.find(
     (message) => trimString(message.rumorId) === event.target,
   );
-  if (!target) return "deferred";
   // An unknown sender's message has no conversation to hold the reaction until the sender is saved.
-  if (isUnknownContactId(target.contactId)) return FOR_NOW;
+  if (!target || isUnknownContactId(target.contactId)) return "deferred";
 
   return ctx.appendLocalNostrReaction({
     createdAtSec: event.sentAt,
