@@ -1,5 +1,6 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { bech32 } from "@scure/base";
+import { formatLightningDescription } from "../lnurl/metadata";
 
 const BOLT11_PREFIX_RE = /^(lnbcrt|lnbc|lntb)/i;
 const BOLT11_WORD_LIMIT = 5_000;
@@ -119,7 +120,9 @@ export const getLightningInvoicePreview = (
       const data = payloadWords.slice(start, end);
       if (tag === DESCRIPTION_TAG && preview.description === null) {
         const descriptionBytes = bech32.fromWords(data);
-        const decoded = new TextDecoder().decode(descriptionBytes).trim();
+        const decoded = formatLightningDescription(
+          new TextDecoder().decode(descriptionBytes).trim(),
+        );
         if (decoded) preview.description = decoded;
       }
 

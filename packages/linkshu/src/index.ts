@@ -43,6 +43,7 @@ export * from "./validation/Validation";
 
 export * from "./lnurl/lnurlAuth";
 export * from "./lnurl/lnurlPay";
+export { formatLightningDescription } from "./lnurl/metadata";
 export * from "./invoice/paymentAmountFallback";
 export * from "./mint/icons";
 export * from "./fiatRates";
