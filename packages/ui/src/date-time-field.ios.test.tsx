@@ -43,6 +43,7 @@ const field = (
   render(
     <DateTimeField
       label="Due"
+      confirmLabel="Done"
       mode={mode}
       placeholder="No due date"
       value=""
@@ -56,6 +57,11 @@ const tapField = (container: HTMLElement) =>
   );
 
 const lastPicker = () => pickers.shown.at(-1);
+
+const confirmButton = () =>
+  [...document.querySelectorAll<HTMLElement>('[role="button"]')].find(
+    (button) => button.textContent === "Done",
+  );
 
 describe("an empty DateTimeField on iOS", () => {
   it.each<DateTimeFieldMode>(["date", "datetime"])(
@@ -87,5 +93,46 @@ describe("an empty DateTimeField on iOS", () => {
     );
 
     expect(onChangeText).toHaveBeenCalledExactlyOnceWith("2026-12-24");
+  });
+});
+
+describe("the picker sheet of an empty DateTimeField on iOS", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 30, 14, 5));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each<[DateTimeFieldMode, string]>([
+    ["date", "2026-11-30"],
+    ["datetime", "2026-11-30T14:05"],
+  ])(
+    "in %s mode stores what the picker shows on confirm and closes",
+    async (mode, stored) => {
+      const onChangeText = vi.fn();
+      const container = await field(mode, onChangeText);
+      await tapField(container);
+
+      await act(async () => confirmButton()?.click());
+
+      expect(onChangeText).toHaveBeenCalledExactlyOnceWith(stored);
+      expect(confirmButton()).toBeUndefined();
+    },
+  );
+
+  it("stores nothing when dismissed", async () => {
+    const onChangeText = vi.fn();
+    const container = await field("date", onChangeText);
+    await tapField(container);
+    expect(confirmButton()).toBeDefined();
+
+    await act(async () =>
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })),
+    );
+
+    expect(confirmButton()).toBeUndefined();
+    expect(onChangeText).not.toHaveBeenCalled();
   });
 });

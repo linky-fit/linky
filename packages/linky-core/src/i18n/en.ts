@@ -806,6 +806,7 @@ export const en = {
   newContact: "Add contact",
   close: "Close",
   continue: "Continue",
+  done: "Done",
 
   contactNotFound: "Contact not found.",
   name: "Name",

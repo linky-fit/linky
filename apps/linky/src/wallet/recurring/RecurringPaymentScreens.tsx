@@ -448,6 +448,7 @@ function RecurringPaymentForm({
       <DateTimeField
         label={order ? t("recurringNextRun") : t("recurringFirstRunLabel")}
         testID="recurring-first-run"
+        confirmLabel={t("done")}
         min={epochToDateTimeLocal(earliestFirstRunSec)}
         value={firstRunText ?? epochToDateTimeLocal(defaultFirstRunSec)}
         onChangeText={setFirstRunText}

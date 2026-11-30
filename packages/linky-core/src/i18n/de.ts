@@ -824,6 +824,7 @@ export const de = {
   newContact: "Kontakt hinzufügen",
   close: "Schließen",
   continue: "Weiter",
+  done: "Fertig",
   contactNotFound: "Kontakt nicht gefunden.",
   name: "Name",
   npub: "Kennung",
