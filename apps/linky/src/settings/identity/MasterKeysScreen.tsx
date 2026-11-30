@@ -12,7 +12,7 @@ import { Button, EmptyState, Row, Stack, Text } from "@linky-fit/ui";
 import * as Clipboard from "expo-clipboard";
 import { useState } from "react";
 import { AppScreen } from "../../navigation/AppScreen";
-import { triggerPasswordManagerSeedSave } from "../../platform/passwordManager";
+import { triggerPasswordManagerSeedSave } from "../../platform/seedPasswordSave";
 
 /**
  * The recovery seed, masked until the user shows it; copying it or handing

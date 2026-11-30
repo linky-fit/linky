@@ -9,7 +9,7 @@ import { byTestId, press, typeInto } from "../../test/dom";
 import { render } from "../../test/render";
 import { appInspector } from "./appInspector";
 
-vi.mock("../platform/inspectorLogStorage", () => ({
+vi.mock("../platform/inspectorLogs", () => ({
   inspectorLogStorage: {
     load: async () => [],
     apply: async () => {},

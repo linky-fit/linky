@@ -18,7 +18,7 @@ import { useMedia } from "@linky-fit/ui";
 import { useCallback, useEffect } from "react";
 import { useCurrentRoute } from "../navigation/navigate";
 import { routes, type DestinationKind } from "../navigation/routes";
-import { requestPersistentStorage } from "../platform/persistentStorage";
+import { requestPersistentStorage } from "../platform/storagePersistence";
 import { useNetworkReady } from "../shell/useNetworkReady";
 
 const EVOLU_PAGES: ReadonlySet<DestinationKind> = new Set([
