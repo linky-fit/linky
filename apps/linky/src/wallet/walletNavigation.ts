@@ -4,6 +4,10 @@ import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import type { SaveCashuDestination } from "@linky-fit/linky-core/react/wallet/useSaveCashuFromText";
 import type { ScanDestination } from "@linky-fit/linky-core/react/wallet/useScannedTextHandler";
 import {
+  bankPaymentEditsAtom,
+  bankPaymentPayloadAtom,
+} from "@linky-fit/linky-core/state/wallet/bankPayment";
+import {
   lnAddressPayTargetAtom,
   lnInvoicePayTargetAtom,
 } from "@linky-fit/linky-core/state/wallet/contactPay";
@@ -18,6 +22,8 @@ export const useWalletNavigation = () => {
   const { t } = useTranslation();
   const setLnAddressTarget = useAtomSet(lnAddressPayTargetAtom);
   const setLnInvoiceTarget = useAtomSet(lnInvoicePayTargetAtom);
+  const setBankPaymentPayload = useAtomSet(bankPaymentPayloadAtom);
+  const setBankPaymentEdits = useAtomSet(bankPaymentEditsAtom);
   return useMemo(() => {
     const leaveToWallet = () => openTab("wallet", tabsAtBottom);
     return {
@@ -43,6 +49,10 @@ export const useWalletNavigation = () => {
             openTab("profile", tabsAtBottom);
             return;
           case "bankPayment":
+            setBankPaymentEdits(null);
+            setBankPaymentPayload(destination.spdPayload);
+            push({ kind: "bankPayment" });
+            return;
           case "onchainSend":
             setStatus(t("screenNotBuilt"));
             return;
@@ -52,6 +62,8 @@ export const useWalletNavigation = () => {
   }, [
     push,
     replace,
+    setBankPaymentEdits,
+    setBankPaymentPayload,
     setLnAddressTarget,
     setLnInvoiceTarget,
     setStatus,

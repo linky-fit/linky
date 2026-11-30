@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../../../src/navigation/NotBuilt";
+import { BankPaymentOfferScreen } from "../../../../../src/proxy/BankPaymentOfferScreen";
 
-export default function BankPaymentOfferScreen() {
-  return <NotBuilt kind="bankPaymentOffer" />;
+export default function BankPaymentOfferRoute() {
+  return <BankPaymentOfferScreen />;
 }

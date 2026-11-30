@@ -57,16 +57,19 @@ const satAmount = (
   unit: parts.unitLabel,
 });
 
-/** A sat amount in the user's display unit, which a tap switches. */
+/** A sat amount in the user's display unit, which a tap switches; text is an amount without a sat value and shows as is. */
 export function DisplayAmount({
   amount,
+  cycles = typeof amount === "number",
   typedValue = null,
   caption,
   size = "md",
   accessibilityLabel,
   testID,
 }: {
-  readonly amount: number;
+  readonly amount: number | string;
+  /** Whether a tap switches the display unit; defaults to sat amounts only. */
+  readonly cycles?: boolean | undefined;
   readonly typedValue?: string | null | undefined;
   readonly caption?: string | undefined;
   readonly size?: AmountProps["size"];
@@ -76,9 +79,15 @@ export function DisplayAmount({
   const { lang } = useTranslation();
   const { formatDisplayedAmountParts } = useDisplayAmounts();
   return (
-    <UnitCyclePressable accessibilityLabel={accessibilityLabel} testID={testID}>
+    <UnitCyclePressable
+      cycles={cycles}
+      accessibilityLabel={accessibilityLabel}
+      testID={testID}
+    >
       <Amount
-        {...satAmount(formatDisplayedAmountParts(amount), typedValue, lang)}
+        {...(typeof amount === "string"
+          ? { value: amount }
+          : satAmount(formatDisplayedAmountParts(amount), typedValue, lang))}
         caption={caption}
         size={size}
       />
