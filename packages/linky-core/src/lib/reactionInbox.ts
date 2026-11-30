@@ -7,7 +7,7 @@ import type {
   RumorId,
 } from "@linky-fit/linkstr";
 import { isPubkey, isRumorId } from "@linky-fit/linkstr";
-import { allWrites, NO_WRITE, type WriteOutcome } from "./storeWrite";
+import { allWrites, FOR_NOW, NO_WRITE, type WriteOutcome } from "./storeWrite";
 import type {
   AppendLocalNostrReaction,
   LocalNostrMessage,
@@ -90,13 +90,13 @@ const applyReaction = (
 ): Promise<WriteOutcome> | "deferred" => {
   const reactorPubkey = reactorOf(event, ctx);
   if (event._tag === "ReactionAdded" && ctx.isBlockedPubkey(event.from)) {
-    return NO_WRITE;
+    return FOR_NOW;
   }
   if (ctx.identitySinceSec !== null && event.sentAt < ctx.identitySinceSec) {
     return NO_WRITE;
   }
   if (ctx.visibleSinceSec !== null && event.sentAt < ctx.visibleSinceSec) {
-    return NO_WRITE;
+    return FOR_NOW;
   }
   if (ctx.state.retractedReactions.get(event.reactionId) === reactorPubkey) {
     return NO_WRITE;
@@ -200,17 +200,18 @@ const applyRetraction = (
     ownedIds.length > 0
       ? ctx.softDeleteLocalNostrReactionsByWrapIds(ownedIds)
       : NO_WRITE,
+    // A blocked peer's retraction stays in session memory only.
+    storable ? NO_WRITE : FOR_NOW,
   ]);
 };
 
 const applyOrDefer = (
   event: DeferrableReactionEvent,
   ctx: ReactionInboxContext,
-): Promise<WriteOutcome> => {
+): Promise<WriteOutcome> | "deferred" => {
   const applied = applyReaction(event, ctx);
-  if (applied !== "deferred") return applied;
-  deferReaction(ctx.state, event);
-  return NO_WRITE;
+  if (applied === "deferred") deferReaction(ctx.state, event);
+  return applied;
 };
 
 export const processReactionInboxEvent = (
@@ -219,8 +220,11 @@ export const processReactionInboxEvent = (
 ): Promise<WriteOutcome> => {
   switch (event._tag) {
     case "ReactionAdded":
-    case "OwnReactionConfirmed":
-      return applyOrDefer(event, ctx);
+    case "OwnReactionConfirmed": {
+      // The deferral lives in session memory only, so the next open delivers the reaction again.
+      const applied = applyOrDefer(event, ctx);
+      return applied === "deferred" ? FOR_NOW : applied;
+    }
     case "ReactionRetracted":
       return applyRetraction(event.reactionIds, event.from, ctx);
     case "OwnRetractionConfirmed":
@@ -234,5 +238,10 @@ export const retryDeferredReactions = (
 ): Promise<WriteOutcome> => {
   const pending = [...ctx.state.deferredReactions.values()];
   ctx.state.deferredReactions.clear();
-  return allWrites(pending.map((event) => applyOrDefer(event, ctx)));
+  return allWrites(
+    pending.map((event) => {
+      const applied = applyOrDefer(event, ctx);
+      return applied === "deferred" ? NO_WRITE : applied;
+    }),
+  );
 };

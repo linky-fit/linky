@@ -1,3 +1,4 @@
+import type { ReactionInboxEvent } from "@linky-fit/linkstr";
 import {
   ClientId,
   Emoji,
@@ -465,5 +466,92 @@ describe("processReactionInboxEvent", () => {
     processReactionInboxEvent(reactionAdded(), harness.ctx);
 
     expect(harness.appendLocalNostrReaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("what a reaction's handling leaves for later", () => {
+  const retraction = (from: Pubkey) =>
+    new ReactionRetracted({
+      reactionIds: [RumorId.make(REACTION_ID)],
+      from,
+      sentAt: UnixSeconds.make(SENT_AT),
+    });
+
+  it.each<[string, HarnessOptions, ReactionInboxEvent, boolean]>([
+    [
+      "a reaction whose message is not stored yet stays for now",
+      {},
+      reactionAdded(),
+      true,
+    ],
+    [
+      "a reaction from a blocked peer stays for now",
+      { blockedPubkeys: [peerPubkey], messages: [createStoredMessage()] },
+      reactionAdded(),
+      true,
+    ],
+    [
+      "a reaction older than the visible shards stays for now",
+      { visibleSinceSec: SENT_AT + 1, messages: [createStoredMessage()] },
+      reactionAdded(),
+      true,
+    ],
+    [
+      "a blocked peer's retraction stays for now",
+      { blockedPubkeys: [peerPubkey] },
+      retraction(peerPubkey),
+      true,
+    ],
+    [
+      "a stored reaction is final",
+      { messages: [createStoredMessage()] },
+      reactionAdded(),
+      false,
+    ],
+    [
+      "a reaction older than the identity switch is final",
+      { identitySinceSec: SENT_AT + 1, messages: [createStoredMessage()] },
+      reactionAdded(),
+      false,
+    ],
+    [
+      "a retraction stored as a tombstone is final",
+      {},
+      retraction(peerPubkey),
+      false,
+    ],
+  ])("%s", async (_case, options, event, forNow) => {
+    const harness = createHarness(options);
+
+    const outcome = await processReactionInboxEvent(event, harness.ctx);
+
+    expect(outcome).toEqual(forNow ? { ok: true, forNow: true } : { ok: true });
+  });
+
+  it("is applied when a later start delivers it again once its message is stored", async () => {
+    const firstStart = createHarness();
+    expect(
+      await processReactionInboxEvent(reactionAdded(), firstStart.ctx),
+    ).toEqual({ ok: true, forNow: true });
+
+    const nextStart = createHarness({ messages: [createStoredMessage()] });
+    const outcome = await processReactionInboxEvent(
+      reactionAdded(),
+      nextStart.ctx,
+    );
+
+    expect(outcome).toEqual({ ok: true });
+    expect(nextStart.appendLocalNostrReaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a message's outcome final while other reactions still wait", async () => {
+    const harness = createHarness();
+    await processReactionInboxEvent(
+      reactionAdded({ target: RumorId.make("d".repeat(64)) }),
+      harness.ctx,
+    );
+
+    expect(await retryDeferredReactions(harness.ctx)).toEqual({ ok: true });
+    expect(harness.ctx.state.deferredReactions.size).toBe(1);
   });
 });

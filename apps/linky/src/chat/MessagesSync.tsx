@@ -1,6 +1,6 @@
 import { useAtomValue, useOutboxResults } from "@linky-fit/linkstr-react";
 import { applyOutboxResult } from "@linky-fit/linky-core/lib/outboxResults";
-import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
+import { FOR_NOW } from "@linky-fit/linky-core/lib/storeWrite";
 import { useDisplayContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useProfileCache } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
@@ -37,9 +37,9 @@ import { useNavigate } from "../navigation/navigate";
 import { useAppActive } from "../shell/useAppActive";
 import { useOpenChatId } from "./openChat";
 
-// Bank payment offers and on-chain transfers arrive with their own stages; until then their events are left unapplied.
+// Bank payment offers and on-chain transfers arrive with their own stages; until then their events stay unapplied and come back on every start.
 const NO_BANK_OFFERS = () => [];
-const NO_APP_MESSAGE = () => NO_WRITE;
+const NO_APP_MESSAGE = () => FOR_NOW;
 const NO_NOTIFICATION = async () => {};
 
 interface MessagesSyncProps {
@@ -54,8 +54,9 @@ interface MessagesSyncProps {
  * cursors and seen receipts of the open conversation, unknown senders' names
  * and their move to a saved contact, and contacts restored by a new message.
  * The inbox runs only while `networkEnabled`; each time it turns on again the
- * subscriptions reopen from the stored cursor, so a restart replays at most
- * the backfill window, which every handler applies idempotently.
+ * subscriptions reopen from the stored cursor and replay the backfill window,
+ * skipping the wraps this device already handled for good, and every handler
+ * applies what is left idempotently.
  */
 export function MessagesSync({
   networkEnabled,
