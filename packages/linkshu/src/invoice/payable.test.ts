@@ -8,6 +8,28 @@ const decoded = bech32.decodeUnsafe(invoice, 5000);
 if (!decoded) throw new Error("Invalid test invoice");
 const withAmount = (amount: string) =>
   bech32.encode(`lnbc${amount}`, decoded.words, 5000);
+const withDescription = (description: string) => {
+  const descriptionWords = bech32.toWords(
+    new TextEncoder().encode(description),
+  );
+  const paymentHashTag = [1, 1, 20, ...new Array<number>(52).fill(0)];
+  const descriptionTag = [
+    13,
+    Math.floor(descriptionWords.length / 32),
+    descriptionWords.length % 32,
+    ...descriptionWords,
+  ];
+  return bech32.encode(
+    "lnbc20u",
+    [
+      ...decoded.words.slice(0, 7),
+      ...paymentHashTag,
+      ...descriptionTag,
+      ...decoded.words.slice(-104),
+    ],
+    5000,
+  );
+};
 
 describe("fixed-amount invoice decoding", () => {
   it("reads whole millisatoshis as sats and derives absolute expiry", () => {
@@ -17,6 +39,18 @@ describe("fixed-amount invoice decoding", () => {
     });
     expect(getPayableLightningInvoice(withAmount("10p"))?.amountSat).toBe(1);
     expect(getPayableLightningInvoice(withAmount("10010p"))?.amountSat).toBe(2);
+  });
+
+  it("extracts text/plain from LNURL-pay metadata JSON and leaves ordinary descriptions unchanged", () => {
+    const metadataInvoice = withDescription(
+      '[["text/plain","Donate Jednadvacet"],["text/identifier","btcliga@jednadvacet.org"]]',
+    );
+    expect(getPayableLightningInvoice(metadataInvoice)?.description).toBe(
+      "Donate Jednadvacet",
+    );
+    expect(
+      getPayableLightningInvoice(withDescription("  Order #12  "))?.description,
+    ).toBe("  Order #12  ");
   });
   it.each([
     "lnbc20u1invalid",

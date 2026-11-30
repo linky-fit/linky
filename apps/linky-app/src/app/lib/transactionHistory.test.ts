@@ -79,6 +79,40 @@ describe("buildTransactionHistory", () => {
     expect(transactions[0]).toMatchObject({ category: "lightning" });
   });
 
+  it("formats a stored LNURL-pay metadata note on lightning rows only", () => {
+    const { transactions } = buildTransactionHistory(
+      [
+        makeRow({
+          createdAtSec: 1_700_000_003,
+          category: "lightning",
+          method: "lightning_address",
+          note: '[["text/plain","Donate Jednadvacet"],["text/identifier","btcliga@jednadvacet.org"]]',
+        }),
+        makeRow({
+          id: TransactionId.orThrow("AQEBAQEBAQEBAQEBAQEBAQ"),
+          createdAtSec: 1_700_000_002,
+          category: "lightning",
+          method: "lightning_address",
+          note: '[["text/plain","   "],["text/identifier","btcliga@jednadvacet.org"]]',
+        }),
+        makeRow({
+          id: TransactionId.orThrow("AgICAgICAgICAgICAgICAg"),
+          createdAtSec: 1_700_000_001,
+          category: "contacts",
+          method: "cashu_chat",
+          note: '[["text/plain","Coffee"]]',
+        }),
+      ],
+      [],
+    );
+
+    expect(transactions.map((item) => item.note)).toEqual([
+      "Donate Jednadvacet",
+      null,
+      '[["text/plain","Coffee"]]',
+    ]);
+  });
+
   it("merges emitted token details into its eventual spend", () => {
     const issued = makeRow({
       detailsJson: JSON.stringify({

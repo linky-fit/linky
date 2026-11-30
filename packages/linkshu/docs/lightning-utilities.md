@@ -32,7 +32,7 @@ const invoiceFor = async (target: string, amountSat: number) => {
 
 ## Invoice preview
 
-`getLightningInvoicePreview` decodes fields for display and never verifies the signature; it returns `null` unless the text starts with `lnbc`/`lntb`/`lnbcrt`, and an invoice without an expiry tag is shown as expiring one hour after its timestamp. `getPayableLightningInvoice` is the checksum-checked decode to use before paying: it requires a positive amount, payment hash, and signature, bounds input to 5 000 characters, and rounds `amountSat` up from msat. The caller still compares `expiresAtSec` with the clock, and the mint validates the rest. `getLightningInvoiceDescriptionHashHex` returns the `h` tag for verifying LNURL metadata.
+`getLightningInvoicePreview` decodes fields for display and never verifies the signature; it returns `null` unless the text starts with `lnbc`/`lntb`/`lnbcrt`, and an invoice without an expiry tag is shown as expiring one hour after its timestamp. `getPayableLightningInvoice` is the checksum-checked decode to use before paying: it requires a positive amount, payment hash, and signature, bounds input to 5 000 characters, and rounds `amountSat` up from msat. The caller still compares `expiresAtSec` with the clock, and the mint validates the rest. Both format `description` through `formatLightningDescription`, which extracts the `text/plain` entry when a server put LUD-06 metadata JSON in the `d` tag (call it directly on stored notes that may predate this). `getLightningInvoiceDescriptionHashHex` returns the `h` tag for verifying LNURL metadata.
 
 ## Amount fallback
 

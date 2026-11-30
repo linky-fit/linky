@@ -1,4 +1,5 @@
 import { decode } from "light-bolt11-decoder";
+import { formatLightningDescription } from "../lnurl/metadata";
 import type { LightningInvoicePreview } from "./preview";
 
 export interface PayableLightningInvoice extends LightningInvoicePreview {
@@ -47,9 +48,10 @@ export const getPayableLightningInvoice = (
       invoice,
       amountSat: Math.ceil(amountMsat / 1000),
       expiresAtSec,
-      description:
+      description: formatLightningDescription(
         decoded.sections.find((section) => section.name === "description")
           ?.value ?? null,
+      ),
     };
   } catch {
     return null;

@@ -89,6 +89,42 @@ describe("getLightningInvoicePreview", () => {
       invoice,
     });
   });
+
+  it("extracts text/plain when the description holds LNURL-pay metadata JSON", () => {
+    const invoice = buildLightningInvoice({
+      amountHrp: "210n",
+      description:
+        '[["text/plain","Donate Jednadvacet"],["text/identifier","btcliga@jednadvacet.org"]]',
+      timestampSec: 1_700_000_000,
+    });
+
+    expect(getLightningInvoicePreview(invoice)?.description).toBe(
+      "Donate Jednadvacet",
+    );
+  });
+
+  it("omits LNURL-pay metadata JSON whose text/plain entry is blank", () => {
+    const invoice = buildLightningInvoice({
+      amountHrp: "210n",
+      description:
+        '[["text/plain","   "],["text/identifier","btcliga@jednadvacet.org"]]',
+      timestampSec: 1_700_000_000,
+    });
+
+    expect(getLightningInvoicePreview(invoice)?.description).toBeNull();
+  });
+
+  it("keeps bracketed text that is not LNURL-pay metadata", () => {
+    const invoice = buildLightningInvoice({
+      amountHrp: "210n",
+      description: "[order #12] Coffee",
+      timestampSec: 1_700_000_000,
+    });
+
+    expect(getLightningInvoicePreview(invoice)?.description).toBe(
+      "[order #12] Coffee",
+    );
+  });
 });
 
 describe("parseBolt11AmountMsat", () => {
