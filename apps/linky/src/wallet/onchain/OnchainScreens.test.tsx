@@ -501,7 +501,7 @@ describe("the on-chain transfer screen", () => {
       payoutAddress: null,
       depositAddress: REGTEST_ADDRESS,
     });
-    const { container, el } = await openTransfer(receive);
+    const { container, el, registry } = await openTransfer(receive);
     expect(container.textContent).toContain(groupAddress(REGTEST_ADDRESS));
     const uri = bitcoinPaymentUri(REGTEST_ADDRESS, 101_000);
     await press(el("deposit-qr"));
@@ -516,6 +516,14 @@ describe("the on-chain transfer screen", () => {
     await press(el("cancel-confirm"));
     expect(fake.cancelOnchainTransfer).toHaveBeenCalledOnce();
     expect(fake.cancelOnchainTransfer).toHaveBeenCalledWith(receive);
+
+    // The second tap of a double tap lands on Cancel again, behind the closing dialog.
+    await press(el("cancel"));
+    await act(async () =>
+      registry.set(onchainTransfersAtom, [{ ...receive, phase: "cancelled" }]),
+    );
+    expect(el("cancel-confirm")).toBeNull();
+    expect(el("cancel")).toBeNull();
     vi.unstubAllGlobals();
     shareSpy.mockRestore();
   });
