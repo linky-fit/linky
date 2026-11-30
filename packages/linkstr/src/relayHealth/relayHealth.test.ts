@@ -22,6 +22,8 @@ import type {
 import { eventually } from "../testing";
 import { RelayHealth } from "./RelayHealth";
 import type { RelayHealthState } from "./RelayHealth";
+import { Inspector } from "../inspector/Inspector";
+import { inspectTransport } from "../inspector/inspectTransport";
 import { observeTransport } from "./observeTransport";
 
 const secretKey = NostrSecretKey.make(generateSecretKey());
@@ -86,6 +88,31 @@ const subscribingTransport = (
 });
 
 describe("observeTransport", () => {
+  it("keeps the inner transport's connect, under the inspector's tap too", async () => {
+    const connected = await Effect.gen(function* () {
+      const transport = yield* NostrTransport;
+      return yield* transport.connect?.([relayA]) ?? Effect.succeed(false);
+    }).pipe(
+      Effect.provide(
+        inspectTransport(
+          observeTransport(
+            Layer.succeed(NostrTransport, {
+              publish: () => Effect.die("publish not under test"),
+              subscribe: () => Effect.die("subscribe not under test"),
+              fetch: () => Effect.die("fetch not under test"),
+              connect: () => Effect.succeed(true),
+            }),
+          ),
+        ).pipe(
+          Layer.provideMerge(RelayHealth.live),
+          Layer.provideMerge(Inspector.live),
+        ),
+      ),
+      Effect.runPromise,
+    );
+    expect(connected).toBe(true);
+  });
+
   it("marks a relay connecting on subscribe and connected on EOSE", async () => {
     const subscriptions: Array<CapturedSubscription> = [];
 

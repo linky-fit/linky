@@ -1,12 +1,17 @@
-import { Effect, Exit, Layer, Result } from "effect";
+import { Deferred, Effect, Exit, Layer, Result } from "effect";
 import { ClientId, RelayUrl, UnixSeconds } from "../domain/primitives";
 import { unwrapToRumor } from "../internal/giftWrap";
 import { firstTagValue, tagValues } from "../internal/nostrEvent";
 import type { SignedWrapEvent } from "../internal/nostrEvent";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
-import type { NostrTransport } from "../services/NostrTransport";
+import { NostrTransport } from "../services/NostrTransport";
 import { RelayPolicy } from "../services/RelayPolicy";
-import { makeIdentity, recipientOf, stubWrapTransport } from "../testing";
+import {
+  makeIdentity,
+  recipientOf,
+  stubWrapTransport,
+  stubWrapTransportService,
+} from "../testing";
 import { SeenReceiptDraft } from "./domain";
 import { SeenReceipts } from "./SeenReceipts";
 
@@ -104,5 +109,65 @@ describe("SeenReceipts.send", () => {
 
     assert(Exit.isFailure(exit));
     expect(published.map(recipientOf)).toEqual([bob.pubkey]);
+  });
+});
+
+describe("SeenReceipts.sendLatest", () => {
+  const connectingTransport = (
+    published: Array<SignedWrapEvent>,
+    connected: Deferred.Deferred<boolean>,
+  ): Layer.Layer<NostrTransport> =>
+    Layer.succeed(NostrTransport, {
+      ...stubWrapTransportService(published),
+      connect: () => Deferred.await(connected),
+    });
+
+  it("asks for the draft only once a write relay is connected, and publishes that one", async () => {
+    const published: Array<SignedWrapEvent> = [];
+    const connected = Deferred.makeUnsafe<boolean>();
+    let seenUpToSec = 1_753_999_000;
+    const sending = runWith(
+      connectingTransport(published, connected),
+      Effect.flatMap(SeenReceipts, (receipts) =>
+        receipts.sendLatest(
+          () =>
+            new SeenReceiptDraft({
+              ...draft,
+              seenUpToSec: UnixSeconds.make(seenUpToSec),
+            }),
+        ),
+      ),
+    );
+    seenUpToSec = 1_753_999_500;
+    Deferred.doneUnsafe(connected, Exit.succeed(true));
+
+    assert(Exit.isSuccess(await sending));
+    const rumor = Result.getOrThrow(
+      unwrapToRumor(
+        published.find((wrap) => recipientOf(wrap) === bob.pubkey)!,
+        bob.secretKey,
+      ),
+    );
+    expect(rumor.content).toBe("1753999500");
+  });
+
+  it("publishes nothing when no write relay connects or the draft is gone", async () => {
+    for (const [isConnected, next] of [
+      [false, draft],
+      [true, null],
+    ] as const) {
+      const published: Array<SignedWrapEvent> = [];
+      const connected = Deferred.makeUnsafe<boolean>();
+      Deferred.doneUnsafe(connected, Exit.succeed(isConnected));
+      const exit = await runWith(
+        connectingTransport(published, connected),
+        Effect.flatMap(SeenReceipts, (receipts) =>
+          receipts.sendLatest(() => next),
+        ),
+      );
+
+      expect(exit).toEqual(Exit.succeed(null));
+      expect(published).toEqual([]);
+    }
   });
 });

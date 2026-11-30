@@ -138,6 +138,7 @@ const tapWire = (
           ),
         ),
       ),
+  ...(inner.connect === undefined ? {} : { connect: inner.connect }),
 });
 
 /**
