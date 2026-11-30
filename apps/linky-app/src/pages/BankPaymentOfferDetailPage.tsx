@@ -28,7 +28,7 @@ import {
 import {
   readBankPaymentOfferStaggerRecords,
   setBankPaymentOfferMinimized,
-} from "../app/lib/bankPaymentOfferStorage";
+} from "@linky-fit/linky/platform/bankPaymentOfferStorage.web";
 import {
   openSpdPaymentInBank,
   shareSpdPaymentQrJpeg,
@@ -61,7 +61,7 @@ import {
   type BankPaymentOfferEntry,
   type PendingConfirmation,
 } from "./BankPaymentOfferViews";
-import { useBankOfferCommands } from "../app/hooks/useBankPaymentOffers";
+import { useBankOfferCommands } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
 import { useWalletCommands } from "../app/hooks/wallet/useWalletCommands";
 
 interface BankPaymentOfferDetailPageProps {

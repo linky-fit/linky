@@ -5,6 +5,12 @@ import {
 } from "@linky-fit/proxy-payment";
 import { Option, Schema } from "effect";
 import {
+  BANK_PAYMENT_OFFER_DETAILS_LOCK_KEY_PREFIX,
+  BankPaymentOfferSpdRecord,
+  isLiveSpdRecord,
+  type BankPaymentOfferStorage,
+} from "@linky-fit/linky-core/lib/bankPaymentOfferStorage";
+import {
   NonBlankString,
   PositiveFiniteNumber,
 } from "@linky-fit/linky-core/utils/schema";
@@ -18,7 +24,8 @@ import {
   safeSessionStorageGet,
   safeSessionStorageRemove,
   safeSessionStorageSet,
-} from "../../utils/storage";
+  withLocalStorageLeaseLock,
+} from "./browserStorage.web";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 
 const isBankOfferId = Schema.is(BankOfferId);
@@ -28,12 +35,7 @@ const MINIMIZED_KEY_PREFIX = "linky.bank_payment_offer_minimized.v1";
 const LEGACY_SPD_KEY_PREFIX = "linky.bank_payment_offer_spd.v1";
 const SPD_DB_NAME = "linky.bank_payment_offer_spd";
 const SPD_STORE_NAME = "offers";
-const SPD_MAX_AGE_SEC = 60 * 60;
 const STAGGER_KEY_PREFIX = "linky.bank_payment_offer_stagger.v1";
-export const BANK_PAYMENT_OFFER_DETAILS_LOCK_KEY_PREFIX =
-  "linky.bank_payment_offer_details_lock.v1";
-export const BANK_PAYMENT_OFFER_STAGGER_LOCK_KEY_PREFIX =
-  "linky.bank_payment_offer_stagger_lock.v1";
 
 const minimizedKey = (chatId: string, offerId: string): string =>
   `${MINIMIZED_KEY_PREFIX}.${encodeURIComponent(chatId)}.${encodeURIComponent(offerId)}`;
@@ -53,21 +55,6 @@ export const setBankPaymentOfferMinimized = (
   else safeSessionStorageRemove(key);
 };
 
-/**
- * The bank QR of an offer this device created, kept until the auto-responder
- * has handed it to the winning payer, and the payer it is pinned to.
- */
-const BankPaymentOfferSpdRecord = Schema.Struct({
-  offerId: BankOfferId,
-  createdAtSec: PositiveFiniteNumber,
-  ownerPubkey: Schema.String,
-  pin: Schema.optional(
-    Schema.Struct({ delivered: Schema.Boolean, peer: Pubkey }),
-  ),
-  singleTabRiskAccepted: Schema.optional(Schema.Literal(true)),
-  spdPayload: NonBlankString,
-});
-type BankPaymentOfferSpdRecord = typeof BankPaymentOfferSpdRecord.Type;
 const decodeSpdRecord = Schema.decodeUnknownOption(BankPaymentOfferSpdRecord);
 
 /** What the release before IndexedDB kept in localStorage, one key per offer. */
@@ -82,15 +69,6 @@ const LegacySpdRecord = Schema.fromJsonString(
   }),
 );
 const decodeLegacySpdRecord = Schema.decodeUnknownOption(LegacySpdRecord);
-
-// A future createdAtSec (backward clock jump) also counts as expired so a
-// record can never outlive the intended one-hour window.
-const isLiveSpdRecord = (
-  record: BankPaymentOfferSpdRecord,
-  nowSec: number,
-): boolean =>
-  record.createdAtSec <= nowSec &&
-  nowSec - record.createdAtSec < SPD_MAX_AGE_SEC;
 
 const openSpdDb = (): Promise<IDBDatabase> =>
   new Promise((resolve, reject) => {
@@ -341,4 +319,22 @@ export const removeBankPaymentOfferStaggerRecipients = (
     return;
   }
   rememberBankPaymentOfferStaggerQueue({ ...record, pending });
+};
+
+/** The browser's offer storage: IndexedDB for the bank QR, localStorage for the stagger queue, sessionStorage for minimized offers. */
+export const webBankPaymentOfferStorage: BankPaymentOfferStorage = {
+  canLockAcrossTabs,
+  withLeaseLock: withLocalStorageLeaseLock,
+  rememberBankPaymentOfferSpdPayload,
+  readBankPaymentOfferSpdRecord,
+  readBankPaymentOfferIdsForSpdPayload,
+  reserveBankPaymentOfferBankDetails,
+  markBankPaymentOfferBankDetailsDelivered,
+  forgetBankPaymentOfferSpdPayloads,
+  readBankPaymentOfferStaggerRecords,
+  rememberBankPaymentOfferStaggerQueue,
+  forgetBankPaymentOfferStaggerQueue,
+  removeBankPaymentOfferStaggerRecipients,
+  isBankPaymentOfferMinimized,
+  setBankPaymentOfferMinimized,
 };

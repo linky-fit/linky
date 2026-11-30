@@ -134,6 +134,7 @@
         "@linky-fit/linksync": "workspace:*",
         "@linky-fit/linky-core": "workspace:*",
         "@linky-fit/linky-site": "workspace:*",
+        "@linky-fit/proxy-payment": "workspace:*",
         "@linky-fit/recurring-payment": "workspace:*",
         "@linky-fit/ui": "workspace:*",
         "@react-native-community/datetimepicker": "9.2.1",
@@ -170,6 +171,7 @@
         "@types/react-dom": "^19.0.0",
         "@typescript/native": "npm:typescript@~7.0.2",
         "eslint": "^9.39.1",
+        "fake-indexeddb": "^6.2.5",
         "jsdom": "^28.1.0",
         "prettier": "^3.4.2",
         "typescript": "npm:@typescript/typescript6@~6.0.2",
@@ -714,6 +716,7 @@
         "vitest": "^4.0.18",
       },
       "peerDependencies": {
+        "@react-native-community/datetimepicker": ">=9.2.1 <10",
         "react": ">=19.3.0 <20",
         "react-dom": ">=19.3.0 <20",
         "react-native": ">=0.88 <0.89",
