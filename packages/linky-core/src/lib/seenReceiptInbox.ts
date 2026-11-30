@@ -2,6 +2,7 @@ import type {
   OwnSeenReceiptConfirmed,
   SeenReceiptReceived,
 } from "@linky-fit/linkstr";
+import type { OwnSeenReceiptSends } from "./sentSeenReceipts";
 import { FOR_NOW, NO_WRITE, type WriteOutcome } from "./storeWrite";
 
 /** Peer's reported seen window: our messages in (sinceSec, seenUpToSec]. */
@@ -26,6 +27,8 @@ export interface SeenReceiptInboxContext {
   nowSec: number;
   /** True once the receipt is kept across starts. */
   recordSentSeenReceipt: (peerPubkey: string, seenUpToSec: number) => boolean;
+  /** Receipts this device sends, whose positions their send's own result keeps instead of the echo. */
+  ownSends?: OwnSeenReceiptSends | undefined;
 }
 
 /**
@@ -74,10 +77,20 @@ export const applySeenReceiptReceived = (
  * Echo of a receipt we sent (this or another device). Seeds the "already
  * reported up to" map so sessions and devices don't resend receipts the peer
  * already has. Where the map lives in memory only, the echo stays for now and
- * the 2-day inbox replay restores it on every startup.
+ * the 2-day inbox replay restores it on every startup. The echo of one of
+ * `ownSends` records nothing: its copy to the peer may have been rejected.
  */
 export const applyOwnSeenReceiptConfirmed = (
   event: OwnSeenReceiptConfirmed,
   ctx: SeenReceiptInboxContext,
-): Promise<WriteOutcome> =>
-  ctx.recordSentSeenReceipt(event.to, event.seenUpToSec) ? NO_WRITE : FOR_NOW;
+): Promise<WriteOutcome> => {
+  const clientId = event.clientId ?? "";
+  const ownSend = ctx.ownSends?.get(clientId);
+  if (ownSend !== undefined) {
+    ctx.ownSends?.delete(clientId);
+    return ownSend.then((kept) => (kept ? NO_WRITE : FOR_NOW));
+  }
+  return ctx.recordSentSeenReceipt(event.to, event.seenUpToSec)
+    ? NO_WRITE
+    : FOR_NOW;
+};

@@ -176,6 +176,7 @@ export function MessagesSync({
     nostrReactionsLocal: inbox.nostrReactionsLocal,
     onOpenInboxMessageToast: openChat,
     pushToast,
+    ownSeenReceiptSends: peerSeen.ownSeenReceiptSends,
     recordSentSeenReceipt: peerSeen.recordSentSeenReceipt,
     route,
     softDeleteLocalNostrReactionsByWrapIds:
@@ -204,6 +205,7 @@ export function MessagesSync({
     selectedContact: openContact,
     sentUpToSecByPubkeyRef: peerSeen.sentUpToSecByPubkeyRef,
     recordSentSeenReceipt: peerSeen.recordSentSeenReceipt,
+    ownSends: peerSeen.ownSeenReceiptSends,
   });
   return null;
 }

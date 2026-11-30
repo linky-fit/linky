@@ -1,8 +1,15 @@
-import { decodeNpub, SeenReceiptDraft, UnixSeconds } from "@linky-fit/linkstr";
+import {
+  ClientId,
+  decodeNpub,
+  SeenReceiptDraft,
+  UnixSeconds,
+} from "@linky-fit/linkstr";
 import { useLinkstrCommands } from "@linky-fit/linkstr-react";
 import { Exit } from "effect";
 import React from "react";
 import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { makeLocalId } from "../../utils/validation";
+import type { OwnSeenReceiptSends } from "../../lib/sentSeenReceipts";
 import type {
   LocalNostrMessage,
   RouteWithOptionalId,
@@ -24,8 +31,10 @@ interface UseChatSeenReceiptSyncParams {
   selectedContact: SeenReceiptContact | null;
   /** "Already reported up to" per peer pubkey, echo-seeded by the inbox. */
   sentUpToSecByPubkeyRef: React.MutableRefObject<Map<string, number>>;
-  /** Called once a receipt is sent, to keep it across starts. */
-  recordSentSeenReceipt?: (peerPubkey: string, seenUpToSec: number) => void;
+  /** Called once a receipt reached the peer, to keep it across starts; true once kept. */
+  recordSentSeenReceipt?: (peerPubkey: string, seenUpToSec: number) => boolean;
+  /** Where each send is registered by client id, so its echo waits for its result. */
+  ownSends?: OwnSeenReceiptSends | undefined;
 }
 
 /**
@@ -41,6 +50,7 @@ export const useChatSeenReceiptSync = ({
   selectedContact,
   sentUpToSecByPubkeyRef,
   recordSentSeenReceipt,
+  ownSends,
 }: UseChatSeenReceiptSyncParams): void => {
   const { sendSeenReceipt } = useLinkstrCommands();
   const inFlightRef = React.useRef(false);
@@ -68,26 +78,33 @@ export const useChatSeenReceiptSync = ({
 
     inFlightRef.current = true;
     sentByPubkey.set(peerPubkey, target);
-    void sendSeenReceipt(
+    const clientId =
+      ownSends === undefined ? undefined : ClientId.make(makeLocalId());
+    const settled = sendSeenReceipt(
       new SeenReceiptDraft({
         to: peerPubkey,
         sinceSec: UnixSeconds.make(enabledAtSec),
         seenUpToSec: UnixSeconds.make(target),
+        ...(clientId === undefined ? {} : { clientId }),
       }),
     ).then((exit) => {
       inFlightRef.current = false;
+      // Success means a relay accepted the copy to the peer.
       if (Exit.isSuccess(exit)) {
-        recordSentSeenReceipt?.(peerPubkey, target);
-        return;
+        return recordSentSeenReceipt?.(peerPubkey, target) ?? false;
       }
       // Roll back only our own optimistic bump; an echo may have raced past it.
-      if (sentByPubkey.get(peerPubkey) !== target) return;
-      if (lastSentUpToSec > 0) sentByPubkey.set(peerPubkey, lastSentUpToSec);
-      else sentByPubkey.delete(peerPubkey);
+      if (sentByPubkey.get(peerPubkey) === target) {
+        if (lastSentUpToSec > 0) sentByPubkey.set(peerPubkey, lastSentUpToSec);
+        else sentByPubkey.delete(peerPubkey);
+      }
+      return true;
     });
+    if (clientId !== undefined) ownSends?.set(clientId, settled);
   }, [
     chatMessages,
     documentVisible,
+    ownSends,
     route,
     seenReceiptsEnabledAtSec,
     recordSentSeenReceipt,

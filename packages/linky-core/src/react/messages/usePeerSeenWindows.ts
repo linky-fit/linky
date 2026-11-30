@@ -2,7 +2,10 @@ import { ContactId, type ConversationsRepository } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import React from "react";
 import type { PeerSeenWindow } from "../../lib/seenReceiptInbox";
-import type { SentSeenReceipts } from "../../lib/sentSeenReceipts";
+import type {
+  OwnSeenReceiptSends,
+  SentSeenReceipts,
+} from "../../lib/sentSeenReceipts";
 import { NO_WRITE, runWrite, type WriteOutcome } from "../../lib/storeWrite";
 import { useLatest } from "../useLatest";
 
@@ -35,6 +38,13 @@ export const usePeerSeenWindows = ({
   );
   const sentUpToSecByPubkeyRef = React.useMemo(
     () => ({ current: new Map(sentReceipts?.entries()) }),
+    [sentReceipts],
+  );
+
+  // Kept positions come from the sends' own results, so the echoes must tell this device's sends apart.
+  const ownSeenReceiptSends = React.useMemo(
+    (): OwnSeenReceiptSends | undefined =>
+      sentReceipts === undefined ? undefined : new Map(),
     [sentReceipts],
   );
 
@@ -101,6 +111,7 @@ export const usePeerSeenWindows = ({
   return {
     advanceContactPeerSeen,
     getPeerSeenWindow,
+    ownSeenReceiptSends,
     recordSentSeenReceipt,
     sentUpToSecByPubkeyRef,
   };

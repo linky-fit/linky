@@ -1,4 +1,5 @@
 import {
+  ClientId,
   OwnSeenReceiptConfirmed,
   Pubkey,
   RumorId,
@@ -179,6 +180,49 @@ describe("applyOwnSeenReceiptConfirmed", () => {
       );
     },
   );
+});
+
+describe("the echo of a receipt this identity sent", () => {
+  const echoOf = (clientId: string) =>
+    new OwnSeenReceiptConfirmed({
+      receiptId: RumorId.make(RECEIPT_ID),
+      to: Pubkey.make(peerPubkey),
+      sinceSec: UnixSeconds.make(SINCE_SEC),
+      seenUpToSec: UnixSeconds.make(SEEN_UP_TO_SEC),
+      clientId: ClientId.make(clientId),
+      sentAt: UnixSeconds.make(SEEN_UP_TO_SEC),
+    });
+
+  it("records nothing when this device sent it, and is final once its send's outcome is kept", async () => {
+    const recordSentSeenReceipt = vi.fn(() => true);
+    const ownSends = new Map([["mine", Promise.resolve(true)]]);
+
+    const outcome = await applyOwnSeenReceiptConfirmed(
+      echoOf("mine"),
+      createContext({ ownSends, recordSentSeenReceipt }),
+    );
+
+    expect(recordSentSeenReceipt).not.toHaveBeenCalled();
+    expect(outcome).toEqual({ ok: true });
+    expect(ownSends.size).toBe(0);
+  });
+
+  it("records the position when another device sent it", async () => {
+    const recordSentSeenReceipt = vi.fn(() => true);
+
+    await applyOwnSeenReceiptConfirmed(
+      echoOf("other-device"),
+      createContext({
+        ownSends: new Map([["mine", Promise.resolve(true)]]),
+        recordSentSeenReceipt,
+      }),
+    );
+
+    expect(recordSentSeenReceipt).toHaveBeenCalledWith(
+      peerPubkey,
+      SEEN_UP_TO_SEC,
+    );
+  });
 });
 
 describe("what a seen receipt's handling leaves for later", () => {
