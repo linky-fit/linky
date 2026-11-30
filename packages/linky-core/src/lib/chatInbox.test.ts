@@ -113,6 +113,7 @@ const createHarness = (options: HarnessOptions = {}) => {
     resolveContactId: (pubkey) => (pubkey === peerPubkey ? "contact-1" : null),
     updateLocalNostrMessage,
     visibleSinceSec: options.visibleSinceSec ?? null,
+    writtenOf: () => NO_WRITE,
   };
 
   return {

@@ -125,5 +125,6 @@ export const useInboxMessageState = ({
     storeRetractedReaction,
     updateLocalNostrMessage: chatWrites.updateLocalNostrMessage,
     updateLocalNostrReaction,
+    writtenOf: chatWrites.writtenOf,
   };
 };

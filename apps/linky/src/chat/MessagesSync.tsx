@@ -173,6 +173,7 @@ export function MessagesSync({
     t,
     updateLocalNostrMessage: inbox.updateLocalNostrMessage,
     updateLocalNostrReaction: inbox.updateLocalNostrReaction,
+    writtenOf: inbox.writtenOf,
   });
 
   const openContact = useMemo(
