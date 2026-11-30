@@ -33,6 +33,8 @@ import {
   type DisplayContact,
 } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
+import { useVisibleContactSections } from "@linky-fit/linky-core/react/contacts/useVisibleContactSections";
+import { useActiveBankPaymentOfferContacts } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import {
@@ -408,6 +410,10 @@ export function ContactsList({
   const search = useAtomValue(contactsSearchAtom);
   const { contactFilterOptions, showGroupFilter, visibleContacts } =
     useContactsListView(true);
+  const sections = useVisibleContactSections(
+    useActiveBankPaymentOfferContacts(),
+    visibleContacts,
+  );
   const rowProps = useContactRowProps();
   const openNewContactPage = useOpenNewContactPage(
     useContactsNavigate(CONTACTS_ROUTE),
@@ -424,11 +430,12 @@ export function ContactsList({
           row: rowProps(contact),
         });
     };
-    add(visibleContacts.pinned);
-    add(visibleContacts.conversations, t("conversations"));
-    add(visibleContacts.others, t("otherContacts"));
+    add(sections.pinned);
+    add(sections.proxyPayments, t("proxyPayments"));
+    add(sections.conversations, t("conversations"));
+    add(sections.others, t("otherContacts"));
     return list;
-  }, [rowProps, t, visibleContacts]);
+  }, [rowProps, sections, t]);
   const renderItem = useCallback(
     (item: ListItem): ReactElement =>
       item.kind === "section" ? (

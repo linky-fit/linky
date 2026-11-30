@@ -6,6 +6,10 @@ import {
   type ChatMessageViewModel,
 } from "@linky-fit/linky-core/lib/chatMessageViewModels";
 import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
+import {
+  bankPaymentOfferToOpen,
+  mergeBankPaymentOffersIntoChatMessages,
+} from "@linky-fit/linky-core/lib/bankPaymentOfferRows";
 import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 import type { ContactsNavigate } from "@linky-fit/linky-core/react/contacts/contactsDestination";
@@ -37,6 +41,7 @@ import {
   contactsAtom,
   contactsLoadedAtom,
 } from "@linky-fit/linky-core/state/contacts/readModel";
+import { bankPaymentOfferMessagesAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
 import {
   chatMessagesAtom,
   messageRowsAtom,
@@ -54,6 +59,7 @@ import {
   normalizeLocale,
 } from "@linky-fit/linky-core/utils/formatting";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   Avatar,
   Button,
@@ -72,16 +78,18 @@ import {
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
 import { Keyboard } from "react-native";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppScreen } from "../navigation/AppScreen";
 import {
   openTab,
+  useCurrentRoute,
   useNavigate,
   useRoute,
   useRouteItem,
   useTabsAtBottom,
 } from "../navigation/navigate";
 import { routePath, type RouteOf } from "../navigation/routes";
+import { bankPaymentOfferStorage } from "../platform/bankPaymentOfferStorage";
 import { useWalletCommands } from "../wallet/useWalletCommands";
 import { useLoadedBalance } from "../wallet/useBalance";
 import { ChatComposer } from "./ChatComposer";
@@ -184,6 +192,15 @@ function ConversationBody({
   const receivedSatByRequestId = useReceivedSatByRequestId();
   const reactionsByMessageId = useAtomValue(reactionsByMessageIdAtom);
   const chatMessages = useAtomValue(chatMessagesAtom(chatId));
+  const bankPaymentOfferMessages = useAtomValue(bankPaymentOfferMessagesAtom);
+  const conversation = useMemo(() => {
+    const offers = bankPaymentOfferMessages.filter(
+      (message) => message.contactId === chatId,
+    );
+    return offers.length === 0
+      ? chatMessages
+      : mergeBankPaymentOffersIntoChatMessages(chatMessages, offers);
+  }, [bankPaymentOfferMessages, chatId, chatMessages]);
   const ownPubkey = useAtomValue(currentPubkeyAtom);
   const ownNpub = useAtomValue(currentNpubAtom);
   const payWithCashuEnabled = useAtomValue(payWithCashuEnabledAtom);
@@ -241,10 +258,10 @@ function ConversationBody({
   const viewModels = useMemo(
     () =>
       buildChatMessageViewModels({
-        bankPaymentOfferMessages: [],
+        bankPaymentOfferMessages,
         cashuBalanceAfterMelt: balance?.cashuBalanceAfterMelt ?? 0,
         cashuIsBusy: balance?.cashuIsBusy ?? false,
-        chatMessages,
+        chatMessages: conversation,
         chatOwnPubkeyHex: ownPubkey,
         formatDisplayedAmountText,
         peerSeenSinceSec: contact.chatPeerSeenSinceSec ?? 0,
@@ -256,8 +273,9 @@ function ConversationBody({
     [
       balance?.cashuBalanceAfterMelt,
       balance?.cashuIsBusy,
-      chatMessages,
+      bankPaymentOfferMessages,
       contact.chatPeerSeenAtSec,
+      conversation,
       contact.chatPeerSeenSinceSec,
       formatDisplayedAmountText,
       ownPubkey,
@@ -297,6 +315,7 @@ function ConversationBody({
     cycleDisplayCurrency,
     markMintIconFailed,
     walletCommands,
+    push,
   });
   const rowActions = useMemo<ChatRowActions>(
     () => ({
@@ -321,9 +340,37 @@ function ConversationBody({
           .payChatPaymentRequest(message, request),
       onDeclinePaymentRequest: (message) =>
         void latest.current.decline(message),
+      onOpenBankPaymentOffer: (message, offer) => {
+        bankPaymentOfferStorage.setBankPaymentOfferMinimized(
+          message.contactId,
+          offer.offerId,
+          false,
+        );
+        latest.current.push({
+          kind: "bankPaymentOffer",
+          id: message.contactId,
+          offerId: offer.offerId,
+        });
+      },
+      onSettleBankPaymentOffer: async (message) => {
+        await latest.current.walletCommands?.().settleBankPaymentOffer(message);
+      },
     }),
     [canCycleUnit, latest],
   );
+
+  // A payer's chat opens the newest live offer still waiting for an answer, unless they closed it this run.
+  const onTop = useCurrentRoute()?.kind === "chat";
+  useEffect(() => {
+    if (isUnknown || !onTop) return;
+    const offerId = bankPaymentOfferToOpen(
+      bankPaymentOfferMessages,
+      chatId,
+      nowSeconds(),
+      (id) => bankPaymentOfferStorage.isBankPaymentOfferMinimized(chatId, id),
+    );
+    if (offerId) push({ kind: "bankPaymentOffer", id: chatId, offerId });
+  }, [bankPaymentOfferMessages, chatId, isUnknown, onTop, push]);
 
   const replyPreviewText = useMemo(() => {
     const reply = composer.replyContext;
@@ -464,6 +511,8 @@ function ConversationBody({
                 getCashuTokenMessageInfo={getCashuTokenMessageInfo}
                 getMintIconUrl={getMintIconUrl}
                 getNpubMessageContactInfo={getNpubMessageContactInfo}
+                canOpenBankPaymentOfferDetails={!isUnknown}
+                settleBankPaymentOfferDisabled={balance?.cashuIsBusy ?? true}
                 actions={rowActions}
               />
             )}

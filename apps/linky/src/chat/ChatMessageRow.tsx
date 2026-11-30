@@ -12,6 +12,7 @@ import {
 } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import { isStandaloneCashuTokenMessage } from "@linky-fit/linky-core/lib/tokenText";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import type { BankPaymentOfferInfo } from "@linky-fit/proxy-payment";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import {
   Amount,
@@ -30,6 +31,7 @@ import {
 } from "@linky-fit/ui";
 import { memo, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
+import { BankOfferCard } from "../proxy/BankOfferCard";
 import {
   CashuTokenAmount,
   CashuTokenPill,
@@ -73,6 +75,11 @@ export interface ChatRowActions {
     request: CashuPaymentRequestMessageInfo,
   ) => void;
   onDeclinePaymentRequest: (message: LocalNostrMessage) => void;
+  onOpenBankPaymentOffer: (
+    message: LocalNostrMessage,
+    offer: BankPaymentOfferInfo,
+  ) => void;
+  onSettleBankPaymentOffer: (message: LocalNostrMessage) => Promise<void>;
 }
 
 export interface ChatMessageRowProps {
@@ -86,6 +93,10 @@ export interface ChatMessageRowProps {
   readonly getCashuTokenMessageInfo: GetTokenInfo;
   readonly getMintIconUrl: GetMintIcon;
   readonly getNpubMessageContactInfo: GetContactInfo;
+  /** Offers open their screen from a saved contact's conversation only. */
+  readonly canOpenBankPaymentOfferDetails: boolean;
+  /** The wallet is busy, so an offer cannot be settled now. */
+  readonly settleBankPaymentOfferDisabled: boolean;
   readonly actions: ChatRowActions;
 }
 
@@ -100,6 +111,8 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   getCashuTokenMessageInfo,
   getMintIconUrl,
   getNpubMessageContactInfo,
+  canOpenBankPaymentOfferDetails,
+  settleBankPaymentOfferDisabled,
   actions,
 }: ChatMessageRowProps) {
   const [hovered, setHovered] = useState(false);
@@ -221,8 +234,23 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           </Text>
         </Row>
       );
-    if (viewModel.bankPaymentOfferInfo)
-      return <Pill label={t("bankPaymentOfferTitle")} tone="neutral" />;
+    const offer = viewModel.bankPaymentOfferInfo;
+    if (offer)
+      return (
+        <BankOfferCard
+          info={offer}
+          isOut={isOut}
+          createdAtSec={createdAtSec}
+          peerNotice={viewModel.bankPaymentOfferPeerNotice}
+          canOpenDetails={canOpenBankPaymentOfferDetails}
+          canSettle={viewModel.canSettleBankPaymentOffer}
+          settleDisabled={settleBankPaymentOfferDisabled}
+          formatDisplayedAmountText={formatDisplayedAmountText}
+          t={t}
+          onOpenDetails={() => actions.onOpenBankPaymentOffer(message, offer)}
+          onSettle={() => actions.onSettleBankPaymentOffer(message)}
+        />
+      );
     const request = viewModel.paymentRequestInfo;
     if (request) {
       const status = viewModel.paymentRequestStatus ?? "requested";
@@ -318,8 +346,10 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     return inlineContent(message.content);
   };
 
+  // An offer row is the offer's state, not a message to reply to or delete.
+  const hasActions = !isDeleted && !viewModel.bankPaymentOfferInfo;
   const hoverProps =
-    Platform.OS === "web"
+    hasActions && Platform.OS === "web"
       ? {
           onMouseEnter: () => setHovered(true),
           onMouseLeave: () => setHovered(false),
@@ -359,13 +389,15 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           direction={isOut ? "outgoing" : "incoming"}
           groupPosition={groupPosition}
           pending={isPending}
-          timeBelow={Boolean(viewModel.paymentRequestInfo)}
+          timeBelow={Boolean(
+            viewModel.paymentRequestInfo || viewModel.bankPaymentOfferInfo,
+          )}
           onLongPress={
-            isDeleted ? undefined : () => actions.onOpenActions(message)
+            hasActions ? () => actions.onOpenActions(message) : undefined
           }
           {...hoverProps}
           accessory={
-            isDeleted || Platform.OS !== "web" ? null : (
+            !hasActions || Platform.OS !== "web" ? null : (
               <Stack opacity={hovered ? 1 : 0}>
                 <IconButton
                   icon="Ellipsis"
