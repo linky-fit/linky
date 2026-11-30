@@ -22,7 +22,24 @@ export class SeenReceipts extends Context.Service<SeenReceipts>()(
           order: draft.recipientFirst === true ? "recipientFirst" : "parallel",
         });
 
-      return { send } as const;
+      const writeRelayConnected = Effect.suspend(() =>
+        context.transport.connect === undefined
+          ? Effect.succeed(true)
+          : context.transport.connect(context.relayPolicy.writeRelays),
+      );
+
+      const sendLatest = (
+        draftNow: () => SeenReceiptDraft | null,
+      ): Effect.Effect<
+        SeenReceiptSendReceipt | null,
+        RecipientNotReached | NoRelayReachable
+      > =>
+        Effect.flatMap(writeRelayConnected, (connected) => {
+          const draft = connected ? draftNow() : null;
+          return draft === null ? Effect.succeed(null) : send(draft);
+        });
+
+      return { send, sendLatest } as const;
     }),
   },
 ) {

@@ -36,6 +36,7 @@ Each call runs exactly once, on the runtime that is current when the call is mad
 | `enqueuePaymentTelemetry`                  | `Outbox.enqueueTelemetry` (`{ draft, recipient, ref }`)                              |
 | `retractReaction`                          | `Reactions.retract`                                                                  |
 | `sendSeenReceipt`                          | `SeenReceipts.send`                                                                  |
+| `sendLatestSeenReceipt`                    | `SeenReceipts.sendLatest`                                                            |
 | `sendPaymentNotice`                        | `PaymentNotices.send`                                                                |
 | `sendBankOffer`                            | `BankOffers.send`                                                                    |
 | `publishProfile`, `publishStatus`          | `Profiles.publishProfile`, `Profiles.publishStatus`                                  |

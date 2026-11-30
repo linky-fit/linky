@@ -90,6 +90,10 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
     run(Effect.flatMap(PaymentNotices, (notices) => notices.send(draft))),
   sendSeenReceipt: (draft: SeenReceiptDraft) =>
     run(Effect.flatMap(SeenReceipts, (receipts) => receipts.send(draft))),
+  sendLatestSeenReceipt: (draftNow: () => SeenReceiptDraft | null) =>
+    run(
+      Effect.flatMap(SeenReceipts, (receipts) => receipts.sendLatest(draftNow)),
+    ),
   sendBankOffer: (draft: BankOfferDraft) =>
     run(Effect.flatMap(BankOffers, (bankOffers) => bankOffers.send(draft))),
   sendAppMessage: (draft: AppMessageDraft) =>

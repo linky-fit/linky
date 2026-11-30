@@ -49,6 +49,7 @@ const tapHealth = (
         Effect.sync(() => health.reportUnreachable(relay, error.detail)),
       ),
     ),
+  ...(inner.connect === undefined ? {} : { connect: inner.connect }),
 });
 
 /**

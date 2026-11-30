@@ -99,6 +99,17 @@ describe("makeRelayPoolTransport", () => {
   });
 });
 
+describe("makeRelayPoolTransport connect", () => {
+  it("is true once one relay connects and false when none can", async () => {
+    expect(
+      await Effect.runPromise(transport.connect!([relayDown, relayOk])),
+    ).toBe(true);
+    expect(await Effect.runPromise(transport.connect!([relayDown]))).toBe(
+      false,
+    );
+  });
+});
+
 describe("makeRelayPoolTransport publishing one event twice", () => {
   it("accepts both publishes although the relay answers only the latest", async () => {
     // Like nostr-tools: a pending publish per event id; a second one replaces the first.

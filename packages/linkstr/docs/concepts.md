@@ -73,15 +73,15 @@ Each is an effect `Schema` with a brand, so a plain `string` does not type-check
 
 Capabilities enter as Effect services and the composition root supplies them:
 
-| Service            | Provides                        | Layer                                             |
-| ------------------ | ------------------------------- | ------------------------------------------------- |
-| `LinkstrIdentity`  | `pubkey`, `secretKey`           | `LinkstrIdentity.fromSecretKey(key)`              |
-| `RelayPolicy`      | `readRelays`, `writeRelays`     | `RelayPolicy.fixed({ readRelays, writeRelays })`  |
-| `NostrTransport`   | `publish`, `subscribe`, `fetch` | `NostrTransportSimplePool` or a stub              |
-| `OutboxStore`      | durable job list                | `OutboxStore.inMemory`, `.fromStringStorage`      |
-| `InboxCursorStore` | persisted backfill cursor       | `InboxCursorStore.inMemory`, `.fromStringStorage` |
-| `Inspector`        | optional diagnostics bus        | `Inspector.live`, `.disabled`, or none            |
-| `RelayHealth`      | per-relay connection snapshot   | `RelayHealth.live`                                |
+| Service            | Provides                                            | Layer                                             |
+| ------------------ | --------------------------------------------------- | ------------------------------------------------- |
+| `LinkstrIdentity`  | `pubkey`, `secretKey`                               | `LinkstrIdentity.fromSecretKey(key)`              |
+| `RelayPolicy`      | `readRelays`, `writeRelays`                         | `RelayPolicy.fixed({ readRelays, writeRelays })`  |
+| `NostrTransport`   | `publish`, `subscribe`, `fetch`, optional `connect` | `NostrTransportSimplePool` or a stub              |
+| `OutboxStore`      | durable job list                                    | `OutboxStore.inMemory`, `.fromStringStorage`      |
+| `InboxCursorStore` | persisted backfill cursor                           | `InboxCursorStore.inMemory`, `.fromStringStorage` |
+| `Inspector`        | optional diagnostics bus                            | `Inspector.live`, `.disabled`, or none            |
+| `RelayHealth`      | per-relay connection snapshot                       | `RelayHealth.live`                                |
 
 Vertical services (`Chat`, `Reactions`, `WrapInbox`, …) are `Context.Service` classes with a static `layer`. `linkstrServices(config)` assembles all of them; `runLinkstr` and the React runtime both call it ([getting-started.md](./getting-started.md#two-ways-to-run)). You only build layers by hand in tests.
 

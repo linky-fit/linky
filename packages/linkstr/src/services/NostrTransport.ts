@@ -75,6 +75,10 @@ export interface NostrTransportService {
     filter: Filter,
     options?: RequestOptions,
   ) => Effect.Effect<ReadonlyArray<NostrToolsEvent>, RelayUnreachable>;
+  /** Opens connections to `relays`; true once one of them is connected, false when none could be. */
+  readonly connect?: (
+    relays: ReadonlyArray<RelayUrl>,
+  ) => Effect.Effect<boolean>;
 }
 
 export class NostrTransport extends Context.Service<
@@ -372,6 +376,13 @@ export const makeRelayPoolTransport = (
       }),
     subscribe: subscribeToRelay,
     fetch: fetchFromRelay,
+    connect: (relays) =>
+      Effect.promise(() =>
+        Promise.any(relays.map(ensureRelay)).then(
+          () => true,
+          () => false,
+        ),
+      ),
   };
 };
 
