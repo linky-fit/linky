@@ -27,6 +27,7 @@ import {
   useHydrated,
   useLiveValue,
   useRepositoryRows,
+  type LiveSource,
 } from "@linky-fit/linksync/react";
 import type { StoredOperation } from "@linky-fit/linkshu";
 import { useAtom, useAtomSuspense } from "@linky-fit/linkstr-react";
@@ -86,17 +87,28 @@ export const useIdentityRepository = (): IdentityRepository =>
 export const useSettingsRepository = (): SettingsRepository =>
   useAtomSuspense(settingsRepositoryAtom).value;
 
-/** One synced setting value, kept current; `null` until read or when absent. */
-export const useSetting = <K extends SettingKey>(
+/** A repository's rows, merged across shards and kept current; `undefined` until the first read answers. */
+export const useLoadedRows = <Row>(
+  repository: LiveSource<ReadonlyArray<Row>>,
+): ReadonlyArray<Row> | undefined =>
+  useLiveValue<ReadonlyArray<Row> | undefined>(repository, undefined);
+
+/** One synced setting value, kept current; `null` when absent and `undefined` until read. */
+export const useLoadedSetting = <K extends SettingKey>(
   key: K,
-): SettingValues[K] | null => {
+): SettingValues[K] | null | undefined => {
   const settings = useSettingsRepository();
   const source = React.useMemo(
     () => ({ all: settings.get(key), subscribe: settings.subscribe }),
     [key, settings],
   );
-  return useLiveValue<SettingValues[K] | null>(source, null);
+  return useLiveValue<SettingValues[K] | null | undefined>(source, undefined);
 };
+
+/** One synced setting value, kept current; `null` until read or when absent. */
+export const useSetting = <K extends SettingKey>(
+  key: K,
+): SettingValues[K] | null => useLoadedSetting(key) ?? null;
 
 export const useTransactionsRepository = (): TransactionsRepository =>
   useAtomSuspense(transactionsRepositoryAtom).value;

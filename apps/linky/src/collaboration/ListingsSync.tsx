@@ -2,8 +2,8 @@ import type { Pubkey } from "@linky-fit/linkstr";
 import { useAtomSuspense, useAtomValue } from "@linky-fit/linkstr-react";
 import {
   useListingsPublisher,
-  useListingsRecipients,
   useListingsWatch,
+  useLoadedListingsRecipients,
   usePeerListingsStore,
 } from "@linky-fit/linky-core/react/collaboration/listingsSync";
 import { useHiddenListingsMigration } from "@linky-fit/linky-core/react/collaboration/useHiddenListingsMigration";
@@ -23,18 +23,26 @@ const NO_RECIPIENTS: ReadonlyArray<ListingsRecipient> = [];
 interface ListingsSyncProps {
   /** The device is online and the app in the foreground, with the identity settled. */
   readonly networkEnabled: boolean;
+  /** This start's mute list sync for the identity finished, so the block list holds blocks made on other devices. */
+  readonly muteListSettled: boolean;
 }
 
 function Sync({
   ownPubkey,
   networkEnabled,
+  muteListSettled,
 }: ListingsSyncProps & { readonly ownPubkey: Pubkey }) {
-  const recipients = useListingsRecipients(ownPubkey);
-  usePeerListingsStore(ownPubkey);
+  const recipients = useLoadedListingsRecipients(ownPubkey);
+  const peerDocumentsRead = usePeerListingsStore(ownPubkey);
   // A new watch reads every document again, as after a return to the foreground.
-  useListingsWatch(networkEnabled ? recipients : NO_RECIPIENTS);
-  useListingsPublisher(ownPubkey, recipients, {
-    active: networkEnabled,
+  useListingsWatch(networkEnabled && recipients ? recipients : NO_RECIPIENTS);
+  useListingsPublisher(ownPubkey, recipients ?? NO_RECIPIENTS, {
+    active:
+      networkEnabled &&
+      muteListSettled &&
+      recipients !== undefined &&
+      peerDocumentsRead,
+    holdUntilRead: true,
     subscribeAppHidden,
   });
   useHiddenListingsMigration({
@@ -52,11 +60,9 @@ function Sync({
  * The listings document's owner: keeps the contacts' stored documents in
  * memory from the start, and while the network is on watches their documents
  * and publishes the user's own whenever its content changed since the last
- * accepted publish.
+ * accepted publish, once everything the document is built from was read.
  */
-export function ListingsSync({ networkEnabled }: ListingsSyncProps) {
+export function ListingsSync(props: ListingsSyncProps) {
   const ownPubkey = useAtomValue(currentPubkeyAtom);
-  return ownPubkey ? (
-    <Sync ownPubkey={ownPubkey} networkEnabled={networkEnabled} />
-  ) : null;
+  return ownPubkey ? <Sync ownPubkey={ownPubkey} {...props} /> : null;
 }

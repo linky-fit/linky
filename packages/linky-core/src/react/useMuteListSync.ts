@@ -26,7 +26,9 @@ interface UseMuteListSyncParams {
  * Merges the identity's newest mute list into the block list on each start,
  * and every newer list for the rest of the session, publishing the result
  * when it differs from the list. `muteListSynced` holds the inbox only until
- * this device's first merge for the identity has run.
+ * this device's first merge for the identity has run; `startSyncSettled`
+ * turns true once this start's sync for the identity finished, whether or
+ * not the relays answered.
  */
 export const useMuteListSync = ({
   enabled,
@@ -69,8 +71,6 @@ export const useMuteListSync = ({
     return () => setWatchHandler(null);
   }, [enabled, mergeWatchedMuteList, pubkey, setWatchHandler]);
 
-  return {
-    muteListSynced:
-      mergedBefore || (pubkey !== null && syncedPubkey === pubkey),
-  };
+  const startSyncSettled = pubkey !== null && syncedPubkey === pubkey;
+  return { muteListSynced: mergedBefore || startSyncSettled, startSyncSettled };
 };

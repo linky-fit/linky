@@ -62,7 +62,7 @@ export function PeopleSync() {
     );
   }, [config.nostrRelays, inboxCursors, kv, nsec, relayUrls, setLinkstrConfig]);
 
-  const { muteListSynced } = useMuteListSync({
+  const { muteListSynced, startSyncSettled } = useMuteListSync({
     enabled,
     pubkey,
     retryKey: network.readyCount,
@@ -98,7 +98,10 @@ export function PeopleSync() {
         />
       </Suspense>
       <Suspense fallback={null}>
-        <ListingsSync networkEnabled={enabled} />
+        <ListingsSync
+          networkEnabled={enabled}
+          muteListSettled={startSyncSettled}
+        />
       </Suspense>
     </>
   );

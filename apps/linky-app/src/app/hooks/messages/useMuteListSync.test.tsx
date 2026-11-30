@@ -56,14 +56,16 @@ const [me, blockedElsewhere, blockedHere] = [
 
 const render = async (enabled: boolean) => {
   const synced: { current: boolean } = { current: false };
+  const settled: { current: boolean } = { current: false };
   const Probe = ({ on }: { on: boolean }) => {
-    const { muteListSynced } = useMuteListSync({
+    const { muteListSynced, startSyncSettled } = useMuteListSync({
       enabled: on,
       pubkey: me.pubkey,
     });
     React.useEffect(() => {
       synced.current = muteListSynced;
-    }, [muteListSynced]);
+      settled.current = startSyncSettled;
+    }, [muteListSynced, startSyncSettled]);
     return null;
   };
   // A fresh registry per mount: an earlier test's sync must not hold this one's queue.
@@ -76,6 +78,7 @@ const render = async (enabled: boolean) => {
   const view = await renderIntoDocument(withRegistry(enabled));
   return {
     synced,
+    settled,
     /** Delivers a list as the mute list watch would. */
     watch: (remote: FetchedMuteList) =>
       act(async () => {
@@ -151,12 +154,15 @@ describe("useMuteListSync", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(probe.synced.current).toBe(false);
 
+    expect(probe.settled.current).toBe(false);
+
     await act(async () => {
       await probe.enable();
     });
     await settle();
 
     expect(probe.synced.current).toBe(true);
+    expect(probe.settled.current).toBe(true);
     expect(new Set(readBlockList(localStorageKv))).toEqual(
       new Set([blockedElsewhere.pubkey, blockedHere.pubkey]),
     );
@@ -226,13 +232,14 @@ describe("useMuteListSync", () => {
     await probe.unmount();
   });
 
-  it("does not hold the inbox once this device has merged the identity's list", async () => {
+  it("does not hold the inbox once this device has merged the identity's list, but reports this start's sync unsettled until it finishes", async () => {
     recordMuteListMerged(localStorageKv, me.pubkey);
     fetchMock.mockReturnValue(new Promise(() => {}));
     const probe = await render(true);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(probe.synced.current).toBe(true);
+    expect(probe.settled.current).toBe(false);
     await probe.unmount();
   });
 
@@ -243,6 +250,7 @@ describe("useMuteListSync", () => {
     await settle();
 
     expect(probe.synced.current).toBe(true);
+    expect(probe.settled.current).toBe(true);
     expect(readBlockList(localStorageKv)).toEqual([blockedHere.pubkey]);
     expect(publishMock).not.toHaveBeenCalled();
     expect(hasMergedMuteList(localStorageKv, me.pubkey)).toBe(false);
