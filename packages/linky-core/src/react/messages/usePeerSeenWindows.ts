@@ -2,10 +2,7 @@ import { ContactId, type ConversationsRepository } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import React from "react";
 import type { PeerSeenWindow } from "../../lib/seenReceiptInbox";
-import type {
-  OwnSeenReceiptSends,
-  SentSeenReceipts,
-} from "../../lib/sentSeenReceipts";
+import type { SentSeenReceipts } from "../../lib/sentSeenReceipts";
 import { NO_WRITE, runWrite, type WriteOutcome } from "../../lib/storeWrite";
 import { useLatest } from "../useLatest";
 
@@ -18,7 +15,7 @@ interface PeerSeenContact {
 interface UsePeerSeenWindowsParams {
   contacts: readonly PeerSeenContact[];
   conversations: ConversationsRepository;
-  /** Where the receipts sent are kept across starts; without it they live in memory, rebuilt from the echoes. */
+  /** Where the windows of the receipts sent are kept across starts; without it only the positions live in memory, rebuilt from the echoes. */
   sentReceipts?: SentSeenReceipts | undefined;
 }
 
@@ -36,28 +33,18 @@ export const usePeerSeenWindows = ({
   const peerSeenWrittenByContactIdRef = React.useRef(
     new Map<string, PeerSeenWindow>(),
   );
-  const sentUpToSecByPubkeyRef = React.useMemo(
-    () => ({ current: new Map(sentReceipts?.entries()) }),
-    [sentReceipts],
-  );
-
-  // Kept positions come from the sends' own results, so the echoes must tell this device's sends apart.
-  const ownSeenReceiptSends = React.useMemo(
-    (): OwnSeenReceiptSends | undefined =>
-      sentReceipts === undefined ? undefined : new Map(),
-    [sentReceipts],
-  );
+  const sentUpToSecByPubkeyRef = React.useRef(new Map<string, number>());
 
   /** True once the receipt is kept across starts. */
   const recordSentSeenReceipt = React.useCallback(
-    (peerPubkey: string, seenUpToSec: number): boolean => {
+    (peerPubkey: string, seenUpToSec: number, sinceSec: number): boolean => {
       const key = peerPubkey.trim();
       if (!key) return false;
       const sent = sentUpToSecByPubkeyRef.current;
       if (seenUpToSec > (sent.get(key) ?? 0)) sent.set(key, seenUpToSec);
-      return sentReceipts?.record(key, seenUpToSec) ?? false;
+      return sentReceipts?.record(key, { sinceSec, seenUpToSec }) ?? false;
     },
-    [sentReceipts, sentUpToSecByPubkeyRef],
+    [sentReceipts],
   );
 
   const getPeerSeenWindow = React.useCallback(
@@ -111,7 +98,6 @@ export const usePeerSeenWindows = ({
   return {
     advanceContactPeerSeen,
     getPeerSeenWindow,
-    ownSeenReceiptSends,
     recordSentSeenReceipt,
     sentUpToSecByPubkeyRef,
   };

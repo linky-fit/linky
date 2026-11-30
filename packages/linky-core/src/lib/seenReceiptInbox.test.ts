@@ -1,5 +1,4 @@
 import {
-  ClientId,
   OwnSeenReceiptConfirmed,
   Pubkey,
   RumorId,
@@ -157,7 +156,7 @@ describe("applyOwnSeenReceiptConfirmed", () => {
     ["for now while the sent receipts live in memory only", false, true],
     ["final once the sent receipts keep it across starts", true, false],
   ])(
-    "seeds the sent receipts with the echoed cursor, %s",
+    "seeds the sent receipts with the echoed window, %s",
     async (_case, kept, forNow) => {
       const recordSentSeenReceipt = vi.fn(() => kept);
       const outcome = await applyOwnSeenReceiptConfirmed(
@@ -174,55 +173,13 @@ describe("applyOwnSeenReceiptConfirmed", () => {
       expect(recordSentSeenReceipt).toHaveBeenCalledWith(
         peerPubkey,
         SEEN_UP_TO_SEC,
+        SINCE_SEC,
       );
       expect(outcome).toEqual(
         forNow ? { ok: true, forNow: true } : { ok: true },
       );
     },
   );
-});
-
-describe("the echo of a receipt this identity sent", () => {
-  const echoOf = (clientId: string) =>
-    new OwnSeenReceiptConfirmed({
-      receiptId: RumorId.make(RECEIPT_ID),
-      to: Pubkey.make(peerPubkey),
-      sinceSec: UnixSeconds.make(SINCE_SEC),
-      seenUpToSec: UnixSeconds.make(SEEN_UP_TO_SEC),
-      clientId: ClientId.make(clientId),
-      sentAt: UnixSeconds.make(SEEN_UP_TO_SEC),
-    });
-
-  it("records nothing when this device sent it, and is final once its send's outcome is kept", async () => {
-    const recordSentSeenReceipt = vi.fn(() => true);
-    const ownSends = new Map([["mine", Promise.resolve(true)]]);
-
-    const outcome = await applyOwnSeenReceiptConfirmed(
-      echoOf("mine"),
-      createContext({ ownSends, recordSentSeenReceipt }),
-    );
-
-    expect(recordSentSeenReceipt).not.toHaveBeenCalled();
-    expect(outcome).toEqual({ ok: true });
-    expect(ownSends.size).toBe(0);
-  });
-
-  it("records the position when another device sent it", async () => {
-    const recordSentSeenReceipt = vi.fn(() => true);
-
-    await applyOwnSeenReceiptConfirmed(
-      echoOf("other-device"),
-      createContext({
-        ownSends: new Map([["mine", Promise.resolve(true)]]),
-        recordSentSeenReceipt,
-      }),
-    );
-
-    expect(recordSentSeenReceipt).toHaveBeenCalledWith(
-      peerPubkey,
-      SEEN_UP_TO_SEC,
-    );
-  });
 });
 
 describe("what a seen receipt's handling leaves for later", () => {

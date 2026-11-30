@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { useChatReadCursorSync } from "@linky-fit/linky-core/react/messages/useChatReadCursorSync";
-import { useChatSeenReceiptSync } from "@linky-fit/linky-core/react/messages/useChatSeenReceiptSync";
+import { useObservedSeenReceiptSync } from "@linky-fit/linky-core/react/messages/useObservedSeenReceiptSync";
 import { useIsFocused } from "expo-router";
 import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useRef } from "react";
@@ -64,7 +64,7 @@ export const useObserveOpenChat = (
 };
 
 type ReadCursorParams = Parameters<typeof useChatReadCursorSync>[0];
-type SeenReceiptParams = Parameters<typeof useChatSeenReceiptSync>[0];
+type SeenReceiptParams = Parameters<typeof useObservedSeenReceiptSync>[0];
 
 /**
  * Advances the focused conversation's read cursor and reports to the peer
@@ -76,10 +76,5 @@ export const useOpenChatReadSync = (
   const observedIds =
     useAtomValue(openChatAtom)?.observedIds ?? NOTHING_OBSERVED;
   useChatReadCursorSync({ ...params, observedIds });
-  useChatSeenReceiptSync({
-    ...params,
-    observedIds,
-    recheckAfterSend: true,
-    recipientFirst: true,
-  });
+  useObservedSeenReceiptSync({ ...params, observedIds });
 };

@@ -35,7 +35,7 @@ import { buildLinkstrConfig } from "@linky-fit/linky-core/lib/linkstrConfig";
 import { kvSentSeenReceipts } from "@linky-fit/linky-core/lib/sentSeenReceipts";
 import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
 import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
-import { useChatSeenReceiptSync } from "@linky-fit/linky-core/react/messages/useChatSeenReceiptSync";
+import { useObservedSeenReceiptSync } from "@linky-fit/linky-core/react/messages/useObservedSeenReceiptSync";
 import { useLinkstrInboxSync } from "@linky-fit/linky-core/react/messages/useLinkstrInboxSync";
 import { usePeerSeenWindows } from "@linky-fit/linky-core/react/messages/usePeerSeenWindows";
 import {
@@ -181,7 +181,6 @@ const Probe = ({ device, enabled, chatOpen }: ProbeProps) => {
     nostrReactionsLocal: [],
     onOpenInboxMessageToast: () => {},
     pushToast: () => {},
-    ownSeenReceiptSends: peerSeen.ownSeenReceiptSends,
     recordSentSeenReceipt: peerSeen.recordSentSeenReceipt,
     markLocalNostrMessageDeleted: () => NO_WRITE,
     route: { kind: "none" },
@@ -192,16 +191,18 @@ const Probe = ({ device, enabled, chatOpen }: ProbeProps) => {
     updateLocalNostrReaction: () => NO_WRITE,
     writtenOf: () => NO_WRITE,
   });
-  useChatSeenReceiptSync({
+  const observedIds = useMemo(
+    () => new Set(device.messages.map(({ id }) => id)),
+    [device.messages],
+  );
+  useObservedSeenReceiptSync({
     chatMessages: device.messages,
     documentVisible: true,
     seenReceiptsEnabledAtSec: 1,
     route: chatOpen ? { kind: "chat", id: PEER_CONTACT_ID } : { kind: "none" },
     selectedContact: { id: PEER_CONTACT_ID, npub: encodeNpub(peer.pubkey) },
-    sentUpToSecByPubkeyRef: peerSeen.sentUpToSecByPubkeyRef,
-    recordSentSeenReceipt: peerSeen.recordSentSeenReceipt,
-    ownSends: peerSeen.ownSeenReceiptSends,
-    recipientFirst: true,
+    observedIds,
+    sentReceipts,
   });
   return null;
 };
@@ -451,7 +452,7 @@ describe("the inbox across starts of the app", () => {
     await second.stop();
   });
 
-  it("publishes no copy to itself of a seen receipt whose copy to the peer was rejected, keeps no position, and sends it again after a restart", async () => {
+  it("publishes no copy to itself of a seen receipt whose copy to the peer was rejected, keeps no window, and sends it again after a restart", async () => {
     const device = newDevice();
     const seenAtSec = nowSec() - 60;
     device.messages.push({
@@ -467,8 +468,8 @@ describe("the inbox across starts of the app", () => {
     });
     const receiptsTo = (pubkey: string) =>
       device.published.filter((event) => recipientOf(event) === pubkey);
-    const keptPositions = () =>
-      kvSentSeenReceipts(device.kv, me.pubkey).entries();
+    const keptWindows = () =>
+      kvSentSeenReceipts(device.kv, me.pubkey).windowsOf(peer.pubkey);
 
     const first = await startApp(device, [], {
       chatOpen: true,
@@ -477,18 +478,20 @@ describe("the inbox across starts of the app", () => {
     await expect.poll(() => receiptsTo(peer.pubkey).length).toBe(1);
     await afterStoreWrites();
     expect(receiptsTo(me.pubkey)).toEqual([]);
-    expect(keptPositions()).toEqual([]);
+    expect(keptWindows()).toEqual([]);
     await first.stop();
 
     const second = await startApp(device, [], { chatOpen: true });
 
     await expect.poll(() => receiptsTo(peer.pubkey).length).toBe(2);
     await expect.poll(() => receiptsTo(me.pubkey).length).toBe(1);
-    await expect.poll(keptPositions).toEqual([[peer.pubkey, seenAtSec]]);
+    await expect
+      .poll(keptWindows)
+      .toEqual([{ sinceSec: 1, seenUpToSec: seenAtSec }]);
     await second.stop();
   });
 
-  it("keeps the position an echo of another device's seen receipt reports", async () => {
+  it("keeps the window an echo of another device's seen receipt reports", async () => {
     const device = newDevice();
     const seenUpToSec = nowSec() - 60;
     const echo = await wrapOf(
@@ -508,8 +511,10 @@ describe("the inbox across starts of the app", () => {
     const app = await startApp(device, [echo]);
 
     await expect
-      .poll(() => kvSentSeenReceipts(device.kv, me.pubkey).entries())
-      .toEqual([[peer.pubkey, seenUpToSec]]);
+      .poll(() =>
+        kvSentSeenReceipts(device.kv, me.pubkey).windowsOf(peer.pubkey),
+      )
+      .toEqual([{ sinceSec: 1, seenUpToSec }]);
     await app.stop();
   });
 });
