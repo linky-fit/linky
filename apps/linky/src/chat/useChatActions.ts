@@ -1,5 +1,4 @@
 import {
-  RegistryContext,
   useAtom,
   useAtomSuspense,
   useAtomValue,
@@ -7,10 +6,7 @@ import {
 import { buildLinkyPaymentRequestDeclineMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { parsePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
 import type { ChatSelectedContact } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
-import {
-  chatMessageCopyText,
-  useChatDraft,
-} from "@linky-fit/linky-core/react/messages/useChatComposer";
+import { chatMessageCopyText } from "@linky-fit/linky-core/react/messages/useChatComposer";
 import { useDeleteChatMessage } from "@linky-fit/linky-core/react/messages/useDeleteChatMessage";
 import { useEditChatMessage } from "@linky-fit/linky-core/react/messages/useEditChatMessage";
 import { useMessageWrites } from "@linky-fit/linky-core/react/messages/useMessageWrites";
@@ -22,46 +18,37 @@ import {
   useUnknownSendersRepository,
 } from "@linky-fit/linky-core/react/useLinksync";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import {
-  chatSendBusyAtom,
-  editContextAtom,
-  replyContextAtom,
-} from "@linky-fit/linky-core/state/messages/chat";
+import { chatSendBusyAtom } from "@linky-fit/linky-core/state/messages/chat";
 import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
 import { reactionsByMessageIdAtom } from "@linky-fit/linky-core/state/messages/readModel";
 import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import {
-  useCallback,
-  useContext,
-  useRef,
-  type Dispatch,
-  type SetStateAction,
-} from "react";
+import { useCallback, useRef, type Dispatch, type SetStateAction } from "react";
 import { useCopyText } from "../contacts/clipboard";
+import { useConversationComposer } from "./useConversationComposer";
 
 // The send and edit hooks serve several screens; this one is always the conversation.
 const CHAT_ROUTE = { kind: "chat" } as const;
 
 /**
  * Sending, editing, reacting to, deleting and copying the messages of the
- * conversation with `contact`. A send asked for while one runs is dropped,
- * so a double tap sends once, and text typed while it runs stays in the field.
+ * conversation with `contact`, whose loaded messages are `chatMessages`. A
+ * send asked for while one runs is dropped, so a double tap sends once, and
+ * text typed while it runs stays in the field.
  */
 export const useChatActions = (
   chatId: string,
   contact: ChatSelectedContact | null,
+  chatMessages: ReadonlyArray<LocalNostrMessage>,
   onSent: () => void,
 ) => {
   const { t } = useTranslation();
   const setStatus = useSetStatus();
   const copyText = useCopyText();
-  const registry = useContext(RegistryContext);
   const chatWrites = useAtomSuspense(chatWritesAtom).value;
   const currentNsec = useAtomValue(currentNsecAtom);
-  const [chatDraft, setChatDraft] = useChatDraft(chatId);
-  const [replyContext, setReplyContext] = useAtom(replyContextAtom);
-  const [editContext, setEditContext] = useAtom(editContextAtom);
+  const composer = useConversationComposer(chatId, chatMessages);
+  const { draft: chatDraft, editContext, setDraft: setChatDraft } = composer;
   const [chatSendIsBusy, setChatSendIsBusy] = useAtom(chatSendBusyAtom);
   const reactionsByMessageId = useAtomValue(reactionsByMessageIdAtom);
   const writes = useMessageWrites({
@@ -80,11 +67,6 @@ export const useChatActions = (
       }),
     [setChatDraft],
   );
-  const readReplyContext = useCallback(
-    () => registry.get(replyContextAtom),
-    [registry],
-  );
-
   const sendChatMessage = useSendChatMessage({
     appendLocalNostrMessage: chatWrites.appendLocalNostrMessage,
     attachedListing: null,
@@ -93,10 +75,10 @@ export const useChatActions = (
     clearAttachedListing: () => {},
     currentNsec,
     route: CHAT_ROUTE,
-    replyContext,
-    readReplyContext,
+    replyContext: composer.replyContext,
+    readReplyContext: composer.readReplyContext,
     selectedContact: contact,
-    setReplyContext,
+    setReplyContext: composer.setReplyContext,
     setChatDraft: keepNewerDraft,
     setChatSendIsBusy,
     setStatus,
@@ -106,15 +88,15 @@ export const useChatActions = (
     privateImages: null,
   });
   const editChatMessage = useEditChatMessage({
-    chatDraft,
+    chatDraft: editContext?.text ?? "",
     chatSendIsBusy,
     currentNsec,
     editContext,
     route: CHAT_ROUTE,
     selectedContact: contact,
-    setChatDraft: keepNewerDraft,
+    setChatDraft: composer.setEditText,
     setChatSendIsBusy,
-    setEditContext,
+    setEditContext: composer.endEdit,
     setStatus,
     t,
     updateLocalNostrMessage: chatWrites.updateLocalNostrMessage,
@@ -124,10 +106,13 @@ export const useChatActions = (
   const send = useCallback(async () => {
     if (runningRef.current) return;
     runningRef.current = true;
-    sentDraftRef.current = chatDraft;
     try {
-      if (editContext) await editChatMessage();
-      else await sendChatMessage();
+      if (editContext) {
+        await editChatMessage();
+      } else {
+        sentDraftRef.current = chatDraft;
+        await sendChatMessage();
+      }
     } finally {
       runningRef.current = false;
       sentDraftRef.current = null;
@@ -194,13 +179,12 @@ export const useChatActions = (
   );
 
   return {
-    chatDraft,
     chatSendIsBusy,
+    composer,
     copy,
     declinePaymentRequest,
     deleteMessage,
     react,
     send,
-    setChatDraft,
   };
 };

@@ -1,8 +1,8 @@
 // Two Expo web accounts on the local stack talk over the Nostr relay: an
 // unknown sender's message arrives and is saved as a contact, messages go both
 // ways, and a reply, a reaction, an edit and a deletion reach the other side.
-// A draft stays with the chat it was typed in, and a token sent in the chat is
-// received once.
+// A draft and an edit stay with the chat they were started in, and a token
+// sent in the chat is received once.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import {
@@ -69,8 +69,13 @@ const send = async (page: Page, text: string) => {
 };
 
 /** Opens a message's actions as a right click does on the web. */
-const messageAction = async (page: Page, text: string, action: string) => {
-  await bubble(page, text).click({ button: "right" });
+const messageAction = async (
+  page: Page,
+  text: string,
+  action: string,
+  direction?: "in" | "out",
+) => {
+  await bubble(page, text, direction).click({ button: "right" });
   await visible(page, "message-action").filter({ hasText: action }).click();
 };
 
@@ -163,9 +168,13 @@ test("two accounts chat both ways, save an unknown sender, keep drafts per chat 
       ).toHaveCount(1);
     });
 
-    await test.step("Bob's draft stays with Alice's chat and does not follow into another", async () => {
+    await test.step("Bob's draft and edit stay with Alice's chat: another chat sends its own text plainly", async () => {
       const aliceChat = routeOf(bob.page);
       await visible(bob.page, "chat-input").fill("A draft for Alice");
+      await messageAction(bob.page, "Hi Alice, Bob here", "Edit", "out");
+      await expect(visible(bob.page, "chat-input")).toHaveValue(
+        "Hi Alice, Bob here",
+      );
       const stranger = nip19.npubEncode(getPublicKey(generateSecretKey()));
       await visible(bob.page, "topbar-back").click();
       await saveContact(bob.page, stranger);
@@ -175,14 +184,31 @@ test("two accounts chat both ways, save an unknown sender, keep drafts per chat 
         .click();
       await expect.poll(() => routeOf(bob.page)).toMatch(/^chat\//);
       await expect(visible(bob.page, "chat-input")).toHaveValue("");
+      await send(bob.page, "Hello stranger");
+      await expect(bubble(bob.page, "Hello stranger")).not.toContainText(
+        "edited",
+      );
       await visible(bob.page, "topbar-back").click();
       await expectRoute(bob.page, "contacts");
       await bob.page.getByRole("button", { name: "Alice Chat" }).click();
       await expect.poll(() => routeOf(bob.page)).toBe(aliceChat);
       await expect(visible(bob.page, "chat-input")).toHaveValue(
+        "Hi Alice, Bob here",
+      );
+      await expect(
+        bubble(bob.page, "Hi Alice, Bob here", "out"),
+      ).not.toContainText("edited");
+      await visible(bob.page, "chat-compose")
+        .getByRole("button", { name: "Close" })
+        .click();
+      await expect(visible(bob.page, "chat-input")).toHaveValue(
         "A draft for Alice",
       );
       await visible(bob.page, "chat-input").fill("");
+      await expect(bubble(alice.page, "Hello stranger")).toHaveCount(0);
+      await expect(
+        bubble(alice.page, "Hi Alice, Bob here", "in"),
+      ).not.toContainText("edited");
     });
 
     await test.step("a token Alice sends Bob in the chat is received once", async () => {
