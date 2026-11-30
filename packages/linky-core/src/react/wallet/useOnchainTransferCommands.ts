@@ -48,7 +48,10 @@ import {
   onchainConfigAtom,
   type OnchainConfigState,
 } from "../../state/wallet/onchainConfig";
-import { onchainTransfersAtom } from "../../state/wallet/onchainTransfers";
+import {
+  onchainTransfersAtom,
+  paidOnchainSendIdsAtom,
+} from "../../state/wallet/onchainTransfers";
 import { walletCommandsAtom } from "../../state/wallet/walletCommands";
 import { useSaveNpubContact } from "../contacts/useSaveNpubContact";
 import { useDisplayAmounts } from "../displayAmounts";
@@ -102,16 +105,22 @@ export const useOnchainConfig = (
 const outboxRef = (message: OnchainTransferMessage) =>
   OutboxRef.make(`onchainTransfer:${message.type}:${message.transferId}`);
 
-/** Where the commands lead: the support chat and a requested transfer. */
-export interface OnchainTransferNavigation {
+export interface OnchainTransferCommandsOptions {
+  /** Where the commands lead: the support chat and a requested transfer. */
   readonly openChat: (id: ContactId) => void;
   readonly openTransfer: (id: OnchainTransferId) => void;
+  /** Refuses a second payment of a send paid in this run before the payment history shows it paid, in `paidOnchainSendIdsAtom`. */
+  readonly rememberPaidSends?: boolean;
 }
 
 /** Requesting, cancelling and paying transfers, and opening the support chat. */
 export const useOnchainTransferCommands = (
   onchainOperator: OnchainOperator | null,
-  { openChat, openTransfer }: OnchainTransferNavigation,
+  {
+    openChat,
+    openTransfer,
+    rememberPaidSends = false,
+  }: OnchainTransferCommandsOptions,
 ) => {
   const { t } = useTranslation();
   const setStatus = useSetStatus();
@@ -195,6 +204,11 @@ export const useOnchainTransferCommands = (
       void walletCommands?.read().payOnchainTransferPaymentRequest(request, {
         // The operator may deny or the user cancel while the payment is reviewed or in flight; a transfer the atom does not hold yet was just stored.
         isPaymentAuthorized: () => {
+          if (
+            rememberPaidSends &&
+            registry.get(paidOnchainSendIdsAtom).includes(transfer.id)
+          )
+            return false;
           const current = (registry.get(onchainTransfersAtom) ?? []).find(
             (candidate) => candidate.id === transfer.id,
           );
@@ -206,6 +220,11 @@ export const useOnchainTransferCommands = (
           formatDisplayedAmountText(transfer.amount),
         ),
         onPaid: () => {
+          if (rememberPaidSends)
+            registry.set(paidOnchainSendIdsAtom, [
+              ...registry.get(paidOnchainSendIdsAtom),
+              transfer.id,
+            ]);
           void runWrite(
             transfers.update(transfer.id, {
               sentAtSec: nowSeconds(),
@@ -221,6 +240,7 @@ export const useOnchainTransferCommands = (
       formatDisplayedAmountText,
       onchainOperator,
       registry,
+      rememberPaidSends,
       setStatus,
       transfers,
       t,
