@@ -201,6 +201,7 @@ const Probe = ({ device, enabled, chatOpen }: ProbeProps) => {
     sentUpToSecByPubkeyRef: peerSeen.sentUpToSecByPubkeyRef,
     recordSentSeenReceipt: peerSeen.recordSentSeenReceipt,
     ownSends: peerSeen.ownSeenReceiptSends,
+    recipientFirst: true,
   });
   return null;
 };
@@ -450,7 +451,7 @@ describe("the inbox across starts of the app", () => {
     await second.stop();
   });
 
-  it("keeps no position for a seen receipt whose copy to the peer was rejected, and sends it again after a restart", async () => {
+  it("publishes no copy to itself of a seen receipt whose copy to the peer was rejected, keeps no position, and sends it again after a restart", async () => {
     const device = newDevice();
     const seenAtSec = nowSec() - 60;
     device.messages.push({
@@ -464,8 +465,8 @@ describe("the inbox across starts of the app", () => {
       status: "sent",
       wrapId: "ef".repeat(32),
     });
-    const receiptsToPeer = () =>
-      device.published.filter((event) => recipientOf(event) === peer.pubkey);
+    const receiptsTo = (pubkey: string) =>
+      device.published.filter((event) => recipientOf(event) === pubkey);
     const keptPositions = () =>
       kvSentSeenReceipts(device.kv, me.pubkey).entries();
 
@@ -473,19 +474,16 @@ describe("the inbox across starts of the app", () => {
       chatOpen: true,
       rejectPeerCopies: true,
     });
-    await expect.poll(() => receiptsToPeer().length).toBe(1);
-    const echo = device.published.find(
-      (event) => recipientOf(event) === me.pubkey,
-    );
-    if (echo === undefined) throw new Error("no copy to self");
-    await first.deliver(echo);
+    await expect.poll(() => receiptsTo(peer.pubkey).length).toBe(1);
     await afterStoreWrites();
+    expect(receiptsTo(me.pubkey)).toEqual([]);
     expect(keptPositions()).toEqual([]);
     await first.stop();
 
-    const second = await startApp(device, [echo], { chatOpen: true });
+    const second = await startApp(device, [], { chatOpen: true });
 
-    await expect.poll(() => receiptsToPeer().length).toBe(2);
+    await expect.poll(() => receiptsTo(peer.pubkey).length).toBe(2);
+    await expect.poll(() => receiptsTo(me.pubkey).length).toBe(1);
     await expect.poll(keptPositions).toEqual([[peer.pubkey, seenAtSec]]);
     await second.stop();
   });

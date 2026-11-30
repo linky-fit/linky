@@ -14,6 +14,7 @@ import {
 } from "./openChat";
 
 const receipts = vi.hoisted((): number[] => []);
+const recipientFirst = vi.hoisted((): Array<boolean | undefined> => []);
 /** The next send waits for this before it succeeds. */
 const nextSend = vi.hoisted((): { held: Promise<void> | null } => ({
   held: null,
@@ -24,6 +25,7 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
   useLinkstrCommands: () => ({
     sendSeenReceipt: async (draft: SeenReceiptDraft) => {
       receipts.push(draft.seenUpToSec);
+      recipientFirst.push(draft.recipientFirst);
       const { held } = nextSend;
       nextSend.held = null;
       await held;
@@ -95,6 +97,7 @@ const mount = async (initial: Shown) => {
 
 beforeEach(() => {
   receipts.length = 0;
+  recipientFirst.length = 0;
   nextSend.held = null;
 });
 
@@ -141,6 +144,12 @@ describe("the focused conversation's read state", () => {
     await settle();
 
     expect(receipts).toEqual([100, 300]);
+  });
+
+  it("sends its seen receipts recipient first, so their echo proves the peer's copy landed", async () => {
+    await mount({ messages: [incoming(100)], shownUpToSec: 100 });
+
+    expect(recipientFirst).toEqual([true]);
   });
 
   it("reads nothing before a row is on screen", async () => {

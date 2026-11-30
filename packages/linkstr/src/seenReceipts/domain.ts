@@ -17,6 +17,8 @@ export class SeenReceiptDraft extends Schema.Class<SeenReceiptDraft>(
   /** Generated when omitted. */
   clientId: Schema.optional(ClientId),
   sentAt: Schema.optional(UnixSeconds),
+  /** Publish the self copy only after a relay accepted the peer's, so an own echo proves the peer's copy landed. */
+  recipientFirst: Schema.optional(Schema.Boolean),
 }) {}
 
 export class SeenReceiptSendReceipt extends Schema.TaggedClass<SeenReceiptSendReceipt>()(
