@@ -108,7 +108,8 @@ export const useChatActions = (
     runningRef.current = true;
     try {
       if (editContext) {
-        await editChatMessage();
+        if (composer.editIsSendable()) await editChatMessage();
+        else composer.onCancelEdit();
       } else {
         sentDraftRef.current = chatDraft;
         await sendChatMessage();
@@ -117,7 +118,7 @@ export const useChatActions = (
       runningRef.current = false;
       sentDraftRef.current = null;
     }
-  }, [chatDraft, editChatMessage, editContext, sendChatMessage]);
+  }, [chatDraft, composer, editChatMessage, editContext, sendChatMessage]);
 
   const declinePaymentRequest = useCallback(
     async (message: LocalNostrMessage) => {

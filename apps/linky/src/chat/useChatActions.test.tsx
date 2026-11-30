@@ -1,9 +1,13 @@
+import { useAtomValue } from "@linky-fit/linkstr-react";
+import { DELETED_MESSAGE_CONTENT } from "@linky-fit/linky-core/lib/deletedMessage";
+import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import type { ChatSelectedContact } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import type {
   EditChatContext,
   ReplyContext,
 } from "@linky-fit/linky-core/state/messages/chat";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import { Atom } from "effect/reactivity";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "../../test/render";
@@ -109,6 +113,17 @@ const contactOf = (chatId: string): ChatSelectedContact => ({
   npub: null,
 });
 
+const deletedIdsAtom = Atom.make<ReadonlyArray<string>>([]);
+const shownAs = (
+  deletedIds: ReadonlyArray<string>,
+  messages: ReadonlyArray<LocalNostrMessage>,
+) =>
+  messages.map((shown) =>
+    deletedIds.includes(shown.id)
+      ? { ...shown, content: DELETED_MESSAGE_CONTENT, deletedAtSec: 1 }
+      : shown,
+  );
+
 type Actions = ReturnType<typeof useChatActions>;
 const mounted = new Map<string, Actions>();
 
@@ -117,20 +132,27 @@ function Conversation({
 }: {
   readonly chatId: keyof typeof messagesOf;
 }) {
+  const deletedIds = useAtomValue(deletedIdsAtom);
   mounted.set(
     chatId,
-    useChatActions(chatId, contactOf(chatId), messagesOf[chatId], () => {}),
+    useChatActions(
+      chatId,
+      contactOf(chatId),
+      shownAs(deletedIds, messagesOf[chatId]),
+      () => {},
+    ),
   );
   return null;
 }
 
 /** Both conversations mounted at once, as when one stays under the other on the stack. */
-const renderBoth = () =>
+const renderBoth = (registry = makeTestAppRegistry()) =>
   render(
     <>
       <Conversation chatId={A} />
       <Conversation chatId={B} />
     </>,
+    registry,
   );
 
 const chat = (chatId: string): Actions => {
@@ -207,6 +229,22 @@ describe("a conversation's reply and edit", () => {
     expect(outgoing.sent).toEqual([]);
 
     await run(() => chat(A).composer.onCancelEdit());
+    expect(chat(A).composer.text).toBe("unsent");
+  });
+
+  it("is cleared at send without sending anything when its message was deleted meanwhile", async () => {
+    const registry = makeTestAppRegistry();
+    await renderBoth(registry);
+    await run(() => chat(A).composer.setText("unsent"));
+    await run(() => chat(A).composer.onEditChatMessage(messagesOf[A][1]!));
+    await run(() => chat(A).composer.setText("edited"));
+
+    await run(() => registry.set(deletedIdsAtom, ["a2"]));
+    await run(() => chat(A).send());
+
+    expect(outgoing.edited).toEqual([]);
+    expect(outgoing.sent).toEqual([]);
+    expect(chat(A).composer.editContext).toBeNull();
     expect(chat(A).composer.text).toBe("unsent");
   });
 });
