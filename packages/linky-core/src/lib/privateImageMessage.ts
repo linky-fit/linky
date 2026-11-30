@@ -280,7 +280,7 @@ export type PrivateImageSource = Pick<
 /** Downloads and decrypts the file, checking its size and both hashes. */
 const decryptPrivateImageBytes = async (
   payload: PrivateImageSource,
-): Promise<Uint8Array> => {
+): Promise<Uint8Array<ArrayBuffer>> => {
   const response = await fetch(payload.url);
   if (!response.ok) throw new Error("chat-image-download-failed");
 
