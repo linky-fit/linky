@@ -1,27 +1,10 @@
 import type { PrivateImage } from "@linky-fit/linkstr";
-import { decryptPrivateImageDataUri } from "@linky-fit/linky-core/lib/privateImageMessage";
+import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { Icon, Image, LoadingState, Stack, Text } from "@linky-fit/ui";
 import { useEffect, useState, type ReactNode } from "react";
-
-/** Decrypted photos by upload, so rows scrolled back into view do not download again; the oldest leave first. */
-const decrypted = new Map<string, Promise<string>>();
-const DECRYPTED_KEPT = 24;
-
-const decryptOnce = (source: PrivateImage): Promise<string> => {
-  const key = source.encryptedSha256;
-  const known = decrypted.get(key);
-  if (known) return known;
-  const loading = decryptPrivateImageDataUri(source);
-  decrypted.set(key, loading);
-  loading.catch(() => decrypted.delete(key));
-  for (const oldest of decrypted.keys()) {
-    if (decrypted.size <= DECRYPTED_KEPT) break;
-    decrypted.delete(oldest);
-  }
-  return loading;
-};
+import { decryptedImagesAtom, imageReferenceKey } from "./decryptedImages";
 
 type Loaded =
   | { readonly key: string; readonly uri: string }
@@ -29,19 +12,20 @@ type Loaded =
 
 /** The photo decrypted as a `data:` URI; null while it loads. */
 const useDecryptedUri = (source: PrivateImage) => {
-  const key = source.encryptedSha256;
+  const key = imageReferenceKey(source);
   const latest = useLatest(source);
+  const cache = useAtomValue(decryptedImagesAtom);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   useEffect(() => {
     let cancelled = false;
-    decryptOnce(latest.current).then(
+    cache.load(latest.current).then(
       (uri) => !cancelled && setLoaded({ key, uri }),
       () => !cancelled && setLoaded({ key, failed: true }),
     );
     return () => {
       cancelled = true;
     };
-  }, [key, latest]);
+  }, [cache, key, latest]);
   return loaded?.key === key ? loaded : null;
 };
 
