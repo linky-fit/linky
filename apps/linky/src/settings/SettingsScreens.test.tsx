@@ -117,16 +117,16 @@ const switchIn = (row: HTMLElement | null) =>
 describe("SettingsHome", () => {
   it("shows the language, appearance and unit in use and opens each setting by its path", async () => {
     const container = await render(<SettingsHome />);
-    expect(
-      rowOf(container, "settings-settingsLanguage")?.textContent,
-    ).toContain("English");
-    expect(rowOf(container, "settings-settingsUnits")?.textContent).toContain(
+    expect(rowOf(container, "open-settingsLanguage")?.textContent).toContain(
+      "English",
+    );
+    expect(rowOf(container, "open-settingsUnits")?.textContent).toContain(
       "sat",
     );
-    expect(rowOf(container, "settings-mints")?.textContent).toContain(
+    expect(rowOf(container, "open-mints")?.textContent).toContain(
       "mint.example",
     );
-    await press(rowOf(container, "settings-advanced"));
+    await press(rowOf(container, "open-advanced"));
     expect(router.push).toHaveBeenCalledWith("/advanced");
     expect(rowOf(container, "settings-notifications")?.textContent).toContain(
       "Not built yet",

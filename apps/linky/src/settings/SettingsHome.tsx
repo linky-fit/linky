@@ -151,6 +151,7 @@ export function SettingsHome() {
       readonly trailing?: ReactNode;
       readonly opens?: ReadonlyArray<DestinationKind>;
       readonly disabled?: boolean;
+      readonly testID?: string;
     } = {},
   ) => (
     <ListRow
@@ -163,7 +164,7 @@ export function SettingsHome() {
         routeKind !== undefined &&
         (options.opens ?? [destination.kind]).includes(routeKind)
       }
-      testID={`settings-${destination.kind}`}
+      testID={options.testID ?? `open-${destination.kind}`}
       onPress={() => push(destination)}
     />
   );
@@ -206,7 +207,9 @@ export function SettingsHome() {
           onValueChange={changePassOnListings}
           testID="settings-pass-on-listings"
         />
-        {linkRow({ kind: "settingsBlocked" }, "Ban", t("blocked"))}
+        {linkRow({ kind: "settingsBlocked" }, "Ban", t("blocked"), {
+          testID: "settings-blocked",
+        })}
       </Section>
 
       <Section grouped title={t("settingsAbout")}>

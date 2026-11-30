@@ -115,7 +115,7 @@ export function InspectorSettingsScreen() {
           <ListRow
             icon="Eye"
             title={t("openNostrInspector")}
-            testID="inspector-open-timeline"
+            testID="open-advancedInspectorTimeline"
             onPress={() => push({ kind: "advancedInspectorTimeline" })}
           />
         </Section>
@@ -273,6 +273,9 @@ export function InspectorTimelineScreen() {
         )}
         <TextField
           label="Filter rows"
+          hideLabel
+          role="searchbox"
+          placeholder="Filter tag, summary, link id, or payload…"
           testID="timeline-filter"
           value={query}
           onChangeText={setQuery}

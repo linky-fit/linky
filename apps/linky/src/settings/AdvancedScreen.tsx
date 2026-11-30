@@ -69,7 +69,7 @@ export function AdvancedScreen() {
           <ListRow
             icon="Coins"
             title={t("tokens")}
-            testID="advanced-tokens"
+            testID="open-cashuTokens"
             active={routeKind === "cashuTokens"}
             onPress={() => push({ kind: "cashuTokens" })}
           />
@@ -110,14 +110,14 @@ export function AdvancedScreen() {
           <ListRow
             icon="Bug"
             title={t("nostrInspector")}
-            testID="advanced-inspector"
+            testID="open-advancedInspector"
             active={routeKind === "advancedInspector"}
             onPress={() => push({ kind: "advancedInspector" })}
           />
           <ListRow
             icon="Cloud"
             title={t("evoluData")}
-            testID="advanced-evolu-data"
+            testID="open-evoluCurrentData"
             onPress={() => push({ kind: "evoluCurrentData" })}
           />
         </Section>

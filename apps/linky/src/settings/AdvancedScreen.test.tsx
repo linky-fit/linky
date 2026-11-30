@@ -57,9 +57,9 @@ afterEach(() => {
 describe("AdvancedScreen", () => {
   it("opens the tokens, the inspector and Evolu's data by their paths", async () => {
     const container = await render(<AdvancedScreen />);
-    await press(byTestId(container, "advanced-tokens"));
-    await press(byTestId(container, "advanced-inspector"));
-    await press(byTestId(container, "advanced-evolu-data"));
+    await press(byTestId(container, "open-cashuTokens"));
+    await press(byTestId(container, "open-advancedInspector"));
+    await press(byTestId(container, "open-evoluCurrentData"));
     expect(vi.mocked(router.push).mock.calls.map(([path]) => path)).toEqual([
       "/wallet/tokens",
       "/advanced/inspector",
