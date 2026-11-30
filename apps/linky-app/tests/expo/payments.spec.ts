@@ -1,7 +1,8 @@
-// Two Expo web accounts on the local stack pay each other through the
-// conversation: one asks the other for 2 sat with a payment request, the
-// other pays it once despite a double tap, and both see it paid, with the
-// balances adding up on both sides.
+// Two Expo web accounts on the local stack pay each other: one asks the other
+// for 2 sat with a payment request in their conversation, the other pays it
+// once despite a double tap, and both see it paid; then the payer creates a
+// recurring payment to the requester due at once, whose first run is paid
+// once, the balances adding up on both sides.
 import { expect, test, type Page } from "@playwright/test";
 import { readBalanceSat } from "../helpers/appState";
 import { watchAppErrors } from "../helpers/diagnostics";
@@ -12,7 +13,8 @@ import {
   typeAmount,
   visible,
 } from "../helpers/expoAccounts";
-import { expectRoute, routeOf } from "../helpers/routes";
+import { dateTimeLocal } from "../helpers/recurringPayments";
+import { expectRoute, gotoRoute, routeOf } from "../helpers/routes";
 
 const openChatWith = async (page: Page, name: string) => {
   await page.getByRole("tab", { name: "Contacts" }).click();
@@ -37,10 +39,10 @@ const balanceOf = async (page: Page) => {
   return balance;
 };
 
-test("a payment request made in a chat is paid once by the other account and shown paid on both sides", async ({
+test("a payment request is paid once and shown paid on both sides, and a recurring payment pays its first run once", async ({
   browser,
 }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(420_000);
   const [alice, bob] = await Promise.all([
     newAccount(browser, "Alice Pay"),
     newAccount(browser, "Bob Pay"),
@@ -88,6 +90,44 @@ test("a payment request made in a chat is paid once by the other account and sho
           timeout: 60_000,
         });
       }
+    });
+
+    await test.step("a recurring payment Alice creates, due at once, pays its first run to Bob once", async () => {
+      await gotoRoute(alice.page, "wallet/history");
+      await visible(alice.page, "recurring-add-button").click();
+      await expectRoute(alice.page, "wallet/recurring/new");
+      await visible(alice.page, "recurring-picker-contact")
+        .filter({ hasText: "Bob Pay" })
+        .click();
+      await typeAmount(alice.page, 3);
+      await visible(alice.page, "recurring-first-run").fill(
+        dateTimeLocal(new Date()),
+      );
+      await visible(alice.page, "recurring-save").dblclick();
+      await expectRoute(alice.page, "wallet/history");
+      await expect(visible(alice.page, "recurring-order-card")).toHaveCount(1);
+
+      await expect
+        .poll(() => balanceOf(bob.page), { timeout: 90_000 })
+        .toBeGreaterThan(2);
+      const bobAfter = await balanceOf(bob.page);
+      const aliceAfter = await balanceOf(alice.page);
+      expect(aliceAfter).toBeLessThanOrEqual(46 - 3);
+      expect(aliceAfter).toBeGreaterThanOrEqual(46 - 3 - 3);
+
+      await gotoRoute(alice.page, "wallet/history");
+      await visible(alice.page, "recurring-order-card").click();
+      await expect(visible(alice.page, "recurring-runs-count")).toContainText(
+        "1",
+      );
+      // Two scheduler intervals later the run is still paid once.
+      // eslint-disable-next-line no-restricted-properties -- asserting nothing more is paid
+      await alice.page.waitForTimeout(35_000);
+      await expect(visible(alice.page, "recurring-runs-count")).toContainText(
+        "1",
+      );
+      expect(await balanceOf(alice.page)).toBe(aliceAfter);
+      expect(await balanceOf(bob.page)).toBe(bobAfter);
     });
     for (const watcher of errors) watcher.assertClean();
   } finally {
