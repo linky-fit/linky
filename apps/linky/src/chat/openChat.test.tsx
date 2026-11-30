@@ -10,12 +10,19 @@ import { render, settle } from "../../test/render";
 import { usePublishOpenChat, useOpenChatReadSync } from "./openChat";
 
 const receipts = vi.hoisted((): number[] => []);
+/** The next send waits for this before it succeeds. */
+const nextSend = vi.hoisted((): { held: Promise<void> | null } => ({
+  held: null,
+}));
 
 vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
   useLinkstrCommands: () => ({
     sendSeenReceipt: async (draft: SeenReceiptDraft) => {
       receipts.push(draft.seenUpToSec);
+      const { held } = nextSend;
+      nextSend.held = null;
+      await held;
       return Exit.void;
     },
   }),
@@ -84,6 +91,7 @@ const mount = async (initial: Shown) => {
 
 beforeEach(() => {
   receipts.length = 0;
+  nextSend.held = null;
 });
 
 describe("the focused conversation's read state", () => {
@@ -112,6 +120,23 @@ describe("the focused conversation's read state", () => {
 
     expect(await chat.readCursor()).toBe(1_059);
     expect(receipts).toEqual([1_059]);
+  });
+
+  it("reports a position reached while a receipt was sending once that send settles, once", async () => {
+    let release = () => {};
+    nextSend.held = new Promise((resolve) => {
+      release = resolve;
+    });
+    const messages = [incoming(100), incoming(200), incoming(300)];
+    const chat = await mount({ messages, shownUpToSec: 100 });
+    await chat.show({ messages, shownUpToSec: 200 });
+    await chat.show({ messages, shownUpToSec: 300 });
+    expect(receipts).toEqual([100]);
+
+    await act(async () => release());
+    await settle();
+
+    expect(receipts).toEqual([100, 300]);
   });
 
   it("reads nothing before a row is on screen", async () => {

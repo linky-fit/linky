@@ -35,6 +35,8 @@ interface UseChatSeenReceiptSyncParams {
   recordSentSeenReceipt?: (peerPubkey: string, seenUpToSec: number) => boolean;
   /** Where each send is registered by client id, so its echo waits for its result. */
   ownSends?: OwnSeenReceiptSends | undefined;
+  /** Looks again once a send succeeds, sending a position that advanced while it ran. */
+  recheckAfterSend?: boolean;
 }
 
 /**
@@ -51,9 +53,14 @@ export const useChatSeenReceiptSync = ({
   sentUpToSecByPubkeyRef,
   recordSentSeenReceipt,
   ownSends,
+  recheckAfterSend = false,
 }: UseChatSeenReceiptSyncParams): void => {
   const { sendSeenReceipt } = useLinkstrCommands();
   const inFlightRef = React.useRef(false);
+  const [sendsSucceeded, countSuccess] = React.useReducer(
+    (count: number) => count + 1,
+    0,
+  );
 
   React.useEffect(() => {
     if (!documentVisible || route.kind !== "chat" || !selectedContact) return;
@@ -91,6 +98,7 @@ export const useChatSeenReceiptSync = ({
       inFlightRef.current = false;
       // Success means a relay accepted the copy to the peer.
       if (Exit.isSuccess(exit)) {
+        if (recheckAfterSend) countSuccess();
         return recordSentSeenReceipt?.(peerPubkey, target) ?? false;
       }
       // Roll back only our own optimistic bump; an echo may have raced past it.
@@ -105,8 +113,10 @@ export const useChatSeenReceiptSync = ({
     chatMessages,
     documentVisible,
     ownSends,
+    recheckAfterSend,
     route,
     seenReceiptsEnabledAtSec,
+    sendsSucceeded,
     recordSentSeenReceipt,
     selectedContact,
     sendSeenReceipt,

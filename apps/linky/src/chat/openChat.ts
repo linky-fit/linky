@@ -56,5 +56,9 @@ export const useOpenChatReadSync = ({
     [chatMessages, shownUpToSec],
   );
   useChatReadCursorSync({ ...params, chatMessages: shown });
-  useChatSeenReceiptSync({ ...params, chatMessages: shown });
+  useChatSeenReceiptSync({
+    ...params,
+    chatMessages: shown,
+    recheckAfterSend: true,
+  });
 };
