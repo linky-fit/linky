@@ -66,7 +66,18 @@ const chatWritesFailing = (failures: number) => {
       writtenOf: writes.writtenOf,
     });
   const stored = () => Effect.runPromise(real.messages.all);
-  return { deliver, stored, writes };
+  const send = (content: string) =>
+    writes.appendLocalNostrMessage({
+      contactId,
+      content,
+      createdAtSec: 1_700_000_200,
+      direction: "out",
+      pubkey: peerPubkey,
+      rumorId: null,
+      status: "pending",
+      wrapId: "",
+    });
+  return { deliver, send, stored, writes };
 };
 
 describe("a message delivered again", () => {
@@ -78,6 +89,16 @@ describe("a message delivered again", () => {
 
     expect(await again.written).toEqual({ ok: true });
     expect(await stored()).toHaveLength(1);
+  });
+
+  it("forgets its copy's insert once that settles", async () => {
+    const { deliver, writes } = chatWritesFailing(1);
+    const first = deliver();
+    await first.written;
+
+    expect(await writes.writtenOf(first.inserted?.messageId ?? "")).toEqual({
+      ok: true,
+    });
   });
 
   it("answers for now while its copy's insert is pending and then fails", async () => {
@@ -106,5 +127,19 @@ describe("a message delivered again", () => {
     expect(again.inserted).toBeNull();
     expect(await again.written).toEqual({ ok: true });
     expect(await stored()).toHaveLength(1);
+  });
+});
+
+describe("an outgoing message sent again in the same second", () => {
+  it("matches the row whose insert failed instead of storing a second row", async () => {
+    const { send, stored } = chatWritesFailing(1);
+    const first = send("hi");
+    expect((await first.written).ok).toBe(false);
+
+    const again = send("hi");
+
+    expect(again).toEqual({ id: first.id, written: expect.any(Promise) });
+    expect(await again.written).toEqual({ ok: true });
+    expect(await stored()).toHaveLength(0);
   });
 });
