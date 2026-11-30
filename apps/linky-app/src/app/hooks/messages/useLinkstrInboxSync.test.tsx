@@ -12,7 +12,7 @@ import {
 } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { Effect } from "effect";
-import { nsecEncode } from "nostr-tools/nip19";
+import { npubEncode, nsecEncode } from "nostr-tools/nip19";
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
@@ -125,7 +125,8 @@ const render = async (writes: {
       appendLocalNostrReaction,
       applyAppMessage: () => NO_WRITE,
       applyBankPaymentOfferSnapshot: () => [],
-      contacts: [],
+      // A saved contact: a reaction to an unknown sender's message waits for the sender to be saved.
+      contacts: [{ id: "contact-peer", npub: npubEncode(peer.pubkey) }],
       currentNsec: nsecEncode(me.secretKey),
       enabled: true,
       formatDisplayedAmountText: String,

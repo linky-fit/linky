@@ -13,6 +13,7 @@ import {
 import { getPublicKey } from "nostr-tools";
 import { describe, expect, it, vi } from "vitest";
 import { createSecretKey } from "../testing/nostrKeys";
+import { buildUnknownContactId } from "./contactIdentity";
 import { NO_WRITE } from "./storeWrite";
 import type {
   LocalNostrMessage,
@@ -542,6 +543,42 @@ describe("what a reaction's handling leaves for later", () => {
 
     expect(outcome).toEqual({ ok: true });
     expect(nextStart.appendLocalNostrReaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for an unknown sender to be saved before storing a reaction to their message", async () => {
+    const unknownSenderMessage = createStoredMessage({
+      contactId: buildUnknownContactId(peerPubkey) ?? "",
+    });
+    const beforeSaving = createHarness({ messages: [unknownSenderMessage] });
+    expect(
+      await processReactionInboxEvent(reactionAdded(), beforeSaving.ctx),
+    ).toEqual({ ok: true, forNow: true });
+
+    const afterSaving = createHarness({ messages: [createStoredMessage()] });
+    const outcome = await processReactionInboxEvent(
+      reactionAdded(),
+      afterSaving.ctx,
+    );
+
+    expect(outcome).toEqual({ ok: true });
+    expect(afterSaving.reactions).toEqual([
+      expect.objectContaining({
+        messageId: TARGET_RUMOR_ID,
+        wrapId: REACTION_ID,
+      }),
+    ]);
+  });
+
+  it("keeps an unknown sender's message final while a reaction to it waits for the sender to be saved", async () => {
+    const harness = createHarness();
+    await processReactionInboxEvent(reactionAdded(), harness.ctx);
+    harness.messages.push(
+      createStoredMessage({
+        contactId: buildUnknownContactId(peerPubkey) ?? "",
+      }),
+    );
+
+    expect(await retryDeferredReactions(harness.ctx)).toEqual({ ok: true });
   });
 
   it("keeps a message's outcome final while other reactions still wait", async () => {
