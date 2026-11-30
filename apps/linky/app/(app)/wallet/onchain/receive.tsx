@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../../src/navigation/NotBuilt";
+import { OnchainReceiveScreen } from "../../../../src/wallet/onchain/OnchainReceiveScreen";
 
-export default function OnchainReceiveScreen() {
-  return <NotBuilt kind="onchainReceive" />;
+export default function OnchainReceiveRoute() {
+  return <OnchainReceiveScreen />;
 }

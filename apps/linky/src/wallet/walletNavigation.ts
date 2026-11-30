@@ -1,6 +1,4 @@
 import { useAtomSet } from "@linky-fit/linkstr-react";
-import { useSetStatus } from "@linky-fit/linky-core/react/shell";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import type { SaveCashuDestination } from "@linky-fit/linky-core/react/wallet/useSaveCashuFromText";
 import type { ScanDestination } from "@linky-fit/linky-core/react/wallet/useScannedTextHandler";
 import {
@@ -11,6 +9,7 @@ import {
   lnAddressPayTargetAtom,
   lnInvoicePayTargetAtom,
 } from "@linky-fit/linky-core/state/wallet/contactPay";
+import { onchainSendPrefillAtom } from "@linky-fit/linky-core/state/wallet/onchainTransfers";
 import { useMemo } from "react";
 import { openTab, useNavigate, useTabsAtBottom } from "../navigation/navigate";
 
@@ -18,12 +17,11 @@ import { openTab, useNavigate, useTabsAtBottom } from "../navigation/navigate";
 export const useWalletNavigation = () => {
   const tabsAtBottom = useTabsAtBottom();
   const { push, replace } = useNavigate();
-  const setStatus = useSetStatus();
-  const { t } = useTranslation();
   const setLnAddressTarget = useAtomSet(lnAddressPayTargetAtom);
   const setLnInvoiceTarget = useAtomSet(lnInvoicePayTargetAtom);
   const setBankPaymentPayload = useAtomSet(bankPaymentPayloadAtom);
   const setBankPaymentEdits = useAtomSet(bankPaymentEditsAtom);
+  const setOnchainSendPrefill = useAtomSet(onchainSendPrefillAtom);
   return useMemo(() => {
     const leaveToWallet = () => openTab("wallet", tabsAtBottom);
     return {
@@ -54,7 +52,11 @@ export const useWalletNavigation = () => {
             push({ kind: "bankPayment" });
             return;
           case "onchainSend":
-            setStatus(t("screenNotBuilt"));
+            setOnchainSendPrefill({
+              payoutAddress: destination.payoutAddress,
+              amount: destination.amount ?? null,
+            });
+            push({ kind: "onchainSend" });
             return;
         }
       },
@@ -66,8 +68,7 @@ export const useWalletNavigation = () => {
     setBankPaymentPayload,
     setLnAddressTarget,
     setLnInvoiceTarget,
-    setStatus,
-    t,
+    setOnchainSendPrefill,
     tabsAtBottom,
   ]);
 };
