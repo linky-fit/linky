@@ -11,7 +11,9 @@ import {
 } from "@linky-fit/proxy-payment";
 import type { I18nKey, Translate } from "../i18n/index";
 import type { ContactRowLike } from "../types/appTypes";
-import type { FiatRates } from "../utils/displayAmounts";
+import type { DisplayCurrency, FiatRates } from "../utils/displayAmounts";
+import { formatInteger } from "../utils/formatting";
+import type { Lang } from "../i18n/index";
 
 interface SpdPaymentFieldRow {
   key: string;
@@ -221,3 +223,26 @@ export const applyBankPaymentEdits = (
     return { error: getEditError(error), payment: null };
   }
 };
+
+/**
+ * The transfer's amount in the display unit: approximate in the transfer's
+ * own currency when the user displays that one, else its sat value; empty
+ * while the sats are unknown.
+ */
+export const bankPaymentAmountText = (args: {
+  amount: number | null;
+  amountSat: number | null;
+  /** The transfer's currency code, lowercased like the display currencies. */
+  currency: string;
+  displayCurrency: DisplayCurrency;
+  displayUnit: string;
+  formatDisplayedAmountText: (amountSat: number) => string;
+  lang: Lang;
+}): string =>
+  args.displayCurrency === "hidden" && args.amount !== null
+    ? "*****"
+    : args.amount !== null && args.currency === args.displayCurrency
+      ? `~${formatInteger(Math.round(args.amount), args.lang)} ${args.displayUnit}`
+      : args.amountSat === null
+        ? ""
+        : args.formatDisplayedAmountText(args.amountSat);
