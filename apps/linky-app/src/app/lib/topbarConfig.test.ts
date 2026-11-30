@@ -3,7 +3,7 @@ import { encodeNpub, Pubkey } from "@linky-fit/linkstr";
 import { createIdFromString } from "@linky-fit/linksync";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Route } from "../../types/route";
-import { setBankPaymentOfferMinimized } from "@linky-fit/linky/platform/bankPaymentOfferStorage.web";
+import { setBankPaymentOfferMinimized } from "@linky-fit/linky/platform/browserBankPaymentOfferStorage.web";
 import {
   buildTopbar,
   buildTopbarLeading,
@@ -13,7 +13,7 @@ import {
   type BackActionContext,
 } from "./topbarConfig";
 
-vi.mock("@linky-fit/linky/platform/bankPaymentOfferStorage.web", () => ({
+vi.mock("@linky-fit/linky/platform/browserBankPaymentOfferStorage.web", () => ({
   setBankPaymentOfferMinimized: vi.fn(),
 }));
 
