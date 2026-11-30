@@ -1,12 +1,9 @@
 import { decodeNpub } from "@linky-fit/linkstr";
-import type {
-  ContactRowLike,
-  LocalNostrMessage,
-} from "@linky-fit/linky-core/types/appTypes";
+import type { ContactRowLike, LocalNostrMessage } from "../types/appTypes";
 import {
   parseCashuPaymentRequestMessage,
   type CashuPaymentRequestMessageInfo,
-} from "@linky-fit/linky-core/lib/paymentRequestMessage";
+} from "./paymentRequestMessage";
 
 export const isCurrentChatPaymentRequest = (
   reviewed: LocalNostrMessage,

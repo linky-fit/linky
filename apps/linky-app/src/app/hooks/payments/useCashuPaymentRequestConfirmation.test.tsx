@@ -12,7 +12,7 @@ import {
   needsPaymentRequestConfirmation,
   useCashuPaymentRequestConfirmation,
   type ReviewedCashuPaymentRequest,
-} from "./useCashuPaymentRequestConfirmation";
+} from "@linky-fit/linky-core/react/wallet/useCashuPaymentRequestConfirmation";
 
 const request = (amount: number | null): CashuPaymentRequestMessageInfo => ({
   amount,

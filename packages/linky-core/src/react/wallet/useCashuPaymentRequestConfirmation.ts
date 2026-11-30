@@ -1,14 +1,14 @@
 import { useAtom } from "@linky-fit/linkstr-react";
 import { useCallback } from "react";
-import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
+import type { CashuPaymentRequestMessageInfo } from "../../lib/paymentRequestMessage";
 import {
   pendingCashuPaymentRequestAtom,
   type PendingCashuPaymentRequest,
-} from "@linky-fit/linky-core/state/shell/confirmations";
+} from "../../state/shell/confirmations";
 import type {
   PaymentRequestQuote,
   QuotePaymentRequestOutcome,
-} from "@linky-fit/linky-core/state/wallet/payments";
+} from "../../state/wallet/payments";
 
 export type ReviewedCashuPaymentRequest = PendingCashuPaymentRequest & {
   readonly quote: PaymentRequestQuote;
