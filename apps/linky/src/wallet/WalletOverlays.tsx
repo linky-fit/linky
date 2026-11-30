@@ -6,17 +6,21 @@ import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { contactNewPrefillAtom } from "@linky-fit/linky-core/state/contacts/contactForm";
 import {
   lightningInvoiceQuoteAtom,
+  pendingCashuPaymentRequestAtom,
   pendingLightningInvoiceAtom,
   postPaySaveContactAtom,
   type LightningInvoiceQuoteState,
+  type PendingCashuPaymentRequest,
 } from "@linky-fit/linky-core/state/shell/confirmations";
 import { paidOverlayAtom } from "@linky-fit/linky-core/state/shell/paidOverlay";
 import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useMoveMintFunds } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
 import { makeExactAmountText } from "@linky-fit/linky-core/utils/exactAmountText";
+import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
-import { Button, Dialog, Notice, Stack, Text } from "@linky-fit/ui";
+import { encodeNpub } from "@linky-fit/linkstr";
+import { Button, Dialog, Notice, Stack, Text, TextField } from "@linky-fit/ui";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "../navigation/navigate";
 import { DisplayAmount } from "./DisplayAmount";
@@ -141,19 +145,8 @@ function LightningInvoiceConfirm({
   /** The fee estimate for `confirmation`; null before it was asked for. */
   readonly quote: LightningInvoiceQuoteState["outcome"] | null;
 }) {
-  const { lang, t } = useTranslation();
-  const { displayCurrency, fiatRates, formatDisplayedAmountText } =
-    useDisplayAmounts();
-  const exact = useMemo(
-    () =>
-      makeExactAmountText({
-        displayCurrency,
-        fiatRates,
-        formatDisplayedAmountText,
-        lang,
-      }).exact,
-    [displayCurrency, fiatRates, formatDisplayedAmountText, lang],
-  );
+  const { t } = useTranslation();
+  const exact = useExactAmount();
   const commands = useWalletCommands();
   const busy = useAtomValue(walletOpRunningAtom);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -206,6 +199,176 @@ function LightningInvoiceConfirm({
       onClose={() => commands?.().closeLightningInvoiceConfirmation()}
       onConfirm={async () => {
         await commands?.().confirmLightningInvoicePayment();
+      }}
+    />
+  );
+}
+
+const hostOf = (rawUrl: string): string | null => {
+  try {
+    return new URL(rawUrl).host || null;
+  } catch {
+    return null;
+  }
+};
+
+const useExactAmount = () => {
+  const { lang } = useTranslation();
+  const { displayCurrency, fiatRates, formatDisplayedAmountText } =
+    useDisplayAmounts();
+  return useMemo(
+    () =>
+      makeExactAmountText({
+        displayCurrency,
+        fiatRates,
+        formatDisplayedAmountText,
+        lang,
+      }).exact,
+    [displayCurrency, fiatRates, formatDisplayedAmountText, lang],
+  );
+};
+
+/**
+ * A NUT-18 payment request held for review: its amount (or a field for it),
+ * payee, paying mint and fees, and warnings for a mint it adds, a payee
+ * other than the conversation's and a plain-HTTP transport.
+ */
+function CashuPaymentRequestConfirm({
+  confirmation,
+}: {
+  readonly confirmation: PendingCashuPaymentRequest;
+}) {
+  const { t } = useTranslation();
+  const exact = useExactAmount();
+  const commands = useWalletCommands();
+  const busy = useAtomValue(walletOpRunningAtom);
+  const [amountText, setAmountText] = useState("");
+  const {
+    insufficientAmount,
+    quote,
+    recipientDiffers,
+    recipientName,
+    request,
+    summary,
+  } = confirmation;
+  const description = summary ?? request.description;
+  const recipient =
+    recipientName ||
+    (request.transportPubkeyHex !== null
+      ? formatShortNpub(encodeNpub(request.transportPubkeyHex))
+      : request.transportPostUrl !== null
+        ? (hostOf(request.transportPostUrl) ?? request.transportPostUrl)
+        : null);
+  const paymentMint =
+    quote === null
+      ? null
+      : formatMintHost(quote._tag === "Direct" ? quote.mint : quote.targetMint);
+  const insecureTransport =
+    request.transportPubkeyHex === null &&
+    (request.transportPostUrl ?? "").toLowerCase().startsWith("http://");
+  const close = () => commands?.().closeCashuPaymentRequestConfirmation();
+
+  const meta = (
+    <Stack alignItems="center" gap="$xxs">
+      {quote === null ? (
+        <TextField
+          label={t("payAmount")}
+          inputMode="numeric"
+          trailing="sat"
+          testID="payment-request-amount"
+          value={amountText}
+          onChangeText={(text) => setAmountText(text.replace(/\D/g, ""))}
+        />
+      ) : null}
+      {recipient ? (
+        <Caption>
+          {t("paymentRequestConfirmRecipient").replace(
+            "{recipient}",
+            recipient,
+          )}
+        </Caption>
+      ) : null}
+      {paymentMint ? (
+        <Caption>
+          {t("paymentRequestConfirmMint").replace("{mint}", paymentMint)}
+        </Caption>
+      ) : null}
+      {quote !== null && quote.fee > 0 ? (
+        <>
+          <Caption>
+            {t("paymentRequestFees").replace("{fee}", exact(quote.fee))}
+          </Caption>
+          <Caption>
+            {t("paymentRequestMaxTotal").replace(
+              "{total}",
+              exact(quote.amount + quote.fee),
+            )}
+          </Caption>
+        </>
+      ) : null}
+      {quote?._tag === "Lightning" && quote.addsMint && paymentMint ? (
+        <Notice
+          tone="accent"
+          title={t("paymentRequestAddMint").replace("{mint}", paymentMint)}
+        />
+      ) : null}
+      {recipientDiffers && recipient ? (
+        <Notice
+          tone="danger"
+          title={t("paymentRequestOtherRecipient").replace(
+            "{recipient}",
+            recipient,
+          )}
+        />
+      ) : null}
+      {insecureTransport ? (
+        <Notice
+          tone="danger"
+          title={t("paymentRequestInsecureTransportWarning")}
+        />
+      ) : null}
+    </Stack>
+  );
+
+  if (quote === null) {
+    const enteredAmount = Number.parseInt(amountText, 10);
+    const validAmount = Number.isFinite(enteredAmount) && enteredAmount > 0;
+    const insufficient = validAmount && enteredAmount === insufficientAmount;
+    return (
+      <PaymentConfirmDialog
+        testID="payment-request-confirm"
+        amountSat={null}
+        unknownAmountLabel={t("paymentRequestEnterAmount")}
+        label={t("paymentRequestConfirmTitle")}
+        confirmLabel={t("continue")}
+        cancelLabel={t("payCancel")}
+        description={description}
+        meta={meta}
+        busy={busy}
+        disabled={!validAmount || insufficient || commands === null}
+        disabledReason={insufficient ? t("payInsufficient") : undefined}
+        onClose={close}
+        onConfirm={async () => {
+          await commands?.().enterCashuPaymentRequestAmount(enteredAmount);
+        }}
+      />
+    );
+  }
+  return (
+    <PaymentConfirmDialog
+      testID="payment-request-confirm"
+      amountSat={quote.amount}
+      unknownAmountLabel={t("paymentRequestEnterAmount")}
+      label={t("paymentRequestConfirmTitle")}
+      confirmLabel={t("paySend")}
+      cancelLabel={t("payCancel")}
+      description={description}
+      meta={meta}
+      busy={busy}
+      disabled={commands === null}
+      onClose={close}
+      onConfirm={async () => {
+        await commands?.().confirmCashuPaymentRequest();
       }}
     />
   );
@@ -307,6 +470,7 @@ export function WalletOverlays() {
   const paidShowing = useAtomValue(paidOverlayAtom) !== null;
   const mintMoveOffer = useAtomValue(mintMoveOfferAtom);
   const pendingInvoice = useAtomValue(pendingLightningInvoiceAtom);
+  const pendingRequest = useAtomValue(pendingCashuPaymentRequestAtom);
   const invoiceQuote = useAtomValue(lightningInvoiceQuoteAtom);
   const [saveContact, setSaveContact] = useAtom(postPaySaveContactAtom);
   const balance = useLoadedBalance();
@@ -323,6 +487,8 @@ export function WalletOverlays() {
         }
       />
     );
+  if (pendingRequest)
+    return <CashuPaymentRequestConfirm confirmation={pendingRequest} />;
   if (mintMoveOffer) return <MintMoveConfirm offer={mintMoveOffer} />;
   if (saveContact)
     return (

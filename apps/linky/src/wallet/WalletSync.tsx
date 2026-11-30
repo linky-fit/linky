@@ -13,6 +13,8 @@ import {
   useContactsRepository,
   useTransactionsRepository,
 } from "@linky-fit/linky-core/react/useLinksync";
+import { useSaveNpubContact } from "@linky-fit/linky-core/react/contacts/useSaveNpubContact";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useProvideOwnerCommands } from "@linky-fit/linky-core/react/useProvideOwnerCommands";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import {
@@ -20,6 +22,7 @@ import {
   type Shortfall,
 } from "@linky-fit/linky-core/react/wallet/paymentUi";
 import { useAllowTestMints } from "@linky-fit/linky-core/react/wallet/useAllowTestMints";
+import { useCashuPaymentRequests } from "@linky-fit/linky-core/react/wallet/useCashuPaymentRequests";
 import { useCashuDomain } from "@linky-fit/linky-core/react/wallet/useCashuDomain";
 import { useDefaultMint } from "@linky-fit/linky-core/react/wallet/useDefaultMint";
 import { useDeferredReceiveRetry } from "@linky-fit/linky-core/react/wallet/useDeferredReceiveRetry";
@@ -76,10 +79,11 @@ import { receiveTokenDraftAtom } from "@linky-fit/linky-core/state/wallet/tokenA
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import type { StoredProof, TokenTransfer } from "@linky-fit/linkshu";
-import { useCallback, useEffect, useRef } from "react";
+import type { ContactId } from "@linky-fit/linksync";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useOpenChatId } from "../chat/openChat";
 import { readClipboardText, useCopyText } from "../contacts/clipboard";
-import { useCurrentRoute } from "../navigation/navigate";
+import { useCurrentRoute, useNavigate } from "../navigation/navigate";
 import { presetMints } from "../platform/config";
 import { useNetworkReady } from "../shell/useNetworkReady";
 import { useForgetTopupInvoiceRequestOffRoute } from "./topupInvoiceRequest";
@@ -339,9 +343,52 @@ export function WalletSync() {
     touchMintInfo,
   });
 
+  const { push } = useNavigate();
+  const openChatContact = useMemo(
+    () =>
+      openChatId === null
+        ? null
+        : (contacts.find((contact) => contact.id === openChatId) ?? null),
+    [contacts, openChatId],
+  );
+  const latestLocalMessages = useLatest(localMessages);
+  const paymentRequests = useCashuPaymentRequests({
+    autoPayLimit: useAtomValue(lightningInvoiceAutoPayLimitAtom),
+    chatMessages: useAtomValue(chatMessagesAtom(openChatId)),
+    contacts,
+    currentNpub,
+    dismissPaymentSending,
+    formatDisplayedAmountParts,
+    latestMessages: useCallback(
+      () => latestLocalMessages.current,
+      [latestLocalMessages],
+    ),
+    mainMintUrl: config.mainMintUrl,
+    nostrMessagesLocal: localMessages,
+    nostrMessagesRecent: recentMessages,
+    openChat: useCallback(
+      (id: ContactId) => push({ kind: "chat", id }),
+      [push],
+    ),
+    rememberFirstPayment: useRememberFirstPayment(),
+    reportShortfall,
+    saveNpubContact: useSaveNpubContact(),
+    // Unknown senders are not among the contacts, and their requests are not paid from the chat.
+    selectedChatContact: useMemo(
+      () => (openChatContact === null ? null : { isUnknownContact: false }),
+      [openChatContact],
+    ),
+    selectedContact: openChatContact,
+    setStatus,
+    showPaidOverlay,
+    showPaymentSending,
+    t,
+    walletOpRunning,
+  });
+
   const notBuilt = async () => setStatus(t("screenNotBuilt"));
   const handleScannedText = useScannedTextHandler({
-    canPayCashuRequest: () => false,
+    canPayCashuRequest: paymentRequests.canPayCashuRequest,
     closeScan: () => {},
     contacts,
     contactsRepository,
@@ -355,7 +402,7 @@ export function WalletSync() {
     onchainSendEnabled: useOnchainTransfersShown(),
     onContactIdentifierScanned: null,
     openSavedContact: () => {},
-    payCashuPaymentRequest: notBuilt,
+    payCashuPaymentRequest: paymentRequests.payCashuPaymentRequest,
     payLightningInvoiceWithCashu: lightning.payLightningInvoiceWithCashu,
     requestLightningInvoiceConfirmation: useAtomSet(
       pendingLightningInvoiceAtom,
@@ -372,17 +419,19 @@ export function WalletSync() {
   });
 
   useProvideOwnerCommands(walletCommandsAtom, {
-    closeCashuPaymentRequestConfirmation: notBuilt,
+    closeCashuPaymentRequestConfirmation:
+      paymentRequests.closeCashuPaymentRequestConfirmation,
     closeLightningInvoiceConfirmation:
       lightning.closeLightningInvoiceConfirmation,
     closeLnurlWithdrawConfirmation: notBuilt,
     closePaymentMintMeltConfirmation: notBuilt,
-    confirmCashuPaymentRequest: notBuilt,
+    confirmCashuPaymentRequest: paymentRequests.confirmCashuPaymentRequest,
     confirmLightningInvoicePayment: lightning.confirmLightningInvoicePayment,
     confirmLnurlWithdraw: notBuilt,
     confirmPaymentMintMelt: notBuilt,
-    enterCashuPaymentRequestAmount: notBuilt,
-    payChatPaymentRequest: notBuilt,
+    enterCashuPaymentRequestAmount:
+      paymentRequests.enterCashuPaymentRequestAmount,
+    payChatPaymentRequest: paymentRequests.onPayChatPaymentRequest,
     payLightningAddressWithCashu: lightning.payLightningAddressWithCashu,
     payLightningInvoiceWithCashu: lightning.payLightningInvoiceWithCashu,
     payOnchainTransferPaymentRequest: notBuilt,

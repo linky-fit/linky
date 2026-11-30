@@ -5,10 +5,14 @@ import type {
 } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
 import type { EstimateMintMoveOutcome } from "@linky-fit/linky-core/state/wallet/moveFunds";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
+import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import {
   lightningInvoiceQuoteAtom,
+  pendingCashuPaymentRequestAtom,
   pendingLightningInvoiceAtom,
+  type PendingCashuPaymentRequest,
 } from "@linky-fit/linky-core/state/shell/confirmations";
+import type { PaymentRequestQuote } from "@linky-fit/linky-core/state/wallet/payments";
 import { paidOverlayAtom } from "@linky-fit/linky-core/state/shell/paidOverlay";
 import { statusAtom } from "@linky-fit/linky-core/state/shell/status";
 import {
@@ -18,7 +22,7 @@ import {
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import { act } from "react";
 import { describe, expect, it, vi, type Mock } from "vitest";
-import { byTestId } from "../../test/dom";
+import { byTestId, typeInto } from "../../test/dom";
 import { render } from "../../test/render";
 import { fakeWalletCommands } from "../../test/walletCommands";
 
@@ -257,6 +261,107 @@ describe("WalletOverlays", () => {
           targetBalance: 10,
         },
       });
+    });
+  });
+
+  describe("a payment request held for review", () => {
+    const request: CashuPaymentRequestMessageInfo = {
+      amount: 1_000,
+      description: "coffee",
+      encodedRequest: "creqA",
+      lockTo: null,
+      mintUrls: ["https://target.example"],
+      mintsAdvisory: false,
+      outsideMintFee: 0,
+      preferredTransport: "nostr",
+      requestId: null,
+      transportNprofile: "nprofile",
+      transportPostUrl: null,
+      transportPubkeyHex: null,
+      transportRelays: [],
+      unit: "sat",
+    };
+    const direct: PaymentRequestQuote = {
+      _tag: "Direct",
+      amount: 1_000,
+      fee: 4,
+      mint: MintUrl.make("https://target.example"),
+      methodFee: 0,
+    };
+    const renderRequest = async (
+      overrides: Partial<PendingCashuPaymentRequest>,
+    ) => {
+      const wallet = fakeWalletCommands();
+      const registry = makeTestAppRegistry();
+      registry.set(walletCommandsAtom, wallet.owner);
+      registry.set(pendingCashuPaymentRequestAtom, {
+        request,
+        quote: direct,
+        chat: null,
+        recipientDiffers: false,
+        insufficientAmount: null,
+        recipientName: "Alice",
+        ...overrides,
+      });
+      await render(<WalletOverlays />, registry);
+      return wallet;
+    };
+
+    it("names the payee, the paying mint, the fees and the total, and pays a double tap once", async () => {
+      const wallet = await renderRequest({});
+      const text = document.body.textContent ?? "";
+      expect(text).toContain("Alice");
+      expect(text).toContain("target.example");
+      expect(text).toContain("4 sat");
+      expect(text).toContain("1,004 sat");
+      await act(async () => {
+        confirmButton()?.click();
+        confirmButton()?.click();
+      });
+      await act(async () => wallet.settle());
+      expect(wallet.commands.confirmCashuPaymentRequest).toHaveBeenCalledTimes(
+        1,
+      );
+    });
+
+    it("asks before adding the mint a payment over Lightning arrives at, and warns of another payee", async () => {
+      await renderRequest({
+        quote: {
+          _tag: "Lightning",
+          amount: 1_000,
+          fee: 60,
+          sourceMint: MintUrl.make("https://source.example"),
+          targetMint: "https://target.example",
+          addsMint: true,
+          moveAmount: 1_010,
+        },
+        recipientDiffers: true,
+      });
+      const text = document.body.textContent ?? "";
+      expect(text).toContain("target.example");
+      expect(byTestId(document.body, "payment-request-confirm")).not.toBeNull();
+      expect(text.match(/Alice/g)?.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it("takes the amount of an amountless request, and refuses the one no mint covers", async () => {
+      const wallet = await renderRequest({
+        request: { ...request, amount: null },
+        quote: null,
+        insufficientAmount: 500,
+      });
+      const input = byTestId<HTMLInputElement>(
+        document.body,
+        "payment-request-amount",
+      );
+      await typeInto(input, "500");
+      expect(confirmButton()?.hasAttribute("disabled")).toBe(true);
+      expect(document.body.textContent).toContain("Not enough funds.");
+      await typeInto(input, "21");
+      await act(async () => confirmButton()?.click());
+      await act(async () => wallet.settle());
+      expect(
+        wallet.commands.enterCashuPaymentRequestAmount,
+      ).toHaveBeenCalledExactlyOnceWith(21);
     });
   });
 });

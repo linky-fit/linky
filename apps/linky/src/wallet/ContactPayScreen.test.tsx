@@ -1,11 +1,16 @@
 import { createIdFromString } from "@linky-fit/linksync";
 import type { UseContactPaymentsParams } from "@linky-fit/linky-core/react/wallet/useContactPayments";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
-import { lnAddressPayTargetAtom } from "@linky-fit/linky-core/state/wallet/contactPay";
+import {
+  contactPaymentIntentAtom,
+  lnAddressPayTargetAtom,
+  payAmountAtom,
+} from "@linky-fit/linky-core/state/wallet/contactPay";
 import { MintUrl } from "@linky-fit/linkshu";
 import { router } from "expo-router";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { byTestId } from "../../test/dom";
 import { render } from "../../test/render";
 import { testRoute } from "../../test/route";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
@@ -48,6 +53,34 @@ vi.mock(
     };
   },
 );
+const requests: {
+  params:
+    | Parameters<
+        typeof import("@linky-fit/linky-core/react/wallet/useContactPaymentRequest").useContactPaymentRequest
+      >[0]
+    | null;
+  request: Mock<(options: { note: string | null }) => Promise<void>>;
+} = vi.hoisted(() => ({ params: null, request: vi.fn(async () => {}) }));
+vi.mock("@linky-fit/linky-core/react/wallet/useContactPaymentRequest", () => ({
+  useContactPaymentRequest: (params: NonNullable<typeof requests.params>) => {
+    requests.params = params;
+    return requests.request;
+  },
+}));
+vi.mock("@linky-fit/linky-core/state/messages/chatWrites", async () => {
+  const { Atom, AsyncResult } = await import("effect/reactivity");
+  return {
+    chatWritesAtom: Atom.make(
+      AsyncResult.success({
+        appendLocalNostrMessage: () => ({ id: "", written: Promise.resolve() }),
+        updateLocalNostrMessage: () => Promise.resolve({ ok: true }),
+      }),
+    ),
+  };
+});
+vi.mock("@linky-fit/linky-core/react/wallet/useWalletStorage", () => ({
+  usePaymentLog: () => ({ logPaymentEvent: () => {} }),
+}));
 vi.mock("./useBalance", () => ({
   useLoadedBalance: () => ({ cashuBalance: 500, cashuBalanceAfterMelt: 900 }),
 }));
@@ -57,8 +90,9 @@ vi.mock("./useMintMoveOffer", () => ({
 
 import { ContactPayScreen } from "./ContactPayScreen";
 
-const openPay = async () => {
+const openPay = async (intent: "pay" | "request" = "pay") => {
   const registry = makeTestAppRegistry();
+  registry.set(contactPaymentIntentAtom, intent);
   testRoute.params = {
     id: paramId("contactPay", "id", BOB, registry.get(deviceSaltAtom)),
   };
@@ -105,5 +139,30 @@ describe("ContactPayScreen", () => {
     act(() => fake.params?.openLnAddressPay("bob@pay.test"));
     expect(registry.get(lnAddressPayTargetAtom)).toBe("bob@pay.test");
     expect(router.push).toHaveBeenCalledWith("/payln");
+  });
+
+  it("asks the contact for the typed amount with the note, once for a double tap, and goes back to where it was opened", async () => {
+    const registry = await openPay("request");
+    await act(async () => registry.set(payAmountAtom, "2100"));
+    expect(byTestId(document.body, "pay-send")?.textContent).toContain(
+      "Request",
+    );
+    expect(requests.params?.contactId).toBe(BOB);
+    expect(requests.params?.selectedContact?.id).toBe(BOB);
+
+    let release = () => {};
+    requests.request.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (release = resolve)),
+    );
+    const send = byTestId(document.body, "pay-send");
+    await act(async () => {
+      send?.click();
+      send?.click();
+    });
+    await act(async () => release());
+    expect(requests.request).toHaveBeenCalledExactlyOnceWith({ note: null });
+
+    act(() => requests.params?.leaveTo("chat", BOB));
+    expect(router.replace).toHaveBeenCalled();
   });
 });
