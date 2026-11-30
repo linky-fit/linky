@@ -95,6 +95,10 @@ vi.mock(
 const tokenSends = vi.hoisted(
   (): Array<{ contact: string; tokenId: string }> => [],
 );
+/** While set, each token send stays in flight until it resolves. */
+const tokenSendsHeld = vi.hoisted((): { until: Promise<void> | null } => ({
+  until: null,
+}));
 vi.mock(
   "@linky-fit/linky-core/react/wallet/useWalletTokens",
   async (importOriginal) => {
@@ -118,6 +122,7 @@ vi.mock(
           ) => {
             setPick(null);
             tokenSends.push({ contact: contact.name ?? "", tokenId });
+            await tokenSendsHeld.until;
           },
         };
       },
@@ -150,6 +155,7 @@ describe("ContactsList", () => {
     view.peer = { candidate: null, searching: false };
     vi.mocked(router.push).mockClear();
     tokenSends.length = 0;
+    tokenSendsHeld.until = null;
   });
 
   it("says there are no contacts yet, with the add action", async () => {
@@ -290,6 +296,42 @@ describe("ContactsList", () => {
     expect(tokenSends).toEqual([{ contact: "Nostr", tokenId }]);
     expect(registry.get(tokenContactPickAtom)).toBeNull();
     expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing for a token picked again while its send to another contact is in flight", async () => {
+    view.sections = {
+      pinned: [],
+      conversations: [],
+      others: [
+        contact("Alice", { npub: "npub1alice" }),
+        contact("Bob", { npub: "npub1bob" }),
+      ],
+    };
+    let settle = () => {};
+    tokenSendsHeld.until = new Promise((resolve) => {
+      settle = resolve;
+    });
+    const tokenId = createId<"CashuOperation">();
+    const { container, registry } = await renderList((registry) =>
+      registry.set(tokenContactPickAtom, tokenId),
+    );
+    const press = (name: string) =>
+      act(async () => {
+        container.querySelector<HTMLElement>(`[aria-label="${name}"]`)?.click();
+      });
+
+    await press("Alice");
+    await act(async () => registry.set(tokenContactPickAtom, tokenId));
+    await press("Bob");
+    expect(tokenSends).toEqual([{ contact: "Alice", tokenId }]);
+
+    await act(async () => settle());
+    await act(async () => registry.set(tokenContactPickAtom, tokenId));
+    await press("Bob");
+    expect(tokenSends).toEqual([
+      { contact: "Alice", tokenId },
+      { contact: "Bob", tokenId },
+    ]);
   });
 
   it("opens a contact with an npub in its conversation and one without on its page", async () => {

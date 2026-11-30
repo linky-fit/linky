@@ -41,6 +41,7 @@ import { useSingleFlight } from "../useSingleFlight";
 import { TokenHandoff } from "./TokenHandoff";
 import { TokenProofStatus } from "./TokenProofStatus";
 import { TokenQr } from "./TokenQr";
+import { tokenSendsInFlightAtom } from "./tokenSendsInFlight";
 import { useRouteTransfer } from "./useRouteTransfer";
 import { useWalletTokens } from "./useWalletTokens";
 
@@ -133,6 +134,7 @@ function TokenDetail({
   const tokenAmount = transfer.amount;
   const mintDisplay = getMintDisplay(transfer.mint);
   const isIssued = isSend && transfer.status === "issued";
+  const sendingToContact = useAtomValue(tokenSendsInFlightAtom).includes(id);
   const isOpenSend = isSend && canReturnTransfer(transfer);
   const isFailedReceive =
     transfer.kind === "receive" && transfer.status === "failed";
@@ -258,7 +260,8 @@ function TokenDetail({
           <Button
             testID="token-send-to-contact"
             onPress={() => void tokens.startSendCashuTokenToContact(id)}
-            disabled={!tokenText.trim()}
+            loading={sendingToContact}
+            disabled={sendingToContact || !tokenText.trim()}
           >
             {t("cashuSendToContact")}
           </Button>

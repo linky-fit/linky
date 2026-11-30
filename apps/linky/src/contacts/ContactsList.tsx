@@ -82,6 +82,7 @@ import {
   type ReactElement,
 } from "react";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
+import { sendIssuedTokenOnce } from "../wallet/tokens/tokenSendsInFlight";
 import { useCurrentRoute, useNavigate } from "../navigation/navigate";
 import { paramId } from "../navigation/routes";
 import { ContactListRow, type ContactListRowProps } from "./ContactListRow";
@@ -141,7 +142,9 @@ const useContactRowProps = () => {
       const tokenId = registry.get(tokenContactPickAtom);
       if (tokenId === null) return;
       registry.set(tokenContactPickAtom, null);
-      void sendCashuTokenToContact(contact, tokenId);
+      void sendIssuedTokenOnce(registry, tokenId, () =>
+        sendCashuTokenToContact(contact, tokenId),
+      );
     },
     [
       openContactDetail,
