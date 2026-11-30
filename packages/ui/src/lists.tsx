@@ -14,6 +14,7 @@ import type {
 } from "react-native";
 import { Pressable } from "./controls";
 import { Avatar, Pill } from "./display";
+import { MeasuredCell } from "./list-cell";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
 import { GroupedSectionContext } from "./grouped-section";
@@ -423,6 +424,7 @@ export function VirtualList<T>({
       viewabilityConfigCallbackPairs={
         onViewableKeysChange ? viewabilityPairs : undefined
       }
+      CellRendererComponent={onViewableKeysChange ? MeasuredCell : undefined}
       scrollEventThrottle={onAwayFromStartChange ? 16 : undefined}
       onScrollToIndexFailed={({ averageItemLength, index }) => {
         // Rows far off screen are not measured yet: jump near, then retry once they render.
