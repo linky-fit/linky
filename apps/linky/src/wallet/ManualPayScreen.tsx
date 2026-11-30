@@ -1,4 +1,4 @@
-import { useAtomValue } from "@linky-fit/linkstr-react";
+import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 import {
   contactSearchFields,
@@ -9,23 +9,34 @@ import {
 import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { useOnchainTransfersShown } from "@linky-fit/linky-core/react/wallet/useOnchainTransfers";
 import { scanCommandsAtom } from "@linky-fit/linky-core/state/shell/scan";
+import { onchainSendPrefillAtom } from "@linky-fit/linky-core/state/wallet/onchainTransfers";
 import { formatMiddleDots } from "@linky-fit/linky-core/utils/formatting";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import { Button, ContactRow, Section, Stack, TextField } from "@linky-fit/ui";
+import {
+  Button,
+  ContactRow,
+  ListRow,
+  Section,
+  Stack,
+  TextField,
+} from "@linky-fit/ui";
 import { useMemo, useState } from "react";
 import { Keyboard } from "react-native";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate } from "../navigation/navigate";
 import { useSingleFlight } from "./useSingleFlight";
 
-/** A typed invoice, lightning address, LNURL or contact name, sent where the scanner would send it. */
+/** A typed invoice, lightning address, LNURL, bitcoin address or contact name, sent where the scanner would send it, and the way to an on-chain send. */
 export function ManualPayScreen() {
   const { t } = useTranslation();
   const { push } = useNavigate();
   const contacts = useContacts();
   const pictureByNpub = useNostrPictureByNpub();
   const scan = useAtomValue(scanCommandsAtom);
+  const onchainShown = useOnchainTransfersShown();
+  const setOnchainSendPrefill = useAtomSet(onchainSendPrefillAtom);
   const [value, setValue] = useState("");
   const query = value.trim();
   const normalizedQuery = normalizeSearch(query);
@@ -91,6 +102,17 @@ export function ManualPayScreen() {
             {t("manualPayContinue")}
           </Button>
         </Stack>
+        {onchainShown ? (
+          <ListRow
+            icon="Bitcoin"
+            title={t("onchainSendTitle")}
+            testID="manual-pay-onchain-send"
+            onPress={() => {
+              setOnchainSendPrefill(null);
+              push({ kind: "onchainSend" });
+            }}
+          />
+        ) : null}
         {suggestions.length > 0 ? (
           <Section title={t("manualPaySuggestions")}>
             {suggestions.map((contact) => {

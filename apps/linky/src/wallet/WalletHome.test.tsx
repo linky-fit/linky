@@ -1,3 +1,6 @@
+import { onchainTransfersAtom } from "@linky-fit/linky-core/state/wallet/onchainTransfers";
+import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
+import { onchainTransferViewFixture } from "@linky-fit/linky-core/testing/onchainTransfers";
 import { router } from "expo-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { byTestId, press } from "../../test/dom";
@@ -57,5 +60,18 @@ describe("WalletHome", () => {
     expect(pending?.textContent).toContain("12");
     await press(pending);
     expect(router.push).toHaveBeenCalledWith("/advanced/mints");
+  });
+
+  it("lists the on-chain transfers in progress under the balance, and no finished one", async () => {
+    const registry = makeTestAppRegistry();
+    registry.set(onchainTransfersAtom, [
+      onchainTransferViewFixture({ phase: "sent" }),
+      onchainTransferViewFixture({ phase: "completed" }),
+    ]);
+    const container = await render(<WalletHome />, registry);
+    expect(container.textContent).toContain("In progress");
+    expect(
+      container.querySelectorAll('[data-testid="onchain-transfer-row"]'),
+    ).toHaveLength(1);
   });
 });

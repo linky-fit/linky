@@ -1,7 +1,9 @@
 import { TransactionId } from "@linky-fit/linksync";
-import type { HistoryEntry } from "@linky-fit/linky-core/lib/onchainTransferHistory";
+import {
+  historyEntryTime,
+  type HistoryEntry,
+} from "@linky-fit/linky-core/lib/onchainTransferHistory";
 import { describeRecurringInterval } from "@linky-fit/linky-core/lib/recurringPaymentDisplay";
-import type { TransactionItem } from "@linky-fit/linky-core/lib/transactionHistory";
 import { useContactSummaries } from "@linky-fit/linky-core/react/contacts/useContactSummaries";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import {
@@ -23,27 +25,23 @@ import {
 import { useMemo, useState } from "react";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate } from "../navigation/navigate";
+import { OnchainTransferRow } from "./onchain/OnchainParts";
 import { TransactionRow } from "./TransactionRow";
 
 const PAGE_SIZE = 50;
 
-/** Runs of transactions from the same calendar day, newest first like the transactions. */
-const groupByDay = (items: ReadonlyArray<TransactionItem>) => {
-  const days: { key: string; atMs: number; items: TransactionItem[] }[] = [];
-  for (const item of items) {
-    const atMs = item.createdAtSec * 1000;
+/** Runs of entries from the same calendar day, newest first like the entries. */
+const groupByDay = (entries: ReadonlyArray<HistoryEntry>) => {
+  const days: { key: string; atMs: number; entries: HistoryEntry[] }[] = [];
+  for (const entry of entries) {
+    const atMs = historyEntryTime(entry) * 1000;
     const key = new Date(atMs).toDateString();
     const last = days.at(-1);
-    if (last?.key === key) last.items.push(item);
-    else days.push({ key, atMs, items: [item] });
+    if (last?.key === key) last.entries.push(entry);
+    else days.push({ key, atMs, entries: [entry] });
   }
   return days;
 };
-
-const isTransaction = (
-  entry: HistoryEntry,
-): entry is Extract<HistoryEntry, { kind: "transaction" }> =>
-  entry.kind === "transaction";
 
 function SectionHeading({ title }: { readonly title: string }) {
   return (
@@ -102,17 +100,13 @@ function RecurringPayments() {
   );
 }
 
-/** The transactions by day, fifty more per press. */
+/** The transactions and the finished on-chain transfers by day, fifty more per press. */
 function Transactions() {
   const history = useTransactionHistory();
   const { lang, t } = useTranslation();
   const { push } = useNavigate();
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  // On-chain transfers join the history with the on-chain stage.
-  const items = useMemo(
-    () => history.entries.filter(isTransaction).map(({ item }) => item),
-    [history.entries],
-  );
+  const items = history.entries;
   const days = useMemo(
     () => groupByDay(items.slice(0, visibleCount)),
     [items, visibleCount],
@@ -133,19 +127,26 @@ function Transactions() {
             grouped
             title={formatChatDayLabel(day.atMs, lang, t)}
           >
-            {day.items.map((item) => (
-              <TransactionRow
-                key={item.id}
-                history={history}
-                item={item}
-                onPress={() =>
-                  push({
-                    kind: "transaction",
-                    id: TransactionId.orThrow(item.id),
-                  })
-                }
-              />
-            ))}
+            {day.entries.map((entry) =>
+              entry.kind === "onchainTransfer" ? (
+                <OnchainTransferRow
+                  key={entry.transfer.id}
+                  transfer={entry.transfer}
+                />
+              ) : (
+                <TransactionRow
+                  key={entry.item.id}
+                  history={history}
+                  item={entry.item}
+                  onPress={() =>
+                    push({
+                      kind: "transaction",
+                      id: TransactionId.orThrow(entry.item.id),
+                    })
+                  }
+                />
+              ),
+            )}
           </Section>
         ))
       )}

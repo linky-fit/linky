@@ -4,7 +4,12 @@ import {
   scanCommandsAtom,
   type ScanCommands,
 } from "@linky-fit/linky-core/state/shell/scan";
+import {
+  onchainSendPrefillAtom,
+  onchainTransfersAtom,
+} from "@linky-fit/linky-core/state/wallet/onchainTransfers";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
+import { REGTEST_ADDRESS } from "@linky-fit/linky-core/testing/onchainTransfers";
 import { router } from "expo-router";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,8 +33,7 @@ const handleScannedText = vi.fn<ScanCommands["handleScannedText"]>(
     }),
 );
 
-const renderScreen = async () => {
-  const registry = makeTestAppRegistry();
+const renderScreen = async (registry = makeTestAppRegistry()) => {
   const commands: ScanCommands = {
     closeScan: () => {},
     cycleScanCamera: () => {},
@@ -121,5 +125,21 @@ describe("ManualPayScreen", () => {
     });
     await act(async () => settleScan());
     expect(handleScannedText).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens an empty on-chain send while the build knows an on-chain operator", async () => {
+    const hidden = await renderScreen();
+    expect(byTestId(hidden, "manual-pay-onchain-send")).toBeNull();
+
+    const registry = makeTestAppRegistry();
+    registry.set(onchainTransfersAtom, []);
+    registry.set(onchainSendPrefillAtom, {
+      payoutAddress: REGTEST_ADDRESS,
+      amount: null,
+    });
+    const container = await renderScreen(registry);
+    await press(byTestId(container, "manual-pay-onchain-send"));
+    expect(registry.get(onchainSendPrefillAtom)).toBeNull();
+    expect(router.push).toHaveBeenLastCalledWith("/wallet/onchain/send");
   });
 });

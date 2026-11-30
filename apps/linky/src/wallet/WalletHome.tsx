@@ -1,15 +1,26 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
+import { unfinishedOnchainTransfers } from "@linky-fit/linky-core/lib/onchainTransfers";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { useOnchainTransfers } from "@linky-fit/linky-core/react/wallet/useOnchainTransfers";
 import {
   useWalletBalance,
   useWalletInventory,
 } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
-import { Button, Icon, LoadingState, Pill, Row, Stack } from "@linky-fit/ui";
+import {
+  Button,
+  Icon,
+  LoadingState,
+  Pill,
+  Row,
+  Section,
+  Stack,
+} from "@linky-fit/ui";
 import { useNavigate } from "../navigation/navigate";
 import { DisplayAmount } from "./DisplayAmount";
+import { OnchainTransferRow } from "./onchain/OnchainParts";
 
 /** Tokens waiting for their mint; they are not part of the balance above them. */
 function WalletPendingReceives() {
@@ -43,7 +54,21 @@ function WalletPendingReceives() {
   );
 }
 
-/** The wallet tab: the balance in the display unit, its history, and receive and send. */
+/** The on-chain transfers still running, each opening its screen. */
+function PendingOnchainTransfers() {
+  const { t } = useTranslation();
+  const pending = unfinishedOnchainTransfers(useOnchainTransfers());
+  if (pending.length === 0) return null;
+  return (
+    <Section grouped title={t("onchainTransfersInProgress")}>
+      {pending.map((transfer) => (
+        <OnchainTransferRow key={transfer.id} transfer={transfer} />
+      ))}
+    </Section>
+  );
+}
+
+/** The wallet tab: the balance in the display unit, its history, the on-chain transfers in progress, and receive and send. */
 export function WalletHome() {
   const { t } = useTranslation();
   const { push } = useNavigate();
@@ -52,27 +77,30 @@ export function WalletHome() {
   const { cashuTotalBalance } = useWalletBalance(config.mainMintUrl);
   return (
     <Stack flexGrow={1} gap="$xxl" justifyContent="space-between">
-      <Stack alignItems="center" gap="$xs" paddingTop="$xxl">
-        {loaded ? (
-          <DisplayAmount
-            amount={cashuTotalBalance}
-            accessibilityLabel={t("cashuBalance")}
-            size="xl"
-            testID="wallet-balance"
-          />
-        ) : (
-          <LoadingState label={t("cashuBalance")} />
-        )}
-        <WalletPendingReceives />
-        <Button
-          variant="ghost"
-          size="sm"
-          icon="History"
-          testID="wallet-history-button"
-          onPress={() => push({ kind: "walletHistory" })}
-        >
-          {t("walletHistory")}
-        </Button>
+      <Stack gap="$xxl">
+        <Stack alignItems="center" gap="$xs" paddingTop="$xxl">
+          {loaded ? (
+            <DisplayAmount
+              amount={cashuTotalBalance}
+              accessibilityLabel={t("cashuBalance")}
+              size="xl"
+              testID="wallet-balance"
+            />
+          ) : (
+            <LoadingState label={t("cashuBalance")} />
+          )}
+          <WalletPendingReceives />
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="History"
+            testID="wallet-history-button"
+            onPress={() => push({ kind: "walletHistory" })}
+          >
+            {t("walletHistory")}
+          </Button>
+        </Stack>
+        <PendingOnchainTransfers />
       </Stack>
       <Row gap="$sm">
         <Button
