@@ -1,5 +1,4 @@
 import { useAtomValue, useOutboxResults } from "@linky-fit/linkstr-react";
-import { applyOnchainTransferAppMessage } from "@linky-fit/linky-core/lib/onchainTransferInbox";
 import { notifyOnchainTransferUpdate } from "@linky-fit/linky-core/lib/onchainTransferNotifications";
 import { applyOutboxResult } from "@linky-fit/linky-core/lib/outboxResults";
 import { useDisplayContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
@@ -43,6 +42,7 @@ import { useCallback, useMemo } from "react";
 import { useNavigate } from "../navigation/navigate";
 import { bankPaymentOfferStorage } from "../platform/bankPaymentOfferStorage";
 import { useInboxToastRoute } from "../proxy/openOffer";
+import { applyOnchainOperatorUpdate } from "../wallet/onchain/applyOperatorUpdate";
 import { useProxyPaymentOffers } from "../proxy/useProxyPaymentOffers";
 import { useAppActive } from "../shell/useAppActive";
 import { useOpenChatId, useOpenChatReadSync } from "./openChat";
@@ -180,7 +180,7 @@ export function MessagesSync({
   const operator = config.onchainOperator?.pubkey ?? null;
   const applyAppMessage = useCallback(
     (event: AppMessageReceived, delivery: InboxDelivery) =>
-      applyOnchainTransferAppMessage(event, {
+      applyOnchainOperatorUpdate(event, {
         operator,
         transfers: onchainTransfers,
         onUpdated: (update, transfer) => {
