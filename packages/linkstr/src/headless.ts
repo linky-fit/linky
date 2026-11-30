@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import type { Layer } from "effect";
 import { linkstrServices } from "./composition";
 import type { LinkstrServices } from "./composition";
+import type { HandledWrapStore } from "./inbox/HandledWrapStore";
 import type { InboxCursorStore } from "./inbox/InboxCursorStore";
 import type { OutboxStore } from "./outbox/OutboxStore";
 import type { NostrSecretKey, RelayUrl } from "./domain/primitives";
@@ -11,6 +12,7 @@ import type { NostrTransport } from "./services/NostrTransport";
 export interface LinkstrHeadlessConfig {
   readonly outboxStore?: Layer.Layer<OutboxStore> | undefined;
   readonly inboxCursorStore?: Layer.Layer<InboxCursorStore> | undefined;
+  readonly handledWrapStore?: Layer.Layer<HandledWrapStore> | undefined;
   readonly secretKey: NostrSecretKey;
   readonly allowInsecureLocalhost?: boolean | undefined;
   readonly readRelays: ReadonlyArray<RelayUrl>;
@@ -36,6 +38,7 @@ export const runLinkstr = <A, E>(
         secretKey: config.secretKey,
         outboxStore: config.outboxStore,
         inboxCursorStore: config.inboxCursorStore,
+        handledWrapStore: config.handledWrapStore,
         readRelays: config.readRelays,
         writeRelays: config.writeRelays ?? [],
         transport:

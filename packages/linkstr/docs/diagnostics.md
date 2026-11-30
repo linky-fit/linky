@@ -63,7 +63,7 @@ The resubscribe loops of the inbox and profile watch flip an unreachable relay b
 | Operations      | `OperationFailed`                                              | any vertical's send failed, or an outbox job failed                                                                |
 | Operations      | `PlainOperationSucceeded`                                      | a plain publish, a fetch, `outbox.enqueue`, `outbox.job`                                                           |
 | Inbox and watch | `InboxRouted`                                                  | the inbox produced a fact, including `WrapDropped`                                                                 |
-| Inbox and watch | `InboxWrapDeduped`                                             | a cross-relay duplicate was skipped                                                                                |
+| Inbox and watch | `InboxWrapDeduped`                                             | a cross-relay duplicate, or a wrap the `HandledWrapStore` holds, was skipped                                       |
 | Inbox and watch | `InboxWalkGivenUp`                                             | a relay stopped holding the inbox cursor after failing three attempts                                              |
 | Inbox and watch | `InboxEventUnconfirmed`                                        | linkstr-react's inbox handler rejected, so the event stays unconfirmed                                             |
 | Inbox and watch | `ProfileWatchRouted`                                           | `ProfileWatch` or `Listings.watch` routed or dropped (`ProfileEventDropped`, `ListingsEventDropped`) a plain event |

@@ -27,7 +27,7 @@ Both decoders return `null` on bad input instead of throwing; check before build
 
 ## Two ways to run
 
-Both take `secretKey`, `readRelays` and `writeRelays` (arrays of `RelayUrl`) and both accept optional `outboxStore` and `inboxCursorStore` layers (default: in-memory, so nothing survives a restart) and a `transport` layer (a test seam).
+Both take `secretKey`, `readRelays` and `writeRelays` (arrays of `RelayUrl`) and both accept optional `outboxStore` and `inboxCursorStore` layers (default: in-memory, so nothing survives a restart), an optional `handledWrapStore` layer (default: none, [inbox.md](./inbox.md#skipping-handled-wraps-handledwrapstore)) and a `transport` layer (a test seam).
 
 **`runLinkstr(config, effect)`** is the one-shot Promise runner: it builds every service over the config, runs the effect, and closes the relay pool. Use it in scripts, service workers and tests. Two calls mean two pools. `writeRelays` defaults to `[]` for read-only consumers; `allowInsecureLocalhost: true` lets the default transport open loopback `ws://` relays.
 

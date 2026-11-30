@@ -8,7 +8,7 @@ The atoms live in the registry React reads through `RegistryContext`; without a 
 
 ## Configure
 
-`linkstrConfigAtom` holds a `LinkstrConfig | null`. Set it when an identity is available; set it to `null` on logout. While it is null, every command resolves with a `LinkstrNotConfigured` failure. The config is `linkstrServices`'s plus `allowInsecureLocalhost` and `inspector`; key the `inboxCursorStore` storage by pubkey so switching accounts never reuses a cursor.
+`linkstrConfigAtom` holds a `LinkstrConfig | null`. Set it when an identity is available; set it to `null` on logout. While it is null, every command resolves with a `LinkstrNotConfigured` failure. The config is `linkstrServices`'s plus `allowInsecureLocalhost` and `inspector`; key the `inboxCursorStore` and `handledWrapStore` storage by pubkey so switching accounts never reuses a cursor or a handled wrap.
 
 Build the config from `identityFromNsec(nsec)` and relay strings filtered through `Schema.is(RelayUrl)`, and set it from one effect mounted near the root: `useAtomSet(linkstrConfigAtom)(config)`.
 
@@ -95,7 +95,7 @@ export const useInboxSync = (
 ```
 
 - Run **one** sync loop per app. The feed is single-consumer; fan out inside your handler by `_tag`.
-- Return the promise of what the handler stores; the event is acked when it resolves. A rejection leaves it unacked (`InboxEventUnconfirmed`).
+- Return the promise of what the handler stores; the event is acked when it resolves. Resolve to `"for-now"` when its effect is not stored yet: it is acked for now (`ackForNow`, [inbox.md](./inbox.md#skipping-handled-wraps-handledwrapstore)) and delivered again on a later open. A rejection leaves it unacked (`InboxEventUnconfirmed`).
 - `since` only matters on a first session with an empty cursor store ([inbox.md](./inbox.md#the-cursor-and-inboxcursorstore)).
 - The `fetchWrapEvent` command is the one-shot counterpart for notification opens.
 

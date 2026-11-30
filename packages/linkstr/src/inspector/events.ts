@@ -127,7 +127,7 @@ export class WireEventReceived extends Schema.TaggedClass<WireEventReceived>()(
   },
 ) {}
 
-/** The inbox skipped a wrap already handled from another relay. */
+/** The inbox skipped a wrap already handled from another relay or recorded in its `HandledWrapStore`. */
 export class InboxWrapDeduped extends Schema.TaggedClass<InboxWrapDeduped>()(
   "InboxWrapDeduped",
   {

@@ -1,6 +1,7 @@
 import { AtomRegistry } from "./index";
 import {
   ClientId,
+  HandledWrapStore,
   InboxCursorStore,
   NIP59_BACKDATE_MARGIN_SECONDS,
   RetractionDraft,
@@ -165,6 +166,48 @@ describe("wrapInboxAtom", () => {
       .toEqual([Math.max(first.created_at, second.created_at)]);
 
     unmount();
+  });
+
+  it.each([
+    ["records the wrap as handled when its handler resolves", undefined, true],
+    [
+      "only moves the cursor when its handler resolves for-now",
+      "for-now",
+      false,
+    ],
+  ] as const)("%s", async (_case, handledAs, recorded) => {
+    const wrap = await wrapFromBob(firstReaction);
+    const registry = AtomRegistry.make();
+    const subscriptions: Array<FakeSubscription> = [];
+    const saved: Array<UnixSeconds> = [];
+    const handledWraps: Array<WrapId> = [];
+
+    registry.set(linkstrConfigAtom, {
+      ...twoRelayConfig(alice, [], subscriptions),
+      inboxCursorStore: Layer.succeed(InboxCursorStore, {
+        load: Effect.succeed(null),
+        save: (cursor) => Effect.sync(() => saved.push(cursor)),
+      }),
+      handledWrapStore: Layer.succeed(HandledWrapStore, {
+        has: () => Effect.succeed(false),
+        record: (wrapId) => Effect.sync(() => handledWraps.push(wrapId)),
+        forgetBefore: () => Effect.void,
+      }),
+    });
+    registry.set(wrapInboxHandlerAtom, {
+      onEvent: () => Promise.resolve(handledAs),
+    });
+    const unmount = registry.mount(wrapInboxAtom);
+
+    await expect.poll(() => subscriptions.length).toBe(2);
+    for (const subscription of subscriptions) subscription.eose();
+    subscriptions[0]?.onEvent(wrap);
+
+    await expect.poll(() => saved).toEqual([wrap.created_at]);
+    expect(handledWraps).toEqual(recorded ? [wrap.id] : []);
+
+    unmount();
+    registry.dispose();
   });
 
   it("reports an event whose handler rejects and leaves it unconfirmed", async () => {

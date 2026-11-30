@@ -4,6 +4,7 @@ import { AppMessages } from "./appMessages/AppMessages";
 import { BankOffers } from "./bankOffers/BankOffers";
 import { Chat } from "./chat/Chat";
 import type { NostrSecretKey, RelayUrl } from "./domain/primitives";
+import { HandledWrapStore } from "./inbox/HandledWrapStore";
 import { InboxCursorStore } from "./inbox/InboxCursorStore";
 import { WrapInbox } from "./inbox/WrapInbox";
 import { Listings } from "./listings/Listings";
@@ -36,6 +37,8 @@ export interface LinkstrServicesConfig {
   readonly outboxStore?: Layer.Layer<OutboxStore> | undefined;
   /** Durable inbox cursor storage; defaults to non-durable in-memory storage. */
   readonly inboxCursorStore?: Layer.Layer<InboxCursorStore> | undefined;
+  /** Wraps handled for good, skipped before decrypting; without it every backfill unwraps again. */
+  readonly handledWrapStore?: Layer.Layer<HandledWrapStore> | undefined;
 }
 
 /**
@@ -65,6 +68,7 @@ export const linkstrServices = (config: LinkstrServicesConfig) =>
     SeenReceipts.layer,
     WrapInbox.layer.pipe(
       Layer.provide(config.inboxCursorStore ?? InboxCursorStore.inMemory),
+      Layer.provide(config.handledWrapStore ?? Layer.empty),
     ),
     Profiles.layer,
     ProfileWatch.layer,
