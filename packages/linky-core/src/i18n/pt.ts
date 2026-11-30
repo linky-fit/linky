@@ -1009,6 +1009,8 @@ export const pt = {
   spdPaymentConstantSymbol: "Símbolo constante",
   spdPaymentMessage: "Mensagem",
   spdPaymentDueDate: "Vencimento",
+  spdPaymentDueDateClear: "Limpar o vencimento",
+  spdPaymentDueDateNone: "Sem vencimento",
   spdPaymentEditFields: "Editar dados",
   spdPaymentEditConfirm: "Confirmar alterações",
   spdPaymentEditInvalid: "Os dados de pagamento editados não são válidos.",

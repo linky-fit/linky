@@ -1,6 +1,26 @@
+import { IconButton } from "./controls";
 import { TextField } from "./fields";
 import type { DateTimeFieldProps } from "./date-time-field";
 
-export function DateTimeField(props: DateTimeFieldProps) {
-  return <TextField type="datetime-local" {...props} />;
+export function DateTimeField({
+  mode = "datetime",
+  clearLabel,
+  ...props
+}: DateTimeFieldProps) {
+  return (
+    <TextField
+      type={mode === "date" ? "date" : "datetime-local"}
+      trailing={
+        clearLabel && props.value ? (
+          <IconButton
+            size="sm"
+            icon="X"
+            accessibilityLabel={clearLabel}
+            onPress={() => props.onChangeText("")}
+          />
+        ) : undefined
+      }
+      {...props}
+    />
+  );
 }

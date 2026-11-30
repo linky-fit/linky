@@ -119,6 +119,7 @@ export const fields: Section = {
     },
     DateTimeField: () => {
       const [when, setWhen] = useState("2026-12-01T09:30");
+      const [due, setDue] = useState("");
       return (
         <UI.Stack>
           <UI.DateTimeField
@@ -133,6 +134,14 @@ export const fields: Section = {
             value="2026-11-01T09:30"
             onChangeText={() => {}}
             error="This time has already passed"
+          />
+          <UI.DateTimeField
+            label="Due date"
+            mode="date"
+            value={due}
+            onChangeText={setDue}
+            placeholder="No due date"
+            clearLabel="Clear the due date"
           />
         </UI.Stack>
       );

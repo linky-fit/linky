@@ -1002,6 +1002,8 @@ export const sk = {
   spdPaymentConstantSymbol: "Konštantný symbol",
   spdPaymentMessage: "Správa",
   spdPaymentDueDate: "Splatnosť",
+  spdPaymentDueDateClear: "Vymazať splatnosť",
+  spdPaymentDueDateNone: "Bez splatnosti",
   spdPaymentEditFields: "Upraviť údaje",
   spdPaymentEditConfirm: "Potvrdiť úpravy",
   spdPaymentEditInvalid: "Upravené údaje platby nie sú platné.",

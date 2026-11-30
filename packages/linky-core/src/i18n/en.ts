@@ -992,6 +992,8 @@ export const en = {
   spdPaymentConstantSymbol: "Constant symbol",
   spdPaymentMessage: "Message",
   spdPaymentDueDate: "Due date",
+  spdPaymentDueDateClear: "Clear the due date",
+  spdPaymentDueDateNone: "No due date",
   spdPaymentEditFields: "Edit details",
   spdPaymentEditConfirm: "Confirm changes",
   spdPaymentEditInvalid: "The edited payment details are not valid.",
