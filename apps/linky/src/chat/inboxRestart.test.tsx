@@ -1,4 +1,7 @@
 import {
+  BankOfferDraft,
+  BankOfferId,
+  BankOffers,
   Chat,
   Emoji,
   encodeNpub,
@@ -50,6 +53,11 @@ import type {
   NewLocalNostrReaction,
 } from "@linky-fit/linky-core/types/appTypes";
 import { makeConversationsRepository } from "@linky-fit/linksync";
+import {
+  applyBankPaymentOfferSnapshot,
+  emptyBankPaymentOfferState,
+  type BankPaymentOfferState,
+} from "@linky-fit/proxy-payment";
 import { Effect, Layer } from "effect";
 import { act, useMemo } from "react";
 import { createRoot } from "react-dom/client";
@@ -112,6 +120,8 @@ interface Device {
   readonly storedMessages: Array<NewLocalNostrMessage>;
   readonly storedReactions: Array<NewLocalNostrReaction>;
   readonly published: Array<PublishedEvent>;
+  /** Each state of the proxy payment offers since this start, rebuilt in memory as the app keeps them. */
+  readonly offerStates: Array<BankPaymentOfferState>;
 }
 
 const newDevice = (): Device => {
@@ -123,6 +133,7 @@ const newDevice = (): Device => {
     storedMessages: [],
     storedReactions: [],
     published: [],
+    offerStates: [],
   };
 };
 
@@ -166,7 +177,16 @@ const Probe = ({ device, enabled, chatOpen }: ProbeProps) => {
       };
     },
     applyAppMessage: () => NO_WRITE,
-    applyBankPaymentOfferSnapshot: () => [],
+    applyBankPaymentOfferSnapshot: (event) => {
+      const applied = applyBankPaymentOfferSnapshot(
+        device.offerStates.at(-1) ?? emptyBankPaymentOfferState,
+        event,
+        me.pubkey,
+        nowSec(),
+      );
+      device.offerStates.push(applied.state);
+      return applied.accepted;
+    },
     contacts: [],
     currentNsec: encodeNsec(me.secretKey),
     enabled,
@@ -250,6 +270,7 @@ const startApp = async (
 ) => {
   unwraps.count = 0;
   const subscriptions: Array<FakeSubscription> = [];
+  device.offerStates.splice(0);
   const registry = makeTestAppRegistry({
     ports: device.ports,
     session: signedInSession({ nsec: encodeNsec(me.secretKey) }),
@@ -391,6 +412,37 @@ describe("the inbox across starts of the app", () => {
     await expect
       .poll(() => device.storedReactions.map(({ messageId }) => messageId))
       .toEqual([target]);
+    await second.stop();
+  });
+
+  it("delivers a proxy payment offer again after a restart, so the offer is known again", async () => {
+    const device = newDevice();
+    const offer = await wrapOf(
+      peer,
+      me,
+      Effect.flatMap(BankOffers, (offers) =>
+        offers.send(
+          new BankOfferDraft({
+            to: me.pubkey,
+            offerId: BankOfferId.make("offer-1"),
+            offerer: peer.pubkey,
+            status: "offered",
+            amountText: "250 CZK",
+            text: "Can you pay this for me?",
+            amountSat: 4200,
+          }),
+        ),
+      ),
+    );
+
+    const first = await startApp(device, [offer]);
+    await expect.poll(() => device.offerStates.at(-1)?.offers.length).toBe(1);
+    await afterStoreWrites();
+    await first.stop();
+
+    const second = await startApp(device, [offer]);
+    await expect.poll(() => device.offerStates.at(-1)?.offers.length).toBe(1);
+    expect(second.takeUnwraps()).toBe(1);
     await second.stop();
   });
 

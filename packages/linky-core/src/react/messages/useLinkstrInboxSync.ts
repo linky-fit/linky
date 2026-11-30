@@ -332,7 +332,8 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
               },
               notificationsCtx,
             );
-          return NO_WRITE;
+          // The offers live in memory, so every open rebuilds them from the snapshots.
+          return FOR_NOW;
         }
         case "SeenReceiptReceived":
           return applySeenReceiptReceived(event, seenReceiptCtx);
