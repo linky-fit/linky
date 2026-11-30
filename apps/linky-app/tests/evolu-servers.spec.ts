@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { MOBILE_VIEWPORT, setBaseStorage } from "./helpers/appState";
 import { setRandomIdentityStorage } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
+import { expectRoute, gotoRoute, onExpoBuild } from "./helpers/routes";
 import { EVOLU_RELAY_URL } from "./helpers/stack";
 
 test.use({ serviceWorkers: "block", viewport: MOBILE_VIEWPORT });
@@ -16,7 +17,7 @@ test("recommended relays stay configured while the user's own relays come and go
   await page.addInitScript(() =>
     localStorage.setItem("linky.inspector_enabled", "true"),
   );
-  await page.goto("/#evolu-servers");
+  await gotoRoute(page, "evolu-servers");
   const rows = page.getByTestId("evolu-server-list").getByRole("button");
   const recommended = rows.filter({ hasText: EVOLU_RELAY_URL });
   const custom = rows.filter({ hasText: "wss://sync.example.com" });
@@ -36,7 +37,7 @@ test("recommended relays stay configured while the user's own relays come and go
     page.getByRole("button", { name: "Remove server", exact: true }),
   ).toHaveCount(0);
   await page.getByRole("switch", { name: "Offline", exact: true }).click();
-  await page.goto("/#evolu-servers");
+  await gotoRoute(page, "evolu-servers");
   await expect(noBackupWarning).toBeVisible();
   await page.reload();
   await expect(noBackupWarning).toBeVisible();
@@ -49,7 +50,17 @@ test("recommended relays stay configured while the user's own relays come and go
   await expect(rows).toHaveCount(2);
   await expect(custom).not.toContainText("Recommended");
   await expect(noBackupWarning).not.toBeVisible();
-  await page.goto("/#advanced/inspector/timeline");
+  if (onExpoBuild()) {
+    // A path load restarts the Expo app, whose live timeline is in memory, so it opens in place.
+    await page.locator("[data-testid=topbar-back]:visible").click();
+    await expectRoute(page, "settings");
+    for (const kind of [
+      "advanced",
+      "advancedInspector",
+      "advancedInspectorTimeline",
+    ])
+      await page.locator(`[data-testid=open-${kind}]:visible`).click();
+  } else await gotoRoute(page, "advanced/inspector/timeline");
   await page
     .getByRole("searchbox", { name: "Filter rows" })
     .fill("evolu.serversChanged");
@@ -58,7 +69,7 @@ test("recommended relays stay configured while the user's own relays come and go
       .getByText("Updated Evolu servers; reload required", { exact: true })
       .first(),
   ).toBeVisible();
-  await page.goto("/#evolu-servers");
+  await gotoRoute(page, "evolu-servers");
   await page.reload();
   await expect(rows).toHaveCount(2);
 
@@ -68,7 +79,7 @@ test("recommended relays stay configured while the user's own relays come and go
       .getByRole("button", { name: "Remove server", exact: true })
       .click();
   }
-  await expect(page).toHaveURL(/#evolu-servers$/);
+  await expectRoute(page, "evolu-servers");
   await page.reload();
   await expect(rows).toHaveCount(1);
   await expect(recommended).toBeVisible();
