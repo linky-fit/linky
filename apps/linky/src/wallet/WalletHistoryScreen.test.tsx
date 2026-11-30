@@ -1,3 +1,4 @@
+import type { HistoryEntry } from "@linky-fit/linky-core/lib/onchainTransferHistory";
 import { onchainTransferViewFixture } from "@linky-fit/linky-core/testing/onchainTransfers";
 import { router } from "expo-router";
 import { describe, expect, it, vi } from "vitest";
@@ -5,7 +6,9 @@ import { byTestId, press } from "../../test/dom";
 import { render } from "../../test/render";
 
 const orders = vi.hoisted(() => ({ list: [] }));
-const history: { entries: unknown[] } = vi.hoisted(() => ({ entries: [] }));
+const history: { entries: ReadonlyArray<HistoryEntry> } = vi.hoisted(() => ({
+  entries: [],
+}));
 vi.mock(
   "@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders",
   async (importOriginal) => ({
