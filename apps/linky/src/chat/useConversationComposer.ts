@@ -157,6 +157,13 @@ export const useConversationComposer = (
     () => setEdits(withoutEntry(chatId)),
     [chatId, setEdits],
   );
+  /** Ends the edit with its text moved into the draft, after the draft's own text on a line of its own. */
+  const endEditKeepingText = useCallback(() => {
+    const text = registry.get(editsAtom)[chatId]?.text ?? "";
+    setEdits(withoutEntry(chatId));
+    if (!text.trim()) return;
+    setDraft((draft) => (draft.trim() ? `${draft}\n${text}` : text));
+  }, [chatId, registry, setDraft, setEdits]);
   const clear = useCallback(() => {
     onCancelReply();
     onCancelEdit();
@@ -169,6 +176,7 @@ export const useConversationComposer = (
       editContext,
       editIsSendable,
       endEdit,
+      endEditKeepingText,
       onCancelEdit,
       onCancelReply,
       onEditChatMessage,
@@ -188,6 +196,7 @@ export const useConversationComposer = (
       editContext,
       editIsSendable,
       endEdit,
+      endEditKeepingText,
       onCancelEdit,
       onCancelReply,
       onEditChatMessage,

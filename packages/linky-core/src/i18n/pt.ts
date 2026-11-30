@@ -615,6 +615,8 @@ export const pt = {
   chatReplyUnavailable: "Mensagem original indisponível",
   chatEditing: "Editando",
   chatEdited: "editada",
+  chatEditNoLongerPossible:
+    "Esta mensagem não pode mais ser editada. Seu texto ficou no campo de mensagem.",
   chatUnreadDivider: "Novas mensagens",
   send: "Enviar",
 

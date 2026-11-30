@@ -1,5 +1,7 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { DELETED_MESSAGE_CONTENT } from "@linky-fit/linky-core/lib/deletedMessage";
+import { en } from "@linky-fit/linky-core/i18n/en";
+import { toastsAtom } from "@linky-fit/linky-core/state/shell/toasts";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import type { ChatSelectedContact } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import type {
@@ -232,10 +234,9 @@ describe("a conversation's reply and edit", () => {
     expect(chat(A).composer.text).toBe("unsent");
   });
 
-  it("is cleared at send without sending anything when its message was deleted meanwhile", async () => {
+  it("ends at send without sending when its message was deleted meanwhile, telling the user and leaving the typed text in the field", async () => {
     const registry = makeTestAppRegistry();
     await renderBoth(registry);
-    await run(() => chat(A).composer.setText("unsent"));
     await run(() => chat(A).composer.onEditChatMessage(messagesOf[A][1]!));
     await run(() => chat(A).composer.setText("edited"));
 
@@ -245,6 +246,23 @@ describe("a conversation's reply and edit", () => {
     expect(outgoing.edited).toEqual([]);
     expect(outgoing.sent).toEqual([]);
     expect(chat(A).composer.editContext).toBeNull();
-    expect(chat(A).composer.text).toBe("unsent");
+    expect(chat(A).composer.text).toBe("edited");
+    expect(registry.get(toastsAtom).map(({ message }) => message)).toEqual([
+      en.chatEditNoLongerPossible,
+    ]);
+  });
+
+  it("puts the text of an edit that can no longer be sent after the chat's draft", async () => {
+    const registry = makeTestAppRegistry();
+    await renderBoth(registry);
+    await run(() => chat(A).composer.setText("unsent"));
+    await run(() => chat(A).composer.onEditChatMessage(messagesOf[A][1]!));
+    await run(() => chat(A).composer.setText("edited"));
+
+    await run(() => registry.set(deletedIdsAtom, ["a2"]));
+    await run(() => chat(A).send());
+
+    expect(outgoing.sent).toEqual([]);
+    expect(chat(A).composer.text).toBe("unsent\nedited");
   });
 });

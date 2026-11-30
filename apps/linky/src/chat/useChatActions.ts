@@ -12,7 +12,7 @@ import { useEditChatMessage } from "@linky-fit/linky-core/react/messages/useEdit
 import { useMessageWrites } from "@linky-fit/linky-core/react/messages/useMessageWrites";
 import { useSendChatMessage } from "@linky-fit/linky-core/react/messages/useSendChatMessage";
 import { useSendReaction } from "@linky-fit/linky-core/react/messages/useSendReaction";
-import { useSetStatus } from "@linky-fit/linky-core/react/shell";
+import { usePushToast, useSetStatus } from "@linky-fit/linky-core/react/shell";
 import {
   useConversationsRepository,
   useUnknownSendersRepository,
@@ -44,6 +44,7 @@ export const useChatActions = (
 ) => {
   const { t } = useTranslation();
   const setStatus = useSetStatus();
+  const pushToast = usePushToast();
   const copyText = useCopyText();
   const chatWrites = useAtomSuspense(chatWritesAtom).value;
   const currentNsec = useAtomValue(currentNsecAtom);
@@ -109,7 +110,10 @@ export const useChatActions = (
     try {
       if (editContext) {
         if (composer.editIsSendable()) await editChatMessage();
-        else composer.onCancelEdit();
+        else {
+          composer.endEditKeepingText();
+          pushToast(t("chatEditNoLongerPossible"));
+        }
       } else {
         sentDraftRef.current = chatDraft;
         await sendChatMessage();
@@ -118,7 +122,15 @@ export const useChatActions = (
       runningRef.current = false;
       sentDraftRef.current = null;
     }
-  }, [chatDraft, composer, editChatMessage, editContext, sendChatMessage]);
+  }, [
+    chatDraft,
+    composer,
+    editChatMessage,
+    editContext,
+    pushToast,
+    sendChatMessage,
+    t,
+  ]);
 
   const declinePaymentRequest = useCallback(
     async (message: LocalNostrMessage) => {
