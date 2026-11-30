@@ -27,6 +27,7 @@
     "tamagui": "2.7.7"
   },
   "peerDependencies": {
+    "@react-native-community/datetimepicker": ">=9.2.1 <10",
     "react": ">=19.3.0 <20",
     "react-dom": ">=19.3.0 <20",
     "react-native": ">=0.88 <0.89",
@@ -47,6 +48,7 @@
   },
   "devDependencies": {
     "@linky-fit/config": "workspace:*",
+    "@react-native-community/datetimepicker": "9.2.1",
     "@types/node": "^24.10.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

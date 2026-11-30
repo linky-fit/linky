@@ -58,6 +58,8 @@ export type {
 } from "./controls";
 export { TextField } from "./fields";
 export type { TextFieldProps } from "./fields";
+export { DateTimeField } from "./date-time-field";
+export type { DateTimeFieldProps } from "./date-time-field";
 export { SelectField } from "./select-field";
 export type { SelectFieldProps, SelectOption } from "./select-field";
 export { keepInputFocus } from "./focus";

@@ -37,6 +37,7 @@
     "@linky-fit/linky-site": "workspace:*",
     "@linky-fit/recurring-payment": "workspace:*",
     "@linky-fit/ui": "workspace:*",
+    "@react-native-community/datetimepicker": "9.2.1",
     "effect": "^4.0.0",
     "expo": "~58.1.0",
     "expo-asset": "~58.0.21",
