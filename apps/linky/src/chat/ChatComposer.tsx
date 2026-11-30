@@ -272,6 +272,7 @@ export function ChatComposer({
                   $compact={{ flex: 1 }}
                   onPress={payment.request}
                   disabled={payment.busy}
+                  testID="chat-request"
                 >
                   {t("requestPayment")}
                 </Button>
