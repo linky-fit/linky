@@ -11,6 +11,7 @@ const phone = vi.hoisted(() => ({
   kv: new Map<string, string>(),
   secrets: new Map<string, string>(),
   databases: new Set<string>(),
+  inspectorLogRows: 0,
   failing: new Set<string>(),
   readSecret: vi.fn((key: string) => Promise.resolve(phone.secrets.get(key))),
 }));
@@ -21,6 +22,16 @@ vi.mock("./deviceStorage.native", () => ({
     setItem: (key: string, value: string) => void phone.kv.set(key, value),
   },
   clearDeviceStorage: () => phone.kv.clear(),
+}));
+
+vi.mock("../inspector/appInspector", () => ({
+  appInspector: {
+    log: {
+      clear: async () => {
+        phone.inspectorLogRows = 0;
+      },
+    },
+  },
 }));
 
 vi.mock("./secureStore.native", () => ({
@@ -59,12 +70,14 @@ const signInAndLogOut = async () => {
   phone.kv = new Map([[WALLET_COUNTER, "7"]]);
   phone.secrets = new Map([[NSEC, "nsec1"]]);
   phone.databases = new Set([phone.database]);
+  phone.inspectorLogRows = 3;
   phone.failing = new Set();
   phone.readSecret.mockClear();
   await wipeDeviceData(makeTestAppRegistry());
 };
 
-const signedOutWithNothingLeft = () => phone.kv.size + phone.secrets.size === 0;
+const signedOutWithNothingLeft = () =>
+  phone.kv.size + phone.secrets.size + phone.inspectorLogRows === 0;
 
 describe("logging out on a phone", () => {
   it("finishes at the next start without reading a secret, past a database that is not deleted, and keeps the logout pending while the secure store is unavailable", async () => {

@@ -1,40 +1,74 @@
 import { parseCollectedInspectorRow } from "@linky-fit/linky-core/inspector/inspectorRows";
-import { Storage } from "expo-sqlite/kv-store";
 import type { InspectorLogStorage } from "@linky-fit/linky-core/inspector/persistentInspectorLog";
+import { Paths } from "expo-file-system";
+import {
+  deleteDatabaseAsync,
+  openDatabaseAsync,
+  type SQLiteDatabase,
+} from "expo-sqlite";
 
-const ROW_KEY_PREFIX = "linky.inspector_logs.row.";
-
-const rowKeys = async (): Promise<string[]> =>
-  (await Storage.getAllKeys()).filter((key) => key.startsWith(ROW_KEY_PREFIX));
+const DATABASE_NAME = "linky.inspector.db";
 
 /**
- * The inspector log's rows in the app's key-value table, one entry each, so
- * clearing the device's storage at logout takes them too.
+ * The OS cache directory, which neither iCloud nor a device backup on iOS
+ * nor Android's auto backup or device transfer copies.
+ */
+const directory = (): string => Paths.cache.uri;
+
+let opened: Promise<SQLiteDatabase> | null = null;
+
+const openLog = async (): Promise<SQLiteDatabase> => {
+  const db = await openDatabaseAsync(DATABASE_NAME, undefined, directory());
+  await db.execAsync(
+    "CREATE TABLE IF NOT EXISTS rows (id INTEGER PRIMARY KEY, row TEXT NOT NULL)",
+  );
+  return db;
+};
+
+const database = (): Promise<SQLiteDatabase> => {
+  opened ??= openLog().catch((error: unknown) => {
+    opened = null;
+    throw error;
+  });
+  return opened;
+};
+
+const parseRow = (value: string) => {
+  try {
+    return parseCollectedInspectorRow(JSON.parse(value));
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The inspector log's rows in a database of their own, kept out of every
+ * backup because they hold decrypted plaintext; clearing deletes its file.
  */
 export const inspectorLogStorage: InspectorLogStorage = {
   load: async () => {
-    const values = await Promise.all(
-      (await rowKeys()).map((key) => Storage.getItem(key)),
-    );
-    return values.flatMap((value) => {
-      if (value === null) return [];
-      try {
-        const row = parseCollectedInspectorRow(JSON.parse(value));
-        return row ? [row] : [];
-      } catch {
-        return [];
-      }
-    });
+    const stored = await (
+      await database()
+    ).getAllAsync<{ row: string }>("SELECT row FROM rows ORDER BY id");
+    return stored.flatMap(({ row }) => parseRow(row) ?? []);
   },
   apply: async ({ appendedRows, deletedRows }) => {
-    await Promise.all([
-      ...deletedRows.map((row) => Storage.removeItem(ROW_KEY_PREFIX + row.id)),
-      ...appendedRows.map((row) =>
-        Storage.setItem(ROW_KEY_PREFIX + row.id, JSON.stringify(row)),
-      ),
-    ]);
+    const db = await database();
+    await db.withExclusiveTransactionAsync(async (transaction) => {
+      for (const row of deletedRows)
+        await transaction.runAsync("DELETE FROM rows WHERE id = ?", row.id);
+      for (const row of appendedRows)
+        await transaction.runAsync(
+          "INSERT OR REPLACE INTO rows (id, row) VALUES (?, ?)",
+          row.id,
+          JSON.stringify(row),
+        );
+    });
   },
   clear: async () => {
-    await Promise.all((await rowKeys()).map((key) => Storage.removeItem(key)));
+    const db = await database();
+    opened = null;
+    await db.closeAsync();
+    await deleteDatabaseAsync(DATABASE_NAME, directory());
   },
 };

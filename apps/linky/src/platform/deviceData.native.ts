@@ -6,6 +6,7 @@ import { evoluAtom } from "@linky-fit/linky-core/state/session/evolu";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { sleep } from "@linky-fit/linky-core/utils/time";
 import type { AtomRegistry } from "effect/reactivity";
+import { appInspector } from "../inspector/appInspector";
 import { clearDeviceStorage, deviceStorage } from "./deviceStorage.native";
 import { createEvoluRun } from "./evoluRun";
 import { deviceSecureStore } from "./secureStore.native";
@@ -67,6 +68,13 @@ export const finishPendingSignOut = async (): Promise<
     });
     return "secretsUnavailable";
   }
+  await appInspector.log.clear().catch((error: unknown) =>
+    reportAppLog({
+      tag: "auth.logoutInspectorLogNotCleared",
+      summary: "The inspector's log was not erased",
+      payload: { error: getUnknownErrorMessage(error, "unknown") },
+    }),
+  );
   clearDeviceStorage();
   return "restart";
 };
