@@ -33,4 +33,5 @@ export const EXPO_SPECS: ReadonlyArray<string> = [
   "profile-edit.spec.ts",
   "boot-recovery.spec.ts",
   "recurring-payments.spec.ts",
+  "lane-migration.spec.ts",
 ];
