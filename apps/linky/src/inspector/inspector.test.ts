@@ -53,6 +53,26 @@ describe("makeAppInspector", () => {
     expect(JSON.stringify(kept?.payload).length).toBeLessThan(11_000);
   });
 
+  it("keeps a chat file's name out of every row, at any depth", () => {
+    const { kv } = memoryKv();
+    const inspector = makeAppInspector(memoryStorage().storage);
+    inspector.configure({ kv, isDev: false });
+    inspector.setLiveEnabled(true);
+    inspector.sink.report([
+      row("chat.sendImage", {
+        params: {
+          image: { fileName: "invoice.pdf", fileType: "application/pdf" },
+        },
+        list: [{ fileName: "a.png", size: 1 }],
+      }),
+    ]);
+    const [kept] = inspector.store.query().rows;
+    expect(kept?.payload).toEqual({
+      params: { image: { fileType: "application/pdf" } },
+      list: [{ size: 1 }],
+    });
+  });
+
   it("keeps the 24-hour log on the device, restores it on the next start and clears it when turned off", async () => {
     const { kv } = memoryKv({
       "linky.inspector_enabled": "true",

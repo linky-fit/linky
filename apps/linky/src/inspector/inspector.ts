@@ -1,4 +1,7 @@
-import type { InspectorSink } from "@linky-fit/linky-core/inspector/inspector";
+import type {
+  InspectorRow,
+  InspectorSink,
+} from "@linky-fit/linky-core/inspector/inspector";
 import {
   INSPECTOR_ENABLED_STORAGE_KEY,
   INSPECTOR_LOGS_ENABLED_STORAGE_KEY,
@@ -13,6 +16,25 @@ import {
 } from "@linky-fit/linky-core/inspector/persistentInspectorLog";
 import { prepareInspectorRows } from "@linky-fit/linky-core/inspector/prepareRows";
 import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
+import { isRecord } from "@linky-fit/linky-core/utils/unknown";
+
+/** A value with every `fileName` the sender gave an attachment removed, at any depth. */
+const dropFileNames = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(dropFileNames)
+    : isRecord(value)
+      ? Object.fromEntries(
+          Object.entries(value)
+            .filter(([key]) => key !== "fileName")
+            .map(([key, field]) => [key, dropFileNames(field)]),
+        )
+      : value;
+
+/** A row as the Expo app keeps it: a chat file's name stays out, as its key and content do. */
+const withoutFileNames = (row: InspectorRow): InspectorRow => ({
+  ...row,
+  payload: dropFileNames(row.payload),
+});
 
 /** This start of the app, so a timeline tells apart rows an earlier start kept. */
 const CLIENT_ID = `app-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -86,7 +108,7 @@ export const makeAppInspector = (storage: InspectorLogStorage) => {
       enabled: emitting,
       report: (rows) => {
         if (rows.length === 0 || !emitting()) return;
-        const prepared = prepareInspectorRows(rows);
+        const prepared = prepareInspectorRows(rows).map(withoutFileNames);
         if (live) store.append(CLIENT_ID, prepared);
         if (logs) log.append(CLIENT_ID, prepared);
       },
