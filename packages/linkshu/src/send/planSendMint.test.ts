@@ -1,5 +1,5 @@
 import { MintUrl } from "../domain/primitives";
-import { planSendMint } from "./planSendMint";
+import { planSendMint, rankSendMints } from "./planSendMint";
 
 const main = MintUrl.make("https://main.mint");
 const big = MintUrl.make("https://big.foreign");
@@ -67,5 +67,18 @@ describe("planSendMint", () => {
     expect(planSendMint({ balances, amount: 500 })).toBe(null);
     expect(planSendMint({ balances, amount: 0 })).toBe(null);
     expect(planSendMint({ balances, amount: Number.NaN })).toBe(null);
+  });
+});
+
+describe("rankSendMints", () => {
+  it("lists every covering mint in spending order, the preferred one last", () => {
+    expect(
+      rankSendMints({ balances, amount: 40, isPreferredMint: is(main) }),
+    ).toEqual([big, small, main]);
+  });
+
+  it("leaves out the mints that cannot cover the amount", () => {
+    expect(rankSendMints({ balances, amount: 60 })).toEqual([big, small]);
+    expect(rankSendMints({ balances, amount: 0 })).toEqual([]);
   });
 });

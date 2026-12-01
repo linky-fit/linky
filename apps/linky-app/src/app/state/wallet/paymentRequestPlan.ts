@@ -1,6 +1,6 @@
 import {
   mintMoveCovers,
-  planSendMint,
+  rankSendMints,
   type MintUrl,
   type WalletBalances,
 } from "@linky-fit/linkshu";
@@ -59,6 +59,8 @@ export interface PlanPaymentRequestMintArgs {
   readonly userMints: ReadonlyArray<string>;
   /** What a send of `amount` at `mint` costs on top of it; none when omitted. */
   readonly sendFee?: (mint: MintUrl, amount: number) => number;
+  /** A mint that recently did not answer, paid from only when no other covers it. */
+  readonly isUnreachable?: (mint: MintUrl) => boolean;
 }
 
 export const planPaymentRequestMint = ({
@@ -71,6 +73,7 @@ export const planPaymentRequestMint = ({
   defaultMint,
   userMints,
   sendFee = () => 0,
+  isUnreachable = () => false,
 }: PlanPaymentRequestMintArgs): PaymentRequestMintPlan => {
   if (!Number.isFinite(amount) || amount <= 0) return { _tag: "Insufficient" };
   const anyMint = acceptedMints.length === 0;
@@ -87,32 +90,30 @@ export const planPaymentRequestMint = ({
     (entry) => !isHiddenTestMint(entry.mint, allowTestMints),
   );
 
-  const directFrom = (
-    entries: ReadonlyArray<MintBalance>,
-    methodFee: number,
-  ): PaymentRequestMintPlan | null => {
-    const mint = planSendMint({
+  const directFrom = (entries: ReadonlyArray<MintBalance>, methodFee: number) =>
+    rankSendMints({
       balances: entries.filter(
         (entry) =>
           entry.amount >= amount + methodFee + sendFee(entry.mint, amount),
       ),
       amount,
       isPreferredMint: isSpellingOf(defaultMint),
-    });
-    return mint === null ? null : { _tag: "Direct", mint, methodFee };
-  };
-  const direct =
-    directFrom(
+    }).map((mint) => ({ _tag: "Direct", mint, methodFee }) as const);
+  const directs = [
+    ...directFrom(
       visible.filter((entry) => isAccepted(entry.mint)),
       anyMint ? outsideMintFee : 0,
-    ) ??
-    (mintsAdvisory
+    ),
+    ...(mintsAdvisory
       ? directFrom(
           visible.filter((entry) => !isAccepted(entry.mint)),
           outsideMintFee,
         )
-      : null);
-  if (direct !== null) return direct;
+      : []),
+  ];
+  const direct =
+    directs.find((plan) => !isUnreachable(plan.mint)) ?? directs[0];
+  if (direct !== undefined) return direct;
 
   const move = planDefaultMintMove(visible, defaultMint);
   const spendable = Math.max(0, ...visible.map((entry) => entry.amount));

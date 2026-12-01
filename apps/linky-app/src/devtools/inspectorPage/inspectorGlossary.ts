@@ -134,6 +134,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "A terminal proof state could not be mirrored to legacy storage. An older device may show stale funds until its mint check corrects them; the next proof change retries.",
   "cashu.sendForgetFailed":
     "A send whose token message went out could not be closed afterwards. It stays pending, where the transfer cleanup closes it once the message shows as sent, and return-to-wallet still works on it. The operation link names the send.",
+  "cashu.mintUnreachableSkipped":
+    "A payment's mint did not answer, so it tried the next mint that covers the amount. Nothing moved at the skipped mint; payments try it last for five minutes or until it answers. The payload names both mints.",
   "evolu.shardPointerRepairFailed":
     "Writing a repaired shard pointer failed; the pointer stays where it was and the next launch checks again.",
   "evolu.laneMigrationScreenReleased":
