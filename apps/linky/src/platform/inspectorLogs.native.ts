@@ -21,6 +21,21 @@ const sidecarFiles = (): File[] =>
     (suffix) => new File(directory(), `${DATABASE_NAME}${suffix}`),
   );
 
+/** The shared log buffer's limits, which the file keeps to even for rows the buffer no longer knows. */
+const MAX_AGE_MS = 24 * 60 * 60 * 1_000;
+const MAX_SIZE = 25 * 1024 * 1024;
+
+const pruneRows = async (db: SQLiteDatabase): Promise<void> => {
+  await db.runAsync(
+    "DELETE FROM rows WHERE json_extract(row, '$.at') < ?",
+    Date.now() - MAX_AGE_MS,
+  );
+  await db.runAsync(
+    "DELETE FROM rows WHERE id IN (SELECT id FROM (SELECT id, SUM(length(row)) OVER (ORDER BY id DESC) AS newer FROM rows) WHERE newer > ?)",
+    MAX_SIZE,
+  );
+};
+
 let opened: Promise<SQLiteDatabase> | null = null;
 /** The connection last opened, set up or not, held until it closes. */
 let connection: SQLiteDatabase | null = null;
@@ -37,6 +52,7 @@ const openLog = async (): Promise<SQLiteDatabase> => {
   await db.execAsync(
     "CREATE TABLE IF NOT EXISTS rows (id INTEGER PRIMARY KEY, row TEXT NOT NULL)",
   );
+  await pruneRows(db);
   return db;
 };
 
@@ -80,7 +96,8 @@ const parseRow = (value: string) => {
  * The inspector log's rows in a database of their own, kept out of every
  * backup because they hold decrypted plaintext; clearing deletes its files.
  * Rows it cannot read or write even in a reopened file are dropped, so the
- * log keeps recording.
+ * log keeps recording. Every open prunes the file to the buffer's limits, so
+ * the rows a failed write could not delete go once the file opens again.
  */
 export const inspectorLogStorage: InspectorLogStorage = {
   load: () =>
