@@ -1,9 +1,20 @@
 import type { OperationStatus } from "@linky-fit/linkshu";
-import { useAtomValue } from "@linky-fit/linkstr-react";
+import { RegistryContext, useAtomValue } from "@linky-fit/linkstr-react";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { useWalletInventory } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
-import { useEffect } from "react";
+import { Effect } from "effect";
+import type { AtomRegistry } from "effect/reactivity";
+import { router } from "expo-router";
+import { useContext, useEffect } from "react";
+import { localStorageKv } from "../platform/browserStorage.web";
 import { appConfig } from "../platform/config";
+import {
+  browserLeaseLocks,
+  makeLocalStorageKeyValueStore,
+} from "../platform/linkshuStore.web";
+import { readDeviceSalt } from "../navigation/deviceSalt";
+import { legacyHashRedirect } from "../navigation/legacyHash";
+import { makeStoreHooks, type E2eStoreHooks } from "./storeHooks";
 
 /** A persisted melt and how many proofs it still holds. */
 export interface E2eMelt {
@@ -12,13 +23,22 @@ export interface E2eMelt {
 }
 
 /** What the Playwright suite reads through `window.__linkyE2E` from the Expo web build. */
-export interface LinkyExpoE2eHooks {
+export interface LinkyExpoE2eHooks extends E2eStoreHooks {
   /** How often the signed-in shell has mounted on this page load. */
   readonly shellMounts: () => number;
   /** The wallet's melts, as last read. */
   readonly melts: () => ReadonlyArray<E2eMelt>;
   /** The signed-in identity's npub, as last read. */
   readonly npub: () => string | null;
+  /** The path, without its leading slash, that an old `#route` link opens on this device; null when it opens none. */
+  readonly routePath: (route: string) => string | null;
+  /** Opens an old `#route` link's path in the running app, as an in-app link would, without loading the page. */
+  readonly navigate: (route: string) => void;
+  /** Claims a lease through the wallet's KeyValueStore; null while another tab holds it. */
+  readonly tryAcquireLease: (
+    key: string,
+    ttlMs: number,
+  ) => Promise<string | null>;
 }
 
 declare global {
@@ -30,18 +50,57 @@ declare global {
 let shellMounts = 0;
 let melts: ReadonlyArray<E2eMelt> = [];
 let npub: string | null = null;
+let registry: AtomRegistry.AtomRegistry | null = null;
+
+const routePath = (route: string): string | null =>
+  legacyHashRedirect(
+    `${window.location.origin}/#${route}`,
+    readDeviceSalt(localStorageKv),
+  )?.slice(1) ?? null;
+
+const tryAcquireLease = (key: string, ttlMs: number) =>
+  Effect.runPromise(
+    makeLocalStorageKeyValueStore(browserLeaseLocks(), () =>
+      Promise.resolve(() => {}),
+    ).tryAcquireLease(key, ttlMs),
+  );
+
+const navigate = (route: string): void => {
+  const path = routePath(route);
+  if (path === null) throw new Error(`#${route} opens no path`);
+  router.push(`/${path}`);
+};
 
 if (appConfig.isE2e)
   window.__linkyE2E = {
     shellMounts: () => shellMounts,
     melts: () => melts,
     npub: () => npub,
+    routePath,
+    navigate,
+    tryAcquireLease,
+    ...makeStoreHooks(() => registry),
   };
 
 export const useShellMountCount = (): void =>
   useEffect(() => {
     if (appConfig.isE2e) shellMounts += 1;
   }, []);
+
+const useRegistryObserver = (): void => {
+  const current = useContext(RegistryContext);
+  useEffect(() => {
+    registry = current;
+    return () => {
+      registry = null;
+    };
+  }, [current]);
+};
+
+/** Hands the store hooks the registry the signed-in shell runs on. */
+export const useE2eRegistry: () => void = appConfig.isE2e
+  ? useRegistryObserver
+  : () => {};
 
 const useMeltsObserver = (): void => {
   const { operations, unspentProofs } = useWalletInventory();
