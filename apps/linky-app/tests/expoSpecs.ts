@@ -19,4 +19,5 @@ export const EXPO_SPECS: ReadonlyArray<string> = [
   "duplicate-contact-routing.spec.ts",
   "evolu-sync.spec.ts",
   "block-contact.spec.ts",
+  "restore.spec.ts",
 ];
