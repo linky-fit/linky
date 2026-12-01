@@ -14,8 +14,8 @@ const SUCCESS_OVERLAY_MS = 2400;
 
 interface UseLnurlAuthParams {
   currentNsec: string | null;
-  /** The build's LNURL proxy, as `AppConfig.lnurlProxyOrigin`. */
-  lnurlProxyOrigin: string | null;
+  /** Resolves the build's LNURL proxy, as `AppConfig.lnurlProxyOrigin`, when a callback needs it. */
+  lnurlProxyOrigin: () => string | null;
   setStatus: React.Dispatch<React.SetStateAction<string | null>>;
   t: Translate;
 }

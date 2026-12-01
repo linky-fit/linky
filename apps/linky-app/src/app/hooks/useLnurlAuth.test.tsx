@@ -32,7 +32,7 @@ describe("useLnurlAuth", () => {
   function Harness(): null {
     const result = useLnurlAuth({
       currentNsec: "nsec1test",
-      lnurlProxyOrigin: "",
+      lnurlProxyOrigin: () => "",
       setStatus,
       t,
     });

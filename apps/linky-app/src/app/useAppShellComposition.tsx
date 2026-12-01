@@ -226,7 +226,7 @@ const useAppShellComposition = ({
 
   const lnurlAuth = useLnurlAuth({
     currentNsec,
-    lnurlProxyOrigin: lnurlProxyOrigin(),
+    lnurlProxyOrigin,
     setStatus,
     t,
   });

@@ -8,7 +8,7 @@ import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import { loginCommandsAtom } from "@linky-fit/linky-core/state/shell/confirmations";
 import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { leaveApp } from "../platform/leaveApp";
 
 /**
@@ -21,7 +21,10 @@ export const useLoginSigners = () => {
   const setStatus = useSetStatus();
   const lnurlAuth = useLnurlAuth({
     currentNsec: useAtomValue(currentNsecAtom),
-    lnurlProxyOrigin: config.lnurlProxyOrigin,
+    lnurlProxyOrigin: useCallback(
+      () => config.lnurlProxyOrigin,
+      [config.lnurlProxyOrigin],
+    ),
     setStatus,
     t,
   });
