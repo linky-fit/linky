@@ -31,6 +31,7 @@ import { useDeferredReceiveRetry } from "@linky-fit/linky-core/react/wallet/useD
 import { useFiatRatesSync } from "@linky-fit/linky-core/react/wallet/useFiatRates";
 import { useInterruptedReceiveRecovery } from "@linky-fit/linky-core/react/wallet/useInterruptedReceiveRecovery";
 import { useLightningPayments } from "@linky-fit/linky-core/react/wallet/useLightningPayments";
+import { useLnurlWithdraw } from "@linky-fit/linky-core/react/wallet/useLnurlWithdraw";
 import {
   useMintInfo,
   useMintInfoWatchers,
@@ -73,7 +74,10 @@ import {
   currentNpubAtom,
   currentNsecAtom,
 } from "@linky-fit/linky-core/state/session/session";
-import { pendingLightningInvoiceAtom } from "@linky-fit/linky-core/state/shell/confirmations";
+import {
+  pendingLightningInvoiceAtom,
+  pendingLnurlWithdrawAtom,
+} from "@linky-fit/linky-core/state/shell/confirmations";
 import {
   scanCommandsAtom,
   type ScanEntryPoint,
@@ -91,6 +95,7 @@ import type { StoredProof, TokenTransfer } from "@linky-fit/linkshu";
 import type { ContactId } from "@linky-fit/linksync";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useOpenChatId } from "../chat/openChat";
+import { useLoginSigners } from "../login/useLoginSigners";
 import { readClipboardText, useCopyText } from "../contacts/clipboard";
 import { useCurrentRoute, useNavigate } from "../navigation/navigate";
 import { presetMints } from "../platform/config";
@@ -206,7 +211,7 @@ export function WalletSync() {
 
   const requestMintUrls = useRequestMintUrls(config.mainMintUrl);
   const receivedSatByRequestId = useReceivedSatByRequestId();
-  useTopupFlow({
+  const { startBackgroundTopup } = useTopupFlow({
     defaultMintUrl,
     formatDisplayedAmountParts,
     leaveInvoice: navigation.leaveToWallet,
@@ -467,6 +472,13 @@ export function WalletSync() {
     [offerSettlement, payAndPublishSettled, publishSettled],
   );
 
+  const lnurlWithdraw = useLnurlWithdraw({
+    defaultMintUrl,
+    setStatus,
+    startBackgroundTopup,
+    t,
+  });
+  const login = useLoginSigners();
   const notBuilt = async () => setStatus(t("screenNotBuilt"));
   const handleScannedText = useScannedTextHandler({
     canPayCashuRequest: paymentRequests.canPayCashuRequest,
@@ -488,10 +500,10 @@ export function WalletSync() {
     requestLightningInvoiceConfirmation: useAtomSet(
       pendingLightningInvoiceAtom,
     ),
-    requestLinkauthLogin: notBuilt,
-    requestLnurlAuthConfirmation: notBuilt,
-    requestLnurlWithdrawConfirmation: notBuilt,
-    requestSiteLoginConfirmation: notBuilt,
+    requestLinkauthLogin: login.requestLinkauthLogin,
+    requestLnurlAuthConfirmation: login.requestLnurlAuthConfirmation,
+    requestLnurlWithdrawConfirmation: useAtomSet(pendingLnurlWithdrawAtom),
+    requestSiteLoginConfirmation: login.requestSiteLoginConfirmation,
     saveCashuFromText,
     scanAcceptsBankPayment: true,
     scanEntryPoint: null,
@@ -504,11 +516,12 @@ export function WalletSync() {
       paymentRequests.closeCashuPaymentRequestConfirmation,
     closeLightningInvoiceConfirmation:
       lightning.closeLightningInvoiceConfirmation,
-    closeLnurlWithdrawConfirmation: notBuilt,
+    closeLnurlWithdrawConfirmation:
+      lnurlWithdraw.closeLnurlWithdrawConfirmation,
     closePaymentMintMeltConfirmation: notBuilt,
     confirmCashuPaymentRequest: paymentRequests.confirmCashuPaymentRequest,
     confirmLightningInvoicePayment: lightning.confirmLightningInvoicePayment,
-    confirmLnurlWithdraw: notBuilt,
+    confirmLnurlWithdraw: lnurlWithdraw.confirmLnurlWithdraw,
     confirmPaymentMintMelt: notBuilt,
     enterCashuPaymentRequestAmount:
       paymentRequests.enterCashuPaymentRequestAmount,

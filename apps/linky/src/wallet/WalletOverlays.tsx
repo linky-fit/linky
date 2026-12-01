@@ -1,4 +1,7 @@
-import type { LightningInvoicePreview } from "@linky-fit/linkshu";
+import type {
+  LightningInvoicePreview,
+  LnurlWithdrawPreview,
+} from "@linky-fit/linkshu";
 import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { parseDefaultLightningAddressNpub } from "@linky-fit/linky-core/lib/derivedProfile";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
@@ -6,8 +9,12 @@ import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { contactNewPrefillAtom } from "@linky-fit/linky-core/state/contacts/contactForm";
 import {
   lightningInvoiceQuoteAtom,
+  lnurlWithdrawBusyAtom,
   pendingCashuPaymentRequestAtom,
   pendingLightningInvoiceAtom,
+  pendingLnurlAuthAtom,
+  pendingLnurlWithdrawAtom,
+  pendingSiteLoginAtom,
   postPaySaveContactAtom,
   type LightningInvoiceQuoteState,
   type PendingCashuPaymentRequest,
@@ -22,6 +29,7 @@ import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
 import { encodeNpub } from "@linky-fit/linkstr";
 import { Button, Dialog, Notice, Stack, Text, TextField } from "@linky-fit/ui";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { LoginOverlay } from "../login/LoginOverlays";
 import { useNavigate } from "../navigation/navigate";
 import { DisplayAmount } from "./DisplayAmount";
 import { useLoadedBalance } from "./useBalance";
@@ -199,6 +207,39 @@ function LightningInvoiceConfirm({
       onClose={() => commands?.().closeLightningInvoiceConfirmation()}
       onConfirm={async () => {
         await commands?.().confirmLightningInvoicePayment();
+      }}
+    />
+  );
+}
+
+/** An LNURL-withdraw to receive into the default mint; a service offering a range gets its maximum. */
+function LnurlWithdrawConfirm({
+  confirmation,
+}: {
+  readonly confirmation: LnurlWithdrawPreview;
+}) {
+  const { t } = useTranslation();
+  const commands = useWalletCommands();
+  const busy = useAtomValue(lnurlWithdrawBusyAtom);
+  return (
+    <PaymentConfirmDialog
+      testID="lnurl-withdraw-confirm"
+      amountSat={confirmation.amountSat}
+      label={t("walletReceive")}
+      confirmLabel={t("walletReceive")}
+      cancelLabel={t("payCancel")}
+      description={confirmation.description ?? confirmation.target}
+      meta={
+        confirmation.minAmountSat !== confirmation.maxAmountSat ? (
+          <Caption>{t("lnurlWithdrawVariableAmount")}</Caption>
+        ) : null
+      }
+      unknownAmountLabel={t("walletReceive")}
+      busy={busy}
+      disabled={commands === null}
+      onClose={() => commands?.().closeLnurlWithdrawConfirmation()}
+      onConfirm={async () => {
+        await commands?.().confirmLnurlWithdraw();
       }}
     />
   );
@@ -475,6 +516,9 @@ export function WalletOverlays() {
   const pendingInvoice = useAtomValue(pendingLightningInvoiceAtom);
   const pendingRequest = useAtomValue(pendingCashuPaymentRequestAtom);
   const invoiceQuote = useAtomValue(lightningInvoiceQuoteAtom);
+  const pendingWithdraw = useAtomValue(pendingLnurlWithdrawAtom);
+  const pendingSiteLogin = useAtomValue(pendingSiteLoginAtom);
+  const pendingLnurlAuth = useAtomValue(pendingLnurlAuthAtom);
   const [saveContact, setSaveContact] = useAtom(postPaySaveContactAtom);
   const balance = useLoadedBalance();
   if (paidShowing) return null;
@@ -492,7 +536,10 @@ export function WalletOverlays() {
     );
   if (pendingRequest)
     return <CashuPaymentRequestConfirm confirmation={pendingRequest} />;
+  if (pendingWithdraw)
+    return <LnurlWithdrawConfirm confirmation={pendingWithdraw} />;
   if (mintMoveOffer) return <MintMoveConfirm offer={mintMoveOffer} />;
+  if (pendingSiteLogin || pendingLnurlAuth) return <LoginOverlay />;
   if (saveContact)
     return (
       <SaveContactPrompt
