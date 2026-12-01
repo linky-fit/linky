@@ -26,4 +26,5 @@ export const EXPO_SPECS: ReadonlyArray<string> = [
   "chat-payment-request.spec.ts",
   "evolu-quota-recovery.spec.ts",
   "shards.spec.ts",
+  "seed-restore-chat-tokens.spec.ts",
 ];

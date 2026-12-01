@@ -32,6 +32,8 @@ import {
 } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { EVOLU_RELAY_URL } from "./helpers/stack";
+import { onExpoBuild, openRoute, routeOf } from "./helpers/routes";
+import { shown } from "./helpers/targets";
 import { topUp } from "./helpers/wallet";
 import { mintUrl } from "../../../packages/linkshu/tests/integration/helpers";
 import type { LinkyE2eHooks } from "../src/devtools/e2e/installLinkyE2eHooks";
@@ -74,11 +76,23 @@ const bootDevice = async (
 };
 
 const sendTokenInChat = async (page: Page, sat: number): Promise<void> => {
-  await page.goto("/#wallet/token/emit");
+  await openRoute(page, "wallet/token/emit");
   for (const digit of String(sat).split("")) {
-    await page.getByRole("button", { exact: true, name: digit }).click();
+    await shown(page.getByRole("button", { exact: true, name: digit })).click();
   }
-  await page.getByRole("button", { exact: true, name: "Issue" }).click();
+  await shown(page.getByRole("button", { exact: true, name: "Issue" })).click();
+  if (onExpoBuild()) {
+    await expect
+      .poll(() => routeOf(page))
+      .toMatch(/^wallet\/token\/[0-9a-f]{16}$/);
+    await shown(page.getByRole("button", { name: "Send to Contact" })).click();
+    await expect.poll(() => routeOf(page)).toBe("contacts");
+    await shown(page.locator("[data-testid=contact-row-saved]"))
+      .first()
+      .click();
+    await expect.poll(() => routeOf(page)).toMatch(/^chat\/[0-9a-f]{16}$/);
+    return;
+  }
   await expect(page).toHaveURL(/#wallet\/token\/(?!emit$)[A-Za-z0-9_-]+$/);
   await page.getByRole("button", { name: "Send to Contact" }).click();
   await page.waitForURL(/#contacts$/);
@@ -143,19 +157,21 @@ const bootRestored = async (
       localStorage.removeItem("linky.evoluServers.disabled.v1");
     });
     await device.page.reload();
-    await device.page.goto("/#wallet");
+    await openRoute(device.page, "wallet");
     await waitForNetworkReady(device.page);
   };
   return { ...device, mintAnswers, mintCalls, releaseEvolu };
 };
 
 const openReplayedChat = async (page: Page): Promise<void> => {
-  await page.goto("/#wallet");
+  await openRoute(page, "wallet");
   await waitForNetworkReady(page);
-  await page.goto("/#contacts");
-  await expect(page.locator("[data-guide='contact-card']")).toHaveCount(1, {
-    timeout: 60_000,
-  });
+  await openRoute(page, "contacts");
+  await expect(
+    shown(
+      page.locator("[data-guide='contact-card'], [data-testid^=contact-row-]"),
+    ),
+  ).toHaveCount(1, { timeout: 60_000 });
 };
 
 const receiveStatuses = (page: Page) =>
@@ -204,7 +220,7 @@ test("a seed restore does not re-accept chat tokens the old device received", as
     for (const sat of TOKEN_SATS) {
       await sendTokenInChat(a.page, sat);
       received += sat;
-      await b.page.goto("/#wallet");
+      await openRoute(b.page, "wallet");
       await expect
         .poll(() => readBalanceSat(b.page), { timeout: 60_000 })
         .toBeGreaterThanOrEqual(received - 2 * TOKEN_SATS.length);
