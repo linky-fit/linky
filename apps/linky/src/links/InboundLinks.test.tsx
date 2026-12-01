@@ -21,24 +21,35 @@ vi.mock("../wallet/walletNavigation", () => ({
 vi.mock("@linky-fit/linky-core/react/contacts/useSharedProfileLink", () => ({
   useSharedProfileLink: () => {},
 }));
-const wallet = vi.hoisted(() => ({ ready: true, hydrated: true }));
+const wallet = vi.hoisted(() => ({ ready: true }));
 vi.mock("../wallet/useLinkshuCommands", () => ({
   useLinkshuCommands: () => (wallet.ready ? {} : null),
-}));
-vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
-  useAccountHydrated: () => wallet.hydrated,
-  useContactsRepository: () => null,
-}));
-vi.mock("@linky-fit/linky-core/react/contacts/useSaveNpubContact", () => ({
-  useSaveNpubContact: () => null,
 }));
 const readModel = await vi.hoisted(async () => {
   const { Atom: A } = await import("effect/reactivity");
   return {
     contacts: A.make<ReadonlyArray<ContactRowLike>>([]),
     loaded: A.make(true),
+    hydrated: A.make(true),
   };
 });
+/** The contact rows the account's store holds, which the read model shows a read later. */
+const store = vi.hoisted(
+  (): { rows: ReadonlyArray<{ id: string; npub: string | null }> } => ({
+    rows: [],
+  }),
+);
+vi.mock("@linky-fit/linky-core/react/useLinksync", async () => {
+  const { useAtomValue: useValue } = await import("@linky-fit/linkstr-react");
+  const { Effect: E } = await import("effect");
+  return {
+    useAccountHydrated: () => useValue(readModel.hydrated),
+    useContactsRepository: () => ({ all: E.sync(() => store.rows) }),
+  };
+});
+vi.mock("@linky-fit/linky-core/react/contacts/useSaveNpubContact", () => ({
+  useSaveNpubContact: () => null,
+}));
 vi.mock("@linky-fit/linky-core/state/contacts/readModel", () => ({
   contactsAtom: readModel.contacts,
   contactsLoadedAtom: readModel.loaded,
@@ -93,9 +104,11 @@ function ScannedTextHandler({
 const openNpubLink = async ({
   loaded,
   contacts,
+  hydrated = true,
 }: {
   readonly loaded: boolean;
   readonly contacts: ReadonlyArray<ContactRowLike>;
+  readonly hydrated?: boolean;
 }) => {
   inboundLinks.offer({
     link: { _tag: "Text", text: `nostr:${NPUB}` },
@@ -104,6 +117,7 @@ const openNpubLink = async ({
   const registry = makeTestAppRegistry();
   registry.set(readModel.loaded, loaded);
   registry.set(readModel.contacts, contacts);
+  registry.set(readModel.hydrated, hydrated);
   const scan = provideScanCommands(registry);
   let handle: (text: string) => Promise<void> = async () => {};
   scan.handleScannedText.mockImplementation((text) => handle(text));
@@ -123,7 +137,7 @@ const openNpubLink = async ({
 
 afterEach(() => {
   wallet.ready = true;
-  wallet.hydrated = true;
+  store.rows = [];
   inboundLinks.reset();
   openScanned.mockClear();
   insert.mockClear();
@@ -163,10 +177,10 @@ describe("InboundLinks", () => {
   });
 
   it("waits for the account's data before opening a link", async () => {
-    wallet.hydrated = false;
     const link = { _tag: "Text", text: `nostr:${NPUB}` } as const;
     inboundLinks.offer({ link, source: "url" });
     const registry = makeTestAppRegistry();
+    registry.set(readModel.hydrated, false);
     const scan = provideScanCommands(registry);
     await render(<InboundLinks />, registry);
 
@@ -204,6 +218,25 @@ describe("InboundLinks", () => {
       await act(async () => {
         registry.set(readModel.contacts, [{ id: CONTACT_ID, npub: NPUB }]);
         registry.set(readModel.loaded, true);
+      });
+
+      expect(insert).not.toHaveBeenCalled();
+      expect(openScanned).toHaveBeenCalledExactlyOnceWith({
+        route: "contact",
+        id: CONTACT_ID,
+      });
+    });
+
+    it("opens the stored contact that hydration brought before the read model shows it", async () => {
+      const registry = await openNpubLink({
+        loaded: true,
+        contacts: [],
+        hydrated: false,
+      });
+
+      await act(async () => {
+        store.rows = [{ id: CONTACT_ID, npub: NPUB }];
+        registry.set(readModel.hydrated, true);
       });
 
       expect(insert).not.toHaveBeenCalled();
