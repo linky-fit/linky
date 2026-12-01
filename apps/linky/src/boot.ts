@@ -1,3 +1,4 @@
+import { encodeNpub, identityFromNsec } from "@linky-fit/linkstr";
 import { appOwnerFromMnemonic } from "@linky-fit/linksync";
 import { isAwaitingFirstHydration } from "@linky-fit/linksync/evolu";
 import type { PlatformPorts } from "@linky-fit/linky-core/platform/ports";
@@ -14,7 +15,10 @@ import {
 import type { AtomRegistry } from "effect/reactivity";
 import { finishPendingEvoluWipe } from "./evoluWipe";
 import { appInspector } from "./inspector/appInspector";
-import { discardLinkCachedBeforeCommit } from "./links/forgetInboundLinks";
+import {
+  discardLinkCachedBeforeSignOut,
+  discardLinkCachedBeforeSwitch,
+} from "./links/forgetInboundLinks";
 import { finishPendingSignOut, isSignOutPending } from "./platform/deviceData";
 import { showAppLanguage } from "./platform/appLanguage";
 import { createEvoluRun } from "./platform/evoluRun";
@@ -40,10 +44,19 @@ const awaitsHydration = (ports: PlatformPorts, session: SessionState) => {
   return owner !== null && isAwaitingFirstHydration(ports.kv, owner.id);
 };
 
+/** The npub a session runs on; null when it reads no identity. */
+const npubOf = (session: SessionState): string | null => {
+  const identity =
+    session._tag === "SignedIn"
+      ? identityFromNsec(session.secrets.nsec.trim())
+      : null;
+  return identity === null ? null : encodeNpub(identity.pubkey);
+};
+
 /** Reads the session and, signed in, opens its database; null when the app reloads instead. */
 export const boot = async (): Promise<Booted | null> => {
   const ports = makePlatformPorts();
-  discardLinkCachedBeforeCommit(ports.kv, isSignOutPending());
+  discardLinkCachedBeforeSignOut(isSignOutPending());
   appInspector.configure({ kv: ports.kv, isDev: ports.config.isDev });
   const pendingSignOut = await finishPendingSignOut(ports);
   if (pendingSignOut === "restart") {
@@ -72,6 +85,7 @@ export const boot = async (): Promise<Booted | null> => {
             cause: `identity switch pending: ${pendingSwitch.cause}`,
           }
         : await loadSession(ports);
+  discardLinkCachedBeforeSwitch(ports.kv, npubOf(session));
   const registry = makeAppRegistry({ ports, session });
   // Before the first render, which may format without naming a language.
   showAppLanguage(registry.get(displayPrefsAtom).lang);

@@ -1,4 +1,11 @@
+import {
+  derivePubkey,
+  encodeNpub,
+  encodeNsec,
+  NostrSecretKey,
+} from "@linky-fit/linkstr";
 import type { SecretRead } from "@linky-fit/linky-core/platform/ports";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import {
   NOSTR_IDENTITY_SOURCE_STORAGE_KEY,
   NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY,
@@ -17,8 +24,12 @@ afterEach(() => {
   forgetSystemLinks.mockClear();
 });
 
+const NEW_KEY = NostrSecretKey.make(createSecretKey(3));
+const NEW_NSEC = encodeNsec(NEW_KEY);
+const NEW_NPUB = encodeNpub(derivePubkey(NEW_KEY));
+
 const identity = {
-  nsec: "nsec1new",
+  nsec: NEW_NSEC,
   npub: null,
   source: "custom",
   switchedAtSec: 1_700_000_000,
@@ -48,7 +59,7 @@ const adopt = async (
       kv: {
         getItem: (key) => markers[key] ?? null,
         setItem: () => undefined,
-        removeItem: () => undefined,
+        removeItem: (key) => void recorded.delete(key),
         trySetItem: (key, value) => {
           if (keepsRecord) recorded.set(key, value);
           return keepsRecord;
@@ -64,14 +75,15 @@ const adopt = async (
 /** What the device storage kept of the adoption's own writes. */
 const recorded = new Map<string, string>();
 
-const keptNsec: SecretRead = { _tag: "Found", value: "nsec1new" };
+const keptNsec: SecretRead = { _tag: "Found", value: NEW_NSEC };
+const oldNsec: SecretRead = { _tag: "Found", value: "nsec1old" };
 
 describe("adoptSyncedIdentity", () => {
   it("restarts once the new nsec and both identity markers read back, forgetting the links waiting for the old identity", async () => {
     const reload = await adopt(() => Promise.resolve(), keptNsec);
     expect(inboundLinks.take(() => true)).toBeNull();
     expect(forgetSystemLinks).toHaveBeenCalledOnce();
-    expect(recorded.get(FORGET_CACHED_LINK_STORAGE_KEY)).toBe("1");
+    expect(recorded.get(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(NEW_NPUB);
     expect(reload).toHaveBeenCalledOnce();
   });
 
@@ -84,11 +96,9 @@ describe("adoptSyncedIdentity", () => {
   });
 
   it("stays on a store that reported success but kept the old nsec, as a browser refusing the write does", async () => {
-    const reload = await adopt(() => Promise.resolve(), {
-      _tag: "Found",
-      value: "nsec1old",
-    });
+    const reload = await adopt(() => Promise.resolve(), oldNsec);
     expect(reload).not.toHaveBeenCalled();
+    expect(recorded.has(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(false);
   });
 
   it("keeps a waiting link when it stays on the old identity", async () => {
@@ -106,6 +116,14 @@ describe("adoptSyncedIdentity", () => {
   });
 
   it.each([
+    ["withdraws the record when the old nsec", oldNsec, false],
+    ["keeps the record when the new nsec", keptNsec, true],
+  ])("%s reads back after a rejected write", async (_, stored, kept) => {
+    await adopt(() => Promise.reject(new Error("refused")), stored);
+    expect(recorded.has(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(kept);
+  });
+
+  it.each([
     [
       "identity source",
       { ...keptMarkers, [NOSTR_IDENTITY_SOURCE_STORAGE_KEY]: "derived" },
@@ -119,6 +137,8 @@ describe("adoptSyncedIdentity", () => {
     async (_marker, markers) => {
       const reload = await adopt(() => Promise.resolve(), keptNsec, markers);
       expect(reload).not.toHaveBeenCalled();
+      // Boot runs on the stored nsec, so the next start settles the record.
+      expect(recorded.get(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(NEW_NPUB);
     },
   );
 });
