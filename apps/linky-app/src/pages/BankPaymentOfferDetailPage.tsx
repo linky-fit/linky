@@ -29,7 +29,7 @@ import {
 import {
   openSpdPaymentInBank,
   shareSpdPaymentQrJpeg,
-} from "../utils/spdPayment";
+} from "@linky-fit/linky/platform/spdPayment.web";
 import {
   buildPaymentRows,
   compareEntries,
