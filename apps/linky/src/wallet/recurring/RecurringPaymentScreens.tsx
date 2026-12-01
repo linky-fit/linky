@@ -504,7 +504,7 @@ export function RecurringPaymentScreen() {
           <IconButton
             icon="Pencil"
             size="sm"
-            accessibilityLabel={t("recurringPaymentEditTitle")}
+            accessibilityLabel={t("edit")}
             testID="recurring-edit"
             onPress={() =>
               push({ kind: "recurringPaymentEdit", id: order.value.id })

@@ -105,6 +105,7 @@ export function TransactionRow({
                     history.recurringIntervalById.get(recurringPaymentId) ??
                     history.t("recurringPaymentTitle")
                   }
+                  testID="transaction-recurring-pill"
                 />
               ) : null}
               {problem ? (
