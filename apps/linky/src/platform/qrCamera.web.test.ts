@@ -3,7 +3,7 @@ import {
   buildQrCameraConstraintCandidates,
   configureQrCameraTrack,
   readSupportedCameraFocusModes,
-} from "./qrCamera";
+} from "./qrCamera.web";
 
 describe("QR camera selection", () => {
   it("tries a selected device before rear-camera and generic fallbacks", () => {
