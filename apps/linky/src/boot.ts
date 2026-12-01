@@ -45,17 +45,24 @@ export const boot = async (): Promise<Booted | null> => {
     ports.lifecycle.reload();
     return null;
   }
-  // An unreadable record stays for a start that can read it.
-  const finishedSwitch =
+  // A switch whose undo or finish a store refused stays recorded for the next start.
+  const pendingSwitch =
     pendingSignOut === "none"
-      ? await resolvePendingIdentitySwitch(deviceSecretStore, ports.kv).catch(
-          () => null,
-        )
+      ? await resolvePendingIdentitySwitch(
+          ports.secrets.read,
+          deviceSecretStore,
+          ports.kv,
+        ).catch(() => null)
       : null;
   const session: SessionState =
     pendingSignOut === "secretsUnavailable"
       ? { _tag: "SecretsUnavailable", cause: "logout pending" }
-      : await loadSession(ports);
+      : pendingSwitch?._tag === "Unavailable"
+        ? {
+            _tag: "SecretsUnavailable",
+            cause: `identity switch pending: ${pendingSwitch.cause}`,
+          }
+        : await loadSession(ports);
   const registry = makeAppRegistry({ ports, session });
   // Before the first render, which may format without naming a language.
   showAppLanguage(registry.get(displayPrefsAtom).lang);
@@ -74,7 +81,7 @@ export const boot = async (): Promise<Booted | null> => {
     return { registry, session, awaitingHydration: false };
   const awaitingHydration = awaitsHydration(ports, session);
   await openSessionEvolu(registry, createEvoluRun(), { memoryOnly: false });
-  if (finishedSwitch !== null)
-    syncFinishedIdentitySwitch(registry, finishedSwitch);
+  if (pendingSwitch?._tag === "Finished")
+    syncFinishedIdentitySwitch(registry, pendingSwitch.identity);
   return { registry, session, awaitingHydration };
 };

@@ -4,7 +4,10 @@ import {
   SecretsNotSaved,
   type SecretStore,
 } from "@linky-fit/linky-core/platform/identitySecrets";
-import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
+import type {
+  KeyValuePort,
+  SecretRead,
+} from "@linky-fit/linky-core/platform/ports";
 import type { NostrIdentitySource } from "@linky-fit/linky-core/state/session/identity";
 import {
   NOSTR_ATTACHED_NSEC_STORAGE_KEY,
@@ -174,28 +177,55 @@ export const switchStoredIdentity = async (
     await store.remove(IDENTITY_SWITCH_PENDING_STORAGE_KEY);
 };
 
+/** What settling a switch an earlier start left unfinished came to. */
+export type PendingIdentitySwitch =
+  /** Nothing left to settle. */
+  | { readonly _tag: "Settled" }
+  /** The device runs on the new identity; its synced row is still to write. */
+  | { readonly _tag: "Finished"; readonly identity: SyncedIdentityWrite }
+  /** The secure store could not say which identity the device runs on; the record stays. */
+  | { readonly _tag: "Unavailable"; readonly cause: string };
+
+const SETTLED: PendingIdentitySwitch = { _tag: "Settled" };
+
 /**
  * Settles a switch an earlier start left unfinished, before the session is
- * read. Until the new nsec is stored the device still runs on the old
- * identity, so the switch is undone; once it is, the new identity is the one
- * boot reads, so the switch is finished: its attached key and markers now,
- * and the synced row, returned here, once the database is open. Null when
- * nothing is left to sync.
+ * read. While the device still runs on the old nsec the switch is undone;
+ * once the new nsec is stored it is the one boot reads, so the switch is
+ * finished: its attached key and markers now, and the synced row, returned
+ * here, once the database is open. A record that matches neither nsec is
+ * forgotten and changes nothing, and nothing is settled while `read` cannot
+ * reach the record or the nsec.
  */
 export const resolvePendingIdentitySwitch = async (
+  read: (key: string) => Promise<SecretRead>,
   store: SecretStore,
   kv: KeyValuePort,
-): Promise<SyncedIdentityWrite | null> => {
-  const stored = await store.read(IDENTITY_SWITCH_PENDING_STORAGE_KEY);
-  if (stored === null) return null;
-  const pending = decodePendingSwitch(stored);
-  const nsec = await store.read(NOSTR_NSEC_STORAGE_KEY);
-  if (pending._tag === "None" || nsec === null) {
+): Promise<PendingIdentitySwitch> => {
+  const stored = await read(IDENTITY_SWITCH_PENDING_STORAGE_KEY);
+  if (stored._tag === "Unavailable") return stored;
+  if (stored._tag === "Missing") return SETTLED;
+  const pending = decodePendingSwitch(stored.value);
+  if (pending._tag === "None") {
     await store.remove(IDENTITY_SWITCH_PENDING_STORAGE_KEY);
-    return null;
+    return SETTLED;
   }
+  const active = await read(NOSTR_NSEC_STORAGE_KEY);
+  if (active._tag === "Unavailable") return active;
+  const nsec = active._tag === "Found" ? active.value : null;
   const { from, to } = pending.value;
-  if (nsec !== to.nsec) {
+  if (nsec === to.nsec) {
+    await writeDeviceIdentity(store, kv, to);
+    reportAppLog({
+      tag: "identitySwitch.pendingFinished",
+      summary:
+        "A switch stopped after the new identity was stored; the device finishes it",
+      payload: {},
+    });
+    const identity = syncedWriteOf(to);
+    return identity === null ? SETTLED : { _tag: "Finished", identity };
+  }
+  if (nsec === from.nsec) {
     await writeDeviceIdentity(store, kv, from);
     await store.remove(IDENTITY_SWITCH_PENDING_STORAGE_KEY);
     reportAppLog({
@@ -204,16 +234,16 @@ export const resolvePendingIdentitySwitch = async (
         "A switch stopped before the new identity was stored; the device stays on the old one",
       payload: {},
     });
-    return null;
+    return SETTLED;
   }
-  await writeDeviceIdentity(store, kv, to);
+  await store.remove(IDENTITY_SWITCH_PENDING_STORAGE_KEY);
   reportAppLog({
-    tag: "identitySwitch.pendingFinished",
+    tag: "identitySwitch.pendingStale",
     summary:
-      "A switch stopped after the new identity was stored; the device finishes it",
+      "A switch record names neither identity the device runs on; it is forgotten and no key changes",
     payload: {},
   });
-  return syncedWriteOf(to);
+  return SETTLED;
 };
 
 /** Writes the synced row of a switch `resolvePendingIdentitySwitch` finished, then forgets the switch. */
