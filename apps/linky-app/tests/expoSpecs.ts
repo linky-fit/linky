@@ -15,4 +15,6 @@ export const EXPO_SPECS: ReadonlyArray<string> = [
   "npubcash.spec.ts",
   "wallet-lease.spec.ts",
   "new-account.spec.ts",
+  "security-policy.spec.ts",
+  "duplicate-contact-routing.spec.ts",
 ];
