@@ -362,6 +362,49 @@ describe("the on-chain send screen", () => {
     expect(disabled(el("continue"))).toBe(true);
   });
 
+  it.each([
+    ["is not requested", false, 2],
+    ["is requested", true, 1],
+  ])(
+    "takes another link's send only once the request in flight settled, here when it %s",
+    async (_case, requested, requests) => {
+      let finish: (done: boolean) => void = () => {};
+      fake.requestOnchainTransfer.mockImplementationOnce(
+        () => new Promise<boolean>((resolve) => (finish = resolve)),
+      );
+      const registry = registryWith();
+      registry.set(onchainSendPrefillAtom, {
+        payoutAddress: REGTEST_ADDRESS,
+        amount: 250_000,
+      });
+      const container = await render(<OnchainSendScreen />, registry);
+      const el = (id: string) => byTestId(container, `onchain-transfer-${id}`);
+      await press(el("continue"));
+
+      await act(async () =>
+        registry.set(onchainSendPrefillAtom, {
+          payoutAddress: REGTEST_ADDRESS,
+          amount: 100_000,
+        }),
+      );
+      expect(el("amount")?.textContent).toContain("250,000");
+      await press(el("continue"));
+      expect(fake.requestOnchainTransfer).toHaveBeenCalledOnce();
+
+      await act(async () => finish(requested));
+      expect(el("amount")?.textContent).toContain(
+        requested ? "250,000" : "100,000",
+      );
+      await press(el("continue"));
+      expect(fake.requestOnchainTransfer).toHaveBeenCalledTimes(requests);
+      expect(fake.requestOnchainTransfer.mock.calls.at(-1)?.[0]).toEqual({
+        direction: "send",
+        amount: requested ? 250_000 : 100_000,
+        payoutAddress: REGTEST_ADDRESS,
+      });
+    },
+  );
+
   it("is unavailable to a build without an on-chain operator", async () => {
     const registry = registryWith();
     registry.set(onchainTransfersAtom, null);
