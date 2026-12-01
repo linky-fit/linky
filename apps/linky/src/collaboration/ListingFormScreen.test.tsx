@@ -4,7 +4,8 @@ import {
   listingCurrencyLabel,
 } from "@linky-fit/linky-core/lib/listings";
 import { statusAtom } from "@linky-fit/linky-core/state/shell/status";
-import { encodeNsec } from "@linky-fit/linkstr";
+import { encodeListingImage } from "@linky-fit/linky-core/lib/listings";
+import { encodeNsec, PrivateImage } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr-react/testing";
 import {
   makeTestAppRegistry,
@@ -104,6 +105,47 @@ vi.mock(
     };
   },
 );
+
+/** The photo picker and upload, which the form drives. */
+const photos = vi.hoisted(() => {
+  const picked = {
+    id: "staged-1",
+    name: "eggs.png",
+    type: "image/png",
+    size: 10,
+    arrayBuffer: async () => new ArrayBuffer(10),
+    previewUri: "blob:eggs",
+    blob: null,
+    uri: null,
+  };
+  return {
+    picked,
+    released: new Set<object>(),
+    upload: vi.fn<(file: object) => Promise<PrivateImage>>(),
+  };
+});
+vi.mock("../platform/pickedFiles", () => ({
+  pickSources: ["files"],
+  pickFiles: async () => ({ _tag: "Picked", files: [photos.picked] }),
+  releaseStagedFile: (file: object) => photos.released.add(file),
+}));
+vi.mock("../files/privateFileUpload", () => ({
+  uploadStagedFile: photos.upload,
+}));
+
+const uploadedPhoto = new PrivateImage({
+  url: "https://blossom.test/eggs",
+  encryptedSha256: "a".repeat(64),
+  encryptedSize: 12,
+  encryptionAlgorithm: "aes-gcm",
+  fileType: "image/jpeg",
+  key: "b".repeat(64),
+  nonce: "c".repeat(24),
+  originalSha256: "d".repeat(64),
+  storageEncoding: "base64",
+  width: 4,
+  height: 3,
+});
 
 const { ListingEditScreen, ListingNewScreen } =
   await import("./ListingFormScreen");
@@ -317,10 +359,47 @@ describe("the new listing form", () => {
     );
   });
 
-  it("leaves adding a photo for later on this build", async () => {
-    const registry = await openNew();
+  it("uploads a picked photo once, however often save is pressed, and stores its reference", async () => {
+    const registry = makeTestAppRegistry({
+      session: signedInSession({ nsec: encodeNsec(me.secretKey) }),
+    });
+    testRoute.params = {};
+    await render(<ListingNewScreen />, registry);
+    let finish = () => {};
+    photos.upload.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve(uploadedPhoto);
+        }),
+    );
     await press(button("listing-image-add"));
-    expect(registry.get(statusAtom)).toBe(t("screenNotBuilt"));
+    await fillEggs();
+    await press(button("listing-save"));
+    await press(button("listing-save"));
+    await act(async () => finish());
+
+    expect(photos.upload).toHaveBeenCalledOnce();
+    expect(photos.upload.mock.calls[0]?.[0]).toBe(photos.picked);
+    expect(fake.insert).toHaveBeenCalledOnce();
+    expect(fake.insert.mock.calls[0]?.[0]).toMatchObject({
+      image: encodeListingImage(uploadedPhoto),
+    });
+    expect(photos.released.has(photos.picked)).toBe(true);
+  });
+
+  it("keeps the listing unsaved and says why when the photo upload fails", async () => {
+    const registry = makeTestAppRegistry({
+      session: signedInSession({ nsec: encodeNsec(me.secretKey) }),
+    });
+    testRoute.params = {};
+    await render(<ListingNewScreen />, registry);
+    photos.upload.mockRejectedValueOnce(new Error("upload-failed:503"));
+    await press(button("listing-image-add"));
+    await fillEggs();
+    await press(button("listing-save"));
+
+    expect(fake.insert).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain(t("listingImageUploadFailed"));
   });
 });
 
