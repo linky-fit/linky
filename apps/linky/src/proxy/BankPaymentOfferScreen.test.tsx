@@ -15,7 +15,7 @@ import { Redirect, router } from "expo-router";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { buttonNamed, byTestId, press } from "../../test/dom";
-import { render } from "../../test/render";
+import { render, settle, unmountAll } from "../../test/render";
 import { testRoute } from "../../test/route";
 import { fakeWalletCommands } from "../../test/walletCommands";
 
@@ -146,12 +146,14 @@ const offerRow = (
   };
 };
 
-const open = async (row: LocalNostrMessage) => {
-  fake.rows = [row];
-  const wallet = fakeWalletCommands();
-  const registry = makeTestAppRegistry({
+const signedIn = () =>
+  makeTestAppRegistry({
     session: signedInSession({ nsec: encodeNsec(me.secretKey) }),
   });
+
+const open = async (row: LocalNostrMessage, registry = signedIn()) => {
+  fake.rows = [row];
+  const wallet = fakeWalletCommands();
   fake.contacts = [{ id: CHAT, name: "Peer", npub: encodeNpub(peer.pubkey) }];
   registry.set(walletCommandsAtom, wallet.owner);
   const salt = registry.get(deviceSaltAtom);
@@ -328,5 +330,44 @@ describe("the offer screen", () => {
       ),
     ).not.toBeNull();
     await act(async () => finish());
+  });
+
+  it("sends one confirmation however often the offer is left and reopened while it goes, and lets a failed one be attached again", async () => {
+    let finish: (sent: boolean) => void = () => {};
+    files.sendFileReply.mockReset();
+    files.sendFileReply.mockImplementation(
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    const row = offerRow("bank_paid", "peer", { spdPayload: SPD });
+    const registry = signedIn();
+    const attach = () =>
+      act(async () =>
+        byTestId(
+          document.body,
+          "bank-payment-offer-attach-confirmation",
+        )?.click(),
+      );
+
+    await open(row, registry);
+    await attach();
+    await vi.waitFor(() => expect(files.sendFileReply).toHaveBeenCalledOnce());
+    await unmountAll();
+    await open(row, registry);
+    expect(
+      byTestId(
+        document.body,
+        "bank-payment-offer-attach-confirmation",
+      )?.getAttribute("aria-busy"),
+    ).toBe("true");
+    await attach();
+    await settle();
+    expect(files.sendFileReply).toHaveBeenCalledOnce();
+
+    await act(async () => finish(false));
+    await attach();
+    await vi.waitFor(() =>
+      expect(files.sendFileReply).toHaveBeenCalledTimes(2),
+    );
+    await act(async () => finish(true));
   });
 });
