@@ -23,20 +23,21 @@ import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { logPayStep } from "@linky-fit/linky-core/state/wallet/paymentLog";
 import { recurringSchedulerAtom } from "@linky-fit/linky-core/state/wallet/recurring";
 import { useMemo } from "react";
+import { runsWhileHidden, subscribeWakeups } from "../platform/wakeups";
 import { useNetworkReady } from "../shell/useNetworkReady";
 import { useLinkshuCommands } from "./useLinkshuCommands";
 
 const NO_GUARD = async () => () => {};
 const NO_NOTIFICATION = async () => {};
-// The scheduler's `enabled` turns true again each time the app is back online in the foreground, which runs a pass.
-const NO_WAKEUPS = () => () => {};
 
 /**
- * Pays due recurring payment runs while the app is online and in the
- * foreground, a run overdue since the last time on the first pass. The run's
- * envelope at the order's mint keeps this and any other device or app from
- * paying a run twice; screens reach the scheduler through
- * `recurringSchedulerAtom`.
+ * Pays due recurring payment runs while the device is online, a run overdue
+ * since the last time on the first pass: on the web in a hidden tab too, as
+ * the Vite app does, with a pass whenever the browser comes back online or
+ * the page into view; on a phone while the app is in the foreground, with a
+ * pass each time it returns there. The run's envelope at the order's mint
+ * keeps this and any other device or app from paying a run twice; screens
+ * reach the scheduler through `recurringSchedulerAtom`.
  */
 export function RecurringPaymentsSync() {
   const { ready } = useNetworkReady();
@@ -60,7 +61,8 @@ export function RecurringPaymentsSync() {
     acquireWalletWorkGuard: lifecycle.acquireWalletWorkGuard ?? NO_GUARD,
     contacts: useAtomValue(contactsAtom),
     dismissPaymentSending,
-    envelopes: ready ? (commands?.cashuEnvelopes ?? null) : null,
+    envelopes:
+      ready || runsWhileHidden ? (commands?.cashuEnvelopes ?? null) : null,
     fetchLnurlInvoice: useMemo(
       () => makeLnurlInvoiceFetcher(config.lnurlProxyOrigin),
       [config.lnurlProxyOrigin],
@@ -77,7 +79,7 @@ export function RecurringPaymentsSync() {
     sendTokenMessage,
     showPaidOverlay,
     showPaymentSending,
-    subscribeWakeups: NO_WAKEUPS,
+    subscribeWakeups,
     t,
     withTabLockIfFree: lifecycle.withTabLockIfFree,
   });
