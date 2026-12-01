@@ -5,7 +5,12 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "../../test/render";
 
-const decodes = vi.hoisted(() => ({ count: 0 }));
+const decodes = vi.hoisted(
+  (): { count: number; next: () => Promise<string | null> } => ({
+    count: 0,
+    next: async () => null,
+  }),
+);
 vi.mock("../platform/qrCamera.web", () => ({
   buildQrCameraConstraintCandidates: () => [
     { constraints: { video: true }, strategy: "any" },
@@ -15,11 +20,12 @@ vi.mock("../platform/qrCamera.web", () => ({
 vi.mock("./qrDecode.web", () => ({
   createQrDecoder: async () => async () => {
     decodes.count += 1;
-    return null;
+    return decodes.next();
   },
 }));
 
 import { ScanCamera } from "./ScanCamera.web";
+import type { ScanCameraProps } from "./scanCameraProps";
 
 interface FakeTrack {
   readyState: "live" | "ended";
@@ -39,6 +45,7 @@ const getUserMedia = vi.fn(async () => {
 });
 
 const activeAtom = Atom.make(true);
+const onCode = vi.fn<ScanCameraProps["onCode"]>(async () => false);
 
 function Camera() {
   return (
@@ -46,7 +53,7 @@ function Camera() {
       active={useAtomValue(activeAtom)}
       deviceId={null}
       onCameras={() => {}}
-      onCode={async () => false}
+      onCode={onCode}
     />
   );
 }
@@ -68,7 +75,9 @@ beforeEach(() => {
 afterEach(() => {
   tracks.length = 0;
   decodes.count = 0;
+  decodes.next = async () => null;
   getUserMedia.mockClear();
+  onCode.mockClear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -99,5 +108,25 @@ describe("the web scanner's camera", () => {
     await act(async () => registry.set(activeAtom, true));
     await wait(50);
     expect(tracks.map((track) => track.readyState)).toEqual(["ended", "live"]);
+  });
+
+  it("hands on no code a frame decoded after the page was hidden", async () => {
+    let answer: (value: string) => void = () => {};
+    decodes.next = () =>
+      new Promise<string>((resolve) => {
+        answer = resolve;
+      });
+    const registry = makeTestAppRegistry();
+    registry.set(activeAtom, true);
+    await render(<Camera />, registry);
+    await wait(50);
+    expect(decodes.count).toBe(1);
+
+    await act(async () => registry.set(activeAtom, false));
+    await act(async () => answer("cashu:cashuBtoken"));
+    await wait(250);
+
+    expect(tracks.map((track) => track.readyState)).toEqual(["ended"]);
+    expect(onCode).not.toHaveBeenCalled();
   });
 });

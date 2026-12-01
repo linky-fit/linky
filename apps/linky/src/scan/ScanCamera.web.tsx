@@ -112,6 +112,7 @@ export function ScanCamera({
               video.videoWidth,
               video.videoHeight,
             ).catch(() => null);
+            if (cancelled) return;
             if (value !== null && (await onCodeRef.current(value))) return;
           }
           if (!cancelled)
