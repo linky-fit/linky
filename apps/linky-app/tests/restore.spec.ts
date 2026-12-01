@@ -89,7 +89,7 @@ const expectBubbles = (page: Page, texts: ReadonlyArray<string>) =>
       ? page.locator("[data-testid=chat-bubble]:visible")
       : page.getByTestId("chat-bubble"),
   ).toHaveText(
-    (onExpoBuild() ? texts.toReversed() : texts).map(
+    (onExpoBuild() ? [...texts].reverse() : texts).map(
       (text) => new RegExp(text),
     ),
   );
