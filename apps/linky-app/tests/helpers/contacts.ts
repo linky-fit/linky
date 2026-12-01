@@ -1,7 +1,9 @@
 import { expect, type Page } from "@playwright/test";
 import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
+import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { saveContact } from "./expoAccounts";
-import { onExpoBuild } from "./routes";
+import { shardRows } from "./linkyHooks";
+import { onExpoBuild, openRoute } from "./routes";
 
 /**
  * Add a contact by npub and return its local contact id.
@@ -14,6 +16,7 @@ export const addContactByNpub = async (
   page: Page,
   npub: string,
 ): Promise<string> => {
+  if (onExpoBuild()) return addExpoContact(page, npub);
   await page.goto("/#contacts");
   const addButton = page.locator("[data-guide='contact-add-button']").first();
   await expect(addButton).toBeVisible();
@@ -45,6 +48,50 @@ export const addContactByNpub = async (
   }
   return decodeURIComponent(match[1]);
 };
+
+/** The id of the saved, not deleted contact `npub`, once the contacts shard holds it. */
+export const savedContactId = async (
+  page: Page,
+  npub: string,
+): Promise<string> => {
+  const read = async () =>
+    (await shardRows(page, "contacts", "contact"))
+      .filter((row) => row.npub === npub && !Number(row.archivedAtSec ?? 0))
+      .map((row) => String(row.id));
+  await expect.poll(read).toHaveLength(1);
+  const [id] = await read();
+  return id ?? "";
+};
+
+/** The Expo build's `addContactByNpub`: saves from the contacts tab, then opens the contact's chat in the running app. */
+const addExpoContact = async (page: Page, npub: string): Promise<string> => {
+  await openRoute(page, "contacts");
+  await saveContact(page, npub);
+  const id = await savedContactId(page, npub);
+  await openRoute(page, `chat/${encodeURIComponent(id)}`);
+  return id;
+};
+
+/**
+ * A contact's row in the contacts list: by its id on the Vite app, and on the
+ * Expo app, whose rows carry no id, by what it shows, its name or else its
+ * short npub.
+ */
+export const contactRow = (
+  page: Page,
+  contact: {
+    readonly id: string;
+    readonly npub: string;
+    readonly name?: string;
+  },
+) =>
+  onExpoBuild()
+    ? page
+        .locator("[data-testid^=contact-row-]:visible")
+        .filter({ hasText: contact.name ?? formatShortNpub(contact.npub) })
+    : page.locator(
+        `[data-guide='contact-card'][data-guide-contact-id='${contact.id}']`,
+      );
 
 /**
  * Wait until this contact's NIP-38 status has arrived through the linkstr
