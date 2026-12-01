@@ -168,7 +168,8 @@ test("navigation follows browser history without remounting the shell, and a res
   });
 
   const npub = (await createSeedIdentity()).npub;
-  const token = buildCashuToken();
+  // Its own mint: the app receives a linked token as typed text, which asks the token's mint.
+  const token = buildCashuToken({ mint: "https://token-mint.invalid" });
 
   await test.step("an old #route link lands on its path; commands stay out of it", async () => {
     await page.goto("/#settings/language");
@@ -176,11 +177,12 @@ test("navigation follows browser history without remounting the shell, and a res
     // The device holds no such mint, so its screen opens the list.
     await page.goto("/#advanced/mint/https%3A%2F%2Fmint.example%2Fcashu");
     await expectRoute(page, "advanced/mints");
-    // The fragment itself may be gone until the inbound-link stage keeps it.
+    // A command's fragment goes to the app and leaves the address bar, never reaching the path.
     for (const command of [`add/${npub}`, token]) {
       await page.goto(`/#${command}`);
       await expect.poll(() => shellMounts(page)).toBe(1);
-      const { pathname, search } = new URL(page.url());
+      const { hash, pathname, search } = new URL(page.url());
+      expect(hash).toBe("");
       expect(pathname + search).not.toContain(npub);
       expect(pathname + search).not.toContain(token);
     }
