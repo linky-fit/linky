@@ -21,17 +21,22 @@ const fitScaleToPixelBudget = (
     : requestedScale;
 };
 
-/** pdf.js's worker as the bundler provides it: a script URL, or a worker it started. */
+/** pdf.js's worker as the bundler provides it: a script URL, a worker it started, or its module to run on this thread. */
 export type PdfWorker =
   | { readonly src: string }
-  | { readonly port: () => Worker };
+  | { readonly port: () => Worker }
+  | { readonly module: () => Promise<object> };
 
 let startedPort: Worker | null = null;
 
 const loadPdfjs = async (worker: PdfWorker) => {
   const pdfjs = await import("pdfjs-dist");
   if ("src" in worker) pdfjs.GlobalWorkerOptions.workerSrc = worker.src;
-  else pdfjs.GlobalWorkerOptions.workerPort = startedPort ??= worker.port();
+  else if ("port" in worker)
+    pdfjs.GlobalWorkerOptions.workerPort = startedPort ??= worker.port();
+  // pdf.js runs a worker module found on `globalThis.pdfjsWorker` on the page's own thread.
+  else if (!Reflect.has(globalThis, "pdfjsWorker"))
+    Reflect.set(globalThis, "pdfjsWorker", await worker.module());
   return pdfjs;
 };
 
