@@ -5,6 +5,8 @@ import { EVOLU_WORKER_BUNDLE } from "./helpers/bundles";
 import { watchAppErrors } from "./helpers/diagnostics";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
+import { expectRoute, onExpoBuild, openRoute } from "./helpers/routes";
+import { guided } from "./helpers/targets";
 
 const removeNewBuiltins = () => {
   Reflect.deleteProperty(Array, "fromAsync");
@@ -42,10 +44,15 @@ test("an old Safari without newer built-ins boots and keeps a contact", async ({
   await expect(page.getByLabel("Available balance")).toBeVisible();
   const id = await addContactByNpub(page, (await createSeedIdentity()).npub);
   await page.reload();
-  await expect(page).toHaveURL(new RegExp(`#chat/${id}$`));
-  await expect(page.locator('[data-guide="chat-input"]')).toBeVisible();
-  await page.goto("/#contacts");
-  await expect(page.locator('[data-guide="contact-card"]')).toHaveCount(1);
+  if (onExpoBuild()) await expectRoute(page, `chat/${id}`);
+  else await expect(page).toHaveURL(new RegExp(`#chat/${id}$`));
+  await expect(guided(page, "chat-input")).toBeVisible();
+  await openRoute(page, "contacts");
+  await expect(
+    page.locator(
+      '[data-guide="contact-card"], [data-testid^=contact-row-]:visible',
+    ),
+  ).toHaveCount(1);
   expect(workerRequests).toBeGreaterThanOrEqual(2);
   errors.assertClean();
 });
