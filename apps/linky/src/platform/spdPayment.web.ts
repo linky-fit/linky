@@ -1,9 +1,11 @@
 import { parseBankPayment } from "@linky-fit/proxy-payment";
-
-const SPAYD_FILENAME = "platba.spayd";
-const SPD_QR_JPEG_FILENAME = "platba.jpg";
-const SPAYD_MIME_TYPE = "application/x-shortpaymentdescriptor";
-const SPD_QR_JPEG_MIME_TYPE = "image/jpeg";
+import {
+  SPAYD_FILENAME,
+  SPAYD_MIME_TYPE,
+  SPD_QR_JPEG_FILENAME,
+  SPD_QR_JPEG_MIME_TYPE,
+  SPD_SHARE_TITLE,
+} from "./spdFiles";
 
 const openSpdPaymentOniOS = async (spdPayload: string): Promise<void> => {
   const file = new File([spdPayload], SPAYD_FILENAME, {
@@ -11,7 +13,7 @@ const openSpdPaymentOniOS = async (spdPayload: string): Promise<void> => {
   });
   const shareData: ShareData = {
     files: [file],
-    title: "QR platba",
+    title: SPD_SHARE_TITLE,
   };
 
   if (!navigator.share || !navigator.canShare?.(shareData)) {
@@ -103,7 +105,7 @@ export const shareSpdPaymentQrJpeg = async (
   });
   const shareData: ShareData = {
     files: [file],
-    title: "QR platba",
+    title: SPD_SHARE_TITLE,
   };
 
   if (
