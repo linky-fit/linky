@@ -10,7 +10,11 @@ import { EvoluSync } from "../../src/settings/EvoluSync";
 import { SettingsSync } from "../../src/settings/SettingsSync";
 import { SyncedIdentityAdoption } from "../../src/shell/SyncedIdentityAdoption";
 import { ToastHost } from "../../src/shell/ToastHost";
-import { useE2eMelts, useShellMountCount } from "../../src/e2e/hooks";
+import {
+  useE2eMelts,
+  useE2eNpub,
+  useShellMountCount,
+} from "../../src/e2e/hooks";
 import { OnchainTransfersSync } from "../../src/wallet/onchain/OnchainTransfersSync";
 import { WalletOverlays } from "../../src/wallet/WalletOverlays";
 import { RecurringPaymentsSync } from "../../src/wallet/RecurringPaymentsSync";
@@ -24,6 +28,7 @@ export default function AppShell() {
     themes[useColorScheme() === "dark" ? "dark" : "light"].background;
   useShellMountCount();
   useE2eMelts();
+  useE2eNpub();
   return (
     <Row
       flex={1}

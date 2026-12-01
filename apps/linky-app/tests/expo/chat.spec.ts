@@ -16,6 +16,7 @@ import {
   setBaseStorage,
 } from "../helpers/appState";
 import { watchAppErrors } from "../helpers/diagnostics";
+import { sessionNpub } from "../helpers/expoAccounts";
 import { stubFiatRates, stubThirdPartyAssets } from "../helpers/network";
 import { sendDirectMessage, seenUpToSecReported } from "../helpers/relay";
 import { expectRoute, gotoRoute, routeOf } from "../helpers/routes";
@@ -47,10 +48,7 @@ const newAccount = async (browser: Browser, name: string) => {
   await visible(page, "profile-edit-name").fill(name);
   await visible(page, "profile-save").click();
   await expectRoute(page, "profile");
-  await gotoRoute(page, "settings");
-  const npub = (await visible(page, "session-npub").textContent()) ?? "";
-  expect(npub).toMatch(/^npub1/);
-  return { context, page, npub };
+  return { context, page, npub: await sessionNpub(page) };
 };
 
 /** Saves `npub` from the contacts tab, reached through the UI so in-memory state survives. */

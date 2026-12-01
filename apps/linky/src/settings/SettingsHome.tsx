@@ -10,7 +10,6 @@ import { useDefaultMintDisplay } from "@linky-fit/linky-core/react/wallet/useDef
 import { allowTestMintsByDefault } from "@linky-fit/linky-core/lib/testMintGate";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import {
-  currentNpubAtom,
   currentNsecAtom,
   sessionAtom,
   sessionSecrets,
@@ -112,7 +111,6 @@ export function SettingsHome() {
   const { push } = useNavigate();
   const routeKind = useCurrentRoute()?.kind;
   const { config } = useAtomValue(platformAtom);
-  const npub = useAtomValue(currentNpubAtom);
   const nsec = useAtomValue(currentNsecAtom);
   const seed = sessionSecrets(useAtomValue(sessionAtom))?.slip39Seed ?? null;
   const colorMode = useAtomValue(colorModePreferenceAtom);
@@ -309,14 +307,14 @@ export function SettingsHome() {
         })}
       </Section>
 
-      <Stack alignItems="center" gap="$xs" paddingTop="$lg">
-        <Text variant="caption" color="$colorMuted">
-          {config.appVersion}
-        </Text>
-        <Text variant="caption" color="$colorMuted" testID="session-npub">
-          {npub}
-        </Text>
-      </Stack>
+      <Text
+        variant="caption"
+        color="$colorMuted"
+        textAlign="center"
+        paddingTop="$lg"
+      >
+        {config.appVersion}
+      </Text>
     </Stack>
   );
 }

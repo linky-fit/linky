@@ -6,6 +6,7 @@ import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import { NOSTR_SLIP39_SEED_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { MOBILE_VIEWPORT, setBaseStorage } from "../helpers/appState";
 import { watchAppErrors } from "../helpers/diagnostics";
+import { sessionNpub } from "../helpers/expoAccounts";
 import { createSeedIdentity } from "../helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "../helpers/network";
 import { expectRoute, gotoRoute } from "../helpers/routes";
@@ -186,8 +187,8 @@ test("navigation follows browser history without remounting the shell, and a res
   });
 
   await test.step("logging out and restoring the seed signs the same identity back in", async () => {
+    const signedInNpub = await sessionNpub(page);
     await gotoRoute(page, "settings");
-    const signedInNpub = await page.getByTestId("session-npub").textContent();
     const seed = await page.evaluate(
       (key) => localStorage.getItem(key),
       NOSTR_SLIP39_SEED_STORAGE_KEY,
@@ -204,11 +205,7 @@ test("navigation follows browser history without remounting the shell, and a res
     // A whole phrase in the first slot submits itself.
     await page.getByLabel("Word 1", { exact: true }).fill(seed);
     await reloaded;
-    await gotoRoute(page, "settings");
-    await expect(page.getByTestId("session-npub")).toHaveText(
-      signedInNpub ?? "",
-      { timeout: 30_000 },
-    );
+    expect(await sessionNpub(page)).toBe(signedInNpub);
   });
 
   expect(
