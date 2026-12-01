@@ -115,9 +115,7 @@ export const platformSeamRatchet = [
   "src/app/lib/beaconStore.ts",
   "src/app/lib/messageEditorDom.ts",
   "src/app/lib/notificationOpenTarget.ts",
-  "src/app/lib/pdfPreview.ts",
   "src/app/lib/privateImageFile.ts",
-  "src/app/lib/privateImageUpload.ts",
   "src/app/lib/pwaNotifications.ts",
   "src/app/routes/AppRouteContent.tsx",
   "src/components/ChatMessage.tsx",
@@ -149,13 +147,11 @@ export const platformSeamRatchet = [
   "src/types/route.ts",
   "src/utils/bootDiagnostics.ts",
   "src/utils/colorMode.ts",
-  "src/utils/image.ts",
   "src/utils/pushContactNamesStorage.ts",
   "src/utils/pushNotifications.ts",
   "src/utils/pushNsecStorage.ts",
   "src/utils/pwaUpdate.ts",
   "src/utils/recurringReminderNotes.ts",
-  "src/utils/spdPayment.ts",
 ];
 
 export default defineConfig([
