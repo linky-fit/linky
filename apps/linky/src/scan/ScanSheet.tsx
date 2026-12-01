@@ -13,7 +13,10 @@ import {
   useMedia,
 } from "@linky-fit/ui";
 import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
-import { createScanSession } from "@linky-fit/linky-core/lib/scanSession";
+import {
+  createScanSession,
+  type ScanSession,
+} from "@linky-fit/linky-core/lib/scanSession";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useOnchainTransfersShown } from "@linky-fit/linky-core/react/wallet/useOnchainTransfers";
 import {
@@ -23,7 +26,7 @@ import {
   scanIsOpenAtom,
 } from "@linky-fit/linky-core/state/shell/scan";
 import { onchainSendPrefillAtom } from "@linky-fit/linky-core/state/wallet/onchainTransfers";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import {
   openTab,
   useCurrentRoute,
@@ -61,12 +64,18 @@ function OpenScanSheet() {
   const [diagnostics, setDiagnostics] = useAtom(scanDiagnosticsAtom);
   const onchainSendShown = useOnchainTransfersShown();
   const setOnchainSendPrefill = useAtomSet(onchainSendPrefillAtom);
-  const session = useMemo(() => createScanSession(), []);
-  useEffect(() => session.close, [session]);
+  const sessionRef = useRef<ScanSession | null>(null);
+  useEffect(() => {
+    const session = createScanSession();
+    sessionRef.current = session;
+    return session.close;
+  }, []);
   const scan = commands?.read() ?? null;
 
   const onCode = useCallback(
     async (value: string): Promise<boolean> => {
+      const session = sessionRef.current;
+      if (session === null) return false;
       const outcome = await session.receive(value);
       if (outcome._tag === "Ignored") return true;
       setDiagnostics((current) => ({
@@ -87,7 +96,7 @@ function OpenScanSheet() {
       await scan?.handleScannedText(outcome.payload);
       return true;
     },
-    [entryPoint, scan, session, setDiagnostics],
+    [entryPoint, scan, setDiagnostics],
   );
   const onCameras = useCallback(
     (cameras: ScanCameras) =>

@@ -23,12 +23,12 @@ vi.mock("./ScanCamera", () => ({
 
 import { ScanSheet } from "./ScanSheet";
 
-const openSheet = async (entryPoint: ScanEntryPoint) => {
+const openSheet = async (entryPoint: ScanEntryPoint, strict = false) => {
   const registry = makeTestAppRegistry();
   const scan = provideScanCommands(registry);
   registry.set(scanEntryPointAtom, entryPoint);
   registry.set(scanIsOpenAtom, true);
-  await render(<ScanSheet />, registry);
+  await render(<ScanSheet />, registry, { strict });
   return scan;
 };
 
@@ -52,20 +52,23 @@ describe("ScanSheet", () => {
     expect(tile("Gallery")).toBeNull();
   });
 
-  it("hands on the first code the camera decodes, once", async () => {
-    const scan = await openSheet("send");
-    const onCode = camera.props?.onCode;
-    let finished: boolean[] = [];
-    await act(async () => {
-      finished = await Promise.all(
-        ["npub1first", "npub1first", "npub1second"].map(
-          (value) => onCode?.(value) ?? Promise.resolve(false),
-        ),
-      );
-    });
-    expect(scan.handleScannedText.mock.calls).toEqual([["npub1first"]]);
-    expect(finished).toEqual([true, true, true]);
-  });
+  it.each([false, true])(
+    "hands on the first code the camera decodes, once (Strict Mode: %s)",
+    async (strict) => {
+      const scan = await openSheet("send", strict);
+      const onCode = camera.props?.onCode;
+      let finished: boolean[] = [];
+      await act(async () => {
+        finished = await Promise.all(
+          ["npub1first", "npub1first", "npub1second"].map(
+            (value) => onCode?.(value) ?? Promise.resolve(false),
+          ),
+        );
+      });
+      expect(scan.handleScannedText.mock.calls).toEqual([["npub1first"]]);
+      expect(finished).toEqual([true, true, true]);
+    },
+  );
 
   it("closes through the scanner's close", async () => {
     const scan = await openSheet("contacts");
