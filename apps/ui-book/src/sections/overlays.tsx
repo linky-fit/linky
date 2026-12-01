@@ -2,6 +2,7 @@ import { useState } from "react";
 import * as UI from "@linky-fit/ui";
 import type { Section } from "../section";
 import { sampleImage } from "../sample-image";
+import { SampleTour, SampleTourScope } from "./tour-samples";
 
 export const overlays: Section = {
   title: "Overlays",
@@ -60,29 +61,9 @@ export const overlays: Section = {
         </UI.Stack>
       );
     },
-    GuidedTour: () => {
-      const [step, setStep] = useState<number | null>(null);
-      return (
-        <UI.Stack>
-          <UI.Button onPress={() => setStep(1)}>Open guided tour</UI.Button>
-          {step === null ? null : (
-            <UI.GuidedTour
-              title="Example tour"
-              description="Follow two short steps."
-              step={step}
-              total={2}
-              target={null}
-              back={{ label: "Back", onPress: () => setStep(1) }}
-              next={{
-                label: step === 2 ? "Finish" : "Next",
-                onPress: () => setStep(step === 2 ? null : 2),
-              }}
-              skip={{ label: "Skip tour", onPress: () => setStep(null) }}
-            />
-          )}
-        </UI.Stack>
-      );
-    },
+    GuidedTour: () => <SampleTour />,
+    TourTargets: () => <SampleTour />,
+    TourTargetScope: () => <SampleTourScope />,
     PaymentBanner: () => {
       const [open, setOpen] = useState<
         "sending" | "sent" | "received" | "plain" | null
