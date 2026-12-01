@@ -28,6 +28,7 @@ export function MessageInput({
   onChangeText,
   onCaretChange,
   onSubmit,
+  onPasteImages,
   placeholder,
   disabled = false,
   trailing,
@@ -81,6 +82,15 @@ export function MessageInput({
             return;
           event.preventDefault();
           onSubmit();
+        }}
+        onPaste={(event) => {
+          if (!onPasteImages || disabled) return;
+          const images = Array.from(event.clipboardData.files).filter((file) =>
+            file.type.startsWith("image/"),
+          );
+          if (images.length === 0) return;
+          event.preventDefault();
+          onPasteImages(images);
         }}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}

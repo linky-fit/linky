@@ -16,6 +16,8 @@ export interface MessageInputProps {
   onCaretChange?: ((caret: number) => void) | undefined;
   /** Enter without Shift from a mouse-and-keyboard browser; elsewhere Enter breaks the line. */
   onSubmit?: (() => void) | undefined;
+  /** Images pasted into the field on the web, which then inserts no text. */
+  onPasteImages?: ((files: File[]) => void) | undefined;
   /** Also its accessibility label. */
   placeholder: string;
   disabled?: boolean | undefined;
