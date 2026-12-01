@@ -1,6 +1,6 @@
 import { parseCollectedInspectorRow } from "@linky-fit/linky-core/inspector/inspectorRows";
 import type { InspectorLogStorage } from "@linky-fit/linky-core/inspector/persistentInspectorLog";
-import { Paths } from "expo-file-system";
+import { File, Paths } from "expo-file-system";
 import {
   deleteDatabaseAsync,
   openDatabaseAsync,
@@ -33,6 +33,24 @@ const database = (): Promise<SQLiteDatabase> => {
   return opened;
 };
 
+const closeLog = async (): Promise<void> => {
+  const db = opened;
+  opened = null;
+  await db?.then((open) => open.closeAsync()).catch(() => undefined);
+};
+
+/** Runs `task` on the log's database, opened afresh once when it fails, as after the OS purged the file from its cache. */
+const onLog = async <T>(
+  task: (db: SQLiteDatabase) => Promise<T>,
+): Promise<T> => {
+  try {
+    return await task(await database());
+  } catch {
+    await closeLog();
+    return task(await database());
+  }
+};
+
 const parseRow = (value: string) => {
   try {
     return parseCollectedInspectorRow(JSON.parse(value));
@@ -44,31 +62,33 @@ const parseRow = (value: string) => {
 /**
  * The inspector log's rows in a database of their own, kept out of every
  * backup because they hold decrypted plaintext; clearing deletes its file.
+ * Rows it cannot read or write even in a reopened file are dropped, so the
+ * log keeps recording.
  */
 export const inspectorLogStorage: InspectorLogStorage = {
-  load: async () => {
-    const stored = await (
-      await database()
-    ).getAllAsync<{ row: string }>("SELECT row FROM rows ORDER BY id");
-    return stored.flatMap(({ row }) => parseRow(row) ?? []);
-  },
-  apply: async ({ appendedRows, deletedRows }) => {
-    const db = await database();
-    await db.withExclusiveTransactionAsync(async (transaction) => {
-      for (const row of deletedRows)
-        await transaction.runAsync("DELETE FROM rows WHERE id = ?", row.id);
-      for (const row of appendedRows)
-        await transaction.runAsync(
-          "INSERT OR REPLACE INTO rows (id, row) VALUES (?, ?)",
-          row.id,
-          JSON.stringify(row),
-        );
-    });
-  },
+  load: () =>
+    onLog((db) =>
+      db.getAllAsync<{ row: string }>("SELECT row FROM rows ORDER BY id"),
+    ).then(
+      (stored) => stored.flatMap(({ row }) => parseRow(row) ?? []),
+      () => [],
+    ),
+  apply: ({ appendedRows, deletedRows }) =>
+    onLog((db) =>
+      db.withExclusiveTransactionAsync(async (transaction) => {
+        for (const row of deletedRows)
+          await transaction.runAsync("DELETE FROM rows WHERE id = ?", row.id);
+        for (const row of appendedRows)
+          await transaction.runAsync(
+            "INSERT OR REPLACE INTO rows (id, row) VALUES (?, ?)",
+            row.id,
+            JSON.stringify(row),
+          );
+      }),
+    ).catch(() => undefined),
   clear: async () => {
-    const db = await database();
-    opened = null;
-    await db.closeAsync();
-    await deleteDatabaseAsync(DATABASE_NAME, directory());
+    await closeLog();
+    if (new File(directory(), DATABASE_NAME).exists)
+      await deleteDatabaseAsync(DATABASE_NAME, directory());
   },
 };
