@@ -28,10 +28,11 @@ const confirmation = {
 const render = async (
   quote: LightningInvoiceQuoteState["outcome"] | null,
   expiresAtSec: number | null = null,
+  cashuBalance = 21_000,
 ) => {
   const rendered = await renderIntoDocument(
     <LightningInvoiceConfirmModal
-      cashuBalance={21_000}
+      cashuBalance={cashuBalance}
       cashuIsBusy={false}
       confirmation={{ ...confirmation, expiresAtSec }}
       onClose={vi.fn()}
@@ -92,20 +93,30 @@ describe("LightningInvoiceConfirmModal", () => {
     await failed.unmount();
   });
 
-  it("enables Pay only once the invoice is priced", async () => {
-    for (const quote of [null, "pending", { _tag: "NetworkError" }] as const) {
+  it("enables Pay whether or not the fee is known", async () => {
+    for (const quote of [
+      null,
+      "pending",
+      { _tag: "NetworkError" },
+      { _tag: "Failed", detail: "mint said no" },
+      quoted,
+    ] as const) {
       const view = await render(quote);
-      expect(view.payDisabled()).toBe(true);
+      expect(view.payDisabled()).toBe(false);
+      expect(view.dialogText()).not.toContain("payInsufficient");
       await view.unmount();
     }
-
-    const priced = await render(quoted);
-    expect(priced.payDisabled()).toBe(false);
-    await priced.unmount();
   });
 
   it("says why Pay is off when no single mint can pay the invoice", async () => {
     const view = await render({ _tag: "Insufficient" });
+    expect(view.payDisabled()).toBe(true);
+    expect(view.dialogText()).toContain("payInsufficient");
+    await view.unmount();
+  });
+
+  it("says why Pay is off when the invoice is above the balance", async () => {
+    const view = await render("pending", null, 4_999);
     expect(view.payDisabled()).toBe(true);
     expect(view.dialogText()).toContain("payInsufficient");
     await view.unmount();

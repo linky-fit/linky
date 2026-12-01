@@ -181,38 +181,60 @@ describe("useLightningPayments", () => {
     await ui.view.unmount();
   });
 
-  it("pays a confirmed invoice only once the dialog shows its quote", async () => {
-    commandsAnswering({ quote: new Promise(() => {}) });
-    const ui = await render();
-    await act(async () => {
-      ui.current().setPendingLightningInvoiceConfirmation(preview);
-    });
+  it.each<[string, QuoteLightningInvoiceOutcome | Promise<never>]>([
+    ["is still pending", new Promise(() => {})],
+    ["failed", { _tag: "Failed", detail: "mint said no" }],
+    ["hit a network error", { _tag: "NetworkError" }],
+  ])(
+    "pays a confirmed invoice without a quote while its estimate %s",
+    async (_, quote) => {
+      commandsAnswering({ quote });
+      const ui = await render();
+      await act(async () => {
+        ui.current().setPendingLightningInvoiceConfirmation(preview);
+      });
 
-    await act(() => ui.current().confirmLightningInvoicePayment());
+      await act(() => ui.current().confirmLightningInvoicePayment());
 
-    expect(commandsRef.current?.payLightningInvoice).not.toHaveBeenCalled();
-    expect(ui.current().pendingLightningInvoiceConfirmation).toEqual(preview);
-    await ui.view.unmount();
-  });
+      expect(commandsRef.current?.payLightningInvoice).toHaveBeenCalledWith(
+        "lnbc-mock",
+        { quote: undefined },
+      );
+      expect(ui.current().pendingLightningInvoiceConfirmation).toBeNull();
+      await ui.view.unmount();
+    },
+  );
 
-  it("keeps the dialog open with a fresh quote after a confirmed payment failed", async () => {
-    commandsAnswering({
-      invoice: { _tag: "Failed", detail: "The quote expired, try again" },
-    });
-    const ui = await render();
-    await act(async () => {
-      ui.current().setPendingLightningInvoiceConfirmation(preview);
-    });
+  it.each<[string, QuoteLightningInvoiceOutcome]>([
+    ["a confirmed", quoted],
+    ["an unpriced", { _tag: "NetworkError" }],
+  ])(
+    "keeps the dialog open with a fresh estimate after %s payment failed",
+    async (_, quote) => {
+      commandsAnswering({
+        invoice: { _tag: "Failed", detail: "The quote expired, try again" },
+        quote,
+      });
+      const ui = await render();
+      await act(async () => {
+        ui.current().setPendingLightningInvoiceConfirmation(preview);
+      });
 
-    await act(() => ui.current().confirmLightningInvoicePayment());
+      await act(() => ui.current().confirmLightningInvoicePayment());
 
-    expect(ui.setStatus).toHaveBeenCalledWith(
-      "payFailed: The quote expired, try again",
-    );
-    expect(ui.current().pendingLightningInvoiceConfirmation).toEqual(preview);
-    expect(commandsRef.current?.quoteLightningInvoice).toHaveBeenCalledTimes(2);
-    await ui.view.unmount();
-  });
+      expect(ui.setStatus).toHaveBeenCalledWith(
+        "payFailed: The quote expired, try again",
+      );
+      expect(ui.current().pendingLightningInvoiceConfirmation).toEqual(preview);
+      expect(commandsRef.current?.quoteLightningInvoice).toHaveBeenCalledTimes(
+        2,
+      );
+
+      await act(() => ui.current().confirmLightningInvoicePayment());
+      expect(commandsRef.current?.payLightningInvoice).toHaveBeenCalledTimes(2);
+      await ui.view.unmount();
+    },
+  );
 
   it("pays an amountless invoice with the entered amount and returns to the wallet from its page", async () => {
     commandsAnswering({});
