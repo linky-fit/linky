@@ -10,8 +10,6 @@ import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useTokenProofStates } from "@linky-fit/linky-core/react/wallet/useTokenProofStates";
 import { useWalletInventory } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
 import { useInspectCashuProofStates } from "@linky-fit/linky-core/react/wallet/useWalletTokens";
-import { useAtomValue } from "@linky-fit/linkstr-react";
-import { seedMnemonicAtom } from "@linky-fit/linky-core/state/session/identity";
 import {
   Button,
   EmptyState,
@@ -27,6 +25,7 @@ import { AppScreen } from "../../navigation/AppScreen";
 import { useLoadedBalance } from "../useBalance";
 import { useMintMoveOffer } from "../useMintMoveOffer";
 import { useWalletCommands } from "../useWalletCommands";
+import { useCanRestoreTokens } from "./useCanRestoreTokens";
 import { useWalletTokens } from "./useWalletTokens";
 
 const ROUTE = { kind: "cashuProofs" } as const;
@@ -62,7 +61,7 @@ export function CashuProofsScreen() {
   const tokens = useWalletTokens();
   const commands = useWalletCommands();
   const offerMove = useMintMoveOffer();
-  const canRestore = useAtomValue(seedMnemonicAtom) !== null;
+  const canRestore = useCanRestoreTokens();
   const restoring = tokens.tokensRestoreIsBusy;
   const {
     reports,
