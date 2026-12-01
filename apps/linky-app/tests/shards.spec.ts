@@ -18,6 +18,8 @@ import {
   type SeedIdentity,
 } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
+import { onExpoBuild, openRoute } from "./helpers/routes";
+import { guided, shown } from "./helpers/targets";
 import { topUp } from "./helpers/wallet";
 
 declare global {
@@ -87,22 +89,30 @@ const openDevice = async (
   await setSeedLoginStorage(page, identity);
   await stubFiatRates(page);
   await stubThirdPartyAssets(page);
-  await page.goto("/#wallet");
+  await openRoute(page, "wallet");
   await expect(page.getByLabel("Available balance")).toBeVisible();
   return { context, page, errors, label };
 };
 
+/** A contact's card on either build; the Expo stack keeps hidden lists mounted. */
+const contactCards = (page: Page) =>
+  shown(
+    page.locator('[data-guide="contact-card"], [data-testid^=contact-row-]'),
+  );
+
+const bubbles = (page: Page) => shown(page.getByTestId("chat-bubble"));
+
 const readCurrentRows = async (page: Page): Promise<number> => {
-  const row = page.getByTestId("evoluData");
+  const row = shown(page.getByTestId("evoluData"));
   await expect(row).toContainText(/\d+ rows/);
   return Number((await row.innerText()).match(/(\d+) rows/)?.[1]);
 };
 
 const rotateFromDebugPage = async (page: Page, scope: string) => {
-  await page.goto("/#evolu-current-data");
-  await page
-    .getByRole("button", { name: `Rotate ${scope} shard`, exact: true })
-    .click();
+  await openRoute(page, "evolu-current-data");
+  await shown(
+    page.getByRole("button", { name: `Rotate ${scope} shard`, exact: true }),
+  ).click();
 };
 
 test("shard rotations keep old rows, copy edited rows forward, sync new writes, and forget old message shards on a fresh device", async ({
@@ -116,24 +126,20 @@ test("shard rotations keep old rows, copy edited rows forward, sync new writes, 
   const devices = [source, follower];
   const closers = [source.context, follower.context];
   try {
-    await follower.page.goto("/#evolu-servers");
+    await openRoute(follower.page, "evolu-servers");
     const initialRows = await readCurrentRows(follower.page);
     const contactId = await addContactByNpub(source.page, peer.npub);
-    await source.page
-      .locator('[data-guide="chat-input"]')
-      .fill("Before shard rotation");
-    await source.page.locator('[data-guide="chat-send"]').click();
-    await source.page
-      .locator('[data-guide="chat-input"]')
-      .fill("Also before rotation");
-    await source.page.locator('[data-guide="chat-send"]').click();
-    await follower.page.goto(`/#chat/${contactId}`);
+    await guided(source.page, "chat-input").fill("Before shard rotation");
+    await guided(source.page, "chat-send").click();
+    await guided(source.page, "chat-input").fill("Also before rotation");
+    await guided(source.page, "chat-send").click();
+    await openRoute(follower.page, `chat/${contactId}`);
     for (const text of ["Before shard rotation", "Also before rotation"])
       await expect(
-        follower.page.getByTestId("chat-bubble").filter({ hasText: text }),
+        bubbles(follower.page).filter({ hasText: text }),
       ).toBeVisible();
     await test.step("the follower's Evolu row counts include the synced rows without a reload", async () => {
-      await follower.page.goto("/#evolu-servers");
+      await openRoute(follower.page, "evolu-servers");
       await expect
         .poll(() => readCurrentRows(follower.page))
         .toBeGreaterThan(initialRows);
@@ -169,8 +175,10 @@ test("shard rotations keep old rows, copy edited rows forward, sync new writes, 
     await topUp(source.page, 32);
     await expect.poll(() => readBalanceSat(source.page)).toBe(32);
     for (const device of devices) {
-      await device.page.goto("/#wallet/history");
-      await expect(device.page.getByTestId("transaction-card")).toHaveCount(1);
+      await openRoute(device.page, "wallet/history");
+      await expect(
+        shown(device.page.getByTestId("transaction-card")),
+      ).toHaveCount(1);
     }
 
     await test.step("rotate each scope from the debug page and observe its pointer on the other device", async () => {
@@ -183,13 +191,13 @@ test("shard rotations keep old rows, copy edited rows forward, sync new writes, 
     });
 
     await test.step("an edit of a row born in shard 0 lands as a copy in shard 1 on the other device", async () => {
-      await source.page.goto(`/#contact/${contactId}/edit`);
-      await source.page
-        .getByRole("textbox", { name: "Name", exact: true })
-        .fill("Updated after rotation");
-      await source.page
-        .getByRole("button", { name: "Save changes", exact: true })
-        .click();
+      await openRoute(source.page, `contact/${contactId}/edit`);
+      await shown(
+        source.page.getByRole("textbox", { name: "Name", exact: true }),
+      ).fill("Updated after rotation");
+      await shown(
+        source.page.getByRole("button", { name: "Save changes", exact: true }),
+      ).click();
       const contactsShard1 = await hooks.shardOwnerId(
         follower.page,
         "contacts",
@@ -208,65 +216,57 @@ test("shard rotations keep old rows, copy edited rows forward, sync new writes, 
         .toEqual({ name: "Updated after rotation", ownerId: contactsShard1 });
       const nextPeer = await createSeedIdentity();
       await addContactByNpub(source.page, nextPeer.npub);
-      await follower.page.goto("/#contacts");
-      await expect(
-        follower.page.locator('[data-guide="contact-card"]'),
-      ).toHaveCount(2);
+      await openRoute(follower.page, "contacts");
+      await expect(contactCards(follower.page)).toHaveCount(2);
     });
 
     await test.step("new messages and topups coexist with shard 0 history", async () => {
-      await source.page.goto(`/#chat/${contactId}`);
-      await source.page
-        .locator('[data-guide="chat-input"]')
-        .fill("After shard rotation");
-      await source.page.locator('[data-guide="chat-send"]').click();
+      await openRoute(source.page, `chat/${contactId}`);
+      await guided(source.page, "chat-input").fill("After shard rotation");
+      await guided(source.page, "chat-send").click();
       await topUp(source.page, 16);
       await expect.poll(() => readBalanceSat(source.page)).toBe(48);
       for (const device of devices) {
-        await device.page.goto("/#wallet/history");
-        await expect(device.page.getByTestId("transaction-card")).toHaveCount(
-          2,
-        );
+        await openRoute(device.page, "wallet/history");
+        await expect(
+          shown(device.page.getByTestId("transaction-card")),
+        ).toHaveCount(2);
       }
       for (const device of devices) {
         await device.page.reload();
-        await device.page.goto("/#contacts");
-        await expect(
-          device.page.locator('[data-guide="contact-card"]'),
-        ).toHaveCount(2);
-        await device.page.goto(`/#chat/${contactId}`);
+        await openRoute(device.page, "contacts");
+        await expect(contactCards(device.page)).toHaveCount(2);
+        await openRoute(device.page, `chat/${contactId}`);
         for (const text of [
           "Before shard rotation",
           "Also before rotation",
           "After shard rotation",
         ])
           await expect(
-            device.page.getByTestId("chat-bubble").filter({ hasText: text }),
+            bubbles(device.page).filter({ hasText: text }),
           ).toBeVisible();
-        await device.page.goto("/#wallet/history");
-        await expect(device.page.getByTestId("transaction-card")).toHaveCount(
-          2,
-        );
+        await openRoute(device.page, "wallet/history");
+        await expect(
+          shown(device.page.getByTestId("transaction-card")),
+        ).toHaveCount(2);
         device.errors.assertClean();
       }
     });
 
     await test.step("an edit of a shard 0 message lands as a copy in shard 1 on the other device", async () => {
-      await source.page.goto(`/#chat/${contactId}`);
-      await source.page
-        .getByTestId("chat-bubble")
+      await openRoute(source.page, `chat/${contactId}`);
+      await bubbles(source.page)
         .filter({ hasText: "Before shard rotation" })
         .click({ button: "right" });
-      await source.page
-        .getByRole("dialog", { name: "Message actions" })
+      await shown(source.page.getByRole("dialog", { name: "Message actions" }))
         .getByRole("button", { name: "Edit", exact: true })
         .click();
-      await source.page
-        .locator('[data-guide="chat-input"]')
-        .fill("Before shard rotation, edited");
-      await source.page
-        .getByRole("button", { name: "Save", exact: true })
-        .click();
+      await guided(source.page, "chat-input").fill(
+        "Before shard rotation, edited",
+      );
+      await shown(
+        source.page.getByRole("button", { name: "Save", exact: true }),
+      ).click();
       const messagesShard1 = await hooks.shardOwnerId(
         follower.page,
         "messages",
@@ -285,11 +285,13 @@ test("shard rotations keep old rows, copy edited rows forward, sync new writes, 
           return row ? { isEdited: row.isEdited, ownerId: row.ownerId } : null;
         })
         .toEqual({ isEdited: "1", ownerId: messagesShard1 });
-      await follower.page.goto(`/#chat/${contactId}`);
+      await openRoute(follower.page, `chat/${contactId}`);
+      // The Expo bubble holds the whole message, its edited mark too.
       await expect(
-        follower.page
-          .getByTestId("chat-message")
-          .filter({ hasText: "Before shard rotation, edited" }),
+        (onExpoBuild()
+          ? bubbles(follower.page)
+          : follower.page.getByTestId("chat-message")
+        ).filter({ hasText: "Before shard rotation, edited" }),
       ).toContainText("edited");
     });
 
@@ -327,26 +329,24 @@ test("shard rotations keep old rows, copy edited rows forward, sync new writes, 
       expect(await hooks.syncOwnerIds(fresh.page)).not.toContain(
         messagesShard0,
       );
-      await fresh.page.goto("/#contacts");
-      await expect(
-        fresh.page.locator('[data-guide="contact-card"]'),
-      ).toHaveCount(2);
-      await fresh.page.goto(`/#chat/${contactId}`);
+      await openRoute(fresh.page, "contacts");
+      await expect(contactCards(fresh.page)).toHaveCount(2);
+      await openRoute(fresh.page, `chat/${contactId}`);
       for (const text of [
         "After shard rotation",
         "Before shard rotation, edited",
       ])
         await expect(
-          fresh.page.getByTestId("chat-bubble").filter({ hasText: text }),
+          bubbles(fresh.page).filter({ hasText: text }),
         ).toBeVisible();
       await expect(
-        fresh.page
-          .getByTestId("chat-bubble")
-          .filter({ hasText: "Also before rotation" }),
+        bubbles(fresh.page).filter({ hasText: "Also before rotation" }),
       ).toHaveCount(0);
-      await fresh.page.goto("/#wallet/history");
-      await expect(fresh.page.getByTestId("transaction-card")).toHaveCount(2);
-      await fresh.page.goto("/#wallet");
+      await openRoute(fresh.page, "wallet/history");
+      await expect(
+        shown(fresh.page.getByTestId("transaction-card")),
+      ).toHaveCount(2);
+      await openRoute(fresh.page, "wallet");
       await expect.poll(() => readBalanceSat(fresh.page)).toBe(48);
       await testInfo.attach("fresh device after forgetting shard 0", {
         body: await fresh.page.screenshot(),
@@ -382,13 +382,13 @@ test("natural message rotations retain local history until forget and sync only 
     const proofs = await hooks.shardRows(source.page, "cashu", "cashuProof");
     expect(proofs.length).toBeGreaterThan(0);
     const contacts = await hooks.shardRows(source.page, "contacts", "contact");
-    await source.page.goto(`/#chat/${contactId}`);
+    await openRoute(source.page, `chat/${contactId}`);
     await source.page.evaluate(() =>
       window.__linkyE2E?.setMessagesRotation(true),
     );
     const send = async (text: string) => {
-      await source.page.locator('[data-guide="chat-input"]').fill(text);
-      await source.page.locator('[data-guide="chat-send"]').click();
+      await guided(source.page, "chat-input").fill(text);
+      await guided(source.page, "chat-send").click();
       await expect
         .poll(async () =>
           (await hooks.shardRows(source.page, "messages", "message")).some(
@@ -416,9 +416,7 @@ test("natural message rotations retain local history until forget and sync only 
     const before = await hooks.shardRows(source.page, "messages", "message");
     expect(before.some((row) => row.ownerId === oldOwner)).toBe(true);
     await source.page.reload();
-    await expect(
-      source.page.locator('[data-guide="chat-input"]'),
-    ).toBeVisible();
+    await expect(guided(source.page, "chat-input")).toBeVisible();
     await expect
       .poll(() => hooks.syncOwnerIds(source.page))
       .toContain(oldOwner);
@@ -438,15 +436,15 @@ test("natural message rotations retain local history until forget and sync only 
       );
       closers.push(sender.context);
       await addContactByNpub(sender.page, identity.npub);
-      await sender.page
-        .locator('[data-guide="chat-input"]')
-        .fill("Active chat after natural rotation");
-      await sender.page.locator('[data-guide="chat-send"]').click();
+      await guided(sender.page, "chat-input").fill(
+        "Active chat after natural rotation",
+      );
+      await guided(sender.page, "chat-send").click();
       await source.page.bringToFront();
       await expect(
-        source.page
-          .getByTestId("chat-bubble")
-          .filter({ hasText: "Active chat after natural rotation" }),
+        bubbles(source.page).filter({
+          hasText: "Active chat after natural rotation",
+        }),
       ).toBeVisible();
       const newestOwner = await hooks.shardOwnerId(source.page, "messages", 4);
       await expect
@@ -523,73 +521,92 @@ test("natural message rotations retain local history until forget and sync only 
 
     await test.step("the settings action forgets only old chat shards and survives reload", async () => {
       await expect(
-        source.page.getByText(forgottenContent, { exact: true }),
+        shown(source.page.getByText(forgottenContent, { exact: true })),
       ).toBeVisible();
-      await source.page.goto("/#advanced/chat-storage");
-      await expect(source.page.getByTestId("chat-storage-total")).toHaveText(
-        "Chat shards created5",
-      );
+      await openRoute(source.page, "advanced/chat-storage");
       await expect(
-        source.page.getByTestId("chat-storage-subscribed"),
+        shown(source.page.getByTestId("chat-storage-total")),
+      ).toHaveText("Chat shards created5");
+      await expect(
+        shown(source.page.getByTestId("chat-storage-subscribed")),
       ).toHaveText("Subscribed on this device5");
-      const forgetButton = source.page.getByRole("button", {
-        name: "Forget old chat shards",
-        exact: true,
-      });
-      // The first press arms the destructive action; the second confirms it.
-      await forgetButton.click();
-      await forgetButton.click();
-      await expect(
-        source.page.getByText("Old chat shards forgotten on this device.", {
-          exact: true,
-        }),
-      ).toBeVisible();
-      await expect(
-        source.page.getByTestId("chat-storage-subscribed"),
-      ).toHaveText("Subscribed on this device4");
-      await expect(
+      const forgetButton = shown(
         source.page.getByRole("button", {
           name: "Forget old chat shards",
           exact: true,
         }),
-      ).toBeDisabled();
+      );
+      // The first press arms the destructive action; the second confirms it.
+      await forgetButton.click();
+      await forgetButton.click();
+      await expect(
+        shown(
+          source.page.getByText("Old chat shards forgotten on this device.", {
+            exact: true,
+          }),
+        ),
+      ).toBeVisible();
+      await expect(
+        shown(source.page.getByTestId("chat-storage-subscribed")),
+      ).toHaveText("Subscribed on this device4");
+      await expect(forgetButton).toBeDisabled();
       await testInfo.attach("chat storage after forget", {
         body: await source.page.screenshot(),
         contentType: "image/png",
       });
-      await source.page.goto(`/#chat/${contactId}`);
+      await openRoute(source.page, `chat/${contactId}`);
       await expect(
-        source.page.getByText(forgottenContent, { exact: true }),
+        shown(source.page.getByText(forgottenContent, { exact: true })),
       ).toHaveCount(0);
       await expect(
-        source.page
-          .getByTestId("chat-bubble")
-          .filter({ hasText: "Active chat after natural rotation" }),
+        bubbles(source.page).filter({
+          hasText: "Active chat after natural rotation",
+        }),
       ).toBeVisible();
-      await source.page.goto("/#advanced/inspector/timeline");
-      const forgottenRow = source.page
-        .getByTestId("timeline-row")
-        .filter({ hasText: "ShardsForgotten" });
+      await openRoute(source.page, "advanced/inspector/timeline");
+      const forgottenRow = shown(
+        source.page.getByTestId("timeline-row"),
+      ).filter({ hasText: "ShardsForgotten" });
       await expect(forgottenRow).toHaveCount(1);
       await forgottenRow.click();
-      const detail = source.page.getByRole("complementary", {
-        name: "Row detail",
-      });
-      await expect(detail.getByTestId("link-value")).toContainText(oldOwner);
-      await expect(
-        detail
-          .getByTestId("related-row")
-          .filter({ hasText: "ShardsSubscribed" })
-          .first(),
-      ).toBeVisible();
-      await expect(detail.getByTestId("inspector-payload")).toContainText(
-        '"scope": "messages"',
-      );
-      await expect(detail.getByTestId("inspector-payload")).not.toContainText(
-        '"deleted"',
-      );
+      if (onExpoBuild()) {
+        // The Expo sheet lists links as text and filters the timeline to show related rows.
+        const detail = shown(source.page.getByTestId("timeline-detail"));
+        await expect(detail).toContainText(oldOwner);
+        await expect(detail.getByTestId("inspector-payload")).toContainText(
+          '"scope": "messages"',
+        );
+        await expect(detail.getByTestId("inspector-payload")).not.toContainText(
+          '"deleted"',
+        );
+        await detail
+          .getByRole("button", { name: "Show related", exact: true })
+          .click();
+        await expect(
+          shown(source.page.getByTestId("timeline-row"))
+            .filter({ hasText: "ShardsSubscribed" })
+            .first(),
+        ).toBeVisible();
+      } else {
+        const detail = shown(
+          source.page.getByRole("complementary", { name: "Row detail" }),
+        );
+        await expect(detail.getByTestId("link-value")).toContainText(oldOwner);
+        await expect(
+          detail
+            .getByTestId("related-row")
+            .filter({ hasText: "ShardsSubscribed" })
+            .first(),
+        ).toBeVisible();
+        await expect(detail.getByTestId("inspector-payload")).toContainText(
+          '"scope": "messages"',
+        );
+        await expect(detail.getByTestId("inspector-payload")).not.toContainText(
+          '"deleted"',
+        );
+      }
       await source.page.reload();
-      await expect(source.page.getByTestId("timeline")).toBeVisible();
+      await expect(shown(source.page.getByTestId("timeline"))).toBeVisible();
       await expect
         .poll(async () =>
           (await hooks.shardRows(source.page, "messages", "message"))
@@ -598,7 +615,7 @@ test("natural message rotations retain local history until forget and sync only 
         )
         .toEqual(expectedIds);
       expect(await hooks.syncOwnerIds(source.page)).not.toContain(oldOwner);
-      await source.page.goto("/#wallet");
+      await openRoute(source.page, "wallet");
       await expect.poll(() => readBalanceSat(source.page)).toBe(32);
     });
     source.errors.assertClean();
