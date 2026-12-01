@@ -51,6 +51,8 @@ vi.mock("expo-file-system", () => {
   return { Directory, File, Paths: { cache: { uri: "file:///cache" } } };
 });
 vi.mock("expo-sharing", () => ({ shareAsync: shared }));
+// Metro gives the phone modules the phone side of the split; Vitest would give them the web side.
+vi.mock("./fileExport", () => import("./fileExport.native"));
 vi.mock("expo-document-picker", () => ({
   getDocumentAsync: async () => ({
     canceled: false,
@@ -59,7 +61,7 @@ vi.mock("expo-document-picker", () => ({
 }));
 
 import { appDataFiles } from "./appDataFiles.native";
-import { saveFile } from "./fileExport";
+import { saveFile } from "./fileExport.native";
 import { clearLocalFileCopies } from "./localFiles.native";
 
 afterEach(() => {
