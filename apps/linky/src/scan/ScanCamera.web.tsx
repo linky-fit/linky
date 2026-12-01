@@ -114,7 +114,12 @@ export function ScanCamera({
               video.videoHeight,
             ).catch(() => null);
             if (cancelled) return;
-            if (value !== null && (await onCodeRef.current(value))) return;
+            if (
+              value !== null &&
+              document.visibilityState === "visible" &&
+              (await onCodeRef.current(value))
+            )
+              return;
           }
           if (!cancelled)
             timer = setTimeout(() => void tick(), DECODE_INTERVAL_MS);
