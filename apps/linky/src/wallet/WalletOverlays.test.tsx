@@ -10,8 +10,12 @@ import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import {
   lightningInvoiceQuoteAtom,
+  loginCommandsAtom,
   pendingCashuPaymentRequestAtom,
   pendingLightningInvoiceAtom,
+  pendingLnurlAuthAtom,
+  pendingLnurlWithdrawAtom,
+  type LoginCommands,
   type PendingCashuPaymentRequest,
 } from "@linky-fit/linky-core/state/shell/confirmations";
 import type { PaymentRequestQuote } from "@linky-fit/linky-core/state/wallet/payments";
@@ -24,7 +28,7 @@ import {
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import { act } from "react";
 import { describe, expect, it, vi, type Mock } from "vitest";
-import { byTestId, typeInto } from "../../test/dom";
+import { buttonNamed, byTestId, typeInto } from "../../test/dom";
 import { render } from "../../test/render";
 import { fakeWalletCommands } from "../../test/walletCommands";
 
@@ -419,6 +423,60 @@ describe("WalletOverlays", () => {
       expect(
         wallet.commands.enterCashuPaymentRequestAmount,
       ).toHaveBeenCalledExactlyOnceWith(21);
+    });
+  });
+
+  describe("an LNURL-withdraw and an LNURL-auth login", () => {
+    const withdraw = {
+      amountSat: 21,
+      callback: "https://faucet.example/withdraw",
+      description: "Faucet",
+      k1: "k1",
+      maxAmountSat: 21,
+      minAmountSat: 21,
+      target: "lnurl1faucet",
+    };
+
+    it("receives a double-tapped withdraw once and closes it on cancel", async () => {
+      const wallet = fakeWalletCommands();
+      const registry = makeTestAppRegistry();
+      registry.set(walletCommandsAtom, wallet.owner);
+      registry.set(pendingLnurlWithdrawAtom, withdraw);
+      await render(<WalletOverlays />, registry);
+      expect(document.body.textContent).toContain("Faucet");
+      await act(async () => {
+        confirmButton()?.click();
+        confirmButton()?.click();
+      });
+      await act(async () => wallet.settle());
+      expect(wallet.commands.confirmLnurlWithdraw).toHaveBeenCalledTimes(1);
+      await act(async () => buttonNamed(document.body, "Cancel")?.click());
+      expect(wallet.commands.closeLnurlWithdrawConfirmation).toHaveBeenCalled();
+    });
+
+    it("signs a double-tapped login once, naming the domain", async () => {
+      const login: { [K in keyof LoginCommands]: Mock<LoginCommands[K]> } = {
+        closeLnurlAuthConfirmation: vi.fn(),
+        closeSiteLoginConfirmation: vi.fn(),
+        confirmLnurlAuth: vi.fn(async () => {}),
+        confirmSiteLogin: vi.fn(async () => {}),
+      };
+      const registry = makeTestAppRegistry();
+      registry.set(loginCommandsAtom, { read: () => login });
+      registry.set(pendingLnurlAuthAtom, {
+        action: "login",
+        domain: "site.example",
+        k1: "a".repeat(64),
+        requestUrl: "https://site.example/auth",
+      });
+      await render(<WalletOverlays />, registry);
+      expect(document.body.textContent).toContain("site.example");
+      const confirm = byTestId(document.body, "login-confirm");
+      await act(async () => {
+        confirm?.click();
+        confirm?.click();
+      });
+      expect(login.confirmLnurlAuth).toHaveBeenCalledTimes(1);
     });
   });
 });
