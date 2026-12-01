@@ -28,6 +28,7 @@ import { loadRecommendedRelays } from "@linky-fit/linky-core/utils/recommendedRe
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { Exit } from "effect";
 import { useContext, useMemo, useState, type ReactNode } from "react";
+import { inboundLinks } from "../links/pendingLinks";
 import { triggerPasswordManagerSeedSave } from "../platform/seedPasswordSave";
 import {
   OnboardingContext,
@@ -133,6 +134,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
                 CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY,
                 "1",
               );
+            inboundLinks.carryAcrossReload();
             ports().lifecycle.reload();
           } catch (error) {
             reportAppLog({
@@ -164,6 +166,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
             });
             return "failed";
           }
+          inboundLinks.carryAcrossReload();
           ports().lifecycle.reload();
           return "restored";
         }),

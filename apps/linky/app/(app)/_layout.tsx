@@ -7,6 +7,7 @@ import { ContactsTour } from "../../src/guide/ContactsTour";
 import { AppRail, SectionListPane } from "../../src/shell/Navigation";
 import { LaneMigrationGate } from "../../src/shell/LaneMigrationGate";
 import { PaidOverlayHost } from "../../src/shell/PaidOverlayHost";
+import { InboundLinks } from "../../src/links/InboundLinks";
 import { PeopleSync } from "../../src/shell/PeopleSync";
 import { ScanSheet } from "../../src/scan/ScanSheet";
 import { EvoluSync } from "../../src/settings/EvoluSync";
@@ -68,6 +69,7 @@ export default function AppShell() {
             <OnchainTransfersSync />
             <WalletOverlays />
             <ScanSheet />
+            <InboundLinks />
           </Suspense>
           <Suspense fallback={null}>
             <ContactsTour />
