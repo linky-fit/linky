@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
 import { LOCAL_PENDING_PAYMENTS_STORAGE_KEY_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import type { UpdateLocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import { useOfflinePaymentQueueDrain } from "./useOfflinePaymentQueueDrain";
+import { useOfflinePaymentQueueDrain } from "@linky-fit/linky-core/react/migrations/useOfflinePaymentQueueDrain";
+import { localStorageKv, withTabLock } from "../../utils/storage";
 
 const OWNER = "owner-1";
 const key = `${LOCAL_PENDING_PAYMENTS_STORAGE_KEY_PREFIX}.${OWNER}`;
@@ -24,7 +25,9 @@ const render = async (hydrated: boolean) => {
       appOwnerId: OWNER,
       failedNotice: "payment failed",
       hydrated,
+      kv: localStorageKv,
       updateLocalNostrMessage: update,
+      withTabLock,
     });
     return null;
   };

@@ -14,7 +14,7 @@ import {
   contactsAtom,
   conversationRowsAtom,
 } from "@linky-fit/linky-core/state/contacts/readModel";
-import { useConversationArchiveMigration } from "../migrations/useConversationArchiveMigration";
+import { useConversationArchiveMigration } from "@linky-fit/linky-core/react/migrations/useConversationArchiveMigration";
 import { useHiddenListingsMigration } from "@linky-fit/linky-core/react/collaboration/useHiddenListingsMigration";
 import { hiddenListingsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";

@@ -6,13 +6,13 @@ import type {
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import React from "react";
-import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
-import { reportInspectorRows } from "@linky-fit/linky-core/inspector/inspector";
-import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
+import { getInspectorEmissionEnabled } from "../../inspector/inspector";
+import { reportInspectorRows } from "../../inspector/inspector";
+import { runWrite } from "../../lib/storeWrite";
 import {
   archivesToCopy,
   type ArchiveCopy,
-} from "./conversationArchiveMigration";
+} from "../../lib/conversationArchiveMigration";
 
 const copyKey = (copy: ArchiveCopy): string =>
   `${copy.contactId}:${copy.archivedAtSec}`;

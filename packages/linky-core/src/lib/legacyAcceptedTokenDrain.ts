@@ -14,27 +14,25 @@
 // useCashuWalletComposition together with linkshuStorageMigration.ts.
 
 import { Result } from "effect";
-import {
-  safeLocalStorageGet,
-  safeLocalStorageRemove,
-} from "../../utils/storage";
-import type { ReceiveCashuToken } from "../hooks/composition/useLinkshuComposition";
+import type { KeyValuePort } from "../platform/ports";
+import type { ReceiveCashuToken } from "../state/linkshu/commands";
 
 const LEGACY_KEY = "linky.lastAcceptedCashuToken.v1";
 
 let drainInFlight = false;
 
 export const drainLegacyAcceptedCashuToken = async (
+  kv: KeyValuePort,
   receiveCashuToken: ReceiveCashuToken,
 ): Promise<void> => {
   if (drainInFlight) return;
   drainInFlight = true;
   try {
-    const remembered = (safeLocalStorageGet(LEGACY_KEY) ?? "").trim();
+    const remembered = (kv.getItem(LEGACY_KEY) ?? "").trim();
     if (!remembered) {
       // Pre-cutover code cleared the key by writing "", so an empty leftover
       // is common; deleting it retires the key for good.
-      safeLocalStorageRemove(LEGACY_KEY);
+      kv.removeItem(LEGACY_KEY);
       return;
     }
 
@@ -43,7 +41,7 @@ export const drainLegacyAcceptedCashuToken = async (
       Result.isFailure(outcome) &&
       (outcome.failure._tag === "MintUnreachable" ||
         outcome.failure._tag === "CounterLockTimeout");
-    if (!transient) safeLocalStorageRemove(LEGACY_KEY);
+    if (!transient) kv.removeItem(LEGACY_KEY);
   } catch {
     // Runtime shut down mid-receive: retry next launch.
   } finally {

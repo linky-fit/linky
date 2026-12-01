@@ -8,7 +8,7 @@ import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
-import { useConversationArchiveMigration } from "./useConversationArchiveMigration";
+import { useConversationArchiveMigration } from "@linky-fit/linky-core/react/migrations/useConversationArchiveMigration";
 
 describe("useConversationArchiveMigration", () => {
   it("copies the archive onto the contact only once hydrated, and once", async () => {
