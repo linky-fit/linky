@@ -60,8 +60,8 @@ interface UseSiteLoginParams {
   fetchDomain?: (origin: string) => Promise<FetchDomainResult>;
   /** The build's relay URL check, as `makeNostrRelays` makes it. */
   isRelayUrl: (url: string) => url is RelayUrl;
-  /** Leaves the app for the site's callback page. */
-  navigate: (url: string) => void;
+  /** Leaves the app for the site's callback page; rejects when it cannot be opened. */
+  navigate: (url: string) => Promise<void>;
   /** Verifies a `#linkauth` link against its site's domain document; a seam for tests. */
   resolve?: (text: string) => Promise<ResolveLinkauthResult>;
   setStatus: React.Dispatch<React.SetStateAction<string | null>>;
@@ -123,7 +123,7 @@ const resolvedPayload = (
  * Linky acks it, hands out the identity's public key and signs one login
  * event. A `#linkauth` link is first verified against the site's domain
  * document, then answered by signing that event: the browser goes back to the
- * site with it (callback), or it is wrapped to the site's key and published to
+ * site with it (callback, sent once the browser opened it), or it is wrapped to the site's key and published to
  * the document's relays (QR). A link that cannot be verified is refused with
  * no way to approve, and so is a relay login to an origin that publishes a
  * domain document: any page can show such a request for it, while its own
@@ -252,7 +252,8 @@ export const useSiteLogin = ({
     });
     const { delivery } = pending.login;
     if (delivery.kind === "callback") {
-      navigate(buildCallbackUrl(delivery.url, "denied"));
+      // The dialog is already closed and an unanswered site gives up on its own.
+      void navigate(buildCallbackUrl(delivery.url, "denied")).catch(() => {});
     }
   }, [isBusy, isDone, navigate, pending, setPending]);
 
@@ -308,9 +309,17 @@ export const useSiteLogin = ({
       return failed(signed.cause);
     }
     if (delivery.kind === "callback") {
+      const handedOff = await navigate(
+        buildCallbackUrl(delivery.url, signed.value),
+      ).then(
+        () => true,
+        () => false,
+      );
       setIsBusy(false);
+      if (!handedOff) {
+        return failed(Cause.fail({ _tag: "SiteLoginHandoffFailed" }));
+      }
       approved({});
-      navigate(buildCallbackUrl(delivery.url, signed.value));
       return;
     }
     const sent = await run(
