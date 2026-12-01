@@ -29,6 +29,7 @@ import type {
 import type { ReplyContext } from "../../state/messages/chat";
 import { resolveNostrChatIdentity } from "../../lib/contactIdentity";
 import type { I18nKey, Translate } from "../../i18n/index";
+import type { PickedFile } from "../../lib/privateImageUpload";
 import { browserReportsOffline } from "../../utils/browserState";
 
 const isPubkey = Schema.is(Pubkey);
@@ -38,18 +39,18 @@ const decodeMessageText = Schema.decodeUnknownResult(MessageText);
 export type { ReplyContext };
 
 /** Sending images: the app's checks on a file, and its encrypted upload. */
-export interface ChatPrivateImages {
-  readonly rejectionOf: (file: File) => I18nKey | null;
+export interface ChatPrivateImages<F extends PickedFile = File> {
+  readonly rejectionOf: (file: F) => I18nKey | null;
   readonly upload: (
-    file: File,
+    file: F,
     auth: { readonly privateKey: Uint8Array },
   ) => Promise<PrivateImage>;
 }
 
-interface SendChatMessageOptions {
+interface SendChatMessageOptions<F extends PickedFile> {
   clearDraft?: boolean;
   clearReplyContext?: boolean;
-  imageFile?: File | null;
+  imageFile?: F | null;
   replyContext?: ReplyContext | null;
   text?: string;
 }
@@ -57,6 +58,7 @@ interface SendChatMessageOptions {
 interface UseSendChatMessageParams<
   TRoute extends { kind: string },
   TContact extends ContactIdentityRowLike,
+  F extends PickedFile,
 > {
   appendLocalNostrMessage: AppendLocalNostrMessage;
   /** Sent with the draft, under it as the note; never with an image or a given `text`. */
@@ -78,7 +80,7 @@ interface UseSendChatMessageParams<
   triggerChatScrollToBottom: (messageId?: string) => void;
   updateLocalNostrMessage: UpdateLocalNostrMessage;
   /** Null where images cannot be sent; an image send then fails. */
-  privateImages: ChatPrivateImages | null;
+  privateImages: ChatPrivateImages<F> | null;
   /** Records a message the outbox took, e.g. in the push debug log. */
   reportEnqueued?:
     | ((enqueued: { clientId: ClientId; rumorId: RumorId }) => void)
@@ -91,6 +93,7 @@ export type ChatSendOutcome = "enqueued" | "failed" | "stored";
 export const useSendChatMessage = <
   TRoute extends { kind: string },
   TContact extends ContactIdentityRowLike,
+  F extends PickedFile = File,
 >({
   appendLocalNostrMessage,
   attachedListing,
@@ -111,11 +114,11 @@ export const useSendChatMessage = <
   updateLocalNostrMessage,
   privateImages,
   reportEnqueued,
-}: UseSendChatMessageParams<TRoute, TContact>) => {
+}: UseSendChatMessageParams<TRoute, TContact, F>) => {
   const { enqueueOutbox } = useLinkstrCommands();
 
   return React.useCallback(
-    async (options?: SendChatMessageOptions): Promise<ChatSendOutcome> => {
+    async (options?: SendChatMessageOptions<F>): Promise<ChatSendOutcome> => {
       if (
         route.kind !== "chat" &&
         route.kind !== "contactPay" &&
