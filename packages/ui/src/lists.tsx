@@ -22,6 +22,7 @@ import { GroupedSectionContext } from "./grouped-section";
 import { Row, Stack, Text } from "./layout";
 import { View } from "tamagui";
 import { toneColors } from "./styles";
+import { useTourTarget } from "./tour-hooks";
 import { space } from "./tokens";
 import type { Tone } from "./tokens";
 
@@ -53,18 +54,28 @@ export interface ListRowProps {
   disabled?: boolean | undefined;
   accessibilityLabel?: string | undefined;
   testID?: string | undefined;
+  /** Registers the row as this tour target. */
+  tourTarget?: string | undefined;
 }
 
 /**
  * The single row primitive: settings links, options, transactions, mints and relays.
  * Its content lines up with the surrounding content; the press and selection highlight extends `$md` past it on both sides.
  */
-export function ListRow({ action, testID, ...props }: ListRowProps) {
+export function ListRow({
+  action,
+  testID,
+  tourTarget,
+  ...props
+}: ListRowProps) {
   const grouped = useContext(GroupedSectionContext);
-  if (action === undefined) return <ListRowFrame testID={testID} {...props} />;
+  const target = useTourTarget(tourTarget);
+  if (action === undefined)
+    return <ListRowFrame ref={target} testID={testID} {...props} />;
   // A button can't hold the action's button, so the row around both carries the highlight.
   return (
     <Row
+      ref={target}
       testID={testID}
       alignItems="center"
       gap="$md"
@@ -100,9 +111,11 @@ function ListRowFrame({
   accessibilityLabel,
   testID,
   embedded = false,
-}: Omit<ListRowProps, "action"> & {
+  ref,
+}: Omit<ListRowProps, "action" | "tourTarget"> & {
   /** Inside a row with an action, which owns the margin and the highlight. */
   embedded?: boolean;
+  ref?: ((node: object | null) => void) | undefined;
 }) {
   const titleColor = destructive
     ? "$dangerText"
@@ -116,6 +129,7 @@ function ListRowFrame({
   const grouped = useContext(GroupedSectionContext);
   return (
     <Frame
+      ref={ref}
       testID={testID}
       onPress={onPress}
       disabled={disabled}
