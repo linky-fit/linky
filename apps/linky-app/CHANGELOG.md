@@ -12,25 +12,21 @@ používá také v Google Play a musí se vejít do 500 znaků na jazyk.
 
 ## [Unreleased]
 
+## [26.12.1] - 2026-12-01
+
 ### en-US
 
-- A Lightning payment you confirm costs at most the fee the dialog showed; Pay waits until that fee is known.
-- Paying a Lightning address is faster.
-- Money from a payment whose connection dropped mid-way returns to your balance with the next payment from that mint, without a manual restore.
-- Using your own nsec keeps the lightning address its profile already has.
-- On payment screens, a warning such as not having enough funds shows under the amount and no longer shifts the keypad.
-- A deleted or paused listing also disappears for contacts who had it passed on by someone else.
-- A mint that does not answer no longer blocks payments; Linky pays from another mint that holds enough.
+- Faster Lightning payments; confirmed payments cap the fee at what the dialog showed.
+- An unreachable mint no longer blocks payments when another mint covers them; funds from a dropped payment return on the next spend.
+- Jump-to-latest button in scrolled-up chats, drafts kept per chat, and swipe-up to dismiss payment banners.
+- Fixes: pasted nsec keeps its Lightning address, warnings keep the keypad still, withdrawn listings clear across shares.
 
 ### cs-CZ
 
-- Potvrzená Lightning platba stojí nejvýš poplatek, který dialog ukázal; Zaplatit čeká, dokud není poplatek známý.
-- Platba na Lightning adresu je rychlejší.
-- Peníze z platby, které vypadlo spojení, se vrátí do zůstatku s další platbou z daného mintu, bez ruční obnovy.
-- Při použití vlastního nsec zůstane lightning adresa, kterou už má jeho profil.
-- Na obrazovkách placení se upozornění, třeba že nemáš dost peněz, ukáže pod částkou a už neposouvá klávesnici.
-- Smazaná nebo pozastavená nabídka zmizí i kontaktům, kterým ji předal někdo další.
-- Mint, který neodpovídá, už neblokuje platby; Linky zaplatí z jiného mintu, který má dost peněz.
+- Rychlejší Lightning platby; potvrzená platba stojí nejvýš poplatek z dialogu.
+- Nedostupný mint neblokuje platby, když má dost peněz jiný; peníze z přerušené platby se vrátí při další platbě.
+- Tlačítko skoku na konec v chatu, rozepsané zprávy zůstávají ve svém chatu, lištu platby zavřeš swipem nahoru.
+- Opravy: vlastní nsec drží svou lightning adresu, varování neposouvá klávesnici, smazaná nabídka zmizí i přes sdílení.
 
 ## [26.11.5] - 2026-11-22
 
