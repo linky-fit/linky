@@ -33,6 +33,8 @@ import {
 } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { isNostrRelay } from "./helpers/stack";
+import { onExpoBuild, openRoute, routeOf } from "./helpers/routes";
+import { shown } from "./helpers/targets";
 import { topUp } from "./helpers/wallet";
 import {
   fundToken,
@@ -57,10 +59,10 @@ const cutOffMint = (context: BrowserContext) =>
   context.route(`${mintUrl}/**`, (route) => route.abort("connectionrefused"));
 
 const pasteUnreachableToken = async (page: Page, token: string) => {
-  await page.goto("/#wallet/token/new");
-  await page.locator("textarea").fill(token);
+  await openRoute(page, "wallet/token/new");
+  await shown(page.locator("textarea")).fill(token);
   await expect(
-    page.getByText("The mint is unreachable. The token is saved"),
+    shown(page.getByText("The mint is unreachable. The token is saved")),
   ).toBeVisible();
 };
 
@@ -72,9 +74,11 @@ const operationRows = (page: Page) =>
   });
 
 const mintChoice = (page: Page) =>
-  page.getByTestId("mint-choice").filter({ hasText: new URL(mintUrl).host });
+  shown(page.getByTestId("mint-choice")).filter({
+    hasText: new URL(mintUrl).host,
+  });
 
-const pendingLine = (page: Page) => page.getByTestId("wallet-pending");
+const pendingLine = (page: Page) => shown(page.getByTestId("wallet-pending"));
 
 /** Replaces setBaseStorage's no-op clipboard with one that keeps the text. */
 const recordClipboard = (page: Page) =>
@@ -118,40 +122,40 @@ test("a token waiting for its mint can be discarded, and another resumes when th
     await expect
       .poll(() => operationRows(page))
       .toEqual([["deferredReceive", "pending"]]);
-    await page.goto("/#advanced/mints");
+    await openRoute(page, "advanced/mints");
     const mintPending = mintChoice(page).getByTestId("mint-pending");
     await expect(mintPending).toHaveText(`${TOKEN_SAT} sat pending`);
     await page.reload();
     await expect(mintPending).toHaveText(`${TOKEN_SAT} sat pending`);
-    await page.goto("/#wallet");
+    await openRoute(page, "wallet");
     await expect(pendingLine(page)).toHaveText(`${TOKEN_SAT} sat pending`);
     expect(await readBalanceSat(page)).toBe(0);
   });
 
   await test.step("the pending line opens the mint, which copies the token text", async () => {
     await pendingLine(page).click();
-    await expect(page.getByText("Waiting for the mint")).toBeVisible();
-    await page.getByRole("button", { name: "Copy token" }).click();
+    await expect(shown(page.getByText("Waiting for the mint"))).toBeVisible();
+    await shown(page.getByRole("button", { name: "Copy token" })).click();
     await expect.poll(() => copiedText(page)).toBe(discardedToken);
   });
 
   await test.step("discarding asks first, then closes the deferral", async () => {
-    await page.getByRole("button", { name: "Discard" }).click();
+    await shown(page.getByRole("button", { name: "Discard" })).click();
     const warning = page.getByRole("dialog", { name: "Discard this token?" });
     await expect(warning).toContainText(`${TOKEN_SAT} sat was never received`);
     await warning.getByRole("button", { name: "Discard" }).click();
     await expect(warning).toHaveCount(0);
-    await expect(page.getByText("Waiting for the mint")).toHaveCount(0);
+    await expect(shown(page.getByText("Waiting for the mint"))).toHaveCount(0);
     await expect
       .poll(() => operationRows(page))
       .toEqual([["deferredReceive", "done"]]);
-    await page.goto("/#wallet");
+    await openRoute(page, "wallet");
     await expect(pendingLine(page)).toHaveCount(0);
   });
 
   await test.step("a second kept token lands in the balance once the mint answers", async () => {
     await pasteUnreachableToken(page, resumedToken);
-    await page.goto("/#wallet");
+    await openRoute(page, "wallet");
     await expect(pendingLine(page)).toHaveText(
       `${RESUMED_TOKEN_SAT} sat pending`,
     );
@@ -170,7 +174,7 @@ test("a token waiting for its mint can be discarded, and another resumes when th
         ["receive", "done"],
       ]);
     await expect(pendingLine(page)).toHaveCount(0);
-    await page.goto("/#advanced/mints");
+    await openRoute(page, "advanced/mints");
     await expect(mintChoice(page)).toContainText(/\d+ sat/);
     await expect(mintChoice(page).getByTestId("mint-pending")).toHaveCount(0);
   });
@@ -199,11 +203,23 @@ const bootDevice = async (
 };
 
 const sendTokenInChat = async (page: Page, sat: number): Promise<void> => {
-  await page.goto("/#wallet/token/emit");
+  await openRoute(page, "wallet/token/emit");
   for (const digit of String(sat).split("")) {
-    await page.getByRole("button", { exact: true, name: digit }).click();
+    await shown(page.getByRole("button", { exact: true, name: digit })).click();
   }
-  await page.getByRole("button", { exact: true, name: "Issue" }).click();
+  await shown(page.getByRole("button", { exact: true, name: "Issue" })).click();
+  if (onExpoBuild()) {
+    await expect
+      .poll(() => routeOf(page))
+      .toMatch(/^wallet\/token\/[0-9a-f]{16}$/);
+    await shown(page.getByRole("button", { name: "Send to Contact" })).click();
+    await expect.poll(() => routeOf(page)).toBe("contacts");
+    await shown(page.locator("[data-testid=contact-row-saved]"))
+      .first()
+      .click();
+    await expect.poll(() => routeOf(page)).toMatch(/^chat\/[0-9a-f]{16}$/);
+    return;
+  }
   await expect(page).toHaveURL(/#wallet\/token\/(?!emit$)[A-Za-z0-9_-]+$/);
   await page.getByRole("button", { name: "Send to Contact" }).click();
   await page.waitForURL(/#contacts$/);
@@ -247,7 +263,7 @@ test("a token discarded on one device stays discarded when another device replay
     await addContactByNpub(b.page, aIdentity.npub);
     await cutOffMint(b.context);
     await sendTokenInChat(a.page, TOKEN_SAT);
-    await b.page.goto("/#wallet");
+    await openRoute(b.page, "wallet");
     await expect(pendingLine(b.page)).toHaveText(`${TOKEN_SAT} sat pending`, {
       timeout: 60_000,
     });
@@ -255,7 +271,7 @@ test("a token discarded on one device stays discarded when another device replay
 
   await test.step("B discards it", async () => {
     await pendingLine(b.page).click();
-    await b.page.getByRole("button", { name: "Discard" }).click();
+    await shown(b.page.getByRole("button", { name: "Discard" })).click();
     await b.page
       .getByRole("dialog", { name: "Discard this token?" })
       .getByRole("button", { name: "Discard" })
@@ -292,9 +308,12 @@ test("a token discarded on one device stays discarded when another device replay
 
       releaseRelay();
       // The replayed message shows its token as taken, so auto-accept skips it.
-      await restored.page.goto("/#contacts");
-      await restored.page
-        .locator("[data-guide='contact-card']")
+      await openRoute(restored.page, "contacts");
+      await shown(
+        restored.page.locator(
+          "[data-guide='contact-card'], [data-testid^=contact-row-]",
+        ),
+      )
         .first()
         .click({ timeout: 60_000 });
       await expect(
@@ -304,7 +323,7 @@ test("a token discarded on one device stays discarded when another device replay
       ).toBeVisible({ timeout: 60_000 });
       // eslint-disable-next-line no-restricted-properties -- proves no late re-receive follows the spent mark
       await restored.page.waitForTimeout(SETTLE_MS);
-      await restored.page.goto("/#wallet");
+      await openRoute(restored.page, "wallet");
       expect(await operationRows(restored.page)).toEqual([
         ["deferredReceive", "done"],
       ]);
