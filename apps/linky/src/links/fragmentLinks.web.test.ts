@@ -13,7 +13,7 @@ const any = () => true;
 const load = (url: string) => window.history.replaceState(null, "", url);
 
 afterEach(() => {
-  inboundLinks.drop();
+  inboundLinks.reset();
   load("/");
 });
 
