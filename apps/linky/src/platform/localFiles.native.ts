@@ -3,12 +3,13 @@ import { Directory, Paths } from "expo-file-system";
 /** Where a file handed to the share sheet waits, in the cache the OS never backs up. */
 export const EXPORT_DIRECTORY = "linky-exports";
 
-/** The cache folders the pickers, the camera and the image tools copy files into. */
+/** The cache folders the pickers, the camera, the image tools and the share sheet copy files into. */
 const COPY_DIRECTORIES = [
   "ImagePicker",
   "DocumentPicker",
   "ImageManipulator",
   "Camera",
+  "expo-sharing-tmp",
   EXPORT_DIRECTORY,
 ];
 
