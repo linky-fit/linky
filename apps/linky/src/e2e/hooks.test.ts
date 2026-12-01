@@ -10,6 +10,8 @@ const useWalletInventory = vi.fn(() => ({
 vi.mock("@linky-fit/linky-core/react/wallet/useWalletInventory", () => ({
   useWalletInventory,
 }));
+const useAtomValue = vi.fn(() => "npub1session");
+vi.mock("@linky-fit/linkstr-react", () => ({ useAtomValue }));
 
 const loadHooks = async (isE2e: boolean) => {
   vi.doMock("../platform/config", () => ({
@@ -31,6 +33,7 @@ const renderShell = async (useHook: () => void) => {
 beforeEach(() => {
   vi.resetModules();
   useWalletInventory.mockClear();
+  useAtomValue.mockClear();
   delete window.__linkyE2E;
 });
 
@@ -42,6 +45,7 @@ it("exposes the hooks only in an e2e build, not in a development one", async () 
   await loadHooks(true);
   expect(window.__linkyE2E?.shellMounts()).toBe(0);
   expect(window.__linkyE2E?.melts()).toEqual([]);
+  expect(window.__linkyE2E?.npub()).toBeNull();
 });
 
 it("reads the wallet's melts only in an e2e build", async () => {
@@ -53,4 +57,13 @@ it("reads the wallet's melts only in an e2e build", async () => {
   expect(window.__linkyE2E?.melts()).toEqual([
     { status: "pending", heldProofs: 1 },
   ]);
+});
+
+it("reads the session's npub only in an e2e build", async () => {
+  await renderShell((await loadHooks(false)).useE2eNpub);
+  expect(useAtomValue).not.toHaveBeenCalled();
+
+  vi.resetModules();
+  await renderShell((await loadHooks(true)).useE2eNpub);
+  expect(window.__linkyE2E?.npub()).toBe("npub1session");
 });

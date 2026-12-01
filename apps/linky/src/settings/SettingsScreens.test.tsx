@@ -1,9 +1,12 @@
 import { FEEDBACK_CONTACT_NPUB } from "@linky-fit/linky-core/utils/constants";
 import { contactIdFor } from "@linky-fit/linky-core/testing/recurringOrders";
+import { encodeNsec, NostrSecretKey } from "@linky-fit/linkstr";
 import {
   makeTestAppRegistry,
   memoryKvPorts,
+  signedInSession,
 } from "@linky-fit/linky-core/testing/appRegistry";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { displayPrefsAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
 import { payAmountAtom } from "@linky-fit/linky-core/state/wallet/contactPay";
 import { toastsAtom } from "@linky-fit/linky-core/state/shell/toasts";
@@ -181,6 +184,15 @@ describe("SettingsHome", () => {
         "aria-checked",
       ),
     ).toBe("false");
+  });
+
+  it("shows no npub, as the Vite settings tab", async () => {
+    const nsec = encodeNsec(NostrSecretKey.make(createSecretKey(7)));
+    const container = await render(
+      <SettingsHome />,
+      makeTestAppRegistry({ session: signedInSession({ nsec }) }),
+    );
+    expect(container.textContent).not.toContain("npub1");
   });
 
   it("keeps a device-local switch on the device", async () => {

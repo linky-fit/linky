@@ -4,6 +4,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { MOBILE_VIEWPORT, setBaseStorage } from "../helpers/appState";
 import { watchAppErrors } from "../helpers/diagnostics";
+import { sessionNpub } from "../helpers/expoAccounts";
 import { stubFiatRates, stubThirdPartyAssets } from "../helpers/network";
 import { expectRoute, gotoRoute, routeOf } from "../helpers/routes";
 
@@ -24,10 +25,7 @@ const newAccount = async (browser: Browser) => {
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Confirm profile" }).click();
   await expectRoute(page, "wallet");
-  await gotoRoute(page, "settings");
-  const npub = (await visible(page, "session-npub").textContent()) ?? "";
-  expect(npub).toMatch(/^npub1/);
-  return { context, page, npub };
+  return { context, page, npub: await sessionNpub(page) };
 };
 
 test("a contact saved by npub follows its profile, and blocking, unblocking and deleting it come back", async ({

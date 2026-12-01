@@ -7,6 +7,21 @@ import { expectRoute, gotoRoute } from "./routes";
 export const visible = (page: Page, testId: string) =>
   page.locator(`[data-testid=${testId}]:visible`);
 
+/** The signed-in identity's npub, from the Expo build's e2e hooks, once the shell has read it. */
+export const sessionNpub = async (page: Page): Promise<string> => {
+  const read = () =>
+    page.evaluate(() => {
+      const hooks: unknown = Reflect.get(window, "__linkyE2E");
+      const npub: unknown =
+        typeof hooks === "object" && hooks !== null
+          ? Reflect.get(hooks, "npub")
+          : null;
+      return typeof npub === "function" ? String(npub() ?? "") : "";
+    });
+  await expect.poll(read, { timeout: 30_000 }).toMatch(/^npub1/);
+  return read();
+};
+
 /** A fresh Expo web account named `name`, in a context of its own; returns its npub. */
 export const newAccount = async (browser: Browser, name: string) => {
   const context = await browser.newContext({
@@ -26,10 +41,7 @@ export const newAccount = async (browser: Browser, name: string) => {
   await visible(page, "profile-edit-name").fill(name);
   await visible(page, "profile-save").click();
   await expectRoute(page, "profile");
-  await gotoRoute(page, "settings");
-  const npub = (await visible(page, "session-npub").textContent()) ?? "";
-  expect(npub).toMatch(/^npub1/);
-  return { context, page, npub };
+  return { context, page, npub: await sessionNpub(page) };
 };
 
 /** Saves `npub` from the contacts tab, reached through the UI so in-memory state survives. */

@@ -1,4 +1,6 @@
 import type { OperationStatus } from "@linky-fit/linkshu";
+import { useAtomValue } from "@linky-fit/linkstr-react";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { useWalletInventory } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
 import { useEffect } from "react";
 import { appConfig } from "../platform/config";
@@ -15,6 +17,8 @@ export interface LinkyExpoE2eHooks {
   readonly shellMounts: () => number;
   /** The wallet's melts, as last read. */
   readonly melts: () => ReadonlyArray<E2eMelt>;
+  /** The signed-in identity's npub, as last read. */
+  readonly npub: () => string | null;
 }
 
 declare global {
@@ -25,9 +29,14 @@ declare global {
 
 let shellMounts = 0;
 let melts: ReadonlyArray<E2eMelt> = [];
+let npub: string | null = null;
 
 if (appConfig.isE2e)
-  window.__linkyE2E = { shellMounts: () => shellMounts, melts: () => melts };
+  window.__linkyE2E = {
+    shellMounts: () => shellMounts,
+    melts: () => melts,
+    npub: () => npub,
+  };
 
 export const useShellMountCount = (): void =>
   useEffect(() => {
@@ -50,4 +59,15 @@ const useMeltsObserver = (): void => {
 
 export const useE2eMelts: () => void = appConfig.isE2e
   ? useMeltsObserver
+  : () => {};
+
+const useNpubObserver = (): void => {
+  const current = useAtomValue(currentNpubAtom);
+  useEffect(() => {
+    npub = current;
+  }, [current]);
+};
+
+export const useE2eNpub: () => void = appConfig.isE2e
+  ? useNpubObserver
   : () => {};
