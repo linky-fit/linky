@@ -3,7 +3,10 @@ import {
   SecretsNotSaved,
   type SecretStore,
 } from "@linky-fit/linky-core/platform/identitySecrets";
-import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
+import type {
+  KeyValuePort,
+  SecretRead,
+} from "@linky-fit/linky-core/platform/ports";
 import { memoryKv } from "@linky-fit/linky-core/testing/appRegistry";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import {
@@ -30,11 +33,26 @@ const OLD_CUSTOM = nsecOf(3);
 
 type Failure = "refuse" | "drop" | "throw";
 
-/** A secure store over a map that fails the next write of a key as told: refuse (throws, keeps the old value), drop (claims success, keeps the old value) or throw (loses the item). */
+/**
+ * A secure store over a map that fails the next write of a key as told:
+ * refuse (throws, keeps the old value), drop (claims success, keeps the old
+ * value) or throw (loses the item). Reads of an `unreadable` key fail as the
+ * secrets port reports them: unavailable, and null through the store.
+ */
 const fakeStore = (items: Map<string, string>) => {
   const failures = new Map<string, Failure>();
+  const unreadable = new Set<string>();
+  const read = async (key: string): Promise<SecretRead> => {
+    if (unreadable.has(key))
+      return { _tag: "Unavailable", cause: "keychain locked" };
+    const value = items.get(key);
+    return value === undefined ? { _tag: "Missing" } : { _tag: "Found", value };
+  };
   const store: SecretStore = {
-    read: async (key) => items.get(key) ?? null,
+    read: async (key) => {
+      const stored = await read(key);
+      return stored._tag === "Found" ? stored.value : null;
+    },
     writeSet: async (entries) => {
       for (const [key, value] of Object.entries(entries)) {
         const failure = failures.get(key);
@@ -49,7 +67,7 @@ const fakeStore = (items: Map<string, string>) => {
     },
     remove: async (key) => void items.delete(key),
   };
-  return { failures, store };
+  return { failures, unreadable, read, store };
 };
 
 /** A device on the derived identity with an older custom one attached, its synced row naming the derived one. */
@@ -158,15 +176,37 @@ const runUntilKilled = (device: Device, killAfter: number) => {
     const synced = await alive(() => device.sync(identity));
     return write(() => synced);
   };
-  return { store, kv, sync, writes: () => writes };
+  return { read: device.read, store, kv, sync, writes: () => writes };
 };
 
 /** The next start: boot settles the switch, then writes the synced row once the database is open. */
 const nextStart = async (device: Device) => {
-  const finished = await resolvePendingIdentitySwitch(device.store, device.kv);
-  if (finished !== null)
-    await syncPendingIdentitySwitch(device.store, finished, device.sync);
+  const resolved = await resolvePendingIdentitySwitch(
+    device.read,
+    device.store,
+    device.kv,
+  );
+  if (resolved._tag === "Finished")
+    await syncPendingIdentitySwitch(
+      device.store,
+      resolved.identity,
+      device.sync,
+    );
+  return resolved;
 };
+
+/** A device the app was killed on right after the switch wrote its `killAfter`th item. */
+const killedDuringSwitch = async (killAfter: number) => {
+  const device = derivedDevice();
+  const run = runUntilKilled(device, killAfter);
+  await expect(
+    switchStoredIdentity(run.store, run.kv, toCustom, run.sync),
+  ).rejects.toBeInstanceOf(Error);
+  return device;
+};
+
+/** Killed after the record, the attached key and both markers, the nsec not yet written. */
+const BEFORE_NSEC = 4;
 
 describe("switchStoredIdentity", () => {
   it("switches to a custom identity, keeps it attached and mirrors it", async () => {
@@ -264,11 +304,7 @@ describe("switchStoredIdentity", () => {
 
     const endedOn: Array<"old" | "new"> = [];
     for (let killAfter = 1; killAfter <= writes; killAfter += 1) {
-      const device = derivedDevice();
-      const run = runUntilKilled(device, killAfter);
-      await expect(
-        switchStoredIdentity(run.store, run.kv, toCustom, run.sync),
-      ).rejects.toBeInstanceOf(Error);
+      const device = await killedDuringSwitch(killAfter);
       await nextStart(device);
       const after = identityOf(device);
       expect([OLD, NEW]).toContainEqual(after);
@@ -285,4 +321,47 @@ describe("switchStoredIdentity", () => {
     await nextStart(device);
     expect(identityOf(device)).toEqual(OLD);
   });
+
+  it.each([
+    ["the switch record", IDENTITY_SWITCH_PENDING_STORAGE_KEY],
+    ["the active nsec", NOSTR_NSEC_STORAGE_KEY],
+  ])(
+    "settles nothing while %s cannot be read, and settles the switch once it can",
+    async (_, key) => {
+      for (const killAfter of [BEFORE_NSEC, BEFORE_NSEC + 1]) {
+        const device = await killedDuringSwitch(killAfter);
+        const left = identityOf(device);
+        expect(left.pending).toBe(true);
+
+        device.unreadable.add(key);
+        expect(await nextStart(device)).toEqual({
+          _tag: "Unavailable",
+          cause: "keychain locked",
+        });
+        expect(identityOf(device)).toEqual(left);
+
+        device.unreadable.clear();
+        await nextStart(device);
+        expect(identityOf(device)).toEqual(
+          killAfter === BEFORE_NSEC ? OLD : NEW,
+        );
+      }
+    },
+  );
+
+  it.each([
+    ["another identity", OLD_CUSTOM],
+    ["no identity", null],
+  ])(
+    "only forgets a switch record while the device runs on %s",
+    async (_, nsec) => {
+      const device = await killedDuringSwitch(BEFORE_NSEC);
+      if (nsec === null) device.items.delete(NOSTR_NSEC_STORAGE_KEY);
+      else device.items.set(NOSTR_NSEC_STORAGE_KEY, nsec);
+      const left = identityOf(device);
+
+      expect(await nextStart(device)).toEqual({ _tag: "Settled" });
+      expect(identityOf(device)).toEqual({ ...left, pending: false });
+    },
+  );
 });
