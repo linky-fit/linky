@@ -14,7 +14,6 @@ import {
   useWalletInventory,
 } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
 import { localMessagesAtom } from "@linky-fit/linky-core/state/messages/readModel";
-import { seedMnemonicAtom } from "@linky-fit/linky-core/state/session/identity";
 import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
@@ -38,6 +37,7 @@ import { useNavigate } from "../../navigation/navigate";
 import { DisplayAmount } from "../DisplayAmount";
 import { useWalletCommands } from "../useWalletCommands";
 import { TokenHandoff } from "./TokenHandoff";
+import { useCanRestoreTokens } from "./useCanRestoreTokens";
 import { useWalletTokens } from "./useWalletTokens";
 
 const ROUTE = { kind: "cashuTokens" } as const;
@@ -56,7 +56,7 @@ export function CashuTokensScreen() {
   const cashuIsBusy = useAtomValue(walletOpRunningAtom);
   const commands = useWalletCommands();
   const tokens = useWalletTokens();
-  const canRestore = useAtomValue(seedMnemonicAtom) !== null;
+  const canRestore = useCanRestoreTokens();
   const restoring = tokens.tokensRestoreIsBusy;
   const progress = tokens.tokensRestoreProgress;
   const cashuProofs = useMemo(
