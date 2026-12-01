@@ -35,10 +35,8 @@ import {
   listingWireCurrency,
   normalizeListingAmount,
 } from "@linky-fit/linky-core/lib/listings";
-import {
-  getChatAttachmentRejection,
-  uploadPrivateImage,
-} from "../app/lib/privateImageUpload";
+import { getChatAttachmentRejection } from "@linky-fit/linky-core/lib/privateImageUpload";
+import { uploadPrivateImage } from "../app/lib/browserPrivateImageUpload";
 import {
   contactGroupLabel,
   LISTING_AUDIENCE_KINDS,

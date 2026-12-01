@@ -37,7 +37,7 @@ import {
   findPaymentConfirmation,
   queuedBankPaymentOfferRecipients,
 } from "@linky-fit/linky-core/lib/bankPaymentOfferEntries";
-import { getChatAttachmentRejection } from "../app/lib/privateImageUpload";
+import { getChatAttachmentRejection } from "@linky-fit/linky-core/lib/privateImageUpload";
 import type {
   ContactRowLike,
   LocalNostrMessage,

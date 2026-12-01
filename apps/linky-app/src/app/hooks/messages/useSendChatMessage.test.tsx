@@ -52,14 +52,9 @@ vi.mock("@linky-fit/linkstr-react", () => ({
   useLinkstrCommands: () => ({ enqueueOutbox: enqueueOutboxMock }),
 }));
 
-vi.mock("../../lib/privateImageUpload", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../lib/privateImageUpload")>();
-  return {
-    ...actual,
-    uploadPrivateImage: uploadPrivateImageMock,
-  };
-});
+vi.mock("../../lib/browserPrivateImageUpload", () => ({
+  uploadPrivateImage: uploadPrivateImageMock,
+}));
 
 import { useSendChatMessage } from "./useSendChatMessage";
 
