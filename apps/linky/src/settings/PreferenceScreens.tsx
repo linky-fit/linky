@@ -1,8 +1,8 @@
-import { useAtom } from "@linky-fit/linkstr-react";
+import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import { LANGUAGES } from "@linky-fit/linky-core/i18n/languageLabels";
 import { toggleDisplayCurrency } from "@linky-fit/linky-core/lib/displayCurrenciesSetting";
 import { useDisplaySettings } from "@linky-fit/linky-core/react/settings/useDeviceSettings";
-import { useLoadedSetting } from "@linky-fit/linky-core/react/useLinksync";
+import { loadedDisplayCurrenciesAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
 import {
   useSetLang,
   useTranslation,
@@ -83,10 +83,14 @@ export function AppearanceScreen() {
 /** The display currencies the amount toggle cycles through, synced, and the keypad's decimal input. */
 export function UnitsScreen() {
   const { t } = useTranslation();
-  const loaded = useLoadedSetting("displayCurrencies") !== undefined;
+  const stored = useAtomValue(loadedDisplayCurrenciesAtom);
   return (
     <AppScreen route={{ kind: "settingsUnits" }}>
-      {loaded ? <UnitsBody /> : <LoadingState label={t("loading")} />}
+      {stored === undefined ? (
+        <LoadingState label={t("loading")} />
+      ) : (
+        <UnitsBody stored={stored} />
+      )}
     </AppScreen>
   );
 }
@@ -96,10 +100,9 @@ const sameCurrencies = (
   b: ReadonlyArray<DisplayCurrency>,
 ) => a.join() === b.join();
 
-function UnitsBody() {
+function UnitsBody({ stored }: { readonly stored: DisplayCurrency[] }) {
   const { lang, t } = useTranslation();
   const {
-    allowedDisplayCurrencies: stored,
     decimalAmountInputEnabled,
     displayCurrency,
     setAllowedDisplayCurrencies,

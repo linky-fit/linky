@@ -56,6 +56,16 @@ const deviceDisplayCurrenciesAtom = Atom.keepAlive(
 
 const displayCurrenciesSettingAtom = liveSettingAtom("displayCurrencies");
 
+/** The display currencies enabled in Settings once the synced setting has been read; `undefined` before. */
+export const loadedDisplayCurrenciesAtom = Atom.readable((get) => {
+  const setting = get(displayCurrenciesSettingAtom);
+  if (AsyncResult.isInitial(setting)) return undefined;
+  return resolveDisplayCurrencies(
+    Option.getOrNull(AsyncResult.value(setting)),
+    get(deviceDisplayCurrenciesAtom),
+  );
+});
+
 /** The display currencies enabled in Settings, synced across the user's devices. */
 export const allowedDisplayCurrenciesAtom = Atom.readable((get) =>
   resolveDisplayCurrencies(
