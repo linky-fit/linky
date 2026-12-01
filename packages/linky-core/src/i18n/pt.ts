@@ -1046,6 +1046,8 @@ export const pt = {
   scanPermissionDeniedIos:
     "Permissão da câmera negada. Permita em Ajustes → Linky → Câmera.",
   scanGallery: "Galeria",
+  pickSourceCamera: "Câmera",
+  pickSourceFiles: "Arquivos",
   scanSwitchCamera: "Trocar câmera",
   scanCameraPreview: "Prévia da câmera",
   scanImageUnsupported:

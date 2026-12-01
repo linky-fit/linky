@@ -1037,6 +1037,8 @@ export const cs = {
   scanPermissionDeniedIos:
     "Přístup ke kameře byl zamítnut. Povolte ho v Nastavení → Linky → Fotoaparát.",
   scanGallery: "Galerie",
+  pickSourceCamera: "Fotoaparát",
+  pickSourceFiles: "Soubory",
   scanSwitchCamera: "Přepnout kameru",
   scanCameraPreview: "Náhled kamery",
   scanImageUnsupported: "Ve vybraném obrázku jsem nenašel čitelný QR kód.",
