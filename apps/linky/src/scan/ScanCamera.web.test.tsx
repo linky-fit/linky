@@ -130,6 +130,34 @@ describe("the web scanner's camera", () => {
     expect(onCode).not.toHaveBeenCalled();
   });
 
+  it("hands on the code it decodes while the page is visible", async () => {
+    decodes.next = async () => "cashu:cashuBtoken";
+    const registry = makeTestAppRegistry();
+    registry.set(activeAtom, true);
+    await render(<Camera />, registry);
+    await wait(50);
+
+    expect(onCode).toHaveBeenCalledWith("cashu:cashuBtoken");
+  });
+
+  it("hands on no code a frame decoded after the page was hidden, before the camera stopped", async () => {
+    let answer: (value: string) => void = () => {};
+    decodes.next = () =>
+      new Promise<string>((resolve) => {
+        answer = resolve;
+      });
+    const registry = makeTestAppRegistry();
+    registry.set(activeAtom, true);
+    await render(<Camera />, registry);
+    await wait(50);
+    expect(decodes.count).toBe(1);
+
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    await act(async () => answer("cashu:cashuBtoken"));
+
+    expect(onCode).not.toHaveBeenCalled();
+  });
+
   it("shows the camera again when a return to the page opens it after a failure", async () => {
     getUserMedia.mockRejectedValueOnce(
       Object.assign(new Error("busy"), { name: "NotReadableError" }),
