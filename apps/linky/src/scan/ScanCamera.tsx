@@ -8,7 +8,7 @@ import { ScanCameraNotice } from "./ScanCameraNotice";
 type CameraState = "asking" | "granted" | "denied" | "failed";
 
 /** The back camera through expo-camera's barcode scanner, after the system's permission prompt. */
-export function ScanCamera({ onCode }: ScanCameraProps) {
+export function ScanCamera({ active, onCode }: ScanCameraProps) {
   const { t } = useTranslation();
   const [state, setState] = useState<CameraState>("asking");
   const [done, setDone] = useState(false);
@@ -31,7 +31,7 @@ export function ScanCamera({ onCode }: ScanCameraProps) {
     };
   }, []);
 
-  if (state === "asking") return null;
+  if (state === "asking" || !active) return null;
   if (state === "denied")
     return (
       <ScanCameraNotice

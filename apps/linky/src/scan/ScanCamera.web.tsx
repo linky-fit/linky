@@ -51,7 +51,12 @@ const openCamera = async (
 };
 
 /** The browser camera, decoded with the Vite app's decoder every 200 ms until the scan has its result. */
-export function ScanCamera({ deviceId, onCameras, onCode }: ScanCameraProps) {
+export function ScanCamera({
+  active,
+  deviceId,
+  onCameras,
+  onCode,
+}: ScanCameraProps) {
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [failure, setFailure] = useState<I18nKey | null>(null);
@@ -63,6 +68,7 @@ export function ScanCamera({ deviceId, onCameras, onCode }: ScanCameraProps) {
   });
 
   useEffect(() => {
+    if (!active) return;
     let cancelled = false;
     let stream: MediaStream | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -123,7 +129,7 @@ export function ScanCamera({ deviceId, onCameras, onCode }: ScanCameraProps) {
       if (timer !== null) clearTimeout(timer);
       stopStream(stream);
     };
-  }, [deviceId]);
+  }, [active, deviceId]);
 
   return failure === null ? (
     <CameraPreview videoRef={videoRef} />
