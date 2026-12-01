@@ -53,8 +53,21 @@ describe("the inbound link store", () => {
     const store = createPendingLinkStore();
     const release = vi.fn();
     store.offer({ link: token, source: "url", release });
-    store.drop();
+    store.close();
     expect(release).toHaveBeenCalledOnce();
+    expect(store.take(any)).toBeNull();
+  });
+
+  it("releases every link offered after a sign-out or identity switch, keeping none and telling no listener", () => {
+    const store = createPendingLinkStore();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.close();
+    const release = vi.fn();
+    store.offer({ link: token, source: "url", release });
+
+    expect(release).toHaveBeenCalledOnce();
+    expect(listener).not.toHaveBeenCalled();
     expect(store.take(any)).toBeNull();
   });
 });

@@ -128,7 +128,7 @@ afterEach(() => {
   fake.setIdentity.mockReset();
   fake.appendNotices.mockClear();
   fake.forgetSystemLinks.mockClear();
-  inboundLinks.drop();
+  inboundLinks.reset();
   vi.mocked(Clipboard.setStringAsync).mockClear();
   vi.mocked(Clipboard.getStringAsync).mockReset();
 });

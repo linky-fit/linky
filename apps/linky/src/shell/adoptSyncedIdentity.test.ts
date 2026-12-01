@@ -12,7 +12,7 @@ import { inboundLinks } from "../links/pendingLinks";
 import { adoptSyncedIdentity } from "./adoptSyncedIdentity";
 
 afterEach(() => {
-  inboundLinks.drop();
+  inboundLinks.reset();
   forgetSystemLinks.mockClear();
 });
 

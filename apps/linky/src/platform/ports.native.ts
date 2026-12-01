@@ -12,6 +12,7 @@ import { Layer } from "effect";
 import { getLocales } from "expo-localization";
 import * as Network from "expo-network";
 import { Platform } from "react-native";
+import { restartForgettingLinks } from "../links/forgetInboundLinks";
 import { appConfig } from "./config";
 import { deviceKv, deviceStorage } from "./deviceStorage.native";
 import { makeNativeSecrets } from "./nativeSecrets";
@@ -31,7 +32,7 @@ const watchConnection = (): (() => boolean) => {
 
 /** The phone's ports: SQLite key-value storage, the secure store, and one JS context. */
 export const makePlatformPorts = (): PlatformPorts => {
-  const walletWork = makeWalletWork(restartApp);
+  const walletWork = makeWalletWork(restartForgettingLinks(restartApp));
   const wallet: WalletPort = {
     keyValueStore: Layer.sync(KeyValueStore, () =>
       makeStorageKeyValueStore({

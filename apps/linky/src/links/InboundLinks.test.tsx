@@ -124,7 +124,7 @@ const openNpubLink = async ({
 afterEach(() => {
   wallet.ready = true;
   wallet.hydrated = true;
-  inboundLinks.drop();
+  inboundLinks.reset();
   openScanned.mockClear();
   insert.mockClear();
 });

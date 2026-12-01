@@ -18,9 +18,14 @@ export interface PendingInboundLink {
  */
 export const createPendingLinkStore = () => {
   let pending: PendingInboundLink | null = null;
+  let closed = false;
   const listeners = new Set<() => void>();
   return {
     offer: (entry: PendingInboundLink): void => {
+      if (closed) {
+        entry.release?.();
+        return;
+      }
       pending = entry;
       for (const listener of [...listeners]) listener();
     },
@@ -42,9 +47,16 @@ export const createPendingLinkStore = () => {
     },
     /** Puts a waiting link back for the reload that finishes signing in. */
     carryAcrossReload: (): void => pending?.carry?.(),
-    /** Forgets a waiting link, as signing out does. */
-    drop: (): void => {
+    /** Forgets a waiting link and releases every later one for the rest of this JS run, as a committed sign-out or identity switch needs. */
+    close: (): void => {
+      closed = true;
       pending?.release?.();
+      pending = null;
+    },
+    isClosed: (): boolean => closed,
+    /** Starts over empty and open, as a new JS run does. */
+    reset: (): void => {
+      closed = false;
       pending = null;
     },
   };
