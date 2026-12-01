@@ -2,7 +2,7 @@ import { useProfileEditor as useProfileEditorWith } from "@linky-fit/linky-core/
 import React from "react";
 import { browserAvatarCache } from "../../../profileCache";
 import type { FilePickerHandle } from "../../../utils/pickFile";
-import { prepareProfilePicture } from "../../lib/profilePicture";
+import { prepareProfilePicture } from "../../lib/profilePictureUpload";
 import { navigateToContactsDestination } from "../contacts/contactsNavigation";
 
 const browserProfileEditor = {

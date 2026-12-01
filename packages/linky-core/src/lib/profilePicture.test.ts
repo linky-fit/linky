@@ -2,10 +2,10 @@ import { encodeNsec, NostrSecretKey } from "@linky-fit/linkstr";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { prepareProfilePicture } from "./profilePicture";
+import { makeProfilePictureUpload } from "./profilePicture";
 
 const log = vi.hoisted(() => vi.fn());
-vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
+vi.mock("../inspector/appLog", () => ({
   reportAppLog: log,
 }));
 
@@ -15,6 +15,10 @@ const preview = "data:image/jpeg;base64,YXZhdGFy";
 const url = `https://blossom.primal.net/${hash}.jpg`;
 const nsec = encodeNsec(NostrSecretKey.make(new Uint8Array(32).fill(1)));
 const fetchMock = vi.fn<typeof fetch>();
+const prepareProfilePicture = makeProfilePictureUpload({
+  url: "https://blossom.primal.net",
+  proxyUrl: () => "/api/blossom-upload",
+});
 const response = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
 
