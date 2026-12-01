@@ -70,9 +70,9 @@ describe("tourCardPlacement", () => {
     expect(above.maxHeight).toBe(844 - 84 - 140 - 12);
   });
 
-  it("keeps a readable card when the target leaves no room", () => {
+  it("keeps half the window for the card when the target leaves no room", () => {
     expect(
       tourCardPlacement(rect(60, 0, 390, 700), phone.height).maxHeight,
-    ).toBe(160);
+    ).toBe(844 / 2 - 48);
   });
 });

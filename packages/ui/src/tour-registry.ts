@@ -88,6 +88,7 @@ export const tourCardPlacement = (
       (target ? target.top + target.height + space.md : CARD_TOP);
   return {
     edge: below ? { top: CARD_TOP } : { bottom: CARD_BOTTOM },
-    maxHeight: Math.max(free, size.column),
+    // Without room beside the target the card covers part of it, as a card of fixed height would, but never more than half the window.
+    maxHeight: Math.max(free, windowHeight / 2 - CARD_TOP),
   };
 };
