@@ -17,9 +17,8 @@ import { useCallback } from "react";
 import { AppScreen } from "../navigation/AppScreen";
 import { useCurrentRoute, useNavigate } from "../navigation/navigate";
 import { appDataFiles } from "../platform/appDataFiles";
+import { isCancelledShareError } from "../platform/fileExport";
 import { useLinkshuCommands } from "../wallet/useLinkshuCommands";
-
-const neverCancelled = () => false;
 
 /** Backup export and import of contacts and wallet rows, where the platform can save and pick files. */
 const useAppDataActions = () => {
@@ -49,7 +48,7 @@ const useAppDataActions = () => {
     pushToast: usePushToast(),
     t,
     saveFile: save,
-    isCancelledShareError: neverCancelled,
+    isCancelledShareError,
   });
 };
 

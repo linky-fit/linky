@@ -144,7 +144,10 @@ export function InspectorSettingsScreen() {
               void run(
                 "download",
                 async () => {
-                  await inspectorLogFiles?.save(await appInspector.log.rows());
+                  await inspectorLogFiles?.save(
+                    await appInspector.log.rows(),
+                    t("nostrInspectorLogs"),
+                  );
                 },
                 "nostrInspectorLogsDownloaded",
               )

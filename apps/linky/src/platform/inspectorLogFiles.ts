@@ -2,8 +2,13 @@ import type { CollectedInspectorRow } from "@linky-fit/linky-core/inspector/insp
 import { serializeInspectorLogsNdjson } from "@linky-fit/linky-core/inspector/persistentInspectorLogBuffer";
 import { downloadFileInBrowser } from "./fileTransfer.web";
 
-/** Saves the inspector log as the browser's download; null where the platform cannot yet. */
-export const inspectorLogFiles = {
+/** Saves the inspector log as the browser's download, which needs no title. */
+export const inspectorLogFiles: {
+  readonly save: (
+    rows: ReadonlyArray<CollectedInspectorRow>,
+    title: string,
+  ) => Promise<void>;
+} | null = {
   save: async (rows: ReadonlyArray<CollectedInspectorRow>): Promise<void> =>
     downloadFileInBrowser(
       new Blob([serializeInspectorLogsNdjson([...rows])], {
