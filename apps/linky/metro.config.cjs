@@ -9,8 +9,6 @@ const evoluWorker = /^(Db|Shared)\.worker\.js$/;
 // Metro neither emits the wasm @evolu/sqlite-wasm locates by import.meta.url nor gives workers that URL.
 const sqliteWasmUrlModule = /\/@evolu\/sqlite-wasm\/dist\/src\/index\.js$/;
 const sqliteWasmAsset = "evolu-sqlite3.wasm";
-// pdf.js loads its worker by URL; the web build serves it as an asset, as Vite emits it for the Vite app.
-const pdfWorkerAsset = "pdfjs-worker.mjs";
 
 const resolveFrom = (context, from, moduleName, platform) =>
   context.resolveRequest(
@@ -43,15 +41,6 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
       filePaths: [path.join(path.dirname(sqlite), "../wasm/sqlite3.wasm")],
     };
   }
-  if (moduleName === pdfWorkerAsset)
-    return {
-      type: "assetFiles",
-      filePaths: [
-        require.resolve("pdfjs-dist/build/pdf.worker.min.mjs", {
-          paths: [__dirname],
-        }),
-      ],
-    };
   try {
     return context.resolveRequest(context, moduleName, platform);
   } catch (error) {

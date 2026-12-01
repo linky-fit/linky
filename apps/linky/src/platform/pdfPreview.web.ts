@@ -21,9 +21,17 @@ const fitScaleToPixelBudget = (
     : requestedScale;
 };
 
-const loadPdfjs = async (workerSrc: string) => {
+/** pdf.js's worker as the bundler provides it: a script URL, or a worker it started. */
+export type PdfWorker =
+  | { readonly src: string }
+  | { readonly port: () => Worker };
+
+let startedPort: Worker | null = null;
+
+const loadPdfjs = async (worker: PdfWorker) => {
   const pdfjs = await import("pdfjs-dist");
-  pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
+  if ("src" in worker) pdfjs.GlobalWorkerOptions.workerSrc = worker.src;
+  else pdfjs.GlobalWorkerOptions.workerPort = startedPort ??= worker.port();
   return pdfjs;
 };
 
@@ -41,14 +49,14 @@ const canvasToObjectUrl = async (canvas: HTMLCanvasElement): Promise<string> =>
 
 /**
  * Rasterizes PDF pages to JPEG object URLs. `targetWidth` is the CSS pixel
- * width the page will be shown at; `workerSrc` is where the bundler put
+ * width the page will be shown at; `worker` is how the bundler provides
  * pdf.js's worker. The caller owns revoking the URLs.
  */
 export const renderPdfPages = async (
   blob: Blob,
-  options: { maxPages?: number; targetWidth: number; workerSrc: string },
+  options: { maxPages?: number; targetWidth: number; worker: PdfWorker },
 ): Promise<RenderedPdfPage[]> => {
-  const pdfjs = await loadPdfjs(options.workerSrc);
+  const pdfjs = await loadPdfjs(options.worker);
   const data = new Uint8Array(await blob.arrayBuffer());
   const loadingTask = pdfjs.getDocument({ data });
   const document = await loadingTask.promise;
