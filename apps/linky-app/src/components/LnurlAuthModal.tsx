@@ -1,7 +1,7 @@
 import { Button, Dialog, Stack, Text, enterScale } from "@linky-fit/ui";
 import React from "react";
 import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
-import type { LnurlAuthAction, LnurlAuthPreview } from "../lnurlAuth";
+import type { LnurlAuthAction, LnurlAuthPreview } from "@linky-fit/linkshu";
 import { LoginIconRing } from "./LoginIconRing";
 
 const DONE_TITLE_KEY_BY_ACTION: Record<LnurlAuthAction, I18nKey> = {

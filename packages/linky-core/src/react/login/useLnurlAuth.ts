@@ -1,19 +1,21 @@
 import { useAtom } from "@linky-fit/linkstr-react";
 import React from "react";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import type { Translate } from "@linky-fit/linky-core/i18n/index";
-import { submitLnurlAuth, type LnurlAuthPreview } from "../../lnurlAuth";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
+import { reportAppLog } from "../../inspector/appLog";
+import type { Translate } from "../../i18n/index";
+import { submitLnurlAuth, type LnurlAuthPreview } from "../../lib/lnurlAuth";
+import { getUnknownErrorMessage } from "../../utils/unknown";
 import {
   lnurlAuthBusyAtom,
   lnurlAuthDoneAtom,
   pendingLnurlAuthAtom,
-} from "@linky-fit/linky-core/state/shell/confirmations";
+} from "../../state/shell/confirmations";
 
 const SUCCESS_OVERLAY_MS = 2400;
 
 interface UseLnurlAuthParams {
   currentNsec: string | null;
+  /** The build's LNURL proxy, as `AppConfig.lnurlProxyOrigin`. */
+  lnurlProxyOrigin: string | null;
   setStatus: React.Dispatch<React.SetStateAction<string | null>>;
   t: Translate;
 }
@@ -36,6 +38,7 @@ export interface LnurlAuthResult {
  */
 export const useLnurlAuth = ({
   currentNsec,
+  lnurlProxyOrigin,
   setStatus,
   t,
 }: UseLnurlAuthParams): LnurlAuthResult => {
@@ -43,12 +46,14 @@ export const useLnurlAuth = ({
     useAtom(pendingLnurlAuthAtom);
   const [lnurlAuthIsBusy, setLnurlAuthIsBusy] = useAtom(lnurlAuthBusyAtom);
   const [lnurlAuthIsDone, setLnurlAuthIsDone] = useAtom(lnurlAuthDoneAtom);
-  const successTimerRef = React.useRef<number | null>(null);
+  const successTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   React.useEffect(() => {
     const timerRef = successTimerRef;
     return () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
       timerRef.current = null;
     };
   }, []);
@@ -56,9 +61,9 @@ export const useLnurlAuth = ({
   const showDone = React.useCallback(() => {
     setLnurlAuthIsDone(true);
     if (successTimerRef.current !== null) {
-      window.clearTimeout(successTimerRef.current);
+      clearTimeout(successTimerRef.current);
     }
-    successTimerRef.current = window.setTimeout(() => {
+    successTimerRef.current = setTimeout(() => {
       setLnurlAuthIsDone(false);
       setPendingLnurlAuthConfirmation(null);
       successTimerRef.current = null;
@@ -94,7 +99,11 @@ export const useLnurlAuth = ({
 
     setLnurlAuthIsBusy(true);
     try {
-      await submitLnurlAuth({ nsec: currentNsec, preview: pending });
+      await submitLnurlAuth({
+        nsec: currentNsec,
+        preview: pending,
+        proxyOrigin: lnurlProxyOrigin,
+      });
       showDone();
       reportAppLog({
         tag: "lnurlAuth.approved",
@@ -122,6 +131,7 @@ export const useLnurlAuth = ({
     currentNsec,
     lnurlAuthIsBusy,
     lnurlAuthIsDone,
+    lnurlProxyOrigin,
     pendingLnurlAuthConfirmation,
     setStatus,
     showDone,

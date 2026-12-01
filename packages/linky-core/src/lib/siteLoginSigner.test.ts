@@ -11,7 +11,14 @@ import { Effect, Exit, Layer } from "effect";
 import { verifyEvent } from "nostr-tools";
 import { decrypt, getConversationKey } from "nostr-tools/nip44";
 import { describe, expect, it } from "vitest";
+import { makeNostrRelays } from "../utils/nostrRelays";
 import { deliverSiteLogin, signSiteLogin } from "./siteLoginSigner";
+
+const { isRelayUrl } = makeNostrRelays({
+  allowInsecureLocalhostRelays: false,
+  pinnedRelays: [],
+  searchRelays: [],
+});
 
 describe("signSiteLogin", () => {
   it("signs exactly the login template with the key, stamped now", () => {
@@ -60,9 +67,12 @@ describe("deliverSiteLogin", () => {
       fetch: () => Effect.succeed([]),
     };
     const exit = Effect.runSyncExit(
-      deliverSiteLogin({ assertion, pubkey: site.pubkey, relays }).pipe(
-        Effect.provide(Layer.succeed(NostrTransport, transport)),
-      ),
+      deliverSiteLogin({
+        assertion,
+        isRelayUrl,
+        pubkey: site.pubkey,
+        relays,
+      }).pipe(Effect.provide(Layer.succeed(NostrTransport, transport))),
     );
     return { exit, published };
   };

@@ -1,16 +1,17 @@
-import { useAtom } from "@linky-fit/linkstr-react";
+import { redeemLnurlWithdraw } from "@linky-fit/linkshu";
+import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import { Result } from "effect";
 import React from "react";
-import type { Translate } from "@linky-fit/linky-core/i18n/index";
-import { redeemLnurlWithdraw } from "../../../lnurlPay";
-import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
-import { MAIN_MINT_URL } from "../../../utils/mint";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
+import type { Translate } from "../../i18n/index";
+import { lnurlProxyFallback } from "../../lib/lnurlPay";
+import { normalizeMintUrl } from "../../utils/mint";
+import { getUnknownErrorMessage } from "../../utils/unknown";
+import { platformAtom } from "../../state/platform";
 import {
   lnurlWithdrawBusyAtom,
   pendingLnurlWithdrawAtom,
-} from "@linky-fit/linky-core/state/shell/confirmations";
-import type { useTopupFlow } from "../topup/useTopupFlow";
+} from "../../state/shell/confirmations";
+import type { useTopupFlow } from "./useTopupFlow";
 
 interface UseLnurlWithdrawParams {
   defaultMintUrl: string | null;
@@ -33,6 +34,7 @@ export const useLnurlWithdraw = ({
   const [lnurlWithdrawIsBusy, setLnurlWithdrawIsBusy] = useAtom(
     lnurlWithdrawBusyAtom,
   );
+  const { config } = useAtomValue(platformAtom);
 
   const closeLnurlWithdrawConfirmation = React.useCallback(() => {
     if (lnurlWithdrawIsBusy) return;
@@ -42,7 +44,7 @@ export const useLnurlWithdraw = ({
   const confirmLnurlWithdraw = React.useCallback(async () => {
     const pending = pendingLnurlWithdrawConfirmation;
     if (!pending || lnurlWithdrawIsBusy) return;
-    const mintUrl = normalizeMintUrl(defaultMintUrl ?? MAIN_MINT_URL);
+    const mintUrl = normalizeMintUrl(defaultMintUrl ?? config.mainMintUrl);
     if (!mintUrl) {
       setStatus(t("topupInvoiceFailed"));
       return;
@@ -60,11 +62,14 @@ export const useLnurlWithdraw = ({
         );
         return;
       }
-      await redeemLnurlWithdraw({
-        callback: pending.callback,
-        invoice: started.success.invoice,
-        k1: pending.k1,
-      });
+      await redeemLnurlWithdraw(
+        {
+          callback: pending.callback,
+          invoice: started.success.invoice,
+          k1: pending.k1,
+        },
+        lnurlProxyFallback(config.lnurlProxyOrigin),
+      );
       setPendingLnurlWithdrawConfirmation(null);
       setStatus(t("lnurlWithdrawPending"));
     } catch (error) {
@@ -75,6 +80,7 @@ export const useLnurlWithdraw = ({
       setLnurlWithdrawIsBusy(false);
     }
   }, [
+    config,
     defaultMintUrl,
     lnurlWithdrawIsBusy,
     pendingLnurlWithdrawConfirmation,

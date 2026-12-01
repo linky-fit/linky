@@ -32,8 +32,8 @@ import { useStopContactsGuide } from "@linky-fit/linky-core/react/guide/useConta
 import { useContactsOnboardingProgress } from "@linky-fit/linky-core/react/guide/useContactsOnboardingProgress";
 import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
 import type { DispatchInboxEvent } from "@linky-fit/linky-core/react/messages/useLinkstrInboxSync";
-import type { LnurlAuthResult } from "../useLnurlAuth";
-import type { SiteLoginResult } from "../useSiteLogin";
+import type { LnurlAuthResult } from "@linky-fit/linky-core/react/login/useLnurlAuth";
+import type { SiteLoginResult } from "@linky-fit/linky-core/react/login/useSiteLogin";
 import { takeSiteLoginHashLink } from "../../../siteLogin";
 import { isAnimatedQrFrame } from "../../../utils/animatedQr";
 import { operatorTransferUpdate } from "@linky-fit/linky-core/lib/onchainOperator";
