@@ -8,6 +8,7 @@ import { AppRail, SectionListPane } from "../../src/shell/Navigation";
 import { PaidOverlayHost } from "../../src/shell/PaidOverlayHost";
 import { PeopleSync } from "../../src/shell/PeopleSync";
 import { EvoluSync } from "../../src/settings/EvoluSync";
+import { MigrationsSync } from "../../src/shell/MigrationsSync";
 import { SettingsSync } from "../../src/settings/SettingsSync";
 import { SyncedIdentityAdoption } from "../../src/shell/SyncedIdentityAdoption";
 import { ToastHost } from "../../src/shell/ToastHost";
@@ -58,6 +59,7 @@ export default function AppShell() {
           <PeopleSync />
           <SettingsSync />
           <EvoluSync />
+          <MigrationsSync />
           <WalletSync />
           <RecurringPaymentsSync />
           <OnchainTransfersSync />
