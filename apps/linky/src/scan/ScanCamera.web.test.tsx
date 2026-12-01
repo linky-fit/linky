@@ -129,4 +129,24 @@ describe("the web scanner's camera", () => {
     expect(tracks.map((track) => track.readyState)).toEqual(["ended"]);
     expect(onCode).not.toHaveBeenCalled();
   });
+
+  it("shows the camera again when a return to the page opens it after a failure", async () => {
+    getUserMedia.mockRejectedValueOnce(
+      Object.assign(new Error("busy"), { name: "NotReadableError" }),
+    );
+    const registry = makeTestAppRegistry();
+    registry.set(activeAtom, true);
+    const container = await render(<Camera />, registry);
+    await wait(50);
+    expect(container.querySelector("video")).toBeNull();
+
+    await act(async () => registry.set(activeAtom, false));
+    await act(async () => registry.set(activeAtom, true));
+    await wait(250);
+
+    const video = container.querySelector("video");
+    expect(video).not.toBeNull();
+    expect(tracks.map((track) => track.readyState)).toEqual(["live"]);
+    expect(decodes.count).toBeGreaterThan(0);
+  });
 });
