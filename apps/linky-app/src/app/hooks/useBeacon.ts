@@ -1,4 +1,5 @@
 import type { Pubkey } from "@linky-fit/linkstr";
+import type { OnboardingBeacon } from "@linky-fit/linky-core/react/guide/useContactsOnboardingProgress";
 import React from "react";
 import {
   startNativeBeaconIdentityScan,
@@ -70,6 +71,12 @@ export const useBeacon = (): UseBeacon => {
     keyCount: snapshot.keyCount,
   };
 };
+
+/** The beacon as the onboarding checklist reads it. */
+export const useOnboardingBeacon = (): OnboardingBeacon => ({
+  enabled: useBeacon().enabled,
+  supported: useBeaconSupport(),
+});
 
 const selectNearbyContacts = (snapshot: BeaconSnapshot) =>
   snapshot.nearbyContacts;

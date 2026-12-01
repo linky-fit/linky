@@ -4,13 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTestAppRegistry } from "../../../testUtils/appRegistry";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import { CONTACTS_ONBOARDING_DISMISSED_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
-import { useContactsOnboardingProgress } from "./useContactsOnboardingProgress";
+import { useContactsOnboardingProgress } from "@linky-fit/linky-core/react/guide/useContactsOnboardingProgress";
 
-const beacon = vi.hoisted(() => ({ supported: false }));
-vi.mock("../useBeacon", () => ({
-  useBeacon: () => ({ enabled: false }),
-  useBeaconSupport: () => beacon.supported,
-}));
+const beacon = { supported: false };
 
 type OnboardingProgress = ReturnType<typeof useContactsOnboardingProgress>;
 
@@ -36,6 +32,7 @@ const Progress = ({
   stopGuide,
 }: HarnessProps): null => {
   const progress = useContactsOnboardingProgress({
+    beacon: { enabled: false, supported: beacon.supported },
     cashuBalance: 0,
     contactsCount: 0,
     contactsOnboardingDismissedSynced: dismissedSynced,

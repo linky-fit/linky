@@ -19,11 +19,12 @@ import {
   useSettingsRepository,
 } from "@linky-fit/linky-core/react/useLinksync";
 import { useWalletBalance } from "../wallet/useWalletInventory";
-import { useStopContactsGuide } from "./useContactsGuideControls";
+import { useOnboardingBeacon } from "../useBeacon";
+import { useStopContactsGuide } from "@linky-fit/linky-core/react/guide/useContactsGuideControls";
 import {
   contactsOnboardingTasksOf,
   useContactsOnboardingExtras,
-} from "./useContactsOnboardingProgress";
+} from "@linky-fit/linky-core/react/guide/useContactsOnboardingProgress";
 
 /** Mirrors a dismissal into the synced setting, so the user's other devices hide the checklist too. */
 export const usePersistContactsOnboardingDismissed = () => {
@@ -57,7 +58,7 @@ export const useContactsOnboarding = () => {
   const { cashuBalance } = useWalletBalance();
   const persistDismissed = usePersistContactsOnboardingDismissed();
   const stopContactsGuide = useStopContactsGuide();
-  const extras = useContactsOnboardingExtras();
+  const extras = useContactsOnboardingExtras(useOnboardingBeacon());
 
   const tasks = React.useMemo(
     () =>

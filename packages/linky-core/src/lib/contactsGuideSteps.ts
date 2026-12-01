@@ -1,12 +1,32 @@
-import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
-import type { Route } from "../../types/route";
-import type { ContactsGuideKey } from "@linky-fit/linky-core/types/appTypes";
+import type { I18nKey } from "../i18n/index";
+import type { ContactsGuideKey } from "../types/appTypes";
+
+/** The screens walkthrough steps happen on, by the route names both apps use. */
+export type ContactsGuideScreen =
+  | "cash"
+  | "chat"
+  | "collaboration"
+  | "contactEdit"
+  | "contactNew"
+  | "contactPay"
+  | "contacts"
+  | "listingNew"
+  | "listings"
+  | "profile"
+  | "profileEdit"
+  | "proxyPayments"
+  | "settings"
+  | "settingsMasterKeys"
+  | "settingsSupport"
+  | "topup"
+  | "topupInvoice"
+  | "wallet";
 
 export interface ContactsGuideStepView {
   readonly bodyKey: I18nKey;
   readonly id: string;
   /** The screen the step happens on. */
-  readonly route: Route["kind"];
+  readonly route: ContactsGuideScreen;
   readonly selector: string;
   /** The step's screen shows the contact the walkthrough leads to. */
   readonly showsTarget: boolean;
@@ -18,7 +38,7 @@ const step = (
   selector: string,
   titleKey: I18nKey,
   bodyKey: I18nKey,
-  route: Route["kind"],
+  route: ContactsGuideScreen,
   showsTarget = false,
 ): ContactsGuideStepView => ({
   bodyKey,

@@ -27,7 +27,7 @@ import { useContactsGuide } from "./useContactsGuide";
 import {
   useContactsGuideOverlay,
   useStartContactsGuide,
-} from "./useContactsGuideControls";
+} from "@linky-fit/linky-core/react/guide/useContactsGuideControls";
 
 const useGuideApi = () => {
   const overlay = useContactsGuideOverlay();

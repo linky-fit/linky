@@ -28,8 +28,8 @@ import {
   safeLocalStorageRemove,
   safeLocalStorageSet,
 } from "../../../utils/storage";
-import { useStopContactsGuide } from "../guide/useContactsGuideControls";
-import { useContactsOnboardingProgress } from "../guide/useContactsOnboardingProgress";
+import { useStopContactsGuide } from "@linky-fit/linky-core/react/guide/useContactsGuideControls";
+import { useContactsOnboardingProgress } from "@linky-fit/linky-core/react/guide/useContactsOnboardingProgress";
 import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
 import type { DispatchInboxEvent } from "@linky-fit/linky-core/react/messages/useLinkstrInboxSync";
 import type { LnurlAuthResult } from "../useLnurlAuth";
@@ -41,6 +41,7 @@ import { onchainOperator } from "../../lib/configuredOnchainOperator";
 import { useOnchainTransfersShown } from "../useOnchainTransfers";
 import { useSetNavIntent } from "@linky-fit/linky-core/react/navIntents";
 import { useProvideOwnerCommands } from "@linky-fit/linky-core/react/useProvideOwnerCommands";
+import { useOnboardingBeacon } from "../useBeacon";
 import { useGuideScannerDomain } from "../useGuideScannerDomain";
 import { useScannedTextHandler } from "../useScannedTextHandler";
 import {
@@ -255,6 +256,7 @@ export const useScanNativeComposition = ({
   }, [handleScannedText]);
 
   useContactsOnboardingProgress({
+    beacon: useOnboardingBeacon(),
     cashuBalance,
     contactsCount: contacts.length,
     contactsOnboardingDismissedSynced,

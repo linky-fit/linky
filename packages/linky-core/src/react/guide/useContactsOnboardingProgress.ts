@@ -1,22 +1,28 @@
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import type { Route } from "../../../types/route";
-import type { Translate } from "@linky-fit/linky-core/i18n/index";
+import type { Translate } from "../../i18n/index";
 import {
   contactsOnboardingHasSupportedAtom,
   hasContactGroupsAtom,
   hasLinkyNameAtom,
   hasListingsAtom,
   hasProxyPaymentSetupAtom,
-} from "@linky-fit/linky-core/state/contacts/onboarding";
+} from "../../state/contacts/onboarding";
 import {
   contactsOnboardingCelebratingAtom,
   contactsOnboardingDismissedAtom,
-} from "@linky-fit/linky-core/state/shell/guide";
-import type { ContactsGuideKey } from "@linky-fit/linky-core/types/appTypes";
-import { useBeacon, useBeaconSupport } from "../useBeacon";
+} from "../../state/shell/guide";
+import type { ContactsGuideKey } from "../../types/appTypes";
+
+/** The beacon as the onboarding reads it; an app without one passes both false. */
+export interface OnboardingBeacon {
+  readonly enabled: boolean;
+  /** A beacon can run here (native shell). */
+  readonly supported: boolean;
+}
 
 interface UseContactsOnboardingProgressParams {
+  beacon: OnboardingBeacon;
   cashuBalance: number;
   contactsCount: number;
   contactsOnboardingDismissedSynced: boolean;
@@ -24,7 +30,7 @@ interface UseContactsOnboardingProgressParams {
   contactsOnboardingHasPaid: boolean;
   contactsOnboardingHasSentMessage: boolean;
   persistContactsOnboardingDismissed: () => void;
-  routeKind: Route["kind"];
+  routeKind: string;
   stopContactsGuide: () => void;
   t: Translate;
 }
@@ -66,9 +72,10 @@ interface ContactsOnboardingProgressInput extends ContactsOnboardingExtras {
   t: Translate;
 }
 
-export const useContactsOnboardingExtras = (): ContactsOnboardingExtras => {
-  const beaconEnabled = useBeacon().enabled;
-  const beaconSupported = useBeaconSupport();
+export const useContactsOnboardingExtras = ({
+  enabled: beaconEnabled,
+  supported: beaconSupported,
+}: OnboardingBeacon): ContactsOnboardingExtras => {
   const hasContactGroups = useAtomValue(hasContactGroupsAtom);
   const hasLinkyName = useAtomValue(hasLinkyNameAtom);
   const hasListings = useAtomValue(hasListingsAtom);
@@ -185,6 +192,7 @@ export const contactsOnboardingTasksOf = ({
  * Mounted once by the shell.
  */
 export const useContactsOnboardingProgress = ({
+  beacon,
   cashuBalance,
   contactsCount,
   contactsOnboardingDismissedSynced,
@@ -209,7 +217,7 @@ export const useContactsOnboardingProgress = ({
     hasListings,
     hasProxyPaymentSetup,
     hasSupportedLinky,
-  } = useContactsOnboardingExtras();
+  } = useContactsOnboardingExtras(beacon);
 
   const contactsOnboardingTasks = React.useMemo(
     () =>
@@ -284,13 +292,13 @@ export const useContactsOnboardingProgress = ({
 
     setContactsOnboardingCelebrating(true);
     stopContactsGuide();
-    const timeoutId = window.setTimeout(() => {
+    const timeoutId = setTimeout(() => {
       dismissContactsOnboarding();
       setContactsOnboardingCelebrating(false);
     }, 1400);
 
     return () => {
-      window.clearTimeout(timeoutId);
+      clearTimeout(timeoutId);
     };
   }, [
     contactsOnboardingCelebrating,
