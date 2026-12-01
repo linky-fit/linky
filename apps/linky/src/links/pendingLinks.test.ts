@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createPendingLinkStore } from "./pendingLinks";
+import { createPendingLinkStore, LINK_TURN_DEADLINE_MS } from "./pendingLinks";
 
 const NPUB = "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
 const profile = { _tag: "SharedProfile", npub: NPUB } as const;
@@ -69,5 +69,87 @@ describe("the inbound link store", () => {
     expect(release).toHaveBeenCalledOnce();
     expect(listener).not.toHaveBeenCalled();
     expect(store.take(any)).toBeNull();
+  });
+
+  describe("taking turns", () => {
+    /** A handling that settles only when the test says so. */
+    const deferred = () => {
+      let settle = () => {};
+      let fail: (error: Error) => void = () => {};
+      const handled = new Promise<void>((resolve, reject) => {
+        settle = resolve;
+        fail = reject;
+      });
+      return { handled, settle, fail };
+    };
+
+    it("starts a link's handling only once the one before it settled, in the order taken", async () => {
+      const store = createPendingLinkStore();
+      const first = deferred();
+      const started: string[] = [];
+      store.handleInTurn(() => {
+        started.push("first");
+        return first.handled;
+      });
+      store.handleInTurn(async () => void started.push("second"));
+
+      await vi.waitFor(() => expect(started).toEqual(["first"]));
+      await Promise.resolve();
+      expect(started).toEqual(["first"]);
+      first.settle();
+      await vi.waitFor(() => expect(started).toEqual(["first", "second"]));
+    });
+
+    it.each([
+      [
+        "rejects",
+        (handling: ReturnType<typeof deferred>) =>
+          handling.fail(new Error("mint down")),
+      ],
+      ["throws before it settles", () => {}],
+    ] as const)("hands the turn on when a handling %s", async (how, end) => {
+      const store = createPendingLinkStore();
+      const first = deferred();
+      const next = vi.fn(async () => {});
+      store.handleInTurn(() => {
+        if (how === "throws before it settles") throw new Error("broken");
+        return first.handled;
+      });
+      store.handleInTurn(next);
+      end(first);
+
+      await vi.waitFor(() => expect(next).toHaveBeenCalledOnce());
+    });
+
+    it("hands the turn on when a handling has not settled by its deadline", async () => {
+      vi.useFakeTimers();
+      try {
+        const store = createPendingLinkStore();
+        const next = vi.fn(async () => {});
+        store.handleInTurn(() => new Promise<void>(() => {}));
+        store.handleInTurn(next);
+
+        await vi.advanceTimersByTimeAsync(LINK_TURN_DEADLINE_MS - 1);
+        expect(next).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(next).toHaveBeenCalledOnce();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("handles no link whose turn comes after intake closed", async () => {
+      const store = createPendingLinkStore();
+      const first = deferred();
+      const next = vi.fn(async () => {});
+      store.handleInTurn(() => first.handled);
+      store.handleInTurn(next);
+      store.close();
+      first.settle();
+      await first.handled;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(next).not.toHaveBeenCalled();
+    });
   });
 });

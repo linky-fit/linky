@@ -57,7 +57,14 @@ const reportOpened = ({ link, source }: PendingInboundLink): void => {
   });
 };
 
-/** A shared profile link reaches the shared-profile handling from the inbound links, staying there until the account hydrated. */
+/** Ends the turn of the shared profile link being handled, whose handling reports no end of its own. */
+let endSharedProfileTurn = () => {};
+
+/**
+ * A shared profile link reaches the shared-profile handling from the inbound
+ * links in its turn, staying there until the account hydrated. Its turn ends
+ * when it opens the chat or the profile, or saves nothing.
+ */
 const sharedProfileSource = (
   accountHydrated: boolean,
 ): SharedProfileLinkSource => ({
@@ -69,8 +76,15 @@ const sharedProfileSource = (
     const take = () => {
       const entry = inboundLinks.take(isSharedProfile);
       if (entry?.link._tag !== "SharedProfile") return;
-      reportOpened(entry);
-      accept(entry.link.npub);
+      const { npub } = entry.link;
+      inboundLinks.handleInTurn(
+        () =>
+          new Promise<void>((resolve) => {
+            endSharedProfileTurn = resolve;
+            reportOpened(entry);
+            accept(npub);
+          }),
+      );
     };
     take();
     return inboundLinks.subscribe(take);
@@ -82,7 +96,8 @@ const sharedProfileSource = (
  * its contacts read and its wallet runtime:
  * text as the same text typed, through the scanned-text handler and its
  * confirmations; a payment screen with its details; an old route's screen;
- * and a shared profile through the Vite app's handling.
+ * and a shared profile through the Vite app's handling. One link at a time,
+ * in the order they arrived (`handleInTurn`).
  */
 export function InboundLinks() {
   const { t } = useTranslation();
@@ -127,14 +142,12 @@ export function InboundLinks() {
       }
       await scan.read().handleScannedText(text);
     };
-    const open = () => {
-      const entry = inboundLinks.take((link) => !isSharedProfile(link));
-      if (entry === null) return;
+    const handle = async (entry: PendingInboundLink) => {
       reportOpened(entry);
       const { link } = entry;
       switch (link._tag) {
         case "Text":
-          void openText(link.text);
+          await openText(link.text);
           return;
         case "Destination":
           navigation.openScanned(link.destination);
@@ -152,6 +165,10 @@ export function InboundLinks() {
         case "SharedProfile":
           return;
       }
+    };
+    const open = () => {
+      const entry = inboundLinks.take((link) => !isSharedProfile(link));
+      if (entry !== null) inboundLinks.handleInTurn(() => handle(entry));
     };
     open();
     return inboundLinks.subscribe(open);
@@ -178,15 +195,20 @@ export function InboundLinks() {
     openChat: useCallback(
       (id: ContactId) => {
         if (!inboundLinks.isClosed()) push({ kind: "chat", id });
+        endSharedProfileTurn();
       },
       [push],
     ),
     openProfile: useCallback(() => {
       if (!inboundLinks.isClosed()) openTab("profile", tabsAtBottom);
+      endSharedProfileTurn();
     }, [tabsAtBottom]),
     saveNpubContact: useCallback(
-      (npub: string) =>
-        inboundLinks.isClosed() ? null : saveNpubContact(npub),
+      (npub: string) => {
+        const saved = inboundLinks.isClosed() ? null : saveNpubContact(npub);
+        if (saved === null) endSharedProfileTurn();
+        return saved;
+      },
       [saveNpubContact],
     ),
     setChatDraftOf: useSetChatDraftOf(),
