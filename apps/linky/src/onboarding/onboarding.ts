@@ -19,7 +19,7 @@ export interface Onboarding {
   readonly createAccount: () => Promise<boolean>;
   readonly setName: (name: string) => void;
   readonly shuffleAvatar: () => void;
-  /** Publishes the profile and signs in; the app restarts on success. */
+  /** Offers the seed to the password manager, publishes the profile and signs in; the app restarts on success. */
   readonly confirmProfile: () => Promise<void>;
   /** Signs in with a backup; the app restarts on success. */
   readonly restore: (backup: string) => Promise<RestoreResult>;

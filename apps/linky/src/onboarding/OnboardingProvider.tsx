@@ -28,6 +28,7 @@ import { loadRecommendedRelays } from "@linky-fit/linky-core/utils/recommendedRe
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { Exit } from "effect";
 import { useContext, useMemo, useState, type ReactNode } from "react";
+import { triggerPasswordManagerSeedSave } from "../platform/seedPasswordSave";
 import {
   OnboardingContext,
   type Onboarding,
@@ -109,6 +110,10 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
             updateDraft({ error: t("onboardingNameRequired") });
             return;
           }
+          await triggerPasswordManagerSeedSave({
+            displayName: draft.name,
+            password: draft.slip39Seed,
+          });
           try {
             await publishNewProfile(draft);
             const secrets = await identitySecretsFromSlip39(
