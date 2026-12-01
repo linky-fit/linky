@@ -24,13 +24,20 @@ const fake: {
   writeOutcome: WriteOutcome;
   createRecurringPayment: Mock<(input: unknown) => Promise<boolean>>;
   linkySaved: boolean;
+  linkyListeners: Set<() => void>;
 } = vi.hoisted(() => ({
   settings: new Map(),
   writes: [],
   writeOutcome: { ok: true },
   createRecurringPayment: vi.fn(async () => true),
   linkySaved: true,
+  linkyListeners: new Set(),
 }));
+
+const saveLinky = () => {
+  fake.linkySaved = true;
+  fake.linkyListeners.forEach((listener) => listener());
+};
 
 vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useLoadedSetting: (key: string) =>
@@ -90,16 +97,23 @@ vi.mock("@linky-fit/linky-core/react/settings/useEvoluSettings", () => ({
 vi.mock("@linky-fit/linky-core/react/wallet/useDefaultMint", () => ({
   useDefaultMintDisplay: () => "mint.example",
 }));
-vi.mock("@linky-fit/linky-core/react/contacts/useLinkyContact", () => ({
-  useLinkyContact: () => ({
-    contact: {
-      id: fake.linkySaved ? LINKY_ID : "",
-      npub: FEEDBACK_CONTACT_NPUB,
+vi.mock("@linky-fit/linky-core/react/contacts/useLinkyContact", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const subscribe = (listener: () => void) => {
+    fake.linkyListeners.add(listener);
+    return () => fake.linkyListeners.delete(listener);
+  };
+  return {
+    useLinkyContact: () => {
+      const saved = useSyncExternalStore(subscribe, () => fake.linkySaved);
+      return {
+        contact: { id: saved ? LINKY_ID : "", npub: FEEDBACK_CONTACT_NPUB },
+        ensure: () => LINKY_ID,
+        saved,
+      };
     },
-    ensure: () => LINKY_ID,
-    saved: fake.linkySaved,
-  }),
-}));
+  };
+});
 vi.mock(
   "@linky-fit/linky-core/react/wallet/useRecurringPaymentsActions",
   () => ({
@@ -317,11 +331,18 @@ describe("SupportScreen", () => {
     );
   });
 
-  it("waits for a Linky contact saved just now before paying it", async () => {
+  it("waits for a Linky contact saved just now, then opens its pay screen once", async () => {
     fake.linkySaved = false;
     const container = await render(<SupportScreen />);
     await press(buttonNamed(container, "Once"));
     await act(async () => submit(container)?.click());
     expect(router.push).not.toHaveBeenCalled();
+
+    await act(async () => saveLinky());
+    await settle();
+    expect(router.push).toHaveBeenCalledOnce();
+    expect(router.push).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/contact\/[^/]+\/pay$/),
+    );
   });
 });
