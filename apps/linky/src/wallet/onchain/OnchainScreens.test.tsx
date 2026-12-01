@@ -330,6 +330,38 @@ describe("the on-chain send screen", () => {
     },
   );
 
+  it("starts the form over, fields and confirmation, when a link opens another send over it", async () => {
+    const registry = registryWith();
+    registry.set(onchainSendPrefillAtom, {
+      payoutAddress: MAINNET_ADDRESS,
+      amount: 123_000,
+    });
+    const container = await render(<OnchainSendScreen />, registry);
+    const el = (id: string) => byTestId(container, `onchain-transfer-${id}`);
+    await press(container.querySelector<HTMLElement>('[role="switch"]'));
+    expect(
+      container.querySelector('[role="switch"]')?.getAttribute("aria-checked"),
+    ).toBe("true");
+
+    await act(async () =>
+      registry.set(onchainSendPrefillAtom, {
+        payoutAddress: REGTEST_ADDRESS,
+        amount: 124_000,
+      }),
+    );
+    expect(
+      byTestId<HTMLInputElement>(container, "onchain-transfer-payoutAddress")
+        ?.value,
+    ).toBe(REGTEST_ADDRESS);
+    expect(container.textContent).toContain(
+      en.onchainSendAmountUnavailable.replace("{amount}", "124,000 sat"),
+    );
+    expect(
+      container.querySelector('[role="switch"]')?.getAttribute("aria-checked"),
+    ).toBe("false");
+    expect(disabled(el("continue"))).toBe(true);
+  });
+
   it("is unavailable to a build without an on-chain operator", async () => {
     const registry = registryWith();
     registry.set(onchainTransfersAtom, null);

@@ -6,18 +6,27 @@ import {
   bankPaymentPayloadAtom,
 } from "@linky-fit/linky-core/state/wallet/bankPayment";
 import {
+  lnAddressPayAtom,
   lnAddressPayTargetAtom,
   lnInvoicePayTargetAtom,
+  type LnAddressPayDraft,
 } from "@linky-fit/linky-core/state/wallet/contactPay";
 import { onchainSendPrefillAtom } from "@linky-fit/linky-core/state/wallet/onchainTransfers";
 import { useMemo } from "react";
 import { openTab, useNavigate, useTabsAtBottom } from "../navigation/navigate";
+
+const EMPTY_LN_ADDRESS_PAY_DRAFT: LnAddressPayDraft = {
+  amount: "",
+  note: "",
+  contactId: null,
+};
 
 /** Where the wallet's flows lead; a payment detail goes into its screen's atom before the screen opens. */
 export const useWalletNavigation = () => {
   const tabsAtBottom = useTabsAtBottom();
   const { push, replace } = useNavigate();
   const setLnAddressTarget = useAtomSet(lnAddressPayTargetAtom);
+  const setLnAddressPayDraft = useAtomSet(lnAddressPayAtom);
   const setLnInvoiceTarget = useAtomSet(lnInvoicePayTargetAtom);
   const setBankPaymentPayload = useAtomSet(bankPaymentPayloadAtom);
   const setBankPaymentEdits = useAtomSet(bankPaymentEditsAtom);
@@ -33,6 +42,7 @@ export const useWalletNavigation = () => {
       openScanned: (destination: ScanDestination) => {
         switch (destination.route) {
           case "lnAddressPay":
+            setLnAddressPayDraft(EMPTY_LN_ADDRESS_PAY_DRAFT);
             setLnAddressTarget(destination.lnAddress);
             push({ kind: "lnAddressPay" });
             return;
@@ -66,6 +76,7 @@ export const useWalletNavigation = () => {
     replace,
     setBankPaymentEdits,
     setBankPaymentPayload,
+    setLnAddressPayDraft,
     setLnAddressTarget,
     setLnInvoiceTarget,
     setOnchainSendPrefill,
