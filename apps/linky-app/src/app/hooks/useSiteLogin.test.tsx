@@ -71,7 +71,7 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => {
     useLinkstrCommands: () => commands,
   };
 });
-vi.mock("../../siteLoginSigner", () => ({
+vi.mock("@linky-fit/linky-core/lib/siteLoginSigner", () => ({
   deliverSiteLogin: (delivery: unknown): SignerJob => ({ deliver: delivery }),
   signSiteLoginAsIdentity: (template: unknown): SignerJob => ({
     sign: template,
@@ -81,7 +81,11 @@ vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
   reportAppLog: reportAppLogMock,
 }));
 
-import { useSiteLogin, type SiteLoginResult } from "./useSiteLogin";
+import {
+  useSiteLogin,
+  type SiteLoginResult,
+} from "@linky-fit/linky-core/react/login/useSiteLogin";
+import { isRelayUrl } from "../../utils/nostrRelays";
 
 const parsed = parseNostrConnectUri(
   `nostrconnect://${makeIdentity().pubkey}?relay=wss%3A%2F%2Frelay.example.com&secret=s3cr3t&name=Example&url=https%3A%2F%2Fexample.com&perms=sign_event%3A24139`,
@@ -115,6 +119,7 @@ describe("useSiteLogin", () => {
   function Harness(): null {
     const result = useSiteLogin({
       fetchDomain,
+      isRelayUrl,
       navigate,
       resolve,
       setStatus,
@@ -549,6 +554,7 @@ describe("useSiteLogin", () => {
 
       expect(deliverMock).toHaveBeenCalledExactlyOnceWith({
         assertion: ASSERTION,
+        isRelayUrl,
         pubkey: SITE_PUBKEY,
         relays: SITE_RELAYS,
       });

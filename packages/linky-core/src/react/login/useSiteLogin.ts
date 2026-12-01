@@ -11,23 +11,23 @@ import { linkauthAudience } from "@linky-fit/linkstr";
 import { useAtom, useLinkstrCommands } from "@linky-fit/linkstr-react";
 import { Cause, Exit, Option } from "effect";
 import React from "react";
-import { navigateAwayTo } from "../../hooks/useRouting";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
+import type { RelayUrl } from "@linky-fit/linkstr";
+import { reportAppLog } from "../../inspector/appLog";
+import type { I18nKey, Translate } from "../../i18n/index";
 import {
   describeSiteLogin,
   type PendingSiteLogin,
   type SiteLoginRequest,
-} from "@linky-fit/linky-core/lib/siteLogin";
+} from "../../lib/siteLogin";
 import {
   deliverSiteLogin,
   signSiteLoginAsIdentity,
-} from "../../siteLoginSigner";
+} from "../../lib/siteLoginSigner";
 import {
   pendingSiteLoginAtom,
   siteLoginBusyAtom,
   siteLoginDoneAtom,
-} from "@linky-fit/linky-core/state/shell/confirmations";
+} from "../../state/shell/confirmations";
 
 const SUCCESS_OVERLAY_MS = 2400;
 
@@ -58,8 +58,10 @@ const INSPECTOR_TAGS = {
 interface UseSiteLoginParams {
   /** Loads an origin's domain document with the browser's own fetch; a seam for tests. */
   fetchDomain?: (origin: string) => Promise<FetchDomainResult>;
-  /** Where a callback login sends the browser back; a seam for tests. */
-  navigate?: (url: string) => void;
+  /** The build's relay URL check, as `makeNostrRelays` makes it. */
+  isRelayUrl: (url: string) => url is RelayUrl;
+  /** Leaves the app for the site's callback page. */
+  navigate: (url: string) => void;
   /** Verifies a `#linkauth` link against its site's domain document; a seam for tests. */
   resolve?: (text: string) => Promise<ResolveLinkauthResult>;
   setStatus: React.Dispatch<React.SetStateAction<string | null>>;
@@ -131,7 +133,8 @@ const resolvedPayload = (
  */
 export const useSiteLogin = ({
   fetchDomain = fetchDomainDocument,
-  navigate = navigateAwayTo,
+  isRelayUrl,
+  navigate,
   resolve = resolveLinkauthLink,
   setStatus,
   t,
@@ -141,12 +144,14 @@ export const useSiteLogin = ({
   const resolutionRef = React.useRef(0);
   const [isBusy, setIsBusy] = useAtom(siteLoginBusyAtom);
   const [isDone, setIsDone] = useAtom(siteLoginDoneAtom);
-  const successTimerRef = React.useRef<number | null>(null);
+  const successTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   React.useEffect(() => {
     const timerRef = successTimerRef;
     return () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
       timerRef.current = null;
     };
   }, []);
@@ -154,9 +159,9 @@ export const useSiteLogin = ({
   const showDone = React.useCallback(() => {
     setIsDone(true);
     if (successTimerRef.current !== null) {
-      window.clearTimeout(successTimerRef.current);
+      clearTimeout(successTimerRef.current);
     }
-    successTimerRef.current = window.setTimeout(() => {
+    successTimerRef.current = setTimeout(() => {
       setIsDone(false);
       setPending(null);
       successTimerRef.current = null;
@@ -311,6 +316,7 @@ export const useSiteLogin = ({
     const sent = await run(
       deliverSiteLogin({
         assertion: signed.value,
+        isRelayUrl,
         pubkey: delivery.pubkey,
         relays: delivery.relays,
       }),
@@ -325,6 +331,7 @@ export const useSiteLogin = ({
   }, [
     isBusy,
     isDone,
+    isRelayUrl,
     logInOverRelays,
     navigate,
     pending,

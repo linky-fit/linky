@@ -8,7 +8,7 @@ import { Effect } from "effect";
 import React, { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
-import type { LnurlAuthPreview } from "../../lnurlAuth";
+import type { LnurlAuthPreview } from "@linky-fit/linkshu";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { SiteLoginRequest } from "@linky-fit/linky-core/lib/siteLogin";
 import { useScannedTextHandler } from "./useScannedTextHandler";

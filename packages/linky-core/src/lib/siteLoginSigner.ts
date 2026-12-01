@@ -5,12 +5,12 @@ import {
   NostrTransport,
   SignedPlainEvent,
   type NostrSecretKey,
+  type RelayUrl,
   type RelayPublishResult,
 } from "@linky-fit/linkstr";
 import { Data, Effect, Schema } from "effect";
 import { finalizeEvent } from "nostr-tools/pure";
-import { isRelayUrl } from "./utils/nostrRelays";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
+import { nowSeconds } from "../utils/time";
 
 export const signSiteLogin = (
   template: LinkauthTemplate,
@@ -30,6 +30,8 @@ export interface SiteLoginDelivery {
   pubkey: string;
   /** The relays from the site's domain document, not the user's own. */
   relays: ReadonlyArray<string>;
+  /** The build's relay URL check, as `makeNostrRelays` makes it. */
+  isRelayUrl: (url: string) => url is RelayUrl;
 }
 
 export class SiteLoginNotDelivered extends Data.TaggedError(
@@ -39,6 +41,7 @@ export class SiteLoginNotDelivered extends Data.TaggedError(
 /** Wraps a signed login to the site's key and publishes it; fails unless at least one relay accepts. */
 export const deliverSiteLogin = ({
   assertion,
+  isRelayUrl,
   pubkey,
   relays,
 }: SiteLoginDelivery) =>

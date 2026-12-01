@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import {
   deriveLnurlAuthPublicKeyHex,
   signLnurlAuthChallenge,
@@ -31,7 +30,7 @@ describe("LNURL-auth signing", () => {
 
     const preview = parseLnurlAuthTarget(AUTH_URL);
     if (!preview) throw new Error("expected a login target");
-    await submitLnurlAuth({ nsec: NSEC, preview });
+    await submitLnurlAuth({ nsec: NSEC, preview, proxyOrigin: "" });
 
     const identity = identityFromNsec(NSEC);
     if (!identity) throw new Error("expected a valid nsec");
@@ -63,7 +62,7 @@ describe("LNURL-auth signing", () => {
     const preview = parseLnurlAuthTarget(AUTH_URL);
     if (!preview) throw new Error("expected a login target");
     await expect(
-      submitLnurlAuth({ nsec: "not-an-nsec", preview }),
+      submitLnurlAuth({ nsec: "not-an-nsec", preview, proxyOrigin: "" }),
     ).rejects.toThrow();
   });
 });

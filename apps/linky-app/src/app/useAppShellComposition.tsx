@@ -1,7 +1,7 @@
 import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { useRouting } from "../hooks/useRouting";
+import { navigateAwayTo, useRouting } from "../hooks/useRouting";
 import { shouldRenderNativeNfcWritePrompt } from "../platform/nativeBridge";
 import { useCashuWalletComposition } from "./hooks/composition/useCashuWalletComposition";
 import { useContactsMessagingComposition } from "./hooks/composition/useContactsMessagingComposition";
@@ -47,9 +47,11 @@ import {
   useSetting,
   useTransactionsRepository,
 } from "@linky-fit/linky-core/react/useLinksync";
-import { useLnurlAuth } from "./hooks/useLnurlAuth";
+import { useLnurlAuth } from "@linky-fit/linky-core/react/login/useLnurlAuth";
 import { useChatIdOfMessage } from "@linky-fit/linky-core/react/collaboration/useSharedListing";
-import { useSiteLogin } from "./hooks/useSiteLogin";
+import { useSiteLogin } from "@linky-fit/linky-core/react/login/useSiteLogin";
+import { lnurlProxyOrigin } from "../lnurlPay";
+import { isRelayUrl } from "../utils/nostrRelays";
 import { useStatusToasts } from "@linky-fit/linky-core/react/useStatusToasts";
 import { useStoragePersistRequestEffect } from "./hooks/useStoragePersistRequestEffect";
 import { useTopDownTilt } from "./hooks/useTopDownTilt";
@@ -222,8 +224,18 @@ const useAppShellComposition = ({
     transactions,
   });
 
-  const lnurlAuth = useLnurlAuth({ currentNsec, setStatus, t });
-  const siteLogin = useSiteLogin({ setStatus, t });
+  const lnurlAuth = useLnurlAuth({
+    currentNsec,
+    lnurlProxyOrigin: lnurlProxyOrigin(),
+    setStatus,
+    t,
+  });
+  const siteLogin = useSiteLogin({
+    isRelayUrl,
+    navigate: navigateAwayTo,
+    setStatus,
+    t,
+  });
   useProvideOwnerCommands(loginCommandsAtom, {
     closeLnurlAuthConfirmation: lnurlAuth.closeLnurlAuthConfirmation,
     closeSiteLoginConfirmation: siteLogin.closeSiteLoginConfirmation,
