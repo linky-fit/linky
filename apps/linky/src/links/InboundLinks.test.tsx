@@ -12,12 +12,12 @@ vi.mock("../wallet/walletNavigation", () => ({
 vi.mock("@linky-fit/linky-core/react/contacts/useSharedProfileLink", () => ({
   useSharedProfileLink: () => {},
 }));
-const wallet = vi.hoisted(() => ({ ready: true }));
+const wallet = vi.hoisted(() => ({ ready: true, hydrated: true }));
 vi.mock("../wallet/useLinkshuCommands", () => ({
   useLinkshuCommands: () => (wallet.ready ? {} : null),
 }));
 vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
-  useAccountHydrated: () => true,
+  useAccountHydrated: () => wallet.hydrated,
   useContactsRepository: () => null,
 }));
 vi.mock("@linky-fit/linky-core/react/contacts/useSaveNpubContact", () => ({
@@ -28,9 +28,11 @@ import { InboundLinks } from "./InboundLinks";
 import { inboundLinks } from "./pendingLinks";
 
 const TOKEN_TEXT = "cashu:cashuBexample";
+const NPUB = "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
 
 afterEach(() => {
   wallet.ready = true;
+  wallet.hydrated = true;
   inboundLinks.drop();
   openScanned.mockClear();
 });
@@ -66,6 +68,19 @@ describe("InboundLinks", () => {
       _tag: "Text",
       text: TOKEN_TEXT,
     });
+  });
+
+  it("waits for the account's data before opening a link", async () => {
+    wallet.hydrated = false;
+    const link = { _tag: "Text", text: `nostr:${NPUB}` } as const;
+    inboundLinks.offer({ link, source: "url" });
+    const registry = makeTestAppRegistry();
+    const scan = provideScanCommands(registry);
+    await render(<InboundLinks />, registry);
+
+    expect(scan.handleScannedText).not.toHaveBeenCalled();
+    expect(openScanned).not.toHaveBeenCalled();
+    expect(inboundLinks.take(() => true)?.link).toEqual(link);
   });
 
   it("opens a payment screen with a link's details while running", async () => {

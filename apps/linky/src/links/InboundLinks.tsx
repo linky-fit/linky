@@ -60,7 +60,8 @@ const sharedProfileSource: SharedProfileLinkSource = {
 };
 
 /**
- * Opens the links from outside the app once a signed-in session has its data:
+ * Opens the links from outside the app once a signed-in session has its data
+ * and its wallet runtime:
  * text as the same text typed, through the scanned-text handler and its
  * confirmations; a payment screen with its details; an old route's screen;
  * and a shared profile through the Vite app's handling.
@@ -74,11 +75,13 @@ export function InboundLinks() {
   const navigation = useWalletNavigation();
   // A token received before the wallet runtime is up would be dropped, as the Vite app drops it.
   const walletReady = useLinkshuCommands() !== null;
+  // A restored account's contacts are still arriving; a link read against them could save one twice.
+  const accountHydrated = useAccountHydrated();
 
   useEffect(() => listenForSystemLinks(), []);
 
   useEffect(() => {
-    if (scan === null || !walletReady) return;
+    if (scan === null || !walletReady || !accountHydrated) return;
     const open = () => {
       const entry = inboundLinks.take((link) => !isSharedProfile(link));
       if (entry === null) return;
@@ -107,10 +110,10 @@ export function InboundLinks() {
     };
     open();
     return inboundLinks.subscribe(open);
-  }, [navigation, salt, scan, tabsAtBottom, walletReady]);
+  }, [accountHydrated, navigation, salt, scan, tabsAtBottom, walletReady]);
 
   useSharedProfileLink({
-    accountHydrated: useAccountHydrated(),
+    accountHydrated,
     contacts: useAtomValue(contactsAtom),
     contactsRepository: useContactsRepository(),
     currentNpub: useAtomValue(currentNpubAtom),
