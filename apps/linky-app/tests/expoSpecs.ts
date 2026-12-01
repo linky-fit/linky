@@ -22,4 +22,6 @@ export const EXPO_SPECS: ReadonlyArray<string> = [
   "restore.spec.ts",
   "lightning-address-identity.spec.ts",
   "receive-deferred.spec.ts",
+  "mint-management.spec.ts",
+  "chat-payment-request.spec.ts",
 ];

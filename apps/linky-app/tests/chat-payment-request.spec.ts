@@ -4,9 +4,19 @@ import { addContactByNpub } from "./helpers/contacts";
 import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates } from "./helpers/network";
+import { onExpoBuild, openRoute, routeOf } from "./helpers/routes";
+import { guided, shown } from "./helpers/targets";
 import { topUp } from "./helpers/wallet";
 
 const expectBalance = async (page: Page, balance: number): Promise<void> => {
+  if (onExpoBuild()) {
+    const chat = routeOf(page);
+    await openRoute(page, "wallet");
+    await expect.poll(() => readBalanceSat(page)).toBe(balance);
+    // The chat's path is already salted, so it loads as it is.
+    await page.goto(`/${chat}`);
+    return;
+  }
   const chatHash = new URL(page.url()).hash;
   await page.goto("/#wallet");
   await expect.poll(() => readBalanceSat(page)).toBe(balance);
@@ -30,15 +40,19 @@ test("an incoming 2-sat chat request is paid and both sides see it paid", async 
     await stubFiatRates(page);
     await page.goto("/#wallet");
     await expect(page.getByLabel("Available balance")).toBeVisible();
-    await page.evaluate(async () => {
-      await navigator.serviceWorker.ready;
-    });
+    // The Expo web build has no service worker yet.
+    if (!onExpoBuild())
+      await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+      });
     accounts.push({ context, page, identity, errors });
   }
   const [payer, requester] = accounts;
   const paidCards = (page: Page) =>
-    page.locator(
-      '[data-testid="chat-payment-request-card"][data-status="paid"]',
+    shown(
+      page.locator(
+        '[data-testid="chat-payment-request-card"][data-status="paid"]',
+      ),
     );
   try {
     await topUp(payer.page, 50);
@@ -47,23 +61,33 @@ test("an incoming 2-sat chat request is paid and both sides see it paid", async 
     await addContactByNpub(requester.page, payer.identity.npub);
 
     await test.step("the requester asks for 2 sat and the payer pays", async () => {
-      await requester.page.locator('[data-guide="chat-request"]').click();
-      await requester.page
-        .getByRole("button", { name: "Clear form", exact: true })
-        .click();
-      await requester.page
-        .getByRole("button", { name: "2", exact: true })
-        .click();
-      await requester.page.locator('[data-guide="request-send"]').click();
-      await expect(requester.page).toHaveURL(/#chat\/[^/]+$/);
-      const incoming = payer.page.getByTestId("chat-payment-request-card");
+      await guided(requester.page, "chat-request").click();
+      await shown(
+        requester.page.getByRole("button", { name: "Clear form", exact: true }),
+      ).click();
+      await shown(
+        requester.page.getByRole("button", { name: "2", exact: true }),
+      ).click();
+      // The Expo request screen sends from the same button as a payment.
+      await guided(
+        requester.page,
+        onExpoBuild() ? "pay-send" : "request-send",
+      ).click();
+      if (onExpoBuild())
+        await expect
+          .poll(() => routeOf(requester.page))
+          .toMatch(/^chat\/[0-9a-f]{16}$/);
+      else await expect(requester.page).toHaveURL(/#chat\/[^/]+$/);
+      const incoming = shown(
+        payer.page.getByTestId("chat-payment-request-card"),
+      );
       await expect(incoming).toHaveCount(1);
       await expect(incoming).toContainText(/2\s*sat/);
       await incoming.getByRole("button", { name: "Pay", exact: true }).click();
       await expect(paidCards(payer.page)).toHaveCount(1);
       await expect(paidCards(requester.page)).toHaveCount(1);
       // Paid renders before the send finishes and navigates back to chat.
-      await expect(payer.page.locator('[data-guide="chat-pay"]')).toBeEnabled();
+      await expect(guided(payer.page, "chat-pay")).toBeEnabled();
       // The dev mint takes one sat per swap; NUT-18 has the payer cover the requester's too, so it nets 2.
       await expectBalance(payer.page, 46);
       await expectBalance(requester.page, 2);
