@@ -194,8 +194,9 @@ const SETTLED: PendingIdentitySwitch = { _tag: "Settled" };
  * once the new nsec is stored it is the one boot reads, so the switch is
  * finished: its attached key and markers now, and the synced row, returned
  * here, once the database is open. A record that matches neither nsec is
- * forgotten and changes nothing, and nothing is settled while `read` cannot
- * reach the record or the nsec.
+ * forgotten and changes nothing. Nothing is settled while `read` cannot
+ * reach the record or the nsec, and a write a store refuses rejects with the
+ * record kept.
  */
 export const resolvePendingIdentitySwitch = async (
   read: (key: string) => Promise<SecretRead>,
