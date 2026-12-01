@@ -9,7 +9,9 @@ import {
 } from "./helpers/identity";
 import { watchAppErrors } from "./helpers/diagnostics";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
+import { onExpoBuild } from "./helpers/routes";
 import { EVOLU_RELAY_URL, NOSTR_RELAY_URL } from "./helpers/stack";
+import { guided } from "./helpers/targets";
 import { mintUrl } from "../../../packages/linkshu/tests/integration/helpers";
 
 test.use({ serviceWorkers: "block" });
@@ -124,21 +126,26 @@ test("gates a signed-out wallet without render loops and restores from SLIP-39",
   await expect(
     page.getByRole("button", { name: "Create a profile" }),
   ).toBeVisible();
-  await expect(page.locator("[data-guide='contact-add-button']")).toHaveCount(
-    0,
-  );
+  await expect(guided(page, "contact-add-button")).toHaveCount(0);
   await expectRendersToSettle(page);
   errors.assertClean();
 
   await page.getByRole("button", { name: "I already have a profile" }).click();
-  // The first slot takes the whole phrase and fans it out over the grid.
-  await page.getByLabel("Word 1", { exact: true }).fill(slip39Share);
-  const reloadFinished = page.waitForEvent("load");
-  await page.getByRole("button", { name: "Continue" }).click();
+  if (onExpoBuild()) {
+    // The Expo form submits a whole phrase in the first slot and restarts on the restored account.
+    const reloadFinished = page.waitForEvent("load");
+    await page.getByLabel("Word 1", { exact: true }).fill(slip39Share);
+    await reloadFinished;
+  } else {
+    // The first slot takes the whole phrase and fans it out over the grid.
+    await page.getByLabel("Word 1", { exact: true }).fill(slip39Share);
+    const reloadFinished = page.waitForEvent("load");
+    await page.getByRole("button", { name: "Continue" }).click();
 
-  // Restore intentionally resets the route to contacts.
-  await reloadFinished;
-  await page.waitForURL(/#contacts$/, { timeout: 30_000 });
+    // Restore intentionally resets the route to contacts.
+    await reloadFinished;
+    await page.waitForURL(/#contacts$/, { timeout: 30_000 });
+  }
   await page.goto("/#wallet");
   await expect(page.getByLabel("Available balance")).toBeVisible({
     timeout: 30_000,
@@ -148,6 +155,10 @@ test("gates a signed-out wallet without render loops and restores from SLIP-39",
 test("restores an account when private browsing disables OPFS", async ({
   page,
 }) => {
+  test.skip(
+    onExpoBuild(),
+    "The temporary-session consent belongs to the Vite boot shell; the Expo app gets one with the web hardening stage.",
+  );
   const slip39Share = await Effect.runPromise(createSlip39Share());
   await setBaseStorage(page);
   await disableOpfs(page);
@@ -176,6 +187,10 @@ test("restores an account when private browsing disables OPFS", async ({
 test("supports chat reply, edit, reaction toggle, and copy actions", async ({
   page,
 }) => {
+  test.skip(
+    onExpoBuild(),
+    "Opens the Vite chat's action menu with a right click; expo/chat.spec.ts drives reply, reaction, edit and delete through the Expo message menu.",
+  );
   await setAuthenticatedStorage(page);
   await page.setViewportSize({ ...MOBILE_VIEWPORT });
   const contactId = await createContactAndOpenChat(page);
@@ -286,6 +301,10 @@ test("supports chat reply, edit, reaction toggle, and copy actions", async ({
 test("German settings, diagnostics, and profile routes keep their labels and back navigation", async ({
   page,
 }) => {
+  test.skip(
+    onExpoBuild(),
+    "Starts in the contact scanner, which comes with the capabilities stage, and checks the Vite hash of every screen; expo/navigation.spec.ts covers the Expo routes and back navigation.",
+  );
   const errors = watchAppErrors(page, "German navigation");
   page.setDefaultTimeout(20_000);
   await page.setViewportSize(MOBILE_VIEWPORT);
@@ -463,6 +482,10 @@ test("German settings, diagnostics, and profile routes keep their labels and bac
 test("keeps the composer visible on the first keyboard opening when iOS temporarily shrinks innerHeight", async ({
   page,
 }) => {
+  test.skip(
+    onExpoBuild(),
+    "Tests the Vite shell's visual viewport handling in index.css; the Expo app lays out the keyboard through React Native Web.",
+  );
   await page.setViewportSize({ width: 375, height: 647 });
   await setAuthenticatedStorage(page);
   await createContactAndOpenChat(page);

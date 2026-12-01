@@ -35,4 +35,5 @@ export const EXPO_SPECS: ReadonlyArray<string> = [
   "recurring-payments.spec.ts",
   "lane-migration.spec.ts",
   "cashu-sync.spec.ts",
+  "appshell-parity.spec.ts",
 ];
