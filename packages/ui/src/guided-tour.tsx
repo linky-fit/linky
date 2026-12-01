@@ -1,5 +1,10 @@
-import { useEffect } from "react";
-import { AccessibilityInfo, Platform, useWindowDimensions } from "react-native";
+import { useEffect, useState } from "react";
+import {
+  AccessibilityInfo,
+  Keyboard,
+  Platform,
+  useWindowDimensions,
+} from "react-native";
 import { Portal, ScrollView, View } from "tamagui";
 import { Button } from "./controls";
 import type { LabeledAction } from "./controls";
@@ -28,6 +33,21 @@ export interface GuidedTourProps {
   adaptive?: boolean | undefined;
 }
 
+/** The on-screen keyboard's height while it is up, 0 otherwise and on the web. */
+function useKeyboardHeight() {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    const subscriptions = [
+      Keyboard.addListener("keyboardDidShow", (event) =>
+        setHeight(event.endCoordinates.height),
+      ),
+      Keyboard.addListener("keyboardDidHide", () => setHeight(0)),
+    ];
+    return () => subscriptions.forEach((subscription) => subscription.remove());
+  }, []);
+  return height;
+}
+
 /** Four bands that dim everything around the target and leave it lit. */
 const scrimBands = ({ top, left, width, height }: TourTarget) => [
   { top: 0, left: 0, right: 0, height: Math.max(0, top) },
@@ -48,7 +68,12 @@ export function GuidedTour({
   adaptive = false,
 }: GuidedTourProps) {
   const { height } = useWindowDimensions();
-  const placement = tourCardPlacement(target, height);
+  const keyboardHeight = useKeyboardHeight();
+  const placement = tourCardPlacement(
+    target,
+    height,
+    adaptive ? keyboardHeight : 0,
+  );
   useEffect(() => {
     // Android reads the live region; VoiceOver needs the announcement.
     if (Platform.OS === "ios")

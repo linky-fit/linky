@@ -70,6 +70,15 @@ describe("tourCardPlacement", () => {
     expect(above.maxHeight).toBe(844 - 84 - 140 - 12);
   });
 
+  it("sits above the on-screen keyboard, away from a target above it", () => {
+    const placement = tourCardPlacement(rect(200), phone.height, 336);
+    expect(placement.edge).toEqual({ bottom: 348 });
+    expect(placement.maxHeight).toBe(844 - 348 - 240 - 12);
+    expect(tourCardPlacement(rect(400), phone.height, 336).edge).toEqual({
+      top: 48,
+    });
+  });
+
   it("keeps half the window for the card when the target leaves no room", () => {
     expect(
       tourCardPlacement(rect(60, 0, 390, 700), phone.height).maxHeight,

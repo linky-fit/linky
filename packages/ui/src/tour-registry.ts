@@ -74,21 +74,23 @@ export const TOUR_MEASURE_MS = 150;
 const CARD_TOP = space.huge;
 const CARD_BOTTOM = size.row + space.xl;
 
-/** Where the card goes, on the half away from the target, and how tall it may grow without covering it. */
+/** Where the card goes, on the half of the room above the keyboard away from the target, and how tall it may grow without covering it. */
 export const tourCardPlacement = (
   target: TourTarget | null,
   windowHeight: number,
+  keyboardHeight = 0,
 ) => {
-  const below =
-    target !== null && target.top + target.height / 2 > windowHeight / 2;
+  const room = windowHeight - keyboardHeight;
+  const bottom = keyboardHeight > 0 ? keyboardHeight + space.md : CARD_BOTTOM;
+  const below = target !== null && target.top + target.height / 2 > room / 2;
   const free = below
     ? target.top - CARD_TOP - space.md
     : windowHeight -
-      CARD_BOTTOM -
+      bottom -
       (target ? target.top + target.height + space.md : CARD_TOP);
   return {
-    edge: below ? { top: CARD_TOP } : { bottom: CARD_BOTTOM },
-    // Without room beside the target the card covers part of it, as a card of fixed height would, but never more than half the window.
-    maxHeight: Math.max(free, windowHeight / 2 - CARD_TOP),
+    edge: below ? { top: CARD_TOP } : { bottom },
+    // Without room beside the target the card covers part of it, as a card of fixed height would, but never more than half the room.
+    maxHeight: Math.max(free, room / 2 - CARD_TOP),
   };
 };
