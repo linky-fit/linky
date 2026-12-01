@@ -1,10 +1,5 @@
+import { readLinkauthLinkFromHash } from "@linky-fit/linky-core/lib/inboundLink";
 import { readNostrConnectUriFromHash } from "@linky-fit/linky-core/lib/siteLogin";
-
-const LINKAUTH_HASH = /^#linkauth\?/;
-
-/** A `#linkauth?…` web link, with the fragment kept as the signer parses it. */
-const readLinkauthLinkFromHash = (hash: string): string | null =>
-  LINKAUTH_HASH.test(hash) ? hash.slice(1) : null;
 
 /**
  * Takes a site's login link out of the address bar and its history entry:
