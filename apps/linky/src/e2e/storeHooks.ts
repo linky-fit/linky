@@ -23,7 +23,7 @@ type Row = Readonly<Record<string, unknown>>;
 
 /** The shard store as the Playwright suite reads and seeds it, named as in the Vite build's hooks. */
 export interface E2eStoreHooks {
-  /** Whether the shard store is hydrated; false until the signed-in shell has mounted. */
+  /** Whether the shard store is hydrated; false until the app has booted. */
   readonly hydrated: () => Promise<boolean>;
   /** Live rows of a table merged across the scope's visible shards. */
   readonly shardRows: (
@@ -67,14 +67,13 @@ const upsertRow = (
     ]);
   });
 
-/** The store hooks over the registry the signed-in shell runs on; null until it has mounted. */
+/** The store hooks over the registry the booted app runs on, which `getRegistry` holds once it has booted. */
 export const makeStoreHooks = (
   getRegistry: () => AtomRegistry.AtomRegistry | null,
 ): E2eStoreHooks => {
   const registry = () => {
     const current = getRegistry();
-    if (current === null)
-      throw new Error("The signed-in shell has not mounted");
+    if (current === null) throw new Error("The app has not booted");
     return current;
   };
   const opened = (): OpenedEvolu => {

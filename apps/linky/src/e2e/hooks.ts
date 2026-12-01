@@ -97,7 +97,7 @@ const useRegistryObserver = (): void => {
   }, [current]);
 };
 
-/** Hands the store hooks the registry the signed-in shell runs on. */
+/** Hands the store hooks the registry the booted app runs on. */
 export const useE2eRegistry: () => void = appConfig.isE2e
   ? useRegistryObserver
   : () => {};
