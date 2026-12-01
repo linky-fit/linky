@@ -13,6 +13,7 @@ import { useNavigate } from "../navigation/navigate";
 import { AmountKeypad } from "./AmountKeypad";
 import { PaymentNoteInput } from "./PaymentNoteInput";
 import { topupInvoiceRequestAtom } from "./topupInvoiceRequest";
+import { ScanButton } from "../scan/ScanButton";
 
 /** The amount and note of a topup, before its invoice is asked for. */
 export function TopupScreen() {
@@ -47,7 +48,10 @@ export function TopupScreen() {
     await scan?.read().pasteScanValue("receive");
   };
   return (
-    <AppScreen route={{ kind: "topup" }}>
+    <AppScreen
+      route={{ kind: "topup" }}
+      trailing={<ScanButton entryPoint="receive" />}
+    >
       <Stack
         gap="$md"
         flexGrow={1}

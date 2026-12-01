@@ -1,4 +1,4 @@
-import { useAtomValue } from "@linky-fit/linkstr-react";
+import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { getContactQueryPrefill } from "@linky-fit/linky-core/lib/contactQueryPrefill";
 import { useOpenContactCandidate } from "@linky-fit/linky-core/react/contacts/useContactActions";
 import {
@@ -9,6 +9,7 @@ import {
 import { useContactSearch } from "@linky-fit/linky-core/react/contacts/useContactSearch";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+import { scanCommandsAtom } from "@linky-fit/linky-core/state/shell/scan";
 import { firstName } from "@linky-fit/linky-core/utils/formatting";
 import {
   Button,
@@ -22,9 +23,11 @@ import {
   Stack,
   Text,
   TextField,
+  useTourTarget,
 } from "@linky-fit/ui";
 import { useEffect, useState } from "react";
 import { AppScreen } from "../navigation/AppScreen";
+import { contactScanTargetAtom } from "../scan/contactScanTarget";
 import { readClipboardText } from "./clipboard";
 import { ContactFields } from "./ContactFields";
 import { ContactSearchCandidateRow } from "./ContactSearchCandidateRow";
@@ -60,6 +63,14 @@ export function ContactNewScreen() {
     t,
   });
   const [rowWidth, setRowWidth] = useState<number | null>(null);
+  const scan = useAtomValue(scanCommandsAtom);
+  const scanTarget = useTourTarget("scan-contact-button");
+  const setContactScanTarget = useAtomSet(contactScanTargetAtom);
+  const { addNewContactFromIdentifier } = editor;
+  useEffect(() => {
+    setContactScanTarget({ add: addNewContactFromIdentifier });
+    return () => setContactScanTarget(null);
+  }, [addNewContactFromIdentifier, setContactScanTarget]);
 
   useEffect(() => {
     if (form.lnAddress.trim()) setContactNewStep("details");
@@ -118,6 +129,15 @@ export function ContactNewScreen() {
           }}
         >
           <Text color="$colorMuted">{t("contactNewIntro")}</Text>
+          <Button
+            icon="ScanLine"
+            onPress={() => scan?.read().openScan()}
+            disabled={scan === null || editor.isSavingContact}
+            ref={scanTarget}
+            testID="scan-contact-button"
+          >
+            {t("contactLoadQr")}
+          </Button>
           <TextField
             label={t("contactSearchLabel")}
             value={form.npub}

@@ -18,6 +18,7 @@ import { useNavigate } from "../navigation/navigate";
 import { NotBuiltBody } from "../navigation/NotBuilt";
 import type { Section, TabKind } from "../navigation/routes";
 import { ProfileView } from "../profile/ProfileView";
+import { ScanButton } from "../scan/ScanButton";
 import { CollaborationHome } from "../collaboration/CollaborationHome";
 import { WalletHome } from "../wallet/WalletHome";
 import { SettingsHome } from "../settings/SettingsHome";
@@ -116,6 +117,10 @@ function TabLeading({ kind }: { readonly kind: TabKind }) {
   return null;
 }
 
+/** Every tab root scans on the right: the profile and the contacts read a contact's code, the others payments too. */
+const scanEntryPointOf = (kind: TabKind) =>
+  kind === "contacts" || kind === "profile" ? "contacts" : "send";
+
 /** A tab's screen; on wide screens a section with a list pane shows what to pick instead. */
 export function TabRoot({ kind }: { readonly kind: TabKind }) {
   const { t } = useTranslation();
@@ -126,6 +131,7 @@ export function TabRoot({ kind }: { readonly kind: TabKind }) {
       route={{ kind }}
       fill
       leading={picks ? null : <TabLeading kind={kind} />}
+      trailing={<ScanButton entryPoint={scanEntryPointOf(kind)} />}
     >
       {picks ? (
         <Stack flex={1} justifyContent="center">

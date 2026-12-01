@@ -1,0 +1,77 @@
+import {
+  scanEntryPointAtom,
+  scanIsOpenAtom,
+  type ScanEntryPoint,
+} from "@linky-fit/linky-core/state/shell/scan";
+import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
+import { act } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { buttonNamed, press } from "../../test/dom";
+import { render } from "../../test/render";
+import { provideScanCommands } from "../../test/scanCommands";
+import type { ScanCameraProps } from "./scanCameraProps";
+
+const camera = vi.hoisted((): { props: ScanCameraProps | null } => ({
+  props: null,
+}));
+vi.mock("./ScanCamera", () => ({
+  ScanCamera: (props: ScanCameraProps) => {
+    camera.props = props;
+    return null;
+  },
+}));
+
+import { ScanSheet } from "./ScanSheet";
+
+const openSheet = async (entryPoint: ScanEntryPoint) => {
+  const registry = makeTestAppRegistry();
+  const scan = provideScanCommands(registry);
+  registry.set(scanEntryPointAtom, entryPoint);
+  registry.set(scanIsOpenAtom, true);
+  await render(<ScanSheet />, registry);
+  return scan;
+};
+
+const tile = (name: string) => buttonNamed(document.body, name);
+
+describe("ScanSheet", () => {
+  it("offers the send scanner's ways out and reads a picture from the gallery", async () => {
+    const scan = await openSheet("send");
+    expect(document.body.textContent).toContain("Send");
+    expect(
+      document.body.querySelector('[data-testid="scan-manual-pay"]'),
+    ).not.toBeNull();
+    await press(tile("Gallery"));
+    expect(scan.onPickScanImage).toHaveBeenCalledOnce();
+  });
+
+  it("reads a contact's code without the gallery, as the Vite app does", async () => {
+    await openSheet("contacts");
+    expect(tile("Type")).not.toBeNull();
+    expect(tile("Paste")).not.toBeNull();
+    expect(tile("Gallery")).toBeNull();
+  });
+
+  it("hands on the first code the camera decodes, once", async () => {
+    const scan = await openSheet("send");
+    const onCode = camera.props?.onCode;
+    let finished: boolean[] = [];
+    await act(async () => {
+      finished = await Promise.all(
+        ["npub1first", "npub1first", "npub1second"].map(
+          (value) => onCode?.(value) ?? Promise.resolve(false),
+        ),
+      );
+    });
+    expect(scan.handleScannedText.mock.calls).toEqual([["npub1first"]]);
+    expect(finished).toEqual([true, true, true]);
+  });
+
+  it("closes through the scanner's close", async () => {
+    const scan = await openSheet("contacts");
+    await press(
+      document.body.querySelector<HTMLElement>('[aria-label="Close"]'),
+    );
+    expect(scan.closeScan).toHaveBeenCalledOnce();
+  });
+});

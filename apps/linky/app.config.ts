@@ -24,6 +24,15 @@ const config: ExpoConfig = {
   web: { bundler: "metro", output: "single", name: "Linky" },
   plugins: [
     "expo-router",
+    [
+      "expo-camera",
+      {
+        cameraPermission:
+          "Linky uses the camera to scan QR codes for contacts, Lightning, and Cashu flows.",
+        microphonePermission: false,
+        recordAudioAndroid: false,
+      },
+    ],
     "expo-font",
     "expo-localization",
     "expo-secure-store",

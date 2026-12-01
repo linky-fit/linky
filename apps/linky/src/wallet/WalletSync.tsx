@@ -80,6 +80,7 @@ import {
 } from "@linky-fit/linky-core/state/shell/confirmations";
 import {
   scanCommandsAtom,
+  scanEntryPointAtom,
   type ScanEntryPoint,
 } from "@linky-fit/linky-core/state/shell/scan";
 import {
@@ -99,6 +100,9 @@ import { useLoginSigners } from "../login/useLoginSigners";
 import { readClipboardText, useCopyText } from "../contacts/clipboard";
 import { useCurrentRoute, useNavigate } from "../navigation/navigate";
 import { presetMints } from "../platform/config";
+import { contactScanTargetAtom } from "../scan/contactScanTarget";
+import { reportScannedText } from "../scan/scanState";
+import { useScanner } from "../scan/useScanner";
 import { makeOfferSettlement } from "../proxy/offerSettlement";
 import { useNetworkReady } from "../shell/useNetworkReady";
 import { useForgetTopupInvoiceRequestOffRoute } from "./topupInvoiceRequest";
@@ -482,9 +486,35 @@ export function WalletSync() {
   });
   const login = useLoginSigners();
   const notBuilt = async () => setStatus(t("screenNotBuilt"));
+  // The scanner hands its text to the handler, which closes the scanner.
+  const scannedTextRef = useRef<(text: string) => Promise<void>>(
+    async () => {},
+  );
+  const scanner = useScanner({
+    handleScannedText: useCallback(
+      (text: string) => scannedTextRef.current(text),
+      [],
+    ),
+    pushToast,
+    t,
+  });
+  const scanEntryPoint = useAtomValue(scanEntryPointAtom);
+  const contactScanTarget = useAtomValue(contactScanTargetAtom);
+  // A scanned npub is saved first; its page opens once the new row is read back.
+  const savedContactNpub = useRef<string | null>(null);
+  useEffect(() => {
+    const npub = savedContactNpub.current;
+    if (npub === null) return;
+    const saved = contacts.find(
+      (contact) => (contact.npub ?? "").trim() === npub,
+    );
+    if (saved === undefined) return;
+    savedContactNpub.current = null;
+    push({ kind: "contact", id: saved.id });
+  }, [contacts, push]);
   const handleScannedText = useScannedTextHandler({
     canPayCashuRequest: paymentRequests.canPayCashuRequest,
-    closeScan: () => {},
+    closeScan: scanner.closeScan,
     contacts,
     contactsRepository,
     currentNpub,
@@ -495,8 +525,11 @@ export function WalletSync() {
     lnurlProxyOrigin: config.lnurlProxyOrigin,
     navigate: navigation.openScanned,
     onchainSendEnabled: useOnchainTransfersShown(),
-    onContactIdentifierScanned: null,
-    openSavedContact: () => {},
+    onContactIdentifierScanned:
+      routeKind === "contactNew" ? (contactScanTarget?.add ?? null) : null,
+    openSavedContact: useCallback((npub: string) => {
+      savedContactNpub.current = npub;
+    }, []),
     payCashuPaymentRequest: paymentRequests.payCashuPaymentRequest,
     payLightningInvoiceWithCashu: lightning.payLightningInvoiceWithCashu,
     requestLightningInvoiceConfirmation: useAtomSet(
@@ -507,11 +540,15 @@ export function WalletSync() {
     requestLnurlWithdrawConfirmation: useAtomSet(pendingLnurlWithdrawAtom),
     requestSiteLoginConfirmation: login.requestSiteLoginConfirmation,
     saveCashuFromText,
-    scanAcceptsBankPayment: true,
-    scanEntryPoint: null,
+    scanAcceptsBankPayment:
+      scanEntryPoint === "send" || routeKind === "manualPay",
+    scanEntryPoint,
     setStatus,
     t,
   });
+  useEffect(() => {
+    scannedTextRef.current = handleScannedText;
+  }, [handleScannedText]);
 
   useProvideOwnerCommands(walletCommandsAtom, {
     closeCashuPaymentRequestConfirmation:
@@ -541,19 +578,15 @@ export function WalletSync() {
     settleBankPaymentOffer,
   });
   useProvideOwnerCommands(scanCommandsAtom, {
-    closeScan: () => {},
-    cycleScanCamera: () => {},
+    ...scanner,
     handleScannedText,
-    onPickScanImage: notBuilt,
-    openReceiveScan: notBuilt,
-    openScan: notBuilt,
-    openWalletScan: notBuilt,
     pasteScanValue: async (entryPoint?: ScanEntryPoint) => {
       const text = (await readClipboardText()).trim();
       if (!text) {
         pushToast(t("pasteEmpty"));
         return;
       }
+      reportScannedText(text, "paste", entryPoint ?? scanEntryPoint);
       await handleScannedText(text, entryPoint);
     },
   });
