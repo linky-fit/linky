@@ -30,6 +30,7 @@ import {
 } from "../navigation/navigate";
 import { isTab, paramId, type Route } from "../navigation/routes";
 import type { ContactsGuideKey } from "@linky-fit/linky-core/types/appTypes";
+import { topupInvoiceRequestAtom } from "../wallet/topupInvoiceRequest";
 import { NO_BEACON } from "./onboarding";
 
 /** The tutorial's sample top-up, so the tour can show a real invoice; a typed amount wins. */
@@ -103,10 +104,15 @@ export const useContactsTour = ({
       if (contactId) reach({ kind: screen, id: contactId });
       return;
     }
-    if (screen === "topupInvoice")
+    if (screen === "topupInvoice") {
       registry.update(topupAmountAtom, (amount) =>
         amount.trim() ? amount : SAMPLE_TOPUP_AMOUNT,
       );
+      registry.set(
+        topupInvoiceRequestAtom,
+        Number.parseInt(registry.get(topupAmountAtom), 10),
+      );
+    }
     reach({ kind: screen });
   });
 

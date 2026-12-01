@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setTestStack, testRoute } from "../../test/route";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
 import { pathOf, type Destination } from "../navigation/routes";
+import { topupInvoiceRequestAtom } from "../wallet/topupInvoiceRequest";
 import { useContactsTour } from "./useContactsTour";
 
 const alice = createIdFromString<"Contact">("alice");
@@ -207,6 +208,7 @@ describe("useContactsTour moves", () => {
     press("next");
     expect(tour().stepId).toBe("topup_4");
     expect(registry.get(topupAmountAtom)).toBe("10000");
+    expect(registry.get(topupInvoiceRequestAtom)).toBe(10000);
     expect(router.push).toHaveBeenCalledWith("/wallet/topup/invoice");
     press("next");
     expect(tour().stepId).toBe("topup_5");
