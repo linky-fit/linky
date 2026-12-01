@@ -3,8 +3,18 @@ import {
   NOSTR_IDENTITY_SOURCE_STORAGE_KEY,
   NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY,
 } from "@linky-fit/linky-core/utils/constants";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const forgetSystemLinks = vi.hoisted(() => vi.fn());
+vi.mock("../links/systemLinks", () => ({ forgetSystemLinks }));
+
+import { inboundLinks } from "../links/pendingLinks";
 import { adoptSyncedIdentity } from "./adoptSyncedIdentity";
+
+afterEach(() => {
+  inboundLinks.drop();
+  forgetSystemLinks.mockClear();
+});
 
 const identity = {
   nsec: "nsec1new",
@@ -25,6 +35,10 @@ const adopt = async (
   markers: Readonly<Record<string, string>> = keptMarkers,
 ) => {
   const reload = vi.fn();
+  inboundLinks.offer({
+    link: { _tag: "Text", text: "cashu:cashuBwaiting" },
+    source: "url",
+  });
   await adoptSyncedIdentity(
     {
       secrets: { persistActiveNsec, read: () => Promise.resolve(stored) },
@@ -43,8 +57,10 @@ const adopt = async (
 const keptNsec: SecretRead = { _tag: "Found", value: "nsec1new" };
 
 describe("adoptSyncedIdentity", () => {
-  it("restarts once the new nsec and both identity markers read back", async () => {
+  it("restarts once the new nsec and both identity markers read back, forgetting the links waiting for the old identity", async () => {
     const reload = await adopt(() => Promise.resolve(), keptNsec);
+    expect(inboundLinks.take(() => true)).toBeNull();
+    expect(forgetSystemLinks).toHaveBeenCalledOnce();
     expect(reload).toHaveBeenCalledOnce();
   });
 
@@ -54,6 +70,12 @@ describe("adoptSyncedIdentity", () => {
       value: "nsec1old",
     });
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("keeps a waiting link when it stays on the old identity", async () => {
+    await adopt(() => Promise.reject(new Error("refused")), keptNsec);
+    expect(inboundLinks.take(() => true)).not.toBeNull();
+    expect(forgetSystemLinks).not.toHaveBeenCalled();
   });
 
   it("stays when the write is rejected", async () => {

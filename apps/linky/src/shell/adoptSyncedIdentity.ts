@@ -13,12 +13,14 @@ import {
   getInitialNostrIdentitySource,
   getInitialNostrIdentitySwitchedAtSec,
 } from "@linky-fit/linky-core/utils/storage";
+import { forgetInboundLinks } from "../links/forgetInboundLinks";
 
 /**
  * Makes the identity another device switched to this device's active one and
  * restarts into it once boot would read it back as adopted: the nsec, the
- * identity source and the switch time. A store that did not keep one of them
- * leaves the adoption to the next launch.
+ * identity source and the switch time. A link waiting for the old identity is
+ * forgotten. A store that did not keep one of them leaves the adoption to the
+ * next launch.
  */
 export const adoptSyncedIdentity = async (
   ports: {
@@ -52,6 +54,7 @@ export const adoptSyncedIdentity = async (
       switchedAtSec: getInitialNostrIdentitySwitchedAtSec(ports.kv),
     })
   ) {
+    forgetInboundLinks();
     ports.lifecycle.reload();
     return;
   }

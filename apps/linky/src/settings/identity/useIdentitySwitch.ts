@@ -49,6 +49,7 @@ import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readClipboardText } from "../../contacts/clipboard";
 import { identitySwitchPause } from "../../e2e/identitySwitchPause";
+import { forgetInboundLinks } from "../../links/forgetInboundLinks";
 import { deviceSecretStore } from "../../platform/secretStore";
 import { publishCandidateProfile } from "./publishCandidateProfile";
 import {
@@ -75,8 +76,8 @@ const identityOf = (nsec: string | null): Identity | null => {
  * attached one. A switch publishes the chosen profile under the new key
  * through a runtime of its own, stores the identity and mirrors it to the
  * user's other devices (`switchStoredIdentity`), notes the change in each
- * conversation and restarts into it. The app's runtime keeps the current
- * identity until that restart.
+ * conversation, forgets the links waiting for the old identity and restarts
+ * into it. The app's runtime keeps the current identity until that restart.
  */
 export const useIdentitySwitch = () => {
   const { t, lang } = useTranslation();
@@ -196,6 +197,7 @@ export const useIdentitySwitch = () => {
           changedAtSec,
           identitySource,
         });
+      forgetInboundLinks();
       lifecycle.reload();
     },
     [
