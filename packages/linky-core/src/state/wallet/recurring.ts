@@ -12,6 +12,8 @@ import { ownerCommandsAtom } from "../shell/ownerCommands";
 export interface RecurringSchedulerCommands {
   /** One scheduler pass over every payment. */
   readonly runNow: () => Promise<void>;
+  /** Checks every order's current envelope again, as after a wallet restore. */
+  readonly recoverEnvelopes: () => Promise<void>;
 }
 
 /** The page's one scheduler, mounted by the wallet composition. */

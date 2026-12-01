@@ -10,6 +10,8 @@ import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useTokenProofStates } from "@linky-fit/linky-core/react/wallet/useTokenProofStates";
 import { useWalletInventory } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
 import { useInspectCashuProofStates } from "@linky-fit/linky-core/react/wallet/useWalletTokens";
+import { useAtomValue } from "@linky-fit/linkstr-react";
+import { seedMnemonicAtom } from "@linky-fit/linky-core/state/session/identity";
 import {
   Button,
   EmptyState,
@@ -60,6 +62,8 @@ export function CashuProofsScreen() {
   const tokens = useWalletTokens();
   const commands = useWalletCommands();
   const offerMove = useMintMoveOffer();
+  const canRestore = useAtomValue(seedMnemonicAtom) !== null;
+  const restoring = tokens.tokensRestoreIsBusy;
   const {
     reports,
     loading: checking,
@@ -198,8 +202,10 @@ export function CashuProofsScreen() {
       ) : null}
       <Button
         variant="secondary"
+        testID="proofs-restore"
+        loading={restoring}
         onPress={() => void commands?.().restoreMissingTokens()}
-        disabled={commands === null || cashuIsBusy}
+        disabled={commands === null || !canRestore || cashuIsBusy}
       >
         {t("restoreTokens")}
       </Button>
@@ -208,11 +214,15 @@ export function CashuProofsScreen() {
           {note(t("cashuReclaimHint"))}
           <Button
             variant="secondary"
+            testID="proofs-reclaim"
             onPress={() =>
               void commands?.().reclaimHandedOutTokens().then(refresh)
             }
             disabled={
-              commands === null || cashuIsBusy || tokens.cashuBulkCheckIsBusy
+              commands === null ||
+              cashuIsBusy ||
+              tokens.cashuBulkCheckIsBusy ||
+              restoring
             }
           >
             {t("cashuReclaimHandedOut")}
@@ -222,11 +232,16 @@ export function CashuProofsScreen() {
       {note(t("cashuRestoreAndReclaimHint"))}
       <Button
         variant="secondary"
+        testID="proofs-restore-all"
         onPress={() =>
           void commands?.().restoreAndReclaimAllTokens().then(refresh)
         }
         disabled={
-          commands === null || cashuIsBusy || tokens.cashuBulkCheckIsBusy
+          commands === null ||
+          !canRestore ||
+          cashuIsBusy ||
+          tokens.cashuBulkCheckIsBusy ||
+          restoring
         }
       >
         {t("cashuRestoreAndReclaimAll")}
