@@ -51,8 +51,14 @@ import { useTransferCleanup } from "@linky-fit/linky-core/react/wallet/useTransf
 import { useWalletInventory } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
 import { useWalletOps } from "@linky-fit/linky-core/react/wallet/useWalletOps";
 import { useWalletResumes } from "@linky-fit/linky-core/react/wallet/useWalletResumes";
-import { useIssuedTokenClaimWatch } from "@linky-fit/linky-core/react/wallet/useWalletTokens";
-import { usePaymentLog } from "@linky-fit/linky-core/react/wallet/useWalletStorage";
+import {
+  useIssuedTokenClaimWatch,
+  useTokenRecovery,
+} from "@linky-fit/linky-core/react/wallet/useWalletTokens";
+import {
+  useOwnerStorage,
+  usePaymentLog,
+} from "@linky-fit/linky-core/react/wallet/useWalletStorage";
 import { ownedLightningAddressesAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import {
@@ -77,6 +83,7 @@ import {
   payAmountAtom,
 } from "@linky-fit/linky-core/state/wallet/contactPay";
 import { lightningInvoiceAutoPayLimitAtom } from "@linky-fit/linky-core/state/wallet/prefs";
+import { recurringSchedulerAtom } from "@linky-fit/linky-core/state/wallet/recurring";
 import { receiveTokenDraftAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
@@ -153,8 +160,13 @@ export function WalletSync() {
     cashuTransfers: inventory.transfers,
     walletLoaded: inventory.loaded,
   });
-  const { isMintDeleted, mintInfoByUrl, refreshMintInfo, touchMintInfo } =
-    useMintInfo();
+  const {
+    isMintDeleted,
+    mintInfoByUrl,
+    mintInfoDeduped,
+    refreshMintInfo,
+    touchMintInfo,
+  } = useMintInfo();
   useMintInfoWatchers({
     allowTestMints,
     canRunNetworkWork: ready,
@@ -328,6 +340,31 @@ export function WalletSync() {
     walletProofs: ready ? inventory.proofs : NO_PROOFS,
     walletTransfers: ready ? inventory.transfers : NO_TRANSFERS,
   });
+  const { readSeenMints, rememberSeenMint } = useOwnerStorage();
+  const recurringScheduler = useAtomValue(recurringSchedulerAtom);
+  const { operations, proofs } = inventory;
+  const tokenRecovery = useTokenRecovery({
+    allowTestMints,
+    defaultMintUrl,
+    isMintDeleted,
+    mainMintUrl: config.mainMintUrl,
+    mintInfoDeduped,
+    readSeenMints,
+    recoverEnvelopes: useCallback(
+      async () => recurringScheduler?.read().recoverEnvelopes(),
+      [recurringScheduler],
+    ),
+    rememberSeenMint,
+    walletMints: useMemo(() => {
+      const mints = new Set<string>();
+      for (const proof of proofs) mints.add(proof.mint);
+      for (const operation of operations) {
+        mints.add(operation.mint);
+        if (operation.sourceMint !== null) mints.add(operation.sourceMint);
+      }
+      return [...mints];
+    }, [operations, proofs]),
+  });
   useDeferredReceiveRetry({
     // Hidden test-mint deferrals are retried too, so they keep the backoff running.
     deferredCount: inventory.operations.filter(isPendingDeferredReceive).length,
@@ -481,10 +518,10 @@ export function WalletSync() {
     payOnchainTransferPaymentRequest:
       paymentRequests.payOnchainTransferPaymentRequest,
     paySelectedContact: notBuilt,
-    reclaimHandedOutTokens: notBuilt,
+    reclaimHandedOutTokens: tokenRecovery.reclaimHandedOutTokens,
     requestSelectedContact: notBuilt,
-    restoreAndReclaimAllTokens: notBuilt,
-    restoreMissingTokens: notBuilt,
+    restoreAndReclaimAllTokens: tokenRecovery.restoreAndReclaimAllTokens,
+    restoreMissingTokens: tokenRecovery.restoreMissingTokens,
     saveCashuFromText,
     settleBankPaymentOffer,
   });

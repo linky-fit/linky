@@ -14,6 +14,7 @@ import {
   useWalletInventory,
 } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
 import { localMessagesAtom } from "@linky-fit/linky-core/state/messages/readModel";
+import { seedMnemonicAtom } from "@linky-fit/linky-core/state/session/identity";
 import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
@@ -25,6 +26,7 @@ import {
   ListRow,
   LoadingState,
   Pill,
+  Progress,
   Row,
   Stack,
   Text,
@@ -54,6 +56,9 @@ export function CashuTokensScreen() {
   const cashuIsBusy = useAtomValue(walletOpRunningAtom);
   const commands = useWalletCommands();
   const tokens = useWalletTokens();
+  const canRestore = useAtomValue(seedMnemonicAtom) !== null;
+  const restoring = tokens.tokensRestoreIsBusy;
+  const progress = tokens.tokensRestoreProgress;
   const cashuProofs = useMemo(
     () => [...proofs, ...spentOfListedSends],
     [proofs, spentOfListedSends],
@@ -119,6 +124,20 @@ export function CashuTokensScreen() {
     if (days === 1) return t("cashuPendingOneDay");
     return t("cashuPendingDays").replace("{days}", String(days));
   };
+
+  const restoreStatusText =
+    progress?.phase === "refreshing"
+      ? t("cashuRestoreRefreshing")
+      : progress?.phase === "scanning"
+        ? t("cashuRestoreScanProgress")
+            .replace("{completed}", String(progress.completedKeysets))
+            .replace("{total}", String(progress.totalKeysets))
+            .replace("{mints}", String(progress.totalMints))
+        : t("cashuRestorePreparing");
+  const scanProgress =
+    progress?.phase === "scanning" && progress.totalKeysets > 0
+      ? progress
+      : null;
 
   const balanceColumn = (label: string, amount: number) => (
     <Stack flex={1} gap="$xs" alignItems="center">
@@ -209,13 +228,32 @@ export function CashuTokensScreen() {
     <Stack gap="$lg" paddingTop="$lg">
       <Button
         variant="secondary"
+        testID="tokens-restore"
+        loading={restoring}
         onPress={() => void commands?.().restoreMissingTokens()}
         disabled={
-          commands === null || cashuIsBusy || tokens.cashuBulkCheckIsBusy
+          commands === null ||
+          !canRestore ||
+          cashuIsBusy ||
+          tokens.cashuBulkCheckIsBusy
         }
       >
         {t("restoreTokens")}
       </Button>
+      {!restoring ? null : scanProgress ? (
+        <Stack gap="$sm">
+          <Progress
+            value={scanProgress.completedKeysets}
+            max={scanProgress.totalKeysets}
+            accessibilityLabel={t("restoring")}
+          />
+          <Text color="$colorMuted" role="status">
+            {restoreStatusText}
+          </Text>
+        </Stack>
+      ) : (
+        <LoadingState label={restoreStatusText} />
+      )}
       <Text color="$colorMuted">{t("cashuMissingRestoreHint")}</Text>
     </Stack>
   );
