@@ -64,8 +64,14 @@ const reportOpened = ({ link, source }: PendingInboundLink): void => {
   });
 };
 
-/** Ends the turn of the shared profile link being handled, whose handling reports no end of its own. */
-let endSharedProfileTurn = () => {};
+/** Ends the turn of each shared profile link being handled, by its npub, since its handling reports no end of its own. */
+const sharedProfileTurns = new Map<string, () => void>();
+
+const endSharedProfileTurn = (npub: string | null): void => {
+  if (npub === null) return;
+  sharedProfileTurns.get(npub)?.();
+  sharedProfileTurns.delete(npub);
+};
 
 /**
  * A shared profile link reaches the shared-profile handling from the inbound
@@ -84,14 +90,16 @@ const sharedProfileSource = (
       const entry = inboundLinks.take(isSharedProfile);
       if (entry?.link._tag !== "SharedProfile") return;
       const { npub } = entry.link;
+      const key = canonicalNpub(npub);
       inboundLinks.handleInTurn(
         () =>
           new Promise<void>((resolve) => {
-            endSharedProfileTurn = resolve;
+            if (key === null) resolve();
+            else sharedProfileTurns.set(key, resolve);
             reportOpened(entry);
             accept(npub);
           }),
-        canonicalNpub(npub) ?? undefined,
+        key ?? undefined,
       );
     };
     take();
@@ -199,27 +207,31 @@ export function InboundLinks() {
     walletReady,
   ]);
 
+  const contacts = useAtomValue(contactsAtom);
+
   // Intake can close while the shared-profile handling reads the stored contacts; a closed one saves and opens nothing.
   useSharedProfileLink({
     accountHydrated,
-    contacts: useAtomValue(contactsAtom),
+    contacts,
     contactsRepository,
     currentNpub,
     openChat: useCallback(
       (id: ContactId) => {
         if (!inboundLinks.isClosed()) push({ kind: "chat", id });
-        endSharedProfileTurn();
+        const opened = contacts.find((contact) => contact.id === id);
+        endSharedProfileTurn(canonicalNpub(opened?.npub ?? ""));
       },
-      [push],
+      [contacts, push],
     ),
     openProfile: useCallback(() => {
       if (!inboundLinks.isClosed()) openTab("profile", tabsAtBottom);
-      endSharedProfileTurn();
-    }, [tabsAtBottom]),
+      endSharedProfileTurn(canonicalNpub(currentNpub ?? ""));
+    }, [currentNpub, tabsAtBottom]),
     saveNpubContact: useCallback(
       (npub: string) => {
+        const key = canonicalNpub(npub);
         const saved = inboundLinks.isClosed() ? null : saveNpubContact(npub);
-        if (saved === null) endSharedProfileTurn();
+        if (saved === null) endSharedProfileTurn(key);
         return saved;
       },
       [saveNpubContact],
