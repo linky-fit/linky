@@ -314,7 +314,8 @@ test("a fiat recurring amount stays fixed in CZK and shows only the display unit
     await openRoute(a.page, "wallet/history");
     const card = shown(a.page.getByTestId("recurring-order-card"));
     await expect(card).toContainText("1 CZK");
-    await expect(card).not.toContainText("sat");
+    // An amount in sats, never the text "sat" a random recipient npub can hold.
+    await expect(card).not.toContainText(/\d\s+sats?\b/);
     await openRoute(a.page, "wallet");
     await shown(a.page.getByTitle("Switch unit", { exact: true })).click();
     await openRoute(a.page, "wallet/history");
