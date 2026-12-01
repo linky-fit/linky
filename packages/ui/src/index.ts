@@ -141,6 +141,8 @@ export { Dialog, Sheet } from "./overlays";
 export type { DialogProps, SheetProps } from "./overlays";
 export { GuidedTour } from "./guided-tour";
 export type { GuidedTourProps, TourTarget } from "./guided-tour";
+export { TourTargets, TourTargetScope } from "./tour-targets";
+export { useTourTarget, useTourTargetRect } from "./tour-hooks";
 
 // Navigation
 export { NavigationRail, TabBar, TopBar } from "./navigation";

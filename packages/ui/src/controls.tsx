@@ -5,6 +5,7 @@ import { Icon } from "./icons";
 import type { IconName, IconSize } from "./icons";
 import { Row, Stack, Text } from "./layout";
 import { Spinner } from "./spinner";
+import { useTourTarget } from "./tour-hooks";
 import { focusRing, toneColors, tooltipProps } from "./styles";
 import type { Tone } from "./tokens";
 import { border, opacity, shadow, size as sizes, space } from "./tokens";
@@ -572,6 +573,8 @@ export interface FloatingActionButtonProps {
   label: string;
   onPress: () => void;
   testID?: string | undefined;
+  /** Registers the button as this tour target. */
+  tourTarget?: string | undefined;
 }
 
 /**
@@ -584,10 +587,12 @@ export function FloatingActionButton({
   label,
   onPress,
   testID,
+  tourTarget,
 }: FloatingActionButtonProps) {
   const { wide } = useMedia();
   return (
     <Stack
+      ref={useTourTarget(tourTarget)}
       position="absolute"
       right={wide ? "$xxl" : "$xl"}
       bottom={wide ? "$xxl" : "$xl"}
