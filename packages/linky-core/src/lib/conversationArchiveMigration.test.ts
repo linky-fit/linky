@@ -5,7 +5,7 @@ import {
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
-import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
+import { makeTestLinkyStore } from "../testing/linkyStore";
 import { archivesToCopy } from "./conversationArchiveMigration";
 
 const setup = () => {

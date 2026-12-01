@@ -2,21 +2,17 @@
 import type { UnknownSendersRepository } from "@linky-fit/linksync";
 import { Effect, Schema } from "effect";
 import React from "react";
-import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
-import { reportInspectorRows } from "@linky-fit/linky-core/inspector/inspector";
-import { UnknownRecord } from "@linky-fit/linky-core/utils/schema";
-import {
-  localStorageKv,
-  safeLocalStorageGet,
-  safeLocalStorageGetJson,
-  safeLocalStorageRemove,
-} from "../../utils/storage";
-import { isBlockedPubkey } from "@linky-fit/linky-core/lib/blockList";
-import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
+import { getInspectorEmissionEnabled } from "../../inspector/inspector";
+import { reportInspectorRows } from "../../inspector/inspector";
+import type { KeyValuePort } from "../../platform/ports";
+import { UnknownRecord } from "../../utils/schema";
+import { readKvJson } from "../../utils/storage";
+import { isBlockedPubkey } from "../../lib/blockList";
+import { runWrite } from "../../lib/storeWrite";
 import {
   overlayRowsToImport,
   unknownSenderOverlayKey,
-} from "./unknownSenderOverlayMigration";
+} from "../../lib/unknownSenderOverlayMigration";
 
 const reportImported = (
   rows: ReturnType<typeof overlayRowsToImport>,
@@ -42,21 +38,23 @@ const reportImported = (
 export const useUnknownSenderOverlayMigration = ({
   appOwnerId,
   hydrated,
+  kv,
   unknownSenders,
 }: {
   readonly appOwnerId: string | null;
   readonly hydrated: boolean;
+  readonly kv: KeyValuePort;
   readonly unknownSenders: Pick<UnknownSendersRepository, "insertIfAbsent">;
 }): void => {
   const startedRef = React.useRef<string | null>(null);
   React.useEffect(() => {
     if (!hydrated || !appOwnerId || startedRef.current === appOwnerId) return;
     const key = unknownSenderOverlayKey(appOwnerId);
-    if (safeLocalStorageGet(key) === null) return;
+    if (kv.getItem(key) === null) return;
     startedRef.current = appOwnerId;
     const rows = overlayRowsToImport(
-      safeLocalStorageGetJson(key, Schema.Array(UnknownRecord), []),
-      (pubkey) => isBlockedPubkey(localStorageKv, pubkey),
+      readKvJson(kv, key, Schema.Array(UnknownRecord), []),
+      (pubkey) => isBlockedPubkey(kv, pubkey),
     );
     let imported = 0;
     void runWrite(
@@ -73,8 +71,8 @@ export const useUnknownSenderOverlayMigration = ({
         startedRef.current = null;
         return;
       }
-      safeLocalStorageRemove(key);
+      kv.removeItem(key);
       reportImported(rows, imported);
     });
-  }, [appOwnerId, hydrated, unknownSenders]);
+  }, [appOwnerId, hydrated, kv, unknownSenders]);
 };

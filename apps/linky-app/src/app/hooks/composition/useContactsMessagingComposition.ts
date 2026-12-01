@@ -1,5 +1,5 @@
 import { browserAvatarCache } from "../../../profileCache";
-import { localStorageKv } from "../../../utils/storage";
+import { localStorageKv, withTabLock } from "../../../utils/storage";
 import type { AppMessageReceived, InboxDelivery } from "@linky-fit/linkstr";
 import type {
   ContactsRepository,
@@ -14,7 +14,7 @@ import { useDeferredOnlineReady } from "../../../hooks/useDeferredOnlineReady";
 import { useDocumentVisible } from "../../../hooks/useDocumentVisible";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useOnline } from "../../../hooks/useOnline";
-import { useOfflinePaymentQueueDrain } from "../../migrations/useOfflinePaymentQueueDrain";
+import { useOfflinePaymentQueueDrain } from "@linky-fit/linky-core/react/migrations/useOfflinePaymentQueueDrain";
 import { navigateTo, useRouting } from "../../../hooks/useRouting";
 import {
   isStatusFilterValue,
@@ -281,7 +281,9 @@ export const useContactsMessagingComposition = ({
     appOwnerId,
     failedNotice: `${t("payFailed")}: ${t("payNetworkError")}`,
     hydrated: accountHydrated,
+    kv: localStorageKv,
     updateLocalNostrMessage,
+    withTabLock,
   });
 
   // Passive Nostr work waits for hydration, with no timeout, and for the

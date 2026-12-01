@@ -12,8 +12,9 @@ import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants
 import {
   overlayRowsToImport,
   unknownSenderOverlayKey,
-} from "./unknownSenderOverlayMigration";
-import { useUnknownSenderOverlayMigration } from "./useUnknownSenderOverlayMigration";
+} from "@linky-fit/linky-core/lib/unknownSenderOverlayMigration";
+import { useUnknownSenderOverlayMigration } from "@linky-fit/linky-core/react/migrations/useUnknownSenderOverlayMigration";
+import { localStorageKv } from "../../utils/storage";
 
 const OWNER = "owner-1";
 const UNKNOWN_SENDER = "a1".repeat(32);
@@ -43,6 +44,7 @@ describe("useUnknownSenderOverlayMigration", () => {
       useUnknownSenderOverlayMigration({
         appOwnerId: OWNER,
         hydrated,
+        kv: localStorageKv,
         unknownSenders,
       });
       return null;
@@ -90,6 +92,7 @@ describe("useUnknownSenderOverlayMigration", () => {
       useUnknownSenderOverlayMigration({
         appOwnerId: OWNER,
         hydrated: true,
+        kv: localStorageKv,
         unknownSenders,
       });
       return null;

@@ -12,14 +12,14 @@ import {
   nostrMessageIdFor,
   type UnknownSenderMessageInsert,
 } from "@linky-fit/linksync";
-import { LOCAL_NOSTR_MESSAGES_STORAGE_KEY_PREFIX } from "@linky-fit/linky-core/utils/constants";
-import { trimString } from "@linky-fit/linky-core/utils/validation";
-import { readUnknownContactIdPubkey } from "@linky-fit/linky-core/lib/contactIdentity";
+import { LOCAL_NOSTR_MESSAGES_STORAGE_KEY_PREFIX } from "../utils/constants";
+import { trimString } from "../utils/validation";
+import { readUnknownContactIdPubkey } from "./contactIdentity";
 import {
   normalizeLegacyLocalMessage,
   toUnknownSenderWriteRow,
-} from "@linky-fit/linky-core/lib/messageRows";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+} from "./messageRows";
+import type { LocalNostrMessage } from "../types/appTypes";
 
 export const unknownSenderOverlayKey = (ownerId: string): string =>
   `${LOCAL_NOSTR_MESSAGES_STORAGE_KEY_PREFIX}.overlay.${ownerId}`;

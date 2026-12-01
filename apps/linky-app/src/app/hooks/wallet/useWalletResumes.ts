@@ -4,7 +4,8 @@ import {
   type UseWalletResumesParams,
 } from "@linky-fit/linky-core/react/wallet/useWalletResumes";
 import type { ReceiveCashuToken } from "@linky-fit/linky-core/state/linkshu/commands";
-import { drainLegacyAcceptedCashuToken } from "../../migrations/legacyAcceptedTokenDrain";
+import { drainLegacyAcceptedCashuToken } from "@linky-fit/linky-core/lib/legacyAcceptedTokenDrain";
+import { localStorageKv } from "../../../utils/storage";
 import { useDocumentVisible } from "../../../hooks/useDocumentVisible";
 import { useOnline } from "../../../hooks/useOnline";
 import { subscribeOnline } from "../../../hooks/subscribeOnline";
@@ -19,7 +20,7 @@ export const useWalletResumes = ({
   // Legacy migration; removal gate in app/migrations/AGENTS.md
   React.useEffect(() => {
     if (receiveCashuToken === null) return;
-    void drainLegacyAcceptedCashuToken(receiveCashuToken);
+    void drainLegacyAcceptedCashuToken(localStorageKv, receiveCashuToken);
   }, [receiveCashuToken]);
 
   useCoreWalletResumes({
