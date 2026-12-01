@@ -31,12 +31,16 @@
     "react": ">=19.3.0 <20",
     "react-dom": ">=19.3.0 <20",
     "react-native": ">=0.88 <0.89",
+    "react-native-safe-area-context": ">=5.11.1 <6",
     "react-native-svg": ">=15.16.0 <16",
     "react-native-web": "~0.21.4",
     "vite": ">=7"
   },
   "peerDependenciesMeta": {
     "react-dom": {
+      "optional": true
+    },
+    "react-native-safe-area-context": {
       "optional": true
     },
     "react-native-web": {
@@ -49,6 +53,7 @@
   "devDependencies": {
     "@linky-fit/config": "workspace:*",
     "@react-native-community/datetimepicker": "9.2.1",
+    "react-native-safe-area-context": "~5.11.1",
     "@types/node": "^24.10.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
