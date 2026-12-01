@@ -36,7 +36,7 @@ export const appConfig: AppConfig = appConfigFromEnv(
 );
 
 /** The origin of Linky's own API (link previews, the upload proxy): the page's on the web, the hosted app's on phones, as in the Vite app and its shell. */
-export const appApiOrigin = appConfig.lnurlProxyOrigin;
+export const appApiOrigin = appConfig.lnurlProxyOrigin ?? "";
 
 const PRIMAL_BLOSSOM_URL = "https://blossom.primal.net";
 const blossomUrl =
