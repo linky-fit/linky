@@ -11,19 +11,11 @@ import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
 import { EVOLU_QUOTA_RELAY_URL, EVOLU_RELAY_URL } from "./helpers/stack";
 import { onExpoBuild, openRoute, routeOf } from "./helpers/routes";
 import { shown } from "./helpers/targets";
-import { topUp } from "./helpers/wallet";
+import { availableProofs, topUp } from "./helpers/wallet";
 
 test.use({ actionTimeout: 20_000 });
 
 const recoveryRelay = EVOLU_RELAY_URL;
-
-/** The available proofs' section; the Expo screen leaves it unlabelled, so its title names it. */
-const availableProofs = (page: Page) =>
-  onExpoBuild()
-    ? shown(page.getByTestId("proof-section-title")).filter({
-        hasText: "Available ·",
-      })
-    : page.getByLabel("Available", { exact: true });
 
 // The recommended relay starts offline, so bringing it online adds capacity.
 const addRecoveryRelay = async (page: Page): Promise<void> => {

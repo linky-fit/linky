@@ -27,4 +27,5 @@ export const EXPO_SPECS: ReadonlyArray<string> = [
   "evolu-quota-recovery.spec.ts",
   "shards.spec.ts",
   "seed-restore-chat-tokens.spec.ts",
+  "linkshu-migration.spec.ts",
 ];
