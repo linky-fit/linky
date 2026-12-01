@@ -8,8 +8,12 @@ import { afterEach } from "vitest";
 
 const roots: Root[] = [];
 
+/** Unmounts every rendered screen, as leaving it does. */
+export const unmountAll = () =>
+  act(async () => roots.splice(0).forEach((root) => root.unmount()));
+
 afterEach(async () => {
-  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  await unmountAll();
   document.body.innerHTML = "";
 });
 

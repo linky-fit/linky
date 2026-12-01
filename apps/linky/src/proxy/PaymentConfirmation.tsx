@@ -1,4 +1,4 @@
-import { useAtomValue } from "@linky-fit/linkstr-react";
+import { Atom, RegistryContext, useAtomValue } from "@linky-fit/linkstr-react";
 import {
   findPaymentConfirmation,
   type BankPaymentOfferEntry,
@@ -9,6 +9,7 @@ import { useChatContactById } from "@linky-fit/linky-core/react/contacts/useChat
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { bankPaymentOfferMessagesAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
 import { chatMessagesAtom } from "@linky-fit/linky-core/state/messages/readModel";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import {
   Button,
   FileAttachment,
@@ -16,7 +17,7 @@ import {
   Stack,
   Text,
 } from "@linky-fit/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useChatActions } from "../chat/useChatActions";
 import { PrivateFileBubble } from "../files/PrivateFileBubble";
 import { PrivateImageBubble } from "../files/PrivateImageBubble";
@@ -25,6 +26,15 @@ import { releaseStagedFile } from "../platform/pickedFiles";
 import type { StagedFile } from "../platform/stagedFile";
 
 const noop = () => {};
+
+/**
+ * Offers whose confirmation is on its way, by identity and offer, from the
+ * attach until the send fails or the confirmation is in the chat, however
+ * often the offer is left and reopened meanwhile.
+ */
+const confirmingOffersAtom = Atom.keepAlive(
+  Atom.make<ReadonlySet<string>>(new Set<string>()),
+);
 
 /** The payer's confirmation of a proxy payment's bank transfer: an image or PDF replying to the offer. */
 const usePaymentConfirmation = (chatId: string, offerId: string) => {
@@ -95,16 +105,17 @@ export function PaymentConfirmationAttach({
   const actions = useChatActions(chatId, contact, chatMessages, noop);
   const confirmation = usePaymentConfirmation(chatId, offerId);
   const [pending, setPending] = useState<PendingConfirmation | null>(null);
-  const [attaching, setAttaching] = useState(false);
-  // One confirmation at a time, however often attach is tapped before the picker answers.
-  const attachingRef = useRef(false);
+  const registry = useContext(RegistryContext);
+  const confirmingKey = `${useAtomValue(currentPubkeyAtom)}\n${offerId}`;
+  const attaching = useAtomValue(confirmingOffersAtom).has(confirmingKey);
   useEffect(() => {
     if (confirmation) setPending(null);
   }, [confirmation]);
 
   const attach = useCallback(
     async (file: StagedFile) => {
-      if (attachingRef.current) {
+      const confirming = registry.get(confirmingOffersAtom);
+      if (confirming.has(confirmingKey)) {
         releaseStagedFile(file);
         return;
       }
@@ -115,19 +126,22 @@ export function PaymentConfirmationAttach({
         return;
       }
       onError(null);
-      attachingRef.current = true;
+      registry.set(
+        confirmingOffersAtom,
+        new Set(confirming).add(confirmingKey),
+      );
       setPending({ fileName: file.name, previewUri: file.previewUri });
-      setAttaching(true);
       try {
         if (!(await actions.sendFileReply(file, entry.message)))
           setPending(null);
       } finally {
-        attachingRef.current = false;
-        setAttaching(false);
+        const done = new Set(registry.get(confirmingOffersAtom));
+        done.delete(confirmingKey);
+        registry.set(confirmingOffersAtom, done);
         releaseStagedFile(file);
       }
     },
-    [actions, entry.message, onError, t],
+    [actions, confirmingKey, entry.message, onError, registry, t],
   );
   const picker = usePickFiles(
     {
