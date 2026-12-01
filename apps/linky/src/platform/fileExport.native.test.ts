@@ -91,6 +91,7 @@ describe("files on phones", () => {
       "ImageManipulator/c.jpg",
       "Camera/d.jpg",
       "linky-exports/e.pdf",
+      "expo-sharing-tmp/session/f.pdf",
       "linky.inspector.db",
     ])
       disk.files.set(`file:///cache/${path}`, "x");
