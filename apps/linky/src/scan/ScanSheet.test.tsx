@@ -1,13 +1,16 @@
 import {
+  SCAN_DIAGNOSTICS_START,
+  scanDiagnosticsAtom,
   scanEntryPointAtom,
   scanIsOpenAtom,
   type ScanEntryPoint,
 } from "@linky-fit/linky-core/state/shell/scan";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import { act } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buttonNamed, press } from "../../test/dom";
 import { render } from "../../test/render";
+import { testRoute } from "../../test/route";
 import { provideScanCommands } from "../../test/scanCommands";
 import type { ScanCameraProps } from "./scanCameraProps";
 import { createScanOpening, scanOpeningAtom } from "./scanOpening";
@@ -34,10 +37,24 @@ const openSheet = async (entryPoint: ScanEntryPoint, strict = false) => {
   );
   registry.set(scanIsOpenAtom, true);
   await render(<ScanSheet />, registry, { strict });
-  return scan;
+  return Object.assign(scan, { registry });
 };
 
+const showPage = (visibility: DocumentVisibilityState) =>
+  act(async () => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => visibility,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+
 const tile = (name: string) => buttonNamed(document.body, name);
+
+afterEach(() => {
+  testRoute.pathname = "/contacts";
+  Reflect.deleteProperty(document, "visibilityState");
+});
 
 describe("ScanSheet", () => {
   it("offers the send scanner's ways out and reads a picture from the gallery", async () => {
@@ -76,6 +93,33 @@ describe("ScanSheet", () => {
       expect(finished).toEqual([true, true, true]);
     },
   );
+
+  it("stops the camera while the page is hidden and starts it again on return, staying open", async () => {
+    const scan = await openSheet("send");
+    expect(camera.props?.active).toBe(true);
+    await showPage("hidden");
+    expect(camera.props?.active).toBe(false);
+    await showPage("visible");
+    expect(camera.props?.active).toBe(true);
+    expect(scan.closeScan).not.toHaveBeenCalled();
+  });
+
+  it("closes when navigation leaves the screen it was opened on", async () => {
+    testRoute.pathname = "/wallet";
+    const scan = await openSheet("send");
+    await act(async () =>
+      scan.registry.set(scanDiagnosticsAtom, SCAN_DIAGNOSTICS_START),
+    );
+    expect(scan.closeScan).not.toHaveBeenCalled();
+    testRoute.pathname = "/wallet/history";
+    await act(async () =>
+      scan.registry.set(scanDiagnosticsAtom, {
+        ...SCAN_DIAGNOSTICS_START,
+        reads: 1,
+      }),
+    );
+    expect(scan.closeScan).toHaveBeenCalledOnce();
+  });
 
   it("closes through the scanner's close", async () => {
     const scan = await openSheet("contacts");

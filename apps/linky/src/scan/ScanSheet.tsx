@@ -26,13 +26,15 @@ import {
   scanIsOpenAtom,
 } from "@linky-fit/linky-core/state/shell/scan";
 import { onchainSendPrefillAtom } from "@linky-fit/linky-core/state/wallet/onchainTransfers";
-import { useCallback, useEffect, useRef } from "react";
+import { usePathname } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   openTab,
   useCurrentRoute,
   useNavigate,
   useTabsAtBottom,
 } from "../navigation/navigate";
+import { useAppActive } from "../shell/useAppActive";
 import { ScanCamera } from "./ScanCamera";
 import type { ScanCameras } from "./scanCameraProps";
 import { scanOpeningAtom } from "./scanOpening";
@@ -48,7 +50,7 @@ interface ScanAction {
   readonly onPress: () => void;
 }
 
-/** The scanner, over every screen while it is open. */
+/** The scanner, over the screen it was opened on while it is open; the camera runs only while the app is in front. */
 export function ScanSheet() {
   return useAtomValue(scanIsOpenAtom) ? <OpenScanSheet /> : null;
 }
@@ -73,6 +75,12 @@ function OpenScanSheet() {
     return session.close;
   }, []);
   const scan = commands?.read() ?? null;
+  const appActive = useAppActive();
+  const pathname = usePathname();
+  const [openedOn] = useState(pathname);
+  useEffect(() => {
+    if (pathname !== openedOn) scan?.closeScan();
+  }, [openedOn, pathname, scan]);
 
   const onCode = useCallback(
     async (value: string): Promise<boolean> => {
@@ -196,6 +204,7 @@ function OpenScanSheet() {
       <Stack flex={1} minHeight={wide ? 360 : 0} gap="$md">
         <MediaFrame accessibilityLabel={t("scanCameraPreview")} fill>
           <ScanCamera
+            active={appActive}
             deviceId={camera.preferred}
             onCameras={onCameras}
             onCode={onCode}
