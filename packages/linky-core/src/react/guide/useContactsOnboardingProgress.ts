@@ -1,6 +1,8 @@
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import type { Translate } from "../../i18n/index";
+import { runWrite } from "../../lib/storeWrite";
+import { useSetting, useSettingsRepository } from "../useLinksync";
 import {
   contactsOnboardingHasSupportedAtom,
   hasContactGroupsAtom,
@@ -184,6 +186,16 @@ export const contactsOnboardingTasksOf = ({
   const total = tasks.length;
   const percent = total > 0 ? Math.round((done / total) * 100) : 0;
   return { tasks, done, total, percent };
+};
+
+/** Mirrors a dismissal into the synced setting, so the user's other devices hide the checklist too. */
+export const usePersistContactsOnboardingDismissed = () => {
+  const settingsRepository = useSettingsRepository();
+  const dismissedSynced = useSetting("onboardingTutorial") === "dismissed";
+  return React.useCallback(() => {
+    if (dismissedSynced) return;
+    void runWrite(settingsRepository.set("onboardingTutorial", "dismissed"));
+  }, [dismissedSynced, settingsRepository]);
 };
 
 /**
