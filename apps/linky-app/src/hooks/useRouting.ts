@@ -182,7 +182,7 @@ type NavigationAction =
   | { route: "walletHistory" };
 
 /** Leaves the app for another page, such as the site a login came from. */
-export const navigateAwayTo = async (url: string): Promise<void> => {
+export const navigateAwayTo = (url: string): void => {
   window.location.assign(url);
 };
 

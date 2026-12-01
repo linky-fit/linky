@@ -60,8 +60,14 @@ interface UseSiteLoginParams {
   fetchDomain?: (origin: string) => Promise<FetchDomainResult>;
   /** The build's relay URL check, as `makeNostrRelays` makes it. */
   isRelayUrl: (url: string) => url is RelayUrl;
-  /** Leaves the app for the site's callback page; rejects when it cannot be opened. */
-  navigate: (url: string) => Promise<void>;
+  /** Leaves the app for the site's callback page; an approval is recorded before it is called. */
+  navigate: (url: string) => void;
+  /**
+   * Opens an approved login's callback page instead of `navigate`, resolving
+   * once it opened; the approval is recorded only then, and a rejection keeps
+   * the dialog for a retry.
+   */
+  handOff?: (url: string) => Promise<void>;
   /** Verifies a `#linkauth` link against its site's domain document; a seam for tests. */
   resolve?: (text: string) => Promise<ResolveLinkauthResult>;
   setStatus: React.Dispatch<React.SetStateAction<string | null>>;
@@ -123,16 +129,18 @@ const resolvedPayload = (
  * Linky acks it, hands out the identity's public key and signs one login
  * event. A `#linkauth` link is first verified against the site's domain
  * document, then answered by signing that event: the browser goes back to the
- * site with it (callback, sent once the browser opened it), or it is wrapped to the site's key and published to
- * the document's relays (QR). A link that cannot be verified is refused with
- * no way to approve, and so is a relay login to an origin that publishes a
- * domain document: any page can show such a request for it, while its own
- * `#linkauth` link is bound to it. Nothing stays connected and nothing is
- * stored. A confirmed login keeps the dialog up in its done state for a
- * moment; only failures go to the status toast.
+ * site with it (callback; with `handOff`, sent once the browser opened it), or
+ * it is wrapped to the site's key and published to the document's relays
+ * (QR). A link that cannot be verified is refused with no way to approve, and
+ * so is a relay login to an origin that publishes a domain document: any page
+ * can show such a request for it, while its own `#linkauth` link is bound to
+ * it. Nothing stays connected and nothing is stored. A confirmed login keeps
+ * the dialog up in its done state for a moment; only failures go to the status
+ * toast.
  */
 export const useSiteLogin = ({
   fetchDomain = fetchDomainDocument,
+  handOff,
   isRelayUrl,
   navigate,
   resolve = resolveLinkauthLink,
@@ -252,8 +260,7 @@ export const useSiteLogin = ({
     });
     const { delivery } = pending.login;
     if (delivery.kind === "callback") {
-      // The dialog is already closed and an unanswered site gives up on its own.
-      void navigate(buildCallbackUrl(delivery.url, "denied")).catch(() => {});
+      navigate(buildCallbackUrl(delivery.url, "denied"));
     }
   }, [isBusy, isDone, navigate, pending, setPending]);
 
@@ -309,7 +316,13 @@ export const useSiteLogin = ({
       return failed(signed.cause);
     }
     if (delivery.kind === "callback") {
-      const handedOff = await navigate(
+      if (handOff === undefined) {
+        setIsBusy(false);
+        approved({});
+        navigate(buildCallbackUrl(delivery.url, signed.value));
+        return;
+      }
+      const handedOff = await handOff(
         buildCallbackUrl(delivery.url, signed.value),
       ).then(
         () => true,
@@ -338,6 +351,7 @@ export const useSiteLogin = ({
       { wrap: wrapId },
     );
   }, [
+    handOff,
     isBusy,
     isDone,
     isRelayUrl,
