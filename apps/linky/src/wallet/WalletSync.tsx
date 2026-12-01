@@ -97,11 +97,10 @@ import type { ContactId } from "@linky-fit/linksync";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useOpenChatId } from "../chat/openChat";
 import { useLoginSigners } from "../login/useLoginSigners";
-import { readClipboardText, useCopyText } from "../contacts/clipboard";
+import { useCopyText } from "../contacts/clipboard";
 import { useCurrentRoute, useNavigate } from "../navigation/navigate";
 import { presetMints } from "../platform/config";
 import { contactScanTargetAtom } from "../scan/contactScanTarget";
-import { reportScannedText } from "../scan/scanState";
 import { useScanner } from "../scan/useScanner";
 import { makeOfferSettlement } from "../proxy/offerSettlement";
 import { useNetworkReady } from "../shell/useNetworkReady";
@@ -487,12 +486,13 @@ export function WalletSync() {
   const login = useLoginSigners();
   const notBuilt = async () => setStatus(t("screenNotBuilt"));
   // The scanner hands its text to the handler, which closes the scanner.
-  const scannedTextRef = useRef<(text: string) => Promise<void>>(
-    async () => {},
-  );
+  const scannedTextRef = useRef<
+    (text: string, entryPoint?: ScanEntryPoint) => Promise<void>
+  >(async () => {});
   const scanner = useScanner({
     handleScannedText: useCallback(
-      (text: string) => scannedTextRef.current(text),
+      (text: string, entryPoint?: ScanEntryPoint) =>
+        scannedTextRef.current(text, entryPoint),
       [],
     ),
     pushToast,
@@ -580,15 +580,6 @@ export function WalletSync() {
   useProvideOwnerCommands(scanCommandsAtom, {
     ...scanner,
     handleScannedText,
-    pasteScanValue: async (entryPoint?: ScanEntryPoint) => {
-      const text = (await readClipboardText()).trim();
-      if (!text) {
-        pushToast(t("pasteEmpty"));
-        return;
-      }
-      reportScannedText(text, "paste", entryPoint ?? scanEntryPoint);
-      await handleScannedText(text, entryPoint);
-    },
   });
   return null;
 }
