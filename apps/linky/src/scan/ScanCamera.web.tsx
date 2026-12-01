@@ -75,6 +75,7 @@ export function ScanCamera({
     const media: MediaDevices | undefined = navigator.mediaDevices;
 
     const start = async () => {
+      setFailure(null);
       if (!media?.getUserMedia) {
         setFailure("scanCameraError");
         return;
@@ -100,7 +101,7 @@ export function ScanCamera({
           current: typeof current === "string" ? current : null,
         });
         const video = videoRef.current;
-        if (video === null) return;
+        if (video === null) return stopStream(stream);
         video.srcObject = stream;
         await video.play().catch(() => undefined);
         const decode = await createQrDecoder(MAX_QR_DECODE_SIDE);
