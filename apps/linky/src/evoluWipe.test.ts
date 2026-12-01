@@ -15,23 +15,40 @@ const MNEMONIC =
 const OTHER =
   "legal winner thank year wave sausage worth useful legal winner thank yellow";
 
+interface OpenOptions {
+  readonly relayUrls: ReadonlyArray<string>;
+  readonly onDatabaseDeleted?: () => void;
+}
+
 const fake: {
   deleteDatabase: Mock<
-    () => Promise<{ ok: true } | { ok: false; error: string }>
+    (
+      options: OpenOptions,
+    ) => Promise<{ ok: true } | { ok: false; error: string }>
   >;
-  opened: Array<{ relayUrls: ReadonlyArray<string> }>;
+  opened: Array<OpenOptions>;
 } = vi.hoisted(() => ({ deleteDatabase: vi.fn(), opened: [] }));
 
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@linky-fit/linksync/evolu")>()),
-  openLinkyEvolu: async (
-    _run: unknown,
-    options: { relayUrls: ReadonlyArray<string> },
-  ) => {
+  openLinkyEvolu: async (_run: unknown, options: OpenOptions) => {
     fake.opened.push(options);
-    return { deleteDatabase: fake.deleteDatabase };
+    return { deleteDatabase: () => fake.deleteDatabase(options) };
   },
 }));
+
+/** Evolu's deletion as it ends: its callback, or its own reload without one, and the call resolves after. */
+const deletedThen = (reloaded: () => void) => (options: OpenOptions) => {
+  if (options.onDatabaseDeleted) options.onDatabaseDeleted();
+  else reloaded();
+  return Promise.resolve({ ok: true } as const);
+};
+
+/** The same deletion, with the reload ending the JS context before the call resolves. */
+const deletedAndKilled = (options: OpenOptions) => {
+  options.onDatabaseDeleted?.();
+  return new Promise<never>(() => {});
+};
 vi.mock("./platform/evoluRun", () => ({ createEvoluRun: () => ({}) }));
 
 import { finishPendingEvoluWipe } from "./evoluWipe";
@@ -73,7 +90,7 @@ describe("finishPendingEvoluWipe", () => {
   it("deletes the account's database without syncing it, holding writes until a relay brings the data back", async () => {
     const { kv, items } = memoryKv();
     writePendingEvoluWipe(kv, ownerOf(MNEMONIC).id);
-    fake.deleteDatabase.mockResolvedValue({ ok: true });
+    fake.deleteDatabase.mockImplementation(deletedThen(() => {}));
     expect(
       await finishPendingEvoluWipe(kv, session, ["wss://evolu.example"]),
     ).toBe("restart");
@@ -85,6 +102,37 @@ describe("finishPendingEvoluWipe", () => {
         key.startsWith("linky.shards.awaitingFirstHydration."),
       ),
     ).toBe(true);
+  });
+
+  it("restarts once, and only from its caller, with the clear already done", async () => {
+    const { kv } = memoryKv();
+    writePendingEvoluWipe(kv, ownerOf(MNEMONIC).id);
+    const evoluReload = vi.fn();
+    fake.deleteDatabase.mockImplementation(deletedThen(evoluReload));
+    expect(await finishPendingEvoluWipe(kv, session, [])).toBe("restart");
+    expect(evoluReload).not.toHaveBeenCalled();
+    expect(readPendingEvoluWipe(kv)).toBeNull();
+  });
+
+  it("does not clear the database again on the start after a restart that ended the deletion's call", async () => {
+    const { kv } = memoryKv();
+    writePendingEvoluWipe(kv, ownerOf(MNEMONIC).id);
+    fake.deleteDatabase.mockImplementation(deletedAndKilled);
+    void finishPendingEvoluWipe(kv, session, []);
+    await vi.waitFor(() => expect(fake.deleteDatabase).toHaveBeenCalled());
+
+    fake.deleteDatabase.mockImplementation(deletedThen(() => {}));
+    expect(await finishPendingEvoluWipe(kv, session, [])).toBe("none");
+    expect(fake.opened).toHaveLength(1);
+  });
+
+  it("fails instead of restarting into a second clear when the storage keeps the pending clear", async () => {
+    const { kv } = memoryKv();
+    writePendingEvoluWipe(kv, ownerOf(MNEMONIC).id);
+    fake.deleteDatabase.mockImplementation(deletedThen(() => {}));
+    await expect(
+      finishPendingEvoluWipe({ ...kv, removeItem: () => {} }, session, []),
+    ).rejects.toThrow("Could not finish clearing the local database");
   });
 
   it("keeps the clear pending when the database is not deleted", async () => {

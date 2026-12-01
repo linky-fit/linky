@@ -47,10 +47,15 @@ export const finishPendingEvoluWipe = async (
   }
   // Unreadable secrets leave the wipe for a boot that can name the account.
   if (mnemonic === null || owner === null) return "none";
+  const stillPending = () => readPendingEvoluWipe(kv)?.token === pending.token;
   const evolu = await openLinkyEvolu(createEvoluRun(), {
     mnemonic,
     relayUrls: [],
     memoryOnly: false,
+    // Given a callback, Evolu leaves the one restart to the caller.
+    onDatabaseDeleted: () => {
+      if (stillPending()) kv.removeItem(EVOLU_WIPE_PENDING_STORAGE_KEY);
+    },
   });
   if (toEvoluTransports(relayUrls).length > 0)
     markAwaitingFirstHydration(strictKv(kv), mnemonic);
@@ -60,7 +65,7 @@ export const finishPendingEvoluWipe = async (
     throw new Error("Could not clear the local database", {
       cause: deleted.error,
     });
-  if (readPendingEvoluWipe(kv)?.token === pending.token)
-    kv.removeItem(EVOLU_WIPE_PENDING_STORAGE_KEY);
+  if (stillPending())
+    throw new Error("Could not finish clearing the local database");
   return "restart";
 };
