@@ -74,7 +74,7 @@ export const TOUR_MEASURE_MS = 150;
 const CARD_TOP = space.huge;
 const CARD_BOTTOM = size.row + space.xl;
 
-/** Where the card goes, on the half of the room above the keyboard away from the target, and how tall it may grow without covering it. */
+/** Where the card goes, on the half of the room above the keyboard away from the target, and how tall it may grow. */
 export const tourCardPlacement = (
   target: TourTarget | null,
   windowHeight: number,
@@ -90,7 +90,7 @@ export const tourCardPlacement = (
       (target ? target.top + target.height + space.md : CARD_TOP);
   return {
     edge: below ? { top: CARD_TOP } : { bottom },
-    // Without room beside the target the card covers part of it, as a card of fixed height would, but never more than half the room.
-    maxHeight: Math.max(free, room / 2 - CARD_TOP),
+    // At most half the room, so large text never hides the app; without room beside the target it covers part of it, as a card of fixed height would.
+    maxHeight: Math.min(Math.max(free, room / 2 - CARD_TOP), room / 2),
   };
 };
