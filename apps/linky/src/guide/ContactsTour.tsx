@@ -8,6 +8,7 @@ import {
   hasListingsAtom,
 } from "@linky-fit/linky-core/state/contacts/onboarding";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
 import { GuidedTour, useTourTargetRect } from "@linky-fit/ui";
 import { useMemo } from "react";
 import { useOnboardingFlags, useOnboardingProgress } from "./onboarding";
@@ -67,6 +68,11 @@ export function ContactsTour() {
       hasSupported,
     ],
   );
-  useContactsTour({ contacts: useAtomValue(contactsAtom), doneByTask });
+  const contacts = useAtomValue(contactsAtom);
+  const savedContacts = useMemo(
+    () => contacts.filter((contact) => !isDeletedContact(contact)),
+    [contacts],
+  );
+  useContactsTour({ contacts: savedContacts, doneByTask });
   return <TourOverlay />;
 }
