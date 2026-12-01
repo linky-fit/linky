@@ -101,10 +101,13 @@ vi.mock("expo-sqlite", async () => {
   };
 });
 
+/** When the test file loaded, so its rows are within the log's 24 hours. */
+const loadedAt = Date.now();
+
 const row = (id: number): CollectedInspectorRow => ({
   id,
   client: "app-test",
-  at: 1_700_000_000_000 + id,
+  at: loadedAt + id,
   channel: "app.log",
   tag: "test.row",
   summary: `row ${id}`,
@@ -126,6 +129,16 @@ const storedSummaries = async () =>
   (await (await startApp()).load()).map(({ summary }) => summary);
 
 const LOG_FILE = `${disk.cache}/linky.inspector.db`;
+
+const HOUR_MS = 60 * 60 * 1_000;
+
+/** The ids the log's file holds, as SQLite has them. */
+const storedIds = () =>
+  disk.files
+    .get(LOG_FILE)
+    ?.prepare("SELECT id FROM rows ORDER BY id")
+    .all()
+    .map(({ id }) => id);
 
 beforeEach(() => {
   disk.files.clear();
@@ -207,6 +220,39 @@ describe("the inspector's log on a phone", () => {
     disk.files.delete(LOG_FILE);
     await inspectorLogStorage.clear();
     expect(disk.open.size).toBe(0);
+  });
+
+  it("deletes the rows past 24 hours that a failed write could not, once the file opens again", async () => {
+    vi.useFakeTimers();
+    const log = makePersistentInspectorLog(await startApp());
+    await log.initialize();
+    log.append("app-test", [recorded(1)]);
+    await vi.runAllTimersAsync();
+
+    vi.setSystemTime(Date.now() + 25 * HOUR_MS);
+    disk.broken = true;
+    log.append("app-test", [recorded(2)]);
+    await vi.runAllTimersAsync();
+
+    disk.broken = false;
+    log.append("app-test", [recorded(3)]);
+    await vi.runAllTimersAsync();
+    expect(storedIds()).toEqual([3]);
+  });
+
+  it("deletes the oldest rows past the size cap when the file opens", async () => {
+    await (
+      await startApp()
+    ).apply({
+      appendedRows: [
+        { ...recorded(1), payload: { text: "x".repeat(25 * 1024 * 1024) } },
+        recorded(2),
+      ],
+      deletedRows: [],
+    });
+
+    await (await startApp()).load();
+    expect(storedIds()).toEqual([2]);
   });
 
   it("deletes the files SQLite left beside a database the OS purged", async () => {
