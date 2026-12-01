@@ -18,6 +18,9 @@ import { finishPendingSignOut } from "./platform/deviceData";
 import { showAppLanguage } from "./platform/appLanguage";
 import { createEvoluRun } from "./platform/evoluRun";
 import { makePlatformPorts } from "./platform/ports";
+import { deviceSecretStore } from "./platform/secretStore";
+import { syncFinishedIdentitySwitch } from "./settings/identity/pendingIdentitySync";
+import { resolvePendingIdentitySwitch } from "./settings/identity/storedIdentitySwitch";
 
 export interface Booted {
   readonly registry: AtomRegistry.AtomRegistry;
@@ -42,6 +45,13 @@ export const boot = async (): Promise<Booted | null> => {
     ports.lifecycle.reload();
     return null;
   }
+  // An unreadable record stays for a start that can read it.
+  const finishedSwitch =
+    pendingSignOut === "none"
+      ? await resolvePendingIdentitySwitch(deviceSecretStore, ports.kv).catch(
+          () => null,
+        )
+      : null;
   const session: SessionState =
     pendingSignOut === "secretsUnavailable"
       ? { _tag: "SecretsUnavailable", cause: "logout pending" }
@@ -64,5 +74,7 @@ export const boot = async (): Promise<Booted | null> => {
     return { registry, session, awaitingHydration: false };
   const awaitingHydration = awaitsHydration(ports, session);
   await openSessionEvolu(registry, createEvoluRun(), { memoryOnly: false });
+  if (finishedSwitch !== null)
+    syncFinishedIdentitySwitch(registry, finishedSwitch);
   return { registry, session, awaitingHydration };
 };

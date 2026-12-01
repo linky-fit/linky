@@ -1,5 +1,6 @@
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import { describe, expect, it, vi } from "vitest";
+import { IDENTITY_SWITCH_PENDING_STORAGE_KEY } from "../settings/identity/storedIdentitySwitch";
 import { finishPendingSignOut, wipeDeviceData } from "./deviceData.native";
 
 const NSEC = "linky.nostr_nsec";
@@ -68,7 +69,10 @@ vi.mock("./evoluRun", () => ({
 
 const signInAndLogOut = async () => {
   phone.kv = new Map([[WALLET_COUNTER, "7"]]);
-  phone.secrets = new Map([[NSEC, "nsec1"]]);
+  phone.secrets = new Map([
+    [NSEC, "nsec1"],
+    [IDENTITY_SWITCH_PENDING_STORAGE_KEY, "{}"],
+  ]);
   phone.databases = new Set([phone.database]);
   phone.inspectorLogRows = 3;
   phone.failing = new Set();

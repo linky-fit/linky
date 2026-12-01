@@ -38,3 +38,9 @@ export const appConfig: AppConfig = appConfigFromEnv(
 export const presetMints: ReadonlyArray<string> = presetMintsFromEnv(
   process.env.EXPO_PUBLIC_MAIN_MINT_URL,
 );
+
+/** An e2e build's wait on either side of an identity switch's nsec write, so a test can stop the app there. */
+export const e2eIdentitySwitchPauseMs =
+  process.env.EXPO_PUBLIC_E2E === "1"
+    ? Number(process.env.EXPO_PUBLIC_E2E_IDENTITY_SWITCH_PAUSE_MS ?? 0) || 0
+    : 0;

@@ -5,9 +5,7 @@ import {
   ProfileMetadata,
 } from "@linky-fit/linkstr";
 import {
-  linkstrConfigAtom,
   useAtom,
-  useAtomSet,
   useAtomValue,
   useLinkstrCommands,
 } from "@linky-fit/linkstr-react";
@@ -16,7 +14,6 @@ import {
   checkIdentityForSwitch,
   profileForIdentitySwitch,
 } from "@linky-fit/linky-core/lib/keySwitchProfile";
-import { buildLinkstrConfig } from "@linky-fit/linky-core/lib/linkstrConfig";
 import {
   loadCachedProfile,
   saveCachedProfile,
@@ -24,10 +21,7 @@ import {
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { useMessagesCommands } from "@linky-fit/linky-core/react/messages/useMessagesCommands";
 import { usePushToast } from "@linky-fit/linky-core/react/shell";
-import {
-  useIdentityRepository,
-  useInboxCursorsRepository,
-} from "@linky-fit/linky-core/react/useLinksync";
+import { useIdentityRepository } from "@linky-fit/linky-core/react/useLinksync";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { myProfileMetadataAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import {
@@ -52,11 +46,15 @@ import { fetchOwnedLightningAddress } from "@linky-fit/linky-core/utils/npubCash
 import { deriveNostrKeysFromSlip39 } from "@linky-fit/linky-core/utils/slip39Nostr";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
-import { Exit } from "effect";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readClipboardText } from "../../contacts/clipboard";
+import { identitySwitchPause } from "../../e2e/identitySwitchPause";
 import { deviceSecretStore } from "../../platform/secretStore";
-import { switchStoredIdentity } from "./storedIdentitySwitch";
+import { publishCandidateProfile } from "./publishCandidateProfile";
+import {
+  switchStoredIdentity,
+  type SyncedIdentityWrite,
+} from "./storedIdentitySwitch";
 
 interface Identity {
   readonly nsec: string;
@@ -75,9 +73,10 @@ const identityOf = (nsec: string | null): Identity | null => {
  * The identity switches the Nostr identity screen offers: to a pasted custom
  * identity, back to the derived one, to the attached one, and removing the
  * attached one. A switch publishes the chosen profile under the new key
- * first, stores the identity (`switchStoredIdentity`), mirrors it to the
- * user's other devices, notes the change in each conversation and restarts
- * into it once running wallet work settles.
+ * through a runtime of its own, stores the identity and mirrors it to the
+ * user's other devices (`switchStoredIdentity`), notes the change in each
+ * conversation and restarts into it. The app's runtime keeps the current
+ * identity until that restart.
  */
 export const useIdentitySwitch = () => {
   const { t, lang } = useTranslation();
@@ -92,9 +91,7 @@ export const useIdentitySwitch = () => {
   const myProfileMetadata = useAtomValue(myProfileMetadataAtom);
   const relayUrls = useAtomValue(nostrRelayUrlsAtom);
   const recommended = useAtomValue(recommendedRelaysAtom);
-  const setLinkstrConfig = useAtomSet(linkstrConfigAtom);
-  const { publishProfile, fetchProfile } = useLinkstrCommands();
-  const inboxCursors = useInboxCursorsRepository();
+  const { fetchProfile } = useLinkstrCommands();
   const identityRepository = useIdentityRepository();
   const messagesCommands = useMessagesCommands();
   const [derived, setDerived] = useState<Identity | null>(null);
@@ -117,49 +114,41 @@ export const useIdentitySwitch = () => {
     };
   }, [seed]);
 
-  const configFor = useCallback(
-    (nsec: string, relays: ReadonlyArray<string>) =>
-      buildLinkstrConfig({
-        nsec,
-        fetchRelays: relays,
-        inboxCursors,
-        storage: kv,
-        nostrRelays: config.nostrRelays,
-        inspector: false,
-        handledWraps: kv,
-      }),
-    [config.nostrRelays, inboxCursors, kv],
-  );
-  const restoreRuntime = useCallback(
-    () => setLinkstrConfig(configFor(currentNsec, relayUrls)),
-    [configFor, currentNsec, relayUrls, setLinkstrConfig],
-  );
-
-  /** Publishes the profile under the new key, on the relays every device knows. */
+  /** Publishes the profile under the new key, on the user's relays and those every device knows. */
   const publishProfileForNewKey = useCallback(
     async (next: Identity, metadata: ProfileMetadata): Promise<boolean> => {
-      const nextConfig = configFor(
-        next.nsec,
-        makeNostrRelays(config.nostrRelays).recommendedNostrRelays(recommended),
-      );
-      if (nextConfig === null) return false;
-      setLinkstrConfig(nextConfig);
-      if (Exit.isFailure(await publishProfile(metadata))) {
-        restoreRuntime();
-        return false;
-      }
-      saveCachedProfile(kv, next.npub, metadata, nowSeconds());
-      return true;
+      const secretKey = decodeNsec(next.nsec);
+      const nostrRelays = makeNostrRelays(config.nostrRelays);
+      const relays = nostrRelays
+        .withRecommendedNostrRelays(relayUrls, recommended)
+        .filter(nostrRelays.isRelayUrl);
+      const published =
+        secretKey !== null &&
+        (await publishCandidateProfile(
+          secretKey,
+          relays,
+          config.nostrRelays.allowInsecureLocalhostRelays,
+          metadata,
+        ));
+      reportAppLog({
+        tag: published
+          ? "identitySwitch.profilePublished"
+          : "identitySwitch.profileNotPublished",
+        summary: published
+          ? "Published the profile under the identity being switched to"
+          : "No relay took the profile of the identity being switched to",
+        payload: { npub: next.npub, relays: relays.length },
+      });
+      if (published) saveCachedProfile(kv, next.npub, metadata, nowSeconds());
+      return published;
     },
-    [
-      config.nostrRelays,
-      configFor,
-      kv,
-      publishProfile,
-      recommended,
-      restoreRuntime,
-      setLinkstrConfig,
-    ],
+    [config.nostrRelays, kv, recommended, relayUrls],
+  );
+
+  const writeSyncedIdentity = useCallback(
+    (identity: SyncedIdentityWrite) =>
+      runWrite(identityRepository.set(identity)).then(({ ok }) => ok),
+    [identityRepository],
   );
 
   const switchIdentity = useCallback(
@@ -183,14 +172,14 @@ export const useIdentitySwitch = () => {
         return;
       }
       try {
-        await switchStoredIdentity(deviceSecretStore, kv, {
-          nsec: next.nsec,
-          source: identitySource,
-          switchedAtSec,
-          attach,
-        });
+        await switchStoredIdentity(
+          deviceSecretStore,
+          kv,
+          { nsec: next.nsec, source: identitySource, switchedAtSec, attach },
+          writeSyncedIdentity,
+          identitySwitchPause,
+        );
       } catch (error) {
-        restoreRuntime();
         reportAppLog({
           tag: "identitySwitch.notSaved",
           summary:
@@ -202,14 +191,6 @@ export const useIdentitySwitch = () => {
         );
         return;
       }
-      await runWrite(
-        identityRepository.set({
-          nsec: next.nsec,
-          npub: next.npub,
-          source: identitySource,
-          switchedAtSec,
-        }),
-      );
       if (currentNsec && currentNsec !== next.nsec)
         await messagesCommands?.appendIdentityChangeNotices({
           changedAtSec,
@@ -219,15 +200,14 @@ export const useIdentitySwitch = () => {
     },
     [
       currentNsec,
-      identityRepository,
       kv,
       lifecycle,
       messagesCommands,
       publishProfileForNewKey,
       pushToast,
-      restoreRuntime,
       source,
       t,
+      writeSyncedIdentity,
     ],
   );
 

@@ -1,3 +1,5 @@
+import { decodeNsec, derivePubkey, encodeNpub } from "@linky-fit/linkstr";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import {
   SecretsNotSaved,
   type SecretStore,
@@ -10,6 +12,11 @@ import {
   NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY,
   NOSTR_NSEC_STORAGE_KEY,
 } from "@linky-fit/linky-core/utils/constants";
+import { Schema } from "effect";
+
+/** The switch underway until all of it is written; it names keys, so it lives in the secure store. */
+export const IDENTITY_SWITCH_PENDING_STORAGE_KEY =
+  "linky.nostr_identity_switch_pending";
 
 export interface StoredIdentitySwitch {
   /** The identity the device runs on after the switch. */
@@ -20,8 +27,32 @@ export interface StoredIdentitySwitch {
   readonly attach: string | null;
 }
 
-const restoreItem = (kv: KeyValuePort, key: string, value: string | null) =>
-  value === null ? kv.removeItem(key) : kv.setItem(key, value);
+/** The synced identity row a switch writes, so the user's other devices follow it. */
+export interface SyncedIdentityWrite {
+  readonly nsec: string;
+  readonly npub: string;
+  readonly source: NostrIdentitySource;
+  readonly switchedAtSec: number | null;
+}
+
+/** One side of a switch as the device stores it: the keys and the markers, as stored. */
+const DeviceIdentity = Schema.Struct({
+  nsec: Schema.String,
+  attached: Schema.NullOr(Schema.String),
+  source: Schema.NullOr(Schema.String),
+  switchedAt: Schema.NullOr(Schema.String),
+});
+type DeviceIdentity = typeof DeviceIdentity.Type;
+
+const PendingSwitch = Schema.Struct({
+  from: DeviceIdentity,
+  to: DeviceIdentity,
+});
+type PendingSwitch = typeof PendingSwitch.Type;
+
+const decodePendingSwitch = Schema.decodeUnknownOption(
+  Schema.fromJsonString(PendingSwitch),
+);
 
 const writeSecret = async (
   store: SecretStore,
@@ -32,70 +63,166 @@ const writeSecret = async (
   if ((await store.read(key)) !== value) throw new SecretsNotSaved([key]);
 };
 
+const writeAttached = async (store: SecretStore, attached: string | null) => {
+  if ((await store.read(NOSTR_ATTACHED_NSEC_STORAGE_KEY)) === attached) return;
+  if (attached === null) await store.remove(NOSTR_ATTACHED_NSEC_STORAGE_KEY);
+  else await writeSecret(store, NOSTR_ATTACHED_NSEC_STORAGE_KEY, attached);
+};
+
+const writeMarker = (kv: KeyValuePort, key: string, value: string | null) => {
+  if (kv.getItem(key) === value) return;
+  if (value === null) kv.removeItem(key);
+  else if (!kv.trySetItem(key, value)) throw new SecretsNotSaved([key]);
+};
+
+const writeMarkers = (kv: KeyValuePort, identity: DeviceIdentity) => {
+  writeMarker(kv, NOSTR_IDENTITY_SOURCE_STORAGE_KEY, identity.source);
+  writeMarker(
+    kv,
+    NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY,
+    identity.switchedAt,
+  );
+};
+
+/** Puts the device back on `identity`, the nsec first, which boot reads as the identity. */
+const writeDeviceIdentity = async (
+  store: SecretStore,
+  kv: KeyValuePort,
+  identity: DeviceIdentity,
+) => {
+  if ((await store.read(NOSTR_NSEC_STORAGE_KEY)) !== identity.nsec)
+    await writeSecret(store, NOSTR_NSEC_STORAGE_KEY, identity.nsec);
+  await writeAttached(store, identity.attached);
+  writeMarkers(kv, identity);
+};
+
+const syncedWriteOf = (
+  identity: DeviceIdentity,
+): SyncedIdentityWrite | null => {
+  const secretKey = decodeNsec(identity.nsec);
+  if (secretKey === null) return null;
+  const switchedAtSec = Number(identity.switchedAt);
+  return {
+    nsec: identity.nsec,
+    npub: encodeNpub(derivePubkey(secretKey)),
+    source: identity.source === "custom" ? "custom" : "derived",
+    switchedAtSec:
+      Number.isFinite(switchedAtSec) && switchedAtSec > 0
+        ? switchedAtSec
+        : null,
+  };
+};
+
 /**
  * Switches the device's active identity. The account's seed-bound secrets
- * stay as they are, so the account's data does too; only the nsec changes,
- * written last because boot reads it as the identity, and a secure store
- * replaces an item in place. The attached identity and the source markers
- * go first, and each step a store or storage refuses undoes those before it,
- * so the device ends on the old identity or the new one, whole. Rejects
- * with `SecretsNotSaved` when the switch did not happen.
+ * stay as they are, so the account's data does too. The switch is recorded
+ * first; then the attached identity and the source markers are written, the
+ * nsec, which boot reads as the identity and a secure store replaces in
+ * place, and the synced row through `sync`; the record goes last. A step a
+ * store refuses before the nsec undoes those before it and rejects with
+ * `SecretsNotSaved`; a stop anywhere is settled at the next start by
+ * `resolvePendingIdentitySwitch`. `pause` is an e2e build's wait on either
+ * side of the nsec write.
  */
 export const switchStoredIdentity = async (
   store: SecretStore,
   kv: KeyValuePort,
   next: StoredIdentitySwitch,
+  sync: (identity: SyncedIdentityWrite) => Promise<boolean>,
+  pause: () => Promise<void> = async () => {},
 ): Promise<void> => {
   const previousNsec = await store.read(NOSTR_NSEC_STORAGE_KEY);
   if (previousNsec === null)
     throw new SecretsNotSaved([NOSTR_NSEC_STORAGE_KEY]);
-  const previousAttached = await store.read(NOSTR_ATTACHED_NSEC_STORAGE_KEY);
-  const previousSource = kv.getItem(NOSTR_IDENTITY_SOURCE_STORAGE_KEY);
-  const previousSwitchedAt = kv.getItem(
-    NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY,
+  const from: DeviceIdentity = {
+    nsec: previousNsec,
+    attached: await store.read(NOSTR_ATTACHED_NSEC_STORAGE_KEY),
+    source: kv.getItem(NOSTR_IDENTITY_SOURCE_STORAGE_KEY),
+    switchedAt: kv.getItem(NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY),
+  };
+  const to: DeviceIdentity = {
+    nsec: next.nsec,
+    attached: next.attach ?? from.attached,
+    source: next.source,
+    switchedAt:
+      next.switchedAtSec !== null && next.switchedAtSec > 0
+        ? String(next.switchedAtSec)
+        : null,
+  };
+  const synced = syncedWriteOf(to);
+  if (synced === null) throw new SecretsNotSaved([NOSTR_NSEC_STORAGE_KEY]);
+  await writeSecret(
+    store,
+    IDENTITY_SWITCH_PENDING_STORAGE_KEY,
+    JSON.stringify(PendingSwitch.make({ from, to })),
   );
-  const undo: Array<() => Promise<void>> = [];
   try {
-    if (next.attach !== null && next.attach !== previousAttached) {
-      undo.push(() =>
-        previousAttached === null
-          ? store.remove(NOSTR_ATTACHED_NSEC_STORAGE_KEY)
-          : writeSecret(
-              store,
-              NOSTR_ATTACHED_NSEC_STORAGE_KEY,
-              previousAttached,
-            ),
-      );
-      await writeSecret(store, NOSTR_ATTACHED_NSEC_STORAGE_KEY, next.attach);
-    }
-    undo.push(async () => {
-      restoreItem(kv, NOSTR_IDENTITY_SOURCE_STORAGE_KEY, previousSource);
-      restoreItem(
-        kv,
-        NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY,
-        previousSwitchedAt,
-      );
-    });
-    if (!kv.trySetItem(NOSTR_IDENTITY_SOURCE_STORAGE_KEY, next.source))
-      throw new SecretsNotSaved([NOSTR_IDENTITY_SOURCE_STORAGE_KEY]);
-    if (next.switchedAtSec !== null && next.switchedAtSec > 0) {
-      if (
-        !kv.trySetItem(
-          NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY,
-          String(next.switchedAtSec),
-        )
-      )
-        throw new SecretsNotSaved([NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY]);
-    } else kv.removeItem(NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY);
-    await writeSecret(store, NOSTR_NSEC_STORAGE_KEY, next.nsec);
+    await writeAttached(store, to.attached);
+    writeMarkers(kv, to);
+    await pause();
+    await writeSecret(store, NOSTR_NSEC_STORAGE_KEY, to.nsec);
   } catch (error) {
-    if ((await store.read(NOSTR_NSEC_STORAGE_KEY)) !== previousNsec)
-      await writeSecret(store, NOSTR_NSEC_STORAGE_KEY, previousNsec).catch(
-        () => {},
-      );
-    for (const step of undo.reverse()) await step().catch(() => {});
+    await writeDeviceIdentity(store, kv, from)
+      .then(() => store.remove(IDENTITY_SWITCH_PENDING_STORAGE_KEY))
+      .catch(() => {});
     throw error instanceof SecretsNotSaved
       ? error
       : new SecretsNotSaved([NOSTR_NSEC_STORAGE_KEY]);
   }
+  await pause();
+  if (await sync(synced))
+    await store.remove(IDENTITY_SWITCH_PENDING_STORAGE_KEY);
+};
+
+/**
+ * Settles a switch an earlier start left unfinished, before the session is
+ * read. Until the new nsec is stored the device still runs on the old
+ * identity, so the switch is undone; once it is, the new identity is the one
+ * boot reads, so the switch is finished: its attached key and markers now,
+ * and the synced row, returned here, once the database is open. Null when
+ * nothing is left to sync.
+ */
+export const resolvePendingIdentitySwitch = async (
+  store: SecretStore,
+  kv: KeyValuePort,
+): Promise<SyncedIdentityWrite | null> => {
+  const stored = await store.read(IDENTITY_SWITCH_PENDING_STORAGE_KEY);
+  if (stored === null) return null;
+  const pending = decodePendingSwitch(stored);
+  const nsec = await store.read(NOSTR_NSEC_STORAGE_KEY);
+  if (pending._tag === "None" || nsec === null) {
+    await store.remove(IDENTITY_SWITCH_PENDING_STORAGE_KEY);
+    return null;
+  }
+  const { from, to } = pending.value;
+  if (nsec !== to.nsec) {
+    await writeDeviceIdentity(store, kv, from);
+    await store.remove(IDENTITY_SWITCH_PENDING_STORAGE_KEY);
+    reportAppLog({
+      tag: "identitySwitch.pendingUndone",
+      summary:
+        "A switch stopped before the new identity was stored; the device stays on the old one",
+      payload: {},
+    });
+    return null;
+  }
+  await writeDeviceIdentity(store, kv, to);
+  reportAppLog({
+    tag: "identitySwitch.pendingFinished",
+    summary:
+      "A switch stopped after the new identity was stored; the device finishes it",
+    payload: {},
+  });
+  return syncedWriteOf(to);
+};
+
+/** Writes the synced row of a switch `resolvePendingIdentitySwitch` finished, then forgets the switch. */
+export const syncPendingIdentitySwitch = async (
+  store: SecretStore,
+  identity: SyncedIdentityWrite,
+  sync: (identity: SyncedIdentityWrite) => Promise<boolean>,
+): Promise<boolean> => {
+  if (!(await sync(identity))) return false;
+  await store.remove(IDENTITY_SWITCH_PENDING_STORAGE_KEY);
+  return true;
 };

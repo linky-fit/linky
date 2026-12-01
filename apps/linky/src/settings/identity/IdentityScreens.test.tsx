@@ -1,8 +1,8 @@
+import { decodeNsec, encodeNsec, NostrSecretKey } from "@linky-fit/linkstr";
 import {
-  encodeNsec,
-  NostrSecretKey,
-  type ProfileMetadata,
-} from "@linky-fit/linkstr";
+  linkstrConfigAtom,
+  type LinkstrConfig,
+} from "@linky-fit/linkstr-react";
 import {
   SecretsNotSaved,
   type SecretStore,
@@ -36,6 +36,7 @@ import {
   type Mock,
 } from "vitest";
 import { byTestId, press } from "../../../test/dom";
+import type { publishCandidateProfile } from "./publishCandidateProfile";
 import { render, settle } from "../../../test/render";
 
 const CUSTOM = encodeNsec(NostrSecretKey.make(createSecretKey(7)));
@@ -43,7 +44,7 @@ const CUSTOM = encodeNsec(NostrSecretKey.make(createSecretKey(7)));
 const fake: {
   items: Map<string, string>;
   refuseNsec: boolean;
-  publishProfile: Mock<(metadata: ProfileMetadata) => Promise<Exit.Exit<void>>>;
+  publishProfile: Mock<typeof publishCandidateProfile>;
   setIdentity: Mock<(row: unknown) => Effect.Effect<void>>;
   appendNotices: Mock<(input: unknown) => Promise<void>>;
 } = vi.hoisted(() => ({
@@ -71,9 +72,11 @@ vi.mock("../../platform/secretStore", () => {
 vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
   useLinkstrCommands: () => ({
-    publishProfile: fake.publishProfile,
     fetchProfile: async () => Exit.fail("offline"),
   }),
+}));
+vi.mock("./publishCandidateProfile", () => ({
+  publishCandidateProfile: fake.publishProfile,
 }));
 vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useInboxCursorsRepository: () => null,
@@ -130,11 +133,18 @@ const mount = async (identity: "derived" | "custom") => {
     ports: { ...base, lifecycle: { ...base.lifecycle, reload } },
     session: signedInSession({ nsec, slip39Seed: seed }),
   });
-  fake.publishProfile.mockResolvedValue(Exit.succeed(undefined));
+  fake.publishProfile.mockResolvedValue(true);
   fake.setIdentity.mockReturnValue(Effect.void);
+  // The app's runtime, as the shell configured it for the current identity.
+  const runtimeConfig: LinkstrConfig = {
+    secretKey: NostrSecretKey.make(createSecretKey(9)),
+    readRelays: [],
+    writeRelays: [],
+  };
+  registry.set(linkstrConfigAtom, runtimeConfig);
   const container = await render(<NostrIdentityScreen />, registry);
   await settle();
-  return { container, kvItems: items, reload };
+  return { container, kvItems: items, reload, registry, runtimeConfig };
 };
 
 describe("NostrIdentityScreen", () => {
@@ -171,15 +181,19 @@ describe("NostrIdentityScreen", () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it("stays on the old identity and restarts nothing when the device does not keep the new one", async () => {
+  it("stays on the old identity, its runtime and queued sends untouched, and restarts nothing when the device does not keep the new one", async () => {
     vi.mocked(Clipboard.getStringAsync).mockResolvedValue(CUSTOM);
     fake.refuseNsec = true;
-    const { container, kvItems, reload } = await mount("derived");
+    const { container, kvItems, reload, registry, runtimeConfig } =
+      await mount("derived");
     await press(byTestId(container, "paste-nostr-keys"));
     await settle();
     await press(byTestId(document.body, "identity-profile-confirm"));
     await settle();
     expect(fake.publishProfile).toHaveBeenCalledOnce();
+    expect(fake.publishProfile.mock.calls[0]?.[0]).toEqual(decodeNsec(CUSTOM));
+    // The outbox lives in the app's runtime, which never saw the candidate key.
+    expect(registry.get(linkstrConfigAtom)).toBe(runtimeConfig);
     expect(fake.items.get(NOSTR_NSEC_STORAGE_KEY)).toBe(derived);
     expect(fake.items.has(NOSTR_ATTACHED_NSEC_STORAGE_KEY)).toBe(false);
     expect(kvItems.get(NOSTR_IDENTITY_SOURCE_STORAGE_KEY)).toBe("derived");
