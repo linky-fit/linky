@@ -1,5 +1,14 @@
+import { useAtomValue } from "@linky-fit/linkstr-react";
+import { useScannedTextHandler } from "@linky-fit/linky-core/react/wallet/useScannedTextHandler";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
-import { act } from "react";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
+import {
+  ContactId,
+  createId,
+  type ContactsRepository,
+} from "@linky-fit/linksync";
+import { Effect } from "effect";
+import { act, useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "../../test/render";
 import { provideScanCommands } from "../../test/scanCommands";
@@ -23,18 +32,101 @@ vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
 vi.mock("@linky-fit/linky-core/react/contacts/useSaveNpubContact", () => ({
   useSaveNpubContact: () => null,
 }));
+const readModel = await vi.hoisted(async () => {
+  const { Atom: A } = await import("effect/reactivity");
+  return {
+    contacts: A.make<ReadonlyArray<ContactRowLike>>([]),
+    loaded: A.make(true),
+  };
+});
+vi.mock("@linky-fit/linky-core/state/contacts/readModel", () => ({
+  contactsAtom: readModel.contacts,
+  contactsLoadedAtom: readModel.loaded,
+}));
 
 import { InboundLinks } from "./InboundLinks";
 import { inboundLinks } from "./pendingLinks";
 
 const TOKEN_TEXT = "cashu:cashuBexample";
 const NPUB = "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
+const CONTACT_ID = ContactId.orThrow(createId<"Contact">());
+
+const insert = vi.fn<ContactsRepository["insert"]>(() => Effect.void);
+
+/** The wallet owner's scanned-text handler over the contacts read model, handed to the scanner commands as WalletSync hands it. */
+function ScannedTextHandler({
+  provide,
+}: {
+  readonly provide: (handle: (text: string) => Promise<void>) => void;
+}) {
+  const handle = useScannedTextHandler({
+    canPayCashuRequest: () => false,
+    closeScan: () => {},
+    contacts: useAtomValue(readModel.contacts),
+    contactsRepository: { insert },
+    currentNpub: null,
+    extractCashuTokenFromText: () => null,
+    lightningInvoiceAutoPayLimit: 0,
+    lnurlProxyOrigin: null,
+    navigate: openScanned,
+    onchainSendEnabled: false,
+    onContactIdentifierScanned: null,
+    openSavedContact: () => {},
+    payCashuPaymentRequest: async () => {},
+    payLightningInvoiceWithCashu: async () => false,
+    requestLightningInvoiceConfirmation: () => {},
+    requestLinkauthLogin: async () => {},
+    requestLnurlAuthConfirmation: () => {},
+    requestLnurlWithdrawConfirmation: () => {},
+    requestSiteLoginConfirmation: async () => {},
+    saveCashuFromText: async () => {},
+    scanAcceptsBankPayment: false,
+    scanEntryPoint: null,
+    setStatus: () => {},
+    t: (key) => key,
+  });
+  useEffect(() => provide(handle), [handle, provide]);
+  return null;
+}
+
+/** The shell with a `nostr:` link waiting for it, whose contacts read model has answered `loaded`. */
+const openNpubLink = async ({
+  loaded,
+  contacts,
+}: {
+  readonly loaded: boolean;
+  readonly contacts: ReadonlyArray<ContactRowLike>;
+}) => {
+  inboundLinks.offer({
+    link: { _tag: "Text", text: `nostr:${NPUB}` },
+    source: "url",
+  });
+  const registry = makeTestAppRegistry();
+  registry.set(readModel.loaded, loaded);
+  registry.set(readModel.contacts, contacts);
+  const scan = provideScanCommands(registry);
+  let handle: (text: string) => Promise<void> = async () => {};
+  scan.handleScannedText.mockImplementation((text) => handle(text));
+  await render(
+    <>
+      <ScannedTextHandler
+        provide={(next) => {
+          handle = next;
+        }}
+      />
+      <InboundLinks />
+    </>,
+    registry,
+  );
+  return registry;
+};
 
 afterEach(() => {
   wallet.ready = true;
   wallet.hydrated = true;
   inboundLinks.drop();
   openScanned.mockClear();
+  insert.mockClear();
 });
 
 describe("InboundLinks", () => {
@@ -100,5 +192,36 @@ describe("InboundLinks", () => {
 
     expect(openScanned).toHaveBeenCalledExactlyOnceWith(destination);
     expect(scan.handleScannedText).not.toHaveBeenCalled();
+  });
+
+  describe("a nostr: link once the account hydrated", () => {
+    it("waits for the contacts read model and then opens the contact the account already holds", async () => {
+      const registry = await openNpubLink({ loaded: false, contacts: [] });
+
+      expect(insert).not.toHaveBeenCalled();
+      expect(openScanned).not.toHaveBeenCalled();
+
+      await act(async () => {
+        registry.set(readModel.contacts, [{ id: CONTACT_ID, npub: NPUB }]);
+        registry.set(readModel.loaded, true);
+      });
+
+      expect(insert).not.toHaveBeenCalled();
+      expect(openScanned).toHaveBeenCalledExactlyOnceWith({
+        route: "contact",
+        id: CONTACT_ID,
+      });
+    });
+
+    it("saves the npub once when the loaded contacts do not hold it", async () => {
+      await openNpubLink({
+        loaded: true,
+        contacts: [{ id: CONTACT_ID, npub: "npub1someoneelse" }],
+      });
+
+      expect(insert).toHaveBeenCalledOnce();
+      expect(insert.mock.calls[0]?.[0]).toMatchObject({ npub: NPUB });
+      expect(openScanned).not.toHaveBeenCalled();
+    });
   });
 });

@@ -14,7 +14,10 @@ import {
   useContactsRepository,
 } from "@linky-fit/linky-core/react/useLinksync";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+import {
+  contactsAtom,
+  contactsLoadedAtom,
+} from "@linky-fit/linky-core/state/contacts/readModel";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { scanCommandsAtom } from "@linky-fit/linky-core/state/shell/scan";
 import type { ContactId } from "@linky-fit/linksync";
@@ -60,8 +63,8 @@ const sharedProfileSource: SharedProfileLinkSource = {
 };
 
 /**
- * Opens the links from outside the app once a signed-in session has its data
- * and its wallet runtime:
+ * Opens the links from outside the app once a signed-in session has its data,
+ * its contacts read and its wallet runtime:
  * text as the same text typed, through the scanned-text handler and its
  * confirmations; a payment screen with its details; an old route's screen;
  * and a shared profile through the Vite app's handling.
@@ -75,13 +78,15 @@ export function InboundLinks() {
   const navigation = useWalletNavigation();
   // A token received before the wallet runtime is up would be dropped, as the Vite app drops it.
   const walletReady = useLinkshuCommands() !== null;
-  // A restored account's contacts are still arriving; a link read against them could save one twice.
+  // A restored account's contacts arrive with hydration, and the read model holds none before its first read; a link read earlier could save one twice.
   const accountHydrated = useAccountHydrated();
+  const contactsLoaded = useAtomValue(contactsLoadedAtom);
 
   useEffect(() => listenForSystemLinks(), []);
 
   useEffect(() => {
-    if (scan === null || !walletReady || !accountHydrated) return;
+    if (scan === null || !walletReady || !accountHydrated || !contactsLoaded)
+      return;
     const open = () => {
       const entry = inboundLinks.take((link) => !isSharedProfile(link));
       if (entry === null) return;
@@ -110,7 +115,15 @@ export function InboundLinks() {
     };
     open();
     return inboundLinks.subscribe(open);
-  }, [accountHydrated, navigation, salt, scan, tabsAtBottom, walletReady]);
+  }, [
+    accountHydrated,
+    contactsLoaded,
+    navigation,
+    salt,
+    scan,
+    tabsAtBottom,
+    walletReady,
+  ]);
 
   useSharedProfileLink({
     accountHydrated,
