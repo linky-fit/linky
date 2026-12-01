@@ -1,11 +1,11 @@
 import type { SecretRead } from "@linky-fit/linky-core/platform/ports";
 import { testPlatformPorts } from "@linky-fit/linky-core/testing/appRegistry";
 import { NOSTR_NSEC_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { boot } from "./boot";
 import { IDENTITY_SWITCH_PENDING_STORAGE_KEY } from "./settings/identity/storedIdentitySwitch";
 
-/** The phone's secure store: a pending switch record the keychain cannot read now, and a readable nsec. */
+/** The phone's secure store: what the keychain reads, refusing every write. */
 const phone = vi.hoisted(() => ({
   secrets: new Map<string, string>(),
   unreadable: new Set<string>(),
@@ -30,7 +30,9 @@ vi.mock("./platform/ports", () => ({
 vi.mock("./platform/secretStore", () => ({
   deviceSecretStore: {
     read: async () => null,
-    writeSet: async () => {},
+    writeSet: async () => {
+      throw new Error("keychain refused the write");
+    },
     remove: async (key: string) => void phone.removed.push(key),
   },
 }));
@@ -55,6 +57,22 @@ vi.mock(
   }),
 );
 
+beforeEach(() => {
+  phone.removed = [];
+  phone.opened = 0;
+});
+
+const pendingSwitch = (from: string, to: string) =>
+  JSON.stringify({
+    from: { nsec: from, attached: null, source: "derived", switchedAt: null },
+    to: {
+      nsec: to,
+      attached: null,
+      source: "custom",
+      switchedAt: "1700000000",
+    },
+  });
+
 describe("boot", () => {
   it("shows the secure store as unavailable while it cannot read a pending switch, and keeps the switch", async () => {
     phone.secrets = new Map([
@@ -72,4 +90,30 @@ describe("boot", () => {
     expect(phone.opened).toBe(0);
     expect(phone.removed).toEqual([]);
   });
+
+  it.each([
+    ["undoing", "nsec1old"],
+    ["finishing", "nsec1new"],
+  ])(
+    "shows the secure store as unavailable when %s a pending switch fails, and keeps the switch",
+    async (_, activeNsec) => {
+      phone.secrets = new Map([
+        [NOSTR_NSEC_STORAGE_KEY, activeNsec],
+        [
+          IDENTITY_SWITCH_PENDING_STORAGE_KEY,
+          pendingSwitch("nsec1old", "nsec1new"),
+        ],
+      ]);
+      phone.unreadable = new Set();
+
+      const booted = await boot();
+
+      expect(booted?.session).toEqual({
+        _tag: "SecretsUnavailable",
+        cause: "identity switch pending: a store refused to settle it",
+      });
+      expect(phone.opened).toBe(0);
+      expect(phone.removed).toEqual([]);
+    },
+  );
 });

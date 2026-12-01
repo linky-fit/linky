@@ -20,7 +20,10 @@ import { createEvoluRun } from "./platform/evoluRun";
 import { makePlatformPorts } from "./platform/ports";
 import { deviceSecretStore } from "./platform/secretStore";
 import { syncFinishedIdentitySwitch } from "./settings/identity/pendingIdentitySync";
-import { resolvePendingIdentitySwitch } from "./settings/identity/storedIdentitySwitch";
+import {
+  type PendingIdentitySwitch,
+  resolvePendingIdentitySwitch,
+} from "./settings/identity/storedIdentitySwitch";
 
 export interface Booted {
   readonly registry: AtomRegistry.AtomRegistry;
@@ -45,14 +48,18 @@ export const boot = async (): Promise<Booted | null> => {
     ports.lifecycle.reload();
     return null;
   }
-  // A switch whose undo or finish a store refused stays recorded for the next start.
   const pendingSwitch =
     pendingSignOut === "none"
       ? await resolvePendingIdentitySwitch(
           ports.secrets.read,
           deviceSecretStore,
           ports.kv,
-        ).catch(() => null)
+        ).catch(
+          (): PendingIdentitySwitch => ({
+            _tag: "Unavailable",
+            cause: "a store refused to settle it",
+          }),
+        )
       : null;
   const session: SessionState =
     pendingSignOut === "secretsUnavailable"
