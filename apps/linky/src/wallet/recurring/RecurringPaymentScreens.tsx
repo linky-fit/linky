@@ -124,7 +124,7 @@ const useDateFormat = () => {
   return (epochSec: number) => formatter.format(new Date(epochSec * 1000));
 };
 
-function ContactSummaryAvatar({
+export function ContactSummaryAvatar({
   contact,
   size,
 }: {

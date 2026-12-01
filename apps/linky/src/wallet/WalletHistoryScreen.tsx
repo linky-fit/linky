@@ -1,5 +1,12 @@
 import { TransactionId } from "@linky-fit/linksync";
 import {
+  recurringAmountSat,
+  recurringOrderState,
+} from "@linky-fit/recurring-payment";
+import { formatRecurringAmountText } from "@linky-fit/linky-core/lib/recurringAmount";
+import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
+import { useWalletInventory } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
+import {
   historyEntryTime,
   type HistoryEntry,
 } from "@linky-fit/linky-core/lib/onchainTransferHistory";
@@ -11,11 +18,15 @@ import {
   useRecurringPaymentOrders,
 } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders";
 import { useTransactionHistory } from "@linky-fit/linky-core/react/wallet/useTransactionHistory";
-import { formatChatDayLabel } from "@linky-fit/linky-core/utils/formatting";
+import {
+  formatChatDayLabel,
+  formatClockTime,
+} from "@linky-fit/linky-core/utils/formatting";
 import {
   Avatar,
   Button,
   ListRow,
+  opacity,
   Pill,
   Row,
   Section,
@@ -26,6 +37,7 @@ import { useMemo, useState } from "react";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate } from "../navigation/navigate";
 import { OnchainTransferRow } from "./onchain/OnchainParts";
+import { ContactSummaryAvatar } from "./recurring/RecurringPaymentScreens";
 import { TransactionRow } from "./TransactionRow";
 
 const PAGE_SIZE = 50;
@@ -53,33 +65,106 @@ function SectionHeading({ title }: { readonly title: string }) {
   );
 }
 
-/** The recurring payments, each opening its own screen, and the way to add one. */
+/** The recurring payments with their amount, interval and next run, each opening its own screen, and the way to add one. */
 function RecurringPayments() {
-  const { t } = useTranslation();
+  const { lang, t } = useTranslation();
   const { push } = useNavigate();
   const orders = useRecurringPaymentOrders();
   const contacts = useContactSummaries();
+  const mintBalances = useWalletInventory().balances.perMint;
+  const { displayCurrency, fiatRates, formatDisplayedAmountParts } =
+    useDisplayAmounts();
   const addLabel = t("recurringPaymentNewTitle");
+  const mintBalanceSat = (mintUrl: string) =>
+    mintBalances.find((entry) => entry.mint === mintUrl)?.amount ?? 0;
+  const nextDueText = (atSec: number) =>
+    t("recurringNextAt").replace(
+      "{date}",
+      `${formatChatDayLabel(atSec * 1000, lang, t)} ${formatClockTime(atSec, lang)}`,
+    );
   return (
     <Stack gap="$sm">
       <SectionHeading title={t("recurringPaymentsTitle")} />
       <Section grouped>
-        {orders.map((order) => (
-          <ListRow
-            key={order.id}
-            testID="recurring-order-card"
-            title={recurringRecipientLabel(order, contacts)}
-            trailing={
-              <Pill
-                size="sm"
-                tone="neutral"
-                label={describeRecurringInterval(order.schedule.interval, t)}
+        {orders.map((order) => {
+          const state = recurringOrderState(order);
+          const amountSat = recurringAmountSat(order.amount, fiatRates);
+          const underfunded =
+            state === "active" &&
+            amountSat !== null &&
+            mintBalanceSat(order.mintUrl) < amountSat;
+          return (
+            <Stack
+              key={order.id}
+              testID="recurring-order-card"
+              opacity={state === "active" ? 1 : opacity.disabled}
+            >
+              <ListRow
+                leading={
+                  <ContactSummaryAvatar
+                    contact={contacts.get(order.contactId)}
+                  />
+                }
+                title={recurringRecipientLabel(order, contacts)}
+                description={
+                  <Stack gap="$xxs">
+                    {order.note ? (
+                      <Text
+                        variant="caption"
+                        color="$colorSubtle"
+                        numberOfLines={1}
+                        testID="recurring-order-note"
+                      >
+                        {order.note}
+                      </Text>
+                    ) : null}
+                    <Row gap="$sm" flexWrap="wrap" alignItems="center">
+                      <Text variant="caption" color="$colorMuted">
+                        {state === "paused"
+                          ? t("recurringStatusPaused")
+                          : nextDueText(order.schedule.nextDueAtSec)}
+                      </Text>
+                      <Pill
+                        size="sm"
+                        tone="neutral"
+                        label={describeRecurringInterval(
+                          order.schedule.interval,
+                          t,
+                        )}
+                      />
+                      {underfunded ? (
+                        <Text
+                          variant="caption"
+                          color="$warningText"
+                          testID="recurring-underfunded-hint"
+                        >
+                          {t("recurringInsufficientFundsHint")}
+                        </Text>
+                      ) : null}
+                    </Row>
+                  </Stack>
+                }
+                trailing={
+                  <Text
+                    variant="label"
+                    bold
+                    color="$colorStrong"
+                    fontVariant={["tabular-nums"]}
+                  >
+                    {formatRecurringAmountText(order.amount, {
+                      displayCurrency,
+                      fiatRates,
+                      formatSat: formatDisplayedAmountParts,
+                      lang,
+                    })}
+                  </Text>
+                }
+                chevron={false}
+                onPress={() => push({ kind: "recurringPayment", id: order.id })}
               />
-            }
-            chevron={false}
-            onPress={() => push({ kind: "recurringPayment", id: order.id })}
-          />
-        ))}
+            </Stack>
+          );
+        })}
         <ListRow
           leading={<Avatar name={addLabel} icon="Plus" tone="accent" />}
           title={
