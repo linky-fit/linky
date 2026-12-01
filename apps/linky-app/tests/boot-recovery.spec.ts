@@ -9,6 +9,8 @@ import { addContactByNpub } from "./helpers/contacts";
 import { topUp } from "./helpers/wallet";
 import { BOOT_DIAGNOSTIC_TEST_PHRASES } from "../src/utils/bootDiagnosticSecrets.fixture";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
+import { onExpoBuild, openRoute } from "./helpers/routes";
+import { shown } from "./helpers/targets";
 import { EVOLU_RELAY_URL } from "./helpers/stack";
 import {
   EVOLU_WORKER_BUNDLE,
@@ -24,6 +26,10 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("recovers once when the main bundle cannot start", async ({ page }) => {
+  test.skip(
+    onExpoBuild(),
+    "The Expo app has no boot shell yet: no reload to recover a failed start, boot watchdog or stored boot diagnostics.",
+  );
   let mainBundleRequests = 0;
 
   await page.addInitScript(() => {
@@ -75,6 +81,10 @@ test("recovers once when the main bundle cannot start", async ({ page }) => {
 test("does not reload forever when session storage is unavailable", async ({
   page,
 }) => {
+  test.skip(
+    onExpoBuild(),
+    "The Expo app has no boot shell yet: no reload to recover a failed start, boot watchdog or stored boot diagnostics.",
+  );
   let mainBundleRequests = 0;
 
   await page.addInitScript(() => {
@@ -104,6 +114,10 @@ test("does not reload forever when session storage is unavailable", async ({
 });
 
 test("recovers when the authenticated app never commits", async ({ page }) => {
+  test.skip(
+    onExpoBuild(),
+    "The Expo app has no boot shell yet: no reload to recover a failed start, boot watchdog or stored boot diagnostics.",
+  );
   const nsec = nip19.nsecEncode(generateSecretKey());
   const mnemonic = generateMnemonic(wordlist, 128);
   let databaseWorkerRequests = 0;
@@ -155,6 +169,9 @@ test("Evolu's SQLite rides out a pool lock failure before or after other acquisi
   page,
 }) => {
   await page.setViewportSize(MOBILE_VIEWPORT);
+  const contactCards = shown(
+    page.locator('[data-guide="contact-card"], [data-testid^=contact-row-]'),
+  );
   await setBaseStorage(page);
   await setSeedLoginStorage(page, await createSeedIdentity());
   await page.addInitScript((relay) => {
@@ -166,8 +183,8 @@ test("Evolu's SQLite rides out a pool lock failure before or after other acquisi
   await page.goto("/#wallet");
   await expect(page.getByLabel("Available balance")).toBeVisible();
   await addContactByNpub(page, (await createSeedIdentity()).npub);
-  await page.goto("/#contacts");
-  await expect(page.locator('[data-guide="contact-card"]')).toHaveCount(1);
+  await openRoute(page, "contacts");
+  await expect(contactCards).toHaveCount(1);
 
   let faults = 0;
   page.on("console", (message) => {
@@ -208,13 +225,13 @@ test("Evolu's SQLite rides out a pool lock failure before or after other acquisi
       const faultsBefore = faults;
       failureTiming = timing;
       await page.reload();
-      await expect(page.locator('[data-guide="contact-card"]')).toHaveCount(1);
+      await expect(contactCards).toHaveCount(1);
       // A reload would load the faulty worker again and count another fault.
       expect(faults).toBe(faultsBefore + 1);
     });
   }
   await page.reload();
-  await expect(page.locator('[data-guide="contact-card"]')).toHaveCount(1);
+  await expect(contactCards).toHaveCount(1);
 });
 
 // One test covers both shell branches: an old previous attempt is redacted in
@@ -222,6 +239,10 @@ test("Evolu's SQLite rides out a pool lock failure before or after other acquisi
 test("redacts stored diagnostics before shell recovery and export", async ({
   page,
 }) => {
+  test.skip(
+    onExpoBuild(),
+    "The Expo app has no boot shell yet: no reload to recover a failed start, boot watchdog or stored boot diagnostics.",
+  );
   const nsec = `nsec1${"q".repeat(58)}`;
   const cashu = `cashuA${"a".repeat(40)}`;
   const leakyAttempt = (currentStage: string) => ({
