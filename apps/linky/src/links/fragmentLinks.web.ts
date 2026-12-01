@@ -29,24 +29,22 @@ const offerFragmentLink = (link: InboundLink, fragment: string): void => {
 };
 
 /**
- * Reads the fragment the page loaded with, before the router reads the URL:
- * an old `#route` link becomes its path, salted with `salt`, and a payload
- * (a token, a shared profile, a site's login, a payment screen's details)
- * goes to the inbound links, never into a path.
+ * Takes the fragment the page loaded with out of the address bar before the
+ * router reads the URL, whatever the path: an old `#route` link on the root
+ * URL becomes its path, salted with `salt`; any other fragment (a payload, or
+ * a route opened on another path) goes to the inbound links as a link opened
+ * in the running page does, never into a path or a route parameter.
  */
 export const acceptStartFragment = (salt: string): void => {
   const { hash, origin, pathname, search } = window.location;
   const link = readInboundFragment(hash);
   if (link === null) return;
-  if (link._tag !== "Route") {
-    offerFragmentLink(link, hash);
-    return;
-  }
-  const path = legacyHashRedirect(
-    `${origin}${pathname}${search}#${link.route}`,
-    salt,
-  );
-  if (path !== null) window.history.replaceState(null, "", path);
+  const path =
+    link._tag === "Route"
+      ? legacyHashRedirect(`${origin}${pathname}${search}#${link.route}`, salt)
+      : null;
+  if (path === null) offerFragmentLink(link, hash);
+  else window.history.replaceState(null, "", path);
 };
 
 /** A link opened in the running page arrives as a hash change; the signed-in shell opens it, a route included. */
