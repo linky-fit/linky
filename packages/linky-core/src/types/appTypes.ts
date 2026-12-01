@@ -2,7 +2,6 @@ import type { TransactionId } from "@linky-fit/linksync";
 import type { ContactId } from "../lib/evoluIds";
 import type { ContactWithChatState } from "../lib/contactChatState";
 import type { WriteOutcome } from "../lib/storeWrite";
-import type { I18nKey } from "../i18n/index";
 import type { ProfileStatusCurrency } from "../lib/nostrStatus";
 import type {
   Pubkey,
@@ -209,14 +208,6 @@ export type ContactsGuideKey =
   | "listings"
   | "beacon"
   | "support";
-
-export interface ContactsGuideStep {
-  bodyKey: I18nKey;
-  ensure?: () => void;
-  id: string;
-  selector: string;
-  titleKey: I18nKey;
-}
 
 /** The add-contact page: finding someone, or filling in their details. */
 export type ContactNewStep = "search" | "details";

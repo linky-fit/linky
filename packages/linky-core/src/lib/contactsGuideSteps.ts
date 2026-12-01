@@ -22,20 +22,57 @@ export type ContactsGuideScreen =
   | "topupInvoice"
   | "wallet";
 
+/** What a step highlights: the Vite app marks the element with this name in `data-testid` or `data-guide`, the Expo app registers it as a tour target. */
+export type ContactsGuideTarget =
+  | "beacon-switch"
+  | "cash-intent"
+  | "chat-input"
+  | "chat-pay"
+  | "chat-request"
+  | "collaboration-cash"
+  | "collaboration-listings"
+  | "collaboration-proxy"
+  | "contact-add-button"
+  | "contact-card"
+  | "contact-edit"
+  | "contact-group"
+  | "copy-seed"
+  | "listing-add"
+  | "listing-audience"
+  | "listing-side"
+  | "open-collaboration"
+  | "open-master-keys"
+  | "open-menu"
+  | "open-support-linky"
+  | "open-wallet"
+  | "pay-step3"
+  | "profile-edit"
+  | "profile-ln-address"
+  | "profile-qr"
+  | "profile-qr-button"
+  | "proxy-earn"
+  | "proxy-scan"
+  | "scan-contact-button"
+  | "support-submit"
+  | "topup-invoice-qr"
+  | "topup-show-invoice"
+  | "wallet-send"
+  | "wallet-topup";
+
 export interface ContactsGuideStepView {
   readonly bodyKey: I18nKey;
   readonly id: string;
   /** The screen the step happens on. */
   readonly route: ContactsGuideScreen;
-  readonly selector: string;
   /** The step's screen shows the contact the walkthrough leads to. */
   readonly showsTarget: boolean;
+  readonly target: ContactsGuideTarget;
   readonly titleKey: I18nKey;
 }
 
 const step = (
   id: string,
-  selector: string,
+  target: ContactsGuideTarget,
   titleKey: I18nKey,
   bodyKey: I18nKey,
   route: ContactsGuideScreen,
@@ -44,8 +81,8 @@ const step = (
   bodyKey,
   id,
   route,
-  selector,
   showsTarget,
+  target,
   titleKey,
 });
 
@@ -57,28 +94,28 @@ export const CONTACTS_GUIDE_STEPS: Record<
   add_contact: [
     step(
       "add_contact_1",
-      '[data-testid="profile-qr-button"]',
+      "profile-qr-button",
       "guideAddContactStep1Title",
       "guideAddContactStep1Body",
       "contacts",
     ),
     step(
       "add_contact_2",
-      '[data-guide="profile-qr"]',
+      "profile-qr",
       "guideAddContactStep2Title",
       "guideAddContactStep2Body",
       "profile",
     ),
     step(
       "add_contact_3",
-      '[data-guide="contact-add-button"]',
+      "contact-add-button",
       "guideAddContactStep3Title",
       "guideAddContactStep3Body",
       "contacts",
     ),
     step(
       "add_contact_4",
-      '[data-guide="scan-contact-button"]',
+      "scan-contact-button",
       "guideAddContactStep4Title",
       "guideAddContactStep4Body",
       "contactNew",
@@ -87,35 +124,35 @@ export const CONTACTS_GUIDE_STEPS: Record<
   topup: [
     step(
       "topup_1",
-      '[data-testid="open-wallet"]',
+      "open-wallet",
       "guideTopupStep1Title",
       "guideTopupStep1Body",
       "contacts",
     ),
     step(
       "topup_2",
-      '[data-guide="wallet-topup"]',
+      "wallet-topup",
       "guideTopupStep2Title",
       "guideTopupStep2Body",
       "wallet",
     ),
     step(
       "topup_3",
-      '[data-guide="topup-show-invoice"]',
+      "topup-show-invoice",
       "guideTopupStep3Title",
       "guideTopupStep3Body",
       "topup",
     ),
     step(
       "topup_4",
-      '[data-testid="topup-invoice-qr"]',
+      "topup-invoice-qr",
       "guideTopupStep4Title",
       "guideTopupStep4Body",
       "topupInvoice",
     ),
     step(
       "topup_5",
-      '[data-guide="chat-request"]',
+      "chat-request",
       "guideTopupStep5Title",
       "guideTopupStep5Body",
       "chat",
@@ -125,14 +162,14 @@ export const CONTACTS_GUIDE_STEPS: Record<
   pay: [
     step(
       "pay_1",
-      '[data-guide="contact-card"]',
+      "contact-card",
       "guidePayStep1Title",
       "guidePayStep1Body",
       "contacts",
     ),
     step(
       "pay_2",
-      '[data-guide="chat-pay"]',
+      "chat-pay",
       "guidePayStep2Title",
       "guidePayStep2Body",
       "chat",
@@ -140,7 +177,7 @@ export const CONTACTS_GUIDE_STEPS: Record<
     ),
     step(
       "pay_3",
-      '[data-guide="pay-step3"]',
+      "pay-step3",
       "guidePayStep3Title",
       "guidePayStep3Body",
       "contactPay",
@@ -148,7 +185,7 @@ export const CONTACTS_GUIDE_STEPS: Record<
     ),
     step(
       "pay_4",
-      '[data-guide="wallet-send"]',
+      "wallet-send",
       "guidePayStep4Title",
       "guidePayStep4Body",
       "wallet",
@@ -157,14 +194,14 @@ export const CONTACTS_GUIDE_STEPS: Record<
   message: [
     step(
       "message_1",
-      '[data-guide="contact-card"]',
+      "contact-card",
       "guideMessageStep1Title",
       "guideMessageStep1Body",
       "contacts",
     ),
     step(
       "message_2",
-      '[data-guide="chat-input"]',
+      "chat-input",
       "guideMessageStep2Title",
       "guideMessageStep2Body",
       "chat",
@@ -174,21 +211,21 @@ export const CONTACTS_GUIDE_STEPS: Record<
   backup_keys: [
     step(
       "backup_keys_1",
-      '[data-testid="open-menu"]',
+      "open-menu",
       "guideBackupKeysStep1Title",
       "guideBackupKeysStep1Body",
       "contacts",
     ),
     step(
       "backup_keys_2",
-      '[data-testid="open-master-keys"]',
+      "open-master-keys",
       "guideBackupKeysStep2Title",
       "guideBackupKeysStep2Body",
       "settings",
     ),
     step(
       "backup_keys_3",
-      '[data-guide="copy-seed"]',
+      "copy-seed",
       "guideBackupKeysStep3Title",
       "guideBackupKeysStep3Body",
       "settingsMasterKeys",
@@ -197,21 +234,21 @@ export const CONTACTS_GUIDE_STEPS: Record<
   linky_name: [
     step(
       "linky_name_1",
-      '[data-testid="profile-qr-button"]',
+      "profile-qr-button",
       "guideLinkyNameStep1Title",
       "guideLinkyNameStep1Body",
       "contacts",
     ),
     step(
       "linky_name_2",
-      '[data-guide="profile-edit"]',
+      "profile-edit",
       "guideLinkyNameStep2Title",
       "guideLinkyNameStep2Body",
       "profile",
     ),
     step(
       "linky_name_3",
-      '[data-guide="profile-ln-address"]',
+      "profile-ln-address",
       "guideLinkyNameStep3Title",
       "guideLinkyNameStep3Body",
       "profileEdit",
@@ -220,14 +257,14 @@ export const CONTACTS_GUIDE_STEPS: Record<
   groups: [
     step(
       "groups_1",
-      '[data-guide="contact-card"]',
+      "contact-card",
       "guideGroupsStep1Title",
       "guideGroupsStep1Body",
       "contacts",
     ),
     step(
       "groups_2",
-      '[data-guide="contact-edit"]',
+      "contact-edit",
       "guideGroupsStep2Title",
       "guideGroupsStep2Body",
       "chat",
@@ -235,7 +272,7 @@ export const CONTACTS_GUIDE_STEPS: Record<
     ),
     step(
       "groups_3",
-      '[data-guide="contact-group"]',
+      "contact-group",
       "guideGroupsStep3Title",
       "guideGroupsStep3Body",
       "contactEdit",
@@ -243,7 +280,7 @@ export const CONTACTS_GUIDE_STEPS: Record<
     ),
     step(
       "groups_4",
-      '[data-guide="chat-input"]',
+      "chat-input",
       "guideGroupsStep4Title",
       "guideGroupsStep4Body",
       "chat",
@@ -253,28 +290,28 @@ export const CONTACTS_GUIDE_STEPS: Record<
   proxy_payment: [
     step(
       "proxy_payment_1",
-      '[data-testid="open-collaboration"]',
+      "open-collaboration",
       "guideProxyPaymentStep1Title",
       "guideProxyPaymentStep1Body",
       "contacts",
     ),
     step(
       "proxy_payment_2",
-      '[data-guide="collaboration-proxy"]',
+      "collaboration-proxy",
       "guideProxyPaymentStep2Title",
       "guideProxyPaymentStep2Body",
       "collaboration",
     ),
     step(
       "proxy_payment_3",
-      '[data-guide="proxy-scan"]',
+      "proxy-scan",
       "guideProxyPaymentStep3Title",
       "guideProxyPaymentStep3Body",
       "proxyPayments",
     ),
     step(
       "proxy_payment_4",
-      '[data-guide="proxy-earn"]',
+      "proxy-earn",
       "guideProxyPaymentStep4Title",
       "guideProxyPaymentStep4Body",
       "proxyPayments",
@@ -283,35 +320,35 @@ export const CONTACTS_GUIDE_STEPS: Record<
   listings: [
     step(
       "listings_1",
-      '[data-testid="open-collaboration"]',
+      "open-collaboration",
       "guideListingsStep1Title",
       "guideListingsStep1Body",
       "contacts",
     ),
     step(
       "listings_2",
-      '[data-guide="collaboration-listings"]',
+      "collaboration-listings",
       "guideListingsStep2Title",
       "guideListingsStep2Body",
       "collaboration",
     ),
     step(
       "listings_3",
-      '[data-guide="listing-add"]',
+      "listing-add",
       "guideListingsStep3Title",
       "guideListingsStep3Body",
       "listings",
     ),
     step(
       "listings_4",
-      '[data-guide="listing-side"]',
+      "listing-side",
       "guideListingsStep4Title",
       "guideListingsStep4Body",
       "listingNew",
     ),
     step(
       "listings_5",
-      '[data-guide="listing-audience"]',
+      "listing-audience",
       "guideListingsStep5Title",
       "guideListingsStep5Body",
       "listingNew",
@@ -320,28 +357,28 @@ export const CONTACTS_GUIDE_STEPS: Record<
   beacon: [
     step(
       "beacon_1",
-      '[data-testid="open-collaboration"]',
+      "open-collaboration",
       "guideBeaconStep1Title",
       "guideBeaconStep1Body",
       "contacts",
     ),
     step(
       "beacon_2",
-      '[data-guide="collaboration-cash"]',
+      "collaboration-cash",
       "guideBeaconStep2Title",
       "guideBeaconStep2Body",
       "collaboration",
     ),
     step(
       "beacon_3",
-      '[data-guide="beacon-switch"]',
+      "beacon-switch",
       "guideBeaconStep3Title",
       "guideBeaconStep3Body",
       "cash",
     ),
     step(
       "beacon_4",
-      '[data-guide="cash-intent"]',
+      "cash-intent",
       "guideBeaconStep4Title",
       "guideBeaconStep4Body",
       "cash",
@@ -350,21 +387,21 @@ export const CONTACTS_GUIDE_STEPS: Record<
   support: [
     step(
       "support_1",
-      '[data-testid="open-menu"]',
+      "open-menu",
       "guideBackupKeysStep1Title",
       "guideBackupKeysStep1Body",
       "contacts",
     ),
     step(
       "support_2",
-      '[data-testid="open-support-linky"]',
+      "open-support-linky",
       "guideSupportStep2Title",
       "guideSupportStep2Body",
       "settings",
     ),
     step(
       "support_3",
-      '[data-guide="support-submit"]',
+      "support-submit",
       "guideSupportStep3Title",
       "guideSupportStep3Body",
       "settingsSupport",
