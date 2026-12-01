@@ -20,4 +20,5 @@ export const EXPO_SPECS: ReadonlyArray<string> = [
   "evolu-sync.spec.ts",
   "block-contact.spec.ts",
   "restore.spec.ts",
+  "lightning-address-identity.spec.ts",
 ];

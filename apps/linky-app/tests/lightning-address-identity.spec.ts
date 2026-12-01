@@ -20,7 +20,7 @@ import {
   setBaseStorage,
   waitForNetworkReady,
 } from "./helpers/appState";
-import { addContactByNpub } from "./helpers/contacts";
+import { addContactByNpub, unknownContactRows } from "./helpers/contacts";
 import {
   createSeedIdentity,
   setSeedLoginStorage,
@@ -33,6 +33,8 @@ import {
   sendDirectMessage,
   watchNostrInbox,
 } from "./helpers/relay";
+import { expectRoute, onExpoBuild, openRoute } from "./helpers/routes";
+import { guided, shown } from "./helpers/targets";
 import { topUp } from "./helpers/wallet";
 
 const ADDRESS_HOST = "pay.test";
@@ -131,17 +133,23 @@ const addContactByLightningAddress = async (
   address: string,
 ): Promise<string> => {
   const before = new Set((await liveContacts(page)).map((row) => row.id));
-  await page.goto("/#contacts");
-  await page.locator("[data-guide='contact-add-button']").first().click();
-  await page.waitForURL(/#contact\/new$/);
-  const search = page.locator("[data-guide='contact-search-input']");
+  await openRoute(page, "contacts");
+  await guided(page, "contact-add-button").first().click();
+  if (onExpoBuild()) await expectRoute(page, "contact/new");
+  else await page.waitForURL(/#contact\/new$/);
+  const search = guided(page, "contact-search-input");
   await search.fill(address);
   await search.press("Enter");
   await page
     .getByRole("button", { name: "Save lightning address", exact: true })
     .click({ timeout: 30_000 });
   await page.getByLabel("Name").fill(name);
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  // The Expo form saves from its top bar.
+  await (
+    onExpoBuild()
+      ? guided(page, "contact-save")
+      : page.getByRole("button", { name: "Add", exact: true })
+  ).click();
   let id = "";
   await expect
     .poll(async () => {
@@ -155,10 +163,7 @@ const addContactByLightningAddress = async (
   return id;
 };
 
-const unknownSenderCards = (page: Page) =>
-  page.locator(
-    "[data-guide='contact-card'][data-guide-contact-id^='unknown:']",
-  );
+const unknownSenderCards = (page: Page) => unknownContactRows(page);
 
 /** The attacker copies the address into their own profile and writes once. */
 const copyAddressAndWrite = async (
@@ -172,7 +177,7 @@ const copyAddressAndWrite = async (
     name: "Mallory",
   });
   await sendDirectMessage(attacker.nsec, victim.identity.npub, "Hi, it's me");
-  await victim.page.goto("/#contacts");
+  await openRoute(victim.page, "contacts");
   await expect(unknownSenderCards(victim.page)).toHaveCount(unknownSenders, {
     timeout: 30_000,
   });
@@ -230,31 +235,38 @@ test("a copied address neither takes over a contact nor receives its payments, a
     });
 
     await test.step("Alice is paid over Nostr, never the attacker", async () => {
-      await victim.page.goto(`/#contact/${encodeURIComponent(aliceId)}/pay`);
+      await openRoute(
+        victim.page,
+        `contact/${encodeURIComponent(aliceId)}/pay`,
+      );
       await enterAmount(victim.page, PAYMENT_SAT);
-      await victim.page.locator("[data-guide='pay-send']").click();
+      await guided(victim.page, "pay-send").click();
 
-      await alice.page.goto("/#wallet");
+      await openRoute(alice.page, "wallet");
       await expect
         .poll(() => readBalanceSat(alice.page), { timeout: 60_000 })
         .toBeGreaterThan(0);
-      await attacker.page.goto("/#wallet");
+      await openRoute(attacker.page, "wallet");
       expect(await readBalanceSat(attacker.page)).toBe(0);
     });
 
     await test.step("Bob is paid over Lightning", async () => {
-      await victim.page.goto(`/#contact/${encodeURIComponent(bobId)}/pay`);
+      await openRoute(victim.page, `contact/${encodeURIComponent(bobId)}/pay`);
       await enterAmount(victim.page, PAYMENT_SAT);
-      await victim.page.locator("[data-guide='pay-send']").click();
-      await expect(victim.page).toHaveURL(/#payln\/bob%40pay\.test$/);
+      await guided(victim.page, "pay-send").click();
+      // The Expo path holds no address; the pay screen takes it from memory.
+      if (onExpoBuild()) await expectRoute(victim.page, "payln");
+      else await expect(victim.page).toHaveURL(/#payln\/bob%40pay\.test$/);
       // Paying a chosen contact still names it.
-      await expect(victim.page.getByText("Bob", { exact: true })).toBeVisible();
+      await expect(
+        shown(victim.page.getByText("Bob", { exact: true })),
+      ).toBeVisible();
       await victim.page
         .getByRole("button", { name: "Pay", exact: true })
         .click();
 
       await expect.poll(() => victim.invoicedUsers).toEqual(["bob"]);
-      await victim.page.goto("/#wallet");
+      await openRoute(victim.page, "wallet");
       await expect
         .poll(() => readBalanceSat(victim.page))
         .toBeLessThanOrEqual(FUNDING_SAT - 2 * PAYMENT_SAT);
