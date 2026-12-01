@@ -5,6 +5,7 @@ import { router } from "expo-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { byTestId, press } from "../../test/dom";
 import { render } from "../../test/render";
+import { provideScanCommands } from "../../test/scanCommands";
 
 const inventory: {
   loaded: boolean;
@@ -38,16 +39,18 @@ describe("WalletHome", () => {
     ).toContain("2,100");
   });
 
-  it("opens the history, the top-up and the send screen", async () => {
-    const container = await render(<WalletHome />);
+  it("opens the history and the top-up, and sends through the send scanner", async () => {
+    const registry = makeTestAppRegistry();
+    const scan = provideScanCommands(registry);
+    const container = await render(<WalletHome />, registry);
     await press(byTestId(container, "wallet-history-button"));
     await press(byTestId(container, "wallet-receive"));
     await press(byTestId(container, "wallet-send"));
     expect(vi.mocked(router.push).mock.calls).toEqual([
       ["/wallet/history"],
       ["/wallet/topup"],
-      ["/wallet/pay"],
     ]);
+    expect(scan.openWalletScan).toHaveBeenCalledOnce();
   });
 
   it("shows tokens waiting for their mint apart from the balance", async () => {

@@ -78,6 +78,10 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "A Nostr contact was saved after the duplicate check. The contact link identifies the new row; the insert itself runs in the background.",
   "contacts.sharedProfileOpened":
     "A profile link (`#add/<npub>` from a linky.fit profile page) was opened once the account hydrated. The contact link identifies the saved or already existing contact whose conversation opens next; created tells which.",
+  "scan.read":
+    "The scanner handed on a code read by the camera, from a picked picture, or pasted into it, before the text is handled as if typed. The payload names its kind (npub, token, invoice, bank payment, login and so on), where it came from and the scanner's entry point; never the text, which can be a token or a login secret.",
+  "links.inboundOpened":
+    "A link from outside the app was handled once a signed-in, hydrated session was there: a web link's fragment or a nostr, cashu, nostrconnect or linky URL. The payload names its kind and where it came from, and whether it waited for sign-in; never the link, which can carry a token or a login secret.",
   "contacts.deleted":
     "User deleted a contact: the contact row (contacts scope) records the deletion time in archivedAtSec and the conversation's read cursor moves there; the row and its messages stay. The contact and conversation links identify both rows.",
   "unknownSenders.messageStored":

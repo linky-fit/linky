@@ -6,7 +6,11 @@ import type {
 } from "@linky-fit/linky-core/types/appTypes";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
+import { byTestId, press } from "../../test/dom";
 import { render } from "../../test/render";
+import { provideScanCommands } from "../../test/scanCommands";
+import { contactScanTargetAtom } from "../scan/contactScanTarget";
 
 interface FakeEditor {
   form: ContactFormState;
@@ -26,12 +30,14 @@ const editor = vi.hoisted(() => ({
     (): Promise<ContactSearchResult> => new Promise(() => {}),
   ),
   open: vi.fn(),
+  addFromIdentifier: vi.fn(async (_identifier: string) => {}),
 }));
 
 vi.mock("@linky-fit/linky-core/react/contacts/useContactEditor", () => ({
   useContactEditorParams: () => ({}),
   useContactEditorWatchers: () => {},
   useContactEditor: () => ({
+    addNewContactFromIdentifier: editor.addFromIdentifier,
     addNewContactFromSearchResult: editor.add,
     contactNewStep: editor.step,
     contactSuggestions: [],
@@ -94,6 +100,17 @@ describe("ContactNewScreen", () => {
       npub: "",
     });
     expect(editor.setStep).toHaveBeenCalledWith("details");
+  });
+
+  it("scans a contact's code and lends the scanner its add while open", async () => {
+    const registry = makeTestAppRegistry();
+    const scan = provideScanCommands(registry);
+    const container = await render(<ContactNewScreen />, registry);
+    await press(byTestId(container, "scan-contact-button"));
+    expect(scan.openScan).toHaveBeenCalledOnce();
+    expect(registry.get(contactScanTargetAtom)?.add).toBe(
+      editor.addFromIdentifier,
+    );
   });
 
   it("moves to the details when a lightning address is prefilled", async () => {

@@ -8,6 +8,7 @@ import { AppRail, SectionListPane } from "../../src/shell/Navigation";
 import { LaneMigrationGate } from "../../src/shell/LaneMigrationGate";
 import { PaidOverlayHost } from "../../src/shell/PaidOverlayHost";
 import { PeopleSync } from "../../src/shell/PeopleSync";
+import { ScanSheet } from "../../src/scan/ScanSheet";
 import { EvoluSync } from "../../src/settings/EvoluSync";
 import { MigrationsSync } from "../../src/shell/MigrationsSync";
 import { SettingsSync } from "../../src/settings/SettingsSync";
@@ -66,6 +67,7 @@ export default function AppShell() {
             <RecurringPaymentsSync />
             <OnchainTransfersSync />
             <WalletOverlays />
+            <ScanSheet />
           </Suspense>
           <Suspense fallback={null}>
             <ContactsTour />

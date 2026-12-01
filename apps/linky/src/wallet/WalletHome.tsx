@@ -8,6 +8,10 @@ import {
   useWalletInventory,
 } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import {
+  scanCommandsAtom,
+  scanIsOpenAtom,
+} from "@linky-fit/linky-core/state/shell/scan";
 import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
 import {
   Button,
@@ -69,12 +73,14 @@ function PendingOnchainTransfers() {
   );
 }
 
-/** The wallet tab: the balance in the display unit, its history, the on-chain transfers in progress, and receive and send. */
+/** The wallet tab: the balance in the display unit, its history, the on-chain transfers in progress, receive, and send through the scanner. */
 export function WalletHome() {
   const topupTarget = useTourTarget("wallet-topup");
   const sendTarget = useTourTarget("wallet-send");
   const { t } = useTranslation();
   const { push } = useNavigate();
+  const scan = useAtomValue(scanCommandsAtom);
+  const scanIsOpen = useAtomValue(scanIsOpenAtom);
   const { config } = useAtomValue(platformAtom);
   const { loaded } = useWalletInventory();
   const { cashuTotalBalance } = useWalletBalance(config.mainMintUrl);
@@ -124,7 +130,9 @@ export function WalletHome() {
           borderRadius="$pill"
           testID="wallet-send"
           ref={sendTarget}
-          onPress={() => push({ kind: "manualPay" })}
+          // As in the Vite app, Send scans; the scanner offers typing the payment.
+          onPress={() => scan?.read().openWalletScan()}
+          disabled={scan === null || scanIsOpen}
         >
           {t("walletSend")}
         </Button>

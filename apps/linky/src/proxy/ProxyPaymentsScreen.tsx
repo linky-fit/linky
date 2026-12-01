@@ -24,6 +24,7 @@ import {
 } from "@linky-fit/ui";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate } from "../navigation/navigate";
+import { ScanButton } from "../scan/ScanButton";
 
 const CURRENCY_LABEL_KEYS: Record<ProfileStatusCurrency, I18nKey> = {
   BRL: "proxyPaymentsProvideBrl",
@@ -86,7 +87,7 @@ export function ProxyPaymentsScreen() {
   })).filter(({ payers }) => payers.length > 0);
 
   return (
-    <AppScreen route={ROUTE}>
+    <AppScreen route={ROUTE} trailing={<ScanButton entryPoint="send" />}>
       <Stack gap="$xxxl" width="100%" maxWidth="$sheetWidth" alignSelf="center">
         <Stack gap="$sm">
           <Text variant="heading" role="heading">
