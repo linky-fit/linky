@@ -6,7 +6,7 @@ import { lnurlProxyFallback } from "./lnurlPay";
 export { parseLnurlAuthTarget } from "@linky-fit/linkshu";
 export type { LnurlAuthAction, LnurlAuthPreview } from "@linky-fit/linkshu";
 
-/** Signs the challenge with the domain's linking key; the callback falls back to the LNURL proxy at `proxyOrigin`. */
+/** Signs the challenge with the domain's linking key; the callback falls back to the LNURL proxy at the origin `proxyOrigin` returns when it is needed. */
 export const submitLnurlAuth = async ({
   nsec,
   preview,
@@ -14,7 +14,7 @@ export const submitLnurlAuth = async ({
 }: {
   nsec: string;
   preview: lnurl.LnurlAuthPreview;
-  proxyOrigin: string | null;
+  proxyOrigin: () => string | null;
 }): Promise<void> => {
   const identity = identityFromNsec(nsec);
   if (!identity) throw new Error("LNURL-auth needs an unlocked identity");
@@ -29,6 +29,6 @@ export const submitLnurlAuth = async ({
           nostrSecretKey: identity.secretKey,
         }),
     },
-    lnurlProxyFallback(proxyOrigin),
+    (url) => lnurlProxyFallback(proxyOrigin())(url),
   );
 };
