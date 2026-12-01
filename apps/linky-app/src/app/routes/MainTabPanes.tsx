@@ -33,7 +33,7 @@ import {
   type DisplayContact,
 } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
-import { useStartContactsGuide } from "../hooks/guide/useContactsGuideControls";
+import { useStartContactsGuide } from "@linky-fit/linky-core/react/guide/useContactsGuideControls";
 import { useContactsOnboarding } from "../hooks/guide/useContactsOnboarding";
 import { useMintIcons } from "../hooks/mint/useMintInfo";
 import { useTranslation } from "../hooks/shell";

@@ -8,7 +8,7 @@ import React from "react";
 import { ContactId } from "@linky-fit/linky-core/lib/evoluIds";
 import { navigateTo } from "../../../hooks/useRouting";
 import type { Route } from "../../../types/route";
-import { CONTACTS_GUIDE_STEPS } from "../../lib/contactsGuideSteps";
+import { CONTACTS_GUIDE_STEPS } from "@linky-fit/linky-core/lib/contactsGuideSteps";
 import {
   hasLinkyNameAtom,
   hasListingsAtom,
@@ -25,7 +25,7 @@ import type {
   ContactsGuideStep,
 } from "@linky-fit/linky-core/types/appTypes";
 import { useBeacon } from "../useBeacon";
-import { useStopContactsGuide } from "./useContactsGuideControls";
+import { useStopContactsGuide } from "@linky-fit/linky-core/react/guide/useContactsGuideControls";
 
 /** The tutorial's sample top-up, so the guide can show a real invoice; a typed amount wins. */
 const SAMPLE_TOPUP_AMOUNT = "10000";

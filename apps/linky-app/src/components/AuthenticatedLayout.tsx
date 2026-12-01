@@ -1,6 +1,6 @@
 import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import { useContactsGuideOverlay } from "../app/hooks/guide/useContactsGuideControls";
+import { useContactsGuideOverlay } from "@linky-fit/linky-core/react/guide/useContactsGuideControls";
 import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
 import { usePaidOverlay, useTranslation } from "../app/hooks/shell";
 import { useLoginCommands } from "../app/hooks/shell/login";
