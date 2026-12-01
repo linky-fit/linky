@@ -31,7 +31,7 @@ import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { useCallback, useRef, type Dispatch, type SetStateAction } from "react";
 import { useCopyText } from "../contacts/clipboard";
 import { uploadStagedFile } from "../files/privateFileUpload";
-import { sendStagedFiles } from "../files/sendOnce";
+import { sendFileOnce, sendStagedFiles } from "../files/sendOnce";
 import { useStagedAttachments } from "../files/stagedAttachments";
 import type { StagedFile } from "../platform/stagedFile";
 import { useConversationComposer } from "./useConversationComposer";
@@ -113,6 +113,32 @@ export const useChatActions = (
     updateLocalNostrMessage: chatWrites.updateLocalNostrMessage,
     privateImages,
   });
+  /** Sends a file as a reply to `message`, once however often asked, as a proxy payment's confirmation goes. */
+  const sendFileReply = useCallback(
+    (file: StagedFile, message: LocalNostrMessage) => {
+      const replyToId = (message.rumorId ?? "").trim();
+      return sendFileOnce(
+        file,
+        async (picked) =>
+          (await sendChatMessage({
+            clearDraft: false,
+            clearReplyContext: true,
+            imageFile: picked,
+            ...(replyToId
+              ? {
+                  replyContext: {
+                    replyToId,
+                    rootMessageId:
+                      (message.rootMessageId ?? "").trim() || replyToId,
+                    replyToContent: message.content.trim() || null,
+                  },
+                }
+              : {}),
+          })) !== "failed",
+      );
+    },
+    [sendChatMessage],
+  );
   // A staged file goes as its own message, as in the Vite app, keeping the draft for the text that follows.
   const sendStagedFile = useCallback(
     async (file: StagedFile) =>
@@ -252,5 +278,6 @@ export const useChatActions = (
     listing,
     react,
     send,
+    sendFileReply,
   };
 };
