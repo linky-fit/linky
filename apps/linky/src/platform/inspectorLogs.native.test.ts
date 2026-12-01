@@ -4,12 +4,14 @@ import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * The phone's SQLite files by path and its open connections; `broken` fails
+ * The phone's SQLite files by path, the journal, WAL and shared-memory files
+ * beside them, and its open connections; `broken` fails
  * every query, `setupFails` every schema creation, `closeFails` every close.
  */
 const disk = vi.hoisted(() => ({
   cache: "file:///data/cache/",
   files: new Map<string, DatabaseSync>(),
+  sidecars: new Set<string>(),
   open: new Set<{ readonly path: string }>(),
   broken: false,
   setupFails: false,
@@ -22,9 +24,16 @@ const isOpen = (path: string) =>
 vi.mock("expo-file-system", () => ({
   Paths: { cache: { uri: disk.cache } },
   File: class {
-    readonly exists: boolean;
+    readonly path: string;
     constructor(directory: string, name: string) {
-      this.exists = disk.files.has(`${directory}/${name}`);
+      this.path = `${directory}/${name}`;
+    }
+    get exists() {
+      return disk.files.has(this.path) || disk.sidecars.has(this.path);
+    }
+    delete() {
+      if (!disk.files.delete(this.path) && !disk.sidecars.delete(this.path))
+        throw new Error("no such file");
     }
   },
 }));
@@ -86,6 +95,8 @@ vi.mock("expo-sqlite", async () => {
       const path = pathOf(name, directory);
       if (isOpen(path)) throw new Error("database is open");
       if (!disk.files.delete(path)) throw new Error("no such database");
+      for (const sidecar of disk.sidecars)
+        if (sidecar.startsWith(`${path}-`)) disk.sidecars.delete(sidecar);
     },
   };
 });
@@ -118,6 +129,7 @@ const LOG_FILE = `${disk.cache}/linky.inspector.db`;
 
 beforeEach(() => {
   disk.files.clear();
+  disk.sidecars.clear();
   disk.open.clear();
   disk.broken = false;
   disk.setupFails = false;
@@ -195,6 +207,20 @@ describe("the inspector's log on a phone", () => {
     disk.files.delete(LOG_FILE);
     await inspectorLogStorage.clear();
     expect(disk.open.size).toBe(0);
+  });
+
+  it("deletes the files SQLite left beside a database the OS purged", async () => {
+    const inspectorLogStorage = await startApp();
+    await inspectorLogStorage.apply({
+      appendedRows: [row(1)],
+      deletedRows: [],
+    });
+    disk.files.delete(LOG_FILE);
+    for (const suffix of ["-journal", "-wal", "-shm"])
+      disk.sidecars.add(`${LOG_FILE}${suffix}`);
+
+    await inspectorLogStorage.clear();
+    expect(disk.sidecars.size).toBe(0);
   });
 
   it("closes a database whose schema it could not create, so clearing still deletes its file", async () => {
