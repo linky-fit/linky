@@ -53,6 +53,21 @@ const saveNpubContact = vi.hoisted(() =>
     npub,
   })),
 );
+/** Link turn deadlines, which pass only when a test passes them. */
+const deadlines = vi.hoisted((): { waiting: Array<() => void> } => ({
+  waiting: [],
+}));
+vi.mock("@linky-fit/linky-core/utils/time", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@linky-fit/linky-core/utils/time")>();
+  return {
+    ...actual,
+    sleep: (ms: number) =>
+      ms === 30_000
+        ? new Promise<void>((resolve) => deadlines.waiting.push(resolve))
+        : actual.sleep(ms),
+  };
+});
 vi.mock("@linky-fit/linky-core/react/contacts/useSaveNpubContact", () => ({
   useSaveNpubContact: () => saveNpubContact,
 }));
@@ -64,7 +79,10 @@ vi.mock("@linky-fit/linky-core/state/contacts/readModel", () => ({
 import { router } from "expo-router";
 import { forgetInboundLinks } from "./forgetInboundLinks";
 import { InboundLinks } from "./InboundLinks";
-import { inboundLinks } from "./pendingLinks";
+import { inboundLinks, LINK_TURN_DEADLINE_MS } from "./pendingLinks";
+
+const passDeadlines = () =>
+  act(async () => deadlines.waiting.splice(0).forEach((pass) => pass()));
 
 const TOKEN_TEXT = "cashu:cashuBexample";
 const NPUB = "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
@@ -144,6 +162,7 @@ const openNpubLink = async ({
 };
 
 afterEach(() => {
+  deadlines.waiting = [];
   wallet.ready = true;
   store.rows = [];
   store.gate = Promise.resolve();
@@ -327,6 +346,11 @@ describe("InboundLinks", () => {
 
   describe("links arriving while one is handled", () => {
     const npubLink = { _tag: "Text", text: `nostr:${NPUB}` } as const;
+    const offerProfileLink = (npub: string) =>
+      inboundLinks.offer({
+        link: { _tag: "SharedProfile", npub },
+        source: "fragment",
+      });
 
     /** Contact inserts the store shows only once the test lets them through. */
     const holdInserts = () => {
@@ -413,6 +437,58 @@ describe("InboundLinks", () => {
           ["cashu:cashuBnext"],
         ]),
       );
+    });
+
+    it("parks its deadline on the queue's own", () => {
+      expect(LINK_TURN_DEADLINE_MS).toBe(30_000);
+    });
+
+    it("saves one contact for a nostr: link opened again after the first one's turn ran out with its insert pending", async () => {
+      const letThrough = holdInserts();
+      await openNpubLink({ loaded: true, contacts: [] });
+      await vi.waitFor(() => expect(insert).toHaveBeenCalledOnce());
+      await passDeadlines();
+      await act(async () =>
+        inboundLinks.offer({ link: npubLink, source: "url" }),
+      );
+      expect(insert).toHaveBeenCalledOnce();
+
+      await act(async () => letThrough());
+
+      await vi.waitFor(() =>
+        expect(openScanned).toHaveBeenCalledExactlyOnceWith({
+          route: "contact",
+          id: insert.mock.calls[0]?.[0].id,
+        }),
+      );
+      expect(insert).toHaveBeenCalledOnce();
+    });
+
+    it("lets a nostr: link of a peer whose shared profile save ran out of turn wait for that save", async () => {
+      offerProfileLink(NPUB);
+      const registry = makeTestAppRegistry();
+      const scan = provideScanCommands(registry);
+      await render(<InboundLinks />, registry);
+      await vi.waitFor(() => expect(saveNpubContact).toHaveBeenCalledOnce());
+      await passDeadlines();
+      await act(async () =>
+        inboundLinks.offer({ link: npubLink, source: "url" }),
+      );
+      expect(scan.handleScannedText).not.toHaveBeenCalled();
+      expect(openScanned).not.toHaveBeenCalled();
+
+      await act(async () => {
+        store.rows = [{ id: NPUB, npub: NPUB }];
+        registry.set(readModel.contacts, [{ id: NPUB, npub: NPUB }]);
+      });
+
+      await vi.waitFor(() =>
+        expect(openScanned).toHaveBeenCalledExactlyOnceWith({
+          route: "contact",
+          id: NPUB,
+        }),
+      );
+      expect(scan.handleScannedText).not.toHaveBeenCalled();
     });
 
     it("opens the contact a shared profile link saved for a nostr: link of the same peer that came while it was handled", async () => {

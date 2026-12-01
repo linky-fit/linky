@@ -26,6 +26,7 @@ export const createPendingLinkStore = () => {
   let pending: PendingInboundLink | null = null;
   let closed = false;
   let turns: Promise<void> = Promise.resolve();
+  let lastOfKey = new Map<string, Promise<void>>();
   const listeners = new Set<() => void>();
   return {
     offer: (entry: PendingInboundLink): void => {
@@ -51,14 +52,29 @@ export const createPendingLinkStore = () => {
      * handled, unless intake closed meanwhile: two handlings of one `nostr:`
      * link would otherwise both read the stored contacts before either saved
      * one. A handling that throws ends its turn; one still unsettled after
-     * `LINK_TURN_DEADLINE_MS` stops holding back the next.
+     * `LINK_TURN_DEADLINE_MS` stops holding back the next, except a handling
+     * with the same `key` (an npub whose contact it may save), which waits for
+     * it however long it takes.
      */
-    handleInTurn: (handle: () => Promise<void>): void => {
+    handleInTurn: (handle: () => Promise<void>, key?: string): void => {
+      const run = (): Promise<void> => {
+        if (key === undefined) return handle();
+        const handled = (lastOfKey.get(key) ?? Promise.resolve()).then(() =>
+          closed ? undefined : handle(),
+        );
+        const done = handled.then(settled, settled);
+        const keys = lastOfKey;
+        keys.set(key, done);
+        void done.then(() => {
+          if (keys.get(key) === done) keys.delete(key);
+        });
+        return handled;
+      };
       turns = turns
         .then(() =>
           closed
             ? undefined
-            : Promise.race([handle(), sleep(LINK_TURN_DEADLINE_MS)]),
+            : Promise.race([run(), sleep(LINK_TURN_DEADLINE_MS)]),
         )
         .then(settled, settled);
     },
@@ -82,6 +98,7 @@ export const createPendingLinkStore = () => {
       closed = false;
       pending = null;
       turns = Promise.resolve();
+      lastOfKey = new Map();
     },
   };
 };
