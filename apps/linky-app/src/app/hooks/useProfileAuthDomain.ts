@@ -83,7 +83,7 @@ import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { localStorageKv, safeLocalStorageSet } from "../../utils/storage";
 import type { FilePickerHandle } from "../../utils/pickFile";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { prepareProfilePicture } from "../lib/profilePicture";
+import { prepareProfilePicture } from "../lib/profilePictureUpload";
 import {
   checkIdentityForSwitch,
   profileForIdentitySwitch,

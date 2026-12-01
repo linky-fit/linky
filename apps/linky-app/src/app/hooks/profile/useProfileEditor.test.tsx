@@ -45,7 +45,7 @@ vi.mock(
 
 const nsec = nip19.nsecEncode(createSecretKey(3));
 
-vi.mock("../../lib/profilePicture", () => ({
+vi.mock("../../lib/profilePictureUpload", () => ({
   prepareProfilePicture: mocks.prepareProfilePicture,
 }));
 
