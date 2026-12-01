@@ -26,7 +26,7 @@ const handOver = async ({
   directory.create({ intermediates: true });
   const file = new File(directory, fileName);
   file.create();
-  file.write(bytes);
+  await file.write(bytes);
   await Sharing.shareAsync(file.uri, { mimeType: type, dialogTitle: title });
 };
 
