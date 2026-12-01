@@ -1,4 +1,10 @@
 import type { InboundLink } from "@linky-fit/linky-core/lib/inboundLink";
+import { sleep } from "@linky-fit/linky-core/utils/time";
+
+/** How long a link's handling that has not settled holds back the next link. */
+export const LINK_TURN_DEADLINE_MS = 30_000;
+
+const settled = () => {};
 
 /** A link waiting for a signed-in, hydrated session. */
 export interface PendingInboundLink {
@@ -19,6 +25,7 @@ export interface PendingInboundLink {
 export const createPendingLinkStore = () => {
   let pending: PendingInboundLink | null = null;
   let closed = false;
+  let turns: Promise<void> = Promise.resolve();
   const listeners = new Set<() => void>();
   return {
     offer: (entry: PendingInboundLink): void => {
@@ -39,6 +46,22 @@ export const createPendingLinkStore = () => {
       entry.release?.();
       return entry;
     },
+    /**
+     * Runs a taken link's handling once every link taken before it was
+     * handled, unless intake closed meanwhile: two handlings of one `nostr:`
+     * link would otherwise both read the stored contacts before either saved
+     * one. A handling that throws ends its turn; one still unsettled after
+     * `LINK_TURN_DEADLINE_MS` stops holding back the next.
+     */
+    handleInTurn: (handle: () => Promise<void>): void => {
+      turns = turns
+        .then(() =>
+          closed
+            ? undefined
+            : Promise.race([handle(), sleep(LINK_TURN_DEADLINE_MS)]),
+        )
+        .then(settled, settled);
+    },
     subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener);
       return () => {
@@ -58,6 +81,7 @@ export const createPendingLinkStore = () => {
     reset: (): void => {
       closed = false;
       pending = null;
+      turns = Promise.resolve();
     },
   };
 };

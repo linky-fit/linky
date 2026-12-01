@@ -152,7 +152,8 @@ afterEach(() => {
   vi.mocked(router.navigate).mockClear();
   inboundLinks.reset();
   openScanned.mockClear();
-  insert.mockClear();
+  insert.mockReset();
+  insert.mockImplementation(() => Effect.void);
 });
 
 describe("InboundLinks", () => {
@@ -321,6 +322,127 @@ describe("InboundLinks", () => {
 
       expect(saveNpubContact).not.toHaveBeenCalled();
       expect(navigated()).toEqual([]);
+    });
+  });
+
+  describe("links arriving while one is handled", () => {
+    const npubLink = { _tag: "Text", text: `nostr:${NPUB}` } as const;
+
+    /** Contact inserts the store shows only once the test lets them through. */
+    const holdInserts = () => {
+      let letThrough = () => {};
+      const through = new Promise<void>((resolve) => (letThrough = resolve));
+      insert.mockImplementation((row) =>
+        Effect.promise(async () => {
+          await through;
+          store.rows = [...store.rows, { id: row.id, npub: row.npub ?? null }];
+        }),
+      );
+      return letThrough;
+    };
+
+    it("saves one contact for the same nostr: link opened twice before the first insert is visible, and opens it the second time", async () => {
+      const letThrough = holdInserts();
+      await openNpubLink({ loaded: true, contacts: [] });
+      await vi.waitFor(() => expect(insert).toHaveBeenCalledOnce());
+      await act(async () =>
+        inboundLinks.offer({ link: npubLink, source: "url" }),
+      );
+
+      await act(async () => letThrough());
+      await vi.waitFor(() => expect(openScanned).toHaveBeenCalledOnce());
+
+      expect(insert).toHaveBeenCalledOnce();
+      expect(openScanned).toHaveBeenCalledWith({
+        route: "contact",
+        id: insert.mock.calls[0]?.[0].id,
+      });
+    });
+
+    it("handles two different links both, the second once the first saved its contact", async () => {
+      const letThrough = holdInserts();
+      await openNpubLink({ loaded: true, contacts: [] });
+      await vi.waitFor(() => expect(insert).toHaveBeenCalledOnce());
+      const destination = {
+        route: "lnAddressPay",
+        lnAddress: "alice@linky.fit",
+      } as const;
+      await act(async () =>
+        inboundLinks.offer({
+          link: { _tag: "Destination", destination },
+          source: "fragment",
+        }),
+      );
+      expect(openScanned).not.toHaveBeenCalled();
+
+      await act(async () => letThrough());
+
+      await vi.waitFor(() =>
+        expect(openScanned).toHaveBeenCalledExactlyOnceWith(destination),
+      );
+      expect(store.rows).toMatchObject([{ npub: NPUB }]);
+    });
+
+    it("handles the next link after a handling that threw", async () => {
+      let fail: (error: Error) => void = () => {};
+      const registry = makeTestAppRegistry();
+      const scan = provideScanCommands(registry);
+      scan.handleScannedText.mockImplementationOnce(
+        () => new Promise<void>((_, reject) => (fail = reject)),
+      );
+      await render(<InboundLinks />, registry);
+      await act(async () =>
+        inboundLinks.offer({
+          link: { _tag: "Text", text: TOKEN_TEXT },
+          source: "url",
+        }),
+      );
+      await act(async () =>
+        inboundLinks.offer({
+          link: { _tag: "Text", text: "cashu:cashuBnext" },
+          source: "url",
+        }),
+      );
+      expect(scan.handleScannedText.mock.calls).toEqual([[TOKEN_TEXT]]);
+
+      await act(async () => fail(new Error("mint down")));
+
+      await vi.waitFor(() =>
+        expect(scan.handleScannedText.mock.calls).toEqual([
+          [TOKEN_TEXT],
+          ["cashu:cashuBnext"],
+        ]),
+      );
+    });
+
+    it("opens the contact a shared profile link saved for a nostr: link of the same peer that came while it was handled", async () => {
+      inboundLinks.offer({
+        link: { _tag: "SharedProfile", npub: NPUB },
+        source: "fragment",
+      });
+      const registry = makeTestAppRegistry();
+      const scan = provideScanCommands(registry);
+      await render(<InboundLinks />, registry);
+      await vi.waitFor(() => expect(saveNpubContact).toHaveBeenCalledOnce());
+      await act(async () =>
+        inboundLinks.offer({ link: npubLink, source: "url" }),
+      );
+      expect(scan.handleScannedText).not.toHaveBeenCalled();
+      expect(openScanned).not.toHaveBeenCalled();
+
+      await act(async () => {
+        store.rows = [{ id: NPUB, npub: NPUB }];
+        registry.set(readModel.contacts, [{ id: NPUB, npub: NPUB }]);
+      });
+
+      await vi.waitFor(() =>
+        expect(openScanned).toHaveBeenCalledExactlyOnceWith({
+          route: "contact",
+          id: NPUB,
+        }),
+      );
+      expect(router.push).toHaveBeenCalledOnce();
+      expect(scan.handleScannedText).not.toHaveBeenCalled();
     });
   });
 
