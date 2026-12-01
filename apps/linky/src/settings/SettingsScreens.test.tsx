@@ -8,6 +8,7 @@ import { displayPrefsAtom } from "@linky-fit/linky-core/state/shell/displayPrefs
 import { payAmountAtom } from "@linky-fit/linky-core/state/wallet/contactPay";
 import { toastsAtom } from "@linky-fit/linky-core/state/shell/toasts";
 import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
+import type { DisplayCurrency } from "@linky-fit/linky-core/utils/displayAmounts";
 import { router } from "expo-router";
 import { act, useState } from "react";
 import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
@@ -51,10 +52,24 @@ vi.mock("@linky-fit/linky-core/react/wallet/useAllowTestMints", () => ({
     },
   }),
 }));
+const syncedCurrencies = await vi.hoisted(async () => {
+  const { Atom } = await import("effect/reactivity");
+  return Atom.make<DisplayCurrency[] | undefined>(undefined);
+});
+vi.mock(
+  "@linky-fit/linky-core/state/shell/displayPrefs",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@linky-fit/linky-core/state/shell/displayPrefs")
+    >()),
+    loadedDisplayCurrenciesAtom: syncedCurrencies,
+  }),
+);
 vi.mock(
   "@linky-fit/linky-core/react/settings/useAllowedDisplayCurrencies",
   () => ({
     useAllowedDisplayCurrencies: () => ({
+      // The device's fallback, which the synced read replaces.
       allowedDisplayCurrencies: ["sat", "usd"],
       // Held, as a write that has not landed yet.
       setAllowedDisplayCurrencies: (value: unknown) => {
@@ -235,21 +250,25 @@ describe("LanguageScreen", () => {
 });
 
 describe("UnitsScreen", () => {
-  it("waits for the synced currencies, then writes the list the switches show", async () => {
-    const loading = await render(<UnitsScreen />);
-    expect(byTestId(loading, "unit-usd")).toBeNull();
+  it("waits for the synced currencies, then shows and edits that list while the device's fallback is still read elsewhere", async () => {
+    const registry = makeTestAppRegistry();
+    const container = await render(<UnitsScreen />, registry);
+    expect(byTestId(container, "unit-usd")).toBeNull();
 
-    fake.settings.set("displayCurrencies", ["sat", "usd"]);
-    const container = await render(<UnitsScreen />);
-    const usd = () => switchIn(byTestId(container, "unit-usd"));
-    await press(usd());
-    expect(usd()?.getAttribute("aria-checked")).toBe("false");
-    await press(usd());
+    fake.settings.set("displayCurrencies", ["sat", "eur"]);
+    await act(async () => registry.set(syncedCurrencies, ["sat", "eur"]));
+    const switchOf = (currency: string) =>
+      switchIn(byTestId(container, `unit-${currency}`));
+    expect(switchOf("eur")?.getAttribute("aria-checked")).toBe("true");
+    expect(switchOf("usd")?.getAttribute("aria-checked")).toBe("false");
+    await press(switchOf("eur"));
+    expect(switchOf("eur")?.getAttribute("aria-checked")).toBe("false");
+    await press(switchOf("eur"));
     expect(fake.writes).toEqual([
       ["displayCurrencies", ["sat"]],
-      ["displayCurrencies", ["sat", "usd"]],
+      ["displayCurrencies", ["sat", "eur"]],
     ]);
-    expect(usd()?.getAttribute("aria-checked")).toBe("true");
+    expect(switchOf("eur")?.getAttribute("aria-checked")).toBe("true");
   });
 });
 
