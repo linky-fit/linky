@@ -35,7 +35,8 @@ import {
 } from "../navigation/navigate";
 import { ScanCamera } from "./ScanCamera";
 import type { ScanCameras } from "./scanCameraProps";
-import { reportScannedText, scanCameraAtom } from "./scanState";
+import { scanOpeningAtom } from "./scanOpening";
+import { scanCameraAtom } from "./scanState";
 import { useSingleFlight } from "../wallet/useSingleFlight";
 
 /** Enough of a value to recognise the format, short enough for one line, as in the Vite app. */
@@ -59,6 +60,7 @@ function OpenScanSheet() {
   const { push } = useNavigate();
   const routeKind = useCurrentRoute()?.kind ?? null;
   const entryPoint = useAtomValue(scanEntryPointAtom);
+  const opening = useAtomValue(scanOpeningAtom);
   const commands = useAtomValue(scanCommandsAtom);
   const [camera, setCamera] = useAtom(scanCameraAtom);
   const [diagnostics, setDiagnostics] = useAtom(scanDiagnosticsAtom);
@@ -92,11 +94,10 @@ function OpenScanSheet() {
           outcome._tag === "Rejected" ? outcome.reason : current.lastRejection,
       }));
       if (outcome._tag !== "Payload") return false;
-      reportScannedText(outcome.payload, "camera", entryPoint);
-      await scan?.handleScannedText(outcome.payload);
+      await opening?.deliver(outcome.payload, "camera");
       return true;
     },
-    [entryPoint, scan, setDiagnostics],
+    [opening, setDiagnostics],
   );
   const onCameras = useCallback(
     (cameras: ScanCameras) =>
@@ -112,11 +113,9 @@ function OpenScanSheet() {
     scan?.closeScan();
     if (routeKind !== destination.kind) push(destination);
   };
-  const paste = useSingleFlight(
-    useCallback(async () => {
-      await scan?.pasteScanValue();
-    }, [scan]),
-  );
+  const paste = useSingleFlight(async () => {
+    await scan?.pasteScanValue();
+  });
 
   const title =
     entryPoint === "contacts"

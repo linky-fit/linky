@@ -10,6 +10,7 @@ import { buttonNamed, press } from "../../test/dom";
 import { render } from "../../test/render";
 import { provideScanCommands } from "../../test/scanCommands";
 import type { ScanCameraProps } from "./scanCameraProps";
+import { createScanOpening, scanOpeningAtom } from "./scanOpening";
 
 const camera = vi.hoisted((): { props: ScanCameraProps | null } => ({
   props: null,
@@ -27,6 +28,10 @@ const openSheet = async (entryPoint: ScanEntryPoint, strict = false) => {
   const registry = makeTestAppRegistry();
   const scan = provideScanCommands(registry);
   registry.set(scanEntryPointAtom, entryPoint);
+  registry.set(
+    scanOpeningAtom,
+    createScanOpening(entryPoint, scan.handleScannedText),
+  );
   registry.set(scanIsOpenAtom, true);
   await render(<ScanSheet />, registry, { strict });
   return scan;
@@ -65,7 +70,9 @@ describe("ScanSheet", () => {
           ),
         );
       });
-      expect(scan.handleScannedText.mock.calls).toEqual([["npub1first"]]);
+      expect(scan.handleScannedText.mock.calls).toEqual([
+        ["npub1first", "send"],
+      ]);
       expect(finished).toEqual([true, true, true]);
     },
   );
