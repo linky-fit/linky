@@ -1,13 +1,11 @@
 import { parseBankPayment } from "@linky-fit/proxy-payment";
 import { Directory, File, Paths } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { Linking, Platform } from "react-native";
+import { Linking } from "react-native";
 import { qrBitmap } from "../proxy/qrBitmap";
 import { saveFile } from "./fileExport";
-import { EXPORT_DIRECTORY } from "./localFiles.native";
+import { openSpaydFile } from "./openSpaydFile";
 import {
-  SPAYD_FILENAME,
-  SPAYD_MIME_TYPE,
   SPD_QR_JPEG_FILENAME,
   SPD_QR_JPEG_MIME_TYPE,
   SPD_SHARE_TITLE,
@@ -51,8 +49,8 @@ export const shareSpdPaymentQrJpeg = async (
 
 /**
  * Opens a bank payment in a bank app: a payme link directly, a Czech SPD
- * code as a `.spayd` file (Android asks which app opens it, iOS offers the
- * share sheet), any other code as the QR JPEG.
+ * code as a `.spayd` file (Android opens it in the app the user picks, iOS
+ * offers the share sheet), any other code as the QR JPEG.
  */
 export const openSpdPaymentInBank = async (
   spdPayload: string,
@@ -66,22 +64,5 @@ export const openSpdPaymentInBank = async (
     await shareSpdPaymentQrJpeg(payment.payload);
     return;
   }
-  if (Platform.OS === "android") {
-    const directory = new Directory(Paths.cache, EXPORT_DIRECTORY);
-    if (directory.exists) directory.delete();
-    directory.create({ intermediates: true });
-    const file = new File(directory, SPAYD_FILENAME);
-    file.create();
-    await file.write(payment.payload);
-    if (!(await file.canPreview({ mimeType: SPAYD_MIME_TYPE })))
-      throw new Error("spd-share-unavailable");
-    await file.preview({ mimeType: SPAYD_MIME_TYPE, title: SPD_SHARE_TITLE });
-    return;
-  }
-  await saveFile({
-    bytes: payment.payload,
-    fileName: SPAYD_FILENAME,
-    type: SPAYD_MIME_TYPE,
-    title: SPD_SHARE_TITLE,
-  });
+  await openSpaydFile(payment.payload);
 };

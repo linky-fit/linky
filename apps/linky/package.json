@@ -52,6 +52,7 @@
     "expo-font": "~58.0.12",
     "expo-image-manipulator": "~58.0.16",
     "expo-image-picker": "~58.0.10",
+    "expo-intent-launcher": "~58.0.3",
     "expo-linking": "~58.0.17",
     "expo-localization": "~58.0.5",
     "expo-network": "~58.0.6",

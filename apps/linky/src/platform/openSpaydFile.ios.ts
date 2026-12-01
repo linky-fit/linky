@@ -1,0 +1,1 @@
+export { openSpaydFile } from "./openSpaydFile";
