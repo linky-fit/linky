@@ -1,11 +1,14 @@
 import { appOwnerFromMnemonic } from "@linky-fit/linksync";
 import { test, expect, type Page } from "@playwright/test";
 import { MOBILE_VIEWPORT, setBaseStorage } from "./helpers/appState";
+import { savedContactId, unknownContactRows } from "./helpers/contacts";
+import { visible } from "./helpers/expoAccounts";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { isHydrated } from "./helpers/linkyHooks";
 import { stubFiatRates } from "./helpers/network";
 import { watchAppErrors } from "./helpers/diagnostics";
 import { sendDirectMessage, watchNostrInbox } from "./helpers/relay";
+import { expectRoute, onExpoBuild, openRoute } from "./helpers/routes";
 import { EVOLU_RELAY_URL, isNostrRelay } from "./helpers/stack";
 
 test("an unknown sender's message reaches a device that has no Nostr relay, and moves when the sender is added", async ({
@@ -31,10 +34,7 @@ test("an unknown sender's message reaches a device that has no Nostr relay, and 
   // This device hears nothing from the Nostr relay; only Evolu can bring the message.
   await evoluOnlyDevice.context.routeWebSocket(isNostrRelay, () => {});
   const devices = [nostrDevice, evoluOnlyDevice];
-  const unknownCard = (page: Page) =>
-    page.locator(
-      "[data-guide='contact-card'][data-guide-contact-id^='unknown:']",
-    );
+  const unknownCard = (page: Page) => unknownContactRows(page);
   try {
     const inboxReady = watchNostrInbox(nostrDevice.page, identity.npub);
     await nostrDevice.page.goto("/#contacts");
@@ -59,20 +59,33 @@ test("an unknown sender's message reaches a device that has no Nostr relay, and 
 
     await test.step("adding the sender moves the message onto the contact on both devices", async () => {
       await unknownCard(nostrDevice.page).click();
-      await nostrDevice.page
-        .getByRole("button", { name: "Add contact", exact: true })
-        .click();
+      // The Expo contacts list below the chat has its own "Add contact" button.
+      await (
+        onExpoBuild()
+          ? visible(nostrDevice.page, "chat-unknown-add")
+          : nostrDevice.page.getByRole("button", {
+              name: "Add contact",
+              exact: true,
+            })
+      ).click();
       // Adding opens the contact's chat once the contact is saved.
-      await expect(nostrDevice.page).toHaveURL(/#chat\/(?!unknown)[^/]+$/);
+      if (onExpoBuild())
+        await expectRoute(
+          nostrDevice.page,
+          `chat/${await savedContactId(nostrDevice.page, unknownSender.npub)}`,
+        );
+      else await expect(nostrDevice.page).toHaveURL(/#chat\/(?!unknown)[^/]+$/);
       await expect(
         nostrDevice.page.getByTestId("chat-bubble").filter({ hasText: text }),
       ).toBeVisible();
-      await evoluOnlyDevice.page.goto("/#contacts");
+      await openRoute(evoluOnlyDevice.page, "contacts");
       await expect(unknownCard(evoluOnlyDevice.page)).toHaveCount(0, {
         timeout: 30_000,
       });
       await evoluOnlyDevice.page
-        .locator("[data-guide='contact-card']")
+        .locator(
+          "[data-guide='contact-card'], [data-testid^=contact-row-]:visible",
+        )
         .first()
         .click();
       await expect(
@@ -94,6 +107,10 @@ test("an unknown sender's message reaches a device that has no Nostr relay, and 
 test("the Evolu wait status reserves space below the mobile navigation", async ({
   page,
 }, testInfo) => {
+  test.skip(
+    onExpoBuild(),
+    "The Expo app holds an account awaiting its first hydration on a full screen, with no status banner in the shell.",
+  );
   await page.setViewportSize({ width: 390, height: 844 });
   await setBaseStorage(page);
   const identity = await createSeedIdentity();

@@ -12,7 +12,7 @@ import {
   MOBILE_VIEWPORT,
   setBaseStorage,
 } from "./helpers/appState";
-import { addContactByNpub } from "./helpers/contacts";
+import { addContactByNpub, contactRow } from "./helpers/contacts";
 import { watchAppErrors } from "./helpers/diagnostics";
 import {
   createSeedIdentity,
@@ -26,6 +26,7 @@ import {
   waitForMuteListOnRelay,
   watchNostrInbox,
 } from "./helpers/relay";
+import { expectRoute, onExpoBuild, openRoute } from "./helpers/routes";
 
 test.use({ actionTimeout: 20_000 });
 
@@ -51,7 +52,7 @@ const openDevice = async (
 };
 
 const openBlockedPage = async (page: Page) => {
-  await page.goto("/#settings");
+  await openRoute(page, "settings");
   await page.getByText("Blocked", { exact: true }).click();
 };
 
@@ -71,11 +72,9 @@ test("blocks a deleted contact from the toast and unblocks it in Settings, on bo
   try {
     const hynekId = await addContactByNpub(page, hynek.npub);
     const card = (on: Page) =>
-      on.locator(
-        `[data-guide='contact-card'][data-guide-contact-id='${hynekId}']`,
-      );
+      contactRow(on, { id: hynekId, npub: hynek.npub });
     const blockedRow = (on: Page) => on.getByTestId(`blocked-${hynekPubkey}`);
-    await secondPage.goto("/#contacts");
+    await openRoute(secondPage, "contacts");
     await expect(card(secondPage)).toBeVisible({ timeout: 30_000 });
     await openBlockedPage(secondPage);
     await expect(
@@ -83,13 +82,14 @@ test("blocks a deleted contact from the toast and unblocks it in Settings, on bo
     ).toBeVisible();
 
     await test.step("deleting offers to block, and blocking publishes the mute list", async () => {
-      await page.goto(`/#contact/${hynekId}/edit`);
+      await openRoute(page, `contact/${hynekId}/edit`);
       await page
         .getByRole("banner")
         .getByRole("button", { name: "Delete contact", exact: true })
         .click();
       // The edit page has its own Block button, so wait until the deletion left it.
-      await page.waitForURL(/#contacts$/);
+      if (onExpoBuild()) await expectRoute(page, "contacts");
+      else await page.waitForURL(/#contacts$/);
       await page.getByRole("button", { name: "Block", exact: true }).click();
       await expect(page.getByText("Contact blocked.")).toBeVisible();
       await waitForMuteListOnRelay(dave.npub, hynekPubkey);
@@ -128,7 +128,7 @@ test("blocks a deleted contact from the toast and unblocks it in Settings, on bo
         afterDeletionSec(),
       );
       for (const { page: device } of devices) {
-        await device.goto("/#contacts");
+        await openRoute(device, "contacts");
         await expect(card(device)).toBeVisible();
         await card(device).click();
         const bubbles = device.getByTestId("chat-bubble");
