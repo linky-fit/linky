@@ -1,11 +1,13 @@
 import { Stack } from "@linky-fit/ui";
 import { useState, type ComponentType, type ReactNode, type Ref } from "react";
 import type { Screen } from "../copy";
+import { ChatJumpScreen } from "./chatJump";
 import { ChatPayFlowScreen } from "./chatPay";
 import { ChatRequestFlowScreen } from "./chatRequest";
 import { CashIntentScreen, ListingsScreen } from "./collaboration";
 import { ContactBlockScreen } from "./contactBlock";
 import { ContactsScreen, WalletScreen } from "./home";
+import { LightningConfirmScreen } from "./lightningConfirm";
 import { MessageActionsScreen } from "./messageActions";
 import { OnchainSendScreen } from "./onchainSend";
 import { ProfileOpenScreen, ProfileShareScreen } from "./profileShare";
@@ -19,10 +21,12 @@ import { TutorialReplayScreen } from "./tutorialReplay";
 
 const demoScreens: Record<Screen, ComponentType> = {
   "cash-intent": CashIntentScreen,
+  "chat-jump": ChatJumpScreen,
   "chat-payment": ChatPayFlowScreen,
   "chat-request": ChatRequestFlowScreen,
   "contact-block": ContactBlockScreen,
   contacts: ContactsScreen,
+  "lightning-confirm": LightningConfirmScreen,
   listings: ListingsScreen,
   "message-actions": MessageActionsScreen,
   "onchain-send": OnchainSendScreen,
