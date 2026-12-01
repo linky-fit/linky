@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { paidOverlayContact } from "@linky-fit/linky-core/lib/paidOverlay";
 import { isPendingDeferredReceive } from "@linky-fit/linky-core/lib/cashuTransfers";
+import { drainLegacyAcceptedCashuToken } from "@linky-fit/linky-core/lib/legacyAcceptedTokenDrain";
 import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import {
@@ -155,6 +156,12 @@ export function WalletSync() {
   useEffect(() => {
     migrateLegacyPaymentEvents();
   }, [migrateLegacyPaymentEvents]);
+  // Legacy migration; removal gate in app/migrations/AGENTS.md
+  const receiveCashuToken = commands?.receiveCashuToken ?? null;
+  useEffect(() => {
+    if (receiveCashuToken === null) return;
+    void drainLegacyAcceptedCashuToken(kv, receiveCashuToken);
+  }, [kv, receiveCashuToken]);
 
   const {
     cashuTokensHydratedRef,
