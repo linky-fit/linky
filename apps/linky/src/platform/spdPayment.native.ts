@@ -24,7 +24,7 @@ export const shareSpdPaymentQrJpeg = async (
       idempotent: true,
     });
     bitmap.create({ overwrite: true });
-    bitmap.write(qrBitmap(spdPayload, { width: 1024, margin: 2 }));
+    await bitmap.write(qrBitmap(spdPayload, { width: 1024, margin: 2 }));
     const context = ImageManipulator.manipulate(bitmap.uri);
     const image = await context.renderAsync();
     const saved = await image.saveAsync({
@@ -72,7 +72,7 @@ export const openSpdPaymentInBank = async (
     directory.create({ intermediates: true });
     const file = new File(directory, SPAYD_FILENAME);
     file.create();
-    file.write(payment.payload);
+    await file.write(payment.payload);
     if (!(await file.canPreview({ mimeType: SPAYD_MIME_TYPE })))
       throw new Error("spd-share-unavailable");
     await file.preview({ mimeType: SPAYD_MIME_TYPE, title: SPD_SHARE_TITLE });

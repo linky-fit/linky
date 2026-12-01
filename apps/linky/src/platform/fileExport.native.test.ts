@@ -38,7 +38,9 @@ vi.mock("expo-file-system", () => {
     create() {
       disk.files.set(this.uri, "");
     }
-    write(content: string) {
+    // As on the phones, the write lands on a later tick.
+    async write(content: string) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
       disk.files.set(this.uri, content);
     }
     async text() {
@@ -70,6 +72,20 @@ afterEach(() => {
 });
 
 describe("files on phones", () => {
+  it("hands the share sheet a file whose bytes are already written", async () => {
+    const seen: Array<string | undefined> = [];
+    shared.mockImplementationOnce(async (uri) => {
+      seen.push(disk.files.get(uri));
+    });
+    await saveFile({
+      bytes: "%PDF-1",
+      fileName: "a.pdf",
+      type: "application/pdf",
+      title: "PDF",
+    });
+    expect(seen).toEqual(["%PDF-1"]);
+  });
+
   it("hands a file to the share sheet from the cache, keeping only the last one", async () => {
     const pdf = { bytes: "%PDF-1", type: "application/pdf", title: "PDF" };
     await saveFile({ ...pdf, fileName: "first.pdf" });
