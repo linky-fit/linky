@@ -17,6 +17,16 @@ import { ChatComposer, type ChatComposerProps } from "./ChatComposer";
 import { ChatMessageRow, type ChatRowActions } from "./ChatMessageRow";
 
 const t = (key: keyof typeof translations.en) => translations.en[key];
+
+const decrypt = vi.hoisted(() =>
+  vi.fn(async () => "data:image/gif;base64,R0lGODlhAQABAAAAACw="),
+);
+vi.mock("@linky-fit/linky-core/lib/privateImageMessage", async (original) => ({
+  ...(await original<
+    typeof import("@linky-fit/linky-core/lib/privateImageMessage")
+  >()),
+  decryptPrivateImageDataUri: decrypt,
+}));
 const BOB = "b".repeat(64);
 const AT = 1_790_000_000;
 
@@ -99,11 +109,13 @@ const renderRows = async (
     tokenInfo = () => null,
     rowActions = actions(),
     peerSeenUpToSec = 0,
+    shown = true,
   }: {
     reactions?: Map<string, LocalNostrReaction[]>;
     tokenInfo?: (text: string) => CashuTokenMessageInfo | null;
     rowActions?: ChatRowActions;
     peerSeenUpToSec?: number;
+    shown?: boolean;
   } = {},
 ) => {
   const viewModels = buildChatMessageViewModels({
@@ -126,6 +138,7 @@ const renderRows = async (
           key={viewModel.message.id}
           viewModel={viewModel}
           firstUnread={index === 1}
+          shown={shown}
           locale="en-US"
           t={t}
           formatChatDayLabel={() => "Today"}
@@ -299,28 +312,83 @@ describe("ChatMessageRow", () => {
     expect(container.textContent).not.toContain("linky.fit");
   });
 
-  it("names an attachment instead of downloading it", async () => {
+  const attachment = (
+    fields: Partial<Parameters<typeof serializePrivateImageMessage>[0]>,
+  ) =>
+    serializePrivateImageMessage({
+      encryptedSha256: "a".repeat(64),
+      encryptedSize: 4,
+      encryptionAlgorithm: "aes-gcm",
+      fileName: "receipt.pdf",
+      fileType: "application/pdf",
+      key: "k".repeat(43),
+      nonce: "n".repeat(16),
+      originalSha256: "b".repeat(64),
+      storageEncoding: "raw",
+      type: "linky.private_image.v1",
+      url: "https://blossom.test/file",
+      ...fields,
+    });
+
+  it("downloads nothing of an attachment before its message was on screen, and names it", async () => {
+    const container = await renderRows(
+      [message("m1", { content: attachment({}) })],
+      { shown: false },
+    );
+    expect(container.textContent).toContain("receipt.pdf");
+    expect(container.textContent).toContain(t("chatPdfDecrypting"));
+    expect(decrypt).not.toHaveBeenCalled();
+  });
+
+  it("decrypts an image once its message was on screen and offers to open it", async () => {
     const container = await renderRows([
       message("m1", {
-        content: serializePrivateImageMessage({
-          encryptedSha256: "a".repeat(64),
-          encryptedSize: 4,
-          encryptionAlgorithm: "aes-gcm",
-          fileName: "receipt.pdf",
-          fileType: "application/pdf",
-          key: "k".repeat(43),
-          nonce: "n".repeat(16),
-          originalSha256: "b".repeat(64),
-          storageEncoding: "raw",
-          type: "linky.private_image.v1",
-          url: "https://blossom.test/file",
+        content: attachment({
+          fileName: "photo.jpg",
+          fileType: "image/jpeg",
+          width: 4,
+          height: 3,
+          url: "https://blossom.test/image",
         }),
       }),
     ]);
-    expect(byTestId(container, "chat-attachment-row")?.textContent).toBe(
-      `${t("chatPdfMessage")} · receipt.pdf`,
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector(`[aria-label="${t("chatImageOpen")}"]`),
+      ).not.toBeNull(),
     );
-    expect(container.querySelector("img")).toBeNull();
+    expect(decrypt).toHaveBeenCalledOnce();
+  });
+
+  it("fetches a link's preview through Linky's endpoint only once its message was on screen", async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json({
+        title: "Linky",
+        siteName: "linky.fit",
+        url: "https://linky.fit/",
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await renderRows(
+        [message("m1", { content: "see https://linky.fit/hidden" })],
+        { shown: false },
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      const container = await renderRows([
+        message("m2", { content: "see https://linky.fit/shown" }),
+      ]);
+      await vi.waitFor(() => expect(container.textContent).toContain("Linky"));
+      expect(fetchMock.mock.calls).toEqual([
+        [
+          `/api/link-preview?url=${encodeURIComponent("https://linky.fit/shown")}`,
+          { headers: { Accept: "application/json" } },
+        ],
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

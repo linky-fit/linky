@@ -1,33 +1,8 @@
 import type { PrivateImage } from "@linky-fit/linkstr";
-import { useAtomValue } from "@linky-fit/linkstr-react";
-import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { Icon, Image, LoadingState, Stack, Text } from "@linky-fit/ui";
-import { useEffect, useState, type ReactNode } from "react";
-import { decryptedImagesAtom, imageReferenceKey } from "./decryptedImages";
-
-type Loaded =
-  | { readonly key: string; readonly uri: string }
-  | { readonly key: string; readonly failed: true };
-
-/** The photo decrypted as a `data:` URI; null while it loads. */
-const useDecryptedUri = (source: PrivateImage) => {
-  const key = imageReferenceKey(source);
-  const latest = useLatest(source);
-  const cache = useAtomValue(decryptedImagesAtom);
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    cache.load(latest.current).then(
-      (uri) => !cancelled && setLoaded({ key, uri }),
-      () => !cancelled && setLoaded({ key, failed: true }),
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [cache, key, latest]);
-  return loaded?.key === key ? loaded : null;
-};
+import type { ReactNode } from "react";
+import { useDecryptedUri } from "../files/useDecryptedUri";
 
 const aspectRatioOf = ({ width, height }: PrivateImage): number =>
   width && height ? width / height : 4 / 3;

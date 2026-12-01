@@ -87,6 +87,7 @@ const renderRow = async (
     <ChatMessageRow
       viewModel={viewModel}
       firstUnread={false}
+      shown
       locale="en-US"
       t={t}
       formatChatDayLabel={() => "Today"}

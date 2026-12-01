@@ -4,7 +4,10 @@ import type { ChatMessageViewModel } from "@linky-fit/linky-core/lib/chatMessage
 import { continuesRun } from "@linky-fit/linky-core/lib/chatMessageViewModels";
 import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
 import { parseIdentityChangeMessageContent } from "@linky-fit/linky-core/lib/identityChangeMessage";
-import { normalizeMessageLinkMatch } from "@linky-fit/linky-core/lib/messageLinks";
+import {
+  extractMessageLinks,
+  normalizeMessageLinkMatch,
+} from "@linky-fit/linky-core/lib/messageLinks";
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { isPrivatePdfPayload } from "@linky-fit/linky-core/lib/privateImageMessage";
 import {
@@ -33,7 +36,10 @@ import {
 } from "@linky-fit/ui";
 import { memo, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
+import { PrivateFileBubble } from "../files/PrivateFileBubble";
+import { PrivateImageBubble } from "../files/PrivateImageBubble";
 import { SharedListingCard } from "../collaboration/SharedListingCard";
+import { LinkPreviewCard } from "./LinkPreviewCard";
 import { BankOfferCard } from "../proxy/BankOfferCard";
 import {
   CashuTokenAmount,
@@ -105,6 +111,8 @@ export interface ChatMessageRowProps {
   /** The wallet is busy, so an offer cannot be settled now. */
   readonly settleBankPaymentOfferDisabled: boolean;
   readonly actions: ChatRowActions;
+  /** Whether the message has been on screen, after which its attachment and link preview load. */
+  readonly shown: boolean;
 }
 
 /** One message of a conversation, with the day it starts and its reactions. */
@@ -121,12 +129,24 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   canOpenBankPaymentOfferDetails,
   settleBankPaymentOfferDisabled,
   actions,
+  shown,
 }: ChatMessageRowProps) {
   const [hovered, setHovered] = useState(false);
   const { message, previousMessage, nextMessage, sharedListing } = viewModel;
   const isOut = message.direction === "out";
   const isPending = isOut && (message.status ?? "sent") === "pending";
   const isDeleted = isDeletedMessage(message);
+  // The Vite app's rule: the first link of a plain message, or of a shared listing's note.
+  const previewUrl =
+    isDeleted ||
+    viewModel.paymentRequestInfo ||
+    viewModel.bankPaymentOfferInfo ||
+    viewModel.declineInfo ||
+    viewModel.privateImageInfo ||
+    isStandaloneCashuTokenMessage(message.content)
+      ? null
+      : (extractMessageLinks(sharedListing?.note ?? message.content)[0]?.url ??
+        null);
   const createdAtSec = message.createdAtSec || 0;
   const showDaySeparator =
     !previousMessage ||
@@ -333,16 +353,11 @@ export const ChatMessageRow = memo(function ChatMessageRow({
       return <Pill label={t("paymentRequestDeclinedMessage")} tone="neutral" />;
     const file = viewModel.privateImageInfo;
     if (file) {
-      const pdf = isPrivatePdfPayload(file);
-      return (
-        <Row gap="$sm" alignItems="center" testID="chat-attachment-row">
-          <Icon name={pdf ? "FileText" : "Images"} color="$colorMuted" />
-          <Text color="$colorSubtle">
-            {[pdf ? t("chatPdfMessage") : t("chatImageMessage"), file.fileName]
-              .filter(Boolean)
-              .join(" · ")}
-          </Text>
-        </Row>
+      const rumorId = (message.rumorId ?? "").trim() || null;
+      return isPrivatePdfPayload(file) ? (
+        <PrivateFileBubble payload={file} rumorId={rumorId} shown={shown} />
+      ) : (
+        <PrivateImageBubble payload={file} rumorId={rumorId} shown={shown} />
       );
     }
     if (sharedListing)
@@ -484,6 +499,9 @@ export const ChatMessageRow = memo(function ChatMessageRow({
             </Stack>
           ) : null}
           {body()}
+          {previewUrl ? (
+            <LinkPreviewCard key={previewUrl} url={previewUrl} shown={shown} />
+          ) : null}
         </MessageBubble>
       )}
     </Stack>

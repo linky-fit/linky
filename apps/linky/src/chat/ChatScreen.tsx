@@ -96,7 +96,10 @@ import { useWalletCommands } from "../wallet/useWalletCommands";
 import { useLoadedBalance } from "../wallet/useBalance";
 import { ChatComposer } from "./ChatComposer";
 import { ChatMessageRow, type ChatRowActions } from "./ChatMessageRow";
-import { MessageActionsSheet } from "./MessageActionsSheet";
+import {
+  AttachmentMessageActionsSheet,
+  MessageActionsSheet,
+} from "./MessageActionsSheet";
 import { useObserveOpenChat } from "./openChat";
 import { useChatActions } from "./useChatActions";
 import { usePickFiles } from "../files/usePickFiles";
@@ -247,6 +250,20 @@ function ConversationBody({
   );
   const actions = useChatActions(chatId, contact, chatMessages, scrollToLatest);
   const { composer } = actions;
+  const [shownIds, setShownIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const observeViewableKeys = useCallback(
+    (keys: ReadonlyArray<string>) => {
+      onViewableKeysChange(keys);
+      setShownIds((shown) =>
+        keys.every((key) => shown.has(key))
+          ? shown
+          : new Set([...shown, ...keys]),
+      );
+    },
+    [onViewableKeysChange],
+  );
   const pickAttachments = usePickFiles(
     { title: t("chatImageAttach"), multiple: true, accept: "imagesAndPdf" },
     actions.attachments.add,
@@ -520,7 +537,7 @@ function ConversationBody({
               )
             }
             onAwayFromStartChange={setAway}
-            onViewableKeysChange={onViewableKeysChange}
+            onViewableKeysChange={observeViewableKeys}
             empty={<EmptyState title={t("chatEmpty")} />}
             renderItem={(viewModel) => (
               <ChatMessageRow
@@ -536,6 +553,7 @@ function ConversationBody({
                 canOpenBankPaymentOfferDetails={!isUnknown}
                 settleBankPaymentOfferDisabled={balance?.cashuIsBusy ?? true}
                 actions={rowActions}
+                shown={shownIds.has(viewModel.message.id)}
               />
             )}
           />
@@ -606,7 +624,22 @@ function ConversationBody({
         />
       </Stack>
       {pickAttachments.sheet}
-      {selected ? (
+      {selected?.privateImageInfo ? (
+        <AttachmentMessageActionsSheet
+          payload={selected.privateImageInfo}
+          rumorId={(selected.message.rumorId ?? "").trim() || null}
+          canCopy={false}
+          canDelete={selected.canDelete}
+          canEdit={selected.canEdit}
+          canReplyOrReact={selected.canReplyOrReact}
+          onClose={closeActions}
+          onCopy={() => actions.copy(selected.message)}
+          onDelete={() => void actions.deleteMessage(selected.message)}
+          onEdit={() => composer.onEditChatMessage(selected.message)}
+          onReact={(emoji) => actions.react(selected.message, emoji)}
+          onReply={() => composer.onReplyToChatMessage(selected.message)}
+        />
+      ) : selected ? (
         <MessageActionsSheet
           canCopy={!selected.privateImageInfo}
           canDelete={selected.canDelete}

@@ -14,6 +14,8 @@ import {
   type IconName,
 } from "@linky-fit/ui";
 import { useMemo, useState } from "react";
+import type { PrivateImageMessagePayload } from "@linky-fit/linky-core/lib/privateImageMessage";
+import { useAttachmentActions } from "../files/useAttachmentActions";
 
 export interface MessageActionsSheetProps {
   readonly canCopy: boolean;
@@ -26,6 +28,16 @@ export interface MessageActionsSheetProps {
   readonly onEdit: () => void;
   readonly onReact: (emoji: string) => void;
   readonly onReply: () => void;
+  /** Saving and sharing a decrypted attachment, once it is decrypted. */
+  readonly fileActions?:
+    | {
+        readonly canShare: boolean;
+        readonly saveLabel: string;
+        readonly onSave: () => void;
+        readonly onShare: () => void;
+      }
+    | null
+    | undefined;
 }
 
 interface MenuAction {
@@ -35,7 +47,7 @@ interface MenuAction {
   readonly run: () => void;
 }
 
-/** What a message allows, opened by a long press or the web's context menu: react, reply, edit, copy, delete. */
+/** What a message allows, opened by a long press or the web's context menu: react, reply, edit, share and save an attachment, copy, delete. */
 export function MessageActionsSheet({
   canCopy,
   canDelete,
@@ -47,6 +59,7 @@ export function MessageActionsSheet({
   onEdit,
   onReact,
   onReply,
+  fileActions,
 }: MessageActionsSheetProps) {
   const { lang, t } = useTranslation();
   const [emojisExpanded, setEmojisExpanded] = useState(false);
@@ -80,6 +93,24 @@ export function MessageActionsSheet({
       : []),
     ...(canEdit
       ? [{ icon: "Pencil" as const, label: t("chatEditAction"), run: onEdit }]
+      : []),
+    ...(fileActions?.canShare
+      ? [
+          {
+            icon: "Share2" as const,
+            label: t("share"),
+            run: fileActions.onShare,
+          },
+        ]
+      : []),
+    ...(fileActions
+      ? [
+          {
+            icon: "Download" as const,
+            label: fileActions.saveLabel,
+            run: fileActions.onSave,
+          },
+        ]
       : []),
     ...(canCopy
       ? [{ icon: "Copy" as const, label: t("copy"), run: onCopy }]
@@ -146,5 +177,22 @@ export function MessageActionsSheet({
         />
       ))}
     </Sheet>
+  );
+}
+
+/** The actions of a message holding an attachment, which offer saving and sharing it once it is decrypted. */
+export function AttachmentMessageActionsSheet({
+  payload,
+  rumorId,
+  ...props
+}: Omit<MessageActionsSheetProps, "fileActions"> & {
+  readonly payload: PrivateImageMessagePayload;
+  readonly rumorId: string | null;
+}) {
+  return (
+    <MessageActionsSheet
+      {...props}
+      fileActions={useAttachmentActions(payload, rumorId)}
+    />
   );
 }
