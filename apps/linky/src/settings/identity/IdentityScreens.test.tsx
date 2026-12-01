@@ -40,6 +40,11 @@ import type { publishCandidateProfile } from "./publishCandidateProfile";
 import { render, settle } from "../../../test/render";
 
 const CUSTOM = encodeNsec(NostrSecretKey.make(createSecretKey(7)));
+const waitingLink = () =>
+  inboundLinks.offer({
+    link: { _tag: "Text", text: "cashu:cashuBwaiting" },
+    source: "url",
+  });
 
 const fake: {
   items: Map<string, string>;
@@ -47,12 +52,18 @@ const fake: {
   publishProfile: Mock<typeof publishCandidateProfile>;
   setIdentity: Mock<(row: unknown) => Effect.Effect<void>>;
   appendNotices: Mock<(input: unknown) => Promise<void>>;
+  forgetSystemLinks: Mock<() => void>;
 } = vi.hoisted(() => ({
   items: new Map(),
   refuseNsec: false,
   publishProfile: vi.fn(),
   setIdentity: vi.fn(),
   appendNotices: vi.fn(async () => {}),
+  forgetSystemLinks: vi.fn(),
+}));
+
+vi.mock("../../links/systemLinks", () => ({
+  forgetSystemLinks: fake.forgetSystemLinks,
 }));
 
 vi.mock("../../platform/secretStore", () => {
@@ -98,6 +109,7 @@ vi.mock("@linky-fit/linky-core/react/profile/useEffectiveProfile", () => ({
   }),
 }));
 
+import { inboundLinks } from "../../links/pendingLinks";
 import { MasterKeysScreen } from "./MasterKeysScreen";
 import { NostrIdentityScreen } from "./NostrIdentityScreen";
 
@@ -115,6 +127,8 @@ afterEach(() => {
   fake.publishProfile.mockReset();
   fake.setIdentity.mockReset();
   fake.appendNotices.mockClear();
+  fake.forgetSystemLinks.mockClear();
+  inboundLinks.drop();
   vi.mocked(Clipboard.setStringAsync).mockClear();
   vi.mocked(Clipboard.getStringAsync).mockReset();
 });
@@ -159,9 +173,10 @@ describe("NostrIdentityScreen", () => {
     expect(Clipboard.setStringAsync).toHaveBeenCalledExactlyOnceWith(derived);
   });
 
-  it("switches to a pasted custom identity: publishes its profile, stores it, mirrors it and restarts", async () => {
+  it("switches to a pasted custom identity: publishes its profile, stores it, mirrors it, forgets waiting links and restarts", async () => {
     vi.mocked(Clipboard.getStringAsync).mockResolvedValue(CUSTOM);
     const { container, kvItems, reload } = await mount("derived");
+    waitingLink();
     await press(byTestId(container, "paste-nostr-keys"));
     await settle();
     // Relays did not answer, so the user picks the profile the identity publishes.
@@ -178,6 +193,8 @@ describe("NostrIdentityScreen", () => {
     expect(fake.appendNotices).toHaveBeenCalledWith(
       expect.objectContaining({ identitySource: "custom" }),
     );
+    expect(inboundLinks.take(() => true)).toBeNull();
+    expect(fake.forgetSystemLinks).toHaveBeenCalledOnce();
     expect(reload).toHaveBeenCalledOnce();
   });
 
@@ -186,6 +203,7 @@ describe("NostrIdentityScreen", () => {
     fake.refuseNsec = true;
     const { container, kvItems, reload, registry, runtimeConfig } =
       await mount("derived");
+    waitingLink();
     await press(byTestId(container, "paste-nostr-keys"));
     await settle();
     await press(byTestId(document.body, "identity-profile-confirm"));
@@ -198,6 +216,7 @@ describe("NostrIdentityScreen", () => {
     expect(fake.items.has(NOSTR_ATTACHED_NSEC_STORAGE_KEY)).toBe(false);
     expect(kvItems.get(NOSTR_IDENTITY_SOURCE_STORAGE_KEY)).toBe("derived");
     expect(fake.setIdentity).not.toHaveBeenCalled();
+    expect(inboundLinks.take(() => true)).not.toBeNull();
     expect(reload).not.toHaveBeenCalled();
   });
 
