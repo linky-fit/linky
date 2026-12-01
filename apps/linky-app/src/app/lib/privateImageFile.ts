@@ -5,52 +5,17 @@ import {
   shareFileNatively,
 } from "../../platform/fileExport";
 import { isNativePlatform } from "../../platform/runtime";
+import { privateFileExportName } from "@linky-fit/linky-core/lib/privateFileName";
 
 const PDF_FILE_TYPE = "application/pdf";
-const EXTENSION_BY_IMAGE_TYPE: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  [PDF_FILE_TYPE]: "pdf",
-};
-const MAX_EXPORT_FILE_NAME_LENGTH = 120;
 
 interface PrivateImageExportLinks {
   rumor?: string;
 }
 
-// The peer chose the file name, so it is reduced to a plain basename and
-// always ends with the extension of the blob's actual type.
-export const sanitizeExportFileName = (
-  fileName: string,
-  extension: string,
-): string | null => {
-  const baseName = fileName
-    .split(/[\\/]/)
-    .pop()
-    ?.replace(/[<>:"|?*]/g, "")
-    .replace(/\p{Cc}/gu, "")
-    .trim()
-    .replace(/^\.+/, "");
-  if (!baseName) return null;
-  const suffix = `.${extension}`;
-  const stem = baseName.toLowerCase().endsWith(suffix)
-    ? baseName.slice(0, -suffix.length)
-    : baseName.replace(/\.[^.]*$/, "");
-  const trimmedStem = stem.slice(
-    0,
-    MAX_EXPORT_FILE_NAME_LENGTH - suffix.length,
-  );
-  return trimmedStem ? `${trimmedStem}${suffix}` : null;
-};
-
 const toPrivateImageFile = (blob: Blob, fileName?: string): File => {
   const type = blob.type || "image/jpeg";
-  const extension = EXTENSION_BY_IMAGE_TYPE[type] ?? "jpg";
-  const baseName = type === PDF_FILE_TYPE ? "linky-document" : "linky-image";
-  const safeName =
-    fileName !== undefined ? sanitizeExportFileName(fileName, extension) : null;
-  return new File([blob], safeName ?? `${baseName}.${extension}`, { type });
+  return new File([blob], privateFileExportName(type, fileName), { type });
 };
 
 type ExportEvent = "Saved" | "Shared" | "ShareFailed";
