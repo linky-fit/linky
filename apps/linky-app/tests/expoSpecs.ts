@@ -31,4 +31,5 @@ export const EXPO_SPECS: ReadonlyArray<string> = [
   "password-manager-save.spec.ts",
   "nut18-external-wallet.spec.ts",
   "profile-edit.spec.ts",
+  "boot-recovery.spec.ts",
 ];
