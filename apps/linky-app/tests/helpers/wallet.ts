@@ -1,4 +1,6 @@
 import type { Page } from "@playwright/test";
+import { openRoute } from "./routes";
+import { guided } from "./targets";
 
 /**
  * Types the amount, opens the invoice, and leaves before the claim completes,
@@ -7,7 +9,7 @@ import type { Page } from "@playwright/test";
  * the QR can be replaced by the paid overlay within tens of milliseconds.
  */
 export const topUp = async (page: Page, sats: number): Promise<void> => {
-  await page.goto("/#wallet/topup");
+  await openRoute(page, "wallet/topup");
   for (const digit of String(sats).split("")) {
     await page.getByRole("button", { exact: true, name: digit }).click();
   }
@@ -17,7 +19,7 @@ export const topUp = async (page: Page, sats: number): Promise<void> => {
       new URL(response.url()).pathname === "/v1/mint/quote/bolt11",
     { timeout: 60_000 },
   );
-  await page.locator("[data-guide='topup-show-invoice']").click();
+  await guided(page, "topup-show-invoice").click();
   await quoteCreated;
-  await page.goto("/#wallet");
+  await openRoute(page, "wallet");
 };
