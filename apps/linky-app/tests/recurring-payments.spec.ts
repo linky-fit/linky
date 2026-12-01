@@ -6,10 +6,12 @@ import {
   dateTimeLocal,
   detailValue,
   enterAmount,
+  expectHistory,
   expectPaidHistory,
   expectReceived,
   FUNDING_SAT,
   fundAndConnect,
+  gotoOrder,
   invoicePaid,
   makeDue,
   MAX_FEE_SAT,
@@ -25,6 +27,8 @@ import {
   triggerSchedulerPass,
   waitUntil,
 } from "./helpers/recurringPayments";
+import { openRoute } from "./helpers/routes";
+import { shown } from "./helpers/targets";
 import { topUp } from "./helpers/wallet";
 
 test.describe.configure({ mode: "parallel" });
@@ -46,12 +50,14 @@ test("a due payment goes out at once and is linked from history", async ({
   await expect(detailValue(a.page, "Paid from")).toHaveText(MINT_HOST);
   expect((await readOrder(a.page)).rail).toBe("cashu");
   await test.step("nothing is paid before the due time", async () => {
-    await a.page.goto("/#wallet/history");
-    await expect(a.page.getByTestId("recurring-order-card")).toHaveCount(1);
-    await expect(a.page.getByTestId("transaction-recurring-pill")).toHaveCount(
-      0,
+    await openRoute(a.page, "wallet/history");
+    await expect(shown(a.page.getByTestId("recurring-order-card"))).toHaveCount(
+      1,
     );
-    await a.page.goto("/#wallet");
+    await expect(
+      shown(a.page.getByTestId("transaction-recurring-pill")),
+    ).toHaveCount(0);
+    await openRoute(a.page, "wallet");
     expect(await readBalanceSat(a.page)).toBe(FUNDING_SAT);
     expect(await readBalanceSat(b.page)).toBe(0);
   });
@@ -64,7 +70,7 @@ test("a due payment goes out at once and is linked from history", async ({
     const order = await readOrder(a.page);
     expect(order.runCount).toBe(1);
     expect(order.nextDueAtSec).toBeGreaterThan(nowSec() + DAY_SEC / 2);
-    await a.page.goto("/#wallet");
+    await openRoute(a.page, "wallet");
     const balance = await readBalanceSat(a.page);
     expect(balance).toBeLessThanOrEqual(FUNDING_SAT - ORDER_SAT);
     expect(balance).toBeGreaterThanOrEqual(
@@ -99,18 +105,20 @@ test("a due payment carries its note to the contact and both histories", async (
     await expectPaidHistory(a.page, hash);
   });
   await test.step("the payer's history row shows the note", async () => {
-    await a.page.goto("/#wallet/history");
-    await expect(a.page.getByTestId("recurring-order-note")).toHaveText(note);
+    await openRoute(a.page, "wallet/history");
+    await expect(shown(a.page.getByTestId("recurring-order-note"))).toHaveText(
+      note,
+    );
     await expect(
-      a.page
-        .getByTestId("transaction-card")
-        .filter({ has: a.page.getByTestId("transaction-recurring-pill") }),
+      shown(a.page.getByTestId("transaction-card")).filter({
+        has: shown(a.page.getByTestId("transaction-recurring-pill")),
+      }),
     ).toContainText(note);
   });
   await test.step("the contact's received payment shows the note", async () => {
-    await b.page.goto("/#wallet/history");
+    await openRoute(b.page, "wallet/history");
     await expect(
-      b.page.getByTestId("transaction-card").filter({ hasText: note }),
+      shown(b.page.getByTestId("transaction-card")).filter({ hasText: note }),
     ).toHaveCount(1);
   });
 });
@@ -152,11 +160,13 @@ test("a run two devices pay at once goes out once", async ({ bootAccount }) => {
     await expect
       .poll(() => readBalanceSat(a2.page), { timeout: 60_000 })
       .toBe(FUNDING_SAT);
-    await a2.page.goto("/#wallet/history");
+    await openRoute(a2.page, "wallet/history");
     await openForm(a.page);
   });
   const hash = await saveOrder(a.page);
-  await expect(a2.page.getByTestId("recurring-order-card")).toHaveCount(1);
+  await expect(shown(a2.page.getByTestId("recurring-order-card"))).toHaveCount(
+    1,
+  );
   await test.step("the visible A and the hidden A2 run a pass at once", async () => {
     const due = await makeDue(a.page);
     await expect
@@ -180,8 +190,8 @@ test("a run two devices pay at once goes out once", async ({ bootAccount }) => {
         .toBe(1);
     }
     for (const device of [a, a2]) await expectPaidHistory(device.page, hash);
-    await a.page.goto("/#wallet");
-    await a2.page.goto("/#wallet");
+    await openRoute(a.page, "wallet");
+    await openRoute(a2.page, "wallet");
     await expect
       .poll(
         async () => {
@@ -219,7 +229,7 @@ test("a contact with only a Lightning address is paid by melting the envelope", 
     const order = await readOrder(a.page);
     expect(order.runCount).toBe(1);
     expect(order.nextDueAtSec).toBeGreaterThan(nowSec() + DAY_SEC / 2);
-    await a.page.goto("/#wallet");
+    await openRoute(a.page, "wallet");
     const balance = await readBalanceSat(a.page);
     // Paid once: the swap into the envelope and the melt each cost fees.
     expect(balance).toBeLessThanOrEqual(FUNDING_SAT - ORDER_SAT);
@@ -227,13 +237,15 @@ test("a contact with only a Lightning address is paid by melting the envelope", 
     expect(quoteIds).toHaveLength(1);
   });
   await test.step("two taps on Delete remove the payment", async () => {
-    await a.page.goto(`/${hash}`);
+    await gotoOrder(a.page, hash);
     await a.page.getByRole("button", { name: "Delete", exact: true }).click();
     await a.page
       .getByRole("button", { name: "Click once more to delete.", exact: true })
       .click();
-    await expect(a.page).toHaveURL(/#wallet\/history$/);
-    await expect(a.page.getByTestId("recurring-order-card")).toHaveCount(0);
+    await expectHistory(a.page);
+    await expect(shown(a.page.getByTestId("recurring-order-card"))).toHaveCount(
+      0,
+    );
   });
 });
 
@@ -249,13 +261,13 @@ test("editing amount and date saves the new values into the payment", async ({
   await a.page.getByRole("button", { name: "Edit", exact: true }).click();
   await a.page.getByRole("button", { name: "Clear form", exact: true }).click();
   await enterAmount(a.page, 20);
-  await a.page
-    .getByLabel("Next payment", { exact: true })
-    .fill(dateTimeLocal(newDate));
+  await shown(a.page.getByLabel("Next payment", { exact: true })).fill(
+    dateTimeLocal(newDate),
+  );
   await a.page
     .getByRole("button", { name: "Save changes", exact: true })
     .click();
-  await expect(a.page.getByTestId("recurring-detail-amount")).toHaveText(
+  await expect(shown(a.page.getByTestId("recurring-detail-amount"))).toHaveText(
     "20 sat",
   );
   await expect(detailValue(a.page, "Next payment")).toHaveText(
@@ -273,7 +285,7 @@ test("editing amount and date saves the new values into the payment", async ({
   await a.page.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(a.page).toHaveURL(/\/edit$/);
   await expect(
-    a.page.getByRole("textbox", { name: "Next payment", exact: true }),
+    shown(a.page.getByRole("textbox", { name: "Next payment", exact: true })),
   ).toHaveValue(dateTimeLocal(newDate));
 });
 
@@ -285,8 +297,10 @@ test("a fiat recurring amount stays fixed in CZK and shows only the display unit
   await fundAndConnect(a, b, false);
   await test.step("switch the keypad to CZK and save one koruna", async () => {
     await openForm(a.page);
-    await a.page.getByTitle("Switch unit", { exact: true }).click();
-    await expect(a.page.getByTestId("amount-display")).toContainText("CZK");
+    await shown(a.page.getByTitle("Switch unit", { exact: true })).click();
+    await expect(shown(a.page.getByTestId("amount-display"))).toContainText(
+      "CZK",
+    );
   });
   await saveOrder(a.page, 1);
   await test.step("the amount shows exactly in CZK, and approximately in sats only when sats are selected", async () => {
@@ -294,16 +308,16 @@ test("a fiat recurring amount stays fixed in CZK and shows only the display unit
       amount: 100,
       unit: "czk",
     });
-    await expect(a.page.getByTestId("recurring-detail-amount")).toHaveText(
-      "1 CZK",
-    );
-    await a.page.goto("/#wallet/history");
-    const card = a.page.getByTestId("recurring-order-card");
+    await expect(
+      shown(a.page.getByTestId("recurring-detail-amount")),
+    ).toHaveText("1 CZK");
+    await openRoute(a.page, "wallet/history");
+    const card = shown(a.page.getByTestId("recurring-order-card"));
     await expect(card).toContainText("1 CZK");
     await expect(card).not.toContainText("sat");
-    await a.page.goto("/#wallet");
-    await a.page.getByTitle("Switch unit", { exact: true }).click();
-    await a.page.goto("/#wallet/history");
+    await openRoute(a.page, "wallet");
+    await shown(a.page.getByTitle("Switch unit", { exact: true })).click();
+    await openRoute(a.page, "wallet/history");
     await expect(card).toContainText(`~${FIXTURE_AMOUNT_SAT} sat`);
     await expect(card).not.toContainText("CZK");
   });

@@ -32,4 +32,5 @@ export const EXPO_SPECS: ReadonlyArray<string> = [
   "nut18-external-wallet.spec.ts",
   "profile-edit.spec.ts",
   "boot-recovery.spec.ts",
+  "recurring-payments.spec.ts",
 ];
