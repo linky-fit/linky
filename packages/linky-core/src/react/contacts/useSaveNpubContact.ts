@@ -12,7 +12,8 @@ import { useSetStatus, useTranslation } from "../shell";
 
 /**
  * Saves a Nostr peer as a contact; a row that fails to store shows as the
- * status. The user's own npub is never saved: the caller gets null and a status.
+ * status, and `onWriteFailed` hears of it too. The user's own npub is never
+ * saved: the caller gets null and a status.
  */
 export const useSaveNpubContact = () => {
   const save = Option.getOrNull(
@@ -22,16 +23,17 @@ export const useSaveNpubContact = () => {
   const setStatus = useSetStatus();
   const { t } = useTranslation();
   return React.useCallback(
-    (rawNpub: string): SavedNpubContact | null => {
+    (rawNpub: string, onWriteFailed?: () => void): SavedNpubContact | null => {
       if (save === null) return null;
       const npub = normalizeNpubIdentifier(rawNpub);
       if (npub && npub === normalizeNpubIdentifier(currentNpub ?? "")) {
         setStatus(t("contactIsYou"));
         return null;
       }
-      return save(rawNpub, (error) =>
-        setStatus(`${t("errorPrefix")}: ${error}`),
-      );
+      return save(rawNpub, (error) => {
+        setStatus(`${t("errorPrefix")}: ${error}`);
+        onWriteFailed?.();
+      });
     },
     [currentNpub, save, setStatus, t],
   );

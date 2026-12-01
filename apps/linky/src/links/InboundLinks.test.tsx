@@ -47,11 +47,16 @@ vi.mock("@linky-fit/linky-core/react/useLinksync", async () => {
   };
 });
 const saveNpubContact = vi.hoisted(() =>
-  vi.fn((npub: string) => ({
-    contact: { id: npub, npub },
-    created: true,
-    npub,
-  })),
+  vi.fn<
+    (
+      npub: string,
+      onWriteFailed?: () => void,
+    ) => {
+      contact: { id: string; npub: string };
+      created: boolean;
+      npub: string;
+    }
+  >((npub) => ({ contact: { id: npub, npub }, created: true, npub })),
 );
 /** Link turn deadlines, which pass only when a test passes them. */
 const deadlines = vi.hoisted((): { waiting: Array<() => void> } => ({
@@ -314,7 +319,10 @@ describe("InboundLinks", () => {
         registry.set(readModel.contacts, [{ id: NPUB, npub: NPUB }]),
       );
 
-      expect(saveNpubContact).toHaveBeenCalledExactlyOnceWith(NPUB);
+      expect(saveNpubContact).toHaveBeenCalledExactlyOnceWith(
+        NPUB,
+        expect.any(Function),
+      );
       expect(router.push).toHaveBeenCalledOnce();
     });
 
@@ -497,6 +505,30 @@ describe("InboundLinks", () => {
       expect(scan.handleScannedText).not.toHaveBeenCalled();
     });
 
+    it("hands the turn on when a shared profile's contact insert fails", async () => {
+      saveNpubContact.mockImplementationOnce((npub, onWriteFailed) => {
+        queueMicrotask(() => onWriteFailed?.());
+        return { contact: { id: npub, npub }, created: true, npub };
+      });
+      offerProfileLink(NPUB);
+      const registry = makeTestAppRegistry();
+      provideScanCommands(registry);
+      await render(<InboundLinks />, registry);
+      await vi.waitFor(() => expect(saveNpubContact).toHaveBeenCalledOnce());
+      await act(async () =>
+        inboundLinks.offer({
+          link: { _tag: "Destination", destination: PAY_ALICE },
+          source: "fragment",
+        }),
+      );
+
+      await vi.waitFor(() =>
+        expect(openScanned).toHaveBeenCalledExactlyOnceWith(PAY_ALICE),
+      );
+      expect(deadlines.waiting.length).toBeGreaterThan(0);
+      expect(router.push).not.toHaveBeenCalled();
+    });
+
     it("lets a shared profile link that ran out of turn end only its own handling, not the next one's", async () => {
       offerProfileLink(NPUB);
       const registry = makeTestAppRegistry();
@@ -518,7 +550,10 @@ describe("InboundLinks", () => {
         registry.set(readModel.contacts, [{ id: NPUB, npub: NPUB }]),
       );
       await act(async () => answer());
-      expect(saveNpubContact).toHaveBeenLastCalledWith(OTHER_NPUB);
+      expect(saveNpubContact).toHaveBeenLastCalledWith(
+        OTHER_NPUB,
+        expect.any(Function),
+      );
       expect(openScanned).not.toHaveBeenCalled();
 
       await act(async () =>
