@@ -18,7 +18,13 @@ import {
 } from "@linky-fit/linky-core/state/wallet/contactPay";
 import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { Button, SegmentedControl, Stack, Text } from "@linky-fit/ui";
+import {
+  Button,
+  SegmentedControl,
+  Stack,
+  Text,
+  useTourTarget,
+} from "@linky-fit/ui";
 import { useEffect, useRef, useState } from "react";
 import { readClipboardText } from "../contacts/clipboard";
 import { AppScreen } from "../navigation/AppScreen";
@@ -42,6 +48,7 @@ export const DEFAULT_SUPPORT_AMOUNT_SAT = "10000";
  * full hour.
  */
 export function SupportScreen() {
+  const submitTarget = useTourTarget("support-submit");
   const { t } = useTranslation();
   const displayAmounts = useDisplayAmounts();
   const { displayCurrency, fiatRates } = displayAmounts;
@@ -162,6 +169,7 @@ export function SupportScreen() {
           disabled={!canSubmit || waiting}
           onPress={submit}
           testID="support-submit"
+          ref={submitTarget}
         >
           {cadence === "once"
             ? t("supportSubmitOnce")

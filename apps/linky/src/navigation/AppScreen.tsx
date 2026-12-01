@@ -5,8 +5,10 @@ import {
   Screen,
   Stack,
   TopBar,
+  TourTargetScope,
   useMedia,
 } from "@linky-fit/ui";
+import { useIsFocused } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { Keyboard, KeyboardAvoidingView, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -65,57 +67,60 @@ export function AppScreen({
   const tab = isTab(route.kind);
   const keyboardShown = useKeyboardShown();
   useBackFallback(route, onBack);
+  const focused = useIsFocused();
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-      <Stack
-        flex={1}
-        gap="$none"
-        backgroundColor="$background"
-        paddingTop={insets.top}
-        // The tab bar keeps the bottom edge of a tab root on phones.
-        paddingBottom={(tab && !wide) || keyboardShown ? 0 : insets.bottom}
-      >
-        <TopBar
-          title={title ?? t(titleOf(route.kind))}
-          content={content}
-          large={tab}
-          leading={
-            tab ? (
-              leading
-            ) : (
-              <IconButton
-                icon="ChevronLeft"
-                size="sm"
-                variant="ghost"
-                accessibilityLabel={t("back")}
-                testID="topbar-back"
-                onPress={onBack ?? (() => goBack(route))}
-              />
-            )
-          }
-          trailing={trailing}
-        />
-        {fill ? (
-          children
-        ) : (
-          <ScrollView flex={1} keyboardShouldPersistTaps="handled">
-            <Screen>{children}</Screen>
-          </ScrollView>
-        )}
-        {footer ? (
-          <Stack
-            gap="$sm"
-            paddingHorizontal="$xl"
-            paddingTop="$xs"
-            paddingBottom="$lg"
-            width="100%"
-            maxWidth="$sheetWidth"
-            alignSelf="center"
-          >
-            {footer}
-          </Stack>
-        ) : null}
-      </Stack>
-    </KeyboardAvoidingView>
+    <TourTargetScope active={focused}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+        <Stack
+          flex={1}
+          gap="$none"
+          backgroundColor="$background"
+          paddingTop={insets.top}
+          // The tab bar keeps the bottom edge of a tab root on phones.
+          paddingBottom={(tab && !wide) || keyboardShown ? 0 : insets.bottom}
+        >
+          <TopBar
+            title={title ?? t(titleOf(route.kind))}
+            content={content}
+            large={tab}
+            leading={
+              tab ? (
+                leading
+              ) : (
+                <IconButton
+                  icon="ChevronLeft"
+                  size="sm"
+                  variant="ghost"
+                  accessibilityLabel={t("back")}
+                  testID="topbar-back"
+                  onPress={onBack ?? (() => goBack(route))}
+                />
+              )
+            }
+            trailing={trailing}
+          />
+          {fill ? (
+            children
+          ) : (
+            <ScrollView flex={1} keyboardShouldPersistTaps="handled">
+              <Screen>{children}</Screen>
+            </ScrollView>
+          )}
+          {footer ? (
+            <Stack
+              gap="$sm"
+              paddingHorizontal="$xl"
+              paddingTop="$xs"
+              paddingBottom="$lg"
+              width="100%"
+              maxWidth="$sheetWidth"
+              alignSelf="center"
+            >
+              {footer}
+            </Stack>
+          ) : null}
+        </Stack>
+      </KeyboardAvoidingView>
+    </TourTargetScope>
   );
 }

@@ -7,7 +7,14 @@ import { receiveMethodAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
 import { optimizeCaseInsensitiveQrPayload } from "@linky-fit/linky-core/utils/qrPayload";
 import type { ReceiveMethod } from "@linky-fit/linky-core/utils/receiveMethod";
-import { Button, LoadingState, Notice, QRCode, Stack } from "@linky-fit/ui";
+import {
+  Button,
+  LoadingState,
+  Notice,
+  QRCode,
+  Stack,
+  useTourTarget,
+} from "@linky-fit/ui";
 import { Redirect } from "expo-router";
 import { useCopyText } from "../contacts/clipboard";
 import { AppScreen } from "../navigation/AppScreen";
@@ -53,6 +60,7 @@ const invoicePayloads = ({
  * request, as after a restart, it returns to the amount entry.
  */
 export function TopupInvoiceScreen() {
+  const qrTarget = useTourTarget("topup-invoice-qr");
   const { t } = useTranslation();
   const copyText = useCopyText();
   const { config } = useAtomValue(platformAtom);
@@ -95,12 +103,14 @@ export function TopupInvoiceScreen() {
           <LoadingState label={t("topupFetchingInvoice")} />
         ) : qrValue ? (
           <Stack gap="$lg">
-            <QRCode
-              testID="topup-invoice-qr"
-              value={qrValue}
-              accessibilityLabel={t("copy")}
-              onPress={copy}
-            />
+            <Stack ref={qrTarget}>
+              <QRCode
+                testID="topup-invoice-qr"
+                value={qrValue}
+                accessibilityLabel={t("copy")}
+                onPress={copy}
+              />
+            </Stack>
             <Button
               variant="secondary"
               icon="Copy"

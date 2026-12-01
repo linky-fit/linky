@@ -42,6 +42,10 @@ const view = vi.hoisted(
   }),
 );
 
+// The checklist above the list has tests of its own.
+vi.mock("../guide/OnboardingChecklist", () => ({
+  OnboardingChecklist: () => null,
+}));
 vi.mock("@linky-fit/linky-core/react/contacts/useContactsList", () => ({
   useContactsListView: () => ({
     contactFilterOptions: view.options,

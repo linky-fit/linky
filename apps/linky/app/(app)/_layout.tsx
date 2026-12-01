@@ -1,8 +1,9 @@
-import { Row, Stack, themes, useMedia } from "@linky-fit/ui";
+import { Row, Stack, themes, TourTargets, useMedia } from "@linky-fit/ui";
 import { Stack as RouterStack } from "expo-router";
 import { Suspense } from "react";
 import { useColorScheme } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ContactsTour } from "../../src/guide/ContactsTour";
 import { AppRail, SectionListPane } from "../../src/shell/Navigation";
 import { PaidOverlayHost } from "../../src/shell/PaidOverlayHost";
 import { PeopleSync } from "../../src/shell/PeopleSync";
@@ -30,37 +31,42 @@ export default function AppShell() {
   useE2eMelts();
   useE2eNpub();
   return (
-    <Row
-      flex={1}
-      alignItems="stretch"
-      gap="$none"
-      backgroundColor="$background"
-      paddingLeft={insets.left}
-      paddingRight={insets.right}
-    >
-      {/* Rail and pane keep their slots while hidden, so a resize never remounts the stack. */}
-      {wide ? <AppRail /> : null}
-      {wide ? <SectionListPane /> : null}
-      <Stack flex={1} minWidth={0}>
-        <RouterStack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: background },
-          }}
-        />
-      </Stack>
-      <PaidOverlayHost />
-      <ToastHost />
-      <Suspense fallback={null}>
-        <SyncedIdentityAdoption />
-        <PeopleSync />
-        <SettingsSync />
-        <EvoluSync />
-        <WalletSync />
-        <RecurringPaymentsSync />
-        <OnchainTransfersSync />
-        <WalletOverlays />
-      </Suspense>
-    </Row>
+    <TourTargets>
+      <Row
+        flex={1}
+        alignItems="stretch"
+        gap="$none"
+        backgroundColor="$background"
+        paddingLeft={insets.left}
+        paddingRight={insets.right}
+      >
+        {/* Rail and pane keep their slots while hidden, so a resize never remounts the stack. */}
+        {wide ? <AppRail /> : null}
+        {wide ? <SectionListPane /> : null}
+        <Stack flex={1} minWidth={0}>
+          <RouterStack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: background },
+            }}
+          />
+        </Stack>
+        <PaidOverlayHost />
+        <ToastHost />
+        <Suspense fallback={null}>
+          <SyncedIdentityAdoption />
+          <PeopleSync />
+          <SettingsSync />
+          <EvoluSync />
+          <WalletSync />
+          <RecurringPaymentsSync />
+          <OnchainTransfersSync />
+          <WalletOverlays />
+        </Suspense>
+        <Suspense fallback={null}>
+          <ContactsTour />
+        </Suspense>
+      </Row>
+    </TourTargets>
   );
 }

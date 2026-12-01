@@ -9,6 +9,7 @@ import {
   ScrollView,
   Stack,
   useMedia,
+  useTourTarget,
 } from "@linky-fit/ui";
 import type { ReactNode } from "react";
 import { ContactsList } from "../contacts/ContactsList";
@@ -89,6 +90,7 @@ function TabLeading({ kind }: { readonly kind: TabKind }) {
   const { t } = useTranslation();
   const { push } = useNavigate();
   const [filterOpen, setFilterOpen] = useAtom(contactsFilterOpenAtom);
+  const profileEditTarget = useTourTarget("profile-edit");
   if (kind === "contacts")
     return (
       <IconButton
@@ -107,6 +109,7 @@ function TabLeading({ kind }: { readonly kind: TabKind }) {
         size="sm"
         accessibilityLabel={t("edit")}
         testID="profile-edit-button"
+        ref={profileEditTarget}
         onPress={() => push({ kind: "profileEdit" })}
       />
     );

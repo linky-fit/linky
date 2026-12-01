@@ -66,6 +66,7 @@ export function CollaborationHome() {
           active={routeKind === "proxyPayments"}
           onPress={() => push({ kind: "proxyPayments" })}
           testID="open-proxy"
+          tourTarget="collaboration-proxy"
         />
         <ListRow
           icon="Banknote"
@@ -79,6 +80,7 @@ export function CollaborationHome() {
           active={routeKind === "cash"}
           onPress={() => push({ kind: "cash" })}
           testID="open-cash"
+          tourTarget="collaboration-cash"
         />
         <ListRow
           icon="Package"
@@ -92,6 +94,7 @@ export function CollaborationHome() {
           active={routeKind !== undefined && LISTING_KINDS.has(routeKind)}
           onPress={() => push({ kind: "listings" })}
           testID="open-listings"
+          tourTarget="collaboration-listings"
         />
       </Section>
     </Stack>

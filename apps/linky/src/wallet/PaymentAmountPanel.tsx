@@ -1,7 +1,13 @@
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useAmountInputKeypad } from "@linky-fit/linky-core/react/wallet/useAmountInputKeypad";
-import { Button, Stack, Text, type IconName } from "@linky-fit/ui";
+import {
+  Button,
+  Stack,
+  Text,
+  useTourTarget,
+  type IconName,
+} from "@linky-fit/ui";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { readClipboardText } from "../contacts/clipboard";
 import { AmountKeypad } from "./AmountKeypad";
@@ -22,6 +28,7 @@ export function PaymentAmountPanel({
   submitBlockedReason,
   submitIcon = "HandCoins",
   submitLabel,
+  tourTarget,
 }: {
   /** Sat, as the keypad input keeps it. */
   readonly amount: string;
@@ -47,6 +54,8 @@ export function PaymentAmountPanel({
   readonly submitIcon?: IconName;
   /** Pay when not given. */
   readonly submitLabel?: string;
+  /** Registers the amount and keypad as this tour target. */
+  readonly tourTarget?: string;
 }) {
   const { t } = useTranslation();
   const input = useAmountInputKeypad({
@@ -56,6 +65,7 @@ export function PaymentAmountPanel({
     readClipboardText,
   });
   const send = useSingleFlight(onSubmit);
+  const target = useTourTarget(tourTarget);
   return (
     <Stack
       gap="$md"
@@ -67,7 +77,7 @@ export function PaymentAmountPanel({
     >
       {header}
       {notices}
-      <Stack gap="$md" flexGrow={1} $wide={{ flexGrow: 0 }}>
+      <Stack ref={target} gap="$md" flexGrow={1} $wide={{ flexGrow: 0 }}>
         <AmountKeypad
           amount={amount}
           input={input}

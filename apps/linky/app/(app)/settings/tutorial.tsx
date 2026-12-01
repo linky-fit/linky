@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { TutorialScreen } from "../../../src/guide/TutorialScreen";
 
-export default function SettingsTutorialScreen() {
-  return <NotBuilt kind="settingsTutorial" />;
+export default function SettingsTutorialRoute() {
+  return <TutorialScreen />;
 }

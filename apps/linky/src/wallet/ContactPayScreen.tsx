@@ -239,6 +239,7 @@ function PayContact({
 
   return (
     <PaymentAmountPanel
+      tourTarget="pay-step3"
       amount={payAmount}
       amountHint={
         lightningActive && validAmount > 0 ? (
@@ -375,6 +376,7 @@ function RequestContact({
   const amountSat = Number.parseInt(payAmount.trim(), 10);
   return (
     <PaymentAmountPanel
+      tourTarget="pay-step3"
       amount={payAmount}
       busy={chatSendIsBusy}
       header={

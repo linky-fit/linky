@@ -35,6 +35,7 @@ import {
   Stack,
   Text,
   type MessageInputHandle,
+  useTourTarget,
 } from "@linky-fit/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -108,6 +109,9 @@ export function ChatComposer({
   getMintIconUrl,
   getNpubMessageContactInfo,
 }: ChatComposerProps) {
+  const requestTarget = useTourTarget("chat-request");
+  const payTarget = useTourTarget("chat-pay");
+  const inputTarget = useTourTarget("chat-input");
   const { lang, t } = useTranslation();
   const input = useRef<MessageInputHandle>(null);
   const [caret, setCaret] = useState(draft.length);
@@ -335,6 +339,7 @@ export function ChatComposer({
                   onPress={payment.request}
                   disabled={payment.busy}
                   testID="chat-request"
+                  ref={requestTarget}
                 >
                   {t("requestPayment")}
                 </Button>
@@ -346,6 +351,7 @@ export function ChatComposer({
                 onPress={payment.pay}
                 disabled={payDisabled}
                 testID="chat-pay"
+                ref={payTarget}
               >
                 {payLabel}
               </Button>
@@ -389,39 +395,41 @@ export function ChatComposer({
             : undefined
         }
       >
-        <MessageInput
-          ref={input}
-          testID="chat-input"
-          value={draft}
-          onChangeText={setDraft}
-          onCaretChange={setCaret}
-          onSubmit={submit}
-          placeholder={t("chatPlaceholder")}
-          trailing={
-            hasMessage ? (
-              <IconButton
-                icon="Send"
-                variant="primary"
-                size="sm"
-                testID="chat-send"
-                accessibilityLabel={
-                  editContext ? t("chatSaveAction") : t("send")
-                }
-                loading={sendBusy}
-                onPress={submit}
-                disabled={!canSend}
-              />
-            ) : (
-              <IconButton
-                icon="Images"
-                variant="secondary"
-                size="sm"
-                accessibilityLabel={t("chatImageAttach")}
-                onPress={onAttach}
-              />
-            )
-          }
-        />
+        <Stack ref={inputTarget}>
+          <MessageInput
+            ref={input}
+            testID="chat-input"
+            value={draft}
+            onChangeText={setDraft}
+            onCaretChange={setCaret}
+            onSubmit={submit}
+            placeholder={t("chatPlaceholder")}
+            trailing={
+              hasMessage ? (
+                <IconButton
+                  icon="Send"
+                  variant="primary"
+                  size="sm"
+                  testID="chat-send"
+                  accessibilityLabel={
+                    editContext ? t("chatSaveAction") : t("send")
+                  }
+                  loading={sendBusy}
+                  onPress={submit}
+                  disabled={!canSend}
+                />
+              ) : (
+                <IconButton
+                  icon="Images"
+                  variant="secondary"
+                  size="sm"
+                  accessibilityLabel={t("chatImageAttach")}
+                  onPress={onAttach}
+                />
+              )
+            }
+          />
+        </Stack>
       </MessageComposerFrame>
     </Stack>
   );

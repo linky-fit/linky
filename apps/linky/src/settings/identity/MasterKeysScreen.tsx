@@ -8,7 +8,14 @@ import {
   sessionAtom,
   sessionSecrets,
 } from "@linky-fit/linky-core/state/session/session";
-import { Button, EmptyState, Row, Stack, Text } from "@linky-fit/ui";
+import {
+  Button,
+  EmptyState,
+  Row,
+  Stack,
+  Text,
+  useTourTarget,
+} from "@linky-fit/ui";
 import * as Clipboard from "expo-clipboard";
 import { useState } from "react";
 import { AppScreen } from "../../navigation/AppScreen";
@@ -20,6 +27,7 @@ import { triggerPasswordManagerSeedSave } from "../../platform/seedPasswordSave"
  * from the session, never from a route.
  */
 export function MasterKeysScreen() {
+  const copyTarget = useTourTarget("copy-seed");
   const { t } = useTranslation();
   const pushToast = usePushToast();
   const seed = (
@@ -132,6 +140,7 @@ export function MasterKeysScreen() {
               variant="secondary"
               icon="Copy"
               testID="seed-copy"
+              ref={copyTarget}
               disabled={!hasSeed}
               onPress={() => void copySeed()}
             >

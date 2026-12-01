@@ -17,6 +17,7 @@ import {
   Row,
   Section,
   Stack,
+  useTourTarget,
 } from "@linky-fit/ui";
 import { useNavigate } from "../navigation/navigate";
 import { DisplayAmount } from "./DisplayAmount";
@@ -70,6 +71,8 @@ function PendingOnchainTransfers() {
 
 /** The wallet tab: the balance in the display unit, its history, the on-chain transfers in progress, and receive and send. */
 export function WalletHome() {
+  const topupTarget = useTourTarget("wallet-topup");
+  const sendTarget = useTourTarget("wallet-send");
   const { t } = useTranslation();
   const { push } = useNavigate();
   const { config } = useAtomValue(platformAtom);
@@ -109,6 +112,7 @@ export function WalletHome() {
           minHeight="$controlLg"
           borderRadius="$pill"
           testID="wallet-receive"
+          ref={topupTarget}
           onPress={() => push({ kind: "topup" })}
         >
           {t("walletReceive")}
@@ -119,6 +123,7 @@ export function WalletHome() {
           minHeight="$controlLg"
           borderRadius="$pill"
           testID="wallet-send"
+          ref={sendTarget}
           onPress={() => push({ kind: "manualPay" })}
         >
           {t("walletSend")}

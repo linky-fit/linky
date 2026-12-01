@@ -45,6 +45,7 @@ import {
   Stack,
   Text,
   TextField,
+  useTourTarget,
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -123,6 +124,8 @@ function ListingForm({
   /** Told whether this form is removing `existing`, before the row goes. */
   readonly onRemoving?: (removing: boolean) => void;
 }) {
+  const sideTarget = useTourTarget("listing-side");
+  const audienceTarget = useTourTarget("listing-audience");
   const { lang, t } = useTranslation();
   const setStatus = useSetStatus();
   const { displayCurrency } = useDisplayAmounts();
@@ -308,15 +311,17 @@ function ListingForm({
 
   return (
     <Stack gap="$lg" width="100%" maxWidth="$form" alignSelf="center">
-      <SegmentedControl
-        accessibilityLabel={t("listingSide")}
-        value={side}
-        options={LISTING_SIDES.map((value) => ({
-          value,
-          label: t(SIDE_KEYS[value]),
-        }))}
-        onValueChange={setSide}
-      />
+      <Stack ref={sideTarget}>
+        <SegmentedControl
+          accessibilityLabel={t("listingSide")}
+          value={side}
+          options={LISTING_SIDES.map((value) => ({
+            value,
+            label: t(SIDE_KEYS[value]),
+          }))}
+          onValueChange={setSide}
+        />
+      </Stack>
       <TextField
         label={t("listingTitle")}
         placeholder={t("listingTitlePlaceholder")}
@@ -388,7 +393,7 @@ function ListingForm({
           />
         </Stack>
       </Row>
-      <Stack gap="$sm">
+      <Stack gap="$sm" ref={audienceTarget}>
         <Text variant="label">{t("listingAudience")}</Text>
         <SegmentedControl
           accessibilityLabel={t("listingAudience")}

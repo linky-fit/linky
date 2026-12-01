@@ -77,6 +77,7 @@ import {
   Text,
   VirtualList,
   type VirtualListHandle,
+  useTourTarget,
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
 import { Keyboard } from "react-native";
@@ -180,6 +181,7 @@ function ConversationBody({
   readonly contact: ChatSelectedContact;
   readonly onViewableKeysChange: (keys: ReadonlyArray<string>) => void;
 }) {
+  const editTarget = useTourTarget("contact-edit");
   const { lang, t } = useTranslation();
   const setStatus = useSetStatus();
   const { push, replace } = useNavigate();
@@ -452,6 +454,7 @@ function ConversationBody({
             size="sm"
             accessibilityLabel={t("edit")}
             testID="chat-edit-contact"
+            ref={editTarget}
             onPress={() => push({ kind: "contactEdit", id: savedId })}
           />
         ) : null
