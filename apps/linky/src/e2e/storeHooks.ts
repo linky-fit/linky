@@ -15,7 +15,10 @@ import {
   evoluAtom,
   type OpenedEvolu,
 } from "@linky-fit/linky-core/state/session/evolu";
-import { readLinkyStore } from "@linky-fit/linky-core/state/session/store";
+import {
+  readLinkyStore,
+  setMessagesRotation,
+} from "@linky-fit/linky-core/state/session/store";
 import { Effect } from "effect";
 import type { AtomRegistry } from "effect/reactivity";
 
@@ -41,6 +44,12 @@ export interface E2eStoreHooks {
   /** A raw Evolu upsert under the app owner or one a test named; resolves once the row is stored. */
   readonly upsert: (table: string, row: Row, ownerId: string) => Promise<void>;
   readonly createId: () => string;
+  /** Unsubscribes and deletes the local copy of shards outside every forgettable scope's window. */
+  readonly forget: () => Promise<
+    ReadonlyArray<{ readonly scope: string; readonly index: number }>
+  >;
+  /** Rotates the messages shard after a few writes instead of at the production limits. */
+  readonly setMessagesRotation: (enabled: boolean) => void;
 }
 
 const isSchemaTable = (table: string): boolean => table in LinkyEvoluSchema;
@@ -138,5 +147,9 @@ export const makeStoreHooks = (
     upsert: (table, row, ownerId) =>
       upsertRow(opened(), ownerOf(ownerId), table, row),
     createId: () => createId(),
+    forget: async () => [
+      ...(await Effect.runPromise((await store()).forget())),
+    ],
+    setMessagesRotation,
   };
 };
