@@ -64,16 +64,19 @@ describe("tourCardPlacement", () => {
   it("puts the card on the half away from the target, no taller than the room left", () => {
     const below = tourCardPlacement(rect(700), phone.height);
     expect(below.edge).toEqual({ top: 48 });
-    expect(below.maxHeight).toBe(700 - 48 - 12);
+    expect(below.maxHeight).toBe(844 / 2);
     const above = tourCardPlacement(rect(100), phone.height);
     expect(above.edge).toEqual({ bottom: 84 });
-    expect(above.maxHeight).toBe(844 - 84 - 140 - 12);
+    expect(above.maxHeight).toBe(844 / 2);
+    expect(tourCardPlacement(rect(300), phone.height).maxHeight).toBe(
+      844 - 84 - 340 - 12,
+    );
   });
 
   it("sits above the on-screen keyboard, away from a target above it", () => {
     const placement = tourCardPlacement(rect(200), phone.height, 336);
     expect(placement.edge).toEqual({ bottom: 348 });
-    expect(placement.maxHeight).toBe(844 - 348 - 240 - 12);
+    expect(placement.maxHeight).toBe(244);
     expect(tourCardPlacement(rect(400), phone.height, 336).edge).toEqual({
       top: 48,
     });
