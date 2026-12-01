@@ -1,3 +1,4 @@
+import { decodeNpub, encodeNpub } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
@@ -9,6 +10,7 @@ import {
 } from "@linky-fit/linky-core/react/contacts/useSharedProfileLink";
 import { useSaveNpubContact } from "@linky-fit/linky-core/react/contacts/useSaveNpubContact";
 import { useSetChatDraftOf } from "@linky-fit/linky-core/react/messages/useChatComposer";
+import { useSetStatus } from "@linky-fit/linky-core/react/shell";
 import {
   useAccountHydrated,
   useContactsRepository,
@@ -20,7 +22,10 @@ import {
 } from "@linky-fit/linky-core/state/contacts/readModel";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { scanCommandsAtom } from "@linky-fit/linky-core/state/shell/scan";
+import { parseNativeDeepLinkUrl } from "@linky-fit/linky-core/utils/deepLinks";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import type { ContactId } from "@linky-fit/linksync";
+import { Effect } from "effect";
 import { router } from "expo-router";
 import { useCallback, useEffect } from "react";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
@@ -33,6 +38,13 @@ import { inboundLinks, type PendingInboundLink } from "./pendingLinks";
 import { listenForSystemLinks } from "./systemLinks";
 
 const isSharedProfile = (link: InboundLink) => link._tag === "SharedProfile";
+
+/** The npub a linked text names, read as the scanned-text handler reads it; null for other text. */
+const linkedNpub = (text: string): string | null => {
+  const scanText = (parseNativeDeepLinkUrl(text)?.text ?? text).trim();
+  const pubkey = decodeNpub(scanText.replace(/^nostr:/i, "").trim());
+  return pubkey === null ? null : encodeNpub(pubkey);
+};
 
 /** Records what a link opened; never the link, which can carry a token or a login secret. */
 const reportOpened = ({ link, source }: PendingInboundLink): void => {
@@ -78,15 +90,39 @@ export function InboundLinks() {
   const navigation = useWalletNavigation();
   // A token received before the wallet runtime is up would be dropped, as the Vite app drops it.
   const walletReady = useLinkshuCommands() !== null;
-  // A restored account's contacts arrive with hydration, and the read model holds none before its first read; a link read earlier could save one twice.
+  // The scanned-text handler looks contacts up in the read model, which holds none before its first read.
   const accountHydrated = useAccountHydrated();
   const contactsLoaded = useAtomValue(contactsLoadedAtom);
+  const contactsRepository = useContactsRepository();
+  const currentNpub = useAtomValue(currentNpubAtom);
+  const setStatus = useSetStatus();
 
   useEffect(() => listenForSystemLinks(), []);
 
   useEffect(() => {
     if (scan === null || !walletReady || !accountHydrated || !contactsLoaded)
       return;
+    // The read model can still miss a contact that synced with hydration, so a linked npub is looked up in the store.
+    const openText = async (text: string) => {
+      const npub = linkedNpub(text);
+      if (
+        npub !== null &&
+        npub !== normalizeNpubIdentifier(currentNpub ?? "")
+      ) {
+        const stored = await Effect.runPromise(contactsRepository.all);
+        if (inboundLinks.isClosed()) return;
+        const existing = stored.find(
+          (contact) => normalizeNpubIdentifier(contact.npub ?? "") === npub,
+        );
+        if (existing !== undefined) {
+          setStatus(t("contactExists"));
+          scan.read().closeScan();
+          navigation.openScanned({ route: "contact", id: existing.id });
+          return;
+        }
+      }
+      await scan.read().handleScannedText(text);
+    };
     const open = () => {
       const entry = inboundLinks.take((link) => !isSharedProfile(link));
       if (entry === null) return;
@@ -94,7 +130,7 @@ export function InboundLinks() {
       const { link } = entry;
       switch (link._tag) {
         case "Text":
-          void scan.read().handleScannedText(link.text);
+          void openText(link.text);
           return;
         case "Destination":
           navigation.openScanned(link.destination);
@@ -118,9 +154,13 @@ export function InboundLinks() {
   }, [
     accountHydrated,
     contactsLoaded,
+    contactsRepository,
+    currentNpub,
     navigation,
     salt,
     scan,
+    setStatus,
+    t,
     tabsAtBottom,
     walletReady,
   ]);
@@ -128,8 +168,8 @@ export function InboundLinks() {
   useSharedProfileLink({
     accountHydrated,
     contacts: useAtomValue(contactsAtom),
-    contactsRepository: useContactsRepository(),
-    currentNpub: useAtomValue(currentNpubAtom),
+    contactsRepository,
+    currentNpub,
     openChat: useCallback(
       (id: ContactId) => push({ kind: "chat", id }),
       [push],
