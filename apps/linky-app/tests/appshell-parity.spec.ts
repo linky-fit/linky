@@ -189,7 +189,7 @@ test("supports chat reply, edit, reaction toggle, and copy actions", async ({
 }) => {
   test.skip(
     onExpoBuild(),
-    "Opens the Vite chat's action menu with a right click; expo/chat.spec.ts drives reply, reaction, edit and delete through the Expo message menu.",
+    "Finds the chat, its message actions and the contact cards by the Vite app's selectors; expo/chat.spec.ts drives reply, a reaction and its removal, edit, copy and delete through the Expo message menu.",
   );
   await setAuthenticatedStorage(page);
   await page.setViewportSize({ ...MOBILE_VIEWPORT });
