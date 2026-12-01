@@ -1,0 +1,177 @@
+import { useAtomValue } from "@linky-fit/linkstr-react";
+import {
+  findPaymentConfirmation,
+  type BankPaymentOfferEntry,
+} from "@linky-fit/linky-core/lib/bankPaymentOfferEntries";
+import { isPrivatePdfPayload } from "@linky-fit/linky-core/lib/privateImageMessage";
+import { getChatAttachmentRejection } from "@linky-fit/linky-core/lib/privateImageUpload";
+import { useChatContactById } from "@linky-fit/linky-core/react/contacts/useChatContact";
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { bankPaymentOfferMessagesAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
+import { chatMessagesAtom } from "@linky-fit/linky-core/state/messages/readModel";
+import {
+  Button,
+  FileAttachment,
+  ImageAttachment,
+  Stack,
+  Text,
+} from "@linky-fit/ui";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useChatActions } from "../chat/useChatActions";
+import { PrivateFileBubble } from "../files/PrivateFileBubble";
+import { PrivateImageBubble } from "../files/PrivateImageBubble";
+import { usePickFiles } from "../files/usePickFiles";
+import { releaseStagedFile } from "../platform/pickedFiles";
+import type { StagedFile } from "../platform/stagedFile";
+
+const noop = () => {};
+
+/** The payer's confirmation of a proxy payment's bank transfer: an image or PDF replying to the offer. */
+const usePaymentConfirmation = (chatId: string, offerId: string) => {
+  const offerMessages = useAtomValue(bankPaymentOfferMessagesAtom);
+  const chatMessages = useAtomValue(chatMessagesAtom(chatId));
+  return useMemo(
+    () => findPaymentConfirmation(offerMessages, chatMessages, chatId, offerId),
+    [chatId, chatMessages, offerId, offerMessages],
+  );
+};
+
+/** The confirmation the payer attached, as the offer's both sides see it. */
+export function PaymentConfirmationView({
+  chatId,
+  offerId,
+}: {
+  readonly chatId: string;
+  readonly offerId: string;
+}) {
+  const { t } = useTranslation();
+  const confirmation = usePaymentConfirmation(chatId, offerId);
+  if (confirmation === null) return null;
+  const rumorId = (confirmation.message.rumorId ?? "").trim() || null;
+  return (
+    <Stack alignItems="center" gap="$sm" width="100%">
+      <Text bold>{t("bankPaymentOfferConfirmation")}</Text>
+      {isPrivatePdfPayload(confirmation.payload) ? (
+        <PrivateFileBubble
+          payload={confirmation.payload}
+          rumorId={rumorId}
+          shown
+        />
+      ) : (
+        <PrivateImageBubble
+          payload={confirmation.payload}
+          rumorId={rumorId}
+          shown
+        />
+      )}
+    </Stack>
+  );
+}
+
+interface PendingConfirmation {
+  readonly fileName: string;
+  readonly previewUri: string | null;
+}
+
+/**
+ * The payer's confirmation: the one sent, the one being sent, or attaching
+ * one, which goes once as a reply to the offer; a failed send says why and
+ * offers attaching again.
+ */
+export function PaymentConfirmationAttach({
+  chatId,
+  offerId,
+  entry,
+  onError,
+}: {
+  readonly chatId: string;
+  readonly offerId: string;
+  readonly entry: BankPaymentOfferEntry;
+  readonly onError: (message: string | null) => void;
+}) {
+  const { t } = useTranslation();
+  const contact = useChatContactById(chatId);
+  const chatMessages = useAtomValue(chatMessagesAtom(chatId));
+  const actions = useChatActions(chatId, contact, chatMessages, noop);
+  const confirmation = usePaymentConfirmation(chatId, offerId);
+  const [pending, setPending] = useState<PendingConfirmation | null>(null);
+  const [attaching, setAttaching] = useState(false);
+  // One confirmation at a time, however often attach is tapped before the picker answers.
+  const attachingRef = useRef(false);
+  useEffect(() => {
+    if (confirmation) setPending(null);
+  }, [confirmation]);
+
+  const attach = useCallback(
+    async (file: StagedFile) => {
+      if (attachingRef.current) {
+        releaseStagedFile(file);
+        return;
+      }
+      const rejection = getChatAttachmentRejection(file);
+      if (rejection) {
+        releaseStagedFile(file);
+        onError(t(rejection));
+        return;
+      }
+      onError(null);
+      attachingRef.current = true;
+      setPending({ fileName: file.name, previewUri: file.previewUri });
+      setAttaching(true);
+      try {
+        if (!(await actions.sendFileReply(file, entry.message)))
+          setPending(null);
+      } finally {
+        attachingRef.current = false;
+        setAttaching(false);
+        releaseStagedFile(file);
+      }
+    },
+    [actions, entry.message, onError, t],
+  );
+  const picker = usePickFiles(
+    {
+      title: t("bankPaymentOfferAttachConfirmation"),
+      multiple: false,
+      accept: "imagesAndPdf",
+    },
+    useCallback(
+      (files: ReadonlyArray<StagedFile>) => {
+        const [file] = files;
+        if (file) void attach(file);
+      },
+      [attach],
+    ),
+  );
+
+  if (confirmation)
+    return <PaymentConfirmationView chatId={chatId} offerId={offerId} />;
+  if (pending)
+    return (
+      <Stack alignItems="center" gap="$sm" width="100%">
+        <Text bold>{t("bankPaymentOfferConfirmation")}</Text>
+        {pending.previewUri ? (
+          <ImageAttachment
+            uri={pending.previewUri}
+            accessibilityLabel={t("bankPaymentOfferConfirmation")}
+            errorLabel={t("chatImageLoadFailed")}
+          />
+        ) : (
+          <FileAttachment name={pending.fileName} />
+        )}
+      </Stack>
+    );
+  return (
+    <>
+      {picker.sheet}
+      <Button
+        icon="ImagePlus"
+        loading={attaching}
+        testID="bank-payment-offer-attach-confirmation"
+        onPress={picker.pick}
+      >
+        {t("bankPaymentOfferAttachConfirmation")}
+      </Button>
+    </>
+  );
+}

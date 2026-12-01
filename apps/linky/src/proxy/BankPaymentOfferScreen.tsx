@@ -60,12 +60,31 @@ import { AppScreen } from "../navigation/AppScreen";
 import { goBack, useRoute, useRouteItem } from "../navigation/navigate";
 import { routePath, upOf, type RouteOf } from "../navigation/routes";
 import { bankPaymentOfferStorage } from "../platform/bankPaymentOfferStorage";
+import {
+  openSpdPaymentInBank,
+  shareSpdPaymentQrJpeg,
+} from "../platform/spdPayment";
+import {
+  PaymentConfirmationAttach,
+  PaymentConfirmationView,
+} from "./PaymentConfirmation";
 import { DisplayAmount } from "../wallet/DisplayAmount";
 import { useObserveOpenOffer } from "./openOffer";
 import { useSingleFlight } from "../wallet/useSingleFlight";
 import { useWalletCommands } from "../wallet/useWalletCommands";
 
 type Route = RouteOf<"bankPaymentOffer">;
+
+/** What a failed "Open in bank" or "Share JPG" tells the user, as the Vite app words it; null when the user dismissed the sheet. */
+const openErrorText = (error: unknown, t: Translate): string | null => {
+  if (error instanceof Error && error.name === "AbortError") return null;
+  const message = error instanceof Error ? error.message : "";
+  if (message === "spd-share-unavailable")
+    return t("spdPaymentShareUnavailable");
+  if (message === "spd-service-worker-unavailable")
+    return t("spdPaymentServiceWorkerUnavailable");
+  return t("spdPaymentOpenFailed");
+};
 
 const contactIdOf = (message: LocalNostrMessage) => message.contactId;
 const offerIdOf = (message: LocalNostrMessage) =>
@@ -218,6 +237,16 @@ function OfferDetail({
     if (!activeEntry) return;
     await respond(activeEntry.message, "canceled");
   });
+  const bankApp = (open: (spdPayload: string) => Promise<void>) => async () => {
+    const payload = (entry?.info.spdPayload ?? "").trim();
+    if (!payload) return;
+    setErrorText(null);
+    await open(payload).catch((error: unknown) =>
+      setErrorText(openErrorText(error, t)),
+    );
+  };
+  const openInBank = useSingleFlight(bankApp(openSpdPaymentInBank));
+  const shareJpeg = useSingleFlight(bankApp(shareSpdPaymentQrJpeg));
 
   const timer = (remainingSec: number) => (
     <Row gap="$xs" justifyContent="center" alignItems="center">
@@ -351,6 +380,7 @@ function OfferDetail({
             />
           ))}
         </Stack>
+        <PaymentConfirmationView chatId={chatId} offerId={offerId} />
         {canSettle ? (
           <Button
             icon="Check"
@@ -515,6 +545,12 @@ function OfferDetail({
           />
           <RecipientProgress status={entry.info.status} t={t} />
         </Stack>
+        <PaymentConfirmationAttach
+          chatId={chatId}
+          offerId={offerId}
+          entry={entry}
+          onError={setErrorText}
+        />
         <Stack alignItems="center" gap="$md">
           <MutedCopy>
             {t("bankPaymentOfferWaitingForSatsDescription").replace(
@@ -597,6 +633,28 @@ function OfferDetail({
           ))}
         </Stack>
       ) : null}
+      <Row gap="$sm">
+        <Button
+          flex={1}
+          variant="secondary"
+          icon="Landmark"
+          loading={openInBank.busy}
+          testID="bank-payment-offer-open-in-bank"
+          onPress={() => void openInBank.run()}
+        >
+          {t("spdPaymentOpenInBank")}
+        </Button>
+        <Button
+          flex={1}
+          variant="secondary"
+          icon="Share2"
+          loading={shareJpeg.busy}
+          testID="bank-payment-offer-share-jpg"
+          onPress={() => void shareJpeg.run()}
+        >
+          {t("spdPaymentOpenWithJpg")}
+        </Button>
+      </Row>
       {errorText ? <Notice tone="danger" title={errorText} /> : null}
     </>,
   );

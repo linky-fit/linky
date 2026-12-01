@@ -68,6 +68,33 @@ vi.mock(
     };
   },
 );
+const files = vi.hoisted(() => ({
+  picked: {
+    id: "staged-confirmation",
+    name: "potvrzeni.png",
+    type: "image/png",
+    size: 10,
+    arrayBuffer: async () => new ArrayBuffer(10),
+    previewUri: "blob:confirmation",
+    blob: null,
+    uri: null,
+  },
+  sendFileReply: vi.fn<(file: object, message: object) => Promise<boolean>>(),
+  openInBank: vi.fn<(payload: string) => Promise<void>>(),
+  shareJpeg: vi.fn<(payload: string) => Promise<void>>(),
+}));
+vi.mock("../platform/pickedFiles", () => ({
+  pickSources: ["files"],
+  pickFiles: async () => ({ _tag: "Picked", files: [files.picked] }),
+  releaseStagedFile: () => {},
+}));
+vi.mock("../chat/useChatActions", () => ({
+  useChatActions: () => ({ sendFileReply: files.sendFileReply }),
+}));
+vi.mock("../platform/spdPayment", () => ({
+  openSpdPaymentInBank: files.openInBank,
+  shareSpdPaymentQrJpeg: files.shareJpeg,
+}));
 vi.mock("../platform/bankPaymentOfferStorage", () => ({
   bankPaymentOfferStorage: {
     readBankPaymentOfferStaggerRecords: () => [],
@@ -267,5 +294,39 @@ describe("the offer screen", () => {
     expect(document.body.textContent).toContain(
       t("bankPaymentOfferExpiredTitle"),
     );
+  });
+
+  it("opens the bank details in a bank app or as a JPG once per double tap, and says why it could not", async () => {
+    files.openInBank.mockResolvedValue(undefined);
+    files.shareJpeg.mockRejectedValue(new Error("spd-share-unavailable"));
+    await open(offerRow("bank_details_sent", "peer", { spdPayload: SPD }));
+
+    await tapTwice("bank-payment-offer-open-in-bank");
+    await tapTwice("bank-payment-offer-share-jpg");
+
+    expect(files.openInBank.mock.calls).toEqual([[SPD]]);
+    expect(files.shareJpeg.mock.calls).toEqual([[SPD]]);
+    expect(document.body.textContent).toContain(
+      t("spdPaymentShareUnavailable"),
+    );
+  });
+
+  it("sends the payer's confirmation once as a reply to the offer, and shows it while it goes", async () => {
+    let finish = () => {};
+    files.sendFileReply.mockImplementation(
+      () => new Promise((resolve) => (finish = () => resolve(true))),
+    );
+    const row = offerRow("bank_paid", "peer", { spdPayload: SPD });
+    await open(row);
+
+    await tapTwice("bank-payment-offer-attach-confirmation");
+    await vi.waitFor(() => expect(files.sendFileReply).toHaveBeenCalledOnce());
+    expect(files.sendFileReply.mock.calls[0]).toEqual([files.picked, row]);
+    expect(
+      document.querySelector(
+        `[aria-label="${t("bankPaymentOfferConfirmation")}"]`,
+      ),
+    ).not.toBeNull();
+    await act(async () => finish());
   });
 });
