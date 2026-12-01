@@ -2,7 +2,7 @@ import React from "react";
 import {
   ANIMATED_QR_FRAME_MS,
   createAnimatedQrFrames,
-} from "../../../utils/animatedQr";
+} from "@linky-fit/linky-core/lib/animatedQr";
 
 export interface TokenQr {
   /** Payload of the frame to show, or null while there is nothing to show. */

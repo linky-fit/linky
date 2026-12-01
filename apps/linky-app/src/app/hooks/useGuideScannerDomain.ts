@@ -3,7 +3,7 @@ import {
   createAnimatedQrReader,
   isAnimatedQrFrame,
   type AnimatedQrReader,
-} from "../../utils/animatedQr";
+} from "@linky-fit/linky-core/lib/animatedQr";
 import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import {

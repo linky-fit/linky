@@ -1,4 +1,5 @@
-import { optimizeCaseInsensitiveQrPayload } from "@linky-fit/linky-core/utils/qrPayload";
+/// <reference path="./bcUr.d.ts" />
+import { optimizeCaseInsensitiveQrPayload } from "../utils/qrPayload";
 
 // NUT-16: a payload too large for one QR travels as a multi-part UR animation
 // (Blockchain Commons Uniform Resources). Parts are fountain-coded, so the

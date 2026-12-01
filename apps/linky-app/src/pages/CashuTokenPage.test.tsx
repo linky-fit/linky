@@ -8,7 +8,7 @@ import { afterEach, assert, describe, expect, it, vi } from "vitest";
 import { CashuOperationId, ContactId } from "@linky-fit/linksync";
 import { QRCode } from "@linky-fit/ui";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
-import { ANIMATED_QR_FRAME_MS } from "../utils/animatedQr";
+import { ANIMATED_QR_FRAME_MS } from "@linky-fit/linky-core/lib/animatedQr";
 import { formatTimeAgo } from "@linky-fit/linky-core/utils/formatting";
 import { CashuTokenPage } from "./CashuTokenPage";
 import { createStoredProofFixture } from "@linky-fit/linky-core/testing/cashuInventory";
