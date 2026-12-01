@@ -1,4 +1,5 @@
 import {
+  identityFromNsec,
   LISTING_DESCRIPTION_MAX_LENGTH,
   listingPriceKind,
   type ListingSide,
@@ -15,6 +16,7 @@ import {
 } from "@linky-fit/linky-core/lib/listingAudience";
 import {
   defaultListingUnit,
+  encodeListingImage,
   filterListingAmountInput,
   LISTING_SIDES,
   listingCurrencyLabel,
@@ -32,7 +34,12 @@ import { useListingsRepository } from "@linky-fit/linky-core/react/useLinksync";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { listingRecordsAtom } from "@linky-fit/linky-core/state/contacts/listingRows";
 import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import {
+  currentNsecAtom,
+  currentPubkeyAtom,
+} from "@linky-fit/linky-core/state/session/session";
+import { getChatAttachmentRejection } from "@linky-fit/linky-core/lib/privateImageUpload";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { allowedDisplayCurrenciesAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { createId, type ListingRecord } from "@linky-fit/linksync";
@@ -53,7 +60,11 @@ import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate, useRoute, useRouteItem } from "../navigation/navigate";
 import { routePath, upOf, type Destination } from "../navigation/routes";
 import { useSingleFlight } from "../wallet/useSingleFlight";
-import { ListingImage } from "./ListingImage";
+import { uploadStagedFile } from "../files/privateFileUpload";
+import { usePickFiles } from "../files/usePickFiles";
+import { releaseStagedFile } from "../platform/pickedFiles";
+import type { StagedFile } from "../platform/stagedFile";
+import { ListingImage, PickedListingImage } from "./ListingImage";
 
 const SIDE_KEYS: Record<ListingSide, I18nKey> = {
   offer: "listingSideOffer",
@@ -127,7 +138,6 @@ function ListingForm({
   const sideTarget = useTourTarget("listing-side");
   const audienceTarget = useTourTarget("listing-audience");
   const { lang, t } = useTranslation();
-  const setStatus = useSetStatus();
   const { displayCurrency } = useDisplayAmounts();
   const allowedDisplayCurrencies = useAtomValue(allowedDisplayCurrenciesAtom);
   const repository = useListingsRepository();
@@ -193,6 +203,23 @@ function ListingForm({
   );
   const [keepsStoredImage, setKeepsStoredImage] = useState(true);
   const image = keepsStoredImage ? storedImage : null;
+  const nsec = useAtomValue(currentNsecAtom);
+  const [pickedImage, setPickedImage] = useState<StagedFile | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  // The picked file's local copy goes when it is replaced, removed or the form closes.
+  const pickedRef = useRef<StagedFile | null>(null);
+  const replacePickedImage = useCallback((next: StagedFile | null) => {
+    if (pickedRef.current !== null && pickedRef.current !== next)
+      releaseStagedFile(pickedRef.current);
+    pickedRef.current = next;
+    setPickedImage(next);
+  }, []);
+  useEffect(
+    () => () => {
+      if (pickedRef.current !== null) releaseStagedFile(pickedRef.current);
+    },
+    [],
+  );
   const [error, setError] = useState<string | null>(null);
   // Add is disabled with gaps; pressing it anyway marks them, and until then an empty form is not an error.
   const [attempted, setAttempted] = useState(false);
@@ -226,8 +253,44 @@ function ListingForm({
       : { kind: audienceKind };
   const fieldError = (missing: boolean, key: I18nKey): string | undefined =>
     attempted && missing ? t(key) : undefined;
-  // Photos are picked and uploaded with the capabilities a later stage brings.
-  const photoNotYet = () => setStatus(t("screenNotBuilt"));
+  const photo = usePickFiles(
+    { title: t("listingImageAdd"), multiple: false, accept: "images" },
+    useCallback(
+      (files: ReadonlyArray<StagedFile>) => {
+        const [file] = files;
+        if (file === undefined) return;
+        const rejection = file.type.startsWith("image/")
+          ? getChatAttachmentRejection(file)
+          : "chatAttachmentUnsupported";
+        setError(rejection ? t(rejection) : null);
+        if (rejection) releaseStagedFile(file);
+        else replacePickedImage(file);
+      },
+      [replacePickedImage, t],
+    ),
+  );
+
+  /** The `image` column to write: a fresh upload, null to clear, or undefined to leave it as it is. */
+  const imageColumn = async (): Promise<string | null | undefined> => {
+    if (pickedImage === null)
+      return storedImage !== null && !keepsStoredImage ? null : undefined;
+    const secretKey = nsec ? identityFromNsec(nsec)?.secretKey : undefined;
+    if (!secretKey) throw new Error("listing-image-no-identity");
+    const uploaded = await uploadStagedFile(pickedImage, {
+      privateKey: secretKey,
+    });
+    reportAppLog({
+      tag: "listings.imageUploaded",
+      summary: "Listing photo uploaded",
+      payload: {
+        fileType: uploaded.fileType,
+        encryptedSize: uploaded.encryptedSize,
+        width: uploaded.width,
+        height: uploaded.height,
+      },
+    });
+    return encodeListingImage(uploaded);
+  };
 
   const save = useSingleFlight(async () => {
     if (left.current || !canSave || normalizedAmount === null) return;
@@ -235,8 +298,21 @@ function ListingForm({
     const trimmedDescription = description.trim();
     const descriptionValue = trimmedDescription || null;
     const audienceValue = listingAudienceColumn(audience);
-    const imageValue =
-      storedImage !== null && !keepsStoredImage ? null : undefined;
+    let imageValue: string | null | undefined;
+    setUploadingImage(pickedImage !== null);
+    try {
+      imageValue = await imageColumn();
+    } catch (cause) {
+      reportAppLog({
+        tag: "listings.imageUploadFailed",
+        summary: "Listing photo could not be uploaded",
+        payload: { error: getUnknownErrorMessage(cause, "unknown") },
+      });
+      setError(t("listingImageUploadFailed"));
+      return;
+    } finally {
+      setUploadingImage(false);
+    }
     const columns = {
       side,
       title: title.trim(),
@@ -271,13 +347,16 @@ function ListingForm({
       setError(outcome.error);
       return;
     }
+    // Uploaded and stored, so the picker's copy is no longer needed while the form leaves.
+    if (pickedRef.current !== null) releaseStagedFile(pickedRef.current);
+    pickedRef.current = null;
     reportAppLog({
       tag: existing ? "listings.edited" : "listings.added",
       summary: `Listing ${existing ? "edited" : "added"}: ${side}`,
       payload: {
         side,
         currency,
-        hasImage: image !== null,
+        hasImage: pickedImage !== null || image !== null,
         audience: audience.kind,
       },
     });
@@ -433,16 +512,24 @@ function ListingForm({
           )}
         </Text>
       </Stack>
-      {image ? (
+      {photo.sheet}
+      {pickedImage !== null || image ? (
         <Stack gap="$sm">
-          <ListingImage source={image} label={t("listingImage")} />
+          {pickedImage?.previewUri ? (
+            <PickedListingImage
+              uri={pickedImage.previewUri}
+              label={t("listingImage")}
+            />
+          ) : image ? (
+            <ListingImage source={image} label={t("listingImage")} />
+          ) : null}
           <Row gap="$sm">
             <Button
               variant="secondary"
               size="sm"
               icon="ImagePlus"
               disabled={busy}
-              onPress={photoNotYet}
+              onPress={photo.pick}
               testID="listing-image-replace"
             >
               {t("listingImageReplace")}
@@ -452,7 +539,10 @@ function ListingForm({
               size="sm"
               icon="Trash2"
               disabled={busy}
-              onPress={() => setKeepsStoredImage(false)}
+              onPress={() => {
+                replacePickedImage(null);
+                setKeepsStoredImage(false);
+              }}
               testID="listing-image-remove"
             >
               {t("listingImageRemove")}
@@ -464,7 +554,7 @@ function ListingForm({
           variant="secondary"
           icon="ImagePlus"
           disabled={busy}
-          onPress={photoNotYet}
+          onPress={photo.pick}
           testID="listing-image-add"
         >
           {t("listingImageAdd")}
@@ -483,7 +573,9 @@ function ListingForm({
         onPress={() => void save.run()}
         testID="listing-save"
       >
-        {t(existing ? "listingSave" : "listingAdd")}
+        {uploadingImage
+          ? t("listingImageUploading")
+          : t(existing ? "listingSave" : "listingAdd")}
       </Button>
       {existing ? (
         <Button

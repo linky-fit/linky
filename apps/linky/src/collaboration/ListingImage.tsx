@@ -113,3 +113,35 @@ export function ListingThumbnail({
     </ThumbnailFrame>
   );
 }
+
+/** A photo picked for the listing and not uploaded yet, shown whole as the Vite app shows it. */
+export function PickedListingImage({
+  uri,
+  label,
+}: {
+  readonly uri: string;
+  readonly label: string;
+}) {
+  return (
+    <Stack
+      width="100%"
+      aspectRatio={4 / 3}
+      maxHeight="$device"
+      borderRadius="$card"
+      overflow="hidden"
+      alignItems="center"
+      justifyContent="center"
+      backgroundColor="$neutralSoft"
+      testID="listing-image"
+    >
+      <Image
+        src={uri}
+        aria-label={label}
+        role="img"
+        width="100%"
+        height="100%"
+        objectFit="contain"
+      />
+    </Stack>
+  );
+}
