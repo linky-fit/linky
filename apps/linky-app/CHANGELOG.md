@@ -12,6 +12,14 @@ používá také v Google Play a musí se vejít do 500 znaků na jazyk.
 
 ## [Unreleased]
 
+### en-US
+
+- Pay on a Lightning invoice no longer waits for the fee estimate, and still works when the estimate fails.
+
+### cs-CZ
+
+- Zaplatit u Lightning faktury už nečeká na odhad poplatku a funguje, i když odhad selže.
+
 ## [26.12.1] - 2026-12-01
 
 ### en-US

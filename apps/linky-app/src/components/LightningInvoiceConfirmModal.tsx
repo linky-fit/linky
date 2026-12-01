@@ -81,9 +81,6 @@ export function LightningInvoiceConfirmModal({
     (confirmation.amountSat !== null &&
       confirmation.amountSat > cashuBalance) ||
     (quote !== null && quote !== "pending" && quote._tag === "Insufficient");
-  const unpriced =
-    confirmation.amountSat !== null &&
-    (quote === null || quote === "pending" || quote._tag !== "Quoted");
 
   const feeLines =
     quote === null
@@ -116,7 +113,7 @@ export function LightningInvoiceConfirmModal({
       }
       unknownAmountLabel={t("lightningInvoiceConfirmUnknownAmount")}
       isBusy={cashuIsBusy}
-      disabled={insufficientBalance || unpriced}
+      disabled={insufficientBalance}
       {...(insufficientBalance ? { disabledReason: t("payInsufficient") } : {})}
       onClose={onClose}
       onConfirm={onConfirm}

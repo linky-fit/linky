@@ -302,12 +302,12 @@ export const useLightningPayments = ({
   const confirmLightningInvoicePayment = React.useCallback(async () => {
     const pending = pendingLightningInvoiceConfirmation;
     if (!pending) return;
+    // Without a confirmed quote yet, the melt asks the mint for its own.
     const quote = confirmedQuote(invoiceQuote, pending.invoice);
-    if (pending.amountSat !== null && !quote) return;
     if (await payInvoice(pending.invoice, { quote }))
       setPendingLightningInvoiceConfirmation(null);
-    // A failed attempt may have used up or outlived the quote; the dialog shows a fresh one.
-    else if (quote) requote();
+    // A failed attempt may have used up, outlived or outdated the estimate; the dialog shows a fresh one.
+    else requote();
   }, [
     invoiceQuote,
     payInvoice,
