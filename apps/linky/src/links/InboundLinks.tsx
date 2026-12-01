@@ -39,12 +39,19 @@ import { listenForSystemLinks } from "./systemLinks";
 
 const isSharedProfile = (link: InboundLink) => link._tag === "SharedProfile";
 
-/** The npub a linked text names, read as the scanned-text handler reads it; null for other text. */
-const linkedNpub = (text: string): string | null => {
-  const scanText = (parseNativeDeepLinkUrl(text)?.text ?? text).trim();
-  const pubkey = decodeNpub(scanText.replace(/^nostr:/i, "").trim());
+const canonicalNpub = (text: string): string | null => {
+  const pubkey = decodeNpub(
+    text
+      .trim()
+      .replace(/^nostr:/i, "")
+      .trim(),
+  );
   return pubkey === null ? null : encodeNpub(pubkey);
 };
+
+/** The npub a linked text names, read as the scanned-text handler reads it; null for other text. */
+const linkedNpub = (text: string): string | null =>
+  canonicalNpub(parseNativeDeepLinkUrl(text)?.text ?? text);
 
 /** Records what a link opened; never the link, which can carry a token or a login secret. */
 const reportOpened = ({ link, source }: PendingInboundLink): void => {
@@ -84,6 +91,7 @@ const sharedProfileSource = (
             reportOpened(entry);
             accept(npub);
           }),
+        canonicalNpub(npub) ?? undefined,
       );
     };
     take();
@@ -168,7 +176,12 @@ export function InboundLinks() {
     };
     const open = () => {
       const entry = inboundLinks.take((link) => !isSharedProfile(link));
-      if (entry !== null) inboundLinks.handleInTurn(() => handle(entry));
+      if (entry === null) return;
+      const { link } = entry;
+      inboundLinks.handleInTurn(
+        () => handle(entry),
+        link._tag === "Text" ? (linkedNpub(link.text) ?? undefined) : undefined,
+      );
     };
     open();
     return inboundLinks.subscribe(open);

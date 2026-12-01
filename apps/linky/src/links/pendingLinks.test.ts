@@ -138,6 +138,45 @@ describe("the inbound link store", () => {
       }
     });
 
+    it("starts a handling with the key of one still unsettled only once that one settled, past the deadline too", async () => {
+      vi.useFakeTimers();
+      try {
+        const store = createPendingLinkStore();
+        const first = deferred();
+        const sameNpub = vi.fn(async () => {});
+        const otherNpub = vi.fn(async () => {});
+        store.handleInTurn(() => first.handled, NPUB);
+        store.handleInTurn(sameNpub, NPUB);
+        store.handleInTurn(otherNpub, "npub1other");
+
+        await vi.advanceTimersByTimeAsync(LINK_TURN_DEADLINE_MS);
+        expect(sameNpub).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(LINK_TURN_DEADLINE_MS);
+        expect(otherNpub).toHaveBeenCalledOnce();
+        expect(sameNpub).not.toHaveBeenCalled();
+
+        first.settle();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(sameNpub).toHaveBeenCalledOnce();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("starts no waiting handling of a key once intake closed", async () => {
+      const store = createPendingLinkStore();
+      const first = deferred();
+      const sameNpub = vi.fn(async () => {});
+      store.handleInTurn(() => first.handled, NPUB);
+      store.handleInTurn(sameNpub, NPUB);
+      await Promise.resolve();
+      store.close();
+      first.settle();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(sameNpub).not.toHaveBeenCalled();
+    });
+
     it("handles no link whose turn comes after intake closed", async () => {
       const store = createPendingLinkStore();
       const first = deferred();
