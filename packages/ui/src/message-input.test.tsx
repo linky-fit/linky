@@ -78,4 +78,34 @@ describe("MessageInput on the web", () => {
     await act(async () => pressEnter(area));
     expect(onSubmit).not.toHaveBeenCalled();
   });
+
+  it("hands pasted images over instead of inserting them, and leaves pasted text to the field", async () => {
+    const onPasteImages = vi.fn();
+    const container = await render(
+      <MessageInput
+        value=""
+        onChangeText={() => {}}
+        onPasteImages={onPasteImages}
+        placeholder="Message"
+      />,
+    );
+    const area = container.querySelector("textarea");
+    if (!area) throw new Error("no textarea");
+    const paste = (files: File[]) => {
+      const event = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "clipboardData", {
+        value: { files, getData: () => "Image source URL" },
+      });
+      area.dispatchEvent(event);
+      return event;
+    };
+    const image = new File([new Uint8Array(1)], "image.png", {
+      type: "image/png",
+    });
+
+    expect((await act(async () => paste([image]))).defaultPrevented).toBe(true);
+    expect(onPasteImages).toHaveBeenCalledExactlyOnceWith([image]);
+    expect((await act(async () => paste([]))).defaultPrevented).toBe(false);
+    expect(onPasteImages).toHaveBeenCalledOnce();
+  });
 });
