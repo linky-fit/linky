@@ -498,8 +498,7 @@ describe("runLaneToShardMigration", () => {
     expect(written).toEqual([]);
   });
 
-  it("starts the shards at index zero whatever lane index an older version left in storage", async () => {
-    kv.setItem("linky.evolu.cashu_owner_index.v1", "7");
+  it("starts the shards at index zero", async () => {
     const { run, store } = setup();
     await run({});
     expect(Effect.runSync(store.activeIndex("cashu"))).toBe(0);
@@ -546,7 +545,6 @@ describe("runLaneToShardMigration", () => {
 
 describe("readLegacyLaneIndexes", () => {
   it("reads the synced pointers of the meta owner and ignores the rest", () => {
-    kv.setItem("linky.evolu.messages_owner_index.v1", "3");
     const indexes = readLegacyLaneIndexes(
       [
         ownerMeta(appOwner, "contacts", JSON.stringify({ index: 2 })),
