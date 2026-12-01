@@ -18,7 +18,9 @@ import {
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates } from "./helpers/network";
 import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
-import { topUp } from "./helpers/wallet";
+import { onExpoBuild, openRoute } from "./helpers/routes";
+import { shown } from "./helpers/targets";
+import { availableProofs, topUp } from "./helpers/wallet";
 
 declare global {
   interface Window {
@@ -50,7 +52,7 @@ test("restored Cashu funds sync to an open second device and survive an owner ro
     await setBaseStorage(page);
     await setSeedLoginStorage(page, identity);
     await stubFiatRates(page);
-    await page.goto("/#wallet");
+    await openRoute(page, "wallet");
     await waitForNetworkReady(page);
     await expect.poll(() => readBalanceSat(page)).toBe(0);
     devices.push({ context, page, errors, label });
@@ -86,7 +88,7 @@ test("restored Cashu funds sync to an open second device and survive an owner ro
       });
 
     await test.step("restore on one device and receive the same funds over Evolu on the other", async () => {
-      await source.page.goto("/#wallet/tokens");
+      await openRoute(source.page, "wallet/tokens");
       await source.page
         .getByRole("button", { name: "Look for missing tokens", exact: true })
         .click();
@@ -97,7 +99,7 @@ test("restored Cashu funds sync to an open second device and survive an owner ro
       ).toBeVisible({
         timeout: 60_000,
       });
-      await source.page.goto("/#wallet");
+      await openRoute(source.page, "wallet");
       await expect.poll(() => readBalanceSat(source.page)).toBe(restoredAmount);
       await expect.poll(() => readBalanceSat(second.page)).toBe(restoredAmount);
     });
@@ -108,7 +110,7 @@ test("restored Cashu funds sync to an open second device and survive an owner ro
         { index: 1, amount: 64 },
         { index: 2, amount: 32 },
       ]) {
-        await source.page.goto("/#evolu-current-data");
+        await openRoute(source.page, "evolu-current-data");
         await source.page
           .getByRole("button", { name: "Rotate cashu shard", exact: true })
           .click();
@@ -127,7 +129,7 @@ test("restored Cashu funds sync to an open second device and survive an owner ro
         // One topup operation per rotated shard (the restore into shard zero
         // records none): the operation table is the one whose row count
         // tracks rotations, proofs vary per topup amount.
-        await source.page.goto("/#evolu-current-data");
+        await openRoute(source.page, "evolu-current-data");
         const operationTable = source.page.getByRole("table").filter({
           has: source.page.getByRole("columnheader", {
             name: "quoteId",
@@ -149,7 +151,7 @@ test("restored Cashu funds sync to an open second device and survive an owner ro
           ),
         );
         expect(new Set(owners).size).toBe(rotation.index);
-        await source.page.goto("/#wallet");
+        await openRoute(source.page, "wallet");
       }
     });
 
@@ -185,7 +187,7 @@ test("token recovery buttons find missing funds and reclaim handed-out proofs", 
   await setSeedLoginStorage(page, identity);
   await stubFiatRates(page);
   await page.setViewportSize(MOBILE_VIEWPORT);
-  await page.goto("/#wallet/tokens");
+  await openRoute(page, "wallet/tokens");
   await page
     .getByRole("button", { name: "Look for missing tokens", exact: true })
     .click();
@@ -193,7 +195,17 @@ test("token recovery buttons find missing funds and reclaim handed-out proofs", 
     /^62\s*sat$/,
     /^0\s*sat$/,
   ]);
-  const available = page.locator('[aria-label="Available"]');
+  const available = onExpoBuild()
+    ? availableProofs(page)
+    : page.locator('[aria-label="Available"]');
+  const handedOut = onExpoBuild()
+    ? shown(page.getByTestId("proof-section-title")).filter({
+        hasText: "Handed out ·",
+      })
+    : page.locator('[aria-label="Handed out"]');
+  const availableTitle = onExpoBuild()
+    ? available
+    : available.getByTestId("proof-section-title");
   await page.getByRole("button", { name: "Issue", exact: true }).click();
   await page.getByRole("button", { name: "1", exact: true }).click();
   await page.getByRole("button", { name: "6", exact: true }).click();
@@ -208,30 +220,24 @@ test("token recovery buttons find missing funds and reclaim handed-out proofs", 
       exact: true,
     }),
   ).toBeVisible();
-  await page.goto("/#wallet/tokens");
+  await openRoute(page, "wallet/tokens");
   await page
     .getByRole("button", { name: "Inspect proofs", exact: true })
     .click();
-  await expect(page.locator('[aria-label="Handed out"]')).toBeVisible();
+  await expect(handedOut).toBeVisible();
   await page
     .getByRole("button", { name: "Reclaim all handed-out tokens", exact: true })
     .click();
-  await expect(page.locator('[aria-label="Handed out"]')).toHaveCount(0);
-  await expect(available.getByTestId("proof-section-title")).toHaveText(
-    "Available · 60 sat",
-  );
+  await expect(handedOut).toHaveCount(0);
+  await expect(availableTitle).toHaveText("Available · 60 sat");
   await page
     .getByRole("button", {
       name: "Restore and reclaim all tokens",
       exact: true,
     })
     .click();
-  await expect(available.getByTestId("proof-section-title")).toHaveText(
-    "Available · 59 sat",
-  );
+  await expect(availableTitle).toHaveText("Available · 59 sat");
   await page.reload();
-  await expect(available.getByTestId("proof-section-title")).toHaveText(
-    "Available · 59 sat",
-  );
-  await expect(page.locator('[aria-label="Handed out"]')).toHaveCount(0);
+  await expect(availableTitle).toHaveText("Available · 59 sat");
+  await expect(handedOut).toHaveCount(0);
 });
