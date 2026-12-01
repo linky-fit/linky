@@ -14,6 +14,8 @@ import {
 } from "../platform/linkshuStore.web";
 import { readDeviceSalt } from "../navigation/deviceSalt";
 import { legacyHashRedirect } from "../navigation/legacyHash";
+import { openTab } from "../navigation/navigate";
+import { isTab } from "../navigation/routes";
 import { makeStoreHooks, type E2eStoreHooks } from "./storeHooks";
 
 /** A persisted melt and how many proofs it still holds. */
@@ -32,7 +34,7 @@ export interface LinkyExpoE2eHooks extends E2eStoreHooks {
   readonly npub: () => string | null;
   /** The path, without its leading slash, that an old `#route` link opens on this device; null when it opens none. */
   readonly routePath: (route: string) => string | null;
-  /** Opens an old `#route` link's path in the running app, as an in-app link would, without loading the page. */
+  /** Opens an old `#route` link's path in the running app, as the tab bar or an in-app link would, without loading the page. */
   readonly navigate: (route: string) => void;
   /** Claims a lease through the wallet's KeyValueStore; null while another tab holds it. */
   readonly tryAcquireLease: (
@@ -68,7 +70,9 @@ const tryAcquireLease = (key: string, ttlMs: number) =>
 const navigate = (route: string): void => {
   const path = routePath(route);
   if (path === null) throw new Error(`#${route} opens no path`);
-  router.push(`/${path}`);
+  // A tab's path is its kind; the tab bar switches to it over the stack.
+  if (isTab(path)) openTab(path, true);
+  else router.push(`/${path}`);
 };
 
 if (appConfig.isE2e)
