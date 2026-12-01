@@ -29,6 +29,7 @@ import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { Exit } from "effect";
 import { useContext, useMemo, useState, type ReactNode } from "react";
 import { inboundLinks } from "../links/pendingLinks";
+import { uploadProfilePicture } from "../files/privateFileUpload";
 import { triggerPasswordManagerSeedSave } from "../platform/seedPasswordSave";
 import {
   OnboardingContext,
@@ -60,6 +61,11 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     };
 
     const publishNewProfile = async (account: ProfileDraft) => {
+      // A photo goes to the Blossom server first, as in the Vite app; a generated avatar is already a URL.
+      const picture = await uploadProfilePicture(
+        account.pictureUrl,
+        account.nsec,
+      );
       const { kv, config } = ports();
       const relays = makeNostrRelays(config.nostrRelays).recommendedNostrRelays(
         loadRecommendedRelays(kv, config.recommendedRelays),
@@ -78,7 +84,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       const metadata = newAccountProfile({
         name: account.name,
         lnAddress: account.lnAddress,
-        picture: account.pictureUrl,
+        picture,
       });
       const published = await publishProfile(metadata);
       if (Exit.isFailure(published)) throw new Error("nostr publish failed");
@@ -99,6 +105,11 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
           return created !== null;
         }),
       setName: (name) => updateDraft({ name, error: null }),
+      setPhoto: (pictureUrl) => updateDraft({ pictureUrl, error: null }),
+      photoFailed: (error) =>
+        updateDraft({
+          error: `${t("errorPrefix")}: ${String(error ?? "unknown")}`,
+        }),
       shuffleAvatar: () =>
         updateDraft({
           pictureUrl: buildLoreleiAvatarUrl(crypto.randomUUID()),

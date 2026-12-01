@@ -19,6 +19,9 @@ export interface Onboarding {
   readonly createAccount: () => Promise<boolean>;
   readonly setName: (name: string) => void;
   readonly shuffleAvatar: () => void;
+  /** Takes a picked or captured photo, a JPEG `data:` URL uploaded when the profile is confirmed. */
+  readonly setPhoto: (dataUrl: string) => void;
+  readonly photoFailed: (error: unknown) => void;
   /** Offers the seed to the password manager, publishes the profile and signs in; the app restarts on success. */
   readonly confirmProfile: () => Promise<void>;
   /** Signs in with a backup; the app restarts on success. */

@@ -8,31 +8,27 @@ import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { ownedLightningAddressesAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
-import { isHttpUrl } from "@linky-fit/linky-core/utils/validation";
 import {
   Avatar,
   Button,
   EmptyState,
+  Icon,
   IconButton,
   LoadingState,
   OptionTile,
+  Row,
   Stack,
   TextField,
   useTourTarget,
 } from "@linky-fit/ui";
 import { useEffect, useMemo } from "react";
 import { useContactsNavigate } from "../contacts/useContactsNavigate";
+import { uploadProfilePicture } from "../files/privateFileUpload";
 import { AppScreen } from "../navigation/AppScreen";
+import { useAvatarPhoto } from "./useAvatarPhoto";
 import { useOwnProfileRead } from "./useOwnProfileRead";
 
 const ROUTE = { kind: "profileEdit" } as const;
-
-// Until the photo picker arrives, a profile only takes picture URLs, such as the generated avatar.
-const preparePicture = async (picture: string): Promise<string> => {
-  const value = picture.trim();
-  if (value && !isHttpUrl(value)) throw new Error("profile-picture-invalid");
-  return value;
-};
 
 /** Editing the own profile's picture, name, lightning address and status, published on save. */
 export function ProfileEditScreen() {
@@ -40,10 +36,18 @@ export function ProfileEditScreen() {
   const { t } = useTranslation();
   const navigate = useContactsNavigate(ROUTE);
   const platform = useMemo<ProfileEditorPlatform>(
-    () => ({ avatarCache: null, navigate, preparePicture }),
+    () => ({
+      avatarCache: null,
+      navigate,
+      preparePicture: uploadProfilePicture,
+    }),
     [navigate],
   );
   const editor = useProfileEditor(platform);
+  const photo = useAvatarPhoto({
+    onSelected: editor.onProfilePhotoSelected,
+    onError: editor.onProfilePhotoError,
+  });
   const npub = useAtomValue(currentNpubAtom);
   const profile = useEffectiveProfile();
   const owned = useAtomValue(ownedLightningAddressesAtom);
@@ -122,12 +126,33 @@ export function ProfileEditScreen() {
             size="lg"
           />
         </Stack>
-        <OptionTile
-          icon="RefreshCcw"
-          label={t("shuffleAvatar")}
-          selected={editor.profileSelectedPictureKind === "generated"}
-          onPress={editor.shuffleProfileAvatar}
-        />
+        {photo.ui}
+        <Row gap="$sm" alignItems="stretch">
+          <OptionTile
+            flex={1}
+            icon="RefreshCcw"
+            label={t("shuffleAvatar")}
+            selected={editor.profileSelectedPictureKind === "generated"}
+            onPress={editor.shuffleProfileAvatar}
+          />
+          <OptionTile
+            flex={1}
+            label={t("profileUploadPhoto")}
+            leading={
+              editor.profileCustomPictureUrl ? (
+                <Avatar
+                  name={t("profileUploadPhoto")}
+                  uri={editor.profileCustomPictureUrl}
+                  size="sm"
+                />
+              ) : (
+                <Icon name="Plus" size="lg" />
+              )
+            }
+            selected={editor.profileSelectedPictureKind === "custom"}
+            onPress={photo.pick}
+          />
+        </Row>
         <TextField
           label={t("name")}
           value={editor.profileEditName}

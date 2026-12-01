@@ -4,7 +4,6 @@ import type {
 } from "@linky-fit/linky-core/lib/privateImageUpload";
 import { File } from "expo-file-system";
 import {
-  FlipType,
   ImageManipulator,
   SaveFormat,
   type ImageManipulatorContext,
@@ -85,22 +84,17 @@ export const decodeStagedImage = async (
   };
 };
 
-/** The square avatar of a picked photo or a selfie, 512 px, as a JPEG `data:` URL; a selfie is mirrored as its preview was. */
+/** The square avatar of a picked photo or a selfie, 512 px, as a JPEG `data:` URL. */
 export const squareAvatarDataUrl = async (
   file: StagedFile,
   { width, height }: { readonly width: number; readonly height: number },
   crop?: AvatarCrop,
-  mirrored = false,
 ): Promise<string> => {
   const { sx, sy, side } = squareAvatarCrop(width, height, crop);
   const context = ImageManipulator.manipulate(sourceOf(file))
     .crop({ originX: sx, originY: sy, width: side, height: side })
     .resize({ width: AVATAR_SIZE_PX, height: AVATAR_SIZE_PX });
-  const { base64 } = await renderJpeg(
-    mirrored ? context.flip(FlipType.Horizontal) : context,
-    0.85,
-    true,
-  );
+  const { base64 } = await renderJpeg(context, 0.85, true);
   if (base64 === undefined) throw new Error("Image encode failed");
   return `data:image/jpeg;base64,${base64}`;
 };
