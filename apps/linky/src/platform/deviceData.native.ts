@@ -7,6 +7,7 @@ import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { sleep } from "@linky-fit/linky-core/utils/time";
 import type { AtomRegistry } from "effect/reactivity";
 import { appInspector } from "../inspector/appInspector";
+import { IDENTITY_SWITCH_PENDING_STORAGE_KEY } from "../settings/identity/storedIdentitySwitch";
 import { clearDeviceStorage, deviceStorage } from "./deviceStorage.native";
 import { createEvoluRun } from "./evoluRun";
 import { deviceSecureStore } from "./secureStore.native";
@@ -31,7 +32,9 @@ const deleteDatabase = async (name: string): Promise<void> => {
 const deleteIdentitySecrets = (): Promise<string | null> =>
   Promise.race([
     Promise.all(
-      IDENTITY_SECRET_KEYS.map(deviceSecureStore.deleteItemAsync),
+      [...IDENTITY_SECRET_KEYS, IDENTITY_SWITCH_PENDING_STORAGE_KEY].map(
+        deviceSecureStore.deleteItemAsync,
+      ),
     ).then(
       () => null,
       (error: unknown) => getUnknownErrorMessage(error, "unknown"),
