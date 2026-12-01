@@ -3,6 +3,7 @@ import { Dialog as TamaguiDialog, useMedia, VisuallyHidden } from "tamagui";
 import { IconButton } from "./controls";
 import { useDialogBehavior } from "./dialogBehavior";
 import { Row, ScrollList, Stack } from "./layout";
+import { SafeAreaEdges } from "./safe-area-edges";
 import { textVariant } from "./styles";
 import { enterScale, shadow, space } from "./tokens";
 
@@ -198,17 +199,6 @@ export function Dialog({
     >
       {fullScreen ? <SafeAreaEdges>{body}</SafeAreaEdges> : body}
     </Modal>
-  );
-}
-
-/** Marks the screen edges that the web app pads by the device insets (see README). */
-function SafeAreaEdges({ children }: { children: ReactNode }) {
-  return (
-    <Stack flex={1} minHeight={0} data-safe-area="top">
-      <Stack flex={1} minHeight={0} data-safe-area="bottom">
-        {children}
-      </Stack>
-    </Stack>
   );
 }
 
