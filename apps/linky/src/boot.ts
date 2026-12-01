@@ -20,6 +20,7 @@ import {
   discardLinkCachedBeforeSwitch,
 } from "./links/forgetInboundLinks";
 import { finishPendingSignOut, isSignOutPending } from "./platform/deviceData";
+import { clearLocalFileCopies } from "./platform/localFiles";
 import { showAppLanguage } from "./platform/appLanguage";
 import { createEvoluRun } from "./platform/evoluRun";
 import { makePlatformPorts } from "./platform/ports";
@@ -59,6 +60,8 @@ export const boot = async (): Promise<Booted | null> => {
   discardLinkCachedBeforeSignOut(isSignOutPending());
   appInspector.configure({ kv: ports.kv, isDev: ports.config.isDev });
   const pendingSignOut = await finishPendingSignOut(ports);
+  // A sign-out and an identity switch both restart into this, so no copy of a file outlives the identity it belonged to.
+  await clearLocalFileCopies();
   if (pendingSignOut === "restart") {
     ports.lifecycle.reload();
     return null;
