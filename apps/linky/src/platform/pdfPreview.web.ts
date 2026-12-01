@@ -1,3 +1,5 @@
+import type { PDFWorker } from "pdfjs-dist";
+
 export interface RenderedPdfPage {
   height: number;
   url: string;
@@ -27,17 +29,20 @@ export type PdfWorker =
   | { readonly port: () => Worker }
   | { readonly module: () => Promise<object> };
 
-let startedPort: Worker | null = null;
+// getDocument tears down only a worker it made itself, so documents opened on this one never close it under each other.
+let portWorker: PDFWorker | null = null;
 
 const loadPdfjs = async (worker: PdfWorker) => {
   const pdfjs = await import("pdfjs-dist");
+  if ("port" in worker) {
+    portWorker ??= pdfjs.PDFWorker.create({ port: worker.port() });
+    return { pdfjs, documentWorker: portWorker };
+  }
   if ("src" in worker) pdfjs.GlobalWorkerOptions.workerSrc = worker.src;
-  else if ("port" in worker)
-    pdfjs.GlobalWorkerOptions.workerPort = startedPort ??= worker.port();
   // pdf.js runs a worker module found on `globalThis.pdfjsWorker` on the page's own thread.
   else if (!Reflect.has(globalThis, "pdfjsWorker"))
     Reflect.set(globalThis, "pdfjsWorker", await worker.module());
-  return pdfjs;
+  return { pdfjs, documentWorker: null };
 };
 
 const canvasToObjectUrl = async (canvas: HTMLCanvasElement): Promise<string> =>
@@ -61,9 +66,11 @@ export const renderPdfPages = async (
   blob: Blob,
   options: { maxPages?: number; targetWidth: number; worker: PdfWorker },
 ): Promise<RenderedPdfPage[]> => {
-  const pdfjs = await loadPdfjs(options.worker);
+  const { pdfjs, documentWorker } = await loadPdfjs(options.worker);
   const data = new Uint8Array(await blob.arrayBuffer());
-  const loadingTask = pdfjs.getDocument({ data });
+  const loadingTask = pdfjs.getDocument(
+    documentWorker ? { data, worker: documentWorker } : { data },
+  );
   const document = await loadingTask.promise;
   const pageCount = Math.min(
     document.numPages,
