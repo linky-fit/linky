@@ -12,7 +12,7 @@ import {
   useBackFromContactNew,
   useCloseContactDetail,
 } from "./hooks/contacts/useContactActions";
-import { usePersistContactsOnboardingDismissed } from "./hooks/guide/useContactsOnboarding";
+import { usePersistContactsOnboardingDismissed } from "@linky-fit/linky-core/react/guide/useContactsOnboardingProgress";
 import {
   useMainMenu,
   useMainReturnTabWatcher,
