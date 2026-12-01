@@ -16,9 +16,18 @@ const DATABASE_NAME = "linky.inspector.db";
 const directory = (): string => Paths.cache.uri;
 
 let opened: Promise<SQLiteDatabase> | null = null;
+/** The connection last opened, set up or not, held until it closes. */
+let connection: SQLiteDatabase | null = null;
+
+const closeConnection = async (): Promise<void> => {
+  await connection?.closeAsync();
+  connection = null;
+};
 
 const openLog = async (): Promise<SQLiteDatabase> => {
+  await closeConnection();
   const db = await openDatabaseAsync(DATABASE_NAME, undefined, directory());
+  connection = db;
   await db.execAsync(
     "CREATE TABLE IF NOT EXISTS rows (id INTEGER PRIMARY KEY, row TEXT NOT NULL)",
   );
@@ -26,17 +35,19 @@ const openLog = async (): Promise<SQLiteDatabase> => {
 };
 
 const database = (): Promise<SQLiteDatabase> => {
-  opened ??= openLog().catch((error: unknown) => {
+  opened ??= openLog().catch(async (error: unknown) => {
     opened = null;
+    await closeConnection().catch(() => undefined);
     throw error;
   });
   return opened;
 };
 
 const closeLog = async (): Promise<void> => {
-  const db = opened;
+  const pending = opened;
   opened = null;
-  await db?.then((open) => open.closeAsync()).catch(() => undefined);
+  await pending?.catch(() => undefined);
+  await closeConnection();
 };
 
 /** Runs `task` on the log's database, opened afresh once when it fails, as after the OS purged the file from its cache. */

@@ -1,14 +1,23 @@
 import type { CollectedInspectorRow } from "@linky-fit/linky-core/inspector/inspectorRows";
 import { makePersistentInspectorLog } from "@linky-fit/linky-core/inspector/persistentInspectorLog";
+import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-/** The phone's SQLite files, by directory and name, each a table of rows by id; `broken` fails every query. */
+/**
+ * The phone's SQLite files by path and its open connections; `broken` fails
+ * every query, `setupFails` every schema creation, `closeFails` every close.
+ */
 const disk = vi.hoisted(() => ({
   cache: "file:///data/cache/",
-  files: new Map<string, Map<number, string>>(),
-  open: new Set<string>(),
+  files: new Map<string, DatabaseSync>(),
+  open: new Set<{ readonly path: string }>(),
   broken: false,
+  setupFails: false,
+  closeFails: false,
 }));
+
+const isOpen = (path: string) =>
+  [...disk.open].some((connection) => connection.path === path);
 
 vi.mock("expo-file-system", () => ({
   Paths: { cache: { uri: disk.cache } },
@@ -20,7 +29,8 @@ vi.mock("expo-file-system", () => ({
   },
 }));
 
-vi.mock("expo-sqlite", () => {
+vi.mock("expo-sqlite", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
   const pathOf = (name: string, directory: string | undefined) =>
     `${directory ?? "documents"}/${name}`;
   return {
@@ -30,35 +40,51 @@ vi.mock("expo-sqlite", () => {
       directory?: string,
     ) => {
       const path = pathOf(name, directory);
-      const rows = disk.files.get(path) ?? new Map<number, string>();
-      disk.files.set(path, rows);
-      disk.open.add(path);
+      const file = disk.files.get(path) ?? new DatabaseSync(":memory:");
+      disk.files.set(path, file);
+      const connection = { path };
+      disk.open.add(connection);
       // A connection to a file the OS purged finds no table in it.
-      const table = () => {
-        if (disk.broken || disk.files.get(path) !== rows)
+      const sqlite = () => {
+        if (disk.broken || disk.files.get(path) !== file)
           throw new Error("no such table: rows");
-        return rows;
+        return file;
       };
-      const runAsync = async (sql: string, id: number, row?: string) => {
-        if (sql.startsWith("DELETE")) table().delete(id);
-        else if (row !== undefined) table().set(id, row);
-      };
+      const runAsync = async (sql: string, ...params: SQLInputValue[]) =>
+        void sqlite()
+          .prepare(sql)
+          .run(...params);
       return {
-        execAsync: async () => {},
-        getAllAsync: async () =>
-          [...table().entries()]
-            .sort(([a], [b]) => a - b)
-            .map(([, row]) => ({ row })),
+        execAsync: async (sql: string) => {
+          if (disk.setupFails) throw new Error("disk I/O error");
+          sqlite().exec(sql);
+        },
+        getAllAsync: async (sql: string, ...params: SQLInputValue[]) =>
+          sqlite()
+            .prepare(sql)
+            .all(...params),
         runAsync,
         withExclusiveTransactionAsync: async (
           task: (transaction: { runAsync: typeof runAsync }) => Promise<void>,
-        ) => task({ runAsync }),
-        closeAsync: async () => void disk.open.delete(path),
+        ) => {
+          sqlite().exec("BEGIN EXCLUSIVE");
+          try {
+            await task({ runAsync });
+            file.exec("COMMIT");
+          } catch (error) {
+            file.exec("ROLLBACK");
+            throw error;
+          }
+        },
+        closeAsync: async () => {
+          if (disk.closeFails) throw new Error("unable to close");
+          disk.open.delete(connection);
+        },
       };
     },
     deleteDatabaseAsync: async (name: string, directory?: string) => {
       const path = pathOf(name, directory);
-      if (disk.open.has(path)) throw new Error("database is open");
+      if (isOpen(path)) throw new Error("database is open");
       if (!disk.files.delete(path)) throw new Error("no such database");
     },
   };
@@ -94,6 +120,8 @@ beforeEach(() => {
   disk.files.clear();
   disk.open.clear();
   disk.broken = false;
+  disk.setupFails = false;
+  disk.closeFails = false;
 });
 
 afterEach(() => vi.useRealTimers());
@@ -167,5 +195,21 @@ describe("the inspector's log on a phone", () => {
     disk.files.delete(LOG_FILE);
     await inspectorLogStorage.clear();
     expect(disk.open.size).toBe(0);
+  });
+
+  it("closes a database whose schema it could not create, so clearing still deletes its file", async () => {
+    const inspectorLogStorage = await startApp();
+    disk.setupFails = true;
+    disk.closeFails = true;
+    await inspectorLogStorage.apply({
+      appendedRows: [row(1)],
+      deletedRows: [],
+    });
+
+    disk.setupFails = false;
+    disk.closeFails = false;
+    await inspectorLogStorage.clear();
+    expect(disk.open.size).toBe(0);
+    expect(disk.files.size).toBe(0);
   });
 });
