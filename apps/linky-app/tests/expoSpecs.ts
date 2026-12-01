@@ -30,4 +30,5 @@ export const EXPO_SPECS: ReadonlyArray<string> = [
   "linkshu-migration.spec.ts",
   "password-manager-save.spec.ts",
   "nut18-external-wallet.spec.ts",
+  "profile-edit.spec.ts",
 ];
