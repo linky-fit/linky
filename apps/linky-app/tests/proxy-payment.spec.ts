@@ -19,6 +19,7 @@
  * (service workers are blocked below), multi-mint candidate ordering,
  * npub.cash flows, EUR/bysquare payloads.
  */
+import { createHash } from "node:crypto";
 import jsQR from "jsqr";
 import {
   expect,
@@ -26,6 +27,7 @@ import {
   type Browser,
   type BrowserContext,
   type Page,
+  type Route,
 } from "@playwright/test";
 import {
   expectSingleLoad,
@@ -490,6 +492,73 @@ test("proxy payment: bank details reach exactly one acceptor, who is paid in sat
       await expect(
         shown(winner.page.getByText("Waiting for your sats", { exact: false })),
       ).toBeVisible({ timeout: 60_000 });
+    });
+
+    await test.step("the winner attaches a payment confirmation, which A receives", async () => {
+      const blobs = new Map<string, Buffer>();
+      const serveBlobs = async (route: Route) => {
+        const request = route.request();
+        const headers = { "Access-Control-Allow-Origin": "*" };
+        if (request.method() === "PUT") {
+          const body = request.postDataBuffer();
+          if (!body) throw new Error("Empty confirmation upload");
+          const sha256 = createHash("sha256").update(body).digest("hex");
+          const url = `https://blossom.primal.net/${sha256}`;
+          blobs.set(url, body);
+          await route.fulfill({ headers, json: { url, sha256 } });
+          return;
+        }
+        const body = blobs.get(request.url());
+        if (!body) return route.fallback();
+        await route.fulfill({ headers, body, contentType: "text/plain" });
+      };
+      for (const page of [winner.page, a.page])
+        await page.route("https://blossom.primal.net/**", serveBlobs);
+      const png = await winner.page.evaluate(() => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 64;
+        canvas.height = 48;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("No canvas context");
+        context.fillStyle = "#2ecc71";
+        context.fillRect(0, 0, 64, 48);
+        return canvas.toDataURL("image/png").split(",")[1] ?? "";
+      });
+      const chooser = winner.page.waitForEvent("filechooser");
+      await shown(
+        winner.page.getByRole("button", { name: "Attach confirmation" }),
+      ).click();
+      await (
+        await chooser
+      ).setFiles({
+        name: "confirmation.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(png, "base64"),
+      });
+      await expect(
+        shown(winner.page.getByText("Payment confirmation", { exact: true })),
+      ).toBeVisible();
+      await expect.poll(() => blobs.size, { timeout: 30_000 }).toBe(1);
+
+      const winnerChatId = offererChatByRecipientNpub.get(winner.identity.npub);
+      if (!winnerChatId) throw new Error("winner chat not found");
+      await openRoute(a.page, `chat/${encodeURIComponent(winnerChatId)}`);
+      await expect
+        .poll(
+          () =>
+            a.page
+              .locator('[aria-label="Open image"] img')
+              .evaluateAll((images) =>
+                images.some(
+                  (image) =>
+                    image instanceof HTMLImageElement &&
+                    image.complete &&
+                    image.naturalWidth > 0,
+                ),
+              ),
+          { timeout: 60_000 },
+        )
+        .toBe(true);
     });
 
     await test.step("A settles and the winner is paid in sats", async () => {
