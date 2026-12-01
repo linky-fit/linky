@@ -112,7 +112,7 @@ const t = (key: string) => key;
 describe("useSiteLogin", () => {
   const latest: { current: SiteLoginResult | null } = { current: null };
   const setStatus = vi.fn();
-  const navigate = vi.fn<(url: string) => void>();
+  const navigate = vi.fn<(url: string) => Promise<void>>();
   const resolve = vi.fn<(text: string) => Promise<ResolveLinkauthResult>>();
   const fetchDomain = vi.fn<(origin: string) => Promise<FetchDomainResult>>();
 
@@ -193,6 +193,7 @@ describe("useSiteLogin", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     fetchDomain.mockResolvedValue({ ok: false, reason: "unreachable" });
+    navigate.mockResolvedValue();
   });
 
   afterEach(() => {
@@ -519,6 +520,39 @@ describe("useSiteLogin", () => {
         "errorPrefix: siteLoginUnavailable",
       );
       expect(tags()).toContain("linkauthLogin.failed");
+
+      await rendered.unmount();
+    });
+
+    it("keeps the dialog for a retry when the browser cannot open the callback", async () => {
+      signMock.mockResolvedValue(Exit.succeed(ASSERTION));
+      navigate.mockRejectedValueOnce(
+        new Error(
+          `Unable to open URL: ${buildCallbackUrl(CALLBACK_URL, ASSERTION)}`,
+        ),
+      );
+      const rendered = await renderInRegistry(<Harness />);
+
+      await confirm(CALLBACK);
+
+      expect(navigate).toHaveBeenCalledOnce();
+      expect(pending()).toBe(CALLBACK);
+      expect(latest.current?.siteLoginIsBusy).toBe(false);
+      expect(latest.current?.siteLoginIsDone).toBe(false);
+      expect(setStatus).toHaveBeenCalledWith("errorPrefix: siteLoginFailed");
+      expect(tags()).toEqual([
+        "linkauthLogin.requested",
+        "linkauthLogin.failed",
+      ]);
+      expect(JSON.stringify(reportAppLogMock.mock.calls)).not.toContain(
+        ASSERTION.sig,
+      );
+
+      await confirmCurrent();
+
+      expect(navigate).toHaveBeenCalledTimes(2);
+      expect(latest.current?.siteLoginIsDone).toBe(true);
+      expect(tags()).toContain("linkauthLogin.approved");
 
       await rendered.unmount();
     });
