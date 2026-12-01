@@ -75,6 +75,29 @@ describe("LnInvoicePayScreen", () => {
     ]);
   });
 
+  it("takes another link's invoice only once the payment in flight settled", async () => {
+    const { container, registry, wallet } = await renderScreen(INVOICE);
+    await typeAmount(container, 21);
+    await press(byTestId(container, "pay-send"));
+    await act(async () => registry.set(lnInvoicePayTargetAtom, OTHER_INVOICE));
+    expect(container.textContent).toContain(INVOICE);
+    expect(container.textContent).not.toContain(OTHER_INVOICE);
+    await press(byTestId(container, "pay-send"));
+    expect(wallet.commands.payLightningInvoiceWithCashu.mock.calls).toEqual([
+      [INVOICE, 21],
+    ]);
+
+    await act(async () => wallet.settle());
+    expect(container.textContent).toContain(OTHER_INVOICE);
+    await typeAmount(container, 5);
+    await press(byTestId(container, "pay-send"));
+    await act(async () => wallet.settle());
+    expect(wallet.commands.payLightningInvoiceWithCashu.mock.calls).toEqual([
+      [INVOICE, 21],
+      [OTHER_INVOICE, 5],
+    ]);
+  });
+
   it("blocks an amount above what the wallet can spend", async () => {
     const { container, wallet } = await renderScreen(INVOICE);
     await typeAmount(container, 150);

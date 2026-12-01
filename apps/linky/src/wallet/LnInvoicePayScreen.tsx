@@ -12,26 +12,58 @@ import { routePath, upOf } from "../navigation/routes";
 import { LightningFeeHint } from "./LightningFeeHint";
 import { PaymentAmountPanel } from "./PaymentAmountPanel";
 import { useLoadedBalance } from "./useBalance";
+import { useHeldWhile } from "./useHeldWhile";
+import { useSingleFlight } from "./useSingleFlight";
 import { useWalletCommands } from "./useWalletCommands";
 
 const ROUTE = { kind: "lnInvoicePay" } as const;
 
+interface InvoicePayment {
+  readonly invoice: string;
+  readonly amountSat: number;
+}
+
 /** The amount for a Lightning invoice that names none; Send pays it at once. */
 export function LnInvoicePayScreen() {
-  const invoice = useAtomValue(lnInvoicePayTargetAtom);
+  const commands = useWalletCommands();
+  // The payment outlives the amount a link starts over, which waits until it settled.
+  const payment = useSingleFlight(
+    async ({ invoice, amountSat }: InvoicePayment) => {
+      await commands?.().payLightningInvoiceWithCashu(invoice, amountSat);
+    },
+  );
+  const invoice = useHeldWhile(
+    useAtomValue(lnInvoicePayTargetAtom),
+    payment.busy,
+  );
   if (invoice === null)
     return <Redirect href={routePath(upOf(ROUTE) ?? { kind: "wallet" })} />;
   return (
     <AppScreen route={ROUTE}>
-      <InvoiceAmount key={invoice} invoice={invoice} />
+      <InvoiceAmount
+        key={invoice}
+        invoice={invoice}
+        canPay={commands !== null}
+        paying={payment.busy}
+        pay={payment.run}
+      />
     </AppScreen>
   );
 }
 
-function InvoiceAmount({ invoice }: { readonly invoice: string }) {
+function InvoiceAmount({
+  invoice,
+  canPay,
+  paying,
+  pay,
+}: {
+  readonly invoice: string;
+  readonly canPay: boolean;
+  readonly paying: boolean;
+  readonly pay: (payment: InvoicePayment) => Promise<void>;
+}) {
   const { t } = useTranslation();
   const { formatDisplayedAmountText } = useDisplayAmounts();
-  const commands = useWalletCommands();
   const balance = useLoadedBalance();
   const [amount, setAmount] = useState("");
   const description = useMemo(
@@ -51,7 +83,7 @@ function InvoiceAmount({ invoice }: { readonly invoice: string }) {
       amountHint={
         amountSat > 0 ? <LightningFeeHint amountSat={amountSat} /> : null
       }
-      busy={balance.cashuIsBusy}
+      busy={balance.cashuIsBusy || paying}
       header={
         <Stack gap="$xxs">
           {description ? (
@@ -73,10 +105,9 @@ function InvoiceAmount({ invoice }: { readonly invoice: string }) {
       }
       onAmountChange={setAmount}
       onSubmit={async () => {
-        if (invalid || commands === null) return;
-        await commands().payLightningInvoiceWithCashu(invoice, amountSat);
+        if (!invalid) await pay({ invoice, amountSat });
       }}
-      submitDisabled={invalid || commands === null}
+      submitDisabled={invalid || !canPay}
       submitBlockedReason={
         amountSat > balance.cashuBalanceAfterMelt
           ? t("payInsufficient")

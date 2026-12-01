@@ -31,10 +31,11 @@ import {
   Text,
   TextField,
 } from "@linky-fit/ui";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Keyboard } from "react-native";
 import { AppScreen } from "../../navigation/AppScreen";
 import { DisplayAmount } from "../DisplayAmount";
+import { useHeldWhile } from "../useHeldWhile";
 import { useSingleFlight } from "../useSingleFlight";
 import { OnchainConfigGate } from "./OnchainParts";
 import { useOnchainCommands } from "./useOnchainCommands";
@@ -196,14 +197,53 @@ export function OnchainSendForm({
   );
 }
 
+type SendRequestState = "idle" | "running" | "requested";
+
+/** The screen's send request, which outlives a form a link starts over: none while one runs, and none once one went out. */
+const useSendRequest = (
+  request: (
+    draft: NewOnchainTransferDraft,
+    config: OnchainConfig,
+  ) => Promise<boolean>,
+) => {
+  const state = useRef<SendRequestState>("idle");
+  const [shown, setShown] = useState<SendRequestState>("idle");
+  const submit = useCallback(
+    async (
+      draft: NewOnchainTransferDraft,
+      config: OnchainConfig,
+    ): Promise<boolean> => {
+      if (state.current !== "idle") return false;
+      const move = (next: SendRequestState) => {
+        state.current = next;
+        setShown(next);
+      };
+      move("running");
+      let requested = false;
+      try {
+        requested = await request(draft, config);
+        return requested;
+      } finally {
+        move(requested ? "requested" : "idle");
+      }
+    },
+    [request],
+  );
+  return { idle: shown === "idle", submit };
+};
+
 /** An on-chain send: the form under the operator's config, paid right away once requested. */
 export function OnchainSendScreen() {
   const { t } = useTranslation();
   const { config } = useAtomValue(platformAtom);
-  const prefill = useAtomValue(onchainSendPrefillAtom);
   const { loaded } = useWalletInventory();
   const { cashuBalanceAfterMelt } = useWalletBalance(config.mainMintUrl);
   const { requestOnchainTransfer } = useOnchainCommands();
+  const request = useSendRequest(requestOnchainTransfer);
+  const prefill = useHeldWhile(
+    useAtomValue(onchainSendPrefillAtom),
+    !request.idle,
+  );
   return (
     <AppScreen route={{ kind: "onchainSend" }}>
       <OnchainConfigGate>
@@ -211,7 +251,7 @@ export function OnchainSendScreen() {
           // The amounts offered follow the balance, so the form waits for it.
           loaded ? (
             <OnchainSendForm
-              // A link opened while the form shows another one starts it over.
+              // A link opened while the form shows another one starts it over, once no request runs.
               key={
                 prefill === null
                   ? ""
@@ -220,7 +260,7 @@ export function OnchainSendScreen() {
               config={onchainConfig}
               payableSat={cashuBalanceAfterMelt}
               prefill={prefill}
-              onSubmit={(draft) => requestOnchainTransfer(draft, onchainConfig)}
+              onSubmit={(draft) => request.submit(draft, onchainConfig)}
             />
           ) : (
             <LoadingState label={t("loading")} />
