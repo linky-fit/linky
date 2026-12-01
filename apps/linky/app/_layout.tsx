@@ -13,6 +13,7 @@ import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { useColorScheme } from "react-native";
 import { isLang, translations } from "@linky-fit/linky-core/i18n/index";
 import { boot, type Booted } from "../src/boot";
+import { useE2eRegistry } from "../src/e2e/hooks";
 import { colorModePreferenceAtom } from "../src/colorMode";
 import { AppLanguage } from "../src/settings/AppLanguage";
 import { useManrope } from "../src/fonts";
@@ -79,6 +80,7 @@ export default function RootLayout() {
 }
 
 function App({ booted }: { readonly booted: Booted }) {
+  useE2eRegistry();
   const systemMode = useColorScheme() === "dark" ? "dark" : "light";
   const preference = useAtomValue(colorModePreferenceAtom);
   const mode = preference === "auto" ? systemMode : preference;

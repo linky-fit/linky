@@ -14,7 +14,6 @@ import { ToastHost } from "../../src/shell/ToastHost";
 import {
   useE2eMelts,
   useE2eNpub,
-  useE2eRegistry,
   useShellMountCount,
 } from "../../src/e2e/hooks";
 import { OnchainTransfersSync } from "../../src/wallet/onchain/OnchainTransfersSync";
@@ -31,7 +30,6 @@ export default function AppShell() {
   useShellMountCount();
   useE2eMelts();
   useE2eNpub();
-  useE2eRegistry();
   return (
     <TourTargets>
       <Row
