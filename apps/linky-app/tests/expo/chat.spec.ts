@@ -119,7 +119,7 @@ test("two accounts chat both ways, save an unknown sender, keep drafts per chat 
       await expect(bubble(bob.page, "Hello Bob from Alice")).toBeVisible();
     });
 
-    await test.step("Bob answers and Alice replies to it, reacts, edits and deletes", async () => {
+    await test.step("Bob answers and Alice replies to it, reacts and takes the reaction back, edits, copies and deletes", async () => {
       await send(bob.page, "Hi Alice, Bob here");
       await expect(bubble(alice.page, "Hi Alice, Bob here")).toHaveAttribute(
         "data-direction",
@@ -150,6 +150,13 @@ test("two accounts chat both ways, save an unknown sender, keep drafts per chat 
           "message-reactions",
         ),
       ).toHaveText("👍", { timeout: 30_000 });
+      const aliceReactions = bubble(
+        alice.page,
+        "Hi Alice, Bob here",
+        "in",
+      ).getByTestId("message-reactions");
+      await aliceReactions.getByText("👍", { exact: true }).click();
+      await expect(aliceReactions).toHaveCount(0);
 
       await messageAction(alice.page, "This is a reply", "Edit");
       await expect(visible(alice.page, "chat-input")).toHaveValue(
@@ -161,6 +168,9 @@ test("two accounts chat both ways, save an unknown sender, keep drafts per chat 
         "edited",
         { timeout: 30_000 },
       );
+
+      await messageAction(alice.page, "This is an edited reply", "Copy");
+      await expect(alice.page.getByText("Copied to clipboard.")).toBeVisible();
 
       await messageAction(alice.page, "Hello Bob from Alice", "Delete");
       await expect(bubble(alice.page, "Hello Bob from Alice")).toHaveCount(0);
