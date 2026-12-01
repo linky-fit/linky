@@ -9,7 +9,7 @@ import type { Route } from "../../../types/route";
 import { mergeBankPaymentOffersIntoChatMessages } from "@linky-fit/linky-core/lib/bankPaymentOfferRows";
 import { buildLinkyPaymentRequestDeclineMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { parsePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
-import { getChatAttachmentRejection } from "../../lib/privateImageUpload";
+import { getChatAttachmentRejection } from "@linky-fit/linky-core/lib/privateImageUpload";
 import {
   chatAttachmentsAtom,
   chatSendBusyAtom,

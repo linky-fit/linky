@@ -6,26 +6,59 @@ import {
 } from "@linky-fit/linkstr";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { Schema } from "effect";
-import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";
-import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
-import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
-import { isRecord } from "@linky-fit/linky-core/utils/unknown";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
+import { encodeBase64Url } from "../utils/base64";
+import type { I18nKey } from "../i18n/index";
+import { asNonEmptyString } from "../utils/validation";
+import { isRecord } from "../utils/unknown";
+import { nowSeconds } from "../utils/time";
 import {
   copyToArrayBuffer,
   hexToBytesOrNull,
   isPdfFileType,
   PDF_FILE_TYPE,
   sha256Hex,
-} from "@linky-fit/linky-core/lib/privateImageMessage";
-import {
-  BLOSSOM_SERVER_URL,
-  getBlossomUploadProxyUrl,
-} from "../../utils/blossomUploadProxy";
+} from "./privateImageMessage";
 
 const textEncoder = new TextEncoder();
 
-const BLOSSOM_UPLOAD_SERVERS = [BLOSSOM_SERVER_URL];
+/** A file picked to send: a browser `File`, or a file a phone's picker returned. */
+export interface PickedFile {
+  readonly name: string;
+  readonly type: string;
+  readonly size: number;
+  readonly arrayBuffer: () => Promise<ArrayBuffer>;
+}
+
+/** A JPEG the platform encoded; its bytes are read only when it is kept. */
+export interface EncodedJpeg {
+  readonly size: number;
+  readonly bytes: () => Promise<Uint8Array>;
+}
+
+/** A picked image the platform decoded once, which it encodes as a JPEG at any size the upload tries. */
+export interface DecodedImage {
+  readonly width: number;
+  readonly height: number;
+  readonly toJpeg: (
+    width: number,
+    height: number,
+    quality: number,
+  ) => Promise<EncodedJpeg>;
+}
+
+/** Where encrypted files go: a Blossom server, and the proxy that relays to it when it cannot be reached. */
+export interface BlossomServer {
+  readonly url: string;
+  readonly proxyUrl: () => string | null;
+}
+
+/** What the upload needs from a platform. */
+export interface PrivateFileUploadPlatform<F extends PickedFile> {
+  /** Rejects with `image-load-failed`, `chat-image-invalid` or `chat-image-canvas-unavailable`. */
+  readonly decodeImage: (file: F) => Promise<DecodedImage>;
+  readonly blossom: BlossomServer;
+}
+
 const MAX_IMAGE_SOURCE_BYTES = 20 * 1024 * 1024;
 const MAX_PDF_BYTES = 2 * 1024 * 1024;
 const MAX_IMAGE_OUTPUT_BYTES = 2 * 1024 * 1024;
@@ -74,41 +107,13 @@ const randomHex = (byteLength: number): string => {
   return bytesToHex(bytes);
 };
 
-const loadImage = async (file: File): Promise<HTMLImageElement> => {
-  const objectUrl = URL.createObjectURL(file);
-  try {
-    return await new Promise<HTMLImageElement>((resolve, reject) => {
-      const image = new Image();
-      image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error("image-load-failed"));
-      image.src = objectUrl;
-    });
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
-};
+type FileFacts = Pick<PickedFile, "name" | "type" | "size">;
 
-const canvasToBlob = async (
-  canvas: HTMLCanvasElement,
-  type: string,
-  quality: number,
-): Promise<Blob> =>
-  await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (blob) resolve(blob);
-        else reject(new Error("image-encode-failed"));
-      },
-      type,
-      quality,
-    );
-  });
-
-const isPdfFile = (file: File): boolean =>
+const isPdfFile = (file: FileFacts): boolean =>
   isPdfFileType(file.type) || (file.type === "" && /\.pdf$/i.test(file.name));
 
 /** i18n key of the reason the file can't be sent, or null when it can. */
-export const getChatAttachmentRejection = (file: File): I18nKey | null => {
+export const getChatAttachmentRejection = (file: FileFacts): I18nKey | null => {
   if (isPdfFile(file)) {
     return file.size > MAX_PDF_BYTES ? "chatPdfTooLarge" : null;
   }
@@ -116,7 +121,9 @@ export const getChatAttachmentRejection = (file: File): I18nKey | null => {
   return file.size > MAX_IMAGE_SOURCE_BYTES ? "chatImageTooLarge" : null;
 };
 
-const readPdfBytes = async (file: File): Promise<PreparedPrivateFileBytes> => {
+const readPdfBytes = async (
+  file: PickedFile,
+): Promise<PreparedPrivateFileBytes> => {
   if (file.size > MAX_PDF_BYTES) throw new Error("chat-file-too-large");
   const bytes = new Uint8Array(await file.arrayBuffer());
   const fileName = file.name.trim();
@@ -127,8 +134,9 @@ const readPdfBytes = async (file: File): Promise<PreparedPrivateFileBytes> => {
   };
 };
 
-const resizeImageToJpegBytes = async (
-  file: File,
+const resizeImageToJpegBytes = async <F extends PickedFile>(
+  file: F,
+  decodeImage: PrivateFileUploadPlatform<F>["decodeImage"],
 ): Promise<PreparedPrivateFileBytes> => {
   if (!file.type.startsWith("image/")) {
     throw new Error("chat-image-unsupported");
@@ -137,14 +145,9 @@ const resizeImageToJpegBytes = async (
     throw new Error("chat-image-too-large");
   }
 
-  const image = await loadImage(file);
-  const sourceWidth = image.naturalWidth || image.width;
-  const sourceHeight = image.naturalHeight || image.height;
-  if (!sourceWidth || !sourceHeight) throw new Error("chat-image-invalid");
-
-  const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("chat-image-canvas-unavailable");
+  const image = await decodeImage(file);
+  const sourceWidth = image.width;
+  const sourceHeight = image.height;
 
   let maxSide = MAX_IMAGE_SIDE_PX;
   let quality = IMAGE_JPEG_QUALITY;
@@ -152,16 +155,10 @@ const resizeImageToJpegBytes = async (
     const scale = Math.min(1, maxSide / Math.max(sourceWidth, sourceHeight));
     const width = Math.max(1, Math.round(sourceWidth * scale));
     const height = Math.max(1, Math.round(sourceHeight * scale));
-    canvas.width = width;
-    canvas.height = height;
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(image, 0, 0, width, height);
-
-    const blob = await canvasToBlob(canvas, "image/jpeg", quality);
-    if (blob.size <= MAX_IMAGE_OUTPUT_BYTES) {
+    const jpeg = await image.toJpeg(width, height, quality);
+    if (jpeg.size <= MAX_IMAGE_OUTPUT_BYTES) {
       return {
-        bytes: new Uint8Array(await blob.arrayBuffer()),
+        bytes: await jpeg.bytes(),
         fileType: "image/jpeg",
         height,
         width,
@@ -175,10 +172,13 @@ const resizeImageToJpegBytes = async (
   throw new Error("chat-image-too-large");
 };
 
-const encryptImageBytes = async (file: File): Promise<PreparedPrivateImage> => {
+const encryptImageBytes = async <F extends PickedFile>(
+  file: F,
+  decodeImage: PrivateFileUploadPlatform<F>["decodeImage"],
+): Promise<PreparedPrivateImage> => {
   const source = isPdfFile(file)
     ? await readPdfBytes(file)
-    : await resizeImageToJpegBytes(file);
+    : await resizeImageToJpegBytes(file, decodeImage);
   const key = randomHex(32);
   const nonce = randomHex(12);
   const keyBytes = hexToBytesOrNull(key);
@@ -218,13 +218,14 @@ const encryptImageBytes = async (file: File): Promise<PreparedPrivateImage> => {
 const uploadToBlossom = async (
   prepared: PreparedPrivateImage,
   auth: BlossomUploadAuth,
+  blossom: BlossomServer,
 ): Promise<UploadDescriptor> => {
   if (!isNostrSecretKey(auth.privateKey)) {
     throw new Error("chat-image-auth-failed");
   }
   let lastError: unknown = null;
 
-  for (const server of BLOSSOM_UPLOAD_SERVERS) {
+  for (const server of [blossom.url]) {
     try {
       const baseUrl = server.replace(/\/+$/, "");
       const serverDomain = new URL(baseUrl).hostname.toLowerCase();
@@ -245,7 +246,7 @@ const uploadToBlossom = async (
           body: uploadBody,
         });
       } catch (error) {
-        const proxyUrl = getBlossomUploadProxyUrl();
+        const proxyUrl = blossom.proxyUrl();
         if (proxyUrl === null) throw error;
         response = await fetch(proxyUrl, {
           method: "PUT",
@@ -280,29 +281,33 @@ const uploadToBlossom = async (
   throw lastError instanceof Error ? lastError : new Error("upload-failed");
 };
 
-/** Encrypts and uploads `file`, resized when it is an image; the reference anyone holding it decrypts the file with. */
-export const uploadPrivateImage = async (
-  file: File,
-  auth: BlossomUploadAuth,
-): Promise<PrivateImage> => {
-  const prepared = await encryptImageBytes(file);
-  const upload = await uploadToBlossom(prepared, auth);
-  if (upload.sha256 !== prepared.encryptedSha256) {
-    throw new Error("upload-hash-mismatch");
-  }
-  return new PrivateImage({
-    encryptedSha256: prepared.encryptedSha256,
-    encryptedSize: prepared.encryptedSize,
-    encryptionAlgorithm: "aes-gcm",
-    fileType: prepared.fileType,
-    key: prepared.key,
-    nonce: prepared.nonce,
-    originalSha256: prepared.originalSha256,
-    storageEncoding: "base64",
-    url: upload.url,
-    ...(prepared.width !== undefined && prepared.height !== undefined
-      ? { width: prepared.width, height: prepared.height }
-      : {}),
-    ...(prepared.fileName !== undefined ? { fileName: prepared.fileName } : {}),
-  });
-};
+/** Encrypts and uploads a file, resized when it is an image; resolves with the reference anyone holding it decrypts the file with. */
+export const makePrivateFileUpload =
+  <F extends PickedFile>({
+    decodeImage,
+    blossom,
+  }: PrivateFileUploadPlatform<F>) =>
+  async (file: F, auth: BlossomUploadAuth): Promise<PrivateImage> => {
+    const prepared = await encryptImageBytes(file, decodeImage);
+    const upload = await uploadToBlossom(prepared, auth, blossom);
+    if (upload.sha256 !== prepared.encryptedSha256) {
+      throw new Error("upload-hash-mismatch");
+    }
+    return new PrivateImage({
+      encryptedSha256: prepared.encryptedSha256,
+      encryptedSize: prepared.encryptedSize,
+      encryptionAlgorithm: "aes-gcm",
+      fileType: prepared.fileType,
+      key: prepared.key,
+      nonce: prepared.nonce,
+      originalSha256: prepared.originalSha256,
+      storageEncoding: "base64",
+      url: upload.url,
+      ...(prepared.width !== undefined && prepared.height !== undefined
+        ? { width: prepared.width, height: prepared.height }
+        : {}),
+      ...(prepared.fileName !== undefined
+        ? { fileName: prepared.fileName }
+        : {}),
+    });
+  };
