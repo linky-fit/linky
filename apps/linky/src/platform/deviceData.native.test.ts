@@ -29,6 +29,8 @@ vi.mock("../inspector/appInspector", () => ({
   appInspector: {
     log: {
       clear: async () => {
+        if (phone.failing.has("inspectorLog"))
+          throw new Error("database is locked");
         phone.inspectorLogRows = 0;
       },
     },
@@ -84,7 +86,7 @@ const signedOutWithNothingLeft = () =>
   phone.kv.size + phone.secrets.size + phone.inspectorLogRows === 0;
 
 describe("logging out on a phone", () => {
-  it("finishes at the next start without reading a secret, past a database that is not deleted, and keeps the logout pending while the secure store is unavailable", async () => {
+  it("finishes at the next start without reading a secret, past a database that is not deleted", async () => {
     await signInAndLogOut();
     await expect(finishPendingSignOut()).resolves.toBe("restart");
     expect(signedOutWithNothingLeft() && phone.databases.size === 0).toBe(true);
@@ -95,10 +97,22 @@ describe("logging out on a phone", () => {
     phone.failing.add("deleteDatabase");
     await expect(finishPendingSignOut()).resolves.toBe("restart");
     expect(signedOutWithNothingLeft()).toBe(true);
+  });
 
+  it("erases the identity and the inspector's log each whatever the other does, and keeps the logout pending until both are gone", async () => {
     await signInAndLogOut();
     phone.failing.add("secureStore");
     await expect(finishPendingSignOut()).resolves.toBe("secretsUnavailable");
+    expect(phone.inspectorLogRows).toBe(0);
+    expect(phone.kv.get("linky.logoutPending")).toBe(phone.database);
+    phone.failing.clear();
+    await expect(finishPendingSignOut()).resolves.toBe("restart");
+    expect(signedOutWithNothingLeft()).toBe(true);
+
+    await signInAndLogOut();
+    phone.failing.add("inspectorLog");
+    await expect(finishPendingSignOut()).resolves.toBe("secretsUnavailable");
+    expect(phone.secrets.size).toBe(0);
     expect(phone.kv.get("linky.logoutPending")).toBe(phone.database);
     phone.failing.clear();
     await expect(finishPendingSignOut()).resolves.toBe("restart");
