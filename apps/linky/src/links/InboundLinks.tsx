@@ -27,7 +27,7 @@ import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import type { ContactId } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import { router } from "expo-router";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
 import { legacyHashRedirect } from "../navigation/legacyHash";
 import { openTab, useNavigate, useTabsAtBottom } from "../navigation/navigate";
@@ -76,7 +76,8 @@ const endSharedProfileTurn = (npub: string | null): void => {
 /**
  * A shared profile link reaches the shared-profile handling from the inbound
  * links in its turn, staying there until the account hydrated. Its turn ends
- * when it opens the chat or the profile, or saves nothing.
+ * when it opens the chat or the profile, when its contact save stored the row
+ * or failed, or when it saves nothing.
  */
 const sharedProfileSource = (
   accountHydrated: boolean,
@@ -208,6 +209,14 @@ export function InboundLinks() {
   ]);
 
   const contacts = useAtomValue(contactsAtom);
+  const savingNpubs = useRef(new Set<string>());
+  useEffect(() => {
+    for (const contact of contacts) {
+      const npub = canonicalNpub(contact.npub ?? "");
+      if (npub === null || !savingNpubs.current.delete(npub)) continue;
+      endSharedProfileTurn(npub);
+    }
+  }, [contacts]);
 
   // Intake can close while the shared-profile handling reads the stored contacts; a closed one saves and opens nothing.
   useSharedProfileLink({
@@ -230,8 +239,14 @@ export function InboundLinks() {
     saveNpubContact: useCallback(
       (npub: string) => {
         const key = canonicalNpub(npub);
-        const saved = inboundLinks.isClosed() ? null : saveNpubContact(npub);
+        const saved = inboundLinks.isClosed()
+          ? null
+          : saveNpubContact(npub, () => {
+              if (key !== null) savingNpubs.current.delete(key);
+              endSharedProfileTurn(key);
+            });
         if (saved === null) endSharedProfileTurn(key);
+        else if (saved.created && key !== null) savingNpubs.current.add(key);
         return saved;
       },
       [saveNpubContact],
