@@ -70,6 +70,8 @@ const tryAcquireLease = (key: string, ttlMs: number) =>
 const navigate = (route: string): void => {
   const path = routePath(route);
   if (path === null) throw new Error(`#${route} opens no path`);
+  // As the app's own push, opening the screen on top leaves it alone.
+  if (window.location.pathname === `/${path}`) return;
   // A tab's path is its kind; the tab bar switches to it over the stack.
   if (isTab(path)) openTab(path, true);
   else router.push(`/${path}`);

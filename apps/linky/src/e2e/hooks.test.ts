@@ -81,6 +81,11 @@ it("resolves an old route to the path this device salts, and opens it in the app
   expect(router.dismissAll).toHaveBeenCalled();
   expect(router.navigate).toHaveBeenCalledWith("/wallet");
   expect(() => window.__linkyE2E?.navigate("add/npub1x")).toThrow();
+
+  window.history.replaceState(null, "", path);
+  vi.mocked(router.push).mockClear();
+  window.__linkyE2E?.navigate("chat/contact-1");
+  expect(router.push).not.toHaveBeenCalled();
 });
 
 it("reads the wallet's melts only in an e2e build", async () => {
