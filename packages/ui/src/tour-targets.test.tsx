@@ -1,9 +1,11 @@
-import { act, useSyncExternalStore } from "react";
+import { act, Profiler, useSyncExternalStore, type ReactElement } from "react";
 import { Dimensions } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "../test/render";
-import { Button } from "./controls";
+import { Button, FloatingActionButton } from "./controls";
 import type { TourTarget } from "./guided-tour";
+import { ListRow } from "./lists";
+import { NavigationRail, TabBar } from "./navigation";
 import { useTourTarget, useTourTargetRect } from "./tour-hooks";
 import { TourTargets, TourTargetScope } from "./tour-targets";
 
@@ -31,12 +33,18 @@ function Target() {
   return <Button ref={useTourTarget("wallet-topup")}>Top up</Button>;
 }
 
-function Screen({ name }: { readonly name: string | null }) {
+function Screen({
+  name,
+  children = <Target />,
+}: {
+  readonly name: string | null;
+  readonly children?: ReactElement;
+}) {
   const { target, active } = useSyncExternalStore(subscribe, () => shown);
   return (
     <TourTargets>
       <TourTargetScope active={active}>
-        {target ? <Target /> : null}
+        {target ? children : null}
       </TourTargetScope>
       <Probe name={name} />
     </TourTargets>
@@ -104,4 +112,73 @@ describe("useTourTargetRect", () => {
     await flush();
     expect(seen.at(-1)?.top).toBe(92);
   });
+});
+
+describe("components that take a tour target", () => {
+  const targetable = (tourTarget: string | undefined) => ({
+    "a list row": <ListRow title="Wallet" tourTarget={tourTarget} />,
+    "a list row with an action": (
+      <ListRow
+        title="Wallet"
+        action={<Button>Open</Button>}
+        tourTarget={tourTarget}
+      />
+    ),
+    "a floating button": (
+      <FloatingActionButton
+        icon="Plus"
+        label="Add"
+        onPress={() => {}}
+        tourTarget={tourTarget}
+      />
+    ),
+    "a tab": (
+      <TabBar
+        accessibilityLabel="Sections"
+        items={[
+          { value: "wallet", label: "Wallet", icon: "Wallet", tourTarget },
+        ]}
+        value="wallet"
+        onValueChange={() => {}}
+      />
+    ),
+    "a rail item": (
+      <NavigationRail
+        accessibilityLabel="Sections"
+        items={[
+          { value: "wallet", label: "Wallet", icon: "Wallet", tourTarget },
+        ]}
+        value="wallet"
+        onValueChange={() => {}}
+      />
+    ),
+  });
+
+  const rendersOf = async (element: ReactElement) => {
+    let renders = 0;
+    await render(
+      <Profiler id="target" onRender={() => (renders += 1)}>
+        {element}
+      </Profiler>,
+    );
+    await flush();
+    return renders;
+  };
+
+  it.each(Object.entries(targetable(undefined)))(
+    "renders %s once without a tour target",
+    async (_, element) => {
+      expect(await rendersOf(<TourTargets>{element}</TourTargets>)).toBe(1);
+    },
+  );
+
+  it.each(Object.entries(targetable("wallet")))(
+    "renders %s once outside a tour, and registers it inside one",
+    async (_, element) => {
+      expect(await rendersOf(element)).toBe(1);
+      await render(<Screen name="wallet">{element}</Screen>);
+      await flush();
+      expect(seen.at(-1)).not.toBeNull();
+    },
+  );
 });

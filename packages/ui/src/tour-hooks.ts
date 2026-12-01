@@ -15,7 +15,7 @@ export const TourRegistryContext = createContext<TourTargetRegistry | null>(
 );
 export const TourScopeContext = createContext(true);
 
-/** A ref that registers its element as the tour target `name`; no name registers nothing. */
+/** A ref that registers its element as the tour target `name`; none without a name or a `TourTargets` around it. */
 export function useTourTarget(name: string | undefined) {
   const registry = useContext(TourRegistryContext);
   const active = useContext(TourScopeContext);
@@ -26,7 +26,7 @@ export function useTourTarget(name: string | undefined) {
       node && registry && active && name ? registry.add(name, node) : undefined,
     [active, name, node, registry],
   );
-  return setNode;
+  return name && registry ? setNode : undefined;
 }
 
 /**
