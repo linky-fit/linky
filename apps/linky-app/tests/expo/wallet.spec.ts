@@ -107,7 +107,9 @@ const startTopup = async (page: Page, sats: number) => {
 };
 
 const sendText = async (page: Page, text: string) => {
+  // Send opens the scanner, which offers typing the payment instead.
   await visible(page, "wallet-send").click();
+  await visible(page, "scan-manual-pay").click();
   await expectRoute(page, "wallet/pay");
   await visible(page, "manual-pay-input").fill(text);
   await visible(page, "manual-pay-continue").click();
@@ -227,12 +229,17 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
 
     await test.step("an invoice that cannot be paid fails and leaves the balance alone", async () => {
       const quote = await quoteAt(targetMintUrl, 50);
+      const { paid } = await meltSummary(page);
       // The second mint pays its own quote request back to nobody: pay it once, then again.
       await sendText(page, quote.request);
       await expect
         .poll(() => quoteState(targetMintUrl, quote.quote))
         .toBe("PAID");
       await expectRoute(page, "wallet");
+      // The balance is read once the melt settled, its fee reserve's change included.
+      await expect
+        .poll(() => meltSummary(page))
+        .toEqual({ held: 0, paid: paid + 1, pending: 0 });
       await expect.poll(() => readBalanceSat(page)).toBeLessThan(balance - 49);
       balance = await readBalanceSat(page);
       await sendText(page, quote.request);
