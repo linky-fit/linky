@@ -102,7 +102,6 @@ export const platformSeamRatchet = [
   "src/app/hooks/composition/useScanNativeComposition.ts",
   "src/app/hooks/contacts/useSharedProfileLink.ts",
   "src/app/hooks/guide/useContactsGuide.ts",
-  "src/app/hooks/guide/useContactsOnboardingProgress.ts",
   "src/app/hooks/layout/useNativeBackHandler.ts",
   "src/app/hooks/payments/useRecurringPaymentsScheduler.ts",
   "src/app/hooks/payments/useRecurringReminderSync.ts",
