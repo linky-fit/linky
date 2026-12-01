@@ -30,7 +30,9 @@ const editor = vi.hoisted(() => ({
     (): Promise<ContactSearchResult> => new Promise(() => {}),
   ),
   open: vi.fn(),
-  addFromIdentifier: vi.fn(async (_identifier: string) => {}),
+  addFromIdentifier: vi.fn<(identifier: string) => Promise<void>>(
+    async () => {},
+  ),
 }));
 
 vi.mock("@linky-fit/linky-core/react/contacts/useContactEditor", () => ({

@@ -1,3 +1,4 @@
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference -- an ambient declaration cannot be imported, and every app bundling this module needs it.
 /// <reference path="./bcUr.d.ts" />
 import { optimizeCaseInsensitiveQrPayload } from "../utils/qrPayload";
 
