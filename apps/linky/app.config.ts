@@ -16,7 +16,8 @@ const withCleartextTraffic: ConfigPlugin = (config) =>
 const config: ExpoConfig = {
   name: "Linky Expo Dev",
   slug: "linky",
-  scheme: "linky",
+  // The Capacitor shell's schemes, which the shipping app opens, and the app's own.
+  scheme: ["linky", "nostr", "cashu", "nostrconnect"],
   orientation: "portrait",
   userInterfaceStyle: "automatic",
   ios: { bundleIdentifier: appId },
