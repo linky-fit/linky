@@ -1,3 +1,4 @@
+import { encodeNpub, identityFromNsec } from "@linky-fit/linkstr";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import {
   syncedNostrIdentityMatchesLocal,
@@ -16,6 +17,7 @@ import {
 import {
   forgetCachedLinkAtNextStart,
   forgetInboundLinks,
+  keepCachedLinkAtNextStart,
 } from "../links/forgetInboundLinks";
 
 /**
@@ -23,7 +25,8 @@ import {
  * restarts into it once boot would read it back as adopted: the nsec, the
  * identity source and the switch time. A link waiting for the old identity is
  * forgotten, and the next start discards one the system cached until then. A
- * store that did not keep one of them leaves the adoption to the next launch.
+ * store that did not keep one of them leaves the adoption, and the record of
+ * the cached link, to the next launch.
  */
 export const adoptSyncedIdentity = async (
   ports: {
@@ -42,22 +45,27 @@ export const adoptSyncedIdentity = async (
     summary: `Restarting into the ${identity.source} identity another device made active`,
     payload,
   });
-  const stored = forgetCachedLinkAtNextStart(ports.kv)
-    ? await ports.secrets
-        .persistActiveNsec({
-          identitySource: identity.source,
-          nsec: identity.nsec,
-          switchedAtSec: identity.switchedAtSec,
-        })
-        .then(
-          () => ports.secrets.read(NOSTR_NSEC_STORAGE_KEY),
-          () => null,
-        )
-    : null;
+  const adopted = identityFromNsec(identity.nsec);
+  const persisted =
+    adopted !== null &&
+    forgetCachedLinkAtNextStart(ports.kv, encodeNpub(adopted.pubkey)) &&
+    (await ports.secrets
+      .persistActiveNsec({
+        identitySource: identity.source,
+        nsec: identity.nsec,
+        switchedAtSec: identity.switchedAtSec,
+      })
+      .then(
+        () => true,
+        () => false,
+      ));
+  const stored = await ports.secrets.read(NOSTR_NSEC_STORAGE_KEY);
+  const storedNsec = stored._tag === "Found" ? stored.value : null;
   if (
-    stored?._tag === "Found" &&
+    persisted &&
+    storedNsec !== null &&
     syncedNostrIdentityMatchesLocal(identity, {
-      nsec: stored.value,
+      nsec: storedNsec,
       source: getInitialNostrIdentitySource(ports.kv),
       switchedAtSec: getInitialNostrIdentitySwitchedAtSec(ports.kv),
     })
@@ -66,6 +74,8 @@ export const adoptSyncedIdentity = async (
     ports.lifecycle.reload();
     return;
   }
+  // A new nsec stored without its markers is what the next start runs on; that start settles the record.
+  if (storedNsec !== identity.nsec) keepCachedLinkAtNextStart(ports.kv);
   reportAppLog({
     tag: "identity.syncedAdoptionFailed",
     summary:

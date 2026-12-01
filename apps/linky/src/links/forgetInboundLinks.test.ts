@@ -33,7 +33,9 @@ import { memoryKv } from "@linky-fit/linky-core/testing/appRegistry";
 import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
 import { makeWalletWork } from "../platform/walletWork";
 import {
-  discardLinkCachedBeforeCommit,
+  discardLinkCachedBeforeSignOut,
+  discardLinkCachedBeforeSwitch,
+  FORGET_CACHED_LINK_STORAGE_KEY,
   forgetCachedLinkAtNextStart,
   forgetInboundLinks,
 } from "./forgetInboundLinks";
@@ -43,6 +45,9 @@ import { listenForSystemLinks } from "./systemLinks";
 const NPUB = "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
 const LATER_NPUB =
   "npub1sg6plzptd64u62a878hep2kev88swjh3tw00gjsfl8f237lmu63q0uf63m";
+/** The identities a switch moves between. */
+const OLD_NPUB = NPUB;
+const NEW_NPUB = LATER_NPUB;
 const any = () => true;
 
 afterEach(() => {
@@ -50,16 +55,26 @@ afterEach(() => {
   native.module.clearInitialURL();
 });
 
-/** A new JS run as boot starts it: memory empty, the commit's cached link discarded, then the shell listening. */
-const nextStart = (kv: KeyValuePort, signOutPending = false) => {
+/** A new JS run as boot starts it on `activeNpub`: memory empty, the commit's cached link discarded, then the shell listening. */
+const nextStart = (
+  kv: KeyValuePort,
+  {
+    signOutPending = false,
+    activeNpub = NEW_NPUB,
+  }: {
+    readonly signOutPending?: boolean;
+    readonly activeNpub?: string | null;
+  } = {},
+) => {
   inboundLinks.reset();
-  discardLinkCachedBeforeCommit(kv, signOutPending);
+  discardLinkCachedBeforeSignOut(signOutPending);
+  discardLinkCachedBeforeSwitch(kv, activeNpub);
   return listenForSystemLinks();
 };
 
 /** An identity switch committing: its record of the cached link, then intake closing. */
 const commitIdentitySwitch = (kv: KeyValuePort) => {
-  expect(forgetCachedLinkAtNextStart(kv)).toBe(true);
+  expect(forgetCachedLinkAtNextStart(kv, NEW_NPUB)).toBe(true);
   forgetInboundLinks();
 };
 
@@ -148,7 +163,10 @@ describe("forgetInboundLinks", () => {
 
   it("has the start that finishes a sign-out read no link the system cached before it, and handle a later one", () => {
     native.open(`nostr:${NPUB}`, false);
-    const stop = nextStart(memoryKv().kv, true);
+    const stop = nextStart(memoryKv().kv, {
+      signOutPending: true,
+      activeNpub: null,
+    });
 
     expect(inboundLinks.take(any)).toBeNull();
     native.open(`nostr:${LATER_NPUB}`);
@@ -188,5 +206,33 @@ describe("forgetInboundLinks", () => {
       _tag: "Text",
       text: `nostr:${NPUB}`,
     });
+  });
+
+  it("has a start on the old identity, after a switch that did not commit, keep the system's link and forget the record", () => {
+    const { kv, items } = memoryKv();
+    expect(forgetCachedLinkAtNextStart(kv, NEW_NPUB)).toBe(true);
+    native.open(`nostr:${LATER_NPUB}`, false);
+    const stop = nextStart(kv, { activeNpub: OLD_NPUB });
+    stop();
+
+    expect(items.has(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(false);
+    expect(inboundLinks.take(any)?.link).toEqual({
+      _tag: "Text",
+      text: `nostr:${LATER_NPUB}`,
+    });
+  });
+
+  it("keeps the record for a start that reads no identity, and discards at the next start on the new one", () => {
+    const { kv, items } = memoryKv();
+    commitIdentitySwitch(kv);
+    native.open(`nostr:${OLD_NPUB}`, false);
+    nextStart(kv, { activeNpub: null })();
+    expect(items.get(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(NEW_NPUB);
+    inboundLinks.reset();
+
+    nextStart(kv)();
+
+    expect(native.cached()).toBeNull();
+    expect(items.has(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(false);
   });
 });

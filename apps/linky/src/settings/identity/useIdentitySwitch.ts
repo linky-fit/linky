@@ -41,7 +41,10 @@ import {
   sessionAtom,
   sessionSecrets,
 } from "@linky-fit/linky-core/state/session/session";
-import { NOSTR_ATTACHED_NSEC_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
+import {
+  NOSTR_ATTACHED_NSEC_STORAGE_KEY,
+  NOSTR_NSEC_STORAGE_KEY,
+} from "@linky-fit/linky-core/utils/constants";
 import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
 import { fetchOwnedLightningAddress } from "@linky-fit/linky-core/utils/npubCashOwnedAddress";
 import { deriveNostrKeysFromSlip39 } from "@linky-fit/linky-core/utils/slip39Nostr";
@@ -54,6 +57,7 @@ import {
   FORGET_CACHED_LINK_STORAGE_KEY,
   forgetCachedLinkAtNextStart,
   forgetInboundLinks,
+  keepCachedLinkAtNextStart,
 } from "../../links/forgetInboundLinks";
 import { deviceSecretStore } from "../../platform/secretStore";
 import { publishCandidateProfile } from "./publishCandidateProfile";
@@ -78,8 +82,9 @@ const identityOf = (nsec: string | null): Identity | null => {
 /**
  * The identity switches the Nostr identity screen offers: to a pasted custom
  * identity, back to the derived one, to the attached one, and removing the
- * attached one. A switch publishes the chosen profile under the new key
- * through a runtime of its own, stores the identity and mirrors it to the
+ * attached one. A switch records the new npub for the next start
+ * (`forgetCachedLinkAtNextStart`), publishes the chosen profile under the new
+ * key through a runtime of its own, stores the identity and mirrors it to the
  * user's other devices (`switchStoredIdentity`), notes the change in each
  * conversation, forgets the links waiting for the old identity and restarts
  * into it. The app's runtime keeps the current identity until that restart.
@@ -173,13 +178,13 @@ export const useIdentitySwitch = () => {
           : source === "custom"
             ? currentNsec || null
             : null;
-      if (!(await publishProfileForNewKey(next, profile))) {
-        pushToast(t("nostrKeySwitchProfilePublishFailed"));
-        return;
-      }
-      try {
-        if (!forgetCachedLinkAtNextStart(kv))
+      const stored = await (async () => {
+        if (!forgetCachedLinkAtNextStart(kv, next.npub))
           throw new SecretsNotSaved([FORGET_CACHED_LINK_STORAGE_KEY]);
+        if (!(await publishProfileForNewKey(next, profile))) {
+          pushToast(t("nostrKeySwitchProfilePublishFailed"));
+          return false;
+        }
         await switchStoredIdentity(
           deviceSecretStore,
           kv,
@@ -187,7 +192,8 @@ export const useIdentitySwitch = () => {
           writeSyncedIdentity,
           identitySwitchPause,
         );
-      } catch (error) {
+        return true;
+      })().catch((error: unknown) => {
         reportAppLog({
           tag: "identitySwitch.notSaved",
           summary:
@@ -197,6 +203,14 @@ export const useIdentitySwitch = () => {
         pushToast(
           `${t("errorPrefix")}: ${getUnknownErrorMessage(error, "unknown")}`,
         );
+        return false;
+      });
+      if (!stored) {
+        // A store whose undo failed may hold the new nsec after all; the next start, running on it, settles the record.
+        const nsec = await deviceSecretStore
+          .read(NOSTR_NSEC_STORAGE_KEY)
+          .catch(() => next.nsec);
+        if (nsec !== next.nsec) keepCachedLinkAtNextStart(kv);
         return;
       }
       if (currentNsec && currentNsec !== next.nsec)
