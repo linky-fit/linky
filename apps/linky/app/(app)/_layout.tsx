@@ -5,6 +5,7 @@ import { useColorScheme } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ContactsTour } from "../../src/guide/ContactsTour";
 import { AppRail, SectionListPane } from "../../src/shell/Navigation";
+import { LaneMigrationGate } from "../../src/shell/LaneMigrationGate";
 import { PaidOverlayHost } from "../../src/shell/PaidOverlayHost";
 import { PeopleSync } from "../../src/shell/PeopleSync";
 import { EvoluSync } from "../../src/settings/EvoluSync";
@@ -32,43 +33,45 @@ export default function AppShell() {
   useE2eMelts();
   useE2eNpub();
   return (
-    <TourTargets>
-      <Row
-        flex={1}
-        alignItems="stretch"
-        gap="$none"
-        backgroundColor="$background"
-        paddingLeft={insets.left}
-        paddingRight={insets.right}
-      >
-        {/* Rail and pane keep their slots while hidden, so a resize never remounts the stack. */}
-        {wide ? <AppRail /> : null}
-        {wide ? <SectionListPane /> : null}
-        <Stack flex={1} minWidth={0}>
-          <RouterStack
-            screenOptions={{
-              headerShown: false,
-              contentStyle: { backgroundColor: background },
-            }}
-          />
-        </Stack>
-        <PaidOverlayHost />
-        <ToastHost />
-        <Suspense fallback={null}>
-          <SyncedIdentityAdoption />
-          <PeopleSync />
-          <SettingsSync />
-          <EvoluSync />
-          <MigrationsSync />
-          <WalletSync />
-          <RecurringPaymentsSync />
-          <OnchainTransfersSync />
-          <WalletOverlays />
-        </Suspense>
-        <Suspense fallback={null}>
-          <ContactsTour />
-        </Suspense>
-      </Row>
-    </TourTargets>
+    <LaneMigrationGate>
+      <TourTargets>
+        <Row
+          flex={1}
+          alignItems="stretch"
+          gap="$none"
+          backgroundColor="$background"
+          paddingLeft={insets.left}
+          paddingRight={insets.right}
+        >
+          {/* Rail and pane keep their slots while hidden, so a resize never remounts the stack. */}
+          {wide ? <AppRail /> : null}
+          {wide ? <SectionListPane /> : null}
+          <Stack flex={1} minWidth={0}>
+            <RouterStack
+              screenOptions={{
+                headerShown: false,
+                contentStyle: { backgroundColor: background },
+              }}
+            />
+          </Stack>
+          <PaidOverlayHost />
+          <ToastHost />
+          <Suspense fallback={null}>
+            <SyncedIdentityAdoption />
+            <PeopleSync />
+            <SettingsSync />
+            <EvoluSync />
+            <MigrationsSync />
+            <WalletSync />
+            <RecurringPaymentsSync />
+            <OnchainTransfersSync />
+            <WalletOverlays />
+          </Suspense>
+          <Suspense fallback={null}>
+            <ContactsTour />
+          </Suspense>
+        </Row>
+      </TourTargets>
+    </LaneMigrationGate>
   );
 }
