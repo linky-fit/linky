@@ -38,4 +38,5 @@ export const EXPO_SPECS: ReadonlyArray<string> = [
   "appshell-parity.spec.ts",
   "shared-profile-link.spec.ts",
   "proxy-payment.spec.ts",
+  "private-attachments.spec.ts",
 ];

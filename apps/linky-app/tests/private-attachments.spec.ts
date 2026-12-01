@@ -1,11 +1,34 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { setBaseStorage, MOBILE_VIEWPORT } from "./helpers/appState";
 import { addContactByNpub } from "./helpers/contacts";
 import { watchAppErrors } from "./helpers/diagnostics";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
+import { onExpoBuild } from "./helpers/routes";
+
+/** The chat's message field: the Vite app's editor, or the Expo app's text area. */
+const messageEditor = (page: Page): Locator =>
+  onExpoBuild()
+    ? page.locator('[data-testid="chat-input"]:visible')
+    : page.getByRole("textbox");
+
+/** What the message field holds, as each app's field reports it. */
+const expectEditorText = (editor: Locator, text: string) =>
+  onExpoBuild()
+    ? expect(editor).toHaveValue(text)
+    : expect(editor).toHaveText(text);
+
+/** Picks the action of the message's actions, which the Expo app lists as rows of its sheet. */
+const messageAction = (page: Page, name: RegExp | string): Locator =>
+  onExpoBuild()
+    ? page
+        .locator('[data-testid="message-action"]:visible')
+        .filter({ hasText: name })
+    : page
+        .getByRole("dialog", { name: "Message actions" })
+        .getByRole("button", { name, exact: true });
 
 const makePdf = (): Buffer => {
   const stream = "BT /F1 24 Tf 40 100 Td (Private attachment smoke) Tj ET";
@@ -135,7 +158,7 @@ test("private images and PDFs reach a peer, decrypt, save and share with seen re
     ];
     for (const file of files) {
       await test.step(`send, decrypt and export ${file.name}`, async () => {
-        const editor = sender.page.getByRole("textbox");
+        const editor = messageEditor(sender.page);
         const previousMessageIds = await receiver.page
           .locator('[data-testid="chat-message"][data-direction="in"]')
           .evaluateAll((messages) =>
@@ -200,11 +223,18 @@ test("private images and PDFs reach a peer, decrypt, save and share with seen re
         await expect(
           sender.page.getByRole("button", { name: /^Remove attachment: / }),
         ).toHaveCount(stagedCount);
-        await expect(editor).toHaveText(
+        await expectEditorText(
+          editor,
           file.name === "keyboard-paste.png" ? "Keep this draft" : "",
         );
         const followUpTextCount = file.name === "keyboard-paste.png" ? 1 : 0;
-        await sender.page.locator('[data-guide="chat-send"]').click();
+        await sender.page
+          .locator(
+            onExpoBuild()
+              ? '[data-testid="chat-send"]:visible'
+              : '[data-guide="chat-send"]',
+          )
+          .click();
         await expect(
           receiver.page.locator(
             '[data-testid="chat-message"][data-direction="in"]',
@@ -213,7 +243,7 @@ test("private images and PDFs reach a peer, decrypt, save and share with seen re
         await expect(
           sender.page.getByRole("group", { name: "Attachments" }),
         ).toHaveCount(0);
-        await expect(editor).toHaveText("");
+        await expectEditorText(editor, "");
         const attachments = newMessages.filter({
           has: receiver.page.locator(file.selector),
         });
@@ -281,10 +311,7 @@ test("private images and PDFs reach a peer, decrypt, save and share with seen re
         }
         await message.getByTestId("chat-bubble").click({ button: "right" });
         const downloadEvent = receiver.page.waitForEvent("download");
-        await receiver.page
-          .getByRole("dialog", { name: "Message actions" })
-          .getByRole("button", { name: /^(Save|Save to photos)$/, exact: true })
-          .click();
+        await messageAction(receiver.page, /^(Save|Save to photos)$/).click();
         const download = await downloadEvent;
         const path = await download.path();
         if (!path) throw new Error("Missing downloaded file");
@@ -296,10 +323,10 @@ test("private images and PDFs reach a peer, decrypt, save and share with seen re
           false,
         );
         await message.getByTestId("chat-bubble").click({ button: "right" });
-        await receiver.page
-          .getByRole("dialog", { name: "Message actions" })
-          .getByRole("button", { name: "Share", exact: true })
-          .click();
+        await messageAction(
+          receiver.page,
+          onExpoBuild() ? /^Share$/ : "Share",
+        ).click();
         await expect
           .poll(() =>
             receiver.page.evaluate(() =>
