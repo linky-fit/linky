@@ -1,12 +1,12 @@
 import { sqliteTrue } from "@linky-fit/linksync";
 import { LegacyTokenRow, TokenText, UnixSeconds } from "@linky-fit/linkshu";
 import { Schema } from "effect";
-import type { CashuTokenRow } from "../../evolu";
+import type { CashuTokenRow } from "./legacyLaneQueries";
 import {
   CASHU_TOKEN_STATE_ACCEPTED,
   CASHU_TOKEN_STATE_ERROR,
   normalizeCashuTokenState,
-} from "@linky-fit/linky-core/lib/cashuTokenState";
+} from "./cashuTokenState";
 
 /**
  * Catch-all tagged shape for pre-linkshu plain-text `error` values; rows

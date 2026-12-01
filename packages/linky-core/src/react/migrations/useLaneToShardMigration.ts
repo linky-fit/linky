@@ -13,6 +13,7 @@ import {
   linkshuServices,
   Tokens,
   type Bip39Seed,
+  type KeyValueStore,
   type LegacyTokenRow,
 } from "@linky-fit/linkshu";
 import {
@@ -25,12 +26,12 @@ import {
 } from "@linky-fit/linksync";
 import type { LinkyEvolu } from "@linky-fit/linksync/evolu";
 import { RegistryContext } from "@linky-fit/linkstr-react";
-import { Effect, ManagedRuntime } from "effect";
+import { Effect, type Layer, ManagedRuntime } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import React from "react";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
-import { reportInspectorRows } from "@linky-fit/linky-core/inspector/inspector";
+import { reportAppLog } from "../../inspector/appLog";
+import { getInspectorEmissionEnabled } from "../../inspector/inspector";
+import { reportInspectorRows } from "../../inspector/inspector";
 import {
   cashuOperationsAllQuery,
   cashuProofsAllQuery,
@@ -44,14 +45,13 @@ import {
   nostrReactionsAllQuery,
   ownerMetaAllQuery,
   transactionsAllQuery,
-  useOpenedEvolu,
-} from "../../evolu";
-import { readStoredSlip39Seed } from "../../platform/identitySecrets";
-import { localStorageKeyValueStore } from "../../platform/linkshu/localStorageKeyValueStore";
-import { useLinkyStore } from "@linky-fit/linky-core/react/useLinksync";
-import { linkshuSeedAtom } from "@linky-fit/linky-core/state/linkshu/runtime";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
-import { legacyProofsToMarkSpent } from "./legacySpentProofs";
+} from "../../lib/legacyLaneQueries";
+import type { KeyValuePort } from "../../platform/ports";
+import { useOpenedEvolu } from "../settings/evolu";
+import { useLinkyStore } from "../useLinksync";
+import { linkshuSeedAtom } from "../../state/linkshu/runtime";
+import { getUnknownErrorMessage } from "../../utils/unknown";
+import { legacyProofsToMarkSpent } from "../../lib/legacySpentProofs";
 import {
   deriveLegacyLaneOwners,
   isLaneGracePeriodActive,
@@ -64,7 +64,17 @@ import {
   runLaneToShardMigration,
   type LaneMigrationReport,
   type LegacyLaneSnapshot,
-} from "./laneToShardMigration";
+} from "../../lib/laneToShardMigration";
+
+/** What the migration reads and writes on the device. */
+export interface LaneMigrationPlatform {
+  /** Device-local storage, holding the done flag and the last ingest's key. */
+  readonly kv: KeyValuePort;
+  /** linkshu's device-local store, which the legacy token ingest runs over. */
+  readonly keyValueStore: Layer.Layer<KeyValueStore>;
+  /** The recovery seed as stored on this device; null when there is none. */
+  readonly readSlip39Seed: () => Promise<string | null>;
+}
 
 const INSPECTOR_CHANNEL = "evolu.migration";
 
@@ -131,6 +141,7 @@ const readLegacyLaneSnapshot = async (
 /** linkshu's legacy token ingest over the shard wallet; the runtime lives only for the call. */
 const ingestLegacyTokensThroughShards = async (
   store: LinkyStore,
+  keyValueStore: Layer.Layer<KeyValueStore>,
   resolveSeed: () => Promise<Bip39Seed>,
   rows: ReadonlyArray<LegacyTokenRow>,
 ): Promise<void> => {
@@ -138,7 +149,7 @@ const ingestLegacyTokensThroughShards = async (
   const runtime = ManagedRuntime.make(
     linkshuServices({
       bip39Seed: await resolveSeed(),
-      keyValueStore: localStorageKeyValueStore,
+      keyValueStore,
       proofStore: wallet.proofStore,
       operationStore: wallet.operationStore,
     }),
@@ -166,6 +177,7 @@ const countsByScope = (report: LaneMigrationReport) => {
 };
 
 const bootLaneMigration = async (
+  { keyValueStore, kv, readSlip39Seed }: LaneMigrationPlatform,
   evolu: LinkyEvolu,
   syncLane: (owner: Owner) => void,
   store: LinkyStore,
@@ -173,10 +185,10 @@ const bootLaneMigration = async (
   memoryOnly: boolean,
 ): Promise<void> => {
   const startedAtMs = Date.now();
-  const firstRun = memoryOnly || !isLaneMigrationDoneLocally();
+  const firstRun = memoryOnly || !isLaneMigrationDoneLocally(kv);
   const gracePeriodActive = isLaneGracePeriodActive(startedAtMs);
   if (!firstRun && !gracePeriodActive) return;
-  const seed = (await readStoredSlip39Seed())?.trim() ?? "";
+  const seed = (await readSlip39Seed())?.trim() ?? "";
   const ownerMeta = await loadLegacyRows(evolu, ownerMetaAllQuery);
   const laneOwners: ReadonlyArray<Owner> = seed
     ? await deriveLegacyLaneOwners(
@@ -217,17 +229,22 @@ const bootLaneMigration = async (
   };
   let sessionIngestedKey: string | null = memoryOnly
     ? null
-    : readIngestedLanesKey();
+    : readIngestedLanesKey(kv);
   const ingestLanes = async (key: string): Promise<LaneMigrationReport> => {
     const report = await runLaneToShardMigration({
       store,
       snapshot: await readLegacyLaneSnapshot(evolu),
       legacyOwnerIds: new Set(legacyOwnerIds),
       ingestLegacyTokens: (rows) =>
-        ingestLegacyTokensThroughShards(store, resolveSeed, rows),
+        ingestLegacyTokensThroughShards(
+          store,
+          keyValueStore,
+          resolveSeed,
+          rows,
+        ),
     });
     sessionIngestedKey = key;
-    if (!memoryOnly) markLanesIngested(key);
+    if (!memoryOnly) markLanesIngested(kv, key);
     return report;
   };
 
@@ -236,7 +253,7 @@ const bootLaneMigration = async (
     firstRun || bootKey !== sessionIngestedKey
       ? await ingestLanes(bootKey)
       : null;
-  if (!memoryOnly) markLaneMigrationDoneLocally();
+  if (!memoryOnly) markLaneMigrationDoneLocally(kv);
 
   const markProofSpent = (id: CashuProofId, owner: Owner): Promise<void> =>
     new Promise((resolve, reject) => {
@@ -425,7 +442,9 @@ export const MIGRATING_SCREEN_MAX_MS = 15_000;
  * hydration) finishes or `MIGRATING_SCREEN_MAX_MS` passes. A failure logs and
  * leaves the done flag unset, so the next boot retries.
  */
-export const useLaneToShardMigration = (): boolean => {
+export const useLaneToShardMigration = (
+  platform: LaneMigrationPlatform,
+): boolean => {
   // Suspends until Evolu has opened, the way the shell's own queries do, so a
   // database that never answers still reaches the boot watchdog instead of
   // committing a screen that cannot progress.
@@ -433,7 +452,7 @@ export const useLaneToShardMigration = (): boolean => {
   const { evolu, hasEvoluRelay, memoryOnly } = useOpenedEvolu();
   const registry = React.useContext(RegistryContext);
   const [migrating, setMigrating] = React.useState(
-    () => memoryOnly || !isLaneMigrationDoneLocally(),
+    () => memoryOnly || !isLaneMigrationDoneLocally(platform.kv),
   );
   React.useEffect(() => {
     if (!migrating) return;
@@ -458,6 +477,7 @@ export const useLaneToShardMigration = (): boolean => {
       if (hasEvoluRelay) evolu.useOwner(owner);
     };
     bootRun ??= bootLaneMigration(
+      platform,
       evolu,
       syncLane,
       store,
@@ -477,7 +497,7 @@ export const useLaneToShardMigration = (): boolean => {
     return () => {
       cancelled = true;
     };
-  }, [evolu, hasEvoluRelay, memoryOnly, registry, store]);
+  }, [evolu, hasEvoluRelay, memoryOnly, platform, registry, store]);
 
   return migrating;
 };

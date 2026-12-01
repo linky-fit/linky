@@ -28,9 +28,12 @@ vi.mock("./useUnauthenticatedAppShellComposition", () => ({
     throw new Error("should not mount unauthenticated shell");
   },
 }));
-vi.mock("./migrations/useLaneToShardMigration", () => ({
-  useLaneToShardMigration: () => false,
-}));
+vi.mock(
+  "@linky-fit/linky-core/react/migrations/useLaneToShardMigration",
+  () => ({
+    useLaneToShardMigration: () => false,
+  }),
+);
 vi.mock("../devtools/inspector/usePersistentInspectorLogStartup", () => ({
   usePersistentInspectorLogStartup: () => {},
 }));

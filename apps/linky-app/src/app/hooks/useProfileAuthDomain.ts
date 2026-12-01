@@ -78,7 +78,7 @@ import {
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { useMessagesCommands } from "@linky-fit/linky-core/react/messages/useMessagesCommands";
 import { buildLinkstrConfig } from "./useLinkstrConfigSync";
-import { clearLegacyLaneStorage } from "../migrations/laneToShardMigration";
+import { clearLegacyLaneStorage } from "@linky-fit/linky-core/lib/laneToShardMigration";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { localStorageKv, safeLocalStorageSet } from "../../utils/storage";
 import type { FilePickerHandle } from "../../utils/pickFile";
@@ -535,7 +535,7 @@ export const useProfileAuthDomain = ({
         });
       }
 
-      clearLegacyLaneStorage();
+      clearLegacyLaneStorage(localStorageKv);
 
       setIsSeedLogin(true);
       setActiveNostrIdentitySource(identitySource);
