@@ -8,12 +8,6 @@ export default defineConfig({
       { test: { name: "unit", include: ["src/**/*.test.ts"] } },
       {
         plugins: [linkyUi()],
-        // Metro serves pdf.js's worker under this name (metro.config.cjs); Vite gives its URL.
-        resolve: {
-          alias: {
-            "pdfjs-worker.mjs": "pdfjs-dist/build/pdf.worker.min.mjs?url",
-          },
-        },
         test: {
           name: "screens",
           include: ["src/**/*.test.tsx"],

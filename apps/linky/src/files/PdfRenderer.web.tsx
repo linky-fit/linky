@@ -1,4 +1,3 @@
-import pdfWorker from "pdfjs-worker.mjs";
 import { useEffect } from "react";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import {
@@ -17,7 +16,9 @@ export interface PdfRendererProps {
   readonly onFailed: () => void;
 }
 
-const workerSrc = new URL(pdfWorker, location.href).toString();
+// Metro bundles the worker it finds in this pattern, as it bundles Evolu's.
+const startWorker = () =>
+  new Worker(new URL("./pdf.worker.ts", import.meta.url), { type: "module" });
 
 /** Rasterizes the PDF's pages with pdf.js, as the Vite app does; the pages live until it unmounts. */
 export function PdfRenderer({
@@ -36,7 +37,7 @@ export function PdfRenderer({
       .then((blob) =>
         renderPdfPages(blob, {
           targetWidth,
-          workerSrc,
+          worker: { port: startWorker },
           ...(maxPages === undefined ? {} : { maxPages }),
         }),
       )

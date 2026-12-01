@@ -18,4 +18,4 @@ export const renderPdfPages = (
   blob: Blob,
   options: { maxPages?: number; targetWidth: number },
 ): Promise<RenderedPdfPage[]> =>
-  renderWithWorker(blob, { ...options, workerSrc });
+  renderWithWorker(blob, { ...options, worker: { src: workerSrc } });
