@@ -23,6 +23,7 @@ import type {
 import { useEmojiSearchIndex } from "@linky-fit/linky-core/react/messages/useEmojiSearchIndex";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import {
+  AttachmentTray,
   Avatar,
   Button,
   ComposerMenuItem,
@@ -44,6 +45,7 @@ import {
   type GetMintIcon,
   type GetTokenInfo,
 } from "./MessagePills";
+import type { StagedFile } from "../platform/stagedFile";
 
 const EMOJI_SUGGESTION_LIMIT = 8;
 const ENTITY_IN_DRAFT = /npub1|cashu/i;
@@ -77,7 +79,14 @@ export interface ChatComposerProps {
     readonly pay: () => void;
     readonly request: () => void;
   };
-  readonly onAttach: () => void;
+  /** The files staged for this conversation, adding more and removing one; `paste` takes images pasted on the web. */
+  readonly attachments: {
+    readonly files: ReadonlyArray<StagedFile>;
+    readonly canAttach: boolean;
+    readonly add: () => void;
+    readonly remove: (file: StagedFile) => void;
+    readonly paste: (files: File[]) => void;
+  };
   readonly getCashuTokenMessageInfo: GetTokenInfo;
   readonly getMintIconUrl: GetMintIcon;
   readonly getNpubMessageContactInfo: GetContactInfo;
@@ -104,7 +113,7 @@ export function ChatComposer({
   ownNpub,
   listing,
   payment,
-  onAttach,
+  attachments,
   getCashuTokenMessageInfo,
   getMintIconUrl,
   getNpubMessageContactInfo,
@@ -178,8 +187,10 @@ export function ChatComposer({
   };
 
   const hasDraft = Boolean(draft.trim());
-  const hasMessage = hasDraft || attachedListing !== null;
-  const showMenu = hasDraft && !editContext;
+  const stagedFiles = editContext ? [] : attachments.files;
+  const hasMessage =
+    hasDraft || attachedListing !== null || stagedFiles.length > 0;
+  const showMenu = (hasDraft || stagedFiles.length > 0) && !editContext;
   if (menuOpen && !showMenu) setMenuOpen(false);
   const pick = (action: () => void) => () => {
     setMenuOpen(false);
@@ -196,6 +207,7 @@ export function ChatComposer({
     replyContext ||
     editContext ||
     attachedListing ||
+    stagedFiles.length > 0 ||
     emojiSuggestions.length > 0 ||
     mentionSuggestions.length > 0 ||
     listingSuggestions.length > 0 ||
@@ -220,6 +232,23 @@ export function ChatComposer({
             author={attachedListing.listing.title}
             body={listingPriceText(attachedListing.listing)}
             dismiss={{ label: t("chatListingRemove"), onPress: listing.clear }}
+          />
+        ) : null}
+        {stagedFiles.length > 0 ? (
+          <AttachmentTray
+            accessibilityLabel={t("chatAttachments")}
+            items={stagedFiles.map((file) => ({
+              id: file.id,
+              name: file.name,
+              previewUri: file.previewUri ?? undefined,
+            }))}
+            removeLabel={(item) => `${t("chatAttachmentRemove")}: ${item.name}`}
+            onRemove={(id) => {
+              const file = stagedFiles.find((staged) => staged.id === id);
+              if (file) attachments.remove(file);
+            }}
+            add={{ label: t("chatImageAttach"), onPress: attachments.add }}
+            disabled={sendBusy}
           />
         ) : null}
         {ENTITY_IN_DRAFT.test(draft) ? (
@@ -370,7 +399,8 @@ export function ChatComposer({
                       icon="Images"
                       tone="info"
                       label={t("chatMenuAttach")}
-                      onPress={pick(onAttach)}
+                      onPress={pick(attachments.add)}
+                      disabled={!attachments.canAttach}
                     />
                     {payment.canPay && payment.canRequest ? (
                       <ComposerMenuItem
@@ -403,6 +433,9 @@ export function ChatComposer({
             onChangeText={setDraft}
             onCaretChange={setCaret}
             onSubmit={submit}
+            onPasteImages={
+              attachments.canAttach ? attachments.paste : undefined
+            }
             placeholder={t("chatPlaceholder")}
             trailing={
               hasMessage ? (
@@ -424,7 +457,8 @@ export function ChatComposer({
                   variant="secondary"
                   size="sm"
                   accessibilityLabel={t("chatImageAttach")}
-                  onPress={onAttach}
+                  onPress={attachments.add}
+                  disabled={!attachments.canAttach}
                 />
               )
             }

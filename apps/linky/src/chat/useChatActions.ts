@@ -5,13 +5,17 @@ import {
 } from "@linky-fit/linkstr-react";
 import { buildLinkyPaymentRequestDeclineMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { parsePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
+import { getChatAttachmentRejection } from "@linky-fit/linky-core/lib/privateImageUpload";
 import { useAttachedListing } from "@linky-fit/linky-core/react/collaboration/useSharedListing";
 import type { ChatSelectedContact } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { chatMessageCopyText } from "@linky-fit/linky-core/react/messages/useChatComposer";
 import { useDeleteChatMessage } from "@linky-fit/linky-core/react/messages/useDeleteChatMessage";
 import { useEditChatMessage } from "@linky-fit/linky-core/react/messages/useEditChatMessage";
 import { useMessageWrites } from "@linky-fit/linky-core/react/messages/useMessageWrites";
-import { useSendChatMessage } from "@linky-fit/linky-core/react/messages/useSendChatMessage";
+import {
+  useSendChatMessage,
+  type ChatPrivateImages,
+} from "@linky-fit/linky-core/react/messages/useSendChatMessage";
 import { useSendReaction } from "@linky-fit/linky-core/react/messages/useSendReaction";
 import { usePushToast, useSetStatus } from "@linky-fit/linky-core/react/shell";
 import {
@@ -26,6 +30,10 @@ import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { useCallback, useRef, type Dispatch, type SetStateAction } from "react";
 import { useCopyText } from "../contacts/clipboard";
+import { uploadStagedFile } from "../files/privateFileUpload";
+import { sendStagedFiles } from "../files/sendOnce";
+import { useStagedAttachments } from "../files/stagedAttachments";
+import type { StagedFile } from "../platform/stagedFile";
 import { useConversationComposer } from "./useConversationComposer";
 
 // The send and edit hooks serve several screens; this one is always the conversation.
@@ -38,6 +46,11 @@ const CHAT_ROUTE = { kind: "chat" } as const;
  * could have read the draft.
  */
 const RECOVERED_DRAFT_HOLD_MS = 500;
+
+const privateImages: ChatPrivateImages<StagedFile> = {
+  rejectionOf: getChatAttachmentRejection,
+  upload: uploadStagedFile,
+};
 
 /**
  * Sending, editing, reacting to, deleting and copying the messages of the
@@ -79,6 +92,7 @@ export const useChatActions = (
       }),
     [setChatDraft],
   );
+  const attachments = useStagedAttachments(chatId);
   const sendChatMessage = useSendChatMessage({
     appendLocalNostrMessage: chatWrites.appendLocalNostrMessage,
     attachedListing: listing.attached,
@@ -97,8 +111,18 @@ export const useChatActions = (
     t,
     triggerChatScrollToBottom: onSent,
     updateLocalNostrMessage: chatWrites.updateLocalNostrMessage,
-    privateImages: null,
+    privateImages,
   });
+  // A staged file goes as its own message, as in the Vite app, keeping the draft for the text that follows.
+  const sendStagedFile = useCallback(
+    async (file: StagedFile) =>
+      (await sendChatMessage({
+        clearDraft: false,
+        clearReplyContext: true,
+        imageFile: file,
+      })) !== "failed",
+    [sendChatMessage],
+  );
   const editChatMessage = useEditChatMessage({
     chatDraft: editContext?.text ?? "",
     chatSendIsBusy,
@@ -128,6 +152,16 @@ export const useChatActions = (
           heldUntilMsRef.current = Date.now() + RECOVERED_DRAFT_HOLD_MS;
         }
       } else {
+        if (attachments.files.length > 0) {
+          const allSent = await sendStagedFiles(
+            chatId,
+            attachments.files,
+            sendStagedFile,
+            attachments.remove,
+          );
+          if (!allSent || (!chatDraft.trim() && listing.attached === null))
+            return;
+        }
         sentDraftRef.current = chatDraft;
         await sendChatMessage();
       }
@@ -136,12 +170,16 @@ export const useChatActions = (
       sentDraftRef.current = null;
     }
   }, [
+    attachments,
     chatDraft,
+    chatId,
     composer,
     editChatMessage,
     editContext,
+    listing.attached,
     pushToast,
     sendChatMessage,
+    sendStagedFile,
     t,
   ]);
 
@@ -205,6 +243,7 @@ export const useChatActions = (
   );
 
   return {
+    attachments,
     chatSendIsBusy,
     composer,
     copy,

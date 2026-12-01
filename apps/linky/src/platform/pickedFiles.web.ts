@@ -3,13 +3,14 @@ import {
   stageBrowserFile,
   type PickOptions,
   type PickResult,
+  type PickSource,
   type StagedFile,
 } from "./stagedFile";
 
 export { stageBrowserFile };
 
 /** The browser's file input offers the library, the camera and files itself. */
-export const pickSources = ["files"] as const;
+export const pickSources: ReadonlyArray<PickSource> = ["files"];
 
 export const pickFiles = async ({
   multiple,

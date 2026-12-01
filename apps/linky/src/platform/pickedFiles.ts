@@ -6,13 +6,18 @@ import {
   stageBrowserFile,
   type PickOptions,
   type PickResult,
+  type PickSource,
   type StagedFile,
 } from "./stagedFile";
 
 export { stageBrowserFile };
 
 /** The sources a phone offers: the system photo picker, the camera and the files app. */
-export const pickSources = ["library", "camera", "files"] as const;
+export const pickSources: ReadonlyArray<PickSource> = [
+  "library",
+  "camera",
+  "files",
+];
 
 const extensionOf = (type: string): string =>
   type === "application/pdf" ? "pdf" : (type.split("/")[1] ?? "jpg");

@@ -1046,6 +1046,8 @@ export const de = {
   scanPermissionDeniedIos:
     "Der Kamerazugriff wurde abgelehnt. Erlaube ihn unter Einstellungen → Linky → Kamera.",
   scanGallery: "Galerie",
+  pickSourceCamera: "Kamera",
+  pickSourceFiles: "Dateien",
   scanSwitchCamera: "Kamera wechseln",
   scanCameraPreview: "Kameravorschau",
   scanImageUnsupported:

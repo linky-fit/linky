@@ -349,7 +349,13 @@ const composerProps = (
     pay: vi.fn(),
     request: vi.fn(),
   },
-  onAttach: vi.fn(),
+  attachments: {
+    files: [],
+    canAttach: true,
+    add: vi.fn(),
+    remove: vi.fn(),
+    paste: vi.fn(),
+  },
   getCashuTokenMessageInfo: () => null,
   getMintIconUrl: () => ({
     failed: false,

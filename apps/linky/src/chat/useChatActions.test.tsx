@@ -1,6 +1,7 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { DELETED_MESSAGE_CONTENT } from "@linky-fit/linky-core/lib/deletedMessage";
 import { en } from "@linky-fit/linky-core/i18n/en";
+import { statusAtom } from "@linky-fit/linky-core/state/shell/status";
 import { toastsAtom } from "@linky-fit/linky-core/state/shell/toasts";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import type { ChatSelectedContact } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
@@ -14,6 +15,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { byTestId, press } from "../../test/dom";
 import { render } from "../../test/render";
+import type { StagedFile } from "../platform/stagedFile";
 import { ChatComposer } from "./ChatComposer";
 import { useChatActions } from "./useChatActions";
 
@@ -28,10 +30,19 @@ interface Edited {
   readonly edit: EditChatContext | null;
 }
 
-const outgoing = vi.hoisted((): { sent: Sent[]; edited: Edited[] } => ({
-  sent: [],
-  edited: [],
-}));
+const outgoing = vi.hoisted(
+  (): {
+    sent: Sent[];
+    edited: Edited[];
+    files: string[];
+    upload: () => Promise<"enqueued" | "failed">;
+  } => ({
+    sent: [],
+    edited: [],
+    files: [],
+    upload: async () => "enqueued",
+  }),
+);
 
 vi.mock("@linky-fit/linky-core/react/messages/useSendChatMessage", () => ({
   useSendChatMessage:
@@ -41,7 +52,11 @@ vi.mock("@linky-fit/linky-core/react/messages/useSendChatMessage", () => ({
       replyContext: ReplyContext | null;
       selectedContact: { id: string } | null;
     }) =>
-    async () => {
+    async (options?: { readonly imageFile?: { readonly id: string } }) => {
+      if (options?.imageFile) {
+        outgoing.files.push(options.imageFile.id);
+        return outgoing.upload();
+      }
       outgoing.sent.push({
         to: params.selectedContact?.id ?? "",
         text: params.chatDraft,
@@ -193,7 +208,13 @@ function ConversationComposer({
         pay: () => {},
         request: () => {},
       }}
-      onAttach={() => {}}
+      attachments={{
+        files: [],
+        canAttach: true,
+        add: () => {},
+        remove: () => {},
+        paste: () => {},
+      }}
       getCashuTokenMessageInfo={() => null}
       getMintIconUrl={() => ({
         failed: false,
@@ -233,6 +254,8 @@ afterEach(() => {
 beforeEach(() => {
   outgoing.sent = [];
   outgoing.edited = [];
+  outgoing.files = [];
+  outgoing.upload = async () => "enqueued";
   mounted.clear();
 });
 
@@ -353,5 +376,72 @@ describe("a conversation's reply and edit", () => {
     expect(outgoing.sent).toEqual([
       { to: A, text: "unsent\nedited", reply: null },
     ]);
+  });
+});
+
+describe("a conversation's staged files", () => {
+  const picked = (id: string): StagedFile => ({
+    id,
+    name: `${id}.png`,
+    type: "image/png",
+    size: 10,
+    arrayBuffer: async () => new ArrayBuffer(10),
+    previewUri: null,
+    blob: null,
+    uri: null,
+  });
+
+  it("go once each, in order, however often send is tapped, and then the typed text", async () => {
+    let finish = () => {};
+    outgoing.upload = () =>
+      new Promise((resolve) => (finish = () => resolve("enqueued")));
+    await renderBoth();
+    await run(() => chat(A).attachments.add([picked("one"), picked("two")]));
+    await run(() => chat(A).composer.setText("caption"));
+
+    const taps = [chat(A).send(), chat(A).send()];
+    await run(() => finish());
+    await vi.waitFor(() => expect(outgoing.files).toHaveLength(2));
+    await run(() => finish());
+    await run(() => Promise.all(taps));
+
+    expect(outgoing.files).toEqual(["one", "two"]);
+    expect(outgoing.sent).toEqual([{ to: A, text: "caption", reply: null }]);
+    expect(chat(A).attachments.files).toEqual([]);
+    expect(chat(B).attachments.files).toEqual([]);
+  });
+
+  it("keep a file whose upload failed for a retry or removal, and send no text after it", async () => {
+    outgoing.upload = async () => "failed";
+    await renderBoth();
+    await run(() => chat(A).attachments.add([picked("one")]));
+    await run(() => chat(A).composer.setText("caption"));
+
+    await run(() => chat(A).send());
+    expect(chat(A).attachments.files.map((file) => file.id)).toEqual(["one"]);
+    expect(outgoing.sent).toEqual([]);
+
+    outgoing.upload = async () => "enqueued";
+    await run(() => chat(A).send());
+    expect(outgoing.files).toEqual(["one", "one"]);
+    expect(outgoing.sent).toEqual([{ to: A, text: "caption", reply: null }]);
+
+    await run(() => chat(A).attachments.add([picked("three")]));
+    await run(() => chat(A).attachments.remove(chat(A).attachments.files[0]!));
+    expect(chat(A).attachments.files).toEqual([]);
+  });
+
+  it("refuses what the Vite app refuses, saying why", async () => {
+    const registry = makeTestAppRegistry();
+    await renderBoth(registry);
+    await run(() =>
+      chat(A).attachments.add([
+        { ...picked("big"), size: 21 * 1024 * 1024 },
+        { ...picked("doc"), type: "text/plain" },
+      ]),
+    );
+
+    expect(chat(A).attachments.files).toEqual([]);
+    expect(registry.get(statusAtom)).toBe(en.chatAttachmentUnsupported);
   });
 });

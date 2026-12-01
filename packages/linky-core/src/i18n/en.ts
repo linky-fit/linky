@@ -1029,6 +1029,8 @@ export const en = {
   scanPermissionDeniedIos:
     "Camera permission denied. Allow it in Settings → Linky → Camera.",
   scanGallery: "Gallery",
+  pickSourceCamera: "Camera",
+  pickSourceFiles: "Files",
   scanSwitchCamera: "Switch camera",
   scanCameraPreview: "Camera preview",
   scanImageUnsupported: "No readable QR code found in the selected image.",

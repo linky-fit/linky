@@ -32,7 +32,6 @@ import {
   useDisplayAmounts,
   useDisplayCurrencyCycle,
 } from "@linky-fit/linky-core/react/displayAmounts";
-import { useSetStatus } from "@linky-fit/linky-core/react/shell";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useCashuTokenMessageInfo } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
@@ -100,6 +99,8 @@ import { ChatMessageRow, type ChatRowActions } from "./ChatMessageRow";
 import { MessageActionsSheet } from "./MessageActionsSheet";
 import { useObserveOpenChat } from "./openChat";
 import { useChatActions } from "./useChatActions";
+import { usePickFiles } from "../files/usePickFiles";
+import { stageBrowserFile } from "../platform/pickedFiles";
 
 /** Messages added to the list each time it scrolls near its oldest one. */
 const PAGE_SIZE = 60;
@@ -183,7 +184,6 @@ function ConversationBody({
 }) {
   const editTarget = useTourTarget("contact-edit");
   const { lang, t } = useTranslation();
-  const setStatus = useSetStatus();
   const { push, replace } = useNavigate();
   const tabsAtBottom = useTabsAtBottom();
   const { formatDisplayedAmountText } = useDisplayAmounts();
@@ -247,6 +247,10 @@ function ConversationBody({
   );
   const actions = useChatActions(chatId, contact, chatMessages, scrollToLatest);
   const { composer } = actions;
+  const pickAttachments = usePickFiles(
+    { title: t("chatImageAttach"), multiple: true, accept: "imagesAndPdf" },
+    actions.attachments.add,
+  );
 
   // The cursor as the conversation opened, so the divider stays where the unread messages began.
   const [unreadAfterSec] = useState(
@@ -562,7 +566,9 @@ function ConversationBody({
             hasRecipient &&
             !actions.chatSendIsBusy &&
             (Boolean(composer.text.trim()) ||
-              (actions.listing.attached !== null && !composer.editContext))
+              ((actions.listing.attached !== null ||
+                actions.attachments.files.length > 0) &&
+                !composer.editContext))
           }
           replyContext={composer.replyContext}
           replyPreviewText={replyPreviewText}
@@ -586,12 +592,20 @@ function ConversationBody({
             pay: () => openContactPay(chatId, true),
             request: () => openContactPay(chatId, true, "request"),
           }}
-          onAttach={() => setStatus(t("screenNotBuilt"))}
+          attachments={{
+            files: actions.attachments.files,
+            canAttach: hasRecipient && !composer.editContext,
+            add: pickAttachments.pick,
+            remove: actions.attachments.remove,
+            paste: (files) =>
+              actions.attachments.add(files.map(stageBrowserFile)),
+          }}
           getCashuTokenMessageInfo={getCashuTokenMessageInfo}
           getMintIconUrl={getMintIconUrl}
           getNpubMessageContactInfo={getNpubMessageContactInfo}
         />
       </Stack>
+      {pickAttachments.sheet}
       {selected ? (
         <MessageActionsSheet
           canCopy={!selected.privateImageInfo}
