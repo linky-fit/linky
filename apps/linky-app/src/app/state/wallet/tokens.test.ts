@@ -5,6 +5,7 @@ import {
   InsufficientFunds,
   InvalidTransferTransition,
   IssuedClaimReport,
+  MintUnreachable,
   MintUrl,
   NonNegativeAmount,
   OperationId,
@@ -40,6 +41,7 @@ import { MAIN_MINT_URL } from "../../../utils/mint";
 import { NO_WRITE } from "../../lib/storeWrite";
 import type { CashuTransferLifecycle } from "../linkshu/commands";
 import { makeWalletOps } from "./opQueue";
+import { makeMintReachability } from "./mintReachability";
 import {
   makeTokensCommands,
   restoreCandidates,
@@ -196,6 +198,7 @@ const setup = ({
     linkshu: deps,
     linkstr,
     logPaymentEvent,
+    mintReachability: makeMintReachability(),
     ops,
   });
   return { commands, linkshu: deps, linkstr, logPaymentEvent, ops };
@@ -409,6 +412,29 @@ describe("issueToken", () => {
         phase: "swap",
       }),
     );
+  });
+
+  it("issues from the next mint when the planned one does not answer", async () => {
+    const foreign = MintUrl.make("https://foreign.example");
+    const sendCashuToken = vi.fn<TokensDeps["linkshu"]["sendCashuToken"]>(
+      async ({ mint }) =>
+        mint === foreign
+          ? Result.fail(
+              new MintUnreachable({ mint: foreign, detail: "timeout" }),
+            )
+          : Result.succeed(sendReceipt),
+    );
+    const { commands } = setup({
+      balances: { [MINT_URL]: 100, [foreign]: 100 },
+      linkshu: { sendCashuToken },
+    });
+    expect(
+      await commands.issueToken({ amountSat: 21, memo: null }),
+    ).toMatchObject({ _tag: "Issued" });
+    expect(sendCashuToken.mock.calls.map(([args]) => args.mint)).toEqual([
+      foreign,
+      MINT_URL,
+    ]);
   });
 
   it("is dropped while another wallet operation runs", async () => {
