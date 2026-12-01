@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const forgetSystemLinks = vi.hoisted(() => vi.fn());
 vi.mock("../links/systemLinks", () => ({ forgetSystemLinks }));
 
+import { FORGET_CACHED_LINK_STORAGE_KEY } from "../links/forgetInboundLinks";
 import { inboundLinks } from "../links/pendingLinks";
 import { adoptSyncedIdentity } from "./adoptSyncedIdentity";
 
@@ -33,8 +34,10 @@ const adopt = async (
   persistActiveNsec: () => Promise<void>,
   stored: SecretRead,
   markers: Readonly<Record<string, string>> = keptMarkers,
+  keepsRecord = true,
 ) => {
   const reload = vi.fn();
+  recorded.clear();
   inboundLinks.offer({
     link: { _tag: "Text", text: "cashu:cashuBwaiting" },
     source: "url",
@@ -46,6 +49,10 @@ const adopt = async (
         getItem: (key) => markers[key] ?? null,
         setItem: () => undefined,
         removeItem: () => undefined,
+        trySetItem: (key, value) => {
+          if (keepsRecord) recorded.set(key, value);
+          return keepsRecord;
+        },
       },
       lifecycle: { reload },
     },
@@ -54,6 +61,9 @@ const adopt = async (
   return reload;
 };
 
+/** What the device storage kept of the adoption's own writes. */
+const recorded = new Map<string, string>();
+
 const keptNsec: SecretRead = { _tag: "Found", value: "nsec1new" };
 
 describe("adoptSyncedIdentity", () => {
@@ -61,7 +71,16 @@ describe("adoptSyncedIdentity", () => {
     const reload = await adopt(() => Promise.resolve(), keptNsec);
     expect(inboundLinks.take(() => true)).toBeNull();
     expect(forgetSystemLinks).toHaveBeenCalledOnce();
+    expect(recorded.get(FORGET_CACHED_LINK_STORAGE_KEY)).toBe("1");
     expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("stays, keeping its links and writing no nsec, when the device storage refuses the record that has the next start discard the system's link", async () => {
+    const persistActiveNsec = vi.fn(() => Promise.resolve());
+    const reload = await adopt(persistActiveNsec, keptNsec, keptMarkers, false);
+    expect(persistActiveNsec).not.toHaveBeenCalled();
+    expect(inboundLinks.take(() => true)).not.toBeNull();
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it("stays on a store that reported success but kept the old nsec, as a browser refusing the write does", async () => {

@@ -109,6 +109,7 @@ vi.mock("@linky-fit/linky-core/react/profile/useEffectiveProfile", () => ({
   }),
 }));
 
+import { FORGET_CACHED_LINK_STORAGE_KEY } from "../../links/forgetInboundLinks";
 import { inboundLinks } from "../../links/pendingLinks";
 import { MasterKeysScreen } from "./MasterKeysScreen";
 import { NostrIdentityScreen } from "./NostrIdentityScreen";
@@ -133,14 +134,24 @@ afterEach(() => {
   vi.mocked(Clipboard.getStringAsync).mockReset();
 });
 
-const mount = async (identity: "derived" | "custom") => {
+const mount = async (
+  identity: "derived" | "custom",
+  { refusesLinkRecord = false }: { readonly refusesLinkRecord?: boolean } = {},
+) => {
   const nsec = identity === "derived" ? derived : CUSTOM;
   fake.items.set(NOSTR_NSEC_STORAGE_KEY, nsec);
   if (identity === "custom")
     fake.items.set(NOSTR_ATTACHED_NSEC_STORAGE_KEY, CUSTOM);
-  const { kv, items } = memoryKv({
+  const memory = memoryKv({
     [NOSTR_IDENTITY_SOURCE_STORAGE_KEY]: identity,
   });
+  const items = memory.items;
+  const kv = {
+    ...memory.kv,
+    trySetItem: (key: string, value: string) =>
+      !(refusesLinkRecord && key === FORGET_CACHED_LINK_STORAGE_KEY) &&
+      memory.kv.trySetItem(key, value),
+  };
   const reload = vi.fn();
   const base = testPlatformPorts({ kv });
   const registry = makeTestAppRegistry({
@@ -195,6 +206,7 @@ describe("NostrIdentityScreen", () => {
     );
     expect(inboundLinks.take(() => true)).toBeNull();
     expect(fake.forgetSystemLinks).toHaveBeenCalledOnce();
+    expect(kvItems.get(FORGET_CACHED_LINK_STORAGE_KEY)).toBe("1");
     expect(reload).toHaveBeenCalledOnce();
   });
 
@@ -216,6 +228,22 @@ describe("NostrIdentityScreen", () => {
     expect(fake.items.has(NOSTR_ATTACHED_NSEC_STORAGE_KEY)).toBe(false);
     expect(kvItems.get(NOSTR_IDENTITY_SOURCE_STORAGE_KEY)).toBe("derived");
     expect(fake.setIdentity).not.toHaveBeenCalled();
+    expect(inboundLinks.take(() => true)).not.toBeNull();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("stays on the old identity and keeps its links when the device storage refuses the record that has the next start discard the system's link", async () => {
+    vi.mocked(Clipboard.getStringAsync).mockResolvedValue(CUSTOM);
+    const { container, kvItems, reload } = await mount("derived", {
+      refusesLinkRecord: true,
+    });
+    waitingLink();
+    await press(byTestId(container, "paste-nostr-keys"));
+    await settle();
+    await press(byTestId(document.body, "identity-profile-confirm"));
+    await settle();
+    expect(fake.items.get(NOSTR_NSEC_STORAGE_KEY)).toBe(derived);
+    expect(kvItems.get(NOSTR_IDENTITY_SOURCE_STORAGE_KEY)).toBe("derived");
     expect(inboundLinks.take(() => true)).not.toBeNull();
     expect(reload).not.toHaveBeenCalled();
   });

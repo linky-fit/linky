@@ -19,6 +19,7 @@ import {
   saveCachedProfile,
 } from "@linky-fit/linky-core/lib/profileCache";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
+import { SecretsNotSaved } from "@linky-fit/linky-core/platform/identitySecrets";
 import { useMessagesCommands } from "@linky-fit/linky-core/react/messages/useMessagesCommands";
 import { usePushToast } from "@linky-fit/linky-core/react/shell";
 import { useIdentityRepository } from "@linky-fit/linky-core/react/useLinksync";
@@ -49,7 +50,11 @@ import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readClipboardText } from "../../contacts/clipboard";
 import { identitySwitchPause } from "../../e2e/identitySwitchPause";
-import { forgetInboundLinks } from "../../links/forgetInboundLinks";
+import {
+  FORGET_CACHED_LINK_STORAGE_KEY,
+  forgetCachedLinkAtNextStart,
+  forgetInboundLinks,
+} from "../../links/forgetInboundLinks";
 import { deviceSecretStore } from "../../platform/secretStore";
 import { publishCandidateProfile } from "./publishCandidateProfile";
 import {
@@ -173,6 +178,8 @@ export const useIdentitySwitch = () => {
         return;
       }
       try {
+        if (!forgetCachedLinkAtNextStart(kv))
+          throw new SecretsNotSaved([FORGET_CACHED_LINK_STORAGE_KEY]);
         await switchStoredIdentity(
           deviceSecretStore,
           kv,

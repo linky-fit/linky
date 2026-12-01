@@ -13,7 +13,7 @@ export const signOut = async (
     summary: "User logged out; the app restarts to erase this device's data",
     payload: {},
   });
-  forgetInboundLinks();
   await wipeDeviceData(registry);
+  forgetInboundLinks();
   registry.get(platformAtom).lifecycle.reload();
 };
