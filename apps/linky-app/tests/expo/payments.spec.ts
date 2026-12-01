@@ -81,7 +81,7 @@ test("a payment request is paid once and shown paid on both sides, and a recurri
       await visible(bob.page, "chat-request").click();
       await typeAmount(bob.page, 2);
       await visible(bob.page, "pay-send").click();
-      await expectRoute(bob.page, bobChat);
+      await expect.poll(() => routeOf(bob.page)).toBe(bobChat);
       await expect(requestCard(bob.page, "requested")).toHaveCount(1, {
         timeout: 30_000,
       });
