@@ -2,6 +2,7 @@ import {
   createId,
   laneOwnerFromMnemonic,
   linkyScopes,
+  makeRecurringPaymentsRepository,
   mergeShardRows,
   type LinkyScope,
   type LinkyTable,
@@ -19,6 +20,11 @@ import {
   readLinkyStore,
   setMessagesRotation,
 } from "@linky-fit/linky-core/state/session/store";
+import { recurringPaymentUpdate } from "@linky-fit/linky-core/lib/recurringPaymentStore";
+import {
+  editPatch,
+  readRecurringPaymentOrder,
+} from "@linky-fit/recurring-payment";
 import { Effect } from "effect";
 import type { AtomRegistry } from "effect/reactivity";
 
@@ -50,6 +56,8 @@ export interface E2eStoreHooks {
   >;
   /** Rotates the messages shard after a few writes instead of at the production limits. */
   readonly setMessagesRotation: (enabled: boolean) => void;
+  /** Restarts recurring payment `id`'s schedule at `atSec`, so its next run is due then. */
+  readonly makeRecurringDue: (id: string, atSec: number) => Promise<void>;
 }
 
 const isSchemaTable = (table: string): boolean => table in LinkyEvoluSchema;
@@ -151,5 +159,18 @@ export const makeStoreHooks = (
       ...(await Effect.runPromise((await store()).forget())),
     ],
     setMessagesRotation,
+    makeRecurringDue: async (id, atSec) => {
+      const payments = makeRecurringPaymentsRepository(await store());
+      const order = (await Effect.runPromise(payments.all))
+        .map(readRecurringPaymentOrder)
+        .find((candidate) => candidate?.id === id);
+      if (!order) throw new Error(`unknown recurring payment ${id}`);
+      await Effect.runPromise(
+        payments.update(order.id, {
+          anchorAtSec: atSec,
+          ...recurringPaymentUpdate(editPatch(order, atSec)),
+        }),
+      );
+    },
   };
 };
