@@ -38,10 +38,24 @@ const title = (page: Page, name: string) =>
 
 test("navigation follows browser history without remounting the shell, and a restore signs back in", async ({
   page,
+  baseURL,
 }) => {
   const errors = watchAppErrors(page, "expo");
-  const requests: string[] = [];
-  page.on("request", (request) => requests.push(request.url()));
+  const appOrigin = new URL(baseURL ?? "").origin;
+  // What each request to the server that serves the app carries: its path, query and headers.
+  const appRequests: Promise<string>[] = [];
+  page.on("request", (request) => {
+    const { origin, pathname, search } = new URL(request.url());
+    if (origin !== appOrigin) return;
+    appRequests.push(
+      request
+        .allHeaders()
+        .catch(() => request.headers())
+        .then((headers) =>
+          [pathname + search, ...Object.entries(headers).flat()].join("\n"),
+        ),
+    );
+  });
   await setBaseStorage(page);
   await stubFiatRates(page);
   await stubThirdPartyAssets(page);
@@ -211,11 +225,11 @@ test("navigation follows browser history without remounting the shell, and a res
   });
 
   expect(
-    requests.filter(
-      (url) =>
-        url.includes(token) ||
-        url.includes(npub) ||
-        url.includes("mint.example"),
+    (await Promise.all(appRequests)).filter(
+      (sent) =>
+        sent.includes(token) ||
+        sent.includes(npub) ||
+        sent.includes("mint.example"),
     ),
   ).toEqual([]);
   errors.assertClean();
