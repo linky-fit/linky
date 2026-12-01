@@ -29,7 +29,7 @@ const config: ExpoConfig = {
       "expo-camera",
       {
         cameraPermission:
-          "Linky uses the camera to scan QR codes for contacts, Lightning, and Cashu flows.",
+          "Linky uses the camera to scan QR codes for contacts, Lightning, and Cashu flows, and to take the photos you send or use as your profile picture.",
         microphonePermission: false,
         recordAudioAndroid: false,
       },
