@@ -1,7 +1,15 @@
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import type { ContactFormState } from "@linky-fit/linky-core/types/appTypes";
 import { normalizeContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
-import { Chip, Row, ScrollView, Stack, Text, TextField } from "@linky-fit/ui";
+import {
+  Chip,
+  Row,
+  ScrollView,
+  Stack,
+  Text,
+  TextField,
+  useTourTarget,
+} from "@linky-fit/ui";
 import { useState, type ReactNode } from "react";
 
 /** The profile's own value beside the field's action, shown while the typed value differs. */
@@ -52,6 +60,7 @@ export function ContactFields({
   readonly namePublicValue?: string;
   readonly setForm: (value: ContactFormState) => void;
 }) {
+  const groupTarget = useTourTarget("contact-group");
   const { t } = useTranslation();
   const [groupInput, setGroupInput] = useState("");
   const allGroups = normalizeContactGroups([...form.groups, ...groupNames]);
@@ -99,7 +108,7 @@ export function ContactFields({
         trailing={publicValueAndAction(lightningPublicValue, lightningAction)}
         testID="contact-ln-address"
       />
-      <Stack gap="$xs">
+      <Stack gap="$xs" ref={groupTarget}>
         <Text variant="label" color="$colorSubtle">
           {t("group")}
         </Text>

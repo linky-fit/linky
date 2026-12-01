@@ -64,7 +64,7 @@ const QUEUED_PUSH_MS = 1000;
 
 /**
  * `push` opens a destination above the current screen, `pushRoute` a route
- * already salted; `replace` swaps the current screen for one, e.g. a form for
+ * already salted, `reach` goes back to it when it is the screen below; `replace` swaps the current screen for one, e.g. a form for
  * what it saved. None leaves the same screen twice in a row: a push of the
  * screen on top, or of the one a push just queued, does nothing, and a
  * replace with the screen below goes back to it.
@@ -94,6 +94,12 @@ export const useNavigate = () => {
     return {
       push: (destination: Destination) => pushPath(pathOf(destination, salt)),
       pushRoute: (route: Route) => pushPath(routePath(route)),
+      /** Opens a destination, going back to it when it is the screen below. */
+      reach: (destination: Destination) => {
+        const path = pathOf(destination, salt);
+        if (path === below) router.back();
+        else pushPath(path);
+      },
       replace: (destination: Destination) => {
         const path = pathOf(destination, salt);
         if (path === below) router.back();

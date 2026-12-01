@@ -6,7 +6,7 @@ import { useOnchainTransfersShown } from "@linky-fit/linky-core/react/wallet/use
 import { useTopupInvoice } from "@linky-fit/linky-core/react/wallet/useTopupFlow";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { scanCommandsAtom } from "@linky-fit/linky-core/state/shell/scan";
-import { Button, Row, Stack } from "@linky-fit/ui";
+import { Button, Row, Stack, useTourTarget } from "@linky-fit/ui";
 import { readClipboardText } from "../contacts/clipboard";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate } from "../navigation/navigate";
@@ -16,6 +16,7 @@ import { topupInvoiceRequestAtom } from "./topupInvoiceRequest";
 
 /** The amount and note of a topup, before its invoice is asked for. */
 export function TopupScreen() {
+  const showInvoiceTarget = useTourTarget("topup-show-invoice");
   const { t } = useTranslation();
   const { push } = useNavigate();
   const currentNpub = useAtomValue(currentNpubAtom);
@@ -69,6 +70,7 @@ export function TopupScreen() {
         />
         <Button
           disabled={invalid}
+          ref={showInvoiceTarget}
           data-guide="topup-show-invoice"
           testID="topup-show-invoice"
           onPress={() => {

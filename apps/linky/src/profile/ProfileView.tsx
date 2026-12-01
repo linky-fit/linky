@@ -22,12 +22,14 @@ import {
   Stack,
   Text,
   type IconName,
+  useTourTarget,
 } from "@linky-fit/ui";
 import { useState } from "react";
 import { canShareText, shareText, useCopyText } from "../contacts/clipboard";
 
 /** The user's own profile: picture, name, the npub as a QR code, the lightning address and sharing. */
 export function ProfileView() {
+  const qrTarget = useTourTarget("profile-qr");
   const { t } = useTranslation();
   const copyText = useCopyText();
   const npub = useAtomValue(currentNpubAtom);
@@ -74,12 +76,14 @@ export function ProfileView() {
       <Text variant="display" textAlign="center" testID="profile-name">
         {displayName}
       </Text>
-      <QRCode
-        value={npub}
-        accessibilityLabel={t("copy")}
-        tooltip={t("copy")}
-        onPress={() => void copyText(npub)}
-      />
+      <Stack ref={qrTarget}>
+        <QRCode
+          value={npub}
+          accessibilityLabel={t("copy")}
+          tooltip={t("copy")}
+          onPress={() => void copyText(npub)}
+        />
+      </Stack>
       {lnAddress ? (
         <Button
           variant="ghost"

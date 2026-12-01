@@ -18,6 +18,7 @@ import {
   OptionTile,
   Stack,
   TextField,
+  useTourTarget,
 } from "@linky-fit/ui";
 import { useEffect, useMemo } from "react";
 import { useContactsNavigate } from "../contacts/useContactsNavigate";
@@ -35,6 +36,7 @@ const preparePicture = async (picture: string): Promise<string> => {
 
 /** Editing the own profile's picture, name, lightning address and status, published on save. */
 export function ProfileEditScreen() {
+  const lnAddressTarget = useTourTarget("profile-ln-address");
   const { t } = useTranslation();
   const navigate = useContactsNavigate(ROUTE);
   const platform = useMemo<ProfileEditorPlatform>(
@@ -133,28 +135,30 @@ export function ProfileEditScreen() {
           placeholder={t("name")}
           testID="profile-edit-name"
         />
-        <TextField
-          label={t("lightningAddress")}
-          value={editor.profileEditLnAddress}
-          onChangeText={editor.setProfileEditLnAddress}
-          placeholder={t("lightningAddress")}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="email-address"
-          testID="profile-edit-ln-address"
-          trailing={
-            canRestore ? (
-              <IconButton
-                icon="RefreshCcw"
-                size="sm"
-                accessibilityLabel={t("restore")}
-                onPress={() =>
-                  editor.setProfileEditLnAddress(restoreLightningAddress)
-                }
-              />
-            ) : null
-          }
-        />
+        <Stack ref={lnAddressTarget}>
+          <TextField
+            label={t("lightningAddress")}
+            value={editor.profileEditLnAddress}
+            onChangeText={editor.setProfileEditLnAddress}
+            placeholder={t("lightningAddress")}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            testID="profile-edit-ln-address"
+            trailing={
+              canRestore ? (
+                <IconButton
+                  icon="RefreshCcw"
+                  size="sm"
+                  accessibilityLabel={t("restore")}
+                  onPress={() =>
+                    editor.setProfileEditLnAddress(restoreLightningAddress)
+                  }
+                />
+              ) : null
+            }
+          />
+        </Stack>
         <TextField
           label={t("status")}
           value={editor.profileEditStatus}

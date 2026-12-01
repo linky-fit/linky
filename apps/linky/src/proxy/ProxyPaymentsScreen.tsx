@@ -20,6 +20,7 @@ import {
   Stack,
   Switch,
   Text,
+  useTourTarget,
 } from "@linky-fit/ui";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate } from "../navigation/navigate";
@@ -65,6 +66,8 @@ function PayerRow({
 
 /** Paying a bank QR through contacts, who pays in which currency, and the currencies the user pays in. */
 export function ProxyPaymentsScreen() {
+  const scanTarget = useTourTarget("proxy-scan");
+  const earnTarget = useTourTarget("proxy-earn");
   const { t } = useTranslation();
   const { push } = useNavigate();
   const scan = useAtomValue(scanCommandsAtom);
@@ -99,6 +102,7 @@ export function ProxyPaymentsScreen() {
             flexDirection="column"
             paddingVertical="$xl"
             onPress={() => void scan?.read().openWalletScan()}
+            ref={scanTarget}
           >
             {t("proxyPaymentsScanBankQr")}
           </Button>
@@ -130,7 +134,7 @@ export function ProxyPaymentsScreen() {
 
         <Divider />
 
-        <Stack gap="$sm">
+        <Stack gap="$sm" ref={earnTarget}>
           <Text variant="title" role="heading">
             {t("proxyPaymentsEarnTitle")}
           </Text>

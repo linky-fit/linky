@@ -11,9 +11,12 @@ import {
   Stack,
   TabBar,
   Text,
+  TourTargetScope,
   border,
+  useTourTarget,
   type NavItem,
 } from "@linky-fit/ui";
+import { useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   openTab,
@@ -46,6 +49,7 @@ const useSectionItem = () => {
     label: t(SECTION_ITEMS[section].label),
     icon: SECTION_ITEMS[section].icon,
     testID: SECTION_ITEMS[section].testID,
+    tourTarget: SECTION_ITEMS[section].testID,
   });
 };
 
@@ -72,6 +76,7 @@ export function AppTabBar({ active }: { readonly active: TabKind }) {
       value: "profile",
       label: t("profile"),
       testID: "profile-qr-button",
+      tourTarget: "profile-qr-button",
       leading: <ProfileAvatar size="xs" />,
     },
     item("contacts"),
@@ -80,16 +85,18 @@ export function AppTabBar({ active }: { readonly active: TabKind }) {
     item("settings"),
   ];
   return (
-    <Stack backgroundColor="$surface" paddingBottom={insets.bottom}>
-      <TabBar
-        accessibilityLabel={t("list")}
-        items={items}
-        value={active}
-        onValueChange={(tab) => {
-          if (tab !== active) openTab(tab, true);
-        }}
-      />
-    </Stack>
+    <TourTargetScope active={useIsFocused()}>
+      <Stack backgroundColor="$surface" paddingBottom={insets.bottom}>
+        <TabBar
+          accessibilityLabel={t("list")}
+          items={items}
+          value={active}
+          onValueChange={(tab) => {
+            if (tab !== active) openTab(tab, true);
+          }}
+        />
+      </Stack>
+    </TourTargetScope>
   );
 }
 
@@ -102,6 +109,7 @@ export function AppRail() {
   const tabsAtBottom = useTabsAtBottom();
   const profileIsOpen =
     current?.kind === "profile" || current?.kind === "profileEdit";
+  const profileTarget = useTourTarget("profile-qr-button");
   return (
     <Row
       alignItems="stretch"
@@ -113,6 +121,7 @@ export function AppRail() {
         accessibilityLabel={t("menu")}
         header={
           <Pressable
+            ref={profileTarget}
             padding="$xs"
             borderRadius="$pill"
             backgroundColor={profileIsOpen ? "$accentSoft" : "$transparent"}

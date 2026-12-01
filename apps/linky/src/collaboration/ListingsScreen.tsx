@@ -489,6 +489,7 @@ export function ListingsScreen() {
           label={t("listingAddNew")}
           onPress={() => push({ kind: "listingNew" })}
           testID="listing-add"
+          tourTarget="listing-add"
         />
       </Stack>
     </AppScreen>

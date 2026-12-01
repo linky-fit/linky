@@ -150,6 +150,7 @@ export function SettingsHome() {
       readonly opens?: ReadonlyArray<DestinationKind>;
       readonly disabled?: boolean;
       readonly testID?: string;
+      readonly tourTarget?: string;
     } = {},
   ) => (
     <ListRow
@@ -163,6 +164,7 @@ export function SettingsHome() {
         (options.opens ?? [destination.kind]).includes(routeKind)
       }
       testID={options.testID ?? `open-${destination.kind}`}
+      tourTarget={options.tourTarget}
       onPress={() => push(destination)}
     />
   );
@@ -226,6 +228,7 @@ export function SettingsHome() {
             </Text>
           }
           testID="open-support-linky"
+          tourTarget="open-support-linky"
           active={routeKind === "settingsSupport"}
           onPress={() => push({ kind: "settingsSupport" })}
         />
@@ -285,7 +288,7 @@ export function SettingsHome() {
           { kind: "settingsMasterKeys" },
           "ShieldCheck",
           t("masterKeys"),
-          { disabled: !seed?.trim() },
+          { disabled: !seed?.trim(), tourTarget: "open-master-keys" },
         )}
         {linkRow(
           { kind: "settingsNostrIdentity" },

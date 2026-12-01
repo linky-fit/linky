@@ -4,7 +4,14 @@ import type { CashuTokenMessageInfo } from "@linky-fit/linky-core/lib/tokenMessa
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useNpubMessageContactInfo } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useMintIcons } from "@linky-fit/linky-core/react/wallet/useMintInfo";
-import { ContactRow, Icon, Row, Stack, Text } from "@linky-fit/ui";
+import {
+  ContactRow,
+  Icon,
+  Row,
+  Stack,
+  Text,
+  useTourTarget,
+} from "@linky-fit/ui";
 import { memo, type ReactNode } from "react";
 import { CashuTokenPill, MessageEntityPreview } from "../chat/MessagePills";
 
@@ -42,6 +49,7 @@ export const ContactListRow = memo(function ContactListRow({
   active,
   onSelect,
 }: ContactListRowProps) {
+  const cardTarget = useTourTarget("contact-card");
   const { formatDisplayedAmountText } = useDisplayAmounts();
   const { getMintIconUrl, markMintIconFailed } = useMintIcons();
   const getNpubMessageContactInfo = useNpubMessageContactInfo();
@@ -96,6 +104,7 @@ export const ContactListRow = memo(function ContactListRow({
     );
   return (
     <Stack
+      ref={cardTarget}
       testID={`contact-row-${contact.isUnknownContact ? "unknown" : "saved"}`}
       data-unread={unread ? "true" : undefined}
     >

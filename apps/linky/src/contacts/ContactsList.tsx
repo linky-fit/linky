@@ -87,6 +87,7 @@ import { deviceSaltAtom } from "../navigation/deviceSalt";
 import { sendIssuedTokenOnce } from "../wallet/tokens/tokenSendsInFlight";
 import { useCurrentRoute, useNavigate } from "../navigation/navigate";
 import { paramId } from "../navigation/routes";
+import { OnboardingChecklist } from "../guide/OnboardingChecklist";
 import { ContactListRow, type ContactListRowProps } from "./ContactListRow";
 import { ContactSearchCandidateRow } from "./ContactSearchCandidateRow";
 import { useContactsNavigate } from "./useContactsNavigate";
@@ -471,6 +472,7 @@ export function ContactsList({
             <EmptyState title={t("noContactsYet")} />
           )
         }
+        header={<OnboardingChecklist />}
         bottomInset={floatingActionButtonClearance}
       />
       <FloatingActionButton
@@ -478,6 +480,7 @@ export function ContactsList({
         label={t("addContact")}
         onPress={openNewContactPage}
         testID="contact-add-button"
+        tourTarget="contact-add-button"
       />
     </Stack>
   );
