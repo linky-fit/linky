@@ -12,6 +12,10 @@ vi.mock("../wallet/walletNavigation", () => ({
 vi.mock("@linky-fit/linky-core/react/contacts/useSharedProfileLink", () => ({
   useSharedProfileLink: () => {},
 }));
+const wallet = vi.hoisted(() => ({ ready: true }));
+vi.mock("../wallet/useLinkshuCommands", () => ({
+  useLinkshuCommands: () => (wallet.ready ? {} : null),
+}));
 vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useAccountHydrated: () => true,
   useContactsRepository: () => null,
@@ -26,6 +30,7 @@ import { inboundLinks } from "./pendingLinks";
 const TOKEN_TEXT = "cashu:cashuBexample";
 
 afterEach(() => {
+  wallet.ready = true;
   inboundLinks.drop();
   openScanned.mockClear();
 });
@@ -44,6 +49,23 @@ describe("InboundLinks", () => {
 
     expect(scan.handleScannedText.mock.calls).toEqual([[TOKEN_TEXT]]);
     expect(release).toHaveBeenCalledOnce();
+  });
+
+  it("waits for the wallet runtime before opening a link", async () => {
+    wallet.ready = false;
+    inboundLinks.offer({
+      link: { _tag: "Text", text: TOKEN_TEXT },
+      source: "fragment",
+    });
+    const registry = makeTestAppRegistry();
+    const scan = provideScanCommands(registry);
+    await render(<InboundLinks />, registry);
+
+    expect(scan.handleScannedText).not.toHaveBeenCalled();
+    expect(inboundLinks.take(() => true)?.link).toEqual({
+      _tag: "Text",
+      text: TOKEN_TEXT,
+    });
   });
 
   it("opens a payment screen with a link's details while running", async () => {

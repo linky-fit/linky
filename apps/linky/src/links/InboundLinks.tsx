@@ -24,6 +24,7 @@ import { deviceSaltAtom } from "../navigation/deviceSalt";
 import { legacyHashRedirect } from "../navigation/legacyHash";
 import { openTab, useNavigate, useTabsAtBottom } from "../navigation/navigate";
 import { isTab } from "../navigation/routes";
+import { useLinkshuCommands } from "../wallet/useLinkshuCommands";
 import { useWalletNavigation } from "../wallet/walletNavigation";
 import { inboundLinks, type PendingInboundLink } from "./pendingLinks";
 import { listenForSystemLinks } from "./systemLinks";
@@ -71,11 +72,13 @@ export function InboundLinks() {
   const scan = useAtomValue(scanCommandsAtom);
   const salt = useAtomValue(deviceSaltAtom);
   const navigation = useWalletNavigation();
+  // A token received before the wallet runtime is up would be dropped, as the Vite app drops it.
+  const walletReady = useLinkshuCommands() !== null;
 
   useEffect(() => listenForSystemLinks(), []);
 
   useEffect(() => {
-    if (scan === null) return;
+    if (scan === null || !walletReady) return;
     const open = () => {
       const entry = inboundLinks.take((link) => !isSharedProfile(link));
       if (entry === null) return;
@@ -104,7 +107,7 @@ export function InboundLinks() {
     };
     open();
     return inboundLinks.subscribe(open);
-  }, [navigation, salt, scan, tabsAtBottom]);
+  }, [navigation, salt, scan, tabsAtBottom, walletReady]);
 
   useSharedProfileLink({
     accountHydrated: useAccountHydrated(),
