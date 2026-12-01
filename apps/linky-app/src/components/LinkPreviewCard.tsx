@@ -2,102 +2,20 @@ import { LinkPreview, Stack } from "@linky-fit/ui";
 import React from "react";
 import { useDivRef } from "../hooks/useDivRef";
 import { isNativePlatform } from "../platform/runtime";
-import { isRecord } from "@linky-fit/linky-core/utils/unknown";
-import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
+import {
+  getCachedPreview,
+  loadLinkPreview as loadPreview,
+  type LinkPreview as LinkPreviewData,
+} from "@linky-fit/linky-core/lib/linkPreview";
 
-interface LinkPreview {
-  description: string | null;
-  faviconUrl: string | null;
-  imageUrl: string | null;
-  siteName: string;
-  title: string;
-  url: string;
-}
+const HOSTED_APP_ORIGIN = "https://app.linky.fit";
+
+const loadLinkPreview = (url: string) =>
+  loadPreview(url, isNativePlatform() ? HOSTED_APP_ORIGIN : "");
 
 interface LinkPreviewCardProps {
   url: string;
 }
-
-const HOSTED_APP_ORIGIN = "https://app.linky.fit";
-const MAX_PREVIEW_CACHE_SIZE = 200;
-const NEGATIVE_PREVIEW_CACHE_TTL_MS = 60_000;
-
-interface PreviewCacheEntry {
-  cachedAtMs: number;
-  preview: LinkPreview | null;
-}
-
-const previewCache = new Map<string, PreviewCacheEntry>();
-const previewRequests = new Map<string, Promise<LinkPreview | null>>();
-
-const parseLinkPreview = (value: unknown): LinkPreview | null => {
-  if (!isRecord(value)) return null;
-  const title = asNonEmptyString(value.title);
-  const siteName = asNonEmptyString(value.siteName);
-  const url = asNonEmptyString(value.url);
-  if (!title || !siteName || !url) return null;
-  return {
-    description: asNonEmptyString(value.description),
-    faviconUrl: asNonEmptyString(value.faviconUrl),
-    imageUrl: asNonEmptyString(value.imageUrl),
-    siteName,
-    title,
-    url,
-  };
-};
-
-const getPreviewEndpoint = (url: string): string => {
-  const path = `/api/link-preview?url=${encodeURIComponent(url)}`;
-  return isNativePlatform() ? `${HOSTED_APP_ORIGIN}${path}` : path;
-};
-
-const getCachedPreview = (url: string): LinkPreview | null | undefined => {
-  const entry = previewCache.get(url);
-  if (!entry) return undefined;
-  if (
-    entry.preview === null &&
-    Date.now() - entry.cachedAtMs >= NEGATIVE_PREVIEW_CACHE_TTL_MS
-  ) {
-    previewCache.delete(url);
-    return undefined;
-  }
-  previewCache.delete(url);
-  previewCache.set(url, entry);
-  return entry.preview;
-};
-
-const cachePreview = (url: string, preview: LinkPreview | null) => {
-  previewCache.delete(url);
-  previewCache.set(url, { cachedAtMs: Date.now(), preview });
-  while (previewCache.size > MAX_PREVIEW_CACHE_SIZE) {
-    const oldestUrl = previewCache.keys().next().value;
-    if (typeof oldestUrl !== "string") return;
-    previewCache.delete(oldestUrl);
-  }
-};
-
-const loadLinkPreview = (url: string): Promise<LinkPreview | null> => {
-  const cached = getCachedPreview(url);
-  if (cached !== undefined) return Promise.resolve(cached);
-  const existing = previewRequests.get(url);
-  if (existing) return existing;
-
-  const request = fetch(getPreviewEndpoint(url), {
-    headers: { Accept: "application/json" },
-  })
-    .then(async (response) => {
-      if (!response.ok) return null;
-      return parseLinkPreview(await response.json());
-    })
-    .catch(() => null)
-    .then((preview) => {
-      cachePreview(url, preview);
-      previewRequests.delete(url);
-      return preview;
-    });
-  previewRequests.set(url, request);
-  return request;
-};
 
 export function LinkPreviewCard({ url }: LinkPreviewCardProps) {
   const placeholderRef = React.useRef<HTMLDivElement | null>(null);
@@ -106,7 +24,7 @@ export function LinkPreviewCard({ url }: LinkPreviewCardProps) {
     getCachedPreview(url) !== undefined ||
       typeof IntersectionObserver === "undefined",
   );
-  const [preview, setPreview] = React.useState<LinkPreview | null>(
+  const [preview, setPreview] = React.useState<LinkPreviewData | null>(
     getCachedPreview(url) ?? null,
   );
 
