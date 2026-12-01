@@ -148,10 +148,10 @@ test("a contact saved by npub follows its profile, and blocking, unblocking and 
       await expect(visible(page, "contact-edit")).toBeVisible();
       const contactRoute = routeOf(page);
       await visible(page, "contact-edit").click();
-      await expectRoute(page, `${contactRoute}/edit`);
+      await expect.poll(() => routeOf(page)).toBe(`${contactRoute}/edit`);
       const afterEdit = await entries();
       await nameOnlyRow.click();
-      await expectRoute(page, contactRoute);
+      await expect.poll(() => routeOf(page)).toBe(contactRoute);
       expect(await entries()).toBe(afterEdit);
       await visible(page, "topbar-back").click();
       await expectRoute(page, "contacts");

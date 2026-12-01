@@ -50,13 +50,6 @@ const callExpoHook = (
     )
     .catch(() => null);
 
-/** The path the Expo app shows for `route` on this device, in the form `routeOf` returns. */
-export const expoRoutePath = async (
-  page: Page,
-  route: string,
-): Promise<string> =>
-  String((await callExpoHook(page, "routePath", route)) ?? "");
-
 /** Loads the app on `route`. */
 export const gotoRoute = async (page: Page, route: string): Promise<void> => {
   await page.goto(routeUrl(route));
@@ -87,8 +80,10 @@ export const expectRoute = async (page: Page, route: string): Promise<void> => {
   }
   await expect
     .poll(async () => {
+      const expected = await callExpoHook(page, "routePath", route);
+      if (typeof expected !== "string") return `#${route} opens no path`;
       const shown = routeOf(page);
-      return shown === (await expoRoutePath(page, route)) ? route : shown;
+      return shown === expected ? route : `${shown}, not ${expected}`;
     })
     .toBe(route);
 };
