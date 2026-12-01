@@ -1,0 +1,143 @@
+import {
+  createId,
+  laneOwnerFromMnemonic,
+  linkyScopes,
+  mergeShardRows,
+  type LinkyScope,
+  type LinkyTable,
+  type Owner,
+} from "@linky-fit/linksync";
+import {
+  createEvoluShardDb,
+  LinkyEvoluSchema,
+} from "@linky-fit/linksync/evolu";
+import {
+  evoluAtom,
+  type OpenedEvolu,
+} from "@linky-fit/linky-core/state/session/evolu";
+import { readLinkyStore } from "@linky-fit/linky-core/state/session/store";
+import { Effect } from "effect";
+import type { AtomRegistry } from "effect/reactivity";
+
+type Row = Readonly<Record<string, unknown>>;
+
+/** The shard store as the Playwright suite reads and seeds it, named as in the Vite build's hooks. */
+export interface E2eStoreHooks {
+  /** Whether the shard store is hydrated; false until the signed-in shell has mounted. */
+  readonly hydrated: () => Promise<boolean>;
+  /** Live rows of a table merged across the scope's visible shards. */
+  readonly shardRows: (
+    scope: string,
+    table: string,
+  ) => Promise<ReadonlyArray<Row>>;
+  /** The owner id of one shard of a scope, whether or not it is visible. */
+  readonly shardOwnerId: (scope: string, index: number) => Promise<string>;
+  readonly syncOwnerIds: () => Promise<ReadonlyArray<string>>;
+  readonly appOwnerId: () => Promise<string>;
+  /** Opts the owners of BIP-39 mnemonics into sync, as legacy lanes, and returns their ids, in order. */
+  readonly useOwners: (
+    mnemonics: ReadonlyArray<string>,
+  ) => ReadonlyArray<string>;
+  /** A raw Evolu upsert under the app owner or one a test named; resolves once the row is stored. */
+  readonly upsert: (table: string, row: Row, ownerId: string) => Promise<void>;
+  readonly createId: () => string;
+}
+
+const isSchemaTable = (table: string): boolean => table in LinkyEvoluSchema;
+const isScope = (scope: string): scope is LinkyScope => scope in linkyScopes;
+const isShardTable = (scope: LinkyScope, table: string): table is LinkyTable =>
+  linkyScopes[scope].tables.some((known) => known === table);
+
+const upsertRow = (
+  { evolu }: OpenedEvolu,
+  owner: Owner,
+  table: string,
+  row: Row,
+): Promise<void> =>
+  new Promise((resolve, reject) => {
+    if (!isSchemaTable(table)) {
+      reject(new Error(`unknown table ${table}`));
+      return;
+    }
+    // Evolu's upsert is typed per table; the hook is table-dynamic.
+    Reflect.apply(evolu.upsert, evolu, [
+      table,
+      row,
+      { owner, onSuccess: resolve, onError: reject },
+    ]);
+  });
+
+/** The store hooks over the registry the signed-in shell runs on; null until it has mounted. */
+export const makeStoreHooks = (
+  getRegistry: () => AtomRegistry.AtomRegistry | null,
+): E2eStoreHooks => {
+  const registry = () => {
+    const current = getRegistry();
+    if (current === null)
+      throw new Error("The signed-in shell has not mounted");
+    return current;
+  };
+  const opened = (): OpenedEvolu => {
+    const evolu = registry().get(evoluAtom);
+    if (evolu === null) throw new Error("No Evolu database while signed out");
+    return evolu;
+  };
+  const store = () => readLinkyStore(registry());
+  let shardDb: ReturnType<typeof createEvoluShardDb> | null = null;
+  const db = () => {
+    const { evolu, run, hasEvoluRelay } = opened();
+    shardDb ??= createEvoluShardDb(evolu, {
+      syncState: run.deps.syncState,
+      hasEvoluRelay,
+    });
+    return shardDb;
+  };
+  const owners = new Map<string, Owner>();
+  const ownerOf = (ownerId: string): Owner => {
+    const { appOwner } = opened().evolu;
+    const owner = ownerId === appOwner.id ? appOwner : owners.get(ownerId);
+    if (owner === undefined) throw new Error(`unknown owner ${ownerId}`);
+    return owner;
+  };
+  return {
+    hydrated: async () =>
+      getRegistry() !== null && Effect.runPromise((await store()).hydrated),
+    shardRows: async (scope, table) => {
+      if (!isScope(scope)) throw new Error(`unknown scope ${scope}`);
+      if (!isShardTable(scope, table))
+        throw new Error(`${table} is not in scope ${scope}`);
+      const shards = await Effect.runPromise(
+        (await store()).visibleShards(scope),
+      );
+      const rows = await Effect.runPromise(db().readTable(table));
+      return mergeShardRows(
+        rows,
+        new Map(shards.map((shard) => [shard.owner.id, shard.index])),
+      )
+        .filter((row) => row.isDeleted !== 1)
+        .map((row) => Object.fromEntries(Object.entries(row)));
+    },
+    shardOwnerId: async (scope, index) => {
+      if (!isScope(scope)) throw new Error(`unknown scope ${scope}`);
+      const owner = (await store()).shardOwner(scope, index);
+      owners.set(owner.id, owner);
+      return owner.id;
+    },
+    syncOwnerIds: async () =>
+      (await Effect.runPromise((await store()).syncOwners())).map(
+        (owner) => owner.id,
+      ),
+    appOwnerId: () => Promise.resolve(opened().evolu.appOwner.id),
+    useOwners: (mnemonics) =>
+      mnemonics.map((mnemonic) => {
+        const owner = laneOwnerFromMnemonic(mnemonic);
+        if (owner === null) throw new Error("not a mnemonic");
+        owners.set(owner.id, owner);
+        opened().evolu.useOwner(owner);
+        return owner.id;
+      }),
+    upsert: (table, row, ownerId) =>
+      upsertRow(opened(), ownerOf(ownerId), table, row),
+    createId: () => createId(),
+  };
+};
