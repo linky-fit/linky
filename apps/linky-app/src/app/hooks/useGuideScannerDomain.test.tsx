@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { PlatformTarget } from "../../platform/runtime";
-import { createAnimatedQrFrames } from "../../utils/animatedQr";
+import { createAnimatedQrFrames } from "@linky-fit/linky-core/lib/animatedQr";
 import {
   scanDiagnosticsAtom,
   scanIsOpenAtom,

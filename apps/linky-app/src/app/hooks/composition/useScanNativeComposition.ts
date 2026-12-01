@@ -35,7 +35,7 @@ import type { DispatchInboxEvent } from "@linky-fit/linky-core/react/messages/us
 import type { LnurlAuthResult } from "@linky-fit/linky-core/react/login/useLnurlAuth";
 import type { SiteLoginResult } from "@linky-fit/linky-core/react/login/useSiteLogin";
 import { takeSiteLoginHashLink } from "../../../siteLogin";
-import { isAnimatedQrFrame } from "../../../utils/animatedQr";
+import { isAnimatedQrFrame } from "@linky-fit/linky-core/lib/animatedQr";
 import { operatorTransferUpdate } from "@linky-fit/linky-core/lib/onchainOperator";
 import { onchainOperator } from "../../lib/configuredOnchainOperator";
 import { useOnchainTransfersShown } from "../useOnchainTransfers";

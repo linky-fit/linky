@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@evolu/common": "8.29.0",
+    "@gandlaf21/bc-ur": "1.1.12",
     "@linky-fit/identity": "workspace:*",
     "@linky-fit/linkauth": "workspace:*",
     "@linky-fit/linkshu": "workspace:*",

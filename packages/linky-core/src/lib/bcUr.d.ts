@@ -1,7 +1,7 @@
 /**
  * `@gandlaf21/bc-ur` ships no types; only the surface the animated QR uses is
  * declared, typed as the bytes it actually takes rather than the Buffer its
- * JSDoc claims. Why this package and this build path: `utils/animatedQr.ts`.
+ * JSDoc claims. Why this package and this build path: `animatedQr.ts`.
  */
 declare module "@gandlaf21/bc-ur/dist/lib/es6/index.js" {
   export class UR {
