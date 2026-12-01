@@ -303,7 +303,7 @@ test("German settings, diagnostics, and profile routes keep their labels and bac
 }) => {
   test.skip(
     onExpoBuild(),
-    "Starts in the contact scanner, which comes with the capabilities stage, and checks the Vite hash of every screen; expo/navigation.spec.ts covers the Expo routes and back navigation.",
+    "Checks the Vite hash of every screen, from the contact scanner on; expo/navigation.spec.ts covers the Expo routes and back navigation, and proxy-payment.spec.ts the Expo scanner.",
   );
   const errors = watchAppErrors(page, "German navigation");
   page.setDefaultTimeout(20_000);

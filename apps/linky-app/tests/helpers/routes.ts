@@ -50,6 +50,21 @@ const callExpoHook = (
     )
     .catch(() => null);
 
+/** The Expo app's path for `route`, salted as the page's device salts it, without its leading slash. */
+export const expoRoutePath = async (
+  page: Page,
+  route: string,
+): Promise<string> => {
+  let path: string | number | null = null;
+  await expect
+    .poll(async () => {
+      path = await callExpoHook(page, "routePath", route);
+      return typeof path === "string";
+    })
+    .toBe(true);
+  return String(path);
+};
+
 /** Loads the app on `route`. */
 export const gotoRoute = async (page: Page, route: string): Promise<void> => {
   await page.goto(routeUrl(route));

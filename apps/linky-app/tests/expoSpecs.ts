@@ -36,4 +36,6 @@ export const EXPO_SPECS: ReadonlyArray<string> = [
   "lane-migration.spec.ts",
   "cashu-sync.spec.ts",
   "appshell-parity.spec.ts",
+  "shared-profile-link.spec.ts",
+  "proxy-payment.spec.ts",
 ];
