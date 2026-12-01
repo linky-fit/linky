@@ -45,8 +45,8 @@ const deleteIdentitySecrets = (): Promise<string | null> =>
 /**
  * Finishes a logout an earlier start began, before anything reads the
  * session. A database that is not deleted stays unreadable once the identity
- * is gone; an identity the secure store does not clear keeps the logout
- * pending for the next start.
+ * is gone; an identity the secure store does not clear, or an inspector log
+ * that is not erased, keeps the logout pending for the next start.
  */
 export const finishPendingSignOut = async (): Promise<
   "none" | "restart" | "secretsUnavailable"
@@ -63,21 +63,24 @@ export const finishPendingSignOut = async (): Promise<
     });
   }
   const notCleared = await deleteIdentitySecrets();
-  if (notCleared !== null) {
+  if (notCleared !== null)
     reportAppLog({
       tag: "auth.logoutIdentityNotCleared",
       summary: "Secure storage did not clear the logged-out identity",
       payload: { error: notCleared },
     });
-    return "secretsUnavailable";
-  }
-  await appInspector.log.clear().catch((error: unknown) =>
-    reportAppLog({
-      tag: "auth.logoutInspectorLogNotCleared",
-      summary: "The inspector's log was not erased",
-      payload: { error: getUnknownErrorMessage(error, "unknown") },
-    }),
+  const logCleared = await appInspector.log.clear().then(
+    () => true,
+    (error: unknown) => {
+      reportAppLog({
+        tag: "auth.logoutInspectorLogNotCleared",
+        summary: "The inspector's log was not erased",
+        payload: { error: getUnknownErrorMessage(error, "unknown") },
+      });
+      return false;
+    },
   );
+  if (notCleared !== null || !logCleared) return "secretsUnavailable";
   clearDeviceStorage();
   return "restart";
 };
