@@ -211,6 +211,12 @@ export function OnchainSendScreen() {
           // The amounts offered follow the balance, so the form waits for it.
           loaded ? (
             <OnchainSendForm
+              // A link opened while the form shows another one starts it over.
+              key={
+                prefill === null
+                  ? ""
+                  : `${prefill.payoutAddress} ${prefill.amount}`
+              }
               config={onchainConfig}
               payableSat={cashuBalanceAfterMelt}
               prefill={prefill}

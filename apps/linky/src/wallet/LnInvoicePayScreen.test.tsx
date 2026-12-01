@@ -21,13 +21,18 @@ vi.mock("@linky-fit/linky-core/react/wallet/useWalletInventory", () => ({
 import { LnInvoicePayScreen } from "./LnInvoicePayScreen";
 
 const INVOICE = "lnbc1amountless";
+const OTHER_INVOICE = "lnbc1otheramountless";
 
 const renderScreen = async (invoice: string | null) => {
   const wallet = fakeWalletCommands();
   const registry = makeTestAppRegistry();
   registry.set(lnInvoicePayTargetAtom, invoice);
   registry.set(walletCommandsAtom, wallet.owner);
-  return { wallet, container: await render(<LnInvoicePayScreen />, registry) };
+  return {
+    wallet,
+    registry,
+    container: await render(<LnInvoicePayScreen />, registry),
+  };
 };
 
 const typeAmount = async (container: HTMLElement, sats: number) => {
@@ -53,6 +58,20 @@ describe("LnInvoicePayScreen", () => {
     await act(async () => wallet.settle());
     expect(wallet.commands.payLightningInvoiceWithCashu.mock.calls).toEqual([
       [INVOICE, 21],
+    ]);
+  });
+
+  it("starts over with no amount when a link opens another invoice over it", async () => {
+    const { container, registry, wallet } = await renderScreen(INVOICE);
+    await typeAmount(container, 21);
+    await act(async () => registry.set(lnInvoicePayTargetAtom, OTHER_INVOICE));
+    await press(byTestId(container, "pay-send"));
+    expect(wallet.commands.payLightningInvoiceWithCashu).not.toHaveBeenCalled();
+    await typeAmount(container, 5);
+    await press(byTestId(container, "pay-send"));
+    await act(async () => wallet.settle());
+    expect(wallet.commands.payLightningInvoiceWithCashu.mock.calls).toEqual([
+      [OTHER_INVOICE, 5],
     ]);
   });
 

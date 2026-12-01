@@ -23,7 +23,7 @@ export function LnInvoicePayScreen() {
     return <Redirect href={routePath(upOf(ROUTE) ?? { kind: "wallet" })} />;
   return (
     <AppScreen route={ROUTE}>
-      <InvoiceAmount invoice={invoice} />
+      <InvoiceAmount key={invoice} invoice={invoice} />
     </AppScreen>
   );
 }
