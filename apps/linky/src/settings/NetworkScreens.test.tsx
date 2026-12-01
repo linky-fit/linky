@@ -111,6 +111,7 @@ afterEach(() => {
   fake.evolu.setOffline.mockClear();
   vi.mocked(router.push).mockClear();
   vi.mocked(router.back).mockClear();
+  vi.mocked(router.replace).mockClear();
   testRoute.params = {};
   testRoute.pathname = "/contacts";
 });
@@ -186,13 +187,13 @@ describe("Nostr relay screens", () => {
     expect(saveNewRelay).toHaveBeenCalled();
   });
 
-  it("tells the relay sync which relay the screen shows and goes back to the list after an edit", async () => {
+  it("tells the relay sync which relay the screen shows and opens the list after an edit", async () => {
     const registry = relayRegistry();
     openRelay(registry, CUSTOM);
     await render(<RelaySync networkEnabled={false} />, registry);
     expect(fake.relayDomain?.selectedRelayUrl).toBe(CUSTOM);
     fake.relayDomain?.openRelays();
-    expect(router.back).toHaveBeenCalled();
+    expect(router.replace).toHaveBeenCalledWith("/nostr-relays");
   });
 });
 
