@@ -1,5 +1,8 @@
 import {
+  activeNostrIdentityId,
+  ContactId,
   createId,
+  directConversationIdFor,
   laneOwnerFromMnemonic,
   linkyScopes,
   makeRecurringPaymentsRepository,
@@ -56,6 +59,9 @@ export interface E2eStoreHooks {
   >;
   /** Rotates the messages shard after a few writes instead of at the production limits. */
   readonly setMessagesRotation: (enabled: boolean) => void;
+  /** The direct conversation's id for a contact, as the lane migration derives it. */
+  readonly directConversationIdFor: (contactId: string) => string;
+  readonly activeNostrIdentityId: string;
   /** Restarts recurring payment `id`'s schedule at `atSec`, so its next run is due then. */
   readonly makeRecurringDue: (id: string, atSec: number) => Promise<void>;
 }
@@ -159,6 +165,11 @@ export const makeStoreHooks = (
       ...(await Effect.runPromise((await store()).forget())),
     ],
     setMessagesRotation,
+    directConversationIdFor: (contactId) => {
+      const decoded = ContactId.fromUnknown(contactId);
+      return decoded.ok ? directConversationIdFor(decoded.value) : "";
+    },
+    activeNostrIdentityId,
     makeRecurringDue: async (id, atSec) => {
       const payments = makeRecurringPaymentsRepository(await store());
       const order = (await Effect.runPromise(payments.all))
