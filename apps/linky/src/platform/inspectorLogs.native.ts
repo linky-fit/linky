@@ -15,6 +15,12 @@ const DATABASE_NAME = "linky.inspector.db";
  */
 const directory = (): string => Paths.cache.uri;
 
+/** The files SQLite keeps beside the database, which outlive it when the OS purges only the database. */
+const sidecarFiles = (): File[] =>
+  ["-journal", "-wal", "-shm"].map(
+    (suffix) => new File(directory(), `${DATABASE_NAME}${suffix}`),
+  );
+
 let opened: Promise<SQLiteDatabase> | null = null;
 /** The connection last opened, set up or not, held until it closes. */
 let connection: SQLiteDatabase | null = null;
@@ -72,7 +78,7 @@ const parseRow = (value: string) => {
 
 /**
  * The inspector log's rows in a database of their own, kept out of every
- * backup because they hold decrypted plaintext; clearing deletes its file.
+ * backup because they hold decrypted plaintext; clearing deletes its files.
  * Rows it cannot read or write even in a reopened file are dropped, so the
  * log keeps recording.
  */
@@ -101,5 +107,6 @@ export const inspectorLogStorage: InspectorLogStorage = {
     await closeLog();
     if (new File(directory(), DATABASE_NAME).exists)
       await deleteDatabaseAsync(DATABASE_NAME, directory());
+    for (const file of sidecarFiles()) if (file.exists) file.delete();
   },
 };
