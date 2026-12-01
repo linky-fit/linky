@@ -41,6 +41,30 @@ describe("planPaymentRequestMint", () => {
     });
   });
 
+  it("pays from a mint that recently did not answer only when no other covers it", () => {
+    const isUnreachable = (mint: string) => mint === OTHER;
+    expect(
+      plan({ [DEFAULT]: 500, [OTHER]: 150 }, { isUnreachable }),
+    ).toMatchObject({ _tag: "Direct", mint: DEFAULT });
+    expect(plan({ [OTHER]: 150 }, { isUnreachable })).toMatchObject({
+      _tag: "Direct",
+      mint: OTHER,
+    });
+  });
+
+  it("pays an advisory request from outside its list when its own mint did not answer", () => {
+    expect(
+      plan(
+        { [OTHER]: 150, [THIRD]: 150 },
+        {
+          acceptedMints: [OTHER],
+          mintsAdvisory: true,
+          isUnreachable: (mint) => mint === OTHER,
+        },
+      ),
+    ).toEqual({ _tag: "Direct", mint: THIRD, methodFee: 0 });
+  });
+
   it("pays only from a mint the request accepts, under any spelling", () => {
     expect(
       plan(

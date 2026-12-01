@@ -4,7 +4,7 @@ import {
 } from "@linky-fit/linksync";
 import {
   parseMintUrl,
-  planSendMint,
+  rankSendMints,
   type MintUrl,
   type ReclaimReport,
   type RestoreProgress,
@@ -23,7 +23,15 @@ import {
   Pubkey,
   TokenMessageDraft,
 } from "@linky-fit/linkstr";
-import { Cause, Exit, Option, Result, Schema } from "effect";
+import {
+  Array as Arr,
+  Cause,
+  Exit,
+  Option,
+  Predicate,
+  Result,
+  Schema,
+} from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { isHiddenTestMint } from "../../utils/mint";
 import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
@@ -46,6 +54,11 @@ import { allowTestMintsAtom } from "../session/settings";
 import { currentNsecAtom } from "../session/session";
 import { defaultMintAtom } from "./defaultMint";
 import { walletOpsAtom, type WalletOps } from "./opQueue";
+import {
+  attemptAtMints,
+  mintReachabilityAtom,
+  type MintReachability,
+} from "./mintReachability";
 import { logPayStep, paymentLogAtom, type PaymentLog } from "./paymentLog";
 import { chatWritesAtom, type ChatWrites } from "../messages/chatWrites";
 
@@ -197,6 +210,7 @@ export interface TokensDeps {
     "enqueueOutbox" | "sendPaymentNotice"
   >;
   readonly logPaymentEvent: PaymentLog["logPaymentEvent"];
+  readonly mintReachability: MintReachability;
   readonly ops: Pick<WalletOps, "runExclusiveTask" | "runQueuedTask">;
 }
 
@@ -289,17 +303,27 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
             await linkshu.readWalletBalances(),
             deps.allowTestMints,
           );
-          const mint = planSendMint({
+          const mints = rankSendMints({
             balances: balances.perMint,
             isPreferredMint: isSpellingOf(deps.defaultMint),
             amount: amountSat,
           });
-          if (mint === null) return { _tag: "Insufficient" };
-          const outcome = await linkshu.sendCashuToken({
-            amountSat,
-            memo,
-            mint,
-            produceAs: "issued",
+          if (!Arr.isReadonlyArrayNonEmpty(mints))
+            return { _tag: "Insufficient" };
+          const { mint, outcome } = await attemptAtMints({
+            mints,
+            attempt: (mint) =>
+              linkshu.sendCashuToken({
+                amountSat,
+                memo,
+                mint,
+                produceAs: "issued",
+              }),
+            unreachable: (outcome) =>
+              Result.isFailure(outcome) &&
+              Predicate.isTagged(outcome.failure, "MintUnreachable"),
+            reachability: deps.mintReachability,
+            isOnline: deps.isOnline,
           });
           if (Result.isFailure(outcome)) {
             const detail = describeError(outcome.failure);
@@ -604,6 +628,7 @@ export const tokensCommandsAtom = Atom.readable((get) =>
         linkshu,
         linkstr: linkstrCommands(get.registry),
         logPaymentEvent: paymentLog.logPaymentEvent,
+        mintReachability: get(mintReachabilityAtom),
         ops: get(walletOpsAtom),
       }),
   ),

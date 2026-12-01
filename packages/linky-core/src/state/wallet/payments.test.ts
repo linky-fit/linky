@@ -51,6 +51,7 @@ import { walletBalancesOf } from "../../testing/walletFakes";
 import type { CashuPaymentRequestMessageInfo } from "../../lib/paymentRequestMessage";
 import { NO_WRITE } from "../../lib/storeWrite";
 import type { CashuTransferLifecycle } from "../linkshu/commands";
+import { makeMintReachability } from "./mintReachability";
 import { makeWalletOps } from "./opQueue";
 import {
   makePaymentsCommands,
@@ -251,6 +252,7 @@ const setup = ({
   online = true,
   isOnline = () => online,
   lifecycle = transferLifecycle(),
+  mintReachability = makeMintReachability(),
   ...overrides
 }: {
   balances?: Record<string, number>;
@@ -258,6 +260,7 @@ const setup = ({
   online?: boolean;
   isOnline?: () => boolean;
   lifecycle?: CashuTransferLifecycle;
+  mintReachability?: PaymentsDeps["mintReachability"];
 } & Partial<
   Pick<
     PaymentsDeps["linkshu"],
@@ -338,6 +341,7 @@ const setup = ({
     linkstr,
     logPaymentEvent,
     mintFeePpk: () => 100,
+    mintReachability,
     ops,
     userMints: () => [MINT_URL, FOREIGN],
   });
@@ -1651,6 +1655,171 @@ describe("payment requests", () => {
         linkshu.cashuTransferLifecycle.returnToWallet,
       ).toHaveBeenCalledWith(sendReceipt.operationId);
       expect(linkstr.enqueueOutbox).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe("a mint that does not answer", () => {
+  // FOREIGN is not the default mint, so every payment tries it first.
+  const balances = { [MINT_URL]: 1_000, [FOREIGN]: 1_000 };
+  const unreachableAt =
+    <A>(answer: A) =>
+    async ({ mint }: { readonly mint: string }) =>
+      mint === FOREIGN ? Result.fail(unreachable(FOREIGN)) : answer;
+  const mintsOf = (mock: {
+    readonly mock: {
+      readonly calls: ReadonlyArray<ReadonlyArray<{ readonly mint: string }>>;
+    };
+  }) => mock.mock.calls.map(([args]) => args?.mint);
+
+  it("pays an invoice from the next mint and tries the silent one last afterwards", async () => {
+    const { commands, linkshu, logPaymentEvent } = setup({
+      balances,
+      meltCashuInvoice: unreachableAt(Result.succeed(meltReceipt(40))),
+    });
+
+    expect(await commands.payLightningInvoice("lnbc-mock")).toMatchObject({
+      _tag: "Paid",
+    });
+    expect(mintsOf(linkshu.meltCashuInvoice)).toEqual([FOREIGN, MINT_URL]);
+    expect(logPaymentEvent).not.toHaveBeenCalledWith(
+      expect.objectContaining({ status: "error" }),
+    );
+
+    linkshu.meltCashuInvoice.mockClear();
+    await commands.payLightningInvoice("lnbc-mock");
+    expect(mintsOf(linkshu.meltCashuInvoice)).toEqual([MINT_URL]);
+  });
+
+  it("never melts at another mint after a melt left pending while offline", async () => {
+    // The melt's answer is read offline, the fallback decision back online.
+    let offlineOnce = false;
+    const { commands, linkshu } = setup({
+      balances,
+      isOnline: () => {
+        const online = !offlineOnce;
+        offlineOnce = false;
+        return online;
+      },
+      meltCashuInvoice: async () => {
+        offlineOnce = true;
+        return Result.fail(pending(40));
+      },
+    });
+    expect(await commands.payLightningInvoice("lnbc-mock")).toMatchObject({
+      _tag: "Pending",
+    });
+    expect(linkshu.meltCashuInvoice).toHaveBeenCalledOnce();
+  });
+
+  it("pays a confirmed quote only at its mint", async () => {
+    const { commands, linkshu } = setup({
+      balances,
+      meltCashuInvoice: unreachableAt(Result.succeed(meltReceipt(40))),
+    });
+    expect(
+      await commands.payLightningInvoice("lnbc-mock", {
+        quote: {
+          _tag: "Quoted",
+          amount: 40,
+          fee: 3,
+          mint: MintUrl.make(FOREIGN),
+          quoteId: QuoteId.make("quote-1"),
+          maxTotal: Amount.make(43),
+        },
+      }),
+    ).toEqual({ _tag: "NetworkError" });
+    expect(mintsOf(linkshu.meltCashuInvoice)).toEqual([FOREIGN]);
+  });
+
+  it("prices an invoice at the next mint", async () => {
+    const { commands, linkshu } = setup({
+      balances,
+      quoteCashuMelt: unreachableAt(Result.succeed(meltCost(40, 2, 1))),
+    });
+    expect(
+      await commands.quoteLightningInvoice(makeLightningInvoice("400n")),
+    ).toMatchObject({ _tag: "Quoted", mint: MINT_URL });
+    expect(mintsOf(linkshu.quoteCashuMelt)).toEqual([FOREIGN, MINT_URL]);
+  });
+
+  it("pays a lightning address from the next mint with the same invoice", async () => {
+    fetchLnurlInvoiceForTarget.mockResolvedValue({
+      pr: "lnbc-mock",
+      lightningAddress: null,
+      successAction: null,
+    });
+    const { commands, linkshu } = setup({
+      balances,
+      meltCashuInvoice: unreachableAt(Result.succeed(meltReceipt(40))),
+    });
+    expect(
+      await commands.payLightningAddress({
+        lnAddress: "alice@example.com",
+        amountSat: 40,
+        contact: null,
+      }),
+    ).toMatchObject({ _tag: "Paid" });
+    expect(mintsOf(linkshu.meltCashuInvoice)).toEqual([FOREIGN, MINT_URL]);
+  });
+
+  it("sends a contact's token from the next mint", async () => {
+    const { commands, linkshu } = setup({
+      balances,
+      sendCashuToken: unreachableAt(Result.succeed(sendReceipt)),
+    });
+    expect(await commands.payContact(alicePayment())).toMatchObject({
+      _tag: "Sent",
+    });
+    expect(mintsOf(linkshu.sendCashuToken)).toEqual([FOREIGN, MINT_URL]);
+  });
+
+  it("reports a network error when no mint answers", async () => {
+    const { commands, linkshu } = setup({
+      balances,
+      sendCashuToken: async ({ mint }) => Result.fail(unreachable(mint)),
+    });
+    expect(await commands.payContact(alicePayment())).toEqual({
+      _tag: "NetworkError",
+    });
+    expect(mintsOf(linkshu.sendCashuToken)).toEqual([FOREIGN, MINT_URL]);
+  });
+
+  it("quotes a payment request at another mint once its quoted mint did not answer", async () => {
+    const request: CashuPaymentRequestMessageInfo = {
+      amount: 600,
+      description: null,
+      encodedRequest: "creqA",
+      lockTo: null,
+      mintUrls: [],
+      mintsAdvisory: false,
+      outsideMintFee: 0,
+      preferredTransport: "nostr",
+      requestId: PaymentRequestId.make("request-1"),
+      transportNprofile: "nprofile",
+      transportPostUrl: null,
+      transportPubkeyHex: contactPubkey,
+      transportRelays: [],
+      unit: "sat",
+    };
+    const { commands } = setup({
+      balances,
+      sendCashuToken: unreachableAt(Result.succeed(sendReceipt)),
+    });
+    const quote = await commands.quotePaymentRequest(request, 600);
+    expect(quote).toMatchObject({ _tag: "Direct", mint: FOREIGN });
+    assert(quote._tag === "Direct");
+
+    expect(
+      await commands.payPaymentRequest({
+        request,
+        quote,
+        recipient: { id: CONTACT_ID, name: "Alice", npub: contactNpub },
+      }),
+    ).toEqual({ _tag: "NetworkError" });
+    expect(await commands.quotePaymentRequest(request, 600)).toMatchObject({
+      _tag: "Direct",
+      mint: MINT_URL,
     });
   });
 });

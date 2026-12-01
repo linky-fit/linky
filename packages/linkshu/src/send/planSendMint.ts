@@ -15,26 +15,29 @@ export interface PlanSendMintArgs {
 }
 
 /**
- * The one mint a send or melt of `amount` should spend from: the largest
- * balance at any other mint that covers it, a preferred mint only when no
- * other one does. Null when no single mint covers it or `amount` is not
- * positive; a payment never splits across mints.
+ * Every mint whose balance covers a send or melt of `amount`, in the order
+ * to spend from: the other mints largest balance first, then the preferred
+ * mint. Empty when `amount` is not positive; a payment never splits across
+ * mints.
  */
-export const planSendMint = ({
+export const rankSendMints = ({
   balances,
   amount,
   isPreferredMint = () => false,
-}: PlanSendMintArgs): MintUrl | null => {
-  if (!Number.isFinite(amount) || amount <= 0) return null;
-  return (
-    [...balances]
-      .sort((a, b) =>
-        isPreferredMint(a.mint) !== isPreferredMint(b.mint)
-          ? isPreferredMint(a.mint)
-            ? 1
-            : -1
-          : b.amount - a.amount,
-      )
-      .find((balance) => balance.amount >= amount)?.mint ?? null
-  );
+}: PlanSendMintArgs): ReadonlyArray<MintUrl> => {
+  if (!Number.isFinite(amount) || amount <= 0) return [];
+  return balances
+    .filter((balance) => balance.amount >= amount)
+    .sort((a, b) =>
+      isPreferredMint(a.mint) !== isPreferredMint(b.mint)
+        ? isPreferredMint(a.mint)
+          ? 1
+          : -1
+        : b.amount - a.amount,
+    )
+    .map((balance) => balance.mint);
 };
+
+/** The first mint of `rankSendMints`; null when no single mint covers `amount`. */
+export const planSendMint = (args: PlanSendMintArgs): MintUrl | null =>
+  rankSendMints(args)[0] ?? null;
