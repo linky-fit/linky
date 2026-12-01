@@ -89,6 +89,7 @@ describe("TourOverlay", () => {
     const registry = startTopup();
     await render(<WalletWithTour />, registry);
     await settle();
+    expect(ring()).toBeDefined();
     await act(async () => showTarget(false));
     await settle();
     expect(ring()).toBeUndefined();
