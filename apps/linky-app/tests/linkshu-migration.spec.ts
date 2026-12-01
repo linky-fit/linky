@@ -43,7 +43,7 @@ import {
 } from "../../../packages/linkshu/tests/integration/helpers";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
-import { onExpoBuild, openRoute } from "./helpers/routes";
+import { openRoute } from "./helpers/routes";
 import { shown } from "./helpers/targets";
 import { availableProofs } from "./helpers/wallet";
 
@@ -310,13 +310,12 @@ test("legacy cashu storage migrates and the wallet keeps working", async ({
         JSON.stringify([MINT_URL]),
       );
 
-      // The one-shot drain retires the last-accepted leftover; the Expo app has no such drain yet.
-      if (!onExpoBuild())
-        await expect
-          .poll(() => readStorage(page, LAST_ACCEPTED_KEY), {
-            timeout: 60_000,
-          })
-          .toBeNull();
+      // The one-shot drain retires the last-accepted leftover.
+      await expect
+        .poll(() => readStorage(page, LAST_ACCEPTED_KEY), {
+          timeout: 60_000,
+        })
+        .toBeNull();
 
       // The malformed pending record was dropped, not converted: no linkshu
       // pending-topup key references its quote id.
