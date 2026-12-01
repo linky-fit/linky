@@ -86,7 +86,13 @@ const passDeadlines = () =>
 
 const TOKEN_TEXT = "cashu:cashuBexample";
 const NPUB = "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
+const OTHER_NPUB =
+  "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6";
 const CONTACT_ID = ContactId.orThrow(createId<"Contact">());
+const PAY_ALICE = {
+  route: "lnAddressPay",
+  lnAddress: "alice@linky.fit",
+} as const;
 
 const insert = vi.fn<ContactsRepository["insert"]>(() => Effect.void);
 
@@ -489,6 +495,41 @@ describe("InboundLinks", () => {
         }),
       );
       expect(scan.handleScannedText).not.toHaveBeenCalled();
+    });
+
+    it("lets a shared profile link that ran out of turn end only its own handling, not the next one's", async () => {
+      offerProfileLink(NPUB);
+      const registry = makeTestAppRegistry();
+      provideScanCommands(registry);
+      await render(<InboundLinks />, registry);
+      await vi.waitFor(() => expect(saveNpubContact).toHaveBeenCalledOnce());
+      await passDeadlines();
+      let answer = () => {};
+      store.gate = new Promise((resolve) => (answer = resolve));
+      await act(async () => offerProfileLink(OTHER_NPUB));
+      await act(async () =>
+        inboundLinks.offer({
+          link: { _tag: "Destination", destination: PAY_ALICE },
+          source: "fragment",
+        }),
+      );
+
+      await act(async () =>
+        registry.set(readModel.contacts, [{ id: NPUB, npub: NPUB }]),
+      );
+      await act(async () => answer());
+      expect(saveNpubContact).toHaveBeenLastCalledWith(OTHER_NPUB);
+      expect(openScanned).not.toHaveBeenCalled();
+
+      await act(async () =>
+        registry.set(readModel.contacts, [
+          { id: NPUB, npub: NPUB },
+          { id: OTHER_NPUB, npub: OTHER_NPUB },
+        ]),
+      );
+      await vi.waitFor(() =>
+        expect(openScanned).toHaveBeenCalledExactlyOnceWith(PAY_ALICE),
+      );
     });
 
     it("opens the contact a shared profile link saved for a nostr: link of the same peer that came while it was handled", async () => {
