@@ -1,5 +1,9 @@
+import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
 import { inboundLinks } from "./pendingLinks";
 import { forgetSystemLinks } from "./systemLinks";
+
+/** Set before an identity switch commits; the next start discards the link the system cached until then. */
+export const FORGET_CACHED_LINK_STORAGE_KEY = "linky.forgetCachedLink";
 
 /**
  * Forgets every link waiting for the session, in memory and in the system's
@@ -12,8 +16,23 @@ export const forgetInboundLinks = (): void => {
   forgetSystemLinks();
 };
 
-/** `restart`, which first clears a URL the system cached after `forgetInboundLinks`, so the next start reads none. */
-export const restartForgettingLinks = (restart: () => void) => (): void => {
-  if (inboundLinks.isClosed()) forgetSystemLinks();
-  restart();
+/** Has the next start discard the system's cached link; an identity switch commits only when this is true. */
+export const forgetCachedLinkAtNextStart = (
+  kv: Pick<KeyValuePort, "trySetItem">,
+): boolean => kv.trySetItem(FORGET_CACHED_LINK_STORAGE_KEY, "1");
+
+/**
+ * Discards the link the system cached before this start when a sign-out is
+ * pending or an identity switch recorded `forgetCachedLinkAtNextStart`, before
+ * anything reads it: the system keeps its newest URL across restarts of the
+ * JS, so it may have arrived for the previous identity. Later links stay.
+ */
+export const discardLinkCachedBeforeCommit = (
+  kv: Pick<KeyValuePort, "getItem" | "removeItem">,
+  signOutPending: boolean,
+): void => {
+  if (!signOutPending && kv.getItem(FORGET_CACHED_LINK_STORAGE_KEY) === null)
+    return;
+  forgetSystemLinks();
+  kv.removeItem(FORGET_CACHED_LINK_STORAGE_KEY);
 };

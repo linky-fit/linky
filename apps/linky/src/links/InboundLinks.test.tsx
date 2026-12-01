@@ -17,10 +17,6 @@ const openScanned = vi.hoisted(() => vi.fn());
 vi.mock("../wallet/walletNavigation", () => ({
   useWalletNavigation: () => ({ openScanned }),
 }));
-// The shared profile's handling is the Vite app's, tested there; it needs a session's store.
-vi.mock("@linky-fit/linky-core/react/contacts/useSharedProfileLink", () => ({
-  useSharedProfileLink: () => {},
-}));
 const wallet = vi.hoisted(() => ({ ready: true }));
 vi.mock("../wallet/useLinkshuCommands", () => ({
   useLinkshuCommands: () => (wallet.ready ? {} : null),
@@ -33,28 +29,40 @@ const readModel = await vi.hoisted(async () => {
     hydrated: A.make(true),
   };
 });
-/** The contact rows the account's store holds, which the read model shows a read later. */
+/** The contact rows the account's store holds, which the read model shows a read later; a read waits for `gate`. */
 const store = vi.hoisted(
-  (): { rows: ReadonlyArray<{ id: string; npub: string | null }> } => ({
-    rows: [],
-  }),
+  (): {
+    rows: ReadonlyArray<{ id: string; npub: string | null }>;
+    gate: Promise<void>;
+  } => ({ rows: [], gate: Promise.resolve() }),
 );
 vi.mock("@linky-fit/linky-core/react/useLinksync", async () => {
   const { useAtomValue: useValue } = await import("@linky-fit/linkstr-react");
   const { Effect: E } = await import("effect");
   return {
     useAccountHydrated: () => useValue(readModel.hydrated),
-    useContactsRepository: () => ({ all: E.sync(() => store.rows) }),
+    useContactsRepository: () => ({
+      all: E.promise(() => store.gate.then(() => store.rows)),
+    }),
   };
 });
+const saveNpubContact = vi.hoisted(() =>
+  vi.fn((npub: string) => ({
+    contact: { id: npub, npub },
+    created: true,
+    npub,
+  })),
+);
 vi.mock("@linky-fit/linky-core/react/contacts/useSaveNpubContact", () => ({
-  useSaveNpubContact: () => null,
+  useSaveNpubContact: () => saveNpubContact,
 }));
 vi.mock("@linky-fit/linky-core/state/contacts/readModel", () => ({
   contactsAtom: readModel.contacts,
   contactsLoadedAtom: readModel.loaded,
 }));
 
+import { router } from "expo-router";
+import { forgetInboundLinks } from "./forgetInboundLinks";
 import { InboundLinks } from "./InboundLinks";
 import { inboundLinks } from "./pendingLinks";
 
@@ -138,6 +146,10 @@ const openNpubLink = async ({
 afterEach(() => {
   wallet.ready = true;
   store.rows = [];
+  store.gate = Promise.resolve();
+  saveNpubContact.mockClear();
+  vi.mocked(router.push).mockClear();
+  vi.mocked(router.navigate).mockClear();
   inboundLinks.reset();
   openScanned.mockClear();
   insert.mockClear();
@@ -256,5 +268,72 @@ describe("InboundLinks", () => {
       expect(insert.mock.calls[0]?.[0]).toMatchObject({ npub: NPUB });
       expect(openScanned).not.toHaveBeenCalled();
     });
+  });
+  describe("a shared profile link", () => {
+    const offerProfileLink = () =>
+      inboundLinks.offer({
+        link: { _tag: "SharedProfile", npub: NPUB },
+        source: "fragment",
+      });
+    const navigated = () => [
+      ...vi.mocked(router.push).mock.calls,
+      ...vi.mocked(router.navigate).mock.calls,
+    ];
+
+    it("saves the peer and opens the conversation once the account hydrated", async () => {
+      offerProfileLink();
+      const registry = makeTestAppRegistry();
+      await render(<InboundLinks />, registry);
+      await act(async () =>
+        registry.set(readModel.contacts, [{ id: NPUB, npub: NPUB }]),
+      );
+
+      expect(saveNpubContact).toHaveBeenCalledExactlyOnceWith(NPUB);
+      expect(router.push).toHaveBeenCalledOnce();
+    });
+
+    it("stays in the queue before hydration, so a close forgets it", async () => {
+      offerProfileLink();
+      const registry = makeTestAppRegistry();
+      registry.set(readModel.hydrated, false);
+      await render(<InboundLinks />, registry);
+
+      forgetInboundLinks();
+      await act(async () => registry.set(readModel.hydrated, true));
+
+      expect(saveNpubContact).not.toHaveBeenCalled();
+      expect(navigated()).toEqual([]);
+    });
+
+    it("saves and opens nothing when intake closed while the stored contacts were read", async () => {
+      let answer = () => {};
+      store.gate = new Promise((resolve) => (answer = resolve));
+      offerProfileLink();
+      const registry = makeTestAppRegistry();
+      await render(<InboundLinks />, registry);
+      expect(inboundLinks.take(() => true)).toBeNull();
+
+      forgetInboundLinks();
+      await act(async () => answer());
+      await act(async () =>
+        registry.set(readModel.contacts, [{ id: NPUB, npub: NPUB }]),
+      );
+
+      expect(saveNpubContact).not.toHaveBeenCalled();
+      expect(navigated()).toEqual([]);
+    });
+  });
+
+  it("handles no linked npub when intake closed while the stored contacts were read", async () => {
+    let answer = () => {};
+    store.gate = new Promise((resolve) => (answer = resolve));
+    store.rows = [{ id: CONTACT_ID, npub: NPUB }];
+    await openNpubLink({ loaded: true, contacts: [] });
+
+    forgetInboundLinks();
+    await act(async () => answer());
+
+    expect(insert).not.toHaveBeenCalled();
+    expect(openScanned).not.toHaveBeenCalled();
   });
 });

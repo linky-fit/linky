@@ -14,7 +14,8 @@ import {
 import type { AtomRegistry } from "effect/reactivity";
 import { finishPendingEvoluWipe } from "./evoluWipe";
 import { appInspector } from "./inspector/appInspector";
-import { finishPendingSignOut } from "./platform/deviceData";
+import { discardLinkCachedBeforeCommit } from "./links/forgetInboundLinks";
+import { finishPendingSignOut, isSignOutPending } from "./platform/deviceData";
 import { showAppLanguage } from "./platform/appLanguage";
 import { createEvoluRun } from "./platform/evoluRun";
 import { makePlatformPorts } from "./platform/ports";
@@ -42,6 +43,7 @@ const awaitsHydration = (ports: PlatformPorts, session: SessionState) => {
 /** Reads the session and, signed in, opens its database; null when the app reloads instead. */
 export const boot = async (): Promise<Booted | null> => {
   const ports = makePlatformPorts();
+  discardLinkCachedBeforeCommit(ports.kv, isSignOutPending());
   appInspector.configure({ kv: ports.kv, isDev: ports.config.isDev });
   const pendingSignOut = await finishPendingSignOut(ports);
   if (pendingSignOut === "restart") {

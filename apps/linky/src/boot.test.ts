@@ -1,8 +1,12 @@
 import type { SecretRead } from "@linky-fit/linky-core/platform/ports";
-import { testPlatformPorts } from "@linky-fit/linky-core/testing/appRegistry";
+import {
+  memoryKv,
+  testPlatformPorts,
+} from "@linky-fit/linky-core/testing/appRegistry";
 import { NOSTR_NSEC_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { boot } from "./boot";
+import { FORGET_CACHED_LINK_STORAGE_KEY } from "./links/forgetInboundLinks";
 import { IDENTITY_SWITCH_PENDING_STORAGE_KEY } from "./settings/identity/storedIdentitySwitch";
 
 /** The phone's secure store: what the keychain reads, refusing every write. */
@@ -11,7 +15,12 @@ const phone = vi.hoisted(() => ({
   unreadable: new Set<string>(),
   removed: new Array<string>(),
   opened: 0,
+  signOutPending: false,
+  forgetSystemLinks: vi.fn(),
 }));
+
+/** The device storage every start of a test reads. */
+const device = memoryKv();
 
 const read = async (key: string): Promise<SecretRead> => {
   if (phone.unreadable.has(key))
@@ -23,6 +32,7 @@ const read = async (key: string): Promise<SecretRead> => {
 vi.mock("./platform/ports", () => ({
   makePlatformPorts: () =>
     testPlatformPorts({
+      kv: device.kv,
       secrets: { ...testPlatformPorts().secrets, read },
     }),
 }));
@@ -39,6 +49,11 @@ vi.mock("./platform/secretStore", () => ({
 
 vi.mock("./platform/deviceData", () => ({
   finishPendingSignOut: async () => "none",
+  isSignOutPending: () => phone.signOutPending,
+}));
+
+vi.mock("./links/systemLinks", () => ({
+  forgetSystemLinks: phone.forgetSystemLinks,
 }));
 
 vi.mock("./platform/appLanguage", () => ({ showAppLanguage: () => {} }));
@@ -60,6 +75,9 @@ vi.mock(
 beforeEach(() => {
   phone.removed = [];
   phone.opened = 0;
+  phone.signOutPending = false;
+  phone.forgetSystemLinks.mockClear();
+  device.items.clear();
 });
 
 const pendingSwitch = (from: string, to: string) =>
@@ -116,4 +134,30 @@ describe("boot", () => {
       expect(phone.removed).toEqual([]);
     },
   );
+
+  it.each([
+    ["an identity switch recorded it", false],
+    ["a sign-out is pending", true],
+  ])(
+    "discards the link the system cached before this start when %s, once",
+    async (_, signOutPending) => {
+      phone.secrets = new Map();
+      phone.signOutPending = signOutPending;
+      if (!signOutPending)
+        device.items.set(FORGET_CACHED_LINK_STORAGE_KEY, "1");
+
+      await boot();
+      phone.signOutPending = false;
+      await boot();
+
+      expect(phone.forgetSystemLinks).toHaveBeenCalledOnce();
+      expect(device.items.has(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(false);
+    },
+  );
+
+  it("keeps the system's link at a start nothing asked to discard it", async () => {
+    phone.secrets = new Map();
+    await boot();
+    expect(phone.forgetSystemLinks).not.toHaveBeenCalled();
+  });
 });

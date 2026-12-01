@@ -8,6 +8,8 @@ import {
   onLogoutInAnotherTab,
 } from "./logoutWipe.web";
 
+export { isLogoutPending as isSignOutPending };
+
 /** Finishes a sign-out an earlier page started; with none, reloads when another tab signs out. */
 export const finishPendingSignOut = async (
   ports: PlatformPorts,

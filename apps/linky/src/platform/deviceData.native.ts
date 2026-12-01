@@ -42,6 +42,10 @@ const deleteIdentitySecrets = (): Promise<string | null> =>
     sleep(CLEAR_IDENTITY_TIMEOUT_MS).then(() => "timed out"),
   ]);
 
+/** Whether a committed logout waits for this start to erase the device. */
+export const isSignOutPending = (): boolean =>
+  deviceStorage.getItem(LOGOUT_PENDING_STORAGE_KEY) !== null;
+
 /**
  * Finishes a logout an earlier start began, before anything reads the
  * session. A database that is not deleted stays unreadable once the identity

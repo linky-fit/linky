@@ -27,7 +27,7 @@ import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import type { ContactId } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import { router } from "expo-router";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
 import { legacyHashRedirect } from "../navigation/legacyHash";
 import { openTab, useNavigate, useTabsAtBottom } from "../navigation/navigate";
@@ -57,12 +57,15 @@ const reportOpened = ({ link, source }: PendingInboundLink): void => {
   });
 };
 
-/** A shared profile link reaches the shared-profile handling straight from the inbound links. */
-const sharedProfileSource: SharedProfileLinkSource = {
+/** A shared profile link reaches the shared-profile handling from the inbound links, staying there until the account hydrated. */
+const sharedProfileSource = (
+  accountHydrated: boolean,
+): SharedProfileLinkSource => ({
   readPending: () => null,
   savePending: () => {},
   clearPending: () => {},
   subscribe: (accept) => {
+    if (!accountHydrated) return () => {};
     const take = () => {
       const entry = inboundLinks.take(isSharedProfile);
       if (entry?.link._tag !== "SharedProfile") return;
@@ -72,7 +75,7 @@ const sharedProfileSource: SharedProfileLinkSource = {
     take();
     return inboundLinks.subscribe(take);
   },
-};
+});
 
 /**
  * Opens the links from outside the app once a signed-in session has its data,
@@ -96,6 +99,7 @@ export function InboundLinks() {
   const contactsRepository = useContactsRepository();
   const currentNpub = useAtomValue(currentNpubAtom);
   const setStatus = useSetStatus();
+  const saveNpubContact = useSaveNpubContact();
 
   useEffect(() => listenForSystemLinks(), []);
 
@@ -165,22 +169,31 @@ export function InboundLinks() {
     walletReady,
   ]);
 
+  // Intake can close while the shared-profile handling reads the stored contacts; a closed one saves and opens nothing.
   useSharedProfileLink({
     accountHydrated,
     contacts: useAtomValue(contactsAtom),
     contactsRepository,
     currentNpub,
     openChat: useCallback(
-      (id: ContactId) => push({ kind: "chat", id }),
+      (id: ContactId) => {
+        if (!inboundLinks.isClosed()) push({ kind: "chat", id });
+      },
       [push],
     ),
-    openProfile: useCallback(
-      () => openTab("profile", tabsAtBottom),
-      [tabsAtBottom],
+    openProfile: useCallback(() => {
+      if (!inboundLinks.isClosed()) openTab("profile", tabsAtBottom);
+    }, [tabsAtBottom]),
+    saveNpubContact: useCallback(
+      (npub: string) =>
+        inboundLinks.isClosed() ? null : saveNpubContact(npub),
+      [saveNpubContact],
     ),
-    saveNpubContact: useSaveNpubContact(),
     setChatDraftOf: useSetChatDraftOf(),
-    source: sharedProfileSource,
+    source: useMemo(
+      () => sharedProfileSource(accountHydrated),
+      [accountHydrated],
+    ),
     t,
   });
   return null;
