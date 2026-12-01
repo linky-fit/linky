@@ -1,7 +1,21 @@
 import React, { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderIntoDocument } from "../testUtils/renderIntoDocument";
-import { useImageZoom } from "./useImageZoom";
+import { createRoot } from "react-dom/client";
+import { useImageZoom } from "./useImageZoom.web";
+
+/** Mounts a plain DOM tree, which the zoom hook works on without the UI provider. */
+const renderIntoDocument = async (element: React.ReactElement) => {
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  await act(async () => root.render(element));
+  return {
+    container,
+    unmount: async () => {
+      await act(async () => root.unmount());
+      container.remove();
+    },
+  };
+};
 
 const Harness = ({ onOutsideClick }: { onOutsideClick: () => void }) => {
   const stageRef = React.useRef<HTMLDivElement | null>(null);

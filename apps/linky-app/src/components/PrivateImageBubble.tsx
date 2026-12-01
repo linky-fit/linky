@@ -1,5 +1,5 @@
 import { useDivRef } from "../hooks/useDivRef";
-import { useImageZoom } from "../hooks/useImageZoom";
+import { useImageZoom } from "@linky-fit/linky/platform/useImageZoom.web";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { usePrivateImageUrl } from "../hooks/usePrivateImageUrl";
 import {
