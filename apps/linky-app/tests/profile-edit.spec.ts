@@ -20,7 +20,9 @@ import {
   publishProfileToRelay,
   waitForProfileStatusOnRelay,
 } from "./helpers/relay";
+import { expectRoute, onExpoBuild, openRoute } from "./helpers/routes";
 import { NOSTR_RELAY_URL } from "./helpers/stack";
+import { shown } from "./helpers/targets";
 import { AVATAR_SIZE_PX } from "../src/utils/image";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 
@@ -30,7 +32,7 @@ const decodeProfileContent = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
 );
 
-// An identity switch sets #contacts, then reloads the page.
+// An identity switch sets #contacts, then reloads the page; the Expo app reloads on the screen it was on.
 const switchIdentityAndAwaitReload = async (
   page: Page,
   button: Locator,
@@ -38,7 +40,8 @@ const switchIdentityAndAwaitReload = async (
   const reloaded = page.waitForEvent("load");
   await button.click();
   await reloaded;
-  await expect(page).toHaveURL(/#contacts$/);
+  if (onExpoBuild()) await expectRoute(page, "settings/nostr-identity");
+  else await expect(page).toHaveURL(/#contacts$/);
 };
 
 const pickPhoto = async (page: Page, color: string): Promise<void> => {
@@ -67,6 +70,10 @@ const pickPhoto = async (page: Page, color: string): Promise<void> => {
 test("profile edits save after switching to a custom identity", async ({
   page,
 }) => {
+  test.skip(
+    onExpoBuild(),
+    "The Expo web build picks and uploads photos with the capabilities stage.",
+  );
   const secretKey = generateSecretKey();
   const pubkey = getPublicKey(secretKey);
   await setBaseStorage(page);
@@ -255,7 +262,9 @@ test("switching to a custom identity with a profile lets the user keep the Linky
   await page.getByLabel("Name", { exact: true }).fill("Alice");
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Confirm profile" }).click();
-  await expect(page.getByTestId("profile-qr-button")).toBeVisible();
+  // The Expo app opens the wallet after onboarding.
+  if (onExpoBuild()) await expectRoute(page, "wallet");
+  else await expect(page.getByTestId("profile-qr-button")).toBeVisible();
 
   const pool = new SimplePool();
   const newestRelayProfile = async (npub: string) => {
@@ -268,19 +277,19 @@ test("switching to a custom identity with a profile lets the user keep the Linky
   };
   const identitySource = () =>
     page.evaluate(() => localStorage.getItem("linky.nostr_identity_source.v1"));
-  const choice = page.getByTestId("identity-profile-choice");
-  const preview = page.getByTestId("identity-profile-preview");
+  const choice = shown(page.getByTestId("identity-profile-choice"));
+  const preview = shown(page.getByTestId("identity-profile-preview"));
+  const button = (name: string) =>
+    shown(page.getByRole("button", { name, exact: true }));
   /** Pastes the identity; a custom one in use is first switched away from and removed. */
   const requestSwitch = async (secretKey: Uint8Array) => {
-    await page.goto("/#settings/nostr-identity");
+    await openRoute(page, "settings/nostr-identity");
     if ((await identitySource()) === "custom") {
-      const switchBack = page.getByRole("button", {
-        name: "Switch back to the derived identity",
-      });
+      const switchBack = button("Switch back to the derived identity");
       await switchBack.click();
       await switchIdentityAndAwaitReload(page, switchBack);
-      await page.goto("/#settings/nostr-identity");
-      const remove = page.getByRole("button", { name: "Remove identity" });
+      await openRoute(page, "settings/nostr-identity");
+      const remove = button("Remove identity");
       await remove.click();
       await remove.click();
     }
@@ -288,25 +297,21 @@ test("switching to a custom identity with a profile lets the user keep the Linky
       (nsec) => sessionStorage.setItem("test.clipboard", nsec),
       nip19.nsecEncode(secretKey),
     );
-    await page
-      .getByRole("button", { name: "Paste a custom Nostr identity" })
-      .click();
+    await button("Paste a custom Nostr identity").click();
     await expect(choice).toBeVisible();
   };
   const switchIdentity = async () => {
     await expect.poll(nowSeconds).toBeGreaterThan(existingProfileTime);
-    await switchIdentityAndAwaitReload(
-      page,
-      page.getByRole("button", { name: "Switch identity" }),
-    );
+    await switchIdentityAndAwaitReload(page, button("Switch identity"));
   };
 
   try {
     await test.step("cancel keeps the current identity", async () => {
       await requestSwitch(bob);
-      await page.getByRole("button", { name: "Cancel", exact: true }).click();
+      await button("Cancel").click();
       await expect(choice).toBeHidden();
-      await expect(page).toHaveURL(/#settings\/nostr-identity$/);
+      if (onExpoBuild()) await expectRoute(page, "settings/nostr-identity");
+      else await expect(page).toHaveURL(/#settings\/nostr-identity$/);
       expect(await identitySource()).not.toBe("custom");
       expect(await newestRelayProfile(bobNpub)).toEqual({
         name: "Bob",
@@ -318,7 +323,9 @@ test("switching to a custom identity with a profile lets the user keep the Linky
     await test.step("using the Nostr profile imports it with the Linky address", async () => {
       await requestSwitch(bob);
       await expect(preview).toContainText("Alice");
-      await page.getByRole("radio", { name: "Use Nostr profile" }).click();
+      await shown(
+        page.getByRole("radio", { name: "Use Nostr profile" }),
+      ).click();
       await expect(preview).toContainText("Bob's bio");
       await expect(preview).toContainText(`${bobNpub}@linky.fit`);
       await switchIdentity();
@@ -331,8 +338,10 @@ test("switching to a custom identity with a profile lets the user keep the Linky
           website: "https://bob.example",
           lud16: `${bobNpub}@linky.fit`,
         });
-      await page.goto("/#profile");
-      await expect(page.getByTestId("profile-detail")).toContainText("Bob");
+      await openRoute(page, "profile");
+      await expect(shown(page.getByTestId("profile-detail"))).toContainText(
+        "Bob",
+      );
     });
 
     await test.step("keeping the Linky profile overwrites the identity's own", async () => {
