@@ -17,4 +17,6 @@ export const EXPO_SPECS: ReadonlyArray<string> = [
   "new-account.spec.ts",
   "security-policy.spec.ts",
   "duplicate-contact-routing.spec.ts",
+  "evolu-sync.spec.ts",
+  "block-contact.spec.ts",
 ];
