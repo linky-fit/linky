@@ -32,6 +32,9 @@ vi.mock("expo-file-system", () => {
     constructor(...parts: Part[]) {
       this.uri = pathOf(parts);
     }
+    get parentDirectory() {
+      return new Directory(this.uri.slice(0, this.uri.lastIndexOf("/")));
+    }
     get exists() {
       return disk.files.has(this.uri);
     }
@@ -53,6 +56,12 @@ vi.mock("expo-file-system", () => {
   return { Directory, File, Paths: { cache: { uri: "file:///cache" } } };
 });
 vi.mock("expo-sharing", () => ({ shareAsync: shared }));
+const sheet = vi.hoisted(() => ({ reportsDone: false }));
+vi.mock("./shareSheetDone", () => ({
+  get shareSheetReportsDone() {
+    return sheet.reportsDone;
+  },
+}));
 // Metro gives the phone modules the phone side of the split; Vitest would give them the web side.
 vi.mock("./fileExport", () => import("./fileExport.native"));
 vi.mock("expo-document-picker", () => ({
@@ -86,18 +95,34 @@ describe("files on phones", () => {
     expect(seen).toEqual(["%PDF-1"]);
   });
 
-  it("hands a file to the share sheet from the cache, keeping only the last one", async () => {
-    const pdf = { bytes: "%PDF-1", type: "application/pdf", title: "PDF" };
-    await saveFile({ ...pdf, fileName: "first.pdf" });
-    await saveFile({ ...pdf, fileName: "second.pdf" });
+  it("hands every file over from a folder of its own, which Android keeps for the receiving app until the next start", async () => {
+    sheet.reportsDone = false;
+    const image = { bytes: "jpeg", type: "image/jpeg", title: "Image" };
+    await saveFile({ ...image, fileName: "linky-image.jpg" });
+    await saveFile({ ...image, fileName: "linky-image.jpg" });
 
-    expect(shared.mock.calls.map(([uri]) => uri)).toEqual([
-      "file:///cache/linky-exports/first.pdf",
-      "file:///cache/linky-exports/second.pdf",
-    ]);
-    expect([...disk.files.keys()]).toEqual([
-      "file:///cache/linky-exports/second.pdf",
-    ]);
+    const [first, second] = shared.mock.calls.map(([uri]) => uri);
+    expect(first).toMatch(
+      /^file:\/\/\/cache\/linky-exports\/[^/]+\/linky-image\.jpg$/,
+    );
+    expect(second).not.toBe(first);
+    expect([...disk.files.keys()].sort()).toEqual([first, second].sort());
+  });
+
+  it("deletes the copy once the iOS share sheet is done with it", async () => {
+    sheet.reportsDone = true;
+    try {
+      await saveFile({
+        bytes: "jpeg",
+        fileName: "linky-image.jpg",
+        type: "image/jpeg",
+        title: "Image",
+      });
+      expect(shared).toHaveBeenCalledOnce();
+      expect([...disk.files.keys()]).toEqual([]);
+    } finally {
+      sheet.reportsDone = false;
+    }
   });
 
   it("deletes every picked, taken, re-encoded and shared copy", async () => {
@@ -125,9 +150,9 @@ describe("files on phones", () => {
       fileName: "linky-export-2026-12-01.txt",
       title: "Export",
     });
-    expect(
-      disk.files.get("file:///cache/linky-exports/linky-export-2026-12-01.txt"),
-    ).toBe('{"app":"linky"}');
+    expect(disk.files.get(shared.mock.calls[0]?.[0] ?? "")).toBe(
+      '{"app":"linky"}',
+    );
 
     disk.files.set(picked.uri, '{"app":"linky","version":2}');
     const backup = await appDataFiles?.pickText();
