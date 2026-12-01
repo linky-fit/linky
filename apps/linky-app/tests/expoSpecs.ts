@@ -28,4 +28,5 @@ export const EXPO_SPECS: ReadonlyArray<string> = [
   "shards.spec.ts",
   "seed-restore-chat-tokens.spec.ts",
   "linkshu-migration.spec.ts",
+  "password-manager-save.spec.ts",
 ];
