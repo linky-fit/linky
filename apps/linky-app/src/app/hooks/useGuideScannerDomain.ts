@@ -20,7 +20,7 @@ import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import {
   buildQrCameraConstraintCandidates,
   configureQrCameraTrack,
-} from "../lib/qrCamera";
+} from "@linky-fit/linky/platform/qrCamera.web";
 import {
   SCAN_DIAGNOSTICS_START,
   scanDiagnosticsAtom,
