@@ -34,4 +34,5 @@ export const EXPO_SPECS: ReadonlyArray<string> = [
   "boot-recovery.spec.ts",
   "recurring-payments.spec.ts",
   "lane-migration.spec.ts",
+  "cashu-sync.spec.ts",
 ];
