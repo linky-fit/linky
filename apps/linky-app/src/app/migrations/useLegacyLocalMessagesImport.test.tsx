@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import { useLegacyLocalMessagesImport } from "@linky-fit/linky-core/react/migrations/useLegacyLocalMessagesImport";
 import { normalizeLegacyLocalMessage } from "@linky-fit/linky-core/lib/messageRows";
 import { memoryKv } from "@linky-fit/linky-core/testing/appRegistry";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import type { StoredMessage } from "@linky-fit/linky-core/state/messages/chatWrites";
+import type {
+  LocalNostrMessage,
+  NewLocalNostrMessage,
+} from "@linky-fit/linky-core/types/appTypes";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
 
 const STORE_KEY = "linky.local.nostrMessages.v1.owner-1";
@@ -33,7 +37,12 @@ const run = async ({
   stored?: ReadonlyArray<LocalNostrMessage>;
 }) => {
   const { items, kv } = memoryKv(initial);
-  const storeMessage = vi.fn(() => true);
+  const storeMessage = vi.fn(
+    (message: NewLocalNostrMessage): StoredMessage => ({
+      message: { ...message, id: "stored" },
+      written: Promise.resolve({ ok: true }),
+    }),
+  );
   const Probe = () => {
     useLegacyLocalMessagesImport({
       chatWrites: { storeMessage },

@@ -7,7 +7,9 @@ import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
 import {
   LANE_MIGRATION_DONE_STORAGE_KEY,
   LANE_MIGRATION_RELEASED_AT_MS,
-} from "./laneToShardMigration";
+} from "@linky-fit/linky-core/lib/laneToShardMigration";
+import { localStorageKeyValueStore } from "../../platform/linkshu/localStorageKeyValueStore";
+import { localStorageKv } from "../../utils/storage";
 
 const legacy = vi.hoisted(() => ({
   store: Promise.resolve<LinkyStore | null>(null),
@@ -34,26 +36,30 @@ const legacy = vi.hoisted(() => ({
   ),
   reportAppLog: vi.fn(),
   reportInspectorRows: vi.fn(),
-}));
-
-vi.mock("../../evolu", () => {
-  const query = (table: string) => () => table;
-  const evolu = {
+  evolu: {
     loadQuery: (table: string) => {
       legacy.loaded.push(table);
       return Promise.resolve(legacy.tables.get(table) ?? []);
     },
-    subscribeQuery: legacy.subscribeQuery,
-    useOwner: legacy.useOwner,
-    update: legacy.update,
-  };
+    subscribeQuery: () => () => () => {},
+    useOwner: () => {},
+    update: (...args: Parameters<typeof legacy.update>) =>
+      legacy.update(...args),
+  },
+}));
+
+vi.mock("@linky-fit/linky-core/react/settings/evolu", () => ({
+  useOpenedEvolu: () => ({
+    evolu: legacy.evolu,
+    hasEvoluRelay: true,
+    memoryOnly: legacy.memoryOnly,
+  }),
+}));
+vi.mock("@linky-fit/linky-core/lib/legacyLaneQueries", () => {
+  const query = (table: string) => () => table;
   return {
-    useOpenedEvolu: () => ({
-      evolu,
-      hasEvoluRelay: true,
-      memoryOnly: legacy.memoryOnly,
-    }),
-    loadLegacyRows: (_: unknown, table: string) => evolu.loadQuery(table),
+    loadLegacyRows: (_: unknown, table: string) =>
+      legacy.evolu.loadQuery(table),
     cashuOperationsAllQuery: "cashuOperation",
     cashuProofsAllQuery: "cashuProof",
     cashuTokensAllQuery: "cashuToken",
@@ -69,9 +75,6 @@ vi.mock("../../evolu", () => {
 });
 vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useLinkyStore: () => use(legacy.store),
-}));
-vi.mock("../../platform/identitySecrets", () => ({
-  readStoredSlip39Seed: () => legacy.readStoredSlip39Seed(),
 }));
 vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
   reportAppLog: legacy.reportAppLog,
@@ -92,10 +95,17 @@ const legacyRow = (ownerId: string, row: Record<string, unknown>) => ({
 /** Mounts the hook the way AppShell does and exposes whether the screen is up. */
 const mountMigration = async () => {
   // A fresh module per test: the hook shares one boot run per page load.
-  const { useLaneToShardMigration } = await import("./useLaneToShardMigration");
+  const { useLaneToShardMigration } =
+    await import("@linky-fit/linky-core/react/migrations/useLaneToShardMigration");
   const screen = { migrating: false };
   const Probe = ({ onState }: { onState: (migrating: boolean) => void }) => {
-    onState(useLaneToShardMigration());
+    onState(
+      useLaneToShardMigration({
+        keyValueStore: localStorageKeyValueStore,
+        kv: localStorageKv,
+        readSlip39Seed: () => Promise.resolve(null),
+      }),
+    );
     return null;
   };
   const view = await renderIntoDocument(
@@ -152,7 +162,7 @@ describe("useLaneToShardMigration", () => {
     expect(screen.migrating).toBe(true);
 
     const { MIGRATING_SCREEN_MAX_MS } =
-      await import("./useLaneToShardMigration");
+      await import("@linky-fit/linky-core/react/migrations/useLaneToShardMigration");
     await act(() => vi.advanceTimersByTimeAsync(MIGRATING_SCREEN_MAX_MS));
     expect(screen.migrating).toBe(false);
     expect(legacy.reportAppLog).toHaveBeenCalledWith(

@@ -51,15 +51,11 @@ import type {
   NostrReactionRow,
   OwnerMetaRow,
   TransactionRow,
-} from "../../evolu";
-import { deriveEvoluOwnerMnemonicFromSlip39 } from "@linky-fit/linky-core/utils/slip39Nostr";
-import {
-  safeLocalStorageGet,
-  safeLocalStorageRemove,
-  safeLocalStorageSet,
-} from "../../utils/storage";
+} from "./legacyLaneQueries";
+import type { KeyValuePort } from "../platform/ports";
+import { deriveEvoluOwnerMnemonicFromSlip39 } from "../utils/slip39Nostr";
 import { toLegacyTokenRow } from "./legacyTokenRow";
-import { readRowOwnerId } from "@linky-fit/linky-core/lib/rowOwnerId";
+import { readRowOwnerId } from "./rowOwnerId";
 
 export const LANE_MIGRATION_DONE_STORAGE_KEY = "linky.laneMigration.done.v1";
 /** Release 26.9.18, the first production release carrying the migration. */
@@ -89,15 +85,15 @@ const LEGACY_LANE_STORAGE_KEYS = [
   "linky.evolu.messages_owner_last_rotated_at_ms.v1",
 ];
 
-export const clearLegacyLaneStorage = (): void => {
-  for (const key of LEGACY_LANE_STORAGE_KEYS) safeLocalStorageRemove(key);
+export const clearLegacyLaneStorage = (kv: KeyValuePort): void => {
+  for (const key of LEGACY_LANE_STORAGE_KEYS) kv.removeItem(key);
 };
 
-export const isLaneMigrationDoneLocally = (): boolean =>
-  safeLocalStorageGet(LANE_MIGRATION_DONE_STORAGE_KEY) === "1";
+export const isLaneMigrationDoneLocally = (kv: KeyValuePort): boolean =>
+  kv.getItem(LANE_MIGRATION_DONE_STORAGE_KEY) === "1";
 
-export const markLaneMigrationDoneLocally = (): void =>
-  safeLocalStorageSet(LANE_MIGRATION_DONE_STORAGE_KEY, "1");
+export const markLaneMigrationDoneLocally = (kv: KeyValuePort): void =>
+  kv.setItem(LANE_MIGRATION_DONE_STORAGE_KEY, "1");
 
 export const LANES_INGESTED_STORAGE_KEY = "linky.laneMigration.ingested.v1";
 
@@ -107,11 +103,11 @@ export const laneIngestKey = (
   changes: number,
 ): string => JSON.stringify([[...ownerIds].sort(), changes]);
 
-export const readIngestedLanesKey = (): string | null =>
-  safeLocalStorageGet(LANES_INGESTED_STORAGE_KEY);
+export const readIngestedLanesKey = (kv: KeyValuePort): string | null =>
+  kv.getItem(LANES_INGESTED_STORAGE_KEY);
 
-export const markLanesIngested = (key: string): void =>
-  safeLocalStorageSet(LANES_INGESTED_STORAGE_KEY, key);
+export const markLanesIngested = (kv: KeyValuePort, key: string): void =>
+  kv.setItem(LANES_INGESTED_STORAGE_KEY, key);
 
 export const isLaneGracePeriodActive = (nowMs: number): boolean =>
   nowMs < LANE_MIGRATION_RELEASED_AT_MS + LANE_MIGRATION_GRACE_PERIOD_MS;

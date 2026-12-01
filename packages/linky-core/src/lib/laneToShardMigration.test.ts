@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import * as Evolu from "@evolu/common";
 import type { LegacyTokenRow } from "@linky-fit/linkshu";
 import {
@@ -25,7 +24,8 @@ import type {
   NostrReactionRow,
   OwnerMetaRow,
   TransactionRow,
-} from "../../evolu";
+} from "./legacyLaneQueries";
+import { memoryKv } from "../testing/appRegistry";
 import {
   clearLegacyLaneStorage,
   isLaneGracePeriodActive,
@@ -230,8 +230,10 @@ const setup = (dbOptions: { readonly holdSync?: boolean } = {}) => {
   return { db, store, ingestLegacyTokens, run, rows };
 };
 
+let kv = memoryKv().kv;
+
 beforeEach(() => {
-  localStorage.clear();
+  kv = memoryKv().kv;
 });
 
 describe("runLaneToShardMigration", () => {
@@ -497,7 +499,7 @@ describe("runLaneToShardMigration", () => {
   });
 
   it("starts the shards at index zero whatever lane index an older version left in storage", async () => {
-    localStorage.setItem("linky.evolu.cashu_owner_index.v1", "7");
+    kv.setItem("linky.evolu.cashu_owner_index.v1", "7");
     const { run, store } = setup();
     await run({});
     expect(Effect.runSync(store.activeIndex("cashu"))).toBe(0);
@@ -544,7 +546,7 @@ describe("runLaneToShardMigration", () => {
 
 describe("readLegacyLaneIndexes", () => {
   it("reads the synced pointers of the meta owner and ignores the rest", () => {
-    localStorage.setItem("linky.evolu.messages_owner_index.v1", "3");
+    kv.setItem("linky.evolu.messages_owner_index.v1", "3");
     const indexes = readLegacyLaneIndexes(
       [
         ownerMeta(appOwner, "contacts", JSON.stringify({ index: 2 })),
@@ -576,15 +578,11 @@ describe("readLegacyLaneIndexes", () => {
   });
 
   it("clears the localStorage mirrors an older version wrote", () => {
-    localStorage.setItem("linky.evolu.messages_owner_index.v1", "3");
-    localStorage.setItem("linky.evolu.contacts_owner_index.v1", "1");
-    clearLegacyLaneStorage();
-    expect(
-      localStorage.getItem("linky.evolu.messages_owner_index.v1"),
-    ).toBeNull();
-    expect(
-      localStorage.getItem("linky.evolu.contacts_owner_index.v1"),
-    ).toBeNull();
+    kv.setItem("linky.evolu.messages_owner_index.v1", "3");
+    kv.setItem("linky.evolu.contacts_owner_index.v1", "1");
+    clearLegacyLaneStorage(kv);
+    expect(kv.getItem("linky.evolu.messages_owner_index.v1")).toBeNull();
+    expect(kv.getItem("linky.evolu.contacts_owner_index.v1")).toBeNull();
   });
 });
 
