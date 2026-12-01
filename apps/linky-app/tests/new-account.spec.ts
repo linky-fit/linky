@@ -8,6 +8,7 @@ import { holdEvoluRelay, startSilentEvoluRelay } from "./helpers/evoluRelay";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { isHydrated, shardRows } from "./helpers/linkyHooks";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
+import { expectRoute, onExpoBuild } from "./helpers/routes";
 
 const logins = [
   {
@@ -17,9 +18,12 @@ const logins = [
       await page.getByRole("button", { name: "Create a profile" }).click();
       await page.getByRole("button", { name: "Continue" }).click();
       await page.getByRole("button", { name: "Confirm profile" }).click();
-      await expect(
-        page.locator("[data-guide='contact-add-button']"),
-      ).toBeVisible();
+      // The Expo app opens the wallet after onboarding, the Vite app the contacts.
+      if (onExpoBuild()) await expectRoute(page, "wallet");
+      else
+        await expect(
+          page.locator("[data-guide='contact-add-button']"),
+        ).toBeVisible();
     },
   },
   {
