@@ -10,7 +10,7 @@ import {
 } from "@linky-fit/linky-core/state/session/session";
 import { useCallback, useEffect, useRef } from "react";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
-import { goBack, useCurrentRoute } from "../navigation/navigate";
+import { useCurrentRoute, useNavigate } from "../navigation/navigate";
 import { paramId, type Route } from "../navigation/routes";
 
 /**
@@ -30,14 +30,20 @@ export function RelaySync({
   const relayUrls = useAtomValue(nostrRelayUrlsAtom);
   const salt = useAtomValue(deviceSaltAtom);
   const route = useCurrentRoute();
+  const { replace } = useNavigate();
   const routeRef = useRef<Route | null>(route);
   useEffect(() => {
     routeRef.current = route;
   }, [route]);
+  const replaceRef = useRef(replace);
+  useEffect(() => {
+    replaceRef.current = replace;
+  }, [replace]);
+  // Stable, so the relay edits it is given to do not change on every navigation.
   const openRelays = useCallback(() => {
-    const from = routeRef.current;
-    if (from?.kind === "nostrRelay" || from?.kind === "nostrRelayNew")
-      goBack(from);
+    const from = routeRef.current?.kind;
+    if (from === "nostrRelay" || from === "nostrRelayNew")
+      replaceRef.current({ kind: "nostrRelays" });
   }, []);
   useRelayDomain({
     currentNpub: useAtomValue(currentNpubAtom),

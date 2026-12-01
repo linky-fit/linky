@@ -37,12 +37,7 @@ import {
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
 import { AppScreen } from "../navigation/AppScreen";
-import {
-  goBack,
-  useNavigate,
-  useRoute,
-  useRouteItem,
-} from "../navigation/navigate";
+import { useNavigate, useRoute, useRouteItem } from "../navigation/navigate";
 import { routePath, upOf } from "../navigation/routes";
 import { useGoneAfterFound } from "./useGoneAfterFound";
 
@@ -239,6 +234,7 @@ export function EvoluServerScreen() {
   const route = useRoute("evoluServer");
   const configured = useAtomValue(evoluServersAtom).configuredUrls;
   const server = useRouteItem("evoluServer", "id", configured, urlOf);
+  const { replace } = useNavigate();
   const removed = useGoneAfterFound(server);
   if (removed) return null;
   if (route === null || server._tag === "NotFound")
@@ -252,7 +248,10 @@ export function EvoluServerScreen() {
       {server._tag === "Loading" ? (
         <LoadingState label={t("loading")} />
       ) : (
-        <EvoluServerBody url={server.value} onRemoved={() => goBack(route)} />
+        <EvoluServerBody
+          url={server.value}
+          onRemoved={() => replace({ kind: "evoluServers" })}
+        />
       )}
     </AppScreen>
   );
@@ -332,7 +331,7 @@ function EvoluServerBody({
 export function EvoluServerNewScreen() {
   const { t } = useTranslation();
   const pushToast = usePushToast();
-  const route = { kind: "evoluServerNew" } as const;
+  const { replace } = useNavigate();
   const settings = useEvoluSettings();
   const newUrl = settings.newEvoluServerUrl;
   const setNewUrl = settings.setNewEvoluServerUrl;
@@ -348,16 +347,16 @@ export function EvoluServerNewScreen() {
       )
     ) {
       pushToast(t("evoluAddServerAlready"));
-      goBack(route);
+      replace({ kind: "evoluServers" });
       return;
     }
     settings.saveEvoluServerUrls([...settings.evoluServerUrls, normalized]);
     setNewUrl("");
     settings.setStatus(t("evoluAddServerSaved"));
-    goBack(route);
+    replace({ kind: "evoluServers" });
   };
   return (
-    <AppScreen route={route}>
+    <AppScreen route={{ kind: "evoluServerNew" }}>
       <Form onSubmit={add}>
         <TextField
           label={t("evoluAddServerLabel")}
