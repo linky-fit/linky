@@ -30,8 +30,9 @@ import {
   Text,
 } from "@linky-fit/ui";
 import { Redirect, useIsFocused } from "expo-router";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { canShareText, shareText, useCopyText } from "../../contacts/clipboard";
+import { ShareOptionsSheet } from "../../contacts/ShareOptionsSheet";
 import { AppScreen } from "../../navigation/AppScreen";
 import { useNavigate, useRoute } from "../../navigation/navigate";
 import { routePath, upOf } from "../../navigation/routes";
@@ -198,9 +199,10 @@ function TokenDetail({
     };
   }, [checkClaimedRef, id, polling, replace, showPaidOverlay, t]);
 
+  const [shareOptionsText, setShareOptionsText] = useState<string | null>(null);
   const share = useSingleFlight(async () => {
     if (canShareText()) await shareText(shareMessage);
-    else await copyText(shareMessage);
+    else setShareOptionsText(shareMessage);
     // A messenger send shared by hand is now out there like a QR token.
     if (transfer.status === "pending") await tokens.markCashuTokenIssued(id);
   });
@@ -326,6 +328,12 @@ function TokenDetail({
             />
           ) : null}
         </Section>
+      ) : null}
+      {shareOptionsText !== null ? (
+        <ShareOptionsSheet
+          text={shareOptionsText}
+          onClose={() => setShareOptionsText(null)}
+        />
       ) : null}
     </Stack>
   );

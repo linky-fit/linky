@@ -1,3 +1,4 @@
+import { en } from "@linky-fit/linky-core/i18n/en";
 import { CashuOperationId } from "@linky-fit/linksync";
 import type { StoredOperation, StoredProof } from "@linky-fit/linkshu";
 import {
@@ -78,8 +79,9 @@ vi.mock("./useWalletTokens", () => ({ useWalletTokens: () => fake.tokens }));
 vi.mock("@linky-fit/linky-core/react/contacts/useDisplayContacts", () => ({
   useContacts: () => [],
 }));
+const shareSheet = vi.hoisted(() => ({ available: true }));
 vi.mock("../../contacts/clipboard", () => ({
-  canShareText: () => true,
+  canShareText: () => shareSheet.available,
   shareText: fake.share,
   useCopyText: () => fake.copy,
 }));
@@ -156,6 +158,30 @@ describe("CashuTokenScreen", () => {
     );
     // An issued token stays issued; only a messenger send becomes issued once shared.
     expect(fake.tokens.markCashuTokenIssued).not.toHaveBeenCalled();
+  });
+
+  it("offers WhatsApp, a text, an email or copying where the browser has no share sheet", async () => {
+    shareSheet.available = false;
+    try {
+      fake.transfers = [
+        createTransferFixture({ tokenText: TOKEN, amount: 21 }),
+      ];
+      const container = await openToken();
+      await press(byTestId(container, "token-share"));
+      expect(fake.share).not.toHaveBeenCalled();
+      expect(
+        [...document.querySelectorAll('[data-testid="share-option"]')].map(
+          (row) => row.textContent,
+        ),
+      ).toEqual([
+        en.shareViaWhatsApp,
+        en.shareViaSms,
+        en.shareViaEmail,
+        en.copy,
+      ]);
+    } finally {
+      shareSheet.available = true;
+    }
   });
 
   it("marks a messenger send issued once shared by hand", async () => {
