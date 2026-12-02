@@ -7,9 +7,13 @@ import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 
 const removeNewBuiltins = () => {
+  Reflect.deleteProperty(Array, "fromAsync");
+  Reflect.deleteProperty(Array.prototype, "toReversed");
   Reflect.deleteProperty(Array.prototype, "toSorted");
-  Reflect.deleteProperty(Set.prototype, "difference");
+  Reflect.deleteProperty(Array.prototype, "toSpliced");
   Reflect.deleteProperty(Promise, "withResolvers");
+  Reflect.deleteProperty(Set.prototype, "difference");
+  Reflect.deleteProperty(String.prototype, "isWellFormed");
 };
 
 test.use({ serviceWorkers: "block", viewport: MOBILE_VIEWPORT });
