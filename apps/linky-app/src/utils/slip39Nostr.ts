@@ -18,7 +18,7 @@ interface DerivedNostrKeys {
   nsec: string;
 }
 
-interface EvoluOwnerMnemonicRequest {
+export interface EvoluOwnerMnemonicRequest {
   readonly index?: number;
   readonly role: OwnerRole;
 }
@@ -102,24 +102,23 @@ export const deriveCashuBip85MnemonicFromSlip39 = async (
   }
 };
 
-const deriveEvoluOwnerMnemonicsFromSlip39 = async (
+export const deriveEvoluOwnerMnemonicsFromSlip39 = async (
   rawText: string,
   requests: ReadonlyArray<EvoluOwnerMnemonicRequest>,
 ): Promise<ReadonlyArray<string> | null> => {
   try {
-    const [masterSecret, parsedRequests] = await Promise.all([
-      recoverMasterSecret(rawText),
-      Promise.all(
-        requests.map(async (request) => ({
-          index: await Effect.runPromise(
-            parseOwnerLaneIndex(request.index ?? 0),
-          ),
+    const masterSecret = await recoverMasterSecret(rawText);
+    return await Effect.runPromise(
+      Effect.forEach(requests, (request) =>
+        Effect.map(parseOwnerLaneIndex(request.index ?? 0), (index) => ({
+          index,
           role: request.role,
         })),
+      ).pipe(
+        Effect.flatMap((parsedRequests) =>
+          deriveOwnerMnemonicsFromMasterSecret(masterSecret, parsedRequests),
+        ),
       ),
-    ]);
-    return await Effect.runPromise(
-      deriveOwnerMnemonicsFromMasterSecret(masterSecret, parsedRequests),
     );
   } catch {
     return null;

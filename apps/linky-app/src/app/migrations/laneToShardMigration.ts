@@ -52,7 +52,10 @@ import type {
   OwnerMetaRow,
   TransactionRow,
 } from "../../evolu";
-import { deriveEvoluOwnerMnemonicFromSlip39 } from "../../utils/slip39Nostr";
+import {
+  deriveEvoluOwnerMnemonicsFromSlip39,
+  type EvoluOwnerMnemonicRequest,
+} from "../../utils/slip39Nostr";
 import {
   safeLocalStorageGet,
   safeLocalStorageRemove,
@@ -159,13 +162,15 @@ export const readLegacyLaneIndexes = (
   return indexes;
 };
 
+const LANE_OWNER_DERIVATION_CHUNK = 8;
+
 /** The identity owner and every lane 0..index of every rotating scope. */
 export const deriveLegacyLaneOwners = async (
   slip39Seed: string,
   indexes: LegacyLaneIndexes,
 ): Promise<ReadonlyArray<Owner>> => {
-  const requests = [
-    { role: "identity" as const, index: 0 },
+  const requests: ReadonlyArray<EvoluOwnerMnemonicRequest> = [
+    { role: "identity", index: 0 },
     ...LEGACY_LANE_SCOPES.flatMap((scope) =>
       Array.from({ length: indexes[scope] + 1 }, (_, index) => ({
         role: scope,
@@ -173,19 +178,26 @@ export const deriveLegacyLaneOwners = async (
       })),
     ),
   ];
-  const mnemonics = await Promise.all(
-    requests.map((request) =>
-      deriveEvoluOwnerMnemonicFromSlip39(
-        slip39Seed,
-        request.role,
-        request.index,
-      ),
-    ),
+  const mnemonics = await deriveEvoluOwnerMnemonicsFromSlip39(
+    slip39Seed,
+    requests,
   );
-  return mnemonics.flatMap((mnemonic) => {
-    const owner = mnemonic === null ? null : laneOwnerFromMnemonic(mnemonic);
-    return owner === null ? [] : [owner];
-  });
+  if (mnemonics === null) return [];
+  const owners: Owner[] = [];
+  for (let i = 0; i < mnemonics.length; i += 1) {
+    const owner = laneOwnerFromMnemonic(mnemonics[i]!);
+    if (owner !== null) owners.push(owner);
+    // Yield between chunks of synchronous PBKDF2 derivations so the UI stays responsive.
+    if (
+      (i + 1) % LANE_OWNER_DERIVATION_CHUNK === 0 &&
+      i + 1 < mnemonics.length
+    ) {
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    }
+  }
+  return owners;
 };
 
 export interface LegacyLaneSnapshot {

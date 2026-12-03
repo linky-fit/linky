@@ -1,4 +1,5 @@
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
+import { Effect } from "effect";
 import React from "react";
 import { useRouting } from "../../../hooks/useRouting";
 import { runWrite } from "../../lib/storeWrite";
@@ -13,7 +14,7 @@ import {
   contactsOnboardingDismissedAtom,
 } from "../../state/shell/guide";
 import { useTranslation } from "../shell";
-import { useSetting, useSettingsRepository } from "../useLinksync";
+import { useSettingsRepository } from "../useLinksync";
 import { useWalletBalance } from "../wallet/useWalletInventory";
 import { useStopContactsGuide } from "./useContactsGuideControls";
 import {
@@ -24,11 +25,20 @@ import {
 /** Mirrors a dismissal into the synced setting, so the user's other devices hide the checklist too. */
 export const usePersistContactsOnboardingDismissed = () => {
   const settingsRepository = useSettingsRepository();
-  const dismissedSynced = useSetting("onboardingTutorial") === "dismissed";
+  const inFlightRef = React.useRef(false);
   return React.useCallback(() => {
-    if (dismissedSynced) return;
-    void runWrite(settingsRepository.set("onboardingTutorial", "dismissed"));
-  }, [dismissedSynced, settingsRepository]);
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    void runWrite(
+      Effect.flatMap(settingsRepository.get("onboardingTutorial"), (stored) =>
+        stored === "dismissed"
+          ? Effect.void
+          : settingsRepository.set("onboardingTutorial", "dismissed"),
+      ),
+    ).finally(() => {
+      inFlightRef.current = false;
+    });
+  }, [settingsRepository]);
 };
 
 /** The contacts onboarding checklist as the contacts tab shows it. */
