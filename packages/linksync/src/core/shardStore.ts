@@ -258,7 +258,11 @@ export interface ShardStore<
   ) => Effect.Effect<RotationOutcome, ShardDbError | UnknownScope>;
   /** The app owner plus every visible shard of every scope. */
   readonly syncOwners: () => Effect.Effect<ReadonlyArray<Owner>>;
-  /** Uses the owners in `syncOwners` and unuses the rest. */
+  /** The owners required to finish a sync round before `hydrated` turns true. */
+  readonly hydrationOwners: () => Effect.Effect<ReadonlyArray<Owner>>;
+  /** The owner ids currently subscribed for sync. */
+  readonly subscribedOwners: () => ReadonlyArray<OwnerId>;
+  /** Uses the owners currently needed for sync and unuses the rest. */
   readonly reconcileSync: () => Effect.Effect<void>;
   /**
    * Whether the store is hydrated: the app owner, and after it every shard
@@ -335,6 +339,8 @@ export interface ShardStoreOptions<
    */
   readonly holdWritesUntilHydrated?: boolean;
 }
+
+const HYDRATION_NEWEST_SHARDS = 2;
 
 const SYSTEM_COLUMNS = new Set([
   "ownerId",
@@ -474,26 +480,62 @@ export const createShardStore = <
     return owner;
   };
 
-  const readPointer = (scope: string) =>
-    Effect.map(db.readTable("shardPointer"), (rows) =>
-      rows.find(
-        (row) =>
-          row.ownerId === appOwner.id && row.scope === scope && isLive(row),
-      ),
+  let bootActive: Map<string, number> | null = null;
+  let syncActive = false;
+
+  const pointerFrom = (
+    pointers: ReadonlyArray<Row<S["shardPointer"]>>,
+    scope: string,
+  ) =>
+    pointers.find(
+      (row) =>
+        row.ownerId === appOwner.id && row.scope === scope && isLive(row),
     );
 
-  const activeIndex = (scope: string): Effect.Effect<number> =>
-    Effect.map(readPointer(scope), (pointer) => {
-      const observed = pointer?.index ?? 0;
-      const pending = pendingIndex.get(scope);
-      if (pending !== undefined && observed >= pending)
-        pendingIndex.delete(scope);
-      return Math.max(observed, pending ?? 0);
-    });
+  const readPointer = (scope: string) =>
+    Effect.map(db.readTable("shardPointer"), (pointers) =>
+      pointerFrom(pointers, scope),
+    );
 
-  const visibleShards = (scope: string): Effect.Effect<ReadonlyArray<Shard>> =>
+  const activeIndexFrom = (
+    pointers: ReadonlyArray<Row<S["shardPointer"]>>,
+    scope: string,
+  ): number => {
+    const pointer = pointerFrom(pointers, scope);
+    const observed = pointer?.index ?? 0;
+    const pending = pendingIndex.get(scope);
+    if (pending !== undefined && observed >= pending)
+      pendingIndex.delete(scope);
+    return Math.max(observed, pending ?? 0);
+  };
+
+  // Capture each scope's local active shard before the app owner syncs so a
+  // returning device blocks hydration only on its newest shards plus any
+  // rotations that happened while it was offline.
+  const captureBootActive = (
+    pointers: ReadonlyArray<Row<S["shardPointer"]>>,
+  ): void => {
+    if (bootActive !== null) return;
+    bootActive = new Map();
+    if (options.holdWritesUntilHydrated || db.isOwnerSynced(appOwner.id))
+      return;
+    for (const scope of Object.keys(scopes)) {
+      const pointer = pointerFrom(pointers, scope);
+      if (pointer?.index !== undefined && pointer.index !== null)
+        bootActive.set(scope, pointer.index);
+    }
+  };
+
+  const activeIndex = (scope: string): Effect.Effect<number> =>
+    Effect.map(db.readTable("shardPointer"), (pointers) =>
+      activeIndexFrom(pointers, scope),
+    );
+
+  const visibleShardsWith = (
+    scope: string,
+    active: number,
+  ): Effect.Effect<ReadonlyArray<Shard>> =>
     Effect.gen(function* () {
-      const active = yield* activeIndex(scope);
       const policy = definition(scope);
       const window = visibleIndexes(policy, active);
       if (policy.owner === "app" || policy.forget === "never")
@@ -502,20 +544,26 @@ export const createShardStore = <
           owner: shardOwner(scope, index),
         }));
       if (!initialized.has(scope)) {
-        const localRows = yield* Effect.forEach(policy.tables, (table) =>
-          db.readTable(table),
-        );
-        if (!initialized.has(scope)) {
+        const saved = options.retention?.get(scope);
+        if (saved !== undefined) {
           initialized.add(scope);
-          const saved = options.retention?.get(scope);
-          if (saved === undefined) {
-            const localOwners = new Set(
-              localRows.flat().map((row) => row.ownerId),
-            );
-            for (let index = 0; index <= active; index += 1) {
-              if (localOwners.has(shardOwner(scope, index).id)) {
-                retain(scope, index);
-                break;
+        } else {
+          const localRows = yield* Effect.forEach(
+            policy.tables,
+            (table) => db.readTable(table),
+            { concurrency: "unbounded" },
+          );
+          if (!initialized.has(scope)) {
+            initialized.add(scope);
+            if (options.retention?.get(scope) === undefined) {
+              const localOwners = new Set(
+                localRows.flat().map((row) => row.ownerId),
+              );
+              for (let index = 0; index <= active; index += 1) {
+                if (localOwners.has(shardOwner(scope, index).id)) {
+                  retain(scope, index);
+                  break;
+                }
               }
             }
           }
@@ -529,6 +577,11 @@ export const createShardStore = <
         return { index, owner: shardOwner(scope, index) };
       });
     });
+
+  const visibleShards = (scope: string): Effect.Effect<ReadonlyArray<Shard>> =>
+    Effect.flatMap(activeIndex(scope), (active) =>
+      visibleShardsWith(scope, active),
+    );
 
   const retainBeforeWrite = (scope: string) =>
     Effect.gen(function* () {
@@ -839,9 +892,18 @@ export const createShardStore = <
   const visibleShardsByScope = (): Effect.Effect<
     ReadonlyArray<readonly [string, ReadonlyArray<Shard>]>
   > =>
-    Effect.forEach(Object.keys(scopes), (scope) =>
-      Effect.map(visibleShards(scope), (shards) => [scope, shards] as const),
-    );
+    Effect.flatMap(db.readTable("shardPointer"), (pointers) => {
+      captureBootActive(pointers);
+      return Effect.forEach(
+        Object.keys(scopes),
+        (scope) =>
+          Effect.map(
+            visibleShardsWith(scope, activeIndexFrom(pointers, scope)),
+            (shards) => [scope, shards] as const,
+          ),
+        { concurrency: "unbounded" },
+      );
+    });
 
   // Revalidate against persisted retention synchronously after all async reads
   // finish, so a sibling-tab forget that landed mid-pass cannot be re-subscribed.
@@ -866,39 +928,96 @@ export const createShardStore = <
     return [...byId.values()];
   };
 
+  // On a returning device whose local DB already holds retired shards, only the
+  // app owner, non-rotating scopes, the newest shards of each rotating scope
+  // and any shards created while offline block hydration. Restored and fresh
+  // devices still wait for every visible shard.
+  const blockingOwners = (
+    perScope: ReadonlyArray<readonly [string, ReadonlyArray<Shard>]>,
+  ): ReadonlyArray<Owner> => {
+    if (options.holdWritesUntilHydrated) return currentSyncOwners(perScope);
+    const byId = new Map<OwnerId, Owner>([[appOwner.id, appOwner]]);
+    for (const [scope, shards] of perScope) {
+      const policy = definition(scope);
+      const active = shards[shards.length - 1]?.index ?? 0;
+      let first = 0;
+      if (policy.owner === "shard" && policy.forget !== "never") {
+        syncSavedRetention(scope);
+        first = Math.min(
+          retainedFrom.get(scope) ?? active,
+          visibleIndexes(policy, active)[0] ?? 0,
+        );
+      }
+      if (policy.owner === "shard" && policy.rotation !== null) {
+        const prevActive = bootActive?.get(scope) ?? 0;
+        const newestWindowStart = Math.max(
+          0,
+          active - (HYDRATION_NEWEST_SHARDS - 1),
+        );
+        first = Math.max(first, Math.min(newestWindowStart, prevActive));
+      }
+      for (const shard of shards)
+        if (shard.index >= first) byId.set(shard.owner.id, shard.owner);
+    }
+    return [...byId.values()];
+  };
+
   const syncOwners = (): Effect.Effect<ReadonlyArray<Owner>> =>
     Effect.map(visibleShardsByScope(), currentSyncOwners);
 
-  const reconcileSync = (): Effect.Effect<void> =>
-    Effect.map(visibleShardsByScope(), (perScope) => {
-      const wanted = currentSyncOwners(perScope);
-      const wantedIds = new Set(wanted.map((owner) => owner.id));
-      for (const owner of wanted)
-        if (!usedOwners.has(owner.id))
-          usedOwners.set(owner.id, db.useOwner(owner));
-      for (const [id, unuse] of usedOwners)
-        if (!wantedIds.has(id)) {
-          unuse();
-          usedOwners.delete(id);
-        }
-    });
+  const hydrationOwners = (): Effect.Effect<ReadonlyArray<Owner>> =>
+    Effect.map(visibleShardsByScope(), blockingOwners);
+
+  const subscribedOwners = (): ReadonlyArray<OwnerId> => [...usedOwners.keys()];
+
+  const applyUsedOwners = (wanted: ReadonlyArray<Owner>): void => {
+    const wantedIds = new Set(wanted.map((owner) => owner.id));
+    for (const owner of wanted)
+      if (!usedOwners.has(owner.id))
+        usedOwners.set(owner.id, db.useOwner(owner));
+    for (const [id, unuse] of usedOwners)
+      if (!wantedIds.has(id)) {
+        unuse();
+        usedOwners.delete(id);
+      }
+  };
 
   let isHydrated = false;
   const hydrationListeners = new Set<() => void>();
   let watchingHydration = false;
 
+  const reconcileSync = (): Effect.Effect<void> =>
+    Effect.map(visibleShardsByScope(), (perScope) => {
+      syncActive = true;
+      if (isHydrated) {
+        applyUsedOwners(currentSyncOwners(perScope));
+        return;
+      }
+      const priority = blockingOwners(perScope);
+      if (priority.every((owner) => db.isOwnerSynced(owner.id))) {
+        applyUsedOwners(currentSyncOwners(perScope));
+        return;
+      }
+      applyUsedOwners(priority);
+      watchHydration();
+    });
+
   // Retention waits for hydration: before it, a fresh device's windows are provisional.
   const checkHydration: Effect.Effect<boolean> = Effect.gen(function* () {
     if (isHydrated) return true;
-    const owners = yield* syncOwners();
-    if (!owners.every((owner) => db.isOwnerSynced(owner.id))) return false;
+    const perScope = yield* visibleShardsByScope();
+    const required = blockingOwners(perScope);
+    if (!required.every((owner) => db.isOwnerSynced(owner.id))) return false;
     if (isHydrated) return true;
     isHydrated = true;
-    yield* Effect.forEach(Object.keys(scopes), retainBeforeWrite, {
-      discard: true,
-    });
+    for (const [scope, shards] of perScope) {
+      const policy = definition(scope);
+      if (policy.owner === "shard" && policy.forget !== "never")
+        retain(scope, shards[0]?.index ?? 0);
+    }
     for (const listener of hydrationListeners) listener();
     hydrationListeners.clear();
+    if (syncActive) applyUsedOwners(currentSyncOwners(perScope));
     return true;
   });
 
@@ -1170,9 +1289,10 @@ export const createShardStore = <
     const seen = new Map<string, number>();
     const check = Effect.gen(function* () {
       yield* reconcileSync();
+      const pointers = yield* db.readTable("shardPointer");
       for (const scope of scopeNames) {
         if (definition(scope).owner === "app") continue;
-        const index = yield* activeIndex(scope);
+        const index = activeIndexFrom(pointers, scope);
         const previous = seen.get(scope);
         seen.set(scope, index);
         if (previous === undefined || previous === index) continue;
@@ -1236,6 +1356,8 @@ export const createShardStore = <
     rotate,
     maybeRotate,
     syncOwners,
+    hydrationOwners,
+    subscribedOwners,
     reconcileSync,
     hydrated: checkHydration,
     subscribeHydration,

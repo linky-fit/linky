@@ -381,30 +381,74 @@ describe("evolu shard db", () => {
     expect(heard).toEqual(["synced"]);
   });
 
-  it("loads the tables read so far afresh before it counts an owner synced", async () => {
+  it("loads a table afresh lazily on the next read after an owner completes, without eager scans", async () => {
     const fake = fakeEvolu();
     const syncState = syncStore();
     const db = open(fake.runtime, { syncState });
     const owner = testAppOwner();
     await Effect.runPromise(db.readTable("shardPointer"));
+    await Effect.runPromise(db.readTable("contact"));
+    expect(fake.fresh).toEqual([]);
 
     syncState.set(stateWith([owner.id]));
     await settle();
-    expect(fake.fresh).toEqual(fake.queries);
     expect(db.isOwnerSynced(owner.id)).toBe(true);
+    // Completing sync does not eagerly scan every table read so far.
+    expect(fake.fresh).toEqual([]);
+
+    // The first read after sync loads afresh; a second read uses the cache again.
+    await Effect.runPromise(db.readTable("shardPointer"));
+    expect(fake.fresh).toHaveLength(1);
+    await Effect.runPromise(db.readTable("shardPointer"));
+    expect(fake.fresh).toHaveLength(1);
   });
 
-  it("keeps an owner unsynced while the fresh load fails", async () => {
+  it("retries fresh loading after a failed fresh read instead of caching it", async () => {
     const fake = fakeEvolu();
     const syncState = syncStore();
     const db = open(fake.runtime, { syncState });
     const owner = testAppOwner();
-    await Effect.runPromise(db.readTable("shardPointer"));
-    fake.failFreshLoads();
-
     syncState.set(stateWith([owner.id]));
     await settle();
-    expect(db.isOwnerSynced(owner.id)).toBe(false);
+    expect(db.isOwnerSynced(owner.id)).toBe(true);
+
+    fake.failFreshLoads();
+    const failed = await Effect.runPromise(
+      Effect.exit(db.readTable("shardPointer")),
+    );
+    expect(failed._tag).toBe("Failure");
+    expect(fake.queries).toEqual([]);
+
+    const again = await Effect.runPromise(
+      Effect.exit(db.readTable("shardPointer")),
+    );
+    expect(again._tag).toBe("Failure");
+    expect(fake.queries).toEqual([]);
+  });
+
+  it("ignores unrelated tenant owners once useOwner has registered owners", async () => {
+    const fake = fakeEvolu();
+    const syncState = syncStore();
+    const db = open(fake.runtime, { syncState });
+    const tracked = testAppOwner(1);
+    const unrelated = testAppOwner(2);
+    const unuse = db.useOwner(tracked);
+    let heard = 0;
+    db.subscribeOwnerSync(() => {
+      heard += 1;
+    });
+
+    syncState.set(stateWith([unrelated.id]));
+    await settle();
+    expect(db.isOwnerSynced(unrelated.id)).toBe(false);
+    expect(heard).toBe(0);
+
+    syncState.set(stateWith([unrelated.id, tracked.id]));
+    await settle();
+    expect(db.isOwnerSynced(tracked.id)).toBe(true);
+    expect(heard).toBe(1);
+    unuse();
+    unuse();
   });
 
   it("takes owners whose route completed before the db was created", async () => {

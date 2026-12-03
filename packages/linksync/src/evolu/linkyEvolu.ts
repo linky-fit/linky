@@ -104,7 +104,7 @@ export type LinkyEvoluEvent =
     }
   | {
       readonly _tag: "ShardsSubscribed";
-      readonly reason: "boot" | "rotation";
+      readonly reason: "boot" | "rotation" | "background";
       /** The app owner first, then every subscribed shard owner. */
       readonly owners: ReadonlyArray<OwnerId>;
     }
@@ -371,11 +371,6 @@ const reportSyncFailures = (
   report();
 };
 
-const syncOwnerIds = (store: LinkyStore): Promise<ReadonlyArray<OwnerId>> =>
-  Effect.runPromise(store.syncOwners()).then((owners) =>
-    owners.map((owner) => owner.id),
-  );
-
 /**
  * The account's shard store over this database. The store subscribes the app
  * owner and every visible shard for its lifetime and follows its pointers, so
@@ -432,11 +427,13 @@ export const openLinkyStore = async (
       },
     },
   );
-  const reportSubscribed = (reason: "boot" | "rotation") => {
+  const reportSubscribed = (reason: "boot" | "rotation" | "background") => {
     if (onEvent)
-      void syncOwnerIds(store).then((owners) =>
-        onEvent({ _tag: "ShardsSubscribed", reason, owners }),
-      );
+      onEvent({
+        _tag: "ShardsSubscribed",
+        reason,
+        owners: store.subscribedOwners(),
+      });
   };
   await Effect.runPromise(store.reconcileSync());
   reportSubscribed("boot");
@@ -449,10 +446,21 @@ export const openLinkyStore = async (
     reportSubscribed("rotation");
   });
   store.subscribeHydration(() => {
-    if (onEvent)
-      void syncOwnerIds(store).then((owners) =>
-        onEvent({ _tag: "AccountHydrated", owners }),
-      );
+    if (!onEvent) return;
+    const hydratedOwners = store.subscribedOwners();
+    onEvent({
+      _tag: "AccountHydrated",
+      owners: hydratedOwners,
+    });
+    queueMicrotask(() => {
+      const after = store.subscribedOwners();
+      if (after.length > hydratedOwners.length)
+        onEvent({
+          _tag: "ShardsSubscribed",
+          reason: "background",
+          owners: after,
+        });
+    });
   });
   void Effect.runPromise(store.repairPointers()).then(
     (repairs) => {
