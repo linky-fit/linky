@@ -4,6 +4,7 @@ import { expect, type Page } from "@playwright/test";
 import { Schema } from "effect";
 import { mintUrl } from "../../../packages/linkshu/tests/integration/helpers";
 import type { SeededAccountSummary } from "../src/devtools/e2e/seedAccountHistory";
+import { CONTACTS_ONBOARDING_DISMISSED_STORAGE_KEY } from "../src/utils/constants";
 import {
   LOAD_COUNTER_KEY,
   waitForNetworkReady,
@@ -154,10 +155,10 @@ const seedLegacyLanePointers = async (page: Page): Promise<number> => {
     );
   }
   // Mark first-run migration completed, replicating a returning device during the grace period.
-  await page.evaluate(() => {
+  await page.evaluate((onboardingDismissedKey) => {
     localStorage.setItem("linky.laneMigration.done.v1", "1");
-    localStorage.setItem("linky.contactsOnboardingDismissed.v1", "1");
-  });
+    localStorage.setItem(onboardingDismissedKey, "1");
+  }, CONTACTS_ONBOARDING_DISMISSED_STORAGE_KEY);
   return (
     1 + LEGACY_LANE_POINTERS.reduce((total, [, index]) => total + index + 1, 0)
   );
