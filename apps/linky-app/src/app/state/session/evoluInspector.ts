@@ -9,7 +9,7 @@ import { getUnknownErrorMessage } from "../../../utils/unknown";
 const SLOW_WRITE_MS = 250;
 
 export const reportShardsSubscribed = (
-  reason: "boot" | "rotation" | "forget",
+  reason: "boot" | "rotation" | "background" | "forget",
   owners: ReadonlyArray<OwnerId>,
 ): void => {
   if (!getInspectorEmissionEnabled()) return;

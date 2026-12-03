@@ -21,7 +21,7 @@ Reads and writes are `Effect`s. Errors are `ShardDbError` (the port rejected or 
 
 ## Lifecycle
 
-1. `reconcileSync()` right after creating the store. Sync uses the app owner plus every visible shard of every scope, and nothing else is subscribed. After reading pointers and tables, `syncOwners()` and `reconcileSync()` revalidate synchronously against persisted retention so a sibling tab's confirmed `forget` cannot be undone by a mid-pass reconciliation re-subscribing a deleted shard.
+1. `reconcileSync()` right after creating the store. Before [hydration](#hydration) completes on a returning device, sync subscribes only the app owner and the priority shards required to hydrate; once hydrated, it subscribes every visible shard of every scope in the background, and nothing else is subscribed. After reading pointers and tables, `syncOwners()`, `hydrationOwners()` and `reconcileSync()` revalidate synchronously against persisted retention so a sibling tab's confirmed `forget` cannot be undone by a mid-pass reconciliation re-subscribing a deleted shard.
 2. `followPointers(onRotated)` once, kept for the store's lifetime. It reconciles subscriptions on its first read, on every pointer change, and after forgetting, so restored pointers already present when it starts subscribe their shards too. Later pointer changes report local and remote rotations through `onRotated`.
 3. Hold every write the user did not ask for until the store is [hydrated](#hydration), and every write on a device that has never been hydrated with the account (`holdWritesUntilHydrated`).
 4. `repairPointers()` once, in the background: it waits for hydration and then for the Evolu relay ([pointer repair](#pointer-repair)).
@@ -31,7 +31,7 @@ Reads and writes are `Effect`s. Errors are `ShardDbError` (the port rejected or 
 
 ## Hydration
 
-The store is hydrated once the app owner has finished a sync round with an Evolu relay and, after it, every shard its pointers make visible has too (the port's `isOwnerSynced`). Before that, reads show only what the device holds: on a restored device nothing, with every pointer at its provisional index 0. A write made then lands in the wrong shard or hides the account's copies, so background work waits.
+The store is hydrated once the app owner has finished a sync round with an Evolu relay and, after it, every required shard its pointers make visible has too (the port's `isOwnerSynced`). On a restored, empty, or write-holding device (`holdWritesUntilHydrated: true`), every visible shard is required before hydration. On a returning persistent device that already holds its local shards and pointers, only the app owner, non-rotating scopes, the newest two shards of each rotating scope, and any shards created while the device was offline (`hydrationOwners()`) block hydration; older retired shards subscribe in the background right after hydration. Before hydration, reads show only what the device holds: on a restored device nothing, with every pointer at its provisional index 0. A write made then lands in the wrong shard or hides the account's copies, so background work waits.
 
 - `hydrated` checks now and returns whether the store is hydrated; `subscribeHydration(listener)` fires once when it becomes so. The pair is a `LiveSource` (`useHydrated` in [react](./react.md)).
 - It latches: a later rotation or a lost connection does not undo it.
