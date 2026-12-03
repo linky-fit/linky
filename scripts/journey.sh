@@ -19,7 +19,7 @@
 #   bun run journey mint auto|hold|pending            hold: the main mint's invoices stay unpaid; pending: its payments out stay pending
 #   bun run journey latency <device> <ms>             delay every mint request of that browser
 #   bun run journey time <device> <tap> <until>       tap one locator, wait for another, print the time and the mint requests
-#   bun run journey bench [release] [playwright args] the payment benchmark of apps/linky-app/bench, on the head or the last release
+#   bun run journey bench [startup|payments] [release] [playwright args]  run a benchmark in apps/linky-app/bench on head or the last release
 #   bun run journey bank pay <czk> <variable symbol>  book a transfer at the fake MONETA
 #   bun run journey bitcoin <command>                 scripts/bitcoin-regtest.sh against this stack
 set -euo pipefail
@@ -225,11 +225,16 @@ case $command in
   # The last release is built with the Playwright hooks too, so it can be measured beside the head.
   bench)
     [ "$LINKY_JOURNEY_MINT_MODE" = auto ] || { echo "the benchmark needs: bun run journey mint auto" >&2 && exit 1; }
+    suite=payments.bench.ts
+    case ${1:-} in
+      startup) suite=startup.bench.ts; shift ;;
+      payments) suite=payments.bench.ts; shift ;;
+    esac
     target=head target_port=$LINKY_JOURNEY_HOOKED_PORT
     [ "${1:-}" = release ] && shift && target=release target_port=$LINKY_JOURNEY_LINKY_RELEASE_PORT
     cd "$root/apps/linky-app"
     BENCH_LABEL=${BENCH_LABEL:-$target} BENCH_BASE_URL="http://localhost:$target_port" \
-      bunx playwright test -c bench/playwright.config.ts payments.bench.ts "$@"
+      bunx playwright test -c bench/playwright.config.ts "$suite" "$@"
     ;;
   bank)
     [ "${1:-}" = pay ] || { echo "usage: bun run journey bank pay <czk> <variable symbol>" >&2 && exit 1; }
