@@ -828,6 +828,8 @@ export const createShardStore = <
     Effect.gen(function* () {
       if (incoming.length === 0) return { ingested: 0 };
       yield* whenHydrated;
+      for (const shard of yield* visibleShards(scope))
+        yield* whenOwnerSynced(shard.owner.id);
       const { copies } = yield* shardCopies(scope, table);
       const known = new Map(copies.map((row) => [row.id, row]));
       const active = yield* activeOwner(scope);
@@ -1005,6 +1007,7 @@ export const createShardStore = <
   // Retention waits for hydration: before it, a fresh device's windows are provisional.
   const checkHydration: Effect.Effect<boolean> = Effect.gen(function* () {
     if (isHydrated) return true;
+    if (!db.isOwnerSynced(appOwner.id)) return false;
     const perScope = yield* visibleShardsByScope();
     const required = blockingOwners(perScope);
     if (!required.every((owner) => db.isOwnerSynced(owner.id))) return false;
