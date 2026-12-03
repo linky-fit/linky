@@ -23,6 +23,12 @@ export const shardRows = (
     { scope, table },
   );
 
+export const appOwnerId = (page: Page): Promise<string> =>
+  page.evaluate(() => {
+    if (!window.__linkyE2E) throw new Error("test hooks missing");
+    return window.__linkyE2E.appOwnerId();
+  });
+
 export const shardOwnerId = (
   page: Page,
   scope: string,
