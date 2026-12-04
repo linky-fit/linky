@@ -4,7 +4,7 @@ import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import type { ProxyPaymentPayerContact } from "@linky-fit/linky-core/types/appTypes";
 import { router } from "expo-router";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import { byTestId, press } from "../../test/dom";
+import { buttonNamed, byTestId, press } from "../../test/dom";
 import { render } from "../../test/render";
 
 const t = (key: keyof typeof translations.en) => translations.en[key];
@@ -32,6 +32,15 @@ vi.mock("@linky-fit/linky-core/react/profile/useProfileStatusEditor", () => ({
   }),
 }));
 
+const notifications = vi.hoisted(() => ({
+  enabled: true,
+  isBusy: false,
+  setEnabled: vi.fn<(enabled: boolean) => Promise<boolean>>(),
+}));
+vi.mock("../push/useNotificationsSwitch", () => ({
+  useNotificationsSwitch: () => notifications,
+}));
+
 import { ProxyPaymentsScreen } from "./ProxyPaymentsScreen";
 
 beforeEach(() => {
@@ -49,6 +58,8 @@ beforeEach(() => {
   ];
   fake.selected = [];
   fake.toggle.mockReset();
+  notifications.enabled = true;
+  notifications.setEnabled.mockReset();
   vi.mocked(router.push).mockClear();
 });
 
@@ -74,4 +85,26 @@ describe("the proxy payments page", () => {
     );
     expect(fake.toggle).toHaveBeenCalledWith("EUR");
   });
+
+  it.each([
+    [true, ["EUR"]],
+    [false, []],
+  ])(
+    "asks for notifications before advertising a currency; granted=%s",
+    async (granted, toggled) => {
+      notifications.enabled = false;
+      notifications.setEnabled.mockResolvedValue(granted);
+      await render(<ProxyPaymentsScreen />, makeTestAppRegistry());
+      await press(
+        document.querySelector<HTMLElement>(
+          `[aria-label="${t("proxyPaymentsProvideEur")}"]`,
+        ),
+      );
+      expect(fake.toggle).not.toHaveBeenCalled();
+
+      await press(buttonNamed(document.body, t("enable")));
+      expect(notifications.setEnabled).toHaveBeenCalledWith(true);
+      expect(fake.toggle.mock.calls.flat()).toEqual(toggled);
+    },
+  );
 });

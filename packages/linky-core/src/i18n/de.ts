@@ -214,6 +214,7 @@ export const de = {
   profileReadRetry: "Erneut versuchen",
   screenNotBuilt: "Dieser Bildschirm ist noch nicht fertig.",
   notBuiltYet: "Noch nicht fertig",
+  notAvailableYet: "Noch nicht verfügbar",
 
   paymentsHistoryEmpty:
     "Hier erscheinen Zahlungen, die du sendest und empfängst.",

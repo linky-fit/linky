@@ -210,6 +210,7 @@ export const sk = {
   profileReadRetry: "Skúsiť znova",
   screenNotBuilt: "Táto obrazovka ešte nie je hotová.",
   notBuiltYet: "Zatiaľ nie je hotové",
+  notAvailableYet: "Zatiaľ nie je k dispozícii",
 
   paymentsHistoryEmpty: "Tu sa zobrazia platby, ktoré pošlete a prijmete.",
   paymentsHistoryFee: "Poplatok",
