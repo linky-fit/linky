@@ -4,6 +4,47 @@ import { makeWebLocks } from "../../test/webLocks";
 
 vi.mock("./config", () => ({ appConfig: { appVersion: "test" } }));
 
+/** The wipe's Evolu runs: their error store, as Evolu sets it, and whether each was disposed. */
+const evoluRuns = vi.hoisted(() => {
+  const runs: Array<{
+    readonly setError: (error: unknown) => void;
+    readonly dispose: () => Promise<void>;
+    disposed: boolean;
+  }> = [];
+  return runs;
+});
+
+vi.mock("./browserEvoluRun.web", () => ({
+  registerEvoluWorkerProbe: () => {},
+  createEvoluRun: () => {
+    let error: unknown = null;
+    const listeners = new Set<() => void>();
+    const entry = {
+      disposed: false,
+      setError: (next: unknown) => {
+        error = next;
+        for (const listener of listeners) listener();
+      },
+      dispose: async () => {
+        entry.disposed = true;
+      },
+    };
+    evoluRuns.push(entry);
+    return {
+      deps: {
+        evoluError: {
+          get: () => error,
+          subscribe: (listener: () => void) => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+          },
+        },
+      },
+      [Symbol.asyncDispose]: entry.dispose,
+    };
+  },
+}));
+
 const loadGuard = async () => {
   vi.resetModules();
   const guard = await import("./bootGuard");
@@ -135,5 +176,92 @@ describe("bootGuard", () => {
     releaseOtherTab();
     await expect(wiping).resolves.toBe("restart");
     expect(seen).toEqual(["linky-boot-paused", "linky-boot-resumed"]);
+  });
+
+  describe("a local data wipe that does not finish", () => {
+    const setup = async () => {
+      evoluRuns.length = 0;
+      const locks = makeWebLocks();
+      vi.stubGlobal("navigator", { ...navigator, locks });
+      const { guard } = await loadGuard();
+      const walletWorkCanStart = () =>
+        locks.request("linky.walletWork", { mode: "shared" }, () => true);
+      return { guard, walletWorkCanStart };
+    };
+    const never = new Promise<never>(() => {});
+
+    it("fails once its delete has run 90 s, disposes its run and lets wallet work go", async () => {
+      vi.useFakeTimers();
+      const { guard, walletWorkCanStart } = await setup();
+
+      const wiping = guard.holdWalletWorkForWipe(async (startRun) => {
+        const { bound } = startRun();
+        await bound(Promise.resolve(), "open");
+        return bound(never, "delete");
+      });
+      const failure = expect(wiping).rejects.toThrow(
+        "Timed out wiping local database",
+      );
+      await vi.advanceTimersByTimeAsync(90_000);
+      await failure;
+
+      expect(evoluRuns.map((run) => run.disposed)).toEqual([true]);
+      await expect(walletWorkCanStart()).resolves.toBe(true);
+    });
+
+    it("fails once its open has run 15 s", async () => {
+      vi.useFakeTimers();
+      const { guard } = await setup();
+
+      const wiping = guard.holdWalletWorkForWipe((startRun) =>
+        startRun().bound(never, "open"),
+      );
+      const failure = expect(wiping).rejects.toThrow(
+        "Timed out opening local database for wipe",
+      );
+      await vi.advanceTimersByTimeAsync(15_000);
+      await failure;
+      expect(evoluRuns.map((run) => run.disposed)).toEqual([true]);
+    });
+
+    it("fails at once when Evolu refuses the database while it opens, or the worker cannot load while it deletes", async () => {
+      const { guard } = await setup();
+
+      const refused = guard.holdWalletWorkForWipe((startRun) =>
+        startRun().bound(never, "open"),
+      );
+      await vi.waitFor(() => expect(evoluRuns).toHaveLength(1));
+      evoluRuns[0]?.setError({ type: "OtherBuildRunningError" });
+      await expect(refused).rejects.toThrow("Could not wipe local database");
+
+      const workerFailed = guard.holdWalletWorkForWipe(async (startRun) => {
+        const { bound } = startRun();
+        await bound(Promise.resolve(), "open");
+        return bound(never, "delete");
+      });
+      await vi.waitFor(() => expect(evoluRuns).toHaveLength(2));
+      evoluRuns[1]?.setError({
+        type: "UnknownError",
+        error: { message: "The SharedWorker failed to load." },
+      });
+      await expect(workerFailed).rejects.toThrow(
+        "Could not wipe local database",
+      );
+      expect(evoluRuns.map((run) => run.disposed)).toEqual([true, true]);
+    });
+
+    it("stops when the page enters the back-forward cache", async () => {
+      const { guard } = await setup();
+
+      const wiping = guard.holdWalletWorkForWipe((startRun) =>
+        startRun().bound(never, "delete"),
+      );
+      await vi.waitFor(() => expect(evoluRuns).toHaveLength(1));
+      window.dispatchEvent(
+        new PageTransitionEvent("pagehide", { persisted: true }),
+      );
+      await expect(wiping).rejects.toThrow("back-forward cache");
+      expect(evoluRuns[0]?.disposed).toBe(true);
+    });
   });
 });

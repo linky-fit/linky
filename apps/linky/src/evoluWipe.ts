@@ -1,5 +1,6 @@
 import { appOwnerFromMnemonic } from "@linky-fit/linksync";
 import {
+  type EvoluRun,
   markAwaitingFirstHydration,
   openLinkyEvolu,
   toEvoluTransports,
@@ -24,6 +25,17 @@ const strictKv = (kv: KeyValuePort) => ({
   },
 });
 
+/** The Evolu run a wipe opens the database on, and how long it may take to open it and to delete it. */
+export interface WipeRun {
+  readonly run: EvoluRun;
+  readonly bound: <T>(work: Promise<T>, step: "open" | "delete") => Promise<T>;
+}
+
+const unboundedRun = (): WipeRun => ({
+  run: createEvoluRun(),
+  bound: (work) => work,
+});
+
 /**
  * Deletes the account's local Evolu data the user cleared, before anything
  * opens it; `restart` when it did. Nothing else runs yet, so no wallet work
@@ -35,6 +47,7 @@ export const finishPendingEvoluWipe = async (
   kv: KeyValuePort,
   session: SessionState,
   relayUrls: ReadonlyArray<string>,
+  startRun: () => WipeRun = unboundedRun,
 ): Promise<"none" | "restart"> => {
   const pending = readPendingEvoluWipe(kv);
   if (pending === null) return "none";
@@ -48,19 +61,23 @@ export const finishPendingEvoluWipe = async (
   // Unreadable secrets leave the wipe for a boot that can name the account.
   if (mnemonic === null || owner === null) return "none";
   const stillPending = () => readPendingEvoluWipe(kv)?.token === pending.token;
-  const evolu = await openLinkyEvolu(createEvoluRun(), {
-    mnemonic,
-    relayUrls: [],
-    memoryOnly: false,
-    // Given a callback, Evolu leaves the one restart to the caller.
-    onDatabaseDeleted: () => {
-      if (stillPending()) kv.removeItem(EVOLU_WIPE_PENDING_STORAGE_KEY);
-    },
-  });
+  const { run, bound } = startRun();
+  const evolu = await bound(
+    openLinkyEvolu(run, {
+      mnemonic,
+      relayUrls: [],
+      memoryOnly: false,
+      // Given a callback, Evolu leaves the one restart to the caller.
+      onDatabaseDeleted: () => {
+        if (stillPending()) kv.removeItem(EVOLU_WIPE_PENDING_STORAGE_KEY);
+      },
+    }),
+    "open",
+  );
   if (toEvoluTransports(relayUrls).length > 0)
     markAwaitingFirstHydration(strictKv(kv), mnemonic);
   // The restart that follows ends this instance with the JS context.
-  const deleted = await evolu.deleteDatabase();
+  const deleted = await bound(evolu.deleteDatabase(), "delete");
   if (!deleted.ok)
     throw new Error("Could not clear the local database", {
       cause: deleted.error,
