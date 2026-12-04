@@ -1,0 +1,9 @@
+{
+  "extends": "../../../packages/config/tsconfig/node.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.scripts.tsbuildinfo",
+    "noEmit": true,
+    "types": ["bun", "node"]
+  },
+  "include": ["*.ts"]
+}
