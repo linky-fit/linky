@@ -53,6 +53,7 @@ export const deviceKv: KeyValuePort = {
 
 /** Deletes every device-local entry, wallet state included. */
 export const clearDeviceStorage = (): void => {
-  Storage.clearSync();
   deviceOnly().clearSync();
+  // Last, as this table holds the sign-out marker that retries an unfinished clear at the next start.
+  Storage.clearSync();
 };

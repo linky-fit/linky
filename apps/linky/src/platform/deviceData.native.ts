@@ -85,7 +85,16 @@ export const finishPendingSignOut = async (): Promise<
     },
   );
   if (notCleared !== null || !logCleared) return "secretsUnavailable";
-  clearDeviceStorage();
+  try {
+    clearDeviceStorage();
+  } catch (error) {
+    reportAppLog({
+      tag: "auth.logoutDeviceStorageNotCleared",
+      summary: "The device's key-value storage was not erased",
+      payload: { error: getUnknownErrorMessage(error, "unknown") },
+    });
+    return "secretsUnavailable";
+  }
   return "restart";
 };
 

@@ -22,7 +22,10 @@ vi.mock("./deviceStorage.native", () => ({
     getItem: (key: string) => phone.kv.get(key) ?? null,
     setItem: (key: string, value: string) => void phone.kv.set(key, value),
   },
-  clearDeviceStorage: () => phone.kv.clear(),
+  clearDeviceStorage: () => {
+    if (phone.failing.has("deviceStorage")) throw new Error("disk I/O error");
+    phone.kv.clear();
+  },
 }));
 
 vi.mock("../inspector/appInspector", () => ({
@@ -99,11 +102,19 @@ describe("logging out on a phone", () => {
     expect(signedOutWithNothingLeft()).toBe(true);
   });
 
-  it("erases the identity and the inspector's log each whatever the other does, and keeps the logout pending until both are gone", async () => {
+  it("erases the identity and the inspector's log each whatever the other does, and keeps the logout pending until they and the key-value storage are gone", async () => {
     await signInAndLogOut();
     phone.failing.add("secureStore");
     await expect(finishPendingSignOut()).resolves.toBe("secretsUnavailable");
     expect(phone.inspectorLogRows).toBe(0);
+    expect(phone.kv.get("linky.logoutPending")).toBe(phone.database);
+    phone.failing.clear();
+    await expect(finishPendingSignOut()).resolves.toBe("restart");
+    expect(signedOutWithNothingLeft()).toBe(true);
+
+    await signInAndLogOut();
+    phone.failing.add("deviceStorage");
+    await expect(finishPendingSignOut()).resolves.toBe("secretsUnavailable");
     expect(phone.kv.get("linky.logoutPending")).toBe(phone.database);
     phone.failing.clear();
     await expect(finishPendingSignOut()).resolves.toBe("restart");
