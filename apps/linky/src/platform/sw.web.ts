@@ -205,6 +205,14 @@ async function openByMessage(
   await client.focus();
 }
 
+function setAppBadge(): void {
+  if ("setAppBadge" in navigator) {
+    navigator.setAppBadge().catch(() => {
+      // ignore badge failures
+    });
+  }
+}
+
 function hasVisibleWindowClient(clientList: readonly WindowClient[]): boolean {
   return clientList.some(
     (client) => client.focused || client.visibilityState === "visible",
@@ -626,15 +634,14 @@ self.addEventListener("push", (event) => {
     title: envelope.title ?? "Linky",
   });
 
-  if ("setAppBadge" in navigator) {
-    navigator.setAppBadge().catch(() => {
-      // ignore badge failures
-    });
-  }
+  const onlyOwnIdentity = serviceWorkerConfig().onlyOwnIdentity === true;
+  if (!onlyOwnIdentity) setAppBadge();
 
   console.info("[linky][sw] push received", data);
   event.waitUntil(
     (async () => {
+      const forOwnIdentity = !onlyOwnIdentity || (await isForOwnIdentity(data));
+      if (onlyOwnIdentity && forOwnIdentity) setAppBadge();
       const clientList = await getWindowClients();
       const isReminder = data.type === RECURRING_REMINDER_TYPE;
       // A running app cancels its reminders, so one that arrives always shows.
@@ -654,10 +661,7 @@ self.addEventListener("push", (event) => {
         ]);
         return;
       }
-      if (
-        serviceWorkerConfig().onlyOwnIdentity &&
-        !(await isForOwnIdentity(data))
-      ) {
+      if (!forOwnIdentity) {
         logSw("notification dropped because the push is for another identity", {
           data,
         });
@@ -679,6 +683,17 @@ self.addEventListener("push", (event) => {
       const decryptedMessage = isReminder
         ? null
         : await decryptIncomingMessageBody(envelope).catch(() => null);
+      // The identity can change while the wrap is fetched; what was read under the old one is not shown.
+      if (onlyOwnIdentity && !(await isForOwnIdentity(data))) {
+        logSw(
+          "notification dropped because the identity changed while it was read",
+          {
+            data,
+          },
+        );
+        await reportPushOutcome(data, "dropped");
+        return;
+      }
       const fallbackBody =
         reminderCopy?.body ??
         (typeof envelope.body === "string" && envelope.body.trim().length > 0
