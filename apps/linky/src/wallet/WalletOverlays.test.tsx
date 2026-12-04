@@ -89,10 +89,10 @@ const renderInvoice = async (amountSat: number) => {
 const confirmButton = () => byTestId(document.body, "payment-confirm");
 
 describe("WalletOverlays", () => {
-  it("enables Pay only once the invoice is priced, showing the most the fee can be", async () => {
+  it("enables Pay while the fee is still being estimated, then shows the most it can be", async () => {
     const { registry } = await renderInvoice(50);
     expect(document.body.textContent).toContain("Estimating the fee…");
-    expect(confirmButton()?.hasAttribute("disabled")).toBe(true);
+    expect(confirmButton()?.hasAttribute("disabled")).toBe(false);
     await act(async () =>
       registry.set(lightningInvoiceQuoteAtom, {
         invoice: INVOICE,
@@ -101,6 +101,22 @@ describe("WalletOverlays", () => {
     );
     expect(document.body.textContent).toContain("Plus up to 3 sat in fees");
     expect(confirmButton()?.hasAttribute("disabled")).toBe(false);
+  });
+
+  it("pays when the fee could not be estimated, letting the payment ask the mint itself", async () => {
+    const { registry, wallet } = await renderInvoice(50);
+    await act(async () =>
+      registry.set(lightningInvoiceQuoteAtom, {
+        invoice: INVOICE,
+        outcome: { _tag: "Failed", detail: "mint said no" },
+      }),
+    );
+    expect(confirmButton()?.hasAttribute("disabled")).toBe(false);
+    await act(async () => confirmButton()?.click());
+    await act(async () => wallet.settle());
+    expect(
+      wallet.commands.confirmLightningInvoicePayment,
+    ).toHaveBeenCalledTimes(1);
   });
 
   it("confirms a double-tapped invoice once", async () => {
