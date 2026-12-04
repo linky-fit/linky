@@ -29,7 +29,11 @@ import type {
   WrapInboxEvent,
 } from "@linky-fit/linkstr";
 import { Effect, Schema } from "effect";
-import { createHandlerBoundToURL, precacheAndRoute } from "workbox-precaching";
+import {
+  createHandlerBoundToURL,
+  precacheAndRoute,
+  type PrecacheEntry,
+} from "workbox-precaching";
 import { ExpirationPlugin } from "workbox-expiration";
 import { NavigationRoute, registerRoute } from "workbox-routing";
 import { CacheFirst } from "workbox-strategies";
@@ -58,6 +62,8 @@ declare const self: ServiceWorkerGlobalScope;
 
 /** What one app's build of the worker brings from its configuration. */
 export interface ServiceWorkerConfig {
+  /** The precache list, read in the entry: the dev server injects it only there. */
+  readonly precacheManifest: Array<PrecacheEntry | string>;
   readonly readRelays: () => RelayUrl[];
   readonly allowInsecureLocalhostRelays: boolean;
   readonly onchainOperator: OnchainOperator | null;
@@ -74,6 +80,7 @@ let configured: ServiceWorkerConfig | null = null;
 /** Each app's worker entry calls this while the worker script first runs, before any event. */
 export const configureServiceWorker = (config: ServiceWorkerConfig): void => {
   configured = config;
+  registerRoutes(config.precacheManifest);
 };
 
 const serviceWorkerConfig = (): ServiceWorkerConfig => {
@@ -498,36 +505,39 @@ async function decryptIncomingMessageBody(
 // would keep serving a bundle the shell has already rolled back.
 const servesNativeShell = self.location.origin === "https://localhost";
 
-if (!servesNativeShell) precacheAndRoute(self.__WB_MANIFEST || []);
+/** The routes, registered once the entry hands over the precache list its build injected. */
+function registerRoutes(precacheManifest: Array<PrecacheEntry | string>): void {
+  if (!servesNativeShell) precacheAndRoute(precacheManifest);
 
-registerRoute(
-  ({ request }: { request: Request }) => request.destination === "image",
-  new CacheFirst({
-    cacheName: "linky-runtime-images-v1",
-    plugins: [
-      // @ts-expect-error workbox-expiration declares lifecycle callbacks as required `T | undefined`, incompatible with exactOptionalPropertyTypes
-      new ExpirationPlugin({
-        maxAgeSeconds: 7 * 24 * 60 * 60,
-        maxEntries: 200,
-        purgeOnQuotaError: true,
-      }),
-    ],
-  }),
-);
-
-registerRoute(
-  ({ url }) =>
-    url.origin === self.location.origin && url.pathname === "/platba.spayd",
-  async ({ url }) => createSpaydResponse(url),
-);
-
-if (!servesNativeShell) {
   registerRoute(
-    new NavigationRoute(createHandlerBoundToURL("index.html"), {
-      // Dev inspector page and collector endpoints must reach the dev server.
-      denylist: [/^\/inspector\.html/, /^\/__inspector\//],
+    ({ request }: { request: Request }) => request.destination === "image",
+    new CacheFirst({
+      cacheName: "linky-runtime-images-v1",
+      plugins: [
+        // @ts-expect-error workbox-expiration declares lifecycle callbacks as required `T | undefined`, incompatible with exactOptionalPropertyTypes
+        new ExpirationPlugin({
+          maxAgeSeconds: 7 * 24 * 60 * 60,
+          maxEntries: 200,
+          purgeOnQuotaError: true,
+        }),
+      ],
     }),
   );
+
+  registerRoute(
+    ({ url }) =>
+      url.origin === self.location.origin && url.pathname === "/platba.spayd",
+    async ({ url }) => createSpaydResponse(url),
+  );
+
+  if (!servesNativeShell) {
+    registerRoute(
+      new NavigationRoute(createHandlerBoundToURL("index.html"), {
+        // Dev inspector page and collector endpoints must reach the dev server.
+        denylist: [/^\/inspector\.html/, /^\/__inspector\//],
+      }),
+    );
+  }
 }
 
 // Debug entries are written in batches; lifecycle handlers hold the worker

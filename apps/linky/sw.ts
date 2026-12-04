@@ -10,6 +10,8 @@ import { Schema } from "effect";
 import { localStorageKv } from "./src/platform/browserStorage.web";
 import { configureServiceWorker } from "./src/platform/sw.web";
 
+declare const self: ServiceWorkerGlobalScope;
+
 // The Expo web build's service worker, bundled by scripts/buildServiceWorker.ts with the same EXPO_PUBLIC_* values as the app.
 const allowInsecureLocalhostRelays =
   process.env.EXPO_PUBLIC_ALLOW_INSECURE_LOCALHOST_RELAYS === "1";
@@ -25,6 +27,7 @@ const recommended = Schema.decodeUnknownSync(RecommendedRelayLists)(
 );
 
 configureServiceWorker({
+  precacheManifest: self.__WB_MANIFEST || [],
   readRelays: () =>
     relays.recommendedNostrRelays(
       loadRecommendedRelays(localStorageKv, recommended),
