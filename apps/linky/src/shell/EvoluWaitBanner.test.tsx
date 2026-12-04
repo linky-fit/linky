@@ -9,20 +9,24 @@ const state = vi.hoisted(() => ({
   storeOpen: true,
 }));
 
+// A store whose hydration the real `useHydrated` reads.
 vi.mock("@linky-fit/linky-core/state/session/store", async (importOriginal) => {
   const { Atom, AsyncResult } = await import("effect/reactivity");
+  const { Effect } = await import("effect");
   return {
     ...(await importOriginal<
       typeof import("@linky-fit/linky-core/state/session/store")
     >()),
     linkyStoreAtom: Atom.make(() =>
-      state.storeOpen ? AsyncResult.success({}) : AsyncResult.initial(),
+      state.storeOpen
+        ? AsyncResult.success({
+            hydrated: Effect.sync(() => state.hydrated),
+            subscribeHydration: () => () => {},
+          })
+        : AsyncResult.initial(),
     ),
   };
 });
-vi.mock("@linky-fit/linksync/react", () => ({
-  useHydrated: () => state.hydrated,
-}));
 vi.mock("../platform/useOnline.web", () => ({
   useOnline: () => state.online,
 }));
@@ -52,6 +56,21 @@ describe("EvoluWaitBanner", () => {
 
   it("does not flash on a start that hydrates within its delay", async () => {
     expect(await shownAfter(2_900)).toBe(false);
+  });
+
+  it("never renders the line for an account that already has its data", async () => {
+    state.hydrated = true;
+    const inserted: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.addedNodes)
+          if (node.textContent?.includes(WAITING))
+            inserted.push(node.textContent);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    await shownAfter(10_000);
+    observer.disconnect();
+    expect(inserted).toEqual([]);
   });
 
   it.each([
