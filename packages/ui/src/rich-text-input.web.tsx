@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { getVariableValue, useTheme } from "tamagui";
+import { keepInputFocus } from "./focus";
 import type { RichTextInputProps } from "./rich-text-input";
 import {
   duration,
@@ -93,6 +94,7 @@ export function RichTextInput({
       ) : null}
       {trailing ? (
         <div
+          onMouseDown={keepInputFocus}
           style={{
             position: "absolute",
             right: trailingInset,

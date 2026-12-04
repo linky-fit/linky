@@ -189,11 +189,19 @@ export interface IconButtonProps extends Omit<
   indicator?: Tone | undefined;
 }
 
+// Every size takes touches across at least a `$control` square, without growing the layout.
 const iconButtonSizes = {
-  sm: { box: "$controlSm", icon: "sm" },
-  md: { box: "$control", icon: "md" },
-  lg: { box: "$controlLg", icon: "lg" },
-} as const satisfies Record<string, { box: `$${string}`; icon: IconSize }>;
+  sm: {
+    box: "$controlSm",
+    icon: "sm",
+    touchInset: (sizes.controlSm - sizes.control) / 2,
+  },
+  md: { box: "$control", icon: "md", touchInset: 0 },
+  lg: { box: "$controlLg", icon: "lg", touchInset: 0 },
+} as const satisfies Record<
+  string,
+  { box: `$${string}`; icon: IconSize; touchInset: number }
+>;
 
 export function IconButton({
   icon,
@@ -206,15 +214,15 @@ export function IconButton({
   ...props
 }: IconButtonProps) {
   const colors = buttonVariants[variant];
-  const dimensions = iconButtonSizes[size];
+  const { box, icon: iconSize, touchInset } = iconButtonSizes[size];
   const color = variant === "ghost" ? "$color" : colors.color;
   return (
     <Pressable
       aria-label={accessibilityLabel}
       position="relative"
       justifyContent="center"
-      width={dimensions.box}
-      height={dimensions.box}
+      width={box}
+      height={box}
       flexShrink={0}
       borderRadius="$pill"
       backgroundColor={colors.background}
@@ -227,9 +235,19 @@ export function IconButton({
       {loading ? (
         <Spinner color={color} />
       ) : (
-        <Icon name={icon} size={dimensions.icon} color={color} />
+        <Icon name={icon} size={iconSize} color={color} />
       )}
       {indicator ? <IndicatorDot tone={indicator} /> : null}
+      {touchInset < 0 ? (
+        <View
+          position="absolute"
+          top={touchInset}
+          right={touchInset}
+          bottom={touchInset}
+          left={touchInset}
+          aria-hidden
+        />
+      ) : null}
     </Pressable>
   );
 }

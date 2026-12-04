@@ -4,6 +4,7 @@ import { Anchor, Image, ScrollView, Theme, View } from "tamagui";
 import type { GetProps, TamaguiElement } from "tamagui";
 import { IconButton, Pressable } from "./controls";
 import { TextField } from "./fields";
+import { keepInputFocus } from "./focus";
 import type { LabeledAction, PressableProps } from "./controls";
 import { textVariant, toneColors } from "./styles";
 import { Icon } from "./icons";
@@ -235,10 +236,6 @@ export interface MessageComposerFrameProps {
   menu?: MessageComposerMenu | undefined;
 }
 
-// Keeps the input focused, and the iOS keyboard open, while tapping the menu.
-const keepInputFocus = (event: { preventDefault: () => void }) =>
-  event.preventDefault();
-
 /** Sits flush under the message list, whose content pads the space above the composer, so messages scroll right up to its top edge. */
 export function MessageComposerFrame({
   children,
@@ -271,7 +268,7 @@ export function MessageComposerFrame({
                 rotate={menu.open ? "45deg" : "0deg"}
                 transition="base"
                 enterStyle={{ opacity: 0, scale: enterScale.pop }}
-                onPointerDown={keepInputFocus}
+                onMouseDown={keepInputFocus}
                 onPress={() => menu.onOpenChange(!menu.open)}
               />
             ) : null}
@@ -295,7 +292,7 @@ export function MessageComposerFrame({
             backgroundColor="$surface"
             transition="base"
             enterStyle={{ opacity: 0, y: space.md }}
-            onPointerDown={keepInputFocus}
+            onMouseDown={keepInputFocus}
           >
             {menu.items}
           </Row>

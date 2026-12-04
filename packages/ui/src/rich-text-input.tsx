@@ -11,7 +11,7 @@ export interface RichTextInputProps extends Omit<
   /** Shows the placeholder; the caller owns the editable content. */
   empty: boolean;
   disabled?: boolean | undefined;
-  /** A small control inside the field's bottom trailing corner, e.g. send; sized for an `sm` IconButton. */
+  /** A small control inside the field's bottom trailing corner, e.g. send; sized for an `sm` IconButton. Pressing it keeps the field focused. */
   trailing?: ReactNode;
   ref?: Ref<HTMLDivElement> | undefined;
 }
