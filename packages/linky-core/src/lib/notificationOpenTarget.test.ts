@@ -1,11 +1,7 @@
-// @vitest-environment jsdom
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { describe, expect, it } from "vitest";
-import { readNotificationOpenData } from "@linky-fit/linky-core/lib/notificationOpen";
-import {
-  consumeNotificationOpenDetailFromHash,
-  readNotificationOpenTarget,
-} from "./notificationOpenTarget";
+import { readNotificationOpenData } from "./notificationOpen";
+import { readNotificationOpenTarget } from "./notificationOpenTarget";
 
 const data = {
   outerEventId: "a".repeat(64),
@@ -33,14 +29,5 @@ describe("notification open targets", () => {
         readNotificationOpenTarget(readNotificationOpenData(payload)),
       ).toEqual(target);
     }
-  });
-
-  it("retains a cold-start target but drops its relay hints and removes the hash parameter", () => {
-    window.location.hash = `#contacts?${new URLSearchParams({ notificationOpen: JSON.stringify(data) })}`;
-    expect(
-      readNotificationOpenTarget(consumeNotificationOpenDetailFromHash()),
-    ).toEqual(target);
-    expect(window.location.hash).toBe("#contacts");
-    expect(consumeNotificationOpenDetailFromHash()).toBeNull();
   });
 });

@@ -45,10 +45,10 @@ import { useOnboardingBeacon } from "../useBeacon";
 import { useGuideScannerDomain } from "../useGuideScannerDomain";
 import { useScannedTextHandler } from "../useScannedTextHandler";
 import {
-  consumeNotificationOpenDetailFromHash,
   readNotificationOpenRoute,
   readNotificationOpenTarget,
-} from "../../lib/notificationOpenTarget";
+} from "@linky-fit/linky-core/lib/notificationOpenTarget";
+import { consumeNotificationOpenDetailFromHash } from "../../lib/notificationOpenHash";
 import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
 import {
   pendingLightningInvoiceAtom,

@@ -7,7 +7,7 @@ import {
   SharedListing,
   sharedListingMessageText,
 } from "@linky-fit/linkstr";
-import { translations } from "@linky-fit/linky-core/i18n/index";
+import { translations } from "../i18n/index";
 import {
   getChatTextNotificationCopyForLanguage,
   getRecurringReminderCopyForLanguage,
