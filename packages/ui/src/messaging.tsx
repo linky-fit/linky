@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { Anchor, Image, ScrollView, Theme, View } from "tamagui";
 import type { GetProps, TamaguiElement } from "tamagui";
+import { busyControlLabel } from "./busy-label";
 import { IconButton, Pressable } from "./controls";
 import { TextField } from "./fields";
 import { keepInputFocus } from "./focus";
@@ -473,6 +474,7 @@ export function FileAttachment({
       backgroundColor="$surface"
       disabled={!onPress || loading}
       aria-busy={loading}
+      {...busyControlLabel(name)}
       onPress={onPress}
     >
       <View padding="$sm" borderRadius="$sm" backgroundColor="$accentSoft">
