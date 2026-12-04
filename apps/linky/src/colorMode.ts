@@ -1,17 +1,22 @@
 import { kvSeededAtom } from "@linky-fit/linky-core/state/platform";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
+import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
 import type { ColorMode, IconName } from "@linky-fit/ui";
 
 export type ColorModePreference = ColorMode | "auto";
 
 const COLOR_MODE_STORAGE_KEY = "linky.color_mode";
 
+export const readColorModePreference = (
+  kv: KeyValuePort,
+): ColorModePreference => {
+  const stored = kv.getItem(COLOR_MODE_STORAGE_KEY);
+  return stored === "light" || stored === "dark" ? stored : "auto";
+};
+
 /** The appearance the user picked on this device; `auto` follows the system. */
 export const colorModePreferenceAtom = kvSeededAtom<ColorModePreference>(
-  (kv) => {
-    const stored = kv.getItem(COLOR_MODE_STORAGE_KEY);
-    return stored === "light" || stored === "dark" ? stored : "auto";
-  },
+  readColorModePreference,
   (kv, preference) => kv.setItem(COLOR_MODE_STORAGE_KEY, preference),
 );
 
