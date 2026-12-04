@@ -1,4 +1,5 @@
 import { encodeNpub, encodeNsec } from "@linky-fit/linkstr";
+import type { BankPaymentConfirmation } from "@linky-fit/linky-core/lib/bankPaymentOfferEntries";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { translations } from "@linky-fit/linky-core/i18n/index";
 import {
@@ -80,14 +81,41 @@ const files = vi.hoisted(() => ({
     uri: null,
   },
   sendFileReply: vi.fn<(file: object, message: object) => Promise<boolean>>(),
+  pickGate: Promise.resolve(),
   openInBank: vi.fn<(payload: string) => Promise<void>>(),
   shareJpeg: vi.fn<(payload: string) => Promise<void>>(),
 }));
 vi.mock("../platform/pickedFiles", () => ({
   pickSources: ["files"],
-  pickFiles: async () => ({ _tag: "Picked", files: [files.picked] }),
+  pickFiles: async () => {
+    await files.pickGate;
+    return { _tag: "Picked", files: [files.picked] };
+  },
   releaseStagedFile: () => {},
 }));
+/** A confirmation that reached the conversation while the picker was open. */
+const confirmations = vi.hoisted(() => {
+  const state: { arrived: BankPaymentConfirmation | null } = { arrived: null };
+  return state;
+});
+vi.mock(
+  "@linky-fit/linky-core/lib/bankPaymentOfferEntries",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("@linky-fit/linky-core/lib/bankPaymentOfferEntries")
+      >();
+    return {
+      ...actual,
+      findPaymentConfirmation: (
+        ...args: Parameters<typeof actual.findPaymentConfirmation>
+      ) =>
+        confirmations.arrived === null
+          ? actual.findPaymentConfirmation(...args)
+          : confirmations.arrived,
+    };
+  },
+);
 vi.mock("../chat/useChatActions", () => ({
   useChatActions: () => ({ sendFileReply: files.sendFileReply }),
 }));
@@ -112,6 +140,18 @@ const peer = makeIdentity();
 const CHAT = "contact-peer";
 const SPD = "SPD*1.0*ACC:CZ6508000000192000145399*AM:250*CC:CZK*X-VS:42";
 const nowSec = () => Math.floor(Date.now() / 1000);
+const CONFIRMATION_IMAGE: BankPaymentConfirmation["payload"] = {
+  encryptedSha256: "3".repeat(64),
+  encryptedSize: 1024,
+  encryptionAlgorithm: "aes-gcm",
+  fileType: "image/jpeg",
+  key: "1".repeat(64),
+  nonce: "2".repeat(24),
+  originalSha256: "4".repeat(64),
+  storageEncoding: "base64",
+  type: "linky.private_image.v1",
+  url: "https://blossom.example/blob",
+};
 
 /** The chat row of offer-1 with the peer, as the offer state builds it. */
 const offerRow = (
@@ -165,6 +205,11 @@ const open = async (row: LocalNostrMessage, registry = signedIn()) => {
   return wallet;
 };
 
+const pressAttach = () =>
+  act(async () =>
+    byTestId(document.body, "bank-payment-offer-attach-confirmation")?.click(),
+  );
+
 const tapTwice = (testId: string) =>
   act(async () => {
     byTestId(document.body, testId)?.click();
@@ -172,6 +217,8 @@ const tapTwice = (testId: string) =>
   });
 
 beforeEach(() => {
+  confirmations.arrived = null;
+  files.pickGate = Promise.resolve();
   fake.respond.mockReset();
   fake.respond.mockResolvedValue(true);
   fake.minimized.mockClear();
@@ -369,5 +416,39 @@ describe("the offer screen", () => {
       expect(files.sendFileReply).toHaveBeenCalledTimes(2),
     );
     await act(async () => finish(true));
+  });
+
+  it("keeps a sent confirmation's guard until the conversation shows it, so reopening the offer sends no second file", async () => {
+    files.sendFileReply.mockReset();
+    files.sendFileReply.mockResolvedValue(true);
+    const row = offerRow("bank_paid", "peer", { spdPayload: SPD });
+    const registry = signedIn();
+
+    await open(row, registry);
+    await pressAttach();
+    await vi.waitFor(() => expect(files.sendFileReply).toHaveBeenCalledOnce());
+    await settle();
+    await unmountAll();
+    await open(row, registry);
+    await pressAttach();
+    await settle();
+
+    expect(files.sendFileReply).toHaveBeenCalledOnce();
+  });
+
+  it("sends no file picked after the confirmation reached the conversation", async () => {
+    files.sendFileReply.mockReset();
+    files.sendFileReply.mockResolvedValue(true);
+    let pick = () => {};
+    files.pickGate = new Promise((resolve) => (pick = resolve));
+    const row = offerRow("bank_paid", "peer", { spdPayload: SPD });
+    await open(row);
+
+    await pressAttach();
+    confirmations.arrived = { message: row, payload: CONFIRMATION_IMAGE };
+    await act(async () => pick());
+    await settle();
+
+    expect(files.sendFileReply).not.toHaveBeenCalled();
   });
 });
