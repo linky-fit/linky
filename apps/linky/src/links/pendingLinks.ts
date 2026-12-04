@@ -78,6 +78,8 @@ export const createPendingLinkStore = () => {
         )
         .then(settled, settled);
     },
+    /** Whether a link waits for a signed-in session to take it. */
+    waiting: (): boolean => pending !== null,
     subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener);
       return () => {

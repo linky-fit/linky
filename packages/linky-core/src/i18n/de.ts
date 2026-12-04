@@ -827,6 +827,10 @@ export const de = {
   close: "Schließen",
   continue: "Weiter",
   done: "Fertig",
+  pageNotFoundTitle: "Diese Seite gibt es nicht",
+  pageNotFoundBody:
+    "Der Link ist vielleicht vertippt oder stammt aus einer älteren Version von Linky.",
+  pageNotFoundOpenApp: "Linky öffnen",
   contactNotFound: "Kontakt nicht gefunden.",
   name: "Name",
   npub: "Kennung",

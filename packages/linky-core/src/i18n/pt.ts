@@ -825,6 +825,10 @@ export const pt = {
   continue: "Continuar",
   done: "Concluído",
 
+  pageNotFoundTitle: "Esta página não existe",
+  pageNotFoundBody:
+    "O link pode estar digitado errado ou vir de uma versão mais antiga do Linky.",
+  pageNotFoundOpenApp: "Abrir o Linky",
   contactNotFound: "Contato não encontrado.",
   name: "Nome",
   npub: "Identificador",

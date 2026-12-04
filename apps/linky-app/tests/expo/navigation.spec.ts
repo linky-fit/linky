@@ -202,6 +202,25 @@ test("navigation follows browser history without remounting the shell, and a res
     }
   });
 
+  await test.step("an unknown path says so and leads home; a link that came along is still handled", async () => {
+    await page.goto("/no-such-screen");
+    await expect(
+      page.getByText("This page does not exist", { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Open Linky", exact: true }).click();
+    await expectRoute(page, "wallet");
+    await page.goto(`/no-such-screen#${token}`);
+    await expect(
+      page.getByText("This page does not exist", { exact: true }),
+    ).toHaveCount(0);
+    await expect.poll(() => shellMounts(page)).toBe(1);
+    const { hash, pathname, search } = new URL(page.url());
+    expect(hash).toBe("");
+    expect(pathname + search).not.toContain(token);
+    await page.goto("/no-such-screen#settings/language");
+    await expectRoute(page, "settings/language");
+  });
+
   await test.step("logging out and restoring the seed signs the same identity back in", async () => {
     const signedInNpub = await sessionNpub(page);
     await gotoRoute(page, "settings");

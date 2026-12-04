@@ -814,6 +814,9 @@ export const cs = {
   continue: "Pokračovat",
   done: "Hotovo",
 
+  pageNotFoundTitle: "Tato stránka neexistuje",
+  pageNotFoundBody: "Odkaz může být překlepnutý nebo ze starší verze Linky.",
+  pageNotFoundOpenApp: "Otevřít Linky",
   contactNotFound: "Kontakt nenalezen.",
   name: "Jméno",
   npub: "Identifikátor",

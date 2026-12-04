@@ -810,6 +810,10 @@ export const en = {
   continue: "Continue",
   done: "Done",
 
+  pageNotFoundTitle: "This page does not exist",
+  pageNotFoundBody:
+    "The link may be mistyped or come from an older version of Linky.",
+  pageNotFoundOpenApp: "Open Linky",
   contactNotFound: "Contact not found.",
   name: "Name",
   npub: "Identifier",

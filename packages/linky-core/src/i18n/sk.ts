@@ -816,6 +816,9 @@ export const sk = {
   continue: "Pokračovať",
   done: "Hotovo",
 
+  pageNotFoundTitle: "Táto stránka neexistuje",
+  pageNotFoundBody: "Odkaz môže byť preklepnutý alebo zo staršej verzie Linky.",
+  pageNotFoundOpenApp: "Otvoriť Linky",
   contactNotFound: "Kontakt sa nenašiel.",
   name: "Meno",
   npub: "Identifikátor",
