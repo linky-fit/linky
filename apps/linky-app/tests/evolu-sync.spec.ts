@@ -164,10 +164,17 @@ test("the Evolu wait status reserves space below the mobile navigation", async (
     ? screen.getByTestId("page-frame")
     : page.getByTestId("desktop-layout");
   await expect(desktopLayout).toBeVisible();
-  const desktopBanner = await status.boundingBox();
-  const desktopContent = await desktopLayout.boundingBox();
-  expect(desktopContent!.y).toBeGreaterThanOrEqual(
-    desktopBanner!.y + desktopBanner!.height,
-  );
-  expect(desktopContent!.y + desktopContent!.height).toBeLessThanOrEqual(800);
+  // The resize swaps the full-width status for the inset one, so measure once the wide layout has settled.
+  await expect
+    .poll(async () => {
+      const desktopBanner = await status.boundingBox();
+      const desktopContent = await desktopLayout.boundingBox();
+      return (
+        desktopBanner !== null &&
+        desktopContent !== null &&
+        desktopContent.y >= desktopBanner.y + desktopBanner.height &&
+        desktopContent.y + desktopContent.height <= 800
+      );
+    })
+    .toBe(true);
 });
