@@ -17,12 +17,13 @@ import { useMuteListSync } from "@linky-fit/linky-core/react/useMuteListSync";
 import { useSyncedNostrIdentityToAdopt } from "@linky-fit/linky-core/react/useSyncedNostrIdentity";
 import { nostrRelayUrlsAtom } from "@linky-fit/linky-core/state/messages/relays";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import { evoluAtom } from "@linky-fit/linky-core/state/session/evolu";
 import {
   currentNpubAtom,
   currentNsecAtom,
   currentPubkeyAtom,
 } from "@linky-fit/linky-core/state/session/session";
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useMemo } from "react";
 import { MessagesSync } from "../chat/MessagesSync";
 import { ListingsSync } from "../collaboration/ListingsSync";
 import { linkstrStorage } from "../platform/linkstrStorage";
@@ -32,6 +33,7 @@ import {
   useInspectorPrefs,
 } from "../inspector/useInspector";
 import { useCurrentRoute } from "../navigation/navigate";
+import { handledWrapStorage } from "./handledWrapStorage";
 import { useNetworkReady } from "./useNetworkReady";
 
 /**
@@ -55,6 +57,12 @@ export function PeopleSync() {
   const enabled =
     Boolean(nsec) && hydrated && identityToAdopt === null && network.ready;
 
+  const memoryOnly = useAtomValue(evoluAtom)?.memoryOnly === true;
+  const handledWraps = useMemo(
+    () => handledWrapStorage(kv, memoryOnly),
+    [kv, memoryOnly],
+  );
+
   useEffect(() => {
     setLinkstrConfig(
       buildLinkstrConfig({
@@ -64,14 +72,14 @@ export function PeopleSync() {
         storage: linkstrStorage,
         nostrRelays: config.nostrRelays,
         inspector: inspecting,
-        handledWraps: kv,
+        handledWraps,
       }),
     );
   }, [
     config.nostrRelays,
+    handledWraps,
     inboxCursors,
     inspecting,
-    kv,
     nsec,
     relayUrls,
     setLinkstrConfig,
