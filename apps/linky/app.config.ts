@@ -1,7 +1,11 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ConfigContext, ExpoConfig } from "expo/config";
-import { withAndroidManifest, type ConfigPlugin } from "expo/config-plugins";
+import {
+  withAndroidManifest,
+  withDangerousMod,
+  type ConfigPlugin,
+} from "expo/config-plugins";
 
 const appId = "fit.linky.expo.dev";
 
@@ -13,6 +17,63 @@ const withCleartextTraffic: ConfigPlugin = (config) =>
     return modConfig;
   });
 
+const DATA_EXTRACTION_RULES = "linky_data_extraction_rules";
+
+const excludeEveryDomain = [
+  "root",
+  "file",
+  "database",
+  "sharedpref",
+  "external",
+  "device_root",
+  "device_file",
+  "device_database",
+  "device_sharedpref",
+]
+  .map((domain) => `    <exclude domain="${domain}" path="."/>`)
+  .join("\n");
+
+/** Rules that leave every file out, for Android 12 and later, where `allowBackup="false"` still lets a device-to-device transfer copy the app. */
+const dataExtractionRules = `<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+  <cloud-backup>
+${excludeEveryDomain}
+  </cloud-backup>
+  <device-transfer>
+${excludeEveryDomain}
+  </device-transfer>
+</data-extraction-rules>
+`;
+
+/** A restored or transferred phone starts empty, so the user signs in with the recovery seed. */
+const withoutBackups: ConfigPlugin = (config) =>
+  withAndroidManifest(
+    withDangerousMod(config, [
+      "android",
+      (modConfig) => {
+        const directory = join(
+          modConfig.modRequest.platformProjectRoot,
+          "app/src/main/res/xml",
+        );
+        mkdirSync(directory, { recursive: true });
+        writeFileSync(
+          join(directory, `${DATA_EXTRACTION_RULES}.xml`),
+          dataExtractionRules,
+        );
+        return modConfig;
+      },
+    ]),
+    (modConfig) => {
+      for (const application of modConfig.modResults.manifest.application ??
+        []) {
+        application.$["android:fullBackupContent"] = "false";
+        application.$["android:dataExtractionRules"] =
+          `@xml/${DATA_EXTRACTION_RULES}`;
+      }
+      return modConfig;
+    },
+  );
+
 const config: ExpoConfig = {
   name: "Linky Expo Dev",
   slug: "linky",
@@ -21,7 +82,7 @@ const config: ExpoConfig = {
   orientation: "portrait",
   userInterfaceStyle: "automatic",
   ios: { bundleIdentifier: appId },
-  android: { package: appId },
+  android: { package: appId, allowBackup: false },
   web: { bundler: "metro", output: "single", name: "Linky" },
   plugins: [
     "expo-router",
@@ -36,7 +97,7 @@ const config: ExpoConfig = {
     ],
     "expo-font",
     "expo-localization",
-    "expo-secure-store",
+    ["expo-secure-store", { configureAndroidBackup: false }],
     "expo-sqlite",
     "react-native-quick-crypto",
   ],
@@ -62,7 +123,7 @@ const linkyRelease = (projectRoot: string) => {
 };
 
 export default ({ projectRoot }: ConfigContext): ExpoConfig => {
-  const released = { ...config, ...linkyRelease(projectRoot) };
+  const released = withoutBackups({ ...config, ...linkyRelease(projectRoot) });
   return process.env.LINKY_NATIVE_SERVICES === "local"
     ? withCleartextTraffic(released)
     : released;
