@@ -211,7 +211,7 @@ describe("bootGuard", () => {
       const { guard } = await loadGuard();
       const walletWorkCanStart = () =>
         locks.request("linky.walletWork", { mode: "shared" }, () => true);
-      return { guard, walletWorkCanStart };
+      return { guard, locks, walletWorkCanStart };
     };
     const never = new Promise<never>(() => {});
 
@@ -275,18 +275,56 @@ describe("bootGuard", () => {
       expect(evoluRuns.map((run) => run.disposed)).toEqual([true, true]);
     });
 
-    it("stops when the page enters the back-forward cache", async () => {
+    const hidePageThenShow = async () => {
+      const reload = vi.fn();
+      vi.stubGlobal("location", { ...window.location, reload });
+      window.dispatchEvent(
+        new PageTransitionEvent("pagehide", { persisted: true }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(reload).not.toHaveBeenCalled();
+      window.dispatchEvent(
+        new PageTransitionEvent("pageshow", { persisted: true }),
+      );
+      expect(reload).toHaveBeenCalledOnce();
+    };
+    const settled = <T>(work: Promise<T>) =>
+      Promise.race([
+        work.then(
+          () => "settled",
+          () => "settled",
+        ),
+        new Promise((resolve) => setTimeout(() => resolve("pending"), 20)),
+      ]);
+
+    it("stops when the page enters the back-forward cache, and reloads when it is shown again", async () => {
       const { guard } = await setup();
 
       const wiping = guard.holdWalletWorkForWipe((startRun) =>
         startRun().bound(never, "delete"),
       );
       await vi.waitFor(() => expect(evoluRuns).toHaveLength(1));
-      window.dispatchEvent(
-        new PageTransitionEvent("pagehide", { persisted: true }),
-      );
-      await expect(wiping).rejects.toThrow("back-forward cache");
+      await hidePageThenShow();
       expect(evoluRuns[0]?.disposed).toBe(true);
+      expect(await settled(wiping)).toBe("pending");
+    });
+
+    it("drops its queued lock requests when the page enters the back-forward cache while another tab pays", async () => {
+      const { guard, locks, walletWorkCanStart } = await setup();
+      const releasePayment = await locks.holdInAnotherTab(
+        "linky.walletWork",
+        "shared",
+      );
+      const wipe = vi.fn(() => Promise.resolve("restart" as const));
+
+      const wiping = guard.holdWalletWorkForWipe(wipe);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      await hidePageThenShow();
+      releasePayment();
+
+      await expect(walletWorkCanStart()).resolves.toBe(true);
+      expect(wipe).not.toHaveBeenCalled();
+      expect(await settled(wiping)).toBe("pending");
     });
   });
 

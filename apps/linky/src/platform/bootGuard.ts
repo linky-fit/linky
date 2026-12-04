@@ -264,6 +264,7 @@ const isWorkerLoadFailure = (error: EvoluError): boolean =>
  */
 const boundedWipe = async <T>(
   wipe: (startRun: () => WipeRun) => Promise<T>,
+  pageHidden: AbortSignal,
 ): Promise<T> => {
   const runs: Array<ReturnType<typeof createEvoluRun>> = [];
   let failNow: (error: Error) => void = () => {};
@@ -271,18 +272,10 @@ const boundedWipe = async <T>(
     failNow = reject;
   });
   failed.catch(() => {});
-  const onPageHide = (event: PageTransitionEvent) => {
-    if (!event.persisted) return;
+  const onPageHidden = () =>
     failNow(new Error("Page entered back-forward cache"));
-    window.addEventListener(
-      "pageshow",
-      (shown) => {
-        if (shown.persisted) window.location.reload();
-      },
-      { once: true },
-    );
-  };
-  window.addEventListener("pagehide", onPageHide);
+  if (pageHidden.aborted) onPageHidden();
+  pageHidden.addEventListener("abort", onPageHidden);
   const startRun = (): WipeRun => {
     let opening = true;
     const wipeRun = createEvoluRun({
@@ -327,7 +320,7 @@ const boundedWipe = async <T>(
   try {
     return await wipe(startRun);
   } finally {
-    window.removeEventListener("pagehide", onPageHide);
+    pageHidden.removeEventListener("abort", onPageHidden);
     await Promise.all(runs.map((run) => run[Symbol.asyncDispose]()));
   }
 };
@@ -339,28 +332,51 @@ const boundedWipe = async <T>(
 export const holdWalletWorkForWipe = async <T>(
   wipe: (startRun: () => WipeRun) => Promise<T>,
 ): Promise<T> => {
-  if (typeof navigator.locks?.request !== "function") return boundedWipe(wipe);
+  // Installed before the locks, as in the Vite app: a page leaving for the back-forward cache drops its queued lock requests and the wipe, and reloads when shown again.
+  const pageHidden = new AbortController();
+  const onPageHide = (event: PageTransitionEvent) => {
+    if (!event.persisted) return;
+    pageHidden.abort();
+    window.addEventListener(
+      "pageshow",
+      (shown) => {
+        if (shown.persisted) window.location.reload();
+      },
+      { once: true },
+    );
+  };
+  window.addEventListener("pagehide", onPageHide);
   pauseBoot();
   let granted = false;
   try {
-    return await navigator.locks.request("linky.evoluWipe", () =>
-      navigator.locks.request(
-        WALLET_WORK_LOCK_NAME,
-        {
-          mode: "exclusive",
-          signal: AbortSignal.timeout(WIPE_WALLET_LOCK_TIMEOUT_MS),
-        },
-        () => {
-          granted = true;
-          return boundedWipe(wipe);
-        },
-      ),
+    if (typeof navigator.locks?.request !== "function")
+      return await boundedWipe(wipe, pageHidden.signal);
+    return await navigator.locks.request(
+      "linky.evoluWipe",
+      { signal: pageHidden.signal },
+      () =>
+        navigator.locks.request(
+          WALLET_WORK_LOCK_NAME,
+          {
+            mode: "exclusive",
+            signal: AbortSignal.any([
+              AbortSignal.timeout(WIPE_WALLET_LOCK_TIMEOUT_MS),
+              pageHidden.signal,
+            ]),
+          },
+          () => {
+            granted = true;
+            return boundedWipe(wipe, pageHidden.signal);
+          },
+        ),
     );
   } catch (error) {
+    if (pageHidden.signal.aborted) return new Promise<never>(() => {});
     if (!granted && error instanceof DOMException)
       throw otherTabsHoldTheDatabase();
     throw error;
   } finally {
+    window.removeEventListener("pagehide", onPageHide);
     resumeBoot();
   }
 };
