@@ -1,3 +1,4 @@
+import type { WrapInboxEvent } from "@linky-fit/linkstr";
 import { asNonEmptyString } from "../utils/validation";
 import { normalizePubkeyHex } from "./contactIdentity";
 import { unwrapNotificationOpenValue } from "./notificationOpen";
@@ -48,4 +49,28 @@ export const readNotificationOpenTarget = (
   if (!outerEventId || !recipientPubkey) return null;
 
   return { outerEventId, recipientPubkey, senderPubkey };
+};
+
+/** The other party of an inbox event, whose conversation a tapped notification opens. */
+export const inboxPeerPubkey = (event: WrapInboxEvent): string | null => {
+  switch (event._tag) {
+    case "ChatMessageReceived":
+    case "ChatMessageDeleted":
+    case "ReactionAdded":
+    case "ReactionRetracted":
+    case "PaymentNoticeReceived":
+    case "BankOfferSnapshotReceived":
+    case "SeenReceiptReceived":
+    case "AppMessageReceived":
+      return event.from;
+    case "OwnChatMessageConfirmed":
+    case "OwnChatMessageDeletionConfirmed":
+    case "OwnBankOfferSnapshotConfirmed":
+    case "OwnSeenReceiptConfirmed":
+      return event.to;
+    case "OwnReactionConfirmed":
+    case "OwnRetractionConfirmed":
+    case "WrapDropped":
+      return null;
+  }
 };

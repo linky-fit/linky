@@ -51,5 +51,7 @@ export const inboundLinkKind = (link: InboundLink): string => {
       return link.destination.route;
     case "Route":
       return "route";
+    case "NotificationOpen":
+      return "notification";
   }
 };

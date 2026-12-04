@@ -2,6 +2,7 @@ import { decodeNpub } from "@linky-fit/linkstr";
 import type { ScanDestination } from "../react/wallet/useScannedTextHandler";
 import { parseNativeDeepLinkUrl } from "../utils/deepLinks";
 import { readNostrConnectUriFromHash } from "./siteLogin";
+import { NOTIFICATION_OPEN_HASH_PARAM } from "./notificationOpenTarget";
 import { extractCashuTokenFromText } from "./tokenText";
 
 /** What a link opened from outside the app asks for. */
@@ -13,7 +14,9 @@ export type InboundLink =
   /** A payment screen, opened with its details for the user to confirm. */
   | { readonly _tag: "Destination"; readonly destination: ScanDestination }
   /** A screen, named as the Vite app's hash without `#` and query. */
-  | { readonly _tag: "Route"; readonly route: string };
+  | { readonly _tag: "Route"; readonly route: string }
+  /** A tapped notification: the target its service worker handed over, opened as the Vite app opens it. */
+  | { readonly _tag: "NotificationOpen"; readonly detail: unknown };
 
 const ADD_CONTACT_HASH = /^#add\/(npub1[a-z0-9]+)$/i;
 const LINKAUTH_HASH = /^#linkauth\?/;
@@ -78,13 +81,26 @@ const readDestinationFromHash = (rawHash: string): ScanDestination | null => {
   return null;
 };
 
+/** The target in a `#<route>?notificationOpen=<detail>` fragment, which a notification's service worker opens the app with. */
+const readNotificationOpenFromHash = (hash: string): string | null => {
+  const queryIndex = hash.indexOf("?");
+  return queryIndex < 0
+    ? null
+    : new URLSearchParams(hash.slice(queryIndex + 1)).get(
+        NOTIFICATION_OPEN_HASH_PARAM,
+      );
+};
+
 /**
  * What a web link's fragment asks for, read in the order the Vite app reads
- * it: a site's login, a shared profile, a token anywhere in it, a payment
- * screen, and otherwise the screen its hash names. Null for no fragment.
+ * it: a tapped notification's target, a site's login, a shared profile, a
+ * token anywhere in it, a payment screen, and otherwise the screen its hash
+ * names. Null for no fragment.
  */
 export const readInboundFragment = (hash: string): InboundLink | null => {
   if (!hash.startsWith("#")) return null;
+  const notification = readNotificationOpenFromHash(hash);
+  if (notification) return { _tag: "NotificationOpen", detail: notification };
   const login =
     readNostrConnectUriFromHash(hash) ?? readLinkauthLinkFromHash(hash);
   if (login) return { _tag: "Text", text: login };
