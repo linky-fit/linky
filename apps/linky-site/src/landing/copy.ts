@@ -94,6 +94,18 @@ export const copy: Record<SiteLocale, LandingCopy> = {
         screen: "proxy-offer",
       },
       {
+        title: "Směňte hotovost za bitcoin",
+        description:
+          "Dejte přátelům vědět, že máte hotovost, nebo ji sháníte. Hned uvidíte, kdo z vašich kontaktů hotovost nabízí a kdo ji hledá, a směnu si s ním domluvíte v chatu.",
+        screen: "cash-intent",
+      },
+      {
+        title: "Zboží a služby mezi kontakty",
+        description:
+          "Vajíčka ze zahrady, kvásek nebo oprava kola. Žádný anonymní trh, jen lidé, které znáte: nabídku ukážete svým kontaktům, rozšíříte ji i na kamarády kamarádů, nebo ji zúžíte na jednu skupinu lidí.",
+        screen: "listings",
+      },
+      {
         title: "Pravidelné platby",
         description:
           "Posílejte kontaktu pevnou částku denně, týdně nebo měsíčně. Linky odešle každou platbu včas, dokud ji nepozastavíte.",
@@ -140,6 +152,18 @@ export const copy: Record<SiteLocale, LandingCopy> = {
         description:
           "Scan the QR code of a bank transfer. A few of your friends get the offer, the first to accept pays it from their bank, and you send them sats.",
         screen: "proxy-offer",
+      },
+      {
+        title: "Swap cash for bitcoin",
+        description:
+          "Let your friends know you have cash or need some. You see right away which contacts offer cash and which look for it, and agree on the swap in the chat.",
+        screen: "cash-intent",
+      },
+      {
+        title: "Goods and services among contacts",
+        description:
+          "Eggs from the garden, sourdough or a bike repair. No anonymous marketplace, only people you know: show a listing to your contacts, widen it to friends of friends, or narrow it to one group of people.",
+        screen: "listings",
       },
       {
         title: "Recurring payments",
@@ -190,6 +214,18 @@ export const copy: Record<SiteLocale, LandingCopy> = {
         screen: "proxy-offer",
       },
       {
+        title: "Tausche Bargeld gegen Bitcoin",
+        description:
+          "Lass deine Freunde wissen, dass du Bargeld hast oder suchst. Du siehst sofort, welche Kontakte Bargeld anbieten und welche es suchen, und machst den Tausch im Chat aus.",
+        screen: "cash-intent",
+      },
+      {
+        title: "Waren und Dienste unter Kontakten",
+        description:
+          "Eier aus dem Garten, Sauerteigbrot oder eine Fahrradreparatur. Kein anonymer Marktplatz, nur Menschen, die du kennst: Zeig ein Angebot deinen Kontakten, erweitere es auf Freunde von Freunden oder beschränke es auf eine Gruppe.",
+        screen: "listings",
+      },
+      {
         title: "Wiederkehrende Zahlungen",
         description:
           "Sende einem Kontakt täglich, wöchentlich oder monatlich einen festen Betrag. Linky schickt jede Zahlung pünktlich, bis du sie pausierst.",
@@ -236,6 +272,18 @@ export const copy: Record<SiteLocale, LandingCopy> = {
         description:
           "Naskenujte QR kód bankového prevodu. Ponuku dostane niekoľko vašich priateľov, kto ju prijme prvý, prevod zaplatí zo svojej banky a vy mu pošlete sats.",
         screen: "proxy-offer",
+      },
+      {
+        title: "Zmeňte hotovosť za bitcoin",
+        description:
+          "Dajte priateľom vedieť, že máte hotovosť alebo ju zháňate. Hneď uvidíte, kto z vašich kontaktov hotovosť ponúka a kto ju hľadá, a výmenu si s ním dohodnete v chate.",
+        screen: "cash-intent",
+      },
+      {
+        title: "Tovar a služby medzi kontaktmi",
+        description:
+          "Vajíčka zo záhrady, kvások alebo oprava bicykla. Žiadny anonymný trh, len ľudia, ktorých poznáte: ponuku ukážete svojim kontaktom, rozšírite ju aj na priateľov priateľov, alebo ju zúžite na jednu skupinu ľudí.",
+        screen: "listings",
       },
       {
         title: "Pravidelné platby",

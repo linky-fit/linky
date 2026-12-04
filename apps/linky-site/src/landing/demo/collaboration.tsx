@@ -1,13 +1,11 @@
 import {
-  AvatarGroup,
   Avatar,
   Button,
-  Divider,
   Icon,
   IconButton,
   ListRow,
-  Pressable,
   Row,
+  Section,
   SegmentedControl,
   Stack,
   Switch,
@@ -24,108 +22,71 @@ import { useCues, useFlow } from "./playback";
 
 type Hub = "Bank transfer" | "Cash" | "Goods and services";
 
-function DemoActionTile({
-  label,
-  icon,
-  caption,
-  onPress,
-}: {
-  label: string;
+type HubDestination = {
+  label: Hub;
   icon: "QrCode" | "Banknote" | "Package";
+  tone: "accent" | "warning" | "info";
   caption: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      flexDirection="column"
-      justifyContent="center"
-      flexGrow={1}
-      gap="$xs"
-      paddingTop="$xl"
-      paddingBottom="$lg"
-      paddingHorizontal="$md"
-      borderRadius="$card"
-      backgroundColor="$surface"
-      hoverStyle={{ backgroundColor: "$surfaceRaised" }}
-      pressStyle={{ backgroundColor: "$backgroundPress" }}
-      onPress={onPress}
-    >
-      <Stack
-        marginBottom="$sm"
-        padding="$md"
-        borderRadius="$card"
-        backgroundColor="$accentSoft"
-      >
-        <Icon name={icon} size="lg" color="$accentText" />
-      </Stack>
-      <Text bold textAlign="center" numberOfLines={2}>
-        {label}
-      </Text>
-      <Text
-        variant="caption"
-        color="$colorMuted"
-        textAlign="center"
-        numberOfLines={1}
-      >
-        {caption}
-      </Text>
-    </Pressable>
-  );
-}
+};
 
-/** The Collaboration tab with a touch on the tile labelled `tapped`. */
+const destinations: readonly HubDestination[] = [
+  {
+    label: "Bank transfer",
+    icon: "QrCode",
+    tone: "accent",
+    caption: "5 contacts pay",
+  },
+  {
+    label: "Cash",
+    icon: "Banknote",
+    tone: "warning",
+    caption: "3 contacts exchange",
+  },
+  {
+    label: "Goods and services",
+    icon: "Package",
+    tone: "info",
+    caption: "3 listings",
+  },
+];
+
+/** The Collaboration tab with a touch on the destination labelled `tapped`. */
 function CollaborationScene({ tapped }: { tapped?: Hub | undefined }) {
-  const tile = (
-    label: Hub,
-    icon: "QrCode" | "Banknote" | "Package",
-    caption: string,
-    inRow = true,
-  ) => (
-    <Tap on={label === tapped} flex={inRow ? 1 : undefined}>
-      <DemoActionTile
-        icon={icon}
-        label={label}
-        caption={caption}
-        onPress={noop}
-      />
-    </Tap>
-  );
   return (
     <>
       <DemoTopBar title="Collaboration" trailing="ScanLine" />
-      <DemoBody paddingTop="$lg" gap="$xxxl">
-        <Text color="$colorMuted">
+      <DemoBody paddingTop="$lg" gap="$xl">
+        <Text color="$colorSubtle">
           Everyone is good at something. Bitcoin pays for all of it.
         </Text>
-        <Stack gap="$md">
-          <Row gap="$md" alignItems="stretch">
-            {tile("Bank transfer", "QrCode", "5 contacts pay")}
-            {tile("Cash", "Banknote", "3 contacts exchange")}
-          </Row>
-          {tile("Goods and services", "Package", "3 listings", false)}
-        </Stack>
+        <Section grouped>
+          {destinations.map(({ label, icon, tone, caption }) => (
+            <Tap key={label} on={label === tapped}>
+              <ListRow
+                icon={icon}
+                iconTone={tone}
+                title={label}
+                description={caption}
+                onPress={noop}
+              />
+            </Tap>
+          ))}
+        </Section>
       </DemoBody>
       <DemoTabBar active="collaboration" />
     </>
   );
 }
 
-function PeopleRow({ people }: { people: readonly Person[] }) {
-  return (
-    <Row>
-      <AvatarGroup
-        people={people.map((name) => ({ name, uri: avatarUri(name) }))}
-      />
-      <Text
-        variant="label"
-        color="$colorMuted"
-        numberOfLines={1}
-        flexShrink={1}
-      >
-        {people.join(", ")}
-      </Text>
-    </Row>
-  );
+function CashContacts({ people }: { people: readonly Person[] }) {
+  return people.map((person) => (
+    <ListRow
+      key={person}
+      leading={<Avatar name={person} uri={avatarUri(person)} size="md" />}
+      title={person}
+      onPress={noop}
+    />
+  ));
 }
 
 type CashChoice = "offer" | "none" | "want";
@@ -133,17 +94,17 @@ type CashChoice = "offer" | "none" | "want";
 const cashChoices: { value: CashChoice; label: string; hint: string }[] = [
   {
     value: "offer",
-    label: "Offering cash",
+    label: "I have cash",
     hint: "Contacts see that you have cash and want bitcoin for it.",
   },
   {
     value: "none",
-    label: "Nothing now",
+    label: "Neither",
     hint: "You show nothing to your contacts for now.",
   },
   {
     value: "want",
-    label: "Looking for cash",
+    label: "I need cash",
     hint: "Contacts see that you look for cash in exchange for bitcoin.",
   },
 ];
@@ -186,13 +147,12 @@ function CashScene({
         </Stack>
         <Stack gap="$sm">
           <Text variant="title">Offer cash</Text>
-          <PeopleRow people={["Tomas Berg", "Lena Fox"]} />
+          <CashContacts people={["Tomas Berg", "Lena Fox"]} />
         </Stack>
         <Stack gap="$sm">
           <Text variant="title">Look for cash</Text>
-          <PeopleRow people={["Sofia Lane"]} />
+          <CashContacts people={["Sofia Lane"]} />
         </Stack>
-        <Divider />
         <Stack gap="$sm">
           <Text variant="title">Nearby</Text>
           <ListRow
@@ -289,6 +249,28 @@ const daves: Listing = {
   price: "10,000 sat",
 };
 
+/** A listing without a photo, as the app shows it. */
+function Thumbnail() {
+  return (
+    <Stack
+      width="$row"
+      height="$row"
+      borderRadius="$sm"
+      alignItems="center"
+      justifyContent="center"
+      backgroundColor="$neutralSoft"
+    >
+      <Icon name="Package" color="$colorMuted" />
+    </Stack>
+  );
+}
+
+const Price = ({ children }: { children: string }) => (
+  <Text variant="label" bold numberOfLines={1}>
+    {children}
+  </Text>
+);
+
 function PeerListings({
   title,
   listings,
@@ -302,15 +284,17 @@ function PeerListings({
       {listings.map(({ person, title, unit, price }) => (
         <ListRow
           key={title}
-          leading={<Avatar name={person} uri={avatarUri(person)} size="md" />}
+          leading={<Thumbnail />}
           title={title}
-          description={`${person.split(" ")[0]} · ${unit}`}
-          trailing={
-            <Text variant="label" bold>
-              {price}
-            </Text>
+          description={
+            <Row gap="$xs" alignItems="center">
+              <Avatar name={person} uri={avatarUri(person)} size="xs" />
+              <Text variant="caption" color="$colorMuted" numberOfLines={1}>
+                {unit}
+              </Text>
+            </Row>
           }
-          chevron={false}
+          trailing={<Price>{price}</Price>}
           onPress={noop}
         />
       ))}
@@ -337,21 +321,15 @@ function ListingsScene({
             <Stack gap="$sm">
               <Text variant="title">Your listings</Text>
               <ListRow
+                leading={<Thumbnail />}
                 title={daves.title}
-                description={`Offering · ${daves.unit}`}
-                trailing={
-                  <Text variant="label" bold>
-                    {daves.price}
-                  </Text>
-                }
+                description="Offering · Contacts"
+                trailing={<Price>{daves.price}</Price>}
                 onPress={noop}
               />
             </Stack>
           </Arrive>
         ) : null}
-        <Text variant="label" fontWeight="$regular" color="$colorMuted">
-          Only contacts who also saved you see your listings.
-        </Text>
         <Stack position="absolute" right="$xl" bottom="$xxxl">
           <Tap on={tapAdd}>
             <IconButton
@@ -399,7 +377,6 @@ function ListingFormScene({ tapAdd }: { tapAdd: boolean }) {
         />
         <TextField
           label="Title"
-          hideLabel
           placeholder="E.g. Eggs from the garden or Babysitting"
           value={title}
           onChangeText={noop}
@@ -408,8 +385,7 @@ function ListingFormScene({ tapAdd }: { tapAdd: boolean }) {
           <Stack flex={1} minWidth={0}>
             <TextField
               label="Price"
-              hideLabel
-              placeholder="Price"
+              placeholder="by agreement"
               value={price}
               onChangeText={noop}
               trailing={
@@ -422,13 +398,31 @@ function ListingFormScene({ tapAdd }: { tapAdd: boolean }) {
           <Stack flex={1} minWidth={0}>
             <TextField
               label="Unit"
-              hideLabel
               placeholder="per hour, per kg…"
               value={unit}
               onChangeText={noop}
             />
           </Stack>
         </Row>
+        <Stack gap="$sm">
+          <Text variant="label">Who sees it</Text>
+          <SegmentedControl
+            accessibilityLabel="Who sees it"
+            value="contacts"
+            options={[
+              { value: "network", label: "Network" },
+              { value: "contacts", label: "Contacts" },
+              { value: "group", label: "Group" },
+            ]}
+            onValueChange={noop}
+          />
+          <Text variant="caption" color="$colorMuted">
+            Only your contacts see it.
+          </Text>
+        </Stack>
+        <Button variant="secondary" icon="ImagePlus" onPress={noop}>
+          Add a photo
+        </Button>
         <Tap on={tapAdd}>
           <Button icon="Check" disabled={unit.length === 0} onPress={noop}>
             Add
