@@ -18,9 +18,10 @@ import { openTab } from "../navigation/navigate";
 import { isTab } from "../navigation/routes";
 import { makeStoreHooks, type E2eStoreHooks } from "./storeHooks";
 
-/** A persisted melt and how many proofs it still holds. */
+/** A persisted melt, its mint's melt quote, and how many proofs it still holds. */
 export interface E2eMelt {
   readonly status: OperationStatus;
+  readonly quoteId: string | null;
   readonly heldProofs: number;
 }
 
@@ -113,8 +114,9 @@ const useMeltsObserver = (): void => {
   useEffect(() => {
     melts = operations
       .filter(({ kind }) => kind === "melt")
-      .map(({ id, status }) => ({
+      .map(({ id, status, quoteId }) => ({
         status,
+        quoteId,
         heldProofs: unspentProofs.filter(
           (proof) => proof.state === "held" && proof.operationId === id,
         ).length,
