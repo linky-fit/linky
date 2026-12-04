@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { isDeepStrictEqual } from "node:util";
 import { setBaseStorage, MOBILE_VIEWPORT } from "./helpers/appState";
 import { addContactByNpub, savedContactRows } from "./helpers/contacts";
-import { EVOLU_WORKER_BUNDLE, MAIN_BUNDLE } from "./helpers/bundles";
+import { EVOLU_WORKER_BUNDLE } from "./helpers/bundles";
 import { watchAppErrors } from "./helpers/diagnostics";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
@@ -160,15 +160,6 @@ test("an old browser opens the Expo build on the update message and its data sta
       (path) => !["/", "/icon.svg", "/manifest.webmanifest"].includes(path),
     ),
   ).toEqual([]);
-  await opensOnUpdateMessage("main bundle unparseable", (old) =>
-    old.route(MAIN_BUNDLE, (route) =>
-      route.fulfill({
-        contentType: "application/javascript",
-        body: "class { #unparseable",
-      }),
-    ),
-  );
-
   const updated = await context.newPage();
   await stubFiatRates(updated);
   await stubThirdPartyAssets(updated);

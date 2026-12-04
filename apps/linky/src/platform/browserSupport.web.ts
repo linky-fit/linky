@@ -5,9 +5,9 @@
  * so that every browser runs it. A browser without a built-in the bundles
  * use gets the update message and nothing else: the boot shell stands down
  * and no bundle loads, so the profile's data stays as it was for the browser
- * after its update. A supported browser loads the bundles, and one of them or
- * of the chunks they load that fails to parse before the app mounts ends on
- * the same message.
+ * after its update. A supported browser loads the bundles, which the build
+ * keeps to syntax every such browser parses; one that still fails to load is
+ * the boot shell's to recover.
  */
 
 /** The bundles' URLs in the order the export loaded them, defined by the build. */
@@ -88,37 +88,9 @@ function showUpdateMessage(): void {
   document.body.appendChild(panel);
 }
 
-function refuse(reason: string): void {
-  document.documentElement.setAttribute(UNSUPPORTED_ATTRIBUTE, reason);
+function refuse(feature: string): void {
+  document.documentElement.setAttribute(UNSUPPORTED_ATTRIBUTE, feature);
   whenParsed(showUpdateMessage);
-}
-
-function isBundleParseError(event: ErrorEvent): boolean {
-  var error: unknown = event.error;
-  var name = hasProperties(error) ? error.name : undefined;
-  var message = String(event.message);
-  // JSON.parse throws SyntaxError at run time; every engine names JSON in that message.
-  var syntaxError =
-    (name === "SyntaxError" || /SyntaxError/.test(message)) &&
-    !/JSON/.test(message);
-  // Metro loads the route chunks it splits off from beside the bundles.
-  var bundleDirectory = new URL(
-    ".",
-    new URL(LINKY_BUNDLES[0] || "/", location.href),
-  ).href;
-  return syntaxError && event.filename.indexOf(bundleDirectory) === 0;
-}
-
-function onBundleError(event: ErrorEvent): void {
-  if (!isBundleParseError(event)) return;
-  stopWatchingBundles();
-  refuse("bundle-syntax");
-  window.dispatchEvent(new Event("linky-browser-unsupported"));
-}
-
-function stopWatchingBundles(): void {
-  window.removeEventListener("error", onBundleError);
-  window.removeEventListener("linky-app-mounted", stopWatchingBundles);
 }
 
 function loadBundles(): void {
@@ -132,8 +104,5 @@ function loadBundles(): void {
 }
 
 var missing = missingFeature();
-if (missing === undefined) {
-  window.addEventListener("error", onBundleError);
-  window.addEventListener("linky-app-mounted", stopWatchingBundles);
-  whenParsed(loadBundles);
-} else refuse(missing);
+if (missing === undefined) whenParsed(loadBundles);
+else refuse(missing);

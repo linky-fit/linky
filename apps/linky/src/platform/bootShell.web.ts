@@ -163,12 +163,7 @@ const clearAppCaches = async () => {
   }
 };
 
-// The browser check (browserSupport.web.ts) marks a page whose browser the app cannot run in; nothing may reload or touch it from then on.
-const browserUnsupported = () =>
-  document.documentElement.hasAttribute("data-linky-unsupported");
-
 const recoverAndReload = async (requireRecoveryMarker = false) => {
-  if (browserUnsupported()) return;
   const recoveryWasMarked = markRecoveryAttempt();
   if (requireRecoveryMarker && !recoveryWasMarked) {
     renderBootFailure();
@@ -235,9 +230,8 @@ const renderBootFailure = () => {
 let watchdog = 0;
 const armWatchdog = () => {
   window.clearTimeout(watchdog);
-  if (browserUnsupported()) return;
   watchdog = window.setTimeout(() => {
-    if (appMounted || browserUnsupported()) return;
+    if (appMounted) return;
 
     const recoveryWasRecent =
       Date.now() - readLastRecoveryAt() < retryCooldownMs;
@@ -267,11 +261,6 @@ const startBootShell = () => {
     window.clearTimeout(watchdog);
   });
 
-  // The browser check found a bundle this browser cannot parse and shows the update message instead.
-  window.addEventListener("linky-browser-unsupported", () => {
-    window.clearTimeout(watchdog);
-  });
-
   window.addEventListener("linky-clear-cache-and-reload", () => {
     void recoverAndReload();
   });
@@ -291,4 +280,6 @@ const startBootShell = () => {
   );
 };
 
-if (!browserUnsupported()) startBootShell();
+// The browser check (browserSupport.web.ts) runs first and marks a browser the app cannot run in, which nothing may touch.
+if (!document.documentElement.hasAttribute("data-linky-unsupported"))
+  startBootShell();

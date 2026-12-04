@@ -13,7 +13,8 @@ import { exportedBundles, finishIndexHtml } from "./indexHtml";
  * .env files that export loads for production.
  */
 const root = join(import.meta.dir, "..");
-const page = join(root, "dist", "index.html");
+const dist = join(root, "dist");
+const page = join(dist, "index.html");
 
 const bundle = async (
   entry: string,
@@ -32,6 +33,20 @@ const bundle = async (
     throw new AggregateError(built.logs, `${entry} did not build`);
   return `(function(){${await output.text()}})();`;
 };
+
+// Every browser the check lets through parses ES2024 (the regex `v` flag is the newest: Safari 17, Chrome 112, Firefox 116).
+for await (const bundle of new Bun.Glob("_expo/static/js/web/*.js").scan(
+  dist,
+)) {
+  const source = await readFile(join(dist, bundle), "utf8");
+  try {
+    parse(source, { ecmaVersion: 2024 });
+  } catch (error) {
+    throw new Error(`${bundle} needs syntax newer than ES2024`, {
+      cause: error,
+    });
+  }
+}
 
 const html = await readFile(page, "utf8");
 const browserCheck = await bundle("browserSupport.web.ts", {
