@@ -1,5 +1,5 @@
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { IDENTITY_SWITCH_PENDING_STORAGE_KEY } from "../settings/identity/storedIdentitySwitch";
 import { finishPendingSignOut, wipeDeviceData } from "./deviceData.native";
 
@@ -19,7 +19,9 @@ const phone = vi.hoisted(() => ({
   readSecret: vi.fn((key: string) =>
     phone.failing.has("secureStoreRead")
       ? Promise.reject(new Error("keychain locked"))
-      : Promise.resolve(phone.secrets.get(key) ?? null),
+      : phone.failing.has("secureStoreReadHangs")
+        ? new Promise<never>(() => {})
+        : Promise.resolve(phone.secrets.get(key) ?? null),
   ),
   events: new Array<{ tag: string; payload: unknown }>(),
 }));
@@ -58,7 +60,9 @@ vi.mock("./secureStore.native", () => ({
     deleteItemAsync: (key: string) =>
       phone.failing.has("secureStore")
         ? Promise.reject(new Error("keystore unavailable"))
-        : Promise.resolve(void phone.secrets.delete(key)),
+        : phone.failing.has("secureStoreDeleteHangs")
+          ? new Promise<never>(() => {})
+          : Promise.resolve(void phone.secrets.delete(key)),
   },
 }));
 
@@ -165,6 +169,10 @@ const phoneWith = (
 };
 
 describe("starting without local data", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("removes an identity a fresh install finds in the secure store, once, and reports no secret", async () => {
     phoneWith([]);
     await expect(finishPendingSignOut()).resolves.toBe("none");
@@ -211,6 +219,29 @@ describe("starting without local data", () => {
     phone.failing.clear();
     await expect(finishPendingSignOut()).resolves.toBe("none");
     expect(phone.secrets.size).toBe(0);
+  });
+
+  it("treats a secure store that does not answer in time as unavailable, and checks again at the next start", async () => {
+    vi.useFakeTimers();
+    phoneWith([]);
+    phone.failing.add("secureStoreReadHangs");
+    const reading = finishPendingSignOut();
+    await vi.advanceTimersByTimeAsync(5_000);
+    await expect(reading).resolves.toBe("secretsUnavailable");
+    expect(phone.secrets.size).toBe(2);
+    expect(phone.kv.has(LOCAL_DATA)).toBe(false);
+
+    phone.failing = new Set(["secureStoreDeleteHangs"]);
+    const deleting = finishPendingSignOut();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expect(deleting).resolves.toBe("secretsUnavailable");
+    expect(phone.secrets.size).toBe(2);
+    expect(phone.kv.has(LOCAL_DATA)).toBe(false);
+
+    phone.failing.clear();
+    await expect(finishPendingSignOut()).resolves.toBe("none");
+    expect(phone.secrets.size).toBe(0);
+    expect(phone.kv.has(LOCAL_DATA)).toBe(true);
   });
 
   it("removes an unfinished identity switch with the identity, and leaves one on a device with its data to settle", async () => {
