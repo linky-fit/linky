@@ -531,4 +531,46 @@ describe("pwaUpdate", () => {
     expect(location.reload).toHaveBeenCalledOnce();
     void payment;
   });
+
+  describe("the Expo app's wallet guard once this page asked to reload", () => {
+    const setup = async () => {
+      const locks = makeWebLocks();
+      vi.stubGlobal("navigator", { locks });
+      const pwaUpdate = await loadPwaUpdate();
+      const { makeWalletWork } = await import("./walletWork");
+      const walletWork = makeWalletWork(
+        () => {},
+        pwaUpdate.deferPwaUpdateWhile,
+        pwaUpdate.acquireWalletWorkGuardUnlessReloading,
+      );
+      return { locks, pwaUpdate, walletWork };
+    };
+
+    it("refuses a payment asked for after the reload", async () => {
+      const { pwaUpdate, walletWork } = await setup();
+      pwaUpdate.reloadAfterWalletWork();
+      await vi.waitFor(() => expect(location.reload).toHaveBeenCalled());
+
+      await expect(walletWork.acquireWalletWorkGuard()).rejects.toThrow(
+        "The page is reloading",
+      );
+    });
+
+    it("refuses a payment queued for the lock when the reload is asked before the lock comes, and lets the lock go", async () => {
+      const { locks, pwaUpdate, walletWork } = await setup();
+      const releaseUpdate = await locks.holdInAnotherTab(
+        "linky.walletWork",
+        "exclusive",
+      );
+      const queued = walletWork.acquireWalletWorkGuard();
+      pwaUpdate.reloadAfterWalletWork();
+      await vi.waitFor(() => expect(location.reload).toHaveBeenCalled());
+
+      releaseUpdate();
+      await expect(queued).rejects.toThrow("The page is reloading");
+      const next = vi.fn();
+      await locks.request("linky.walletWork", { mode: "exclusive" }, next);
+      expect(next).toHaveBeenCalledOnce();
+    });
+  });
 });

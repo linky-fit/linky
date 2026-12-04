@@ -20,7 +20,10 @@ import {
   makeLocalStorageKeyValueStore,
 } from "./linkshuStore.web";
 import { migrateLegacyCashuLocalState } from "./linkshuStorageMigration.web";
-import { acquireWalletWorkGuard, deferPwaUpdateWhile } from "./pwaUpdate.web";
+import {
+  acquireWalletWorkGuardUnlessReloading,
+  deferPwaUpdateWhile,
+} from "./pwaUpdate.web";
 import { readBrowserSecretOrFailure } from "./secrets.web";
 import { deviceSecretStore } from "./secretStore";
 import { restartApp } from "./restart";
@@ -32,7 +35,7 @@ export const makePlatformPorts = (): PlatformPorts => {
   const walletWork = makeWalletWork(
     restartApp,
     deferPwaUpdateWhile,
-    acquireWalletWorkGuard,
+    acquireWalletWorkGuardUnlessReloading,
   );
   const wallet: WalletPort = {
     keyValueStore: Layer.sync(KeyValueStore, () =>
