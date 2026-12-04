@@ -22,6 +22,7 @@ import {
 } from "@linky-fit/linky-core/state/contacts/readModel";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { scanCommandsAtom } from "@linky-fit/linky-core/state/shell/scan";
+import { readNotificationOpenRoute } from "@linky-fit/linky-core/lib/notificationOpenTarget";
 import { parseNativeDeepLinkUrl } from "@linky-fit/linky-core/utils/deepLinks";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import type { ContactId } from "@linky-fit/linksync";
@@ -32,6 +33,7 @@ import { deviceSaltAtom } from "../navigation/deviceSalt";
 import { legacyHashRedirect } from "../navigation/legacyHash";
 import { openTab, useNavigate, useTabsAtBottom } from "../navigation/navigate";
 import { isTab } from "../navigation/routes";
+import { useOpenNotification } from "../push/useOpenNotification";
 import { useLinkshuCommands } from "../wallet/useLinkshuCommands";
 import { useWalletNavigation } from "../wallet/walletNavigation";
 import { inboundLinks, type PendingInboundLink } from "./pendingLinks";
@@ -61,6 +63,16 @@ const reportOpened = ({ link, source }: PendingInboundLink): void => {
     tag: "links.inboundOpened",
     summary: `Opened a ${kind} link from a ${source}`,
     payload: { kind, source },
+  });
+};
+
+/** Records where a tapped notification landed; never its target's ids. */
+const reportNotificationOpened = (target: string): void => {
+  if (!getInspectorEmissionEnabled()) return;
+  reportAppLog({
+    tag: "push.notificationOpened",
+    summary: `A tapped notification opened ${target}`,
+    payload: { target },
   });
 };
 
@@ -132,6 +144,7 @@ export function InboundLinks() {
   const currentNpub = useAtomValue(currentNpubAtom);
   const setStatus = useSetStatus();
   const saveNpubContact = useSaveNpubContact();
+  const openNotification = useOpenNotification();
 
   useEffect(() => listenForSystemLinks(), []);
 
@@ -159,6 +172,15 @@ export function InboundLinks() {
       }
       await scan.read().handleScannedText(text);
     };
+    const openRoute = (route: string) => {
+      const path = legacyHashRedirect(
+        `https://linky.invalid/#${route}`,
+        salt,
+      )?.slice(1);
+      if (path === undefined) return;
+      if (isTab(path)) openTab(path, tabsAtBottom);
+      else router.navigate(`/${path}`);
+    };
     const handle = async (entry: PendingInboundLink) => {
       reportOpened(entry);
       const { link } = entry;
@@ -169,14 +191,17 @@ export function InboundLinks() {
         case "Destination":
           navigation.openScanned(link.destination);
           return;
-        case "Route": {
-          const path = legacyHashRedirect(
-            `https://linky.invalid/#${link.route}`,
-            salt,
-          )?.slice(1);
-          if (path === undefined) return;
-          if (isTab(path)) openTab(path, tabsAtBottom);
-          else router.navigate(`/${path}`);
+        case "Route":
+          openRoute(link.route);
+          return;
+        case "NotificationOpen": {
+          const opened = await openNotification(link.detail);
+          const tab =
+            readNotificationOpenRoute(link.detail) === "#wallet"
+              ? "wallet"
+              : "contacts";
+          reportNotificationOpened(opened ?? tab);
+          if (opened === null) openRoute(tab);
           return;
         }
         case "SharedProfile":
@@ -200,6 +225,7 @@ export function InboundLinks() {
     contactsRepository,
     currentNpub,
     navigation,
+    openNotification,
     salt,
     scan,
     setStatus,

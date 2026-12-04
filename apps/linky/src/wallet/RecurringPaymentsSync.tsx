@@ -26,9 +26,9 @@ import { useMemo } from "react";
 import { runsWhileHidden, subscribeWakeups } from "../platform/wakeups";
 import { useNetworkReady } from "../shell/useNetworkReady";
 import { useLinkshuCommands } from "./useLinkshuCommands";
+import { useLocalNotification } from "../push/useLocalNotification";
 
 const NO_GUARD = async () => () => {};
-const NO_NOTIFICATION = async () => {};
 
 /**
  * Pays due recurring payment runs while the device is online, a run overdue
@@ -40,6 +40,7 @@ const NO_NOTIFICATION = async () => {};
  * reach the scheduler through `recurringSchedulerAtom`.
  */
 export function RecurringPaymentsSync() {
+  const showLocalNotification = useLocalNotification();
   const { ready } = useNetworkReady();
   const { config, lifecycle } = useAtomValue(platformAtom);
   const { t } = useTranslation();
@@ -72,7 +73,7 @@ export function RecurringPaymentsSync() {
     hydrated: useAccountHydrated(),
     isOnline: lifecycle.isOnline,
     logPaymentEvent,
-    maybeShowPwaNotification: NO_NOTIFICATION,
+    maybeShowPwaNotification: showLocalNotification,
     mintBalances: useWalletInventory().balances.perMint,
     pushToast,
     repository: useRecurringPaymentsRepository(),

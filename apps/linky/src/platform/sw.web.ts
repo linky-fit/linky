@@ -52,6 +52,7 @@ import { getStoredPushContactName } from "./pushContactNamesStorage.web";
 import { appendPushDebugLog, flushPushDebugLog } from "./pushDebugLog.web";
 import { getStoredPushNsec } from "./pushNsecStorage.web";
 import { readRecurringReminderNotes } from "./recurringReminderNotes.web";
+import { PUSH_OUTCOME_MESSAGE_TYPE } from "./workerMessageTypes.web";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -211,8 +212,6 @@ async function isForOwnIdentity(data: PushNotificationData): Promise<boolean> {
     pubkey !== undefined && pubkey === normalizePubkeyHex(data.recipientPubkey)
   );
 }
-
-export const PUSH_OUTCOME_MESSAGE_TYPE = "linky.push-outcome";
 
 /** What a push held as far as the worker read it, never its content; undefined `message` when it was not read. */
 function pushKind(

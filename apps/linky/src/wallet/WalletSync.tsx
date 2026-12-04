@@ -109,13 +109,13 @@ import { useLegacyAcceptedTokenDrain } from "./useLegacyAcceptedTokenDrain";
 import { useLinkshuCommands } from "./useLinkshuCommands";
 import { useMintMoveOffer } from "./useMintMoveOffer";
 import { useWalletNavigation } from "./walletNavigation";
+import { useLocalNotification } from "../push/useLocalNotification";
 
 const NO_MESSAGES: ReadonlyArray<LocalNostrMessage> = [];
 const NO_PROOFS: ReadonlyArray<StoredProof> = [];
 const NO_TRANSFERS: ReadonlyArray<TokenTransfer> = [];
 // The resumers run again when their commands come back with the app becoming ready.
 const NO_RECONNECT: SubscribeReconnect = () => () => {};
-const NO_NOTIFICATION = async () => {};
 
 /**
  * The wallet's one owner: the work that keeps it healthy without a screen
@@ -126,6 +126,7 @@ const NO_NOTIFICATION = async () => {};
  * as a page load and the `online` event run them on the web.
  */
 export function WalletSync() {
+  const showLocalNotification = useLocalNotification();
   const network = useNetworkReady();
   const ready = network.ready;
   const { config, kv } = useAtomValue(platformAtom);
@@ -241,7 +242,7 @@ export function WalletSync() {
     defaultMintChoice,
     formatDisplayedAmountParts,
     isMintDeleted,
-    maybeShowPwaNotification: NO_NOTIFICATION,
+    maybeShowPwaNotification: showLocalNotification,
     mintInfoByUrl,
     networkEnabled,
     npubCashInfoInFlightRef: useRef(false),
