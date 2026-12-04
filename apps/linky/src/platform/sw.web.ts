@@ -60,6 +60,12 @@ export interface ServiceWorkerConfig {
   readonly readRelays: () => RelayUrl[];
   readonly allowInsecureLocalhostRelays: boolean;
   readonly onchainOperator: OnchainOperator | null;
+  /** A tap focuses a running app and hands it the target by message, instead of navigating it. */
+  readonly openInRunningAppByMessage?: boolean;
+  /** Shows nothing for a push to an identity this device does not run. */
+  readonly onlyOwnIdentity?: boolean;
+  /** Tells the open pages what became of each push, for their inspector. */
+  readonly reportPushOutcomes?: boolean;
 }
 
 let configured: ServiceWorkerConfig | null = null;
@@ -173,10 +179,66 @@ async function getWindowClients(): Promise<readonly WindowClient[]> {
   });
 }
 
+/** Hands the target to the app's foremost window and focuses it; with none running, opens the app on the target's fragment. */
+async function openByMessage(
+  detail: Record<string, unknown>,
+  url: string,
+): Promise<void> {
+  const clientList = await getWindowClients();
+  const client =
+    clientList.find((candidate) => candidate.focused) ??
+    clientList.find((candidate) => candidate.visibilityState === "visible") ??
+    clientList[0];
+  if (client === undefined) {
+    await self.clients.openWindow(url);
+    return;
+  }
+  client.postMessage({ detail, type: "notification-open" });
+  await client.focus();
+}
+
 function hasVisibleWindowClient(clientList: readonly WindowClient[]): boolean {
   return clientList.some(
     (client) => client.focused || client.visibilityState === "visible",
   );
+}
+
+/** Whether the identity the device mirrored is the push's recipient; false with none mirrored. */
+async function isForOwnIdentity(data: PushNotificationData): Promise<boolean> {
+  const nsec = await getStoredPushNsec().catch(() => null);
+  const pubkey = nsec ? identityFromNsec(nsec)?.pubkey : undefined;
+  return (
+    pubkey !== undefined && pubkey === normalizePubkeyHex(data.recipientPubkey)
+  );
+}
+
+export const PUSH_OUTCOME_MESSAGE_TYPE = "linky.push-outcome";
+
+/** What a push held as far as the worker read it, never its content; undefined `message` when it was not read. */
+function pushKind(
+  data: PushNotificationData,
+  message?: DecryptedPushMessage | null,
+): string {
+  if (data.type === RECURRING_REMINDER_TYPE) return "recurringReminder";
+  if (message === undefined) return "inbox";
+  if (message === null) return "undecrypted";
+  if (message.isCashu) return "cashu";
+  if (message.isPaymentNotice) return "paymentNotice";
+  return message.senderPub === null ? "onchainTransfer" : "message";
+}
+
+async function reportPushOutcome(
+  data: PushNotificationData,
+  outcome: "shown" | "suppressed" | "dropped",
+  message?: DecryptedPushMessage | null,
+): Promise<void> {
+  if (!serviceWorkerConfig().reportPushOutcomes) return;
+  await postClientMessage({
+    type: PUSH_OUTCOME_MESSAGE_TYPE,
+    outcome,
+    kind: pushKind(data, message),
+    ...(data.outerEventId === undefined ? {} : { wrap: data.outerEventId }),
+  });
 }
 
 function logSw(message: string, details?: unknown): void {
@@ -574,10 +636,23 @@ self.addEventListener("push", (event) => {
           data,
           tag: data.outerEventId ?? "linky-inbox",
         });
-        await postClientMessage({
+        await Promise.all([
+          postClientMessage({
+            data,
+            type: "push-received",
+          }),
+          reportPushOutcome(data, "suppressed"),
+        ]);
+        return;
+      }
+      if (
+        serviceWorkerConfig().onlyOwnIdentity &&
+        !(await isForOwnIdentity(data))
+      ) {
+        logSw("notification dropped because the push is for another identity", {
           data,
-          type: "push-received",
         });
+        await reportPushOutcome(data, "dropped");
         return;
       }
 
@@ -647,6 +722,7 @@ self.addEventListener("push", (event) => {
         }),
         self.registration
           .showNotification(notificationTitle, options)
+          .then(() => reportPushOutcome(data, "shown", decryptedMessage))
           .then(() =>
             logSw("notification displayed", {
               data,
@@ -694,6 +770,15 @@ self.addEventListener("notificationclick", (event) => {
     data: event.notification.data ?? null,
     tag: event.notification.tag,
   });
+  if (serviceWorkerConfig().openInRunningAppByMessage) {
+    event.waitUntil(
+      Promise.all([
+        flushPushDebugLog(),
+        openByMessage(notificationOpenDetail, notificationOpenUrl),
+      ]),
+    );
+    return;
+  }
   event.waitUntil(
     Promise.all([
       flushPushDebugLog(),
