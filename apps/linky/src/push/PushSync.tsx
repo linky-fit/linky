@@ -9,12 +9,11 @@ import { usePushRegistrationLifecycle } from "../platform/usePushRegistrationLif
 import { useRecurringReminderSync } from "../platform/useRecurringReminderSync.web";
 import { useLinkshuCommands } from "../wallet/useLinkshuCommands";
 import { loadWebPush } from "./webPush.web";
-import { listenToServiceWorker } from "./workerMessages.web";
 
 /**
  * Web Push for the signed-in session, as the Vite app runs it: registration
  * and its revalidation, the reminder times, the contact names the service
- * worker titles notifications with, and what the worker tells the page.
+ * worker titles notifications with.
  */
 export function PushSync() {
   const currentNsec = useAtomValue(currentNsecAtom);
@@ -35,7 +34,6 @@ export function PushSync() {
   useEffect(() => {
     void storePushContactNamesOf(contacts);
   }, [contacts]);
-  useEffect(listenToServiceWorker, []);
 
   return null;
 }
