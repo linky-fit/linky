@@ -510,4 +510,25 @@ describe("pwaUpdate", () => {
       expect(updateSW).toHaveBeenCalledWith(true);
     });
   });
+
+  it("reloads into an accepted update when this tab starts wallet work right after", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("navigator", { locks: makeWebLocks() });
+    const pwaUpdate = await loadPwaUpdate();
+    const { makeWalletWork } = await import("./walletWork");
+    const walletWork = makeWalletWork(
+      () => location.reload(),
+      pwaUpdate.deferPwaUpdateWhile,
+      pwaUpdate.acquireWalletWorkGuard,
+    );
+    pwaUpdate.recordPwaRegistered(() => Promise.resolve());
+    pwaUpdate.holdUpdatesForWalletWorkInEveryTab();
+
+    await pwaUpdate.applyPwaUpdate();
+    const payment = walletWork.acquireWalletWorkGuard();
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    expect(location.reload).toHaveBeenCalledOnce();
+    void payment;
+  });
 });

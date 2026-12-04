@@ -127,15 +127,14 @@ describe("makeWalletWork across tabs", () => {
       started = true;
       return release;
     });
-    work.reload();
     await flush();
     expect(started).toBe(false);
-    expect(restart).not.toHaveBeenCalled();
 
     releaseWipe();
     const release = await acquiring;
     const wipe = vi.fn();
     void locks.request("linky.walletWork", { mode: "exclusive" }, wipe);
+    work.reload();
     await flush();
     expect(wipe).not.toHaveBeenCalled();
     expect(restart).not.toHaveBeenCalled();
@@ -144,6 +143,27 @@ describe("makeWalletWork across tabs", () => {
     await flush();
     expect(wipe).toHaveBeenCalledOnce();
     expect(restart).toHaveBeenCalledOnce();
+  });
+
+  it("restarts without waiting for work still queued for the lock, which it then refuses", async () => {
+    const locks = makeWebLocks();
+    const restart = vi.fn();
+    const work = makeWalletWork(restart, () => {}, sharedLock(locks));
+    const releaseUpdate = await locks.holdInAnotherTab(
+      "linky.walletWork",
+      "exclusive",
+    );
+
+    const queued = work.acquireWalletWorkGuard();
+    work.reload();
+    await flush();
+    expect(restart).toHaveBeenCalledOnce();
+
+    releaseUpdate();
+    await expect(queued).rejects.toThrow("The app is restarting");
+    const next = vi.fn();
+    await locks.request("linky.walletWork", { mode: "exclusive" }, next);
+    expect(next).toHaveBeenCalledOnce();
   });
 
   it("lets a restart go when the lock is refused", async () => {
