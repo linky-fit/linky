@@ -175,6 +175,7 @@ export function ProfileEditScreen() {
                 <IconButton
                   icon="RefreshCcw"
                   size="sm"
+                  fullTouchTarget
                   accessibilityLabel={t("restore")}
                   onPress={() =>
                     editor.setProfileEditLnAddress(restoreLightningAddress)

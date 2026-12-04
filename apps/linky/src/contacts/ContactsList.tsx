@@ -75,6 +75,7 @@ import {
   Text,
   TextField,
   VirtualList,
+  keepInputFocus,
 } from "@linky-fit/ui";
 import {
   useCallback,
@@ -364,6 +365,8 @@ function ContactsFilter({
             <IconButton
               icon="X"
               size="sm"
+              fullTouchTarget
+              onMouseDown={keepInputFocus}
               variant="secondary"
               accessibilityLabel={t("contactsSearchClear")}
               onPress={() => setSearch("")}

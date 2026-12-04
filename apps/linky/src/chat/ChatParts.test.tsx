@@ -452,6 +452,17 @@ describe("ChatComposer", () => {
     expect(typed.onSend).toHaveBeenCalledTimes(1);
   });
 
+  it("lets send take presses from the touch area around it", async () => {
+    const container = await render(
+      <ChatComposer {...composerProps({ draft: "Hi", canSend: true })} />,
+    );
+    expect(
+      byTestId(container, "chat-send")?.querySelector(
+        ":scope > div[aria-hidden]",
+      ),
+    ).not.toBeNull();
+  });
+
   it("shows the reply in progress and cancels it", async () => {
     const props = composerProps({
       replyContext: {

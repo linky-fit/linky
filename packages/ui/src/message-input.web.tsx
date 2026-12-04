@@ -1,4 +1,5 @@
 import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { keepInputFocus } from "./focus";
 import { getVariableValue, useTheme } from "tamagui";
 import type { MessageInputProps } from "./message-input";
 import {
@@ -133,6 +134,7 @@ export function MessageInput({
       ) : null}
       {trailing ? (
         <div
+          onMouseDown={keepInputFocus}
           style={{
             position: "absolute",
             right: trailingInset,

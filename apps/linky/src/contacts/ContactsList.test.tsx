@@ -358,4 +358,20 @@ describe("ContactsList", () => {
       expect.stringMatching(/^\/contact\/[0-9a-f]{16}$/),
     );
   });
+
+  it("clears the search from the whole touch area around its button, keeping the field focused", async () => {
+    const { container } = await renderList((registry) => {
+      registry.set(contactsFilterOpenAtom, true);
+      registry.set(contactsSearchAtom, "ali");
+    });
+    const clear = container.querySelector('button[aria-label="Clear search"]');
+    const mousedown = new Event("mousedown", {
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => clear?.dispatchEvent(mousedown));
+
+    expect(mousedown.defaultPrevented).toBe(true);
+    expect(clear?.querySelector(":scope > div[aria-hidden]")).not.toBeNull();
+  });
 });
