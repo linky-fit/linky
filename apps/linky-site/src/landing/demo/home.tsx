@@ -184,11 +184,10 @@ function WalletAction({
 }) {
   return (
     <Button
-      variant="secondary"
+      flex={1}
       icon={icon}
-      flexDirection="column"
-      width="$column"
-      paddingVertical="$xl"
+      minHeight="$controlLg"
+      borderRadius="$pill"
       onPress={noop}
     >
       {label}
@@ -196,27 +195,22 @@ function WalletAction({
   );
 }
 
+/** The Wallet tab: the balance on top, History under it and the two actions in reach of the thumb. */
 export function WalletScreen() {
   return (
     <>
       <DemoTopBar title="Wallet" trailing="ScanLine" />
-      <DemoBody paddingBottom="$lg">
-        <Stack
-          flex={1}
-          justifyContent="center"
-          alignItems="center"
-          gap="$xxl"
-          paddingBottom="$huge"
-        >
-          <Amount value="409,996" unit="sat" size="lg" />
-          <Row marginTop="$md">
-            <WalletAction icon="ArrowDownRight" label="Receive" />
-            <WalletAction icon="ArrowUpRight" label="Send" />
-          </Row>
-          <Button variant="ghost" size="sm" onPress={noop}>
-            Show transactions
+      <DemoBody justifyContent="space-between" paddingBottom="$xl">
+        <Stack alignItems="center" gap="$xs" paddingTop="$xxl">
+          <Amount value="409,996" unit="sat" size="xl" />
+          <Button variant="ghost" size="sm" icon="History" onPress={noop}>
+            History
           </Button>
         </Stack>
+        <Row gap="$sm">
+          <WalletAction icon="ArrowDownRight" label="Receive" />
+          <WalletAction icon="ArrowUpRight" label="Send" />
+        </Row>
       </DemoBody>
       <DemoTabBar active="wallet" />
     </>

@@ -27,11 +27,10 @@ const title = "Send to on-chain wallet";
 function WalletScene({ tapSend }: { tapSend: boolean }) {
   const action = (icon: "ArrowDownRight" | "ArrowUpRight", label: string) => (
     <Button
-      variant="secondary"
+      flex={1}
       icon={icon}
-      flexDirection="column"
-      width="$column"
-      paddingVertical="$xl"
+      minHeight="$controlLg"
+      borderRadius="$pill"
       onPress={noop}
     >
       {label}
@@ -40,23 +39,19 @@ function WalletScene({ tapSend }: { tapSend: boolean }) {
   return (
     <>
       <DemoTopBar title="Wallet" trailing="ScanLine" />
-      <DemoBody paddingBottom="$lg">
-        <Stack
-          flex={1}
-          justifyContent="center"
-          alignItems="center"
-          gap="$xxl"
-          paddingBottom="$huge"
-        >
-          <Amount value="158,420" unit="sat" size="lg" />
-          <Row marginTop="$md">
-            {action("ArrowDownRight", "Receive")}
-            <Tap on={tapSend}>{action("ArrowUpRight", "Send")}</Tap>
-          </Row>
-          <Button variant="ghost" size="sm" onPress={noop}>
-            Show transactions
+      <DemoBody justifyContent="space-between" paddingBottom="$xl">
+        <Stack alignItems="center" gap="$xs" paddingTop="$xxl">
+          <Amount value="158,420" unit="sat" size="xl" />
+          <Button variant="ghost" size="sm" icon="History" onPress={noop}>
+            History
           </Button>
         </Stack>
+        <Row gap="$sm">
+          {action("ArrowDownRight", "Receive")}
+          <Tap on={tapSend} flex={1}>
+            {action("ArrowUpRight", "Send")}
+          </Tap>
+        </Row>
       </DemoBody>
       <DemoTabBar active="wallet" />
     </>
