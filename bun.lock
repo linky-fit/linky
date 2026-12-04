@@ -188,6 +188,7 @@
         "@types/react": "^19.0.0",
         "@types/react-dom": "^19.0.0",
         "@typescript/native": "npm:typescript@~7.0.2",
+        "acorn": "^8.15.0",
         "eslint": "^9.39.1",
         "fake-indexeddb": "^6.2.5",
         "jsdom": "^28.1.0",

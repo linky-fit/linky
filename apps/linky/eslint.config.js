@@ -24,6 +24,11 @@ export default [
     },
   },
   {
+    // Runs in browsers too old for the app, so it keeps to ES5 syntax; scripts/buildBootShell.ts checks the output.
+    files: ["src/platform/browserSupport.web.ts"],
+    rules: { "no-var": "off", "prefer-arrow-callback": "off" },
+  },
+  {
     // expo-router reads a layout's `unstable_settings` export.
     files: ["app/**/_layout.tsx"],
     rules: {
