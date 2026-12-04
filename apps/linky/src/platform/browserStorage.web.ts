@@ -29,6 +29,16 @@ export const tryLocalStorageSet = (key: string, value: string): boolean => {
   }
 };
 
+/** False when storage refused the removal. */
+export const tryLocalStorageRemove = (key: string): boolean => {
+  try {
+    localStorage.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 export const safeLocalStorageRemove = (key: string): void => {
   try {
     localStorage.removeItem(key);

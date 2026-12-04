@@ -7,7 +7,6 @@ import {
 } from "@linky-fit/linkstr-react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import {
-  adoptAccount,
   draftNewAccount,
   identitySecretsFromSlip39,
   newAccountProfile,
@@ -30,7 +29,9 @@ import { Exit } from "effect";
 import { useContext, useMemo, useState, type ReactNode } from "react";
 import { inboundLinks } from "../links/pendingLinks";
 import { uploadProfilePicture } from "../files/privateFileUpload";
+import { linkstrStorage } from "../platform/linkstrStorage";
 import { triggerPasswordManagerSeedSave } from "../platform/seedPasswordSave";
+import { adoptAccountAlone } from "./adoptAccountAlone";
 import {
   OnboardingContext,
   type Onboarding,
@@ -74,7 +75,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         nsec: account.nsec,
         fetchRelays: relays,
         inboxCursors: null,
-        storage: kv,
+        storage: linkstrStorage,
         nostrRelays: config.nostrRelays,
         inspector: false,
         handledWraps: kv,
@@ -133,9 +134,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
               draft.slip39Seed,
             );
             if (secrets === null) throw new Error(t("onboardingCreateFailed"));
-            const adopted = await adoptAccount(ports(), secrets, {
-              restored: false,
-            });
+            const adopted = await adoptAccountAlone(ports(), secrets, false);
             if (adopted._tag === "SecretsUnavailable") {
               updateDraft({ error: secretsUnavailableMessage });
               return;
@@ -164,9 +163,11 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
           if (parsed._tag === "Empty") return "empty";
           if (parsed._tag === "Invalid") return "invalid";
           try {
-            const adopted = await adoptAccount(ports(), parsed.secrets, {
-              restored: true,
-            });
+            const adopted = await adoptAccountAlone(
+              ports(),
+              parsed.secrets,
+              true,
+            );
             if (adopted._tag === "SecretsUnavailable")
               return "secretsUnavailable";
           } catch (error) {
