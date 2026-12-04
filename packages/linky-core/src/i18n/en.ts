@@ -208,6 +208,7 @@ export const en = {
   profileReadRetry: "Try again",
   screenNotBuilt: "This screen is not built yet.",
   notBuiltYet: "Not built yet",
+  notAvailableYet: "Not available yet",
 
   paymentsHistoryEmpty: "Payments you send and receive show up here.",
   paymentsHistoryFee: "Fee",

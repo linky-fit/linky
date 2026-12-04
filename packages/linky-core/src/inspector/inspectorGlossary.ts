@@ -50,6 +50,16 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "User confirmed logout. Every open tab reloads and the first one to boot deletes everything the site stored on this device: the Evolu databases, IndexedDB (including this inspector buffer), localStorage, caches and the service worker. The payload says whether Evolu was connected, i.e. whether unsynced data may have been lost.",
   "push.nativeRegistered":
     "The Android app registered this identity with the push service, or failed to. `transport` is `fcm` where Google Play Services exist and `unifiedpush` otherwise (e.g. GrapheneOS with a distributor such as ntfy). Fires on enabling notifications and on each revalidation when the app comes to the foreground.",
+  "push.webRegistered":
+    "The web app registered this browser's Web Push subscription for the identity with the push service, or failed to; the payload has the error, never the endpoint or its keys. Fires on enabling notifications, on each start with notifications on, and on each revalidation (focus, coming online, a push or a subscription change).",
+  "push.webUnregistered":
+    "The user turned notifications off: the web app asked the push service to forget this browser's subscription for the identity and dropped the subscription. `disabled` says whether either step succeeded.",
+  "push.received":
+    "The service worker received a push while this page was open and told it what it did: `shown` a notification, `suppressed` it because a Linky window was visible, or `dropped` it because it was for an identity this device does not run. `kind` is what the push held as far as the worker read it (message, cashu, paymentNotice, onchainTransfer, recurringReminder, undecrypted, or inbox when unread); the wrap link is the gift wrap it announced.",
+  "push.subscriptionChanged":
+    "The browser replaced or dropped the Web Push subscription (pushsubscriptionchange); the page registers again right away.",
+  "push.notificationOpened":
+    "A tapped notification opened the app on `target`: the conversation (chat), the on-chain transfer, or the contacts or wallet tab when the notification named neither. Never the ids it carried.",
   "recurring.remindersSynced":
     "The app told the push service when to remind this identity of upcoming recurring payments (a minute after each due time still ahead), or failed to. It syncs again when a due time passes, which cancels that reminder because this running app sends the payment. The server stores only the times, never notes, amounts or recipients; the notes due at each time stay on the device.",
   "listings.imageUploaded":

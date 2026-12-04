@@ -160,9 +160,8 @@ describe("SettingsHome", () => {
     );
     await press(rowOf(container, "open-advanced"));
     expect(router.push).toHaveBeenCalledWith("/advanced");
-    expect(rowOf(container, "settings-notifications")?.textContent).toContain(
-      "Not built yet",
-    );
+    // The web's Web Push switch; phones show "Not available yet" instead.
+    expect(switchIn(rowOf(container, "settings-notifications"))).not.toBeNull();
   });
 
   it("shows no synced switch until its setting is read, and then the stored value", async () => {

@@ -35,6 +35,10 @@ import type { ReactNode } from "react";
 import { COLOR_MODE_PREFERENCES, colorModePreferenceAtom } from "../colorMode";
 import { useCurrentRoute, useNavigate } from "../navigation/navigate";
 import type { Destination, DestinationKind } from "../navigation/routes";
+import {
+  isNotificationsSwitchHidden,
+  useNotificationsSwitch,
+} from "../push/useNotificationsSwitch";
 import { useOpenFeedbackContact } from "./useOpenFeedbackContact";
 import { useSyncedValue } from "./useSyncedValue";
 import { useEvoluStatusSummary } from "@linky-fit/linky-core/react/settings/useEvoluSettings";
@@ -112,6 +116,7 @@ export function SettingsHome() {
   const routeKind = useCurrentRoute()?.kind;
   const { config } = useAtomValue(platformAtom);
   const nsec = useAtomValue(currentNsecAtom);
+  const notifications = useNotificationsSwitch();
   const seed = sessionSecrets(useAtomValue(sessionAtom))?.slip39Seed ?? null;
   const colorMode = useAtomValue(colorModePreferenceAtom);
   const receiveMethod = useAtomValue(receiveMethodAtom);
@@ -186,13 +191,24 @@ export function SettingsHome() {
         {linkRow({ kind: "settingsUnits" }, "Bitcoin", t("unit"), {
           value: unitLabel,
         })}
-        <ListRow
-          icon="Bell"
-          title={t("notifications")}
-          value={t("notBuiltYet")}
-          testID="settings-notifications"
-          disabled
-        />
+        {isNotificationsSwitchHidden() ? null : notifications === null ? (
+          <ListRow
+            icon="Bell"
+            title={t("notifications")}
+            value={t("notAvailableYet")}
+            testID="settings-notifications"
+            disabled
+          />
+        ) : (
+          <ToggleRow
+            icon="Bell"
+            title={t("notifications")}
+            value={notifications.enabled}
+            onValueChange={(checked) => void notifications.setEnabled(checked)}
+            disabled={!nsec || notifications.isBusy}
+            testID="settings-notifications"
+          />
+        )}
         <ToggleRow
           icon="CheckCheck"
           title={t("sendReadReceipts")}

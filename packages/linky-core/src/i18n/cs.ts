@@ -208,6 +208,7 @@ export const cs = {
   profileReadRetry: "Zkusit znovu",
   screenNotBuilt: "Tahle obrazovka ještě není hotová.",
   notBuiltYet: "Zatím není hotové",
+  notAvailableYet: "Zatím není k dispozici",
 
   paymentsHistoryEmpty: "Tady se ukážou platby, které pošlete a přijmete.",
   paymentsHistoryFee: "Poplatek",

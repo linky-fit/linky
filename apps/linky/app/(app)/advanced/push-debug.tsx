@@ -1,5 +1,5 @@
-import { NotBuilt } from "../../../src/navigation/NotBuilt";
+import { PushDebugScreen } from "../../../src/push/PushDebugScreen";
 
 export default function AdvancedPushDebugScreen() {
-  return <NotBuilt kind="advancedPushDebug" />;
+  return <PushDebugScreen />;
 }
