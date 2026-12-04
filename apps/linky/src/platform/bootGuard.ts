@@ -354,21 +354,30 @@ export const holdWalletWorkForWipe = async <T>(
     return await navigator.locks.request(
       "linky.evoluWipe",
       { signal: pageHidden.signal },
-      () =>
-        navigator.locks.request(
-          WALLET_WORK_LOCK_NAME,
-          {
-            mode: "exclusive",
-            signal: AbortSignal.any([
-              AbortSignal.timeout(WIPE_WALLET_LOCK_TIMEOUT_MS),
-              pageHidden.signal,
-            ]),
-          },
-          () => {
-            granted = true;
-            return boundedWipe(wipe, pageHidden.signal);
-          },
-        ),
+      () => {
+        // Stops waiting after 30 s or once the page is cached; Safari before 17.4 has no AbortSignal.any.
+        const waiting = new AbortController();
+        const stopWaiting = () => waiting.abort();
+        const timer = window.setTimeout(
+          stopWaiting,
+          WIPE_WALLET_LOCK_TIMEOUT_MS,
+        );
+        pageHidden.signal.addEventListener("abort", stopWaiting);
+        return navigator.locks
+          .request(
+            WALLET_WORK_LOCK_NAME,
+            { mode: "exclusive", signal: waiting.signal },
+            () => {
+              granted = true;
+              window.clearTimeout(timer);
+              return boundedWipe(wipe, pageHidden.signal);
+            },
+          )
+          .finally(() => {
+            window.clearTimeout(timer);
+            pageHidden.signal.removeEventListener("abort", stopWaiting);
+          });
+      },
     );
   } catch (error) {
     if (pageHidden.signal.aborted) return new Promise<never>(() => {});
