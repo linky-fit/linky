@@ -5,9 +5,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const phone = vi.hoisted(() => {
   const events = new Array<string>();
+  const failingClears = new Set<string>();
   class FakeTable {
     readonly rows = new Map<string, string>();
+    readonly name: string;
     constructor(name: string) {
+      this.name = name;
       events.push(`open ${name}`);
     }
     getItemSync = (key: string) => this.rows.get(key) ?? null;
@@ -15,9 +18,17 @@ const phone = vi.hoisted(() => {
       void this.rows.set(key, value);
     removeItemSync = (key: string) => this.rows.delete(key);
     getAllKeysSync = () => [...this.rows.keys()];
-    clearSync = () => this.rows.clear();
+    clearSync = () => {
+      if (failingClears.has(this.name)) throw new Error("disk I/O error");
+      this.rows.clear();
+    };
   }
-  return { events, FakeTable, main: new FakeTable("ExpoSQLiteStorage") };
+  return {
+    events,
+    failingClears,
+    FakeTable,
+    main: new FakeTable("ExpoSQLiteStorage"),
+  };
 });
 
 vi.mock("expo-sqlite", () => ({
@@ -44,6 +55,7 @@ const tables = () => ({
 });
 
 beforeEach(() => {
+  phone.failingClears.clear();
   clearDeviceStorage();
 });
 
@@ -99,5 +111,14 @@ describe("the phone's key-value storage", () => {
     clearDeviceStorage();
 
     expect(deviceStorage.keys()).toEqual([]);
+  });
+
+  it("keeps the sign-out marker until the private table is cleared too", () => {
+    deviceStorage.setItem("linky.outbox", "[]");
+    deviceStorage.setItem("linky.logoutPending", "linky-database");
+    phone.failingClears.add("linky-device-only/kv.db");
+
+    expect(clearDeviceStorage).toThrow("disk I/O error");
+    expect(deviceStorage.getItem("linky.logoutPending")).toBe("linky-database");
   });
 });
