@@ -908,6 +908,7 @@ const bootstrap = async () => {
       { ErrorBoundary },
       { makeAppRegistry, RegistryContext },
       { evoluRelaySettingsAtom, openSessionEvolu },
+      { primeInitialLocalData },
       { makeWebPlatformPorts },
       { loadSession, mirrorPushNsec },
     ] = await Promise.all([
@@ -915,6 +916,7 @@ const bootstrap = async () => {
       import("./ErrorBoundary.tsx"),
       import("./app/registry.ts"),
       import("./app/state/session/evolu.ts"),
+      import("./app/state/session/initialLocalData.ts"),
       import("./platform/ports.web.ts"),
       import("./platform/session.ts"),
     ]);
@@ -1337,6 +1339,7 @@ const bootstrap = async () => {
     }
 
     setStage("await-initial-local-data");
+    if (signedIn) await primeInitialLocalData(registry);
     const root = createRoot(document.getElementById("root")!);
     const recordAppCommit = () => {
       if (appCommitRecorded) return;
