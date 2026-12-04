@@ -203,6 +203,50 @@ describe("bootGuard", () => {
     expect(seen).toEqual(["linky-boot-paused", "linky-boot-resumed"]);
   });
 
+  describe("on a browser without AbortSignal.any, as Safari before 17.4", () => {
+    const any = Reflect.get(AbortSignal, "any");
+    beforeEach(() => {
+      Reflect.deleteProperty(AbortSignal, "any");
+    });
+    afterEach(() => {
+      Reflect.set(AbortSignal, "any", any);
+    });
+
+    it("wipes local data once another tab's wallet work finishes", async () => {
+      const locks = makeWebLocks();
+      vi.stubGlobal("navigator", { ...navigator, locks });
+      const { guard } = await loadGuard();
+      const releaseOtherTab = await locks.holdInAnotherTab(
+        "linky.walletWork",
+        "shared",
+      );
+      const wipe = vi.fn(() => Promise.resolve("restart" as const));
+
+      const wiping = guard.holdWalletWorkForWipe(wipe);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(wipe).not.toHaveBeenCalled();
+      releaseOtherTab();
+      await expect(wiping).resolves.toBe("restart");
+    });
+
+    it("asks to close the other tabs when their wallet work outlasts 30 s", async () => {
+      vi.useFakeTimers();
+      const locks = makeWebLocks();
+      vi.stubGlobal("navigator", { ...navigator, locks });
+      const { guard } = await loadGuard();
+      await locks.holdInAnotherTab("linky.walletWork", "shared");
+      const wipe = vi.fn(() => Promise.resolve("restart" as const));
+
+      const wiping = guard.holdWalletWorkForWipe(wipe);
+      const failure = expect(wiping).rejects.toThrow(
+        "Close other Linky tabs to finish wiping local storage",
+      );
+      await vi.advanceTimersByTimeAsync(30_000);
+      await failure;
+      expect(wipe).not.toHaveBeenCalled();
+    });
+  });
+
   describe("a local data wipe that does not finish", () => {
     const setup = async () => {
       evoluRuns.length = 0;
