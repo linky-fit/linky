@@ -17,6 +17,7 @@ import { MigrationsSync } from "../../src/shell/MigrationsSync";
 import { SettingsSync } from "../../src/settings/SettingsSync";
 import { SyncedIdentityAdoption } from "../../src/shell/SyncedIdentityAdoption";
 import { ToastHost } from "../../src/shell/ToastHost";
+import { InstallBanner } from "../../src/shell/InstallBanner";
 import {
   useE2eMelts,
   useE2eNpub,
@@ -61,6 +62,7 @@ export default function AppShell() {
           </Stack>
           <PaidOverlayHost />
           <ToastHost />
+          <InstallBanner />
           <Suspense fallback={null}>
             <SyncedIdentityAdoption />
             <PeopleSync />

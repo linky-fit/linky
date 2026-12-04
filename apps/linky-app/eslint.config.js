@@ -116,7 +116,6 @@ export const platformSeamRatchet = [
   "src/app/routes/AppRouteContent.tsx",
   "src/components/ChatMessage.tsx",
   "src/components/ChatMessageEditor.tsx",
-  "src/components/InstallPwaBanner.tsx",
   "src/components/LightningInvoiceConfirmModal.tsx",
   "src/components/ProfileShareOverlay.tsx",
   "src/components/ProfileShareSheet.tsx",
