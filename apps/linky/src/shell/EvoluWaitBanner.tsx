@@ -16,10 +16,10 @@ const SHOW_AFTER_MS = 3_000;
  * `inset` keeps it inside the wide layout's padding.
  */
 export function EvoluWaitBanner({ inset }: { readonly inset: boolean }) {
-  const due = useDeferredOnlineReady({ delayMs: SHOW_AFTER_MS });
   const store = useAtomValue(linkyStoreAtom);
-  if (!due || !AsyncResult.isSuccess(store)) return null;
-  return <WaitLine store={store.value} inset={inset} />;
+  return AsyncResult.isSuccess(store) ? (
+    <WaitLine store={store.value} inset={inset} />
+  ) : null;
 }
 
 function WaitLine({
@@ -30,7 +30,9 @@ function WaitLine({
   readonly inset: boolean;
 }) {
   const { t } = useTranslation();
-  if (useHydrated(store)) return null;
+  const due = useDeferredOnlineReady({ delayMs: SHOW_AFTER_MS });
+  const hydrated = useHydrated(store);
+  if (!due || hydrated) return null;
 
   const line = (
     <StatusLine busy rounded={inset} label={t("evoluRelayWaiting")} />
