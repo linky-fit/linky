@@ -24,6 +24,17 @@ describe("makeWalletWork", () => {
     expect(restart).toHaveBeenCalledOnce();
   });
 
+  it("holds back a service worker update with every piece of wallet work", async () => {
+    const holdBack = vi.fn();
+    const work = makeWalletWork(() => {}, holdBack);
+    const payment = Promise.resolve();
+    work.deferUpdateWhile(payment);
+    await work.acquireWalletWorkGuard();
+
+    expect(holdBack).toHaveBeenCalledTimes(2);
+    expect(holdBack).toHaveBeenCalledWith(payment);
+  });
+
   it("refuses new wallet work while a restart is pending", async () => {
     const work = makeWalletWork(() => {});
     const release = await work.acquireWalletWorkGuard();
