@@ -74,6 +74,9 @@ vi.mock("./platform/appLanguage", () => ({ showAppLanguage: () => {} }));
 
 vi.mock("./platform/evoluRun", () => ({ createEvoluRun: () => ({}) }));
 
+// The phone's boot, which has no HTML shell, storage probe or other tabs.
+vi.mock("./platform/bootGuard", () => import("./platform/bootGuard.native"));
+
 vi.mock("./settings/identity/pendingIdentitySync", () => ({
   syncFinishedIdentitySwitch: () => {},
 }));

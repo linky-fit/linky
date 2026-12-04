@@ -8,10 +8,8 @@ import {
 } from "@linky-fit/linky-core/platform/session";
 import { makeAppRegistry } from "@linky-fit/linky-core/registry";
 import { displayPrefsAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
-import {
-  evoluRelaySettingsAtom,
-  openSessionEvolu,
-} from "@linky-fit/linky-core/state/session/evolu";
+import { evoluRelaySettingsAtom } from "@linky-fit/linky-core/state/session/evolu";
+import { readPendingEvoluWipe } from "@linky-fit/linky-core/lib/evoluWipe";
 import type { AtomRegistry } from "effect/reactivity";
 import { finishPendingEvoluWipe } from "./evoluWipe";
 import { appInspector } from "./inspector/appInspector";
@@ -22,7 +20,14 @@ import {
 import { finishPendingSignOut, isSignOutPending } from "./platform/deviceData";
 import { clearLocalFileCopies } from "./platform/localFiles";
 import { showAppLanguage } from "./platform/appLanguage";
-import { createEvoluRun } from "./platform/evoluRun";
+import {
+  beginBoot,
+  holdWalletWorkForWipe,
+  openBootEvolu,
+  prepareBootStorage,
+  recordBootStage,
+  reloadWhenAnotherTabWipes,
+} from "./platform/bootGuard";
 import { makePlatformPorts } from "./platform/ports";
 import { mirrorPushNsec } from "./platform/pushNsecMirror";
 import { deviceSecretStore } from "./platform/secretStore";
@@ -57,9 +62,11 @@ const npubOf = (session: SessionState): string | null => {
 
 /** Reads the session and, signed in, opens its database; null when the app reloads instead. */
 export const boot = async (): Promise<Booted | null> => {
+  beginBoot();
   const ports = makePlatformPorts();
   discardLinkCachedBeforeSignOut(isSignOutPending());
   appInspector.configure({ kv: ports.kv, isDev: ports.config.isDev });
+  recordBootStage("logout-wipe");
   const pendingSignOut = await finishPendingSignOut(ports);
   // A sign-out and an identity switch both restart into this, so no copy of a file outlives the identity it belonged to.
   await clearLocalFileCopies();
@@ -67,6 +74,10 @@ export const boot = async (): Promise<Booted | null> => {
     ports.lifecycle.reload();
     return null;
   }
+  reloadWhenAnotherTabWipes(ports.lifecycle.reload);
+  recordBootStage("storage-compat");
+  const memoryOnly = await prepareBootStorage();
+  recordBootStage("load-session");
   const pendingSwitch =
     pendingSignOut === "none"
       ? await resolvePendingIdentitySwitch(
@@ -96,11 +107,18 @@ export const boot = async (): Promise<Booted | null> => {
   showAppLanguage(registry.get(displayPrefsAtom).lang);
   // Built on every boot: building it migrates the stored relay list once.
   const evoluRelays = registry.get(evoluRelaySettingsAtom);
-  const wipe = await finishPendingEvoluWipe(
-    ports.kv,
-    session,
-    evoluRelays.activeUrls(),
-  );
+  // A temporary session leaves the wipe for a page load that opens the device's database.
+  const wipe =
+    !memoryOnly && readPendingEvoluWipe(ports.kv) !== null
+      ? await holdWalletWorkForWipe(() => {
+          recordBootStage("evolu-wipe");
+          return finishPendingEvoluWipe(
+            ports.kv,
+            session,
+            evoluRelays.activeUrls(),
+          );
+        })
+      : "none";
   if (wipe === "restart") {
     ports.lifecycle.reload();
     return null;
@@ -108,7 +126,8 @@ export const boot = async (): Promise<Booted | null> => {
   if (session._tag !== "SignedIn")
     return { registry, session, awaitingHydration: false };
   const awaitingHydration = awaitsHydration(ports, session);
-  await openSessionEvolu(registry, createEvoluRun(), { memoryOnly: false });
+  recordBootStage("open-evolu");
+  await openBootEvolu(registry, memoryOnly);
   if (pendingSwitch?._tag === "Finished")
     syncFinishedIdentitySwitch(registry, pendingSwitch.identity);
   return { registry, session, awaitingHydration };

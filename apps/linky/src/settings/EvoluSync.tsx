@@ -47,7 +47,7 @@ export function EvoluSync() {
   const { t } = useTranslation();
   const pushToast = usePushToast();
   const { kv, lifecycle } = useAtomValue(platformAtom);
-  const { evolu } = useOpenedEvolu();
+  const { evolu, memoryOnly } = useOpenedEvolu();
   const kind = useCurrentRoute()?.kind;
   const { wide } = useMedia();
   const network = useNetworkReady();
@@ -72,14 +72,25 @@ export function EvoluSync() {
     }
     if (wipeBusy) return;
     setWipeBusy(true);
-    if (writePendingEvoluWipe(kv, evolu.appOwner.id)) {
+    // A temporary session keeps nothing on the device: its restart alone clears it.
+    if (memoryOnly || writePendingEvoluWipe(kv, evolu.appOwner.id)) {
       // The restart waits for running wallet work and starts no new one.
       lifecycle.reload();
       return;
     }
     setWipeBusy(false);
     pushToast(t("evoluWipeStorageFailed"));
-  }, [evolu, kv, lastError, lifecycle, pushToast, setWipeBusy, t, wipeBusy]);
+  }, [
+    evolu,
+    kv,
+    lastError,
+    lifecycle,
+    memoryOnly,
+    pushToast,
+    setWipeBusy,
+    t,
+    wipeBusy,
+  ]);
   useProvideOwnerCommands(evoluStorageCommandsAtom, { wipeEvoluStorage });
   return null;
 }

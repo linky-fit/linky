@@ -96,6 +96,7 @@ ENV EXPO_PUBLIC_ALLOW_INSECURE_LOCALHOST_RELAYS=$VITE_ALLOW_INSECURE_LOCALHOST_R
 COPY . .
 WORKDIR /app/apps/linky
 RUN ./node_modules/.bin/expo export --platform web --source-maps \
+ && bun run build:shell \
  && bun run build:sw \
  && mv dist /out \
  && cp /app/docker/linky-app/nginx.expo.conf /nginx.conf
