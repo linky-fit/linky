@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { Context, Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
@@ -97,6 +98,7 @@ const rules = {
 async function loadConfiguredWorker() {
   const { configureServiceWorker } = await import("./sw.web");
   configureServiceWorker({
+    precacheManifest: [{ url: "index.html", revision: "1" }],
     readRelays: () => [RelayUrl.make("wss://configured.example")],
     allowInsecureLocalhostRelays: false,
     get onchainOperator() {
@@ -140,6 +142,16 @@ beforeEach(async () => {
   await loadConfiguredWorker();
 });
 
+describe("the precache list", () => {
+  // vite-plugin-pwa's dev server injects it only into the worker entry it builds.
+  it("is written in the entry, never in the shared worker", () => {
+    const source = (path: string) =>
+      readFileSync(new URL(path, import.meta.url), "utf8");
+    expect(source("./sw.web.ts")).not.toContain("self.__WB_MANIFEST");
+    expect(source("../../sw.ts")).toContain("self.__WB_MANIFEST");
+  });
+});
+
 describe("bundle routing", () => {
   const loadWorker = async (origin: string) => {
     vi.stubGlobal("self", { ...self, location: { origin } });
@@ -156,7 +168,9 @@ describe("bundle routing", () => {
   it("precaches the bundle and serves navigations from it on the web", async () => {
     await loadWorker("https://app.linky.fit");
 
-    expect(workbox.precacheAndRoute).toHaveBeenCalled();
+    expect(workbox.precacheAndRoute).toHaveBeenCalledWith([
+      { url: "index.html", revision: "1" },
+    ]);
     expect(routesNavigations()).toBe(true);
   });
 
