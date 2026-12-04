@@ -26,10 +26,6 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("recovers once when the main bundle cannot start", async ({ page }) => {
-  test.skip(
-    onExpoBuild(),
-    "The Expo app has no boot shell yet: no reload to recover a failed start, boot watchdog or stored boot diagnostics.",
-  );
   let mainBundleRequests = 0;
 
   await page.addInitScript(() => {
@@ -81,10 +77,6 @@ test("recovers once when the main bundle cannot start", async ({ page }) => {
 test("does not reload forever when session storage is unavailable", async ({
   page,
 }) => {
-  test.skip(
-    onExpoBuild(),
-    "The Expo app has no boot shell yet: no reload to recover a failed start, boot watchdog or stored boot diagnostics.",
-  );
   let mainBundleRequests = 0;
 
   await page.addInitScript(() => {
@@ -114,10 +106,6 @@ test("does not reload forever when session storage is unavailable", async ({
 });
 
 test("recovers when the authenticated app never commits", async ({ page }) => {
-  test.skip(
-    onExpoBuild(),
-    "The Expo app has no boot shell yet: no reload to recover a failed start, boot watchdog or stored boot diagnostics.",
-  );
   const nsec = nip19.nsecEncode(generateSecretKey());
   const mnemonic = generateMnemonic(wordlist, 128);
   let databaseWorkerRequests = 0;
@@ -140,8 +128,12 @@ test("recovers when the authenticated app never commits", async ({ page }) => {
     },
     [nsec, mnemonic],
   );
+  // Metro names the worker Db-<hash>.js, which the Vite matcher does not cover.
+  const databaseWorker = onExpoBuild()
+    ? EVOLU_WORKER_BUNDLE
+    : EVOLU_WORKER_REQUEST;
   // A database worker that never loads leaves the app waiting on it.
-  await page.route(EVOLU_WORKER_REQUEST, () => {
+  await page.route(databaseWorker, () => {
     databaseWorkerRequests += 1;
   });
 
@@ -153,8 +145,8 @@ test("recovers when the authenticated app never commits", async ({ page }) => {
   expect(databaseWorkerRequests).toBeGreaterThanOrEqual(1);
 
   await test.step("a database worker that fails to load offers the temporary session", async () => {
-    await page.unroute(EVOLU_WORKER_REQUEST);
-    await page.route(EVOLU_WORKER_REQUEST, (route) => route.abort());
+    await page.unroute(databaseWorker);
+    await page.route(databaseWorker, (route) => route.abort());
     await page.reload();
     await expect(
       page.getByRole("heading", { name: "Boot error" }),
@@ -239,10 +231,6 @@ test("Evolu's SQLite rides out a pool lock failure before or after other acquisi
 test("redacts stored diagnostics before shell recovery and export", async ({
   page,
 }) => {
-  test.skip(
-    onExpoBuild(),
-    "The Expo app has no boot shell yet: no reload to recover a failed start, boot watchdog or stored boot diagnostics.",
-  );
   const nsec = `nsec1${"q".repeat(58)}`;
   const cashu = `cashuA${"a".repeat(40)}`;
   const leakyAttempt = (currentStage: string) => ({
