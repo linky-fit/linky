@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { contentSecurityPolicy } from "@linky-fit/linky/platform/contentSecurityPolicy.web";
 import type { Plugin } from "vite";
 
 export const contentSecurityPolicyMeta = (): Plugin => {
@@ -23,24 +24,10 @@ export const contentSecurityPolicyMeta = (): Plugin => {
           ([, script = ""]) =>
             `'sha256-${createHash("sha256").update(script).digest("base64")}'`,
         );
-        const localConnections = allowLocalhost
-          ? " http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*"
-          : "";
-        const policy = [
-          "default-src 'self'",
-          "base-uri 'self'",
-          "object-src 'none'",
-          "frame-src 'none'",
-          "worker-src 'self' blob:",
-          "manifest-src 'self'",
-          `script-src 'self' 'wasm-unsafe-eval' ${hashes.join(" ")}`,
-          "style-src 'self' 'unsafe-inline'",
-          "font-src 'self'",
-          "img-src 'self' data: blob: https:",
-          "media-src 'self' blob: data:",
-          `connect-src 'self' https: wss: blob: data:${localConnections}`,
-          "form-action 'self'",
-        ].join("; ");
+        const policy = contentSecurityPolicy({
+          scriptHashes: hashes,
+          allowLocalhost,
+        });
 
         return [
           {
