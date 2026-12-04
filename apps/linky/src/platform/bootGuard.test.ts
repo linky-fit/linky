@@ -14,6 +14,31 @@ const evoluRuns = vi.hoisted(() => {
   return runs;
 });
 
+const evolu7 = vi.hoisted(() => ({ probed: new Array<string>() }));
+
+vi.mock("./evoluWebStorage.web", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./evoluWebStorage.web")>()),
+  hasEvolu7Database: async (name: string) => {
+    evolu7.probed.push(name);
+    return true;
+  },
+}));
+
+vi.mock(
+  "@linky-fit/linky-core/state/session/evolu",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@linky-fit/linky-core/state/session/evolu")
+    >()),
+    openSessionEvolu: async () => ({ evolu: { loadQuery: async () => [] } }),
+  }),
+);
+
+vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@linky-fit/linksync/evolu")>()),
+  awaitDatabaseReady: async () => {},
+}));
+
 vi.mock("./browserEvoluRun.web", () => ({
   registerEvoluWorkerProbe: () => {},
   createEvoluRun: () => {
@@ -263,5 +288,22 @@ describe("bootGuard", () => {
       await expect(wiping).rejects.toThrow("back-forward cache");
       expect(evoluRuns[0]?.disposed).toBe(true);
     });
+  });
+
+  it("shows the data move for the anonymous Evolu 7 database a session without an app mnemonic opens", async () => {
+    evolu7.probed.length = 0;
+    const { guard, status } = await loadGuard();
+    const { makeTestAppRegistry, signedInSession } =
+      await import("@linky-fit/linky-core/testing/appRegistry");
+    const seen = events();
+
+    await guard.openBootEvolu(
+      makeTestAppRegistry({ session: signedInSession({ appMnemonic: null }) }),
+      false,
+    );
+
+    expect(evolu7.probed).toEqual(["linky-anon"]);
+    expect(seen).toEqual(["linky-boot-paused", "linky-boot-resumed"]);
+    expect(status()._tag).toBe("Booting");
   });
 });

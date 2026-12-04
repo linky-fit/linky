@@ -207,10 +207,11 @@ export const openBootEvolu = async (
 ): Promise<void> => {
   const run = createEvoluRun();
   watchEvoluBootError(run);
-  const mnemonic = sessionSecrets(registry.get(sessionAtom))?.appMnemonic;
+  // Without an app mnemonic, Evolu opens and migrates the anonymous database this name gives.
+  const mnemonic =
+    sessionSecrets(registry.get(sessionAtom))?.appMnemonic ?? null;
   const moving =
     !memoryOnly &&
-    typeof mnemonic === "string" &&
     (await hasEvolu7Database(generateDbNameFromMnemonic(mnemonic)));
   if (moving) {
     pauseBoot();
