@@ -39,7 +39,7 @@ import {
 } from "@linky-fit/linky-core/lib/onchainTransfers";
 import { DisplayAmount } from "../components/DisplayAmount";
 import { navigateTo } from "../hooks/useRouting";
-import { applyPwaUpdate } from "../utils/pwaUpdate";
+import { applyPwaUpdate } from "@linky-fit/linky/platform/pwaUpdate.web";
 
 /** A scanned payout address and amount for an on-chain send. */
 export interface OnchainSendPrefill {

@@ -14,7 +14,7 @@ import {
 import { useCallback } from "react";
 import { useDeferredOnlineReady } from "./hooks/useDeferredOnlineReady";
 import { writePendingEvoluWipe } from "./utils/storage";
-import { reloadAfterWalletWork } from "./utils/pwaUpdate";
+import { reloadAfterWalletWork } from "@linky-fit/linky/platform/pwaUpdate.web";
 import {
   useEvoluDatabaseInfoState as useEvoluDatabaseInfoStateOf,
   useEvoluServerProbes as useEvoluServerProbesOf,

@@ -5,7 +5,7 @@ import {
   type EvoluRun,
   type LinkyEvolu,
 } from "@linky-fit/linksync/evolu";
-import { reloadAfterWalletWorkWhileWorkerAlive } from "../utils/pwaUpdate";
+import { reloadAfterWalletWorkWhileWorkerAlive } from "@linky-fit/linky/platform/pwaUpdate.web";
 import { safeLocalStorageGet } from "../utils/storage";
 import { sleep } from "@linky-fit/linky-core/utils/time";
 import { isDevBuild } from "./buildEnv";

@@ -62,14 +62,14 @@ import {
   recordPwaRegistered,
   reloadAfterWalletWork,
   WALLET_WORK_LOCK_NAME,
-} from "./utils/pwaUpdate";
+} from "@linky-fit/linky/platform/pwaUpdate.web";
 import {
   getUnknownErrorMessage,
   isRecord,
 } from "@linky-fit/linky-core/utils/unknown";
 import type { EvoluError } from "@linky-fit/linky-core/state/session/evoluSettings";
 import { isDevBuild, isE2eBuild } from "./platform/buildEnv";
-import { registerServiceWorker } from "./platform/serviceWorker";
+import { registerServiceWorker } from "@linky-fit/linky/platform/serviceWorker.web";
 
 type BufferFromArgs =
   | [arrayLike: ArrayLike<number> | ArrayBufferView]
@@ -188,12 +188,13 @@ if (!getGlobalProcess()) {
 })();
 
 const updateSW = registerServiceWorker({
+  dev: isDevBuild,
   onOfflineReady() {
     appendPushDebugLog("client", "pwa offline ready");
   },
   onNeedRefresh() {
     appendPushDebugLog("client", "pwa update available");
-    void handlePwaUpdateAvailable();
+    void handlePwaUpdateAvailable({ applyAtOnce: isDevBuild });
   },
   onRegistered(swUrl, registration) {
     appendPushDebugLog("client", "pwa sw registered", {
@@ -237,7 +238,7 @@ const updateSW = registerServiceWorker({
         "client",
         "pwa waiting worker present at registration",
       );
-      void handlePwaUpdateAvailable();
+      void handlePwaUpdateAvailable({ applyAtOnce: isDevBuild });
     }
   },
   onRegisterError(error) {

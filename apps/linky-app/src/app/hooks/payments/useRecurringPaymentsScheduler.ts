@@ -1,6 +1,6 @@
 import { useRecurringPaymentsScheduler as useCoreRecurringPaymentsScheduler } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentsScheduler";
 import { fetchLnurlInvoiceForTarget } from "../../../lnurlPay";
-import { acquireWalletWorkGuard } from "../../../utils/pwaUpdate";
+import { acquireWalletWorkGuard } from "@linky-fit/linky/platform/pwaUpdate.web";
 import { withTabLockIfFree } from "../../../utils/storage";
 
 export {

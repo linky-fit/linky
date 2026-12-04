@@ -3,13 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const loadPwaUpdate = async () => {
   vi.resetModules();
-  return import("./pwaUpdate");
+  return import("./pwaUpdate.web");
 };
 
 describe("pwaUpdate", () => {
   beforeEach(() => {
     vi.useRealTimers();
-    vi.stubEnv("DEV", false);
     vi.stubGlobal("location", { reload: vi.fn() });
   });
 
@@ -17,7 +16,6 @@ describe("pwaUpdate", () => {
     vi.clearAllTimers();
     vi.useRealTimers();
     vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -350,7 +348,7 @@ describe("pwaUpdate", () => {
     });
     pwaUpdate.recordPwaRegistered(updateSW);
 
-    await pwaUpdate.handlePwaUpdateAvailable();
+    await pwaUpdate.handlePwaUpdateAvailable({ applyAtOnce: false });
 
     expect(updateSW).toHaveBeenCalledWith(true);
     expect(values).toEqual([false]);
@@ -367,7 +365,7 @@ describe("pwaUpdate", () => {
     });
     pwaUpdate.recordPwaRegistered(updateSW);
 
-    await pwaUpdate.handlePwaUpdateAvailable();
+    await pwaUpdate.handlePwaUpdateAvailable({ applyAtOnce: false });
 
     expect(updateSW).not.toHaveBeenCalled();
     expect(values).toEqual([false, true]);
@@ -384,7 +382,7 @@ describe("pwaUpdate", () => {
     });
     pwaUpdate.recordPwaRegistered(updateSW);
 
-    await pwaUpdate.handlePwaUpdateAvailable();
+    await pwaUpdate.handlePwaUpdateAvailable({ applyAtOnce: false });
 
     expect(updateSW).not.toHaveBeenCalled();
     expect(values).toEqual([false, true]);
@@ -402,7 +400,7 @@ describe("pwaUpdate", () => {
     pwaUpdate.recordPwaRegistered(updateSW);
     window.dispatchEvent(new Event("pointerdown"));
 
-    await pwaUpdate.handlePwaUpdateAvailable();
+    await pwaUpdate.handlePwaUpdateAvailable({ applyAtOnce: false });
 
     expect(updateSW).not.toHaveBeenCalled();
     expect(values).toEqual([false, true]);
@@ -421,14 +419,13 @@ describe("pwaUpdate", () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.now() + 60_000);
 
-    await pwaUpdate.handlePwaUpdateAvailable();
+    await pwaUpdate.handlePwaUpdateAvailable({ applyAtOnce: false });
 
     expect(updateSW).not.toHaveBeenCalled();
     expect(values).toEqual([false, true]);
   });
 
   it("silently applies development updates after interaction with multiple tabs", async () => {
-    vi.stubEnv("DEV", true);
     stubSwController(2);
     const pwaUpdate = await loadPwaUpdate();
     const values: boolean[] = [];
@@ -439,7 +436,7 @@ describe("pwaUpdate", () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.now() + 60_000);
 
-    await pwaUpdate.handlePwaUpdateAvailable();
+    await pwaUpdate.handlePwaUpdateAvailable({ applyAtOnce: true });
 
     expect(updateSW).toHaveBeenCalledWith(true);
     expect(values).toEqual([false]);

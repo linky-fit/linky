@@ -1,14 +1,17 @@
 import { Workbox } from "workbox-window";
-import { reloadAfterWalletWork } from "../utils/pwaUpdate";
-import { isDevBuild } from "./buildEnv";
+import { reloadAfterWalletWork } from "./pwaUpdate.web";
 
 // vite-plugin-pwa serves the development worker as an ES module under its own
 // name; the build bundles it into one classic script. A changed type counts as
 // an update, so production keeps the type existing installs registered.
-const SW_URL = isDevBuild ? "/dev-sw.js?dev-sw" : "/sw.js";
-const SW_TYPE = isDevBuild ? "module" : "classic";
+const workerOf = (dev: boolean) =>
+  dev
+    ? { url: "/dev-sw.js?dev-sw", type: "module" as const }
+    : { url: "/sw.js", type: "classic" as const };
 
 interface RegisterServiceWorkerOptions {
+  /** The Vite dev server's worker instead of the build's. */
+  readonly dev: boolean;
   readonly onNeedRefresh: () => void;
   readonly onOfflineReady: () => void;
   readonly onRegistered: (
@@ -24,6 +27,7 @@ interface RegisterServiceWorkerOptions {
  * once the new worker takes control.
  */
 export const registerServiceWorker = ({
+  dev,
   onNeedRefresh,
   onOfflineReady,
   onRegistered,
@@ -31,7 +35,8 @@ export const registerServiceWorker = ({
 }: RegisterServiceWorkerOptions): (() => Promise<void>) => {
   if (!("serviceWorker" in navigator)) return () => Promise.resolve();
 
-  const workbox = new Workbox(SW_URL, { scope: "/", type: SW_TYPE });
+  const { url: swUrl, type } = workerOf(dev);
+  const workbox = new Workbox(swUrl, { scope: "/", type });
   let updatePrompted = false;
   const promptUpdate = () => {
     if (!updatePrompted) {
@@ -51,10 +56,7 @@ export const registerServiceWorker = ({
 
   const registered = workbox
     .register({ immediate: true })
-    .then(
-      (registration) => onRegistered(SW_URL, registration),
-      onRegisterError,
-    );
+    .then((registration) => onRegistered(swUrl, registration), onRegisterError);
   return async () => {
     await registered;
     workbox.messageSkipWaiting();

@@ -1,6 +1,9 @@
 import { Notice } from "@linky-fit/ui";
 import React from "react";
-import { applyPwaUpdate, subscribePwaNeedRefresh } from "../utils/pwaUpdate";
+import {
+  applyPwaUpdate,
+  subscribePwaNeedRefresh,
+} from "@linky-fit/linky/platform/pwaUpdate.web";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 interface PwaUpdateBannerProps {

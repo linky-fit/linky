@@ -5,7 +5,7 @@ import { useTranslation } from "../app/hooks/shell";
 import { useSetNavIntent } from "@linky-fit/linky-core/react/navIntents";
 import { useAppDataActions } from "../app/hooks/useAppDataTransfer";
 import { navigateTo } from "../hooks/useRouting";
-import { updateAndReloadApp } from "../platform/serviceWorker";
+import { updateAndReloadApp } from "@linky-fit/linky/platform/serviceWorker.web";
 import { pickFile } from "../utils/pickFile";
 
 /** Advanced and maintenance tools moved off the main Settings screen. */
