@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createEvoluReloadHandler, type EvoluWorkerProbe } from "./evolu.web";
+import {
+  createEvoluReloadHandler,
+  type EvoluWorkerProbe,
+} from "./browserEvoluRun.web";
 
 describe("createEvoluReloadHandler", () => {
   const makeHarness = () => {

@@ -139,7 +139,6 @@ export const platformSeamRatchet = [
   "src/sharedProfileLink.ts",
   "src/siteLogin.ts",
   "src/types/route.ts",
-  "src/utils/bootDiagnostics.ts",
   "src/utils/colorMode.ts",
   "src/utils/pushNotifications.ts",
 ];

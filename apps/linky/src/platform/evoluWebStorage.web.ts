@@ -1,4 +1,7 @@
-import { safeSessionStorageGet, safeSessionStorageSet } from "../utils/storage";
+import {
+  safeSessionStorageGet,
+  safeSessionStorageSet,
+} from "./browserStorage.web";
 
 const OPFS_PROBE_STALL_MS = 3_000;
 const IN_MEMORY_SESSION_STORAGE_KEY = "linky.in_memory_session.v1";

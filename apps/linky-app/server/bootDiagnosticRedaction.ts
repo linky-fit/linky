@@ -6,7 +6,7 @@ export const bootDiagnosticRedaction = (): Plugin => ({
   name: "boot-diagnostic-redaction",
   async transformIndexHtml() {
     const file = new URL(
-      "../src/utils/bootDiagnosticRedaction.ts",
+      "../../linky/src/platform/bootDiagnosticRedaction.web.ts",
       import.meta.url,
     );
     const { code } = await transformWithEsbuild(
