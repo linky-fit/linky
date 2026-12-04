@@ -34,6 +34,10 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "A live update was applied but never mounted: the launch after it ran the previous bundle. The app stops offering that version until a newer release arrives.",
   "liveUpdate.failed":
     "Checking for, downloading or settling a live update failed (network, a rejected signature, a SHA-256 mismatch, storage). The app keeps its current bundle and checks again later.",
+  "installBanner.prompted":
+    "The user opened the browser's own install prompt from the install banner on a mobile browser. The browser then installs Linky or the user declines, which keeps the banner away like a dismissal.",
+  "installBanner.dismissed":
+    "The user dismissed the install banner on a mobile browser; it stays away on this device for a week.",
   "profile.pictureUploadStarted":
     "A cropped profile photo is being uploaded publicly before publishing its URL to Nostr. The blob link is the SHA-256 of the photo bytes.",
   "profile.pictureUploaded":
