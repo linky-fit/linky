@@ -20,14 +20,16 @@ import {
   makeLocalStorageKeyValueStore,
 } from "./linkshuStore.web";
 import { migrateLegacyCashuLocalState } from "./linkshuStorageMigration.web";
+import { mirroringPushNsec } from "./pushNsecMirror.web";
+import { deferPwaUpdateWhile } from "./pwaUpdate.web";
 import { browserSecretStore, readBrowserSecret } from "./secrets.web";
 import { restartApp } from "./restart";
 import { makeWalletWork } from "./walletWork";
 
 /** The browser's ports, over the storage the Vite build of this origin wrote. */
 export const makePlatformPorts = (): PlatformPorts => {
-  // Until the service worker comes over from the Vite app, only this tab's wallet work holds a reload back.
-  const walletWork = makeWalletWork(restartApp);
+  // This tab's wallet work holds back a restart and a service worker update; other tabs' work does not.
+  const walletWork = makeWalletWork(restartApp, deferPwaUpdateWhile);
   const wallet: WalletPort = {
     keyValueStore: Layer.sync(KeyValueStore, () =>
       makeLocalStorageKeyValueStore(
@@ -42,12 +44,14 @@ export const makePlatformPorts = (): PlatformPorts => {
     kv: localStorageKv,
     secrets: {
       read: (key) => Promise.resolve(readBrowserSecret(key)),
-      ...makeIdentitySecrets({
-        store: browserSecretStore,
-        kv: localStorageKv,
-        wipeSeedBoundState: (mnemonic) =>
-          wipeLinkshuSeedBoundState(wallet, mnemonic),
-      }),
+      ...mirroringPushNsec(
+        makeIdentitySecrets({
+          store: browserSecretStore,
+          kv: localStorageKv,
+          wipeSeedBoundState: (mnemonic) =>
+            wipeLinkshuSeedBoundState(wallet, mnemonic),
+        }),
+      ),
     },
     config: appConfig,
     lifecycle: {

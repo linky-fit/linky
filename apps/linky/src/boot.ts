@@ -24,6 +24,7 @@ import { clearLocalFileCopies } from "./platform/localFiles";
 import { showAppLanguage } from "./platform/appLanguage";
 import { createEvoluRun } from "./platform/evoluRun";
 import { makePlatformPorts } from "./platform/ports";
+import { mirrorPushNsec } from "./platform/pushNsecMirror";
 import { deviceSecretStore } from "./platform/secretStore";
 import { syncFinishedIdentitySwitch } from "./settings/identity/pendingIdentitySync";
 import {
@@ -88,6 +89,7 @@ export const boot = async (): Promise<Booted | null> => {
             cause: `identity switch pending: ${pendingSwitch.cause}`,
           }
         : await loadSession(ports);
+  mirrorPushNsec(session);
   discardLinkCachedBeforeSwitch(ports.kv, npubOf(session));
   const registry = makeAppRegistry({ ports, session });
   // Before the first render, which may format without naming a language.

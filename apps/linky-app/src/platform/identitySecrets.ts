@@ -7,10 +7,8 @@ import {
   NOSTR_ATTACHED_NSEC_STORAGE_KEY,
   NOSTR_SLIP39_SEED_STORAGE_KEY,
 } from "@linky-fit/linky-core/utils/constants";
-import {
-  clearStoredPushNsec,
-  setStoredPushNsec,
-} from "@linky-fit/linky/platform/pushNsecStorage.web";
+import { clearStoredPushNsec } from "@linky-fit/linky/platform/pushNsecStorage.web";
+import { mirrorPushNsecBestEffort } from "@linky-fit/linky/platform/pushNsecMirror.web";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 import { wipeLinkshuSeedBoundState } from "./linkshu/wipeLinkshuSeedBoundState";
@@ -27,25 +25,6 @@ import {
   safeLocalStorageRemove,
   safeLocalStorageSet,
 } from "../utils/storage";
-
-const PUSH_SECRET_MIRROR_TIMEOUT_MS = 1_500;
-
-const mirrorPushNsecBestEffort = async (nsec: string): Promise<void> => {
-  let timeoutId: ReturnType<typeof globalThis.setTimeout> | null = null;
-  try {
-    await Promise.race([
-      setStoredPushNsec(nsec).catch(() => undefined),
-      new Promise<void>((resolve) => {
-        timeoutId = globalThis.setTimeout(
-          resolve,
-          PUSH_SECRET_MIRROR_TIMEOUT_MS,
-        );
-      }),
-    ]);
-  } finally {
-    if (timeoutId !== null) globalThis.clearTimeout(timeoutId);
-  }
-};
 
 const nativeHolds = async (key: string, value: string): Promise<boolean> => {
   try {

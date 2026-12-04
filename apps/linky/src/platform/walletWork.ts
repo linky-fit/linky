@@ -7,6 +7,8 @@ import type { LifecyclePort } from "@linky-fit/linky-core/platform/ports";
  */
 export const makeWalletWork = (
   restart: () => void,
+  /** Hands each piece of work to whatever else it must hold back, the web's service worker update. */
+  holdBack: (work: Promise<void>) => void = () => {},
 ): Required<
   Pick<LifecyclePort, "reload" | "deferUpdateWhile" | "acquireWalletWorkGuard">
 > => {
@@ -14,6 +16,7 @@ export const makeWalletWork = (
   let restarting = false;
 
   const track = (work: Promise<void>): void => {
+    holdBack(work);
     running.add(work);
     const settle = () => running.delete(work);
     void work.then(settle, settle);
