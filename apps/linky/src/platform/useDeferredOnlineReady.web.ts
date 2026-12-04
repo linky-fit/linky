@@ -1,5 +1,5 @@
 import React from "react";
-import { useOnline } from "./useOnline";
+import { useOnline } from "./useOnline.web";
 
 interface IdleDeadlineLike {
   readonly didTimeout: boolean;

@@ -12,7 +12,7 @@ import {
   normalizeEvoluRelayUrl,
 } from "@linky-fit/linksync/evolu";
 import { useCallback } from "react";
-import { useDeferredOnlineReady } from "./hooks/useDeferredOnlineReady";
+import { useDeferredOnlineReady } from "@linky-fit/linky/platform/useDeferredOnlineReady.web";
 import { writePendingEvoluWipe } from "./utils/storage";
 import { reloadAfterWalletWork } from "@linky-fit/linky/platform/pwaUpdate.web";
 import {

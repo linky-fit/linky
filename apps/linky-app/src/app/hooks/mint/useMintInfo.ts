@@ -2,7 +2,7 @@ import {
   useMintInfoWatchers as useCoreMintInfoWatchers,
   type MintInfoWatchersParams,
 } from "@linky-fit/linky-core/react/wallet/useMintInfo";
-import { useDeferredOnlineReady } from "../../../hooks/useDeferredOnlineReady";
+import { useDeferredOnlineReady } from "@linky-fit/linky/platform/useDeferredOnlineReady.web";
 import { MAIN_MINT_URL, PRESET_MINTS } from "../../../utils/mint";
 
 export {

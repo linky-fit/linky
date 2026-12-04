@@ -1,8 +1,10 @@
+import { decodeNpub } from "@linky-fit/linkstr";
 import { Schema } from "effect";
 import {
   createContactNameFormatter,
   getContactName,
 } from "@linky-fit/linky-core/utils/contactName";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 const PUSH_CONTACT_NAMES_DB_NAME = "linky-push-contact-names-v1";
 const PUSH_CONTACT_NAMES_DB_VERSION = 1;
@@ -134,6 +136,34 @@ export async function setStoredPushContactNames(
   } finally {
     db.close();
   }
+}
+
+/** Replaces the names the service worker titles a contact's notification with. */
+export function storePushContactNamesOf(
+  contacts: ReadonlyArray<{
+    readonly name?: string | null | undefined;
+    readonly npub?: string | null | undefined;
+    readonly nameSetByUser?: boolean | null | undefined;
+  }>,
+): Promise<void> {
+  const records = [];
+
+  for (const contact of contacts) {
+    const name = (contact.name ?? "").trim();
+    const npub = normalizeNpubIdentifier(contact.npub ?? "");
+    if (!name || !npub) continue;
+
+    const pubkey = decodeNpub(npub);
+    if (!pubkey) continue;
+    records.push({
+      name,
+      npub,
+      pubkey,
+      nameSetByUser: contact.nameSetByUser === true,
+    });
+  }
+
+  return setStoredPushContactNames(records);
 }
 
 export async function getStoredPushContactName(

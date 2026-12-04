@@ -7,7 +7,7 @@ import type { ReceiveCashuToken } from "@linky-fit/linky-core/state/linkshu/comm
 import { drainLegacyAcceptedCashuToken } from "@linky-fit/linky-core/lib/legacyAcceptedTokenDrain";
 import { localStorageKv } from "../../../utils/storage";
 import { useDocumentVisible } from "../../../hooks/useDocumentVisible";
-import { useOnline } from "../../../hooks/useOnline";
+import { useOnline } from "@linky-fit/linky/platform/useOnline.web";
 import { subscribeOnline } from "../../../hooks/subscribeOnline";
 
 /** `useWalletResumes` on the browser's signals, plus the legacy accepted-token drain. */
