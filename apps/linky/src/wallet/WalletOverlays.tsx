@@ -173,9 +173,6 @@ function LightningInvoiceConfirm({
     (confirmation.amountSat !== null &&
       confirmation.amountSat > balanceAfterMelt) ||
     (quote !== null && quote !== "pending" && quote._tag === "Insufficient");
-  const unpriced =
-    confirmation.amountSat !== null &&
-    (quote === null || quote === "pending" || quote._tag !== "Quoted");
   const fee =
     quote === null
       ? null
@@ -202,7 +199,7 @@ function LightningInvoiceConfirm({
       }
       unknownAmountLabel={t("lightningInvoiceConfirmUnknownAmount")}
       busy={busy}
-      disabled={insufficient || unpriced || commands === null}
+      disabled={insufficient || commands === null}
       disabledReason={insufficient ? t("payInsufficient") : undefined}
       onClose={() => commands?.().closeLightningInvoiceConfirmation()}
       onConfirm={async () => {
