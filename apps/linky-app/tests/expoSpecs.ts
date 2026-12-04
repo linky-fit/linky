@@ -41,4 +41,5 @@ export const EXPO_SPECS: ReadonlyArray<string> = [
   "private-attachments.spec.ts",
   "chat-recovery.spec.ts",
   "spayd-response.spec.ts",
+  "browser-compat.spec.ts",
 ];
