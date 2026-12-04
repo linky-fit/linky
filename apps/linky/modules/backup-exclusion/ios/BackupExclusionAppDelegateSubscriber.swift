@@ -13,7 +13,8 @@ public class BackupExclusionAppDelegateSubscriber: ExpoAppDelegateSubscriber {
       do {
         try url.setResourceValues(values)
       } catch {
-        NSLog("Linky could not keep %@ out of backups: %@", url.path, error.localizedDescription)
+        let failure = error as NSError
+        NSLog("Linky could not keep %@ out of backups: %@ %ld", url.lastPathComponent, failure.domain, failure.code)
       }
     }
     return true
