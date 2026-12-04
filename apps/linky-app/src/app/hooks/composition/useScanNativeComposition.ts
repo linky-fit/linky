@@ -1,5 +1,4 @@
 import { decodeNpub, identityFromNsec, WrapId } from "@linky-fit/linkstr";
-import type { WrapInboxEvent } from "@linky-fit/linkstr";
 import {
   useAtomSet,
   useAtomValue,
@@ -45,6 +44,7 @@ import { useOnboardingBeacon } from "../useBeacon";
 import { useGuideScannerDomain } from "../useGuideScannerDomain";
 import { useScannedTextHandler } from "../useScannedTextHandler";
 import {
+  inboxPeerPubkey,
   readNotificationOpenRoute,
   readNotificationOpenTarget,
 } from "@linky-fit/linky-core/lib/notificationOpenTarget";
@@ -71,29 +71,6 @@ type ContactsMessagingCompositionResult = ReturnType<
 >;
 
 const isWrapId = Schema.is(WrapId);
-
-const inboxPeerPubkey = (event: WrapInboxEvent): string | null => {
-  switch (event._tag) {
-    case "ChatMessageReceived":
-    case "ChatMessageDeleted":
-    case "ReactionAdded":
-    case "ReactionRetracted":
-    case "PaymentNoticeReceived":
-    case "BankOfferSnapshotReceived":
-    case "SeenReceiptReceived":
-    case "AppMessageReceived":
-      return event.from;
-    case "OwnChatMessageConfirmed":
-    case "OwnChatMessageDeletionConfirmed":
-    case "OwnBankOfferSnapshotConfirmed":
-    case "OwnSeenReceiptConfirmed":
-      return event.to;
-    case "OwnReactionConfirmed":
-    case "OwnRetractionConfirmed":
-    case "WrapDropped":
-      return null;
-  }
-};
 
 interface QueuedNotificationOpenDetail {
   value: unknown;

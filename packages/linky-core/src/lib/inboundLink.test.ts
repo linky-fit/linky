@@ -34,6 +34,19 @@ describe("readLinkauthLinkFromHash", () => {
 });
 
 describe("readInboundFragment", () => {
+  it("hands a tapped notification's target on, whatever screen its hash names", () => {
+    const detail = JSON.stringify({ route: "#wallet", outerEventId: "a" });
+    expect(
+      readInboundFragment(
+        `#wallet?${new URLSearchParams({ notificationOpen: detail })}`,
+      ),
+    ).toEqual({ _tag: "NotificationOpen", detail });
+    expect(readInboundFragment("#contacts?other=1")).toEqual({
+      _tag: "Route",
+      route: "contacts",
+    });
+  });
+
   it("reads a shared profile link", () => {
     expect(readInboundFragment(`#add/${NPUB}`)).toEqual({
       _tag: "SharedProfile",
