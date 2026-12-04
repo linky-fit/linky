@@ -284,6 +284,18 @@ describe("on-chain transfer pushes", () => {
   });
 });
 
+describe("without the Expo build's rules", () => {
+  it("badges every push before reading it, as the Vite worker does", async () => {
+    const setAppBadge = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { setAppBadge });
+    state.nsec = encodeNsec(makeIdentity().secretKey);
+    await dispatch("push", {
+      data: { json: () => ({ body: "Nová aktivita v Linky", data }) },
+    });
+    expect(setAppBadge).toHaveBeenCalledOnce();
+  });
+});
+
 describe("the Expo build's rules", () => {
   beforeEach(() => {
     Object.assign(rules, {
@@ -331,6 +343,37 @@ describe("the Expo build's rules", () => {
         wrap: data.outerEventId,
       },
     ]);
+  });
+
+  it("shows nothing read under an identity the device left while the wrap was fetched", async () => {
+    matchAll.mockResolvedValue([hiddenClient]);
+    state.fetchWrapEvent.mockImplementationOnce(() => {
+      state.nsec = encodeNsec(makeIdentity().secretKey);
+      return Effect.succeed(null);
+    });
+    await push();
+    expect(state.fetchWrapEvent).toHaveBeenCalledOnce();
+    expect(showNotification).not.toHaveBeenCalled();
+    expect(outcomes()).toEqual([
+      {
+        type: "linky.push-outcome",
+        outcome: "dropped",
+        kind: "inbox",
+        wrap: data.outerEventId,
+      },
+    ]);
+  });
+
+  it.each([
+    ["badges a push for its own identity", true],
+    ["badges no push it drops", false],
+  ])("%s", async (_, own) => {
+    const setAppBadge = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { setAppBadge });
+    if (!own) state.nsec = encodeNsec(makeIdentity().secretKey);
+    matchAll.mockResolvedValue([hiddenClient]);
+    await push();
+    expect(setAppBadge).toHaveBeenCalledTimes(own ? 1 : 0);
   });
 
   it("shows its own identity's push and reports what it held", async () => {
