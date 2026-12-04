@@ -1,6 +1,7 @@
 import type { ComponentRef, ReactNode, Ref } from "react";
 import { Slider, Button as TamaguiButton, useMedia, View } from "tamagui";
 import type { ColorTokens, GetProps } from "tamagui";
+import { busyControlLabel } from "./busy-label";
 import { Icon } from "./icons";
 import type { IconName, IconSize } from "./icons";
 import { Row, Stack, Text } from "./layout";
@@ -136,6 +137,7 @@ export function Button({
       pressStyle={{ backgroundColor: colors.press, opacity: opacity.dimmed }}
       disabled={disabled || loading}
       aria-busy={loading}
+      {...busyControlLabel(children)}
       onPress={onPress}
       {...props}
     >
