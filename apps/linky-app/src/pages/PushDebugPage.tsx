@@ -28,7 +28,12 @@ import {
 } from "../platform/buildEnv";
 
 type PushDebugAction =
-  "refresh" | "permission" | "register" | "unregister" | "reset" | "clearLogs";
+  | "refresh"
+  | "permission"
+  | "register"
+  | "unregister"
+  | "reset"
+  | "clearLogs";
 
 export function PushDebugPage(): React.ReactElement {
   const currentNsec = useAtomValue(currentNsecAtom);

@@ -1,7 +1,8 @@
 import type { JsonValue } from "@linky-fit/linky-core/types/json";
 
 export type BroadcastMessageHandler<TMessage = JsonValue> =
-  ((event: MessageEvent<TMessage>) => void) | null;
+  | ((event: MessageEvent<TMessage>) => void)
+  | null;
 
 export interface BroadcastChannelLike<
   TMessage = JsonValue,

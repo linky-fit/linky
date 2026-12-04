@@ -7,7 +7,9 @@ const state = vi.hoisted(() => ({ hydrated: false, online: true }));
 vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useAccountHydrated: () => state.hydrated,
 }));
-vi.mock("@linky-fit/linky/platform/useOnline.web", () => ({ useOnline: () => state.online }));
+vi.mock("@linky-fit/linky/platform/useOnline.web", () => ({
+  useOnline: () => state.online,
+}));
 
 import { EvoluRelayWaitBanner } from "./EvoluRelayWaitBanner";
 
