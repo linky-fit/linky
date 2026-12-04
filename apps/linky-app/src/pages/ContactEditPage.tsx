@@ -64,6 +64,7 @@ export const ContactEditPage: FC<ContactEditPageProps> = ({
     <IconButton
       icon="RefreshCcw"
       size="sm"
+      fullTouchTarget
       accessibilityLabel={t("restore")}
       onPress={() => void resetEditedContactFieldFromNostr(field)}
     />

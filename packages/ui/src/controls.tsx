@@ -187,9 +187,10 @@ export interface IconButtonProps extends Omit<
   size?: "sm" | "md" | "lg" | undefined;
   /** Shows a dot in the corner, e.g. for activity waiting behind the button; name it in `accessibilityLabel`. */
   indicator?: Tone | undefined;
+  /** Takes touches across a `$control` square without growing the layout; only for a button with no tappable neighbour within 6px, e.g. a lone field action. */
+  fullTouchTarget?: boolean | undefined;
 }
 
-// Every size takes touches across at least a `$control` square, without growing the layout.
 const iconButtonSizes = {
   sm: {
     box: "$controlSm",
@@ -211,6 +212,7 @@ export function IconButton({
   loading = false,
   disabled,
   indicator,
+  fullTouchTarget = false,
   ...props
 }: IconButtonProps) {
   const colors = buttonVariants[variant];
@@ -238,7 +240,7 @@ export function IconButton({
         <Icon name={icon} size={iconSize} color={color} />
       )}
       {indicator ? <IndicatorDot tone={indicator} /> : null}
-      {touchInset < 0 ? (
+      {fullTouchTarget && touchInset < 0 ? (
         <View
           position="absolute"
           top={touchInset}

@@ -507,6 +507,7 @@ export const ContactNewPage: FC<ContactNewPageProps> = ({
           <IconButton
             icon="ClipboardPaste"
             size="sm"
+            fullTouchTarget
             accessibilityLabel={t("paste")}
             onMouseDown={keepInputFocus}
             onPress={() => void pasteSearch()}

@@ -13,6 +13,7 @@ const renderWithSend = (onPress: () => void) =>
         <IconButton
           icon="Send"
           size="sm"
+          fullTouchTarget
           accessibilityLabel="Send"
           onPress={onPress}
         />
