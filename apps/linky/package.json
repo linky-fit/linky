@@ -10,9 +10,10 @@
   "scripts": {
     "dev": "expo start --web --port 5290",
     "start": "expo start --dev-client --port 5290",
-    "build": "expo export --platform web",
+    "build": "expo export --platform web && bun run build:sw",
+    "build:sw": "bun --no-env-file --env-file=.env --env-file=.env.production --env-file=.env.local --env-file=.env.production.local scripts/buildServiceWorker.ts",
     "native:prebuild": "expo prebuild --clean",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p scripts",
     "eslint": "eslint --fix .",
     "prettier": "prettier --write .",
     "test": "vitest run"
@@ -82,6 +83,7 @@
   },
   "devDependencies": {
     "@linky-fit/config": "workspace:*",
+    "@types/bun": "^1.4.4",
     "@types/node": "^24.10.1",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.0.0",
