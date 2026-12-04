@@ -3,7 +3,7 @@ import {
   type ChatPrivateImages,
 } from "@linky-fit/linky-core/react/messages/useSendChatMessage";
 import type { ContactIdentityRowLike } from "@linky-fit/linky-core/types/appTypes";
-import { appendPushDebugLog } from "../../../utils/pushDebugLog";
+import { appendPushDebugLog } from "@linky-fit/linky/platform/pushDebugLog.web";
 import { getChatAttachmentRejection } from "@linky-fit/linky-core/lib/privateImageUpload";
 import { uploadPrivateImage } from "../../lib/browserPrivateImageUpload";
 

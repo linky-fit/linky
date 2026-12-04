@@ -57,7 +57,7 @@ import { useStoragePersistRequestEffect } from "./hooks/useStoragePersistRequest
 import { useTopDownTilt } from "./hooks/useTopDownTilt";
 import { useWalletCommands } from "./hooks/wallet/useWalletCommands";
 import { useCashuTokenMessageInfo } from "./hooks/wallet/useWalletInventory";
-import { showPwaNotification } from "./lib/pwaNotifications";
+import { showPwaNotification } from "@linky-fit/linky/platform/pwaNotifications.web";
 import { resolveBackAction } from "./lib/topbarConfig";
 import {
   lnurlAuthDoneAtom,

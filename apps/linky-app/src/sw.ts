@@ -49,10 +49,13 @@ import {
   recommendedNostrRelays,
   ALLOW_INSECURE_LOCALHOST_RELAYS,
 } from "./utils/nostrRelays";
-import { getStoredPushContactName } from "./utils/pushContactNamesStorage";
-import { appendPushDebugLog, flushPushDebugLog } from "./utils/pushDebugLog";
-import { getStoredPushNsec } from "./utils/pushNsecStorage";
-import { readRecurringReminderNotes } from "./utils/recurringReminderNotes";
+import { getStoredPushContactName } from "@linky-fit/linky/platform/pushContactNamesStorage.web";
+import {
+  appendPushDebugLog,
+  flushPushDebugLog,
+} from "@linky-fit/linky/platform/pushDebugLog.web";
+import { getStoredPushNsec } from "@linky-fit/linky/platform/pushNsecStorage.web";
+import { readRecurringReminderNotes } from "@linky-fit/linky/platform/recurringReminderNotes.web";
 
 declare const self: ServiceWorkerGlobalScope;
 

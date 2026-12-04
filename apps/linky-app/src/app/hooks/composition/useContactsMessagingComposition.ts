@@ -23,7 +23,7 @@ import {
 import { releaseAllAvatarObjectUrls } from "../../../profileCache";
 import { NO_GROUP_FILTER } from "@linky-fit/linky-core/utils/constants";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import { setStoredPushContactNames } from "../../../utils/pushContactNamesStorage";
+import { setStoredPushContactNames } from "@linky-fit/linky/platform/pushContactNamesStorage.web";
 import { onchainOperator } from "../../lib/configuredOnchainOperator";
 import {
   contactsOnboardingHasBackedUpKeysAtom,
@@ -62,7 +62,7 @@ import {
 } from "@linky-fit/linky-core/react/messages/useContactRestore";
 import { usePeerSeenWindows } from "@linky-fit/linky-core/react/messages/usePeerSeenWindows";
 import { useUnknownSenderProfiles } from "@linky-fit/linky-core/react/messages/useUnknownSenderProfiles";
-import { appendPushDebugLog } from "../../../utils/pushDebugLog";
+import { appendPushDebugLog } from "@linky-fit/linky/platform/pushDebugLog.web";
 import { applyOnchainTransferAppMessage } from "@linky-fit/linky-core/lib/onchainTransferInbox";
 import { notifyOnchainTransferUpdate } from "@linky-fit/linky-core/lib/onchainTransferNotifications";
 import {

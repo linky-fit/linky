@@ -10,7 +10,7 @@ import {
   clearPushDebugLog,
   readPushDebugLog,
   type PushDebugLogEntry,
-} from "../utils/pushDebugLog";
+} from "@linky-fit/linky/platform/pushDebugLog.web";
 import {
   registerPushNotifications,
   requestNotificationPermission,
@@ -124,12 +124,7 @@ async function loadPushDebugReport(): Promise<PushDebugReport> {
   return report;
 }
 type PushDebugAction =
-  | "refresh"
-  | "permission"
-  | "register"
-  | "unregister"
-  | "reset"
-  | "clearLogs";
+  "refresh" | "permission" | "register" | "unregister" | "reset" | "clearLogs";
 
 export function PushDebugPage(): React.ReactElement {
   const currentNsec = useAtomValue(currentNsecAtom);

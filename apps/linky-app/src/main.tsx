@@ -44,7 +44,7 @@ import {
   recordBootError,
   recordBootStage,
 } from "./utils/bootDiagnostics";
-import { appendPushDebugLog } from "./utils/pushDebugLog";
+import { appendPushDebugLog } from "@linky-fit/linky/platform/pushDebugLog.web";
 import {
   EVOLU_WIPE_PENDING_STORAGE_KEY,
   readPendingEvoluWipe,
@@ -928,7 +928,7 @@ const bootstrap = async () => {
       import("@linky-fit/linky-core/state/session/initialLocalData"),
       import("./platform/ports.web"),
       import("@linky-fit/linky-core/platform/session"),
-      import("./platform/pushNsecMirror"),
+      import("@linky-fit/linky/platform/pushNsecMirror.web"),
     ]);
     console.log("[linky][boot] app modules loaded");
 

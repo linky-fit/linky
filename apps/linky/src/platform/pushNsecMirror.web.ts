@@ -1,8 +1,5 @@
 import type { SessionState } from "@linky-fit/linky-core/platform/session";
-import {
-  clearStoredPushNsec,
-  setStoredPushNsec,
-} from "../utils/pushNsecStorage";
+import { clearStoredPushNsec, setStoredPushNsec } from "./pushNsecStorage.web";
 
 /** Keeps the push service's copy of the nsec in step with the session; best effort. */
 export const mirrorPushNsec = (session: SessionState): void => {

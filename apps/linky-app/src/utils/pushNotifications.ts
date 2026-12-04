@@ -33,7 +33,7 @@ import {
 } from "../platform/nativeBridge";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { isNativePlatform } from "../platform/runtime";
-import { appendPushDebugLog } from "./pushDebugLog";
+import { appendPushDebugLog } from "@linky-fit/linky/platform/pushDebugLog.web";
 import { base64 } from "@scure/base";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {

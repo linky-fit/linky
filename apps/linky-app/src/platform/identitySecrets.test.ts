@@ -17,7 +17,7 @@ vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
 vi.mock("./linkshu/wipeLinkshuSeedBoundState", () => ({
   wipeLinkshuSeedBoundState: () => Promise.resolve(),
 }));
-vi.mock("../utils/pushNsecStorage", () => ({
+vi.mock("@linky-fit/linky/platform/pushNsecStorage.web", () => ({
   clearStoredPushNsec: () => Promise.resolve(),
   setStoredPushNsec: () => new Promise<void>(() => {}),
 }));
