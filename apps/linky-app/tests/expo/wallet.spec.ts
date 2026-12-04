@@ -10,7 +10,13 @@
 // The FakeWallet mints settle their own invoices after a few seconds whoever
 // pays them, so a quote's state only paces the steps; the balance is the proof,
 // and for the payment cut off by a reload, its persisted melt.
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Browser,
+  type Page,
+  type Route,
+} from "@playwright/test";
 import { Schema } from "effect";
 import {
   mintUrl,
@@ -288,18 +294,22 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
     await test.step("a payment cut off by a reload is settled on the next launch, once", async () => {
       const { paid } = await meltSummary(page);
       const quote = await quoteAt(targetMintUrl, 30);
-      // The FakeWallet mint answers a melt after a few seconds; the reload lands before that.
-      const meltSent = page.waitForRequest(
-        (request) =>
-          request.method() === "POST" &&
-          new URL(request.url()).pathname === "/v1/melt/bolt11",
-      );
+      // The melt reaches the mint, which pays it, but its answer never reaches the page.
+      let meltMint = "";
+      let meltQuote = "";
+      let mintAnswered = () => {};
+      const answered = new Promise<void>((resolve) => (mintAnswered = resolve));
+      const meltRoute = "**/v1/melt/bolt11";
+      const withholdAnswer = async (route: Route) => {
+        meltMint = new URL(route.request().url()).origin;
+        meltQuote = Schema.decodeUnknownSync(MeltRequest)(
+          route.request().postDataJSON(),
+        ).quote;
+        await route.fetch();
+        mintAnswered();
+      };
+      await page.route(meltRoute, withholdAnswer);
       await sendText(page, quote.request);
-      const melt = await meltSent;
-      const meltMint = new URL(melt.url()).origin;
-      const meltQuote = Schema.decodeUnknownSync(MeltRequest)(
-        melt.postDataJSON(),
-      ).quote;
       // linkshu persists the melt and holds its inputs before the request goes out.
       await expect
         .poll(async () => {
@@ -307,10 +317,8 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
           return pending === 1 && held > 0;
         })
         .toBe(true);
-      // The reload has to cut off a request the mint received; one it never got holds the inputs for linkshu's 120 s grace.
-      await expect
-        .poll(() => quoteStateAt(meltMint, "melt", meltQuote))
-        .not.toBe("UNPAID");
+      await answered;
+      await page.unroute(meltRoute, withholdAnswer);
       await page.reload();
       await expectRoute(page, "wallet/pay");
       await openWallet(page);
