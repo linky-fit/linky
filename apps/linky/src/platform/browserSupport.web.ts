@@ -5,8 +5,9 @@
  * so that every browser runs it. A browser without a built-in the bundles
  * use gets the update message and nothing else: the boot shell stands down
  * and no bundle loads, so the profile's data stays as it was for the browser
- * after its update. A supported browser loads the bundles, and one that fails
- * to parse before the app mounts ends on the same message.
+ * after its update. A supported browser loads the bundles, and one of them or
+ * of the chunks they load that fails to parse before the app mounts ends on
+ * the same message.
  */
 
 /** The bundles' URLs in the order the export loaded them, defined by the build. */
@@ -95,12 +96,12 @@ function isBundleParseError(event: ErrorEvent): boolean {
   var syntaxError =
     (name === "SyntaxError" || /SyntaxError/.test(message)) &&
     !/JSON/.test(message);
-  return (
-    syntaxError &&
-    LINKY_BUNDLES.some(function (bundle) {
-      return event.filename === new URL(bundle, location.href).href;
-    })
-  );
+  // Metro loads the route chunks it splits off from beside the bundles.
+  var bundleDirectory = new URL(
+    ".",
+    new URL(LINKY_BUNDLES[0] || "/", location.href),
+  ).href;
+  return syntaxError && event.filename.indexOf(bundleDirectory) === 0;
 }
 
 function onBundleError(event: ErrorEvent): void {
