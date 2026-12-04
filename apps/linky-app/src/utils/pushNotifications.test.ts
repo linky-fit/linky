@@ -27,7 +27,7 @@ vi.mock("@capacitor/push-notifications", () => ({
   PushNotifications: nativePushMocks,
 }));
 
-vi.mock("./pushDebugLog", () => ({
+vi.mock("@linky-fit/linky/platform/pushDebugLog.web", () => ({
   appendPushDebugLog: vi.fn(),
 }));
 

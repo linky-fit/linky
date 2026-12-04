@@ -1,3 +1,14 @@
+/** Exposed by the `apps/desktop` preload. */
+interface LinkyDesktopBridge {
+  notify(title: string, body: string): void;
+}
+
+declare global {
+  interface Window {
+    linkyDesktop?: LinkyDesktopBridge;
+  }
+}
+
 interface ShowPwaNotificationParams {
   appTitle: string;
   body: string;

@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mirrorPushNsec } from "./pushNsecMirror";
+import { mirrorPushNsec } from "./pushNsecMirror.web";
 
 const mocks = vi.hoisted(() => ({
   setStoredPushNsec: vi.fn(() => Promise.resolve()),
   clearStoredPushNsec: vi.fn(() => Promise.resolve()),
 }));
-vi.mock("../utils/pushNsecStorage", () => ({
+vi.mock("./pushNsecStorage.web", () => ({
   setStoredPushNsec: mocks.setStoredPushNsec,
   clearStoredPushNsec: mocks.clearStoredPushNsec,
 }));

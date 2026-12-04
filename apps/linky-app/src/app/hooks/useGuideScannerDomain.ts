@@ -15,7 +15,7 @@ import {
 } from "../../platform/nativeBridge";
 import { getPlatformTarget, type PlatformTarget } from "../../platform/runtime";
 import type { Route } from "../../types/route";
-import { appendPushDebugLog } from "../../utils/pushDebugLog";
+import { appendPushDebugLog } from "@linky-fit/linky/platform/pushDebugLog.web";
 import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import {
   buildQrCameraConstraintCandidates,

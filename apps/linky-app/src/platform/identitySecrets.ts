@@ -10,7 +10,7 @@ import {
 import {
   clearStoredPushNsec,
   setStoredPushNsec,
-} from "../utils/pushNsecStorage";
+} from "@linky-fit/linky/platform/pushNsecStorage.web";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 import { wipeLinkshuSeedBoundState } from "./linkshu/wipeLinkshuSeedBoundState";

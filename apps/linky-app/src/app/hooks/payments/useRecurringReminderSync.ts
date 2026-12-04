@@ -12,7 +12,7 @@ import { RECURRING_REMINDERS_SYNCED_STORAGE_KEY_PREFIX } from "@linky-fit/linky-
 import {
   storeRecurringReminderNotes,
   type RecurringReminderNotes,
-} from "../../../utils/recurringReminderNotes";
+} from "@linky-fit/linky/platform/recurringReminderNotes.web";
 import {
   safeLocalStorageGet,
   safeLocalStorageSet,

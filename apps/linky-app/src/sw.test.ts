@@ -53,14 +53,14 @@ vi.mock("./utils/nostrRelays", () => ({
   recommendedNostrRelays: () => ["wss://configured.example"],
   ALLOW_INSECURE_LOCALHOST_RELAYS: false,
 }));
-vi.mock("./utils/pushNsecStorage", () => ({
+vi.mock("@linky-fit/linky/platform/pushNsecStorage.web", () => ({
   getStoredPushNsec: async () => state.nsec,
 }));
-vi.mock("./utils/pushDebugLog", () => ({
+vi.mock("@linky-fit/linky/platform/pushDebugLog.web", () => ({
   appendPushDebugLog: vi.fn(),
   flushPushDebugLog: async () => {},
 }));
-vi.mock("./utils/pushContactNamesStorage", () => ({
+vi.mock("@linky-fit/linky/platform/pushContactNamesStorage.web", () => ({
   getStoredPushContactName: async () => null,
 }));
 const workbox = vi.hoisted(() => ({
