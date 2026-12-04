@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name           = 'BackupExclusion'
   s.version        = '1.0.0'
-  s.summary        = 'Keeps a directory out of iCloud and computer backups.'
+  s.summary        = "Keeps the app's files out of iCloud and computer backups."
   s.author         = 'Linky'
   s.homepage       = 'https://linky.fit'
   s.license        = 'MIT'

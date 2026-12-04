@@ -12,8 +12,8 @@ import {
 } from "@linky-fit/proxy-payment";
 import { Option, Schema } from "effect";
 
-export const SPD_KEY_PREFIX = "linky.bank_payment_offer_spd_record.v1";
-export const STAGGER_KEY_PREFIX = "linky.bank_payment_offer_stagger.v1";
+const SPD_KEY_PREFIX = "linky.bank_payment_offer_spd_record.v1";
+const STAGGER_KEY_PREFIX = "linky.bank_payment_offer_stagger.v1";
 
 const spdKey = (offerId: BankOfferId) =>
   `${SPD_KEY_PREFIX}.${encodeURIComponent(offerId)}`;
