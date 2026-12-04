@@ -5,14 +5,16 @@ import { BOOT_DIAGNOSTIC_TEST_PHRASES } from "./bootDiagnosticSecrets.fixture";
 
 const loadBootDiagnostics = async () => {
   vi.resetModules();
-  return import("./bootDiagnostics");
+  const { makeBootDiagnostics } = await import("./bootDiagnostics.web");
+  return makeBootDiagnostics({
+    commit: "test-commit",
+    version: "test-version",
+  });
 };
 
 describe("boot diagnostics", () => {
   beforeEach(() => {
     sessionStorage.clear();
-    vi.stubGlobal("__APP_VERSION__", "test-version");
-    vi.stubGlobal("__APP_COMMIT_SHA__", "test-commit");
     window.history.replaceState(
       null,
       "",

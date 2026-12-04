@@ -4,7 +4,7 @@ import {
   enableInMemoryEvoluStorageForSession,
   prepareEvoluWebStorage,
   shouldUseInMemoryEvoluStorage,
-} from "./evoluWebStorage";
+} from "./evoluWebStorage.web";
 
 beforeEach(() => {
   sessionStorage.clear();
