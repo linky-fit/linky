@@ -97,7 +97,6 @@ const platformSeamMessage =
 /** Files that predate the platform seam rule; move their browser access into src/platform and delete the line. */
 export const platformSeamRatchet = [
   "src/ErrorBoundary.tsx",
-  "src/app/BeaconController.tsx",
   "src/app/hooks/cashu/useTokenQr.ts",
   "src/app/hooks/composition/useScanNativeComposition.ts",
   "src/app/hooks/contacts/useSharedProfileLink.ts",
@@ -109,7 +108,6 @@ export const platformSeamRatchet = [
   "src/app/hooks/useGuideScannerDomain.ts",
   "src/app/hooks/useProfileAuthDomain.ts",
   "src/app/hooks/useTopDownTilt.ts",
-  "src/app/lib/beaconStore.ts",
   "src/app/lib/messageEditorDom.ts",
   "src/app/lib/notificationOpenHash.ts",
   "src/app/lib/privateImageFile.ts",
