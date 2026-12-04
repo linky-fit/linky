@@ -41,14 +41,10 @@ test("security headers cover the shell, assets, WASM and errors", async ({
   }
 });
 
-// Script hashing and the policy text are covered by server/contentSecurityPolicy.test.ts.
+// Script hashing and the policy text are covered by server/contentSecurityPolicy.test.ts and, for Expo, apps/linky/scripts/indexHtml.test.ts.
 test("built CSP leads the document, blocks injected code and allows local services", async ({
   page,
 }) => {
-  test.skip(
-    onExpoBuild(),
-    "The Expo web export has no Content-Security-Policy yet.",
-  );
   await setBaseStorage(page);
   await page.goto("/");
   // The served document, because Tamagui and react-native-web prepend style tags at runtime.
