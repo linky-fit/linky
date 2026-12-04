@@ -640,8 +640,8 @@ self.addEventListener("push", (event) => {
   console.info("[linky][sw] push received", data);
   event.waitUntil(
     (async () => {
-      const forOwnIdentity = !onlyOwnIdentity || (await isForOwnIdentity(data));
       const clientList = await getWindowClients();
+      const forOwnIdentity = !onlyOwnIdentity || (await isForOwnIdentity(data));
       const isReminder = data.type === RECURRING_REMINDER_TYPE;
       // A running app cancels its reminders, so one that arrives always shows.
       const shouldSuppressNotification =
