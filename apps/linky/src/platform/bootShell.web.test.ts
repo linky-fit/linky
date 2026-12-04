@@ -112,6 +112,27 @@ describe("boot shell", () => {
     expect(failurePanel()).toBeNull();
   });
 
+  it("stays down for good once a bundle this browser cannot parse was found, whatever boot reports later", async () => {
+    await startShell();
+    document.documentElement.setAttribute(
+      "data-linky-unsupported",
+      "bundle-syntax",
+    );
+    try {
+      window.dispatchEvent(new Event("linky-browser-unsupported"));
+      window.dispatchEvent(new Event("linky-boot-paused"));
+      window.dispatchEvent(new Event("linky-boot-resumed"));
+      window.dispatchEvent(new Event("linky-clear-cache-and-reload"));
+      await vi.advanceTimersByTimeAsync(WATCHDOG_MS * 10);
+    } finally {
+      document.documentElement.removeAttribute("data-linky-unsupported");
+    }
+
+    expect(reload).not.toHaveBeenCalled();
+    expect(unregister).not.toHaveBeenCalled();
+    expect(failurePanel()).toBeNull();
+  });
+
   it("touches nothing on a page the browser check refused", async () => {
     sessionStorage.setItem(
       "linky.boot.diagnostics.current.v1",
