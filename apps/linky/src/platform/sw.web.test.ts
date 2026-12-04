@@ -5,6 +5,7 @@ import {
   AppMessageReceived,
   encodeNpub,
   encodeNsec,
+  RelayUrl,
   RumorId,
   UnixSeconds,
 } from "@linky-fit/linkstr";
@@ -22,14 +23,6 @@ const state = vi.hoisted(() => ({
 }));
 const operatorState = vi.hoisted((): { operator: OnchainOperator | null } => ({
   operator: null,
-}));
-vi.mock("./app/lib/configuredOnchainOperator", async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import("./app/lib/configuredOnchainOperator")
-  >()),
-  get onchainOperator() {
-    return operatorState.operator;
-  },
 }));
 vi.mock("@linky-fit/linkstr", async (importOriginal) => {
   const original = await importOriginal<typeof import("@linky-fit/linkstr")>();
@@ -49,18 +42,14 @@ vi.mock("@linky-fit/linkstr", async (importOriginal) => {
     },
   };
 });
-vi.mock("./utils/nostrRelays", () => ({
-  recommendedNostrRelays: () => ["wss://configured.example"],
-  ALLOW_INSECURE_LOCALHOST_RELAYS: false,
-}));
-vi.mock("@linky-fit/linky/platform/pushNsecStorage.web", () => ({
+vi.mock("./pushNsecStorage.web", () => ({
   getStoredPushNsec: async () => state.nsec,
 }));
-vi.mock("@linky-fit/linky/platform/pushDebugLog.web", () => ({
+vi.mock("./pushDebugLog.web", () => ({
   appendPushDebugLog: vi.fn(),
   flushPushDebugLog: async () => {},
 }));
-vi.mock("@linky-fit/linky/platform/pushContactNamesStorage.web", () => ({
+vi.mock("./pushContactNamesStorage.web", () => ({
   getStoredPushContactName: async () => null,
 }));
 const workbox = vi.hoisted(() => ({
@@ -98,6 +87,17 @@ const focus = vi.fn(async () => {});
 const client = { url: "https://app.linky.fit", postMessage, navigate, focus };
 const matchAll = vi.fn(async () => [client]);
 
+async function loadConfiguredWorker() {
+  const { configureServiceWorker } = await import("./sw.web");
+  configureServiceWorker({
+    readRelays: () => [RelayUrl.make("wss://configured.example")],
+    allowInsecureLocalhostRelays: false,
+    get onchainOperator() {
+      return operatorState.operator;
+    },
+  });
+}
+
 async function dispatch(type: string, properties: object) {
   const pending: Promise<void>[] = [];
   const handler = handlers.get(type);
@@ -121,7 +121,7 @@ beforeEach(async () => {
     navigator: { language: "en" },
     location: { origin: "https://app.linky.fit" },
   });
-  await import("./sw");
+  await loadConfiguredWorker();
 });
 
 describe("bundle routing", () => {
@@ -130,7 +130,7 @@ describe("bundle routing", () => {
     vi.resetModules();
     workbox.precacheAndRoute.mockClear();
     workbox.registerRoute.mockClear();
-    await import("./sw");
+    await loadConfiguredWorker();
   };
   const routesNavigations = () =>
     workbox.registerRoute.mock.calls.some(
