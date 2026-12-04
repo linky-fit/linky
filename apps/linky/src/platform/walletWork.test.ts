@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { makeTabLock, makeWalletWork } from "./walletWork";
+import { makeWebLocks } from "../../test/webLocks";
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -98,5 +99,66 @@ describe("makeTabLock", () => {
         fn: async () => 1,
       }),
     ).toBe(1);
+  });
+});
+
+describe("makeWalletWork across tabs", () => {
+  const sharedLock = (locks: ReturnType<typeof makeWebLocks>) => () =>
+    new Promise<() => void>((granted) => {
+      void locks.request("linky.walletWork", { mode: "shared" }, () => {
+        let release = () => {};
+        const held = new Promise<void>((resolve) => (release = resolve));
+        granted(release);
+        return held;
+      });
+    });
+
+  it("starts wallet work only once a wipe in another tab lets go, and holds the wipe back while it runs", async () => {
+    const locks = makeWebLocks();
+    const restart = vi.fn();
+    const work = makeWalletWork(restart, () => {}, sharedLock(locks));
+    const releaseWipe = await locks.holdInAnotherTab(
+      "linky.walletWork",
+      "exclusive",
+    );
+
+    let started = false;
+    const acquiring = work.acquireWalletWorkGuard().then((release) => {
+      started = true;
+      return release;
+    });
+    work.reload();
+    await flush();
+    expect(started).toBe(false);
+    expect(restart).not.toHaveBeenCalled();
+
+    releaseWipe();
+    const release = await acquiring;
+    const wipe = vi.fn();
+    void locks.request("linky.walletWork", { mode: "exclusive" }, wipe);
+    await flush();
+    expect(wipe).not.toHaveBeenCalled();
+    expect(restart).not.toHaveBeenCalled();
+
+    release();
+    await flush();
+    expect(wipe).toHaveBeenCalledOnce();
+    expect(restart).toHaveBeenCalledOnce();
+  });
+
+  it("lets a restart go when the lock is refused", async () => {
+    const restart = vi.fn();
+    const work = makeWalletWork(
+      restart,
+      () => {},
+      () => Promise.reject(new Error("Local database wipe is pending")),
+    );
+
+    await expect(work.acquireWalletWorkGuard()).rejects.toThrow(
+      "Local database wipe is pending",
+    );
+    work.reload();
+    await flush();
+    expect(restart).toHaveBeenCalledOnce();
   });
 });

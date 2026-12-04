@@ -2,13 +2,15 @@ import type { LifecyclePort } from "@linky-fit/linky-core/platform/ports";
 
 /**
  * Wallet work in this JS context: a restart waits until every running wallet
- * operation settles, and no new one starts once a restart is pending. One JS
- * context has no other tabs to coordinate with.
+ * operation settles, and no new one starts once a restart is pending. A phone
+ * has one JS context; the web also takes the lock its tabs share.
  */
 export const makeWalletWork = (
   restart: () => void,
   /** Hands each piece of work to whatever else it must hold back, the web's service worker update. */
   holdBack: (work: Promise<void>) => void = () => {},
+  /** Takes the wallet-work lock every tab of the origin shares; resolves to its release. */
+  lockAcrossTabs?: () => Promise<() => void>,
 ): Required<
   Pick<LifecyclePort, "reload" | "deferUpdateWhile" | "acquireWalletWorkGuard">
 > => {
@@ -28,7 +30,17 @@ export const makeWalletWork = (
       if (restarting) return Promise.reject(new Error("The app is restarting"));
       let release = () => {};
       track(new Promise<void>((resolve) => (release = resolve)));
-      return Promise.resolve(release);
+      if (lockAcrossTabs === undefined) return Promise.resolve(release);
+      return lockAcrossTabs().then(
+        (unlock) => () => {
+          release();
+          unlock();
+        },
+        (error: unknown) => {
+          release();
+          throw error;
+        },
+      );
     },
     reload: () => {
       if (restarting) return;

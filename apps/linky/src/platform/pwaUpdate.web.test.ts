@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeWebLocks } from "../../test/webLocks";
 
 const loadPwaUpdate = async () => {
   vi.resetModules();
@@ -457,5 +458,56 @@ describe("pwaUpdate", () => {
     await pwaUpdate.applyPwaUpdate();
 
     expect(values).toEqual([false, true, false, true]);
+  });
+
+  describe("with wallet work running in another tab", () => {
+    const setup = async () => {
+      const locks = makeWebLocks();
+      vi.stubGlobal("navigator", { locks });
+      const releaseOtherTab = await locks.holdInAnotherTab(
+        "linky.walletWork",
+        "shared",
+      );
+      const pwaUpdate = await loadPwaUpdate();
+      const updateSW = vi.fn(() => Promise.resolve());
+      pwaUpdate.recordPwaRegistered(updateSW);
+      return { locks, pwaUpdate, releaseOtherTab, updateSW };
+    };
+
+    it("holds the Expo app's update back until that work finishes, and keeps new wallet work out meanwhile", async () => {
+      const { locks, pwaUpdate, releaseOtherTab, updateSW } = await setup();
+      pwaUpdate.holdUpdatesForWalletWorkInEveryTab();
+
+      const applied = pwaUpdate.applyPwaUpdate();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(updateSW).not.toHaveBeenCalled();
+
+      releaseOtherTab();
+      await applied;
+      expect(updateSW).toHaveBeenCalledWith(true);
+      const lateWork = vi.fn();
+      void locks.request("linky.walletWork", { mode: "shared" }, lateWork);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(lateWork).not.toHaveBeenCalled();
+    });
+
+    it("lets the next try take wallet work back when applying the update fails", async () => {
+      const { locks, pwaUpdate, releaseOtherTab, updateSW } = await setup();
+      pwaUpdate.holdUpdatesForWalletWorkInEveryTab();
+      updateSW.mockRejectedValueOnce(new Error("update failed"));
+      releaseOtherTab();
+
+      await pwaUpdate.applyPwaUpdate();
+      const work = vi.fn();
+      await locks.request("linky.walletWork", { mode: "shared" }, work);
+      expect(work).toHaveBeenCalled();
+    });
+
+    it("applies the Vite app's update without waiting for it", async () => {
+      const { pwaUpdate, updateSW } = await setup();
+
+      await pwaUpdate.applyPwaUpdate();
+      expect(updateSW).toHaveBeenCalledWith(true);
+    });
   });
 });

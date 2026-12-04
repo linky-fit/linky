@@ -20,7 +20,7 @@ import {
   makeLocalStorageKeyValueStore,
 } from "./linkshuStore.web";
 import { migrateLegacyCashuLocalState } from "./linkshuStorageMigration.web";
-import { deferPwaUpdateWhile } from "./pwaUpdate.web";
+import { acquireWalletWorkGuard, deferPwaUpdateWhile } from "./pwaUpdate.web";
 import { readBrowserSecret } from "./secrets.web";
 import { deviceSecretStore } from "./secretStore";
 import { restartApp } from "./restart";
@@ -28,8 +28,12 @@ import { makeWalletWork } from "./walletWork";
 
 /** The browser's ports, over the storage the Vite build of this origin wrote. */
 export const makePlatformPorts = (): PlatformPorts => {
-  // This tab's wallet work holds back a restart and a service worker update; other tabs' work does not.
-  const walletWork = makeWalletWork(restartApp, deferPwaUpdateWhile);
+  // Wallet work holds back this tab's restart, a local data wipe in any tab and a service worker update.
+  const walletWork = makeWalletWork(
+    restartApp,
+    deferPwaUpdateWhile,
+    acquireWalletWorkGuard,
+  );
   const wallet: WalletPort = {
     keyValueStore: Layer.sync(KeyValueStore, () =>
       makeLocalStorageKeyValueStore(
