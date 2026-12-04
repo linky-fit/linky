@@ -128,6 +128,16 @@ export const signalAppMounted = (): void => {
   window.dispatchEvent(new Event("linky-app-mounted"));
 };
 
+/** A render the app's error boundary caught: it goes to the diagnostics, and the watchdogs stand down for the crash screen. */
+export const reportRenderError = (
+  error: unknown,
+  componentStack: string | null,
+): void => {
+  window.clearTimeout(stuckTimer);
+  diagnostics.recordBootError(error, "react-error-boundary", componentStack);
+  window.dispatchEvent(new Event("linky-boot-failed"));
+};
+
 /**
  * Probes the browser's device storage and, when it is unavailable or does
  * not answer, asks whether to go on in a temporary session; true when this

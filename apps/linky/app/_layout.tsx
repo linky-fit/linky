@@ -4,6 +4,7 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useLayoutEffect } from "react";
 import { useColorScheme } from "react-native";
+import { AppErrorBoundary } from "../src/AppErrorBoundary";
 import { boot, type Booted } from "../src/boot";
 import { BootNotice } from "../src/BootScreens";
 import { setBootStatus, useBootStatus } from "../src/bootStatus";
@@ -21,6 +22,14 @@ boot().then((booted) => {
 }, failBootstrap);
 
 export default function RootLayout() {
+  return (
+    <AppErrorBoundary>
+      <Root />
+    </AppErrorBoundary>
+  );
+}
+
+function Root() {
   const systemMode = useColorScheme() === "dark" ? "dark" : "light";
   const [fontsLoaded, fontError] = useManrope();
   const status = useBootStatus();
