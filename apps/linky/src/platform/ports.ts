@@ -21,7 +21,7 @@ import {
 } from "./linkshuStore.web";
 import { migrateLegacyCashuLocalState } from "./linkshuStorageMigration.web";
 import { acquireWalletWorkGuard, deferPwaUpdateWhile } from "./pwaUpdate.web";
-import { readBrowserSecret } from "./secrets.web";
+import { readBrowserSecretOrFailure } from "./secrets.web";
 import { deviceSecretStore } from "./secretStore";
 import { restartApp } from "./restart";
 import { makeWalletWork } from "./walletWork";
@@ -47,7 +47,7 @@ export const makePlatformPorts = (): PlatformPorts => {
   return {
     kv: localStorageKv,
     secrets: {
-      read: (key) => Promise.resolve(readBrowserSecret(key)),
+      read: (key) => Promise.resolve(readBrowserSecretOrFailure(key)),
       ...makeIdentitySecrets({
         store: deviceSecretStore,
         kv: localStorageKv,

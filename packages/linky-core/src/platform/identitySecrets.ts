@@ -16,7 +16,7 @@ import type { IdentitySecretsWrite, KeyValuePort, WalletPort } from "./ports";
 
 /** A secure store's plain operations, as each platform implements them. */
 export interface SecretStore {
-  /** The stored value; null when absent or unreadable. */
+  /** The stored value; null when absent, or unreadable on a store that cannot tell; rejects when the read failed. */
   readonly read: (key: string) => Promise<string | null>;
   /** Saves the entries as one set; rejects when the store kept none of them. */
   readonly writeSet: (
@@ -127,6 +127,25 @@ export const makeIdentitySecrets = ({
     if (unsaved.length > 0) throw new SecretsNotSaved(unsaved);
   };
 
+  /**
+   * Removes `value` from `key` unless another writer stored something else
+   * since; true once the store no longer holds `value`. A read that fails
+   * counts as still holding it.
+   */
+  const removeOwnValue = async (
+    key: string,
+    value: string,
+  ): Promise<boolean> => {
+    const holds = () =>
+      store.read(key).then(
+        (stored) => stored === value,
+        () => true,
+      );
+    if (!(await holds())) return true;
+    await store.remove(key).catch(() => undefined);
+    return !(await holds());
+  };
+
   const writeSourceMarkers = ({
     identitySource,
     switchedAtSec,
@@ -181,12 +200,13 @@ export const makeIdentitySecrets = ({
         // The whole set again, so a store that falls back per set keeps the identity in one place.
         await writeVerified(identity);
       } catch (error) {
-        // A value another writer stored since is theirs to keep.
-        await Promise.allSettled(
-          Object.entries(identity).map(async ([key, value]) => {
-            if ((await store.read(key)) === value) await store.remove(key);
-          }),
-        );
+        // While the nsec stays, the secrets it signs in with stay beside it.
+        if (await removeOwnValue(NOSTR_NSEC_STORAGE_KEY, secrets.nsec))
+          await Promise.allSettled(
+            Object.entries(accountSecrets).map(([key, value]) =>
+              removeOwnValue(key, value),
+            ),
+          );
         throw error instanceof SecretsNotSaved
           ? error
           : new SecretsNotSaved(Object.keys(identity));

@@ -54,7 +54,7 @@ export const mirroringActiveNsec = (store: SecretStore): SecretStore => ({
       return store.writeSet(entries);
     await clearStoredPushNsec();
     await store.writeSet(entries);
-    const kept = await store.read(NOSTR_NSEC_STORAGE_KEY);
+    const kept = await store.read(NOSTR_NSEC_STORAGE_KEY).catch(() => null);
     if (kept !== null) await mirrorPushNsecBestEffort(kept);
   },
   remove: store.remove,

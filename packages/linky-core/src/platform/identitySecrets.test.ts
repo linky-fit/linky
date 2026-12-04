@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { memoryKv } from "../testing/appRegistry";
-import { makeIdentitySecrets, type SecretStore } from "./identitySecrets";
+import {
+  makeIdentitySecrets,
+  SecretsNotSaved,
+  type SecretStore,
+} from "./identitySecrets";
 
 const memoryStore = (initial: Record<string, string> = {}) => {
   const items = new Map(Object.entries(initial));
@@ -117,5 +121,72 @@ describe("makeIdentitySecrets", () => {
     expect(items.size).toBe(0);
     expect(kvItems.size).toBe(0);
     expect(wipeSeedBoundState).toHaveBeenLastCalledWith("cashu-new");
+  });
+
+  describe("adopting an identity the store does not read back", () => {
+    const whole = {
+      "linky.nostr_nsec": "nsec1new",
+      "linky.nostr_slip39_seed": "slip39",
+      "linky.cashu_bip85_mnemonic": "cashu-new",
+      "linky.initialMnemonic": "app",
+    };
+    const adopting = (
+      override: (store: SecretStore) => Partial<SecretStore>,
+    ) => {
+      const { items, store } = memoryStore();
+      const secrets = makeIdentitySecrets({
+        store: { ...store, ...override(store) },
+        kv: memoryKv().kv,
+        wipeSeedBoundState: () => Promise.resolve(),
+      });
+      return { items, adopt: () => secrets.adoptIdentity(identity) };
+    };
+    const failingNsecRead = (store: SecretStore) => ({
+      read: (key: string) =>
+        key === "linky.nostr_nsec"
+          ? Promise.reject(new Error("storage read failed"))
+          : store.read(key),
+    });
+
+    it("removes the nsec, then the secrets it signs in with", async () => {
+      let nsecReads = 0;
+      const { items, adopt } = adopting((store) => ({
+        // The verification's read fails once; the rollback's reads answer.
+        read: (key) =>
+          key === "linky.nostr_nsec" && ++nsecReads === 1
+            ? Promise.reject(new Error("storage read failed"))
+            : store.read(key),
+      }));
+
+      await expect(adopt()).rejects.toBeInstanceOf(SecretsNotSaved);
+      expect(items.size).toBe(0);
+    });
+
+    it("keeps the secrets the nsec signs in with while it cannot tell the nsec is gone", async () => {
+      const { items, adopt } = adopting(failingNsecRead);
+
+      await expect(adopt()).rejects.toBeInstanceOf(SecretsNotSaved);
+      expect(Object.fromEntries(items)).toEqual({
+        ...whole,
+        "linky.nostr_nsec": undefined,
+      });
+    });
+
+    it("keeps the whole identity when the store refuses to remove the nsec", async () => {
+      let nsecReads = 0;
+      const { items, adopt } = adopting((store) => ({
+        read: (key) =>
+          key === "linky.nostr_nsec" && ++nsecReads === 1
+            ? Promise.reject(new Error("storage read failed"))
+            : store.read(key),
+        remove: (key) =>
+          key === "linky.nostr_nsec"
+            ? Promise.reject(new Error("storage refused"))
+            : store.remove(key),
+      }));
+
+      await expect(adopt()).rejects.toBeInstanceOf(SecretsNotSaved);
+      expect(Object.fromEntries(items)).toEqual(whole);
+    });
   });
 });

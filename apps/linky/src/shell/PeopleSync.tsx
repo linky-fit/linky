@@ -25,6 +25,7 @@ import {
 import { Suspense, useEffect } from "react";
 import { MessagesSync } from "../chat/MessagesSync";
 import { ListingsSync } from "../collaboration/ListingsSync";
+import { linkstrStorage } from "../platform/linkstrStorage";
 import { RelaySync } from "../settings/RelaySync";
 import {
   LinkstrInspectorBridge,
@@ -60,7 +61,7 @@ export function PeopleSync() {
         nsec,
         fetchRelays: relayUrls,
         inboxCursors,
-        storage: kv,
+        storage: linkstrStorage,
         nostrRelays: config.nostrRelays,
         inspector: inspecting,
         handledWraps: kv,
