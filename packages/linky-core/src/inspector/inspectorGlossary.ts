@@ -36,6 +36,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "Checking for, downloading or settling a live update failed (network, a rejected signature, a SHA-256 mismatch, storage). The app keeps its current bundle and checks again later.",
   "app.renderFailed":
     "A screen failed to render and the app replaced itself with the crash screen, which offers the diagnostics download and a reload. The payload names the error with secrets redacted; the diagnostics hold its stack.",
+  "navigation.unknownPath":
+    "The web app opened on a path no screen has. linkWaiting: a link came along in the address's fragment, so the app opens its home, where the link is handled; otherwise it shows the not-found screen. The path itself is not logged.",
   "installBanner.prompted":
     "The user opened the browser's own install prompt from the install banner on a mobile browser. The browser then installs Linky or the user declines, which keeps the banner away like a dismissal.",
   "installBanner.dismissed":

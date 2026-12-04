@@ -12,9 +12,12 @@ describe("the inbound link store", () => {
     const release = vi.fn();
     store.offer({ link: token, source: "url", release });
 
+    expect(store.waiting()).toBe(true);
+
     const taken = store.take(any);
     expect(taken?.link).toEqual(token);
     expect(release).toHaveBeenCalledOnce();
+    expect(store.waiting()).toBe(false);
     expect(store.take(any)).toBeNull();
   });
 
