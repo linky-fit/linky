@@ -17,6 +17,10 @@ import {
   visible,
 } from "../helpers/expoAccounts";
 import { dateTimeLocal } from "../helpers/recurringPayments";
+import {
+  publishProfileStatusToRelay,
+  waitForProfileStatusOnRelay,
+} from "../helpers/relay";
 import { expectRoute, gotoRoute, routeOf } from "../helpers/routes";
 
 const openChatWith = async (page: Page, name: string) => {
@@ -189,7 +193,17 @@ test("a proxy payment typed in by hand is accepted, paid at the bank and settled
       await expectRoute(payer.page, "proxy");
       const czk = payer.page.getByRole("switch", { name: "Payments in CZK" });
       await czk.click();
-      await expect(czk).toBeChecked({ timeout: 30_000 });
+      // As in the Vite app, advertising asks for notifications first; this browser blocks service workers, so the test signs the status.
+      const prompt = payer.page.getByRole("dialog", { name: "Notifications" });
+      await expect(prompt).toBeVisible();
+      await prompt.getByRole("button", { name: "Cancel" }).click();
+      await expect(czk).not.toBeChecked();
+      const nsec = await payer.page.evaluate(() =>
+        localStorage.getItem("linky.nostr_nsec"),
+      );
+      if (!nsec) throw new Error("The payer has no nsec");
+      await publishProfileStatusToRelay(nsec, ["CZK"]);
+      await waitForProfileStatusOnRelay(payer.npub, "CZK");
       await backToTabs(payer.page);
       await saveContact(payer.page, offerer.npub);
       await saveContact(offerer.page, payer.npub);
