@@ -10,9 +10,12 @@ import { appInspector } from "../inspector/appInspector";
 import { IDENTITY_SWITCH_PENDING_STORAGE_KEY } from "../settings/identity/storedIdentitySwitch";
 import { clearDeviceStorage, deviceStorage } from "./deviceStorage.native";
 import { createEvoluRun } from "./evoluRun";
+import { makeNativeSecrets } from "./nativeSecrets";
 import { deviceSecureStore } from "./secureStore.native";
 
 const LOGOUT_PENDING_STORAGE_KEY = "linky.logoutPending";
+/** Present from the first start of an install until its local data is erased, in the table that holds that data. */
+const LOCAL_DATA_STORAGE_KEY = "linky.localData";
 const CLEAR_IDENTITY_TIMEOUT_MS = 5_000;
 
 // Evolu passes the platform's file deletion, which needs no key, through its deps untyped.
@@ -28,14 +31,15 @@ const deleteDatabase = async (name: string): Promise<void> => {
   if (!deleted.ok) throw new Error(deleted.error.type);
 };
 
+const IDENTITY_KEYS = [
+  ...IDENTITY_SECRET_KEYS,
+  IDENTITY_SWITCH_PENDING_STORAGE_KEY,
+];
+
 // Wallet state bound to the cashu mnemonic goes with the whole key-value store, so nothing is read first.
 const deleteIdentitySecrets = (): Promise<string | null> =>
   Promise.race([
-    Promise.all(
-      [...IDENTITY_SECRET_KEYS, IDENTITY_SWITCH_PENDING_STORAGE_KEY].map(
-        deviceSecureStore.deleteItemAsync,
-      ),
-    ).then(
+    Promise.all(IDENTITY_KEYS.map(deviceSecureStore.deleteItemAsync)).then(
       () => null,
       (error: unknown) => getUnknownErrorMessage(error, "unknown"),
     ),
@@ -47,14 +51,46 @@ export const isSignOutPending = (): boolean =>
   deviceStorage.getItem(LOGOUT_PENDING_STORAGE_KEY) !== null;
 
 /**
- * Finishes a logout an earlier start began, before anything reads the
- * session. A database that is not deleted stays unreadable once the identity
- * is gone; an identity the secure store does not clear, or an inspector log
- * that is not erased, keeps the logout pending for the next start.
+ * Signs out an install that starts without local data: the keychain keeps an
+ * identity across an uninstall, and a restored backup brings it back without
+ * the data the app keeps out of backups. False while the secure store cannot
+ * say whether it holds one, or does not remove it.
+ */
+const removeLeftoverIdentity = async (): Promise<boolean> => {
+  if (deviceStorage.getItem(LOCAL_DATA_STORAGE_KEY) !== null) return true;
+  const { read } = makeNativeSecrets(deviceSecureStore);
+  const stored = await Promise.all(IDENTITY_KEYS.map(read));
+  if (stored.some((entry) => entry._tag === "Unavailable")) return false;
+  const leftover = IDENTITY_KEYS.filter(
+    (_, index) => stored[index]?._tag === "Found",
+  );
+  if (leftover.length > 0) {
+    const notRemoved = await deleteIdentitySecrets();
+    reportAppLog({
+      tag: "auth.leftoverIdentity",
+      summary:
+        notRemoved === null
+          ? "An identity left in secure storage without local data was removed; the app starts signed out"
+          : "An identity left in secure storage without local data was not removed",
+      payload: { keys: leftover, error: notRemoved },
+    });
+    if (notRemoved !== null) return false;
+  }
+  deviceStorage.setItem(LOCAL_DATA_STORAGE_KEY, "1");
+  return true;
+};
+
+/**
+ * Finishes a logout an earlier start began, or the one an install without
+ * local data implies, before anything reads the session. A database that is
+ * not deleted stays unreadable once the identity is gone; an identity the
+ * secure store does not clear, or an inspector log that is not erased, keeps
+ * the logout pending for the next start.
  */
 export const finishPendingSignOut = async (): Promise<
   "none" | "restart" | "secretsUnavailable"
 > => {
+  if (!(await removeLeftoverIdentity())) return "secretsUnavailable";
   const databaseName = deviceStorage.getItem(LOGOUT_PENDING_STORAGE_KEY);
   if (databaseName === null) return "none";
   try {
