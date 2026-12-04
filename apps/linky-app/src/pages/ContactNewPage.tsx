@@ -15,6 +15,7 @@ import {
   Stack,
   Text,
   TextField,
+  keepInputFocus,
 } from "@linky-fit/ui";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import type { FC } from "react";
@@ -409,8 +410,9 @@ export const ContactNewPage: FC<ContactNewPageProps> = ({
           <IconButton
             icon="ClipboardPaste"
             size="sm"
+            fullTouchTarget
             accessibilityLabel={t("paste")}
-            onPointerDown={(event) => event.preventDefault()}
+            onMouseDown={keepInputFocus}
             onPress={() => void pasteSearch()}
           />
         }

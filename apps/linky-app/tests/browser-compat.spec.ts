@@ -9,9 +9,13 @@ import { expectRoute, onExpoBuild, openRoute } from "./helpers/routes";
 import { guided } from "./helpers/targets";
 
 const removeNewBuiltins = () => {
+  Reflect.deleteProperty(Array, "fromAsync");
+  Reflect.deleteProperty(Array.prototype, "toReversed");
   Reflect.deleteProperty(Array.prototype, "toSorted");
-  Reflect.deleteProperty(Set.prototype, "difference");
+  Reflect.deleteProperty(Array.prototype, "toSpliced");
   Reflect.deleteProperty(Promise, "withResolvers");
+  Reflect.deleteProperty(Set.prototype, "difference");
+  Reflect.deleteProperty(String.prototype, "isWellFormed");
 };
 
 test.use({ serviceWorkers: "block", viewport: MOBILE_VIEWPORT });

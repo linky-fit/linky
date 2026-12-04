@@ -4,10 +4,12 @@ export type CtaMode = "google-play" | "web" | "zapstore";
 
 const screens = [
   "cash-intent",
+  "chat-jump",
   "chat-payment",
   "chat-request",
   "contact-block",
   "contacts",
+  "lightning-confirm",
   "listings",
   "message-actions",
   "onchain-send",

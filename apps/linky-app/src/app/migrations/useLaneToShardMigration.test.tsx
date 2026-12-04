@@ -16,6 +16,10 @@ const legacy = vi.hoisted(() => ({
   tables: new Map<string, ReadonlyArray<Readonly<Record<string, unknown>>>>(),
   loaded: new Array<string>(),
   memoryOnly: false,
+  seed: Promise.resolve<string | null>(null),
+  readStoredSlip39Seed: vi.fn(),
+  useOwner: vi.fn(),
+  subscribeQuery: vi.fn(() => () => () => {}),
   update: vi.fn(
     (
       _table: string,
@@ -37,8 +41,8 @@ const legacy = vi.hoisted(() => ({
       legacy.loaded.push(table);
       return Promise.resolve(legacy.tables.get(table) ?? []);
     },
-    subscribeQuery: () => () => () => {},
-    useOwner: () => {},
+    subscribeQuery: () => legacy.subscribeQuery(),
+    useOwner: (owner: unknown) => legacy.useOwner(owner),
     update: (...args: Parameters<typeof legacy.update>) =>
       legacy.update(...args),
   },
@@ -99,7 +103,7 @@ const mountMigration = async () => {
       useLaneToShardMigration({
         keyValueStore: localStorageKeyValueStore,
         kv: localStorageKv,
-        readSlip39Seed: () => Promise.resolve(null),
+        readSlip39Seed: () => legacy.readStoredSlip39Seed(),
       }),
     );
     return null;
@@ -124,6 +128,11 @@ beforeEach(() => {
   legacy.tables.clear();
   legacy.loaded = [];
   legacy.memoryOnly = false;
+  legacy.seed = Promise.resolve(null);
+  legacy.readStoredSlip39Seed.mockReset();
+  legacy.readStoredSlip39Seed.mockImplementation(() => legacy.seed);
+  legacy.useOwner.mockClear();
+  legacy.subscribeQuery.mockClear();
   legacy.update.mockClear();
   legacy.update.mockImplementation((_table, _row, options) => {
     options?.onSuccess?.();
@@ -306,5 +315,39 @@ describe("useLaneToShardMigration", () => {
       tags: expect.arrayContaining(["LaneGracePeriodReingested"]),
       readContacts: true,
     });
+  });
+
+  it("defers returning-device grace-period lane derivation and sync until after hydration", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(LANE_MIGRATION_RELEASED_AT_MS);
+    localStorage.setItem(LANE_MIGRATION_DONE_STORAGE_KEY, "1");
+    legacy.seed = Promise.resolve(
+      "item lilac academic academic armed dress review premium imply typical dominant daisy voting random agency bike dive being coastal rocky",
+    );
+    const { db, store } = makeTestLinkyStore(1, { holdSync: true });
+    legacy.store = Promise.resolve(store);
+    legacy.tables.set("legacyChanges", [{ changes: 1 }]);
+
+    const { screen, view } = await mountMigration();
+    expect(screen.migrating).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    // Before hydration, zero seed reads, ownerMeta reads, legacy useOwner calls or legacy watches run.
+    expect(legacy.readStoredSlip39Seed).not.toHaveBeenCalled();
+    expect(legacy.loaded).toEqual([]);
+    expect(legacy.useOwner).not.toHaveBeenCalled();
+    expect(legacy.subscribeQuery).not.toHaveBeenCalled();
+
+    // Once hydration completes, grace-period re-ingest runs in the background.
+    for (const owner of Effect.runSync(store.hydrationOwners()))
+      db.finishSync(owner.id);
+
+    await vi.waitFor(() => {
+      expect(legacy.useOwner).toHaveBeenCalled();
+      expect(legacy.subscribeQuery).toHaveBeenCalled();
+      expect(legacy.loaded).toContain("ownerMeta");
+      expect(legacy.loaded).toContain("legacyChanges");
+    });
+    await view.unmount();
   });
 });

@@ -916,6 +916,7 @@ const bootstrap = async () => {
       { ErrorBoundary },
       { makeAppRegistry, RegistryContext },
       { evoluRelaySettingsAtom, openSessionEvolu },
+      { primeInitialLocalData },
       { makeWebPlatformPorts },
       { loadSession },
       { mirrorPushNsec },
@@ -924,6 +925,7 @@ const bootstrap = async () => {
       import("./ErrorBoundary"),
       import("@linky-fit/linky-core/registry"),
       import("@linky-fit/linky-core/state/session/evolu"),
+      import("@linky-fit/linky-core/state/session/initialLocalData"),
       import("./platform/ports.web"),
       import("@linky-fit/linky-core/platform/session"),
       import("./platform/pushNsecMirror"),
@@ -1347,6 +1349,7 @@ const bootstrap = async () => {
     }
 
     setStage("await-initial-local-data");
+    if (signedIn) await primeInitialLocalData(registry);
     const root = createRoot(document.getElementById("root")!);
     const recordAppCommit = () => {
       if (appCommitRecorded) return;

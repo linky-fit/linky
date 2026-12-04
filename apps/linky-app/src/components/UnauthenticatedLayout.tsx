@@ -15,6 +15,7 @@ import {
   SubmitButton,
   Text,
   TextField,
+  keepInputFocus,
 } from "@linky-fit/ui";
 import type { IconName } from "@linky-fit/ui";
 import React from "react";
@@ -92,9 +93,6 @@ const nextColorModePreference = (current: ColorModePreference) =>
 
 const formatTemplate = (template: string, vars: Record<string, string>) =>
   template.replace(/\{(\w+)\}/g, (_match, key: string) => vars[key] ?? "");
-
-// Keeps the word field focused (and the phone keyboard open) while tapping helpers.
-const keepInputFocus = (event: React.PointerEvent) => event.preventDefault();
 
 const SLIP39_WORD_INDEXES = Array.from(
   { length: SLIP39_WORD_COUNT },
@@ -385,7 +383,7 @@ export const UnauthenticatedLayout: React.FC<UnauthenticatedLayoutProps> = ({
                   flexWrap="wrap"
                   gap="$sm"
                   aria-label={t("onboardingReturnSuggestions")}
-                  onPointerDown={keepInputFocus}
+                  onMouseDown={keepInputFocus}
                 >
                   {analysis.suggestions.map((word) => (
                     <Chip

@@ -6,6 +6,7 @@ import { generateSecretKey, nip19 } from "nostr-tools";
 import { setBaseStorage, MOBILE_VIEWPORT } from "./helpers/appState";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { addContactByNpub } from "./helpers/contacts";
+import { topUp } from "./helpers/wallet";
 import { BOOT_DIAGNOSTIC_TEST_PHRASES } from "../src/utils/bootDiagnosticSecrets.fixture";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { onExpoBuild, openRoute } from "./helpers/routes";
@@ -325,4 +326,72 @@ test("redacts stored diagnostics before shell recovery and export", async ({
   expect(report).toContain("import-app");
   expect(report).toContain("render-failed");
   expectRedacted(report);
+});
+
+test("shows saved contacts and balance on the first paint of a returning boot without flashing empty state", async ({
+  page,
+}) => {
+  await page.setViewportSize(MOBILE_VIEWPORT);
+  await setBaseStorage(page);
+  await setSeedLoginStorage(page, await createSeedIdentity());
+  await page.addInitScript((relay) => {
+    localStorage.setItem(
+      "linky.evoluServers.disabled.v1",
+      JSON.stringify([relay]),
+    );
+  }, EVOLU_RELAY_URL);
+
+  await page.goto("/#wallet");
+  await expect(page.getByLabel("Available balance")).toBeVisible();
+  await topUp(page, 21);
+  await expect(page.getByLabel("Available balance")).toContainText("21", {
+    timeout: 60_000,
+  });
+  await addContactByNpub(page, (await createSeedIdentity()).npub);
+  await page.goto("/#contacts");
+  await expect(page.locator('[data-guide="contact-card"]')).toHaveCount(1);
+
+  await page.addInitScript(() => {
+    const flags = { sawEmptyContacts: false, sawZeroBalance: false };
+    Reflect.set(window, "__linkyBootFlashFlags", flags);
+    const check = () => {
+      const root = document.getElementById("root");
+      if (!root) return;
+      if ((root.textContent ?? "").includes("No contacts yet"))
+        flags.sawEmptyContacts = true;
+      const balance = root.querySelector('[aria-label="Available balance"]');
+      if (balance) {
+        const digits = (balance.textContent ?? "").replace(/\D+/g, "");
+        if (digits === "0") flags.sawZeroBalance = true;
+      }
+    };
+    const observer = new MutationObserver(check);
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    window.addEventListener("linky-app-mounted", check);
+  });
+
+  await page.reload();
+  await expect(page.locator('[data-guide="contact-card"]')).toHaveCount(1);
+  const contactsFlags = await page.evaluate(() =>
+    Reflect.get(window, "__linkyBootFlashFlags"),
+  );
+  expect(contactsFlags).toEqual({
+    sawEmptyContacts: false,
+    sawZeroBalance: false,
+  });
+
+  await page.goto("about:blank");
+  await page.goto("/#wallet");
+  await expect(page.getByLabel("Available balance")).toContainText("21");
+  const walletFlags = await page.evaluate(() =>
+    Reflect.get(window, "__linkyBootFlashFlags"),
+  );
+  expect(walletFlags).toEqual({
+    sawEmptyContacts: false,
+    sawZeroBalance: false,
+  });
 });

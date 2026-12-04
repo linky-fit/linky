@@ -28,21 +28,24 @@ export const liveRowsAtom = <A>(
     ),
   );
 
-const contactsReadAtom = liveAtom(
+export const contactRowsResultAtom = liveAtom(
   contactsRepositoryAtom,
   (contacts) => contacts,
 );
 
-export const contactRowsAtom = liveRowsAtom(contactsReadAtom);
-
 /** Whether the saved contacts were read once, so an empty list means there are none. */
 export const contactsLoadedAtom = Atom.readable((get) =>
-  Option.isSome(AsyncResult.value(get(contactsReadAtom))),
+  Option.isSome(AsyncResult.value(get(contactRowsResultAtom))),
 );
 
-export const conversationRowsAtom = liveRowsAtom(
-  liveAtom(conversationsRepositoryAtom, (conversations) => conversations),
+export const conversationRowsResultAtom = liveAtom(
+  conversationsRepositoryAtom,
+  (conversations) => conversations,
 );
+
+export const contactRowsAtom = liveRowsAtom(contactRowsResultAtom);
+
+export const conversationRowsAtom = liveRowsAtom(conversationRowsResultAtom);
 
 const withNormalizedName = (
   row: ContactWithChatState,

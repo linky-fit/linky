@@ -176,6 +176,23 @@ const countsByScope = (report: LaneMigrationReport) => {
   return scopes;
 };
 
+const waitForStoreHydration = async (store: LinkyStore): Promise<void> => {
+  if (await Effect.runPromise(store.hydrated)) return;
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      stop();
+      resolve();
+    };
+    const stop = store.subscribeHydration(finish);
+    void Effect.runPromise(store.hydrated).then((done) => {
+      if (done) finish();
+    });
+  });
+};
+
 const bootLaneMigration = async (
   { keyValueStore, kv, readSlip39Seed }: LaneMigrationPlatform,
   evolu: LinkyEvolu,
@@ -184,8 +201,13 @@ const bootLaneMigration = async (
   resolveSeed: () => Promise<Bip39Seed>,
   memoryOnly: boolean,
 ): Promise<void> => {
-  const startedAtMs = Date.now();
   const firstRun = memoryOnly || !isLaneMigrationDoneLocally(kv);
+  if (!firstRun) {
+    if (!isLaneGracePeriodActive(Date.now())) return;
+    // Returning devices already migrated once; keep grace-period lane sync off startup hydration.
+    await waitForStoreHydration(store);
+  }
+  const startedAtMs = Date.now();
   const gracePeriodActive = isLaneGracePeriodActive(startedAtMs);
   if (!firstRun && !gracePeriodActive) return;
   const seed = (await readSlip39Seed())?.trim() ?? "";
@@ -200,11 +222,11 @@ const bootLaneMigration = async (
     [store.appOwner, ...laneOwners].map((owner) => [owner.id, owner]),
   );
   const legacyOwnerIds = [...legacyOwners.keys()];
-  await Effect.runPromise(store.reconcileSync());
 
   // Legacy rows remain inputs; only terminal proof states are mirrored back.
   // After the grace period a first run ingests only the lanes held locally.
-  if (gracePeriodActive) for (const owner of laneOwners) syncLane(owner);
+  if (gracePeriodActive && firstRun)
+    for (const owner of laneOwners) syncLane(owner);
 
   emit(
     firstRun ? "LaneMigrationStarted" : "LaneGracePeriodReingestStarted",
@@ -383,9 +405,10 @@ const bootLaneMigration = async (
   };
   if (gracePeriodActive) {
     watchLanes();
+    if (!firstRun) for (const owner of laneOwners) syncLane(owner);
     await mirrorSpentProofs();
-    // Late rows wait for hydration; the migrating screen waits only for the first run.
-    void reingestLateRows();
+    // On a first run, ownerMeta may have synced before watchLanes attached.
+    if (firstRun) void reingestLateRows();
   }
 
   const shardOwnerIds = (await Effect.runPromise(store.syncOwners())).map(

@@ -62,6 +62,7 @@ export { DateTimeField } from "./date-time-field";
 export type { DateTimeFieldProps } from "./date-time-field";
 export { SelectField } from "./select-field";
 export type { SelectFieldProps, SelectOption } from "./select-field";
+export { keepInputFocus } from "./focus";
 export { RichTextInput } from "./rich-text-input";
 export { MessageInput } from "./message-input";
 export type { MessageInputHandle, MessageInputProps } from "./message-input";

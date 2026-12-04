@@ -139,6 +139,49 @@ describe("IconButton indicator", () => {
   });
 });
 
+describe("IconButton touch area", () => {
+  it("lets a small button take presses from the touch area around it", async () => {
+    const onPress = vi.fn();
+    const button = (
+      await render(
+        <IconButton
+          icon="Send"
+          size="sm"
+          fullTouchTarget
+          accessibilityLabel="Send"
+          onPress={onPress}
+        />,
+      )
+    ).querySelector("button");
+    const touchArea = button?.querySelector(":scope > div[aria-hidden]");
+    expect(touchArea).not.toBeNull();
+    await act(async () => {
+      touchArea?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(onPress).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["a small button that did not ask for it", "sm", false],
+    ["a button that already fills it", "md", true],
+  ] as const)(
+    "adds no touch area to %s",
+    async (_case, size, fullTouchTarget) => {
+      const button = (
+        await render(
+          <IconButton
+            icon="Send"
+            size={size}
+            fullTouchTarget={fullTouchTarget}
+            accessibilityLabel="Send"
+          />,
+        )
+      ).querySelector("button");
+      expect(button?.querySelector(":scope > div[aria-hidden]")).toBeNull();
+    },
+  );
+});
+
 describe("OptionTile", () => {
   it("is a plain button unless it is a toggle", async () => {
     const action = (await render(<OptionTile label="Gallery" />)).querySelector(

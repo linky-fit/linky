@@ -275,11 +275,41 @@ export const createEvoluShardDb = (
 
   // Evolu returns the same result array until the query's rows change.
   const rowsByResult = new WeakMap<object, ReadonlyArray<Row<Columns>>>();
+  let syncGeneration = 0;
+  const freshAtCurrentGen = new Set<UntypedQuery>();
+  const inFlightFresh = new Map<
+    UntypedQuery,
+    Promise<ReadonlyArray<UntypedRow>>
+  >();
+
+  const loadQueryFreshWhenStale = (
+    query: UntypedQuery,
+  ): Promise<ReadonlyArray<UntypedRow>> => {
+    if (syncGeneration === 0 || freshAtCurrentGen.has(query))
+      return evolu.loadQuery(query);
+    const existing = inFlightFresh.get(query);
+    if (existing !== undefined) return existing;
+    const gen = syncGeneration;
+    const pending = evolu.loadQuery(query, { cache: false }).then(
+      (rows) => {
+        if (inFlightFresh.get(query) === pending) inFlightFresh.delete(query);
+        if (syncGeneration === gen) freshAtCurrentGen.add(query);
+        return rows;
+      },
+      (error: unknown) => {
+        if (inFlightFresh.get(query) === pending) inFlightFresh.delete(query);
+        throw error;
+      },
+    );
+    inFlightFresh.set(query, pending);
+    return pending;
+  };
+
   const loadRows = (
     query: UntypedQuery,
   ): Effect.Effect<ReadonlyArray<Row<Columns>>> =>
     Effect.promise(async () => {
-      const result = await evolu.loadQuery(query);
+      const result = await loadQueryFreshWhenStale(query);
       const cached = rowsByResult.get(result);
       if (cached !== undefined) return cached;
       const rows = result.flatMap((row: UntypedRow) =>
@@ -487,37 +517,29 @@ export const createEvoluShardDb = (
     });
 
   const readable = new Set<OwnerId>();
+  const usedOwnerCounts = new Map<OwnerId, number>();
   const syncListeners = new Set<() => void>();
-  let absorbing = Promise.resolve();
-  let absorbQueued = false;
-  const absorbCompletedOwners = (): void => {
-    if (absorbQueued) return;
-    const hasPending = completedOwners(syncState.get(), evolu.name).some(
-      (ownerId) => !readable.has(ownerId),
+  let absorbScheduled = false;
+  const pendingCompletedOwners = (): ReadonlyArray<OwnerId> =>
+    completedOwners(syncState.get(), evolu.name).filter(
+      (ownerId) =>
+        !readable.has(ownerId) &&
+        (usedOwnerCounts.size === 0 || usedOwnerCounts.has(ownerId)),
     );
-    if (!hasPending) return;
-    absorbQueued = true;
-    absorbing = absorbing
-      .then(async () => {
-        absorbQueued = false;
-        const completed = completedOwners(syncState.get(), evolu.name).filter(
-          (ownerId) => !readable.has(ownerId),
-        );
-        if (completed.length === 0) return;
-        await Promise.all(
-          [...tableQueries.values()].map((query) =>
-            evolu.loadQuery(query, { cache: false }),
-          ),
-        );
-        for (const ownerId of completed) readable.add(ownerId);
-        for (const listener of syncListeners) listener();
-      })
-      .catch(
-        // The owners stay unsynced; the next sync state loads again.
-        () => {
-          absorbQueued = false;
-        },
-      );
+  const absorbCompletedOwners = (): void => {
+    if (absorbScheduled) return;
+    if (pendingCompletedOwners().length === 0) return;
+    absorbScheduled = true;
+    queueMicrotask(() => {
+      absorbScheduled = false;
+      const completed = pendingCompletedOwners();
+      if (completed.length === 0) return;
+      for (const ownerId of completed) readable.add(ownerId);
+      syncGeneration += 1;
+      freshAtCurrentGen.clear();
+      inFlightFresh.clear();
+      for (const listener of syncListeners) listener();
+    });
   };
   if (hasEvoluRelay) {
     syncState.subscribe(absorbCompletedOwners);
@@ -549,8 +571,21 @@ export const createEvoluShardDb = (
       );
     },
     // Without relays Evolu syncs nothing and `useOwner` would throw.
-    useOwner: (owner: Owner) =>
-      hasEvoluRelay ? evolu.useOwner(owner) : () => {},
+    useOwner: (owner: Owner) => {
+      if (!hasEvoluRelay) return () => {};
+      usedOwnerCounts.set(owner.id, (usedOwnerCounts.get(owner.id) ?? 0) + 1);
+      const unuse = evolu.useOwner(owner);
+      absorbCompletedOwners();
+      let disposed = false;
+      return () => {
+        if (disposed) return;
+        disposed = true;
+        const count = usedOwnerCounts.get(owner.id) ?? 0;
+        if (count <= 1) usedOwnerCounts.delete(owner.id);
+        else usedOwnerCounts.set(owner.id, count - 1);
+        unuse();
+      };
+    },
     isOwnerSynced: (ownerId) => readable.has(ownerId),
     subscribeOwnerSync: (listener) => {
       syncListeners.add(listener);

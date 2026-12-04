@@ -715,6 +715,235 @@ describe("shard store", () => {
       await hydration;
       expect(writes).toEqual([{ scope: "chats", first: 2 }]);
     });
+
+    it("hydrates a returning device on the app owner and newest shards, then subscribes older shards in the background", async () => {
+      const appOwner = testAppOwner();
+      const { db, store: seedStore } = toyStore(appOwner, { holdSync: true });
+      // Seed 5 rotated shards locally (0..4) in a forget: "never" scope ("notes").
+      run(
+        db.mutate([
+          {
+            kind: "upsert",
+            table: "shardPointer",
+            owner: appOwner,
+            row: { id: shardPointerId("notes"), scope: "notes", index: 4 },
+          },
+          {
+            kind: "upsert",
+            table: "note",
+            owner: seedStore.shardOwner("notes", 0),
+            row: { id: "n0", body: "old" },
+          },
+        ]),
+      );
+
+      // Reopen as a returning persistent device (holdWritesUntilHydrated is false).
+      const store = createShardStore<ToySchema, typeof toyScopes>({
+        db,
+        appOwner,
+        scopes: toyScopes,
+      });
+      run(store.reconcileSync());
+
+      // Before hydration, only appOwner + newest 2 shards [3, 4] of notes (+ chats 0) are subscribed.
+      const before = db.usedOwners();
+      expect(before).toContain(appOwner.id);
+      expect(before).toContain(store.shardOwner("notes", 3).id);
+      expect(before).toContain(store.shardOwner("notes", 4).id);
+      expect(before).not.toContain(store.shardOwner("notes", 0).id);
+      expect(before).not.toContain(store.shardOwner("notes", 1).id);
+      expect(before).not.toContain(store.shardOwner("notes", 2).id);
+
+      // Finishing only those priority owners hydrates the returning device.
+      for (const owner of run(store.hydrationOwners())) db.finishSync(owner.id);
+      await settle();
+      expect(await hydrated(store)).toBe(true);
+
+      // Older retired shards subscribe in the background after hydration.
+      const after = db.usedOwners();
+      expect(after).toContain(store.shardOwner("notes", 0).id);
+      expect(after).toContain(store.shardOwner("notes", 1).id);
+      expect(after).toContain(store.shardOwner("notes", 2).id);
+    });
+
+    it("includes shards rotated while offline in a returning device's hydration set", async () => {
+      const appOwner = testAppOwner();
+      const { db } = toyStore(appOwner, { holdSync: true });
+      run(
+        db.mutate([
+          {
+            kind: "upsert",
+            table: "shardPointer",
+            owner: appOwner,
+            row: { id: shardPointerId("notes"), scope: "notes", index: 4 },
+          },
+        ]),
+      );
+
+      const store = createShardStore<ToySchema, typeof toyScopes>({
+        db,
+        appOwner,
+        scopes: toyScopes,
+      });
+      run(store.reconcileSync());
+
+      // Another device rotated notes from 4 to 7 while this device was closed.
+      run(
+        db.mutate([
+          {
+            kind: "upsert",
+            table: "shardPointer",
+            owner: appOwner,
+            row: { id: shardPointerId("notes"), scope: "notes", index: 7 },
+          },
+        ]),
+      );
+      db.finishSync(appOwner.id);
+
+      const blockingIds = run(store.hydrationOwners()).map((o) => o.id);
+      expect(blockingIds).toContain(store.shardOwner("notes", 4).id);
+      expect(blockingIds).toContain(store.shardOwner("notes", 5).id);
+      expect(blockingIds).toContain(store.shardOwner("notes", 6).id);
+      expect(blockingIds).toContain(store.shardOwner("notes", 7).id);
+      expect(blockingIds).not.toContain(store.shardOwner("notes", 0).id);
+      expect(blockingIds).not.toContain(store.shardOwner("notes", 3).id);
+
+      // Still unhydrated until shards 4..7 finish syncing.
+      db.finishSync(store.shardOwner("chats", 0).id);
+      db.finishSync(store.shardOwner("notes", 6).id);
+      db.finishSync(store.shardOwner("notes", 7).id);
+      expect(await hydrated(store)).toBe(false);
+
+      db.finishSync(store.shardOwner("notes", 4).id);
+      db.finishSync(store.shardOwner("notes", 5).id);
+      expect(await hydrated(store)).toBe(true);
+    });
+
+    it("waits for every visible shard on a restored device (holdWritesUntilHydrated)", async () => {
+      const appOwner = testAppOwner();
+      const { db } = toyStore(appOwner, { holdSync: true });
+      run(
+        db.mutate([
+          {
+            kind: "upsert",
+            table: "shardPointer",
+            owner: appOwner,
+            row: { id: shardPointerId("notes"), scope: "notes", index: 4 },
+          },
+        ]),
+      );
+
+      const store = createShardStore<ToySchema, typeof toyScopes>({
+        db,
+        appOwner,
+        scopes: toyScopes,
+        holdWritesUntilHydrated: true,
+      });
+      run(store.reconcileSync());
+
+      const blockingIds = run(store.hydrationOwners()).map((o) => o.id);
+      for (let i = 0; i <= 4; i += 1) {
+        expect(blockingIds).toContain(store.shardOwner("notes", i).id);
+      }
+      db.finishSync(appOwner.id);
+      db.finishSync(store.shardOwner("chats", 0).id);
+      db.finishSync(store.shardOwner("notes", 3).id);
+      db.finishSync(store.shardOwner("notes", 4).id);
+      expect(await hydrated(store)).toBe(false);
+    });
+
+    it("skips table scans when persisted retention is present and reads shardPointer once per pass", () => {
+      const appOwner = testAppOwner();
+      const { db } = toyStore(appOwner);
+      const reads: string[] = [];
+      const trackedDb: typeof db = {
+        ...db,
+        readTable: (table) => {
+          reads.push(table);
+          return db.readTable(table);
+        },
+      };
+      const store = createShardStore<ToySchema, typeof toyScopes>({
+        db: trackedDb,
+        appOwner,
+        scopes: toyScopes,
+        retention: {
+          get: (scope) => (scope === "chats" ? 0 : undefined),
+          set: () => {},
+        },
+      });
+      run(store.reconcileSync());
+      expect(reads).toEqual(["shardPointer"]);
+    });
+
+    it("does not hydrate from a pointer snapshot read before the app owner finished syncing", async () => {
+      const appOwner = testAppOwner();
+      const { db } = toyStore(appOwner, { holdSync: true });
+      run(
+        db.mutate([
+          {
+            kind: "upsert",
+            table: "shardPointer",
+            owner: appOwner,
+            row: { id: shardPointerId("notes"), scope: "notes", index: 4 },
+          },
+        ]),
+      );
+
+      let pausePointerRead = false;
+      let releasePointerRead = () => {};
+      const pausedDb: typeof db = {
+        ...db,
+        readTable: (table) => {
+          if (
+            table === "shardPointer" &&
+            pausePointerRead &&
+            !db.isOwnerSynced(appOwner.id)
+          ) {
+            pausePointerRead = false;
+            const stale = run(db.readTable(table));
+            return Effect.callback((resume) => {
+              releasePointerRead = () => resume(Effect.succeed(stale));
+            });
+          }
+          return db.readTable(table);
+        },
+      };
+      const store = createShardStore<ToySchema, typeof toyScopes>({
+        db: pausedDb,
+        appOwner,
+        scopes: toyScopes,
+      });
+      run(store.reconcileSync());
+
+      pausePointerRead = true;
+      const firstCheck = Effect.runPromise(store.hydrated);
+      await new Promise((resolve) => setTimeout(resolve));
+
+      // Pointer advances to 7 as the app owner finishes syncing while shards 3..4 sync.
+      run(
+        db.mutate([
+          {
+            kind: "upsert",
+            table: "shardPointer",
+            owner: appOwner,
+            row: { id: shardPointerId("notes"), scope: "notes", index: 7 },
+          },
+        ]),
+      );
+      db.finishSync(store.shardOwner("chats", 0).id);
+      db.finishSync(store.shardOwner("notes", 3).id);
+      db.finishSync(store.shardOwner("notes", 4).id);
+      db.finishSync(appOwner.id);
+      releasePointerRead();
+
+      expect(await firstCheck).toBe(false);
+      expect(await hydrated(store)).toBe(false);
+
+      for (const index of [5, 6, 7])
+        db.finishSync(store.shardOwner("notes", index).id);
+      expect(await hydrated(store)).toBe(true);
+    });
   });
 
   describe("pointer repair", () => {
@@ -1049,6 +1278,63 @@ describe("shard store", () => {
       ).toEqual({ ingested: 0 });
       expect(run(store.rows("notes", "note"))).toEqual([]);
     });
+
+    it("waits for retired shards to sync before deduplicating legacy rows against tombstones", async () => {
+      const appOwner = testAppOwner();
+      const { db, store } = toyStore(appOwner, { holdSync: true });
+      run(
+        db.mutate([
+          {
+            kind: "upsert",
+            table: "shardPointer",
+            owner: appOwner,
+            row: { id: shardPointerId("notes"), scope: "notes", index: 4 },
+          },
+          { kind: "upsert", table: "note", owner: legacy, row: note("a") },
+        ]),
+      );
+      run(store.reconcileSync());
+
+      // Hydrate on priority owners while retired shards 0..2 are still syncing in the background.
+      db.finishSync(appOwner.id);
+      db.finishSync(store.shardOwner("chats", 0).id);
+      db.finishSync(store.shardOwner("notes", 3).id);
+      db.finishSync(store.shardOwner("notes", 4).id);
+      expect(await Effect.runPromise(store.hydrated)).toBe(true);
+
+      const pendingIngest = Effect.runPromise(
+        store.ingest(
+          "notes",
+          "note",
+          run(store.foreignRows("note", legacy.id)),
+        ),
+      );
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(run(store.rows("notes", "note"))).toEqual([]);
+
+      // Retired shard 0 delivers a tombstone for row "a" before finishing background sync.
+      run(
+        db.mutate([
+          {
+            kind: "upsert",
+            table: "note",
+            owner: store.shardOwner("notes", 0),
+            row: note("a"),
+          },
+          {
+            kind: "update",
+            table: "note",
+            owner: store.shardOwner("notes", 0),
+            row: { id: "a", isDeleted: true },
+          },
+        ]),
+      );
+      for (const index of [0, 1, 2])
+        db.finishSync(store.shardOwner("notes", index).id);
+
+      expect(await pendingIngest).toEqual({ ingested: 0 });
+      expect(run(store.rows("notes", "note"))).toEqual([]);
+    });
   });
 
   it("subscribes restored pointers that arrive before the first watcher read", async () => {
@@ -1145,8 +1431,8 @@ describe("shard store", () => {
     });
     run(tabB.reconcileSync());
 
-    // Pause tab B on `notes` (3rd scope) after `chats` (2nd scope) already collected shards [0, 1, 2].
-    pauseOnRead = 3;
+    // Pause tab B on its single shardPointer read during reconcileSync.
+    pauseOnRead = 1;
     const reconciling = Effect.runPromise(tabB.reconcileSync());
     await new Promise((resolve) => setTimeout(resolve));
 

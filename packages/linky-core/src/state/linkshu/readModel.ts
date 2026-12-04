@@ -59,17 +59,19 @@ const warnOnFailure = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   );
 
 /** The wallet inventory through linkshu `Tokens`, re-read whenever the wallet repository reports a change. */
-export const walletReadModelAtom = linkshuRuntimeAtom.atom((get) =>
-  Effect.gen(function* () {
-    get(walletChangesAtom);
-    const tokens = yield* Tokens;
-    return {
-      balances: yield* tokens.balances,
-      unspentProofs: yield* tokens.unspentProofs,
-      operations: yield* tokens.operations,
-      transfers: yield* tokens.transfers,
-    } satisfies LinkshuReadModel;
-  }).pipe(warnOnFailure),
+export const walletReadModelAtom = Atom.keepAlive(
+  linkshuRuntimeAtom.atom((get) =>
+    Effect.gen(function* () {
+      get(walletChangesAtom);
+      const tokens = yield* Tokens;
+      return {
+        balances: yield* tokens.balances,
+        unspentProofs: yield* tokens.unspentProofs,
+        operations: yield* tokens.operations,
+        transfers: yield* tokens.transfers,
+      } satisfies LinkshuReadModel;
+    }).pipe(warnOnFailure),
+  ),
 );
 
 /** One operation's proofs, spent ones included, for the screen showing it. */

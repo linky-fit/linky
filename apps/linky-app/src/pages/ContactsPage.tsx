@@ -13,6 +13,7 @@ import {
   Stack,
   TextField,
   useMedia,
+  keepInputFocus,
 } from "@linky-fit/ui";
 import type { FC } from "react";
 import React from "react";
@@ -233,9 +234,10 @@ export const ContactsPage: FC<ContactsPageProps> = React.memo(
                   <IconButton
                     icon="X"
                     size="sm"
+                    fullTouchTarget
                     variant="secondary"
                     accessibilityLabel={t("contactsSearchClear")}
-                    onPointerDown={(event) => event.preventDefault()}
+                    onMouseDown={keepInputFocus}
                     onPress={() => {
                       setContactsSearch("");
                       requestAnimationFrame(() => {
