@@ -1,1 +1,4 @@
-export { browserSecretStore as deviceSecretStore } from "./secrets.web";
+import { mirroringActiveNsec } from "./pushNsecMirror.web";
+import { browserSecretStore } from "./secrets.web";
+
+export const deviceSecretStore = mirroringActiveNsec(browserSecretStore);

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { IdentitySecrets } from "@linky-fit/linky-core/platform/identitySecrets";
-import { mirroringPushNsec, mirrorPushNsec } from "./pushNsecMirror.web";
+import type { SecretStore } from "@linky-fit/linky-core/platform/identitySecrets";
+import { NOSTR_NSEC_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
+import { mirroringActiveNsec, mirrorPushNsec } from "./pushNsecMirror.web";
 
 const mocks = vi.hoisted(() => ({
   setStoredPushNsec: vi.fn(() => Promise.resolve()),
@@ -40,32 +41,52 @@ describe("mirrorPushNsec", () => {
   });
 });
 
-describe("mirroringPushNsec", () => {
+describe("mirroringActiveNsec", () => {
   beforeEach(() => vi.clearAllMocks());
-  const secrets = (): IdentitySecrets => ({
-    readCashuMnemonic: vi.fn(async () => null),
-    writeCashuMnemonic: vi.fn(async () => {}),
-    persistIdentity: vi.fn(async () => {}),
-    adoptIdentity: vi.fn(async () => {}),
-    persistActiveNsec: vi.fn(async () => {}),
-    clearIdentity: vi.fn(async () => {}),
+  const order: string[] = [];
+  const store = (): SecretStore => ({
+    read: vi.fn(async () => null),
+    writeSet: vi.fn(async (entries: Readonly<Record<string, string>>) => {
+      order.push(`write ${Object.keys(entries).join(",")}`);
+    }),
+    remove: vi.fn(async (key: string) => {
+      order.push(`remove ${key}`);
+    }),
   });
-
-  it("hands the service worker the nsec a switch made active", async () => {
-    const inner = secrets();
-    await mirroringPushNsec(inner).persistActiveNsec({
-      nsec: "nsec1",
-      identitySource: "custom",
-      switchedAtSec: 1,
+  beforeEach(() => {
+    order.length = 0;
+    mocks.clearStoredPushNsec.mockImplementation(async () => {
+      order.push("revoke");
     });
-    expect(inner.persistActiveNsec).toHaveBeenCalledOnce();
-    expect(mocks.setStoredPushNsec).toHaveBeenCalledWith("nsec1");
+    mocks.setStoredPushNsec.mockImplementation(async () => {
+      order.push("mirror");
+    });
   });
 
-  it("takes the service worker's nsec away with the identity", async () => {
-    const inner = secrets();
-    await mirroringPushNsec(inner).clearIdentity();
-    expect(inner.clearIdentity).toHaveBeenCalledOnce();
-    expect(mocks.clearStoredPushNsec).toHaveBeenCalledOnce();
+  it("takes the worker's copy away before the active nsec changes, and hands it the new one after", async () => {
+    await mirroringActiveNsec(store()).writeSet({
+      [NOSTR_NSEC_STORAGE_KEY]: "nsec1next",
+    });
+    expect(order).toEqual([
+      "revoke",
+      `write ${NOSTR_NSEC_STORAGE_KEY}`,
+      "mirror",
+    ]);
+    expect(mocks.setStoredPushNsec).toHaveBeenCalledWith("nsec1next");
+  });
+
+  it("takes the worker's copy away before the active nsec goes", async () => {
+    await mirroringActiveNsec(store()).remove(NOSTR_NSEC_STORAGE_KEY);
+    expect(order).toEqual(["revoke", `remove ${NOSTR_NSEC_STORAGE_KEY}`]);
+  });
+
+  it("leaves the copy alone for the other secrets", async () => {
+    const mirrored = mirroringActiveNsec(store());
+    await mirrored.writeSet({ "linky.cashu_bip85_mnemonic": "words" });
+    await mirrored.remove("linky.cashu_bip85_mnemonic");
+    expect(order).toEqual([
+      "write linky.cashu_bip85_mnemonic",
+      "remove linky.cashu_bip85_mnemonic",
+    ]);
   });
 });

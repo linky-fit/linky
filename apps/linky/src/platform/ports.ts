@@ -20,9 +20,9 @@ import {
   makeLocalStorageKeyValueStore,
 } from "./linkshuStore.web";
 import { migrateLegacyCashuLocalState } from "./linkshuStorageMigration.web";
-import { mirroringPushNsec } from "./pushNsecMirror.web";
 import { deferPwaUpdateWhile } from "./pwaUpdate.web";
-import { browserSecretStore, readBrowserSecret } from "./secrets.web";
+import { readBrowserSecret } from "./secrets.web";
+import { deviceSecretStore } from "./secretStore";
 import { restartApp } from "./restart";
 import { makeWalletWork } from "./walletWork";
 
@@ -44,14 +44,12 @@ export const makePlatformPorts = (): PlatformPorts => {
     kv: localStorageKv,
     secrets: {
       read: (key) => Promise.resolve(readBrowserSecret(key)),
-      ...mirroringPushNsec(
-        makeIdentitySecrets({
-          store: browserSecretStore,
-          kv: localStorageKv,
-          wipeSeedBoundState: (mnemonic) =>
-            wipeLinkshuSeedBoundState(wallet, mnemonic),
-        }),
-      ),
+      ...makeIdentitySecrets({
+        store: deviceSecretStore,
+        kv: localStorageKv,
+        wipeSeedBoundState: (mnemonic) =>
+          wipeLinkshuSeedBoundState(wallet, mnemonic),
+      }),
     },
     config: appConfig,
     lifecycle: {
