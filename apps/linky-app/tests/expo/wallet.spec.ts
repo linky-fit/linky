@@ -35,8 +35,13 @@ const MintQuote = Schema.Struct({
   request: Schema.String,
 });
 const QuoteState = Schema.Struct({ state: Schema.String });
+const MeltRequest = Schema.Struct({ quote: Schema.String });
 const Melts = Schema.Array(
-  Schema.Struct({ status: Schema.String, heldProofs: Schema.Number }),
+  Schema.Struct({
+    status: Schema.String,
+    quoteId: Schema.NullOr(Schema.String),
+    heldProofs: Schema.Number,
+  }),
 );
 
 const visible = (page: Page, testId: string) =>
@@ -53,14 +58,21 @@ const quoteAt = async (mint: string, sats: number) =>
     ).json(),
   );
 
-const quoteState = async (mint: string, quote: string) =>
+const quoteStateAt = async (
+  mint: string,
+  kind: "mint" | "melt",
+  quote: string,
+) =>
   Schema.decodeUnknownSync(QuoteState)(
-    await (await fetch(`${mint}/v1/mint/quote/bolt11/${quote}`)).json(),
+    await (await fetch(`${mint}/v1/${kind}/quote/bolt11/${quote}`)).json(),
   ).state;
 
-/** The persisted melts, from the Expo build's e2e hooks: how many are pending or paid, and the proofs they hold. */
-const meltSummary = async (page: Page) => {
-  const melts = Schema.decodeUnknownSync(Melts)(
+const quoteState = (mint: string, quote: string) =>
+  quoteStateAt(mint, "mint", quote);
+
+/** The persisted melts, from the Expo build's e2e hooks. */
+const readMelts = async (page: Page) =>
+  Schema.decodeUnknownSync(Melts)(
     await page.evaluate(() => {
       const hooks: unknown = Reflect.get(window, "__linkyE2E");
       const read: unknown =
@@ -70,6 +82,10 @@ const meltSummary = async (page: Page) => {
       return typeof read === "function" ? read() : null;
     }),
   );
+
+/** How many persisted melts are pending or paid, and the proofs they hold. */
+const meltSummary = async (page: Page) => {
+  const melts = await readMelts(page);
   return {
     held: melts.reduce((sum, { heldProofs }) => sum + heldProofs, 0),
     paid: melts.filter(({ status }) => status === "paid").length,
@@ -251,6 +267,7 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
     });
 
     await test.step("a lightning address is paid within its limits", async () => {
+      const { paid } = await meltSummary(page);
       await sendText(page, `bob@${ADDRESS_HOST}`);
       await expectRoute(page, "payln");
       await expect(visible(page, "ln-address-pay-target")).toHaveText(
@@ -260,6 +277,10 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
       await visible(page, "pay-send").click();
       await expect.poll(() => invoiced).toEqual(["bob"]);
       await expectRoute(page, "wallet");
+      // The next step counts paid melts from here, so this one has to have settled.
+      await expect
+        .poll(() => meltSummary(page))
+        .toEqual({ held: 0, paid: paid + 1, pending: 0 });
       await expect.poll(() => readBalanceSat(page)).toBeLessThan(balance - 39);
       balance = await readBalanceSat(page);
     });
@@ -274,7 +295,11 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
           new URL(request.url()).pathname === "/v1/melt/bolt11",
       );
       await sendText(page, quote.request);
-      await meltSent;
+      const melt = await meltSent;
+      const meltMint = new URL(melt.url()).origin;
+      const meltQuote = Schema.decodeUnknownSync(MeltRequest)(
+        melt.postDataJSON(),
+      ).quote;
       // linkshu persists the melt and holds its inputs before the request goes out.
       await expect
         .poll(async () => {
@@ -282,6 +307,10 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
           return pending === 1 && held > 0;
         })
         .toBe(true);
+      // The reload has to cut off a request the mint received; one it never got holds the inputs for linkshu's 120 s grace.
+      await expect
+        .poll(() => quoteStateAt(meltMint, "melt", meltQuote))
+        .not.toBe("UNPAID");
       await page.reload();
       await expectRoute(page, "wallet/pay");
       await openWallet(page);
@@ -289,6 +318,13 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
       await expect
         .poll(() => meltSummary(page), { timeout: 60_000 })
         .toEqual({ held: 0, paid: paid + 1, pending: 0 });
+      // Once: one paid record for this melt quote, which the mint paid, for an invoice the mint saw paid.
+      const paidForQuote = (await readMelts(page)).filter(
+        ({ status, quoteId }) => status === "paid" && quoteId === meltQuote,
+      );
+      expect(paidForQuote.length).toBe(1);
+      expect(await quoteStateAt(meltMint, "melt", meltQuote)).toBe("PAID");
+      expect(await quoteState(targetMintUrl, quote.quote)).toBe("PAID");
       await expect
         .poll(() => readBalanceSat(page), { timeout: 60_000 })
         .toBeLessThan(balance - 29);
