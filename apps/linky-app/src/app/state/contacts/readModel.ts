@@ -28,13 +28,19 @@ export const liveRowsAtom = <A>(
     ),
   );
 
-export const contactRowsAtom = liveRowsAtom(
-  liveAtom(contactsRepositoryAtom, (contacts) => contacts),
+export const contactRowsResultAtom = liveAtom(
+  contactsRepositoryAtom,
+  (contacts) => contacts,
 );
 
-export const conversationRowsAtom = liveRowsAtom(
-  liveAtom(conversationsRepositoryAtom, (conversations) => conversations),
+export const conversationRowsResultAtom = liveAtom(
+  conversationsRepositoryAtom,
+  (conversations) => conversations,
 );
+
+export const contactRowsAtom = liveRowsAtom(contactRowsResultAtom);
+
+export const conversationRowsAtom = liveRowsAtom(conversationRowsResultAtom);
 
 const withNormalizedName = (
   row: ContactWithChatState,

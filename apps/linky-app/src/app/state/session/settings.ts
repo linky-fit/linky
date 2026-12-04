@@ -20,7 +20,9 @@ export const liveSettingAtom = <K extends SettingKey>(key: K) =>
     }),
   );
 
-const allowTestMintsSettingAtom = liveSettingAtom("allowTestMints");
+export const allowTestMintsSettingAtom = Atom.keepAlive(
+  liveSettingAtom("allowTestMints"),
+);
 
 /** The synced "Allow test mints" preference; unset (or not read yet) follows the build default. */
 export const allowTestMintsAtom = Atom.readable((get) =>
