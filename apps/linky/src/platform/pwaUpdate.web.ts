@@ -293,6 +293,21 @@ export const acquireWalletWorkGuard = async (): Promise<() => void> => {
   });
 };
 
+/**
+ * The Expo app's wallet guard: `acquireWalletWorkGuard`, refused once this
+ * page asked to reload, also when it asked while the work waited for the
+ * lock, so the reload never cuts off work it no longer waits for.
+ */
+export const acquireWalletWorkGuardUnlessReloading = async (): Promise<
+  () => void
+> => {
+  if (reloadRequested) throw new Error("The page is reloading");
+  const release = await acquireWalletWorkGuard();
+  if (!reloadRequested) return release;
+  release();
+  throw new Error("The page is reloading");
+};
+
 /** Waits for all in-flight wallet operations to settle before reloading the page. */
 export const reloadAfterWalletWork = (): void => {
   if (reloadingAfterWalletWork) return;
