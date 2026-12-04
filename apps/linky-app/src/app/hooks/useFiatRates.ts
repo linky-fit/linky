@@ -2,7 +2,7 @@ import {
   useFiatRatesSync as useCoreFiatRatesSync,
   type FiatRatesCache,
 } from "@linky-fit/linky-core/react/wallet/useFiatRates";
-import { useDeferredOnlineReady } from "../../hooks/useDeferredOnlineReady";
+import { useDeferredOnlineReady } from "@linky-fit/linky/platform/useDeferredOnlineReady.web";
 import { safeLocalStorageGet, safeLocalStorageSet } from "../../utils/storage";
 
 export { useFiatRates } from "@linky-fit/linky-core/react/wallet/useFiatRates";

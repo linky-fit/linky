@@ -6,14 +6,13 @@ import type {
   ConversationsRepository,
   OnchainTransferId,
 } from "@linky-fit/linksync";
-import { decodeNpub } from "@linky-fit/linkstr";
 import { useAtomValue, useOutboxResults } from "@linky-fit/linkstr-react";
 import React, { useMemo } from "react";
 import { useLinkstrInspectorBridge } from "../../../devtools/inspector/useLinkstrInspectorBridge";
-import { useDeferredOnlineReady } from "../../../hooks/useDeferredOnlineReady";
+import { useDeferredOnlineReady } from "@linky-fit/linky/platform/useDeferredOnlineReady.web";
 import { useDocumentVisible } from "../../../hooks/useDocumentVisible";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
-import { useOnline } from "../../../hooks/useOnline";
+import { useOnline } from "@linky-fit/linky/platform/useOnline.web";
 import { useOfflinePaymentQueueDrain } from "@linky-fit/linky-core/react/migrations/useOfflinePaymentQueueDrain";
 import { navigateTo, useRouting } from "../../../hooks/useRouting";
 import {
@@ -22,8 +21,7 @@ import {
 } from "@linky-fit/linky-core/lib/nostrStatus";
 import { releaseAllAvatarObjectUrls } from "../../../profileCache";
 import { NO_GROUP_FILTER } from "@linky-fit/linky-core/utils/constants";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import { setStoredPushContactNames } from "@linky-fit/linky/platform/pushContactNamesStorage.web";
+import { storePushContactNamesOf } from "@linky-fit/linky/platform/pushContactNamesStorage.web";
 import { onchainOperator } from "../../lib/configuredOnchainOperator";
 import {
   contactsOnboardingHasBackedUpKeysAtom,
@@ -234,24 +232,7 @@ export const useContactsMessagingComposition = ({
   const contactsLatestRef = useLatest(contacts);
 
   React.useEffect(() => {
-    const records = [];
-
-    for (const contact of contacts) {
-      const name = (contact.name ?? "").trim();
-      const npub = normalizeNpubIdentifier(contact.npub ?? "");
-      if (!name || !npub) continue;
-
-      const pubkey = decodeNpub(npub);
-      if (!pubkey) continue;
-      records.push({
-        name,
-        npub,
-        pubkey,
-        nameSetByUser: contact.nameSetByUser === true,
-      });
-    }
-
-    void setStoredPushContactNames(records);
+    void storePushContactNamesOf(contacts);
   }, [contacts]);
 
   const unknownSendersRepository = useUnknownSendersRepository();

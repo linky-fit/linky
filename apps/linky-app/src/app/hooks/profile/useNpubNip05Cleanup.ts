@@ -4,7 +4,7 @@ import { useLinkstrCommands } from "@linky-fit/linkstr-react";
 import { Exit } from "effect";
 import React from "react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { useDeferredOnlineReady } from "../../../hooks/useDeferredOnlineReady";
+import { useDeferredOnlineReady } from "@linky-fit/linky/platform/useDeferredOnlineReady.web";
 import { saveCachedProfile } from "../../../profileCache";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { dropNpubNip05 } from "../../lib/profileMetadata";

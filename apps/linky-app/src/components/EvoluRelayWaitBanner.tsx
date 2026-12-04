@@ -1,7 +1,7 @@
 import { Stack, StatusLine } from "@linky-fit/ui";
 import React from "react";
 import { useAccountHydrated } from "@linky-fit/linky-core/react/useLinksync";
-import { useDeferredOnlineReady } from "../hooks/useDeferredOnlineReady";
+import { useDeferredOnlineReady } from "@linky-fit/linky/platform/useDeferredOnlineReady.web";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 /** A normal launch hydrates well within this, so the banner does not flash. */
