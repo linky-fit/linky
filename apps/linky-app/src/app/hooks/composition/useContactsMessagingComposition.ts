@@ -90,7 +90,8 @@ import {
 } from "@linky-fit/linky-core/react/useLinksync";
 import { useMessagesDomain } from "../useMessagesDomain";
 import { useOnchainTransfersShown } from "../useOnchainTransfers";
-import { usePushRegistrationLifecycle } from "../usePushRegistrationLifecycle";
+import { usePushRegistrationLifecycle } from "@linky-fit/linky/platform/usePushRegistrationLifecycle.web";
+import { isNativePlatform } from "../../../platform/runtime";
 import { useRelayDomain } from "@linky-fit/linky-core/react/settings/useRelayDomain";
 import { useIdentityOwnersComposition } from "./useIdentityOwnersComposition";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
@@ -101,6 +102,8 @@ const openNostrRelays = () => navigateTo({ route: "nostrRelays" });
 
 // Dev and e2e builds point at local services and never fetch the recommendation.
 const USES_ENV_RELAYS = Boolean(envNostrRelays || envEvoluServerUrls);
+
+const loadPushNotifications = () => import("../../../utils/pushNotifications");
 
 export type { DisplayContact };
 
@@ -304,6 +307,8 @@ export const useContactsMessagingComposition = ({
   usePushRegistrationLifecycle({
     currentNsec,
     enabled: deferredOnlineReady,
+    isNative: isNativePlatform(),
+    loadPush: loadPushNotifications,
   });
 
   const { relayUrls } = useRelayDomain({

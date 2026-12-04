@@ -17,7 +17,7 @@ import type {
 } from "@linky-fit/linky-core/types/appTypes";
 import { useRecurringPaymentOrders } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders";
 import { useRecurringPaymentsScheduler } from "../payments/useRecurringPaymentsScheduler";
-import { useRecurringReminderSync } from "../payments/useRecurringReminderSync";
+import { useRecurringReminderSync } from "@linky-fit/linky/platform/useRecurringReminderSync.web";
 import { useSendTokenMessage } from "@linky-fit/linky-core/react/messages/useSendTokenMessage";
 import {
   useAccountHydrated,
@@ -57,6 +57,9 @@ interface UseRecurringPaymentsParams {
  * Recurring payments: the scheduler, which screens reach through
  * `recurringSchedulerAtom`, and the due-payment reminders.
  */
+
+const loadPushNotifications = () => import("../../../utils/pushNotifications");
+
 export const useRecurringPayments = ({
   chat,
   contacts,
@@ -102,6 +105,7 @@ export const useRecurringPayments = ({
   useRecurringReminderSync({
     currentNsec,
     enabled: walletReady,
+    loadPush: loadPushNotifications,
     orders: useRecurringPaymentOrders(),
   });
 

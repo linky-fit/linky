@@ -12,11 +12,8 @@ import { RECURRING_REMINDERS_SYNCED_STORAGE_KEY_PREFIX } from "@linky-fit/linky-
 import {
   storeRecurringReminderNotes,
   type RecurringReminderNotes,
-} from "@linky-fit/linky/platform/recurringReminderNotes.web";
-import {
-  safeLocalStorageGet,
-  safeLocalStorageSet,
-} from "../../../utils/storage";
+} from "./recurringReminderNotes.web";
+import { safeLocalStorageGet, safeLocalStorageSet } from "./browserStorage.web";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 const SYNC_DEBOUNCE_MS = 2_000;
 /** Re-send an unchanged set this often so a server that lost it recovers. */
@@ -24,16 +21,20 @@ const RESYNC_AFTER_MS = 12 * 60 * 60 * 1000;
 /** setTimeout fires at once for a longer delay. */
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
+type SyncRecurringReminders = (
+  currentNsec: string,
+  notifyAtSecs: readonly number[],
+) => Promise<{ success: boolean; error?: string }>;
+
 interface UseRecurringReminderSyncParams {
   currentNsec: string | null;
   enabled: boolean;
   orders: ReadonlyArray<RecurringPaymentOrder>;
+  /** The app's push registration, which knows its push service. */
+  loadPush: () => Promise<{ syncRecurringReminders: SyncRecurringReminders }>;
   dependencies?: {
     storeReminderNotes?: (notes: RecurringReminderNotes) => Promise<void>;
-    syncRecurringReminders?: (
-      currentNsec: string,
-      notifyAtSecs: readonly number[],
-    ) => Promise<{ success: boolean; error?: string }>;
+    syncRecurringReminders?: SyncRecurringReminders;
   };
 }
 
@@ -62,6 +63,7 @@ export const useRecurringReminderSync = ({
   currentNsec,
   dependencies,
   enabled,
+  loadPush,
   orders,
 }: UseRecurringReminderSyncParams): void => {
   const [nowSec, setNowSec] = React.useState(nowSeconds);
@@ -94,8 +96,7 @@ export const useRecurringReminderSync = ({
     let cancelled = false;
     const timeout = window.setTimeout(() => {
       void (async () => {
-        const { syncRecurringReminders } =
-          await import("../../../utils/pushNotifications");
+        const { syncRecurringReminders } = await loadPush();
         const sync =
           dependencies?.syncRecurringReminders ?? syncRecurringReminders;
         if (cancelled) return;
@@ -143,5 +144,13 @@ export const useRecurringReminderSync = ({
       cancelled = true;
       window.clearTimeout(timeout);
     };
-  }, [currentNsec, dependencies, enabled, latestReminders, notesKey, timesKey]);
+  }, [
+    currentNsec,
+    dependencies,
+    enabled,
+    latestReminders,
+    loadPush,
+    notesKey,
+    timesKey,
+  ]);
 };

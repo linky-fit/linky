@@ -1,9 +1,19 @@
 import React from "react";
-import { isNativePlatform } from "../../platform/runtime";
+
+/** The calls the lifecycle makes into the app's push registration. */
+export interface PushRegistrationOps {
+  readonly arePushNotificationsDisabledByUser: () => boolean;
+  readonly registerPushNotifications: (
+    currentNsec: string,
+  ) => Promise<{ success: boolean; error?: string }>;
+}
 
 interface UsePushRegistrationLifecycleParams {
   currentNsec: string | null;
   enabled: boolean;
+  /** Runs in a native shell, which registers its own push token. */
+  isNative: boolean;
+  loadPush: () => Promise<PushRegistrationOps>;
 }
 
 const PUSH_REVALIDATION_COOLDOWN_MS = 12 * 60 * 60 * 1000;
@@ -25,6 +35,8 @@ function isPushRegistrationRefreshMessage(
 export const usePushRegistrationLifecycle = ({
   currentNsec,
   enabled,
+  isNative,
+  loadPush,
 }: UsePushRegistrationLifecycleParams): void => {
   const lastPushRevalidationMsRef = React.useRef(0);
   const lastNativePushRevalidationMsRef = React.useRef(0);
@@ -33,7 +45,7 @@ export const usePushRegistrationLifecycle = ({
     async (reason: string, force = false) => {
       if (!enabled) return;
       if (!currentNsec) return;
-      if (!isNativePlatform()) return;
+      if (!isNative) return;
 
       try {
         if (reason === "foreground" && document.visibilityState !== "visible") {
@@ -57,7 +69,7 @@ export const usePushRegistrationLifecycle = ({
         const {
           arePushNotificationsDisabledByUser,
           registerPushNotifications,
-        } = await import("../../utils/pushNotifications");
+        } = await loadPush();
         if (arePushNotificationsDisabledByUser()) {
           return;
         }
@@ -84,14 +96,14 @@ export const usePushRegistrationLifecycle = ({
         );
       }
     },
-    [enabled, currentNsec],
+    [enabled, currentNsec, isNative, loadPush],
   );
 
   const revalidatePwaPushRegistration = React.useCallback(
     async (reason: string, force = false) => {
       if (!enabled) return;
       if (!currentNsec) return;
-      if (isNativePlatform()) return;
+      if (isNative) return;
       if (!("Notification" in window)) return;
       if (Notification.permission !== "granted") return;
       if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
@@ -119,7 +131,7 @@ export const usePushRegistrationLifecycle = ({
         const {
           arePushNotificationsDisabledByUser,
           registerPushNotifications,
-        } = await import("../../utils/pushNotifications");
+        } = await loadPush();
         if (arePushNotificationsDisabledByUser()) {
           return;
         }
@@ -146,7 +158,7 @@ export const usePushRegistrationLifecycle = ({
         );
       }
     },
-    [enabled, currentNsec],
+    [enabled, currentNsec, isNative, loadPush],
   );
 
   React.useEffect(() => {
@@ -158,12 +170,12 @@ export const usePushRegistrationLifecycle = ({
         const {
           arePushNotificationsDisabledByUser,
           registerPushNotifications,
-        } = await import("../../utils/pushNotifications");
+        } = await loadPush();
         if (arePushNotificationsDisabledByUser()) {
           return;
         }
 
-        if (isNativePlatform()) {
+        if (isNative) {
           const result = await registerPushNotifications(currentNsec);
           if (!result.success) {
             console.error(
@@ -210,7 +222,7 @@ export const usePushRegistrationLifecycle = ({
       }
     };
 
-    if (isNativePlatform()) {
+    if (isNative) {
       void initPush();
       return;
     }
@@ -218,11 +230,11 @@ export const usePushRegistrationLifecycle = ({
     if ("serviceWorker" in navigator && "PushManager" in window) {
       void initPush();
     }
-  }, [enabled, currentNsec]);
+  }, [enabled, currentNsec, isNative, loadPush]);
 
   React.useEffect(() => {
     if (!currentNsec) return;
-    if (!isNativePlatform()) return;
+    if (!isNative) return;
 
     const refresh = () => {
       void revalidateNativePushRegistration("foreground");
@@ -243,11 +255,11 @@ export const usePushRegistrationLifecycle = ({
       window.removeEventListener("online", refresh);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
-  }, [currentNsec, revalidateNativePushRegistration]);
+  }, [currentNsec, isNative, revalidateNativePushRegistration]);
 
   React.useEffect(() => {
     if (!currentNsec) return;
-    if (isNativePlatform()) return;
+    if (isNative) return;
 
     const refresh = () => {
       void revalidatePwaPushRegistration("foreground");
@@ -268,14 +280,14 @@ export const usePushRegistrationLifecycle = ({
       window.removeEventListener("online", refresh);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
-  }, [currentNsec, revalidatePwaPushRegistration]);
+  }, [currentNsec, isNative, revalidatePwaPushRegistration]);
 
   React.useEffect(() => {
     if (!currentNsec) {
       return;
     }
 
-    if (isNativePlatform()) {
+    if (isNative) {
       return;
     }
 
@@ -305,5 +317,5 @@ export const usePushRegistrationLifecycle = ({
         onServiceWorkerMessage,
       );
     };
-  }, [currentNsec, revalidatePwaPushRegistration]);
+  }, [currentNsec, isNative, revalidatePwaPushRegistration]);
 };

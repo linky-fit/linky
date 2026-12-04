@@ -1,19 +1,7 @@
 import { act } from "react";
-import type { Root } from "react-dom/client";
-import {
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
-import {
-  renderIntoDocument,
-  type RenderedElement,
-} from "../../testUtils/renderIntoDocument";
-import { usePushRegistrationLifecycle } from "./usePushRegistrationLifecycle";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { usePushRegistrationLifecycle } from "./usePushRegistrationLifecycle.web";
 
 const platformMocks = vi.hoisted(() => ({
   isNativePlatform: vi.fn(() => false),
@@ -24,8 +12,7 @@ const pushMocks = vi.hoisted(() => ({
   registerPushNotifications: vi.fn().mockResolvedValue({ success: true }),
 }));
 
-vi.mock("../../platform/runtime", () => platformMocks);
-vi.mock("../../utils/pushNotifications", () => pushMocks);
+const loadPush = () => Promise.resolve(pushMocks);
 
 interface HarnessProps {
   currentNsec: string | null;
@@ -33,7 +20,12 @@ interface HarnessProps {
 }
 
 const Harness = ({ currentNsec, enabled }: HarnessProps): null => {
-  usePushRegistrationLifecycle({ currentNsec, enabled });
+  usePushRegistrationLifecycle({
+    currentNsec,
+    enabled,
+    isNative: platformMocks.isNativePlatform(),
+    loadPush,
+  });
   return null;
 };
 
@@ -79,12 +71,15 @@ const installWebPushCapabilities = (): void => {
 const renderLifecycle = async ({
   currentNsec = "nsec-test",
   enabled = true,
-}: Partial<HarnessProps> = {}): Promise<RenderedElement> => {
-  const rendered = await renderIntoDocument(
-    <Harness currentNsec={currentNsec} enabled={enabled} />,
+}: Partial<HarnessProps> = {}) => {
+  const root = createRoot(
+    document.body.appendChild(document.createElement("div")),
   );
-  mountedRoots.add(rendered.root);
-  return rendered;
+  mountedRoots.add(root);
+  const rerender = (element: React.ReactElement) =>
+    act(async () => root.render(element));
+  await rerender(<Harness currentNsec={currentNsec} enabled={enabled} />);
+  return { root, rerender };
 };
 
 // Registration only happens after the hook's dynamic import settles, which
@@ -108,12 +103,6 @@ const restoreProperty = (
     Reflect.deleteProperty(target, property);
   }
 };
-
-// Warm the module registry so the hook's dynamic import resolves from cache
-// rather than needing a macrotask that fake timers would never run.
-beforeAll(async () => {
-  await import("../../utils/pushNotifications");
-});
 
 beforeEach(() => {
   vi.clearAllMocks();
