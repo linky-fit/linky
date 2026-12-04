@@ -107,10 +107,6 @@ test("an unknown sender's message reaches a device that has no Nostr relay, and 
 test("the Evolu wait status reserves space below the mobile navigation", async ({
   page,
 }, testInfo) => {
-  test.skip(
-    onExpoBuild(),
-    "The Expo app holds an account awaiting its first hydration on a full screen, with no status banner in the shell.",
-  );
   await page.setViewportSize({ width: 390, height: 844 });
   await setBaseStorage(page);
   const identity = await createSeedIdentity();
@@ -145,7 +141,10 @@ test("the Evolu wait status reserves space below the mobile navigation", async (
   });
   const header = await page.getByRole("banner").boundingBox();
   const banner = await status.boundingBox();
-  const content = await page.getByTestId("page-frame").boundingBox();
+  const content = await page
+    .getByTestId("page-frame")
+    .filter({ visible: true })
+    .boundingBox();
   await testInfo.attach("Evolu wait layout bounds", {
     body: JSON.stringify({ header, banner, content }),
     contentType: "application/json",
@@ -157,9 +156,13 @@ test("the Evolu wait status reserves space below the mobile navigation", async (
   expect(content!.y).toBeGreaterThanOrEqual(banner!.y + banner!.height);
   await expect(status.getByRole("progressbar")).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(page.getByTestId("desktop-layout")).toBeVisible();
+  // The Expo app keeps one layout and puts the status inside each screen's frame.
+  const desktopLayout = page
+    .getByTestId(onExpoBuild() ? "page-frame" : "desktop-layout")
+    .filter({ visible: true });
+  await expect(desktopLayout).toBeVisible();
   const desktopBanner = await status.boundingBox();
-  const desktopContent = await page.getByTestId("desktop-layout").boundingBox();
+  const desktopContent = await desktopLayout.boundingBox();
   expect(desktopContent!.y).toBeGreaterThanOrEqual(
     desktopBanner!.y + desktopBanner!.height,
   );
