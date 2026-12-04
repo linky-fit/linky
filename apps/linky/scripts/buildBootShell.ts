@@ -1,33 +1,53 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { parse } from "acorn";
+import { exportedBundles, finishIndexHtml } from "./indexHtml";
 
 /**
- * Inlines the boot shell (src/platform/bootShell.web.ts) into the Expo web
- * export's index.html, so it runs before the app's deferred bundles and even
- * when they never load. Run after `expo export --platform web` and before
- * `build:sw`, whose precache list hashes the finished page.
+ * Finishes the Expo web export's index.html (see indexHtml.ts): inlines the
+ * browser check and the boot shell (src/platform/browserSupport.web.ts and
+ * bootShell.web.ts), which run before the app's bundles and even when they
+ * never load, and adds the Content-Security-Policy. Run after
+ * `expo export --platform web` and before `build:sw`, whose precache list
+ * hashes the finished page, through `bun run build:shell`, which loads the
+ * .env files that export loads for production.
  */
 const root = join(import.meta.dir, "..");
 const page = join(root, "dist", "index.html");
-const marker = 'data-linky-boot-shell=""';
 
-const built = await Bun.build({
-  entrypoints: [join(root, "src", "platform", "bootShell.web.ts")],
-  target: "browser",
-  format: "iife",
-  minify: true,
-});
-const [bundle] = built.outputs;
-if (!built.success || bundle === undefined)
-  throw new AggregateError(built.logs, "The boot shell did not build");
+const bundle = async (
+  entry: string,
+  define: Record<string, string> = {},
+): Promise<string> => {
+  const built = await Bun.build({
+    entrypoints: [join(root, "src", "platform", entry)],
+    target: "browser",
+    // Wrapped below instead of by `iife`, whose arrow function the oldest browsers cannot parse.
+    format: "esm",
+    minify: true,
+    define,
+  });
+  const [output] = built.outputs;
+  if (!built.success || output === undefined)
+    throw new AggregateError(built.logs, `${entry} did not build`);
+  return `(function(){${await output.text()}})();`;
+};
 
 const html = await readFile(page, "utf8");
-if (html.includes(marker)) throw new Error("index.html already has the shell");
-if (html.split("</head>").length !== 2)
-  throw new Error("Expected one </head> in index.html");
-const script = (await bundle.text()).replaceAll("</script", "<\\/script");
+const browserCheck = await bundle("browserSupport.web.ts", {
+  LINKY_BUNDLES: JSON.stringify(exportedBundles(html)),
+});
+// The check must run in browsers too old for anything newer.
+parse(browserCheck, { ecmaVersion: 5 });
+const bootShell = await bundle("bootShell.web.ts");
 await writeFile(
   page,
-  html.replace("</head>", `<script ${marker}>${script}</script></head>`),
+  finishIndexHtml(
+    html,
+    { browserCheck, bootShell },
+    process.env.EXPO_PUBLIC_ALLOW_INSECURE_LOCALHOST_RELAYS === "1",
+  ),
 );
-console.log(`index.html: boot shell inlined (${script.length} bytes)`);
+console.log(
+  `index.html: browser check (${browserCheck.length} bytes) and boot shell (${bootShell.length} bytes) inlined`,
+);

@@ -84,8 +84,6 @@ const readDiagnosticAttempt = (key: string): unknown => {
   }
 };
 
-retainPreviousDiagnosticAttempt();
-
 const downloadBootDiagnostics = () => {
   const report = {
     collectedAt: new Date().toISOString(),
@@ -244,36 +242,49 @@ const armWatchdog = () => {
     renderBootFailure();
   }, watchdogMs);
 };
-armWatchdog();
 
-// Boot may pause on a user decision (temporary-session consent when
-// device storage is unavailable) or while Evolu moves the Evolu 7
-// database in, which a reload would roll back; don't reload meanwhile.
-window.addEventListener("linky-boot-paused", () => {
-  window.clearTimeout(watchdog);
-});
-window.addEventListener("linky-boot-resumed", () => {
-  if (!appMounted) armWatchdog();
-});
+const startBootShell = () => {
+  retainPreviousDiagnosticAttempt();
+  armWatchdog();
 
-window.addEventListener("linky-boot-failed", () => {
-  window.clearTimeout(watchdog);
-});
-
-window.addEventListener("linky-clear-cache-and-reload", () => {
-  void recoverAndReload();
-});
-
-window.addEventListener(
-  "linky-app-mounted",
-  () => {
-    appMounted = true;
+  // Boot may pause on a user decision (temporary-session consent when
+  // device storage is unavailable) or while Evolu moves the Evolu 7
+  // database in, which a reload would roll back; don't reload meanwhile.
+  window.addEventListener("linky-boot-paused", () => {
     window.clearTimeout(watchdog);
-    try {
-      sessionStorage.removeItem(recoveryKey);
-    } catch {
-      // ignore storage failures
-    }
-  },
-  { once: true },
-);
+  });
+  window.addEventListener("linky-boot-resumed", () => {
+    if (!appMounted) armWatchdog();
+  });
+
+  window.addEventListener("linky-boot-failed", () => {
+    window.clearTimeout(watchdog);
+  });
+
+  // The browser check found a bundle this browser cannot parse and shows the update message instead.
+  window.addEventListener("linky-browser-unsupported", () => {
+    window.clearTimeout(watchdog);
+  });
+
+  window.addEventListener("linky-clear-cache-and-reload", () => {
+    void recoverAndReload();
+  });
+
+  window.addEventListener(
+    "linky-app-mounted",
+    () => {
+      appMounted = true;
+      window.clearTimeout(watchdog);
+      try {
+        sessionStorage.removeItem(recoveryKey);
+      } catch {
+        // ignore storage failures
+      }
+    },
+    { once: true },
+  );
+};
+
+// The browser check (browserSupport.web.ts) runs first and marks a browser the app cannot run in, which nothing may touch.
+if (!document.documentElement.hasAttribute("data-linky-unsupported"))
+  startBootShell();
