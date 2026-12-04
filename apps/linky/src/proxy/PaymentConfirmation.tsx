@@ -108,14 +108,27 @@ export function PaymentConfirmationAttach({
   const registry = useContext(RegistryContext);
   const confirmingKey = `${useAtomValue(currentPubkeyAtom)}\n${offerId}`;
   const attaching = useAtomValue(confirmingOffersAtom).has(confirmingKey);
+  const releaseGuard = useCallback(() => {
+    const confirming = new Set(registry.get(confirmingOffersAtom));
+    confirming.delete(confirmingKey);
+    registry.set(confirmingOffersAtom, confirming);
+  }, [confirmingKey, registry]);
   useEffect(() => {
-    if (confirmation) setPending(null);
-  }, [confirmation]);
+    if (!confirmation) return;
+    setPending(null);
+    releaseGuard();
+  }, [confirmation, releaseGuard]);
 
   const attach = useCallback(
     async (file: StagedFile) => {
       const confirming = registry.get(confirmingOffersAtom);
-      if (confirming.has(confirmingKey)) {
+      const confirmed = findPaymentConfirmation(
+        registry.get(bankPaymentOfferMessagesAtom),
+        registry.get(chatMessagesAtom(chatId)),
+        chatId,
+        offerId,
+      );
+      if (confirming.has(confirmingKey) || confirmed !== null) {
         releaseStagedFile(file);
         return;
       }
@@ -131,17 +144,29 @@ export function PaymentConfirmationAttach({
         new Set(confirming).add(confirmingKey),
       );
       setPending({ fileName: file.name, previewUri: file.previewUri });
+      let sent = false;
       try {
-        if (!(await actions.sendFileReply(file, entry.message)))
-          setPending(null);
+        sent = await actions.sendFileReply(file, entry.message);
       } finally {
-        const done = new Set(registry.get(confirmingOffersAtom));
-        done.delete(confirmingKey);
-        registry.set(confirmingOffersAtom, done);
         releaseStagedFile(file);
+        // A sent confirmation keeps the guard until the conversation shows it.
+        if (!sent) {
+          setPending(null);
+          releaseGuard();
+        }
       }
     },
-    [actions, confirmingKey, entry.message, onError, registry, t],
+    [
+      actions,
+      chatId,
+      confirmingKey,
+      entry.message,
+      offerId,
+      onError,
+      registry,
+      releaseGuard,
+      t,
+    ],
   );
   const picker = usePickFiles(
     {
