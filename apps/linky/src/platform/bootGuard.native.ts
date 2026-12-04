@@ -1,6 +1,7 @@
 import { openSessionEvolu } from "@linky-fit/linky-core/state/session/evolu";
 import type { AtomRegistry } from "effect/reactivity";
 import { setBootStatus } from "../bootStatus";
+import type { WipeRun } from "../evoluWipe";
 import { createEvoluRun } from "./evoluRun";
 
 // A phone has no HTML shell, no browser storage to probe and no other tabs; only a failed boot shows.
@@ -24,7 +25,8 @@ export const openBootEvolu = async (
   await openSessionEvolu(registry, createEvoluRun(), { memoryOnly });
 };
 
-export const holdWalletWorkForWipe = <T>(wipe: () => Promise<T>): Promise<T> =>
-  wipe();
+export const holdWalletWorkForWipe = <T>(
+  wipe: (startRun?: () => WipeRun) => Promise<T>,
+): Promise<T> => wipe();
 
 export const reloadWhenAnotherTabWipes = (): void => {};

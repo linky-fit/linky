@@ -110,12 +110,13 @@ export const boot = async (): Promise<Booted | null> => {
   // A temporary session leaves the wipe for a page load that opens the device's database.
   const wipe =
     !memoryOnly && readPendingEvoluWipe(ports.kv) !== null
-      ? await holdWalletWorkForWipe(() => {
+      ? await holdWalletWorkForWipe((startRun) => {
           recordBootStage("evolu-wipe");
           return finishPendingEvoluWipe(
             ports.kv,
             session,
             evoluRelays.activeUrls(),
+            startRun,
           );
         })
       : "none";

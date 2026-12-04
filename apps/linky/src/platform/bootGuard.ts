@@ -5,7 +5,11 @@ import {
   sessionAtom,
   sessionSecrets,
 } from "@linky-fit/linky-core/state/session/session";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
+import type { EvoluError } from "@linky-fit/linky-core/state/session/evoluSettings";
+import {
+  getUnknownErrorMessage,
+  isRecord,
+} from "@linky-fit/linky-core/utils/unknown";
 import {
   awaitDatabaseReady,
   type EvoluRun,
@@ -13,6 +17,7 @@ import {
 } from "@linky-fit/linksync/evolu";
 import type { AtomRegistry } from "effect/reactivity";
 import { setBootStatus } from "../bootStatus";
+import type { WipeRun } from "../evoluWipe";
 import {
   isBenignFetchAbortError,
   isClipboardReadPermissionError,
@@ -230,14 +235,110 @@ export const openBootEvolu = async (
   }
 };
 
+// The Vite app's wipe bounds: an unresponsive tab leader can hold the open, and Evolu's own delete takes up to 30 s after a slow worker start.
+const WIPE_LIMIT_MS = { open: 15_000, delete: 90_000 } as const;
+const WIPE_TIMEOUTS = {
+  open: "Timed out opening local database for wipe",
+  delete: "Timed out wiping local database",
+} as const;
+
+const otherTabsHoldTheDatabase = () =>
+  new Error("Close other Linky tabs to finish wiping local storage", {
+    cause: { type: "DatabaseHeldError" },
+  });
+
+// A worker script that never loaded; Evolu reports it as an unknown error.
+const isWorkerLoadFailure = (error: EvoluError): boolean =>
+  error.type === "UnknownError" &&
+  isRecord(error.error) &&
+  (error.error.message === "The SharedWorker failed to load." ||
+    (typeof error.error.filename === "string" &&
+      typeof error.error.lineno === "number"));
+
+/**
+ * Gives a wipe its Evolu run, failing it when Evolu refuses the database
+ * while it opens, when the worker cannot start while it deletes, when a step
+ * outlasts its bound, or when the page enters the back-forward cache; the run
+ * is disposed however the wipe ends.
+ */
+const boundedWipe = async <T>(
+  wipe: (startRun: () => WipeRun) => Promise<T>,
+): Promise<T> => {
+  const runs: Array<ReturnType<typeof createEvoluRun>> = [];
+  let failNow: (error: Error) => void = () => {};
+  const failed = new Promise<never>((_resolve, reject) => {
+    failNow = reject;
+  });
+  failed.catch(() => {});
+  const onPageHide = (event: PageTransitionEvent) => {
+    if (!event.persisted) return;
+    failNow(new Error("Page entered back-forward cache"));
+    window.addEventListener(
+      "pageshow",
+      (shown) => {
+        if (shown.persisted) window.location.reload();
+      },
+      { once: true },
+    );
+  };
+  window.addEventListener("pagehide", onPageHide);
+  const startRun = (): WipeRun => {
+    let opening = true;
+    const wipeRun = createEvoluRun({
+      onSharedWorkerUnsupported: () => failNow(otherTabsHoldTheDatabase()),
+    });
+    runs.push(wipeRun);
+    const watch = () => {
+      const error = wipeRun.deps.evoluError.get();
+      if (
+        error !== null &&
+        (opening ||
+          error.type === "OtherBuildRunningError" ||
+          isWorkerLoadFailure(error))
+      )
+        failNow(new Error("Could not wipe local database", { cause: error }));
+    };
+    wipeRun.deps.evoluError.subscribe(watch);
+    watch();
+    return {
+      run: wipeRun,
+      bound: async (work, step) => {
+        opening = step === "open";
+        watch();
+        let timer = 0;
+        try {
+          return await Promise.race([
+            work,
+            failed,
+            new Promise<never>((_resolve, reject) => {
+              timer = window.setTimeout(
+                () => reject(new Error(WIPE_TIMEOUTS[step])),
+                WIPE_LIMIT_MS[step],
+              );
+            }),
+          ]);
+        } finally {
+          window.clearTimeout(timer);
+        }
+      },
+    };
+  };
+  try {
+    return await wipe(startRun);
+  } finally {
+    window.removeEventListener("pagehide", onPageHide);
+    await Promise.all(runs.map((run) => run[Symbol.asyncDispose]()));
+  }
+};
+
 /**
  * Runs a local data wipe once no tab runs wallet work and none starts
  * meanwhile; when other tabs keep it for 30 s, fails asking to close them.
  */
 export const holdWalletWorkForWipe = async <T>(
-  wipe: () => Promise<T>,
+  wipe: (startRun: () => WipeRun) => Promise<T>,
 ): Promise<T> => {
-  if (typeof navigator.locks?.request !== "function") return wipe();
+  if (typeof navigator.locks?.request !== "function") return boundedWipe(wipe);
   pauseBoot();
   let granted = false;
   try {
@@ -250,15 +351,13 @@ export const holdWalletWorkForWipe = async <T>(
         },
         () => {
           granted = true;
-          return wipe();
+          return boundedWipe(wipe);
         },
       ),
     );
   } catch (error) {
     if (!granted && error instanceof DOMException)
-      throw new Error("Close other Linky tabs to finish wiping local storage", {
-        cause: { type: "DatabaseHeldError" },
-      });
+      throw otherTabsHoldTheDatabase();
     throw error;
   } finally {
     resumeBoot();
