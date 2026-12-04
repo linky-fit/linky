@@ -71,15 +71,15 @@ export const renderPdfPages = async (
   const loadingTask = pdfjs.getDocument(
     documentWorker ? { data, worker: documentWorker } : { data },
   );
-  const document = await loadingTask.promise;
-  const pageCount = Math.min(
-    document.numPages,
-    options.maxPages ?? PREVIEW_MAX_PAGES,
-  );
   const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
   const pages: RenderedPdfPage[] = [];
 
   try {
+    const document = await loadingTask.promise;
+    const pageCount = Math.min(
+      document.numPages,
+      options.maxPages ?? PREVIEW_MAX_PAGES,
+    );
     for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
       const page = await document.getPage(pageNumber);
       const baseViewport = page.getViewport({ scale: 1 });

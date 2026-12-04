@@ -25,6 +25,8 @@ const pdf = vi.hoisted(() => {
     params: object;
     worker: FakeWorker;
     load: () => void;
+    refuse: () => void;
+    destroyed: boolean;
   }>();
   const GlobalWorkerOptions: { workerSrc: string; workerPort?: unknown } = {
     workerSrc: "",
@@ -33,13 +35,17 @@ const pdf = vi.hoisted(() => {
     const worker =
       params.worker ?? create({ port: GlobalWorkerOptions.workerPort });
     let load = () => {};
-    const promise = new Promise<{ numPages: number }>(
-      (resolve) => (load = () => resolve({ numPages: 0 })),
-    );
-    opened.push({ params, worker, load });
+    let refuse = () => {};
+    const promise = new Promise<{ numPages: number }>((resolve, reject) => {
+      load = () => resolve({ numPages: 0 });
+      refuse = () => reject(new Error("PasswordException"));
+    });
+    const task = { params, worker, load, refuse, destroyed: false };
+    opened.push(task);
     return {
       promise,
       destroy: async () => {
+        task.destroyed = true;
         if (!params.worker) worker.destroy();
       },
     };
@@ -94,5 +100,19 @@ describe("rendering PDF pages", () => {
     expect(pdf.GlobalWorkerOptions.workerSrc).toBe("/pdf.worker.mjs");
     expect(Object.keys(document?.params ?? {})).toEqual(["data"]);
     expect(document?.worker.destroyed).toBe(true);
+  });
+
+  it("destroys a document pdf.js refused to open, on both workers", async () => {
+    vi.stubGlobal("Worker", class {});
+    for (const worker of [
+      { port: () => new Worker("pdf.worker.mjs") },
+      { src: "/pdf.worker.mjs" },
+    ]) {
+      const { document, rendered } = await startRender(worker);
+      document?.refuse();
+
+      await expect(rendered).rejects.toThrow("PasswordException");
+      expect(document?.destroyed).toBe(true);
+    }
   });
 });
