@@ -312,6 +312,16 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "At boot the native secure storage failed and localStorage holds no identity, so the app shows the signed-out screen without touching the stored account. The payload names the keys that failed.",
   "secrets.nativeWriteRolledBack":
     "Saving identity secrets (a restore, identity switch or new cashu seed) on a native app: the native secure storage failed or did not read back the new value for the keys under missed. The app removed every key of the set from the native store, so the next boot reads the complete new set from localStorage instead of a mix of old and new secrets; notRemoved lists keys the native store also failed to remove. The payload names the keys, never the values.",
+  "boot.storageIssue":
+    "Web boot: the browser's device storage (OPFS) is unavailable or did not answer within 3 seconds, so the app asks whether to continue in a temporary session. The payload's issue is unavailable or stalled. A stalled probe that answers later lets boot go on with device storage.",
+  "boot.temporarySession":
+    "Web boot: this page load keeps the database in memory, because the user chose a temporary session. Synced data loads, nothing is saved on the device, and the choice lasts for the browser tab.",
+  "boot.evolu7Moving":
+    "Web boot: the browser still holds an Evolu 7 database, which Evolu moves into the new storage before the app starts. The boot's watchdogs wait meanwhile, since a reload would roll the move back.",
+  "boot.evolu7Moved":
+    "Web boot: Evolu finished moving the Evolu 7 database and the database answers.",
+  "pwa.updateWaitsForWalletWork":
+    "Applying an app update waits until no other tab runs wallet work (payments, receives, moves); the update applies once they finish.",
   "evolu.serversChanged":
     "The user changed the Evolu server list. The payload records the saved configured and enabled servers, including an empty selection. A reload applies the new transports.",
   "evolu.linkyRelayMigrated":
