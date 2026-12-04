@@ -7,11 +7,9 @@ import {
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
 import { Schema } from "effect";
-import {
-  safeLocalStorageGetJson,
-  safeLocalStorageSetJson,
-} from "../../utils/storage";
+import { readKvJson, writeKvJson } from "../utils/storage";
 
 export const BEACON_KEYS_STORAGE_KEY = "linky.beacon.keys.v1";
 
@@ -41,11 +39,13 @@ export const deriveBeaconKeyHex = (
  * The cache keeps exactly `peers`, so removed contacts' keys do not linger.
  */
 export const beaconKeysFor = (
+  kv: KeyValueStorage,
   secretKey: NostrSecretKey,
   peers: ReadonlyArray<Pubkey>,
 ): ReadonlyMap<Pubkey, string> => {
   const owner = derivePubkey(secretKey);
-  const cached = safeLocalStorageGetJson(
+  const cached = readKvJson(
+    kv,
     BEACON_KEYS_STORAGE_KEY,
     Schema.NullOr(BeaconKeyCache),
     null,
@@ -61,6 +61,6 @@ export const beaconKeysFor = (
   );
   const next = { owner, keys: Object.fromEntries(keys) };
   if (JSON.stringify(next) !== JSON.stringify(cached))
-    safeLocalStorageSetJson(BEACON_KEYS_STORAGE_KEY, next);
+    writeKvJson(kv, BEACON_KEYS_STORAGE_KEY, next);
   return keys;
 };
