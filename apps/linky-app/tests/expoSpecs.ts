@@ -39,4 +39,6 @@ export const EXPO_SPECS: ReadonlyArray<string> = [
   "shared-profile-link.spec.ts",
   "proxy-payment.spec.ts",
   "private-attachments.spec.ts",
+  "chat-recovery.spec.ts",
+  "spayd-response.spec.ts",
 ];
