@@ -1,3 +1,4 @@
+import { holdUpdatesForWalletWorkInEveryTab } from "../platform/pwaUpdate.web";
 import { startServiceWorker } from "../platform/startServiceWorker.web";
 import { listenToServiceWorker } from "./workerMessages.web";
 
@@ -5,3 +6,4 @@ import { listenToServiceWorker } from "./workerMessages.web";
 listenToServiceWorker();
 // Metro's dev server serves no worker; `bun run build` adds it to the export.
 if (!__DEV__) startServiceWorker({ dev: false });
+holdUpdatesForWalletWorkInEveryTab();

@@ -1,3 +1,4 @@
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { EVOLU_WIPE_PENDING_STORAGE_KEY } from "@linky-fit/linky-core/lib/evoluWipe";
 import { safeLocalStorageGet } from "./browserStorage.web";
 import { sleep } from "@linky-fit/linky-core/utils/time";
@@ -30,6 +31,7 @@ let reloadingAfterWalletWork = false;
 let reloadingWhileWorkerAlive = false;
 let reloadRequested = false;
 let updateSW: ((reloadPage?: boolean) => Promise<void>) | null = null;
+let holdForEveryTab = false;
 
 const appStartTime = Date.now();
 let userHasInteracted = false;
@@ -89,6 +91,43 @@ export const subscribePwaNeedRefresh = (listener: Listener) => {
 };
 
 export const isApplyingPwaUpdate = () => applyingUpdate;
+
+/** Makes an update wait for wallet work in every tab of the origin, not only in this one. */
+export const holdUpdatesForWalletWorkInEveryTab = (): void => {
+  holdForEveryTab = true;
+};
+
+/** The exclusive wallet-work lock, held until the returned release runs; null when `ifAvailable` found it taken. */
+const lockWalletWork = (ifAvailable: boolean): Promise<(() => void) | null> =>
+  new Promise((resolve) => {
+    navigator.locks
+      .request(
+        WALLET_WORK_LOCK_NAME,
+        { mode: "exclusive", ifAvailable },
+        (lock) => {
+          if (lock === null) {
+            resolve(null);
+            return undefined;
+          }
+          return new Promise<void>((release) => resolve(() => release()));
+        },
+      )
+      // A document that is not fully active gets no lock and runs no work to wait for.
+      .catch(() => resolve(() => {}));
+  });
+
+// Held until the page unloads into the update; every tab's wallet work holds the shared lock.
+const lockOutWalletWorkInEveryTab = async (): Promise<() => void> => {
+  if (typeof navigator === "undefined" || !navigator.locks) return () => {};
+  const free = await lockWalletWork(true);
+  if (free !== null) return free;
+  reportAppLog({
+    tag: "pwa.updateWaitsForWalletWork",
+    summary: "The update waits until wallet work in another tab finishes",
+    payload: {},
+  });
+  return (await lockWalletWork(false)) ?? (() => {});
+};
 
 const waitForWalletWork = async (): Promise<void> => {
   while (walletWork.size > 0) await Promise.allSettled(walletWork);
@@ -363,6 +402,9 @@ export const applyPwaUpdate = async () => {
   applyingUpdate = true;
   markPwaNeedRefresh(false);
   await waitForWalletWork();
+  const releaseWalletWork = holdForEveryTab
+    ? await lockOutWalletWorkInEveryTab()
+    : () => {};
   if (!updateSW) {
     reloadAfterWalletWork();
     return;
@@ -371,6 +413,7 @@ export const applyPwaUpdate = async () => {
     await updateSW(true);
     scheduleReloadFallback();
   } catch (error) {
+    releaseWalletWork();
     applyingUpdate = false;
     markPwaNeedRefresh(true);
     console.warn("[linky][pwa] updateSW failed", error);
