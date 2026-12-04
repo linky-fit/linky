@@ -4,6 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import {
   AppMessageReceived,
+  ChatMessageReceived,
+  Pubkey,
+  TextBody,
   encodeNpub,
   encodeNsec,
   RelayUrl,
@@ -50,8 +53,11 @@ vi.mock("./pushDebugLog.web", () => ({
   appendPushDebugLog: vi.fn(),
   flushPushDebugLog: async () => {},
 }));
+const contactNames = vi.hoisted(() => ({
+  lookup: vi.fn(async (): Promise<string | null> => null),
+}));
 vi.mock("./pushContactNamesStorage.web", () => ({
-  getStoredPushContactName: async () => null,
+  getStoredPushContactName: contactNames.lookup,
 }));
 const workbox = vi.hoisted(() => ({
   precacheAndRoute: vi.fn(),
@@ -345,7 +351,9 @@ describe("the Expo build's rules", () => {
     ]);
   });
 
-  it("shows nothing read under an identity the device left while the wrap was fetched", async () => {
+  it("shows nothing read under an identity the device left while the wrap was fetched, and badges nothing", async () => {
+    const setAppBadge = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { setAppBadge });
     matchAll.mockResolvedValue([hiddenClient]);
     state.fetchWrapEvent.mockImplementationOnce(() => {
       state.nsec = encodeNsec(makeIdentity().secretKey);
@@ -354,6 +362,7 @@ describe("the Expo build's rules", () => {
     await push();
     expect(state.fetchWrapEvent).toHaveBeenCalledOnce();
     expect(showNotification).not.toHaveBeenCalled();
+    expect(setAppBadge).not.toHaveBeenCalled();
     expect(outcomes()).toEqual([
       {
         type: "linky.push-outcome",
@@ -362,6 +371,34 @@ describe("the Expo build's rules", () => {
         wrap: data.outerEventId,
       },
     ]);
+  });
+
+  it("shows nothing when the identity changes while the sender's name is looked up", async () => {
+    const setAppBadge = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { setAppBadge });
+    matchAll.mockResolvedValue([hiddenClient]);
+    state.fetchWrapEvent.mockReturnValueOnce(
+      Effect.succeed(
+        new ChatMessageReceived({
+          messageId: RumorId.make("d".repeat(64)),
+          from: Pubkey.make(makeIdentity().pubkey),
+          body: new TextBody({ text: "hello" }),
+          replyTo: null,
+          root: null,
+          editOf: null,
+          clientId: null,
+          sentAt: UnixSeconds.make(1_700_000_000),
+        }),
+      ),
+    );
+    contactNames.lookup.mockImplementationOnce(async () => {
+      state.nsec = "";
+      return "Pia";
+    });
+    await push();
+    expect(contactNames.lookup).toHaveBeenCalledOnce();
+    expect(showNotification).not.toHaveBeenCalled();
+    expect(setAppBadge).not.toHaveBeenCalled();
   });
 
   it.each([

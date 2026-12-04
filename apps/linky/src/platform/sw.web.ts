@@ -641,13 +641,13 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     (async () => {
       const forOwnIdentity = !onlyOwnIdentity || (await isForOwnIdentity(data));
-      if (onlyOwnIdentity && forOwnIdentity) setAppBadge();
       const clientList = await getWindowClients();
       const isReminder = data.type === RECURRING_REMINDER_TYPE;
       // A running app cancels its reminders, so one that arrives always shows.
       const shouldSuppressNotification =
         !isReminder && hasVisibleWindowClient(clientList);
       if (shouldSuppressNotification) {
+        if (onlyOwnIdentity && forOwnIdentity) setAppBadge();
         logSw("notification suppressed because app client is visible", {
           data,
           tag: data.outerEventId ?? "linky-inbox",
@@ -683,17 +683,6 @@ self.addEventListener("push", (event) => {
       const decryptedMessage = isReminder
         ? null
         : await decryptIncomingMessageBody(envelope).catch(() => null);
-      // The identity can change while the wrap is fetched; what was read under the old one is not shown.
-      if (onlyOwnIdentity && !(await isForOwnIdentity(data))) {
-        logSw(
-          "notification dropped because the identity changed while it was read",
-          {
-            data,
-          },
-        );
-        await reportPushOutcome(data, "dropped");
-        return;
-      }
       const fallbackBody =
         reminderCopy?.body ??
         (typeof envelope.body === "string" && envelope.body.trim().length > 0
@@ -704,6 +693,18 @@ self.addEventListener("push", (event) => {
       const senderContactName = senderPub
         ? await getStoredPushContactName(senderPub).catch(() => null)
         : null;
+      // The identity can change while the push is read; what was read under the old one is not shown.
+      if (onlyOwnIdentity) {
+        if (!(await isForOwnIdentity(data))) {
+          logSw(
+            "notification dropped because the identity changed while it was read",
+            { data },
+          );
+          await reportPushOutcome(data, "dropped");
+          return;
+        }
+        setAppBadge();
+      }
       const notificationTitle =
         reminderCopy?.title ??
         buildPushNotificationTitle({
