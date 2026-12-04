@@ -2,9 +2,10 @@ import {
   RECURRING_REMINDER_GRACE_SEC,
   type RecurringPaymentOrder,
 } from "@linky-fit/recurring-payment";
-import { generateSecretKey } from "nostr-tools";
+import { encodeNsec } from "@linky-fit/linkstr";
+import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { act } from "react";
-import { nsecEncode } from "nostr-tools/nip19";
+import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DUE,
@@ -12,12 +13,11 @@ import {
   recurringOrderFixture,
   recurringPaymentIdFor,
 } from "@linky-fit/linky-core/testing/recurringOrders";
-import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import { useRecurringReminderSync } from "./useRecurringReminderSync";
+import { useRecurringReminderSync } from "./useRecurringReminderSync.web";
 
 type Params = Parameters<typeof useRecurringReminderSync>[0];
 
-const NSEC = nsecEncode(generateSecretKey());
+const NSEC = encodeNsec(makeIdentity().secretKey);
 const GRACE = RECURRING_REMINDER_GRACE_SEC;
 
 const rent = recurringOrderFixture({ note: "Rent" });
@@ -42,9 +42,18 @@ const mount = async (orders: ReadonlyArray<RecurringPaymentOrder>) => {
     currentNsec: NSEC,
     dependencies,
     enabled: true,
+    loadPush: async () => dependencies,
     orders: next,
   });
-  const view = await renderIntoDocument(<Probe params={params(orders)} />);
+  const root = createRoot(
+    document.body.appendChild(document.createElement("div")),
+  );
+  const view = {
+    rerender: (element: React.ReactElement) =>
+      act(async () => root.render(element)),
+    unmount: () => act(async () => root.unmount()),
+  };
+  await view.rerender(<Probe params={params(orders)} />);
   const settle = () => vi.advanceTimersByTimeAsync(2_000);
   await settle();
   return {
