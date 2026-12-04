@@ -14,7 +14,7 @@ import {
   syncedInboxCursorStore,
 } from "./syncedInboxCursorStore";
 
-const OUTBOX_STORAGE_KEY = "linky.outbox";
+export const OUTBOX_STORAGE_KEY = "linky.outbox";
 
 /**
  * The linkstr runtime's config for `nsec`, with its outbox and inbox cursor

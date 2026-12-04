@@ -10,7 +10,8 @@ import { readKvJson, writeKvJson } from "../utils/storage";
 // without a persistent record a permanently spent token is re-attempted (and
 // re-fails) on every launch. Only terminal outcomes are recorded; a transient
 // mint failure stays retryable.
-const STORAGE_KEY = "linky.cashu.auto_accepted_message_ids.v1";
+export const AUTO_ACCEPTED_CASHU_MESSAGES_STORAGE_KEY =
+  "linky.cashu.auto_accepted_message_ids.v1";
 const MAX_TRACKED_IDS = 1000;
 
 const MessageKeys = Schema.Array(Schema.String);
@@ -22,7 +23,7 @@ export const cashuAutoAcceptKey = (message: KeyedMessage): string =>
   (message.rumorId ?? "").trim() || message.id.trim();
 
 const read = (kv: KeyValueStorage): readonly string[] =>
-  readKvJson(kv, STORAGE_KEY, MessageKeys, []);
+  readKvJson(kv, AUTO_ACCEPTED_CASHU_MESSAGES_STORAGE_KEY, MessageKeys, []);
 
 export const isCashuAutoAcceptResolved = (
   kv: KeyValueStorage,
@@ -42,5 +43,9 @@ export const markCashuAutoAcceptResolved = (
   const current = read(kv);
   if (current.includes(key)) return;
   // Bounded FIFO: newest kept, oldest dropped.
-  writeKvJson(kv, STORAGE_KEY, [...current, key].slice(-MAX_TRACKED_IDS));
+  writeKvJson(
+    kv,
+    AUTO_ACCEPTED_CASHU_MESSAGES_STORAGE_KEY,
+    [...current, key].slice(-MAX_TRACKED_IDS),
+  );
 };

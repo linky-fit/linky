@@ -16,9 +16,11 @@ export const HANDLED_WRAPS_FLUSH_DELAY_MS = 1_000;
 
 const isWrapId = Schema.is(WrapId);
 
+export const HANDLED_WRAPS_KEY_PREFIX = "linky.inbox_handled_wraps.";
+
 /** The per-identity prefix; a day's bucket is `<prefix><day since the epoch>`. */
 export const handledWrapsKeyPrefix = (pubkey: Pubkey): string =>
-  `linky.inbox_handled_wraps.${pubkey}.`;
+  `${HANDLED_WRAPS_KEY_PREFIX}${pubkey}.`;
 
 const dayOf = (at: UnixSeconds): number => Math.floor(at / DAY_SECONDS);
 

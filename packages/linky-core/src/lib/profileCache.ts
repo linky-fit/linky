@@ -10,8 +10,8 @@ import { isHttpUrl } from "../utils/validation";
  * ignores facts that are not strictly newer than what is cached here.
  */
 
-const PROFILE_PREFIX = "linky_nostr_profile_v2:";
-const STATUS_PREFIX = "linky_nostr_status_v2:";
+export const PROFILE_PREFIX = "linky_nostr_profile_v2:";
+export const STATUS_PREFIX = "linky_nostr_status_v2:";
 
 const CachedProfile = Schema.Struct({
   metadata: ProfileMetadata,

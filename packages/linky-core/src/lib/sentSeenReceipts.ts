@@ -11,8 +11,10 @@ export interface SentSeenReceipts {
   readonly record: (peerPubkey: string, window: SeenWindow) => boolean;
 }
 
+export const SENT_SEEN_RECEIPTS_KEY_PREFIX = "linky.seen_receipts_sent.";
+
 export const sentSeenReceiptsKey = (pubkey: Pubkey): string =>
-  `linky.seen_receipts_sent.${pubkey}`;
+  `${SENT_SEEN_RECEIPTS_KEY_PREFIX}${pubkey}`;
 
 const StoredWindow = Schema.Tuple([PositiveFiniteNumber, PositiveFiniteNumber]);
 

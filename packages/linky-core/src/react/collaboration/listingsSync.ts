@@ -55,7 +55,7 @@ import {
   peerListingsRepositoryAtom,
 } from "../../state/session/store";
 
-const PUBLISHED_STORAGE_PREFIX = "linky.listings.published.v1.";
+export const PUBLISHED_STORAGE_PREFIX = "linky.listings.published.v1.";
 const noRelays: ReadonlyArray<RelayUrl> = [];
 const NO_ROWS: ReadonlyArray<never> = [];
 
