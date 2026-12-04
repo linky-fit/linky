@@ -143,6 +143,17 @@ describe("browser check", () => {
     window.removeEventListener("linky-browser-unsupported", unsupported);
   });
 
+  it("asks for a browser update when a route chunk a bundle loads does not parse", async () => {
+    await runCheck();
+    window.dispatchEvent(
+      bundleError(
+        "/_expo/static/js/web/_layout-d.js",
+        new SyntaxError("Unexpected token '#'"),
+      ),
+    );
+    expect(message()).toBe("Update your browser");
+  });
+
   it.each([
     [
       "a runtime error in a bundle",
@@ -156,7 +167,7 @@ describe("browser check", () => {
     ],
     [
       "a syntax error outside the bundles",
-      "/_expo/static/js/web/pdf-d.js",
+      "/sw.js",
       new SyntaxError("Unexpected token '#'"),
     ],
   ])("leaves %s to the boot shell", async (_, bundle, error) => {
