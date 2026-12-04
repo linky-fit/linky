@@ -129,7 +129,13 @@ test("the Evolu wait status reserves space below the mobile navigation", async (
     },
   );
   await page.goto("/#contacts");
-  const status = page.getByRole("status").filter({
+  // The Expo app keeps the tabs it opened in the page, each screen with its own top bar and status.
+  const screen = onExpoBuild()
+    ? page
+        .getByTestId("app-screen")
+        .filter({ has: page.getByRole("heading", { name: "Contacts" }) })
+    : page;
+  const status = screen.getByRole("status").filter({
     hasText: "Waiting for the Evolu relay",
   });
   await expect(status).toBeVisible();
@@ -139,12 +145,9 @@ test("the Evolu wait status reserves space below the mobile navigation", async (
     }),
     contentType: "image/png",
   });
-  const header = await page.getByRole("banner").boundingBox();
+  const header = await screen.getByRole("banner").boundingBox();
   const banner = await status.boundingBox();
-  const content = await page
-    .getByTestId("page-frame")
-    .filter({ visible: true })
-    .boundingBox();
+  const content = await screen.getByTestId("page-frame").boundingBox();
   await testInfo.attach("Evolu wait layout bounds", {
     body: JSON.stringify({ header, banner, content }),
     contentType: "application/json",
@@ -157,9 +160,9 @@ test("the Evolu wait status reserves space below the mobile navigation", async (
   await expect(status.getByRole("progressbar")).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 800 });
   // The Expo app keeps one layout and puts the status inside each screen's frame.
-  const desktopLayout = page
-    .getByTestId(onExpoBuild() ? "page-frame" : "desktop-layout")
-    .filter({ visible: true });
+  const desktopLayout = onExpoBuild()
+    ? screen.getByTestId("page-frame")
+    : page.getByTestId("desktop-layout");
   await expect(desktopLayout).toBeVisible();
   const desktopBanner = await status.boundingBox();
   const desktopContent = await desktopLayout.boundingBox();

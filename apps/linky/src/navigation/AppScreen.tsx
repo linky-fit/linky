@@ -76,6 +76,7 @@ export function AppScreen({
           flex={1}
           gap="$none"
           backgroundColor="$background"
+          testID="app-screen"
           paddingTop={insets.top}
           // The tab bar keeps the bottom edge of a tab root on phones.
           paddingBottom={(tab && !wide) || keyboardShown ? 0 : insets.bottom}
