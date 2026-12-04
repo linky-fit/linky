@@ -5,7 +5,7 @@ import { wordlist } from "@scure/bip39/wordlists/english.js";
 import { generateSecretKey, nip19 } from "nostr-tools";
 import { setBaseStorage, MOBILE_VIEWPORT } from "./helpers/appState";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
-import { addContactByNpub } from "./helpers/contacts";
+import { addContactByNpub, savedContactRows } from "./helpers/contacts";
 import { topUp } from "./helpers/wallet";
 import { BOOT_DIAGNOSTIC_TEST_PHRASES } from "../src/utils/bootDiagnosticSecrets.fixture";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
@@ -349,7 +349,7 @@ test("shows saved contacts and balance on the first paint of a returning boot wi
   });
   await addContactByNpub(page, (await createSeedIdentity()).npub);
   await page.goto("/#contacts");
-  await expect(page.locator('[data-guide="contact-card"]')).toHaveCount(1);
+  await expect(savedContactRows(page)).toHaveCount(1);
 
   await page.addInitScript(() => {
     const flags = { sawEmptyContacts: false, sawZeroBalance: false };
@@ -375,7 +375,7 @@ test("shows saved contacts and balance on the first paint of a returning boot wi
   });
 
   await page.reload();
-  await expect(page.locator('[data-guide="contact-card"]')).toHaveCount(1);
+  await expect(savedContactRows(page)).toHaveCount(1);
   const contactsFlags = await page.evaluate(() =>
     Reflect.get(window, "__linkyBootFlashFlags"),
   );
