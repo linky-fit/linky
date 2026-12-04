@@ -49,6 +49,19 @@ const requestCard = (page: Page, status?: string) =>
     `[data-testid=chat-payment-request-card]${status ? `[data-status=${status}]` : ""}:visible`,
   );
 
+/**
+ * The page's current minute, read once at least half of it is left, so the
+ * form still takes it as due when it is saved; the form refuses a past minute.
+ */
+const dueNowMinute = async (page: Page): Promise<Date> => {
+  await expect
+    .poll(() => page.evaluate(() => new Date().getSeconds()), {
+      timeout: 45_000,
+    })
+    .toBeLessThan(30);
+  return new Date(await page.evaluate(() => Date.now()));
+};
+
 const balanceOf = async (page: Page) => {
   const chat = routeOf(page);
   await page.goto("/");
@@ -120,7 +133,7 @@ test("a payment request is paid once and shown paid on both sides, and a recurri
         .click();
       await typeAmount(alice.page, 3);
       await visible(alice.page, "recurring-first-run").fill(
-        dateTimeLocal(new Date()),
+        dateTimeLocal(await dueNowMinute(alice.page)),
       );
       await visible(alice.page, "recurring-save").dblclick();
       await expectRoute(alice.page, "wallet/history");
