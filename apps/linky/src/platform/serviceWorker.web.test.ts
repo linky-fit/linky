@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { registerServiceWorker } from "./serviceWorker";
+import { registerServiceWorker } from "./serviceWorker.web";
 
 type Listener = (event: { isUpdate?: boolean; isExternal?: boolean }) => void;
 
@@ -35,6 +35,7 @@ vi.mock("workbox-window", () => ({
 
 const reload = vi.fn();
 const callbacks = () => ({
+  dev: false,
   onNeedRefresh: vi.fn(),
   onOfflineReady: vi.fn(),
   onRegistered: vi.fn(),
@@ -52,7 +53,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
 });
 
 // A changed URL, scope or type counts as an update for every installed app.
@@ -62,10 +62,7 @@ it.each([
 ])(
   "registers $url as a $type worker, as vite-plugin-pwa did",
   async ({ dev, url, type }) => {
-    vi.stubEnv("DEV", dev);
-    vi.resetModules();
-    const fresh = await import("./serviceWorker");
-    fresh.registerServiceWorker(callbacks());
+    registerServiceWorker({ ...callbacks(), dev });
     expect(workbox.created).toEqual([[url, { scope: "/", type }]]);
   },
 );

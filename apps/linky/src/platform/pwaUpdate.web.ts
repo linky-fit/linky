@@ -1,5 +1,5 @@
-import { isDevBuild } from "../platform/buildEnv";
-import { EVOLU_WIPE_PENDING_STORAGE_KEY, safeLocalStorageGet } from "./storage";
+import { EVOLU_WIPE_PENDING_STORAGE_KEY } from "@linky-fit/linky-core/lib/evoluWipe";
+import { safeLocalStorageGet } from "./browserStorage.web";
 import { sleep } from "@linky-fit/linky-core/utils/time";
 
 type Listener = (needRefresh: boolean) => void;
@@ -333,8 +333,13 @@ const countSwClients = (): Promise<number | null> => {
 // service worker update silently (one reload before the user does anything);
 // every other case falls back to the update banner. Auto-applying is skipped
 // whenever other tabs are open because SKIP_WAITING reloads all of them.
-export const handlePwaUpdateAvailable = async () => {
-  if (isDevBuild) {
+export const handlePwaUpdateAvailable = async ({
+  applyAtOnce,
+}: {
+  /** A development build applies every update at once. */
+  readonly applyAtOnce: boolean;
+}) => {
+  if (applyAtOnce) {
     await applyPwaUpdate();
     return;
   }

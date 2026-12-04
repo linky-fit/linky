@@ -1,7 +1,7 @@
 import {
   acquireWalletWorkGuard,
   deferPwaUpdateWhile,
-} from "../utils/pwaUpdate";
+} from "@linky-fit/linky/platform/pwaUpdate.web";
 import { localStorageKv, withTabLockIfFree } from "../utils/storage";
 import { npubCashServers } from "../utils/npubCashServer";
 import { lnurlProxyOrigin } from "../lnurlPay";

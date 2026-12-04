@@ -4,10 +4,11 @@ import { base64 } from "@scure/base";
 import { Option, Schema } from "effect";
 import { unzipSync } from "fflate";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { isDevBuild } from "./buildEnv";
 import {
   handlePwaUpdateAvailable,
   recordPwaRegistered,
-} from "../utils/pwaUpdate";
+} from "@linky-fit/linky/platform/pwaUpdate.web";
 import {
   safeLocalStorageGet,
   safeLocalStorageRemove,
@@ -247,7 +248,7 @@ const checkForUpdate = async (shellRuntime: string): Promise<void> => {
     }
     const path = await downloadBundle(manifest);
     recordPwaRegistered(() => applyBundle(path, manifest.version));
-    await handlePwaUpdateAvailable();
+    await handlePwaUpdateAvailable({ applyAtOnce: isDevBuild });
   } catch (error) {
     reportFailure("check", error);
   } finally {
