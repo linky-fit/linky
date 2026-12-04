@@ -169,6 +169,7 @@ export const fields: Section = {
                 icon="Send"
                 variant="primary"
                 size="sm"
+                fullTouchTarget
                 accessibilityLabel="Send"
                 disabled={!value.trim()}
                 onPress={send}

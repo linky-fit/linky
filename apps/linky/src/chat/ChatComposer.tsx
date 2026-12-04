@@ -443,6 +443,7 @@ export function ChatComposer({
                   icon="Send"
                   variant="primary"
                   size="sm"
+                  fullTouchTarget
                   testID="chat-send"
                   accessibilityLabel={
                     editContext ? t("chatSaveAction") : t("send")
@@ -456,6 +457,7 @@ export function ChatComposer({
                   icon="Images"
                   variant="secondary"
                   size="sm"
+                  fullTouchTarget
                   accessibilityLabel={t("chatImageAttach")}
                   onPress={attachments.add}
                   disabled={!attachments.canAttach}

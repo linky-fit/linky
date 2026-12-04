@@ -21,7 +21,7 @@ export interface MessageInputProps {
   /** Also its accessibility label. */
   placeholder: string;
   disabled?: boolean | undefined;
-  /** A small control in the bottom trailing corner, e.g. send; sized for an `sm` IconButton. */
+  /** A small control in the bottom trailing corner, e.g. send; sized for an `sm` IconButton with `fullTouchTarget`. Pressing it keeps the field focused. */
   trailing?: ReactNode;
   ref?: Ref<MessageInputHandle> | undefined;
   testID?: string | undefined;

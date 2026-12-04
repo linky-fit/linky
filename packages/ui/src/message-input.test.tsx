@@ -108,4 +108,24 @@ describe("MessageInput on the web", () => {
     expect((await act(async () => paste([]))).defaultPrevented).toBe(false);
     expect(onPasteImages).toHaveBeenCalledOnce();
   });
+
+  it("keeps the field focused while its trailing control is pressed", async () => {
+    const container = await render(
+      <MessageInput
+        value="Hi"
+        onChangeText={() => {}}
+        placeholder="Message"
+        trailing={<button type="button">Send</button>}
+      />,
+    );
+    const mousedown = new Event("mousedown", {
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () =>
+      container.querySelector("button")?.dispatchEvent(mousedown),
+    );
+
+    expect(mousedown.defaultPrevented).toBe(true);
+  });
 });

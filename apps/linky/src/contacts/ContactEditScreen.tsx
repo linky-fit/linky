@@ -69,6 +69,7 @@ function ContactEditor({
     <IconButton
       icon="RefreshCcw"
       size="sm"
+      fullTouchTarget
       accessibilityLabel={t("restore")}
       onPress={() => editor.resetEditedContactFieldFromNostr(field)}
     />

@@ -24,6 +24,7 @@ import {
   Text,
   TextField,
   useTourTarget,
+  keepInputFocus,
 } from "@linky-fit/ui";
 import { useEffect, useState } from "react";
 import { AppScreen } from "../navigation/AppScreen";
@@ -155,6 +156,8 @@ export function ContactNewScreen() {
               <IconButton
                 icon="ClipboardPaste"
                 size="sm"
+                fullTouchTarget
+                onMouseDown={keepInputFocus}
                 accessibilityLabel={t("paste")}
                 onPress={() => void pasteSearch()}
               />
