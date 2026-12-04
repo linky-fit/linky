@@ -17,6 +17,7 @@ import {
   shadow,
   Stack,
   Text,
+  keepInputFocus,
 } from "@linky-fit/ui";
 import { useDivRef } from "../hooks/useDivRef";
 import { useLatest } from "../hooks/useLatest";
@@ -511,7 +512,7 @@ const ScrollToLatestButton = ({
         accessibilityLabel={label}
         boxShadow={shadow.raised}
         // Keeps the composer focused so closing the keyboard does not cut the scroll short.
-        onPointerDown={(event) => event.preventDefault()}
+        onMouseDown={keepInputFocus}
         onPress={() => {
           const messages = chatMessagesRef.current;
           messages?.scrollTo({
@@ -1090,8 +1091,6 @@ export const ChatComposer = memo(function ChatComposer({
         if (files.length > 0 && canAttach) addChatAttachments(files);
       });
   };
-  // Keeps the editor focused, and the iOS keyboard open, while tapping composer controls.
-  const keepEditorFocus = (event: React.PointerEvent) => event.preventDefault();
   const showSend =
     hasDraftText || chatAttachments.length > 0 || hasListingToSend;
   const showMenu = showSend && !editContext;
@@ -1168,7 +1167,7 @@ export const ChatComposer = memo(function ChatComposer({
                   paddingHorizontal="$md"
                   borderRadius="$control"
                   backgroundColor="$surfaceRaised"
-                  onPointerDown={keepEditorFocus}
+                  onMouseDown={keepInputFocus}
                 >
                   <EmojiPicker
                     accessibilityLabel={t("chatEmojiSuggestions")}
@@ -1187,7 +1186,7 @@ export const ChatComposer = memo(function ChatComposer({
                   paddingHorizontal="$md"
                   borderRadius="$control"
                   backgroundColor="$surfaceRaised"
-                  onPointerDown={keepEditorFocus}
+                  onMouseDown={keepInputFocus}
                 >
                   {mentionSuggestions.map((suggestion) =>
                     suggestion.kind === "group" ? (
@@ -1340,7 +1339,6 @@ export const ChatComposer = memo(function ChatComposer({
                 accessibilityLabel={
                   editContext ? t("chatSaveAction") : t("send")
                 }
-                onPointerDown={keepEditorFocus}
                 onPress={() => void requestSend()}
                 disabled={!canSendChat}
                 data-guide="chat-send"
@@ -1351,7 +1349,6 @@ export const ChatComposer = memo(function ChatComposer({
                 variant="secondary"
                 size="sm"
                 accessibilityLabel={t("chatImageAttach")}
-                onPointerDown={keepEditorFocus}
                 onPress={attachFiles}
                 disabled={!canAttach}
               />
