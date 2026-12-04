@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   onchainTransferUpdateFixture,
   REGTEST_ADDRESS,
-} from "@linky-fit/linky-core/testing/onchainTransfers";
+} from "../testing/onchainTransfers";
 import { getOnchainTransferUpdateCopyForLanguage } from "./onchainTransferPushCopy";
 
 const update = (

@@ -1,15 +1,16 @@
-import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
-import { normalizePubkeyHex } from "@linky-fit/linky-core/lib/contactIdentity";
-import { unwrapNotificationOpenValue } from "@linky-fit/linky-core/lib/notificationOpen";
-import { readField } from "@linky-fit/linky-core/utils/unknown";
+import { asNonEmptyString } from "../utils/validation";
+import { normalizePubkeyHex } from "./contactIdentity";
+import { unwrapNotificationOpenValue } from "./notificationOpen";
+import { readField } from "../utils/unknown";
 
-interface NotificationOpenTarget {
+export interface NotificationOpenTarget {
   outerEventId: string;
   recipientPubkey: string;
   senderPubkey: string | null;
 }
 
-const NOTIFICATION_OPEN_HASH_PARAM = "notificationOpen";
+/** The fragment parameter a notification click opens the app with: `#<route>?notificationOpen=<detail>`. */
+export const NOTIFICATION_OPEN_HASH_PARAM = "notificationOpen";
 
 export const readNotificationOpenRoute = (value: unknown): string | null => {
   const source = unwrapNotificationOpenValue(value);
@@ -47,28 +48,4 @@ export const readNotificationOpenTarget = (
   if (!outerEventId || !recipientPubkey) return null;
 
   return { outerEventId, recipientPubkey, senderPubkey };
-};
-
-export const consumeNotificationOpenDetailFromHash = (): string | null => {
-  if (typeof window === "undefined") return null;
-
-  const rawHash = window.location.hash;
-  const queryIndex = rawHash.indexOf("?");
-  if (queryIndex < 0) return null;
-
-  const baseHash = rawHash.slice(0, queryIndex) || "#contacts";
-  const params = new URLSearchParams(rawHash.slice(queryIndex + 1));
-  const detail = params.get(NOTIFICATION_OPEN_HASH_PARAM);
-  if (!detail) return null;
-
-  params.delete(NOTIFICATION_OPEN_HASH_PARAM);
-  const nextQuery = params.toString();
-  const nextHash = nextQuery ? `${baseHash}?${nextQuery}` : baseHash;
-  window.history.replaceState(
-    null,
-    "",
-    `${window.location.pathname}${window.location.search}${nextHash}`,
-  );
-
-  return detail;
 };

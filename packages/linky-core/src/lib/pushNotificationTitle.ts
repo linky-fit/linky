@@ -1,6 +1,6 @@
 import { encodeNpub, parsePubkey } from "@linky-fit/linkstr";
-import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
-import { normalizeProfileName } from "@linky-fit/linky-core/utils/profileName";
+import { formatShortNpub } from "../utils/formatting";
+import { normalizeProfileName } from "../utils/profileName";
 
 export const buildPushNotificationTitle = (args: {
   contactName?: string | null | undefined;

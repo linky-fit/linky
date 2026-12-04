@@ -10,7 +10,7 @@ const RECURRING_REMINDER_TYPE = "recurring_reminder";
 const notificationOpenRoute = (data: PushNotificationData): string =>
   data.type === RECURRING_REMINDER_TYPE ? "#wallet" : "#contacts";
 
-import { buildPushNotificationTitle } from "./utils/pushNotificationTitle";
+import { buildPushNotificationTitle } from "@linky-fit/linky-core/lib/pushNotificationTitle";
 import {
   getUnknownErrorMessage,
   isRecord,
@@ -36,7 +36,7 @@ import { normalizePubkeyHex } from "@linky-fit/linky-core/lib/contactIdentity";
 import { bankPaymentOfferMessageText } from "@linky-fit/proxy-payment";
 import { operatorTransferUpdate } from "@linky-fit/linky-core/lib/onchainOperator";
 import { onchainOperator } from "./app/lib/configuredOnchainOperator";
-import { getOnchainTransferUpdateCopyForLanguage } from "./app/lib/onchainTransferPushCopy";
+import { getOnchainTransferUpdateCopyForLanguage } from "@linky-fit/linky-core/lib/onchainTransferPushCopy";
 import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
 import {
   getBankPaymentReimbursementCopyForLanguage,
@@ -44,7 +44,7 @@ import {
   getChatTextNotificationCopyForLanguage,
   getReceivedMoneyCopyForLanguage,
   getRecurringReminderCopyForLanguage,
-} from "./app/lib/cashuNotificationCopy";
+} from "@linky-fit/linky-core/lib/cashuNotificationCopy";
 import {
   recommendedNostrRelays,
   ALLOW_INSECURE_LOCALHOST_RELAYS,
