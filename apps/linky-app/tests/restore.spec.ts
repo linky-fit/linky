@@ -258,12 +258,9 @@ test("a seed restore keeps the account's deleted contact, blocks and history int
 
     await test.step("B restores the seed and waits for the Evolu relay before anything else", async () => {
       await b.page.goto("/#wallet");
-      // The Expo app holds a restored account on its hydration screen.
-      await expect(
-        onExpoBuild()
-          ? b.page.getByText("Syncing…", { exact: true })
-          : b.page.getByLabel("Available balance"),
-      ).toBeVisible({ timeout: 60_000 });
+      await expect(b.page.getByLabel("Available balance")).toBeVisible({
+        timeout: 60_000,
+      });
       // B has asked the Evolu relay for the account's data and waits for the answer.
       await expect.poll(heldRelay.hasReceivedRequest).toBe(true);
       expect(await isHydrated(b.page)).toBe(false);

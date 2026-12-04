@@ -2,7 +2,7 @@ import { RegistryContext, useAtomValue } from "@linky-fit/linkstr-react";
 import { UIProvider, themes } from "@linky-fit/ui";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Suspense, useLayoutEffect, type ReactNode } from "react";
+import { useLayoutEffect } from "react";
 import { useColorScheme } from "react-native";
 import { boot, type Booted } from "../src/boot";
 import { BootNotice } from "../src/BootScreens";
@@ -11,7 +11,7 @@ import { useE2eRegistry } from "../src/e2e/hooks";
 import { colorModePreferenceAtom } from "../src/colorMode";
 import { AppLanguage } from "../src/settings/AppLanguage";
 import { useManrope } from "../src/fonts";
-import { HydrationScreen, StoreHydration } from "../src/HydrationScreen";
+import { HydrationGate } from "../src/HydrationGate";
 import { failBootstrap, signalAppMounted } from "../src/platform/bootGuard";
 import { SecretsUnavailableScreen } from "../src/SecretsUnavailableScreen";
 
@@ -80,21 +80,5 @@ function App({ booted }: { readonly booted: Booted }) {
         </Stack>
       </HydrationGate>
     </UIProvider>
-  );
-}
-
-/** Holds a restored account on the hydration screen until its data has arrived. */
-function HydrationGate({
-  active,
-  children,
-}: {
-  readonly active: boolean;
-  readonly children: ReactNode;
-}) {
-  if (!active) return children;
-  return (
-    <Suspense fallback={<HydrationScreen />}>
-      <StoreHydration>{children}</StoreHydration>
-    </Suspense>
   );
 }

@@ -12,6 +12,7 @@ import { useIsFocused } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { Keyboard, KeyboardAvoidingView, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { EvoluWaitBanner } from "../shell/EvoluWaitBanner";
 import { useBackFallback } from "./backFallback";
 import { goBack } from "./navigate";
 import { isTab, titleOf, type Route } from "./routes";
@@ -99,13 +100,16 @@ export function AppScreen({
             }
             trailing={trailing}
           />
-          {fill ? (
-            children
-          ) : (
-            <ScrollView flex={1} keyboardShouldPersistTaps="handled">
-              <Screen>{children}</Screen>
-            </ScrollView>
-          )}
+          <EvoluWaitBanner inset={wide} />
+          <Stack flex={1} gap="$none" testID="page-frame">
+            {fill ? (
+              children
+            ) : (
+              <ScrollView flex={1} keyboardShouldPersistTaps="handled">
+                <Screen>{children}</Screen>
+              </ScrollView>
+            )}
+          </Stack>
           {footer ? (
             <Stack
               gap="$sm"
