@@ -41,22 +41,23 @@ export const mirrorPushNsecBestEffort = (nsec: string): Promise<void> =>
   untilMirrorDeadline(setStoredPushNsec(nsec));
 
 /**
- * The Expo web app's secret store: the service worker loses its nsec copy
- * before the active nsec is written or removed, so no push decrypts under an
- * identity the page is leaving, and gets the new one once it is stored.
+ * The Expo web app's secret store. The service worker's nsec copy is removed,
+ * and the removal committed, before the active nsec is written or removed; a
+ * removal that fails stops the change. Once written, the copy is the nsec the
+ * store actually kept, which a refused write leaves the old one.
  */
 export const mirroringActiveNsec = (store: SecretStore): SecretStore => ({
   read: store.read,
   writeSet: async (entries) => {
-    const nsec = entries[NOSTR_NSEC_STORAGE_KEY];
-    if (nsec === undefined) return store.writeSet(entries);
-    await untilMirrorDeadline(clearStoredPushNsec());
+    if (entries[NOSTR_NSEC_STORAGE_KEY] === undefined)
+      return store.writeSet(entries);
+    await clearStoredPushNsec();
     await store.writeSet(entries);
-    await mirrorPushNsecBestEffort(nsec);
+    const kept = await store.read(NOSTR_NSEC_STORAGE_KEY);
+    if (kept !== null) await mirrorPushNsecBestEffort(kept);
   },
   remove: async (key) => {
-    if (key === NOSTR_NSEC_STORAGE_KEY)
-      await untilMirrorDeadline(clearStoredPushNsec());
+    if (key === NOSTR_NSEC_STORAGE_KEY) await clearStoredPushNsec();
     await store.remove(key);
   },
 });
