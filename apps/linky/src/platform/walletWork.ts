@@ -28,19 +28,24 @@ export const makeWalletWork = (
     deferUpdateWhile: track,
     acquireWalletWorkGuard: () => {
       if (restarting) return Promise.reject(new Error("The app is restarting"));
-      let release = () => {};
-      track(new Promise<void>((resolve) => (release = resolve)));
-      if (lockAcrossTabs === undefined) return Promise.resolve(release);
-      return lockAcrossTabs().then(
-        (unlock) => () => {
+      const trackWork = () => {
+        let release = () => {};
+        track(new Promise<void>((resolve) => (release = resolve)));
+        return release;
+      };
+      if (lockAcrossTabs === undefined) return Promise.resolve(trackWork());
+      // Counted once held: work queued behind an update's exclusive lock must not hold back the reload that frees it.
+      return lockAcrossTabs().then((unlock) => {
+        if (restarting) {
+          unlock();
+          throw new Error("The app is restarting");
+        }
+        const release = trackWork();
+        return () => {
           release();
           unlock();
-        },
-        (error: unknown) => {
-          release();
-          throw error;
-        },
-      );
+        };
+      });
     },
     reload: () => {
       if (restarting) return;
