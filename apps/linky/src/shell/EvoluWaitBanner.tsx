@@ -1,33 +1,36 @@
-import { useAccountHydrated } from "@linky-fit/linky-core/react/useLinksync";
+import type { LinkyStore } from "@linky-fit/linksync";
+import { useHydrated } from "@linky-fit/linksync/react";
+import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { linkyStoreAtom } from "@linky-fit/linky-core/state/session/store";
 import { Stack, StatusLine } from "@linky-fit/ui";
-import { Suspense } from "react";
-import { useBootStatus } from "../bootStatus";
+import { AsyncResult } from "effect/reactivity";
 import { useDeferredOnlineReady } from "../platform/useDeferredOnlineReady.web";
 
 /** A normal launch hydrates well within this, so the banner does not flash. */
 const SHOW_AFTER_MS = 3_000;
 
 /**
- * The Vite app's Evolu wait status below a screen's top bar: a restored
- * account's messages wait until an Evolu relay has delivered its data.
+ * The Vite app's Evolu wait status below a screen's top bar: messages wait
+ * until an Evolu relay has delivered the account's data on this launch.
  * `inset` keeps it inside the wide layout's padding.
  */
 export function EvoluWaitBanner({ inset }: { readonly inset: boolean }) {
-  const status = useBootStatus();
-  if (status._tag !== "Booted" || !status.booted.awaitingHydration) return null;
-  return (
-    <Suspense fallback={null}>
-      <WaitLine inset={inset} />
-    </Suspense>
-  );
+  const due = useDeferredOnlineReady({ delayMs: SHOW_AFTER_MS });
+  const store = useAtomValue(linkyStoreAtom);
+  if (!due || !AsyncResult.isSuccess(store)) return null;
+  return <WaitLine store={store.value} inset={inset} />;
 }
 
-function WaitLine({ inset }: { readonly inset: boolean }) {
+function WaitLine({
+  store,
+  inset,
+}: {
+  readonly store: LinkyStore;
+  readonly inset: boolean;
+}) {
   const { t } = useTranslation();
-  const due = useDeferredOnlineReady({ delayMs: SHOW_AFTER_MS });
-  const hydrated = useAccountHydrated();
-  if (!due || hydrated) return null;
+  if (useHydrated(store)) return null;
 
   const line = (
     <StatusLine busy rounded={inset} label={t("evoluRelayWaiting")} />
