@@ -26,8 +26,8 @@ export const finishPendingSignOut = async (
 /**
  * Forgets the identity, which the wipe would erase too, and has every tab
  * reload into the wipe, since an open Evolu worker keeps the database files.
- * The service worker's nsec copy goes first: when it cannot, nothing is
- * cleared and the sign-out rejects.
+ * The service worker's nsec copy goes first, its only removal in a sign-out:
+ * when it cannot, nothing is cleared and the sign-out rejects.
  */
 export const wipeDeviceData = async (
   registry: AtomRegistry.AtomRegistry,

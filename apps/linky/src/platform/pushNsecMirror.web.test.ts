@@ -99,11 +99,11 @@ describe("mirroringActiveNsec", () => {
     expect(mirrored).toEqual(["nsec1next"]);
   });
 
-  it("takes the worker's copy away before the active nsec goes", async () => {
+  it("leaves the copy to the sign-out when the active nsec goes", async () => {
     await mirroringActiveNsec(memoryStore().store).remove(
       NOSTR_NSEC_STORAGE_KEY,
     );
-    expect(order).toEqual(["revoke", `remove ${NOSTR_NSEC_STORAGE_KEY}`]);
+    expect(order).toEqual([`remove ${NOSTR_NSEC_STORAGE_KEY}`]);
   });
 
   it("leaves the copy alone for the other secrets", async () => {
@@ -116,7 +116,7 @@ describe("mirroringActiveNsec", () => {
     ]);
   });
 
-  it("changes nothing when the copy cannot be removed", async () => {
+  it("writes no nsec when the copy cannot be removed", async () => {
     mocks.clearStoredPushNsec.mockRejectedValue(new Error("blocked"));
     const { items, store } = memoryStore({
       [NOSTR_NSEC_STORAGE_KEY]: "nsec1kept",
@@ -125,21 +125,17 @@ describe("mirroringActiveNsec", () => {
     await expect(
       mirroredStore.writeSet({ [NOSTR_NSEC_STORAGE_KEY]: "nsec1next" }),
     ).rejects.toThrow("blocked");
-    await expect(mirroredStore.remove(NOSTR_NSEC_STORAGE_KEY)).rejects.toThrow(
-      "blocked",
-    );
     expect(items.get(NOSTR_NSEC_STORAGE_KEY)).toBe("nsec1kept");
     expect(order).toEqual([]);
   });
 
-  it("changes nothing while the removal has not committed", async () => {
+  it("writes no nsec while the removal has not committed", async () => {
     mocks.clearStoredPushNsec.mockReturnValue(new Promise<void>(() => {}));
     const { items, store } = memoryStore({
       [NOSTR_NSEC_STORAGE_KEY]: "nsec1kept",
     });
     const mirroredStore = mirroringActiveNsec(store);
     void mirroredStore.writeSet({ [NOSTR_NSEC_STORAGE_KEY]: "nsec1next" });
-    void mirroredStore.remove(NOSTR_NSEC_STORAGE_KEY);
     await new Promise((resolve) => setTimeout(resolve, 2_000));
     expect(items.get(NOSTR_NSEC_STORAGE_KEY)).toBe("nsec1kept");
     expect(order).toEqual([]);
