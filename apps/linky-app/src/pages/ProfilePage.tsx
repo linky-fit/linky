@@ -429,6 +429,7 @@ export function ProfilePage({
       <IconButton
         icon="RefreshCcw"
         size="sm"
+        fullTouchTarget
         accessibilityLabel={t("restore")}
         onPress={() => {
           setOwnAddressMode(false);

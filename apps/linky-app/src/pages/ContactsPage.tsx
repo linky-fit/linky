@@ -231,6 +231,7 @@ export const ContactsPage: FC<ContactsPageProps> = React.memo(
                   <IconButton
                     icon="X"
                     size="sm"
+                    fullTouchTarget
                     variant="secondary"
                     accessibilityLabel={t("contactsSearchClear")}
                     onMouseDown={keepInputFocus}

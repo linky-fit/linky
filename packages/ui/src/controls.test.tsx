@@ -147,6 +147,7 @@ describe("IconButton touch area", () => {
         <IconButton
           icon="Send"
           size="sm"
+          fullTouchTarget
           accessibilityLabel="Send"
           onPress={onPress}
         />,
@@ -160,12 +161,25 @@ describe("IconButton touch area", () => {
     expect(onPress).toHaveBeenCalledOnce();
   });
 
-  it("adds no touch area where the button already fills it", async () => {
-    const button = (
-      await render(<IconButton icon="Send" accessibilityLabel="Send" />)
-    ).querySelector("button");
-    expect(button?.querySelector(":scope > div[aria-hidden]")).toBeNull();
-  });
+  it.each([
+    ["a small button that did not ask for it", "sm", false],
+    ["a button that already fills it", "md", true],
+  ] as const)(
+    "adds no touch area to %s",
+    async (_case, size, fullTouchTarget) => {
+      const button = (
+        await render(
+          <IconButton
+            icon="Send"
+            size={size}
+            fullTouchTarget={fullTouchTarget}
+            accessibilityLabel="Send"
+          />,
+        )
+      ).querySelector("button");
+      expect(button?.querySelector(":scope > div[aria-hidden]")).toBeNull();
+    },
+  );
 });
 
 describe("OptionTile", () => {

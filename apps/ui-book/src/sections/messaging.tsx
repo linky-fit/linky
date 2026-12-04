@@ -112,6 +112,7 @@ export const messaging: Section = {
                   icon="Send"
                   variant="primary"
                   size="sm"
+                  fullTouchTarget
                   accessibilityLabel="Send example message"
                   disabled={message.trim() === ""}
                   onPress={() => {

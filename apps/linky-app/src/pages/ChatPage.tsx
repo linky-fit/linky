@@ -1336,6 +1336,7 @@ export const ChatComposer = memo(function ChatComposer({
                 icon="Send"
                 variant="primary"
                 size="sm"
+                fullTouchTarget
                 accessibilityLabel={
                   editContext ? t("chatSaveAction") : t("send")
                 }
@@ -1348,6 +1349,7 @@ export const ChatComposer = memo(function ChatComposer({
                 icon="Images"
                 variant="secondary"
                 size="sm"
+                fullTouchTarget
                 accessibilityLabel={t("chatImageAttach")}
                 onPress={attachFiles}
                 disabled={!canAttach}
