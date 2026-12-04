@@ -46,8 +46,7 @@ import { applyOnchainOperatorUpdate } from "../wallet/onchain/applyOperatorUpdat
 import { useProxyPaymentOffers } from "../proxy/useProxyPaymentOffers";
 import { useAppActive } from "../shell/useAppActive";
 import { useOpenChatId, useOpenChatReadSync } from "./openChat";
-
-const NO_NOTIFICATION = async () => {};
+import { useLocalNotification } from "../push/useLocalNotification";
 
 interface MessagesSyncProps {
   /** The Nostr runtime may run: hydrated, identity settled, online and in the foreground. */
@@ -73,6 +72,7 @@ export function MessagesSync({
   networkEnabled,
   muteListSynced,
 }: MessagesSyncProps) {
+  const showLocalNotification = useLocalNotification();
   const { config, kv } = useAtomValue(platformAtom);
   const nsec = useAtomValue(currentNsecAtom);
   const pubkey = useAtomValue(currentPubkeyAtom);
@@ -170,7 +170,7 @@ export function MessagesSync({
   const onchainNotifications = useLatest({
     formatDisplayedAmountText,
     isAppVisible: isAppActive,
-    maybeShowPwaNotification: NO_NOTIFICATION,
+    maybeShowPwaNotification: showLocalNotification,
     openOnchainTransfer: (id: OnchainTransferId) =>
       push({ kind: "onchainTransfer", id }),
     pushToast,
@@ -217,7 +217,7 @@ export function MessagesSync({
     latestMessages: inbox.latestMessages,
     logPayStep,
     markLocalNostrMessageDeleted: inbox.markLocalNostrMessageDeleted,
-    maybeShowPwaNotification: NO_NOTIFICATION,
+    maybeShowPwaNotification: showLocalNotification,
     messagesVisibleSinceSec,
     nostrMessagesLocal: inbox.nostrMessagesLocal,
     nostrReactionsLocal: inbox.nostrReactionsLocal,

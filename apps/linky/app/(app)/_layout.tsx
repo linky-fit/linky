@@ -9,6 +9,8 @@ import { LaneMigrationGate } from "../../src/shell/LaneMigrationGate";
 import { PaidOverlayHost } from "../../src/shell/PaidOverlayHost";
 import { InboundLinks } from "../../src/links/InboundLinks";
 import { PeopleSync } from "../../src/shell/PeopleSync";
+import { PushSync } from "../../src/push/PushSync";
+import { UpdateBanner } from "../../src/push/UpdateBanner";
 import { ScanSheet } from "../../src/scan/ScanSheet";
 import { EvoluSync } from "../../src/settings/EvoluSync";
 import { MigrationsSync } from "../../src/shell/MigrationsSync";
@@ -49,6 +51,7 @@ export default function AppShell() {
           {wide ? <AppRail /> : null}
           {wide ? <SectionListPane /> : null}
           <Stack flex={1} minWidth={0}>
+            <UpdateBanner />
             <RouterStack
               screenOptions={{
                 headerShown: false,
@@ -70,6 +73,7 @@ export default function AppShell() {
             <WalletOverlays />
             <ScanSheet />
             <InboundLinks />
+            <PushSync />
           </Suspense>
           <Suspense fallback={null}>
             <ContactsTour />

@@ -1,6 +1,11 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useScannedTextHandler } from "@linky-fit/linky-core/react/wallet/useScannedTextHandler";
-import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
+import { encodeNpub, encodeNsec } from "@linky-fit/linkstr";
+import { makeIdentity } from "@linky-fit/linkstr/testing";
+import {
+  makeTestAppRegistry,
+  signedInSession,
+} from "@linky-fit/linky-core/testing/appRegistry";
 import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import {
   ContactId,
@@ -300,6 +305,51 @@ describe("InboundLinks", () => {
       expect(openScanned).not.toHaveBeenCalled();
     });
   });
+  describe("a tapped notification", () => {
+    const me = makeIdentity();
+    const sender = makeIdentity();
+    const openNotification = async (
+      detail: Record<string, string>,
+      route = "#contacts",
+    ) => {
+      inboundLinks.offer({
+        link: {
+          _tag: "NotificationOpen",
+          detail: { route, outerEventId: "not-a-wrap-id", ...detail },
+        },
+        source: "notification",
+      });
+      const registry = makeTestAppRegistry({
+        session: signedInSession({ nsec: encodeNsec(me.secretKey) }),
+      });
+      registry.set(readModel.contacts, [
+        { id: CONTACT_ID, npub: encodeNpub(sender.pubkey) },
+      ]);
+      provideScanCommands(registry);
+      await render(<InboundLinks />, registry);
+    };
+
+    it("opens the conversation of a sender who is a contact", async () => {
+      await openNotification({
+        recipientPubkey: me.pubkey,
+        senderPubkey: sender.pubkey,
+      });
+      await vi.waitFor(() => expect(router.push).toHaveBeenCalledOnce());
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["another identity's notification", { recipientPubkey: sender.pubkey }],
+      ["a notification naming no contact", { recipientPubkey: me.pubkey }],
+    ])("leaves %s on its tab", async (_, detail) => {
+      await openNotification(detail, "#wallet");
+      await vi.waitFor(() =>
+        expect(router.navigate).toHaveBeenCalledExactlyOnceWith("/wallet"),
+      );
+      expect(router.push).not.toHaveBeenCalled();
+    });
+  });
+
   describe("a shared profile link", () => {
     const offerProfileLink = () =>
       inboundLinks.offer({

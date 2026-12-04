@@ -10,7 +10,7 @@ import { Schema } from "effect";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 
-// The only module that reads EXPO_PUBLIC_*; Metro inlines each name at build time, so they stay spelled out.
+// The app bundle's only module that reads EXPO_PUBLIC_* (sw.ts reads them for the worker); Metro inlines each name at build time, so they stay spelled out.
 export const appConfig: AppConfig = appConfigFromEnv(
   {
     evoluServerUrls: process.env.EXPO_PUBLIC_EVOLU_SERVER_URLS,
@@ -34,6 +34,10 @@ export const appConfig: AppConfig = appConfigFromEnv(
     ),
   },
 );
+
+/** The push service the web build registers its Web Push subscription with, as the Vite app's. */
+export const pushServerUrl =
+  process.env.EXPO_PUBLIC_PUSH_SERVER_URL?.trim() || "https://push.linky.fit";
 
 /** The origin of Linky's own API (link previews, the upload proxy): the page's on the web, the hosted app's on phones, as in the Vite app and its shell. */
 export const appApiOrigin = appConfig.lnurlProxyOrigin ?? "";

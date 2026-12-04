@@ -9,8 +9,8 @@ const settled = () => {};
 /** A link waiting for a signed-in, hydrated session. */
 export interface PendingInboundLink {
   readonly link: InboundLink;
-  /** A web link's fragment, or a URL the system handed the app. */
-  readonly source: "fragment" | "url";
+  /** A web link's fragment, a URL the system handed the app, or a notification its service worker handed the running page. */
+  readonly source: "fragment" | "url" | "notification";
   /** Puts the link back where the next start of the app finds it. */
   readonly carry?: (() => void) | undefined;
   /** Lets the platform forget the link once it was handled or dropped. */
