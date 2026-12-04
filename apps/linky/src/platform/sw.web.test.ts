@@ -373,6 +373,18 @@ describe("the Expo build's rules", () => {
     ]);
   });
 
+  it("badges no push for an identity the device left while its windows were listed", async () => {
+    const setAppBadge = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { setAppBadge });
+    matchAll.mockImplementationOnce(async () => {
+      state.nsec = "";
+      return [{ ...client, focused: true, visibilityState: "visible" }];
+    });
+    await push();
+    expect(showNotification).not.toHaveBeenCalled();
+    expect(setAppBadge).not.toHaveBeenCalled();
+  });
+
   it("shows nothing when the identity changes while the sender's name is looked up", async () => {
     const setAppBadge = vi.fn(async () => {});
     vi.stubGlobal("navigator", { setAppBadge });
