@@ -5,6 +5,15 @@ interface FakeWorker {
   destroy: () => void;
 }
 
+interface FakePage {
+  getViewport: (options: { scale: number }) => {
+    width: number;
+    height: number;
+  };
+  render: () => { promise: Promise<void> };
+  cleanup: () => void;
+}
+
 // pdf.js 6.2's rules: PDFWorker.create shares one worker per port, and a
 // loading task destroys its worker only when getDocument made it.
 const pdf = vi.hoisted(() => {
@@ -25,8 +34,10 @@ const pdf = vi.hoisted(() => {
     params: object;
     worker: FakeWorker;
     load: () => void;
+    loadOnePage: () => void;
     refuse: () => void;
     destroyed: boolean;
+    scales: number[];
   }>();
   const GlobalWorkerOptions: { workerSrc: string; workerPort?: unknown } = {
     workerSrc: "",
@@ -34,13 +45,36 @@ const pdf = vi.hoisted(() => {
   const getDocument = (params: { data: Uint8Array; worker?: FakeWorker }) => {
     const worker =
       params.worker ?? create({ port: GlobalWorkerOptions.workerPort });
+    const scales = new Array<number>();
+    // A 100 × 100 point page that records the scale each viewport is asked for.
+    const page: FakePage = {
+      getViewport: ({ scale }) => {
+        scales.push(scale);
+        return { width: 100 * scale, height: 100 * scale };
+      },
+      render: () => ({ promise: Promise.resolve() }),
+      cleanup: () => {},
+    };
     let load = () => {};
+    let loadOnePage = () => {};
     let refuse = () => {};
-    const promise = new Promise<{ numPages: number }>((resolve, reject) => {
+    const promise = new Promise<{
+      numPages: number;
+      getPage?: () => Promise<FakePage>;
+    }>((resolve, reject) => {
       load = () => resolve({ numPages: 0 });
+      loadOnePage = () => resolve({ numPages: 1, getPage: async () => page });
       refuse = () => reject(new Error("PasswordException"));
     });
-    const task = { params, worker, load, refuse, destroyed: false };
+    const task = {
+      params,
+      worker,
+      load,
+      loadOnePage,
+      refuse,
+      destroyed: false,
+      scales,
+    };
     opened.push(task);
     return {
       promise,
@@ -114,5 +148,28 @@ describe("rendering PDF pages", () => {
       await expect(rendered).rejects.toThrow("PasswordException");
       expect(document?.destroyed).toBe(true);
     }
+  });
+
+  it("scales a page by the device pixel ratio in force once the document has loaded", async () => {
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ({}),
+      toBlob: (done: (blob: Blob) => void) => done(new Blob(["jpeg"])),
+    };
+    const page = {
+      devicePixelRatio: 1,
+      document: { createElement: () => canvas },
+    };
+    vi.stubGlobal("window", page);
+    const { document, rendered } = await startRender({
+      src: "/pdf.worker.mjs",
+    });
+
+    page.devicePixelRatio = 2;
+    document?.loadOnePage();
+    await rendered;
+
+    expect(document?.scales).toEqual([1, 2]);
   });
 });
