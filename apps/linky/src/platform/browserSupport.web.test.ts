@@ -17,7 +17,6 @@ const REQUIRED = [
   ["Array.prototype", "toReversed"],
   ["Array.prototype", "toSpliced"],
   ["navigator.locks", "request"],
-  ["navigator.storage", "getDirectory"],
 ] as const;
 
 const ownerOf = (path: string): object =>
@@ -57,10 +56,6 @@ describe("browser check", () => {
       configurable: true,
       value: { request: () => Promise.resolve() },
     });
-    Object.defineProperty(navigator, "storage", {
-      configurable: true,
-      value: { getDirectory: () => Promise.resolve() },
-    });
     document.body.replaceChildren();
     document.documentElement.removeAttribute("data-linky-unsupported");
   });
@@ -69,7 +64,6 @@ describe("browser check", () => {
     window.removeEventListener("error", otherErrorListener);
     vi.unstubAllGlobals();
     Reflect.deleteProperty(navigator, "locks");
-    Reflect.deleteProperty(navigator, "storage");
     // Each run leaves its listeners behind; mounting removes them.
     window.dispatchEvent(new Event("linky-app-mounted"));
   });
@@ -84,6 +78,21 @@ describe("browser check", () => {
     expect(
       document.documentElement.hasAttribute("data-linky-unsupported"),
     ).toBe(false);
+  });
+
+  it("leaves a browser without device storage to the boot's storage question", async () => {
+    Object.defineProperty(navigator, "storage", {
+      configurable: true,
+      value: {},
+    });
+    try {
+      await runCheck();
+    } finally {
+      Reflect.deleteProperty(navigator, "storage");
+    }
+
+    expect(message()).toBeNull();
+    expect(loadedBundles()).toHaveLength(BUNDLES.length);
   });
 
   it.each(REQUIRED)(

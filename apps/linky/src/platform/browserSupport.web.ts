@@ -13,7 +13,13 @@
 /** The bundles' URLs in the order the export loaded them, defined by the build. */
 declare const LINKY_BUNDLES: ReadonlyArray<string>;
 
-/** Built-ins the bundles call without a fallback, newest first; Promise.withResolvers sets the floor in Safari (17.4), Set.prototype.difference in Chrome (122) and Firefox (127). */
+/**
+ * Built-ins the bundles call without a fallback, newest first;
+ * Promise.withResolvers sets the floor in Safari (17.4),
+ * Set.prototype.difference in Chrome (122) and Firefox (127). Device storage
+ * (OPFS) is not one: a current browser can switch it off, and the boot asks
+ * then whether to go on in a temporary session.
+ */
 var REQUIRED_FEATURES = [
   "Set.prototype.difference",
   "Promise.withResolvers",
@@ -24,7 +30,6 @@ var REQUIRED_FEATURES = [
   "Array.prototype.toReversed",
   "Array.prototype.toSpliced",
   "navigator.locks.request",
-  "navigator.storage.getDirectory",
 ];
 
 var UNSUPPORTED_ATTRIBUTE = "data-linky-unsupported";
