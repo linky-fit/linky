@@ -109,9 +109,16 @@ test("an old browser opens the Expo build on the update message and its data sta
     "built-ins removed",
     (old) => old.addInitScript(removeNewBuiltins),
   );
+  // The page itself and its static boot screen's logo; no bundle.
   expect(
     withoutBuiltins.filter(
-      (path) => !["/", "/icon.svg", "/manifest.webmanifest"].includes(path),
+      (path) =>
+        ![
+          "/",
+          "/icon.svg",
+          "/icon-animated.svg",
+          "/manifest.webmanifest",
+        ].includes(path),
     ),
   ).toEqual([]);
   const updated = await context.newPage();
