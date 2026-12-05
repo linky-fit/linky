@@ -4,13 +4,11 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 
 /**
- * Whether the beacon is off the air: no service running or being started, and every advertising set the stack
- * reported started either confirmed stopped by the stack or ended by Bluetooth going off. Sets are keyed by their
- * callback. Main thread only.
+ * The advertising sets from their start until the stack confirms their stop, keyed by callback, and the stop requests
+ * waiting for them. A set counts for at most the bound after its stop was requested, and a request waits for at most
+ * the bound, then answers in any case. Main thread only.
  */
 final class BeaconStops {
 	interface Scheduler {
@@ -18,96 +16,54 @@ final class BeaconStops {
 	}
 
 	private final Scheduler scheduler;
-	private final BooleanSupplier radioOff;
-	private final long timeoutMs;
-	private boolean starting;
-	private boolean serviceAlive;
-	private final Set<Object> onAir = new HashSet<>();
-	/** Stopped before the stack reported them started: it frees them itself and tells the app nothing. */
-	private final Set<Object> stoppedEarly = new HashSet<>();
-	private final Set<Object> unconfirmed = new HashSet<>();
-	private final List<Consumer<Boolean>> waiters = new ArrayList<>();
+	private final long boundMs;
+	private final Set<Object> live = new HashSet<>();
+	private final Set<Object> stopping = new HashSet<>();
+	private final List<Runnable> waiters = new ArrayList<>();
 
-	BeaconStops(Scheduler scheduler, BooleanSupplier radioOff, long timeoutMs) {
+	BeaconStops(Scheduler scheduler, long boundMs) {
 		this.scheduler = scheduler;
-		this.radioOff = radioOff;
-		this.timeoutMs = timeoutMs;
+		this.boundMs = boundMs;
 	}
 
-	boolean isStarting() {
-		return starting;
-	}
-
-	void startRequested() {
-		starting = true;
-	}
-
-	void startRefused() {
-		starting = false;
-		settle();
-	}
-
-	/** onCreate, and each onStartCommand, which a start against a running service gets without onCreate. */
-	void serviceStarted() {
-		starting = false;
-		serviceAlive = true;
-	}
-
-	void serviceDestroyed() {
-		serviceAlive = false;
-		settle();
-	}
-
-	void setStarted(Object set) {
-		if (stoppedEarly.remove(set)) {
-			unconfirmed.add(set);
-		} else {
-			onAir.add(set);
-		}
+	void starting(Object set) {
+		live.add(set);
 	}
 
 	void stopRequested(Object set) {
-		if (onAir.remove(set)) {
-			unconfirmed.add(set);
-		} else {
-			stoppedEarly.add(set);
+		if (live.remove(set)) {
+			stopping.add(set);
+			scheduler.schedule(() -> stopped(set), boundMs);
 		}
 	}
 
-	void setStopped(Object set) {
-		onAir.remove(set);
-		stoppedEarly.remove(set);
-		unconfirmed.remove(set);
-		settle();
+	/** True for a set whose stop came before its start result, which the caller then stops. */
+	boolean isStopped(Object set) {
+		return !live.contains(set);
 	}
 
-	void radioWentOff() {
-		onAir.clear();
-		stoppedEarly.clear();
-		unconfirmed.clear();
-		settle();
+	/** The stack confirmed the stop, or the start failed. */
+	void stopped(Object set) {
+		live.remove(set);
+		stopping.remove(set);
+		if (live.isEmpty() && stopping.isEmpty()) {
+			List<Runnable> due = new ArrayList<>(waiters);
+			waiters.clear();
+			due.forEach(Runnable::run);
+		}
 	}
 
-	/** {@code done} gets true once the beacon is off the air, false if it is not within the timeout. */
-	void awaitOff(Consumer<Boolean> done) {
-		waiters.add(done);
-		if (settle()) {
+	/** {@code done} runs once no set is on air or starting, or after the bound. */
+	void awaitStopped(Runnable done) {
+		if (live.isEmpty() && stopping.isEmpty()) {
+			done.run();
 			return;
 		}
+		waiters.add(done);
 		scheduler.schedule(() -> {
-			if (!settle() && waiters.remove(done)) {
-				done.accept(false);
+			if (waiters.remove(done)) {
+				done.run();
 			}
-		}, timeoutMs);
-	}
-
-	private boolean settle() {
-		boolean off = !serviceAlive && !starting && (unconfirmed.isEmpty() || radioOff.getAsBoolean());
-		if (off && !waiters.isEmpty()) {
-			List<Consumer<Boolean>> due = new ArrayList<>(waiters);
-			waiters.clear();
-			due.forEach(waiter -> waiter.accept(true));
-		}
-		return off;
+		}, boundMs);
 	}
 }

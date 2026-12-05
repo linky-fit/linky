@@ -17,9 +17,9 @@ export const subscribeIdentityChanging = (listener: () => void) => {
 };
 
 /**
- * Stops the beacon before the device changes identity and waits until the
- * radio is down, then forgets the identity's cached beacon keys. False when
- * native did not confirm in time: the identity change must not go ahead.
+ * Stops the beacon before the device changes identity and waits for native to
+ * settle the stop, then forgets the identity's cached beacon keys. False when
+ * native failed or never answered: the identity change must not go ahead.
  */
 export const stopBeaconBeforeIdentityChange = async (
   kv: KeyValueStorage,
