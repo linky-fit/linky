@@ -13,9 +13,13 @@ import { VitePWA } from "vite-plugin-pwa";
 import blossomUploadHandler from "./api/blossom-upload.js";
 import linkPreviewHandler from "./api/link-preview.js";
 import lnurlpHandler from "./api/lnurlp.js";
+import {
+  serveVercelFunction,
+  type VercelHandler,
+} from "../linky/server/vercelFunction";
 import { contentSecurityPolicyMeta } from "./server/contentSecurityPolicy";
 import { bootDiagnosticRedaction } from "./server/bootDiagnosticRedaction";
-import { inspectorCollector } from "./server/inspectorCollector";
+import { inspectorCollector } from "./server/inspectorCollectorPlugin";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -67,60 +71,16 @@ const appCommitSha = (() => {
 
 const useHttps = process.env.VITE_HTTPS === "1";
 
-interface VercelRequest {
-  method: string;
-  headers: Connect.IncomingMessage["headers"];
-  query: Record<string, string>;
-  body: Buffer;
-}
-
-interface VercelResponse {
-  setHeader: (name: string, value: string) => void;
-  status: (code: number) => {
-    json: (body: unknown) => void;
-    send: (body: string) => void;
-  };
-}
-
 /** Serves a Vercel function of `api/` from the dev and preview servers, which have no Vercel in front. */
-const vercelFunction = (
-  route: string,
-  handler: (req: VercelRequest, res: VercelResponse) => Promise<void>,
-): Plugin => {
-  const middleware = async (
+const vercelFunction = (route: string, handler: VercelHandler): Plugin => {
+  const middleware = (
     req: Connect.IncomingMessage,
     res: ServerResponse,
     next: Connect.NextFunction,
   ) => {
     const url = new URL(req.url ?? "", "http://localhost");
     if (url.pathname !== route) return next();
-    const chunks: Buffer[] = [];
-    for await (const chunk of req) chunks.push(Buffer.from(chunk));
-    await handler(
-      {
-        method: req.method ?? "",
-        headers: req.headers,
-        query: Object.fromEntries(url.searchParams),
-        body: Buffer.concat(chunks),
-      },
-      {
-        setHeader: (name, value) => {
-          res.setHeader(name, value);
-        },
-        status: (code) => {
-          res.statusCode = code;
-          return {
-            json: (body) => {
-              res.setHeader("Content-Type", "application/json");
-              res.end(JSON.stringify(body));
-            },
-            send: (body) => {
-              res.end(body);
-            },
-          };
-        },
-      },
-    );
+    void serveVercelFunction(handler, req, res);
   };
   return {
     name: `vercel-function:${route}`,
