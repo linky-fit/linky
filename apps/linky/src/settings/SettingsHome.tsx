@@ -2,7 +2,7 @@ import { useTiltSetting } from "@linky-fit/linky-core/react/settings/useTiltSett
 import {
   requestDeviceMotionPermission,
   supportsDeviceMotion,
-} from "../platform/deviceMotion";
+} from "../platform/motionSensors";
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import { LANGUAGE_LABEL_KEYS } from "@linky-fit/linky-core/i18n/languageLabels";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";

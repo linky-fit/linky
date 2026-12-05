@@ -5,7 +5,7 @@ import { showProfileQrOnTiltAtom } from "@linky-fit/linky-core/state/shell/devic
 import { profileShareOverlayOpenAtom } from "@linky-fit/linky-core/state/shell/overlays";
 import { scanIsOpenAtom } from "@linky-fit/linky-core/state/shell/scan";
 import { useCurrentRoute } from "../navigation/navigate";
-import { subscribeGravityY } from "../platform/deviceMotion";
+import { subscribeGravityY } from "../platform/motionSensors";
 
 /** Shows the contact card while the phone is held top-down, when the setting is on and the scanner is closed. */
 export function TiltShareWatcher() {
