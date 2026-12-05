@@ -174,80 +174,81 @@ export function MessageBubble({
     };
   }, [swipe]);
   return (
-    <Stack
-      {...props}
-      alignSelf={outgoing ? "flex-end" : "flex-start"}
-      alignItems={outgoing ? "flex-end" : "flex-start"}
-      maxWidth="85%"
-      gap="$xs"
-      marginTop={startsGroup ? "$sm" : "$none"}
-    >
-      <Animated.View
-        ref={swipeArea}
-        {...swipe?.panHandlers}
-        style={{
-          position: "relative",
-          maxWidth: "100%",
-          transform: [{ translateX: swipe?.offset ?? 0 }],
-        }}
+    // The swipe wraps the long press: a responder only gives the touch up to one of its ancestors.
+    <Animated.View ref={swipeArea} {...swipe?.panHandlers}>
+      <Stack
+        {...props}
+        alignSelf={outgoing ? "flex-end" : "flex-start"}
+        alignItems={outgoing ? "flex-end" : "flex-start"}
+        maxWidth="85%"
+        gap="$xs"
+        marginTop={startsGroup ? "$sm" : "$none"}
       >
-        <Theme name={outgoing ? "outgoing" : null}>
-          <Row
-            testID={testID}
-            // A column keeps the time line out of the bubble's width, so a card sets it alone; Yoga sizes a wrapping column to the available height.
-            flexWrap={timeBelow ? "nowrap" : "wrap"}
-            flexDirection={timeBelow ? "column" : "row"}
-            alignItems={timeBelow ? "stretch" : "flex-end"}
-            columnGap="$sm"
-            rowGap="$none"
-            paddingHorizontal="$md"
-            paddingVertical="$sm"
-            {...groupedCorners(outgoing, groupPosition)}
-            backgroundColor={outgoing ? "$background" : "$bubble"}
-            opacity={pending ? opacity.dimmed : 1}
-          >
-            <Stack gap="$xs" flexShrink={1} maxWidth="100%">
-              {typeof children === "string" ? (
-                <Text userSelect="text">{children}</Text>
-              ) : (
-                children
-              )}
-            </Stack>
-            {time ? (
-              // Grows into the line's spare width, so the time stays at the end even when it wraps below wide content.
-              <Row
-                flexGrow={timeBelow ? 0 : 1}
-                flexShrink={0}
-                justifyContent="flex-end"
-              >
-                {typeof time === "string" ? (
-                  <Text variant="caption" color="$colorMuted">
-                    {time}
-                  </Text>
+        <Animated.View
+          style={{
+            position: "relative",
+            maxWidth: "100%",
+            transform: [{ translateX: swipe?.offset ?? 0 }],
+          }}
+        >
+          <Theme name={outgoing ? "outgoing" : null}>
+            <Row
+              testID={testID}
+              // A column keeps the time line out of the bubble's width, so a card sets it alone; Yoga sizes a wrapping column to the available height.
+              flexWrap={timeBelow ? "nowrap" : "wrap"}
+              flexDirection={timeBelow ? "column" : "row"}
+              alignItems={timeBelow ? "stretch" : "flex-end"}
+              columnGap="$sm"
+              rowGap="$none"
+              paddingHorizontal="$md"
+              paddingVertical="$sm"
+              {...groupedCorners(outgoing, groupPosition)}
+              backgroundColor={outgoing ? "$background" : "$bubble"}
+              opacity={pending ? opacity.dimmed : 1}
+            >
+              <Stack gap="$xs" flexShrink={1} maxWidth="100%">
+                {typeof children === "string" ? (
+                  <Text userSelect="text">{children}</Text>
                 ) : (
-                  time
+                  children
                 )}
-              </Row>
-            ) : null}
-          </Row>
-        </Theme>
-        {accessory ? (
-          // A zero-width anchor on the bubble's edge lets the accessory overflow outward.
-          <Row
-            position="absolute"
-            top="$none"
-            bottom="$none"
-            width="$none"
-            gap="$none"
-            justifyContent={outgoing ? "flex-end" : "flex-start"}
-            {...(outgoing ? { left: "$none" } : { right: "$none" })}
-          >
-            {accessory}
-          </Row>
-        ) : null}
-      </Animated.View>
-      {footer}
-    </Stack>
+              </Stack>
+              {time ? (
+                // Grows into the line's spare width, so the time stays at the end even when it wraps below wide content.
+                <Row
+                  flexGrow={timeBelow ? 0 : 1}
+                  flexShrink={0}
+                  justifyContent="flex-end"
+                >
+                  {typeof time === "string" ? (
+                    <Text variant="caption" color="$colorMuted">
+                      {time}
+                    </Text>
+                  ) : (
+                    time
+                  )}
+                </Row>
+              ) : null}
+            </Row>
+          </Theme>
+          {accessory ? (
+            // A zero-width anchor on the bubble's edge lets the accessory overflow outward.
+            <Row
+              position="absolute"
+              top="$none"
+              bottom="$none"
+              width="$none"
+              gap="$none"
+              justifyContent={outgoing ? "flex-end" : "flex-start"}
+              {...(outgoing ? { left: "$none" } : { right: "$none" })}
+            >
+              {accessory}
+            </Row>
+          ) : null}
+        </Animated.View>
+        {footer}
+      </Stack>
+    </Animated.View>
   );
 }
 
