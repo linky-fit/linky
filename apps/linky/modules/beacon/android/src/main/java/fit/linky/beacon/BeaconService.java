@@ -369,6 +369,8 @@ public final class BeaconService extends Service {
 		if (intent != null && ACTION_STOP.equals(intent.getAction())) {
 			getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(PREF_STOPPED_BY_USER, true).apply();
 			wanted = false;
+			contacts = List.of();
+			identity = null;
 			stopSelf();
 			return START_NOT_STICKY;
 		}
