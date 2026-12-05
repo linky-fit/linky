@@ -1,4 +1,4 @@
-// Legacy migration; removal gate in app/migrations/AGENTS.md
+// Legacy migration; removal gate in linky-core/src/react/migrations/AGENTS.md
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { drainLegacyAcceptedCashuToken } from "@linky-fit/linky-core/lib/legacyAcceptedTokenDrain";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";

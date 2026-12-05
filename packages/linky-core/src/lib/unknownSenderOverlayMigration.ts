@@ -1,4 +1,4 @@
-// Migration bridge; removal gate in app/migrations/AGENTS.md
+// Migration bridge; removal gate in linky-core/src/react/migrations/AGENTS.md
 //
 // Messages from unknown senders used to live in a device-local overlay in
 // localStorage. Each hydrated device imports its overlay into the

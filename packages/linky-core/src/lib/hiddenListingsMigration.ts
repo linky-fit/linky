@@ -1,4 +1,4 @@
-// Migration bridge; removal gate in app/migrations/AGENTS.md
+// Migration bridge; removal gate in linky-core/src/react/migrations/AGENTS.md
 //
 // Hidden listings were kept in this device's localStorage (26.11.2), then on
 // the author's contact row (`hiddenListingIdsJson`, nightly only), where a

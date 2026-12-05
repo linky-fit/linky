@@ -1,4 +1,4 @@
-// Legacy migration; removal gate in app/migrations/AGENTS.md
+// Legacy migration; removal gate in linky-core/src/react/migrations/AGENTS.md
 import * as Evolu from "@evolu/common";
 import { NonEmptyString100 } from "@linky-fit/linksync";
 import { type LinkyEvolu, LinkyEvoluSchema } from "@linky-fit/linksync/evolu";

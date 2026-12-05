@@ -1,4 +1,4 @@
-// Migration bridge; removal gate in app/migrations/AGENTS.md
+// Migration bridge; removal gate in linky-core/src/react/migrations/AGENTS.md
 import type { UnknownSendersRepository } from "@linky-fit/linksync";
 import { Effect, Schema } from "effect";
 import React from "react";

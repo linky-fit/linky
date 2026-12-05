@@ -17,7 +17,7 @@ export const useWalletResumes = ({
 }: Omit<UseWalletResumesParams, "online" | "subscribeReconnect" | "visible"> & {
   receiveCashuToken: ReceiveCashuToken | null;
 }) => {
-  // Legacy migration; removal gate in app/migrations/AGENTS.md
+  // Legacy migration; removal gate in linky-core/src/react/migrations/AGENTS.md
   React.useEffect(() => {
     if (receiveCashuToken === null) return;
     void drainLegacyAcceptedCashuToken(localStorageKv, receiveCashuToken);

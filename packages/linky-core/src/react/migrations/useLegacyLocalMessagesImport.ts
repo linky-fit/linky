@@ -1,4 +1,4 @@
-// removal gate in app/migrations/AGENTS.md
+// removal gate in linky-core/src/react/migrations/AGENTS.md
 import { Schema } from "effect";
 import React from "react";
 import {

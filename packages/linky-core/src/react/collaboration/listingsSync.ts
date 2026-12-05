@@ -130,7 +130,7 @@ export const usePeerListingsStore = (ownPubkey: Pubkey): boolean => {
     if (!hydrated || writingRef.current) return;
     const writes = peerListingsToStore(peerListings, records, ownPubkey);
     if (writes.length === 0) {
-      // Migration bridge; removal gate in app/migrations/AGENTS.md
+      // Migration bridge; removal gate in linky-core/src/react/migrations/AGENTS.md
       forgetLegacyPeerListings(kv, ownPubkey);
       return;
     }

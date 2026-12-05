@@ -109,7 +109,7 @@ export const peerListingsToStore = (
   );
 };
 
-// Migration bridge; removal gate in app/migrations/AGENTS.md
+// Migration bridge; removal gate in linky-core/src/react/migrations/AGENTS.md
 const LEGACY_STORAGE_PREFIX = "linky.listings.peers.v1.";
 
 const LegacyPeerListings = Schema.fromJsonString(
