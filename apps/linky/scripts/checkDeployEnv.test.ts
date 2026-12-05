@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deployEnvProblems } from "./checkDeployEnv";
+import { deployEnvProblems, hostedDeployEnvProblems } from "./checkDeployEnv";
 
 const npub = { EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB: "npub1operator" };
 
@@ -75,11 +75,48 @@ describe("deployEnvProblems", () => {
   });
 });
 
-it("guards the build Vercel runs", async () => {
+describe("hostedDeployEnvProblems, which a plain build runs", () => {
+  it.each([{}, { EXPO_PUBLIC_E2E: "1" }, { VERCEL_TARGET_ENV: "production" }])(
+    "checks nothing without VERCEL, as for a local or e2e build: %o",
+    (env) => {
+      expect(hostedDeployEnvProblems(env)).toEqual([]);
+    },
+  );
+
+  it("fails a hosted build that names no target", () => {
+    expect(hostedDeployEnvProblems({ VERCEL: "1" })).toEqual([
+      expect.stringContaining("VERCEL_TARGET_ENV is not set"),
+    ]);
+  });
+
+  it("checks a hosted build with a target as build:deploy does", () => {
+    expect(
+      hostedDeployEnvProblems({ VERCEL: "1", VERCEL_TARGET_ENV: "production" }),
+    ).toEqual(["EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB is not set for production"]);
+    expect(
+      hostedDeployEnvProblems({ VERCEL: "1", VERCEL_TARGET_ENV: "preview" }),
+    ).toEqual([]);
+  });
+
+  it("refuses the test hooks on a hosted build", () => {
+    expect(
+      hostedDeployEnvProblems({
+        VERCEL: "1",
+        VERCEL_TARGET_ENV: "preview",
+        EXPO_PUBLIC_E2E: "1",
+      }),
+    ).toEqual(["EXPO_PUBLIC_E2E must be unset on a hosted build"]);
+  });
+});
+
+it("guards the build Vercel runs, and the plain build where Vercel runs it", async () => {
   const vercel = await import("../vercel.json");
   const manifest = await import("../package.json");
   expect(vercel.buildCommand).toBe("bun run build:deploy");
   expect(manifest.scripts["build:deploy"]).toMatch(
     /scripts\/checkDeployEnv\.ts && bun run build$/,
+  );
+  expect(manifest.scripts.build).toMatch(
+    /^bun .*scripts\/checkDeployEnv\.ts --if-hosted && expo export/,
   );
 });
