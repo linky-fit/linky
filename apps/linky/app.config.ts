@@ -2,8 +2,10 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ConfigContext, ExpoConfig } from "expo/config";
 import {
+  AndroidConfig,
   withAndroidManifest,
   withDangerousMod,
+  withInfoPlist,
   type ConfigPlugin,
 } from "expo/config-plugins";
 
@@ -74,6 +76,74 @@ const withoutBackups: ConfigPlugin = (config) =>
     },
   );
 
+// Attributes the plugin types do not list, so they are not object literals at the use site.
+const BLUETOOTH_SCAN = {
+  "android:name": "android.permission.BLUETOOTH_SCAN",
+  "android:usesPermissionFlags": "neverForLocation",
+  "tools:targetApi": "s",
+};
+const BEACON_SERVICE = {
+  "android:name": "fit.linky.beacon.BeaconService",
+  "android:exported": "false",
+  "android:foregroundServiceType": "connectedDevice",
+  "tools:targetApi": "s",
+} as const;
+
+/** What the Capacitor shell declares for the beacon (modules/beacon), and nothing more: Bluetooth without location, its foreground service and the trade notifications. */
+const withBeacon: ConfigPlugin = (config) =>
+  withInfoPlist(
+    withAndroidManifest(config, (modConfig) => {
+      const manifest = modConfig.modResults.manifest;
+      const permissions = [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.BLUETOOTH_ADVERTISE",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
+        "android.permission.WAKE_LOCK",
+      ];
+      manifest["uses-permission"] = [
+        ...(manifest["uses-permission"] ?? []).filter(
+          ({ $ }) =>
+            !permissions.includes($["android:name"]) &&
+            $["android:name"] !== BLUETOOTH_SCAN["android:name"],
+        ),
+        { $: BLUETOOTH_SCAN },
+        ...permissions.map((name) => ({ $: { "android:name": name } })),
+      ];
+      manifest["uses-feature"] = [
+        ...(manifest["uses-feature"] ?? []).filter(
+          ({ $ }) => $["android:name"] !== "android.hardware.bluetooth_le",
+        ),
+        {
+          $: {
+            "android:name": "android.hardware.bluetooth_le",
+            "android:required": "false",
+          },
+        },
+      ];
+      const application = AndroidConfig.Manifest.getMainApplicationOrThrow(
+        modConfig.modResults,
+      );
+      application.service = [
+        ...(application.service ?? []).filter(
+          ({ $ }) => $["android:name"] !== BEACON_SERVICE["android:name"],
+        ),
+        { $: BEACON_SERVICE },
+      ];
+      return modConfig;
+    }),
+    (modConfig) => {
+      modConfig.modResults.NSBluetoothAlwaysUsageDescription =
+        "Linky uses Bluetooth to let mutual contacts nearby see each other, and to show nearby Linky users you can add.";
+      modConfig.modResults.UIBackgroundModes = [
+        "bluetooth-central",
+        "bluetooth-peripheral",
+      ];
+      return modConfig;
+    },
+  );
+
 const config: ExpoConfig = {
   name: "Linky Expo Dev",
   slug: "linky",
@@ -123,7 +193,9 @@ const linkyRelease = (projectRoot: string) => {
 };
 
 export default ({ projectRoot }: ConfigContext): ExpoConfig => {
-  const released = withoutBackups({ ...config, ...linkyRelease(projectRoot) });
+  const released = withBeacon(
+    withoutBackups({ ...config, ...linkyRelease(projectRoot) }),
+  );
   return process.env.LINKY_NATIVE_SERVICES === "local"
     ? withCleartextTraffic(released)
     : released;
