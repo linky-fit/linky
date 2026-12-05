@@ -4,11 +4,21 @@ import {
 } from "@linky-fit/linky-core/testing/appRegistry";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const marker = vi.hoisted(() => ({ refused: false }));
+const marker = vi.hoisted(() => ({
+  refused: false,
+  steps: new Array<string>(),
+}));
 vi.mock("./platform/deviceData", () => ({
   wipeDeviceData: async () => {
+    marker.steps.push("wipe");
     if (marker.refused) throw new Error("storage refused the logout marker");
   },
+}));
+vi.mock("./beacon/beaconStore", () => ({
+  beaconStore: {
+    stopBeaconForIdentityChange: () => marker.steps.push("stopBeacon"),
+  },
+  clearBeaconDeviceState: () => marker.steps.push("clearBeacon"),
 }));
 
 import { inboundLinks } from "./links/pendingLinks";
@@ -16,6 +26,7 @@ import { signOut } from "./signOut";
 
 const signOutWith = async (refused: boolean) => {
   marker.refused = refused;
+  marker.steps.length = 0;
   const reload = vi.fn();
   const base = testPlatformPorts();
   const registry = makeTestAppRegistry({
@@ -40,6 +51,11 @@ describe("signOut", () => {
     expect(result).toBe("restarting");
     expect(link).toBeNull();
     expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("stops the beacon and forgets its native state before the identity is wiped", async () => {
+    await signOutWith(false);
+    expect(marker.steps).toEqual(["stopBeacon", "clearBeacon", "wipe"]);
   });
 
   it("keeps handling links when the logout marker could not be written", async () => {

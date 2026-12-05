@@ -63,6 +63,8 @@ const fake: {
   setIdentity: Mock<(row: unknown) => Effect.Effect<void>>;
   appendNotices: Mock<(input: unknown) => Promise<void>>;
   forgetSystemLinks: Mock<() => void>;
+  /** The nsec stored each time the beacon was stopped. */
+  beaconStoppedOver: Array<string | undefined>;
 } = vi.hoisted(() => ({
   items: new Map(),
   refuseNsec: false,
@@ -71,6 +73,14 @@ const fake: {
   setIdentity: vi.fn(),
   appendNotices: vi.fn(async () => {}),
   forgetSystemLinks: vi.fn(),
+  beaconStoppedOver: [],
+}));
+
+vi.mock("../../beacon/beaconStore", () => ({
+  beaconStore: {
+    stopBeaconForIdentityChange: () =>
+      fake.beaconStoppedOver.push(fake.items.get(NOSTR_NSEC_STORAGE_KEY)),
+  },
 }));
 
 vi.mock("../../links/systemLinks", () => ({
@@ -141,6 +151,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   fake.items.clear();
+  fake.beaconStoppedOver.length = 0;
   fake.refuseNsec = false;
   fake.nsecLandsOnceRefused = false;
   fake.publishProfile.mockReset();
@@ -226,6 +237,8 @@ describe("NostrIdentityScreen", () => {
     expect(fake.forgetSystemLinks).toHaveBeenCalledOnce();
     expect(kvItems.get(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(CUSTOM_NPUB);
     expect(reload).toHaveBeenCalledOnce();
+    // The beacon stopped while the device still ran the old identity.
+    expect(fake.beaconStoppedOver).toEqual([derived]);
   });
 
   it("stays on the old identity, its runtime and queued sends untouched, and restarts nothing when the device does not keep the new one", async () => {
