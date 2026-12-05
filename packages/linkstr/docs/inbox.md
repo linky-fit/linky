@@ -109,7 +109,7 @@ const cursorStoreFor = (pubkey: Pubkey) =>
 
 ## Skipping handled wraps: `HandledWrapStore`
 
-Every restart backfills at least two days, and each wrap in that window costs two NIP-44 decryptions and two signature checks (the relay pool verifies the wrap as it arrives, the inbox the seal). That is quick in a browser, but on a phone without a JIT it is a large share of startup. An optional `HandledWrapStore` holds the wraps this device has handled for good, and the inbox skips them by wrap id before decrypting. The relays still receive the same subscription and backfill pages.
+Every restart backfills at least two days, and each wrap in that window costs two NIP-44 decryptions and three signature checks. That is quick in a browser, but on a phone without a JIT it is a large share of startup. An optional `HandledWrapStore` holds the wraps this device has handled for good, and the inbox skips them by wrap id before decrypting. The relays still receive the same subscription and backfill pages.
 
 - The inbox checks the store for each arriving wrap, after the in-session dedupe below. A known wrap is dropped as `InboxWrapDeduped` and never reaches the stream.
 - `ack` records the wrap. `ackForNow`, an unconfirmed event and a closed feed record nothing, so the wrap is delivered again on a later open.

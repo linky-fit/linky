@@ -1,5 +1,4 @@
 import { Result, Schema } from "effect";
-import { verifiedSymbol } from "nostr-tools";
 import { unwrapToRumor } from "../internal/giftWrap";
 import { SignedWrapEvent, tagValues } from "../internal/nostrEvent";
 import type { Rumor } from "../internal/nostrEvent";
@@ -12,16 +11,6 @@ export interface AuthenticatedWrap {
 }
 
 const decodeWrapResult = Schema.decodeUnknownResult(SignedWrapEvent);
-
-/**
- * Whether nostr-tools already verified this very object: the relay pool does
- * on delivery and marks it, and no wire event can carry the mark. The decoded
- * copy lacks it, and verifying again costs ~25 ms on Hermes.
- */
-const verifiedOnDelivery = (input: unknown): boolean =>
-  typeof input === "object" &&
-  input !== null &&
-  Reflect.get(input, verifiedSymbol) === true;
 
 /**
  * Vertical-neutral half of inbound processing: validate the outer wrap,
@@ -46,11 +35,7 @@ export const authenticateWrap = (
     );
   }
 
-  return unwrapToRumor(
-    wrap,
-    identity.secretKey,
-    verifiedOnDelivery(input),
-  ).pipe(
+  return unwrapToRumor(wrap, identity.secretKey).pipe(
     Result.map((rumor) => ({ wrap, rumor })),
     Result.mapError((reason) => new WrapDropped({ wrapId: wrap.id, reason })),
   );
