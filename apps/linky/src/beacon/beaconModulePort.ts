@@ -32,8 +32,8 @@ declare class LinkyBeaconModule extends NativeModule<{
   setIdentity(pubkeyHex: string): void;
   start(): void;
   stop(): void;
-  /** Resolves once advertising, scanning and the GATT server have ended. */
-  stopConfirmed(): Promise<void>;
+  /** Whether advertising, scanning and the GATT server ended in time, every advertising set confirmed by the stack. */
+  stopConfirmed(): Promise<boolean>;
   takeStoppedByUser(): boolean;
   startIdentityScan(): void;
   stopIdentityScan(): void;
@@ -147,7 +147,7 @@ export const stopBeaconModuleConfirmed = async (): Promise<boolean> => {
   if (beaconModule === null) return true;
   return Promise.race([
     beaconModule.stopConfirmed().then(
-      () => true,
+      (off) => off,
       (error: unknown) => {
         warnCallFailed(error);
         return false;
