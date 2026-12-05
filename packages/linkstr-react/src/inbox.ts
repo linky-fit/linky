@@ -50,6 +50,19 @@ export const wrapInboxCaughtUpAtom = Atom.make(
   (get): boolean => get(caughtUpOpenAtom) !== null,
 );
 
+/**
+ * How long the inbox may keep the JS thread before it lets timers, input,
+ * rendering and storage writes run. effect yields only microtasks where
+ * `setImmediate` is one (React Native), and Hermes unwraps a wrap in ~90 ms,
+ * so a backfill page would otherwise hold all of them off until it ends.
+ */
+const YIELD_AFTER_MS = 50;
+
+const nextMacrotask = Effect.callback<void>((resume) => {
+  const timer = setTimeout(() => resume(Effect.void), 0);
+  return Effect.sync(() => clearTimeout(timer));
+});
+
 const endOpen = (registry: AtomRegistry.AtomRegistry, open: object) => {
   // A disposing registry has dropped every node already and throws on writes.
   if (!registry.getNodes().has(caughtUpOpenAtom)) return;
@@ -110,7 +123,20 @@ export const wrapInboxAtom = linkstrRuntimeAtom.atom((get) => {
           );
           return delivered;
         });
-      return Stream.mapEffect(feed.events, handle);
+      let busySince = performance.now();
+      const yieldWhenBusy = Effect.suspend(() =>
+        performance.now() - busySince < YIELD_AFTER_MS
+          ? Effect.void
+          : Effect.andThen(
+              nextMacrotask,
+              Effect.sync(() => {
+                busySince = performance.now();
+              }),
+            ),
+      );
+      return Stream.mapEffect(feed.events, (delivered) =>
+        Effect.andThen(handle(delivered), Effect.as(yieldWhenBusy, delivered)),
+      );
     }),
   );
 });
