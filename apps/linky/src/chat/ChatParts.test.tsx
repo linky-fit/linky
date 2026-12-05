@@ -11,10 +11,12 @@ import type {
 } from "@linky-fit/linky-core/types/appTypes";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buttonNamed, byTestId, press } from "../../test/dom";
+import { buttonNamed, byTestId, press, typeInto } from "../../test/dom";
 import { render } from "../../test/render";
 import { ChatComposer, type ChatComposerProps } from "./ChatComposer";
 import { ChatMessageRow, type ChatRowActions } from "./ChatMessageRow";
+import type { GetContactInfo } from "./MessagePills";
+import type { MessageContactsGroupAssignment } from "@linky-fit/linky-core/react/contacts/useNpubMessageContacts";
 
 const t = (key: keyof typeof translations.en) => translations.en[key];
 
@@ -77,6 +79,7 @@ const actions = (): ChatRowActions => ({
   onOpenActions: vi.fn(),
   onReact: vi.fn(),
   onOpenNpubContact: vi.fn(),
+  onAddNpubContacts: vi.fn(),
   onCycleDisplayUnit: undefined,
   onMintIconError: vi.fn(),
   onPayPaymentRequest: vi.fn(),
@@ -110,12 +113,16 @@ const renderRows = async (
     rowActions = actions(),
     peerSeenUpToSec = 0,
     shown = true,
+    contactInfo = () => null,
+    groupAssignment = null,
   }: {
     reactions?: Map<string, LocalNostrReaction[]>;
     tokenInfo?: (text: string) => CashuTokenMessageInfo | null;
     rowActions?: ChatRowActions;
     peerSeenUpToSec?: number;
     shown?: boolean;
+    contactInfo?: GetContactInfo;
+    groupAssignment?: MessageContactsGroupAssignment | null;
   } = {},
 ) => {
   const viewModels = buildChatMessageViewModels({
@@ -150,10 +157,11 @@ const renderRows = async (
             origin: null,
             url: null,
           })}
-          getNpubMessageContactInfo={() => null}
+          getNpubMessageContactInfo={contactInfo}
           canOpenBankPaymentOfferDetails
           settleBankPaymentOfferDisabled={false}
           actions={rowActions}
+          contactsGroupAssignment={groupAssignment}
         />
       ))}
     </>,
@@ -230,6 +238,80 @@ describe("ChatMessageRow", () => {
     expect(bubbles[0]?.getAttribute("data-seen")).toBe("true");
     expect(bubbles[2]?.getAttribute("data-pending")).toBe("true");
     expect(bubbles[2]?.textContent).toContain(t("chatPendingShort"));
+  });
+
+  const contactInfo =
+    (saved: (npub: string) => boolean = () => false): GetContactInfo =>
+    (npub) => ({
+      displayName: npub,
+      isSaved: saved(npub),
+      npub,
+      pictureUrl: null,
+    });
+
+  it("adds all unique unsaved contacts from an incoming message", async () => {
+    const rowActions = actions();
+    const container = await renderRows(
+      [message("m1", { content: "npub1aaaa npub1cccc npub1aaaa" })],
+      { rowActions, contactInfo: contactInfo() },
+    );
+    await press(buttonNamed(container, t("addAllContacts")));
+    expect(rowActions.onAddNpubContacts).toHaveBeenCalledExactlyOnceWith(
+      ["npub1aaaa", "npub1cccc"],
+      "m1",
+    );
+  });
+
+  it("does not offer Add all unless two unsaved contacts are incoming", async () => {
+    const oneUnsaved = await renderRows(
+      [message("m1", { content: "npub1aaaa npub1cccc" })],
+      { contactInfo: contactInfo((npub) => npub === "npub1cccc") },
+    );
+    expect(byTestId(oneUnsaved, "chat-add-all-contacts")).toBeNull();
+    const outgoing = await renderRows(
+      [message("m2", { content: "npub1aaaa npub1cccc", direction: "out" })],
+      { contactInfo: contactInfo() },
+    );
+    expect(byTestId(outgoing, "chat-add-all-contacts")).toBeNull();
+  });
+
+  it("offers a group picker in place of Add all once the contacts are saved", async () => {
+    const onAssign = vi.fn();
+    const onDismiss = vi.fn();
+    const container = await renderRows(
+      [message("m1", { content: "npub1aaaa npub1cccc" })],
+      {
+        contactInfo: contactInfo(() => true),
+        groupAssignment: {
+          contactCount: 2,
+          groupNames: ["Friends"],
+          messageId: "m1",
+          onAssign,
+          onDismiss,
+        },
+      },
+    );
+    expect(byTestId(container, "chat-add-all-contacts")).toBeNull();
+    expect(buttonNamed(container, "Friends")).toBeNull();
+
+    await press(buttonNamed(container, t("addToGroupAction")));
+    expect(container.textContent).toContain("Add 2 contacts to a group:");
+    await press(buttonNamed(container, "Friends"));
+    expect(onAssign).toHaveBeenLastCalledWith("Friends");
+
+    await typeInto(
+      container.querySelector<HTMLInputElement>(
+        `[placeholder="${t("groupPlaceholder")}"]`,
+      ),
+      "  Family ",
+    );
+    await press(buttonNamed(container, t("add")));
+    expect(onAssign).toHaveBeenLastCalledWith("Family");
+
+    await press(
+      container.querySelector<HTMLElement>(`[aria-label="${t("close")}"]`),
+    );
+    expect(onDismiss).toHaveBeenCalledOnce();
   });
 
   it("quotes the replied message, marks an edit and leaves a placeholder for a deletion", async () => {
