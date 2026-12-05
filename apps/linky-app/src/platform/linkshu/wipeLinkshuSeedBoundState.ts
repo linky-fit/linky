@@ -7,7 +7,7 @@ export const wipeLinkshuSeedBoundState = (mnemonic: string): Promise<void> =>
   wipeSeedBoundState(
     {
       keyValueStore: localStorageKeyValueStore,
-      // The prologue migrates first; only it has a removal gate in app/migrations/AGENTS.md, the wipe stays.
+      // The prologue migrates first; only it has a removal gate in linky-core/src/react/migrations/AGENTS.md, the wipe stays.
       prepareStorage: migrateLegacyCashuLocalState,
     },
     mnemonic,

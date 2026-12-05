@@ -1,4 +1,4 @@
-// Legacy migration; removal gate in app/migrations/AGENTS.md
+// Legacy migration; removal gate in linky-core/src/react/migrations/AGENTS.md
 import { ReceiveReceipt } from "@linky-fit/linkshu";
 import type { ReceiveCashuToken } from "@linky-fit/linky-core/state/linkshu/commands";
 import {

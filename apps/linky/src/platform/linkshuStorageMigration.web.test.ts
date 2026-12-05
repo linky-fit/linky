@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Legacy migration of the Vite app (apps/linky-app); removal gate in app/migrations/AGENTS.md
+// Legacy migration of the Vite app's storage; removal gate in linky-core/src/react/migrations/AGENTS.md
 
 import { beforeEach, describe, expect, it } from "vitest";
 import { migrateLegacyCashuLocalState } from "./linkshuStorageMigration.web";

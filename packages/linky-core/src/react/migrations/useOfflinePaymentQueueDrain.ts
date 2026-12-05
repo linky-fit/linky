@@ -1,4 +1,4 @@
-// Migration bridge; removal gate in app/migrations/AGENTS.md
+// Migration bridge; removal gate in linky-core/src/react/migrations/AGENTS.md
 //
 // Older releases kept a contact payment made offline in a localStorage queue
 // behind a "Queued payment" chat placeholder and sent it once back online.

@@ -260,7 +260,7 @@ export const useContactsMessagingComposition = ({
     route,
     unknownSenders: unknownSendersRepository,
   });
-  // removal gate in app/migrations/AGENTS.md
+  // removal gate in linky-core/src/react/migrations/AGENTS.md
   useOfflinePaymentQueueDrain({
     appOwnerId,
     failedNotice: `${t("payFailed")}: ${t("payNetworkError")}`,

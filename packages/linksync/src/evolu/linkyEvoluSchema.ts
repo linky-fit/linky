@@ -25,7 +25,7 @@ const OwnerMetaId = Evolu.id("OwnerMeta");
  * `phase` on `transaction`), all of which only the lane migration reads. The
  * package's branded ids are the source of truth; only the legacy tables keep
  * ids of their own.
- * Legacy schema removal gate in app/migrations/AGENTS.md (web app).
+ * Legacy schema removal gate in linky-core/src/react/migrations/AGENTS.md (web app).
  */
 export const LinkyEvoluSchema = {
   ...LinkySchema,

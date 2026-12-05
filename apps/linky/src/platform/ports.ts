@@ -44,7 +44,7 @@ export const makePlatformPorts = (): PlatformPorts => {
         walletWork.acquireWalletWorkGuard,
       ),
     ),
-    // Before the seed, so the runtime sees the copied counters. Removal gate in app/migrations/AGENTS.md.
+    // Before the seed, so the runtime sees the copied counters. Removal gate in linky-core/src/react/migrations/AGENTS.md.
     prepareStorage: migrateLegacyCashuLocalState,
   };
   return {

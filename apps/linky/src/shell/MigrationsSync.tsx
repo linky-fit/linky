@@ -1,4 +1,4 @@
-// removal gate in app/migrations/AGENTS.md
+// removal gate in linky-core/src/react/migrations/AGENTS.md
 import { useAtomSuspense, useAtomValue } from "@linky-fit/linkstr-react";
 import { useConversationArchiveMigration } from "@linky-fit/linky-core/react/migrations/useConversationArchiveMigration";
 import { useLegacyLocalMessagesImport } from "@linky-fit/linky-core/react/migrations/useLegacyLocalMessagesImport";

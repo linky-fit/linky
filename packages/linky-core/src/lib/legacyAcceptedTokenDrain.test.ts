@@ -1,4 +1,4 @@
-// Legacy migration; removal gate in app/migrations/AGENTS.md
+// Legacy migration; removal gate in linky-core/src/react/migrations/AGENTS.md
 
 import {
   MintUnreachable,
