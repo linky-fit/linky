@@ -16,10 +16,10 @@ Run `bun run test-changed` once before you commit. It covers the workspaces the 
 
 ## E2E tests
 
-Run every Playwright suite through `bun run e2e`. The app suite lives in `apps/linky/e2e`; `bun run e2e expo` runs it on the Expo web build and `bun run e2e` on the Vite build of `apps/linky-app`, as long as that app exists. It starts a Docker stack owned by this checkout, on ports derived from its path, so other worktrees can run e2e at the same time. It passes `--build` every run; layer caching turns that into a no-op unless app code changed, and editing specs never triggers a rebuild.
+Run every Playwright suite through `bun run e2e`. The app suite lives in `apps/linky/e2e` and runs on the app's web build. It starts a Docker stack owned by this checkout, on ports derived from its path, so other worktrees can run e2e at the same time. It passes `--build` every run; layer caching turns that into a no-op unless app code changed, and editing specs never triggers a rebuild.
 
-- `bun run e2e expo e2e/<name>.spec.ts` runs the specs your change touches. Run them before you commit a change to a flow Playwright covers.
-- As the last step before you call a PR done, run the full suites (`bun run e2e expo`, `bun run e2e`, then `bun run e2e site`), one at a time, if the branch reaches linky, linky-app, linky-site or anything outside `apps/`. Changes confined to other apps need no e2e run.
+- `bun run e2e e2e/<name>.spec.ts` runs the specs your change touches. Run them before you commit a change to a flow Playwright covers.
+- As the last step before you call a PR done, run the full suites (`bun run e2e`, then `bun run e2e site`), one at a time, if the branch reaches linky, linky-site or anything outside `apps/`. Changes confined to other apps need no e2e run.
 - Add `-x` while iterating, so the run stops at the first failure.
 - After a failure, `bun run e2e --last-failed` reruns only the failed tests.
 - `bun run e2e site` runs the site suite against the same stack.
@@ -28,6 +28,6 @@ Run every Playwright suite through `bun run e2e`. The app suite lives in `apps/l
 
 Traces are kept only for failing tests: `bunx playwright show-trace apps/linky/test-results/<test>/trace.zip`.
 
-Each full app suite takes about five minutes on CI. A test that runs into the 150 s test timeout is hanging: find the wait that never resolves and leave the timeouts as they are.
+The full app suite takes about five minutes on CI. A test that runs into the 150 s test timeout is hanging: find the wait that never resolves and leave the timeouts as they are.
 
 Specs take stack endpoints from `apps/linky/e2e/helpers/stack.ts` and the mint URLs from `packages/linkshu/tests/integration/helpers.ts`; a literal `localhost` port only works on CI's default stack.

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { MOBILE_VIEWPORT, setBaseStorage } from "./helpers/appState";
 import { setRandomIdentityStorage } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
-import { expectRoute, gotoRoute, onExpoBuild } from "./helpers/routes";
+import { expectRoute, gotoRoute } from "./helpers/routes";
 import { EVOLU_RELAY_URL } from "./helpers/stack";
 
 test.use({ serviceWorkers: "block", viewport: MOBILE_VIEWPORT });
@@ -50,17 +50,15 @@ test("recommended relays stay configured while the user's own relays come and go
   await expect(rows).toHaveCount(2);
   await expect(custom).not.toContainText("Recommended");
   await expect(noBackupWarning).not.toBeVisible();
-  if (onExpoBuild()) {
-    // A path load restarts the Expo app, whose live timeline is in memory, so it opens in place.
-    await page.locator("[data-testid=topbar-back]:visible").click();
-    await expectRoute(page, "settings");
-    for (const kind of [
-      "advanced",
-      "advancedInspector",
-      "advancedInspectorTimeline",
-    ])
-      await page.locator(`[data-testid=open-${kind}]:visible`).click();
-  } else await gotoRoute(page, "advanced/inspector/timeline");
+  // A path load restarts the app, whose live timeline is in memory, so it opens in place.
+  await page.locator("[data-testid=topbar-back]:visible").click();
+  await expectRoute(page, "settings");
+  for (const kind of [
+    "advanced",
+    "advancedInspector",
+    "advancedInspectorTimeline",
+  ])
+    await page.locator(`[data-testid=open-${kind}]:visible`).click();
   await page
     .getByRole("searchbox", { name: "Filter rows" })
     .fill("evolu.serversChanged");

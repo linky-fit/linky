@@ -42,11 +42,10 @@ test("a due payment goes out at once and is linked from history", async ({
   const a = await bootAccount("A");
   const b = await bootAccount("B");
   await test.step("fund A and save both contacts", () => fundAndConnect(a, b));
-  const hash =
-    await test.step("create a daily payment bound to the default mint", async () => {
-      await openForm(a.page);
-      return saveOrder(a.page);
-    });
+  await test.step("create a daily payment bound to the default mint", async () => {
+    await openForm(a.page);
+    await saveOrder(a.page);
+  });
   await expect(detailValue(a.page, "Paid from")).toHaveText(MINT_HOST);
   expect((await readOrder(a.page)).rail).toBe("cashu");
   await test.step("nothing is paid before the due time", async () => {
@@ -64,7 +63,7 @@ test("a due payment goes out at once and is linked from history", async ({
   await test.step("the due payment sends the sats after mint fees", async () => {
     await payDue(a.page);
     await expectReceived(b.page);
-    await expectPaidHistory(a.page, hash);
+    await expectPaidHistory(a.page);
   });
   await test.step("the paid run moves the schedule to the next day", async () => {
     const order = await readOrder(a.page);
@@ -90,7 +89,7 @@ test("a due payment carries its note to the contact and both histories", async (
     await openForm(a.page);
     await a.page.getByRole("textbox", { name: "Note", exact: true }).fill(note);
   });
-  const hash = await saveOrder(a.page);
+  await saveOrder(a.page);
   await expect(detailValue(a.page, "Note")).toHaveText(note);
   await test.step("the due payment goes out on the next pass", async () => {
     await makeDue(a.page);
@@ -102,7 +101,7 @@ test("a due payment carries its note to the contact and both histories", async (
       })
       .toBe(1);
     await expectReceived(b.page);
-    await expectPaidHistory(a.page, hash);
+    await expectPaidHistory(a.page);
   });
   await test.step("the payer's history row shows the note", async () => {
     await openRoute(a.page, "wallet/history");
@@ -132,7 +131,7 @@ test("an overdue payment goes out right after the app launches", async ({
     await fundAndConnect(a, b);
     await openForm(a.page);
   });
-  const hash = await saveOrder(a.page);
+  await saveOrder(a.page);
   // Due a few seconds out, so no pass of the open app pays it before it closes.
   const due = await makeDue(a.page, nowSec() + 5);
   await test.step("keep the app closed past the due time", () =>
@@ -147,7 +146,7 @@ test("an overdue payment goes out right after the app launches", async ({
       })
       .toBe(1);
     await expectReceived(b.page);
-    await expectPaidHistory(a.page, hash);
+    await expectPaidHistory(a.page);
   });
 });
 
@@ -163,7 +162,7 @@ test("a run two devices pay at once goes out once", async ({ bootAccount }) => {
     await openRoute(a2.page, "wallet/history");
     await openForm(a.page);
   });
-  const hash = await saveOrder(a.page);
+  await saveOrder(a.page);
   await expect(shown(a2.page.getByTestId("recurring-order-card"))).toHaveCount(
     1,
   );
@@ -189,7 +188,7 @@ test("a run two devices pay at once goes out once", async ({ bootAccount }) => {
         })
         .toBe(1);
     }
-    for (const device of [a, a2]) await expectPaidHistory(device.page, hash);
+    for (const device of [a, a2]) await expectPaidHistory(device.page);
     await openRoute(a.page, "wallet");
     await openRoute(a2.page, "wallet");
     await expect
@@ -217,13 +216,13 @@ test("a contact with only a Lightning address is paid by melting the envelope", 
     await addLightningContact(a.page);
     await openForm(a.page);
   });
-  const hash = await saveOrder(a.page);
+  await saveOrder(a.page);
   expect((await readOrder(a.page)).rail).toBe("lightning");
   await test.step("the due run pays the contact's invoice once", async () => {
     await payDue(a.page);
     expect(quoteIds).toHaveLength(1);
     expect(await invoicePaid(request, quoteIds[0] ?? "")).toBe(true);
-    await expectPaidHistory(a.page, hash);
+    await expectPaidHistory(a.page);
   });
   await test.step("the paid run moves on and nothing more is paid", async () => {
     const order = await readOrder(a.page);
@@ -237,7 +236,7 @@ test("a contact with only a Lightning address is paid by melting the envelope", 
     expect(quoteIds).toHaveLength(1);
   });
   await test.step("two taps on Delete remove the payment", async () => {
-    await gotoOrder(a.page, hash);
+    await gotoOrder(a.page);
     await a.page.getByRole("button", { name: "Delete", exact: true }).click();
     await a.page
       .getByRole("button", { name: "Click once more to delete.", exact: true })

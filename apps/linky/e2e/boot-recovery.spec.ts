@@ -9,14 +9,10 @@ import { addContactByNpub, savedContactRows } from "./helpers/contacts";
 import { topUp } from "./helpers/wallet";
 import { BOOT_DIAGNOSTIC_TEST_PHRASES } from "../src/platform/bootDiagnosticSecrets.fixture";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
-import { onExpoBuild, openRoute } from "./helpers/routes";
+import { openRoute } from "./helpers/routes";
 import { shown } from "./helpers/targets";
 import { EVOLU_RELAY_URL } from "./helpers/stack";
-import {
-  EVOLU_WORKER_BUNDLE,
-  EVOLU_WORKER_REQUEST,
-  MAIN_BUNDLE,
-} from "./helpers/bundles";
+import { EVOLU_WORKER_BUNDLE, MAIN_BUNDLE } from "./helpers/bundles";
 
 test.use({ serviceWorkers: "block" });
 
@@ -128,12 +124,8 @@ test("recovers when the authenticated app never commits", async ({ page }) => {
     },
     [nsec, mnemonic],
   );
-  // Metro names the worker Db-<hash>.js, which the Vite matcher does not cover.
-  const databaseWorker = onExpoBuild()
-    ? EVOLU_WORKER_BUNDLE
-    : EVOLU_WORKER_REQUEST;
   // A database worker that never loads leaves the app waiting on it.
-  await page.route(databaseWorker, () => {
+  await page.route(EVOLU_WORKER_BUNDLE, () => {
     databaseWorkerRequests += 1;
   });
 
@@ -145,8 +137,8 @@ test("recovers when the authenticated app never commits", async ({ page }) => {
   expect(databaseWorkerRequests).toBeGreaterThanOrEqual(1);
 
   await test.step("a database worker that fails to load offers the temporary session", async () => {
-    await page.unroute(databaseWorker);
-    await page.route(databaseWorker, (route) => route.abort());
+    await page.unroute(EVOLU_WORKER_BUNDLE);
+    await page.route(EVOLU_WORKER_BUNDLE, (route) => route.abort());
     await page.reload();
     await expect(
       page.getByRole("heading", { name: "Boot error" }),
@@ -161,9 +153,7 @@ test("Evolu's SQLite rides out a pool lock failure before or after other acquisi
   page,
 }) => {
   await page.setViewportSize(MOBILE_VIEWPORT);
-  const contactCards = shown(
-    page.locator('[data-guide="contact-card"], [data-testid^=contact-row-]'),
-  );
+  const contactCards = shown(page.locator("[data-testid^=contact-row-]"));
   await setBaseStorage(page);
   await setSeedLoginStorage(page, await createSeedIdentity());
   await page.addInitScript((relay) => {

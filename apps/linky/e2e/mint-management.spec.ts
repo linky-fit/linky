@@ -18,7 +18,7 @@ import {
 import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
-import { expectRoute, onExpoBuild, openRoute, routeOf } from "./helpers/routes";
+import { expectRoute, openRoute, routeOf } from "./helpers/routes";
 import { shown } from "./helpers/targets";
 import { topUp } from "./helpers/wallet";
 import {
@@ -114,8 +114,7 @@ test("test mints can be hidden and funds move between mints", async ({
       await fundTargetToken(TARGET_TOKEN_SAT),
     );
     // The import page moves to the token list once the receive settles.
-    if (onExpoBuild()) await expectRoute(page, "wallet/tokens");
-    else await page.waitForURL(/#wallet\/tokens$/);
+    await expectRoute(page, "wallet/tokens");
     await expect
       .poll(() => readMintBalanceSat(page, targetMintUrl))
       .toBeGreaterThan(0);
@@ -175,15 +174,12 @@ test("test mints can be hidden and funds move between mints", async ({
     await shown(
       page.getByRole("button", { name: "Add mint", exact: true }),
     ).click();
-    if (onExpoBuild()) await expectRoute(page, "advanced/mints/new");
-    else await page.waitForURL(/#advanced\/mints\/new$/);
+    await expectRoute(page, "advanced/mints/new");
     // A bare host would get https:// prepended, which the local mint does not serve.
     await shown(page.getByLabel("Mint URL")).fill(targetMintUrl);
     await shown(page.getByRole("button", { name: "Add", exact: true })).click();
 
-    if (onExpoBuild())
-      await expect.poll(() => routeOf(page)).toMatch(/^advanced\/mint\//);
-    else await page.waitForURL(/#advanced\/mint\//);
+    await expect.poll(() => routeOf(page)).toMatch(/^advanced\/mint\//);
     await expect(
       shown(page.getByTestId("mint-detail-badges")).getByText("Default", {
         exact: true,

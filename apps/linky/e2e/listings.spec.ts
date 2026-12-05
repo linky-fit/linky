@@ -31,19 +31,16 @@ import {
   setBaseStorage,
   waitForNetworkReady,
 } from "./helpers/appState";
-import {
-  saveContactByNpub,
-  savedContactRows,
-  unknownContactRows,
-} from "./helpers/contacts";
+import { savedContactRows, unknownContactRows } from "./helpers/contacts";
 import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
 import {
   createSeedIdentity,
   setSeedLoginStorage,
   type SeedIdentity,
 } from "./helpers/identity";
+import { saveContact } from "./helpers/expoAccounts";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
-import { expectRoute, gotoRoute, onExpoBuild, routeOf } from "./helpers/routes";
+import { expectRoute, gotoRoute, routeOf } from "./helpers/routes";
 
 interface Account {
   context: BrowserContext;
@@ -56,14 +53,11 @@ interface Account {
 /** A `SaltedId`, which names every dynamic segment of an Expo path. */
 const SALTED = "[0-9a-f]{16}";
 
-/** The Expo build picks and uploads photos with the capabilities stage; until then its listings go without one. */
-const uploadsPhotos = () => !onExpoBuild();
-
-/** The field a chat message is typed into, in either app. */
+/** The field a chat message is typed into. */
 const chatInput = (page: Page) =>
-  page.locator('[data-guide="chat-input"], [data-testid="chat-input"]:visible');
+  page.locator('[data-testid="chat-input"]:visible');
 
-/** Sends the message being written, in either app. */
+/** Sends the message being written. */
 const sendButton = (page: Page) =>
   page.getByRole("button", { name: "Send", exact: true });
 
@@ -87,30 +81,6 @@ const stubBlossom = (page: Page) =>
     if (!body) return route.fallback();
     await route.fulfill({ headers, body, contentType: "text/plain" });
   });
-
-/** Picks a small generated PNG as the listing's photo and waits for its preview. */
-const addPhoto = async (page: Page) => {
-  const png = await page.evaluate(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 64;
-    canvas.height = 48;
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("No canvas context");
-    context.fillStyle = "#e0a030";
-    context.fillRect(0, 0, 64, 48);
-    return canvas.toDataURL("image/png").split(",")[1];
-  });
-  const fileChooser = page.waitForEvent("filechooser");
-  await page.getByTestId("listing-image-add").click();
-  await (
-    await fileChooser
-  ).setFiles({
-    name: "eggs.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(png ?? "", "base64"),
-  });
-  await expect(page.getByTestId("listing-image").locator("img")).toBeVisible();
-};
 
 const bootAccount = async (
   browser: Browser,
@@ -143,8 +113,8 @@ test("a listing and the cash intent reach a contact who saved the author back", 
 
   try {
     await test.step("A and B save each other", async () => {
-      await saveContactByNpub(a.page, b.identity.npub);
-      await saveContactByNpub(b.page, a.identity.npub);
+      await saveContact(a.page, b.identity.npub);
+      await saveContact(b.page, a.identity.npub);
     });
 
     await test.step("B has nothing from contacts yet", async () => {
@@ -160,7 +130,6 @@ test("a listing and the cash intent reach a contact who saved the author back", 
       await a.page
         .getByTestId("listing-description")
         .fill("Free range.\nPick up in Brno.");
-      if (uploadsPhotos()) await addPhoto(a.page);
       await a.page.getByTestId("listing-save").click();
       await expectRoute(a.page, "collaboration/listings");
       const own = a.page.getByTestId("own-listing");
@@ -186,10 +155,6 @@ test("a listing and the cash intent reach a contact who saved the author back", 
       await expect(peer).toContainText("90 sat");
 
       await peer.click();
-      if (uploadsPhotos())
-        await expect(
-          b.page.getByRole("img", { name: "Eggs from the garden" }),
-        ).toBeVisible();
       await expect(b.page.getByTestId("listing-description")).toHaveText(
         "Free range.\nPick up in Brno.",
       );
@@ -250,18 +215,10 @@ test("a listing and the cash intent reach a contact who saved the author back", 
       await card.click();
       await expect
         .poll(() => routeOf(a.page))
-        .toMatch(
-          onExpoBuild()
-            ? new RegExp(`^collaboration/listing/${SALTED}/m/${SALTED}$`)
-            : /^collaboration\/listings\/npub1[^/]+\/[^/]+\/m\//,
-        );
+        .toMatch(new RegExp(`^collaboration/listing/${SALTED}/m/${SALTED}$`));
       await expect(
         a.page.getByRole("heading", { name: "Eggs from the garden" }),
       ).toBeVisible();
-      if (uploadsPhotos())
-        await expect(
-          a.page.getByRole("img", { name: "Eggs from the garden" }),
-        ).toBeVisible();
       await a.page.getByRole("button", { name: "Back" }).click();
       await expect(a.page).toHaveURL(chatUrl);
     });
@@ -298,10 +255,10 @@ test("a network listing reaches a contact's contact, listed through the contact 
 
   try {
     await test.step("A and B save each other, and so do B and C", async () => {
-      await saveContactByNpub(a.page, b.identity.npub);
-      await saveContactByNpub(b.page, a.identity.npub);
-      await saveContactByNpub(b.page, c.identity.npub);
-      await saveContactByNpub(c.page, b.identity.npub);
+      await saveContact(a.page, b.identity.npub);
+      await saveContact(b.page, a.identity.npub);
+      await saveContact(b.page, c.identity.npub);
+      await saveContact(c.page, b.identity.npub);
     });
 
     await test.step("A adds a listing for the network", async () => {
@@ -346,12 +303,10 @@ test("a network listing reaches a contact's contact, listed through the contact 
       await gotoRoute(c.page, "collaboration/listings");
       await c.page.getByTestId("peer-listing").click();
       await c.page.getByTestId("listing-contact-author").click();
-      // The Expo path salts the chat id, so there only A's list below tells that C wrote as an unknown sender.
-      if (onExpoBuild())
-        await expect
-          .poll(() => routeOf(c.page))
-          .toMatch(new RegExp(`^chat/${SALTED}$`));
-      else await expect(c.page).toHaveURL(/#chat\/unknown(:|%3A)[0-9a-f]+$/);
+      // The path salts the chat id, so only A's list below tells that C wrote as an unknown sender.
+      await expect
+        .poll(() => routeOf(c.page))
+        .toMatch(new RegExp(`^chat/${SALTED}$`));
       await expect(c.page.getByTestId("chat-compose")).toContainText(
         "Old bike",
       );

@@ -51,12 +51,7 @@ import {
   stubFiatRates,
   stubThirdPartyAssets,
 } from "./helpers/network";
-import {
-  expectRoute,
-  expoRoutePath,
-  onExpoBuild,
-  openRoute,
-} from "./helpers/routes";
+import { expectRoute, expoRoutePath, openRoute } from "./helpers/routes";
 import { shown } from "./helpers/targets";
 import { topUp } from "./helpers/wallet";
 import {
@@ -172,27 +167,20 @@ const advertiseCzk = async (account: Account): Promise<void> => {
 };
 
 const walletBalance = async (page: Page): Promise<number> => {
-  // The Expo app opens the wallet in-app: a load of the old hash would reload it.
-  if (onExpoBuild()) {
-    await openRoute(page, "wallet");
-    return readBalanceSat(page);
-  }
-  const currentHash = new URL(page.url()).hash || "#wallet";
-  await page.goto("/#wallet");
-  const value = await readBalanceSat(page);
-  if (currentHash !== "#wallet") await page.goto(`/${currentHash}`);
-  return value;
+  // The app opens the wallet in-app: a load of the old hash would reload it.
+  await openRoute(page, "wallet");
+  return readBalanceSat(page);
 };
 
 const paymentQr = (page: Page) =>
   page.getByRole("img", { name: "Bank payment QR code" });
 
 /**
- * Waits until the page shows the offer's detail. The Vite hash names the
- * offer; the Expo path salts it with the page's own salt, so its last segment
- * is compared with the offer id salted on that page.
+ * Waits until the page shows the offer's detail. The path salts the offer id
+ * with the page's own salt, so its last segment is compared with the offer id
+ * salted on that page.
  */
-const expectExpoOfferDetail = async (page: Page, offerId: string) => {
+const expectOfferDetail = async (page: Page, offerId: string) => {
   const offerSegment = (
     await expoRoutePath(page, `chat/any/bank-payment-offer/${offerId}`)
   )
@@ -202,11 +190,6 @@ const expectExpoOfferDetail = async (page: Page, offerId: string) => {
     .poll(() => new URL(page.url()).pathname, { timeout: 60_000 })
     .toMatch(new RegExp(`^/chat/[^/]+/bank-payment-offer/${offerSegment}$`));
 };
-
-const offerDetailUrl = (page: Page) =>
-  new URL(page.url()).hash.match(
-    /^#chat\/([^/]+)\/bank-payment-offer\/([^/]+)$/,
-  );
 
 test("proxy payment: bank details reach exactly one acceptor, who is paid in sats", async ({
   browser,
@@ -284,11 +267,7 @@ test("proxy payment: bank details reach exactly one acceptor, who is paid in sat
           name: "spd-qr.png",
         });
 
-        if (onExpoBuild()) await expectRoute(a.page, "wallet/bank-payment");
-        else
-          await a.page.waitForURL(/#wallet\/bank-payment\//, {
-            timeout: 30_000,
-          });
+        await expectRoute(a.page, "wallet/bank-payment");
 
         // buildSpdRows renders ACC, X-VS and MSG from this fixture as rows;
         // AM/CC feed the header.
@@ -307,40 +286,25 @@ test("proxy payment: bank details reach exactly one acceptor, who is paid in sat
         await expect(cta).toBeEnabled();
         await cta.click();
 
-        if (onExpoBuild()) {
-          // The Expo path salts the offer id; A's stored bank QR record names it.
-          await expect
-            .poll(async () => (await readSpdRecords(a.page)).length, {
-              timeout: 60_000,
-            })
-            .toBe(1);
-          const [record] = await readSpdRecords(a.page);
-          if (!record) throw new Error("A stored no bank QR record");
-          await expectExpoOfferDetail(a.page, record.offerId);
-          return record.offerId;
-        }
-        await a.page.waitForURL(/#chat\/[^/]+\/bank-payment-offer\/[^/]+$/, {
-          timeout: 60_000,
-        });
-        const match = offerDetailUrl(a.page);
-        if (!match?.[1] || !match[2]) {
-          throw new Error(`invalid offer detail URL ${a.page.url()}`);
-        }
-        return decodeURIComponent(match[2]);
+        // The path salts the offer id; A's stored bank QR record names it.
+        await expect
+          .poll(async () => (await readSpdRecords(a.page)).length, {
+            timeout: 60_000,
+          })
+          .toBe(1);
+        const [record] = await readSpdRecords(a.page);
+        if (!record) throw new Error("A stored no bank QR record");
+        await expectOfferDetail(a.page, record.offerId);
+        return record.offerId;
       });
 
     await test.step("asking again for the same bank QR opens the live offer", async () => {
       await a.page.goBack();
-      if (onExpoBuild()) await expectRoute(a.page, "wallet/bank-payment");
-      else await a.page.waitForURL(/#wallet\/bank-payment\//);
+      await expectRoute(a.page, "wallet/bank-payment");
       const cta = a.page.getByRole("button", { name: "Ask 2 contacts to pay" });
       await expect(cta).toBeEnabled({ timeout: 60_000 });
       await cta.click();
-      if (onExpoBuild()) await expectExpoOfferDetail(a.page, offerId);
-      else
-        await a.page.waitForURL(new RegExp(`bank-payment-offer/${offerId}$`), {
-          timeout: 60_000,
-        });
+      await expectOfferDetail(a.page, offerId);
       expect(
         await readSpdRecords(a.page),
         "A created no second offer",
@@ -355,12 +319,7 @@ test("proxy payment: bank details reach exactly one acceptor, who is paid in sat
       // accept — the concurrent second accept this test exists for would
       // silently not happen.
       for (const account of [b, c]) {
-        if (onExpoBuild()) await expectExpoOfferDetail(account.page, offerId);
-        else
-          await account.page.waitForURL(
-            new RegExp(`bank-payment-offer/${offerId}$`),
-            { timeout: 60_000 },
-          );
+        await expectOfferDetail(account.page, offerId);
       }
       // Let both acceptances reach the relay before A can close the loser's offer.
       await a.context.setOffline(true);

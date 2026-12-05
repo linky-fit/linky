@@ -31,8 +31,8 @@ import {
   waitForMuteListOnRelay,
   watchNostrInbox,
 } from "./helpers/relay";
-import { onExpoBuild, openRoute } from "./helpers/routes";
-import { guided } from "./helpers/targets";
+import { openRoute } from "./helpers/routes";
+import { visible } from "./helpers/expoAccounts";
 
 test.use({ actionTimeout: 20_000 });
 
@@ -63,7 +63,7 @@ const openDevice = async (
 /** Each identity's contact or unknown-sender id, so a row is found by either. */
 const npubs = new Map<string, string>();
 const card = (page: Page, contactId: string) =>
-  contactRow(page, { id: contactId, npub: npubs.get(contactId) ?? "" });
+  contactRow(page, { npub: npubs.get(contactId) ?? "" });
 
 const unknownId = (identity: SeedIdentity) => {
   const id = `${UNKNOWN_CONTACT_ID_PREFIX}${npubToHex(identity.npub)}`;
@@ -84,19 +84,13 @@ const addContact = async (page: Page, identity: SeedIdentity) => {
  * stay mounted, hidden.
  */
 const expectBubbles = (page: Page, texts: ReadonlyArray<string>) =>
-  expect(
-    onExpoBuild()
-      ? page.locator("[data-testid=chat-bubble]:visible")
-      : page.getByTestId("chat-bubble"),
-  ).toHaveText(
-    (onExpoBuild() ? [...texts].reverse() : texts).map(
-      (text) => new RegExp(text),
-    ),
+  expect(page.locator("[data-testid=chat-bubble]:visible")).toHaveText(
+    [...texts].reverse().map((text) => new RegExp(text)),
   );
 
 const sendInOpenChat = async (page: Page, text: string) => {
-  await guided(page, "chat-input").fill(text);
-  await guided(page, "chat-send").click();
+  await visible(page, "chat-input").fill(text);
+  await visible(page, "chat-send").click();
   await expect
     .poll(async () =>
       (await shardRows(page, "messages", "message")).some(

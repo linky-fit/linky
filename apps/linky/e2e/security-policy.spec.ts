@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 import vercel from "../vercel.json" with { type: "json" };
 import { setBaseStorage } from "./helpers/appState";
-import { onExpoBuild } from "./helpers/routes";
 import { NOSTR_RELAY_URL } from "./helpers/stack";
 import {
   mintUrl,
@@ -15,7 +14,7 @@ test("security headers cover the shell, assets, WASM and errors", async ({
 }) => {
   // Evolu's SQLite wasm is a hashed asset, which the service worker precaches; Metro keeps its package path.
   const wasm = (await (await request.get("/sw.js")).text()).match(
-    onExpoBuild() ? /assets\/[^"]+\.wasm/ : /assets\/[\w.-]+\.wasm/,
+    /assets\/[^"]+\.wasm/,
   )?.[0];
   expect(wasm).toBeDefined();
   for (const path of [
@@ -26,10 +25,8 @@ test("security headers cover the shell, assets, WASM and errors", async ({
     "/missing-security-test",
   ]) {
     const response = await request.get(path);
-    // The Expo app routes with paths, so its server answers every unknown path with the app.
-    expect(response.status()).toBe(
-      path === "/missing-security-test" && !onExpoBuild() ? 404 : 200,
-    );
+    // The app routes with paths, so its server answers every unknown path with the app.
+    expect(response.status()).toBe(200);
     for (const { key, value } of vercel.headers[0].headers) {
       expect(response.headers()[key.toLowerCase()], `${path}: ${key}`).toBe(
         value,

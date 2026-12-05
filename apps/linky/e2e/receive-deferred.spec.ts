@@ -33,7 +33,7 @@ import {
 } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { isNostrRelay } from "./helpers/stack";
-import { onExpoBuild, openRoute, routeOf } from "./helpers/routes";
+import { openRoute, routeOf } from "./helpers/routes";
 import { shown } from "./helpers/targets";
 import { topUp } from "./helpers/wallet";
 import {
@@ -208,23 +208,13 @@ const sendTokenInChat = async (page: Page, sat: number): Promise<void> => {
     await shown(page.getByRole("button", { exact: true, name: digit })).click();
   }
   await shown(page.getByRole("button", { exact: true, name: "Issue" })).click();
-  if (onExpoBuild()) {
-    await expect
-      .poll(() => routeOf(page))
-      .toMatch(/^wallet\/token\/[0-9a-f]{16}$/);
-    await shown(page.getByRole("button", { name: "Send to Contact" })).click();
-    await expect.poll(() => routeOf(page)).toBe("contacts");
-    await shown(page.locator("[data-testid=contact-row-saved]"))
-      .first()
-      .click();
-    await expect.poll(() => routeOf(page)).toMatch(/^chat\/[0-9a-f]{16}$/);
-    return;
-  }
-  await expect(page).toHaveURL(/#wallet\/token\/(?!emit$)[A-Za-z0-9_-]+$/);
-  await page.getByRole("button", { name: "Send to Contact" }).click();
-  await page.waitForURL(/#contacts$/);
-  await page.locator("[data-guide='contact-card']").first().click();
-  await page.waitForURL(/#chat\/[^/]+$/);
+  await expect
+    .poll(() => routeOf(page))
+    .toMatch(/^wallet\/token\/[0-9a-f]{16}$/);
+  await shown(page.getByRole("button", { name: "Send to Contact" })).click();
+  await expect.poll(() => routeOf(page)).toBe("contacts");
+  await shown(page.locator("[data-testid=contact-row-saved]")).first().click();
+  await expect.poll(() => routeOf(page)).toMatch(/^chat\/[0-9a-f]{16}$/);
 };
 
 /** Holds what the app sends to the Nostr relay until the returned release. */
@@ -309,11 +299,7 @@ test("a token discarded on one device stays discarded when another device replay
       releaseRelay();
       // The replayed message shows its token as taken, so auto-accept skips it.
       await openRoute(restored.page, "contacts");
-      await shown(
-        restored.page.locator(
-          "[data-guide='contact-card'], [data-testid^=contact-row-]",
-        ),
-      )
+      await shown(restored.page.locator("[data-testid^=contact-row-]"))
         .first()
         .click({ timeout: 60_000 });
       await expect(

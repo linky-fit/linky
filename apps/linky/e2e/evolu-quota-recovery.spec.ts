@@ -9,7 +9,7 @@ import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates } from "./helpers/network";
 import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
 import { EVOLU_QUOTA_RELAY_URL, EVOLU_RELAY_URL } from "./helpers/stack";
-import { onExpoBuild, openRoute, routeOf } from "./helpers/routes";
+import { openRoute, routeOf } from "./helpers/routes";
 import { shown } from "./helpers/targets";
 import { availableProofs, topUp } from "./helpers/wallet";
 
@@ -32,10 +32,8 @@ const addRecoveryRelay = async (page: Page): Promise<void> => {
     page.getByRole("button", { name: "Reload now", exact: true }),
   );
   await expect(reloadNow).toBeVisible();
-  // The Expo app's path survives the reload, so the wallet opens once it is done.
-  if (onExpoBuild())
-    await Promise.all([page.waitForEvent("load"), reloadNow.click()]);
-  else await reloadNow.click();
+  // The path survives the reload, so the wallet opens once it is done.
+  await Promise.all([page.waitForEvent("load"), reloadNow.click()]);
   await openRoute(page, "wallet");
   await waitForNetworkReady(page);
 };
@@ -99,14 +97,9 @@ test("adding a relay with capacity syncs quota-rejected token history and spent 
         await shown(
           source.page.getByRole("button", { name: "Issue", exact: true }),
         ).click();
-        if (onExpoBuild())
-          await expect
-            .poll(() => routeOf(source.page))
-            .toMatch(/^wallet\/token\/[0-9a-f]{16}$/);
-        else
-          await expect(source.page).toHaveURL(
-            /#wallet\/token\/(?!emit$)[A-Za-z0-9_-]+$/,
-          );
+        await expect
+          .poll(() => routeOf(source.page))
+          .toMatch(/^wallet\/token\/[0-9a-f]{16}$/);
       }
       await openRoute(source.page, "evolu-servers");
       await expect(shown(source.page.getByRole("alert"))).toContainText(

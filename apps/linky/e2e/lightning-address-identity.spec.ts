@@ -33,9 +33,10 @@ import {
   sendDirectMessage,
   watchNostrInbox,
 } from "./helpers/relay";
-import { expectRoute, onExpoBuild, openRoute } from "./helpers/routes";
-import { guided, shown } from "./helpers/targets";
+import { expectRoute, openRoute } from "./helpers/routes";
+import { shown } from "./helpers/targets";
 import { topUp } from "./helpers/wallet";
+import { visible } from "./helpers/expoAccounts";
 
 const ADDRESS_HOST = "pay.test";
 const TARGET_MINT_URL =
@@ -134,22 +135,17 @@ const addContactByLightningAddress = async (
 ): Promise<string> => {
   const before = new Set((await liveContacts(page)).map((row) => row.id));
   await openRoute(page, "contacts");
-  await guided(page, "contact-add-button").first().click();
-  if (onExpoBuild()) await expectRoute(page, "contact/new");
-  else await page.waitForURL(/#contact\/new$/);
-  const search = guided(page, "contact-search-input");
+  await visible(page, "contact-add-button").first().click();
+  await expectRoute(page, "contact/new");
+  const search = visible(page, "contact-search-input");
   await search.fill(address);
   await search.press("Enter");
   await page
     .getByRole("button", { name: "Save lightning address", exact: true })
     .click({ timeout: 30_000 });
   await page.getByLabel("Name").fill(name);
-  // The Expo form saves from its top bar.
-  await (
-    onExpoBuild()
-      ? guided(page, "contact-save")
-      : page.getByRole("button", { name: "Add", exact: true })
-  ).click();
+  // The form saves from its top bar.
+  await visible(page, "contact-save").click();
   let id = "";
   await expect
     .poll(async () => {
@@ -240,7 +236,7 @@ test("a copied address neither takes over a contact nor receives its payments, a
         `contact/${encodeURIComponent(aliceId)}/pay`,
       );
       await enterAmount(victim.page, PAYMENT_SAT);
-      await guided(victim.page, "pay-send").click();
+      await visible(victim.page, "pay-send").click();
 
       await openRoute(alice.page, "wallet");
       await expect
@@ -253,10 +249,9 @@ test("a copied address neither takes over a contact nor receives its payments, a
     await test.step("Bob is paid over Lightning", async () => {
       await openRoute(victim.page, `contact/${encodeURIComponent(bobId)}/pay`);
       await enterAmount(victim.page, PAYMENT_SAT);
-      await guided(victim.page, "pay-send").click();
-      // The Expo path holds no address; the pay screen takes it from memory.
-      if (onExpoBuild()) await expectRoute(victim.page, "payln");
-      else await expect(victim.page).toHaveURL(/#payln\/bob%40pay\.test$/);
+      await visible(victim.page, "pay-send").click();
+      // The path holds no address; the pay screen takes it from memory.
+      await expectRoute(victim.page, "payln");
       // Paying a chosen contact still names it.
       await expect(
         shown(victim.page.getByText("Bob", { exact: true })),

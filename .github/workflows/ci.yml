@@ -159,9 +159,8 @@ jobs:
           path: dist/npm/*.tgz
           if-no-files-found: error
 
-  # The suite of apps/linky on its Expo web build, then on the Vite build of
-  # apps/linky-app until that app is removed; one job, because releases and
-  # hotfixes require a check named app-e2e.
+  # The suite of apps/linky on its web build; releases and hotfixes require a
+  # check named app-e2e.
   app-e2e:
     needs: changes
     if: needs.changes.outputs.linky-e2e == 'true'
@@ -195,17 +194,10 @@ jobs:
               --set 'npubcash-server.cache-from=type=gha,scope=npubcash-server' \
               --set 'npubcash-server.cache-to=type=gha,scope=npubcash-server,mode=max' \
               --load &
-            expo=$!
-            # The Vite build, until apps/linky-app is removed.
-            docker buildx bake -f docker-compose.dev.yml linky-app \
-              --set 'linky-app.cache-from=type=gha,scope=linky-app' \
-              --set 'linky-app.cache-to=type=gha,scope=linky-app,mode=max' \
-              --load &
-            vite=$!
+            build=$!
             status=0
             wait "$pull" || status=$?
-            wait "$expo" || status=$?
-            wait "$vite" || status=$?
+            wait "$build" || status=$?
             echo "$status" > /tmp/prepare-images.status
           } &> /tmp/prepare-images.log &
 
@@ -219,8 +211,8 @@ jobs:
 
       # Runs here rather than in the image builds, overlapping the background
       # image prep while still failing the `app-e2e` check that gates releases.
-      - name: Typecheck the web apps
-        run: bun run --filter @linky-fit/linky --filter @linky-fit/linky-app typecheck
+      - name: Typecheck the web app
+        run: bun run --filter @linky-fit/linky typecheck
 
       - name: Resolve Playwright version
         id: playwright-version
@@ -239,7 +231,7 @@ jobs:
         working-directory: apps/linky
         run: bunx playwright install --with-deps --only-shell chromium
 
-      - name: Start local stack with the Expo build
+      - name: Start local stack
         env:
           LINKY_E2E_WEB_BUNDLER: expo
           LINKY_E2E_WEB_IMAGE: linky-app-expo
@@ -249,19 +241,9 @@ jobs:
           [ "$(cat /tmp/prepare-images.status)" -eq 0 ]
           docker compose -f docker-compose.dev.yml --profile e2e up -d --wait --no-build
 
-      - name: Run e2e tests on the Expo build
+      - name: Run e2e tests
         working-directory: apps/linky
-        run: bunx playwright test --project=expo --output=test-results/expo
-
-      # The Vite build of apps/linky-app, until that app is removed.
-      - name: Serve the Vite build
-        if: ${{ !cancelled() && steps.playwright-version.outcome == 'success' }}
-        run: docker compose -f docker-compose.dev.yml --profile e2e up -d --wait --no-build linky-app
-
-      - name: Run e2e tests on the Vite build
-        if: ${{ !cancelled() && steps.playwright-version.outcome == 'success' }}
-        working-directory: apps/linky
-        run: bunx playwright test --project=local-stack --output=test-results/vite
+        run: bunx playwright test
 
       - name: Dump service logs
         if: failure()
@@ -330,7 +312,16 @@ jobs:
   # Skipped jobs count as passed, so a path-scoped run can still satisfy the ruleset.
   ci-ok:
     if: always()
-    needs: [changes, lint, unit-tests, linkshu-integration, npm-packages, app-e2e, site-e2e]
+    needs:
+      [
+        changes,
+        lint,
+        unit-tests,
+        linkshu-integration,
+        npm-packages,
+        app-e2e,
+        site-e2e,
+      ]
     runs-on: ubuntu-latest
 
     steps:

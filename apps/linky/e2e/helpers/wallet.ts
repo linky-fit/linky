@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
-import { onExpoBuild, openRoute } from "./routes";
-import { guided, shown } from "./targets";
+import { visible } from "./expoAccounts";
+import { openRoute } from "./routes";
+import { shown } from "./targets";
 
 /**
  * Types the amount, opens the invoice, and leaves before the claim completes,
@@ -19,15 +20,13 @@ export const topUp = async (page: Page, sats: number): Promise<void> => {
       new URL(response.url()).pathname === "/v1/mint/quote/bolt11",
     { timeout: 60_000 },
   );
-  await guided(page, "topup-show-invoice").click();
+  await visible(page, "topup-show-invoice").click();
   await quoteCreated;
   await openRoute(page, "wallet");
 };
 
-/** The proofs page's available section; the Expo screen leaves it unlabelled, so its title names it. */
+/** The proofs page's available section; the screen leaves it unlabelled, so its title names it. */
 export const availableProofs = (page: Page) =>
-  onExpoBuild()
-    ? shown(page.getByTestId("proof-section-title")).filter({
-        hasText: "Available ·",
-      })
-    : page.getByLabel("Available", { exact: true });
+  shown(page.getByTestId("proof-section-title")).filter({
+    hasText: "Available ·",
+  });

@@ -7,8 +7,8 @@ import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { NOSTR_RELAY_URL } from "./helpers/stack";
 import { watchNostrInbox } from "./helpers/relay";
 import { shardRows } from "./helpers/linkyHooks";
-import { expectRoute, onExpoBuild, openRoute } from "./helpers/routes";
-import { guided, shown } from "./helpers/targets";
+import { expectRoute, openRoute } from "./helpers/routes";
+import { shown } from "./helpers/targets";
 import {
   ExternalWallet,
   mintToken,
@@ -19,6 +19,7 @@ import {
   mintUrl,
   targetMintUrl,
 } from "../../../packages/linkshu/tests/integration/helpers";
+import { visible } from "./helpers/expoAccounts";
 
 test.use({
   viewport: { width: 390, height: 844 },
@@ -37,8 +38,7 @@ const enterAmount = async (page: Page, amount: number) => {
 const importFunds = async (page: Page, mint: string, amount: number) => {
   await openRoute(page, "wallet/token/new");
   await shown(page.locator("textarea")).fill(await mintToken(mint, amount));
-  if (onExpoBuild()) await expectRoute(page, "wallet/tokens");
-  else await expect(page).toHaveURL(/#wallet\/tokens$/);
+  await expectRoute(page, "wallet/tokens");
 };
 
 const chooseDefaultMint = async (page: Page, mint: string) => {
@@ -53,25 +53,10 @@ const chooseDefaultMint = async (page: Page, mint: string) => {
 };
 
 const pasteRequest = async (page: Page, request: string) => {
-  // The Expo Send button opens the screen that takes pasted text; its scanner comes later.
-  if (onExpoBuild()) {
-    await openRoute(page, "wallet/pay");
-    await guided(page, "manual-pay-input").fill(request);
-    await guided(page, "manual-pay-continue").click();
-    return;
-  }
-  await page.goto("/#wallet");
-  await page.evaluate((text) => {
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { readText: async () => text, writeText: async () => {} },
-    });
-  }, request);
-  await page.getByRole("button", { name: "Send", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: "Send", exact: true })
-    .getByRole("button", { name: "Paste", exact: true })
-    .click();
+  // The screen that takes pasted text.
+  await openRoute(page, "wallet/pay");
+  await visible(page, "manual-pay-input").fill(request);
+  await visible(page, "manual-pay-continue").click();
 };
 
 const scenarios = [
@@ -163,15 +148,10 @@ for (const scenario of scenarios) {
         await shown(page.getByLabel("Amount", { exact: true })).fill(
           String(amount),
         );
-        // The Expo pay screen below the amount dialog has its own Continue.
-        await (
-          onExpoBuild()
-            ? shown(page.getByRole("dialog")).getByRole("button", {
-                name: "Continue",
-                exact: true,
-              })
-            : button(page, "Continue")
-        ).click();
+        // The pay screen below the amount dialog has its own Continue.
+        await shown(page.getByRole("dialog"))
+          .getByRole("button", { name: "Continue", exact: true })
+          .click();
       }
       if ("lightning" in scenario) {
         await expect(
@@ -291,7 +271,6 @@ test("external wallet: 7 Linky QR and conversation requests, 8 bare token, 9 wro
       page,
       nip19.npubEncode(external.pubkey),
     );
-    const conversationUrl = page.url();
     await openRoute(page, "wallet/topup");
     await enterAmount(page, 8);
     await page.evaluate(() => {
@@ -304,7 +283,7 @@ test("external wallet: 7 Linky QR and conversation requests, 8 bare token, 9 wro
         },
       });
     });
-    await guided(page, "topup-show-invoice").click();
+    await visible(page, "topup-show-invoice").click();
     await shown(page.getByTestId("topup-invoice-copy")).click();
     const copied = await page.evaluate(() =>
       sessionStorage.getItem("test.nut18.clipboard"),
@@ -324,10 +303,7 @@ test("external wallet: 7 Linky QR and conversation requests, 8 bare token, 9 wro
       contentType: "application/json",
     });
 
-    const expectTopupInvoice = () =>
-      onExpoBuild()
-        ? expectRoute(page, "wallet/topup/invoice")
-        : expect(page).toHaveURL(/#wallet\/topup\/invoice$/);
+    const expectTopupInvoice = () => expectRoute(page, "wallet/topup/invoice");
 
     await test.step("8 a bare token is received without completing the open topup", async () => {
       await external.sendText(
@@ -361,17 +337,15 @@ test("external wallet: 7 Linky QR and conversation requests, 8 bare token, 9 wro
     });
     await test.step("7 the matching payload completes the QR topup", async () => {
       await external.pay(request);
-      if (onExpoBuild()) await expectRoute(page, "wallet");
-      else await expect(page).toHaveURL(/#wallet$/);
+      await expectRoute(page, "wallet");
       await expect.poll(() => readBalanceSat(page)).toBe(24);
     });
     await test.step("7 a conversation request is decoded and paid independently", async () => {
-      if (onExpoBuild()) await openRoute(page, `chat/${contactId}`);
-      else await page.goto(conversationUrl);
-      await guided(page, "chat-request").click();
+      await openRoute(page, `chat/${contactId}`);
+      await visible(page, "chat-request").click();
       await enterAmount(page, 8);
-      // The Expo request screen sends from the same button as a payment.
-      await guided(page, onExpoBuild() ? "pay-send" : "request-send").click();
+      // The request screen sends from the same button as a payment.
+      await visible(page, "pay-send").click();
       await expect
         .poll(
           () =>

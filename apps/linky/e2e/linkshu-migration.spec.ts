@@ -47,7 +47,7 @@ import { openRoute } from "./helpers/routes";
 import { shown } from "./helpers/targets";
 import { availableProofs } from "./helpers/wallet";
 
-/** VITE_MAIN_MINT_URL baked into the e2e image (docker-compose.dev.yml). */
+/** EXPO_PUBLIC_MAIN_MINT_URL baked into the e2e image (docker-compose.dev.yml). */
 const MINT_URL = mintUrl;
 const UNIT = "sat";
 
