@@ -29,7 +29,10 @@ import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 import { NonBlankString } from "@linky-fit/linky-core/utils/schema";
 
 type NativeNotificationPermissionState =
-  "denied" | "granted" | "prompt" | "unsupported";
+  | "denied"
+  | "granted"
+  | "prompt"
+  | "unsupported";
 
 interface NativeScanResult {
   cancelled: boolean;
