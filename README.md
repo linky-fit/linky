@@ -5,7 +5,7 @@ A Bun monorepo for local-first Bitcoin apps on Nostr, Cashu and Evolu: the Linky
 ## Linky
 
 [![Linky release](https://img.shields.io/github/v/release/linky-fit/linky?label=release&filter=linky-v*)](https://github.com/linky-fit/linky/releases/latest)
-[![app.linky.fit](https://img.shields.io/github/package-json/v/linky-fit/linky/linky-production?filename=apps/linky-app/package.json&label=app.linky.fit)](https://app.linky.fit)
+[![app.linky.fit](https://img.shields.io/github/package-json/v/linky-fit/linky/linky-production?filename=apps/linky/package.json&label=app.linky.fit)](https://app.linky.fit)
 [![linky.fit](https://img.shields.io/github/deployments/linky-fit/linky/Production%20%E2%80%93%20linky-website?label=linky.fit)](https://github.com/linky-fit/linky/deployments/Production%20%E2%80%93%20linky-website)
 [![push.linky.fit](https://img.shields.io/github/deployments/linky-fit/linky/push?label=push.linky.fit)](https://github.com/linky-fit/linky/deployments/push)
 
@@ -24,9 +24,10 @@ A mobile-first PWA for contacts, private Nostr messaging and Lightning/Cashu pay
 
 ### Code
 
-- [`apps/linky-app`](./apps/linky-app/): the PWA; changes in [`CHANGELOG.md`](./apps/linky-app/CHANGELOG.md)
+- [`apps/linky`](./apps/linky/AGENTS.md): the app for the web, iOS and Android (Expo); changes in [`CHANGELOG.md`](./apps/linky/CHANGELOG.md)
+- [`apps/linky-app`](./apps/linky-app/): the Vite PWA the Expo app replaces
 - [`apps/linky-site`](./apps/linky-site/): the website `linky.fit`
-- [`apps/native-shell`](./apps/native-shell/README.md): Android and iOS builds, signing, push setup
+- [`apps/native-shell`](./apps/native-shell/README.md): the Capacitor Android and iOS builds of the Vite PWA, signing, push setup
 - [`apps/desktop`](./apps/desktop/README.md): macOS desktop shell
 - [`apps/push`](./apps/push/README.md): Web Push and FCM service at `push.linky.fit`
 - [`apps/npubcash-v1`](./apps/npubcash-v1/README.md): temporary npub.cash v1 API for old apps beside upstream v3 at `npub.linky.fit` (#694)
@@ -84,7 +85,8 @@ Requirements: Bun and Docker (local Nostr relay, Evolu relay, FakeWallet Cashu m
 
 ```bash
 bun install
-bun run dev           # Docker stack, Linky app on :5173, push service on :8787
+bun run dev           # Docker stack, Linky web app on :5290, push service on :8787
+bun run dev:vite      # the same with the Vite app on :5173
 bun run fazole:dev    # Fazole app on :5280; needs the Docker stack `bun run dev` starts
 bun run onchain-operator:dev  # on-chain operator console on :5295; also needs `bun run bitcoin:up`
 bun run test          # unit tests in every workspace
@@ -110,7 +112,8 @@ bun run bitcoin:down                          # stop it; chain and wallets stay 
 End-to-end tests (Playwright against a Docker stack owned by the checkout, so worktrees can run them side by side):
 
 ```bash
-bun run e2e          # linky-app suite; extra args go to Playwright
+bun run e2e expo     # the app suite (apps/linky/e2e) on the Expo web build; extra args go to Playwright
+bun run e2e          # the same suite on the Vite build of apps/linky-app
 bun run e2e site     # linky-site suite
 bun run e2e down     # stop the stack and drop its data
 ```

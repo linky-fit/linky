@@ -17,7 +17,7 @@ The desktop shell loads `app.linky.fit`, so it follows the Linky app release.
 
 ## CI gates every release
 
-`ci.yml` has six checks: `lint` (typecheck, ESLint and Prettier for the whole repo), `unit-tests` (every workspace), `linkshu-integration`, `npm-packages`, `app-e2e` and `site-e2e`. Pushes to `main` and `hotfix/**` run all six. Pull requests and merge-queue groups skip the jobs their change cannot affect: anything outside `apps/` runs all six, `apps/linky-app` or `apps/linky-site` adds the two e2e suites to `lint` and `unit-tests`, and any other app runs only `lint` and `unit-tests`. The `main` ruleset merges through a merge queue and requires `ci-ok`, which fails if any job that ran failed.
+`ci.yml` has six checks: `lint` (typecheck, ESLint and Prettier for the whole repo), `unit-tests` (every workspace), `linkshu-integration`, `npm-packages`, `app-e2e` (the suite of `apps/linky/e2e` on the Expo web build, then on the Vite build of `apps/linky-app` while it exists) and `site-e2e`. Pushes to `main` and `hotfix/**` run all six. Pull requests and merge-queue groups skip the jobs their change cannot affect: anything outside `apps/` runs all six, `apps/linky`, `apps/linky-app` or `apps/linky-site` adds the two e2e suites to `lint` and `unit-tests`, and any other app runs only `lint` and `unit-tests`. The `main` ruleset merges through a merge queue and requires `ci-ok`, which fails if any job that ran failed.
 
 Release workflows run no tests. They ship a commit only after `.github/actions/require-ci` confirms that all six checks succeeded on it, so a release always ships code its CI run tested. It waits up to 45 minutes for checks that are still running or not yet started, and fails as soon as one fails.
 
@@ -31,8 +31,8 @@ One release ships the web app to `app.linky.fit`, the Android app to Google Play
 
 ### Release
 
-1. On a branch from `main`, move the `[Unreleased]` entries in `apps/linky-app/CHANGELOG.md` under `## [<version>] - <date>`, `en-US` first, then `cs-CZ`. Each language becomes the Google Play notes and must stay within 500 characters; `apps/native-shell/scripts/extract-release-notes.sh <version> /tmp/notes <locale>` checks it. Leave an empty `## [Unreleased]` above.
-2. Set `version` in `apps/linky-app/package.json` and in the `apps/linky-app` entry of `bun.lock`, which `bun install` leaves alone.
+1. On a branch from `main`, move the `[Unreleased]` entries in `apps/linky/CHANGELOG.md` under `## [<version>] - <date>`, `en-US` first, then `cs-CZ`. Each language becomes the Google Play notes and must stay within 500 characters; `scripts/extract-release-notes.sh <version> /tmp/notes <locale>` checks it. Leave an empty `## [Unreleased]` above.
+2. Set `version` in `apps/linky/package.json` and in the `apps/linky` entry of `bun.lock`, which `bun install` leaves alone. Both web apps, the desktop app, the site and the Android shell read it there.
 3. Open a PR and merge it once its checks pass.
 
 `CI` runs on the merged commit. When it succeeds, `release-linky.yml` starts, confirms the six checks, and, because `linky-v<version>` has no tag yet:
@@ -62,6 +62,8 @@ Don't open a PR from a hotfix branch; the push already runs `CI`, and a PR would
 
 Use Instant Rollback in the Vercel linky-app project. It lasts until the next release moves `linky-production`. Google Play and Zapstore have no rollback; ship a hotfix instead.
 
+The Expo build routes with paths, the Vite build with `#` routes and serves nothing but its files. A tab of the Expo build that takes a Vite build's worker reloads at `/` when the server answers its path with 404, so a rollback from the Expo build to a Vite deployment lands on the app; a bookmark of an Expo path opened on a Vite deployment still gets its 404.
+
 ### Moving to Evolu 8
 
 The first release on Evolu 8 moves each device's Evolu 7 database into Evolu 8 on its first start, then deletes it. It ships differently from other releases:
@@ -72,14 +74,14 @@ The first release on Evolu 8 moves each device's Evolu 7 database into Evolu 8 o
 4. Don't roll `app.linky.fit` back to an Evolu 7 build. Any Evolu 8 writes that have not synced to a relay (or are local-only) will not be visible after a rollback: on a device with a stored app mnemonic, Evolu 7 starts with an empty database of the same owner and syncs back only what reached a relay (and the next Evolu 8 start moves it again); a session without one (`linky-anon`) gets a new owner from that build, and Evolu 8 leaves that database behind.
 5. Fazole moves with its next release the same way, after the relays.
 
-`apps/linky-app/tests/evolu7-migration.spec.ts` runs the Evolu 7 build, then this one, on one browser profile. It takes that build's files from `LINKY_E2E_EVOLU7_DIST` and skips without them. Build them from the last Evolu 7 release with the e2e stack's endpoints, the build arguments `docker-compose.dev.yml` gives the `linky-app` service, then copy them out of the image:
+`apps/linky/e2e/evolu7-migration.spec.ts` runs the Evolu 7 build, then this one, on one browser profile. It takes that build's files from `LINKY_E2E_EVOLU7_DIST` and skips without them. Build them from the last Evolu 7 release with the e2e stack's endpoints, the build arguments `docker-compose.dev.yml` gives the `linky-app` service, then copy them out of the image:
 
 ```bash
 git archive linky-v26.11.4 | docker build -t linky-app:evolu7 -f docker/linky-app/Dockerfile \
   --build-arg VITE_E2E=1 --build-arg VITE_ALLOW_INSECURE_LOCALHOST_RELAYS=1 \
   --build-arg VITE_EVOLU_SERVER_URLS=ws://localhost:<evolu port> ... -
 docker cp "$(docker create linky-app:evolu7)":/usr/share/nginx/html/. <dir>
-LINKY_E2E_EVOLU7_DIST=<dir> bun run e2e tests/evolu7-migration.spec.ts
+LINKY_E2E_EVOLU7_DIST=<dir> bun run e2e e2e/evolu7-migration.spec.ts
 ```
 
 Evolu 7 and Evolu 8 sync with each other, but an Evolu 7 device receives none of an owner's changes while one of them is stamped more than five minutes ahead of its clock, so ask users to update every device.
@@ -133,7 +135,8 @@ Like the site, the push server ships ahead of the app and must keep working with
 
 ## Vercel and GitHub setup
 
-- Linky app project: root directory `apps/linky-app`, production branch `linky-production` with domain `app.linky.fit` and no Deployment Checks, because `release-linky.yml` gates it. Custom Environment `nightly` tracks `main` with domain `nightly.app.linky.fit`, the same environment variables as Production and no Deployment Protection on its domain.
+- Linky app project: production branch `linky-production` with domain `app.linky.fit` and no Deployment Checks, because `release-linky.yml` gates it. Custom Environment `nightly` tracks `main` with domain `nightly.app.linky.fit`, the same environment variables as Production and no Deployment Protection on its domain. With root directory `apps/linky` it deploys the Expo web build: `apps/linky/vercel.json` holds the build, the output directory, the headers, the rewrites and the functions of `apps/linky/api`, and the environment holds the `EXPO_PUBLIC_*` variables below. With root directory `apps/linky-app` it deploys the Vite build from the `VITE_*` variables of the same names.
+- The Expo build's variables: `EXPO_PUBLIC_NOSTR_RELAYS`, `EXPO_PUBLIC_NOSTR_SEARCH_RELAYS`, `EXPO_PUBLIC_EVOLU_SERVER_URLS`, `EXPO_PUBLIC_MAIN_MINT_URL`, `EXPO_PUBLIC_PUSH_SERVER_URL` (the Vite build also read `VITE_NOTIFICATION_SERVER_URL`), `EXPO_PUBLIC_BLOSSOM_SERVER_URL`, `EXPO_PUBLIC_NPUB_CASH_SERVER_URL`, `EXPO_PUBLIC_NPUB_CASH_UPSTREAM_URL` and `EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB`. They set only a fresh origin's defaults; relay and Evolu server lists are user settings. A Production or nightly build fails without `EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB` or with `EXPO_PUBLIC_ALLOW_INSECURE_LOCALHOST_RELAYS`; `EXPO_PUBLIC_E2E` stays unset. The build reads its commit from `VERCEL_GIT_COMMIT_SHA`, which needs the system environment variables exposed.
 - Linky site project: root directory `apps/linky-site`, Deployment Checks `lint`, `unit-tests` and `site-e2e`.
 - Fazole app project: production branch `fazole-production` and no Deployment Checks, because `release-fazole.yml` gates it. Custom Environment `nightly` tracks `main` with domain `nightly.app.fazole.fit` and no Deployment Protection on its domain, like the Linky app's.
 - Fazole site project: Deployment Checks `lint` and `unit-tests`.
@@ -144,6 +147,6 @@ Like the site, the push server ships ahead of the app and must keep working with
 - Tags `linky-v*`, `fazole-v*` and `packages-v*`, and the `v*` tags of releases before the rename, have a ruleset that restricts updates and deletions. Creation stays open, because the releases create their tags with `GITHUB_TOKEN`.
 - The `zapstore` environment admits `main` and `linky-v*` tags, so a release run started from a tag can publish.
 - npm: the trusted publisher of all three packages names `release-npm.yml`, with no environment or the `npm` environment.
-- The README's app version badges read `version` from `apps/linky-app/package.json` on `linky-production` and `apps/fazole-app/package.json` on `fazole-production`. The other badges read GitHub deployments: `Production – linky-website` and `Production – fazole-site` (Vercel), `push` (`release-push.yml`) and `npm` (`release-npm.yml`). A job using an environment records a deployment, and GitHub creates the `push` and `npm` environments on their first run.
+- The README's app version badges read `version` from `apps/linky/package.json` on `linky-production` and `apps/fazole-app/package.json` on `fazole-production`. The other badges read GitHub deployments: `Production – linky-website` and `Production – fazole-site` (Vercel), `push` (`release-push.yml`) and `npm` (`release-npm.yml`). A job using an environment records a deployment, and GitHub creates the `push` and `npm` environments on their first run.
 
 Pull requests keep their preview deployments.

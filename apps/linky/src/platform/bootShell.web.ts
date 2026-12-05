@@ -4,8 +4,8 @@ import {
 } from "./bootDiagnosticRedaction.web";
 
 /*
- * The Expo web build's HTML shell, the Vite app's inline script in
- * apps/linky-app/index.html: scripts/buildBootShell.ts inlines it into the
+ * The Expo web build's HTML shell, the Vite app's inline script in its
+ * index.html: scripts/buildBootShell.ts inlines it into the
  * exported index.html, so it runs even when the app's bundle never loads. A
  * boot that does not mount within the watchdog reloads once, after removing
  * the service worker and the caches so the reload fetches the app again; a

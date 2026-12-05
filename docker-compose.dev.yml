@@ -1,4 +1,4 @@
-# Local dev services for `bun run dev` (see apps/linky-app/.env.development).
+# Local dev services for `bun run dev` (see apps/linky/.env.development).
 # Run attached in a separate terminal with `bun run dev:services`.
 services:
   nostr-relay:
