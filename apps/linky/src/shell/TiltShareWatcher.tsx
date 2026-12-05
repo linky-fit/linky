@@ -5,16 +5,20 @@ import { showProfileQrOnTiltAtom } from "@linky-fit/linky-core/state/shell/devic
 import { profileShareOverlayOpenAtom } from "@linky-fit/linky-core/state/shell/overlays";
 import { scanIsOpenAtom } from "@linky-fit/linky-core/state/shell/scan";
 import { useCurrentRoute } from "../navigation/navigate";
-import { subscribeGravityY } from "../platform/motionSensors";
+import {
+  subscribeGravityY,
+  useMotionSensorsAllowed,
+} from "../platform/motionSensors";
 
-/** Shows the contact card while the phone is held top-down, when the setting is on and the scanner is closed. */
+/** Shows the contact card while the phone is held top-down, when the setting is on, the scanner is closed and the platform lets the sensors run. */
 export function TiltShareWatcher() {
   const routeKind = useCurrentRoute()?.kind ?? "";
   const tiltEnabled = useAtomValue(showProfileQrOnTiltAtom);
   const scanIsOpen = useAtomValue(scanIsOpenAtom);
+  const sensorsAllowed = useMotionSensorsAllowed();
   const setOverlayOpen = useAtomSet(profileShareOverlayOpenAtom);
   useTopDownTilt({
-    enabled: tiltEnabled && !scanIsOpen,
+    enabled: tiltEnabled && !scanIsOpen && sensorsAllowed,
     subscribeGravityY,
     onChange: (topDown) => {
       setOverlayOpen(topDown);
