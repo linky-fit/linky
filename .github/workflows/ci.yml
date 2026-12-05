@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   # Pushes run everything: require-ci and Vercel need every check on the commit
-  # they ship. Anything outside apps/ counts as shared, and both Linky apps import linky-site.
+  # they ship. Anything outside apps/ counts as shared, and apps/linky imports linky-site.
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -41,7 +41,7 @@ jobs:
             changed=$(git diff --name-only "$BASE" HEAD)
             echo "$changed"
             grep -qv '^apps/' <<< "$changed" || shared=false
-            grep -qE '^apps/linky(-app|-site)?/' <<< "$changed" || linky_e2e=$shared
+            grep -qE '^apps/linky(-site)?/' <<< "$changed" || linky_e2e=$shared
           fi
           echo "shared=$shared" >> "$GITHUB_OUTPUT"
           echo "linky-e2e=$linky_e2e" >> "$GITHUB_OUTPUT"

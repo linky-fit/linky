@@ -5,9 +5,6 @@
   "license": "0BSD",
   "type": "module",
   "main": "index.ts",
-  "exports": {
-    "./platform/*": "./src/platform/*.ts"
-  },
   "scripts": {
     "dev": "bun --no-env-file scripts/dev.ts",
     "dev:prod": "EXPO_NO_DOTENV=1 bun --no-env-file scripts/dev.ts --port 5292",

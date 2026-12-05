@@ -19,7 +19,6 @@ const platformImportPatterns = [
       "react-native/*",
       "react-native-web",
       "react-native-web/*",
-      "@capacitor/*",
       "@evolu/web",
       "@evolu/react*",
       "expo",

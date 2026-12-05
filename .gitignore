@@ -9,11 +9,9 @@ dist-ssr
 dev-dist
 test-results
 playwright-report
-.capacitor
 local.properties
 *.local
 packages/identity/src/**/*.js
-apps/linky-app/.inspector/
 apps/linky/.inspector/
 .journey/
 
