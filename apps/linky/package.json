@@ -9,11 +9,13 @@
     "./platform/*": "./src/platform/*.ts"
   },
   "scripts": {
-    "dev": "expo start --web --port 5290",
+    "dev": "bun --no-env-file scripts/dev.ts",
+    "dev:prod": "EXPO_NO_DOTENV=1 bun --no-env-file scripts/dev.ts --port 5292",
     "start": "expo start --dev-client --port 5290",
-    "build": "expo export --platform web && bun run build:shell && bun run build:sw",
+    "build": "bun --no-env-file --env-file=.env --env-file=.env.production --env-file=.env.local --env-file=.env.production.local scripts/checkDeployEnv.ts && expo export --platform web && bun run build:shell && bun run build:sw",
     "build:shell": "bun --no-env-file --env-file=.env --env-file=.env.production --env-file=.env.local --env-file=.env.production.local scripts/buildBootShell.ts",
     "build:sw": "bun --no-env-file --env-file=.env --env-file=.env.production --env-file=.env.local --env-file=.env.production.local scripts/buildServiceWorker.ts",
+    "preview": "bun scripts/preview.ts",
     "native:prebuild": "expo prebuild --clean",
     "typecheck": "tsc --noEmit && tsc -p scripts",
     "eslint": "eslint --fix .",

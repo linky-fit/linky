@@ -1,3 +1,4 @@
+const http = require("node:http");
 const path = require("node:path");
 const { getDefaultConfig } = require("expo/metro-config");
 
@@ -49,5 +50,26 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     return context.resolveRequest(context, moduleName.slice(0, -3), platform);
   }
 };
+
+// scripts/dev.ts serves the functions of api/ and the inspector collector beside the dev server.
+const devApiOrigin = process.env.LINKY_DEV_API_ORIGIN;
+if (devApiOrigin)
+  config.server.enhanceMiddleware = (middleware) => (req, res, next) => {
+    if (!/^\/(api|__inspector)\//.test(req.url ?? ""))
+      return middleware(req, res, next);
+    const upstream = http.request(
+      new URL(req.url, devApiOrigin),
+      { method: req.method, headers: req.headers },
+      (response) => {
+        res.writeHead(response.statusCode ?? 502, response.headers);
+        response.pipe(res);
+      },
+    );
+    upstream.on("error", () => {
+      res.statusCode = 502;
+      res.end();
+    });
+    req.pipe(upstream);
+  };
 
 module.exports = config;
