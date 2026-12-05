@@ -573,10 +573,7 @@ public final class BeaconService extends Service {
 			if (status != ADVERTISE_SUCCESS) {
 				STOPS.stopped(this);
 				onFailed(status);
-			} else if (STOPS.isStopped(this)) {
-				// The stack frees a set stopped before it registered; this is for one that started anyway.
-				set.enableAdvertising(false, 0, 0);
-			} else {
+			} else if (!STOPS.isStopped(this)) {
 				onStarted(set);
 			}
 		}
