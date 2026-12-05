@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["BeaconModule"],
+    "appDelegateSubscribers": ["BeaconAppDelegateSubscriber"]
+  },
+  "android": {
+    "modules": ["fit.linky.beacon.BeaconModule"]
+  }
+}
