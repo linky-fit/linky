@@ -25,6 +25,30 @@ export const readClipboardText = (): Promise<string> =>
 export const canShareText = (): boolean =>
   Platform.OS !== "web" || typeof globalThis.navigator?.share === "function";
 
-export const shareText = async (message: string): Promise<void> => {
-  await Share.share({ message }).catch(() => undefined);
+const errorField = (error: unknown, field: "message" | "name"): string => {
+  if (typeof error !== "object" || error === null || !(field in error))
+    return "";
+  const value: unknown = Reflect.get(error, field);
+  return typeof value === "string" ? value : "";
+};
+
+/** The user closed the sheet; anything else is a failure worth saying. */
+const isCancelledShare = (error: unknown): boolean =>
+  errorField(error, "name") === "AbortError" ||
+  /cancel|abort|dismiss/i.test(errorField(error, "message"));
+
+/** Hands text to the share sheet; a failure other than the user closing it says so in a toast. */
+export const useShareText = (): ((message: string) => Promise<void>) => {
+  const pushToast = usePushToast();
+  const { t } = useTranslation();
+  return useCallback(
+    async (message: string) => {
+      try {
+        await Share.share({ message });
+      } catch (error) {
+        if (!isCancelledShare(error)) pushToast(t("shareFailed"));
+      }
+    },
+    [pushToast, t],
+  );
 };

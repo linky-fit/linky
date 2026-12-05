@@ -31,7 +31,11 @@ import {
 } from "@linky-fit/ui";
 import { Redirect, useIsFocused } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { canShareText, shareText, useCopyText } from "../../contacts/clipboard";
+import {
+  canShareText,
+  useCopyText,
+  useShareText,
+} from "../../contacts/clipboard";
 import { ShareOptionsSheet } from "../../contacts/ShareOptionsSheet";
 import { AppScreen } from "../../navigation/AppScreen";
 import { useNavigate, useRoute } from "../../navigation/navigate";
@@ -114,6 +118,7 @@ function TokenDetail({
   const setStatus = useSetStatus();
   const { showPaidOverlay } = usePaidOverlayCommands();
   const copyText = useCopyText();
+  const shareText = useShareText();
   const { replace } = useNavigate();
   const contacts = useContacts();
   const messages = useAtomValue(localMessagesAtom);

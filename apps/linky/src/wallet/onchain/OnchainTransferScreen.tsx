@@ -48,7 +48,11 @@ import {
 import { Redirect } from "expo-router";
 import { useMemo, useState } from "react";
 import { Linking } from "react-native";
-import { canShareText, shareText, useCopyText } from "../../contacts/clipboard";
+import {
+  canShareText,
+  useCopyText,
+  useShareText,
+} from "../../contacts/clipboard";
 import { AppScreen } from "../../navigation/AppScreen";
 import { useRoute, useRouteItem } from "../../navigation/navigate";
 import { routePath, upOf } from "../../navigation/routes";
@@ -214,6 +218,7 @@ function DepositInstructions({
   readonly onCopy: (text: string) => void;
 }) {
   const { t } = useTranslation();
+  const shareText = useShareText();
   const qrValue =
     amount === null ? address : bitcoinPaymentUri(address, amount);
   return (

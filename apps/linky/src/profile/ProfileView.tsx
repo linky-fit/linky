@@ -25,13 +25,14 @@ import {
   useTourTarget,
 } from "@linky-fit/ui";
 import { useState } from "react";
-import { canShareText, shareText, useCopyText } from "../contacts/clipboard";
+import { canShareText, useCopyText, useShareText } from "../contacts/clipboard";
 
 /** The user's own profile: picture, name, the npub as a QR code, the lightning address and sharing. */
 export function ProfileView() {
   const qrTarget = useTourTarget("profile-qr");
   const { t } = useTranslation();
   const copyText = useCopyText();
+  const shareText = useShareText();
   const npub = useAtomValue(currentNpubAtom);
   const profile = useEffectiveProfile();
   const status = useAtomValue(myProfileAtom, (my) => my.status);
