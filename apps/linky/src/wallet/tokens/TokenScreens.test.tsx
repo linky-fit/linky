@@ -82,7 +82,7 @@ vi.mock("@linky-fit/linky-core/react/contacts/useDisplayContacts", () => ({
 const shareSheet = vi.hoisted(() => ({ available: true }));
 vi.mock("../../contacts/clipboard", () => ({
   canShareText: () => shareSheet.available,
-  shareText: fake.share,
+  useShareText: () => fake.share,
   useCopyText: () => fake.copy,
 }));
 vi.mock("../useWalletCommands", () => ({ useWalletCommands: () => null }));
