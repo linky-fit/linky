@@ -50,15 +50,17 @@ export default function Restore() {
     const fill = fillSlip39Words(words, index, value);
     setWords(fill.words);
     setError(fill.overflow > 0 ? t("onboardingReturnTooManyWords") : null);
-    const next = inputs.current[fill.nextIndex];
-    if (fill.nextIndex !== index && next && "focus" in next) next.focus();
     const typedSeveral = value.trim().includes(" ");
     if (
       typedSeveral &&
       fill.overflow === 0 &&
       analyzeSlip39Words(fill.words, null).isComplete
-    )
+    ) {
       void submit(slip39WordsToInput(fill.words));
+      return;
+    }
+    const next = inputs.current[fill.nextIndex];
+    if (fill.nextIndex !== index && next && "focus" in next) next.focus();
   };
 
   const pasteFromClipboard = async () => {
