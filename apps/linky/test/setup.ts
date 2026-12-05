@@ -69,9 +69,19 @@ vi.mock("expo-router", async () => {
   };
 });
 
-vi.mock("react-native-safe-area-context", () => ({
-  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
-}));
+vi.mock("react-native-safe-area-context", async () => {
+  const { createContext, useContext } = await import("react");
+  const SafeAreaInsetsContext = createContext({
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  });
+  return {
+    SafeAreaInsetsContext,
+    useSafeAreaInsets: () => useContext(SafeAreaInsetsContext),
+  };
+});
 
 vi.mock("expo-clipboard", () => ({
   setStringAsync: vi.fn(async () => true),

@@ -14,6 +14,7 @@ import { AppLanguage } from "../src/settings/AppLanguage";
 import { useManrope } from "../src/fonts";
 import { HydrationGate } from "../src/HydrationGate";
 import { failBootstrap, signalAppMounted } from "../src/platform/bootGuard";
+import { DesktopSafeArea } from "../src/platform/DesktopSafeArea";
 import { SecretsUnavailableScreen } from "../src/SecretsUnavailableScreen";
 
 // Started once per JS context, before the first render asks for it.
@@ -24,7 +25,9 @@ boot().then((booted) => {
 export default function RootLayout() {
   return (
     <AppErrorBoundary>
-      <Root />
+      <DesktopSafeArea>
+        <Root />
+      </DesktopSafeArea>
     </AppErrorBoundary>
   );
 }
