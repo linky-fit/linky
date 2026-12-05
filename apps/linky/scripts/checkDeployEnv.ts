@@ -1,6 +1,7 @@
 /**
  * Stops a hosted web build whose environment is unfit to ship. Vercel's build
- * command runs it (`build:deploy`); a local or e2e build never does.
+ * command runs it (`build:deploy`), and `build` with `--if-hosted`, which
+ * checks only where Vercel sets `VERCEL`, so local and e2e builds pass.
  *
  * The target comes from VERCEL_TARGET_ENV: `production`, a pull request's or
  * branch's `preview`, or the custom environment `nightly` that deploys `main`.
@@ -41,8 +42,15 @@ export const deployEnvProblems = (
   ];
 };
 
+/** The problems of a build that runs on Vercel, which sets `VERCEL`; none elsewhere. */
+export const hostedDeployEnvProblems = (
+  env: Readonly<Record<string, string | undefined>>,
+): ReadonlyArray<string> => (env["VERCEL"] ? deployEnvProblems(env) : []);
+
 if (import.meta.main) {
-  const problems = deployEnvProblems(process.env);
+  const problems = process.argv.includes("--if-hosted")
+    ? hostedDeployEnvProblems(process.env)
+    : deployEnvProblems(process.env);
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) process.exit(1);
 }
