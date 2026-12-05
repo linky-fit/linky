@@ -84,28 +84,29 @@ const decryptJson = (
   }
 };
 
-// Every seal of one sender derives the same key, an ECDH multiplication
-// each (~40 ms on Hermes); a wrap's one-time key never repeats.
-const sealKeysBySecretKey = new WeakMap<
-  NostrSecretKey,
-  Map<Pubkey, Uint8Array>
->();
+/** The NIP-44 conversation key between the recipient and a seal's author. */
+export type SealKey = (sender: Pubkey) => Uint8Array;
 
-const sealConversationKey = (
+/**
+ * A `SealKey` that derives each sender's key once: every seal of one sender
+ * derives the same key, an ECDH multiplication each (~40 ms on Hermes).
+ * Its owner calls `clear` when it stops, so no derived key outlives it.
+ */
+export const makeSealKeys = (
   recipientSecretKey: NostrSecretKey,
-  sender: Pubkey,
-): Uint8Array => {
-  let keys = sealKeysBySecretKey.get(recipientSecretKey);
-  if (keys === undefined) {
-    keys = new Map();
-    sealKeysBySecretKey.set(recipientSecretKey, keys);
-  }
-  const known = keys.get(sender);
-  if (known !== undefined) return known;
-  const key = getConversationKey(recipientSecretKey, sender);
-  if (keys.size >= 1_000) keys.clear();
-  keys.set(sender, key);
-  return key;
+): { readonly keyOf: SealKey; readonly clear: () => void } => {
+  const keys = new Map<Pubkey, Uint8Array>();
+  return {
+    keyOf: (sender) => {
+      const known = keys.get(sender);
+      if (known !== undefined) return known;
+      const key = getConversationKey(recipientSecretKey, sender);
+      if (keys.size >= 1_000) keys.clear();
+      keys.set(sender, key);
+      return key;
+    },
+    clear: () => keys.clear(),
+  };
 };
 
 /**
@@ -121,6 +122,7 @@ const sealConversationKey = (
 export const unwrapToRumor = (
   wrap: SignedWrapEvent,
   recipientSecretKey: NostrSecretKey,
+  sealKey: SealKey = (sender) => getConversationKey(recipientSecretKey, sender),
 ): Result.Result<Rumor, UnwrapFailure> =>
   Result.gen(function* () {
     if (!verifyEvent(wrap)) {
@@ -137,7 +139,7 @@ export const unwrapToRumor = (
     }
 
     const rumorJson = yield* decryptJson(seal.content, () =>
-      sealConversationKey(recipientSecretKey, seal.pubkey),
+      sealKey(seal.pubkey),
     );
     const rumor = yield* decodeRumorResult(rumorJson).pipe(
       Result.mapError((): UnwrapFailure => "malformed-rumor"),

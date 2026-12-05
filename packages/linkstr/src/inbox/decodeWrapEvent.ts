@@ -8,6 +8,7 @@ import {
   decodeChatRumor,
   isChatDeletionRumor,
 } from "../chat/codec";
+import type { SealKey } from "../internal/giftWrap";
 import type { Rumor, SignedWrapEvent } from "../internal/nostrEvent";
 import {
   decodePaymentNoticeRumor,
@@ -91,8 +92,9 @@ const routeRumor = (
 export const decodeWrapEvent = (
   raw: unknown,
   identity: LinkstrIdentityService,
+  sealKey?: SealKey,
 ): DecodedWrapEvent =>
-  Result.match(authenticateWrap(raw, identity), {
+  Result.match(authenticateWrap(raw, identity, sealKey), {
     onFailure: (event) => ({ event, rumorKind: null, wrap: null }),
     onSuccess: ({ rumor, wrap }) => ({
       event: routeRumor(wrap, rumor, identity),

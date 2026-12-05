@@ -25,6 +25,7 @@ import {
   InboxWalkGivenUp,
   InboxWrapDeduped,
 } from "../inspector/events";
+import { makeSealKeys } from "../internal/giftWrap";
 import { inspectPlainOperation } from "../internal/inspectPlainOperation";
 import { redactInspectorSecrets } from "../internal/redactInspectorSecrets";
 import type { InspectedPlainResult } from "../internal/inspectPlainOperation";
@@ -186,6 +187,8 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
   {
     make: Effect.gen(function* () {
       const identity = yield* LinkstrIdentity;
+      const sealKeys = makeSealKeys(identity.secretKey);
+      yield* Effect.addFinalizer(() => Effect.sync(sealKeys.clear));
       const transport = yield* NostrTransport;
       const relayPolicy = yield* RelayPolicy;
       const cursorStore = yield* InboxCursorStore;
@@ -215,7 +218,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
           });
           const candidates = raws.filter((raw) => wrapIdOf(raw) === wrapId);
           const decoded = candidates.map((raw) =>
-            decodeWrapEvent(raw, identity),
+            decodeWrapEvent(raw, identity, sealKeys.keyOf),
           );
           const routed =
             decoded.find(({ event }) => event._tag !== "WrapDropped") ??
@@ -516,7 +519,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
                 yield* settle(null);
                 return Option.none();
               }
-              const decoded = decodeWrapEvent(raw, identity);
+              const decoded = decodeWrapEvent(raw, identity, sealKeys.keyOf);
               if (decoded.wrap === null) {
                 const { event } = decoded;
                 const createdAt = createdAtOf(raw);
