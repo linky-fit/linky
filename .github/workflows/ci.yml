@@ -188,9 +188,9 @@ jobs:
           {
             docker compose -f docker-compose.dev.yml pull -q nostr-relay evolu-relay cashu-mint &
             pull=$!
-            LINKY_E2E_WEB_BUNDLER=expo LINKY_E2E_WEB_IMAGE=linky-app-expo docker buildx bake -f docker-compose.dev.yml \
-              --set 'linky-app.cache-from=type=gha,scope=linky-app-expo' \
-              --set 'linky-app.cache-to=type=gha,scope=linky-app-expo,mode=max' \
+            docker buildx bake -f docker-compose.dev.yml \
+              --set 'linky-web.cache-from=type=gha,scope=linky-web' \
+              --set 'linky-web.cache-to=type=gha,scope=linky-web,mode=max' \
               --set 'npubcash-server.cache-from=type=gha,scope=npubcash-server' \
               --set 'npubcash-server.cache-to=type=gha,scope=npubcash-server,mode=max' \
               --load &
@@ -232,9 +232,6 @@ jobs:
         run: bunx playwright install --with-deps --only-shell chromium
 
       - name: Start local stack
-        env:
-          LINKY_E2E_WEB_BUNDLER: expo
-          LINKY_E2E_WEB_IMAGE: linky-app-expo
         run: |
           while [ ! -f /tmp/prepare-images.status ]; do sleep 2; done
           cat /tmp/prepare-images.log
@@ -267,9 +264,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      # The linky-app service, the Vite build until apps/linky-app is removed, is the Linky the demo-auth spec logs in with; its image is built here.
+      # The linky-web service is the Linky the demo-auth spec logs in with; its image is built here.
       - name: Start relay, mints and web app
-        run: docker compose -f docker-compose.dev.yml --profile e2e up -d --build --wait nostr-relay cashu-mint cashu-mint-target linky-app
+        run: docker compose -f docker-compose.dev.yml --profile e2e up -d --build --wait nostr-relay cashu-mint cashu-mint-target linky-web
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
@@ -299,7 +296,7 @@ jobs:
 
       - name: Dump service logs
         if: failure()
-        run: docker compose -f docker-compose.dev.yml --profile e2e logs nostr-relay cashu-mint cashu-mint-target linky-app
+        run: docker compose -f docker-compose.dev.yml --profile e2e logs nostr-relay cashu-mint cashu-mint-target linky-web
 
       - name: Upload traces
         if: failure()

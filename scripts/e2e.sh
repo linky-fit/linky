@@ -12,8 +12,7 @@ slot=${LINKY_E2E_SLOT:-$(($(printf %s "$root" | cksum | cut -d' ' -f1) % 100 + 1
 port=$((20000 + slot * 10))
 
 export COMPOSE_PROJECT_NAME="$name-e2e"
-export LINKY_E2E_WEB_IMAGE="linky-app:$name"
-export LINKY_E2E_WEB_BUNDLER=expo
+export LINKY_E2E_WEB_IMAGE="linky-web:$name"
 export LINKY_E2E_WEB_PORT=$port
 export LINKY_E2E_NOSTR_PORT=$((port + 1))
 export LINKY_E2E_EVOLU_PORT=$((port + 2))
