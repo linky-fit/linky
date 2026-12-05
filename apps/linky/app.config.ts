@@ -11,6 +11,8 @@ import {
 } from "expo/config-plugins";
 
 const appId = "fit.linky.expo.dev";
+// The Capacitor shell's native background, behind the web view while it loaded.
+const launchBackground = "#0b1222";
 
 /** Android release builds refuse cleartext, which the local stack's ws://localhost relay needs. */
 const withCleartextTraffic: ConfigPlugin = (config) =>
@@ -152,6 +154,8 @@ const config: ExpoConfig = {
   scheme: ["linky", "nostr", "cashu", "nostrconnect"],
   orientation: "portrait",
   userInterfaceStyle: "automatic",
+  // The Capacitor shell's icons: the iOS one, and Android's adaptive foreground on its white background.
+  icon: "./assets/icon.png",
   ios: {
     bundleIdentifier: appId,
     // As the Capacitor shell: `orientation: "portrait"` alone also allows upside down on iOS.
@@ -161,6 +165,10 @@ const config: ExpoConfig = {
   },
   android: {
     package: appId,
+    adaptiveIcon: {
+      foregroundImage: "./assets/adaptive-icon.png",
+      backgroundColor: "#FFFFFF",
+    },
     allowBackup: false,
     // expo-sensors declares it for the pedometer; the app reads only the accelerometer.
     blockedPermissions: ["android.permission.ACTIVITY_RECOGNITION"],
@@ -178,6 +186,14 @@ const config: ExpoConfig = {
       },
     ],
     "expo-font",
+    [
+      "expo-splash-screen",
+      {
+        image: "./assets/adaptive-icon.png",
+        imageWidth: 200,
+        backgroundColor: launchBackground,
+      },
+    ],
     "expo-localization",
     ["expo-secure-store", { configureAndroidBackup: false }],
     "expo-sqlite",
