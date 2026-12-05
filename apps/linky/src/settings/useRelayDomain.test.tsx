@@ -8,10 +8,6 @@ import {
   AtomRegistry,
   RegistryContext,
   linkstrConfigAtom,
-  inspectorHandlerAtom,
-  useAtomMount,
-  useAtomSet,
-  inspectorEventsAtom,
 } from "@linky-fit/linkstr-react";
 import {
   configWith,
@@ -24,11 +20,11 @@ import { finalizeEvent, nip19, verifyEvent } from "nostr-tools";
 import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
-import {
-  installInspectorSink,
-  type InspectorRow,
-} from "@linky-fit/linky-core/inspector/inspector";
-import { linkstrEventToRow } from "@linky-fit/linky-core/inspector/linkstrRows";
+import { installInspectorSink } from "@linky-fit/linky-core/inspector/inspector";
+import { inspectorLinkIds } from "@linky-fit/linky-core/inspector/inspectorRows";
+import { memoryKv } from "@linky-fit/linky-core/testing/appRegistry";
+import { appInspector } from "../inspector/appInspector";
+import { LinkstrInspectorBridge } from "../inspector/useInspector";
 import { nostrRelayConfigFromEnv } from "@linky-fit/linky-core/platform/appConfig";
 import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
 import { saveRecommendedRelays } from "@linky-fit/linky-core/utils/recommendedRelays";
@@ -67,23 +63,10 @@ const saveCachedRelayLists = (
   lists: Parameters<typeof relays.saveCachedRelayLists>[2],
 ) => relays.saveCachedRelayLists(localStorageKv, pubkey, lists);
 
-/** The inspector rows reported during the test, the Nostr runtime's included. */
-const inspectorRows: InspectorRow[] = [];
-installInspectorSink({
-  enabled: () => true,
-  report: (rows) => inspectorRows.push(...rows),
-});
-const useLinkstrInspectorBridge = () => {
-  const setHandler = useAtomSet(inspectorHandlerAtom);
-  useAtomMount(inspectorEventsAtom);
-  useEffect(() => {
-    setHandler({
-      onEvent: (event) =>
-        inspectorRows.push(linkstrEventToRow(event, Date.now())),
-    });
-    return () => setHandler(null);
-  }, [setHandler]);
-};
+// The app's inspector as a development build boots it, so its live timeline records.
+installInspectorSink(appInspector.sink);
+appInspector.configure({ kv: memoryKv().kv, isDev: true });
+const inspectorRows = () => appInspector.store.query().rows;
 let runtimeBuilds = 0;
 let state: ReturnType<typeof useRelayDomain> | undefined;
 
@@ -124,7 +107,6 @@ const mount = async (
   const layer = Layer.succeed(NostrTransport, transport);
   registry.set(linkstrConfigAtom, configWith(identity, layer));
   const Harness = ({ enabled }: { enabled: boolean }) => {
-    useLinkstrInspectorBridge();
     const result = useRelayDomain({
       currentNpub: npub,
       currentNsec: nsec,
@@ -155,12 +137,14 @@ const mount = async (
   };
   const view = await renderIntoDocument(
     <RegistryContext.Provider value={registry}>
+      <LinkstrInspectorBridge />
       <Harness enabled={false} />
     </RegistryContext.Provider>,
   );
   views.push(view);
   await view.rerender(
     <RegistryContext.Provider value={registry}>
+      <LinkstrInspectorBridge />
       <Harness enabled={networkEnabled} />
     </RegistryContext.Provider>,
   );
@@ -182,7 +166,7 @@ beforeEach(() => {
     evolu: [],
     retiredNostr: [],
   });
-  inspectorRows.length = 0;
+  appInspector.store.clear();
   published.length = 0;
   state = undefined;
   setStatus.mockClear();
@@ -205,7 +189,7 @@ describe("recommended Nostr relays", () => {
     await mount(fakeTransport(published, [], storedLists([custom])));
     await flush();
     const expected = [...recommended, custom];
-    expect(state?.relayUrls, JSON.stringify(inspectorRows)).toEqual(expected);
+    expect(state?.relayUrls, JSON.stringify(inspectorRows())).toEqual(expected);
     expect(loadCachedRelayLists(identity.pubkey)?.relayUrls).toEqual(expected);
     for (const kind of [10002, 10050]) {
       const event = published.find((item) => item.kind === kind);
@@ -215,13 +199,21 @@ describe("recommended Nostr relays", () => {
       expect(event.tags.map((tag) => tag[1])).toEqual(expected);
     }
     expect(setStatus).not.toHaveBeenCalled();
-    expect(
-      inspectorRows.find((row) => row.tag === "relayList.reconciled")?.links
-        .wrap,
-    ).toEqual(published.slice(0, 2).map((event) => event.id));
-    expect(inspectorRows.some((row) => row.tag === "WirePlainPublished")).toBe(
-      true,
+    const reconciled = inspectorRows().find(
+      (row) => row.tag === "relayList.reconciled",
     );
+    expect(reconciled?.links.wrap).toEqual(
+      published.slice(0, 2).map((event) => event.id),
+    );
+    // The rows the inspector's "Show related" lists for the reconciliation.
+    const related = new Set(inspectorLinkIds(reconciled?.links ?? {}));
+    expect(
+      inspectorRows().some(
+        (row) =>
+          row.tag === "WirePlainPublished" &&
+          inspectorLinkIds(row.links).some((id) => related.has(id)),
+      ),
+    ).toBe(true);
   });
 
   it("does not republish lists that already carry the recommended relays", async () => {

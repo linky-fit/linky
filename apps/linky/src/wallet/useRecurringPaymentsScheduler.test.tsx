@@ -44,8 +44,8 @@ import { renderIntoDocument } from "../../test/renderIntoDocument";
 import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import type { CashuEnvelopes } from "@linky-fit/linky-core/state/linkshu/commands";
 import { useRecurringPaymentsScheduler as useCoreRecurringPaymentsScheduler } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentsScheduler";
-import { withTabLockIfFree } from "../platform/browserStorage.web";
-import { acquireWalletWorkGuard } from "../platform/pwaUpdate.web";
+import { makePlatformPorts } from "../platform/ports";
+import { subscribeWakeups } from "../platform/wakeups";
 
 const reportAppLogMock = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
@@ -59,7 +59,9 @@ const fetchLnurlInvoiceMock = vi.hoisted(() =>
     successAction: null,
   })),
 );
-/** The scheduler over the browser's tab locks, update guard and wake-ups, with a fake LNURL invoice server. */
+const { lifecycle } = makePlatformPorts();
+
+/** The scheduler over the web's lifecycle ports and wake-ups, as RecurringPaymentsSync wires it, with a fake LNURL invoice server. */
 const useRecurringPaymentsScheduler = (
   params: Omit<
     Parameters<typeof useCoreRecurringPaymentsScheduler>[0],
@@ -72,21 +74,12 @@ const useRecurringPaymentsScheduler = (
 ) =>
   useCoreRecurringPaymentsScheduler({
     ...params,
-    acquireWalletWorkGuard,
+    acquireWalletWorkGuard:
+      lifecycle.acquireWalletWorkGuard ?? (async () => () => {}),
     fetchLnurlInvoice: fetchLnurlInvoiceMock,
-    isOnline: () => navigator.onLine !== false,
-    subscribeWakeups: (wake) => {
-      const onVisible = () => {
-        if (document.visibilityState === "visible") wake();
-      };
-      window.addEventListener("online", wake);
-      document.addEventListener("visibilitychange", onVisible);
-      return () => {
-        window.removeEventListener("online", wake);
-        document.removeEventListener("visibilitychange", onVisible);
-      };
-    },
-    withTabLockIfFree,
+    isOnline: lifecycle.isOnline,
+    subscribeWakeups,
+    withTabLockIfFree: lifecycle.withTabLockIfFree,
   });
 
 type Params = Parameters<typeof useRecurringPaymentsScheduler>[0];

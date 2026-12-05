@@ -13,7 +13,7 @@ import {
   TokenTransfer,
   type RestoreProgress,
 } from "@linky-fit/linkshu";
-import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
+import { RegistryContext } from "@linky-fit/linkstr-react";
 import { act, useEffect } from "react";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -26,43 +26,34 @@ import type {
 import {
   useTokenContactSend as useCoreTokenContactSend,
   useTokenRecovery as useCoreTokenRecovery,
-  useWalletTokens as useCoreWalletTokens,
   type UseTokenRecoveryParams,
 } from "@linky-fit/linky-core/react/wallet/useWalletTokens";
-import { mainMintUrlFromEnv } from "@linky-fit/linky-core/platform/appConfig";
+import { appConfig } from "../../platform/config";
+import { makeTestAppRegistry } from "../../../test/webAppRegistry";
+import { useWalletTokens } from "./useWalletTokens";
 
-const { fake, inventory, navigateTo, ui } = vi.hoisted(() => {
+const { fake, inventory, navigation, ui } = vi.hoisted(() => {
   const fake: { current: Partial<TokensCommands> | null } = { current: null };
   const inventory: { transfers: TokenTransfer[] } = { transfers: [] };
   return {
     fake,
     inventory,
-    navigateTo: vi.fn(),
+    navigation: { push: vi.fn(), replace: vi.fn() },
     ui: { pushToast: vi.fn(), setStatus: vi.fn() },
   };
 });
-const MAIN_MINT_URL = mainMintUrlFromEnv(undefined);
-
-/** The token hooks opening their screens through `navigateTo`, on the default mint. */
-const useWalletTokens = () =>
-  useCoreWalletTokens(
-    {
-      leaveToWallet: () => navigateTo({ route: "wallet" }),
-      openToken: (id) =>
-        navigateTo(
-          id === null ? { route: "cashuTokens" } : { route: "cashuToken", id },
-        ),
-      openContacts: () => navigateTo({ route: "contacts" }),
-    },
-    MAIN_MINT_URL,
-  );
+/** The recovery on the configured main mint and the send to a contact opening its chat, as WalletSync and the contacts list wire them. */
 const useTokenRecovery = (
   params: Omit<UseTokenRecoveryParams, "mainMintUrl">,
-) => useCoreTokenRecovery({ ...params, mainMintUrl: MAIN_MINT_URL });
+) => useCoreTokenRecovery({ ...params, mainMintUrl: appConfig.mainMintUrl });
 const useTokenContactSend = () =>
-  useCoreTokenContactSend((contactId) =>
-    navigateTo({ route: "chat", id: contactId }),
-  );
+  useCoreTokenContactSend((id) => navigation.push({ kind: "chat", id }));
+
+vi.mock("../../navigation/navigate", () => ({
+  openTab: vi.fn(),
+  useNavigate: () => navigation,
+  useTabsAtBottom: () => false,
+}));
 
 vi.mock("@linky-fit/linky-core/react/shell", async () =>
   (await import("../../../test/shellHooks")).shellHooksMock({
@@ -130,7 +121,7 @@ const render = async () => {
     return null;
   };
   const view = await renderIntoDocument(
-    <RegistryContext.Provider value={AtomRegistry.make()}>
+    <RegistryContext.Provider value={makeTestAppRegistry()}>
       <Probe />
     </RegistryContext.Provider>,
   );
@@ -303,8 +294,8 @@ describe("useWalletTokens", () => {
     await act(() => ui.current().emitCashuToken({ note: "tip" }));
 
     expect(ui.setStatus).toHaveBeenCalledWith("cashuEmitting");
-    expect(navigateTo).toHaveBeenCalledWith({
-      route: "cashuToken",
+    expect(navigation.replace).toHaveBeenCalledWith({
+      kind: "cashuToken",
       id: tokenId,
     });
     expect(ui.current().cashuEmitAmount).toBe("");
@@ -328,7 +319,10 @@ describe("useWalletTokens", () => {
         .sendCashuTokenToContact({ id: "contact-1", npub: "npub1" }, tokenId),
     );
 
-    expect(navigateTo).toHaveBeenCalledWith({ route: "chat", id: "contact-1" });
+    expect(navigation.push).toHaveBeenCalledWith({
+      kind: "chat",
+      id: "contact-1",
+    });
     expect(ui.setStatus).toHaveBeenCalledWith("chatQueued");
     await ui.view.unmount();
   });
