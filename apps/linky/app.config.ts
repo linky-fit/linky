@@ -151,7 +151,13 @@ const config: ExpoConfig = {
   scheme: ["linky", "nostr", "cashu", "nostrconnect"],
   orientation: "portrait",
   userInterfaceStyle: "automatic",
-  ios: { bundleIdentifier: appId },
+  ios: {
+    bundleIdentifier: appId,
+    // As the Capacitor shell: `orientation: "portrait"` alone also allows upside down on iOS.
+    infoPlist: {
+      UISupportedInterfaceOrientations: ["UIInterfaceOrientationPortrait"],
+    },
+  },
   android: {
     package: appId,
     allowBackup: false,
