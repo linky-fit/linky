@@ -1,6 +1,11 @@
-import { useState } from "react";
-import type { ReactNode, Ref } from "react";
-import { Anchor, Image, ScrollView, Theme, View } from "tamagui";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ComponentRef, ReactNode, Ref } from "react";
+import { Animated, PanResponder } from "react-native";
+import type {
+  GestureResponderEvent,
+  PanResponderGestureState,
+} from "react-native";
+import { Anchor, Image, isWeb, ScrollView, Theme, View } from "tamagui";
 import type { GetProps, TamaguiElement } from "tamagui";
 import { busyControlLabel } from "./busy-label";
 import { IconButton, Pressable } from "./controls";
@@ -12,7 +17,7 @@ import { Icon } from "./icons";
 import type { IconName } from "./icons";
 import { Row, Stack, Text } from "./layout";
 import type { Tone } from "./tokens";
-import { border, enterScale, opacity, radius, space } from "./tokens";
+import { border, duration, enterScale, opacity, radius, space } from "./tokens";
 
 /** Where a message sits in a run of messages from one sender; the corners facing its neighbours tighten. */
 export type MessageGroupPosition = "single" | "first" | "middle" | "last";
@@ -37,8 +42,95 @@ export interface MessageBubbleProps extends Omit<
   footer?: ReactNode;
   /** Shown beside the bubble on the inner side, outside its width, e.g. an actions button. */
   accessory?: ReactNode;
+  /** Runs once a touch drags the bubble right by `swipeReplyThreshold`; the bubble follows the finger that far. */
+  onSwipeReply?: (() => void) | undefined;
   testID?: string | undefined;
 }
+
+/** How far a touch drags a bubble to the right to reply to it. */
+export const swipeReplyThreshold = 48;
+// Horizontal travel before the bubble takes the touch, so taps, long presses and the list's scroll stay where they are.
+const SWIPE_SLOP = 10;
+// Vertical travel that turns the drag back into the list's scroll.
+const SWIPE_VERTICAL_TOLERANCE = 24;
+// A touch starting this close to the screen's left edge belongs to the system back gesture.
+const SYSTEM_EDGE = 30;
+
+// A mouse drag selects text on the web, so only a touch swipes.
+const isTouch = ({ nativeEvent }: GestureResponderEvent) =>
+  !isWeb ||
+  ("type" in nativeEvent &&
+    typeof nativeEvent.type === "string" &&
+    nativeEvent.type.startsWith("touch"));
+
+const isReplySwipe = (
+  event: GestureResponderEvent,
+  state: PanResponderGestureState,
+) =>
+  state.dx > SWIPE_SLOP &&
+  state.dx > 2 * Math.abs(state.dy) &&
+  // x0 is set only once a gesture is granted.
+  state.moveX - state.dx > SYSTEM_EDGE &&
+  isTouch(event);
+
+/** The pan handlers and the offset of a bubble that replies on a right swipe, or null without `onSwipeReply`. */
+const useSwipeReply = (onSwipeReply: (() => void) | undefined) => {
+  const [offset] = useState(() => new Animated.Value(0));
+  const reply = useRef(onSwipeReply);
+  useLayoutEffect(() => {
+    reply.current = onSwipeReply;
+  }, [onSwipeReply]);
+  // Set once the swipe replied or turned into a scroll, so it does neither again before the finger lifts.
+  const done = useRef(false);
+  // PanResponder zeroes dx and dy when it grants the gesture, so keep the travel that claimed it.
+  const claimed = useRef({ dx: 0, dy: 0 });
+  const enabled = onSwipeReply !== undefined;
+  const responder = useMemo(() => {
+    const springBack = () =>
+      Animated.timing(offset, {
+        toValue: 0,
+        duration: duration.base,
+        useNativeDriver: false,
+      }).start();
+    const claims = (
+      event: GestureResponderEvent,
+      state: PanResponderGestureState,
+    ) => {
+      const claim = isReplySwipe(event, state);
+      if (claim) claimed.current = { dx: state.dx, dy: state.dy };
+      return claim;
+    };
+    // PanResponder stores these callbacks; it does not call them during render.
+    // eslint-disable-next-line react-hooks/refs
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: claims,
+      onMoveShouldSetPanResponderCapture: claims,
+      onPanResponderGrant: () => {
+        done.current = false;
+        offset.stopAnimation();
+      },
+      onPanResponderMove: (_event, state) => {
+        if (done.current) return;
+        const dx = claimed.current.dx + state.dx;
+        if (
+          Math.abs(claimed.current.dy + state.dy) > SWIPE_VERTICAL_TOLERANCE
+        ) {
+          done.current = true;
+          springBack();
+          return;
+        }
+        offset.setValue(Math.min(Math.max(dx, 0), swipeReplyThreshold));
+        if (dx < swipeReplyThreshold) return;
+        done.current = true;
+        springBack();
+        reply.current?.();
+      },
+      onPanResponderRelease: springBack,
+      onPanResponderTerminate: springBack,
+    });
+  }, [offset]);
+  return enabled ? { offset, panHandlers: responder.panHandlers } : null;
+};
 
 /** Each corner is set on its own: a shorthand radius would override the joined corners. */
 const groupedCorners = (outgoing: boolean, position: MessageGroupPosition) => {
@@ -63,11 +155,23 @@ export function MessageBubble({
   groupPosition = "single",
   footer,
   accessory,
+  onSwipeReply,
   testID,
   ...props
 }: MessageBubbleProps) {
   const outgoing = direction === "outgoing";
   const startsGroup = groupPosition === "single" || groupPosition === "first";
+  const swipe = useSwipeReply(onSwipeReply);
+  const swipeArea = useRef<ComponentRef<typeof Animated.View>>(null);
+  useEffect(() => {
+    const node = swipeArea.current;
+    if (!swipe || !isWeb || !(node instanceof HTMLElement)) return;
+    // The browser keeps the list's vertical scroll and leaves sideways touches to the swipe.
+    node.style.touchAction = "pan-y";
+    return () => {
+      node.style.touchAction = "";
+    };
+  }, [swipe]);
   return (
     <Stack
       {...props}
@@ -77,7 +181,15 @@ export function MessageBubble({
       gap="$xs"
       marginTop={startsGroup ? "$sm" : "$none"}
     >
-      <Stack position="relative" maxWidth="100%">
+      <Animated.View
+        ref={swipeArea}
+        {...swipe?.panHandlers}
+        style={{
+          position: "relative",
+          maxWidth: "100%",
+          transform: [{ translateX: swipe?.offset ?? 0 }],
+        }}
+      >
         <Theme name={outgoing ? "outgoing" : null}>
           <Row
             testID={testID}
@@ -132,7 +244,7 @@ export function MessageBubble({
             {accessory}
           </Row>
         ) : null}
-      </Stack>
+      </Animated.View>
       {footer}
     </Stack>
   );

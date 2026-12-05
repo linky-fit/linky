@@ -340,6 +340,7 @@ function ConversationBody({
   const latest = useLatest({
     viewModels,
     react: actions.react,
+    reply: composer.onReplyToChatMessage,
     decline: actions.declinePaymentRequest,
     openNpubContact,
     addNpubMessageContacts,
@@ -360,6 +361,7 @@ function ConversationBody({
         );
       },
       onReact: (message, emoji) => latest.current.react(message, emoji),
+      onReply: (message) => latest.current.reply(message),
       onOpenNpubContact: (npub) => latest.current.openNpubContact(npub),
       onAddNpubContacts: (npubs, messageId) =>
         latest.current.addNpubMessageContacts(npubs, messageId),

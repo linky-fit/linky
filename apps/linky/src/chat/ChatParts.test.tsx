@@ -81,6 +81,7 @@ const offerRow = (
 const actions = (): ChatRowActions => ({
   onOpenActions: vi.fn(),
   onReact: vi.fn(),
+  onReply: vi.fn(),
   onOpenNpubContact: vi.fn(),
   onAddNpubContacts: vi.fn(),
   onCycleDisplayUnit: undefined,
@@ -337,6 +338,44 @@ describe("ChatMessageRow", () => {
       ...changed.querySelectorAll('[data-testid="chat-payment-request-card"]'),
     ].map((card) => card.textContent?.includes(t("paymentRequestChanged")));
     expect(cards).toEqual([true, false, false]);
+  });
+
+  it("replies to a message swiped right with a finger, and not to a deleted one", async () => {
+    const rowActions = actions();
+    const container = await renderRows(
+      [message("m1"), message("m2", { deletedAtSec: AT + 30 })],
+      { rowActions },
+    );
+    const swipe = (target: Element | null | undefined) =>
+      act(async () => {
+        [0, 20, 40, 60, 80].forEach((dx, index, steps) => {
+          const point = { identifier: 1, pageX: 100 + dx, pageY: 300 };
+          const type =
+            index === 0
+              ? "touchstart"
+              : index === steps.length - 1
+                ? "touchend"
+                : "touchmove";
+          const event = new Event(type, { bubbles: true });
+          Object.defineProperties(event, {
+            timeStamp: { value: performance.now() + index * 10 },
+            touches: { value: type === "touchend" ? [] : [point] },
+            changedTouches: { value: [point] },
+          });
+          target?.dispatchEvent(event);
+        });
+      });
+    const texts = [...container.querySelectorAll("*")].filter(
+      (element) => element.children.length === 0,
+    );
+    await swipe(texts.find((element) => element.textContent === "text of m1"));
+    expect(rowActions.onReply).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: "m1" }),
+    );
+    await swipe(
+      texts.find((element) => element.textContent === t("chatMessageDeleted")),
+    );
+    expect(rowActions.onReply).toHaveBeenCalledOnce();
   });
 
   it("quotes the replied message, marks an edit and leaves a placeholder for a deletion", async () => {
