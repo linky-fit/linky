@@ -1,6 +1,9 @@
 import { translations } from "@linky-fit/linky-core/i18n/index";
 import { buildChatMessageViewModels } from "@linky-fit/linky-core/lib/chatMessageViewModels";
+import { buildCashuPaymentRequestMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { serializePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
+import { PaymentRequestId } from "@linky-fit/linkshu/payment-request";
+import { nip19 } from "nostr-tools";
 import { createLinkyBankPaymentOfferEvent } from "@linky-fit/linky-core/testing/bankPaymentOfferEvent";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import type { BankOfferStatus } from "@linky-fit/proxy-payment";
@@ -312,6 +315,28 @@ describe("ChatMessageRow", () => {
       container.querySelector<HTMLElement>(`[aria-label="${t("close")}"]`),
     );
     expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it("tells the payer when an incoming payment request was changed, and not its sender", async () => {
+    const request = buildCashuPaymentRequestMessage({
+      amount: 21,
+      description: null,
+      mintUrls: ["https://mint.example"],
+      recipientNprofile: nip19.nprofileEncode({
+        pubkey:
+          "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+      }),
+      requestId: PaymentRequestId.make("request-1"),
+    });
+    const changed = await renderRows([
+      message("m1", { content: request, isEdited: true }),
+      message("m2", { content: request }),
+      message("m3", { content: request, isEdited: true, direction: "out" }),
+    ]);
+    const cards = [
+      ...changed.querySelectorAll('[data-testid="chat-payment-request-card"]'),
+    ].map((card) => card.textContent?.includes(t("paymentRequestChanged")));
+    expect(cards).toEqual([true, false, false]);
   });
 
   it("quotes the replied message, marks an edit and leaves a placeholder for a deletion", async () => {
