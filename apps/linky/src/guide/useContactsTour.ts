@@ -1,3 +1,4 @@
+import { useBeacon } from "../beacon/useBeacon";
 import type { ContactId } from "@linky-fit/linksync";
 import {
   RegistryContext,
@@ -31,7 +32,6 @@ import {
 import { isTab, paramId, type Route } from "../navigation/routes";
 import type { ContactsGuideKey } from "@linky-fit/linky-core/types/appTypes";
 import { topupInvoiceRequestAtom } from "../wallet/topupInvoiceRequest";
-import { NO_BEACON } from "./onboarding";
 
 /** The tutorial's sample top-up, so the tour can show a real invoice; a typed amount wins. */
 const SAMPLE_TOPUP_AMOUNT = "10000";
@@ -130,13 +130,14 @@ export const useContactsTour = ({
 
   const prevVisit = useRef<ContactsGuideVisit | null>(null);
   const routeKind = route?.kind ?? null;
+  const beaconEnabled = useBeacon().enabled;
   useEffect(() => {
     const current = { kind: routeKind ?? "", contactId: routeContactId };
     const prev = prevVisit.current;
     prevVisit.current = current;
     if (guide === null || step === null) return;
     const follow = followContactsGuide({
-      beaconEnabled: NO_BEACON.enabled,
+      beaconEnabled,
       current,
       guide,
       prev,
@@ -154,6 +155,7 @@ export const useContactsTour = ({
       );
     }
   }, [
+    beaconEnabled,
     doneByTask,
     guide,
     routeContactId,

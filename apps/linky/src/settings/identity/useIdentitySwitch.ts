@@ -1,3 +1,4 @@
+import { beaconStore } from "../../beacon/beaconStore";
 import {
   decodeNsec,
   derivePubkey,
@@ -185,6 +186,7 @@ export const useIdentitySwitch = () => {
           pushToast(t("nostrKeySwitchProfilePublishFailed"));
           return false;
         }
+        beaconStore.stopBeaconForIdentityChange();
         await switchStoredIdentity(
           deviceSecretStore,
           kv,

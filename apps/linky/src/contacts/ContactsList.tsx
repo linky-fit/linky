@@ -91,6 +91,7 @@ import { paramId } from "../navigation/routes";
 import { OnboardingChecklist } from "../guide/OnboardingChecklist";
 import { ContactListRow, type ContactListRowProps } from "./ContactListRow";
 import { ContactSearchCandidateRow } from "./ContactSearchCandidateRow";
+import { NearbyContactsSection } from "./NearbyContactsSection";
 import { useContactsNavigate } from "./useContactsNavigate";
 
 const CONTACTS_ROUTE = { kind: "contacts" } as const;
@@ -475,7 +476,12 @@ export function ContactsList({
             <EmptyState title={t("noContactsYet")} />
           )
         }
-        header={<OnboardingChecklist />}
+        header={
+          <>
+            <OnboardingChecklist />
+            <NearbyContactsSection />
+          </>
+        }
         bottomInset={floatingActionButtonClearance}
       />
       <FloatingActionButton

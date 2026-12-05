@@ -81,6 +81,7 @@ import {
 import { Redirect } from "expo-router";
 import { Keyboard } from "react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChatNearbyBanner } from "./ChatNearbyBanner";
 import { AppScreen } from "../navigation/AppScreen";
 import {
   openTab,
@@ -482,6 +483,7 @@ function ConversationBody({
       }
     >
       <Stack testID="chat-panel" flex={1} minHeight={0} gap="$none">
+        <ChatNearbyBanner npub={npub || null} />
         {isUnknown ? (
           <Stack paddingHorizontal="$xl" paddingTop="$sm">
             <Notice

@@ -1,3 +1,4 @@
+import { stopNativeBeacon } from "./beacon/beaconStore";
 import { encodeNpub, identityFromNsec } from "@linky-fit/linkstr";
 import { appOwnerFromMnemonic } from "@linky-fit/linksync";
 import { isAwaitingFirstHydration } from "@linky-fit/linksync/evolu";
@@ -124,8 +125,10 @@ export const boot = async (): Promise<Booted | null> => {
     ports.lifecycle.reload();
     return null;
   }
-  if (session._tag !== "SignedIn")
+  if (session._tag !== "SignedIn") {
+    stopNativeBeacon();
     return { registry, session, awaitingHydration: false };
+  }
   const awaitingHydration = awaitsHydration(ports, session);
   recordBootStage("open-evolu");
   await openBootEvolu(registry, memoryOnly);

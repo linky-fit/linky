@@ -8,11 +8,10 @@ import { CONTACTS_ONBOARDING_DISMISSED_STORAGE_KEY } from "@linky-fit/linky-core
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NO_BEACON } from "./onboarding";
 
 type Progress = ReturnType<typeof useContactsOnboardingProgress>;
 
-/** The shell's checklist upkeep as the Expo app runs it: no beacon, the device's key-value store. */
+/** The shell's checklist upkeep as the Expo web app runs it: no beacon, the device's key-value store. */
 const setup = (initial: Record<string, string> = {}) => {
   const { items, ports } = memoryKvPorts(initial);
   const registry = makeTestAppRegistry({ ports });
@@ -24,7 +23,7 @@ const setup = (initial: Record<string, string> = {}) => {
   function Shell({ dismissedSynced }: { readonly dismissedSynced: boolean }) {
     seen.push(
       useContactsOnboardingProgress({
-        beacon: NO_BEACON,
+        beacon: { enabled: false, supported: false },
         cashuBalance: 0,
         contactsCount: 0,
         contactsOnboardingDismissedSynced: dismissedSynced,

@@ -16,6 +16,7 @@ import { readDeviceSalt } from "../navigation/deviceSalt";
 import { legacyHashRedirect } from "../navigation/legacyHash";
 import { openTab } from "../navigation/navigate";
 import { isTab } from "../navigation/routes";
+import { e2eBeaconFeed } from "./beaconFeed";
 import { makeStoreHooks, type E2eStoreHooks } from "./storeHooks";
 
 /** A persisted melt, its mint's melt quote, and how many proofs it still holds. */
@@ -37,6 +38,8 @@ export interface LinkyExpoE2eHooks extends E2eStoreHooks {
   readonly routePath: (route: string) => string | null;
   /** Opens an old `#route` link's path in the running app, as the tab bar or an in-app link would, without loading the page. */
   readonly navigate: (route: string) => void;
+  /** Plays a beacon permission and sightings in, as native would report them. */
+  readonly beacon: typeof e2eBeaconFeed;
   /** Claims a lease through the wallet's KeyValueStore; null while another tab holds it. */
   readonly tryAcquireLease: (
     key: string,
@@ -86,6 +89,7 @@ if (appConfig.isE2e)
     routePath,
     navigate,
     tryAcquireLease,
+    beacon: e2eBeaconFeed,
     ...makeStoreHooks(() => registry),
   };
 

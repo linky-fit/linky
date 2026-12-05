@@ -3,6 +3,7 @@ import { Stack as RouterStack } from "expo-router";
 import { Suspense } from "react";
 import { useColorScheme } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BeaconController } from "../../src/beacon/BeaconController";
 import { ContactsTour } from "../../src/guide/ContactsTour";
 import { AppRail, SectionListPane } from "../../src/shell/Navigation";
 import { LaneMigrationGate } from "../../src/shell/LaneMigrationGate";
@@ -76,6 +77,7 @@ export default function AppShell() {
             <ScanSheet />
             <InboundLinks />
             <PushSync />
+            <BeaconController />
           </Suspense>
           <Suspense fallback={null}>
             <ContactsTour />
