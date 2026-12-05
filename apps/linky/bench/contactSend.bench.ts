@@ -5,7 +5,9 @@ import { Schema } from "effect";
 import { readBalanceSat, relaunchApp } from "../e2e/helpers/appState";
 import { addContactByNpub } from "../e2e/helpers/contacts";
 import { shardRows } from "../e2e/helpers/linkyHooks";
+import { visible } from "../e2e/helpers/expoAccounts";
 import { enterAmount, test } from "../e2e/helpers/recurringPayments";
+import { openRoute } from "../e2e/helpers/routes";
 import { topUp } from "../e2e/helpers/wallet";
 
 const numberEnv = (name: string, fallback: number): number =>
@@ -56,11 +58,11 @@ const payStepsSince = async (
 };
 
 const timeOneSend = async (page: Page, contactId: string) => {
-  await page.goto(`/#contact/${encodeURIComponent(contactId)}/pay`);
+  await openRoute(page, `contact/${encodeURIComponent(contactId)}/pay`);
   await enterAmount(page, SEND_SAT);
   const sent = page.getByRole("status").getByText("Sent", { exact: true });
   const tapAt = Date.now();
-  await page.locator("[data-guide='pay-send']").click();
+  await visible(page, "pay-send").click();
   await expect(sent).toBeVisible({ timeout: 120_000 });
   const tapToSentMs = Date.now() - tapAt;
   await expect(sent).toBeHidden({ timeout: 30_000 });

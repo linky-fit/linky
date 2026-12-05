@@ -47,6 +47,16 @@ export LINKY_JOURNEY_LINKY_RELEASE_SHA=$(git -C "$root" rev-parse "$LINKY_JOURNE
 export LINKY_JOURNEY_FAZOLE_RELEASE_SHA=$(git -C "$root" rev-parse "$LINKY_JOURNEY_FAZOLE_RELEASE^{commit}")
 export LINKY_JOURNEY_LINKY_RELEASE_BUN_VERSION=$(bun_version "$LINKY_JOURNEY_LINKY_RELEASE")
 export LINKY_JOURNEY_FAZOLE_RELEASE_BUN_VERSION=$(bun_version "$LINKY_JOURNEY_FAZOLE_RELEASE")
+# Linky releases up to linky-v26.12.1 are the Vite build of apps/linky-app.
+if git -C "$root" cat-file -e "$LINKY_JOURNEY_LINKY_RELEASE:apps/linky-app/package.json" 2>/dev/null; then
+  export LINKY_JOURNEY_LINKY_RELEASE_APP=apps/linky-app LINKY_JOURNEY_LINKY_RELEASE_VITE_APP=apps/linky-app
+  export LINKY_JOURNEY_LINKY_RELEASE_EXPO_APP=""
+  export LINKY_JOURNEY_LINKY_RELEASE_COMMAND="./node_modules/.bin/vite preview --host 0.0.0.0 --port 80 --strictPort"
+else
+  export LINKY_JOURNEY_LINKY_RELEASE_APP=apps/linky LINKY_JOURNEY_LINKY_RELEASE_VITE_APP=""
+  export LINKY_JOURNEY_LINKY_RELEASE_EXPO_APP=apps/linky
+  export LINKY_JOURNEY_LINKY_RELEASE_COMMAND="bun scripts/preview.ts --host 0.0.0.0 --port 80"
+fi
 # auto: FakeWallet settles everything. hold: its invoices stay unpaid. pending: its payments out stay pending.
 mint_mode() {
   export LINKY_JOURNEY_MINT_MODE=$1
@@ -73,7 +83,6 @@ export LINKY_E2E_ESPLORA_PORT=$((port + 14))
 export LINKY_E2E_EXPLORER_PORT=$((port + 15))
 export LINKY_JOURNEY_BLOSSOM_PORT=$((port + 16))
 export LINKY_JOURNEY_HOOKED_PORT=$((port + 17))
-export LINKY_JOURNEY_EXPO_PORT=$((port + 18))
 export LINKY_JOURNEY_NOSTR_RELAY_URL="ws://localhost:$LINKY_E2E_NOSTR_PORT"
 export LINKSHU_MINT_URL="http://localhost:$LINKY_E2E_MINT_PORT"
 export LINKSHU_TARGET_MINT_URL="http://localhost:$LINKY_E2E_TARGET_MINT_PORT"
@@ -86,7 +95,6 @@ urls() {
     "Linky" "http://localhost:$LINKY_JOURNEY_LINKY_PORT" \
     "Linky $LINKY_JOURNEY_LINKY_RELEASE" "http://localhost:$LINKY_JOURNEY_LINKY_RELEASE_PORT" \
     "Linky with test hooks" "http://localhost:$LINKY_JOURNEY_HOOKED_PORT" \
-    "Linky, Expo web build" "http://localhost:$LINKY_JOURNEY_EXPO_PORT" \
     "Fazole" "http://localhost:$LINKY_JOURNEY_FAZOLE_PORT" \
     "Fazole $LINKY_JOURNEY_FAZOLE_RELEASE" "http://localhost:$LINKY_JOURNEY_FAZOLE_RELEASE_PORT" \
     "On-chain operator console" "http://localhost:$LINKY_JOURNEY_OPERATOR_PORT" \

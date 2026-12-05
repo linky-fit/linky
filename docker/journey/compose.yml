@@ -2,9 +2,9 @@
 # Paths are relative to the repo root.
 x-build-args: &build-args
   BUN_VERSION: ${LINKY_JOURNEY_BUN_VERSION}
-  APPS: apps/linky-app apps/fazole-app apps/onchain-operator tools/nostr-error-tracker
-  HOOKED_APPS: apps/linky-app
+  APPS: apps/fazole-app apps/onchain-operator tools/nostr-error-tracker
   EXPO_APP: apps/linky
+  EXPO_HOOKED: "1"
   GIT_COMMIT_SHA: ${LINKY_JOURNEY_HEAD_SHA}
   VITE_ALLOW_INSECURE_LOCALHOST_RELAYS: "1"
   VITE_NOSTR_RELAYS: ws://localhost:${LINKY_E2E_NOSTR_PORT}
@@ -22,6 +22,7 @@ x-build-args: &build-args
   VITE_EXPLORER_URL: http://localhost:${LINKY_E2E_EXPLORER_PORT}
 
 # One image holds this checkout's four apps; `linky` builds it and the others run it.
+# Linky's Expo build is served as apps/linky/vercel.json deploys it.
 x-app: &app
   image: ${LINKY_JOURNEY_IMAGE}:head
   pull_policy: never
@@ -43,23 +44,16 @@ services:
       context: .
       dockerfile: docker/journey/Dockerfile
       args: *build-args
-    working_dir: /app/apps/linky-app
-    ports:
-      - "${LINKY_JOURNEY_LINKY_PORT}:80"
-
-  # The Expo web build of the head, served as apps/linky/vercel.json deploys it.
-  linky-expo:
-    <<: *app
     working_dir: /app/apps/linky
     command: ["bun", "scripts/preview.ts", "--host", "0.0.0.0", "--port", "80"]
     ports:
-      - "${LINKY_JOURNEY_EXPO_PORT}:80"
+      - "${LINKY_JOURNEY_LINKY_PORT}:80"
 
   # The head with the Playwright hooks, for `bun run journey bench`; testers use `linky`.
   linky-hooked:
     <<: *app
-    working_dir: /app/apps/linky-app
-    command: ["./node_modules/.bin/vite", "preview", "--outDir", "dist-hooked", "--host", "0.0.0.0", "--port", "80", "--strictPort"]
+    working_dir: /app/apps/linky
+    command: ["bun", "scripts/preview.ts", "--dir", "dist-hooked", "--host", "0.0.0.0", "--port", "80"]
     ports:
       - "${LINKY_JOURNEY_HOOKED_PORT}:80"
 
@@ -83,7 +77,8 @@ services:
     ports:
       - "${LINKY_JOURNEY_ERRORS_PORT}:80"
 
-  # The last releases, so a finding can be tried on what users run today.
+  # The last releases, so a finding can be tried on what users run today. scripts/journey.sh picks how
+  # Linky's release builds and runs: the Vite build of apps/linky-app up to linky-v26.12.1, the Expo build after.
   linky-release:
     <<: *app
     image: ${LINKY_JOURNEY_IMAGE}:${LINKY_JOURNEY_LINKY_RELEASE}
@@ -93,13 +88,15 @@ services:
       args:
         <<: *build-args
         BUN_VERSION: ${LINKY_JOURNEY_LINKY_RELEASE_BUN_VERSION}
-        APPS: apps/linky-app
-        HOOKED_APPS: ""
-        EXPO_APP: ""
+        APPS: ${LINKY_JOURNEY_LINKY_RELEASE_VITE_APP}
+        EXPO_APP: ${LINKY_JOURNEY_LINKY_RELEASE_EXPO_APP}
+        EXPO_HOOKED: ""
         GIT_COMMIT_SHA: ${LINKY_JOURNEY_LINKY_RELEASE_SHA}
-        # Releases up to linky-v26.11.4 accept a localhost mint only as an E2E build.
+        # Releases up to linky-v26.11.4 accept a localhost mint only as an E2E build, and the benchmark measures
+        # the release through the Playwright hooks.
         VITE_E2E: "1"
-    working_dir: /app/apps/linky-app
+    working_dir: /app/${LINKY_JOURNEY_LINKY_RELEASE_APP}
+    command: ${LINKY_JOURNEY_LINKY_RELEASE_COMMAND}
     ports:
       - "${LINKY_JOURNEY_LINKY_RELEASE_PORT}:80"
 
@@ -113,8 +110,8 @@ services:
         <<: *build-args
         BUN_VERSION: ${LINKY_JOURNEY_FAZOLE_RELEASE_BUN_VERSION}
         APPS: apps/fazole-app
-        HOOKED_APPS: ""
         EXPO_APP: ""
+        EXPO_HOOKED: ""
         GIT_COMMIT_SHA: ${LINKY_JOURNEY_FAZOLE_RELEASE_SHA}
     working_dir: /app/apps/fazole-app
     environment:
