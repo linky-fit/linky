@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   # Pushes run everything: require-ci and Vercel need every check on the commit
-  # they ship. Anything outside apps/ counts as shared, and linky-app imports linky-site.
+  # they ship. Anything outside apps/ counts as shared, and both Linky apps import linky-site.
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -41,7 +41,7 @@ jobs:
             changed=$(git diff --name-only "$BASE" HEAD)
             echo "$changed"
             grep -qv '^apps/' <<< "$changed" || shared=false
-            grep -qE '^apps/linky-(app|site)/' <<< "$changed" || linky_e2e=$shared
+            grep -qE '^apps/linky(-app|-site)?/' <<< "$changed" || linky_e2e=$shared
           fi
           echo "shared=$shared" >> "$GITHUB_OUTPUT"
           echo "linky-e2e=$linky_e2e" >> "$GITHUB_OUTPUT"
@@ -145,7 +145,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Install Chromium
-        working-directory: apps/linky-app
+        working-directory: apps/linky
         run: bunx playwright install --with-deps chromium
 
       - name: Verify npm tarballs in an isolated consumer
@@ -159,11 +159,14 @@ jobs:
           path: dist/npm/*.tgz
           if-no-files-found: error
 
+  # The suite of apps/linky on its Expo web build, then on the Vite build of
+  # apps/linky-app until that app is removed; one job, because releases and
+  # hotfixes require a check named app-e2e.
   app-e2e:
     needs: changes
     if: needs.changes.outputs.linky-e2e == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
 
     steps:
       - name: Checkout
@@ -177,25 +180,32 @@ jobs:
       - name: Expose Actions cache env to buildx
         uses: crazy-max/ghaction-github-runtime@v3
 
-      # Image pulls and builds are the long pole (~75s cold), so they run in the
+      # Image pulls and builds are the long pole, so they run in the
       # background while Bun and Playwright set up; "Start local stack" joins on
-      # the status file. Distinct cache scopes keep the two images from
+      # the status file. Distinct cache scopes keep the images from
       # overwriting each other's GHA cache index.
       - name: Prepare stack images (background)
         run: |
           {
             docker compose -f docker-compose.dev.yml pull -q nostr-relay evolu-relay cashu-mint &
             pull=$!
-            docker buildx bake -f docker-compose.dev.yml \
-              --set 'linky-app.cache-from=type=gha,scope=linky-app' \
-              --set 'linky-app.cache-to=type=gha,scope=linky-app,mode=max' \
+            LINKY_E2E_WEB_BUNDLER=expo LINKY_E2E_WEB_IMAGE=linky-app-expo docker buildx bake -f docker-compose.dev.yml \
+              --set 'linky-app.cache-from=type=gha,scope=linky-app-expo' \
+              --set 'linky-app.cache-to=type=gha,scope=linky-app-expo,mode=max' \
               --set 'npubcash-server.cache-from=type=gha,scope=npubcash-server' \
               --set 'npubcash-server.cache-to=type=gha,scope=npubcash-server,mode=max' \
               --load &
-            bake=$!
+            expo=$!
+            # The Vite build, until apps/linky-app is removed.
+            docker buildx bake -f docker-compose.dev.yml linky-app \
+              --set 'linky-app.cache-from=type=gha,scope=linky-app' \
+              --set 'linky-app.cache-to=type=gha,scope=linky-app,mode=max' \
+              --load &
+            vite=$!
             status=0
             wait "$pull" || status=$?
-            wait "$bake" || status=$?
+            wait "$expo" || status=$?
+            wait "$vite" || status=$?
             echo "$status" > /tmp/prepare-images.status
           } &> /tmp/prepare-images.log &
 
@@ -207,15 +217,14 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # Previously ran inside the linky-app image build; here it overlaps the
-      # background image prep while still failing the `app-e2e` check that gates
-      # releases.
-      - name: Typecheck web app
-        run: bun run --filter @linky-fit/linky-app typecheck
+      # Runs here rather than in the image builds, overlapping the background
+      # image prep while still failing the `app-e2e` check that gates releases.
+      - name: Typecheck the web apps
+        run: bun run --filter @linky-fit/linky --filter @linky-fit/linky-app typecheck
 
       - name: Resolve Playwright version
         id: playwright-version
-        working-directory: apps/linky-app
+        working-directory: apps/linky
         run: echo "version=$(bunx playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright browsers
@@ -227,19 +236,32 @@ jobs:
       # --only-shell: the config runs headless-only, so the full Chromium
       # download is unnecessary.
       - name: Install Playwright browsers
-        working-directory: apps/linky-app
+        working-directory: apps/linky
         run: bunx playwright install --with-deps --only-shell chromium
 
-      - name: Start local stack
+      - name: Start local stack with the Expo build
+        env:
+          LINKY_E2E_WEB_BUNDLER: expo
+          LINKY_E2E_WEB_IMAGE: linky-app-expo
         run: |
           while [ ! -f /tmp/prepare-images.status ]; do sleep 2; done
           cat /tmp/prepare-images.log
           [ "$(cat /tmp/prepare-images.status)" -eq 0 ]
           docker compose -f docker-compose.dev.yml --profile e2e up -d --wait --no-build
 
-      - name: Run e2e tests
-        working-directory: apps/linky-app
-        run: bunx playwright test --project=local-stack
+      - name: Run e2e tests on the Expo build
+        working-directory: apps/linky
+        run: bunx playwright test --project=expo --output=test-results/expo
+
+      # The Vite build of apps/linky-app, until that app is removed.
+      - name: Serve the Vite build
+        if: ${{ !cancelled() && steps.playwright-version.outcome == 'success' }}
+        run: docker compose -f docker-compose.dev.yml --profile e2e up -d --wait --no-build linky-app
+
+      - name: Run e2e tests on the Vite build
+        if: ${{ !cancelled() && steps.playwright-version.outcome == 'success' }}
+        working-directory: apps/linky
+        run: bunx playwright test --project=local-stack --output=test-results/vite
 
       - name: Dump service logs
         if: failure()
@@ -250,7 +272,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: app-e2e-test-results
-          path: apps/linky-app/test-results/
+          path: apps/linky/test-results/
           retention-days: 7
 
   site-e2e:
@@ -263,7 +285,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      # linky-app is the Linky the demo-auth spec logs in with; its image is built here.
+      # The linky-app service, the Vite build until apps/linky-app is removed, is the Linky the demo-auth spec logs in with; its image is built here.
       - name: Start relay, mints and web app
         run: docker compose -f docker-compose.dev.yml --profile e2e up -d --build --wait nostr-relay cashu-mint cashu-mint-target linky-app
 
