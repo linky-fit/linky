@@ -87,8 +87,10 @@ public final class BeaconModule: Module, BeaconEngineListener {
     // iOS has no persistent notification with a Stop action, so the user never stops the beacon outside the app.
     Function("takeStoppedByUser") { false }
 
-    // The engine's only stored flag goes with stop().
-    Function("clearStoredState") {}
+    // The engine's only stored flag goes with stop(); its trade notifications go here.
+    Function("clearStoredState") {
+      DispatchQueue.main.async { BeaconEngine.shared.removeTradeNotifications() }
+    }
   }
 
   func beaconEngine(emitted event: String, data: [String: Any], retain: Bool) {
