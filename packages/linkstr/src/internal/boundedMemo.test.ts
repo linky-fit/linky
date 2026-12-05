@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { boundedMemo } from "./boundedMemo";
 
 describe("boundedMemo", () => {
-  it("computes each input once, null answers included", () => {
+  it("computes each input once, and a rejected input every time without keeping it", () => {
     const compute = vi.fn((input: string) => (input === "bad" ? null : input));
     const memo = boundedMemo(compute, 10);
 
@@ -10,7 +10,11 @@ describe("boundedMemo", () => {
       expect(memo("good")).toBe("good");
       expect(memo("bad")).toBeNull();
     }
-    expect(compute).toHaveBeenCalledTimes(2);
+    expect(compute.mock.calls.map(([input]) => input)).toEqual([
+      "good",
+      "bad",
+      "bad",
+    ]);
   });
 
   it("starts over once it holds `capacity` inputs", () => {

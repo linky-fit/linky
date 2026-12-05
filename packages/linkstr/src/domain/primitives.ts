@@ -32,7 +32,10 @@ const liftsOntoCurve = (hex: string): boolean => {
 };
 
 // Lists check the same keys again and again.
-const isOnCurve = boundedMemo(liftsOntoCurve, 10_000);
+const rememberedOnCurve = boundedMemo(liftsOntoCurve, 10_000);
+
+const isOnCurve = (value: string): boolean =>
+  rememberedOnCurve(value) === true;
 
 export const Pubkey = Schema.String.check(
   Schema.isPattern(HEX_64),
