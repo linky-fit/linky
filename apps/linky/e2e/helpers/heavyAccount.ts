@@ -8,7 +8,7 @@ import {
   type AccountHistory,
   type AccountHistoryCounts,
   type SeededAccountSummary,
-} from "../../src/devtools/e2e/seedAccountHistory";
+} from "@linky-fit/linky-core/e2e/seedAccountHistory";
 
 const KeysetsResponse = Schema.Struct({
   keysets: Schema.Array(

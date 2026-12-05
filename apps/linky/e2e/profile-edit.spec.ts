@@ -23,7 +23,7 @@ import {
 import { expectRoute, onExpoBuild, openRoute } from "./helpers/routes";
 import { NOSTR_RELAY_URL } from "./helpers/stack";
 import { shown } from "./helpers/targets";
-import { AVATAR_SIZE_PX } from "../src/utils/image";
+import { AVATAR_SIZE_PX } from "../src/platform/avatarCrop";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 
 test.use({ serviceWorkers: "block", viewport: MOBILE_VIEWPORT });

@@ -7,7 +7,7 @@ import { watchAppErrors } from "./helpers/diagnostics";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { expectRoute, onExpoBuild, openRoute } from "./helpers/routes";
-import { guided } from "./helpers/targets";
+import { guided, viteOnly } from "./helpers/targets";
 
 const removeNewBuiltins = () => {
   Reflect.deleteProperty(Array, "fromAsync");
@@ -25,10 +25,7 @@ test.use({ serviceWorkers: "block", viewport: MOBILE_VIEWPORT });
 test("an old Safari without newer built-ins boots and keeps a contact", async ({
   page,
 }) => {
-  test.skip(
-    onExpoBuild(),
-    "The Expo build ships no polyfills; the next test covers it.",
-  );
+  viteOnly("The Expo build ships no polyfills; the next test covers it.");
   const errors = watchAppErrors(page, "old Safari");
   await setBaseStorage(page);
   await setSeedLoginStorage(page, await createSeedIdentity());

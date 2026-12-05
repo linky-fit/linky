@@ -1,5 +1,8 @@
 import type { Page } from "@playwright/test";
-import type { LinkyE2eHooks } from "../../src/devtools/e2e/installLinkyE2eHooks";
+import type { LinkyExpoE2eHooks } from "../../src/e2e/hooks";
+
+/** `window.__linkyE2E`, which both web builds install with the same names. */
+export type LinkyE2eHooks = LinkyExpoE2eHooks;
 
 declare global {
   interface Window {

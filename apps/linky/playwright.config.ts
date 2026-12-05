@@ -1,5 +1,5 @@
 import { defineConfig } from "@playwright/test";
-import { EXPO_SPECS } from "./tests/expoSpecs";
+import { EXPO_SPECS } from "./e2e/expoSpecs";
 
 /**
  * Runs against the local docker stack with the app served as a production
@@ -23,7 +23,7 @@ const onLocalStack = {
 } as const;
 
 export default defineConfig({
-  testDir: "./tests",
+  testDir: "./e2e",
   testMatch: "**/*.spec.ts",
   fullyParallel: true,
   // The 4-vCPU runner also hosts the Docker stack and the site suite; 4 workers starved relay round trips.
@@ -34,9 +34,9 @@ export default defineConfig({
   },
   reporter: [["list"], ["html", { open: "never" }]],
   projects: [
-    // The Vite build; specs under expo/ test the Expo app's own behaviour, such as path routing.
+    // The Vite build of apps/linky-app (`bun run e2e`), until it is removed; specs under expo/ test the Expo app's own behaviour, such as path routing.
     { name: "local-stack", testIgnore: "**/expo/**", ...onLocalStack },
-    // The Expo web export of apps/linky (`bun run e2e expo`), on the specs it passes so far.
+    // The Expo web export of this app (`bun run e2e expo`).
     {
       name: "expo",
       testMatch: EXPO_SPECS.map((spec) => `**/${spec}`),

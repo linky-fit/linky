@@ -7,7 +7,7 @@ import { setBaseStorage, MOBILE_VIEWPORT } from "./helpers/appState";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { addContactByNpub, savedContactRows } from "./helpers/contacts";
 import { topUp } from "./helpers/wallet";
-import { BOOT_DIAGNOSTIC_TEST_PHRASES } from "@linky-fit/linky/platform/bootDiagnosticSecrets.fixture";
+import { BOOT_DIAGNOSTIC_TEST_PHRASES } from "../src/platform/bootDiagnosticSecrets.fixture";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { onExpoBuild, openRoute } from "./helpers/routes";
 import { shown } from "./helpers/targets";

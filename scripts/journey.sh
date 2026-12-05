@@ -19,7 +19,7 @@
 #   bun run journey mint auto|hold|pending            hold: the main mint's invoices stay unpaid; pending: its payments out stay pending
 #   bun run journey latency <device> <ms>             delay every mint request of that browser
 #   bun run journey time <device> <tap> <until>       tap one locator, wait for another, print the time and the mint requests
-#   bun run journey bench [startup|payments] [release] [playwright args]  run a benchmark in apps/linky-app/bench on head or the last release
+#   bun run journey bench [startup|payments] [release] [playwright args]  run a benchmark in apps/linky/bench on head or the last release
 #   bun run journey bank pay <czk> <variable symbol>  book a transfer at the fake MONETA
 #   bun run journey bitcoin <command>                 scripts/bitcoin-regtest.sh against this stack
 set -euo pipefail
@@ -180,12 +180,12 @@ case $command in
   inventory) pw "${1:?device}" --raw run-code --filename="$root/scripts/journey/inventory.js" | jq 'fromjson? // .' ;;
   seed)
     if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
-      bun "$root/apps/linky-app/tests/journey/seed.ts" --help
+      bun "$root/apps/linky/e2e/journey/seed.ts" --help
       exit 0
     fi
     device=${1:?device}
     shift
-    payload=$(bun "$root/apps/linky-app/tests/journey/seed.ts" "$@")
+    payload=$(bun "$root/apps/linky/e2e/journey/seed.ts" "$@")
     [ -n "$payload" ] || exit 0
     out=$(pw "$device" --raw run-code "async (page) => ($(cat "$root/scripts/journey/seed.js"))(page, $payload)")
     jq . <<<"$out" 2>/dev/null || { echo "$out" >&2 && exit 1; }
@@ -197,7 +197,7 @@ case $command in
     out=$(pw "$device" --raw run-code "async (page) => ($(cat "$root/scripts/journey/inspector.js"))(page, $arg)")
     jq . <<<"$out" 2>/dev/null || { echo "$out" >&2 && exit 1; }
     ;;
-  wallet) bun "$root/apps/linky-app/tests/journey/wallet.ts" "$@" ;;
+  wallet) bun "$root/apps/linky/e2e/journey/wallet.ts" "$@" ;;
   ln)
     case ${1:-} in
       # A quote at the second mint, so an app holding funds at the main mint pays it over Lightning.
@@ -232,7 +232,7 @@ case $command in
     esac
     target=head target_port=$LINKY_JOURNEY_HOOKED_PORT
     [ "${1:-}" = release ] && shift && target=release target_port=$LINKY_JOURNEY_LINKY_RELEASE_PORT
-    cd "$root/apps/linky-app"
+    cd "$root/apps/linky"
     BENCH_LABEL=${BENCH_LABEL:-$target} BENCH_BASE_URL="http://localhost:$target_port" \
       bunx playwright test -c bench/playwright.config.ts "$suite" "$@"
     ;;

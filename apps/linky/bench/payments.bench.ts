@@ -9,22 +9,22 @@ import {
   mintUrl,
   targetMintUrl,
 } from "../../../packages/linkshu/tests/integration/helpers";
-import type { SeededAccountSummary } from "../src/devtools/e2e/seedAccountHistory";
-import { readBalanceSat, relaunchApp } from "../tests/helpers/appState";
-import { addContactByNpub } from "../tests/helpers/contacts";
+import type { SeededAccountSummary } from "@linky-fit/linky-core/e2e/seedAccountHistory";
+import { readBalanceSat, relaunchApp } from "../e2e/helpers/appState";
+import { addContactByNpub } from "../e2e/helpers/contacts";
 import {
   readSlowWritesSince,
   seedHeavyAccount,
   type SlowWriteEvent,
-} from "../tests/helpers/heavyAccount";
-import { createSeedIdentity } from "../tests/helpers/identity";
+} from "../e2e/helpers/heavyAccount";
+import { createSeedIdentity } from "../e2e/helpers/identity";
 import {
   shardIndexes,
   shardOwnerId,
   shardRows,
   upsertRow,
-} from "../tests/helpers/linkyHooks";
-import { enterAmount, test } from "../tests/helpers/recurringPayments";
+} from "../e2e/helpers/linkyHooks";
+import { enterAmount, test } from "../e2e/helpers/recurringPayments";
 
 const listEnv = (name: string, fallback: string): string[] =>
   (process.env[name] ?? fallback).split(",").filter(Boolean);

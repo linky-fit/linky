@@ -9,7 +9,7 @@
  * Needs the docker stack up — see playwright.config.ts.
  */
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import type { LinkyE2eHooks } from "../src/devtools/e2e/installLinkyE2eHooks";
+import type { LinkyE2eHooks } from "./helpers/linkyHooks";
 
 declare global {
   interface Window {
