@@ -23,13 +23,3 @@ dependencies {
   testImplementation "org.json:json:20240303"
 }
 
-// The Capacitor shell keeps its own codec until the last stage deletes it; its tests compile that copy beside this one, so the two cannot drift.
-def shellCodecDir = layout.buildDirectory.dir("generated/shellBeaconCodec").get().asFile
-def copyShellBeaconCodec = tasks.register("copyShellBeaconCodec", Copy) {
-  from file("../../../../native-shell/android/app/src/main/java/fit/linky/app/BeaconCodec.java")
-  into new File(shellCodecDir, "fit/linky/app")
-}
-android.sourceSets.test.java.srcDir(shellCodecDir)
-tasks.matching { it.name.matches(/compile.*UnitTest(JavaWithJavac|Kotlin)/) }.configureEach {
-  dependsOn copyShellBeaconCodec
-}
