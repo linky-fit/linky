@@ -14,12 +14,14 @@ const drag = async (
     startX = 200,
     pointer = "touch",
     release = true,
+    steps = 6,
   }: {
     readonly dx: number;
     readonly dy?: number;
     readonly startX?: number;
     readonly pointer?: "touch" | "mouse";
     readonly release?: boolean;
+    readonly steps?: number;
   },
 ) => {
   const send = (phase: "start" | "move" | "end", x: number, y: number) => {
@@ -49,8 +51,8 @@ const drag = async (
   };
   await act(async () => {
     send("start", startX, 300);
-    for (let step = 1; step <= 6; step += 1)
-      send("move", startX + (dx * step) / 6, 300 + (dy * step) / 6);
+    for (let step = 1; step <= steps; step += 1)
+      send("move", startX + (dx * step) / steps, 300 + (dy * step) / steps);
     if (release) send("end", startX + dx, 300 + dy);
   });
 };
@@ -84,6 +86,12 @@ describe("MessageBubble", () => {
     expect(offset()).toBe(30);
     expect(reply).not.toHaveBeenCalled();
     await drag(text, { dx: 150 });
+    expect(reply).toHaveBeenCalledOnce();
+  });
+
+  it("replies to a flick whose first move is already past the threshold", async () => {
+    const { reply, text } = await renderBubble();
+    await drag(text, { dx: 120, steps: 1 });
     expect(reply).toHaveBeenCalledOnce();
   });
 

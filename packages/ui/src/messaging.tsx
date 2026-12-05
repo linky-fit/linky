@@ -92,6 +92,19 @@ const useSwipeReply = (onSwipeReply: (() => void) | undefined) => {
         duration: duration.base,
         useNativeDriver: false,
       }).start();
+    const follow = (dx: number, dy: number) => {
+      if (done.current) return;
+      if (Math.abs(dy) > SWIPE_VERTICAL_TOLERANCE) {
+        done.current = true;
+        springBack();
+        return;
+      }
+      offset.setValue(Math.min(Math.max(dx, 0), swipeReplyThreshold));
+      if (dx < swipeReplyThreshold) return;
+      done.current = true;
+      springBack();
+      reply.current?.();
+    };
     const claims = (
       event: GestureResponderEvent,
       state: PanResponderGestureState,
@@ -105,26 +118,14 @@ const useSwipeReply = (onSwipeReply: (() => void) | undefined) => {
     return PanResponder.create({
       onMoveShouldSetPanResponder: claims,
       onMoveShouldSetPanResponderCapture: claims,
+      // A fast flick can claim the gesture already past the threshold, on its first move.
       onPanResponderGrant: () => {
         done.current = false;
         offset.stopAnimation();
+        follow(claimed.current.dx, claimed.current.dy);
       },
-      onPanResponderMove: (_event, state) => {
-        if (done.current) return;
-        const dx = claimed.current.dx + state.dx;
-        if (
-          Math.abs(claimed.current.dy + state.dy) > SWIPE_VERTICAL_TOLERANCE
-        ) {
-          done.current = true;
-          springBack();
-          return;
-        }
-        offset.setValue(Math.min(Math.max(dx, 0), swipeReplyThreshold));
-        if (dx < swipeReplyThreshold) return;
-        done.current = true;
-        springBack();
-        reply.current?.();
-      },
+      onPanResponderMove: (_event, state) =>
+        follow(claimed.current.dx + state.dx, claimed.current.dy + state.dy),
       onPanResponderRelease: springBack,
       onPanResponderTerminate: springBack,
     });
