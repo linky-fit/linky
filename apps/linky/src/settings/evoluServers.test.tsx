@@ -5,11 +5,11 @@ import {
   useEvoluServerProbes as useCoreEvoluServerProbes,
   useEvoluServers,
 } from "@linky-fit/linky-core/react/settings/evolu";
-import { useDeferredOnlineReady } from "../platform/useDeferredOnlineReady.web";
+import { useNetworkReady } from "../shell/useNetworkReady";
 import { makeTestAppRegistry } from "../../test/webAppRegistry";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 
-/** The probes once startup network work may begin, as the settings screens run them. */
+/** The probes while the device is online and the app in the foreground, as EvoluSync runs them. */
 const useEvoluServerProbes = (opts?: {
   enabled?: boolean;
   probeIntervalMs?: number;
@@ -17,7 +17,7 @@ const useEvoluServerProbes = (opts?: {
 }): void =>
   useCoreEvoluServerProbes({
     ...opts,
-    canRunNetworkWork: useDeferredOnlineReady(),
+    canRunNetworkWork: useNetworkReady().ready,
   });
 
 const recommended = [

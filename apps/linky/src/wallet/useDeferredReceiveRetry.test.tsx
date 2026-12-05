@@ -8,6 +8,7 @@ import {
   TokenText,
 } from "@linky-fit/linkshu";
 import { transactionIdForOperation } from "@linky-fit/linksync";
+import { RegistryContext } from "@linky-fit/linkstr-react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeWalletOps } from "@linky-fit/linky-core/state/wallet/opQueue";
@@ -17,9 +18,10 @@ import {
   useDeferredReceiveRetry as useCoreDeferredReceiveRetry,
   type UseDeferredReceiveRetryParams,
 } from "@linky-fit/linky-core/react/wallet/useDeferredReceiveRetry";
-import { useDeferredOnlineReady } from "../platform/useDeferredOnlineReady.web";
+import { makeOnlineRegistry, NO_RECONNECT } from "../../test/networkReady";
+import { useNetworkReady } from "../shell/useNetworkReady";
 
-/** The retry once startup network work may begin, woken by the browser's `online` event. */
+/** The retry as WalletSync runs it: ready while the device is online and the app in the foreground. */
 const useDeferredReceiveRetry = (
   params: Omit<
     UseDeferredReceiveRetryParams,
@@ -28,11 +30,8 @@ const useDeferredReceiveRetry = (
 ): void =>
   useCoreDeferredReceiveRetry({
     ...params,
-    onlineReady: useDeferredOnlineReady(),
-    subscribeReconnect: (listener) => {
-      window.addEventListener("online", listener);
-      return () => window.removeEventListener("online", listener);
-    },
+    onlineReady: useNetworkReady().ready,
+    subscribeReconnect: NO_RECONNECT,
   });
 
 type Params = Parameters<typeof useDeferredReceiveRetry>[0];
@@ -69,18 +68,31 @@ const settle = () =>
     await Promise.resolve();
   });
 
-/** `useDeferredOnlineReady` lets network work start 150 ms after mount. */
-const passOnlineGate = () =>
+/** `useNetworkReady` reads whether the device is online every 3 s. */
+const pollNetwork = () =>
   act(async () => {
-    await vi.advanceTimersByTimeAsync(150);
+    await vi.advanceTimersByTimeAsync(3_000);
   });
+
+let visibility: DocumentVisibilityState = "visible";
+
+/** Moves the app to the background or back, which the page's visibility tells React Native's AppState. */
+const setVisibility = async (next: DocumentVisibilityState) => {
+  visibility = next;
+  await act(async () => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+};
 
 const mount = async (
   results: ReadonlyArray<DeferredReceiveResult>,
   deferredCount: number,
   resume: Params["resumeDeferredCashuReceives"] = vi.fn(async () => results),
   runQueued: Params["runQueued"] = makeWalletOps(() => {}).runQueuedTask,
+  online = true,
 ) => {
+  const device = makeOnlineRegistry();
+  device.setOnline(online);
   const params: Params = {
     deferredCount,
     runQueued,
@@ -103,21 +115,23 @@ const mount = async (
     useDeferredReceiveRetry(params);
     return null;
   };
-  const view = await renderIntoDocument(<Probe />);
+  const view = await renderIntoDocument(
+    <RegistryContext.Provider value={device.registry}>
+      <Probe />
+    </RegistryContext.Provider>,
+  );
   await settle();
-  return { ...view, params };
+  return { ...view, params, setOnline: device.setOnline };
 };
 
-const mountOnline = async (
-  ...args: Parameters<typeof mount>
-): ReturnType<typeof mount> => {
-  const view = await mount(...args);
-  await passOnlineGate();
-  return view;
-};
+const mountOnline = mount;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  visibility = "visible";
+  vi.spyOn(document, "visibilityState", "get").mockImplementation(
+    () => visibility,
+  );
 });
 
 afterEach(() => {
@@ -126,12 +140,14 @@ afterEach(() => {
 });
 
 describe("useDeferredReceiveRetry", () => {
-  it("waits for startup network work before the first pass", async () => {
-    const view = await mount([], 0);
+  it("waits for the network before the first pass", async () => {
+    const view = await mount([], 0, undefined, undefined, false);
     const resume = view.params.resumeDeferredCashuReceives;
 
+    await pollNetwork();
     expect(resume).not.toHaveBeenCalled();
-    await passOnlineGate();
+    view.setOnline(true);
+    await pollNetwork();
     expect(resume).toHaveBeenCalledOnce();
     await view.unmount();
   });
@@ -140,16 +156,28 @@ describe("useDeferredReceiveRetry", () => {
     const view = await mountOnline([result("pending")], 1);
     const resume = view.params.resumeDeferredCashuReceives;
 
-    await act(async () => {
-      window.dispatchEvent(new Event("offline"));
-    });
+    view.setOnline(false);
+    await pollNetwork();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10 * 60_000);
     });
     expect(resume).toHaveBeenCalledOnce();
+    view.setOnline(true);
+    await pollNetwork();
+    expect(resume).toHaveBeenCalledTimes(2);
+    await view.unmount();
+  });
+
+  it("stops retrying in the background and runs one pass on returning to the foreground", async () => {
+    const view = await mountOnline([result("pending")], 1);
+    const resume = view.params.resumeDeferredCashuReceives;
+
+    await setVisibility("hidden");
     await act(async () => {
-      window.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
     });
+    expect(resume).toHaveBeenCalledOnce();
+    await setVisibility("visible");
     expect(resume).toHaveBeenCalledTimes(2);
     await view.unmount();
   });
@@ -164,8 +192,10 @@ describe("useDeferredReceiveRetry", () => {
     );
     const view = await mountOnline([], 1, resume);
 
+    // Back from the background starts a pass while the launch pass still runs.
+    await setVisibility("hidden");
+    await setVisibility("visible");
     await act(async () => {
-      window.dispatchEvent(new Event("online"));
       await vi.advanceTimersByTimeAsync(30_000);
     });
     expect(resume).toHaveBeenCalledOnce();
@@ -323,9 +353,10 @@ describe("useDeferredReceiveRetry", () => {
       await vi.advanceTimersByTimeAsync(10 * 60_000);
     });
     expect(resume).toHaveBeenCalledOnce();
-    await act(async () => {
-      window.dispatchEvent(new Event("online"));
-    });
+    view.setOnline(false);
+    await pollNetwork();
+    view.setOnline(true);
+    await pollNetwork();
     expect(resume).toHaveBeenCalledTimes(2);
     await view.unmount();
   });

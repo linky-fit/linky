@@ -38,9 +38,10 @@ import {
   useTopupInvoice,
   type UseTopupFlowParams,
 } from "@linky-fit/linky-core/react/wallet/useTopupFlow";
-import { mainMintUrlFromEnv } from "@linky-fit/linky-core/platform/appConfig";
+import { appConfig } from "../platform/config";
+import { NO_RECONNECT } from "../../test/networkReady";
 
-/** The flow leaving the invoice through `navigateTo`, on the default mint and the browser's `online` event. */
+/** The flow leaving the invoice through `navigateTo`, on the configured main mint, resuming at launch only, as WalletSync wires it. */
 const useTopupFlow = (
   params: Omit<
     UseTopupFlowParams,
@@ -50,11 +51,8 @@ const useTopupFlow = (
   useCoreTopupFlow({
     ...params,
     leaveInvoice: () => navigateToMock({ route: "wallet" }),
-    mainMintUrl: mainMintUrlFromEnv(undefined),
-    subscribeReconnect: (listener) => {
-      window.addEventListener("online", listener);
-      return () => window.removeEventListener("online", listener);
-    },
+    mainMintUrl: appConfig.mainMintUrl,
+    subscribeReconnect: NO_RECONNECT,
   });
 
 const MINT_URL = "https://mint.example";

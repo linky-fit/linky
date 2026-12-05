@@ -15,39 +15,32 @@ import {
   type TransactionRecord,
 } from "@linky-fit/linksync";
 import { Effect, Schema } from "effect";
-import { act, useSyncExternalStore } from "react";
+import { RegistryContext } from "@linky-fit/linkstr-react";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import {
   useMeltRecovery as useCoreMeltRecovery,
   type UseMeltRecoveryParams,
 } from "@linky-fit/linky-core/react/wallet/useMeltRecovery";
-import { useOnline } from "../platform/useOnline.web";
+import { makeOnlineRegistry, NO_RECONNECT } from "../../test/networkReady";
+import { useNetworkReady } from "../shell/useNetworkReady";
 
-const subscribeVisibility = (onChange: () => void) => {
-  document.addEventListener("visibilitychange", onChange);
-  return () => document.removeEventListener("visibilitychange", onChange);
-};
-
-/** The recovery on the browser's online state, page visibility and `online` event. */
+/** The recovery as WalletSync runs it through useWalletResumes: online and visible while the network is ready. */
 const useMeltRecovery = (
   params: Omit<
     UseMeltRecoveryParams,
     "online" | "subscribeReconnect" | "visible"
   >,
-): void =>
+): void => {
+  const { ready } = useNetworkReady();
   useCoreMeltRecovery({
     ...params,
-    online: useOnline(),
-    subscribeReconnect: (listener) => {
-      window.addEventListener("online", listener);
-      return () => window.removeEventListener("online", listener);
-    },
-    visible: useSyncExternalStore(
-      subscribeVisibility,
-      () => document.visibilityState === "visible",
-    ),
+    online: ready,
+    subscribeReconnect: NO_RECONNECT,
+    visible: ready,
   });
+};
 
 type Params = Parameters<typeof useMeltRecovery>[0];
 
@@ -141,9 +134,13 @@ const setVisibility = async (next: DocumentVisibilityState) => {
   });
 };
 
+let device = makeOnlineRegistry();
+
+/** Takes the device off or back online; `useNetworkReady` notices on its next 3 s poll. */
 const setOnline = async (online: boolean) => {
+  device.setOnline(online);
   await act(async () => {
-    window.dispatchEvent(new Event(online ? "online" : "offline"));
+    await vi.advanceTimersByTimeAsync(3_000);
   });
 };
 
@@ -179,10 +176,13 @@ const mount = async (
     useMeltRecovery(props.params);
     return null;
   };
+  device = makeOnlineRegistry();
   const view = await renderIntoDocument(
-    <Probe
-      params={paramsWith(initial.operations ?? [], initial.records ?? [])}
-    />,
+    <RegistryContext.Provider value={device.registry}>
+      <Probe
+        params={paramsWith(initial.operations ?? [], initial.records ?? [])}
+      />
+    </RegistryContext.Provider>,
   );
   // The launch pass runs on mount; let its promise chain settle.
   await act(async () => {
@@ -195,7 +195,12 @@ const mount = async (
     rerenderWith: (
       operations: ReadonlyArray<StoredOperation>,
       records: ReadonlyArray<TransactionRecord> = [],
-    ) => view.rerender(<Probe params={paramsWith(operations, records)} />),
+    ) =>
+      view.rerender(
+        <RegistryContext.Provider value={device.registry}>
+          <Probe params={paramsWith(operations, records)} />
+        </RegistryContext.Provider>,
+      ),
   };
 };
 
@@ -366,7 +371,7 @@ describe("useMeltRecovery checks", () => {
     await view.unmount();
   });
 
-  it("pauses while offline and checks at once when back online", async () => {
+  it("pauses while offline and checks once its next poll finds it back online", async () => {
     const view = await mount({ operations: [meltOperation("op-1")] });
     const calls = () => view.resumePendingCashuMelts.mock.calls.length;
 
