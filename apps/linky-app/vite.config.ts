@@ -24,7 +24,7 @@ import { inspectorCollector } from "./server/inspectorCollectorPlugin";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const packageJsonPath = path.join(__dirname, "package.json");
+const packageJsonPath = path.join(__dirname, "../linky/package.json");
 
 const isUnknownRecord = (value: unknown): value is Record<string, unknown> => {
   return value !== null && typeof value === "object";

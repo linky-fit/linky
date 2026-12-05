@@ -116,6 +116,7 @@
     },
     "apps/linky": {
       "name": "@linky-fit/linky",
+      "version": "26.12.1",
       "dependencies": {
         "@evolu/common": "8.29.0",
         "@evolu/react": "11.3.0",
@@ -200,7 +201,6 @@
     },
     "apps/linky-app": {
       "name": "@linky-fit/linky-app",
-      "version": "26.12.1",
       "dependencies": {
         "@capacitor/clipboard": "^7.0.0",
         "@capacitor/core": "^7.4.3",

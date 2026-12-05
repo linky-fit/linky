@@ -16,3 +16,34 @@ describe("app.config", () => {
     expect(config.orientation).toBe("portrait");
   });
 });
+
+describe("the release", () => {
+  const configWith = (env: Record<string, string>) => {
+    const saved = { ...process.env };
+    Object.assign(process.env, env);
+    try {
+      return appConfig({
+        projectRoot: `${import.meta.dirname}/..`,
+        staticConfigPath: null,
+        packageJsonPath: null,
+        config: {},
+      });
+    } finally {
+      process.env = saved;
+    }
+  };
+
+  it("takes the version and the changelog from this app", async () => {
+    const manifest = await import("../package.json");
+    expect(config.version).toBe(manifest.version);
+    expect(config.extra?.["changelog"]).toContain(`## [${manifest.version}]`);
+  });
+
+  it("records the commit Vercel builds, cut to seven characters", () => {
+    expect(
+      configWith({ VERCEL_GIT_COMMIT_SHA: "0123456789abcdef" }).extra?.[
+        "commit"
+      ],
+    ).toBe("0123456");
+  });
+});

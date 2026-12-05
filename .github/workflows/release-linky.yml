@@ -1,7 +1,7 @@
 name: Release · linky
 
 # Starts when CI succeeds on a push to main or a hotfix/** branch, and ships the
-# commit CI tested once the version in apps/linky-app/package.json has no
+# commit CI tested once the version in apps/linky/package.json has no
 # linky-v tag yet: `publish` creates the tag and GitHub release, and the app
 # ships by moving the `linky-production` branch, which Vercel deploys to
 # app.linky.fit. A manual run started from a linky-v tag republishes that tag.
@@ -39,7 +39,8 @@ jobs:
         id: release
         uses: ./.github/actions/resolve-release
         with:
-          manifest: apps/linky-app/package.json
+          # A hotfix of a release made before the version moved has it in apps/linky-app.
+          manifest: apps/linky/package.json apps/linky-app/package.json
           tag-prefix: linky-v
 
   publish:
@@ -84,8 +85,12 @@ jobs:
           echo "RELEASE_NOTES_PATH=$RUNNER_TEMP/release-notes.md" >> "$GITHUB_ENV"
           echo "LIVE_UPDATE_DIR=$RUNNER_TEMP/live-update" >> "$GITHUB_ENV"
 
+      # A hotfix of a release made before the script moved has it in the shell.
       - name: Prepare release notes
-        run: apps/native-shell/scripts/extract-release-notes.sh "$RELEASE_TAG" "$RELEASE_NOTES_PATH"
+        run: |
+          notes=scripts/extract-release-notes.sh
+          [[ -f "$notes" ]] || notes=apps/native-shell/scripts/extract-release-notes.sh
+          "$notes" "$RELEASE_TAG" "$RELEASE_NOTES_PATH"
 
       - name: Restore Android release secrets
         uses: ./.github/actions/android-release-setup
@@ -207,10 +212,10 @@ jobs:
       - name: Prepare localized release notes
         run: |
           whats_new_dir="$RUNNER_TEMP/google-play-whats-new"
-          apps/native-shell/scripts/extract-release-notes.sh \
-            "$RELEASE_TAG" "$whats_new_dir/whatsnew-cs-CZ" cs-CZ
-          apps/native-shell/scripts/extract-release-notes.sh \
-            "$RELEASE_TAG" "$whats_new_dir/whatsnew-en-US" en-US
+          notes=scripts/extract-release-notes.sh
+          [[ -f "$notes" ]] || notes=apps/native-shell/scripts/extract-release-notes.sh
+          "$notes" "$RELEASE_TAG" "$whats_new_dir/whatsnew-cs-CZ" cs-CZ
+          "$notes" "$RELEASE_TAG" "$whats_new_dir/whatsnew-en-US" en-US
 
       - name: Upload to Google Play internal and open testing
         uses: r0adkll/upload-google-play@v1

@@ -1,6 +1,6 @@
 repository: https://github.com/linky-fit/linky
 release_source: ./apps/native-shell/android/app/build/outputs/apk/release/app-release.apk
-release_notes: ./apps/linky-app/CHANGELOG.md
+release_notes: ./apps/linky/CHANGELOG.md
 description: |
     Linky is a mobile-first app for contacts, private Nostr messaging, and
     Lightning/Cashu payments.

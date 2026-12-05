@@ -1,6 +1,7 @@
 {
   "name": "@linky-fit/linky",
   "private": true,
+  "version": "26.12.1",
   "license": "0BSD",
   "type": "module",
   "main": "index.ts",
