@@ -52,15 +52,15 @@ const parseQuery = (searchParams: URLSearchParams): InspectorQuery => {
   return query;
 };
 
-/** localhost or an IP literal, so a DNS-rebound name cannot read the rows. */
-const isLocalHost = (req: IncomingMessage): boolean => {
+/** A loopback host, so neither another device nor a DNS-rebound name can reach the rows. */
+const isLoopbackHost = (req: IncomingMessage): boolean => {
   const host = req.headers.host;
-  if (host === undefined) return false;
-  const hostname = new URL(`http://${host}`).hostname.replace(/^\[|\]$/g, "");
+  if (host === undefined || !URL.canParse(`http://${host}`)) return false;
+  const hostname = new URL(`http://${host}`).hostname;
   return (
     hostname === "localhost" ||
-    hostname.endsWith(".localhost") ||
-    isIP(hostname) !== 0
+    hostname === "[::1]" ||
+    (isIP(hostname) === 4 && hostname.startsWith("127."))
   );
 };
 
@@ -225,7 +225,7 @@ export const createInspectorCollector = async ({
     if (!requestUrl.startsWith("/__inspector")) return next();
 
     res.removeHeader("Access-Control-Allow-Origin");
-    if (!isLocalHost(req) || !isSameOriginRequest(req)) {
+    if (!isLoopbackHost(req) || !isSameOriginRequest(req)) {
       sendJson(res, 403, { error: "Inspector requests must be same-origin" });
       return;
     }

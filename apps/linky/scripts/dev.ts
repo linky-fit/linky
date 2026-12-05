@@ -7,7 +7,7 @@ import { createInspectorCollector } from "../server/inspectorCollector";
 import { serveVercelFunction } from "../server/vercelFunction";
 
 /**
- * The web dev loop: Expo's dev server on `--port`, which hands `/api/*` and
+ * The web dev loop: Expo's dev server on localhost at `--port`, which hands `/api/*` and
  * `/__inspector/*` (metro.config.cjs) to a server here that runs the functions
  * of api/ and the inspector collector, as Vercel and the Vite dev server do.
  */
@@ -47,7 +47,7 @@ server.listen(0, "127.0.0.1", () => {
     throw new Error("The dev API server listens on no port");
   const expo = spawn(
     join(import.meta.dir, "..", "node_modules", ".bin", "expo"),
-    ["start", "--web", "--port", String(port)],
+    ["start", "--web", "--localhost", "--port", String(port)],
     {
       stdio: "inherit",
       env: {

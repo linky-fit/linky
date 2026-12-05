@@ -47,4 +47,4 @@ Linky and Fazole each have their own CalVer `YY.M.MICRO` version (the counter re
 
 ## Debugging the dev app
 
-The web dev server (`bun run dev`, port 5290) records the app's inspector events: `GET /__inspector/events?cursor=0[&channel=nostr.wire]`, SSE `/__inspector/stream`, `POST /__inspector/clear`, or tail `apps/linky/.inspector/rows-<port>.ndjson`; the app shows them under Settings, Advanced, Inspector. Phones keep their rows on the device.
+The web dev server (`bun run dev`, port 5290) records the app's inspector events: `GET /__inspector/events?cursor=0[&channel=nostr.wire]`, SSE `/__inspector/stream`, `POST /__inspector/clear`, or tail `apps/linky/.inspector/rows-<port>.ndjson`; the app shows them under Settings, Advanced, Inspector. Phones keep their rows on the device. The dev server listens on localhost only, as the collector answers only loopback hosts: the iOS simulator opens it as is, an Android emulator or phone after `adb reverse tcp:5290 tcp:5290`.
