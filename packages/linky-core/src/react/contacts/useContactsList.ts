@@ -1,6 +1,10 @@
-import { useAtomValue } from "@linky-fit/linkstr-react";
+import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import { buildStatusFilterValue } from "../../lib/nostrStatus";
+import {
+  buildStatusFilterValue,
+  isStatusFilterValue,
+  parseStatusFilterValue,
+} from "../../lib/nostrStatus";
 import { NO_GROUP_FILTER } from "../../utils/constants";
 import { getContactGroups } from "../../utils/contactGroups";
 import { isDeletedContact } from "../../utils/contactName";
@@ -54,7 +58,7 @@ export const statusFilterSummary = (
 /** The contacts tab's filter options and its pinned, conversation and other sections; `onContactsTab` offers the group filter. */
 export const useContactsListView = (onContactsTab: boolean) => {
   const { lang, t } = useTranslation();
-  const activeGroup = useAtomValue(activeContactGroupAtom);
+  const [activeGroup, setActiveGroup] = useAtom(activeContactGroupAtom);
   const contactsSearch = useAtomValue(contactsSearchAtom);
   const { displayContacts } = useDisplayContacts();
   const currenciesOf = useProxyPaymentCurrenciesOf();
@@ -116,6 +120,17 @@ export const useContactsListView = (onContactsTab: boolean) => {
     () => statusFilterSummary(displayContacts, currenciesOf),
     [currenciesOf, displayContacts],
   );
+  // A filter whose group or currency no contact has any more shows nothing, so it clears itself.
+  React.useEffect(() => {
+    if (!activeGroup || activeGroup === NO_GROUP_FILTER) return;
+    const stale = isStatusFilterValue(activeGroup)
+      ? !statusFilterCurrencies.includes(
+          parseStatusFilterValue(activeGroup) ?? "",
+        )
+      : !groupNames.includes(activeGroup);
+    if (stale) setActiveGroup(null);
+  }, [activeGroup, groupNames, setActiveGroup, statusFilterCurrencies]);
+
   const contactFilterOptions = React.useMemo(() => {
     const options: Array<{ count: number; label: string; value: string }> = [];
     if (ungroupedCount > 0) {
