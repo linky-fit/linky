@@ -3,24 +3,21 @@ import path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { Schema } from "effect";
 import { mintUrl } from "../../../packages/linkshu/tests/integration/helpers";
-import type { SeededAccountSummary } from "../src/devtools/e2e/seedAccountHistory";
-import { CONTACTS_ONBOARDING_DISMISSED_STORAGE_KEY } from "../src/utils/constants";
-import {
-  LOAD_COUNTER_KEY,
-  waitForNetworkReady,
-} from "../tests/helpers/appState";
+import type { SeededAccountSummary } from "@linky-fit/linky-core/e2e/seedAccountHistory";
+import { CONTACTS_ONBOARDING_DISMISSED_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
+import { LOAD_COUNTER_KEY, waitForNetworkReady } from "../e2e/helpers/appState";
 import {
   readSlowWritesSince,
   seedHeavyAccount,
   type SlowWriteEvent,
-} from "../tests/helpers/heavyAccount";
+} from "../e2e/helpers/heavyAccount";
 import {
   appOwnerId,
   createRowId,
   isHydrated,
   upsertRow,
-} from "../tests/helpers/linkyHooks";
-import { test } from "../tests/helpers/recurringPayments";
+} from "../e2e/helpers/linkyHooks";
+import { test } from "../e2e/helpers/recurringPayments";
 import { startWsRelayProxy, type WsRelayProxy } from "./wsRelayProxy";
 
 const listEnv = (name: string, fallback: string): string[] =>

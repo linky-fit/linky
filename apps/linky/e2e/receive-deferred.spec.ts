@@ -40,7 +40,7 @@ import {
   fundToken,
   mintUrl,
 } from "../../../packages/linkshu/tests/integration/helpers";
-import type { LinkyE2eHooks } from "../src/devtools/e2e/installLinkyE2eHooks";
+import type { LinkyE2eHooks } from "./helpers/linkyHooks";
 
 declare global {
   interface Window {

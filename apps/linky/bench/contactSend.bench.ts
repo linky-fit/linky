@@ -2,11 +2,11 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { Schema } from "effect";
-import { readBalanceSat, relaunchApp } from "../tests/helpers/appState";
-import { addContactByNpub } from "../tests/helpers/contacts";
-import { shardRows } from "../tests/helpers/linkyHooks";
-import { enterAmount, test } from "../tests/helpers/recurringPayments";
-import { topUp } from "../tests/helpers/wallet";
+import { readBalanceSat, relaunchApp } from "../e2e/helpers/appState";
+import { addContactByNpub } from "../e2e/helpers/contacts";
+import { shardRows } from "../e2e/helpers/linkyHooks";
+import { enterAmount, test } from "../e2e/helpers/recurringPayments";
+import { topUp } from "../e2e/helpers/wallet";
 
 const numberEnv = (name: string, fallback: number): number =>
   Number(process.env[name] ?? fallback);

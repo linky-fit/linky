@@ -11,7 +11,7 @@ import { watchAppErrors } from "./helpers/diagnostics";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { onExpoBuild } from "./helpers/routes";
 import { EVOLU_RELAY_URL, NOSTR_RELAY_URL } from "./helpers/stack";
-import { guided } from "./helpers/targets";
+import { guided, viteOnly } from "./helpers/targets";
 import { mintUrl } from "../../../packages/linkshu/tests/integration/helpers";
 
 test.use({ serviceWorkers: "block" });
@@ -155,8 +155,7 @@ test("gates a signed-out wallet without render loops and restores from SLIP-39",
 test("restores an account when private browsing disables OPFS", async ({
   page,
 }) => {
-  test.skip(
-    onExpoBuild(),
+  viteOnly(
     "The temporary-session consent belongs to the Vite boot shell; the Expo app gets one with the web hardening stage.",
   );
   const slip39Share = await Effect.runPromise(createSlip39Share());
@@ -187,8 +186,7 @@ test("restores an account when private browsing disables OPFS", async ({
 test("supports chat reply, edit, reaction toggle, and copy actions", async ({
   page,
 }) => {
-  test.skip(
-    onExpoBuild(),
+  viteOnly(
     "Finds the chat, its message actions and the contact cards by the Vite app's selectors; expo/chat.spec.ts drives reply, a reaction and its removal, edit, copy and delete through the Expo message menu.",
   );
   await setAuthenticatedStorage(page);
@@ -301,8 +299,7 @@ test("supports chat reply, edit, reaction toggle, and copy actions", async ({
 test("German settings, diagnostics, and profile routes keep their labels and back navigation", async ({
   page,
 }) => {
-  test.skip(
-    onExpoBuild(),
+  viteOnly(
     "Checks the Vite hash of every screen, from the contact scanner on; expo/navigation.spec.ts covers the Expo routes and back navigation, and proxy-payment.spec.ts the Expo scanner.",
   );
   const errors = watchAppErrors(page, "German navigation");
@@ -482,8 +479,7 @@ test("German settings, diagnostics, and profile routes keep their labels and bac
 test("keeps the composer visible on the first keyboard opening when iOS temporarily shrinks innerHeight", async ({
   page,
 }) => {
-  test.skip(
-    onExpoBuild(),
+  viteOnly(
     "Tests the Vite shell's visual viewport handling in index.css; the Expo app lays out the keyboard through React Native Web.",
   );
   await page.setViewportSize({ width: 375, height: 647 });

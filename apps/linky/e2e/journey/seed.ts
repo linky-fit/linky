@@ -4,7 +4,7 @@ import { linkyScopes, shardPointerId } from "@linky-fit/linksync";
 import {
   parseSeedArgs,
   SEED_USAGE,
-} from "../../src/devtools/e2e/seedAccountHistory";
+} from "@linky-fit/linky-core/e2e/seedAccountHistory";
 import {
   buildDeterministicContacts,
   fetchActiveSatKeysetId,

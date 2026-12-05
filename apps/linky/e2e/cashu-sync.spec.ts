@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mnemonicToSeedSync } from "@scure/bip39";
-import type { LinkyE2eHooks } from "../src/devtools/e2e/installLinkyE2eHooks";
+import type { LinkyE2eHooks } from "./helpers/linkyHooks";
 import {
   Bip39Seed,
   Receive,
