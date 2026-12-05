@@ -1,5 +1,5 @@
 import { Result, Schema } from "effect";
-import { unwrapToRumor } from "../internal/giftWrap";
+import { unwrapToRumor, type SealKey } from "../internal/giftWrap";
 import { SignedWrapEvent, tagValues } from "../internal/nostrEvent";
 import type { Rumor } from "../internal/nostrEvent";
 import type { LinkstrIdentityService } from "../services/LinkstrIdentity";
@@ -20,6 +20,7 @@ const decodeWrapResult = Schema.decodeUnknownResult(SignedWrapEvent);
 export const authenticateWrap = (
   input: unknown,
   identity: LinkstrIdentityService,
+  sealKey?: SealKey,
 ): Result.Result<AuthenticatedWrap, WrapDropped> => {
   const decodedWrap = decodeWrapResult(input);
   if (Result.isFailure(decodedWrap)) {
@@ -35,7 +36,7 @@ export const authenticateWrap = (
     );
   }
 
-  return unwrapToRumor(wrap, identity.secretKey).pipe(
+  return unwrapToRumor(wrap, identity.secretKey, sealKey).pipe(
     Result.map((rumor) => ({ wrap, rumor })),
     Result.mapError((reason) => new WrapDropped({ wrapId: wrap.id, reason })),
   );

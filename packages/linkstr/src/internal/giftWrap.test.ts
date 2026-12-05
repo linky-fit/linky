@@ -3,7 +3,7 @@ import { getConversationKey } from "nostr-tools/nip44";
 import { wrapEvent } from "nostr-tools/nip59";
 import { makeIdentity } from "../testing";
 import { SignedWrapEvent } from "./nostrEvent";
-import { unwrapToRumor } from "./giftWrap";
+import { makeSealKeys, unwrapToRumor } from "./giftWrap";
 
 vi.mock("nostr-tools/nip44", async (importOriginal) => {
   const nip44 = await importOriginal<typeof import("nostr-tools/nip44")>();
@@ -84,7 +84,7 @@ describe("authenticated wrap boundaries", () => {
     },
   );
 
-  it("derives a sender's seal key once per recipient key", () => {
+  it("derives a sender's seal key once per recipient through makeSealKeys", () => {
     const sender = makeIdentity();
     const recipients = [makeIdentity(), makeIdentity()];
     const wrapFor = (recipient: ReturnType<typeof makeIdentity>, i: number) =>
@@ -101,13 +101,21 @@ describe("authenticated wrap boundaries", () => {
           recipient.pubkey,
         ),
       );
-    const wraps = recipients.flatMap((recipient) =>
-      [0, 1, 2].map((i) => ({ recipient, wrap: wrapFor(recipient, i) })),
-    );
+    const wraps = recipients.flatMap((recipient) => {
+      const sealKeys = makeSealKeys(recipient.secretKey);
+      return [0, 1, 2].map((i) => ({
+        recipient,
+        sealKeys,
+        wrap: wrapFor(recipient, i),
+      }));
+    });
     vi.mocked(getConversationKey).mockClear();
 
-    const contents = wraps.map(({ recipient, wrap }) =>
-      Result.map(unwrapToRumor(wrap, recipient.secretKey), (r) => r.content),
+    const contents = wraps.map(({ recipient, sealKeys, wrap }) =>
+      Result.map(
+        unwrapToRumor(wrap, recipient.secretKey, sealKeys.keyOf),
+        (rumor) => rumor.content,
+      ),
     );
 
     expect(contents).toEqual(
