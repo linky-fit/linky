@@ -24,7 +24,9 @@ import {
   shardRows,
   upsertRow,
 } from "../e2e/helpers/linkyHooks";
+import { visible } from "../e2e/helpers/expoAccounts";
 import { enterAmount, test } from "../e2e/helpers/recurringPayments";
+import { openRoute } from "../e2e/helpers/routes";
 
 const listEnv = (name: string, fallback: string): string[] =>
   (process.env[name] ?? fallback).split(",").filter(Boolean);
@@ -35,9 +37,9 @@ const numbersEnv = (name: string, fallback: string): number[] =>
 const FLOWS = {
   /** Cashu to a contact: pay-send tap until "Sent". */
   cashu: { amount: 32, spend: 64 },
-  /** An invoice under the auto-pay limit: Paste tap until "Sent". */
+  /** A pasted invoice under the 10 000 sat auto-pay limit: the Continue tap that pays it until "Sent". */
   lightning: { amount: 32, spend: 64 },
-  /** An invoice above the 10 000 sat auto-pay limit: the dialog's Pay tap until "Sent". */
+  /** A pasted invoice above that limit: the dialog's Pay tap until "Sent". */
   "lightning-confirm": { amount: 10_240, spend: 16_384 },
 } as const;
 type Flow = keyof typeof FLOWS;
@@ -269,21 +271,13 @@ const setAvailableProofs = async (
     ),
   );
   const total = wanted.reduce((sum, { amount }) => sum + amount, 0);
-  await page.goto("/#wallet");
+  await openRoute(page, "wallet");
   await expect.poll(() => readBalanceSat(page)).toBe(total);
 };
 
 const createInvoice = async (amount: number): Promise<string> =>
   (await (await loadMintWallet(targetMintUrl)).createMintQuoteBolt11(amount))
     .request;
-
-const stubClipboard = (page: Page, text: string) =>
-  page.evaluate((text) => {
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { readText: async () => text, writeText: async () => {} },
-    });
-  }, text);
 
 /** Opens the flow up to its last tap and returns that tap's button. */
 const openFlow = async (
@@ -293,17 +287,15 @@ const openFlow = async (
 ): Promise<Locator> => {
   const { amount } = FLOWS[flow];
   if (flow === "cashu") {
-    await page.goto(`/#contact/${encodeURIComponent(contactId)}/pay`);
+    await openRoute(page, `contact/${encodeURIComponent(contactId)}/pay`);
     await enterAmount(page, amount);
-    return page.locator("[data-guide='pay-send']");
+    return visible(page, "pay-send");
   }
-  await stubClipboard(page, await createInvoice(amount));
-  await page.getByRole("button", { name: "Send", exact: true }).click();
-  const paste = page
-    .getByRole("dialog", { name: "Send", exact: true })
-    .getByRole("button", { name: "Paste", exact: true });
-  if (flow === "lightning") return paste;
-  await paste.click();
+  await openRoute(page, "wallet/pay");
+  await visible(page, "manual-pay-input").fill(await createInvoice(amount));
+  const continueButton = visible(page, "manual-pay-continue");
+  if (flow === "lightning") return continueButton;
+  await continueButton.click();
   const dialog = page.getByRole("dialog", { name: "Pay", exact: true });
   await expect(dialog.getByText(/Plus up to/)).toBeVisible({ timeout: 30_000 });
   return dialog.getByRole("button", { name: "Pay", exact: true });

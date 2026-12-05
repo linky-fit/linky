@@ -9,7 +9,7 @@ You orchestrate. Each tester is a delegate that drives browsers and reports find
 
 ## Steps
 
-1. Run `bun run journey up`. It builds this checkout's apps, Linky also as its Expo web build, and the last Linky and Fazole releases as production builds, starts every backend and prints the URLs. It needs `docker`, `jq` and `playwright-cli` on the PATH. `bun run journey` lists the other commands.
+1. Run `bun run journey up`. It builds this checkout's apps and the last Linky and Fazole releases as production builds, starts every backend and prints the URLs. It needs `docker`, `jq` and `playwright-cli` on the PATH. `bun run journey` lists the other commands.
 2. Pick the lanes from the table below that the change under test reaches. Before a release, run all of them.
 3. Start one tester per lane. Give each its lane, its scenarios and [TESTER.md](TESTER.md), which holds the rules, the stack's limits and the finding format. Run about six testers at a time. Memory is the limit, and a swapping host produces timeouts that testers report as app bugs.
 4. Merge the testers' findings into `.journey/evidence/FINDINGS.md` as they report. Send back any finding without its "On last release" line: that line decides whether the change under test caused it.
@@ -35,7 +35,7 @@ A lane that touches wallets needs the outside world: `bun run journey wallet`, `
 
 ## Benchmark
 
-`bun run journey bench` (or `bun run journey bench payments`) measures the time from tap to "Sent" and counts `evolu.sync WriteSlow` inspector rows (writes taking 250 ms or more) for a Cashu send and for Lightning invoices below and above the confirmation limit, across `fresh` wallets of 5, 128 and 512 proofs and a `heavy` multi-shard Evolu account (~80 subscribed shards, thousands of spent proofs, messages and transactions) at 128 proofs, with 0, 50 and 150 ms added to every mint request. It takes about ten minutes and prints a table of medians alongside total slow writes and max slow-write duration. `bun run journey bench release` measures the last release the same way.
+`bun run journey bench` (or `bun run journey bench payments`) measures the time from tap to "Sent" and counts `evolu.sync WriteSlow` inspector rows (writes taking 250 ms or more) for a Cashu send and for Lightning invoices below and above the confirmation limit, across `fresh` wallets of 5, 128 and 512 proofs and a `heavy` multi-shard Evolu account (~80 subscribed shards, thousands of spent proofs, messages and transactions) at 128 proofs, with 0, 50 and 150 ms added to every mint request. It takes about ten minutes and prints a table of medians alongside total slow writes and max slow-write duration. `bun run journey bench release` measures the last release the same way once it is an Expo build; the benchmark drives the Expo app's screens, so it cannot measure a Vite release (linky-v26.12.1 and older).
 
 `bun run journey bench startup` (or `bun run journey bench startup release`) measures cold-boot UI readiness, `AccountHydrated` latency, blocking owner counts, and Evolu WebSocket frames before hydration on a heavy ~120-shard returning account (both `heavy` and `heavy-legacy` with 109 legacy lane pointers) through a local WebSocket latency proxy (`BENCH_RELAY_LATENCY_MS`, default 60 ms one-way / 120 ms RTT; `BENCH_PROFILES`, `BENCH_RUNS`, `BENCH_HEAVY_SCALE`, `BENCH_CPU_THROTTLE`, `BENCH_MAX_HYDRATE_MS`).
 

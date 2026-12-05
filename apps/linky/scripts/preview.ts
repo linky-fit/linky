@@ -9,15 +9,17 @@ import { routeRequest, vercelConfig } from "../server/vercelRoutes";
 /**
  * Serves the web export the way apps/linky/vercel.json deploys it: its
  * headers and rewrites, and the functions of api/. `bun run preview` after
- * `bun run build`; the journey stack serves the Expo build with it.
+ * `bun run build`; the journey stack serves its builds with it, `--dir`
+ * naming another export than the deployed one.
  */
 const { values } = parseArgs({
   options: {
     port: { type: "string", default: "4173" },
     host: { type: "string", default: "localhost" },
+    dir: { type: "string", default: vercelConfig.outputDirectory },
   },
 });
-const output = join(import.meta.dir, "..", vercelConfig.outputDirectory);
+const output = join(import.meta.dir, "..", values.dir);
 const functions = new Set(Object.keys(apiFunctions));
 
 const isFile = (path: string): boolean => {

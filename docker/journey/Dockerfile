@@ -29,24 +29,26 @@ ARG VITE_E2E
 RUN for app in $APPS; do (cd "$app" && ./node_modules/.bin/vite build) || exit 1; done
 # The Expo web build of Linky, from the same endpoints; empty for a tree without apps/linky.
 ARG EXPO_APP
+# Non-empty also builds it with the Playwright hooks into dist-hooked, which the benchmark seeds wallets through.
+ARG EXPO_HOOKED
+# Metro caches transforms across exports, so each export starts from an empty cache to inline its own EXPO_PUBLIC_E2E.
 RUN if [ -n "$EXPO_APP" ]; then \
       apk add --no-cache nodejs && cd "$EXPO_APP" && \
-      EXPO_PUBLIC_ALLOW_INSECURE_LOCALHOST_RELAYS="$VITE_ALLOW_INSECURE_LOCALHOST_RELAYS" \
-      EXPO_PUBLIC_NOSTR_RELAYS="$VITE_NOSTR_RELAYS" \
-      EXPO_PUBLIC_NOSTR_SEARCH_RELAYS="$VITE_NOSTR_SEARCH_RELAYS" \
-      EXPO_PUBLIC_EVOLU_SERVER_URLS="$VITE_EVOLU_SERVER_URLS" \
-      EXPO_PUBLIC_MAIN_MINT_URL="$VITE_MAIN_MINT_URL" \
-      EXPO_PUBLIC_NPUB_CASH_SERVER_URL="$VITE_NPUB_CASH_SERVER_URL" \
-      EXPO_PUBLIC_NPUB_CASH_UPSTREAM_URL="$VITE_NPUB_CASH_UPSTREAM_URL" \
-      EXPO_PUBLIC_PUSH_SERVER_URL="$VITE_PUSH_SERVER_URL" \
-      EXPO_PUBLIC_BLOSSOM_SERVER_URL="$VITE_BLOSSOM_SERVER_URL" \
-      EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB="$VITE_ONCHAIN_OPERATOR_NPUB" \
-      EXPO_PUBLIC_E2E="$VITE_E2E" \
-      bun run build; \
+      export EXPO_PUBLIC_ALLOW_INSECURE_LOCALHOST_RELAYS="$VITE_ALLOW_INSECURE_LOCALHOST_RELAYS" \
+        EXPO_PUBLIC_NOSTR_RELAYS="$VITE_NOSTR_RELAYS" \
+        EXPO_PUBLIC_NOSTR_SEARCH_RELAYS="$VITE_NOSTR_SEARCH_RELAYS" \
+        EXPO_PUBLIC_EVOLU_SERVER_URLS="$VITE_EVOLU_SERVER_URLS" \
+        EXPO_PUBLIC_MAIN_MINT_URL="$VITE_MAIN_MINT_URL" \
+        EXPO_PUBLIC_NPUB_CASH_SERVER_URL="$VITE_NPUB_CASH_SERVER_URL" \
+        EXPO_PUBLIC_NPUB_CASH_UPSTREAM_URL="$VITE_NPUB_CASH_UPSTREAM_URL" \
+        EXPO_PUBLIC_PUSH_SERVER_URL="$VITE_PUSH_SERVER_URL" \
+        EXPO_PUBLIC_BLOSSOM_SERVER_URL="$VITE_BLOSSOM_SERVER_URL" \
+        EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB="$VITE_ONCHAIN_OPERATOR_NPUB" && \
+      if [ -n "$EXPO_HOOKED" ]; then \
+        EXPO_PUBLIC_E2E=1 bun run build && mv dist dist-hooked && rm -rf /tmp/metro-*; \
+      fi && \
+      EXPO_PUBLIC_E2E="$VITE_E2E" bun run build; \
     fi
-# The benchmark seeds wallets through the Playwright hooks, which the builds under test leave out.
-ARG HOOKED_APPS
-RUN for app in $HOOKED_APPS; do (cd "$app" && VITE_E2E=1 ./node_modules/.bin/vite build --outDir dist-hooked) || exit 1; done
 
 EXPOSE 80
 CMD ["./node_modules/.bin/vite", "preview", "--host", "0.0.0.0", "--port", "80", "--strictPort"]
