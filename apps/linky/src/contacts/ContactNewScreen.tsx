@@ -6,6 +6,7 @@ import {
   useContactEditorParams,
   useContactEditorWatchers,
 } from "@linky-fit/linky-core/react/contacts/useContactEditor";
+import type { ContactSearchCandidate } from "@linky-fit/linky-core/react/contacts/useContactCandidates";
 import { useContactSearch } from "@linky-fit/linky-core/react/contacts/useContactSearch";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
@@ -16,6 +17,7 @@ import {
   IconButton,
   LoadingState,
   NearbyAvatar,
+  type NearbyBadge,
   NearbyRow,
   nearbyRowCapacity,
   Notice,
@@ -26,13 +28,20 @@ import {
   useTourTarget,
   keepInputFocus,
 } from "@linky-fit/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { BeaconOffer } from "../beacon/BeaconSwitch";
+import {
+  useBeaconSupport,
+  useIdentityScan,
+  useNearbyIdentities,
+} from "../beacon/useBeacon";
 import { AppScreen } from "../navigation/AppScreen";
 import { contactScanTargetAtom } from "../scan/contactScanTarget";
 import { readClipboardText } from "./clipboard";
 import { ContactFields } from "./ContactFields";
 import { ContactSearchCandidateRow } from "./ContactSearchCandidateRow";
 import { useContactsNavigate } from "./useContactsNavigate";
+import { useNearbyCandidates } from "./useNearbyCandidates";
 
 const ROUTE = { kind: "contactNew" } as const;
 
@@ -96,10 +105,45 @@ export function ContactNewScreen() {
     setContactNewStep("details");
   };
 
-  const suggestions = editor.contactSuggestions.slice(
-    0,
-    rowWidth === null ? DEFAULT_SUGGESTED_PEOPLE : nearbyRowCapacity(rowWidth),
+  const beaconSupported = useBeaconSupport();
+  useIdentityScan();
+  const nearbyCandidates = useNearbyCandidates(
+    useNearbyIdentities(),
+    editor.searchNewContact,
   );
+  // Nearby people first, then new Linky users, each npub once, as many as fit beside each other.
+  const suggestedPeople = useMemo(() => {
+    const seen = new Set<string>();
+    const people: {
+      badge: NearbyBadge;
+      candidate: ContactSearchCandidate;
+    }[] = [];
+    const add = (candidate: ContactSearchCandidate, badge: NearbyBadge) => {
+      if (seen.has(candidate.npub)) return;
+      seen.add(candidate.npub);
+      people.push({ badge, candidate });
+    };
+    for (const candidate of nearbyCandidates)
+      add(candidate, { label: t("nearby"), tone: "accent" });
+    for (const suggestion of editor.contactSuggestions)
+      add(
+        // Suggestions are people who just used Linky.
+        {
+          ...suggestion,
+          isExactMatch: false,
+          nip05: "",
+          nip05Verified: false,
+          usesLinky: true,
+        },
+        { label: t("contactSuggestionNew"), tone: "neutral" },
+      );
+    return people.slice(
+      0,
+      rowWidth === null
+        ? DEFAULT_SUGGESTED_PEOPLE
+        : nearbyRowCapacity(rowWidth),
+    );
+  }, [editor.contactSuggestions, nearbyCandidates, rowWidth, t]);
   const isDetails = step === "details";
 
   return (
@@ -197,32 +241,24 @@ export function ContactNewScreen() {
           {search.showSearchLoader ? (
             <LoadingState label={t("contactSearching")} />
           ) : null}
-          {!search.searchQuery && suggestions.length > 0 ? (
+          {beaconSupported ? <BeaconOffer context="contacts" /> : null}
+          {!search.searchQuery && suggestedPeople.length > 0 ? (
             <Stack paddingTop="$xxl">
               <Section title={t("contactSuggestionsTitle")}>
                 <NearbyRow accessibilityLabel={t("contactSuggestionsTitle")}>
-                  {suggestions.map((suggestion) => {
+                  {suggestedPeople.map(({ badge, candidate }) => {
                     const displayName =
-                      (suggestion.name || suggestion.query || "").trim() ||
+                      (candidate.name || candidate.query || "").trim() ||
                       t("contact");
                     return (
                       <NearbyAvatar
-                        key={suggestion.npub}
+                        key={candidate.npub}
                         name={displayName}
-                        imageUrl={suggestion.pictureUrl ?? undefined}
+                        imageUrl={candidate.pictureUrl ?? undefined}
                         label={firstName(displayName)}
-                        badge={{
-                          label: t("contactSuggestionNew"),
-                          tone: "neutral",
-                        }}
+                        badge={badge}
                         onPress={() =>
-                          void editor.addNewContactFromSearchResult({
-                            ...suggestion,
-                            isExactMatch: false,
-                            nip05: "",
-                            nip05Verified: false,
-                            usesLinky: true,
-                          })
+                          void editor.addNewContactFromSearchResult(candidate)
                         }
                       />
                     );

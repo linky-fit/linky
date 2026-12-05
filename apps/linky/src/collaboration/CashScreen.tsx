@@ -14,6 +14,8 @@ import {
   Stack,
   Text,
 } from "@linky-fit/ui";
+import { BeaconSwitchSection } from "../beacon/BeaconSwitch";
+import { useBeaconSupport } from "../beacon/useBeacon";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate } from "../navigation/navigate";
 
@@ -75,6 +77,7 @@ export function CashScreen() {
   const { t } = useTranslation();
   const { cashIntent, setCashIntent } = useCashIntent();
   const { offering, wanting } = useCashContacts();
+  const beaconSupported = useBeaconSupport();
   const choice: CashChoice = cashIntent ?? "none";
   const hint = CHOICES.find((option) => option.value === choice)?.hint;
   return (
@@ -115,9 +118,13 @@ export function CashScreen() {
             />
           </>
         )}
-        <Text variant="label" fontWeight="$regular" color="$colorMuted">
-          {t("listingsMutualOnly")}
-        </Text>
+        {beaconSupported ? (
+          <BeaconSwitchSection offerOnMount />
+        ) : (
+          <Text variant="label" fontWeight="$regular" color="$colorMuted">
+            {t("listingsMutualOnly")}
+          </Text>
+        )}
       </Stack>
     </AppScreen>
   );
