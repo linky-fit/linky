@@ -1,6 +1,7 @@
 import { Result } from "effect";
 import { getEventHash } from "nostr-tools";
 import { encrypt, getConversationKey } from "nostr-tools/nip44";
+
 import { ClientId, Pubkey, RumorId, UnixSeconds } from "../domain/primitives";
 import { Rumor } from "../internal/nostrEvent";
 import type { NostrTags } from "../internal/nostrEvent";
@@ -25,6 +26,11 @@ import {
   TokenMessageDraft,
 } from "./domain";
 import { makeIdentity } from "../testing";
+
+vi.mock("nostr-tools/nip44", async (importOriginal) => {
+  const nip44 = await importOriginal<typeof import("nostr-tools/nip44")>();
+  return { ...nip44, getConversationKey: vi.fn(nip44.getConversationKey) };
+});
 
 const alice = makeIdentity();
 const bob = makeIdentity();
@@ -697,10 +703,12 @@ describe("chat rumor decoding", () => {
     );
   });
 
-  it("drops a real nested NIP-44 payload", () => {
-    const content = encrypt(
-      "nested",
-      getConversationKey(bob.secretKey, alice.pubkey),
+  it.each([
+    ["as sent", (payload: string) => payload],
+    ["between whitespace", (payload: string) => `\n ${payload} \n`],
+  ])("drops a real nested NIP-44 payload %s", (_, around) => {
+    const content = around(
+      encrypt("nested", getConversationKey(bob.secretKey, alice.pubkey)),
     );
     const rumor = withHash({
       pubkey: bob.pubkey,
@@ -713,5 +721,25 @@ describe("chat rumor decoding", () => {
     expect(decodeChatRumor(rumor, alice, wrapAuthor.pubkey)).toEqual(
       Result.fail("nested-payload"),
     );
+  });
+
+  it.each([
+    ["short text", "hello there"],
+    ["long text", "a long message with spaces, ".repeat(10)],
+    ["long base64 without padding rules", `${"A".repeat(140)}===`],
+  ])("derives no conversation key to read %s", (_, content) => {
+    vi.mocked(getConversationKey).mockClear();
+    const rumor = withHash({
+      pubkey: bob.pubkey,
+      created_at: sentAt,
+      kind: 14,
+      tags: [["p", alice.pubkey]],
+      content,
+    });
+
+    expect(
+      Result.isSuccess(decodeChatRumor(rumor, alice, wrapAuthor.pubkey)),
+    ).toBe(true);
+    expect(getConversationKey).not.toHaveBeenCalled();
   });
 });

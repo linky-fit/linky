@@ -248,20 +248,24 @@ const extractReplyContext = (
   return { replyTo, root };
 };
 
+// decrypt rejects a payload shorter than 132 characters or outside base64
+// before it reads the key, which costs an ECDH to derive per candidate.
+const mayBeNip44Payload = (payload: string): boolean =>
+  payload.length >= 132 && /^[A-Za-z0-9+/]+={0,2}$/.test(payload);
+
 const isNestedPayload = (
   content: string,
   identity: LinkstrIdentityService,
   candidates: ReadonlyArray<Pubkey>,
 ): boolean => {
+  const payload = content.trim();
+  if (!mayBeNip44Payload(payload)) return false;
   const uniqueCandidates = new Set<Pubkey>();
   for (const candidate of candidates) {
     if (uniqueCandidates.has(candidate)) continue;
     uniqueCandidates.add(candidate);
     try {
-      decrypt(
-        content.trim(),
-        getConversationKey(identity.secretKey, candidate),
-      );
+      decrypt(payload, getConversationKey(identity.secretKey, candidate));
       return true;
     } catch {
       continue;
