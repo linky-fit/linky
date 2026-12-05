@@ -111,7 +111,8 @@ const sealConversationKey = (
 /**
  * Authenticated unwrap. nostr-tools' `unwrapEvent` verifies nothing, so this
  * decrypts by hand and enforces what NIP-59 leaves to the reader:
- * - the outer signature is valid before decrypting,
+ * - the outer signature is valid before decrypting, unless the caller
+ *   already verified it (`signatureVerified`),
  * - the seal signature authenticates the sender,
  * - the rumor author is the seal author and not the ephemeral wrap key,
  *   otherwise the sender identity is forgeable,
@@ -121,9 +122,10 @@ const sealConversationKey = (
 export const unwrapToRumor = (
   wrap: SignedWrapEvent,
   recipientSecretKey: NostrSecretKey,
+  signatureVerified = false,
 ): Result.Result<Rumor, UnwrapFailure> =>
   Result.gen(function* () {
-    if (!verifyEvent(wrap)) {
+    if (!signatureVerified && !verifyEvent(wrap)) {
       return yield* Result.fail<UnwrapFailure>("invalid-wrap");
     }
     const sealJson = yield* decryptJson(wrap.content, () =>
