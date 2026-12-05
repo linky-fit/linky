@@ -1,6 +1,6 @@
 import { schnorr } from "@noble/curves/secp256k1";
-import { Schema } from "effect";
-import { isPubkey, RelayUrl } from "./primitives";
+import { Result, Schema } from "effect";
+import { isPubkey, Pubkey, RelayUrl } from "./primitives";
 
 describe("RelayUrl", () => {
   it.each([
@@ -56,6 +56,16 @@ describe("Pubkey", () => {
     for (const hex of [...edges, ...random])
       expect(isPubkey(hex), hex).toBe(liftsX(hex));
   });
+
+  it.each(["abc", "zz".repeat(32), "", "a".repeat(65), "A".repeat(64)])(
+    "fails %j as a schema issue when every check runs",
+    (malformed) => {
+      const result = Schema.decodeUnknownResult(Pubkey)(malformed, {
+        errors: "all",
+      });
+      expect(Result.isFailure(result)).toBe(true);
+    },
+  );
 
   it("answers the same for a key it checked before", () => {
     for (let round = 0; round < 2; round += 1) {
