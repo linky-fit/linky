@@ -11,8 +11,6 @@ import android.bluetooth.BluetoothGattService;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
 import android.bluetooth.le.AdvertiseData;
-import android.bluetooth.le.AdvertisingSet;
-import android.bluetooth.le.AdvertisingSetCallback;
 import android.bluetooth.le.AdvertisingSetParameters;
 import android.bluetooth.le.BluetoothLeAdvertiser;
 import android.bluetooth.le.ScanRecord;
@@ -59,19 +57,10 @@ final class BeaconGatt {
 	private final Map<String, byte[]> reads = new HashMap<>();
 	private final Map<String, byte[]> preparedWrites = new HashMap<>();
 
-	private final AdvertisingSetCallback advertisingCallback = new AdvertisingSetCallback() {
+	private final BeaconService.TrackedSet advertisingCallback = new BeaconService.TrackedSet() {
 		@Override
-		public void onAdvertisingSetStarted(AdvertisingSet set, int txPower, int status) {
-			if (status == ADVERTISE_SUCCESS) {
-				main.post(() -> BeaconService.stops(service).setStarted(this));
-			} else {
-				Log.d(TAG, "service set failed status=" + status);
-			}
-		}
-
-		@Override
-		public void onAdvertisingSetStopped(AdvertisingSet set) {
-			main.post(() -> BeaconService.stops(service).setStopped(this));
+		void onFailed(int status) {
+			Log.d(TAG, "service set failed status=" + status);
 		}
 	};
 
@@ -142,7 +131,8 @@ final class BeaconGatt {
 			BluetoothGattCharacteristic.PERMISSION_READ
 		));
 		server.addService(linky);
-		advertiser.startAdvertisingSet(
+		advertisingCallback.start(
+			advertiser,
 			new AdvertisingSetParameters.Builder()
 				.setLegacyMode(true)
 				.setConnectable(true)
@@ -151,17 +141,13 @@ final class BeaconGatt {
 				.setTxPowerLevel(AdvertisingSetParameters.TX_POWER_MEDIUM)
 				.build(),
 			new AdvertiseData.Builder().addServiceUuid(SERVICE).build(),
-			new AdvertiseData.Builder().addServiceData(SERVICE, BeaconCodec.ANDROID_MARKER).build(),
-			null,
-			null,
-			advertisingCallback
+			new AdvertiseData.Builder().addServiceData(SERVICE, BeaconCodec.ANDROID_MARKER).build()
 		);
 	}
 
 	void close() {
 		if (server != null) {
-			BeaconService.stops(service).stopRequested(advertisingCallback);
-			advertiser.stopAdvertisingSet(advertisingCallback);
+			advertisingCallback.stop(advertiser);
 		}
 		new ArrayList<>(handshakes).forEach(handshake -> handshake.finish("closed"));
 		if (server != null) {

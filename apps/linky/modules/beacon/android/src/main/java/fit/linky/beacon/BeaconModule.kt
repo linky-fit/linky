@@ -56,7 +56,7 @@ class BeaconModule : Module() {
 
     Function("stop") { bridge.stop() }
 
-    AsyncFunction("stopConfirmed") { promise: Promise -> bridge.stopConfirmed { off -> promise.resolve(off) } }
+    AsyncFunction("stopConfirmed") { promise: Promise -> bridge.stopConfirmed { promise.resolve(null) } }
 
     Function("takeStoppedByUser") { bridge.takeStoppedByUser() }
 

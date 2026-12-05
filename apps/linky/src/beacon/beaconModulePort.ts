@@ -32,8 +32,8 @@ declare class LinkyBeaconModule extends NativeModule<{
   setIdentity(pubkeyHex: string): void;
   start(): void;
   stop(): void;
-  /** Whether advertising, scanning and the GATT server ended in time, every advertising set confirmed by the stack. */
-  stopConfirmed(): Promise<boolean>;
+  /** Settles once the stack confirmed every advertising set stopped, or after native's own bound. */
+  stopConfirmed(): Promise<void>;
   takeStoppedByUser(): boolean;
   startIdentityScan(): void;
   stopIdentityScan(): void;
@@ -142,12 +142,12 @@ export const beaconModulePort: BeaconPort =
 // As long as the app waits on the secure store elsewhere.
 const STOP_TIMEOUT_MS = 5_000;
 
-/** Stops the beacon and waits until the radio is down; false when native did not confirm in time. */
+/** Stops the beacon and waits for native to settle its stop; false when native failed or never answered. */
 export const stopBeaconModuleConfirmed = async (): Promise<boolean> => {
   if (beaconModule === null) return true;
   return Promise.race([
     beaconModule.stopConfirmed().then(
-      (off) => off,
+      () => true,
       (error: unknown) => {
         warnCallFailed(error);
         return false;

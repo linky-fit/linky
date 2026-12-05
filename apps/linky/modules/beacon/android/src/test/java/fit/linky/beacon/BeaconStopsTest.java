@@ -1,6 +1,8 @@
 package fit.linky.beacon;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -9,121 +11,77 @@ import org.junit.Test;
 
 public class BeaconStopsTest {
 	private final List<Runnable> scheduled = new ArrayList<>();
-	private boolean radioOff;
-	private final BeaconStops stops = new BeaconStops((task, delayMs) -> scheduled.add(task), () -> radioOff, 2_000L);
-	private final List<Boolean> answers = new ArrayList<>();
+	private final BeaconStops stops = new BeaconStops((task, delayMs) -> scheduled.add(task), 2_000L);
+	private int answers;
 
-	private void timeout() {
-		new ArrayList<>(scheduled).forEach(Runnable::run);
+	private void reachTheBound() {
+		List<Runnable> due = new ArrayList<>(scheduled);
 		scheduled.clear();
+		due.forEach(Runnable::run);
 	}
 
 	@Test
-	public void answersOnceTheServiceIsGoneAndTheStackConfirmedEverySet() {
+	public void answersOnceTheStackConfirmedEverySet() {
 		Object contactSet = new Object();
 		Object identitySet = new Object();
-		stops.startRequested();
-		stops.serviceStarted();
-		stops.setStarted(contactSet);
-		stops.setStarted(identitySet);
-		stops.awaitOff(answers::add);
+		stops.starting(contactSet);
+		stops.starting(identitySet);
+		stops.awaitStopped(() -> answers++);
 		stops.stopRequested(contactSet);
 		stops.stopRequested(identitySet);
-		stops.serviceDestroyed();
-		assertEquals(List.of(), answers);
 
-		stops.setStopped(contactSet);
-		assertEquals(List.of(), answers);
-		stops.setStopped(identitySet);
-		assertEquals(List.of(true), answers);
+		stops.stopped(contactSet);
+		assertEquals(0, answers);
+		stops.stopped(identitySet);
+		assertEquals(1, answers);
+
+		reachTheBound();
+		assertEquals(1, answers);
 	}
 
 	@Test
-	public void waitsForAnUnconfirmedSetWhenTheServiceIsAlreadyGone() {
+	public void answersAtTheBoundWhenASetNeverConfirms() {
 		Object set = new Object();
-		stops.serviceStarted();
-		stops.setStarted(set);
+		stops.starting(set);
 		stops.stopRequested(set);
-		stops.serviceDestroyed();
+		stops.awaitStopped(() -> answers++);
+		assertEquals(0, answers);
 
-		stops.awaitOff(answers::add);
-		assertEquals(List.of(), answers);
-		stops.setStopped(set);
-		assertEquals(List.of(true), answers);
+		reachTheBound();
+		assertEquals(1, answers);
 	}
 
 	@Test
-	public void failsWhenASetIsStillUnconfirmedAtTheTimeout() {
+	public void stopsASetWhoseStartResultComesAfterItsStop() {
 		Object set = new Object();
-		stops.serviceStarted();
-		stops.setStarted(set);
+		Object other = new Object();
+		stops.starting(set);
+		stops.starting(other);
 		stops.stopRequested(set);
-		stops.serviceDestroyed();
+		stops.awaitStopped(() -> answers++);
+		reachTheBound();
 
-		stops.awaitOff(answers::add);
-		timeout();
-		assertEquals(List.of(false), answers);
-
-		stops.awaitOff(answers::add);
-		timeout();
-		assertEquals(List.of(false, false), answers);
+		assertTrue(stops.isStopped(set));
+		assertFalse(stops.isStopped(other));
 	}
 
 	@Test
-	public void countsBluetoothGoingOffAsTheRadioDown() {
+	public void aRequestAfterTheStackShutDownAnswersAtOnce() {
 		Object set = new Object();
-		stops.serviceStarted();
-		stops.setStarted(set);
+		stops.starting(set);
 		stops.stopRequested(set);
-		stops.serviceDestroyed();
-		stops.awaitOff(answers::add);
+		reachTheBound();
 
-		radioOff = true;
-		timeout();
-		assertEquals(List.of(true), answers);
+		stops.awaitStopped(() -> answers++);
+		assertEquals(1, answers);
 	}
 
 	@Test
-	public void needsNoConfirmationForASetStoppedBeforeTheStackStartedIt() {
+	public void aFailedStartLeavesNothingToWaitFor() {
 		Object set = new Object();
-		stops.serviceStarted();
-		stops.stopRequested(set);
-		stops.serviceDestroyed();
-		stops.awaitOff(answers::add);
-		assertEquals(List.of(true), answers);
-	}
-
-	@Test
-	public void waitsForASetWhoseStartArrivesAfterItsStop() {
-		Object set = new Object();
-		stops.serviceStarted();
-		stops.stopRequested(set);
-		stops.setStarted(set);
-		stops.serviceDestroyed();
-		stops.awaitOff(answers::add);
-		assertEquals(List.of(), answers);
-		stops.setStopped(set);
-		assertEquals(List.of(true), answers);
-	}
-
-	@Test
-	public void aSecondStartAgainstARunningServiceDoesNotLeaveItStarting() {
-		stops.startRequested();
-		stops.serviceStarted();
-		stops.startRequested();
-		stops.serviceStarted();
-		stops.serviceDestroyed();
-		stops.awaitOff(answers::add);
-		assertEquals(List.of(true), answers);
-	}
-
-	@Test
-	public void waitsWhileAStartIsStillOnItsWay() {
-		stops.startRequested();
-		stops.awaitOff(answers::add);
-		assertEquals(List.of(), answers);
-		stops.serviceStarted();
-		stops.serviceDestroyed();
-		assertEquals(List.of(true), answers);
+		stops.starting(set);
+		stops.awaitStopped(() -> answers++);
+		stops.stopped(set);
+		assertEquals(1, answers);
 	}
 }

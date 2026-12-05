@@ -20,7 +20,7 @@ export const beaconStore = makeBeaconStore(beaconPort, deviceKv);
 /** The service outlives a restart of the JavaScript, so a signed-out start stops what an earlier one left running. */
 export const stopNativeBeacon = (): void => beaconPort.stop();
 
-/** Stops the beacon and waits until the radio is down; false when it did not confirm in time. */
+/** Stops the beacon and waits for native to settle the stop; false when native failed or never answered. */
 export const stopNativeBeaconConfirmed = stopBeaconModuleConfirmed;
 
 /** Forgets what native stored for the beacon, at sign-out. */
