@@ -4,6 +4,7 @@ x-build-args: &build-args
   BUN_VERSION: ${LINKY_JOURNEY_BUN_VERSION}
   APPS: apps/linky-app apps/fazole-app apps/onchain-operator tools/nostr-error-tracker
   HOOKED_APPS: apps/linky-app
+  EXPO_APP: apps/linky
   GIT_COMMIT_SHA: ${LINKY_JOURNEY_HEAD_SHA}
   VITE_ALLOW_INSECURE_LOCALHOST_RELAYS: "1"
   VITE_NOSTR_RELAYS: ws://localhost:${LINKY_E2E_NOSTR_PORT}
@@ -46,6 +47,14 @@ services:
     ports:
       - "${LINKY_JOURNEY_LINKY_PORT}:80"
 
+  # The Expo web build of the head, served as apps/linky/vercel.json deploys it.
+  linky-expo:
+    <<: *app
+    working_dir: /app/apps/linky
+    command: ["bun", "scripts/preview.ts", "--host", "0.0.0.0", "--port", "80"]
+    ports:
+      - "${LINKY_JOURNEY_EXPO_PORT}:80"
+
   # The head with the Playwright hooks, for `bun run journey bench`; testers use `linky`.
   linky-hooked:
     <<: *app
@@ -86,6 +95,7 @@ services:
         BUN_VERSION: ${LINKY_JOURNEY_LINKY_RELEASE_BUN_VERSION}
         APPS: apps/linky-app
         HOOKED_APPS: ""
+        EXPO_APP: ""
         GIT_COMMIT_SHA: ${LINKY_JOURNEY_LINKY_RELEASE_SHA}
         # Releases up to linky-v26.11.4 accept a localhost mint only as an E2E build.
         VITE_E2E: "1"
@@ -104,6 +114,7 @@ services:
         BUN_VERSION: ${LINKY_JOURNEY_FAZOLE_RELEASE_BUN_VERSION}
         APPS: apps/fazole-app
         HOOKED_APPS: ""
+        EXPO_APP: ""
         GIT_COMMIT_SHA: ${LINKY_JOURNEY_FAZOLE_RELEASE_SHA}
     working_dir: /app/apps/fazole-app
     environment:
