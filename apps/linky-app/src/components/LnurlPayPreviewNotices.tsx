@@ -1,7 +1,7 @@
 import { LoadingState, Notice, Text } from "@linky-fit/ui";
 import type { FC } from "react";
 import type { LnurlPayPreview } from "../lnurlPay";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 interface LnurlPayPreviewNoticesProps {
   error: string | null;

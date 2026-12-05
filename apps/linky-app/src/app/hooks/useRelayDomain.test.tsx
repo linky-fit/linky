@@ -25,11 +25,15 @@ import {
   loadCachedRelayLists,
   saveCachedRelayLists,
 } from "../../utils/nostrRelays";
-import { saveRecommendedRelays } from "../../utils/recommendedRelays";
+import { saveRecommendedRelays } from "@linky-fit/linky-core/utils/recommendedRelays";
+import { localStorageKv } from "../../utils/storage";
 import type { Route } from "../../types/route";
-import { useRelayDomain } from "./useRelayDomain";
+import { navigateTo } from "../../hooks/useRouting";
+import { useRelayDomain } from "@linky-fit/linky-core/react/settings/useRelayDomain";
 import { useLinkstrInspectorBridge } from "../../devtools/inspector/useLinkstrInspectorBridge";
 import InspectorPage from "../../pages/InspectorPage";
+import { testPlatformPorts } from "../../testUtils/appRegistry";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
 
 const identity = makeIdentity();
 const nsec = nip19.nsecEncode(identity.secretKey);
@@ -52,6 +56,7 @@ const published: PublishedEvent[] = [];
 const views: Array<Awaited<ReturnType<typeof renderIntoDocument>>> = [];
 const registries: Array<AtomRegistry.AtomRegistry> = [];
 const setStatus = vi.fn();
+const openRelays = () => navigateTo({ route: "nostrRelays" });
 let runtimeBuilds = 0;
 let state: ReturnType<typeof useRelayDomain> | undefined;
 
@@ -81,7 +86,9 @@ const mount = async (
   networkEnabled = true,
   route: Route = { kind: "nostrRelays" },
 ) => {
-  const registry = AtomRegistry.make();
+  const registry = AtomRegistry.make({
+    initialValues: [[platformAtom, testPlatformPorts()]],
+  });
   registries.push(registry);
   const layer = Layer.succeed(NostrTransport, transport);
   registry.set(linkstrConfigAtom, configWith(identity, layer));
@@ -91,7 +98,10 @@ const mount = async (
       currentNpub: npub,
       currentNsec: nsec,
       networkEnabled: enabled,
-      route,
+      selectedRelayUrl:
+        route.kind === "nostrRelay" ? route.id.trim() || null : null,
+      openRelays,
+      usesEnvRelays: false,
       setStatus,
       t: (key) => key,
     });
@@ -136,7 +146,11 @@ beforeEach(() => {
   vi.stubGlobal("fetch", recommendedRelaysFetch);
   recommendedRelaysFetch.mockClear();
   localStorage.clear();
-  saveRecommendedRelays({ nostr: recommended, evolu: [], retiredNostr: [] });
+  saveRecommendedRelays(localStorageKv, {
+    nostr: recommended,
+    evolu: [],
+    retiredNostr: [],
+  });
   clientInspectorStore.clear();
   published.length = 0;
   state = undefined;
@@ -247,7 +261,7 @@ describe("recommended Nostr relays", () => {
   });
 
   it("drops a relay the endpoint stopped recommending", async () => {
-    saveRecommendedRelays({
+    saveRecommendedRelays(localStorageKv, {
       nostr: [...recommended, retired],
       evolu: [],
       retiredNostr: [],
@@ -266,7 +280,7 @@ describe("recommended Nostr relays", () => {
   });
 
   it("keeps a retired relay the user adds back", async () => {
-    saveRecommendedRelays({
+    saveRecommendedRelays(localStorageKv, {
       nostr: recommended,
       evolu: [],
       retiredNostr: [retired],

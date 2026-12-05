@@ -1,138 +1,112 @@
+import { browserAvatarCache } from "../../../profileCache";
+import { localStorageKv, withTabLock } from "../../../utils/storage";
+import type { AppMessageReceived, InboxDelivery } from "@linky-fit/linkstr";
 import type {
-  AppMessageReceived,
-  InboxDelivery,
-  ProfileMetadata,
-} from "@linky-fit/linkstr";
-import {
-  ContactId,
-  type ContactsRepository,
-  type ConversationsRepository,
+  ContactsRepository,
+  ConversationsRepository,
+  OnchainTransferId,
 } from "@linky-fit/linksync";
-import { decodeNpub } from "@linky-fit/linkstr";
-import {
-  RegistryContext,
-  useAtom,
-  useAtomSuspense,
-  useAtomValue,
-  useLinkstrCommands,
-  useOutboxResults,
-} from "@linky-fit/linkstr-react";
-import { Effect } from "effect";
+import { useAtomValue, useOutboxResults } from "@linky-fit/linkstr-react";
 import React, { useMemo } from "react";
 import { useLinkstrInspectorBridge } from "../../../devtools/inspector/useLinkstrInspectorBridge";
-import { useDeferredOnlineReady } from "../../../hooks/useDeferredOnlineReady";
+import { useDeferredOnlineReady } from "@linky-fit/linky/platform/useDeferredOnlineReady.web";
 import { useDocumentVisible } from "../../../hooks/useDocumentVisible";
-import { useLatest } from "../../../hooks/useLatest";
-import { useOnline } from "../../../hooks/useOnline";
-import { useOfflinePaymentQueueDrain } from "../../migrations/useOfflinePaymentQueueDrain";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
+import { useOnline } from "@linky-fit/linky/platform/useOnline.web";
+import { useOfflinePaymentQueueDrain } from "@linky-fit/linky-core/react/migrations/useOfflinePaymentQueueDrain";
 import { navigateTo, useRouting } from "../../../hooks/useRouting";
 import {
   isStatusFilterValue,
   parseStatusFilterValue,
-} from "../../../nostrStatus";
-import {
-  getProfilePictureUrl,
-  loadCachedProfile,
-  releaseAllAvatarObjectUrls,
-} from "../../../profileCache";
-import { NO_GROUP_FILTER } from "../../../utils/constants";
-import { getBestNostrName } from "../../../utils/formatting";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
-import { setStoredPushContactNames } from "../../../utils/pushContactNamesStorage";
-import { contactsToRestore } from "../../lib/chatUnread";
-import { onchainOperator } from "../../lib/onchainOperator";
-import { NO_WRITE, runWrite, type WriteOutcome } from "../../lib/storeWrite";
-import {
-  pendingUnknownContactAddAtom,
-  unknownNamesAtom,
-} from "../../state/contacts/chatContacts";
-import { contactsCommandsAtom } from "../../state/contacts/commands";
-import { unreadByContactIdAtom } from "../../state/contacts/contactsList";
+} from "@linky-fit/linky-core/lib/nostrStatus";
+import { releaseAllAvatarObjectUrls } from "../../../profileCache";
+import { NO_GROUP_FILTER } from "@linky-fit/linky-core/utils/constants";
+import { storePushContactNamesOf } from "@linky-fit/linky/platform/pushContactNamesStorage.web";
+import { onchainOperator } from "../../lib/configuredOnchainOperator";
 import {
   contactsOnboardingHasBackedUpKeysAtom,
   contactsOnboardingHasPaidAtom,
   contactsOnboardingHasSupportedAtom,
-} from "../../state/contacts/onboarding";
-import { bankPaymentOfferMessagesAtom } from "../../state/messages/bankOffers";
-import { messagesVisibleSinceSecAtom } from "../../state/messages/readModel";
-import { currentPubkeyAtom } from "../../state/session/session";
-import { seenReceiptsEnabledAtSecAtom } from "../../state/shell/devicePrefs";
-import type { PaymentLogData } from "../../types/appTypes";
+} from "@linky-fit/linky-core/state/contacts/onboarding";
+import { bankPaymentOfferMessagesAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
+import { messagesVisibleSinceSecAtom } from "@linky-fit/linky-core/state/messages/readModel";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import { seenReceiptsEnabledAtSecAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
+import type { PaymentLogData } from "@linky-fit/linky-core/types/appTypes";
+import { useContactEditorParams } from "../contacts/contactsNavigation";
 import {
   useContactEditor,
-  useContactEditorParams,
   useContactEditorWatchers,
-} from "../contacts/useContactEditor";
+} from "@linky-fit/linky-core/react/contacts/useContactEditor";
 import { useOpenNewContactPage } from "../contacts/useContactActions";
+import { useChatContact } from "../contacts/useRouteContacts";
 import {
-  useChatContact,
   useDisplayContacts,
   useProxyPaymentCurrenciesOf,
   type DisplayContact,
-} from "../contacts/useDisplayContacts";
-import { useProfileCache } from "../contacts/useProfileCache";
+} from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { useProfileCache } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useSaveNpubContact } from "../contacts/useSaveNpubContact";
 import { useSharedProfileLink } from "../contacts/useSharedProfileLink";
 import { statusFilterSummary } from "../contacts/useContactsList";
 import { useChatScroll } from "../messages/chatScroll";
-import { applyOutboxResult } from "../messages/outboxResults";
-import { applyOnchainTransferAppMessage } from "../messages/onchainTransferInbox";
-import { notifyOnchainTransferUpdate } from "../messages/onchainTransferNotifications";
-import type { PeerSeenWindow } from "../messages/seenReceiptInbox";
+import {
+  applyOutboxResult,
+  type OutboxFailureLog,
+} from "@linky-fit/linky-core/lib/outboxResults";
+import {
+  usePendingUnknownContactAdd,
+  useRestoreContactsWithUnread,
+} from "@linky-fit/linky-core/react/messages/useContactRestore";
+import { usePeerSeenWindows } from "@linky-fit/linky-core/react/messages/usePeerSeenWindows";
+import { useUnknownSenderProfiles } from "@linky-fit/linky-core/react/messages/useUnknownSenderProfiles";
+import { appendPushDebugLog } from "@linky-fit/linky/platform/pushDebugLog.web";
+import { applyOnchainTransferAppMessage } from "@linky-fit/linky-core/lib/onchainTransferInbox";
+import { notifyOnchainTransferUpdate } from "@linky-fit/linky-core/lib/onchainTransferNotifications";
 import {
   useChatSend,
   useResetChatContexts,
   useSetChatDraftOf,
   withChatOffers,
 } from "../messages/useChat";
-import { useChatReadCursorSync } from "../messages/useChatReadCursorSync";
-import { useChatSeenReceiptSync } from "../messages/useChatSeenReceiptSync";
-import { useLinkstrInboxSync } from "../messages/useLinkstrInboxSync";
-import { useMessagesCommands } from "../messages/useMessagesCommands";
-import { useMuteListSync } from "../messages/useMuteListSync";
-import { useUnknownSenderReassignment } from "../messages/useUnknownSenderReassignment";
-import { useBankPaymentOffers } from "../useBankPaymentOffers";
+import { useChatReadCursorSync } from "@linky-fit/linky-core/react/messages/useChatReadCursorSync";
+import { useChatSeenReceiptSync } from "@linky-fit/linky-core/react/messages/useChatSeenReceiptSync";
+import { useLinkstrInboxSync } from "@linky-fit/linky-core/react/messages/useLinkstrInboxSync";
+import { useMessagesCommands } from "@linky-fit/linky-core/react/messages/useMessagesCommands";
+import { useMuteListSync } from "@linky-fit/linky-core/react/useMuteListSync";
+import { useUnknownSenderReassignment } from "@linky-fit/linky-core/react/messages/useUnknownSenderReassignment";
+import { useBankPaymentOffers } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
+import { webBankPaymentOfferStorage } from "@linky-fit/linky/platform/browserBankPaymentOfferStorage.web";
 import { useContactsDomain } from "../useContactsDomain";
 import { useFeedbackContactWatcher } from "../useFeedbackContact";
 import { useLinkstrConfigSync } from "../useLinkstrConfigSync";
-import {
-  fetchAndCacheProfiles,
-  useLinkstrProfileSync,
-} from "../useLinkstrProfileSync";
+import { useLinkstrProfileSync } from "@linky-fit/linky-core/react/useLinkstrProfileSync";
 import {
   useAccountHydrated,
   useOnchainTransfersRepository,
   useUnknownSendersRepository,
-} from "../useLinksync";
+} from "@linky-fit/linky-core/react/useLinksync";
 import { useMessagesDomain } from "../useMessagesDomain";
 import { useOnchainTransfersShown } from "../useOnchainTransfers";
-import { usePushRegistrationLifecycle } from "../usePushRegistrationLifecycle";
-import { useRelayDomain } from "../useRelayDomain";
+import { usePushRegistrationLifecycle } from "@linky-fit/linky/platform/usePushRegistrationLifecycle.web";
+import { isNativePlatform } from "../../../platform/runtime";
+import { useRelayDomain } from "@linky-fit/linky-core/react/settings/useRelayDomain";
 import { useIdentityOwnersComposition } from "./useIdentityOwnersComposition";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { PushToastOptions } from "../../../hooks/useToasts";
+import { envEvoluServerUrls, envNostrRelays } from "../../../platform/buildEnv";
+
+const openNostrRelays = () => navigateTo({ route: "nostrRelays" });
+
+// Dev and e2e builds point at local services and never fetch the recommendation.
+const USES_ENV_RELAYS = Boolean(envNostrRelays || envEvoluServerUrls);
+
+const loadPushNotifications = () => import("../../../utils/pushNotifications");
 
 export type { DisplayContact };
 
-const INLINE_NPUB_PATTERN =
-  /(?:nostr:)?npub1[023456789acdefghjklmnpqrstuvwxyz]+(?:@npub\.cash)?/gi;
-
-const extractMentionedNpubs = (content: string): string[] => {
-  const matches = content.match(INLINE_NPUB_PATTERN);
-  if (!matches) return [];
-
-  const seen = new Set<string>();
-  const npubs: string[] = [];
-
-  for (const match of matches) {
-    const npub = normalizeNpubIdentifier(match);
-    if (!npub || seen.has(npub)) continue;
-    seen.add(npub);
-    npubs.push(npub);
-  }
-
-  return npubs;
-};
+const logJobFailed = (failure: OutboxFailureLog) =>
+  appendPushDebugLog("client", "outbox job failed", failure);
 
 type IdentityOwnersCompositionResult = ReturnType<
   typeof useIdentityOwnersComposition
@@ -181,8 +155,6 @@ export const useContactsMessagingComposition = ({
   syncedNostrIdentityMatchesLocal,
   t,
 }: UseContactsMessagingCompositionParams) => {
-  const registry = React.useContext(RegistryContext);
-
   const contactsOnboardingHasPaid = useAtomValue(contactsOnboardingHasPaidAtom);
   const contactsOnboardingHasSupported = useAtomValue(
     contactsOnboardingHasSupportedAtom,
@@ -240,8 +212,6 @@ export const useContactsMessagingComposition = ({
     triggerChatScrollToBottom,
   } = useChatScroll();
 
-  const nostrMetadataInFlight = React.useRef<Set<string>>(new Set());
-
   const accountHydrated = useAccountHydrated();
   const messagesCommands = useMessagesCommands();
   const reassignContactMessages = React.useCallback(
@@ -262,24 +232,7 @@ export const useContactsMessagingComposition = ({
   const contactsLatestRef = useLatest(contacts);
 
   React.useEffect(() => {
-    const records = [];
-
-    for (const contact of contacts) {
-      const name = (contact.name ?? "").trim();
-      const npub = normalizeNpubIdentifier(contact.npub ?? "");
-      if (!name || !npub) continue;
-
-      const pubkey = decodeNpub(npub);
-      if (!pubkey) continue;
-      records.push({
-        name,
-        npub,
-        pubkey,
-        nameSetByUser: contact.nameSetByUser === true,
-      });
-    }
-
-    void setStoredPushContactNames(records);
+    void storePushContactNamesOf(contacts);
   }, [contacts]);
 
   const unknownSendersRepository = useUnknownSendersRepository();
@@ -297,6 +250,7 @@ export const useContactsMessagingComposition = ({
     storeRetractedReaction,
     updateLocalNostrMessage,
     updateLocalNostrReaction,
+    writtenOf,
   } = useMessagesDomain({
     appOwnerId,
     chatForceScrollToBottomRef,
@@ -311,7 +265,9 @@ export const useContactsMessagingComposition = ({
     appOwnerId,
     failedNotice: `${t("payFailed")}: ${t("payNetworkError")}`,
     hydrated: accountHydrated,
+    kv: localStorageKv,
     updateLocalNostrMessage,
+    withTabLock,
   });
 
   // Passive Nostr work waits for hydration, with no timeout, and for the
@@ -332,13 +288,18 @@ export const useContactsMessagingComposition = ({
   usePushRegistrationLifecycle({
     currentNsec,
     enabled: deferredOnlineReady,
+    isNative: isNativePlatform(),
+    loadPush: loadPushNotifications,
   });
 
   const { relayUrls } = useRelayDomain({
     currentNpub,
     currentNsec,
     networkEnabled: canRunNostrNetworkWork,
-    route,
+    selectedRelayUrl:
+      route.kind === "nostrRelay" ? route.id.trim() || null : null,
+    openRelays: openNostrRelays,
+    usesEnvRelays: USES_ENV_RELAYS,
     setStatus,
     t,
   });
@@ -347,6 +308,8 @@ export const useContactsMessagingComposition = ({
   useLinkstrInspectorBridge();
 
   useLinkstrProfileSync({
+    avatarCache: browserAvatarCache,
+    kv: localStorageKv,
     contacts,
     contactsRepository,
     currentNpub,
@@ -365,6 +328,7 @@ export const useContactsMessagingComposition = ({
   } = useBankPaymentOffers({
     currentNsec,
     setStatus,
+    storage: webBankPaymentOfferStorage,
     t,
   });
   const bankPaymentOfferMessages = useAtomValue(bankPaymentOfferMessagesAtom);
@@ -372,8 +336,6 @@ export const useContactsMessagingComposition = ({
     () => withChatOffers(route, chatMessages, bankPaymentOfferMessages),
     [bankPaymentOfferMessages, chatMessages, route],
   );
-
-  const [unknownNames, setUnknownNames] = useAtom(unknownNamesAtom);
 
   const saveNpubContact = useSaveNpubContact();
 
@@ -397,121 +359,13 @@ export const useContactsMessagingComposition = ({
     unknownSenders: unknownContacts,
   });
 
-  const unknownContactNpubs = React.useMemo(() => {
-    const seen = new Set<string>();
-    const npubs: string[] = [];
-
-    for (const contact of unknownContacts) {
-      const npub = normalizeNpubIdentifier(contact.npub ?? "");
-      if (!npub) continue;
-      if (seen.has(npub)) continue;
-      seen.add(npub);
-      npubs.push(npub);
-    }
-
-    return npubs;
-  }, [unknownContacts]);
-
-  const chatMentionedNpubs = React.useMemo(() => {
-    const seen = new Set<string>();
-    const npubs: string[] = [];
-
-    for (const message of chatMessages) {
-      for (const npub of extractMentionedNpubs(message.content)) {
-        if (seen.has(npub)) continue;
-        seen.add(npub);
-        npubs.push(npub);
-      }
-    }
-
-    return npubs;
-  }, [chatMessages]);
-
-  const prefetchedMessageNpubs = React.useMemo(() => {
-    const seen = new Set<string>();
-    const npubs: string[] = [];
-
-    for (const npub of unknownContactNpubs) {
-      if (seen.has(npub)) continue;
-      seen.add(npub);
-      npubs.push(npub);
-    }
-
-    for (const npub of chatMentionedNpubs) {
-      if (seen.has(npub)) continue;
-      seen.add(npub);
-      npubs.push(npub);
-    }
-
-    return npubs;
-  }, [chatMentionedNpubs, unknownContactNpubs]);
-
-  const { fetchProfiles: fetchProfilesOneShot } = useLinkstrCommands();
-
-  const unknownNamesRef = React.useRef(unknownNames);
-  unknownNamesRef.current = unknownNames;
-
-  // Unknown senders and mentioned npubs are not watched; a cached read or one
-  // batched profile fetch feeds both their display name and avatar.
-  React.useEffect(() => {
-    let cancelled = false;
-
-    const applyMetadata = (npub: string, metadata: ProfileMetadata | null) => {
-      if (cancelled) return;
-      const name = metadata ? getBestNostrName(metadata) : null;
-      setUnknownNames((prev) =>
-        prev[npub] !== undefined ? prev : { ...prev, [npub]: name },
-      );
-      const url = getProfilePictureUrl(metadata);
-      if (url) {
-        setNostrPictureByNpub((prev) =>
-          npub in prev ? prev : { ...prev, [npub]: url },
-        );
-      }
-    };
-
-    const run = async () => {
-      const uncached: string[] = [];
-      const known = unknownNamesRef.current;
-      for (const npub of prefetchedMessageNpubs) {
-        if (known[npub] !== undefined) continue;
-
-        const cached = loadCachedProfile(npub);
-        if (cached) {
-          applyMetadata(npub, cached.metadata);
-          continue;
-        }
-
-        if (!nostrBootstrapReady) continue;
-        if (nostrMetadataInFlight.current.has(npub)) continue;
-        uncached.push(npub);
-      }
-      if (uncached.length === 0) return;
-
-      for (const npub of uncached) nostrMetadataInFlight.current.add(npub);
-      try {
-        const fetched = await fetchAndCacheProfiles(
-          fetchProfilesOneShot,
-          uncached,
-        );
-        for (const [npub, metadata] of fetched) applyMetadata(npub, metadata);
-      } finally {
-        for (const npub of uncached) nostrMetadataInFlight.current.delete(npub);
-      }
-    };
-
-    void run();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    fetchProfilesOneShot,
-    nostrBootstrapReady,
-    prefetchedMessageNpubs,
+  useUnknownSenderProfiles({
+    chatMessages,
+    enabled: nostrBootstrapReady,
+    kv: localStorageKv,
     setNostrPictureByNpub,
-    setUnknownNames,
-  ]);
+    unknownContacts,
+  });
 
   const selectedChatContact = useChatContact(route);
 
@@ -536,7 +390,6 @@ export const useContactsMessagingComposition = ({
 
   const messagesVisibleSinceSec = useAtomValue(messagesVisibleSinceSecAtom);
   const seenReceiptsEnabledAtSec = useAtomValue(seenReceiptsEnabledAtSecAtom);
-  const unreadByContactId = useAtomValue(unreadByContactIdAtom);
 
   const contactEditorParams = useContactEditorParams(route);
   useContactEditorWatchers(contactEditorParams);
@@ -548,6 +401,7 @@ export const useContactsMessagingComposition = ({
     applyOutboxResult(result, {
       updateLocalNostrMessage,
       updateLocalNostrReaction,
+      logJobFailed,
     });
   });
 
@@ -555,43 +409,22 @@ export const useContactsMessagingComposition = ({
     return nostrMessagesRecent.some((m) => m.direction === "out");
   }, [nostrMessagesRecent]);
 
-  const { restoreContact } = useAtomSuspense(contactsCommandsAtom).value;
-
   useFeedbackContactWatcher(contacts);
 
-  // The in-flight set keeps the effect from repeating the write before the
-  // restored row is read back.
-  const restoringRef = React.useRef(new Set<string>());
-  React.useEffect(() => {
-    if (!accountHydrated) return;
-    for (const contact of contactsToRestore(contacts, unreadByContactId)) {
-      const contactId = contact.id.trim();
-      if (restoringRef.current.has(contactId)) continue;
-      restoringRef.current.add(contactId);
-      void restoreContact(contact.id).finally(() => {
-        restoringRef.current.delete(contactId);
-      });
-    }
-  }, [accountHydrated, contacts, restoreContact, unreadByContactId]);
+  useRestoreContactsWithUnread({ accountHydrated, contacts });
 
-  // Only a contacts change re-checks the pending add, so it is read here
-  // rather than subscribed to.
-  React.useEffect(() => {
-    const pending = registry.get(pendingUnknownContactAddAtom);
-    if (!pending) return;
-
-    const existing = contacts.find(
-      (contact) =>
-        normalizeNpubIdentifier(contact.npub ?? "") === pending.targetNpub &&
-        Boolean(contact.id),
-    );
-    if (!existing?.id) return;
-
-    registry.set(pendingUnknownContactAddAtom, null);
-    void reassignContactMessages(pending.sourceContactId, existing.id);
-    setStatus(t("contactSaved"));
-    navigateTo({ route: "chat", id: existing.id });
-  }, [contacts, reassignContactMessages, registry, setStatus, t]);
+  const onUnknownContactSaved = React.useCallback(
+    (contactId: string) => {
+      setStatus(t("contactSaved"));
+      navigateTo({ route: "chat", id: contactId });
+    },
+    [setStatus, t],
+  );
+  usePendingUnknownContactAdd({
+    contacts,
+    reassign: reassignContactMessages,
+    onSaved: onUnknownContactSaved,
+  });
 
   const { sendChatMessage } = useChatSend(
     route,
@@ -612,78 +445,25 @@ export const useContactsMessagingComposition = ({
     [triggerChatScrollToBottom],
   );
 
-  const peerSeenWrittenByContactIdRef = React.useRef(
-    new Map<string, PeerSeenWindow>(),
-  );
-  const peerSeenSentUpToSecByPubkeyRef = React.useRef(
-    new Map<string, number>(),
-  );
-
-  const recordSentSeenReceipt = React.useCallback(
-    (peerPubkey: string, seenUpToSec: number) => {
-      const key = peerPubkey.trim();
-      if (!key) return;
-      const sent = peerSeenSentUpToSecByPubkeyRef.current;
-      if (seenUpToSec > (sent.get(key) ?? 0)) sent.set(key, seenUpToSec);
-    },
-    [],
-  );
-
-  const getPeerSeenWindow = React.useCallback(
-    (contactId: string): PeerSeenWindow | null => {
-      const row = contactsLatestRef.current.find(
-        (contact) => contact.id.trim() === contactId,
-      );
-      const sinceSec = row?.chatPeerSeenSinceSec ?? 0;
-      const seenUpToSec = row?.chatPeerSeenAtSec ?? 0;
-      const stored =
-        sinceSec > 0 && seenUpToSec > sinceSec
-          ? { sinceSec, seenUpToSec }
-          : null;
-      // The session-written window covers the gap until Evolu re-emits the row.
-      const written = peerSeenWrittenByContactIdRef.current.get(contactId);
-      if (!written) return stored;
-      if (!stored) return written;
-      return written.seenUpToSec >= stored.seenUpToSec ? written : stored;
-    },
-    [contactsLatestRef],
-  );
-
-  const advanceContactPeerSeen = React.useCallback(
-    (contactId: string, seenWindow: PeerSeenWindow): Promise<WriteOutcome> => {
-      const id = ContactId.fromUnknown(contactId);
-      const atSec = seenWindow.seenUpToSec;
-      if (!id.ok || !Number.isSafeInteger(atSec) || atSec <= 0) return NO_WRITE;
-      const sinceSec =
-        Number.isSafeInteger(seenWindow.sinceSec) && seenWindow.sinceSec > 0
-          ? seenWindow.sinceSec
-          : null;
-      peerSeenWrittenByContactIdRef.current.set(contactId, seenWindow);
-      const written = runWrite(
-        Effect.flatMap(conversationsRepository.ensureDirect(id.value), (chat) =>
-          conversationsRepository.setPeerSeen(chat.id, {
-            sinceSec,
-            atSec,
-          }),
-        ),
-      );
-      void written.then((outcome) => {
-        if (outcome.ok) return;
-        peerSeenWrittenByContactIdRef.current.delete(contactId);
-        console.warn("[linky][conversations] peer seen write failed", outcome);
-      });
-      return written;
-    },
-    [conversationsRepository],
-  );
+  const {
+    advanceContactPeerSeen,
+    getPeerSeenWindow,
+    recordSentSeenReceipt,
+    sentUpToSecByPubkeyRef: peerSeenSentUpToSecByPubkeyRef,
+  } = usePeerSeenWindows({ contacts, conversations: conversationsRepository });
 
   const onchainTransfersRepository = useOnchainTransfersRepository();
+  const openOnchainTransfer = React.useCallback(
+    (id: OnchainTransferId) => navigateTo({ route: "onchainTransfer", id }),
+    [],
+  );
   const onchainTransfersShown = useOnchainTransfersShown();
   const onchainTransferNotificationsRef = useLatest(
     onchainTransfersShown
       ? {
           formatDisplayedAmountText,
           maybeShowPwaNotification,
+          openOnchainTransfer,
           pushToast,
           route,
           t,
@@ -706,6 +486,7 @@ export const useContactsMessagingComposition = ({
   );
 
   const dispatchInboxEvent = useLinkstrInboxSync({
+    kv: localStorageKv,
     advanceContactPeerSeen,
     appendLocalNostrMessage,
     appendLocalNostrReaction,
@@ -733,6 +514,7 @@ export const useContactsMessagingComposition = ({
     t,
     updateLocalNostrMessage,
     updateLocalNostrReaction,
+    writtenOf,
   });
 
   const documentVisible = useDocumentVisible();

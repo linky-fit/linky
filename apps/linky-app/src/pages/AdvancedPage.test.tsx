@@ -16,7 +16,7 @@ vi.mock("../app/hooks/shell", async () =>
     lang: "en",
   }),
 );
-vi.mock("../app/hooks/settings/useEvoluSettings", () => ({
+vi.mock("@linky-fit/linky-core/react/settings/useEvoluSettings", () => ({
   useEvoluStatusSummary: () => ({
     evoluConnectedServerCount: 1,
     evoluOverallStatus: "connected",
@@ -29,14 +29,16 @@ vi.mock("../app/hooks/settings/useIdentitySettings", () => ({
     seedMnemonic: "abandon abandon abandon",
   }),
 }));
-vi.mock("../app/hooks/wallet/useDefaultMint", () => ({
+vi.mock("@linky-fit/linky-core/react/wallet/useDefaultMint", () => ({
   useDefaultMintDisplay: () => "mint.example",
 }));
-vi.mock("../app/hooks/settings/useDeviceSettings", () => ({
+vi.mock("@linky-fit/linky-core/react/settings/useDeviceSettings", () => ({
   useSeenReceiptsSetting: () => ({
     sendReadReceiptsEnabled: true,
     toggleSendReadReceipts: vi.fn(),
   }),
+}));
+vi.mock("../app/hooks/settings/useTiltSetting", () => ({
   useTiltSetting: () => ({
     showProfileQrOnTiltEnabled: false,
     toggleShowProfileQrOnTilt: vi.fn(),
@@ -45,18 +47,18 @@ vi.mock("../app/hooks/settings/useDeviceSettings", () => ({
 vi.mock("../app/hooks/useFeedbackContact", () => ({
   useOpenFeedbackContact: () => vi.fn(),
 }));
-vi.mock("../app/hooks/useAllowTestMints", () => ({
+vi.mock("@linky-fit/linky-core/react/wallet/useAllowTestMints", () => ({
   useAllowTestMints: () => ({
     allowTestMints: false,
     setAllowTestMints: vi.fn(async () => ({ ok: true as const })),
   }),
 }));
-vi.mock("../app/hooks/useRelayHealth", () => ({
+vi.mock("@linky-fit/linky-core/react/settings/useRelayHealth", () => ({
   countConnectedRelays: () => 1,
   overallRelayStatus: () => "connected",
   useRelayHealth: () => new Map(),
 }));
-vi.mock("../app/hooks/usePassOnListings", () => ({
+vi.mock("@linky-fit/linky-core/react/collaboration/usePassOnListings", () => ({
   usePassOnListings: () => ({
     passOnListings: false,
     setPassOnListings: vi.fn(async () => ({ ok: true as const })),

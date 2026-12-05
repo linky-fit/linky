@@ -1,0 +1,298 @@
+import {
+  type ListingsUpdated,
+  type Pubkey,
+  type RelayUrl,
+} from "@linky-fit/linkstr";
+import {
+  linkstrConfigAtom,
+  listingsWatchAtom,
+  listingsWatchHandlerAtom,
+  useAtomMount,
+  useAtomSet,
+  useAtomSuspense,
+  useAtomValue,
+  useLinkstrCommands,
+  watchedListingsAtom,
+} from "@linky-fit/linkstr-react";
+import {
+  listingKeysOf,
+  normalizePeerListings,
+  type PeerListingsRepository,
+} from "@linky-fit/linksync";
+import { Effect } from "effect";
+import React from "react";
+import { reportAppLog } from "../../inspector/appLog";
+import { usePublishWhenChanged } from "./usePublishWhenChanged";
+import {
+  useAccountHydrated,
+  useContactsRepository,
+  useListingsRepository,
+  useLoadedRows,
+  useLoadedSetting,
+  useSettingsRepository,
+} from "../useLinksync";
+import { ownProxyPaymentCurrencies } from "../profile/useProxyPaymentCurrencies";
+import { runWrite } from "../../lib/storeWrite";
+import { useProxyPaymentCurrenciesMigration } from "../profile/useProxyPaymentCurrenciesMigration";
+import {
+  buildListingsDraft,
+  listingsRecipients,
+  type ListingsRecipient,
+} from "../../lib/listingAudience";
+import { blockListAtom } from "../../state/contacts/blockList";
+import {
+  forgetLegacyPeerListings,
+  loadLegacyPeerListings,
+  peerListingsAtom,
+  peerListingsOfRecords,
+  peerListingsToStore,
+  withNewerPeerListings,
+} from "../../state/contacts/listings";
+import { myProfileAtom } from "../../state/contacts/profiles";
+import { platformAtom } from "../../state/platform";
+import {
+  hiddenListingsRepositoryAtom,
+  peerListingsRepositoryAtom,
+} from "../../state/session/store";
+
+export const PUBLISHED_STORAGE_PREFIX = "linky.listings.published.v1.";
+const noRelays: ReadonlyArray<RelayUrl> = [];
+const NO_ROWS: ReadonlyArray<never> = [];
+
+const useRecipientsRead = (ownPubkey: Pubkey | null) => {
+  const rows = useLoadedRows(useContactsRepository());
+  const blockList = useAtomValue(blockListAtom);
+  const recipients = React.useMemo(
+    () => listingsRecipients(rows ?? NO_ROWS, blockList, ownPubkey),
+    [blockList, ownPubkey, rows],
+  );
+  return { recipients, read: rows !== undefined };
+};
+
+/** The saved contacts who get a key slot in the user's listings document; `undefined` until the contacts were read. */
+export const useLoadedListingsRecipients = (
+  ownPubkey: Pubkey | null,
+): ReadonlyArray<ListingsRecipient> | undefined => {
+  const { recipients, read } = useRecipientsRead(ownPubkey);
+  return read ? recipients : undefined;
+};
+
+/** The saved contacts who get a key slot in the user's listings document. */
+export const useListingsRecipients = (
+  ownPubkey: Pubkey | null,
+): ReadonlyArray<ListingsRecipient> => useRecipientsRead(ownPubkey).recipients;
+
+const usePeerListingsRepository = (): PeerListingsRepository =>
+  useAtomSuspense(peerListingsRepositoryAtom).value;
+
+/**
+ * Keeps the contacts' documents in the synced `peerListings` table, so every
+ * device shows the last one any of them read while relays do not: stored
+ * documents seed the atom and documents newer than their stored copy are
+ * written once the account is hydrated. Returns whether the atom holds the
+ * stored documents, so what reads the atom sees them.
+ */
+export const usePeerListingsStore = (ownPubkey: Pubkey): boolean => {
+  const kv = useAtomValue(platformAtom).kv;
+  const repository = usePeerListingsRepository();
+  const loadedRows = useLoadedRows(repository);
+  const rows = loadedRows ?? NO_ROWS;
+  const records = React.useMemo(
+    () =>
+      rows.flatMap((row) => {
+        const record = normalizePeerListings(row);
+        return record === null ? [] : [record];
+      }),
+    [rows],
+  );
+  const stored = React.useMemo(
+    () => peerListingsOfRecords(records, ownPubkey),
+    [ownPubkey, records],
+  );
+  const hydrated = useAccountHydrated();
+  const peerListings = useAtomValue(peerListingsAtom);
+  const setPeerListings = useAtomSet(peerListingsAtom);
+
+  React.useEffect(() => {
+    setPeerListings(loadLegacyPeerListings(kv, ownPubkey) ?? {});
+    return () => setPeerListings({});
+  }, [kv, ownPubkey, setPeerListings]);
+
+  React.useEffect(() => {
+    setPeerListings((current) =>
+      withNewerPeerListings(current, stored, { takeEqual: false }),
+    );
+  }, [setPeerListings, stored]);
+
+  const writingRef = React.useRef(false);
+  React.useEffect(() => {
+    // Before hydration the stored rows are not the account's yet.
+    if (!hydrated || writingRef.current) return;
+    const writes = peerListingsToStore(peerListings, records, ownPubkey);
+    if (writes.length === 0) {
+      // Migration bridge; removal gate in app/migrations/AGENTS.md
+      forgetLegacyPeerListings(kv, ownPubkey);
+      return;
+    }
+    writingRef.current = true;
+    void runWrite(
+      Effect.forEach(writes, repository.record, { discard: true }),
+    ).then((outcome) => {
+      writingRef.current = false;
+      if (outcome.ok) return;
+      reportAppLog({
+        tag: "listings.storeFailed",
+        summary: `Storing contacts' listings failed: ${outcome.error}`,
+        payload: { authors: writes.map(({ author }) => author) },
+      });
+    });
+  }, [hydrated, kv, ownPubkey, peerListings, records, repository]);
+  return (
+    loadedRows !== undefined &&
+    withNewerPeerListings(peerListings, stored, { takeEqual: false }) ===
+      peerListings
+  );
+};
+
+/** Follows the recipients' listings events into the atom, newest per author. */
+export const useListingsWatch = (
+  recipients: ReadonlyArray<ListingsRecipient>,
+): void => {
+  const setPeerListings = useAtomSet(peerListingsAtom);
+  const setWatched = useAtomSet(watchedListingsAtom);
+  const setHandler = useAtomSet(listingsWatchHandlerAtom);
+  useAtomMount(listingsWatchAtom);
+
+  React.useEffect(() => {
+    const onEvent = (fact: ListingsUpdated) => {
+      setPeerListings((current) =>
+        withNewerPeerListings(
+          current,
+          {
+            [fact.pubkey]: {
+              document: fact.document,
+              updatedAt: fact.updatedAt,
+              reachesReader: fact.reachesReader,
+            },
+          },
+          { takeEqual: true },
+        ),
+      );
+      reportAppLog({
+        tag: "listings.received",
+        summary: `Listings from ${fact.pubkey.slice(0, 8)}: ${fact.document.listings.length}, cash ${fact.document.cash ?? "none"}`,
+        payload: {
+          pubkey: fact.pubkey,
+          cash: fact.document.cash,
+          listings: fact.document.listings.length,
+          proxyPaymentCurrencies: fact.document.proxyPaymentCurrencies ?? null,
+          updatedAt: fact.updatedAt,
+          reachesReader: fact.reachesReader,
+        },
+      });
+    };
+    setHandler({ onEvent });
+    return () => setHandler(null);
+  }, [setHandler, setPeerListings]);
+
+  const watched = React.useMemo(
+    () => recipients.map(({ pubkey }) => pubkey),
+    [recipients],
+  );
+  React.useEffect(() => {
+    setWatched(watched);
+    return () => setWatched([]);
+  }, [watched, setWatched]);
+};
+
+/** The own proxy payment currencies as the document names them: none until the setting is set or carried over from the status. */
+const useDocumentProxyPaymentCurrencies = () => {
+  const loaded = useLoadedSetting("proxyPaymentCurrencies");
+  const setting = loaded ?? null;
+  const settingsRepository = useSettingsRepository();
+  useProxyPaymentCurrenciesMigration({
+    setting,
+    status: useAtomValue(myProfileAtom, (my) => my.status),
+    settingsRepository,
+    hydrated: useAccountHydrated(),
+  });
+  const currencies = React.useMemo(
+    () => (setting === null ? null : ownProxyPaymentCurrencies(setting, null)),
+    [setting],
+  );
+  return { currencies, read: loaded !== undefined };
+};
+
+/**
+ * Publishes the user's listings document whenever its content or recipients
+ * change; `active: false` holds publishing back, like an unhydrated account,
+ * and `holdUntilRead` until the listings, settings and hides it reads have
+ * answered.
+ */
+export const useListingsPublisher = (
+  ownPubkey: Pubkey,
+  recipients: ReadonlyArray<ListingsRecipient>,
+  {
+    active = true,
+    holdUntilRead = false,
+    subscribeAppHidden,
+  }: {
+    readonly active?: boolean;
+    readonly holdUntilRead?: boolean;
+    readonly subscribeAppHidden: (listener: () => void) => () => void;
+  },
+): void => {
+  const loadedRecords = useLoadedRows(useListingsRepository());
+  const loadedCash = useLoadedSetting("cashIntent");
+  const proxyPaymentCurrencies = useDocumentProxyPaymentCurrencies();
+  const peerDocuments = useAtomValue(peerListingsAtom);
+  const loadedPassOn = useLoadedSetting("passOnListings");
+  const hiddenRows = useLoadedRows(
+    useAtomSuspense(hiddenListingsRepositoryAtom).value,
+  );
+  // The draft takes the values an absent setting means, so a read that finds it absent leaves the draft as it was.
+  const records = loadedRecords ?? NO_ROWS;
+  const cash = loadedCash ?? null;
+  // Unset is on.
+  const passOn = loadedPassOn ?? true;
+  const hidden = React.useMemo(
+    () => listingKeysOf(hiddenRows ?? NO_ROWS),
+    [hiddenRows],
+  );
+  const draft = React.useMemo(
+    () =>
+      buildListingsDraft({
+        records,
+        cash,
+        proxyPaymentCurrencies: proxyPaymentCurrencies.currencies,
+        recipients,
+        peerDocuments,
+        passOn,
+        hidden,
+      }),
+    [
+      cash,
+      hidden,
+      passOn,
+      peerDocuments,
+      proxyPaymentCurrencies.currencies,
+      recipients,
+      records,
+    ],
+  );
+  const read =
+    loadedRecords !== undefined &&
+    loadedCash !== undefined &&
+    proxyPaymentCurrencies.read &&
+    loadedPassOn !== undefined &&
+    hiddenRows !== undefined;
+  usePublishWhenChanged({
+    kv: useAtomValue(platformAtom).kv,
+    storageKey: PUBLISHED_STORAGE_PREFIX + ownPubkey,
+    hydrated: useAccountHydrated() && active && (read || !holdUntilRead),
+    draft,
+    relays: useAtomValue(linkstrConfigAtom)?.writeRelays ?? noRelays,
+    publish: useLinkstrCommands().publishListings,
+    subscribeAppHidden,
+  });
+};

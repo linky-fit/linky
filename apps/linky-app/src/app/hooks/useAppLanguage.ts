@@ -1,17 +1,11 @@
-import { useAtomSet } from "@linky-fit/linkstr-react";
 import React from "react";
-import type { Lang } from "../../i18n";
-import { displayPrefsAtom } from "../state/shell/displayPrefs";
+import { useSetLang } from "@linky-fit/linky-core/react/useTranslation";
 import { useTranslation } from "./shell";
 
 /** The UI language with its setter; the language is set on the document. */
 export const useAppLanguage = () => {
   const { lang, t } = useTranslation();
-  const setPrefs = useAtomSet(displayPrefsAtom);
-  const setLang = React.useCallback(
-    (next: Lang) => setPrefs((prefs) => ({ ...prefs, lang: next })),
-    [setPrefs],
-  );
+  const setLang = useSetLang();
 
   React.useEffect(() => {
     try {

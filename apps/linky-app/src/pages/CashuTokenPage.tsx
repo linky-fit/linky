@@ -2,9 +2,9 @@ import {
   CashuTokenHandoff,
   type CashuTokenHandoffProps,
 } from "../components/CashuTokenHandoff";
-import { tokenChatMessages } from "../app/lib/pendingTokenTransfers";
-import type { LocalNostrMessage } from "../app/types/appTypes";
-import { useLatest } from "../hooks/useLatest";
+import { tokenChatMessages } from "@linky-fit/linky-core/lib/pendingTokenTransfers";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import {
   OperationId,
   type StoredProof,
@@ -34,25 +34,25 @@ import {
   useWalletInventory,
 } from "../app/hooks/wallet/useWalletInventory";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import { useContacts } from "../app/hooks/contacts/useDisplayContacts";
-import { localMessagesAtom } from "../app/state/messages/readModel";
+import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { localMessagesAtom } from "@linky-fit/linky-core/state/messages/readModel";
 import {
   useInspectCashuProofStates,
   useWalletTokens,
 } from "../app/hooks/wallet/useWalletTokens";
 import { CashuTokenQr } from "../components/CashuTokenQr";
-import { formatStoredCashuError } from "../app/lib/cashuStoredError";
-import { canReturnTransfer } from "../app/lib/cashuTransfers";
+import { formatStoredCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
+import { canReturnTransfer } from "@linky-fit/linky-core/lib/cashuTransfers";
 
-import { getMintDisplay } from "../app/lib/tokenMessageInfo";
+import { getMintDisplay } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import { DisplayAmount } from "../components/DisplayAmount";
 import { CashuTokenProofStatus } from "../components/CashuTokenProofStatus";
 import type { InspectCashuProofStates } from "../app/hooks/composition/useLinkshuComposition";
 import type { CashuOperationId } from "../evolu";
 import { navigateTo } from "../hooks/useRouting";
-import type { I18nKey } from "../i18n";
-import { buildCashuShareUrl } from "../utils/deepLinks";
-import { formatTimeAgo } from "../utils/formatting";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
+import { buildCashuShareUrl } from "@linky-fit/linky-core/utils/deepLinks";
+import { formatTimeAgo } from "@linky-fit/linky-core/utils/formatting";
 import { canWriteNfc, useWriteCashuTokenToNfc } from "../app/hooks/shell/nfc";
 import { useShareCashuToken } from "../app/hooks/shell/share";
 

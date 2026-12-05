@@ -1,9 +1,9 @@
 import { ListRow, Stack, StatusDot, Text, Pill } from "@linky-fit/ui";
 import { useTranslation } from "../app/hooks/shell";
-import type { RelayDotState } from "../app/hooks/useRelayHealth";
+import type { RelayDotState } from "@linky-fit/linky-core/react/settings/useRelayHealth";
 import { navigateTo } from "../hooks/useRouting";
 
-import { connectionStatus } from "../utils/connectionStatus";
+import { connectionStatus } from "@linky-fit/linky-core/utils/connectionStatus";
 
 interface NostrRelayRowProps {
   detail: string | null;

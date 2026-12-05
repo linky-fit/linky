@@ -10,14 +10,14 @@ import {
 import React from "react";
 import { useTranslation } from "../app/hooks/shell";
 import { useBeaconSupport } from "../app/hooks/useBeacon";
-import { useCashIntent } from "../app/hooks/useCashIntent";
+import { useCashIntent } from "@linky-fit/linky-core/react/collaboration/useCashIntent";
 import {
   useCashContacts,
   type SharingContact,
-} from "../app/hooks/useCollaboration";
+} from "@linky-fit/linky-core/react/collaboration/useCollaboration";
 import { NearbyBeaconSection } from "../components/NearbyBeaconSection";
 import { navigateTo } from "../hooks/useRouting";
-import type { I18nKey } from "../i18n";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 
 type CashChoice = CashIntent | "none";
 

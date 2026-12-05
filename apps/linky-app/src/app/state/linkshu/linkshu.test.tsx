@@ -20,24 +20,27 @@ import { useLinkshuComposition } from "../../hooks/composition/useLinkshuComposi
 import {
   makeTestAppRegistry,
   openTestEvolu,
-  signedInSession,
 } from "../../../testUtils/appRegistry";
-import { INSPECTOR_REPORT_PATH } from "../../../devtools/inspector/inspectorRows";
-import { buildCashuToken } from "../../../testUtils/cashuToken";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
+import { INSPECTOR_REPORT_PATH } from "@linky-fit/linky-core/inspector/inspectorRows";
+import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import type { SessionState } from "../session/session";
-import { sessionAtom } from "../session/session";
-import { walletRepositoryAtom } from "../session/store";
-import { linkshuCommandsAtom } from "./commands";
-import { operationProofsAtom, walletReadModelAtom } from "./readModel";
+import type { SessionState } from "@linky-fit/linky-core/state/session/session";
+import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
+import { walletRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
+import { linkshuCommandsAtom } from "@linky-fit/linky-core/state/linkshu/commands";
+import {
+  operationProofsAtom,
+  walletReadModelAtom,
+} from "@linky-fit/linky-core/state/linkshu/readModel";
 import {
   LinkshuNotConfigured,
   linkshuRuntimeAtom,
   linkshuSeedAtom,
   WalletScope,
-} from "./runtime";
-import { WalletOpQueue } from "../wallet/opQueue";
+} from "@linky-fit/linky-core/state/linkshu/runtime";
+import { WalletOpQueue } from "@linky-fit/linky-core/state/wallet/opQueue";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
@@ -52,7 +55,7 @@ const calls = vi.hoisted(
     storedCashuMnemonic: null,
   }),
 );
-vi.mock("../../migrations/linkshuStorageMigration", () => ({
+vi.mock("@linky-fit/linky/platform/linkshuStorageMigration.web", () => ({
   migrateLegacyCashuLocalState: () => calls.order.push("migrate"),
 }));
 vi.mock("../../../platform/identitySecrets", () => ({

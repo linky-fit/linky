@@ -1,6 +1,6 @@
 import { TextField } from "@linky-fit/ui";
 import type { FC } from "react";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 /** Fits a bolt11 description and the LUD-12 comment most providers allow. */
 export const PAYMENT_NOTE_MAX_LENGTH = 140;

@@ -11,20 +11,20 @@ import {
 } from "@linky-fit/ui";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import { useProxyPaymentPayerContacts } from "../app/hooks/contacts/useDisplayContacts";
-import { useProfileStatusEditor } from "../app/hooks/profile/useProfileStatusEditor";
+import { useProxyPaymentPayerContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { useProfileStatusEditor } from "@linky-fit/linky-core/react/profile/useProfileStatusEditor";
 import { usePushToast, useTranslation } from "../app/hooks/shell";
 import { useScanCommands } from "../app/hooks/shell/scan";
 import { usePushNotificationsSetting } from "../app/hooks/usePushNotificationsSetting";
-import type { ProxyPaymentPayerContact } from "../app/types/appTypes";
+import type { ProxyPaymentPayerContact } from "@linky-fit/linky-core/types/appTypes";
 import { PeopleRow } from "../components/PeopleRow";
 import { navigateTo } from "../hooks/useRouting";
-import type { I18nKey } from "../i18n";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import {
   PROFILE_STATUS_CURRENCIES,
   type ProfileStatusCurrency,
-} from "../nostrStatus";
-import { currentNsecAtom } from "../app/state/session/session";
+} from "@linky-fit/linky-core/lib/nostrStatus";
+import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 const CURRENCY_LABEL_KEYS: Record<ProfileStatusCurrency, I18nKey> = {
   BRL: "proxyPaymentsProvideBrl",
   CZK: "proxyPaymentsProvideCzk",

@@ -6,14 +6,15 @@ import {
 import { Effect } from "effect";
 import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { makeTestLinkyStore } from "../../testUtils/linkyStore";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
-import { UNKNOWN_CONTACT_ID_PREFIX } from "../../utils/constants";
+import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import {
   overlayRowsToImport,
   unknownSenderOverlayKey,
-} from "./unknownSenderOverlayMigration";
-import { useUnknownSenderOverlayMigration } from "./useUnknownSenderOverlayMigration";
+} from "@linky-fit/linky-core/lib/unknownSenderOverlayMigration";
+import { useUnknownSenderOverlayMigration } from "@linky-fit/linky-core/react/migrations/useUnknownSenderOverlayMigration";
+import { localStorageKv } from "../../utils/storage";
 
 const OWNER = "owner-1";
 const UNKNOWN_SENDER = "a1".repeat(32);
@@ -43,6 +44,7 @@ describe("useUnknownSenderOverlayMigration", () => {
       useUnknownSenderOverlayMigration({
         appOwnerId: OWNER,
         hydrated,
+        kv: localStorageKv,
         unknownSenders,
       });
       return null;
@@ -90,6 +92,7 @@ describe("useUnknownSenderOverlayMigration", () => {
       useUnknownSenderOverlayMigration({
         appOwnerId: OWNER,
         hydrated: true,
+        kv: localStorageKv,
         unknownSenders,
       });
       return null;

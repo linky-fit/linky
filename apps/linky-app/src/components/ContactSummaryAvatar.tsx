@@ -1,9 +1,9 @@
 import { Avatar } from "@linky-fit/ui";
 import type { AvatarSize } from "@linky-fit/ui";
 import type { FC } from "react";
-import { useNostrPictureByNpub } from "../app/hooks/contacts/useProfileCache";
-import type { ContactSummary } from "../app/hooks/contacts/useContactSummaries";
-import { contactPictureUrl } from "../derivedProfile";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
+import type { ContactSummary } from "@linky-fit/linky-core/react/contacts/useContactSummaries";
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 
 interface ContactSummaryAvatarProps {
   contact: ContactSummary | undefined;

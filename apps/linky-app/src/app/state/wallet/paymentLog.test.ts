@@ -10,10 +10,13 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   LOCAL_PAYMENT_EVENTS_STORAGE_KEY_PREFIX,
   LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX,
-} from "../../../utils/constants";
+} from "@linky-fit/linky-core/utils/constants";
 import { localStorageKv } from "../../../utils/storage";
-import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
-import { buildTransactionInsertPayload, makePaymentLog } from "./paymentLog";
+import { createCashuTokenId } from "@linky-fit/linky-core/lib/cashuTokenIdentity";
+import {
+  buildTransactionInsertPayload,
+  makePaymentLog,
+} from "@linky-fit/linky-core/state/wallet/paymentLog";
 
 beforeAll(() => {
   vi.stubGlobal("__APP_VERSION__", "test");
@@ -38,6 +41,12 @@ const paymentLogOver = (
   makePaymentLog({
     kv: localStorageKv,
     ownerId: appOwnerId,
+    telemetryContext: () => ({
+      appHost: null,
+      devicePlatform: "unknown",
+      appRuntime: "web",
+      appVersion: "test",
+    }),
     transactions: {
       byId: () => Effect.succeed(null),
       insert,
@@ -195,6 +204,38 @@ describe("makePaymentLog", () => {
     ).not.toBeNull();
   });
 
+  it("writes a row alone and resolves true once it is written, and queues telemetry alone", async () => {
+    let written: () => void = () => undefined;
+    const insert = vi.fn<TransactionInsert>(() =>
+      Effect.promise(() => new Promise<void>((resolve) => (written = resolve))),
+    );
+    const storage = paymentLogOver(appOwnerId, insert);
+    const telemetryKey = `${LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX}.${appOwnerId}`;
+    const event = {
+      amount: 21,
+      direction: "in",
+      method: "lightning_address",
+      status: "ok",
+      transactionId: transactionIdForRequest("request-1"),
+    } as const;
+
+    let resolved = false;
+    const writing = storage
+      .writePaymentRow(event)
+      .then((written) => (resolved = written));
+    await settle();
+    expect(insert).toHaveBeenCalledTimes(1);
+    expect(resolved).toBe(false);
+    written();
+    await writing;
+    expect(resolved).toBe(true);
+    expect(localStorage.getItem(telemetryKey)).toBeNull();
+
+    storage.queuePaymentTelemetry(event);
+    expect(insert).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(telemetryKey)).not.toBeNull();
+  });
+
   it("merges a repeated write into the existing row", async () => {
     const insert = vi.fn<TransactionInsert>(() => Effect.void);
     const update = vi.fn<Transactions["update"]>(() => Effect.void);
@@ -263,6 +304,22 @@ describe("makePaymentLog", () => {
         `${LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX}.${appOwnerId}`,
       ),
     ).not.toBeNull();
+  });
+
+  it("resolves a row write false when the insert fails", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const storage = paymentLogOver(appOwnerId, () =>
+      Effect.die(new Error("history unavailable")),
+    );
+
+    expect(
+      await storage.writePaymentRow({
+        direction: "in",
+        method: "lightning_address",
+        status: "ok",
+        transactionId: transactionIdForRequest("request-1"),
+      }),
+    ).toBe(false);
   });
 
   it("queues telemetry when the transaction insert fails", async () => {

@@ -1,13 +1,28 @@
-import { useContext } from "react";
-import type { ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { ReactElement, ReactNode, Ref } from "react";
+import { FlatList, View as NativeView } from "react-native";
+import type {
+  FlatListProps,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+} from "react-native";
 import { Pressable } from "./controls";
 import { Avatar, Pill } from "./display";
+import { MeasuredCell } from "./list-cell";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
 import { GroupedSectionContext } from "./grouped-section";
 import { Row, Stack, Text } from "./layout";
 import { View } from "tamagui";
 import { toneColors } from "./styles";
+import { useTourTarget } from "./tour-hooks";
 import { space } from "./tokens";
 import type { Tone } from "./tokens";
 
@@ -39,18 +54,28 @@ export interface ListRowProps {
   disabled?: boolean | undefined;
   accessibilityLabel?: string | undefined;
   testID?: string | undefined;
+  /** Registers the row as this tour target. */
+  tourTarget?: string | undefined;
 }
 
 /**
  * The single row primitive: settings links, options, transactions, mints and relays.
  * Its content lines up with the surrounding content; the press and selection highlight extends `$md` past it on both sides.
  */
-export function ListRow({ action, testID, ...props }: ListRowProps) {
+export function ListRow({
+  action,
+  testID,
+  tourTarget,
+  ...props
+}: ListRowProps) {
   const grouped = useContext(GroupedSectionContext);
-  if (action === undefined) return <ListRowFrame testID={testID} {...props} />;
+  const target = useTourTarget(tourTarget);
+  if (action === undefined)
+    return <ListRowFrame ref={target} testID={testID} {...props} />;
   // A button can't hold the action's button, so the row around both carries the highlight.
   return (
     <Row
+      ref={target}
       testID={testID}
       alignItems="center"
       gap="$md"
@@ -86,9 +111,11 @@ function ListRowFrame({
   accessibilityLabel,
   testID,
   embedded = false,
-}: Omit<ListRowProps, "action"> & {
+  ref,
+}: Omit<ListRowProps, "action" | "tourTarget"> & {
   /** Inside a row with an action, which owns the margin and the highlight. */
   embedded?: boolean;
+  ref?: ((node: object | null) => void) | undefined;
 }) {
   const titleColor = destructive
     ? "$dangerText"
@@ -102,6 +129,7 @@ function ListRowFrame({
   const grouped = useContext(GroupedSectionContext);
   return (
     <Frame
+      ref={ref}
       testID={testID}
       onPress={onPress}
       disabled={disabled}
@@ -260,6 +288,207 @@ export function ContactRow({
       active={selected}
       onPress={onPress}
       accessibilityLabel={accessibilityLabel ?? name}
+    />
+  );
+}
+
+export interface VirtualListHandle {
+  /** Scrolls to the first row: the top, or the bottom of an inverted list. */
+  scrollToStart: (options?: { animated?: boolean }) => void;
+  /** Scrolls the row with `key` to the middle of the list. */
+  scrollToKey: (key: string, options?: { animated?: boolean }) => void;
+}
+
+export interface VirtualListProps<T> {
+  data: ReadonlyArray<T>;
+  keyOf: (item: T) => string;
+  renderItem: (item: T) => ReactElement | null;
+  /** Scrolls above the rows, e.g. a filter; below them when inverted. */
+  header?: ReactElement | undefined;
+  /** Shown instead of the rows while `data` is empty. */
+  empty?: ReactElement | undefined;
+  /** Scrolls below the rows, e.g. an action that concerns all of them; above them when inverted. */
+  footer?: ReactElement | undefined;
+  /** Room kept below the last row, e.g. for a `FloatingActionButton`. */
+  bottomInset?: number | undefined;
+  /**
+   * Lays the rows out from the bottom with `data` newest first, like a
+   * conversation: the list opens at its first row and keeps its place while
+   * rows are added after the last one. On native it also keeps the place of a
+   * scrolled-up list when rows are added before the first, and follows them
+   * while it is at the start.
+   */
+  inverted?: boolean | undefined;
+  /** Called as the last row nears the screen (the top when inverted), e.g. to load older rows. */
+  onEndReached?: (() => void) | undefined;
+  /** Called with whether the list has scrolled away from its first row. */
+  onAwayFromStartChange?: ((away: boolean) => void) | undefined;
+  /**
+   * Called with the keys of the rows at least half on screen or covering at
+   * least half of it, each time they change; give it for the list's whole
+   * life or never.
+   */
+  onViewableKeysChange?: ((keys: ReadonlyArray<string>) => void) | undefined;
+  /** Space between rows. */
+  gap?: "none" | "xxs" | "xs" | undefined;
+  /** The side gutter. */
+  gutter?: "lg" | "xl" | undefined;
+  ref?: Ref<VirtualListHandle> | undefined;
+  testID?: string | undefined;
+}
+
+/** How far from its first row a list counts as scrolled away. */
+const AWAY_FROM_START_PX = 160;
+/** Within this distance of its first row an inverted list follows new rows. */
+const FOLLOW_START_PX = 80;
+/** A row is on screen when half of it is, or when it covers half the screen, as a row taller than the screen does. */
+const ON_SCREEN = [
+  { itemVisiblePercentThreshold: 50 },
+  { viewAreaCoveragePercentThreshold: 50 },
+];
+
+/**
+ * A page body of rows that renders only those near the screen, for lists
+ * that can run to thousands, e.g. contacts or a conversation. It fills its
+ * parent, scrolls itself and keeps the page gutter.
+ */
+export function VirtualList<T>({
+  data,
+  keyOf,
+  renderItem,
+  header,
+  empty,
+  footer,
+  bottomInset = 0,
+  inverted = false,
+  onEndReached,
+  onAwayFromStartChange,
+  onViewableKeysChange,
+  gap = "xs",
+  gutter = "xl",
+  ref,
+  testID,
+}: VirtualListProps<T>) {
+  const listRef = useRef<FlatList<T>>(null);
+  const awayRef = useRef(false);
+  const lengthsRef = useRef({ rows: 0, list: 0 });
+  const [overflowing, setOverflowing] = useState(false);
+  const measure = (part: "rows" | "list", length: number) => {
+    lengthsRef.current[part] = length;
+    setOverflowing(lengthsRef.current.rows > lengthsRef.current.list);
+  };
+  const viewableKeysChangeRef = useRef(onViewableKeysChange);
+  useEffect(() => {
+    viewableKeysChangeRef.current = onViewableKeysChange;
+  });
+  // FlatList refuses viewability callbacks that change after mount.
+  const viewabilityPairs = useMemo<
+    NonNullable<FlatListProps<T>["viewabilityConfigCallbackPairs"]>
+  >(() => {
+    const keysByRule = ON_SCREEN.map((): ReadonlyArray<string> => []);
+    return ON_SCREEN.map((viewabilityConfig, rule) => ({
+      viewabilityConfig,
+      onViewableItemsChanged: ({ viewableItems }) => {
+        keysByRule[rule] = viewableItems.flatMap(({ key }) =>
+          key ? [key] : [],
+        );
+        viewableKeysChangeRef.current?.([...new Set(keysByRule.flat())]);
+      },
+    }));
+  }, []);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      scrollToStart: (options) =>
+        listRef.current?.scrollToOffset({
+          offset: 0,
+          animated: options?.animated ?? true,
+        }),
+      scrollToKey: (key, options) => {
+        const index = data.findIndex((item) => keyOf(item) === key);
+        if (index < 0) return;
+        listRef.current?.scrollToIndex({
+          index,
+          viewPosition: 0.5,
+          animated: options?.animated ?? true,
+        });
+      },
+    }),
+    [data, keyOf],
+  );
+
+  const onScroll = onAwayFromStartChange
+    ? (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        const away = event.nativeEvent.contentOffset.y > AWAY_FROM_START_PX;
+        if (away === awayRef.current) return;
+        awayRef.current = away;
+        onAwayFromStartChange(away);
+      }
+    : undefined;
+
+  return (
+    <FlatList
+      ref={listRef}
+      testID={testID}
+      data={data}
+      keyExtractor={keyOf}
+      renderItem={({ item }) => renderItem(item)}
+      ListHeaderComponent={header}
+      // The list flips its empty state through a `style` prop, which a plain view takes.
+      ListEmptyComponent={empty ? <NativeView>{empty}</NativeView> : undefined}
+      ListFooterComponent={footer}
+      inverted={inverted}
+      onEndReached={onEndReached}
+      onEndReachedThreshold={1}
+      onScroll={onScroll}
+      viewabilityConfigCallbackPairs={
+        onViewableKeysChange ? viewabilityPairs : undefined
+      }
+      CellRendererComponent={onViewableKeysChange ? MeasuredCell : undefined}
+      scrollEventThrottle={onAwayFromStartChange ? 16 : undefined}
+      onScrollToIndexFailed={({ averageItemLength, index }) => {
+        // Rows far off screen are not measured yet: jump near, then retry once they render.
+        listRef.current?.scrollToOffset({
+          offset: averageItemLength * index,
+          animated: false,
+        });
+        setTimeout(
+          () =>
+            listRef.current?.scrollToIndex({
+              index,
+              viewPosition: 0.5,
+              animated: true,
+            }),
+          100,
+        );
+      }}
+      onLayout={
+        inverted
+          ? (event) => measure("list", event.nativeEvent.layout.height)
+          : undefined
+      }
+      onContentSizeChange={
+        inverted ? (_, height) => measure("rows", height) : undefined
+      }
+      // Only rows taller than the list have a place to keep. While they fit, Android can't scroll to keep it, sends no scroll event, and the list reports no rows on screen until one arrives.
+      maintainVisibleContentPosition={
+        inverted && overflowing
+          ? { minIndexForVisible: 0, autoscrollToTopThreshold: FOLLOW_START_PX }
+          : undefined
+      }
+      style={{ flex: 1 }}
+      contentContainerStyle={{
+        paddingHorizontal: space[gutter],
+        paddingTop: space.lg,
+        paddingBottom: space.lg + bottomInset,
+        gap: space[gap],
+      }}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      initialNumToRender={16}
+      maxToRenderPerBatch={16}
+      windowSize={9}
     />
   );
 }

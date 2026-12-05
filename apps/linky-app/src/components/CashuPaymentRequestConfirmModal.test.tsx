@@ -3,13 +3,13 @@ import { encodeNpub, Pubkey } from "@linky-fit/linkstr";
 import { getPublicKey } from "nostr-tools";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CashuPaymentRequestMessageInfo } from "../app/lib/paymentRequestMessage";
-import type { PendingCashuPaymentRequest } from "../app/state/shell/confirmations";
-import type { PaymentRequestQuote } from "../app/state/wallet/payments";
-import type { I18nKey } from "../i18n";
-import { createSecretKey } from "../testUtils/nostrKeys";
+import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
+import type { PendingCashuPaymentRequest } from "@linky-fit/linky-core/state/shell/confirmations";
+import type { PaymentRequestQuote } from "@linky-fit/linky-core/state/wallet/payments";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
-import { formatShortNpub } from "../utils/formatting";
+import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { CashuPaymentRequestConfirmModal } from "./CashuPaymentRequestConfirmModal";
 
 const templates: Partial<Record<I18nKey, string>> = {
@@ -23,7 +23,8 @@ const t = (key: I18nKey) => templates[key] ?? key;
 
 vi.mock("../app/hooks/shell", async () =>
   (await import("../testUtils/shellHooks")).shellHooksMock({
-    ...(await import("../testUtils/onchainTransfers")).EUR_DISPLAY,
+    ...(await import("@linky-fit/linky-core/testing/onchainTransfers"))
+      .EUR_DISPLAY,
     t: (key) => t(key),
   }),
 );

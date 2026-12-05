@@ -1,10 +1,10 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { epochToDateTimeLocal } from "../app/lib/recurringPaymentDisplay";
-import { contactIdFor } from "../testUtils/recurringOrders";
+import { epochToDateTimeLocal } from "@linky-fit/linky-core/lib/recurringPaymentDisplay";
+import { contactIdFor } from "@linky-fit/linky-core/testing/recurringOrders";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
-import { FEEDBACK_CONTACT_NPUB } from "../utils/constants";
-import { nowSeconds } from "../utils/time";
+import { FEEDBACK_CONTACT_NPUB } from "@linky-fit/linky-core/utils/constants";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { RecurringPaymentFormPage } from "./RecurringPaymentFormPage";
 
 const CONTACT_ID = contactIdFor("alice");
@@ -27,7 +27,7 @@ vi.mock("../app/hooks/payments/useRecurringPaymentsActions", () => ({
   }),
 }));
 
-vi.mock("../app/hooks/useLinksync", () => ({
+vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useContactRows: () => [
     { id: CONTACT_ID, name: "Alice", npub: "npub1alice" },
     ...contactRows,
@@ -35,7 +35,12 @@ vi.mock("../app/hooks/useLinksync", () => ({
   useRecurringPaymentRecords: () => [],
 }));
 
-vi.mock("../app/hooks/contacts/useSaveNpubContact", () => ({
+// The Linky team's contact comes from linky-core, which reads the translations there.
+vi.mock("@linky-fit/linky-core/react/useTranslation", () => ({
+  useTranslation: () => ({ lang: "en", t: (key: string) => key }),
+}));
+
+vi.mock("@linky-fit/linky-core/react/contacts/useSaveNpubContact", () => ({
   useSaveNpubContact: () => saveNpubContact,
 }));
 

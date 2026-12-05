@@ -73,6 +73,12 @@ const failureOf = (error: MeltError): LightningFailure => {
       return { reason: "paymentFailed", detail: error.detail };
     case "PaymentPending":
       return { reason: "paymentFailed", detail: null };
+    case "MaxTotalExceeded":
+      return {
+        reason: "paymentFailed",
+        detail:
+          "the melt would cost more than its maximum total; nothing was sent",
+      };
   }
 };
 

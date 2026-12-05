@@ -1,8 +1,8 @@
 import { Avatar, Dialog, QRCode, Stack, Text } from "@linky-fit/ui";
 import React from "react";
-import type { Translate } from "../i18n";
-import { formatShortNpub } from "../utils/formatting";
-import { optimizeCaseInsensitiveQrPayload } from "../utils/qrPayload";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
+import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
+import { optimizeCaseInsensitiveQrPayload } from "@linky-fit/linky-core/utils/qrPayload";
 
 interface ProfileShareOverlayProps {
   name: string | null;

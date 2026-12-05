@@ -7,12 +7,12 @@ import {
   Switch,
   Text,
 } from "@linky-fit/ui";
-import { evoluSyncStatus } from "../utils/connectionStatus";
+import { evoluSyncStatus } from "@linky-fit/linky-core/utils/connectionStatus";
 import { useArmedAction } from "../hooks/useArmedAction";
 import React from "react";
 import { useTranslation } from "../app/hooks/shell";
-import { useEvoluSettings } from "../app/hooks/settings/useEvoluSettings";
-import { deriveEvoluServerState } from "../app/lib/evoluServerState";
+import { useEvoluSettings } from "@linky-fit/linky-core/react/settings/useEvoluSettings";
+import { deriveEvoluServerState } from "@linky-fit/linky-core/lib/evoluServerState";
 import { navigateTo, useRouting } from "../hooks/useRouting";
 import { EvoluReloadNotice } from "./EvoluReloadNotice";
 import { EvoluSyncErrorNotice } from "./EvoluSyncErrorNotice";

@@ -9,16 +9,16 @@ import {
 import { Effect, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
 import {
   makeTestAppRegistry,
   openTestEvolu,
-  signedInSession,
 } from "../../../testUtils/appRegistry";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
-import { contactsAtom } from "../contacts/readModel";
-import { walletReadModelAtom } from "../linkshu/readModel";
-import { primeInitialLocalData } from "./initialLocalData";
-import { allowTestMintsAtom } from "./settings";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+import { walletReadModelAtom } from "@linky-fit/linky-core/state/linkshu/readModel";
+import { primeInitialLocalData } from "@linky-fit/linky-core/state/session/initialLocalData";
+import { allowTestMintsAtom } from "@linky-fit/linky-core/state/session/settings";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({

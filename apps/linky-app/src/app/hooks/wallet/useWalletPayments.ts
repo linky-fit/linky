@@ -1,23 +1,26 @@
 import { useAtom, useAtomSet } from "@linky-fit/linkstr-react";
 import React from "react";
 import type { useRouting } from "../../../hooks/useRouting";
-import type { Translate } from "../../../i18n";
-import type { DisplayAmountParts } from "../../../utils/displayAmounts";
-import type { PaidOverlayDetails } from "../../lib/paidOverlay";
-import type { LoggedPaymentEventParams } from "../../types/appTypes";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
+import type { DisplayAmountParts } from "@linky-fit/linky-core/utils/displayAmounts";
+import type { PaidOverlayDetails } from "@linky-fit/linky-core/lib/paidOverlay";
+import type { LoggedPaymentEventParams } from "@linky-fit/linky-core/types/appTypes";
 import type { useContactsMessagingComposition } from "../composition/useContactsMessagingComposition";
-import { useContactPayMethod } from "../payments/useContactPayMethod";
-import { useRouteAmountResetEffects } from "../payments/useRouteAmountResetEffects";
-import { usePaymentMintMove, useRememberFirstPayment } from "./paymentUi";
+import { useContactPayMethod } from "@linky-fit/linky-core/react/wallet/useContactPayMethod";
+import { useRouteAmountResetEffects } from "@linky-fit/linky-core/react/wallet/useRouteAmountResetEffects";
+import {
+  usePaymentMintMove,
+  useRememberFirstPayment,
+} from "@linky-fit/linky-core/react/wallet/paymentUi";
 import { useCashuPaymentRequests } from "./useCashuPaymentRequests";
 import { useContactPayments } from "./useContactPayments";
 import {
   contactPayMethodAtom,
   contactPaymentIntentAtom,
   payAmountAtom,
-} from "../../state/wallet/contactPay";
+} from "@linky-fit/linky-core/state/wallet/contactPay";
 import { useLightningPayments } from "./useLightningPayments";
-import { useLnAddressPayDraft } from "./usePaymentDrafts";
+import { useLnAddressPayDraft } from "@linky-fit/linky-core/react/wallet/usePaymentDrafts";
 
 type ContactsMessaging = ReturnType<typeof useContactsMessagingComposition>;
 

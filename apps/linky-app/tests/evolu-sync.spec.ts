@@ -1,11 +1,14 @@
 import { appOwnerFromMnemonic } from "@linky-fit/linksync";
 import { test, expect, type Page } from "@playwright/test";
 import { MOBILE_VIEWPORT, setBaseStorage } from "./helpers/appState";
+import { savedContactId, unknownContactRows } from "./helpers/contacts";
+import { visible } from "./helpers/expoAccounts";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { isHydrated } from "./helpers/linkyHooks";
 import { stubFiatRates } from "./helpers/network";
 import { watchAppErrors } from "./helpers/diagnostics";
 import { sendDirectMessage, watchNostrInbox } from "./helpers/relay";
+import { expectRoute, onExpoBuild, openRoute } from "./helpers/routes";
 import { EVOLU_RELAY_URL, isNostrRelay } from "./helpers/stack";
 
 test("an unknown sender's message reaches a device that has no Nostr relay, and moves when the sender is added", async ({
@@ -31,10 +34,7 @@ test("an unknown sender's message reaches a device that has no Nostr relay, and 
   // This device hears nothing from the Nostr relay; only Evolu can bring the message.
   await evoluOnlyDevice.context.routeWebSocket(isNostrRelay, () => {});
   const devices = [nostrDevice, evoluOnlyDevice];
-  const unknownCard = (page: Page) =>
-    page.locator(
-      "[data-guide='contact-card'][data-guide-contact-id^='unknown:']",
-    );
+  const unknownCard = (page: Page) => unknownContactRows(page);
   try {
     const inboxReady = watchNostrInbox(nostrDevice.page, identity.npub);
     await nostrDevice.page.goto("/#contacts");
@@ -59,20 +59,33 @@ test("an unknown sender's message reaches a device that has no Nostr relay, and 
 
     await test.step("adding the sender moves the message onto the contact on both devices", async () => {
       await unknownCard(nostrDevice.page).click();
-      await nostrDevice.page
-        .getByRole("button", { name: "Add contact", exact: true })
-        .click();
+      // The Expo contacts list below the chat has its own "Add contact" button.
+      await (
+        onExpoBuild()
+          ? visible(nostrDevice.page, "chat-unknown-add")
+          : nostrDevice.page.getByRole("button", {
+              name: "Add contact",
+              exact: true,
+            })
+      ).click();
       // Adding opens the contact's chat once the contact is saved.
-      await expect(nostrDevice.page).toHaveURL(/#chat\/(?!unknown)[^/]+$/);
+      if (onExpoBuild())
+        await expectRoute(
+          nostrDevice.page,
+          `chat/${await savedContactId(nostrDevice.page, unknownSender.npub)}`,
+        );
+      else await expect(nostrDevice.page).toHaveURL(/#chat\/(?!unknown)[^/]+$/);
       await expect(
         nostrDevice.page.getByTestId("chat-bubble").filter({ hasText: text }),
       ).toBeVisible();
-      await evoluOnlyDevice.page.goto("/#contacts");
+      await openRoute(evoluOnlyDevice.page, "contacts");
       await expect(unknownCard(evoluOnlyDevice.page)).toHaveCount(0, {
         timeout: 30_000,
       });
       await evoluOnlyDevice.page
-        .locator("[data-guide='contact-card']")
+        .locator(
+          "[data-guide='contact-card'], [data-testid^=contact-row-]:visible",
+        )
         .first()
         .click();
       await expect(
@@ -116,7 +129,13 @@ test("the Evolu wait status reserves space below the mobile navigation", async (
     },
   );
   await page.goto("/#contacts");
-  const status = page.getByRole("status").filter({
+  // The Expo app keeps the tabs it opened in the page, each screen with its own top bar and status.
+  const screen = onExpoBuild()
+    ? page
+        .getByTestId("app-screen")
+        .filter({ has: page.getByRole("heading", { name: "Contacts" }) })
+    : page;
+  const status = screen.getByRole("status").filter({
     hasText: "Waiting for the Evolu relay",
   });
   await expect(status).toBeVisible();
@@ -126,9 +145,9 @@ test("the Evolu wait status reserves space below the mobile navigation", async (
     }),
     contentType: "image/png",
   });
-  const header = await page.getByRole("banner").boundingBox();
+  const header = await screen.getByRole("banner").boundingBox();
   const banner = await status.boundingBox();
-  const content = await page.getByTestId("page-frame").boundingBox();
+  const content = await screen.getByTestId("page-frame").boundingBox();
   await testInfo.attach("Evolu wait layout bounds", {
     body: JSON.stringify({ header, banner, content }),
     contentType: "application/json",
@@ -140,11 +159,22 @@ test("the Evolu wait status reserves space below the mobile navigation", async (
   expect(content!.y).toBeGreaterThanOrEqual(banner!.y + banner!.height);
   await expect(status.getByRole("progressbar")).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(page.getByTestId("desktop-layout")).toBeVisible();
-  const desktopBanner = await status.boundingBox();
-  const desktopContent = await page.getByTestId("desktop-layout").boundingBox();
-  expect(desktopContent!.y).toBeGreaterThanOrEqual(
-    desktopBanner!.y + desktopBanner!.height,
-  );
-  expect(desktopContent!.y + desktopContent!.height).toBeLessThanOrEqual(800);
+  // The Expo app keeps one layout and puts the status inside each screen's frame.
+  const desktopLayout = onExpoBuild()
+    ? screen.getByTestId("page-frame")
+    : page.getByTestId("desktop-layout");
+  await expect(desktopLayout).toBeVisible();
+  // The resize swaps the full-width status for the inset one, so measure once the wide layout has settled.
+  await expect
+    .poll(async () => {
+      const desktopBanner = await status.boundingBox();
+      const desktopContent = await desktopLayout.boundingBox();
+      return (
+        desktopBanner !== null &&
+        desktopContent !== null &&
+        desktopContent.y >= desktopBanner.y + desktopBanner.height &&
+        desktopContent.y + desktopContent.height <= 800
+      );
+    })
+    .toBe(true);
 });

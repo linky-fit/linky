@@ -1,4 +1,4 @@
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Schema, Semaphore } from "effect";
 import type {
   MintUrl,
   OperationId,
@@ -105,16 +105,36 @@ export const quoteRecordStore = <R extends QuoteRecord>(
       },
     );
 
-  /** Legacy key-value records become operations once, then their keys go. */
-  const carryOverLegacy: Effect.Effect<void> = Effect.gen(function* () {
-    const keys = yield* ctx.kv.listKeys(codec.legacy.prefix);
-    for (const key of keys) {
-      const raw = yield* ctx.kv.get(key);
-      const draft = raw === null ? null : codec.legacy.decode(raw);
-      if (draft !== null) yield* create(draft);
-      yield* ctx.kv.remove(key);
-    }
-  });
+  const hasOperation = (draft: Omit<R, "id">) =>
+    Effect.map(ctx.operationStore.loadAll, (operations) =>
+      operations.some(
+        (operation) =>
+          operation.kind === codec.kind &&
+          operation.mint === draft.mint &&
+          operation.quoteId === draft.quoteId,
+      ),
+    );
+
+  // One carry-over at a time, so none inserts after another's record settled.
+  const carryOverLock = Semaphore.makeUnsafe(1);
+
+  /**
+   * Legacy key-value records become operations once, then their keys go. An
+   * operation already stored for the quote wins, since inserting over it
+   * would replace it.
+   */
+  const carryOverLegacy: Effect.Effect<void> = carryOverLock.withPermit(
+    Effect.gen(function* () {
+      const keys = yield* ctx.kv.listKeys(codec.legacy.prefix);
+      for (const key of keys) {
+        const raw = yield* ctx.kv.get(key);
+        const draft = raw === null ? null : codec.legacy.decode(raw);
+        if (draft !== null && !(yield* hasOperation(draft)))
+          yield* create(draft);
+        yield* ctx.kv.remove(key);
+      }
+    }),
+  );
 
   return {
     kind: codec.kind,

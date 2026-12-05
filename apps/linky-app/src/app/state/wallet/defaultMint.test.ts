@@ -5,21 +5,24 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   makeTestAppRegistry,
   openTestEvolu,
-  signedInSession,
 } from "../../../testUtils/appRegistry";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
-import { CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY } from "../../../utils/constants";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
+import { CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import {
   CASHU_DEFAULT_MINT_OVERRIDE_STORAGE_KEY,
-  MAIN_MINT_URL,
   normalizeMintUrl,
-} from "../../../utils/mint";
-import { appOwnerIdAtom, settingsRepositoryAtom } from "../session/store";
+} from "@linky-fit/linky-core/utils/mint";
+import { MAIN_MINT_URL } from "../../../utils/mint";
+import {
+  appOwnerIdAtom,
+  settingsRepositoryAtom,
+} from "@linky-fit/linky-core/state/session/store";
 import {
   defaultMintAtom,
   defaultMintChoiceAtom,
   defaultMintCommandsAtom,
-} from "./defaultMint";
+} from "@linky-fit/linky-core/state/wallet/defaultMint";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({

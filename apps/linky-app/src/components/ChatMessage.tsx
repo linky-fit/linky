@@ -38,12 +38,12 @@ import {
   hasBankPaymentOfferTimedPhase,
   isTerminalBankPaymentOfferStatus,
 } from "@linky-fit/proxy-payment";
-import { parseIdentityChangeMessageContent } from "../app/lib/identityChangeMessage";
+import { parseIdentityChangeMessageContent } from "@linky-fit/linky-core/lib/identityChangeMessage";
 import {
   extractMessageLinks,
   normalizeMessageLinkMatch,
-} from "../app/lib/messageLinks";
-import type { CashuPaymentRequestMessageInfo } from "../app/lib/paymentRequestMessage";
+} from "@linky-fit/linky-core/lib/messageLinks";
+import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import {
   canSharePrivateImage,
   downloadPrivateImageBlob,
@@ -53,26 +53,30 @@ import { isCancelledShareError } from "../platform/fileExport";
 import {
   isPrivatePdfPayload,
   parsePrivateImageMessage,
-} from "../app/lib/privateImageMessage";
+} from "@linky-fit/linky-core/lib/privateImageMessage";
 import {
   cashuTokenStateKey,
   type CashuTokenMessageInfo,
-} from "../app/lib/tokenMessageInfo";
-import { isStandaloneCashuTokenMessage } from "../app/lib/tokenText";
+} from "@linky-fit/linky-core/lib/tokenMessageInfo";
+import { isStandaloneCashuTokenMessage } from "@linky-fit/linky-core/lib/tokenText";
 import type {
   ChatReactionChip,
   LocalNostrMessage,
-} from "../app/types/appTypes";
-import { firstName } from "../utils/formatting";
-import type { MintIcon } from "../utils/mint";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+} from "@linky-fit/linky-core/types/appTypes";
+import { firstName } from "@linky-fit/linky-core/utils/formatting";
+import type { MintIcon } from "@linky-fit/linky-core/utils/mint";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { CashuTokenAmount, CashuTokenPill } from "./CashuTokenPill";
 import { ContactPill } from "./ContactPill";
 
-import type { I18nKey, Translate } from "../i18n";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 import { LinkPreviewCard } from "./LinkPreviewCard";
-import { isDeletedMessage } from "../app/lib/deletedMessage";
-import type { ReactionEmojiGroupId } from "../app/lib/reactionEmojis";
+import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
+import {
+  continuesRun,
+  type BankPaymentOfferPeerNotice,
+} from "@linky-fit/linky-core/lib/chatMessageViewModels";
+import type { ReactionEmojiGroupId } from "@linky-fit/linky-core/lib/reactionEmojis";
 import { MessageActionsMenu } from "./MessageActionsMenu";
 import { MessageReactions } from "./MessageReactions";
 import { PrivateFileBubble } from "./PrivateFileBubble";
@@ -86,9 +90,7 @@ export interface NpubMessageContactInfo {
   pictureUrl: string | null;
 }
 
-export type BankPaymentOfferPeerNotice =
-  | "accepted_by_other"
-  | "backup_recipient";
+export type { BankPaymentOfferPeerNotice };
 
 const MESSAGE_NPUB_PATTERN =
   /^(?:nostr:)?npub1[023456789acdefghjklmnpqrstuvwxyz]+(?:@npub\.cash)?$/i;
@@ -1105,23 +1107,6 @@ function ChatMessageComponent({
         </MessageBubble>
       )}
     </React.Fragment>
-  );
-}
-
-const RUN_GAP_SEC = 5 * 60;
-
-/** Whether `next` continues `message`'s run: same sender, same day, a few minutes apart. */
-function continuesRun(
-  message: LocalNostrMessage | null,
-  next: LocalNostrMessage | null,
-): boolean {
-  if (!message || !next || message.direction !== next.direction) return false;
-  const at = message.createdAtSec || 0;
-  const nextAt = next.createdAtSec || 0;
-  return (
-    nextAt - at < RUN_GAP_SEC &&
-    new Date(at * 1000).toDateString() ===
-      new Date(nextAt * 1000).toDateString()
   );
 }
 

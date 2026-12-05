@@ -2,7 +2,7 @@ import { transactionIdForOperation } from "@linky-fit/linksync";
 import { Result, Schema } from "effect";
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { makeWalletOps } from "../../state/wallet/opQueue";
+import { makeWalletOps } from "@linky-fit/linky-core/state/wallet/opQueue";
 import type { Mock } from "vitest";
 import {
   Amount,
@@ -19,11 +19,11 @@ import {
   TokenParseFailed,
   TokenTransfer,
 } from "@linky-fit/linkshu";
-import { createTransferFixture } from "../../../testUtils/cashuInventory";
+import { createTransferFixture } from "@linky-fit/linky-core/testing/cashuInventory";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { ReceiveCashuToken } from "../composition/useLinkshuComposition";
-import { useCashuDomain } from "../useCashuDomain";
+import { useCashuDomain } from "@linky-fit/linky-core/react/wallet/useCashuDomain";
 import { useSaveCashuFromText } from "./useSaveCashuFromText";
 
 type SaveCashuFromText = ReturnType<typeof useSaveCashuFromText>;

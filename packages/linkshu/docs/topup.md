@@ -37,7 +37,7 @@ const topupOnce = (
   );
 ```
 
-`start` needs a `Scope`: the poll and any websocket subscription run as fibers in it. Close the scope and both stop; the persisted `topup` operation stays claimable through `resumePending`. `TopupHandle` is `{ quote: TopupQuote, result: Effect<TopupReceipt, TopupError> }`; the receipt's `tokenText` encodes the minted proofs, which are stored `available`.
+`start` needs a `Scope`: the poll and any websocket subscription run as fibers in it. Close the scope and both stop; the persisted `topup` operation stays claimable through `resumePending`. A watcher forked into a scope that is already closed stops before it asks the mint anything. `TopupHandle` is `{ quote: TopupQuote, result: Effect<TopupReceipt, TopupError> }`; the receipt's `tokenText` encodes the minted proofs, which are stored `available`.
 
 The `lockingKey` is optional, but without it anyone who learns the quote id can mint the top-up once the invoice is paid (NUT-04). See [locked quotes](#locked-quotes-nut-20).
 
@@ -52,7 +52,9 @@ Expiry is decided only by the mint: a quote it still reports `UNPAID` after `exp
 
 ### `resumePending`
 
-Pending topups outlive the process. `resumePending()` returns a handle for every `pending` topup, even those past their deadline; the shared rules are in [concepts.md](./concepts.md#resuming-interrupted-operations).
+Pending topups outlive the process. `resumePending()` starts watching every `pending` topup that no call in this runtime is working on, even those past their deadline, and returns a handle for each one it started; the shared rules are in [concepts.md](./concepts.md#resuming-interrupted-operations). The handles can omit pending topups: one that `start`, an earlier resume or a running `adopt` is working on gets no handle here.
+
+A runtime has at most one call working on a quote at a time. A topup already watched, by `start` or by an earlier resume, keeps its watcher and gets no new handle; await the handle you already hold. Once a watcher ends (minted, expired, failed, gave up offline, or its scope closed), the next resume watches the topup again. So resuming is safe to call as often as you like, concurrently or while a `start` is running, without bookkeeping of your own: a paid quote is credited by the next resume however long another quote stays unpaid. The guarantee covers one runtime; two runtimes over synced stores (two devices) may both watch a quote.
 
 ```ts
 import { Effect, Result } from "effect";
@@ -93,6 +95,8 @@ A lightning-address server can create a mint quote for the wallet and pay its in
 
 A pending topup already recorded for the quote is minted through the same claim. Otherwise the mint's `UNPAID` answer is a `MintRejected`, and already issued without a local record is `QuoteAlreadyIssued` (another wallet minted it).
 
+`adopt` works on the quote the way a watcher does, from before it reads the record until it returns, so a resume leaves it alone meanwhile. A quote a watcher or another `adopt` in this runtime is working on fails with `QuoteInProgress` before any mint call and leaves the operation as it is: that call finishes it and reports the outcome (the watcher through its handle), and only that call: adopting the quote again once that call minted it fails with `QuoteAlreadyIssued`, not with its receipt.
+
 A claim that finds the quote already issued restores the outputs its record reserved (NUT-09). When the record reserved none, or the restore finds nothing or only proofs the mint reports spent, another wallet minted the quote: `result` and `adopt` fail with `QuoteAlreadyIssued` and the operation closes `failed`. A mint call refused because the quote is already issued stays a `MintRejected` with the operation `pending`, so a lost response is still reclaimed on resume.
 
 ## Errors
@@ -101,6 +105,7 @@ A claim that finds the quote already issued restores the outputs its record rese
 | -------------------- | -------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | `QuoteExpired`       | `result`                   | mint confirms `UNPAID` past the deadline                                      | `failed`; offer a new topup                                      |
 | `QuoteAlreadyIssued` | `result`, `adopt`          | mint already issued the quote and none of this wallet's outputs hold it       | `failed`, or none for `adopt` without one; nothing to mint here  |
+| `QuoteInProgress`    | `adopt`                    | a watcher or another `adopt` in this runtime is working on the quote          | unchanged; that call finishes it                                 |
 | `MintRejected`       | `start`, `result`, `adopt` | unknown quote, unpaid adopted quote, locked quote without key, mint rejection | a locked pending topup stays `pending` for a resume with the key |
 
 `MintUnreachable` (from `result`: keep showing the invoice, the operation stays `pending`) and `CounterLockTimeout` (stays `pending`; resume later) are in [errors.md](./errors.md).

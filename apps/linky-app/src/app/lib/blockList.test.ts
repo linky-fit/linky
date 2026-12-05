@@ -8,7 +8,7 @@ import {
 } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY } from "../../utils/constants";
+import { BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import {
   adoptMuteList,
   blockPubkey,
@@ -20,7 +20,8 @@ import {
   toMuteListChanges,
   unblockPubkey,
   type BlockChange,
-} from "./blockList";
+} from "@linky-fit/linky-core/lib/blockList";
+import { localStorageKv } from "../../utils/storage";
 
 const [alice, bob, carol] = [makeIdentity(), makeIdentity(), makeIdentity()];
 
@@ -213,36 +214,37 @@ describe("block list storage", () => {
       BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY,
       JSON.stringify([alice.pubkey.toUpperCase(), "not-a-pubkey"]),
     );
-    expect(readBlockList()).toEqual([alice.pubkey]);
-    expect(isBlockedPubkey(alice.pubkey)).toBe(true);
-    expect(readBlockChanges().get(alice.pubkey)).toEqual({
+    expect(readBlockList(localStorageKv)).toEqual([alice.pubkey]);
+    expect(isBlockedPubkey(localStorageKv, alice.pubkey)).toBe(true);
+    expect(readBlockChanges(localStorageKv).get(alice.pubkey)).toEqual({
       blocked: true,
       at: 0,
     });
   });
 
   it("blocks and unblocks, recording when", () => {
-    blockPubkey(alice.pubkey);
-    blockPubkey(alice.pubkey);
-    blockPubkey(bob.pubkey);
-    expect(readBlockList()).toEqual([alice.pubkey, bob.pubkey]);
+    blockPubkey(localStorageKv, alice.pubkey);
+    blockPubkey(localStorageKv, alice.pubkey);
+    blockPubkey(localStorageKv, bob.pubkey);
+    expect(readBlockList(localStorageKv)).toEqual([alice.pubkey, bob.pubkey]);
 
-    unblockPubkey(alice.pubkey);
-    expect(readBlockList()).toEqual([bob.pubkey]);
-    expect(readBlockChanges().get(alice.pubkey)).toEqual({
+    unblockPubkey(localStorageKv, alice.pubkey);
+    expect(readBlockList(localStorageKv)).toEqual([bob.pubkey]);
+    expect(readBlockChanges(localStorageKv).get(alice.pubkey)).toEqual({
       blocked: false,
       at: 1_001,
       pending: true,
     });
-    expect(isBlockedPubkey(carol.pubkey)).toBe(false);
+    expect(isBlockedPubkey(localStorageKv, carol.pubkey)).toBe(false);
   });
 
   it("dates a change after the one it replaces when the clock runs behind", () => {
     adoptMuteList(
+      localStorageKv,
       muteList([alice.pubkey], 5_000, [change(alice.pubkey, true, 5_000)]),
     );
-    unblockPubkey(alice.pubkey);
-    expect(readBlockChanges().get(alice.pubkey)).toEqual({
+    unblockPubkey(localStorageKv, alice.pubkey);
+    expect(readBlockChanges(localStorageKv).get(alice.pubkey)).toEqual({
       blocked: false,
       at: 5_001,
       pending: true,
@@ -251,59 +253,68 @@ describe("block list storage", () => {
 
   it("stores what the mute list adds and removes", () => {
     adoptMuteList(
+      localStorageKv,
       muteList([alice.pubkey, carol.pubkey], 1_500, [
         change(alice.pubkey, true, 1_000),
         change(carol.pubkey, true, 1_000),
       ]),
     );
     adoptMuteList(
+      localStorageKv,
       muteList([bob.pubkey, carol.pubkey], 2_000, [
         change(alice.pubkey, false, 2_000),
         change(bob.pubkey, true, 2_000),
         change(carol.pubkey, true, 1_000),
       ]),
     );
-    expect(new Set(readBlockList())).toEqual(
+    expect(new Set(readBlockList(localStorageKv))).toEqual(
       new Set([bob.pubkey, carol.pubkey]),
     );
   });
 
   it("keeps a change pending until a merged list holds it", () => {
-    blockPubkey(alice.pubkey);
-    expect(readBlockChanges().get(alice.pubkey)?.pending).toBe(true);
-    adoptMuteList(muteList([], 900));
-    expect(readBlockChanges().get(alice.pubkey)?.pending).toBe(true);
+    blockPubkey(localStorageKv, alice.pubkey);
+    expect(readBlockChanges(localStorageKv).get(alice.pubkey)?.pending).toBe(
+      true,
+    );
+    adoptMuteList(localStorageKv, muteList([], 900));
+    expect(readBlockChanges(localStorageKv).get(alice.pubkey)?.pending).toBe(
+      true,
+    );
     adoptMuteList(
+      localStorageKv,
       muteList([alice.pubkey], 1_001, [change(alice.pubkey, true, 1_000)]),
     );
-    expect(readBlockChanges().get(alice.pubkey)).toEqual({
+    expect(readBlockChanges(localStorageKv).get(alice.pubkey)).toEqual({
       blocked: true,
       at: 1_000,
     });
   });
 
   it("publishes only changes with a time", () => {
-    blockPubkey(alice.pubkey);
+    blockPubkey(localStorageKv, alice.pubkey);
     localStorage.setItem(
       BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY,
       JSON.stringify([alice.pubkey, bob.pubkey]),
     );
-    expect(toMuteListChanges(readBlockChanges())).toEqual([
+    expect(toMuteListChanges(readBlockChanges(localStorageKv))).toEqual([
       change(alice.pubkey, true, 1_000),
     ]);
   });
 
   it("tells subscribers when the block list changes, until they unsubscribe", () => {
     const listener = vi.fn();
-    const unsubscribe = subscribeBlockList(listener);
-    blockPubkey(alice.pubkey);
+    const unsubscribe = subscribeBlockList(localStorageKv, listener);
+    blockPubkey(localStorageKv, alice.pubkey);
     expect(listener).toHaveBeenCalledTimes(1);
 
     adoptMuteList(
+      localStorageKv,
       muteList([alice.pubkey], 1_001, [change(alice.pubkey, true, 1_000)]),
     );
     expect(listener).toHaveBeenCalledTimes(1);
     adoptMuteList(
+      localStorageKv,
       muteList([bob.pubkey], 1_002, [
         change(alice.pubkey, true, 1_000),
         change(bob.pubkey, true, 1_002),
@@ -312,13 +323,13 @@ describe("block list storage", () => {
     expect(listener).toHaveBeenCalledTimes(2);
 
     unsubscribe();
-    unblockPubkey(alice.pubkey);
+    unblockPubkey(localStorageKv, alice.pubkey);
     expect(listener).toHaveBeenCalledTimes(2);
   });
 
   it("tells subscribers when another tab changes the block list, until they unsubscribe", () => {
     const listener = vi.fn();
-    const unsubscribe = subscribeBlockList(listener);
+    const unsubscribe = subscribeBlockList(localStorageKv, listener);
     const storageEvent = (key: string) =>
       window.dispatchEvent(new StorageEvent("storage", { key }));
 

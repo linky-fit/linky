@@ -2,9 +2,9 @@ import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import { Button, Stack, TextField } from "@linky-fit/ui";
 import { type FC } from "react";
 import { useTranslation } from "../app/hooks/shell";
-import { extractCashuTokenFromText } from "../app/lib/tokenText";
-import { walletOpRunningAtom } from "../app/state/wallet/opQueue";
-import { receiveTokenDraftAtom } from "../app/state/wallet/tokenActivity";
+import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
+import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
+import { receiveTokenDraftAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
 import { useWalletCommands } from "../app/hooks/wallet/useWalletCommands";
 
 export const CashuTokenNewPage: FC = () => {

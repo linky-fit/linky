@@ -1,11 +1,11 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import type { CashuPaymentRequestMessageInfo } from "../../lib/paymentRequestMessage";
+import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import {
   walletCommandsAtom,
   type OnchainTransferPaymentOptions,
-} from "../../state/wallet/walletCommands";
-import type { LocalNostrMessage } from "../../types/appTypes";
+} from "@linky-fit/linky-core/state/wallet/walletCommands";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import type { LnurlPayPreview } from "../../../lnurlPay";
 
 /** The wallet composition's payments, token recovery and payment confirmations. */

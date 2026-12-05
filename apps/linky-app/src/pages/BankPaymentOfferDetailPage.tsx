@@ -1,51 +1,51 @@
 import { Button, Row, Text } from "@linky-fit/ui";
 import React from "react";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import {
-  useChatContact,
-  useContacts,
-} from "../app/hooks/contacts/useDisplayContacts";
-import { useNostrPictureByNpub } from "../app/hooks/contacts/useProfileCache";
+import { useChatContact } from "../app/hooks/contacts/useRouteContacts";
+import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useChatMessages, useChatSend } from "../app/hooks/messages/useChat";
 import {
   useCopyText,
   useDisplayAmounts,
   useTranslation,
 } from "../app/hooks/shell";
-import { currentPubkeyAtom } from "../app/state/session/session";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import type { Route } from "../types/route";
 import { formatRemainingTime } from "../app/lib/bankPaymentOfferLabels";
 import {
   BANK_PAYMENT_OFFER_EXTENSION_SEC,
   bankPaymentOfferExpiresAtSec,
-  bankPaymentOfferStatusRank,
-  decodeBankPaymentOffer,
   hasBankPaymentOfferTimedPhase,
   isBankPaymentOfferExpired,
   isTerminalBankPaymentOfferStatus,
   tryParseBankPayment,
   type BankOfferStatus,
-  type BankPayment,
 } from "@linky-fit/proxy-payment";
 import {
   readBankPaymentOfferStaggerRecords,
   setBankPaymentOfferMinimized,
-} from "../app/lib/bankPaymentOfferStorage";
+} from "@linky-fit/linky/platform/browserBankPaymentOfferStorage.web";
 import {
   openSpdPaymentInBank,
   shareSpdPaymentQrJpeg,
-} from "../utils/spdPayment";
+} from "@linky-fit/linky/platform/spdPayment.web";
 import {
-  getChatAttachmentRejection,
-  parsePrivateImageMessage,
-} from "../app/lib/privateImageMessage";
-import type { ContactRowLike, LocalNostrMessage } from "../app/types/appTypes";
-import { decodeNpub, parsePubkey } from "@linky-fit/linkstr";
-import { readUnknownContactIdPubkey } from "../app/hooks/messages/contactIdentity";
+  buildPaymentRows,
+  compareEntries,
+  findOfferEntries,
+  findPaymentConfirmation,
+  queuedBankPaymentOfferRecipients,
+} from "@linky-fit/linky-core/lib/bankPaymentOfferEntries";
+import { getChatAttachmentRejection } from "@linky-fit/linky-core/lib/privateImageUpload";
+import type {
+  ContactRowLike,
+  LocalNostrMessage,
+} from "@linky-fit/linky-core/types/appTypes";
+import { parsePubkey } from "@linky-fit/linkstr";
 import { navigateTo, returnFromBankPaymentOffer } from "../hooks/useRouting";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
-import type { Translate } from "../i18n";
-import { nowSeconds } from "../utils/time";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   AcceptedByOtherOfferView,
   AwaitingBankDetailsOfferView,
@@ -57,12 +57,10 @@ import {
   OwnerOfferView,
   RejectedOfferView,
   WaitingForSatsOfferView,
-  type BankPaymentConfirmation,
-  type BankPaymentFieldRow,
   type BankPaymentOfferEntry,
   type PendingConfirmation,
 } from "./BankPaymentOfferViews";
-import { useBankOfferCommands } from "../app/hooks/useBankPaymentOffers";
+import { useBankOfferCommands } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
 import { useWalletCommands } from "../app/hooks/wallet/useWalletCommands";
 
 interface BankPaymentOfferDetailPageProps {
@@ -88,125 +86,6 @@ interface BankPaymentOfferDetailPageProps {
   ) => Promise<boolean>;
   onSettleBankPaymentOffer: (message: LocalNostrMessage) => Promise<void>;
 }
-
-const getSpdField = (payment: BankPayment, key: string): string =>
-  (payment.fields[key] ?? "").trim();
-
-const getEntryTime = (entry: BankPaymentOfferEntry): number =>
-  entry.info.statusUpdatedAtSec || entry.message.createdAtSec || 0;
-
-const compareEntries = (
-  left: BankPaymentOfferEntry,
-  right: BankPaymentOfferEntry,
-): number => {
-  const rankDelta =
-    bankPaymentOfferStatusRank(left.info.status) -
-    bankPaymentOfferStatusRank(right.info.status);
-  if (rankDelta !== 0) return rankDelta;
-
-  return getEntryTime(left) - getEntryTime(right);
-};
-
-// Offer rows are unique per contact and offer, so the thread is a plain lookup.
-const findOfferEntries = (
-  messages: readonly LocalNostrMessage[],
-  offerId: string,
-): BankPaymentOfferEntry[] =>
-  messages.flatMap((message) => {
-    const info = decodeBankPaymentOffer(message.content);
-    return info?.offerId === offerId.trim() && message.contactId.trim()
-      ? [{ info, message }]
-      : [];
-  });
-
-const contactPubkey = (contact: ContactRowLike): string | null => {
-  const npub = normalizeNpubIdentifier(contact.npub ?? "");
-  return (
-    (npub ? decodeNpub(npub) : null) ?? readUnknownContactIdPubkey(contact.id)
-  );
-};
-
-const findPaymentConfirmation = (
-  offerMessages: readonly LocalNostrMessage[],
-  chatMessages: readonly LocalNostrMessage[],
-  chatId: string,
-  offerId: string,
-): BankPaymentConfirmation | null => {
-  const paymentMessageIds = new Set<string>();
-  for (const message of offerMessages) {
-    if (message.contactId.trim() !== chatId.trim()) continue;
-    const info = decodeBankPaymentOffer(message.content);
-    if (
-      !info ||
-      info.offerId !== offerId.trim() ||
-      (info.status !== "bank_paid" && info.status !== "settled")
-    ) {
-      continue;
-    }
-    const rumorId = (message.rumorId ?? "").trim();
-    if (rumorId) paymentMessageIds.add(rumorId);
-  }
-
-  let confirmation: BankPaymentConfirmation | null = null;
-  for (const message of chatMessages) {
-    if (message.contactId.trim() !== chatId.trim()) continue;
-    const replyToId = (message.replyToId ?? "").trim();
-    const rootMessageId = (message.rootMessageId ?? "").trim();
-    if (
-      !paymentMessageIds.has(replyToId) &&
-      !paymentMessageIds.has(rootMessageId)
-    ) {
-      continue;
-    }
-    const payload = parsePrivateImageMessage(message.content);
-    if (!payload) continue;
-    if (
-      !confirmation ||
-      message.createdAtSec >= confirmation.message.createdAtSec
-    ) {
-      confirmation = { message, payload };
-    }
-  }
-  return confirmation;
-};
-
-const buildPaymentRows = (
-  payment: BankPayment,
-  t: Translate,
-): BankPaymentFieldRow[] => {
-  const rows: BankPaymentFieldRow[] = [];
-  const amount = getSpdField(payment, "AM");
-  const currency = getSpdField(payment, "CC");
-  const amountText = [amount, currency].filter(Boolean).join(" ");
-  if (amountText) {
-    rows.push({
-      key: "AM",
-      label: t("spdPaymentAmount"),
-      value: amountText,
-    });
-  }
-
-  const addRow = (key: string, label: string) => {
-    const value = getSpdField(payment, key);
-    if (!value) return;
-    rows.push({ key, label, value });
-  };
-
-  addRow("RN", t("spdPaymentRecipient"));
-  addRow(
-    "ACC",
-    t(payment.format === "pix" ? "spdPaymentPixKey" : "spdPaymentAccount"),
-  );
-  addRow("BIC", t("spdPaymentBic"));
-  addRow("RF", t("spdPaymentReference"));
-  addRow("X-VS", t("spdPaymentVariableSymbol"));
-  addRow("X-SS", t("spdPaymentSpecificSymbol"));
-  addRow("X-KS", t("spdPaymentConstantSymbol"));
-  addRow("MSG", t("spdPaymentMessage"));
-  addRow("DT", t("spdPaymentDueDate"));
-
-  return rows;
-};
 
 const getOpenErrorText = (error: unknown, t: Translate) => {
   if (error instanceof Error && error.name === "AbortError") {
@@ -272,23 +151,9 @@ export const BankPaymentOfferDetailPage: React.FC<
     const record = readBankPaymentOfferStaggerRecords(ownerPubkey).find(
       (candidate) => candidate.offerId === offerId.trim(),
     );
-    if (!record) return [];
-
-    const contactByPubkey = new Map(
-      contacts.flatMap((contact) => {
-        const pubkey = contactPubkey(contact);
-        return pubkey ? [[pubkey, contact] as const] : [];
-      }),
-    );
-    const offeredContactIds = new Set(
-      offerEntries.map((offerEntry) => offerEntry.message.contactId.trim()),
-    );
-    return record.pending.flatMap((recipient) => {
-      const contact = contactByPubkey.get(recipient.peer) ?? null;
-      return contact && offeredContactIds.has((contact.id ?? "").trim())
-        ? []
-        : [{ contact, peer: recipient.peer }];
-    });
+    return record
+      ? queuedBankPaymentOfferRecipients(record, contacts, offerEntries)
+      : [];
   }, [chatOwnPubkeyHex, contacts, offerEntries, offerId]);
   const confirmation = React.useMemo(
     () =>

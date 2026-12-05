@@ -11,31 +11,31 @@ import {
 import { useMemo, type FC } from "react";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useOpenContactPay } from "../app/hooks/contacts/useContactActions";
+import { useRoutePeopleContact } from "../app/hooks/contacts/useRouteContacts";
 import {
   useNostrStatusByNpub,
   useProxyPaymentCurrenciesOf,
-  useRoutePeopleContact,
-} from "../app/hooks/contacts/useDisplayContacts";
-import { useNostrPictureByNpub } from "../app/hooks/contacts/useProfileCache";
+} from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useCopyText, useTranslation } from "../app/hooks/shell";
 import { useWalletBalance } from "../app/hooks/wallet/useWalletInventory";
-import { payWithCashuEnabledAtom } from "../app/state/wallet/prefs";
+import { payWithCashuEnabledAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import type { Route } from "../types/route";
-import { FEEDBACK_CONTACT_NPUB } from "../utils/constants";
+import { FEEDBACK_CONTACT_NPUB } from "@linky-fit/linky-core/utils/constants";
 
 import type { ContactId } from "../evolu";
 import { navigateTo } from "../hooks/useRouting";
-import type { Translate } from "../i18n";
-import { formatDisplayGeneralStatus } from "../nostrStatus";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
+import { formatDisplayGeneralStatus } from "@linky-fit/linky-core/lib/nostrStatus";
 import { loadCachedProfile } from "../profileCache";
-import { getContactGroups } from "../utils/contactGroups";
+import { getContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
 import {
   formatShortLightningAddress,
   formatShortNpub,
-} from "../utils/formatting";
-import { useVerifiedNip05 } from "../app/hooks/contacts/useVerifiedNip05";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
-import { contactPictureUrl } from "../derivedProfile";
+} from "@linky-fit/linky-core/utils/formatting";
+import { useVerifiedNip05 } from "@linky-fit/linky-core/react/contacts/useVerifiedNip05";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 
 interface Contact {
   id: ContactId;

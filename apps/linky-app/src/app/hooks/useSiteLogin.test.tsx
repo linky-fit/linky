@@ -15,14 +15,17 @@ import { Exit } from "effect";
 import { finalizeEvent } from "nostr-tools";
 import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SiteLoginRequest } from "../../siteLogin";
+import type { SiteLoginRequest } from "@linky-fit/linky-core/lib/siteLogin";
 import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
 import type { ReactElement } from "react";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
 
-const renderInRegistry = (element: ReactElement) =>
+const renderInRegistry = (
+  element: ReactElement,
+  registry = AtomRegistry.make(),
+) =>
   renderIntoDocument(
-    <RegistryContext.Provider value={AtomRegistry.make()}>
+    <RegistryContext.Provider value={registry}>
       {element}
     </RegistryContext.Provider>,
   );
@@ -71,17 +74,25 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => {
     useLinkstrCommands: () => commands,
   };
 });
-vi.mock("../../siteLoginSigner", () => ({
+vi.mock("@linky-fit/linky-core/lib/siteLoginSigner", () => ({
   deliverSiteLogin: (delivery: unknown): SignerJob => ({ deliver: delivery }),
   signSiteLoginAsIdentity: (template: unknown): SignerJob => ({
     sign: template,
   }),
 }));
-vi.mock("../../devtools/inspector/appLog", () => ({
+vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
   reportAppLog: reportAppLogMock,
 }));
 
-import { useSiteLogin, type SiteLoginResult } from "./useSiteLogin";
+import {
+  useSiteLogin,
+  type SiteLoginResult,
+} from "@linky-fit/linky-core/react/login/useSiteLogin";
+import {
+  siteLoginBusyAtom,
+  siteLoginDoneAtom,
+} from "@linky-fit/linky-core/state/shell/confirmations";
+import { isRelayUrl } from "../../utils/nostrRelays";
 
 const parsed = parseNostrConnectUri(
   `nostrconnect://${makeIdentity().pubkey}?relay=wss%3A%2F%2Frelay.example.com&secret=s3cr3t&name=Example&url=https%3A%2F%2Fexample.com&perms=sign_event%3A24139`,
@@ -109,12 +120,19 @@ describe("useSiteLogin", () => {
   const latest: { current: SiteLoginResult | null } = { current: null };
   const setStatus = vi.fn();
   const navigate = vi.fn<(url: string) => void>();
+  const handOff = vi.fn<(url: string) => Promise<void>>();
   const resolve = vi.fn<(text: string) => Promise<ResolveLinkauthResult>>();
   const fetchDomain = vi.fn<(origin: string) => Promise<FetchDomainResult>>();
 
-  function Harness(): null {
+  function Harness({
+    awaitsHandOff = false,
+  }: {
+    awaitsHandOff?: boolean;
+  }): null {
     const result = useSiteLogin({
       fetchDomain,
+      ...(awaitsHandOff ? { handOff } : {}),
+      isRelayUrl,
       navigate,
       resolve,
       setStatus,
@@ -188,6 +206,7 @@ describe("useSiteLogin", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     fetchDomain.mockResolvedValue({ ok: false, reason: "unreachable" });
+    handOff.mockResolvedValue();
   });
 
   afterEach(() => {
@@ -518,6 +537,87 @@ describe("useSiteLogin", () => {
       await rendered.unmount();
     });
 
+    it("records the approval and shows done before it leaves for the callback", async () => {
+      signMock.mockResolvedValue(Exit.succeed(ASSERTION));
+      const registry = AtomRegistry.make();
+      const atNavigation: { busy: boolean; done: boolean; tags: string[] }[] =
+        [];
+      navigate.mockImplementationOnce(() => {
+        atNavigation.push({
+          busy: registry.get(siteLoginBusyAtom),
+          done: registry.get(siteLoginDoneAtom),
+          tags: tags(),
+        });
+      });
+      const rendered = await renderInRegistry(<Harness />, registry);
+
+      await confirm(CALLBACK);
+
+      expect(atNavigation).toEqual([
+        {
+          busy: false,
+          done: true,
+          tags: ["linkauthLogin.requested", "linkauthLogin.approved"],
+        },
+      ]);
+
+      await rendered.unmount();
+    });
+
+    it("keeps the approval when leaving for the callback throws", async () => {
+      signMock.mockResolvedValue(Exit.succeed(ASSERTION));
+      navigate.mockImplementationOnce(() => {
+        throw new Error("navigation blocked");
+      });
+      const rendered = await renderInRegistry(<Harness />);
+      await request(CALLBACK);
+
+      await expect(confirmCurrent()).rejects.toThrow("navigation blocked");
+
+      expect(latest.current?.siteLoginIsDone).toBe(true);
+      expect(setStatus).not.toHaveBeenCalled();
+      expect(tags()).toEqual([
+        "linkauthLogin.requested",
+        "linkauthLogin.approved",
+      ]);
+
+      await rendered.unmount();
+    });
+
+    it("with a hand-off, keeps the dialog for a retry when the browser cannot open the callback", async () => {
+      signMock.mockResolvedValue(Exit.succeed(ASSERTION));
+      handOff.mockRejectedValueOnce(
+        new Error(
+          `Unable to open URL: ${buildCallbackUrl(CALLBACK_URL, ASSERTION)}`,
+        ),
+      );
+      const rendered = await renderInRegistry(<Harness awaitsHandOff />);
+
+      await confirm(CALLBACK);
+
+      expect(navigate).not.toHaveBeenCalled();
+      expect(handOff).toHaveBeenCalledOnce();
+      expect(pending()).toBe(CALLBACK);
+      expect(latest.current?.siteLoginIsBusy).toBe(false);
+      expect(latest.current?.siteLoginIsDone).toBe(false);
+      expect(setStatus).toHaveBeenCalledWith("errorPrefix: siteLoginFailed");
+      expect(tags()).toEqual([
+        "linkauthLogin.requested",
+        "linkauthLogin.failed",
+      ]);
+      expect(JSON.stringify(reportAppLogMock.mock.calls)).not.toContain(
+        ASSERTION.sig,
+      );
+
+      await confirmCurrent();
+
+      expect(handOff).toHaveBeenCalledTimes(2);
+      expect(latest.current?.siteLoginIsDone).toBe(true);
+      expect(tags()).toContain("linkauthLogin.approved");
+
+      await rendered.unmount();
+    });
+
     it("keeps the signed event out of the inspector", async () => {
       signMock.mockResolvedValue(Exit.succeed(ASSERTION));
       const rendered = await renderInRegistry(<Harness />);
@@ -549,6 +649,7 @@ describe("useSiteLogin", () => {
 
       expect(deliverMock).toHaveBeenCalledExactlyOnceWith({
         assertion: ASSERTION,
+        isRelayUrl,
         pubkey: SITE_PUBKEY,
         relays: SITE_RELAYS,
       });

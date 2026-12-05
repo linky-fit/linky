@@ -140,7 +140,8 @@ export function ImageCropPreview({
       position="relative"
       width="100%"
       maxWidth="$qr"
-      aspectRatio={1}
+      // The measured width sets the height: a dialog's column stretches an aspect ratio on phones.
+      height={viewport}
       alignSelf="center"
       overflow="hidden"
       borderRadius="$card"

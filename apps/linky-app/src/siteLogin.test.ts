@@ -6,9 +6,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   describeSiteLogin,
   readNostrConnectUriFromHash,
-  takeSiteLoginHashLink,
   type SiteLoginRequest,
-} from "./siteLogin";
+} from "@linky-fit/linky-core/lib/siteLogin";
+import { takeSiteLoginHashLink } from "./siteLogin";
 import {
   CALLBACK_URL,
   callbackLogin,

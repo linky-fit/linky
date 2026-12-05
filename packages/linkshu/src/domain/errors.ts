@@ -162,6 +162,20 @@ export class PaymentFailed extends Schema.TaggedError<PaymentFailed>()(
 ) {}
 
 /**
+ * A melt held to `maxTotal` priced its inputs above it and sent nothing: no
+ * proof moved and the invoice was not paid.
+ */
+export class MaxTotalExceeded extends Schema.TaggedError<MaxTotalExceeded>()(
+  "MaxTotalExceeded",
+  {
+    mint: MintUrl,
+    /** What the melt would take from the balance. */
+    total: Amount,
+    maxTotal: Amount,
+  },
+) {}
+
+/**
  * The melt request was sent and the mint has not settled it either way: the
  * inputs stay `held` by the melt operation `operationId`, which
  * `Melt.resumePending` settles once the mint answers PAID or UNPAID.
@@ -183,6 +197,19 @@ export class PaymentPending extends Schema.TaggedError<PaymentPending>()(
  */
 export class QuoteAlreadyIssued extends Schema.TaggedError<QuoteAlreadyIssued>()(
   "QuoteAlreadyIssued",
+  {
+    quoteId: QuoteId,
+    mint: MintUrl,
+  },
+) {}
+
+/**
+ * Another call in this runtime (a topup's watcher or another `adopt`) is
+ * working on this quote, so `adopt` left it to that call without asking the
+ * mint; the outcome arrives there.
+ */
+export class QuoteInProgress extends Schema.TaggedError<QuoteInProgress>()(
+  "QuoteInProgress",
   {
     quoteId: QuoteId,
     mint: MintUrl,

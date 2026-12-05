@@ -1,28 +1,28 @@
 import type { PlanSendMintArgs } from "@linky-fit/linkshu";
-import { useProvideOwnerCommands } from "../shell/ownerCommands";
-import type { Translate } from "../../../i18n";
+import { useProvideOwnerCommands } from "@linky-fit/linky-core/react/useProvideOwnerCommands";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type {
   DisplayAmountParts,
   FiatRates,
-} from "../../../utils/displayAmounts";
-import type { PaidOverlayDetails } from "../../lib/paidOverlay";
-import type { CashuEnvelopes } from "../../state/linkshu/commands";
-import { logPayStep } from "../../state/wallet/paymentLog";
-import { recurringSchedulerAtom } from "../../state/wallet/recurring";
-import type { ChatWrites } from "../../state/messages/chatWrites";
+} from "@linky-fit/linky-core/utils/displayAmounts";
+import type { PaidOverlayDetails } from "@linky-fit/linky-core/lib/paidOverlay";
+import type { CashuEnvelopes } from "@linky-fit/linky-core/state/linkshu/commands";
+import { logPayStep } from "@linky-fit/linky-core/state/wallet/paymentLog";
+import { recurringSchedulerAtom } from "@linky-fit/linky-core/state/wallet/recurring";
+import type { ChatWrites } from "@linky-fit/linky-core/state/messages/chatWrites";
 import type {
   ContactRowLike,
   LocalNostrMessage,
   LoggedPaymentEventParams,
-} from "../../types/appTypes";
-import { useRecurringPaymentOrders } from "../payments/useRecurringPaymentOrders";
+} from "@linky-fit/linky-core/types/appTypes";
+import { useRecurringPaymentOrders } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders";
 import { useRecurringPaymentsScheduler } from "../payments/useRecurringPaymentsScheduler";
-import { useRecurringReminderSync } from "../payments/useRecurringReminderSync";
-import { useSendTokenMessage } from "../payments/useSendTokenMessage";
+import { useRecurringReminderSync } from "@linky-fit/linky/platform/useRecurringReminderSync.web";
+import { useSendTokenMessage } from "@linky-fit/linky-core/react/messages/useSendTokenMessage";
 import {
   useAccountHydrated,
   useRecurringPaymentsRepository,
-} from "../useLinksync";
+} from "@linky-fit/linky-core/react/useLinksync";
 
 interface UseRecurringPaymentsParams {
   dismissPaymentSending: () => void;
@@ -57,6 +57,9 @@ interface UseRecurringPaymentsParams {
  * Recurring payments: the scheduler, which screens reach through
  * `recurringSchedulerAtom`, and the due-payment reminders.
  */
+
+const loadPushNotifications = () => import("../../../utils/pushNotifications");
+
 export const useRecurringPayments = ({
   chat,
   contacts,
@@ -102,6 +105,7 @@ export const useRecurringPayments = ({
   useRecurringReminderSync({
     currentNsec,
     enabled: walletReady,
+    loadPush: loadPushNotifications,
     orders: useRecurringPaymentOrders(),
   });
 

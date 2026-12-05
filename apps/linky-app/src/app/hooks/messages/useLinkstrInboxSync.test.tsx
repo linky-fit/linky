@@ -12,16 +12,21 @@ import {
 } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { Effect } from "effect";
-import { nsecEncode } from "nostr-tools/nip19";
+import { npubEncode, nsecEncode } from "nostr-tools/nip19";
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import { NO_WRITE, runWrite, type WriteOutcome } from "../../lib/storeWrite";
+import { localStorageKv } from "../../../utils/storage";
+import {
+  NO_WRITE,
+  runWrite,
+  type WriteOutcome,
+} from "@linky-fit/linky-core/lib/storeWrite";
 import type {
   LocalNostrMessage,
   NewLocalNostrMessage,
   NewLocalNostrReaction,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 
 interface Handler {
   readonly onEvent: (
@@ -44,7 +49,7 @@ vi.mock("@linky-fit/linkstr-react", () => ({
   },
 }));
 
-import { useLinkstrInboxSync } from "./useLinkstrInboxSync";
+import { useLinkstrInboxSync } from "@linky-fit/linky-core/react/messages/useLinkstrInboxSync";
 
 const me = makeIdentity();
 const peer = makeIdentity();
@@ -114,12 +119,14 @@ const render = async (writes: {
   };
   const Probe = () => {
     useLinkstrInboxSync({
+      kv: localStorageKv,
       advanceContactPeerSeen: () => NO_WRITE,
       appendLocalNostrMessage,
       appendLocalNostrReaction,
       applyAppMessage: () => NO_WRITE,
       applyBankPaymentOfferSnapshot: () => [],
-      contacts: [],
+      // A saved contact: a reaction to an unknown sender's message waits for the sender to be saved.
+      contacts: [{ id: "contact-peer", npub: npubEncode(peer.pubkey) }],
       currentNsec: nsecEncode(me.secretKey),
       enabled: true,
       formatDisplayedAmountText: String,
@@ -133,7 +140,7 @@ const render = async (writes: {
       nostrReactionsLocal: [],
       onOpenInboxMessageToast: () => {},
       pushToast: () => {},
-      recordSentSeenReceipt: () => {},
+      recordSentSeenReceipt: () => false,
       markLocalNostrMessageDeleted: () => NO_WRITE,
       route: { kind: "contacts" },
       softDeleteLocalNostrReactionsByWrapIds: () => NO_WRITE,
@@ -141,6 +148,7 @@ const render = async (writes: {
       t: (key: string) => key,
       updateLocalNostrMessage: () => NO_WRITE,
       updateLocalNostrReaction: () => NO_WRITE,
+      writtenOf: () => NO_WRITE,
     });
     return null;
   };

@@ -9,8 +9,8 @@ import {
 } from "@linky-fit/ui";
 import type { InspectCashuProofStates } from "../app/hooks/composition/useLinkshuComposition";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
-import { useTokenProofStates } from "../hooks/useTokenProofStates";
-import { formatTimeAgo } from "../utils/formatting";
+import { useTokenProofStates } from "@linky-fit/linky-core/react/wallet/useTokenProofStates";
+import { formatTimeAgo } from "@linky-fit/linky-core/utils/formatting";
 
 interface CashuTokenProofStatusProps {
   /** The proofs a transfer handed out, as the inventory holds them. */

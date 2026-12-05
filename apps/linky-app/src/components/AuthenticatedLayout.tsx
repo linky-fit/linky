@@ -1,7 +1,7 @@
 import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import { useContactsGuideOverlay } from "../app/hooks/guide/useContactsGuideControls";
-import { useEffectiveProfile } from "../app/hooks/profile/useEffectiveProfile";
+import { useContactsGuideOverlay } from "@linky-fit/linky-core/react/guide/useContactsGuideControls";
+import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
 import { usePaidOverlay, useTranslation } from "../app/hooks/shell";
 import { useLoginCommands } from "../app/hooks/shell/login";
 import { useCancelNfcWrite } from "../app/hooks/shell/nfc";
@@ -9,8 +9,8 @@ import { useScanIsOpen } from "../app/hooks/shell/scan";
 import { useShareOptions } from "../app/hooks/shell/share";
 import { useWalletCommands } from "../app/hooks/wallet/useWalletCommands";
 import { useWalletBalance } from "../app/hooks/wallet/useWalletInventory";
-import { contactNewPrefillAtom } from "../app/state/contacts/contactForm";
-import { currentNpubAtom } from "../app/state/session/session";
+import { contactNewPrefillAtom } from "@linky-fit/linky-core/state/contacts/contactForm";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import {
   lightningInvoiceQuoteAtom,
   lnurlAuthBusyAtom,
@@ -25,12 +25,12 @@ import {
   postPaySaveContactAtom,
   siteLoginBusyAtom,
   siteLoginDoneAtom,
-} from "../app/state/shell/confirmations";
+} from "@linky-fit/linky-core/state/shell/confirmations";
 import {
   nfcWritePromptKindAtom,
   profileShareOverlayOpenAtom,
-} from "../app/state/shell/overlays";
-import { walletOpRunningAtom } from "../app/state/wallet/opQueue";
+} from "@linky-fit/linky-core/state/shell/overlays";
+import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { useDesktopSplitView } from "../hooks/useDesktopSplitView";
 import { shouldRenderNativeNfcWritePrompt } from "../platform/nativeBridge";
 import { EvoluRelayWaitBanner } from "./EvoluRelayWaitBanner";

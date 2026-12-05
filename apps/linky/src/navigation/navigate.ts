@@ -1,0 +1,172 @@
+import { useAtomValue } from "@linky-fit/linkstr-react";
+import {
+  router,
+  useLocalSearchParams,
+  usePathname,
+  useRootNavigationState,
+} from "expo-router";
+import { useEffect, useMemo, useRef } from "react";
+import { deviceSaltAtom } from "./deviceSalt";
+import {
+  destinationKinds,
+  paramId,
+  pathOf,
+  routeFromParams,
+  routeOfPath,
+  routePath,
+  upOf,
+  type Destination,
+  type DestinationKind,
+  type ParamName,
+  type ParamsOf,
+  type Route,
+  type RouteOf,
+  type RouteParams,
+  type TabKind,
+  routes,
+} from "./routes";
+import {
+  resolveSaltedId,
+  saltedIndex,
+  type SaltedIdResolution,
+} from "./saltedId";
+
+interface StackRoute {
+  readonly name: string;
+  readonly params?: object | undefined;
+}
+
+/** The signed-in stack's screens, bottom first. */
+const useAppStack = (): ReadonlyArray<StackRoute> =>
+  useRootNavigationState().routes[0]?.state?.routes.find(
+    (route) => route.name === "(app)",
+  )?.state?.routes ?? [];
+
+/** The path a stacked screen shows; null for the tabs. */
+const stackRoutePath = ({ name, params = {} }: StackRoute): string | null => {
+  const kind = destinationKinds.find((k) => routes[k].pattern === `/${name}`);
+  const raw = Object.fromEntries(
+    Object.entries(params).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string",
+    ),
+  );
+  const route = kind === undefined ? null : routeFromParams(kind, raw);
+  return route && routePath(route);
+};
+
+/** A push expo-router queued and applies on a later render, over the screen that was on top; dropped once applied. */
+interface QueuedPush {
+  readonly path: string;
+  readonly over: string | null | undefined;
+  readonly atMs: number;
+}
+const QUEUED_PUSH_MS = 1000;
+
+/**
+ * `push` opens a destination above the current screen, `pushRoute` a route
+ * already salted, `reach` goes back to it when it is the screen below; `replace` swaps the current screen for one, e.g. a form for
+ * what it saved. None leaves the same screen twice in a row: a push of the
+ * screen on top, or of the one a push just queued, does nothing, and a
+ * replace with the screen below goes back to it.
+ */
+export const useNavigate = () => {
+  const salt = useAtomValue(deviceSaltAtom);
+  const paths = useAppStack().map(stackRoutePath);
+  const top = paths.at(-1);
+  const below = paths.at(-2);
+  const queuedPush = useRef<QueuedPush | null>(null);
+  useEffect(() => {
+    if (queuedPush.current?.path === top) queuedPush.current = null;
+  }, [top]);
+  return useMemo(() => {
+    const pushPath = (path: string) => {
+      const queued = queuedPush.current;
+      const pending =
+        queued !== null &&
+        queued.over === top &&
+        Date.now() - queued.atMs < QUEUED_PUSH_MS
+          ? queued.path
+          : null;
+      if (path === top || path === pending) return;
+      queuedPush.current = { path, over: top, atMs: Date.now() };
+      router.push(path);
+    };
+    return {
+      push: (destination: Destination) => pushPath(pathOf(destination, salt)),
+      pushRoute: (route: Route) => pushPath(routePath(route)),
+      /** Opens a destination, going back to it when it is the screen below. */
+      reach: (destination: Destination) => {
+        const path = pathOf(destination, salt);
+        if (path === below) router.back();
+        else pushPath(path);
+      },
+      replace: (destination: Destination) => {
+        const path = pathOf(destination, salt);
+        if (path === below) router.back();
+        else router.replace(path);
+      },
+    };
+  }, [below, salt, top]);
+};
+
+/**
+ * Shows a main section's root, unwinding any screens above the tabs; without
+ * tabs at the bottom, as after a cold start on a deep link, the screen left
+ * there gives way to it.
+ */
+export const openTab = (kind: TabKind, tabsAtBottom: boolean): void => {
+  const path = routePath({ kind });
+  if (router.canDismiss()) router.dismissAll();
+  if (tabsAtBottom) router.navigate(path);
+  else router.replace(path);
+};
+
+/** Whether the tabs are the signed-in stack's bottom screen, which a cold start on a deep link leaves out. */
+export const useTabsAtBottom = (): boolean =>
+  useAppStack()[0]?.name === "(tabs)";
+
+/** Returns to the previous screen, or one level up when nothing is behind it, as after a cold start on a deep link. */
+export const goBack = (from: Route): void => {
+  if (router.canGoBack()) {
+    router.back();
+    return;
+  }
+  const up = upOf(from);
+  if (up !== null) router.replace(routePath(up));
+};
+
+/** The route a screen of `kind` shows, from its route params; null when they name none. */
+export const useRoute = <K extends DestinationKind>(
+  kind: K,
+): RouteOf<K> | null => routeFromParams(kind, useLocalSearchParams());
+
+/** The route on screen, from the current path. */
+export const useCurrentRoute = (): Route | null => routeOfPath(usePathname());
+
+/**
+ * The item of the device's `items` that the screen's `name` param names;
+ * `items` is null while still loading. A `valueOf` defined outside the
+ * component keeps the salted index to one build per list.
+ */
+export const useRouteItem = <
+  K extends DestinationKind,
+  N extends ParamName<K>,
+  A,
+>(
+  kind: K,
+  name: N,
+  items: ReadonlyArray<A> | null,
+  valueOf: (item: A) => ParamsOf<K>[N],
+): SaltedIdResolution<A> => {
+  const route: RouteParams<K> | null = useRoute(kind);
+  const salt = useAtomValue(deviceSaltAtom);
+  const index = useMemo(
+    () =>
+      items &&
+      saltedIndex(items, (item) => paramId(kind, name, valueOf(item), salt)),
+    [items, kind, name, valueOf, salt],
+  );
+  return route === null
+    ? { _tag: "NotFound" }
+    : resolveSaltedId(route[name], index);
+};

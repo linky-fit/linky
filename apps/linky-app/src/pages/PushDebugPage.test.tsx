@@ -1,8 +1,9 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
-import { LOCAL_NPUB_CASH_CLAIM_INBOX_STORAGE_KEY_PREFIX } from "../utils/constants";
-import { addToClaimInbox } from "../utils/npubCashClaimInbox";
+import { LOCAL_NPUB_CASH_CLAIM_INBOX_STORAGE_KEY_PREFIX } from "@linky-fit/linky-core/utils/constants";
+import { addToClaimInbox } from "@linky-fit/linky-core/utils/npubCashClaimInbox";
+import { localStorageKv } from "../utils/storage";
 import { PushDebugPage } from "./PushDebugPage";
 
 const copyText = vi.hoisted(() => vi.fn<(text: string) => Promise<void>>());
@@ -20,9 +21,11 @@ describe("PushDebugPage", () => {
 
   it("copies a report that lists a queued npub.cash claim but not its token", async () => {
     const token = "cashuBqueuedclaimnobodymayredeem";
-    addToClaimInbox(`${LOCAL_NPUB_CASH_CLAIM_INBOX_STORAGE_KEY_PREFIX}.owner`, [
-      token,
-    ]);
+    addToClaimInbox(
+      localStorageKv,
+      `${LOCAL_NPUB_CASH_CLAIM_INBOX_STORAGE_KEY_PREFIX}.owner`,
+      [token],
+    );
     const { container, unmount } = await renderIntoDocument(<PushDebugPage />);
     await vi.waitFor(() =>
       expect(

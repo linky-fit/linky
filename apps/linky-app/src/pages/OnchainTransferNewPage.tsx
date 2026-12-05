@@ -31,15 +31,15 @@ import {
   useOnchainTransfersShown,
 } from "../app/hooks/useOnchainTransfers";
 import { useWalletBalance } from "../app/hooks/wallet/useWalletInventory";
-import { formatServiceFeePercent } from "../app/lib/onchainTransferLabels";
+import { formatServiceFeePercent } from "@linky-fit/linky-core/lib/onchainTransferLabels";
 import {
   newOnchainTransferProblem,
   openOnchainReceive,
   type NewOnchainTransferDraft,
-} from "../app/lib/onchainTransfers";
+} from "@linky-fit/linky-core/lib/onchainTransfers";
 import { DisplayAmount } from "../components/DisplayAmount";
 import { navigateTo } from "../hooks/useRouting";
-import { applyPwaUpdate } from "../utils/pwaUpdate";
+import { applyPwaUpdate } from "@linky-fit/linky/platform/pwaUpdate.web";
 
 /** A scanned payout address and amount for an on-chain send. */
 export interface OnchainSendPrefill {

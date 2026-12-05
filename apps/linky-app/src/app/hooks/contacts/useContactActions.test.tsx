@@ -5,9 +5,12 @@ import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { AsyncResult, Atom } from "effect/reactivity";
 import React, { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import { readBlockList } from "../../lib/blockList";
-import type { PushToastOptions } from "../../state/shell/toasts";
+import { RegistryContext } from "@linky-fit/linkstr-react";
+import { makeTestAppRegistry } from "../../../testUtils/appRegistry";
+import { renderIntoDocument as renderBare } from "../../../testUtils/renderIntoDocument";
+import { readBlockList } from "@linky-fit/linky-core/lib/blockList";
+import { localStorageKv } from "../../../utils/storage";
+import type { PushToastOptions } from "@linky-fit/linky-core/state/shell/toasts";
 
 interface TestContact {
   id: ContactId;
@@ -38,20 +41,25 @@ const mocks = vi.hoisted(() => {
   };
 });
 
-vi.mock("../shell", async () =>
+vi.mock("@linky-fit/linky-core/react/shell", async () =>
   (await import("../../../testUtils/shellHooks")).shellHooksMock({
     pushToast: (message, options) => mocks.pushToast(message, options),
   }),
 );
 vi.mock("../../../hooks/useRouting", () => ({ navigateTo: vi.fn() }));
-vi.mock("./useDisplayContacts", () => ({
+vi.mock("@linky-fit/linky-core/react/contacts/useDisplayContacts", () => ({
   useContacts: () => mocks.contacts,
 }));
-vi.mock("../../state/contacts/readModel", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../state/contacts/readModel")>()),
-  contactsAtom: Atom.make(() => mocks.contacts),
-}));
-vi.mock("../../state/contacts/commands", () => ({
+vi.mock(
+  "@linky-fit/linky-core/state/contacts/readModel",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@linky-fit/linky-core/state/contacts/readModel")
+    >()),
+    contactsAtom: Atom.make(() => mocks.contacts),
+  }),
+);
+vi.mock("@linky-fit/linky-core/state/contacts/commands", () => ({
   contactsCommandsAtom: Atom.make(
     AsyncResult.success({
       deleteContact: mocks.deleteContact,
@@ -59,22 +67,34 @@ vi.mock("../../state/contacts/commands", () => ({
     }),
   ),
 }));
-vi.mock("../../state/contacts/muteList", () => ({
+vi.mock("@linky-fit/linky-core/state/contacts/muteList", () => ({
   syncMuteListAtom: Atom.make(() => mocks.syncMuteList),
 }));
-vi.mock("../../state/session/session", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../state/session/session")>()),
-  currentNsecAtom: Atom.make("nsec1test"),
-}));
+vi.mock(
+  "@linky-fit/linky-core/state/session/session",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@linky-fit/linky-core/state/session/session")
+    >()),
+    currentNsecAtom: Atom.make("nsec1test"),
+  }),
+);
 
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { navigateTo } from "../../../hooks/useRouting";
-import { unknownNamesAtom } from "../../state/contacts/chatContacts";
+import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
 import {
   useBlockEditedContact,
   useDeleteContact,
   useOpenContactCandidate,
 } from "./useContactActions";
+
+const renderIntoDocument = (element: React.ReactElement) =>
+  renderBare(
+    <RegistryContext.Provider value={makeTestAppRegistry()}>
+      {element}
+    </RegistryContext.Provider>,
+  );
 
 const peer = makeIdentity();
 const withNpub = { id: createId<"Contact">(), npub: encodeNpub(peer.pubkey) };
@@ -138,12 +158,12 @@ describe("contact block actions", () => {
     await act(async () => lastToast().press("blockContact"));
 
     expect(mocks.deleteContact).toHaveBeenCalledTimes(1);
-    expect(readBlockList()).toEqual([peer.pubkey]);
+    expect(readBlockList(localStorageKv)).toEqual([peer.pubkey]);
     expect(mocks.syncMuteList).toHaveBeenCalled();
     expect(lastToast().message).toBe("contactBlocked");
 
     await act(async () => lastToast().press("undo"));
-    expect(readBlockList()).toEqual([]);
+    expect(readBlockList(localStorageKv)).toEqual([]);
     expect(mocks.restoreContact).not.toHaveBeenCalled();
     await unmount();
   });
@@ -165,10 +185,10 @@ describe("contact block actions", () => {
     await act(async () => hooks.blockEdited!());
 
     expect(mocks.deleteContact).toHaveBeenCalledWith(withNpub.id);
-    expect(readBlockList()).toEqual([peer.pubkey]);
+    expect(readBlockList(localStorageKv)).toEqual([peer.pubkey]);
 
     await act(async () => lastToast().press("undo"));
-    expect(readBlockList()).toEqual([]);
+    expect(readBlockList(localStorageKv)).toEqual([]);
     expect(mocks.restoreContact).toHaveBeenCalledWith(withNpub.id);
     await unmount();
   });

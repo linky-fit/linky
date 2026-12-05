@@ -10,16 +10,16 @@ import {
 } from "@linky-fit/ui";
 import { useEffect, useState, type FC } from "react";
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
-import { useRoutePeopleContact } from "../app/hooks/contacts/useDisplayContacts";
-import { useNostrPictureByNpub } from "../app/hooks/contacts/useProfileCache";
+import { useRoutePeopleContact } from "../app/hooks/contacts/useRouteContacts";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import { useWalletBalance } from "../app/hooks/wallet/useWalletInventory";
 import {
   contactPayMethodAtom,
   contactPaymentIntentAtom,
   payAmountAtom,
-} from "../app/state/wallet/contactPay";
-import { payWithCashuEnabledAtom } from "../app/state/wallet/prefs";
+} from "@linky-fit/linky-core/state/wallet/contactPay";
+import { payWithCashuEnabledAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import type { Route } from "../types/route";
 import { LnurlPayPreviewNotices } from "../components/LnurlPayPreviewNotices";
 import { LightningFeeHint } from "../components/LightningFeeHint";
@@ -29,9 +29,9 @@ import {
   getLnurlPayAmountRangeError,
   useLnurlPayPreview,
 } from "../hooks/useLnurlPayPreview";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { useWalletCommands } from "../app/hooks/wallet/useWalletCommands";
-import { contactPictureUrl } from "../derivedProfile";
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 
 interface Contact {
   id: ContactId;

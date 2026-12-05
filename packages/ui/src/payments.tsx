@@ -290,13 +290,7 @@ export function PaymentBanner({
 
   useEffect(() => {
     const node = card.current;
-    if (
-      !canDismiss ||
-      typeof HTMLElement === "undefined" ||
-      !(node instanceof HTMLElement)
-    ) {
-      return;
-    }
+    if (!canDismiss || !isWeb || !(node instanceof HTMLElement)) return;
     const previousTouchAction = node.style.touchAction;
     // Stops mobile browsers from taking an upward swipe as a page scroll.
     node.style.touchAction = "none";

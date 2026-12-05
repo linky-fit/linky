@@ -20,7 +20,7 @@ import { useFlow } from "./playback";
 
 type Lang = "en" | "sk";
 
-// The app's own strings from `apps/linky-app/src/i18n/{en,sk}.ts`.
+// The app's own strings from `packages/linky-core/src/i18n/{en,sk}.ts`.
 const copy = {
   en: {
     settings: "Settings",

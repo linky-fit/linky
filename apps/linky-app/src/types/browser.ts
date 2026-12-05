@@ -1,4 +1,4 @@
-import type { JsonValue } from "./json";
+import type { JsonValue } from "@linky-fit/linky-core/types/json";
 
 export type BroadcastMessageHandler<TMessage = JsonValue> =
   | ((event: MessageEvent<TMessage>) => void)
@@ -20,13 +20,6 @@ export interface LockManagerLike<TResult = JsonValue> {
   ) => Promise<TResult>;
 }
 
-// `beforeinstallprompt` event (Chromium-only). The spec is still draft, so
-// declare the bits we need.
-export interface BeforeInstallPromptEventLike extends Event {
-  readonly userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-  prompt(): Promise<void>;
-}
-
 interface BarcodeDetectionLike {
   rawValue?: string;
 }
@@ -46,15 +39,9 @@ interface BarcodeDetectorConstructorLike {
   new (options: { formats: string[] }): BarcodeDetectorLike;
 }
 
-/** Exposed by the `apps/desktop` preload. */
-interface LinkyDesktopBridge {
-  notify(title: string, body: string): void;
-}
-
 declare global {
   interface Window {
     BarcodeDetector?: BarcodeDetectorConstructorLike;
-    linkyDesktop?: LinkyDesktopBridge;
   }
 }
 

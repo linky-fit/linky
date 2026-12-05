@@ -15,7 +15,7 @@ import {
 import type { FC, ReactNode } from "react";
 import { useEffect, useMemo, useRef } from "react";
 import type { InspectCashuProofStates } from "../app/hooks/composition/useLinkshuComposition";
-import { useMoveMintFunds } from "../app/hooks/mint/useMoveMintFunds";
+import { useMoveMintFunds } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import {
   useWalletBalance,
@@ -25,9 +25,9 @@ import {
   useInspectCashuProofStates,
   useWalletTokens,
 } from "../app/hooks/wallet/useWalletTokens";
-import { getMintDisplay } from "../app/lib/tokenMessageInfo";
-import { useTokenProofStates } from "../hooks/useTokenProofStates";
-import type { I18nKey } from "../i18n";
+import { getMintDisplay } from "@linky-fit/linky-core/lib/tokenMessageInfo";
+import { useTokenProofStates } from "@linky-fit/linky-core/react/wallet/useTokenProofStates";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { useCanRestoreTokens } from "../app/hooks/settings/useIdentitySettings";
 import { useWalletCommands } from "../app/hooks/wallet/useWalletCommands";
 

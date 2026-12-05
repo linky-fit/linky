@@ -3,17 +3,18 @@ import { Directory, Filesystem } from "@capacitor/filesystem";
 import { base64 } from "@scure/base";
 import { Option, Schema } from "effect";
 import { unzipSync } from "fflate";
-import { reportAppLog } from "../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { isDevBuild } from "./buildEnv";
 import {
   handlePwaUpdateAvailable,
   recordPwaRegistered,
-} from "../utils/pwaUpdate";
+} from "@linky-fit/linky/platform/pwaUpdate.web";
 import {
   safeLocalStorageGet,
   safeLocalStorageRemove,
   safeLocalStorageSet,
 } from "../utils/storage";
-import { getUnknownErrorMessage } from "../utils/unknown";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import {
   bundleSha256,
   isNewerVersion,
@@ -247,7 +248,7 @@ const checkForUpdate = async (shellRuntime: string): Promise<void> => {
     }
     const path = await downloadBundle(manifest);
     recordPwaRegistered(() => applyBundle(path, manifest.version));
-    await handlePwaUpdateAvailable();
+    await handlePwaUpdateAvailable({ applyAtOnce: isDevBuild });
   } catch (error) {
     reportFailure("check", error);
   } finally {

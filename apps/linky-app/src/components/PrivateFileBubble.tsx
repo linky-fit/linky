@@ -7,7 +7,7 @@ import {
   Text,
 } from "@linky-fit/ui";
 import { useDivRef } from "../hooks/useDivRef";
-import { useLatest } from "../hooks/useLatest";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import React from "react";
 import {
   renderPdfPages,
@@ -22,10 +22,10 @@ import { isCancelledShareError } from "../platform/fileExport";
 import {
   decryptPrivateImageMessage,
   type PrivateImageMessagePayload,
-} from "../app/lib/privateImageMessage";
+} from "@linky-fit/linky-core/lib/privateImageMessage";
 
-import type { Translate } from "../i18n";
-import { formatBytes } from "../utils/formatting";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
+import { formatBytes } from "@linky-fit/linky-core/utils/formatting";
 import { AttachmentViewer } from "./AttachmentViewer";
 
 interface PrivateFileBubbleProps {

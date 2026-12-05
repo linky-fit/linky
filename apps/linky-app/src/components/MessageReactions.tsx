@@ -1,6 +1,6 @@
 import { Chip, Row } from "@linky-fit/ui";
 import type { FC } from "react";
-import type { ChatReactionChip } from "../app/types/appTypes";
+import type { ChatReactionChip } from "@linky-fit/linky-core/types/appTypes";
 
 interface MessageReactionsProps {
   onReact: (emoji: string) => void;

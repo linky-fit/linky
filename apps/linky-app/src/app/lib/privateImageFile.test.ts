@@ -1,20 +1,16 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { InspectorRow } from "../../devtools/inspector/inspectorRows";
-import { reportInspectorRows } from "../../devtools/inspector/reportInspectorRows";
+import type { InspectorRow } from "@linky-fit/linky-core/inspector/inspectorRows";
+import { reportInspectorRows } from "@linky-fit/linky-core/inspector/inspector";
 import {
   downloadPrivateImageBlob,
-  sanitizeExportFileName,
   sharePrivateImageBlob,
 } from "./privateImageFile";
 import { isCancelledShareError } from "../../platform/fileExport";
 
-vi.mock("../../devtools/inspector/reportInspectorRows", () => ({
-  reportInspectorRows: vi.fn(),
-}));
-
-vi.mock("../../devtools/inspector/inspectorEnabled", () => ({
+vi.mock("@linky-fit/linky-core/inspector/inspector", () => ({
   getInspectorEmissionEnabled: () => true,
+  reportInspectorRows: vi.fn(),
 }));
 
 const reportedRows = vi.mocked(reportInspectorRows);
@@ -152,19 +148,5 @@ describe("privateImageFile", () => {
     expect(isCancelledShareError(new Error("Share canceled"))).toBe(true);
     expect(isCancelledShareError(new Error("boom"))).toBe(false);
     expect(isCancelledShareError(null)).toBe(false);
-  });
-});
-
-describe("sanitizeExportFileName", () => {
-  it("forces the real extension and strips paths and control characters", () => {
-    expect(sanitizeExportFileName("invoice.html", "pdf")).toBe("invoice.pdf");
-    expect(sanitizeExportFileName("Invoice 2026.PDF", "pdf")).toBe(
-      "Invoice 2026.pdf",
-    );
-    expect(sanitizeExportFileName("C:\\dir\\a<b>.pdf", "pdf")).toBe("ab.pdf");
-    expect(sanitizeExportFileName("..\u0000", "pdf")).toBeNull();
-    expect(sanitizeExportFileName(`${"x".repeat(200)}.pdf`, "pdf")).toBe(
-      `${"x".repeat(116)}.pdf`,
-    );
   });
 });

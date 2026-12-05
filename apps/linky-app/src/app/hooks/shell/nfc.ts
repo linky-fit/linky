@@ -6,14 +6,14 @@ import {
   startNativeNfcWrite,
   supportsNativeNfcWrite,
 } from "../../../platform/nativeBridge";
-import { buildCashuDeepLink } from "../../../utils/deepLinks";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
-import { currentNpubAtom } from "../../state/session/session";
+import { buildCashuDeepLink } from "@linky-fit/linky-core/utils/deepLinks";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import {
   nfcWriteCancelledByUserAtom,
   nfcWritePromptKindAtom,
   type NfcWritePromptKind,
-} from "../../state/shell/overlays";
+} from "@linky-fit/linky-core/state/shell/overlays";
 import { useWalletTokens } from "../wallet/useWalletTokens";
 import { usePushToast, useTranslation } from "./index";
 

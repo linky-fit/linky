@@ -20,9 +20,11 @@ import {
   publishProfileToRelay,
   waitForProfileStatusOnRelay,
 } from "./helpers/relay";
+import { expectRoute, onExpoBuild, openRoute } from "./helpers/routes";
 import { NOSTR_RELAY_URL } from "./helpers/stack";
+import { shown } from "./helpers/targets";
 import { AVATAR_SIZE_PX } from "../src/utils/image";
-import { nowSeconds } from "../src/utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 
 test.use({ serviceWorkers: "block", viewport: MOBILE_VIEWPORT });
 
@@ -30,7 +32,7 @@ const decodeProfileContent = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
 );
 
-// An identity switch sets #contacts, then reloads the page.
+// An identity switch sets #contacts, then reloads the page; the Expo app reloads on the screen it was on.
 const switchIdentityAndAwaitReload = async (
   page: Page,
   button: Locator,
@@ -38,8 +40,13 @@ const switchIdentityAndAwaitReload = async (
   const reloaded = page.waitForEvent("load");
   await button.click();
   await reloaded;
-  await expect(page).toHaveURL(/#contacts$/);
+  if (onExpoBuild()) await expectRoute(page, "settings/nostr-identity");
+  else await expect(page).toHaveURL(/#contacts$/);
 };
+
+/** Opens `route`: the Vite app by its hash, the Expo app by navigating, which keeps its in-memory state. */
+const openScreen = (page: Page, route: string) =>
+  onExpoBuild() ? openRoute(page, route) : page.goto(`/#${route}`);
 
 const pickPhoto = async (page: Page, color: string): Promise<void> => {
   const png = await page.evaluate((fill) => {
@@ -53,7 +60,7 @@ const pickPhoto = async (page: Page, color: string): Promise<void> => {
     return canvas.toDataURL("image/png").split(",")[1]!;
   }, color);
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: /Upload photo/ }).click();
+  await shown(page.getByRole("button", { name: /Upload photo/ })).click();
   await (
     await chooser
   ).setFiles({
@@ -61,7 +68,9 @@ const pickPhoto = async (page: Page, color: string): Promise<void> => {
     mimeType: "image/png",
     buffer: Buffer.from(png, "base64"),
   });
-  await page.getByRole("button", { name: "Use crop", exact: true }).click();
+  await shown(
+    page.getByRole("button", { name: "Use crop", exact: true }),
+  ).click();
 };
 
 test("profile edits save after switching to a custom identity", async ({
@@ -106,20 +115,28 @@ test("profile edits save after switching to a custom identity", async ({
   await page.getByRole("button", { name: "Continue" }).click();
   await pickPhoto(page, "#3498db");
   await page.getByRole("button", { name: "Confirm profile" }).click();
-  await expect(page.getByTestId("profile-qr-button")).toBeVisible();
+  // The Expo app opens the wallet after onboarding.
+  if (onExpoBuild()) await expectRoute(page, "wallet");
+  else await expect(page.getByTestId("profile-qr-button")).toBeVisible();
   expect(photos.size).toBe(1);
-  await page.goto("/#profile/edit");
-  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Alice");
+  await openScreen(page, "profile/edit");
+  await expect(shown(page.getByLabel("Name", { exact: true }))).toHaveValue(
+    "Alice",
+  );
 
-  await page.goto("/#settings/nostr-identity");
-  const paste = page.getByRole("button", {
-    name: "Paste a custom Nostr identity",
-  });
+  await openScreen(page, "settings/nostr-identity");
+  const paste = shown(
+    page.getByRole("button", {
+      name: "Paste a custom Nostr identity",
+    }),
+  );
   // The pasted identity has no profile, so Linky switches without asking.
   await switchIdentityAndAwaitReload(page, paste);
-  await page.goto("/#settings/nostr-identity");
+  await openScreen(page, "settings/nostr-identity");
   await expect(
-    page.getByRole("button", { name: "Switch back to the derived identity" }),
+    shown(
+      page.getByRole("button", { name: "Switch back to the derived identity" }),
+    ),
   ).toBeVisible();
   await expect
     .poll(() =>
@@ -131,19 +148,23 @@ test("profile edits save after switching to a custom identity", async ({
   const keySwitchTime = nowSeconds();
   const customKeyAddress = `${nip19.npubEncode(pubkey)}@linky.fit`;
 
-  await page.goto("/#profile");
-  await expect(page.getByTestId("profile-detail")).toContainText("Alice");
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await openScreen(page, "profile");
+  await expect(shown(page.getByTestId("profile-detail"))).toContainText(
+    "Alice",
+  );
+  await shown(page.getByRole("button", { name: "Edit", exact: true })).click();
   await expect(
-    page.getByRole("textbox", { name: "Lightning address", exact: true }),
+    shown(
+      page.getByRole("textbox", { name: "Lightning address", exact: true }),
+    ),
   ).toHaveValue(customKeyAddress);
-  await page.getByLabel("Name", { exact: true }).fill("Alice updated");
-  await page.getByLabel("Status", { exact: true }).fill("Available");
+  await shown(page.getByLabel("Name", { exact: true })).fill("Alice updated");
+  await shown(page.getByLabel("Status", { exact: true })).fill("Available");
   await pickPhoto(page, "#e74c3c");
   // Kind-0 replacements need a later second than the key-switch publish.
   await expect.poll(nowSeconds).toBeGreaterThan(keySwitchTime);
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByTestId("profile-detail")).toContainText(
+  await shown(page.getByRole("button", { name: "Save changes" })).click();
+  await expect(shown(page.getByTestId("profile-detail"))).toContainText(
     "Alice updated",
   );
   await waitForProfileStatusOnRelay(nip19.npubEncode(pubkey), "Available");
@@ -189,10 +210,12 @@ test("profile edits save after switching to a custom identity", async ({
     });
 
     await test.step("switching back to the derived identity keeps the custom one attached", async () => {
-      await page.goto("/#settings/nostr-identity");
-      const switchBack = page.getByRole("button", {
-        name: "Switch back to the derived identity",
-      });
+      await openScreen(page, "settings/nostr-identity");
+      const switchBack = shown(
+        page.getByRole("button", {
+          name: "Switch back to the derived identity",
+        }),
+      );
       await switchBack.click();
       // The second press confirms; the derived identity keeps its own profile, so Linky asks nothing more.
       await switchIdentityAndAwaitReload(page, switchBack);
@@ -203,16 +226,20 @@ test("profile edits save after switching to a custom identity", async ({
           ),
         )
         .toBe("derived");
-      await page.goto("/#settings/nostr-identity");
+      await openScreen(page, "settings/nostr-identity");
       await expect(
-        page.getByRole("button", { name: "Use this identity" }),
+        shown(page.getByRole("button", { name: "Use this identity" })),
       ).toBeVisible();
       await expect(switchBack).toHaveCount(0);
-      const remove = page.getByRole("button", { name: "Remove identity" });
+      const remove = shown(
+        page.getByRole("button", { name: "Remove identity" }),
+      );
       await remove.click();
       await remove.click();
       await expect(
-        page.getByRole("button", { name: "Paste a custom Nostr identity" }),
+        shown(
+          page.getByRole("button", { name: "Paste a custom Nostr identity" }),
+        ),
       ).toBeVisible();
     });
   } finally {
@@ -255,7 +282,9 @@ test("switching to a custom identity with a profile lets the user keep the Linky
   await page.getByLabel("Name", { exact: true }).fill("Alice");
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Confirm profile" }).click();
-  await expect(page.getByTestId("profile-qr-button")).toBeVisible();
+  // The Expo app opens the wallet after onboarding.
+  if (onExpoBuild()) await expectRoute(page, "wallet");
+  else await expect(page.getByTestId("profile-qr-button")).toBeVisible();
 
   const pool = new SimplePool();
   const newestRelayProfile = async (npub: string) => {
@@ -268,19 +297,19 @@ test("switching to a custom identity with a profile lets the user keep the Linky
   };
   const identitySource = () =>
     page.evaluate(() => localStorage.getItem("linky.nostr_identity_source.v1"));
-  const choice = page.getByTestId("identity-profile-choice");
-  const preview = page.getByTestId("identity-profile-preview");
+  const choice = shown(page.getByTestId("identity-profile-choice"));
+  const preview = shown(page.getByTestId("identity-profile-preview"));
+  const button = (name: string) =>
+    shown(page.getByRole("button", { name, exact: true }));
   /** Pastes the identity; a custom one in use is first switched away from and removed. */
   const requestSwitch = async (secretKey: Uint8Array) => {
-    await page.goto("/#settings/nostr-identity");
+    await openRoute(page, "settings/nostr-identity");
     if ((await identitySource()) === "custom") {
-      const switchBack = page.getByRole("button", {
-        name: "Switch back to the derived identity",
-      });
+      const switchBack = button("Switch back to the derived identity");
       await switchBack.click();
       await switchIdentityAndAwaitReload(page, switchBack);
-      await page.goto("/#settings/nostr-identity");
-      const remove = page.getByRole("button", { name: "Remove identity" });
+      await openRoute(page, "settings/nostr-identity");
+      const remove = button("Remove identity");
       await remove.click();
       await remove.click();
     }
@@ -288,25 +317,21 @@ test("switching to a custom identity with a profile lets the user keep the Linky
       (nsec) => sessionStorage.setItem("test.clipboard", nsec),
       nip19.nsecEncode(secretKey),
     );
-    await page
-      .getByRole("button", { name: "Paste a custom Nostr identity" })
-      .click();
+    await button("Paste a custom Nostr identity").click();
     await expect(choice).toBeVisible();
   };
   const switchIdentity = async () => {
     await expect.poll(nowSeconds).toBeGreaterThan(existingProfileTime);
-    await switchIdentityAndAwaitReload(
-      page,
-      page.getByRole("button", { name: "Switch identity" }),
-    );
+    await switchIdentityAndAwaitReload(page, button("Switch identity"));
   };
 
   try {
     await test.step("cancel keeps the current identity", async () => {
       await requestSwitch(bob);
-      await page.getByRole("button", { name: "Cancel", exact: true }).click();
+      await button("Cancel").click();
       await expect(choice).toBeHidden();
-      await expect(page).toHaveURL(/#settings\/nostr-identity$/);
+      if (onExpoBuild()) await expectRoute(page, "settings/nostr-identity");
+      else await expect(page).toHaveURL(/#settings\/nostr-identity$/);
       expect(await identitySource()).not.toBe("custom");
       expect(await newestRelayProfile(bobNpub)).toEqual({
         name: "Bob",
@@ -318,7 +343,9 @@ test("switching to a custom identity with a profile lets the user keep the Linky
     await test.step("using the Nostr profile imports it with the Linky address", async () => {
       await requestSwitch(bob);
       await expect(preview).toContainText("Alice");
-      await page.getByRole("radio", { name: "Use Nostr profile" }).click();
+      await shown(
+        page.getByRole("radio", { name: "Use Nostr profile" }),
+      ).click();
       await expect(preview).toContainText("Bob's bio");
       await expect(preview).toContainText(`${bobNpub}@linky.fit`);
       await switchIdentity();
@@ -331,8 +358,10 @@ test("switching to a custom identity with a profile lets the user keep the Linky
           website: "https://bob.example",
           lud16: `${bobNpub}@linky.fit`,
         });
-      await page.goto("/#profile");
-      await expect(page.getByTestId("profile-detail")).toContainText("Bob");
+      await openRoute(page, "profile");
+      await expect(shown(page.getByTestId("profile-detail"))).toContainText(
+        "Bob",
+      );
     });
 
     await test.step("keeping the Linky profile overwrites the identity's own", async () => {

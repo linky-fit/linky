@@ -1,7 +1,7 @@
 import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import { reportAppLog } from "../devtools/inspector/appLog";
-import { useRouting } from "../hooks/useRouting";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { navigateAwayTo, useRouting } from "../hooks/useRouting";
 import { shouldRenderNativeNfcWritePrompt } from "../platform/nativeBridge";
 import { useCashuWalletComposition } from "./hooks/composition/useCashuWalletComposition";
 import { useContactsMessagingComposition } from "./hooks/composition/useContactsMessagingComposition";
@@ -12,14 +12,14 @@ import {
   useBackFromContactNew,
   useCloseContactDetail,
 } from "./hooks/contacts/useContactActions";
-import { usePersistContactsOnboardingDismissed } from "./hooks/guide/useContactsOnboarding";
+import { usePersistContactsOnboardingDismissed } from "@linky-fit/linky-core/react/guide/useContactsOnboardingProgress";
 import {
   useMainMenu,
   useMainReturnTabWatcher,
 } from "./hooks/layout/useMainMenuState";
 import { useNativeBackHandler } from "./hooks/layout/useNativeBackHandler";
 import { useChatMessageEffects } from "./hooks/messages/useChatMessageEffects";
-import { useDisplayCurrencyGuard } from "./hooks/settings/useDeviceSettings";
+import { useDisplayCurrencyGuard } from "@linky-fit/linky-core/react/settings/useDeviceSettings";
 import { useEvoluStorageWatchers } from "./hooks/settings/useEvoluStorageWatchers";
 import { useIdentitySettings } from "./hooks/settings/useIdentitySettings";
 import {
@@ -30,29 +30,34 @@ import {
   useSetStatus,
 } from "./hooks/shell";
 import { useLoginCommands } from "./hooks/shell/login";
-import { useNavIntent, useSetNavIntent } from "./hooks/shell/navIntents";
+import {
+  useNavIntent,
+  useSetNavIntent,
+} from "@linky-fit/linky-core/react/navIntents";
 import { useCancelNfcWrite } from "./hooks/shell/nfc";
-import { useProvideOwnerCommands } from "./hooks/shell/ownerCommands";
+import { useProvideOwnerCommands } from "@linky-fit/linky-core/react/useProvideOwnerCommands";
 import { useScanCommands, useScanIsOpen } from "./hooks/shell/scan";
 import { useShareOptions } from "./hooks/shell/share";
 import { useAppLanguage } from "./hooks/useAppLanguage";
-import { useAppPreferences } from "./hooks/useAppPreferences";
+import { useAppPreferences } from "@linky-fit/linky-core/react/settings/useAppPreferences";
 import { useFiatRatesSync } from "./hooks/useFiatRates";
 import {
   useContactsRepository,
   useConversationsRepository,
   useSetting,
   useTransactionsRepository,
-} from "./hooks/useLinksync";
-import { useLnurlAuth } from "./hooks/useLnurlAuth";
-import { useChatIdOfMessage } from "./hooks/useSharedListing";
-import { useSiteLogin } from "./hooks/useSiteLogin";
-import { useStatusToasts } from "./hooks/useStatusToasts";
+} from "@linky-fit/linky-core/react/useLinksync";
+import { useLnurlAuth } from "@linky-fit/linky-core/react/login/useLnurlAuth";
+import { useChatIdOfMessage } from "@linky-fit/linky-core/react/collaboration/useSharedListing";
+import { useSiteLogin } from "@linky-fit/linky-core/react/login/useSiteLogin";
+import { lnurlProxyOrigin } from "../lnurlPay";
+import { isRelayUrl } from "../utils/nostrRelays";
+import { useStatusToasts } from "@linky-fit/linky-core/react/useStatusToasts";
 import { useStoragePersistRequestEffect } from "./hooks/useStoragePersistRequestEffect";
 import { useTopDownTilt } from "./hooks/useTopDownTilt";
 import { useWalletCommands } from "./hooks/wallet/useWalletCommands";
 import { useCashuTokenMessageInfo } from "./hooks/wallet/useWalletInventory";
-import { showPwaNotification } from "./lib/pwaNotifications";
+import { showPwaNotification } from "@linky-fit/linky/platform/pwaNotifications.web";
 import { resolveBackAction } from "./lib/topbarConfig";
 import {
   lnurlAuthDoneAtom,
@@ -65,15 +70,15 @@ import {
   pendingSiteLoginAtom,
   postPaySaveContactAtom,
   siteLoginDoneAtom,
-} from "./state/shell/confirmations";
-import { currentPubkeyAtom } from "./state/session/session";
-import { showProfileQrOnTiltAtom } from "./state/shell/devicePrefs";
+} from "@linky-fit/linky-core/state/shell/confirmations";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import { showProfileQrOnTiltAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import {
   localOverlayDismissStackAtom,
   nfcWritePromptKindAtom,
   profileShareOverlayOpenAtom,
-} from "./state/shell/overlays";
-import { logPayStep } from "./state/wallet/paymentLog";
+} from "@linky-fit/linky-core/state/shell/overlays";
+import { logPayStep } from "@linky-fit/linky-core/state/wallet/paymentLog";
 
 interface UseAppShellCompositionParams {
   currentNsec: string;
@@ -219,8 +224,18 @@ const useAppShellComposition = ({
     transactions,
   });
 
-  const lnurlAuth = useLnurlAuth({ currentNsec, setStatus, t });
-  const siteLogin = useSiteLogin({ setStatus, t });
+  const lnurlAuth = useLnurlAuth({
+    currentNsec,
+    lnurlProxyOrigin,
+    setStatus,
+    t,
+  });
+  const siteLogin = useSiteLogin({
+    isRelayUrl,
+    navigate: navigateAwayTo,
+    setStatus,
+    t,
+  });
   useProvideOwnerCommands(loginCommandsAtom, {
     closeLnurlAuthConfirmation: lnurlAuth.closeLnurlAuthConfirmation,
     closeSiteLoginConfirmation: siteLogin.closeSiteLoginConfirmation,

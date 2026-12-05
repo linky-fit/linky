@@ -12,18 +12,21 @@ import { describe, expect, it, vi } from "vitest";
 import {
   makeTestAppRegistry,
   openTestEvolu,
-  signedInSession,
 } from "../../../testUtils/appRegistry";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
-import { UNKNOWN_CONTACT_ID_PREFIX } from "../../../utils/constants";
-import { toUnknownSenderWriteRow } from "../../hooks/messages/messageRows";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
+import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
+import { toUnknownSenderWriteRow } from "@linky-fit/linky-core/lib/messageRows";
 import {
   contactsRepositoryAtom,
   conversationsRepositoryAtom,
   unknownSendersRepositoryAtom,
-} from "../session/store";
-import { contactsCommandsAtom, saveNpubContactAtom } from "./commands";
-import { contactsAtom } from "./readModel";
+} from "@linky-fit/linky-core/state/session/store";
+import {
+  contactsCommandsAtom,
+  saveNpubContactAtom,
+} from "@linky-fit/linky-core/state/contacts/commands";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
@@ -32,7 +35,7 @@ vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
   openLinkyStore,
 }));
 const reportAppLog = vi.hoisted(() => vi.fn());
-vi.mock("../../../devtools/inspector/appLog", () => ({ reportAppLog }));
+vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({ reportAppLog }));
 
 const result = <A, E>(
   registry: AtomRegistry.AtomRegistry,

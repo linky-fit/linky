@@ -1,0 +1,112 @@
+import type { Translate } from "../i18n/index";
+import { formatShortNpub, previewTokenText } from "../utils/formatting";
+import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import { parseSharedListingMessage } from "@linky-fit/linkstr";
+import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
+import {
+  getBankPaymentOfferStatusLabel,
+  getUnmatchedBankPaymentOfferStatus,
+} from "./bankPaymentOfferLabels";
+import {
+  parseCashuPaymentRequestMessage,
+  parseLinkyPaymentRequestDeclineMessage,
+} from "./paymentRequestMessage";
+import {
+  parsePrivateImageMessage,
+  privateImagePreviewText,
+} from "./privateImageMessage";
+import { extractCashuTokenFromText } from "./tokenText";
+
+const PREVIEW_NPUB_PATTERN =
+  /(?:nostr:)?npub1[023456789acdefghjklmnpqrstuvwxyz]+(?:@npub\.cash)?/gi;
+const PREVIEW_CASHU_PATTERN = /cashu[0-9A-Za-z_-]+={0,2}/gi;
+
+const formatInlinePreviewEntities = (content: string): string => {
+  const withShortNpubs = content.replace(PREVIEW_NPUB_PATTERN, (match) => {
+    const normalized = normalizeNpubIdentifier(match);
+    return normalized ? formatShortNpub(normalized) : match;
+  });
+
+  return withShortNpubs.replace(PREVIEW_CASHU_PATTERN, (match) => {
+    const token = extractCashuTokenFromText(match);
+    return previewTokenText(token) ?? match;
+  });
+};
+
+/** The text a message shows as plain text: a shared listing's note, or its title when it has none. */
+export const chatMessagePlainText = (content: string): string => {
+  const sharedListing = parseSharedListingMessage(content);
+  return sharedListing
+    ? sharedListing.note || sharedListing.shared.listing.title
+    : content;
+};
+
+interface FormatChatMessagePreviewArgs {
+  content: string;
+  /** A deleted message previews as its placeholder, whatever `content` holds. */
+  deleted?: boolean | undefined;
+  direction?: "in" | "out" | null;
+  formatDisplayedAmountText: (amountSat: number) => string;
+  t: Translate;
+}
+
+export const formatChatMessagePreviewText = ({
+  content,
+  deleted = false,
+  direction,
+  formatDisplayedAmountText,
+  t,
+}: FormatChatMessagePreviewArgs): string => {
+  if (deleted) return t("chatMessageDeleted");
+  const sharedListing = parseSharedListingMessage(content);
+  if (sharedListing) {
+    return sharedListing.note
+      ? formatInlinePreviewEntities(sharedListing.note)
+      : t("chatListingMessage").replace(
+          "{title}",
+          sharedListing.shared.listing.title,
+        );
+  }
+  const privateImage = parsePrivateImageMessage(content);
+  if (privateImage) {
+    return privateImagePreviewText(t, privateImage);
+  }
+
+  const bankPaymentOffer = decodeBankPaymentOffer(content);
+  if (bankPaymentOffer) {
+    if (bankPaymentOffer.status === "offered") {
+      const key =
+        direction === "out"
+          ? "bankPaymentOfferPreviewOutgoing"
+          : "bankPaymentOfferPreviewIncoming";
+      return t(key).replace("{amount}", bankPaymentOffer.amountText);
+    }
+    const unmatched = getUnmatchedBankPaymentOfferStatus(bankPaymentOffer);
+    if (unmatched === "canceled") {
+      return t("bankPaymentOfferPreviewCanceled");
+    }
+
+    return `${t("bankPaymentOfferTitle")}: ${getBankPaymentOfferStatusLabel(unmatched ?? bankPaymentOffer.status, false, t)}`;
+  }
+
+  const paymentRequest = parseCashuPaymentRequestMessage(content);
+  if (paymentRequest) {
+    if (paymentRequest.amount === null) {
+      return direction === "out"
+        ? t("paymentRequestPreviewOutgoingAnyAmount")
+        : t("paymentRequestPreviewIncomingAnyAmount");
+    }
+    const amountText = formatDisplayedAmountText(paymentRequest.amount);
+    return direction === "out"
+      ? t("paymentRequestPreviewOutgoing").replace("{amount}", amountText)
+      : t("paymentRequestPreviewIncoming").replace("{amount}", amountText);
+  }
+
+  if (parseLinkyPaymentRequestDeclineMessage(content)) {
+    return direction === "out"
+      ? t("paymentRequestDeclinedPreviewOutgoing")
+      : t("paymentRequestDeclinedPreviewIncoming");
+  }
+
+  return formatInlinePreviewEntities(content);
+};

@@ -1,45 +1,25 @@
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
-import { Effect } from "effect";
 import React from "react";
 import { useRouting } from "../../../hooks/useRouting";
-import { runWrite } from "../../lib/storeWrite";
 import {
   contactsOnboardingHasBackedUpKeysAtom,
   contactsOnboardingHasPaidAtom,
   contactsOnboardingHasSentMessageAtom,
-} from "../../state/contacts/onboarding";
-import { contactsAtom } from "../../state/contacts/readModel";
+} from "@linky-fit/linky-core/state/contacts/onboarding";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import {
   contactsOnboardingCelebratingAtom,
   contactsOnboardingDismissedAtom,
-} from "../../state/shell/guide";
+} from "@linky-fit/linky-core/state/shell/guide";
 import { useTranslation } from "../shell";
-import { useSettingsRepository } from "../useLinksync";
 import { useWalletBalance } from "../wallet/useWalletInventory";
-import { useStopContactsGuide } from "./useContactsGuideControls";
+import { useOnboardingBeacon } from "../useBeacon";
+import { useStopContactsGuide } from "@linky-fit/linky-core/react/guide/useContactsGuideControls";
 import {
   contactsOnboardingTasksOf,
   useContactsOnboardingExtras,
-} from "./useContactsOnboardingProgress";
-
-/** Mirrors a dismissal into the synced setting, so the user's other devices hide the checklist too. */
-export const usePersistContactsOnboardingDismissed = () => {
-  const settingsRepository = useSettingsRepository();
-  const inFlightRef = React.useRef(false);
-  return React.useCallback(() => {
-    if (inFlightRef.current) return;
-    inFlightRef.current = true;
-    void runWrite(
-      Effect.flatMap(settingsRepository.get("onboardingTutorial"), (stored) =>
-        stored === "dismissed"
-          ? Effect.void
-          : settingsRepository.set("onboardingTutorial", "dismissed"),
-      ),
-    ).finally(() => {
-      inFlightRef.current = false;
-    });
-  }, [settingsRepository]);
-};
+  usePersistContactsOnboardingDismissed,
+} from "@linky-fit/linky-core/react/guide/useContactsOnboardingProgress";
 
 /** The contacts onboarding checklist as the contacts tab shows it. */
 export const useContactsOnboarding = () => {
@@ -54,7 +34,7 @@ export const useContactsOnboarding = () => {
   const { cashuBalance } = useWalletBalance();
   const persistDismissed = usePersistContactsOnboardingDismissed();
   const stopContactsGuide = useStopContactsGuide();
-  const extras = useContactsOnboardingExtras();
+  const extras = useContactsOnboardingExtras(useOnboardingBeacon());
 
   const tasks = React.useMemo(
     () =>

@@ -1,23 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildOwnProfileShareUrl,
-  readAddContactNpubFromHash,
-} from "./sharedProfileLink";
+import { buildOwnProfileShareUrl } from "./sharedProfileLink";
 
 const NPUB = "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
-
-describe("readAddContactNpubFromHash", () => {
-  it("reads a valid npub in any case", () => {
-    expect(readAddContactNpubFromHash(`#add/${NPUB}`)).toBe(NPUB);
-    expect(readAddContactNpubFromHash(`#add/${NPUB.toUpperCase()}`)).toBe(NPUB);
-  });
-
-  it("rejects anything that is not one valid npub", () => {
-    expect(readAddContactNpubFromHash(`#add/${NPUB.slice(0, -1)}x`)).toBeNull();
-    expect(readAddContactNpubFromHash(`#add/${NPUB}/chat`)).toBeNull();
-    expect(readAddContactNpubFromHash(`#contact/${NPUB}`)).toBeNull();
-  });
-});
 
 describe("buildOwnProfileShareUrl", () => {
   it("uses the claimed linky.fit name", () => {

@@ -3,7 +3,7 @@ import { act } from "react";
 import { describe, expect, it } from "vitest";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import type { Route } from "../../../types/route";
-import { navIntentsAtom } from "../../state/shell/navIntents";
+import { navIntentsAtom } from "@linky-fit/linky-core/state/shell/navIntents";
 import { useMainReturnTabWatcher } from "./useMainMenuState";
 
 const Watcher = ({ route }: { route: Route }): null => {

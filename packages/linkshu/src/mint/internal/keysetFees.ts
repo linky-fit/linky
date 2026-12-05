@@ -25,6 +25,13 @@ export const inputFeeAllowance = (
   return ppk === null || ppk <= 0 ? 0 : feeOfPpkSum(ppk * proofCount);
 };
 
+const keysetPpkOf = (wallet: LoadedWallet): ((id: string) => number) => {
+  const ppkByKeyset = new Map(
+    wallet.keyChain.getKeysets().map((keyset) => [keyset.id, keyset.fee]),
+  );
+  return (id) => ppkByKeyset.get(id) ?? 0;
+};
+
 /**
  * The cashu input fee a swap over exactly these proofs pays, from the fee each
  * proof's keyset publishes. A keyset the wallet does not know counts as free:
@@ -34,13 +41,60 @@ export const inputFeeForProofs = (
   wallet: LoadedWallet,
   proofs: ReadonlyArray<{ readonly id: string }>,
 ): number => {
-  const ppkByKeyset = new Map(
-    wallet.keyChain.getKeysets().map((keyset) => [keyset.id, keyset.fee]),
-  );
-  return feeOfPpkSum(
-    proofs.reduce((sum, proof) => sum + (ppkByKeyset.get(proof.id) ?? 0), 0),
-  );
+  const ppkOf = keysetPpkOf(wallet);
+  return feeOfPpkSum(proofs.reduce((sum, proof) => sum + ppkOf(proof.id), 0));
 };
+
+type PricedProof = { readonly id: string; readonly amount: number };
+
+/** What a proof adds to a fee-inclusive selection: its amount less its own fee. */
+const netWorthOf = (wallet: LoadedWallet) => {
+  const ppkOf = keysetPpkOf(wallet);
+  return (proof: PricedProof): number => proof.amount - ppkOf(proof.id) / 1000;
+};
+
+/**
+ * The proofs a fee-inclusive swap can spend: cashu-ts's selection
+ * (`selectProofsRGLI` with `includeFees`) never picks one worth no more than
+ * its own fee.
+ */
+export const proofsWorthSpending = <P extends PricedProof>(
+  wallet: LoadedWallet,
+  proofs: ReadonlyArray<P>,
+): ReadonlyArray<P> => {
+  const netWorth = netWorthOf(wallet);
+  return proofs.filter((proof) => netWorth(proof) > 0);
+};
+
+/**
+ * Every proof a fee-inclusive swap covering `target` can pick: cashu-ts's
+ * selection considers only those worth spending, up to the smallest net
+ * worth that covers `target` alone. Whatever it picks is among them, so
+ * their fee bounds the swap's input fee.
+ */
+const selectableForTarget = <P extends PricedProof>(
+  wallet: LoadedWallet,
+  proofs: ReadonlyArray<P>,
+  target: number,
+): ReadonlyArray<P> => {
+  const netWorth = netWorthOf(wallet);
+  const worthy = proofsWorthSpending(wallet, proofs);
+  const cutoff = Math.min(
+    ...worthy.map(netWorth).filter((worth) => worth >= target),
+  );
+  return worthy.filter((proof) => netWorth(proof) <= cutoff);
+};
+
+/**
+ * The most input fee a fee-inclusive swap covering `target` out of `proofs`
+ * pays: that of every proof its selection can pick.
+ */
+export const selectionInputFee = (
+  wallet: LoadedWallet,
+  proofs: ReadonlyArray<PricedProof>,
+  target: number,
+): number =>
+  inputFeeForProofs(wallet, selectableForTarget(wallet, proofs, target));
 
 /**
  * Proof count of the split a swap produces for `amount` from the bound

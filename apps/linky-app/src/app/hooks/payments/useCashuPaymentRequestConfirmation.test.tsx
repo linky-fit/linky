@@ -3,16 +3,16 @@ import { MintUrl } from "@linky-fit/linkshu";
 import React, { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import type { CashuPaymentRequestMessageInfo } from "../../lib/paymentRequestMessage";
+import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import type {
   PaymentRequestQuote,
   QuotePaymentRequestOutcome,
-} from "../../state/wallet/payments";
+} from "@linky-fit/linky-core/state/wallet/payments";
 import {
   needsPaymentRequestConfirmation,
   useCashuPaymentRequestConfirmation,
   type ReviewedCashuPaymentRequest,
-} from "./useCashuPaymentRequestConfirmation";
+} from "@linky-fit/linky-core/react/wallet/useCashuPaymentRequestConfirmation";
 
 const request = (amount: number | null): CashuPaymentRequestMessageInfo => ({
   amount,
@@ -249,6 +249,7 @@ describe("useCashuPaymentRequestConfirmation", () => {
         _tag: "NeedsMintMove",
         fromMint: MintUrl.make("https://source.example"),
         toMint: MintUrl.make("https://mint.example"),
+        amountSat: 100,
       }),
     });
     await hook.review(100);

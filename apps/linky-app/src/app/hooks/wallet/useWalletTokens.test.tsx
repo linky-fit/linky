@@ -17,12 +17,12 @@ import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
 import { act, useEffect } from "react";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createTransferFixture } from "../../../testUtils/cashuInventory";
+import { createTransferFixture } from "@linky-fit/linky-core/testing/cashuInventory";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import type {
   RecoverTokensOutcome,
   TokensCommands,
-} from "../../state/wallet/tokens";
+} from "@linky-fit/linky-core/state/wallet/tokens";
 import {
   useTokenContactSend,
   useTokenRecovery,
@@ -40,20 +40,22 @@ const { fake, inventory, navigateTo, ui } = vi.hoisted(() => {
   };
 });
 vi.mock("../../../hooks/useRouting", () => ({ navigateTo }));
-vi.mock("../shell", async () =>
+vi.mock("@linky-fit/linky-core/react/shell", async () =>
   (await import("../../../testUtils/shellHooks")).shellHooksMock({
     pushToast: ui.pushToast,
     setStatus: ui.setStatus,
     t: (key) => key,
   }),
 );
-vi.mock("./useWalletInventory", () => ({
+vi.mock("@linky-fit/linky-core/react/wallet/useWalletInventory", () => ({
   useWalletBalance: () => ({ cashuBalance: 100 }),
   useWalletInventory: () => inventory,
 }));
-vi.mock("../../state/wallet/tokens", async (importOriginal) => {
+vi.mock("@linky-fit/linky-core/state/wallet/tokens", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../../state/wallet/tokens")>();
+    await importOriginal<
+      typeof import("@linky-fit/linky-core/state/wallet/tokens")
+    >();
   const { AsyncResult, Atom } = await import("effect/reactivity");
   return {
     ...actual,

@@ -27,9 +27,9 @@ import React from "react";
 import {
   useContacts,
   useNpubMessageContactInfo,
-} from "../app/hooks/contacts/useDisplayContacts";
-import { buildUnknownContactId } from "../app/hooks/messages/contactIdentity";
-import { useEffectiveProfile } from "../app/hooks/profile/useEffectiveProfile";
+} from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
+import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import {
   useHiddenListingKeys,
@@ -37,36 +37,36 @@ import {
   useSetListingHidden,
   useSetListingPaused,
   useSetListingPinned,
-} from "../app/hooks/useListingMarks";
-import { useListingRecords } from "../app/hooks/useLinksync";
+} from "@linky-fit/linky-core/react/collaboration/useListingMarks";
+import { useListingRecords } from "@linky-fit/linky-core/react/useLinksync";
 import {
   useAttachListingToChat,
   useSharedListingOfMessage,
-} from "../app/hooks/useSharedListing";
+} from "@linky-fit/linky-core/react/collaboration/useSharedListing";
 import {
   formatListingPrice,
   listingOfRecord,
   listingPriceFollowsDisplayUnit,
-} from "../app/lib/listings";
+} from "@linky-fit/linky-core/lib/listings";
 import {
   listingAudienceLabel,
   listingAudienceOfRecord,
   type ListingAudience,
-} from "../app/lib/listingAudience";
+} from "@linky-fit/linky-core/lib/listingAudience";
 import {
   useAllPeerListings,
   type PeerListing,
-} from "../app/hooks/useCollaboration";
-import { useStrangerProfile } from "../app/hooks/profile/useStrangerProfile";
-import { blockListAtom } from "../app/state/contacts/blockList";
-import { contactGroupsAtom } from "../app/state/contacts/readModel";
-import { currentPubkeyAtom } from "../app/state/session/session";
+} from "@linky-fit/linky-core/react/collaboration/useCollaboration";
+import { useStrangerProfile } from "@linky-fit/linky-core/react/profile/useStrangerProfile";
+import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
+import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { ListingImage } from "../components/ListingImage";
 import { UnitCyclePressable } from "../components/UnitCyclePressable";
 import { navigateTo } from "../hooks/useRouting";
-import { isDeletedContact } from "../utils/contactName";
-import { firstName } from "../utils/formatting";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
+import { firstName } from "@linky-fit/linky-core/utils/formatting";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 
 interface ListingDetailPageProps {
   author: Pubkey;
@@ -74,6 +74,8 @@ interface ListingDetailPageProps {
   /** The message whose copy of the listing to show, instead of the live one. */
   messageId: MessageId | null;
 }
+
+const openChat = (id: string) => navigateTo({ route: "chat", id });
 
 const asContactId = (id: unknown): ContactId | null => {
   const result = ContactId.fromUnknown(id);
@@ -199,7 +201,7 @@ export function ListingDetailPage({
   // Writing to an author who is not a contact keeps them an unknown sender until the user adds them.
   const blocked = useAtomValue(blockListAtom).includes(author);
   const unknownChatId = blocked ? null : buildUnknownContactId(author);
-  const attachListingToChat = useAttachListingToChat();
+  const attachListingToChat = useAttachListingToChat(openChat);
   const setListingPinned = useSetListingPinned();
   const setListingPaused = useSetListingPaused();
   const pinned = usePinnedListingKeys().has(listingKey(author, listingId));

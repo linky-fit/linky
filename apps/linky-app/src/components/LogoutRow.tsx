@@ -1,6 +1,6 @@
 import { Button, Dialog, ListRow } from "@linky-fit/ui";
 import { useState } from "react";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 interface LogoutRowProps {
   /** An unsynced device loses changes and funds that never reached a server. */

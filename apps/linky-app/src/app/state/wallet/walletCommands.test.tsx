@@ -4,18 +4,21 @@ import { Effect, Schema } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { usePaymentsCommands } from "../../hooks/wallet/paymentUi";
+import { usePaymentsCommands } from "@linky-fit/linky-core/react/wallet/paymentUi";
 import {
   makeTestAppRegistry,
   openTestEvolu,
-  signedInSession,
 } from "../../../testUtils/appRegistry";
-import { makeLightningInvoice } from "../../../testUtils/lightningInvoice";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
+import { makeLightningInvoice } from "@linky-fit/linky-core/testing/lightningInvoice";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import { linkshuRuntimeAtom } from "../linkshu/runtime";
-import { walletRepositoryAtom } from "../session/store";
-import { paymentsCommandsAtom, type PaymentsCommands } from "./payments";
+import { linkshuRuntimeAtom } from "@linky-fit/linky-core/state/linkshu/runtime";
+import { walletRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
+import {
+  paymentsCommandsAtom,
+  type PaymentsCommands,
+} from "@linky-fit/linky-core/state/wallet/payments";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
@@ -23,7 +26,7 @@ vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
   openLinkyEvolu: () => Promise.resolve({}),
   openLinkyStore,
 }));
-vi.mock("../../migrations/linkshuStorageMigration", () => ({
+vi.mock("@linky-fit/linky/platform/linkshuStorageMigration.web", () => ({
   migrateLegacyCashuLocalState: () => {},
 }));
 vi.mock("../../../platform/identitySecrets", () => ({

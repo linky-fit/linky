@@ -6,13 +6,26 @@ const HEX_64 = /^[0-9a-f]{64}$/;
 
 // A 64-hex string is not necessarily a point on the curve; an off-curve
 // "pubkey" would make key derivation throw deep inside a send or unwrap.
-const isOnCurve = (hex: string): boolean => {
+const liftsOntoCurve = (hex: string): boolean => {
   try {
     schnorr.utils.lift_x(BigInt(`0x${hex}`));
     return true;
   } catch {
     return false;
   }
+};
+
+const CURVE_CHECK_CAPACITY = 10_000;
+const curveChecks = new Map<string, boolean>();
+
+// lift_x is BigInt math, which Hermes runs ~1 ms a key; lists check the same keys again and again.
+const isOnCurve = (hex: string): boolean => {
+  const known = curveChecks.get(hex);
+  if (known !== undefined) return known;
+  const onCurve = liftsOntoCurve(hex);
+  if (curveChecks.size >= CURVE_CHECK_CAPACITY) curveChecks.clear();
+  curveChecks.set(hex, onCurve);
+  return onCurve;
 };
 
 export const Pubkey = Schema.String.check(

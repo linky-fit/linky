@@ -5,27 +5,32 @@ import {
   useAtomValue,
 } from "@linky-fit/linkstr-react";
 import React from "react";
-import { ContactId } from "../../../evoluIds";
+import { ContactId } from "@linky-fit/linky-core/lib/evoluIds";
 import { navigateTo } from "../../../hooks/useRouting";
 import type { Route } from "../../../types/route";
-import { CONTACTS_GUIDE_STEPS } from "../../lib/contactsGuideSteps";
+import {
+  CONTACTS_GUIDE_STEPS,
+  type ContactsGuideStepView,
+} from "@linky-fit/linky-core/lib/contactsGuideSteps";
+import {
+  contactsGuideDoneByTask,
+  followContactsGuide,
+  type ContactsGuideVisit,
+} from "@linky-fit/linky-core/lib/contactsGuideFollow";
+import { contactsGuideSelector } from "../../lib/contactsGuideSelector";
 import {
   hasLinkyNameAtom,
   hasListingsAtom,
-} from "../../state/contacts/onboarding";
+} from "@linky-fit/linky-core/state/contacts/onboarding";
 import {
   contactsGuideAtom,
   contactsGuideHighlightRectAtom,
   contactsGuideTargetContactIdAtom,
-} from "../../state/shell/guide";
-import { topupAmountAtom } from "../../state/wallet/topup";
-import type {
-  ContactRowLike,
-  ContactsGuideKey,
-  ContactsGuideStep,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/state/shell/guide";
+import { topupAmountAtom } from "@linky-fit/linky-core/state/wallet/topup";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import { useBeacon } from "../useBeacon";
-import { useStopContactsGuide } from "./useContactsGuideControls";
+import { useStopContactsGuide } from "@linky-fit/linky-core/react/guide/useContactsGuideControls";
 
 /** The tutorial's sample top-up, so the guide can show a real invoice; a typed amount wins. */
 const SAMPLE_TOPUP_AMOUNT = "10000";
@@ -84,17 +89,17 @@ export const useContactsGuide = ({
   );
   const stopContactsGuide = useStopContactsGuide();
 
-  // Tasks the guide ends on its own once the user completes them.
-  const doneByTask = React.useMemo<Partial<Record<ContactsGuideKey, boolean>>>(
-    () => ({
-      backup_keys: contactsOnboardingHasBackedUpKeys,
-      linky_name: hasLinkyName,
-      listings: hasListings,
-      message: contactsOnboardingHasSentMessage,
-      pay: contactsOnboardingHasPaid,
-      support: contactsOnboardingHasSupported,
-      topup: cashuBalance > 0,
-    }),
+  const doneByTask = React.useMemo(
+    () =>
+      contactsGuideDoneByTask({
+        cashuBalance,
+        hasBackedUpKeys: contactsOnboardingHasBackedUpKeys,
+        hasLinkyName,
+        hasListings,
+        hasPaid: contactsOnboardingHasPaid,
+        hasSentMessage: contactsOnboardingHasSentMessage,
+        hasSupported: contactsOnboardingHasSupported,
+      }),
     [
       cashuBalance,
       contactsOnboardingHasBackedUpKeys,
@@ -179,7 +184,7 @@ export const useContactsGuide = ({
     };
 
     return CONTACTS_GUIDE_STEPS[contactsGuide.task].map(
-      (step): ContactsGuideStep => ({
+      (step): ContactsGuideStepView & { ensure: () => void } => ({
         ...step,
         ensure: () =>
           ensureRoute(step.route, step.showsTarget ? targetContactId : null),
@@ -232,144 +237,41 @@ export const useContactsGuide = ({
     }
   }, [contactsGuide, contactsGuideActiveStep]);
 
-  const contactsGuidePrevRouteRef = React.useRef<{
-    id: string | null;
-    kind: Route["kind"];
-  } | null>(null);
+  const contactsGuidePrevRouteRef = React.useRef<ContactsGuideVisit | null>(
+    null,
+  );
 
   React.useEffect(() => {
+    const current = { kind: route.kind, contactId: getRouteContactId(route) };
     if (!contactsGuide || !contactsGuideActiveStep?.step) {
-      contactsGuidePrevRouteRef.current = {
-        kind: route.kind,
-        id: getRouteContactId(route) ? String(getRouteContactId(route)) : null,
-      };
+      contactsGuidePrevRouteRef.current = current;
       return;
     }
 
     const prev = contactsGuidePrevRouteRef.current;
-    const current = {
-      kind: route.kind,
-      id: getRouteContactId(route) ? String(getRouteContactId(route)) : null,
-    };
-
     contactsGuidePrevRouteRef.current = current;
 
-    const id = contactsGuideActiveStep.step.id;
-
-    const goToStep = (step: number) => {
+    const follow = followContactsGuide({
+      beaconEnabled,
+      current,
+      guide: contactsGuide,
+      prev,
+      stepId: contactsGuideActiveStep.step.id,
+      taskDone: doneByTask[contactsGuide.task] ?? false,
+    });
+    if (follow.targetContactId) {
+      setContactsGuideTargetContactId(follow.targetContactId);
+    }
+    if (follow.step === null) {
+      stopContactsGuide();
+    } else if (follow.step !== undefined) {
+      const step = follow.step;
       setContactsGuide((prevGuide) => {
         if (!prevGuide) return prevGuide;
         if (prevGuide.task !== contactsGuide.task) return prevGuide;
         if (prevGuide.step === step) return prevGuide;
         return { ...prevGuide, step };
       });
-    };
-
-    const transition = (from: Route["kind"], to: Route["kind"]) =>
-      Boolean(prev && prev.kind === from && current.kind === to);
-
-    // A contact card opens the conversation; that contact is the guide's
-    // target from then on.
-    if (
-      (contactsGuide.task === "pay" ||
-        contactsGuide.task === "message" ||
-        contactsGuide.task === "groups") &&
-      transition("contacts", "chat") &&
-      current.id
-    ) {
-      setContactsGuideTargetContactId(ContactId.orThrow(current.id));
-    }
-
-    if (id === "add_contact_1" && transition("contacts", "profile")) {
-      goToStep(1);
-    }
-    if (id === "add_contact_2" && transition("profile", "contacts")) {
-      goToStep(2);
-    }
-    if (id === "add_contact_3" && transition("contacts", "contactNew")) {
-      goToStep(3);
-    }
-    if (
-      id === "add_contact_4" &&
-      prev &&
-      prev.kind === "contactNew" &&
-      current.kind !== "contactNew"
-    ) {
-      stopContactsGuide();
-    }
-
-    if (id === "topup_1" && transition("contacts", "wallet")) goToStep(1);
-    if (id === "topup_2" && transition("wallet", "topup")) goToStep(2);
-    if (id === "topup_3" && transition("topup", "topupInvoice")) goToStep(3);
-
-    if (id === "pay_1" && transition("contacts", "chat")) goToStep(1);
-    if (id === "pay_2" && transition("chat", "contactPay")) goToStep(2);
-
-    if (id === "message_1" && transition("contacts", "chat")) goToStep(1);
-
-    if (id === "linky_name_1" && transition("contacts", "profile")) {
-      goToStep(1);
-    }
-    if (id === "linky_name_2" && transition("profile", "profileEdit")) {
-      goToStep(2);
-    }
-
-    if (id === "groups_1" && transition("contacts", "chat")) goToStep(1);
-    if (id === "groups_2" && transition("chat", "contactEdit")) goToStep(2);
-    // Saving or leaving the edit form ends the group part; what is left is
-    // mentioning the group in a conversation.
-    if (
-      id === "groups_3" &&
-      prev &&
-      prev.kind === "contactEdit" &&
-      current.kind !== "contactEdit"
-    ) {
-      goToStep(3);
-    }
-
-    if (
-      (id === "proxy_payment_1" || id === "beacon_1" || id === "listings_1") &&
-      transition("contacts", "collaboration")
-    ) {
-      goToStep(1);
-    }
-    if (
-      id === "proxy_payment_2" &&
-      transition("collaboration", "proxyPayments")
-    ) {
-      goToStep(2);
-    }
-    if (id === "listings_2" && transition("collaboration", "listings")) {
-      goToStep(2);
-    }
-    if (id === "listings_3" && transition("listings", "listingNew")) {
-      goToStep(3);
-    }
-    if (id === "beacon_2" && transition("collaboration", "cash")) {
-      goToStep(2);
-    }
-    if (id === "beacon_3" && beaconEnabled && !contactsGuide.doneAtStart) {
-      goToStep(3);
-    }
-
-    if (
-      (id === "backup_keys_1" || id === "support_1") &&
-      transition("contacts", "settings")
-    ) {
-      goToStep(1);
-    }
-    if (id === "support_2" && transition("settings", "settingsSupport")) {
-      goToStep(2);
-    }
-    if (
-      id === "backup_keys_2" &&
-      transition("settings", "settingsMasterKeys")
-    ) {
-      goToStep(2);
-    }
-
-    if (!contactsGuide.doneAtStart && doneByTask[contactsGuide.task]) {
-      stopContactsGuide();
     }
   }, [
     beaconEnabled,
@@ -382,8 +284,9 @@ export const useContactsGuide = ({
     setContactsGuide,
   ]);
 
-  const contactsGuideActiveSelector =
-    contactsGuideActiveStep?.step.selector ?? null;
+  const contactsGuideActiveSelector = contactsGuideActiveStep?.step
+    ? contactsGuideSelector(contactsGuideActiveStep.step.target)
+    : null;
   const contactsGuideActiveStepId = contactsGuideActiveStep?.step.id ?? null;
 
   React.useEffect(() => {

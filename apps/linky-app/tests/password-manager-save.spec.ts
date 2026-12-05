@@ -1,11 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { NOSTR_SLIP39_SEED_STORAGE_KEY } from "../src/utils/constants";
-import { deriveNostrKeysFromSlip39 } from "../src/utils/slip39Nostr";
+import { NOSTR_SLIP39_SEED_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
+import { deriveNostrKeysFromSlip39 } from "@linky-fit/linky-core/utils/slip39Nostr";
 import { MOBILE_VIEWPORT, setBaseStorage } from "./helpers/appState";
 import { addContactByNpub } from "./helpers/contacts";
 import { watchAppErrors } from "./helpers/diagnostics";
 import { createSeedIdentity } from "./helpers/identity";
 import { stubFiatRates } from "./helpers/network";
+import { expectRoute, onExpoBuild, openRoute } from "./helpers/routes";
+import { guided, shown } from "./helpers/targets";
 
 // The unsupported result is covered by passwordManager.test.ts and MasterKeysPage.test.tsx.
 for (const { serviceWorkers, saveResult } of [
@@ -51,7 +53,8 @@ for (const { serviceWorkers, saveResult } of [
       }, saveResult);
 
       await page.goto("/");
-      if (serviceWorkers === "allow") {
+      // The Expo web build has no service worker yet.
+      if (serviceWorkers === "allow" && !onExpoBuild()) {
         await expect
           .poll(() =>
             page.evaluate(() => navigator.serviceWorker.controller !== null),
@@ -61,9 +64,12 @@ for (const { serviceWorkers, saveResult } of [
       await page.getByRole("button", { name: "Create a profile" }).click();
       await page.getByRole("button", { name: "Continue" }).click();
       await page.getByRole("button", { name: "Confirm profile" }).click();
-      await expect(
-        page.locator("[data-guide='contact-add-button']"),
-      ).toBeVisible();
+      // The Expo app opens the wallet after onboarding, the Vite app the contacts.
+      if (onExpoBuild()) await expectRoute(page, "wallet");
+      else
+        await expect(
+          page.locator("[data-guide='contact-add-button']"),
+        ).toBeVisible();
 
       const seed = await page.evaluate(
         (key) => localStorage.getItem(key),
@@ -103,14 +109,18 @@ for (const { serviceWorkers, saveResult } of [
       };
       assertNoSeedRequests();
 
-      await page.goto("/#settings/master-keys");
-      await page.getByRole("button", { name: "Save to passwords" }).click();
+      await openRoute(page, "settings/master-keys");
+      await shown(
+        page.getByRole("button", { name: "Save to passwords" }),
+      ).click();
       await expect(
-        page.getByText(
-          saveResult === "saved"
-            ? "Password manager save requested."
-            : "Password manager save failed.",
-          { exact: true },
+        shown(
+          page.getByText(
+            saveResult === "saved"
+              ? "Password manager save requested."
+              : "Password manager save failed.",
+            { exact: true },
+          ),
         ),
       ).toBeVisible();
       expect(
@@ -134,25 +144,30 @@ for (const { serviceWorkers, saveResult } of [
         const contact = await createSeedIdentity();
         const contactId = await addContactByNpub(page, contact.npub);
         const message = "First message after signing up";
-        await page.locator('[data-guide="chat-input"]').fill(message);
-        await page.locator('[data-guide="chat-send"]').click();
-        await expect(
+        await guided(page, "chat-input").fill(message);
+        await guided(page, "chat-send").click();
+        const bubble = shown(
           page.getByTestId("chat-bubble").filter({ hasText: message }),
-        ).toBeVisible();
+        );
+        const expectChat = () =>
+          onExpoBuild()
+            ? expectRoute(page, `chat/${contactId}`)
+            : expect(page).toHaveURL(new RegExp(`#chat/${contactId}$`));
+        await expect(bubble).toBeVisible();
 
         await page.reload();
-        await expect(page).toHaveURL(new RegExp(`#chat/${contactId}$`));
-        await expect(
-          page.getByTestId("chat-bubble").filter({ hasText: message }),
-        ).toBeVisible();
-        await page.goto("/#contacts");
-        const contactCard = page.locator('[data-guide="contact-card"]');
+        await expectChat();
+        await expect(bubble).toBeVisible();
+        await openRoute(page, "contacts");
+        const contactCard = shown(
+          page.locator(
+            '[data-guide="contact-card"], [data-testid^=contact-row-]',
+          ),
+        );
         await expect(contactCard).toHaveCount(1);
         await contactCard.click();
-        await expect(page).toHaveURL(new RegExp(`#chat/${contactId}$`));
-        await expect(
-          page.getByTestId("chat-bubble").filter({ hasText: message }),
-        ).toBeVisible();
+        await expectChat();
+        await expect(bubble).toBeVisible();
         assertNoSeedRequests();
       }
       errors.assertClean();

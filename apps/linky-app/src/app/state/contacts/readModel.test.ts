@@ -6,15 +6,18 @@ import { describe, expect, it, vi } from "vitest";
 import {
   makeTestAppRegistry,
   openTestEvolu,
-  signedInSession,
 } from "../../../testUtils/appRegistry";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
-import { serializeContactGroups } from "../../../utils/contactGroups";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
+import { serializeContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
 import {
   contactsRepositoryAtom,
   conversationsRepositoryAtom,
-} from "../session/store";
-import { contactGroupsAtom, contactsAtom } from "./readModel";
+} from "@linky-fit/linky-core/state/session/store";
+import {
+  contactGroupsAtom,
+  contactsAtom,
+} from "@linky-fit/linky-core/state/contacts/readModel";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({

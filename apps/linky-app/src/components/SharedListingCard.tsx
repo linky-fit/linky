@@ -2,7 +2,7 @@ import type { SharedListing } from "@linky-fit/linkstr";
 import { Icon, Pill, Pressable, Row, Stack, Text } from "@linky-fit/ui";
 import React from "react";
 import { useTranslation } from "../app/hooks/shell";
-import { useListingPriceText } from "../app/hooks/useCollaboration";
+import { useListingPriceText } from "@linky-fit/linky-core/react/collaboration/useCollaboration";
 import { ListingImage } from "./ListingImage";
 
 interface SharedListingCardProps {

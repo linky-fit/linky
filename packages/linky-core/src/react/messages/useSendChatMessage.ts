@@ -1,0 +1,323 @@
+import {
+  ClientId,
+  ImageMessageDraft,
+  MessageText,
+  OutboxRef,
+  type PrivateImage,
+  Pubkey,
+  RumorId,
+  sharedListingMessageText,
+  TextMessageDraft,
+  type SharedListing,
+  UnixSeconds,
+} from "@linky-fit/linkstr";
+import { useLinkstrCommands } from "@linky-fit/linkstr-react";
+import { Cause, Result, Exit, Schema } from "effect";
+import React from "react";
+import { reportAppLog } from "../../inspector/appLog";
+import { nowSeconds } from "../../utils/time";
+import { makeLocalId } from "../../utils/validation";
+import {
+  chatAttachmentErrorKey,
+  privateImageMessageContent,
+} from "../../lib/privateImageMessage";
+import type {
+  AppendLocalNostrMessage,
+  ContactIdentityRowLike,
+  UpdateLocalNostrMessage,
+} from "../../types/appTypes";
+import type { ReplyContext } from "../../state/messages/chat";
+import { resolveNostrChatIdentity } from "../../lib/contactIdentity";
+import type { I18nKey, Translate } from "../../i18n/index";
+import type { PickedFile } from "../../lib/privateImageUpload";
+import { browserReportsOffline } from "../../utils/browserState";
+
+const isPubkey = Schema.is(Pubkey);
+const isRumorId = Schema.is(RumorId);
+const decodeMessageText = Schema.decodeUnknownResult(MessageText);
+
+export type { ReplyContext };
+
+/** Sending images: the app's checks on a file, and its encrypted upload. */
+export interface ChatPrivateImages<F extends PickedFile = File> {
+  readonly rejectionOf: (file: F) => I18nKey | null;
+  readonly upload: (
+    file: F,
+    auth: { readonly privateKey: Uint8Array },
+  ) => Promise<PrivateImage>;
+}
+
+interface SendChatMessageOptions<F extends PickedFile> {
+  clearDraft?: boolean;
+  clearReplyContext?: boolean;
+  imageFile?: F | null;
+  replyContext?: ReplyContext | null;
+  text?: string;
+}
+
+interface UseSendChatMessageParams<
+  TRoute extends { kind: string },
+  TContact extends ContactIdentityRowLike,
+  F extends PickedFile,
+> {
+  appendLocalNostrMessage: AppendLocalNostrMessage;
+  /** Sent with the draft, under it as the note; never with an image or a given `text`. */
+  attachedListing: SharedListing | null;
+  chatDraft: string;
+  clearAttachedListing: () => void;
+  chatSendIsBusy: boolean;
+  currentNsec: string | null;
+  route: TRoute;
+  replyContext: ReplyContext | null;
+  /** The reply context as just set, which the rendered one may lag behind. */
+  readReplyContext: () => ReplyContext | null;
+  selectedContact: TContact | null;
+  setReplyContext: React.Dispatch<React.SetStateAction<ReplyContext | null>>;
+  setChatDraft: React.Dispatch<React.SetStateAction<string>>;
+  setChatSendIsBusy: React.Dispatch<React.SetStateAction<boolean>>;
+  setStatus: React.Dispatch<React.SetStateAction<string | null>>;
+  t: Translate;
+  triggerChatScrollToBottom: (messageId?: string) => void;
+  updateLocalNostrMessage: UpdateLocalNostrMessage;
+  /** Null where images cannot be sent; an image send then fails. */
+  privateImages: ChatPrivateImages<F> | null;
+  /** Records a message the outbox took, e.g. in the push debug log. */
+  reportEnqueued?:
+    | ((enqueued: { clientId: ClientId; rumorId: RumorId }) => void)
+    | undefined;
+}
+
+/** `stored`: the message is in the conversation but the outbox did not take it, so it is not on its way. */
+export type ChatSendOutcome = "enqueued" | "failed" | "stored";
+
+export const useSendChatMessage = <
+  TRoute extends { kind: string },
+  TContact extends ContactIdentityRowLike,
+  F extends PickedFile = File,
+>({
+  appendLocalNostrMessage,
+  attachedListing,
+  chatDraft,
+  chatSendIsBusy,
+  clearAttachedListing,
+  currentNsec,
+  route,
+  replyContext,
+  readReplyContext,
+  selectedContact,
+  setReplyContext,
+  setChatDraft,
+  setChatSendIsBusy,
+  setStatus,
+  t,
+  triggerChatScrollToBottom,
+  updateLocalNostrMessage,
+  privateImages,
+  reportEnqueued,
+}: UseSendChatMessageParams<TRoute, TContact, F>) => {
+  const { enqueueOutbox } = useLinkstrCommands();
+
+  return React.useCallback(
+    async (options?: SendChatMessageOptions<F>): Promise<ChatSendOutcome> => {
+      if (
+        route.kind !== "chat" &&
+        route.kind !== "contactPay" &&
+        route.kind !== "bankPaymentOffer"
+      )
+        return "failed";
+      if (!selectedContact) return "failed";
+
+      const imageFile = options?.imageFile ?? null;
+      const sharedListing =
+        imageFile || options?.text !== undefined ? null : attachedListing;
+      const note = (options?.text ?? chatDraft).trim();
+      const text = sharedListing
+        ? sharedListingMessageText(sharedListing, note)
+        : note;
+      if (!text && !imageFile) return "failed";
+
+      if (!currentNsec) {
+        setStatus(t("profileMissingNpub"));
+        return "failed";
+      }
+
+      if (chatSendIsBusy) return "failed";
+
+      if (imageFile && !privateImages) return "failed";
+      const rejectionKey =
+        imageFile && privateImages
+          ? privateImages.rejectionOf(imageFile)
+          : null;
+      if (rejectionKey) {
+        setStatus(t(rejectionKey));
+        return "failed";
+      }
+
+      setChatSendIsBusy(true);
+
+      try {
+        const identity = await resolveNostrChatIdentity(
+          currentNsec,
+          selectedContact,
+        );
+        if (!identity || !isPubkey(identity.contactPubHex)) {
+          setStatus(t("chatMissingContactNpub"));
+          return "failed";
+        }
+        const { contactPubHex, myPubHex, privBytes } = identity;
+
+        const clientId = ClientId.make(makeLocalId());
+        const image =
+          imageFile && privateImages
+            ? await privateImages.upload(imageFile, { privateKey: privBytes })
+            : null;
+        const messageContent = image ? privateImageMessageContent(image) : text;
+        const activeReplyContext =
+          options?.replyContext ?? readReplyContext() ?? replyContext ?? null;
+        const activeReplyToId = (activeReplyContext?.replyToId ?? "").trim();
+        const replyTo = isRumorId(activeReplyToId)
+          ? activeReplyToId
+          : undefined;
+        const rootId =
+          (activeReplyContext?.rootMessageId ?? "").trim() || replyTo;
+        const root =
+          replyTo !== undefined && isRumorId(rootId) ? rootId : undefined;
+        const clearReplyContextIfCurrent = () => {
+          if (!activeReplyToId) return;
+          setReplyContext((previous) => {
+            const previousReplyToId = (previous?.replyToId ?? "").trim();
+            return previousReplyToId === activeReplyToId ? null : previous;
+          });
+        };
+        const createdAtSec = UnixSeconds.make(nowSeconds());
+
+        let draft: TextMessageDraft | ImageMessageDraft;
+        if (image) {
+          draft = new ImageMessageDraft({
+            to: contactPubHex,
+            image,
+            clientId,
+            sentAt: createdAtSec,
+            ...(replyTo === undefined ? {} : { replyTo }),
+            ...(root === undefined ? {} : { root }),
+          });
+        } else {
+          const content = decodeMessageText(text);
+          if (Result.isFailure(content)) {
+            throw new Error("invalid message text");
+          }
+          draft = new TextMessageDraft({
+            to: contactPubHex,
+            content: content.success,
+            clientId,
+            sentAt: createdAtSec,
+            ...(replyTo === undefined ? {} : { replyTo }),
+            ...(root === undefined ? {} : { root }),
+          });
+        }
+
+        const appended = appendLocalNostrMessage({
+          contactId: String(selectedContact.id),
+          direction: "out",
+          content: messageContent,
+          wrapId: `pending:${clientId}`,
+          rumorId: null,
+          pubkey: myPubHex,
+          createdAtSec,
+          status: "pending",
+          clientId,
+          ...(activeReplyContext?.replyToId
+            ? {
+                replyToId: activeReplyContext.replyToId,
+                replyToContent: activeReplyContext.replyToContent,
+                rootMessageId:
+                  (activeReplyContext.rootMessageId ?? "").trim() ||
+                  activeReplyContext.replyToId,
+              }
+            : {}),
+        });
+        const pendingId = appended.id;
+        if (!pendingId) throw new Error("failed to persist message");
+        const written = await appended.written;
+        if (!written.ok) throw new Error(written.error);
+        triggerChatScrollToBottom(pendingId);
+        const clearDraft = options?.clearDraft !== false;
+        if (clearDraft) setChatDraft("");
+        if (sharedListing) clearAttachedListing();
+        if (options?.clearReplyContext ?? clearDraft) {
+          clearReplyContextIfCurrent();
+        }
+
+        const exit = await enqueueOutbox({
+          op:
+            draft instanceof ImageMessageDraft
+              ? { _tag: "chat.image", draft }
+              : { _tag: "chat.text", draft },
+          ref: OutboxRef.make(`message:${pendingId}`),
+        });
+        if (Exit.isFailure(exit)) {
+          setStatus(`${t("errorPrefix")}: ${Cause.pretty(exit.cause)}`);
+          return "stored";
+        }
+
+        updateLocalNostrMessage(pendingId, { rumorId: exit.value.rumorId });
+        if (sharedListing) {
+          reportAppLog({
+            tag: "listings.sharedSent",
+            summary: `Shared listing sent: ${sharedListing.listing.side}`,
+            links: {
+              contact: String(selectedContact.id),
+              message: pendingId,
+              pubkey: sharedListing.author,
+              rumor: exit.value.rumorId,
+            },
+            payload: {
+              hasImage: sharedListing.listing.image !== undefined,
+              hasNote: note !== "",
+              listingId: sharedListing.listing.id,
+            },
+          });
+        }
+
+        reportEnqueued?.({ clientId, rumorId: exit.value.rumorId });
+
+        if (browserReportsOffline()) {
+          setStatus(t("chatQueued"));
+        }
+        return "enqueued";
+      } catch (e) {
+        const attachmentErrorKey = chatAttachmentErrorKey(e);
+        setStatus(
+          attachmentErrorKey
+            ? t(attachmentErrorKey)
+            : `${t("errorPrefix")}: ${String(e ?? "unknown")}`,
+        );
+        return "failed";
+      } finally {
+        setChatSendIsBusy(false);
+      }
+    },
+    [
+      appendLocalNostrMessage,
+      attachedListing,
+      chatDraft,
+      chatSendIsBusy,
+      clearAttachedListing,
+      currentNsec,
+      readReplyContext,
+      replyContext,
+      route.kind,
+      selectedContact,
+      enqueueOutbox,
+      setReplyContext,
+      setChatDraft,
+      setChatSendIsBusy,
+      setStatus,
+      t,
+      triggerChatScrollToBottom,
+      updateLocalNostrMessage,
+      privateImages,
+      reportEnqueued,
+    ],
+  );
+};

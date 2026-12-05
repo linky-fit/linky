@@ -1,6 +1,6 @@
 import { Button, CameraPreview, Dialog, MediaFrame, Row } from "@linky-fit/ui";
 import React from "react";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { AVATAR_SIZE_PX } from "../utils/image";
 
 interface SelfieCaptureModalProps {

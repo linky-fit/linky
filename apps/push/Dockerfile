@@ -14,6 +14,7 @@ COPY apps/push/package.json apps/push/package.json
 COPY apps/onchain-operator/package.json apps/onchain-operator/package.json
 COPY apps/linky-site/package.json apps/linky-site/package.json
 COPY apps/ui-book/package.json apps/ui-book/package.json
+COPY apps/linky/package.json apps/linky/package.json
 COPY apps/linky-app/package.json apps/linky-app/package.json
 COPY packages/identity/package.json packages/identity/package.json
 COPY packages/linkauth/package.json packages/linkauth/package.json
@@ -22,6 +23,7 @@ COPY packages/linksync/package.json packages/linksync/package.json
 COPY packages/config/package.json packages/config/package.json
 COPY packages/linkstr/package.json packages/linkstr/package.json
 COPY packages/linkstr-react/package.json packages/linkstr-react/package.json
+COPY packages/linky-core/package.json packages/linky-core/package.json
 COPY packages/domain/package.json packages/domain/package.json
 COPY packages/proxy-payment/package.json packages/proxy-payment/package.json
 COPY packages/ui/package.json packages/ui/package.json

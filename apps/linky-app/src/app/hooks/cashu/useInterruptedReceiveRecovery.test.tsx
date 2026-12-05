@@ -1,10 +1,10 @@
 import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { DecodedToken, encodeToken, TokenTransfer } from "@linky-fit/linkshu";
-import { createTransferFixture } from "../../../testUtils/cashuInventory";
+import { createTransferFixture } from "@linky-fit/linky-core/testing/cashuInventory";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import type { LocalNostrMessage } from "../../types/appTypes";
-import { useInterruptedReceiveRecovery } from "./useInterruptedReceiveRecovery";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import { useInterruptedReceiveRecovery } from "@linky-fit/linky-core/react/wallet/useInterruptedReceiveRecovery";
 
 const transfer = (
   id: string,

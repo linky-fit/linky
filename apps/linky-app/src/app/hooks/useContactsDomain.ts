@@ -5,18 +5,19 @@ import {
   useAtomValue,
 } from "@linky-fit/linkstr-react";
 import React from "react";
-import { isStatusFilterValue } from "../../nostrStatus";
+import { isStatusFilterValue } from "@linky-fit/linky-core/lib/nostrStatus";
 import type { Route } from "../../types/route";
-import { activeContactGroupAtom } from "../state/contacts/contactsList";
+import { activeContactGroupAtom } from "@linky-fit/linky-core/state/contacts/contactsList";
 import {
   contactGroupsAtom,
   contactRowsAtom,
   contactsAtom,
   conversationRowsAtom,
-} from "../state/contacts/readModel";
-import { useConversationArchiveMigration } from "../migrations/useConversationArchiveMigration";
-import { useHiddenListingsMigration } from "../migrations/useHiddenListingsMigration";
-import { hiddenListingsRepositoryAtom } from "../state/session/store";
+} from "@linky-fit/linky-core/state/contacts/readModel";
+import { useConversationArchiveMigration } from "@linky-fit/linky-core/react/migrations/useConversationArchiveMigration";
+import { useHiddenListingsMigration } from "@linky-fit/linky-core/react/collaboration/useHiddenListingsMigration";
+import { hiddenListingsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
 
 interface UseContactsDomainParams {
   accountHydrated: boolean;
@@ -47,6 +48,7 @@ export const useContactsDomain = ({
     hiddenListingsRepository: useAtomSuspense(hiddenListingsRepositoryAtom)
       .value,
     hydrated: accountHydrated,
+    kv: useAtomValue(platformAtom).kv,
   });
 
   const contacts = useAtomValue(contactsAtom);

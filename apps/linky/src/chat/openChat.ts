@@ -1,0 +1,80 @@
+import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
+import { useChatReadCursorSync } from "@linky-fit/linky-core/react/messages/useChatReadCursorSync";
+import { useObservedSeenReceiptSync } from "@linky-fit/linky-core/react/messages/useObservedSeenReceiptSync";
+import { useIsFocused } from "expo-router";
+import { Atom } from "effect/reactivity";
+import { useCallback, useEffect, useRef } from "react";
+import { useAppActive } from "../shell/useAppActive";
+
+interface OpenChat {
+  readonly id: string;
+  /** The ids of the rows on screen since the chat last came into focus in the foreground. */
+  readonly observedIds: ReadonlySet<string>;
+}
+
+/** The conversation whose screen is focused; null when none is. */
+const openChatAtom = Atom.keepAlive(Atom.make<OpenChat | null>(null));
+
+const NOTHING_OBSERVED: ReadonlySet<string> = new Set();
+
+export const useOpenChatId = (): string | null =>
+  useAtomValue(openChatAtom)?.id ?? null;
+
+/**
+ * Marks `chatId` as the conversation on screen while its screen is focused,
+ * and collects the rows on screen while it is focused in the foreground,
+ * starting over each time it comes back to both. Returns the list's
+ * `onViewableKeysChange`.
+ */
+export const useObserveOpenChat = (
+  chatId: string,
+): ((keys: ReadonlyArray<string>) => void) => {
+  const focused = useIsFocused();
+  const active = useAppActive();
+  const setOpenChat = useAtomSet(openChatAtom);
+  const onScreen = useRef<ReadonlyArray<string>>([]);
+  useEffect(() => {
+    if (!focused) return;
+    setOpenChat({
+      id: chatId,
+      observedIds: active ? new Set(onScreen.current) : NOTHING_OBSERVED,
+    });
+  }, [active, chatId, focused, setOpenChat]);
+  useEffect(() => {
+    if (!focused) return;
+    return () =>
+      setOpenChat((current) => (current?.id === chatId ? null : current));
+  }, [chatId, focused, setOpenChat]);
+  return useCallback(
+    (keys) => {
+      onScreen.current = keys;
+      if (!focused || !active) return;
+      setOpenChat((current) =>
+        current?.id !== chatId ||
+        keys.every((key) => current.observedIds.has(key))
+          ? current
+          : {
+              id: chatId,
+              observedIds: new Set([...current.observedIds, ...keys]),
+            },
+      );
+    },
+    [active, chatId, focused, setOpenChat],
+  );
+};
+
+type ReadCursorParams = Parameters<typeof useChatReadCursorSync>[0];
+type SeenReceiptParams = Parameters<typeof useObservedSeenReceiptSync>[0];
+
+/**
+ * Advances the focused conversation's read cursor and reports to the peer
+ * what its screen has shown, both recomputed from the rows observed so far.
+ */
+export const useOpenChatReadSync = (
+  params: Omit<ReadCursorParams & SeenReceiptParams, "observedIds">,
+): void => {
+  const observedIds =
+    useAtomValue(openChatAtom)?.observedIds ?? NOTHING_OBSERVED;
+  useChatReadCursorSync({ ...params, observedIds });
+  useObservedSeenReceiptSync({ ...params, observedIds });
+};

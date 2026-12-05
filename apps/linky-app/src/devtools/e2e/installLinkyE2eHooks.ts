@@ -21,16 +21,19 @@ import {
   readRecurringPaymentOrder,
 } from "@linky-fit/recurring-payment";
 import { Effect } from "effect";
-import { recurringPaymentUpdate } from "../../app/lib/recurringPaymentStore";
-import { platformAtom } from "../../app/state/platform";
-import { evoluAtom, type OpenedEvolu } from "../../app/state/session/evolu";
+import { recurringPaymentUpdate } from "@linky-fit/linky-core/lib/recurringPaymentStore";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import {
+  evoluAtom,
+  type OpenedEvolu,
+} from "@linky-fit/linky-core/state/session/evolu";
 import {
   readLinkyStore,
   setMessagesRotation,
-} from "../../app/state/session/store";
-import { makeLocalStorageKeyValueStore } from "../../platform/linkshu/localStorageKeyValueStore";
+} from "@linky-fit/linky-core/state/session/store";
+import { makeWalletKeyValueStore } from "../../platform/linkshu/localStorageKeyValueStore";
 import { clientInspectorStore } from "../inspector/clientInspectorStore";
-import type { CollectedInspectorRow } from "../inspector/inspectorRows";
+import type { CollectedInspectorRow } from "@linky-fit/linky-core/inspector/inspectorRows";
 import {
   seedAccountHistory,
   type AccountHistory,
@@ -152,7 +155,7 @@ export const installLinkyE2eHooks = (
     return owner;
   };
   const getLinkyStore = () => readLinkyStore(registry);
-  const walletStore = makeLocalStorageKeyValueStore();
+  const walletStore = makeWalletKeyValueStore();
   window.__linkyE2E = {
     setMessagesRotation: (enabled) => {
       if (!registry.get(platformAtom).config.isE2e)

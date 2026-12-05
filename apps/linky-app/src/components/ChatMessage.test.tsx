@@ -14,26 +14,31 @@ import {
 } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import type { BankPaymentOfferInfo } from "@linky-fit/proxy-payment";
-import type { CashuPaymentRequestMessageInfo } from "../app/lib/paymentRequestMessage";
-import { serializePrivateImageMessage } from "../app/lib/privateImageMessage";
-import type { CashuTokenMessageInfo } from "../app/lib/tokenMessageInfo";
-import type { LocalNostrMessage } from "../app/types/appTypes";
+import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
+import { serializePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
+import type { CashuTokenMessageInfo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import {
   ChatMessage,
   type MessageContactsGroupAssignment,
   type NpubMessageContactInfo,
 } from "./ChatMessage";
 
-vi.mock("../app/lib/privateImageMessage", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../app/lib/privateImageMessage")>();
-  return {
-    ...actual,
-    decryptPrivateImageMessage: vi.fn(
-      async () => new Blob(["img"], { type: "image/jpeg" }),
-    ),
-  };
-});
+vi.mock(
+  "@linky-fit/linky-core/lib/privateImageMessage",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("@linky-fit/linky-core/lib/privateImageMessage")
+      >();
+    return {
+      ...actual,
+      decryptPrivateImageMessage: vi.fn(
+        async () => new Blob(["img"], { type: "image/jpeg" }),
+      ),
+    };
+  },
+);
 
 vi.mock("../devtools/inspector", () => ({
   reportInspectorRows: vi.fn(),
@@ -44,6 +49,12 @@ const { cycleDisplayCurrencyMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("../app/hooks/shell", async () =>
+  (await import("../testUtils/shellHooks")).shellHooksMock({
+    allowedDisplayCurrencies: ["sat", "btc"],
+    cycleDisplayCurrency: cycleDisplayCurrencyMock,
+  }),
+);
+vi.mock("@linky-fit/linky-core/react/shell", async () =>
   (await import("../testUtils/shellHooks")).shellHooksMock({
     allowedDisplayCurrencies: ["sat", "btc"],
     cycleDisplayCurrency: cycleDisplayCurrencyMock,

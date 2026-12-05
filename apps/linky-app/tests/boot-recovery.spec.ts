@@ -5,10 +5,12 @@ import { wordlist } from "@scure/bip39/wordlists/english.js";
 import { generateSecretKey, nip19 } from "nostr-tools";
 import { setBaseStorage, MOBILE_VIEWPORT } from "./helpers/appState";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
-import { addContactByNpub } from "./helpers/contacts";
+import { addContactByNpub, savedContactRows } from "./helpers/contacts";
 import { topUp } from "./helpers/wallet";
-import { BOOT_DIAGNOSTIC_TEST_PHRASES } from "../src/utils/bootDiagnosticSecrets.fixture";
+import { BOOT_DIAGNOSTIC_TEST_PHRASES } from "@linky-fit/linky/platform/bootDiagnosticSecrets.fixture";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
+import { onExpoBuild, openRoute } from "./helpers/routes";
+import { shown } from "./helpers/targets";
 import { EVOLU_RELAY_URL } from "./helpers/stack";
 import {
   EVOLU_WORKER_BUNDLE,
@@ -126,8 +128,12 @@ test("recovers when the authenticated app never commits", async ({ page }) => {
     },
     [nsec, mnemonic],
   );
+  // Metro names the worker Db-<hash>.js, which the Vite matcher does not cover.
+  const databaseWorker = onExpoBuild()
+    ? EVOLU_WORKER_BUNDLE
+    : EVOLU_WORKER_REQUEST;
   // A database worker that never loads leaves the app waiting on it.
-  await page.route(EVOLU_WORKER_REQUEST, () => {
+  await page.route(databaseWorker, () => {
     databaseWorkerRequests += 1;
   });
 
@@ -139,8 +145,8 @@ test("recovers when the authenticated app never commits", async ({ page }) => {
   expect(databaseWorkerRequests).toBeGreaterThanOrEqual(1);
 
   await test.step("a database worker that fails to load offers the temporary session", async () => {
-    await page.unroute(EVOLU_WORKER_REQUEST);
-    await page.route(EVOLU_WORKER_REQUEST, (route) => route.abort());
+    await page.unroute(databaseWorker);
+    await page.route(databaseWorker, (route) => route.abort());
     await page.reload();
     await expect(
       page.getByRole("heading", { name: "Boot error" }),
@@ -155,6 +161,9 @@ test("Evolu's SQLite rides out a pool lock failure before or after other acquisi
   page,
 }) => {
   await page.setViewportSize(MOBILE_VIEWPORT);
+  const contactCards = shown(
+    page.locator('[data-guide="contact-card"], [data-testid^=contact-row-]'),
+  );
   await setBaseStorage(page);
   await setSeedLoginStorage(page, await createSeedIdentity());
   await page.addInitScript((relay) => {
@@ -166,8 +175,8 @@ test("Evolu's SQLite rides out a pool lock failure before or after other acquisi
   await page.goto("/#wallet");
   await expect(page.getByLabel("Available balance")).toBeVisible();
   await addContactByNpub(page, (await createSeedIdentity()).npub);
-  await page.goto("/#contacts");
-  await expect(page.locator('[data-guide="contact-card"]')).toHaveCount(1);
+  await openRoute(page, "contacts");
+  await expect(contactCards).toHaveCount(1);
 
   let faults = 0;
   page.on("console", (message) => {
@@ -208,13 +217,13 @@ test("Evolu's SQLite rides out a pool lock failure before or after other acquisi
       const faultsBefore = faults;
       failureTiming = timing;
       await page.reload();
-      await expect(page.locator('[data-guide="contact-card"]')).toHaveCount(1);
+      await expect(contactCards).toHaveCount(1);
       // A reload would load the faulty worker again and count another fault.
       expect(faults).toBe(faultsBefore + 1);
     });
   }
   await page.reload();
-  await expect(page.locator('[data-guide="contact-card"]')).toHaveCount(1);
+  await expect(contactCards).toHaveCount(1);
 });
 
 // One test covers both shell branches: an old previous attempt is redacted in
@@ -328,7 +337,7 @@ test("shows saved contacts and balance on the first paint of a returning boot wi
   });
   await addContactByNpub(page, (await createSeedIdentity()).npub);
   await page.goto("/#contacts");
-  await expect(page.locator('[data-guide="contact-card"]')).toHaveCount(1);
+  await expect(savedContactRows(page)).toHaveCount(1);
 
   await page.addInitScript(() => {
     const flags = { sawEmptyContacts: false, sawZeroBalance: false };
@@ -354,7 +363,7 @@ test("shows saved contacts and balance on the first paint of a returning boot wi
   });
 
   await page.reload();
-  await expect(page.locator('[data-guide="contact-card"]')).toHaveCount(1);
+  await expect(savedContactRows(page)).toHaveCount(1);
   const contactsFlags = await page.evaluate(() =>
     Reflect.get(window, "__linkyBootFlashFlags"),
   );

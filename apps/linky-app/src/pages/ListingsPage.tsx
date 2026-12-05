@@ -19,28 +19,31 @@ import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import {
   usePeerListings,
   type PeerListing,
-} from "../app/hooks/useCollaboration";
-import { useListingRecords } from "../app/hooks/useLinksync";
+} from "@linky-fit/linky-core/react/collaboration/useCollaboration";
+import { useListingRecords } from "@linky-fit/linky-core/react/useLinksync";
 import {
   useSetListingHidden,
   useSetListingPaused,
   useSetListingPinned,
-} from "../app/hooks/useListingMarks";
-import { formatListingPrice, listingOfRecord } from "../app/lib/listings";
+} from "@linky-fit/linky-core/react/collaboration/useListingMarks";
+import {
+  formatListingPrice,
+  listingOfRecord,
+} from "@linky-fit/linky-core/lib/listings";
 import {
   listingAudienceLabel,
   listingAudienceOfRecord,
-} from "../app/lib/listingAudience";
-import { contactGroupsAtom } from "../app/state/contacts/readModel";
-import { currentPubkeyAtom } from "../app/state/session/session";
-import type { DisplayAmountOptions } from "../utils/displayAmounts";
+} from "@linky-fit/linky-core/lib/listingAudience";
+import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import type { DisplayAmountOptions } from "@linky-fit/linky-core/utils/displayAmounts";
 import {
   FloatingActionButton,
   floatingActionButtonClearance,
 } from "../components/FloatingActionButton";
 import { ListingThumbnail } from "../components/ListingImage";
 import { navigateTo } from "../hooks/useRouting";
-import type { I18nKey, Translate } from "../i18n";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 
 const Price = ({ children }: { children: string }) => (
   <Text variant="label" bold numberOfLines={1} flexShrink={1} textAlign="right">

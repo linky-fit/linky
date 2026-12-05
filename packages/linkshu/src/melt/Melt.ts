@@ -9,6 +9,7 @@ import {
   InsufficientFunds,
   MintRejected,
   MintUnreachable,
+  MaxTotalExceeded,
   PaymentFailed,
   PaymentPending,
   QuoteExpired,
@@ -802,8 +803,9 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
     /**
      * The proofs a swap of `amount` spends, chosen up front so its input fee
      * is known: the swap picks among these alone, so it pays at most their
-     * fee. Fails before anything moves when the inputs it mints plus that fee
-     * exceed `limit.maxTotal`, or when a proof's keyset fee is unknown.
+     * fee. Fails before anything moves: with `MaxTotalExceeded` when the
+     * inputs it mints plus that fee exceed `limit.maxTotal`, with
+     * `PaymentFailed` when a proof's keyset fee is unknown.
      */
     const offerWithin = (
       wallet: LoadedWallet,
@@ -811,7 +813,10 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
       amount: number,
       limit: { readonly maxTotal: number; readonly quoteId: QuoteId },
       mint: MintUrl,
-    ): Effect.Effect<ReadonlyArray<StoredProof>, PaymentFailed> =>
+    ): Effect.Effect<
+      ReadonlyArray<StoredProof>,
+      PaymentFailed | MaxTotalExceeded
+    > =>
       Effect.gen(function* () {
         const notSent = (detail: string) =>
           new PaymentFailed({ mint, quoteId: limit.quoteId, detail });
@@ -831,10 +836,13 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
         const chosen = new Set(send.map((proof) => proof.secret));
         const offered = spendable.filter((proof) => chosen.has(proof.secret));
         if (offered.length === 0) return spendable;
-        if (required + inputFeeForProofs(wallet, send) > limit.maxTotal) {
-          return yield* notSent(
-            "the melt would cost more than its maximum total; nothing was sent",
-          );
+        const total = required + inputFeeForProofs(wallet, send);
+        if (total > limit.maxTotal) {
+          return yield* new MaxTotalExceeded({
+            mint,
+            total: Amount.make(total),
+            maxTotal: Amount.make(limit.maxTotal),
+          });
         }
         return offered;
       });

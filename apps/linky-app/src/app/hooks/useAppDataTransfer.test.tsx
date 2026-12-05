@@ -11,21 +11,16 @@ import { createId } from "@linky-fit/linksync";
 import { Effect, Schema } from "effect";
 import { act, useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { en } from "../../i18n/en";
+import { en } from "@linky-fit/linky-core/i18n/en";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
-import { useAppDataTransfer } from "./useAppDataTransfer";
+import { useAppDataTransfer } from "@linky-fit/linky-core/react/settings/useAppDataTransfer";
+import { isCancelledShareError } from "../../platform/fileExport";
 
 const mocks = vi.hoisted(() => ({
   saveFile: vi.fn<(file: { fileName: string }) => Promise<void>>(
     async () => undefined,
   ),
 }));
-
-vi.mock("../../platform/fileExport", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../platform/fileExport")>();
-  return { ...actual, saveFile: mocks.saveFile };
-});
 
 type WalletImports = Pick<
   Parameters<typeof useAppDataTransfer>[0],
@@ -70,6 +65,8 @@ const mount = async (
       ...wallet,
       pushToast,
       t: (key) => en[key],
+      saveFile: mocks.saveFile,
+      isCancelledShareError,
     });
     useEffect(() => {
       transfer = api;

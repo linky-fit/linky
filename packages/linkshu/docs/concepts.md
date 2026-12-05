@@ -69,11 +69,11 @@ A mint answer that never arrived is not a guess either: `Validation` changes onl
 
 ## Resuming interrupted operations
 
-`melt`, `topup`, and `autoswap` persist their operation before the network call that could strand funds, so a crash, a closed tab, or a lost response leaves a `pending` record that is finished later, on any device that syncs the stores. Nothing looks at those records until you run the resumer: `Melt.resumePending` (one `MeltResumeResult` per melt with `held` inputs), `Topup.resumePending()` (one scoped `TopupHandle` per topup), `Autoswap.resumePendingClaims` (one `AutoswapClaimResult` per swap).
+`melt`, `topup`, and `autoswap` persist their operation before the network call that could strand funds, so a crash, a closed tab, or a lost response leaves a `pending` record that is finished later, on any device that syncs the stores. Nothing looks at those records until you run the resumer: `Melt.resumePending` (one `MeltResumeResult` per melt with `held` inputs), `Topup.resumePending()` (one scoped `TopupHandle` per topup it starts watching), `Autoswap.resumePendingClaims` (one `AutoswapClaimResult` per swap it works on).
 
 Rules shared by all three:
 
-- Run them once when your runtime comes up and again whenever connectivity returns. Running one over the same record twice is safe.
+- Run them once when your runtime comes up and again whenever connectivity returns or the app comes back to the foreground. Running one over the same record twice is safe, also while an earlier run, a `Topup.start` or an `Autoswap.claim` is still working: within one runtime, a topup or autoswap some call is already working on is left to it, so no two calls ask the mint to mint the same quote.
 - They never fail. A mint that cannot be reached shows up in the per-record result and the record stays `pending`.
 - Only the mint's own answer retires a record. Local quote expiry is never an unlock deadline: a quote past `expiresAt` that the mint still reports pending stays pending, because the payment may yet settle. A quote without a mint-stated expiry gets a 24 h deadline, after which a mint-confirmed `UNPAID` closes it.
 - Resumed minting reuses the counter slot recorded on the operation, so an interrupted claim never mints twice; a quote the mint already issued is reclaimed via NUT-09.

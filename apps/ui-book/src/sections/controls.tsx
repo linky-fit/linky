@@ -23,6 +23,15 @@ export const controls: Section = {
         <UI.Button loading>Loading</UI.Button>
       </UI.Row>
     ),
+    FloatingActionButton: () => (
+      <UI.Stack height={160} borderRadius="$card" backgroundColor="$surface">
+        <UI.FloatingActionButton
+          icon="UserPlus"
+          label="Add contact"
+          onPress={() => {}}
+        />
+      </UI.Stack>
+    ),
     IconButton: () => (
       <UI.Row flexWrap="wrap">
         <UI.IconButton

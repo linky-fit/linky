@@ -21,6 +21,7 @@ import type {
   AppMessageDraft,
   BankOfferDraft,
   DiscoverActiveProfilesOptions,
+  FetchProfileOptions,
   ListingsDraft,
   NostrConnectRequest,
   OutboxRef,
@@ -89,6 +90,10 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
     run(Effect.flatMap(PaymentNotices, (notices) => notices.send(draft))),
   sendSeenReceipt: (draft: SeenReceiptDraft) =>
     run(Effect.flatMap(SeenReceipts, (receipts) => receipts.send(draft))),
+  sendLatestSeenReceipt: (draftNow: () => SeenReceiptDraft | null) =>
+    run(
+      Effect.flatMap(SeenReceipts, (receipts) => receipts.sendLatest(draftNow)),
+    ),
   sendBankOffer: (draft: BankOfferDraft) =>
     run(Effect.flatMap(BankOffers, (bankOffers) => bankOffers.send(draft))),
   sendAppMessage: (draft: AppMessageDraft) =>
@@ -103,8 +108,12 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
     run(Effect.flatMap(Profiles, (profiles) => profiles.publishStatus(draft))),
   republishOwnProfile: () =>
     run(Effect.flatMap(Profiles, (profiles) => profiles.republishOwnProfile())),
-  fetchProfile: (pubkey: Pubkey) =>
-    run(Effect.flatMap(Profiles, (profiles) => profiles.fetchProfile(pubkey))),
+  fetchProfile: (pubkey: Pubkey, options?: FetchProfileOptions) =>
+    run(
+      Effect.flatMap(Profiles, (profiles) =>
+        profiles.fetchProfile(pubkey, options),
+      ),
+    ),
   fetchProfiles: (pubkeys: ReadonlyArray<Pubkey>) =>
     run(
       Effect.flatMap(Profiles, (profiles) => profiles.fetchProfiles(pubkeys)),

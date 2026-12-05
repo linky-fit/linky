@@ -42,13 +42,16 @@ vi.mock("@linky-fit/linkstr-react", () => ({
         : null,
   useLinkstrCommands: () => ({ fetchProfile: vi.fn() }),
 }));
-vi.mock("../app/state/session/session", () => ({
+vi.mock("@linky-fit/linky-core/state/session/session", () => ({
   currentNpubAtom: { id: "currentNpub" },
   currentNsecAtom: { id: "currentNsec" },
 }));
-import { currentNpubAtom, currentNsecAtom } from "../app/state/session/session";
+import {
+  currentNpubAtom,
+  currentNsecAtom,
+} from "@linky-fit/linky-core/state/session/session";
 
-vi.mock("../app/hooks/useLinkstrProfileSync", () => ({
+vi.mock("@linky-fit/linky-core/react/useLinkstrProfileSync", () => ({
   fetchAndCacheProfile: async () => null,
 }));
 
@@ -58,7 +61,7 @@ vi.mock("../app/hooks/shell", async () =>
     pushToast,
   }),
 );
-vi.mock("../app/hooks/profile/useEffectiveProfile", () => ({
+vi.mock("@linky-fit/linky-core/react/profile/useEffectiveProfile", () => ({
   useEffectiveProfile: () => ({
     effectiveMyLightningAddress: "me@linky.fit",
     effectiveProfileName: "Me Myself",

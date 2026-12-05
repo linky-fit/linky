@@ -4,14 +4,19 @@ import { Effect } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makeWebPlatformPorts } from "../../../platform/ports.web";
+import { makeTestAppRegistry } from "../../../testUtils/appRegistry";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import {
-  makeTestAppRegistry,
-  signedInSession,
-} from "../../../testUtils/appRegistry";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
-import { AppMnemonicUnreadable, evoluAtom, openSessionEvolu } from "./evolu";
-import { sessionAtom } from "./session";
-import { linkyStoreAtom, SessionSignedOut } from "./store";
+  AppMnemonicUnreadable,
+  evoluAtom,
+  openSessionEvolu,
+} from "@linky-fit/linky-core/state/session/evolu";
+import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
+import {
+  linkyStoreAtom,
+  SessionSignedOut,
+} from "@linky-fit/linky-core/state/session/store";
 
 const openLinkyEvolu = vi.hoisted(() => vi.fn(() => Promise.resolve({})));
 const openLinkyStore = vi.hoisted(() => vi.fn());
@@ -52,6 +57,7 @@ const expectTransports = (relayUrls: string[]) =>
   );
 
 beforeEach(() => {
+  vi.stubGlobal("__APP_VERSION__", "test");
   localStorage.clear();
   openLinkyEvolu.mockClear();
   openLinkyStore.mockReset();

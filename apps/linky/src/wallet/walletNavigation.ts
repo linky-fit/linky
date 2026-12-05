@@ -1,0 +1,85 @@
+import { useAtomSet } from "@linky-fit/linkstr-react";
+import type { SaveCashuDestination } from "@linky-fit/linky-core/react/wallet/useSaveCashuFromText";
+import type { ScanDestination } from "@linky-fit/linky-core/react/wallet/useScannedTextHandler";
+import {
+  bankPaymentEditsAtom,
+  bankPaymentPayloadAtom,
+} from "@linky-fit/linky-core/state/wallet/bankPayment";
+import {
+  lnAddressPayAtom,
+  lnAddressPayTargetAtom,
+  lnInvoicePayTargetAtom,
+  type LnAddressPayDraft,
+} from "@linky-fit/linky-core/state/wallet/contactPay";
+import { onchainSendPrefillAtom } from "@linky-fit/linky-core/state/wallet/onchainTransfers";
+import { useMemo } from "react";
+import { openTab, useNavigate, useTabsAtBottom } from "../navigation/navigate";
+
+const EMPTY_LN_ADDRESS_PAY_DRAFT: LnAddressPayDraft = {
+  amount: "",
+  note: "",
+  contactId: null,
+};
+
+/** Where the wallet's flows lead; a payment detail goes into its screen's atom before the screen opens. */
+export const useWalletNavigation = () => {
+  const tabsAtBottom = useTabsAtBottom();
+  const { push, replace } = useNavigate();
+  const setLnAddressTarget = useAtomSet(lnAddressPayTargetAtom);
+  const setLnAddressPayDraft = useAtomSet(lnAddressPayAtom);
+  const setLnInvoiceTarget = useAtomSet(lnInvoicePayTargetAtom);
+  const setBankPaymentPayload = useAtomSet(bankPaymentPayloadAtom);
+  const setBankPaymentEdits = useAtomSet(bankPaymentEditsAtom);
+  const setOnchainSendPrefill = useAtomSet(onchainSendPrefillAtom);
+  return useMemo(() => {
+    const leaveToWallet = () => openTab("wallet", tabsAtBottom);
+    return {
+      leaveToWallet,
+      afterTokenSaved: (destination: SaveCashuDestination) => {
+        if (destination === "wallet") leaveToWallet();
+        else replace({ kind: "cashuTokens" });
+      },
+      openScanned: (destination: ScanDestination) => {
+        switch (destination.route) {
+          case "lnAddressPay":
+            setLnAddressPayDraft(EMPTY_LN_ADDRESS_PAY_DRAFT);
+            setLnAddressTarget(destination.lnAddress);
+            push({ kind: "lnAddressPay" });
+            return;
+          case "lnInvoicePay":
+            setLnInvoiceTarget(destination.invoice);
+            push({ kind: "lnInvoicePay" });
+            return;
+          case "contact":
+            push({ kind: "contact", id: destination.id });
+            return;
+          case "profile":
+            openTab("profile", tabsAtBottom);
+            return;
+          case "bankPayment":
+            setBankPaymentEdits(null);
+            setBankPaymentPayload(destination.spdPayload);
+            push({ kind: "bankPayment" });
+            return;
+          case "onchainSend":
+            setOnchainSendPrefill({
+              payoutAddress: destination.payoutAddress,
+              amount: destination.amount ?? null,
+            });
+            push({ kind: "onchainSend" });
+            return;
+        }
+      },
+    };
+  }, [
+    push,
+    replace,
+    setBankPaymentEdits,
+    setBankPaymentPayload,
+    setLnAddressPayDraft,
+    setLnAddressTarget,
+    setLnInvoiceTarget,
+    setOnchainSendPrefill,
+    tabsAtBottom,
+  ]);
+};

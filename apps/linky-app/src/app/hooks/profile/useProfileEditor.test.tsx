@@ -5,17 +5,15 @@ import type { AtomRegistry } from "effect/reactivity";
 import { nip19 } from "nostr-tools";
 import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  makeTestAppRegistry,
-  signedInSession,
-} from "../../../testUtils/appRegistry";
-import { createSecretKey } from "../../../testUtils/nostrKeys";
+import { makeTestAppRegistry } from "../../../testUtils/appRegistry";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import {
   myProfileAtom,
   myProfileMetadataAtom,
   ownedLightningAddressesAtom,
-} from "../../state/contacts/profiles";
+} from "@linky-fit/linky-core/state/contacts/profiles";
 import { useProfileEditor } from "./useProfileEditor";
 
 const mocks = vi.hoisted(() => ({
@@ -32,28 +30,27 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
     publishStatus: mocks.publishStatus,
   }),
 }));
-vi.mock("../shell", async () =>
+vi.mock("@linky-fit/linky-core/react/shell", async () =>
   (await import("../../../testUtils/shellHooks")).shellHooksMock({
     setStatus: mocks.setStatus,
   }),
 );
 
-vi.mock("./useProxyPaymentCurrencies", () => ({
-  useOwnProxyPaymentCurrencies: () => [],
-}));
+vi.mock(
+  "@linky-fit/linky-core/react/profile/useProxyPaymentCurrencies",
+  () => ({
+    useOwnProxyPaymentCurrencies: () => [],
+  }),
+);
 
 const nsec = nip19.nsecEncode(createSecretKey(3));
 
-vi.mock("../../lib/profilePicture", () => ({
+vi.mock("../../lib/profilePictureUpload", () => ({
   prepareProfilePicture: mocks.prepareProfilePicture,
 }));
 
 vi.mock("../../../profileCache", () => ({
-  cacheProfileAvatarFromUrl: vi.fn(),
-  deleteCachedProfileAvatar: vi.fn(),
-  loadCachedProfile: vi.fn(),
-  saveCachedProfile: vi.fn(),
-  saveCachedStatus: vi.fn(),
+  browserAvatarCache: { cache: vi.fn(), delete: vi.fn(), load: vi.fn() },
 }));
 
 describe("profile editor", () => {

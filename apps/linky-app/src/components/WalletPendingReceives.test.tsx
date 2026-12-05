@@ -1,6 +1,6 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createTransferFixture } from "../testUtils/cashuInventory";
+import { createTransferFixture } from "@linky-fit/linky-core/testing/cashuInventory";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { WalletPendingReceives } from "./WalletPendingReceives";
 

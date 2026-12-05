@@ -16,7 +16,7 @@ import {
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { ContactRowLike } from "../app/types/appTypes";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { ListingDetailPage } from "./ListingDetailPage";
 
@@ -111,39 +111,47 @@ vi.mock("@linky-fit/linkstr-react", () => ({
             ? state.blocked
             : null,
 }));
-vi.mock("../app/state/contacts/blockList", () => ({
+vi.mock("@linky-fit/linky-core/state/contacts/blockList", () => ({
   blockListAtom: { id: "blockList" },
 }));
-vi.mock("../app/state/session/session", () => ({
+vi.mock("@linky-fit/linky-core/state/session/session", () => ({
   currentPubkeyAtom: { id: "currentPubkey" },
 }));
-vi.mock("../app/state/contacts/listings", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../app/state/contacts/listings")>()),
-  peerListingsAtom: { id: "peerListings" },
-}));
-vi.mock("../app/state/contacts/readModel", () => ({
+vi.mock(
+  "@linky-fit/linky-core/state/contacts/listings",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@linky-fit/linky-core/state/contacts/listings")
+    >()),
+    peerListingsAtom: { id: "peerListings" },
+  }),
+);
+vi.mock("@linky-fit/linky-core/state/contacts/readModel", () => ({
   contactGroupsAtom: { id: "contactGroups" },
 }));
-vi.mock("../app/hooks/profile/useStrangerProfile", () => ({
+vi.mock("@linky-fit/linky-core/react/profile/useStrangerProfile", () => ({
   useStrangerProfile: (_npub: string, enabled: boolean) =>
     enabled ? { name: "Carol Seller", pictureUrl: null } : null,
 }));
-import { blockListAtom } from "../app/state/contacts/blockList";
-import { currentPubkeyAtom } from "../app/state/session/session";
-import { peerListingsAtom } from "../app/state/contacts/listings";
-import { contactGroupsAtom } from "../app/state/contacts/readModel";
+import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import { peerListingsAtom } from "@linky-fit/linky-core/state/contacts/listings";
+import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 
 vi.mock("../app/hooks/shell", async () =>
   (await import("../testUtils/shellHooks")).shellHooksMock(),
 );
-vi.mock("../app/hooks/useListingMarks", () => ({
+vi.mock("@linky-fit/linky-core/react/shell", async () =>
+  (await import("../testUtils/shellHooks")).shellHooksMock(),
+);
+vi.mock("@linky-fit/linky-core/react/collaboration/useListingMarks", () => ({
   useHiddenListingKeys: () => state.hidden,
   usePinnedListingKeys: () => state.pinned,
   useSetListingHidden: () => setListingHidden,
   useSetListingPaused: () => setListingPaused,
   useSetListingPinned: () => setListingPinned,
 }));
-vi.mock("../app/hooks/useLinksync", () => ({
+vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useListingRecords: () => [
     {
       ...ownRecord,
@@ -151,7 +159,7 @@ vi.mock("../app/hooks/useLinksync", () => ({
     },
   ],
 }));
-vi.mock("../app/hooks/contacts/useDisplayContacts", () => ({
+vi.mock("@linky-fit/linky-core/react/contacts/useDisplayContacts", () => ({
   useContacts: () => state.contacts,
   useNpubMessageContactInfo: () => (npub: string) => ({
     displayName:
@@ -160,13 +168,13 @@ vi.mock("../app/hooks/contacts/useDisplayContacts", () => ({
     pictureUrl: null,
   }),
 }));
-vi.mock("../app/hooks/profile/useEffectiveProfile", () => ({
+vi.mock("@linky-fit/linky-core/react/profile/useEffectiveProfile", () => ({
   useEffectiveProfile: () => ({
     effectiveProfileName: "Me",
     effectiveProfilePicture: null,
   }),
 }));
-vi.mock("../app/hooks/useSharedListing", () => ({
+vi.mock("@linky-fit/linky-core/react/collaboration/useSharedListing", () => ({
   useAttachListingToChat: () => attachListingToChat,
   useSharedListingOfMessage: () => state.snapshot,
 }));

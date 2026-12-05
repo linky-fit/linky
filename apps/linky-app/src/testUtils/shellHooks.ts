@@ -1,8 +1,8 @@
 import { vi } from "vitest";
 import type * as Shell from "../app/hooks/shell";
-import type { PaidOverlayDetails } from "../app/lib/paidOverlay";
-import type { PushToast } from "../app/state/shell/toasts";
-import type { I18nKey, Lang } from "../i18n";
+import type { PaidOverlayDetails } from "@linky-fit/linky-core/lib/paidOverlay";
+import type { PushToast } from "@linky-fit/linky-core/state/shell/toasts";
+import type { I18nKey, Lang } from "@linky-fit/linky-core/i18n/index";
 import {
   applyAmountInputKey,
   applyAmountInputKeyWithDraft,
@@ -11,7 +11,7 @@ import {
   type DisplayAmountParts,
   type DisplayCurrency,
   type FiatRates,
-} from "../utils/displayAmounts";
+} from "@linky-fit/linky-core/utils/displayAmounts";
 
 interface ShellHooksMockOptions {
   allowedDisplayCurrencies?: readonly DisplayCurrency[];

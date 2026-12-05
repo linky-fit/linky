@@ -12,14 +12,14 @@ import {
   enterScale,
 } from "@linky-fit/ui";
 import React from "react";
-import type { I18nKey, Translate } from "../i18n";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 import {
   describeSiteLogin,
   type PendingSiteLogin,
   type SiteLoginRefusal,
   type SiteLoginRequest,
-} from "../siteLogin";
-import { formatShortNpub } from "../utils/formatting";
+} from "@linky-fit/linky-core/lib/siteLogin";
+import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { LoginIconRing } from "./LoginIconRing";
 
 export type SiteLoginPhase = "confirm" | "busy" | "done";

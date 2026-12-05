@@ -3,10 +3,21 @@ import type { OnchainTransferDirection } from "@linky-fit/onchain-transfer";
 import type { ContactId } from "../../evolu";
 import { navigateTo, returnFromBankPaymentOffer } from "../../hooks/useRouting";
 import type { Route } from "../../types/route";
-import { setBankPaymentOfferMinimized } from "./bankPaymentOfferStorage";
-import { ONCHAIN_TRANSFER_TITLE_KEYS } from "./onchainTransferLabels";
-import type { TopbarButton } from "../types/appTypes";
-import type { I18nKey, Translate } from "../../i18n";
+import { setBankPaymentOfferMinimized } from "@linky-fit/linky/platform/browserBankPaymentOfferStorage.web";
+import { ONCHAIN_TRANSFER_TITLE_KEYS } from "@linky-fit/linky-core/lib/onchainTransferLabels";
+import type { IconName, Tone } from "@linky-fit/ui";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
+
+export interface TopbarButton {
+  /** The tutorial step anchored to the button, as its data-guide value. */
+  guide?: string;
+  icon: IconName;
+  /** A dot on the button, e.g. for something waiting. */
+  indicator?: Tone;
+  isActive?: boolean;
+  label: string;
+  onClick: () => void;
+}
 
 export interface BackActionContext {
   backFromContactNew: () => void;

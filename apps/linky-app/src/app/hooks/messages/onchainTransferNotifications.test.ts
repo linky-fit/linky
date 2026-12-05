@@ -2,13 +2,14 @@
 import { createId } from "@linky-fit/linksync";
 import type { OperatorTransferStatus } from "@linky-fit/onchain-transfer";
 import { describe, expect, it, vi } from "vitest";
+import { navigateTo } from "../../../hooks/useRouting";
 import type { PushToastOptions } from "../../../hooks/useToasts";
-import { onchainTransferUpdateFixture } from "../../../testUtils/onchainTransfers";
+import { onchainTransferUpdateFixture } from "@linky-fit/linky-core/testing/onchainTransfers";
 import type { Route } from "../../../types/route";
 import {
   notifyOnchainTransferUpdate,
   onchainTransferNotice,
-} from "./onchainTransferNotifications";
+} from "@linky-fit/linky-core/lib/onchainTransferNotifications";
 
 const t = (key: string) => `${key} {total} {amount}`;
 const amountText = (amountSat: number) => `${amountSat} sat`;
@@ -79,6 +80,8 @@ describe("notifyOnchainTransferUpdate", () => {
       {
         formatDisplayedAmountText: amountText,
         maybeShowPwaNotification,
+        openOnchainTransfer: (transferId) =>
+          navigateTo({ route: "onchainTransfer", id: transferId }),
         pushToast,
         route: route.kind === "onchainTransfer" ? { ...route, id } : route,
         t: (key) => key,

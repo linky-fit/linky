@@ -1,5 +1,4 @@
 import { decodeNpub, identityFromNsec, WrapId } from "@linky-fit/linkstr";
-import type { WrapInboxEvent } from "@linky-fit/linkstr";
 import {
   useAtomSet,
   useAtomValue,
@@ -19,50 +18,50 @@ import {
   NATIVE_PUSH_ACTION_EVENT,
 } from "../../../platform/nativeBridge";
 import { readClipboardText } from "../../../platform/clipboard";
-import { PENDING_DEEP_LINK_TEXT_STORAGE_KEY } from "../../../utils/constants";
+import { PENDING_DEEP_LINK_TEXT_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { pickFile } from "../../../utils/pickFile";
-import { parseNativeDeepLinkUrl } from "../../../utils/deepLinks";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
+import { parseNativeDeepLinkUrl } from "@linky-fit/linky-core/utils/deepLinks";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import {
   safeLocalStorageGet,
   safeLocalStorageRemove,
   safeLocalStorageSet,
 } from "../../../utils/storage";
-import { useStopContactsGuide } from "../guide/useContactsGuideControls";
-import { useContactsOnboardingProgress } from "../guide/useContactsOnboardingProgress";
-import { buildUnknownContactId } from "../messages/contactIdentity";
-import type { DispatchInboxEvent } from "../messages/useLinkstrInboxSync";
-import type { LnurlAuthResult } from "../useLnurlAuth";
-import type { SiteLoginResult } from "../useSiteLogin";
+import { useStopContactsGuide } from "@linky-fit/linky-core/react/guide/useContactsGuideControls";
+import { useContactsOnboardingProgress } from "@linky-fit/linky-core/react/guide/useContactsOnboardingProgress";
+import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
+import type { DispatchInboxEvent } from "@linky-fit/linky-core/react/messages/useLinkstrInboxSync";
+import type { LnurlAuthResult } from "@linky-fit/linky-core/react/login/useLnurlAuth";
+import type { SiteLoginResult } from "@linky-fit/linky-core/react/login/useSiteLogin";
 import { takeSiteLoginHashLink } from "../../../siteLogin";
-import { isAnimatedQrFrame } from "../../../utils/animatedQr";
-import {
-  onchainOperator,
-  operatorTransferUpdate,
-} from "../../lib/onchainOperator";
+import { isAnimatedQrFrame } from "@linky-fit/linky-core/lib/animatedQr";
+import { operatorTransferUpdate } from "@linky-fit/linky-core/lib/onchainOperator";
+import { onchainOperator } from "../../lib/configuredOnchainOperator";
 import { useOnchainTransfersShown } from "../useOnchainTransfers";
-import { useSetNavIntent } from "../shell/navIntents";
-import { useProvideOwnerCommands } from "../shell/ownerCommands";
+import { useSetNavIntent } from "@linky-fit/linky-core/react/navIntents";
+import { useProvideOwnerCommands } from "@linky-fit/linky-core/react/useProvideOwnerCommands";
+import { useOnboardingBeacon } from "../useBeacon";
 import { useGuideScannerDomain } from "../useGuideScannerDomain";
 import { useScannedTextHandler } from "../useScannedTextHandler";
 import {
-  consumeNotificationOpenDetailFromHash,
+  inboxPeerPubkey,
   readNotificationOpenRoute,
   readNotificationOpenTarget,
-} from "../../lib/notificationOpenTarget";
-import { extractCashuTokenFromText } from "../../lib/tokenText";
+} from "@linky-fit/linky-core/lib/notificationOpenTarget";
+import { consumeNotificationOpenDetailFromHash } from "../../lib/notificationOpenHash";
+import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
 import {
   pendingLightningInvoiceAtom,
   pendingLnurlWithdrawAtom,
-} from "../../state/shell/confirmations";
+} from "@linky-fit/linky-core/state/shell/confirmations";
 import {
   scanCommandsAtom,
   scanEntryPointAtom,
   type ScanEntryPoint,
-} from "../../state/shell/scan";
+} from "@linky-fit/linky-core/state/shell/scan";
 import type { useCashuWalletComposition } from "./useCashuWalletComposition";
 import type { useContactsMessagingComposition } from "./useContactsMessagingComposition";
-import type { Translate } from "../../../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 type CashuWalletCompositionResult = ReturnType<
   typeof useCashuWalletComposition
@@ -72,29 +71,6 @@ type ContactsMessagingCompositionResult = ReturnType<
 >;
 
 const isWrapId = Schema.is(WrapId);
-
-const inboxPeerPubkey = (event: WrapInboxEvent): string | null => {
-  switch (event._tag) {
-    case "ChatMessageReceived":
-    case "ChatMessageDeleted":
-    case "ReactionAdded":
-    case "ReactionRetracted":
-    case "PaymentNoticeReceived":
-    case "BankOfferSnapshotReceived":
-    case "SeenReceiptReceived":
-    case "AppMessageReceived":
-      return event.from;
-    case "OwnChatMessageConfirmed":
-    case "OwnChatMessageDeletionConfirmed":
-    case "OwnBankOfferSnapshotConfirmed":
-    case "OwnSeenReceiptConfirmed":
-      return event.to;
-    case "OwnReactionConfirmed":
-    case "OwnRetractionConfirmed":
-    case "WrapDropped":
-      return null;
-  }
-};
 
 interface QueuedNotificationOpenDetail {
   value: unknown;
@@ -257,6 +233,7 @@ export const useScanNativeComposition = ({
   }, [handleScannedText]);
 
   useContactsOnboardingProgress({
+    beacon: useOnboardingBeacon(),
     cashuBalance,
     contactsCount: contacts.length,
     contactsOnboardingDismissedSynced,

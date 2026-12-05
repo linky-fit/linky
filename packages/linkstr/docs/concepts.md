@@ -46,7 +46,7 @@ Each vertical guide has a **Wire format** section: kind, tags in order, content,
 - **`p` tag order.** A directed rumor tags the recipient first and the author second. Decoders find the peer by position relative to the reader, so the order is part of the format.
 - **`["client", <ClientId>]`.** An idempotency key that exists before the rumor does and comes back on own echoes, so an optimistic row can be matched. It shares the tag name with NIP-89's `client` tag.
 - **`["linky", <value>]`.** Inside a rumor it names a Linky-specific kind (`payment_notice`, `payment_telemetry`, `bank_payment_offer`, `seen_receipt`) and the decoder requires it. On a wrap, `["linky", "push"]` is the plaintext push marker ([push-inbox.md](./push-inbox.md)), set only on a recipient copy; it is a deliberate, minimal metadata leak.
-- **Delivery order.** A two-copy send publishes both wraps to every write relay in parallel; token messages and bank offers publish the recipient copy first and attempt the self copy only after a relay accepted it, except `bank_details_sent`, which publishes the self copy first and the recipient copy only after a relay accepted it.
+- **Delivery order.** A two-copy send publishes both wraps to every write relay in parallel; token messages, bank offers and seen receipts sent with `recipientFirst` publish the recipient copy first and attempt the self copy only after a relay accepted it, except `bank_details_sent`, which publishes the self copy first and the recipient copy only after a relay accepted it.
 - **Kind numbers.** Linky-invented rumor kinds are 24133–24139 and Linky-invented addressable kinds start at 34133; each carries its own `["linky", <value>]` marker and a row in the [kind index](./README.md#kind-index).
 
 ## Branded primitives
@@ -73,15 +73,15 @@ Each is an effect `Schema` with a brand, so a plain `string` does not type-check
 
 Capabilities enter as Effect services and the composition root supplies them:
 
-| Service            | Provides                        | Layer                                             |
-| ------------------ | ------------------------------- | ------------------------------------------------- |
-| `LinkstrIdentity`  | `pubkey`, `secretKey`           | `LinkstrIdentity.fromSecretKey(key)`              |
-| `RelayPolicy`      | `readRelays`, `writeRelays`     | `RelayPolicy.fixed({ readRelays, writeRelays })`  |
-| `NostrTransport`   | `publish`, `subscribe`, `fetch` | `NostrTransportSimplePool` or a stub              |
-| `OutboxStore`      | durable job list                | `OutboxStore.inMemory`, `.fromStringStorage`      |
-| `InboxCursorStore` | persisted backfill cursor       | `InboxCursorStore.inMemory`, `.fromStringStorage` |
-| `Inspector`        | optional diagnostics bus        | `Inspector.live`, `.disabled`, or none            |
-| `RelayHealth`      | per-relay connection snapshot   | `RelayHealth.live`                                |
+| Service            | Provides                                            | Layer                                             |
+| ------------------ | --------------------------------------------------- | ------------------------------------------------- |
+| `LinkstrIdentity`  | `pubkey`, `secretKey`                               | `LinkstrIdentity.fromSecretKey(key)`              |
+| `RelayPolicy`      | `readRelays`, `writeRelays`                         | `RelayPolicy.fixed({ readRelays, writeRelays })`  |
+| `NostrTransport`   | `publish`, `subscribe`, `fetch`, optional `connect` | `NostrTransportSimplePool` or a stub              |
+| `OutboxStore`      | durable job list                                    | `OutboxStore.inMemory`, `.fromStringStorage`      |
+| `InboxCursorStore` | persisted backfill cursor                           | `InboxCursorStore.inMemory`, `.fromStringStorage` |
+| `Inspector`        | optional diagnostics bus                            | `Inspector.live`, `.disabled`, or none            |
+| `RelayHealth`      | per-relay connection snapshot                       | `RelayHealth.live`                                |
 
 Vertical services (`Chat`, `Reactions`, `WrapInbox`, …) are `Context.Service` classes with a static `layer`. `linkstrServices(config)` assembles all of them; `runLinkstr` and the React runtime both call it ([getting-started.md](./getting-started.md#two-ways-to-run)). You only build layers by hand in tests.
 

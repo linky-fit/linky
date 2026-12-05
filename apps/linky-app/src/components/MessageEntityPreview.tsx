@@ -1,9 +1,9 @@
 import { Icon, Row, Text } from "@linky-fit/ui";
 import React from "react";
 import { useDisplayAmounts } from "../app/hooks/shell";
-import type { CashuTokenMessageInfo } from "../app/lib/tokenMessageInfo";
-import { isStandaloneCashuTokenMessage } from "../app/lib/tokenText";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import type { CashuTokenMessageInfo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
+import { isStandaloneCashuTokenMessage } from "@linky-fit/linky-core/lib/tokenText";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { CashuTokenPill } from "./CashuTokenPill";
 import type { NpubMessageContactInfo } from "./ChatMessage";
 import { ContactPill } from "./ContactPill";

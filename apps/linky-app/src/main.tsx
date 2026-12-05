@@ -1,4 +1,6 @@
 import "./platform/browserPolyfills";
+import "./devtools/inspector/installInspectorSink";
+import "./platform/installFormattingLanguage";
 import { Buffer } from "buffer";
 import { Capacitor } from "@capacitor/core";
 import { StrictMode } from "react";
@@ -23,15 +25,23 @@ import {
   type OpfsProbeIssue,
   prepareEvoluWebStorage,
   shouldUseInMemoryEvoluStorage,
-} from "./platform/evoluWebStorage";
+} from "@linky-fit/linky/platform/evoluWebStorage.web";
 import { installIosViewportHeal } from "./platform/iosViewportHeal";
 import {
   finishPendingLogout,
   isLogoutPending,
   onLogoutInAnotherTab,
-} from "./platform/logoutWipe";
-import { decodeBase64Url, encodeBase64Url } from "./utils/base64";
+} from "@linky-fit/linky/platform/logoutWipe.web";
+import {
+  decodeBase64Url,
+  encodeBase64Url,
+} from "@linky-fit/linky-core/utils/base64";
 import { getColorMode } from "./utils/colorMode";
+import {
+  bootErrorText,
+  evoluBootText,
+  temporarySessionText,
+} from "@linky-fit/linky/platform/bootText.web";
 import {
   downloadBootDiagnostics,
   formatBootError,
@@ -39,7 +49,6 @@ import {
   recordBootError,
   recordBootStage,
 } from "./utils/bootDiagnostics";
-import { appendPushDebugLog } from "./utils/pushDebugLog";
 import {
   EVOLU_WIPE_PENDING_STORAGE_KEY,
   readPendingEvoluWipe,
@@ -51,17 +60,25 @@ import {
   tryLocalStorageSet,
 } from "./utils/storage";
 import {
-  handlePwaUpdateAvailable,
-  isApplyingPwaUpdate,
-  recordPwaControllerChange,
-  recordPwaRegistered,
   reloadAfterWalletWork,
   WALLET_WORK_LOCK_NAME,
-} from "./utils/pwaUpdate";
-import { getUnknownErrorMessage, isRecord } from "./utils/unknown";
-import type { EvoluError } from "./evolu";
+} from "@linky-fit/linky/platform/pwaUpdate.web";
+import {
+  getUnknownErrorMessage,
+  isRecord,
+} from "@linky-fit/linky-core/utils/unknown";
+import type { EvoluError } from "@linky-fit/linky-core/state/session/evoluSettings";
+import {
+  evoluBootError,
+  OTHER_TAB_ERRORS,
+} from "@linky-fit/linky/platform/evoluBootError.web";
+import {
+  getErrorName,
+  isBenignFetchAbortError,
+  isClipboardReadPermissionError,
+} from "@linky-fit/linky/platform/benignErrors.web";
 import { isDevBuild, isE2eBuild } from "./platform/buildEnv";
-import { registerServiceWorker } from "./platform/serviceWorker";
+import { startServiceWorker } from "@linky-fit/linky/platform/startServiceWorker.web";
 
 type BufferFromArgs =
   | [arrayLike: ArrayLike<number> | ArrayBufferView]
@@ -179,150 +196,7 @@ if (!getGlobalProcess()) {
   Reflect.set(B.prototype, patchMarker, true);
 })();
 
-const updateSW = registerServiceWorker({
-  onOfflineReady() {
-    appendPushDebugLog("client", "pwa offline ready");
-  },
-  onNeedRefresh() {
-    appendPushDebugLog("client", "pwa update available");
-    void handlePwaUpdateAvailable();
-  },
-  onRegistered(swUrl, registration) {
-    appendPushDebugLog("client", "pwa sw registered", {
-      hasActive: Boolean(registration?.active),
-      hasInstalling: Boolean(registration?.installing),
-      hasWaiting: Boolean(registration?.waiting),
-      scope: registration?.scope ?? null,
-      swUrl,
-    });
-
-    // Workbox does not poll for SW updates. Trigger manual update checks
-    // on a 30s interval plus on focus/visibility/online so an update is
-    // noticed shortly after a deploy. Detected waiting workers fire the
-    // onNeedRefresh callback above, which either auto-applies the update
-    // (fresh untouched single-tab load) or shows the prompt banner.
-    if (!registration) return;
-    const checkForUpdate = () => {
-      if (
-        typeof navigator !== "undefined" &&
-        "onLine" in navigator &&
-        navigator.onLine === false
-      ) {
-        return;
-      }
-      void registration.update().catch((error) => {
-        appendPushDebugLog("client", "pwa sw update check failed", { error });
-      });
-    };
-    setInterval(checkForUpdate, 30_000);
-    if (typeof window !== "undefined") {
-      window.addEventListener("focus", checkForUpdate);
-      window.addEventListener("online", checkForUpdate);
-    }
-    if (typeof document !== "undefined") {
-      document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") checkForUpdate();
-      });
-    }
-    if (registration.waiting) {
-      appendPushDebugLog(
-        "client",
-        "pwa waiting worker present at registration",
-      );
-      void handlePwaUpdateAvailable();
-    }
-  },
-  onRegisterError(error) {
-    appendPushDebugLog("client", "pwa sw register error", { error });
-  },
-});
-recordPwaRegistered(updateSW);
-
-if ("serviceWorker" in navigator) {
-  const hadControllerAtLoad = Boolean(navigator.serviceWorker.controller);
-  appendPushDebugLog("client", "pwa controller snapshot", {
-    hasController: hadControllerAtLoad,
-  });
-
-  navigator.serviceWorker.addEventListener("message", (event) => {
-    appendPushDebugLog("client", "pwa sw message", {
-      data: event.data,
-    });
-  });
-
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
-    recordPwaControllerChange();
-    appendPushDebugLog("client", "pwa controller change", {
-      hasController: Boolean(navigator.serviceWorker.controller),
-    });
-    // An update accepted in another tab activated a new SW for every tab.
-    // Reload so this tab doesn't keep running old assets against the new
-    // SW's purged precache. Skipped on first install (no controller at
-    // load) and in the tab that initiated the update (it reloads itself).
-    if (hadControllerAtLoad && !isApplyingPwaUpdate()) {
-      reloadAfterWalletWork();
-    }
-  });
-
-  void navigator.serviceWorker.ready
-    .then(async (reg) => {
-      appendPushDebugLog("client", "pwa sw ready", {
-        hasActive: Boolean(reg.active),
-        scope: reg.scope,
-      });
-
-      if ("caches" in globalThis) {
-        const keys = await caches.keys();
-        const relevant = keys.filter(
-          (k) => k.includes("workbox") || k.includes("linky"),
-        );
-        appendPushDebugLog("client", "pwa cache keys", {
-          keys: relevant,
-        });
-      }
-    })
-    .catch((error) => {
-      appendPushDebugLog("client", "pwa sw ready error", { error });
-    });
-}
-
-const getErrorName = (value: unknown): string | null => {
-  if (value instanceof DOMException) {
-    return value.name;
-  }
-  if (value instanceof Error) {
-    return value.name;
-  }
-  if (!isRecord(value)) {
-    return null;
-  }
-  const name = value.name;
-  return typeof name === "string" ? name : null;
-};
-
-const isClipboardReadPermissionError = (value: unknown): boolean => {
-  const name = getErrorName(value);
-  const message = getUnknownErrorMessage(value, "").toLowerCase();
-
-  if (name !== "NotAllowedError") {
-    return false;
-  }
-
-  return message.includes("readtext") && message.includes("permission denied");
-};
-
-const isBenignFetchAbortError = (value: unknown): boolean => {
-  const name = getErrorName(value);
-  const message = getUnknownErrorMessage(value, "").toLowerCase();
-
-  if (name === "AbortError") return true;
-  // Safari surfaces aborted/cancelled fetches as plain `TypeError: Load failed`
-  // or `Fetch is aborted` — both are benign during navigation / tab suspension.
-  if (message.includes("fetch is aborted")) return true;
-  if (name === "TypeError" && message === "load failed") return true;
-
-  return false;
-};
+startServiceWorker({ dev: isDevBuild });
 
 let appHasMounted = false;
 
@@ -411,68 +285,6 @@ const recoverFromLocalDynamicImportFetch = async (
   return true;
 };
 
-const getBootErrorText = () => {
-  const language = navigator.language.toLowerCase();
-  if (language.startsWith("cs")) {
-    return {
-      details: "Podrobnosti",
-      download: "Stáhnout diagnostiku",
-      reload: "Vyčistit cache a načíst znovu",
-      stage: "Aplikace se zastavila ve fázi",
-      temporary: "Pokračovat v dočasné relaci",
-      temporaryDescription:
-        "Lokální úložiště neodpovídá. Dočasná relace načte synchronizovaná data, ale nové změny se na tomto zařízení neuloží.",
-      title: "Chyba při spuštění",
-    };
-  }
-  if (language.startsWith("de")) {
-    return {
-      details: "Details",
-      download: "Diagnose herunterladen",
-      reload: "Cache leeren und neu laden",
-      stage: "Die App wurde in dieser Phase angehalten",
-      temporary: "Mit temporärer Sitzung fortfahren",
-      temporaryDescription:
-        "Der lokale Speicher antwortet nicht. Synchronisierte Daten werden geladen, neue Änderungen aber nicht auf diesem Gerät gespeichert.",
-      title: "Startfehler",
-    };
-  }
-  if (language.startsWith("pt")) {
-    return {
-      details: "Detalhes",
-      download: "Baixar diagnóstico",
-      reload: "Limpar cache e recarregar",
-      stage: "O aplicativo parou na etapa",
-      temporary: "Continuar em uma sessão temporária",
-      temporaryDescription:
-        "O armazenamento local não responde. Uma sessão temporária carrega os dados sincronizados, mas as novas alterações não ficam salvas neste aparelho.",
-      title: "Erro ao iniciar",
-    };
-  }
-  if (language.startsWith("sk")) {
-    return {
-      details: "Podrobnosti",
-      download: "Stiahnuť diagnostiku",
-      reload: "Vyčistiť cache a načítať znova",
-      stage: "Aplikácia sa zastavila vo fáze",
-      temporary: "Pokračovať v dočasnej relácii",
-      temporaryDescription:
-        "Lokálne úložisko neodpovedá. Dočasná relácia načíta synchronizované dáta, ale nové zmeny sa na tomto zariadení neuložia.",
-      title: "Chyba pri spustení",
-    };
-  }
-  return {
-    details: "Details",
-    download: "Download diagnostics",
-    reload: "Clear cache and reload",
-    stage: "The app stopped at stage",
-    temporary: "Continue with temporary session",
-    temporaryDescription:
-      "Local storage is not responding. Synced data will load, but new changes will not be saved on this device.",
-    title: "Boot error",
-  };
-};
-
 const bootTheme = themes[getColorMode()];
 
 const bootFont = (
@@ -506,7 +318,7 @@ const renderBootError = (error: unknown, source: string) => {
   const root = document.getElementById("root");
   if (!root) return;
 
-  const text = getBootErrorText();
+  const text = bootErrorText(navigator.language);
   const snapshot = getBootDiagnosticSnapshot();
   const panel = document.createElement("div");
   panel.style.cssText = `min-height:100vh;overflow:auto;padding:${space.xxxl}px ${space.xxl}px;background:${bootTheme.background};color:${bootTheme.colorStrong};font-family:${fontFamily.mono}`;
@@ -591,7 +403,7 @@ const TEMPORARY_SESSION_PROMPT_ID = "linky-temporary-session-prompt";
 // OPFS is unavailable or unresponsive. Resolves on the button click; never
 // resolves if the user keeps waiting (a recovered probe dismisses it instead).
 const showTemporarySessionPrompt = (issue: OpfsProbeIssue): Promise<void> => {
-  const isCzech = navigator.language.toLowerCase().startsWith("cs");
+  const text = temporarySessionText(issue, navigator.language);
 
   const panel = document.createElement("div");
   panel.id = TEMPORARY_SESSION_PROMPT_ID;
@@ -602,32 +414,16 @@ const showTemporarySessionPrompt = (issue: OpfsProbeIssue): Promise<void> => {
 
   const title = document.createElement("h1");
   title.style.cssText = `${bootFont("title")};margin:0`;
-  title.textContent =
-    issue === "unavailable"
-      ? isCzech
-        ? "Úložiště zařízení není dostupné"
-        : "Device storage is unavailable"
-      : isCzech
-        ? "Načítání trvá déle než obvykle"
-        : "Loading is taking longer than usual";
+  title.textContent = text.title;
 
   const description = document.createElement("p");
   description.style.cssText = `${bootFont("label", "regular")};color:${bootTheme.colorSubtle};margin:0`;
-  description.textContent =
-    issue === "unavailable"
-      ? isCzech
-        ? "Tento prohlížeč nemůže na tomto zařízení ukládat data aplikace (typické pro anonymní režim). Můžete pokračovat v dočasné relaci — synchronizovaná data se načtou, ale na tomto zařízení se nic neuloží."
-        : "This browser can't save app data on this device (typical for private browsing). You can continue with a temporary session — your synced data will still load, but nothing will be saved on this device."
-      : isCzech
-        ? "Úložiště zařízení zatím neodpovídá. Můžete počkat, nebo pokračovat v dočasné relaci — synchronizovaná data se načtou, ale na tomto zařízení se nic neuloží."
-        : "This device's storage isn't responding yet. You can keep waiting, or continue with a temporary session — your synced data will still load, but nothing will be saved on this device.";
+  description.textContent = text.description;
 
   const continueButton = document.createElement("button");
   continueButton.type = "button";
   continueButton.style.cssText = bootButtonStyle("primary");
-  continueButton.textContent = isCzech
-    ? "Pokračovat v dočasné relaci"
-    : "Continue with temporary session";
+  continueButton.textContent = text.action;
 
   content.append(title, description, continueButton);
   panel.append(content);
@@ -647,56 +443,6 @@ const showTemporarySessionPrompt = (issue: OpfsProbeIssue): Promise<void> => {
 
 const removeTemporarySessionPrompt = () => {
   document.getElementById(TEMPORARY_SESSION_PROMPT_ID)?.remove();
-};
-
-const getEvoluBootText = () => {
-  const language = navigator.language.toLowerCase();
-  if (language.startsWith("cs"))
-    return {
-      movingTitle: "Přesouváme vaše data",
-      movingDescription:
-        "Linky přesouvá vaše data do nového úložiště. U velkého účtu to může trvat několik minut. Nechte tuto obrazovku otevřenou.",
-      tabsTitle: "Linky je otevřené v jiné záložce",
-      tabsDescription:
-        "Zavřete ostatní záložky s Linky a načtěte stránku znovu.",
-      reload: "Načíst znovu",
-    };
-  if (language.startsWith("de"))
-    return {
-      movingTitle: "Deine Daten werden umgezogen",
-      movingDescription:
-        "Linky zieht deine Daten in den neuen Speicher um. Bei einem großen Konto kann das einige Minuten dauern. Lass diesen Bildschirm geöffnet.",
-      tabsTitle: "Linky ist in einem anderen Tab geöffnet",
-      tabsDescription: "Schließe die anderen Tabs mit Linky und lade neu.",
-      reload: "Neu laden",
-    };
-  if (language.startsWith("pt"))
-    return {
-      movingTitle: "Movendo seus dados",
-      movingDescription:
-        "O Linky está movendo seus dados para o novo armazenamento. Em uma conta grande, isso pode levar alguns minutos. Mantenha esta tela aberta.",
-      tabsTitle: "O Linky está aberto em outra aba",
-      tabsDescription: "Feche as outras abas do Linky e recarregue.",
-      reload: "Recarregar",
-    };
-  if (language.startsWith("sk"))
-    return {
-      movingTitle: "Presúvame vaše dáta",
-      movingDescription:
-        "Linky presúva vaše dáta do nového úložiska. Pri veľkom účte to môže trvať niekoľko minút. Nechajte túto obrazovku otvorenú.",
-      tabsTitle: "Linky je otvorené v inej karte",
-      tabsDescription:
-        "Zatvorte ostatné karty s Linky a načítajte stránku znova.",
-      reload: "Načítať znova",
-    };
-  return {
-    movingTitle: "Moving your data",
-    movingDescription:
-      "Linky is moving your data to its new storage. On a large account this can take a few minutes. Keep this screen open.",
-    tabsTitle: "Linky is open in another tab",
-    tabsDescription: "Close Linky's other tabs and reload.",
-    reload: "Reload",
-  };
 };
 
 /** A full-screen boot message: a title, a description and an optional button. */
@@ -731,7 +477,7 @@ const bootMessagePanel = (
 const MOVING_DATA_NOTICE_ID = "linky-moving-data-notice";
 
 const showMovingDataNotice = () => {
-  const text = getEvoluBootText();
+  const text = evoluBootText(navigator.language);
   const panel = bootMessagePanel(text.movingTitle, text.movingDescription);
   panel.id = MOVING_DATA_NOTICE_ID;
   panel.setAttribute("role", "status");
@@ -742,32 +488,6 @@ const removeMovingDataNotice = () => {
   document.getElementById(MOVING_DATA_NOTICE_ID)?.remove();
 };
 
-// Another tab, such as one still on the Evolu 7 build, holds the database or the shared worker.
-const OTHER_TAB_ERRORS = new Set([
-  "DatabaseHeldError",
-  "OtherBuildRunningError",
-]);
-
-/** The Evolu error a failed boot carries, also as the cause of the error Evolu threw. */
-const evoluBootError = (error: unknown): EvoluError | null => {
-  for (
-    let current: unknown = error;
-    isRecord(current);
-    current = current.cause ?? current.error
-  )
-    if (isEvoluError(current)) return current;
-  return null;
-};
-
-const isEvoluError = (value: unknown): value is EvoluError =>
-  isRecord(value) &&
-  typeof value.type === "string" &&
-  [
-    "DatabaseHeldError",
-    "OtherBuildRunningError",
-    "UnsupportedDbVersionError",
-  ].includes(value.type);
-
 const renderEvoluBootError = (error: EvoluError) => {
   if (!OTHER_TAB_ERRORS.has(error.type)) {
     renderBootError(error, "evolu");
@@ -776,7 +496,7 @@ const renderEvoluBootError = (error: EvoluError) => {
   recordBootError(error, "evolu");
   signalBootFailure();
   removeMovingDataNotice();
-  const text = getEvoluBootText();
+  const text = evoluBootText(navigator.language);
   document.getElementById("root")?.replaceChildren(
     bootMessagePanel(text.tabsTitle, text.tabsDescription, {
       label: text.reload,
@@ -875,7 +595,7 @@ const bootstrap = async () => {
 
     if (Capacitor.isNativePlatform()) {
       setStage("secret-backfill");
-      await import("./platform/nativeSecretBackfill.ts")
+      await import("./platform/nativeSecretBackfill")
         .then(({ backfillNativeSecrets }) => backfillNativeSecrets())
         .catch((error: unknown) => {
           console.warn("[linky][boot] native secret backfill skipped", error);
@@ -910,15 +630,17 @@ const bootstrap = async () => {
       { evoluRelaySettingsAtom, openSessionEvolu },
       { primeInitialLocalData },
       { makeWebPlatformPorts },
-      { loadSession, mirrorPushNsec },
+      { loadSession },
+      { mirrorPushNsec },
     ] = await Promise.all([
-      import("./App.tsx"),
-      import("./ErrorBoundary.tsx"),
-      import("./app/registry.ts"),
-      import("./app/state/session/evolu.ts"),
-      import("./app/state/session/initialLocalData.ts"),
-      import("./platform/ports.web.ts"),
-      import("./platform/session.ts"),
+      import("./App"),
+      import("./ErrorBoundary"),
+      import("@linky-fit/linky-core/registry"),
+      import("@linky-fit/linky-core/state/session/evolu"),
+      import("@linky-fit/linky-core/state/session/initialLocalData"),
+      import("./platform/ports.web"),
+      import("@linky-fit/linky-core/platform/session"),
+      import("@linky-fit/linky/platform/pushNsecMirror.web"),
     ]);
     console.log("[linky][boot] app modules loaded");
 
@@ -938,7 +660,7 @@ const bootstrap = async () => {
       safeLocalStorageRemove(EVOLU_WIPE_PENDING_STORAGE_KEY);
     // The native beacon outlives the page, so a signed-out boot stops whatever an earlier page left running.
     if (session._tag === "SignedOut" && Capacitor.isNativePlatform())
-      await import("./platform/nativeBridge.ts").then(({ stopNativeBeacon }) =>
+      await import("./platform/nativeBridge").then(({ stopNativeBeacon }) =>
         stopNativeBeacon(),
       );
     const registry = makeAppRegistry({ ports, session });
@@ -957,10 +679,10 @@ const bootstrap = async () => {
         },
         { probeLocalDatabase },
       ] = await Promise.all([
-        import("./platform/evolu.web.ts"),
+        import("./platform/evolu.web"),
         import("@linky-fit/linksync"),
         import("@linky-fit/linksync/evolu"),
-        import("./evolu.ts"),
+        import("./evolu"),
       ]);
       const memoryOnly = shouldUseInMemoryEvoluStorage();
       if (!memoryOnly && safeLocalStorageGet(EVOLU_WIPE_PENDING_STORAGE_KEY)) {
@@ -1058,7 +780,7 @@ const bootstrap = async () => {
                         session.unreadable.has("appMnemonic")
                       ) {
                         const { AppMnemonicUnreadable } =
-                          await import("./app/state/session/evolu.ts");
+                          await import("@linky-fit/linky-core/state/session/evolu");
                         throw new AppMnemonicUnreadable();
                       }
                       const hasEvoluRelay =
@@ -1334,7 +1056,7 @@ const bootstrap = async () => {
     }
     if (isDevBuild || isE2eBuild) {
       const { installLinkyE2eHooks } =
-        await import("./devtools/e2e/installLinkyE2eHooks.ts");
+        await import("./devtools/e2e/installLinkyE2eHooks");
       installLinkyE2eHooks(registry);
     }
 
@@ -1350,7 +1072,7 @@ const bootstrap = async () => {
       window.dispatchEvent(new Event("linky-app-mounted"));
       dynamicImportFetchRetry.clear();
       if (Capacitor.getPlatform() === "android" && !isDevBuild) {
-        void import("./platform/nativeLiveUpdate.ts").then(
+        void import("./platform/nativeLiveUpdate").then(
           ({ startNativeLiveUpdates }) => startNativeLiveUpdates(),
         );
       }

@@ -1,0 +1,215 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { ConfigContext, ExpoConfig } from "expo/config";
+import {
+  AndroidConfig,
+  withAndroidManifest,
+  withDangerousMod,
+  withInfoPlist,
+  type ConfigPlugin,
+} from "expo/config-plugins";
+
+const appId = "fit.linky.expo.dev";
+
+/** Android release builds refuse cleartext, which the local stack's ws://localhost relay needs. */
+const withCleartextTraffic: ConfigPlugin = (config) =>
+  withAndroidManifest(config, (modConfig) => {
+    for (const application of modConfig.modResults.manifest.application ?? [])
+      application.$["android:usesCleartextTraffic"] = "true";
+    return modConfig;
+  });
+
+const DATA_EXTRACTION_RULES = "linky_data_extraction_rules";
+
+const excludeEveryDomain = [
+  "root",
+  "file",
+  "database",
+  "sharedpref",
+  "external",
+  "device_root",
+  "device_file",
+  "device_database",
+  "device_sharedpref",
+]
+  .map((domain) => `    <exclude domain="${domain}" path="."/>`)
+  .join("\n");
+
+/** Rules that leave every file out, for Android 12 and later, where `allowBackup="false"` still lets a device-to-device transfer copy the app. */
+const dataExtractionRules = `<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+  <cloud-backup>
+${excludeEveryDomain}
+  </cloud-backup>
+  <device-transfer>
+${excludeEveryDomain}
+  </device-transfer>
+</data-extraction-rules>
+`;
+
+/** A restored or transferred phone starts empty, so the user signs in with the recovery seed. */
+const withoutBackups: ConfigPlugin = (config) =>
+  withAndroidManifest(
+    withDangerousMod(config, [
+      "android",
+      (modConfig) => {
+        const directory = join(
+          modConfig.modRequest.platformProjectRoot,
+          "app/src/main/res/xml",
+        );
+        mkdirSync(directory, { recursive: true });
+        writeFileSync(
+          join(directory, `${DATA_EXTRACTION_RULES}.xml`),
+          dataExtractionRules,
+        );
+        return modConfig;
+      },
+    ]),
+    (modConfig) => {
+      for (const application of modConfig.modResults.manifest.application ??
+        []) {
+        application.$["android:fullBackupContent"] = "false";
+        application.$["android:dataExtractionRules"] =
+          `@xml/${DATA_EXTRACTION_RULES}`;
+      }
+      return modConfig;
+    },
+  );
+
+// Attributes the plugin types do not list, so they are not object literals at the use site.
+const BLUETOOTH_SCAN = {
+  "android:name": "android.permission.BLUETOOTH_SCAN",
+  "android:usesPermissionFlags": "neverForLocation",
+  "tools:targetApi": "s",
+};
+const BEACON_SERVICE = {
+  "android:name": "fit.linky.beacon.BeaconService",
+  "android:exported": "false",
+  "android:foregroundServiceType": "connectedDevice",
+  "tools:targetApi": "s",
+} as const;
+
+/** What the Capacitor shell declares for the beacon (modules/beacon), and nothing more: Bluetooth without location, its foreground service and the trade notifications. */
+const withBeacon: ConfigPlugin = (config) =>
+  withInfoPlist(
+    withAndroidManifest(config, (modConfig) => {
+      const manifest = modConfig.modResults.manifest;
+      const permissions = [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.BLUETOOTH_ADVERTISE",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
+        "android.permission.WAKE_LOCK",
+      ];
+      manifest["uses-permission"] = [
+        ...(manifest["uses-permission"] ?? []).filter(
+          ({ $ }) =>
+            !permissions.includes($["android:name"]) &&
+            $["android:name"] !== BLUETOOTH_SCAN["android:name"],
+        ),
+        { $: BLUETOOTH_SCAN },
+        ...permissions.map((name) => ({ $: { "android:name": name } })),
+      ];
+      manifest["uses-feature"] = [
+        ...(manifest["uses-feature"] ?? []).filter(
+          ({ $ }) => $["android:name"] !== "android.hardware.bluetooth_le",
+        ),
+        {
+          $: {
+            "android:name": "android.hardware.bluetooth_le",
+            "android:required": "false",
+          },
+        },
+      ];
+      const application = AndroidConfig.Manifest.getMainApplicationOrThrow(
+        modConfig.modResults,
+      );
+      application.service = [
+        ...(application.service ?? []).filter(
+          ({ $ }) => $["android:name"] !== BEACON_SERVICE["android:name"],
+        ),
+        { $: BEACON_SERVICE },
+      ];
+      return modConfig;
+    }),
+    (modConfig) => {
+      modConfig.modResults.NSBluetoothAlwaysUsageDescription =
+        "Linky uses Bluetooth to let mutual contacts nearby see each other, and to show nearby Linky users you can add.";
+      modConfig.modResults.UIBackgroundModes = [
+        "bluetooth-central",
+        "bluetooth-peripheral",
+      ];
+      return modConfig;
+    },
+  );
+
+const config: ExpoConfig = {
+  name: "Linky Expo Dev",
+  slug: "linky",
+  // The Capacitor shell's schemes, which the shipping app opens, and the app's own.
+  scheme: ["linky", "nostr", "cashu", "nostrconnect"],
+  orientation: "portrait",
+  userInterfaceStyle: "automatic",
+  ios: {
+    bundleIdentifier: appId,
+    // As the Capacitor shell: `orientation: "portrait"` alone also allows upside down on iOS.
+    infoPlist: {
+      UISupportedInterfaceOrientations: ["UIInterfaceOrientationPortrait"],
+    },
+  },
+  android: {
+    package: appId,
+    allowBackup: false,
+    // expo-sensors declares it for the pedometer; the app reads only the accelerometer.
+    blockedPermissions: ["android.permission.ACTIVITY_RECOGNITION"],
+  },
+  web: { bundler: "metro", output: "single", name: "Linky" },
+  plugins: [
+    "expo-router",
+    [
+      "expo-camera",
+      {
+        cameraPermission:
+          "Linky uses the camera to scan QR codes for contacts, Lightning, and Cashu flows, and to take the photos you send or use as your profile picture.",
+        microphonePermission: false,
+        recordAudioAndroid: false,
+      },
+    ],
+    "expo-font",
+    "expo-localization",
+    ["expo-secure-store", { configureAndroidBackup: false }],
+    "expo-sqlite",
+    // The accelerometer needs no permission; the plugin's default would declare motion access.
+    ["expo-sensors", { motionPermission: false }],
+    "react-native-quick-crypto",
+  ],
+};
+
+/** Linky's version and changelog, which the Vite app's package keeps until this app takes them over. */
+const linkyRelease = (projectRoot: string) => {
+  const linkyApp = join(projectRoot, "../linky-app");
+  const manifest: unknown = JSON.parse(
+    readFileSync(join(linkyApp, "package.json"), "utf8"),
+  );
+  if (
+    typeof manifest !== "object" ||
+    manifest === null ||
+    !("version" in manifest) ||
+    typeof manifest.version !== "string"
+  )
+    throw new Error("apps/linky-app/package.json names no version");
+  return {
+    version: manifest.version,
+    extra: { changelog: readFileSync(join(linkyApp, "CHANGELOG.md"), "utf8") },
+  };
+};
+
+export default ({ projectRoot }: ConfigContext): ExpoConfig => {
+  const released = withBeacon(
+    withoutBackups({ ...config, ...linkyRelease(projectRoot) }),
+  );
+  return process.env.LINKY_NATIVE_SERVICES === "local"
+    ? withCleartextTraffic(released)
+    : released;
+};

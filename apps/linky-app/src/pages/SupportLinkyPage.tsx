@@ -7,28 +7,28 @@ import type { ContactId } from "@linky-fit/linksync";
 import type { RecurringIntervalUnit } from "@linky-fit/recurring-payment";
 import { Button, SegmentedControl, Stack, Text } from "@linky-fit/ui";
 import React from "react";
-import { useContacts } from "../app/hooks/contacts/useDisplayContacts";
+import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useRecurringPaymentsActions } from "../app/hooks/payments/useRecurringPaymentsActions";
 import {
   useDisplayAmounts,
   usePushToast,
   useTranslation,
 } from "../app/hooks/shell";
-import { useSetNavIntent } from "../app/hooks/shell/navIntents";
+import { useSetNavIntent } from "@linky-fit/linky-core/react/navIntents";
 import { useLinkyContact } from "../app/hooks/useFeedbackContact";
-import { recurringAmountFromInput } from "../app/lib/recurringAmount";
-import { nextFullHourSec } from "../app/lib/recurringPaymentDisplay";
-import { contactsOnboardingHasSupportedAtom } from "../app/state/contacts/onboarding";
+import { recurringAmountFromInput } from "@linky-fit/linky-core/lib/recurringAmount";
+import { nextFullHourSec } from "@linky-fit/linky-core/lib/recurringPaymentDisplay";
+import { contactsOnboardingHasSupportedAtom } from "@linky-fit/linky-core/state/contacts/onboarding";
 import {
   contactPaymentIntentAtom,
   payAmountAtom,
-} from "../app/state/wallet/contactPay";
-import { walletOpRunningAtom } from "../app/state/wallet/opQueue";
+} from "@linky-fit/linky-core/state/wallet/contactPay";
+import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { AmountKeypad } from "../components/AmountKeypad";
 import { useAmountInputKeypad } from "../components/useAmountInputKeypad";
 import { navigateTo } from "../hooks/useRouting";
-import type { I18nKey } from "../i18n";
-import { nowSeconds } from "../utils/time";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 
 type Cadence = "once" | Extract<RecurringIntervalUnit, "week" | "month">;
 

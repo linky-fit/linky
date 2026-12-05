@@ -3,6 +3,7 @@ import { Pressable } from "./controls";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
 import { Row, Stack, Text } from "./layout";
+import { useTourTarget } from "./tour-hooks";
 
 export interface TopBarProps {
   title?: string | undefined;
@@ -97,6 +98,8 @@ export interface NavItem<T extends string = string> {
   leading?: ReactNode;
   disabled?: boolean | undefined;
   testID?: string | undefined;
+  /** Registers the item as this tour target. */
+  tourTarget?: string | undefined;
 }
 
 export interface TabBarProps<T extends string> {
@@ -128,42 +131,60 @@ export function TabBar<T extends string>({
         maxWidth="$sheetWidth"
         gap="$none"
       >
-        {items.map((item) => {
-          const active = item.value === value;
-          return (
-            <Pressable
-              key={item.value}
-              role="tab"
-              aria-selected={active}
-              aria-label={item.label}
-              testID={item.testID}
-              disabled={item.disabled}
-              onPress={() => onValueChange(item.value)}
-              flex={1}
-              justifyContent="center"
-              minHeight="$control"
-            >
-              <Row
-                justifyContent="center"
-                width="$controlLg"
-                height="$controlSm"
-                borderRadius="$pill"
-                backgroundColor={active ? "$accentSoft" : "$transparent"}
-                transition="fast"
-              >
-                {item.leading ??
-                  (item.icon ? (
-                    <Icon
-                      name={item.icon}
-                      color={active ? "$accentText" : "$colorMuted"}
-                    />
-                  ) : null)}
-              </Row>
-            </Pressable>
-          );
-        })}
+        {items.map((item) => (
+          <TabBarItem
+            key={item.value}
+            item={item}
+            active={item.value === value}
+            onValueChange={onValueChange}
+          />
+        ))}
       </Row>
     </Row>
+  );
+}
+
+interface NavItemProps<T extends string> {
+  readonly item: NavItem<T>;
+  readonly active: boolean;
+  readonly onValueChange: (value: T) => void;
+}
+
+function TabBarItem<T extends string>({
+  item,
+  active,
+  onValueChange,
+}: NavItemProps<T>) {
+  return (
+    <Pressable
+      ref={useTourTarget(item.tourTarget)}
+      role="tab"
+      aria-selected={active}
+      aria-label={item.label}
+      testID={item.testID}
+      disabled={item.disabled}
+      onPress={() => onValueChange(item.value)}
+      flex={1}
+      justifyContent="center"
+      minHeight="$control"
+    >
+      <Row
+        justifyContent="center"
+        width="$controlLg"
+        height="$controlSm"
+        borderRadius="$pill"
+        backgroundColor={active ? "$accentSoft" : "$transparent"}
+        transition="fast"
+      >
+        {item.leading ??
+          (item.icon ? (
+            <Icon
+              name={item.icon}
+              color={active ? "$accentText" : "$colorMuted"}
+            />
+          ) : null)}
+      </Row>
+    </Pressable>
   );
 }
 
@@ -187,37 +208,14 @@ export function NavigationRail<T extends string>({
   onValueChange,
   header,
 }: NavigationRailProps<T>) {
-  const renderItem = (item: NavItem<T>) => {
-    const active = item.value === value;
-    return (
-      <Pressable
-        key={item.value}
-        aria-current={active ? "page" : undefined}
-        aria-label={item.label}
-        tooltip={item.label}
-        testID={item.testID}
-        disabled={item.disabled}
-        onPress={() => onValueChange(item.value)}
-        justifyContent="center"
-        width="$avatar"
-        height="$avatar"
-        borderRadius="$control"
-        backgroundColor={active ? "$accentSoft" : "$transparent"}
-        hoverStyle={{
-          backgroundColor: active ? "$accentSoft" : "$neutralSoft",
-        }}
-        transition="fast"
-      >
-        {item.leading ??
-          (item.icon ? (
-            <Icon
-              name={item.icon}
-              color={active ? "$accentText" : "$colorMuted"}
-            />
-          ) : null)}
-      </Pressable>
-    );
-  };
+  const renderItem = (item: NavItem<T>) => (
+    <RailItem
+      key={item.value}
+      item={item}
+      active={item.value === value}
+      onValueChange={onValueChange}
+    />
+  );
   return (
     <Stack
       role="navigation"
@@ -236,5 +234,40 @@ export function NavigationRail<T extends string>({
       </Stack>
       {footerItems.map(renderItem)}
     </Stack>
+  );
+}
+
+function RailItem<T extends string>({
+  item,
+  active,
+  onValueChange,
+}: NavItemProps<T>) {
+  return (
+    <Pressable
+      ref={useTourTarget(item.tourTarget)}
+      aria-current={active ? "page" : undefined}
+      aria-label={item.label}
+      tooltip={item.label}
+      testID={item.testID}
+      disabled={item.disabled}
+      onPress={() => onValueChange(item.value)}
+      justifyContent="center"
+      width="$avatar"
+      height="$avatar"
+      borderRadius="$control"
+      backgroundColor={active ? "$accentSoft" : "$transparent"}
+      hoverStyle={{
+        backgroundColor: active ? "$accentSoft" : "$neutralSoft",
+      }}
+      transition="fast"
+    >
+      {item.leading ??
+        (item.icon ? (
+          <Icon
+            name={item.icon}
+            color={active ? "$accentText" : "$colorMuted"}
+          />
+        ) : null)}
+    </Pressable>
   );
 }

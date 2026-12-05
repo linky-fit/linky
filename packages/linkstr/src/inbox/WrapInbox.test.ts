@@ -221,6 +221,8 @@ interface Backfill {
   readonly pages?: Array<FetchCall>;
   /** Replaces the stored-wrap fetch, e.g. to hold a page back. */
   readonly fetch?: NostrTransportService["fetch"];
+  /** How long the transport waits for a subscription's EOSE. */
+  readonly eoseTimeout?: Duration.Duration;
 }
 
 const dependenciesFor = (
@@ -237,7 +239,12 @@ const dependenciesFor = (
           writeRelays: [],
         }),
         Layer.succeed(NostrTransport, {
-          ...makeRelayPoolTransport(poolFor(new Map(fakes))),
+          ...makeRelayPoolTransport(
+            poolFor(new Map(fakes)),
+            backfill.eoseTimeout === undefined
+              ? {}
+              : { eoseTimeout: backfill.eoseTimeout },
+          ),
           fetch:
             backfill.fetch ??
             ((relay, filter) =>
@@ -269,7 +276,7 @@ const runOpen = <A, E>(
     autoAck?: boolean;
     backfill?: Backfill;
   },
-  body: (harness: Harness) => Effect.Effect<A, E>,
+  body: (harness: Harness) => Effect.Effect<A, E, Scope.Scope>,
 ): Promise<A> =>
   Effect.gen(function* () {
     const inbox = yield* WrapInbox;
@@ -1397,6 +1404,187 @@ describe("WrapInbox backfill", () => {
           fakeA.eose();
           yield* eventually(() => store.saved.length === 1);
           expect(store.saved).toEqual([wrap.created_at]);
+        }),
+    );
+  });
+});
+
+describe("WrapInbox caught up", () => {
+  /** Whether `feed.caughtUp` has completed, and how many events were collected by then. */
+  const watchCaughtUp = (harness: Harness) =>
+    Effect.gen(function* () {
+      const watched = { done: false, collectedThen: 0 };
+      yield* Effect.forkScoped(
+        Effect.andThen(
+          harness.feed.caughtUp,
+          Effect.sync(() => {
+            watched.done = true;
+            watched.collectedThen = harness.collected.length;
+          }),
+        ),
+      );
+      return watched;
+    });
+
+  it("catches up once the walk finished and the consumer confirmed every event", async () => {
+    const fakeA = new FakeRelay();
+    const stored = [reactionWrap("👍"), reactionWrap("🔥")];
+
+    await runOpen(
+      [[relayA, fakeA]],
+      { autoAck: false, backfill: { stored: new Map([[relayA, stored]]) } },
+      (harness) =>
+        Effect.gen(function* () {
+          const caughtUp = yield* watchCaughtUp(harness);
+          yield* eventually(() => fakeA.subscriptions.length === 1);
+          fakeA.eose();
+          yield* eventually(() => harness.collected.length === 2);
+          yield* harness.collected[0]?.ack ?? Effect.void;
+          yield* Effect.sleep(Duration.millis(20));
+          expect(caughtUp.done).toBe(false);
+
+          yield* harness.collected[1]?.ackForNow ?? Effect.void;
+          yield* eventually(() => caughtUp.done);
+        }),
+    );
+  });
+
+  it("catches up after an empty backfill", async () => {
+    const fakeA = new FakeRelay();
+
+    await runOpen([[relayA, fakeA]], {}, (harness) =>
+      Effect.gen(function* () {
+        const caughtUp = yield* watchCaughtUp(harness);
+        yield* eventually(() => fakeA.subscriptions.length === 1);
+        yield* Effect.sleep(Duration.millis(20));
+        expect(caughtUp.done).toBe(false);
+
+        fakeA.eose();
+        yield* eventually(() => caughtUp.done);
+        expect(harness.collected).toEqual([]);
+      }),
+    );
+  });
+
+  it("waits for the events of a relay whose walk is slow", async () => {
+    const fakeA = new FakeRelay();
+    const fakeB = new FakeRelay();
+    const late = reactionWrap("🐢");
+    const pageOfB = Effect.runSync(Deferred.make<void>());
+    const fetch: NostrTransportService["fetch"] = (relay, filter) =>
+      relay === relayB && filter.until === undefined
+        ? Effect.as(Deferred.await(pageOfB), [late])
+        : Effect.succeed([]);
+
+    await runOpen(
+      [
+        [relayA, fakeA],
+        [relayB, fakeB],
+      ],
+      { backfill: { fetch } },
+      (harness) =>
+        Effect.gen(function* () {
+          const caughtUp = yield* watchCaughtUp(harness);
+          yield* eventually(
+            () =>
+              fakeA.subscriptions.length === 1 &&
+              fakeB.subscriptions.length === 1,
+          );
+          fakeA.eose();
+          fakeB.eose();
+          yield* Effect.sleep(Duration.millis(20));
+          expect(caughtUp.done).toBe(false);
+
+          yield* Deferred.succeed(pageOfB, undefined);
+          yield* eventually(() => caughtUp.done);
+          expect(caughtUp.collectedThen).toBe(1);
+          expect(harness.collected[0]?.wrapId).toBe(late.id);
+        }),
+    );
+  });
+
+  it("starts over on every open", async () => {
+    const fakeA = new FakeRelay();
+
+    await Effect.gen(function* () {
+      const inbox = yield* WrapInbox;
+      const openOnce = (subscriptionsBefore: number) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const feed = yield* inbox.open({
+              resubscribeDelay: Duration.millis(10),
+            });
+            const caughtUp = yield* watchCaughtUp({ feed, collected: [] });
+            yield* Effect.forkScoped(Stream.runDrain(feed.events));
+            yield* eventually(
+              () => fakeA.subscriptions.length === subscriptionsBefore + 1,
+            );
+            yield* Effect.sleep(Duration.millis(20));
+            expect(caughtUp.done).toBe(false);
+            fakeA.eose();
+            yield* eventually(() => caughtUp.done);
+          }),
+        );
+      yield* openOnce(0);
+      yield* openOnce(1);
+    }).pipe(
+      Effect.provide(dependenciesFor([[relayA, fakeA]])),
+      Effect.runPromise,
+    );
+  });
+
+  it("stops waiting for a relay that never answers once it gave up on it", async () => {
+    const fakeA = new FakeRelay();
+    const fakeB = new FakeRelay();
+    let unansweredPages = 0;
+    const fetch: NostrTransportService["fetch"] = (relay) =>
+      relay === relayB
+        ? Effect.suspend(() => {
+            unansweredPages++;
+            return Effect.fail(
+              new RelayUnreachable({ relay, detail: "no EOSE within 40 ms" }),
+            );
+          })
+        : Effect.succeed([]);
+
+    await runOpen(
+      [
+        [relayA, fakeA],
+        [relayB, fakeB],
+      ],
+      { backfill: { fetch, eoseTimeout: Duration.millis(40) } },
+      (harness) =>
+        Effect.gen(function* () {
+          const caughtUp = yield* watchCaughtUp(harness);
+          yield* eventually(() => fakeA.subscriptions.length >= 1);
+          fakeA.eose();
+          yield* eventually(() => unansweredPages === 2);
+          expect(caughtUp.done).toBe(false);
+
+          yield* eventually(() => caughtUp.done);
+          expect(unansweredPages).toBeGreaterThanOrEqual(3);
+        }),
+    );
+  });
+
+  it("stops waiting for a relay it cannot reach once it gave up on it", async () => {
+    const fakeA = new FakeRelay();
+    const fakeB = new FakeRelay();
+    fakeB.down = true;
+
+    await runOpen(
+      [
+        [relayA, fakeA],
+        [relayB, fakeB],
+      ],
+      {},
+      (harness) =>
+        Effect.gen(function* () {
+          const caughtUp = yield* watchCaughtUp(harness);
+          yield* eventually(() => fakeA.subscriptions.length === 1);
+          fakeA.eose();
+          yield* eventually(() => caughtUp.done);
+          expect(fakeB.connectAttempts).toBeGreaterThanOrEqual(3);
         }),
     );
   });

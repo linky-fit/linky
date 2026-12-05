@@ -9,12 +9,12 @@ import { describe, expect, it, vi } from "vitest";
 import {
   makeTestAppRegistry,
   openTestEvolu,
-  signedInSession,
 } from "../../../testUtils/appRegistry";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import { contactsRepositoryAtom } from "../../state/session/store";
-import { statusAtom } from "../../state/shell/status";
+import { contactsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
+import { statusAtom } from "@linky-fit/linky-core/state/shell/status";
 import { useSaveNpubContact } from "./useSaveNpubContact";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
@@ -23,7 +23,7 @@ vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
   openLinkyEvolu: () => Promise.resolve({}),
   openLinkyStore,
 }));
-vi.mock("../../../devtools/inspector/appLog", () => ({
+vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
   reportAppLog: vi.fn(),
 }));
 

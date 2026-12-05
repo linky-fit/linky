@@ -1,5 +1,5 @@
 import { useMintIcons } from "../app/hooks/mint/useMintInfo";
-import { useReceivedSatByRequestId } from "../app/hooks/wallet/useReceivedSatByRequestId";
+import { useReceivedSatByRequestId } from "@linky-fit/linky-core/react/wallet/useReceivedSatByRequestId";
 import { useWalletCommands } from "../app/hooks/wallet/useWalletCommands";
 import {
   Avatar,
@@ -20,7 +20,7 @@ import {
   keepInputFocus,
 } from "@linky-fit/ui";
 import { useDivRef } from "../hooks/useDivRef";
-import { useLatest } from "../hooks/useLatest";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import {
   memo,
   useCallback,
@@ -32,17 +32,16 @@ import {
 } from "react";
 import {
   parsePubkey,
-  parseSharedListingMessage,
   type SharedListing,
   type SharedListingMessage,
 } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { MessageId } from "@linky-fit/linksync";
+import { useChatContact } from "../app/hooks/contacts/useRouteContacts";
 import {
-  useChatContact,
   useMentionContacts,
   useNpubMessageContactInfo,
-} from "../app/hooks/contacts/useDisplayContacts";
+} from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import {
   useNpubMessageContacts,
   useOpenContactPay,
@@ -63,29 +62,29 @@ import {
   useCashuTokenMessageInfo,
   useWalletBalance,
 } from "../app/hooks/wallet/useWalletInventory";
-import { currentPubkeyAtom } from "../app/state/session/session";
-import { payWithCashuEnabledAtom } from "../app/state/wallet/prefs";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import { payWithCashuEnabledAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import type { Route } from "../types/route";
-import { FEEDBACK_CONTACT_NPUB } from "../utils/constants";
+import { FEEDBACK_CONTACT_NPUB } from "@linky-fit/linky-core/utils/constants";
 import { useNearbyContact } from "../app/hooks/useBeacon";
-import { aggregateReactions } from "../app/hooks/messages/chatReactions";
-import type { EditChatContext } from "../app/hooks/messages/useEditChatMessage";
+import type { EditChatContext } from "@linky-fit/linky-core/react/messages/useEditChatMessage";
 import type { ReplyContext } from "../app/hooks/messages/useSendChatMessage";
-import {
-  type BankPaymentOfferInfo,
-  decodeBankPaymentOffer,
-} from "@linky-fit/proxy-payment";
+import type { BankPaymentOfferInfo } from "@linky-fit/proxy-payment";
 import {
   isBankPaymentOfferMinimized,
   setBankPaymentOfferMinimized,
-} from "../app/lib/bankPaymentOfferStorage";
-import { bankPaymentOfferToOpen } from "../app/lib/bankPaymentOfferRows";
-import { formatChatMessagePreviewText } from "../app/lib/chatMessageDisplay";
+} from "@linky-fit/linky/platform/browserBankPaymentOfferStorage.web";
+import { bankPaymentOfferToOpen } from "@linky-fit/linky-core/lib/bankPaymentOfferRows";
+import { formatChatMessagePreviewText } from "@linky-fit/linky-core/lib/chatMessageDisplay";
+import {
+  buildChatMessageViewModels,
+  type ChatMessageViewModel,
+} from "@linky-fit/linky-core/lib/chatMessageViewModels";
 import {
   applyEmojiShortcode,
   getEmojiShortcodeQuery,
   searchEmojis,
-} from "../app/lib/emojiSearch";
+} from "@linky-fit/linky-core/lib/emojiSearch";
 import { useEmojiSearchIndex } from "../app/hooks/messages/useEmojiSearchIndex";
 import {
   captureChatViewportAnchor,
@@ -107,51 +106,39 @@ import {
   type MessageMentionContact,
   type MessageMentionListing,
   type MessageMentionSuggestion,
-} from "../app/lib/messageMentions";
-import {
-  parseCashuPaymentRequestMessage,
-  parseLinkyPaymentRequestDeclineMessage,
-  type CashuPaymentRequestMessageInfo,
-} from "../app/lib/paymentRequestMessage";
-import {
-  paymentRequestAnswersByRumorId,
-  type PaymentRequestStatus,
-  type ReceivedSatByRequestId,
-} from "../app/lib/paymentRequestStatus";
-import { parsePrivateImageMessage } from "../app/lib/privateImageMessage";
-import {
-  getCashuTokenMessageInfo as readCashuTokenMessageInfo,
-  type CashuTokenMessageInfo,
-} from "../app/lib/tokenMessageInfo";
+} from "@linky-fit/linky-core/lib/messageMentions";
+import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
+import type { ReceivedSatByRequestId } from "@linky-fit/linky-core/lib/paymentRequestStatus";
+import type { CashuTokenMessageInfo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import type {
-  ChatReactionChip,
   LocalNostrMessage,
   LocalNostrReaction,
-} from "../app/types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import { BlockContactButton } from "../components/BlockContactButton";
 import { ChatAttachmentPreview } from "../components/ChatAttachmentPreview";
 import {
   ChatMessage,
-  type BankPaymentOfferPeerNotice,
   type MessageContactsGroupAssignment,
   type NpubMessageContactInfo,
 } from "../components/ChatMessage";
 import { ChatMessageEditor } from "../components/ChatMessageEditor";
-import { useAttachedListing } from "../app/hooks/useSharedListing";
+import { useAttachedListing } from "@linky-fit/linky-core/react/collaboration/useSharedListing";
 import {
   useListingPriceText,
   useMentionListings,
-} from "../app/hooks/useCollaboration";
-import { firstName } from "../utils/formatting";
+} from "@linky-fit/linky-core/react/collaboration/useCollaboration";
+import { firstName } from "@linky-fit/linky-core/utils/formatting";
 import { navigateTo } from "../hooks/useRouting";
-import type { Translate } from "../i18n";
-import { formatChatDayLabel, normalizeLocale } from "../utils/formatting";
-import type { MintIcon } from "../utils/mint";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
-import { boundedMemo } from "../utils/boundedMemo";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
+import {
+  formatChatDayLabel,
+  normalizeLocale,
+} from "@linky-fit/linky-core/utils/formatting";
+import type { MintIcon } from "@linky-fit/linky-core/utils/mint";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { pickFiles } from "../utils/pickFile";
-import { nowSeconds } from "../utils/time";
-import { isDeletedMessage } from "../app/lib/deletedMessage";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
+import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
 
 interface Contact {
   id: string;
@@ -226,62 +213,6 @@ interface ChatPageProps {
   markMintIconFailed: (url: string) => void;
 }
 
-interface IndexedBankPaymentOffer {
-  contactId: string;
-  info: BankPaymentOfferInfo;
-  updatedAtSec: number;
-}
-
-interface ParsedChatMessage {
-  bankPaymentOfferInfo: BankPaymentOfferInfo | null;
-  declineInfo: ReturnType<typeof parseLinkyPaymentRequestDeclineMessage>;
-  /** The row may show a token, so the wallet's token state can change it. */
-  hasCashuText: boolean;
-  /** The row may show an npub, so the contacts can change it. */
-  hasNpubText: boolean;
-  isCashuToken: boolean;
-  paymentRequestInfo: CashuPaymentRequestMessageInfo | null;
-  privateImageInfo: ReturnType<typeof parsePrivateImageMessage>;
-  sharedListing: SharedListingMessage | null;
-}
-
-// Content never changes in place, so a conversation's rows keep their parsed parts across renders.
-const parseChatMessageContent = boundedMemo(
-  (content: string): ParsedChatMessage => {
-    const isCashuToken = readCashuTokenMessageInfo(content) !== null;
-    return {
-      bankPaymentOfferInfo: decodeBankPaymentOffer(content),
-      declineInfo: parseLinkyPaymentRequestDeclineMessage(content),
-      hasCashuText: isCashuToken || /cashu/i.test(content),
-      hasNpubText: /npub1/i.test(content),
-      isCashuToken,
-      paymentRequestInfo: parseCashuPaymentRequestMessage(content),
-      privateImageInfo: parsePrivateImageMessage(content),
-      sharedListing: parseSharedListingMessage(content),
-    };
-  },
-  5_000,
-);
-
-const NO_REACTIONS: readonly ChatReactionChip[] = [];
-
-const chipsByReactions = new WeakMap<
-  readonly LocalNostrReaction[],
-  { ownPubkeyHex: string | null; chips: readonly ChatReactionChip[] }
->();
-
-const reactionChipsFor = (
-  reactions: readonly LocalNostrReaction[] | undefined,
-  ownPubkeyHex: string | null,
-): readonly ChatReactionChip[] => {
-  if (!reactions) return NO_REACTIONS;
-  const cached = chipsByReactions.get(reactions);
-  if (cached?.ownPubkeyHex === ownPubkeyHex) return cached.chips;
-  const chips = aggregateReactions(reactions, ownPubkeyHex);
-  chipsByReactions.set(reactions, { ownPubkeyHex, chips });
-  return chips;
-};
-
 // A row whose text has no token or npub never asks for one, so it gets these
 // instead of getters that change with the wallet and the contacts.
 const noTokenInfo = (): CashuTokenMessageInfo | null => null;
@@ -315,99 +246,6 @@ const openSharedListing = (
     listingId: shared.listing.id,
     ...(messageId.ok ? { messageId: messageId.value } : {}),
   });
-};
-
-interface ChatMessageViewModel extends ParsedChatMessage {
-  bankPaymentOfferPeerNotice: BankPaymentOfferPeerNotice | null;
-  canActOnPaymentRequest: boolean;
-  canDelete: boolean;
-  canEdit: boolean;
-  canReplyOrReact: boolean;
-  canSettleBankPaymentOffer: boolean;
-  isSeen: boolean;
-  message: LocalNostrMessage;
-  nextMessage: LocalNostrMessage | null;
-  payPaymentRequestDisabled: boolean;
-  paymentRequestStatus: PaymentRequestStatus | null;
-  previousMessage: LocalNostrMessage | null;
-  reactions: readonly ChatReactionChip[];
-  replyQuoteText: string | null;
-}
-
-const buildBankPaymentOfferIndex = (
-  messages: LocalNostrMessage[],
-): Map<string, IndexedBankPaymentOffer[]> => {
-  const byOfferId = new Map<string, IndexedBankPaymentOffer[]>();
-
-  for (const message of messages) {
-    const info = parseChatMessageContent(message.content).bankPaymentOfferInfo;
-    if (!info) continue;
-
-    const indexed = {
-      contactId: message.contactId.trim(),
-      info,
-      updatedAtSec: info.statusUpdatedAtSec || message.createdAtSec || 0,
-    };
-    const candidates = byOfferId.get(info.offerId);
-    if (candidates) candidates.push(indexed);
-    else byOfferId.set(info.offerId, [indexed]);
-  }
-
-  return byOfferId;
-};
-
-const getBankPaymentOfferPeerNotice = (
-  message: LocalNostrMessage,
-  offerInfo: BankPaymentOfferInfo | null,
-  offersById: Map<string, IndexedBankPaymentOffer[]>,
-): BankPaymentOfferPeerNotice | null => {
-  if (!offerInfo || message.direction !== "out") return null;
-  if (
-    offerInfo.status === "accepted_by_other" ||
-    offerInfo.status === "bank_details_sent" ||
-    offerInfo.status === "bank_paid" ||
-    offerInfo.status === "canceled" ||
-    offerInfo.status === "settled"
-  ) {
-    return null;
-  }
-
-  const contactId = message.contactId.trim();
-  const currentUpdatedAtSec =
-    offerInfo.statusUpdatedAtSec || message.createdAtSec || 0;
-  let otherAccepted = false;
-  let otherHasPriority = false;
-
-  for (const candidate of offersById.get(offerInfo.offerId) ?? []) {
-    if (!candidate.contactId || candidate.contactId === contactId) continue;
-
-    if (
-      candidate.info.status === "bank_details_sent" ||
-      candidate.info.status === "bank_paid" ||
-      candidate.info.status === "settled"
-    ) {
-      otherAccepted = true;
-      otherHasPriority = true;
-      break;
-    }
-
-    if (candidate.info.status !== "accepted") continue;
-    otherAccepted = true;
-    if (
-      offerInfo.status === "accepted" &&
-      (candidate.updatedAtSec < currentUpdatedAtSec ||
-        (candidate.updatedAtSec === currentUpdatedAtSec &&
-          candidate.contactId.localeCompare(contactId) < 0))
-    ) {
-      otherHasPriority = true;
-    }
-  }
-
-  if (!otherAccepted) return null;
-  if (offerInfo.status === "accepted") {
-    return otherHasPriority ? "backup_recipient" : null;
-  }
-  return "accepted_by_other";
 };
 
 interface ChatMessageListProps {
@@ -611,125 +449,35 @@ const ChatMessageList = memo(function ChatMessageList({
     [chatMessageElByIdRef],
   );
 
-  const viewModels = useMemo<ChatMessageViewModel[]>(() => {
-    const byRumorId = new Map<string, LocalNostrMessage>();
-    for (const message of chatMessages) {
-      const rumorId = (message.rumorId ?? "").trim();
-      if (rumorId) byRumorId.set(rumorId, message);
-    }
-
-    const requestAnswerByRumorId = paymentRequestAnswersByRumorId(
+  const viewModels = useMemo<ChatMessageViewModel[]>(
+    () =>
+      buildChatMessageViewModels({
+        bankPaymentOfferMessages,
+        cashuBalanceAfterMelt,
+        cashuIsBusy,
+        chatMessages,
+        chatOwnPubkeyHex,
+        formatDisplayedAmountText,
+        peerSeenSinceSec,
+        peerSeenUpToSec,
+        reactionsByMessageId,
+        receivedSatByRequestId,
+        t,
+      }),
+    [
+      bankPaymentOfferMessages,
+      cashuBalanceAfterMelt,
+      cashuIsBusy,
       chatMessages,
+      chatOwnPubkeyHex,
+      formatDisplayedAmountText,
+      peerSeenSinceSec,
+      peerSeenUpToSec,
+      reactionsByMessageId,
       receivedSatByRequestId,
-    );
-
-    const offersById = buildBankPaymentOfferIndex(bankPaymentOfferMessages);
-
-    return chatMessages.map((message, index) => {
-      const parsed = parseChatMessageContent(message.content);
-      const rumorId = (message.rumorId ?? "").trim();
-      const createdAtSec = message.createdAtSec || 0;
-      const isSeen =
-        message.direction === "out" &&
-        createdAtSec > peerSeenSinceSec &&
-        createdAtSec <= peerSeenUpToSec;
-      const paymentRequestStatus: PaymentRequestStatus =
-        requestAnswerByRumorId.get(rumorId) ?? "requested";
-      const replyToId = (message.replyToId ?? "").trim();
-      const fallbackReplyContent =
-        (message.replyToContent ?? "").trim() || null;
-      const repliedMessage = replyToId ? byRumorId.get(replyToId) : null;
-      const isDeleted = isDeletedMessage(message);
-      const replyQuoteText = replyToId
-        ? formatChatMessagePreviewText({
-            content: repliedMessage?.content ?? fallbackReplyContent ?? "",
-            deleted: repliedMessage ? isDeletedMessage(repliedMessage) : false,
-            direction: repliedMessage?.direction ?? null,
-            formatDisplayedAmountText,
-            t,
-          })
-        : fallbackReplyContent
-          ? formatChatMessagePreviewText({
-              content: fallbackReplyContent,
-              formatDisplayedAmountText,
-              t,
-            })
-          : null;
-      const bankPaymentOfferPeerNotice = getBankPaymentOfferPeerNotice(
-        message,
-        parsed.bankPaymentOfferInfo,
-        offersById,
-      );
-      const offererPublicKey = (
-        parsed.bankPaymentOfferInfo?.offererPublicKey ?? ""
-      ).trim();
-      const canSettleBankPaymentOffer =
-        parsed.bankPaymentOfferInfo?.status === "bank_paid" &&
-        ((Boolean(offererPublicKey) && offererPublicKey === chatOwnPubkeyHex) ||
-          message.direction === "out");
-
-      return {
-        ...parsed,
-        bankPaymentOfferPeerNotice,
-        canActOnPaymentRequest:
-          Boolean(parsed.paymentRequestInfo) &&
-          message.direction === "in" &&
-          !message.isEdited &&
-          paymentRequestStatus === "requested",
-        canEdit:
-          message.direction === "out" &&
-          Boolean(rumorId) &&
-          !isDeleted &&
-          !parsed.isCashuToken &&
-          !parsed.paymentRequestInfo &&
-          !parsed.privateImageInfo &&
-          !parsed.bankPaymentOfferInfo &&
-          !parsed.declineInfo &&
-          !parsed.sharedListing,
-        canDelete:
-          Boolean(rumorId) &&
-          !isDeleted &&
-          !parsed.isCashuToken &&
-          !parsed.paymentRequestInfo &&
-          !parsed.bankPaymentOfferInfo &&
-          !parsed.declineInfo,
-        canReplyOrReact: Boolean(rumorId) && !isDeleted,
-        canSettleBankPaymentOffer,
-        isSeen,
-        message,
-        nextMessage:
-          index + 1 < chatMessages.length ? chatMessages[index + 1] : null,
-        payPaymentRequestDisabled:
-          !parsed.paymentRequestInfo ||
-          cashuIsBusy ||
-          // An amountless request still takes at least one sat.
-          (parsed.paymentRequestInfo.amount ?? 1) > cashuBalanceAfterMelt,
-        paymentRequestStatus: parsed.paymentRequestInfo
-          ? paymentRequestStatus
-          : null,
-        previousMessage: index > 0 ? chatMessages[index - 1] : null,
-        reactions: rumorId
-          ? reactionChipsFor(
-              reactionsByMessageId.get(rumorId),
-              chatOwnPubkeyHex,
-            )
-          : NO_REACTIONS,
-        replyQuoteText,
-      };
-    });
-  }, [
-    bankPaymentOfferMessages,
-    cashuBalanceAfterMelt,
-    cashuIsBusy,
-    chatMessages,
-    chatOwnPubkeyHex,
-    formatDisplayedAmountText,
-    peerSeenSinceSec,
-    peerSeenUpToSec,
-    reactionsByMessageId,
-    receivedSatByRequestId,
-    t,
-  ]);
+      t,
+    ],
+  );
 
   return (
     <Stack flex={1} minHeight={0} position="relative">

@@ -15,13 +15,13 @@ import {
   TextField,
 } from "@linky-fit/ui";
 import React from "react";
-import { reportAppLog } from "../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import {
   useListingRecords,
   useListingsRepository,
-} from "../app/hooks/useLinksync";
+} from "@linky-fit/linky-core/react/useLinksync";
 import {
   encodeListingImage,
   LISTING_SIDES,
@@ -34,31 +34,29 @@ import {
   listingPriceUnits,
   listingWireCurrency,
   normalizeListingAmount,
-} from "../app/lib/listings";
-import {
-  getChatAttachmentRejection,
-  uploadPrivateImage,
-} from "../app/lib/privateImageMessage";
+} from "@linky-fit/linky-core/lib/listings";
+import { getChatAttachmentRejection } from "@linky-fit/linky-core/lib/privateImageUpload";
+import { uploadPrivateImage } from "../app/lib/browserPrivateImageUpload";
 import {
   contactGroupLabel,
   LISTING_AUDIENCE_KINDS,
   listingAudienceColumn,
   listingAudienceOfRecord,
   type ListingAudience,
-} from "../app/lib/listingAudience";
-import { runWrite } from "../app/lib/storeWrite";
-import { contactGroupsAtom } from "../app/state/contacts/readModel";
+} from "@linky-fit/linky-core/lib/listingAudience";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
+import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import {
   currentNsecAtom,
   currentPubkeyAtom,
-} from "../app/state/session/session";
-import { allowedDisplayCurrenciesAtom } from "../app/state/shell/displayPrefs";
+} from "@linky-fit/linky-core/state/session/session";
+import { allowedDisplayCurrenciesAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
 import { ListingImage } from "../components/ListingImage";
 import { navigateTo } from "../hooks/useRouting";
-import type { I18nKey } from "../i18n";
-import { getUnknownErrorMessage } from "../utils/unknown";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { pickFile } from "../utils/pickFile";
-import { nowSeconds } from "../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 
 const SIDE_KEYS: Record<ListingSide, I18nKey> = {
   offer: "listingSideOffer",

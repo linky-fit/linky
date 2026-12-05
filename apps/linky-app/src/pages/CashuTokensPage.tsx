@@ -25,14 +25,14 @@ import {
 } from "../app/hooks/wallet/useWalletInventory";
 import { useWalletTokens } from "../app/hooks/wallet/useWalletTokens";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import { useContacts } from "../app/hooks/contacts/useDisplayContacts";
-import { localMessagesAtom } from "../app/state/messages/readModel";
+import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { localMessagesAtom } from "@linky-fit/linky-core/state/messages/readModel";
 import {
   pendingTokenTransfers,
   tokenChatMessages,
-} from "../app/lib/pendingTokenTransfers";
-import { getMintDisplay } from "../app/lib/tokenMessageInfo";
-import type { LocalNostrMessage } from "../app/types/appTypes";
+} from "@linky-fit/linky-core/lib/pendingTokenTransfers";
+import { getMintDisplay } from "@linky-fit/linky-core/lib/tokenMessageInfo";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import {
   CashuTokenHandoff,
   type CashuTokenHandoffProps,
@@ -43,7 +43,7 @@ import {
   floatingActionButtonClearance,
 } from "../components/FloatingActionButton";
 import { navigateTo } from "../hooks/useRouting";
-import { nowSeconds } from "../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { useCanRestoreTokens } from "../app/hooks/settings/useIdentitySettings";
 import { useWalletCommands } from "../app/hooks/wallet/useWalletCommands";
 

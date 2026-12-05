@@ -4,7 +4,8 @@ import {
   addToClaimInbox,
   readClaimInbox,
   removeFromClaimInbox,
-} from "./npubCashClaimInbox";
+} from "@linky-fit/linky-core/utils/npubCashClaimInbox";
+import { localStorageKv } from "./storage";
 
 const inboxKey = "linky.local.npubCashClaimInbox.v1.owner";
 
@@ -46,23 +47,29 @@ describe("npubCashClaimInbox", () => {
   });
 
   it("keeps the tokens two tabs add at once", () => {
-    interleaveAtFirstWrite(() => addToClaimInbox(inboxKey, ["cashuBtabB"]));
+    interleaveAtFirstWrite(() =>
+      addToClaimInbox(localStorageKv, inboxKey, ["cashuBtabB"]),
+    );
 
-    expect(addToClaimInbox(inboxKey, ["cashuBtabA"])).toEqual([]);
+    expect(addToClaimInbox(localStorageKv, inboxKey, ["cashuBtabA"])).toEqual(
+      [],
+    );
 
-    expect([...readClaimInbox(inboxKey)].sort()).toEqual([
+    expect([...readClaimInbox(localStorageKv, inboxKey)].sort()).toEqual([
       "cashuBtabA",
       "cashuBtabB",
     ]);
   });
 
   it("keeps a token one tab adds while another removes the one it received", () => {
-    addToClaimInbox(inboxKey, ["cashuBreceived"]);
-    interleaveAtFirstWrite(() => addToClaimInbox(inboxKey, ["cashuBclaimed"]));
+    addToClaimInbox(localStorageKv, inboxKey, ["cashuBreceived"]);
+    interleaveAtFirstWrite(() =>
+      addToClaimInbox(localStorageKv, inboxKey, ["cashuBclaimed"]),
+    );
 
-    removeFromClaimInbox(inboxKey, "cashuBreceived");
+    removeFromClaimInbox(localStorageKv, inboxKey, "cashuBreceived");
 
-    expect(readClaimInbox(inboxKey)).toEqual(["cashuBclaimed"]);
+    expect(readClaimInbox(localStorageKv, inboxKey)).toEqual(["cashuBclaimed"]);
   });
 
   it("returns the tokens storage refused", () => {
@@ -70,26 +77,28 @@ describe("npubCashClaimInbox", () => {
       throw new DOMException("quota exceeded", "QuotaExceededError");
     });
 
-    expect(addToClaimInbox(inboxKey, ["cashuBrefused"])).toEqual([
-      "cashuBrefused",
-    ]);
-    expect(readClaimInbox(inboxKey)).toEqual([]);
+    expect(
+      addToClaimInbox(localStorageKv, inboxKey, ["cashuBrefused"]),
+    ).toEqual(["cashuBrefused"]);
+    expect(readClaimInbox(localStorageKv, inboxKey)).toEqual([]);
   });
 
   it("keeps every token out of the storage keys", () => {
-    addToClaimInbox(inboxKey, ["cashuBspendable"]);
+    addToClaimInbox(localStorageKv, inboxKey, ["cashuBspendable"]);
 
     const keys = Object.keys(localStorage);
     expect(keys).toHaveLength(1);
     expect(keys.join()).not.toContain("cashuBspendable");
-    expect(readClaimInbox(inboxKey)).toEqual(["cashuBspendable"]);
+    expect(readClaimInbox(localStorageKv, inboxKey)).toEqual([
+      "cashuBspendable",
+    ]);
   });
 
   it("reads only its own inbox's tokens", () => {
-    addToClaimInbox(inboxKey, ["cashuBmine"]);
-    addToClaimInbox(`${inboxKey}x`, ["cashuBother"]);
+    addToClaimInbox(localStorageKv, inboxKey, ["cashuBmine"]);
+    addToClaimInbox(localStorageKv, `${inboxKey}x`, ["cashuBother"]);
     localStorage.setItem(inboxKey, "[]");
 
-    expect(readClaimInbox(inboxKey)).toEqual(["cashuBmine"]);
+    expect(readClaimInbox(localStorageKv, inboxKey)).toEqual(["cashuBmine"]);
   });
 });

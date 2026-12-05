@@ -12,12 +12,12 @@ import React from "react";
 import {
   signedAmountText,
   useTransactionHistory,
-} from "../app/hooks/payments/useTransactionHistory";
+} from "@linky-fit/linky-core/react/wallet/useTransactionHistory";
 import { useCopyText, useTranslation } from "../app/hooks/shell";
-import { readRepeatablePayment } from "../app/lib/transactionHistory";
+import { readRepeatablePayment } from "@linky-fit/linky-core/lib/transactionHistory";
 import { TransactionAvatar } from "../components/TransactionRow";
 import { UnitCyclePressable } from "../components/UnitCyclePressable";
-import { formatDateTime } from "../utils/formatting";
+import { formatDateTime } from "@linky-fit/linky-core/utils/formatting";
 import { navigateTo } from "../hooks/useRouting";
 
 const withoutScheme = (value: string) => value.replace(/^https?:\/\//u, "");

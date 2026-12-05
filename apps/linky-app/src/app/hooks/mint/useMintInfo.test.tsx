@@ -11,15 +11,15 @@ import React, { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { memoryKvPorts } from "../../../testUtils/appRegistry";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import { LOCAL_MINT_INFO_STORAGE_KEY_PREFIX } from "../../../utils/constants";
+import { LOCAL_MINT_INFO_STORAGE_KEY_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import {
   linkshuCommandsAtom,
   type FetchMintInfo,
   type LinkshuCommands,
-} from "../../state/linkshu/commands";
-import { platformAtom } from "../../state/platform";
-import { appOwnerIdAtom } from "../../state/session/store";
-import { mintInfoRowsAtom } from "../../state/wallet/mintInfo";
+} from "@linky-fit/linky-core/state/linkshu/commands";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import { appOwnerIdAtom } from "@linky-fit/linky-core/state/session/store";
+import { mintInfoRowsAtom } from "@linky-fit/linky-core/state/wallet/mintInfo";
 import {
   useDeleteMint,
   useMintRuntime,

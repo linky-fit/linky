@@ -12,25 +12,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   makeTestAppRegistry,
   openTestEvolu,
-  signedInSession,
 } from "../../../testUtils/appRegistry";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
-import { UNKNOWN_CONTACT_ID_PREFIX } from "../../../utils/constants";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
+import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import {
   toMessageWriteRow,
   toUnknownSenderWriteRow,
-} from "../../hooks/messages/messageRows";
-import { isIdentityChangeMessageContent } from "../../lib/identityChangeMessage";
-import type { NewLocalNostrMessage } from "../../types/appTypes";
-import { evoluAtom } from "../session/evolu";
-import { sessionAtom } from "../session/session";
+} from "@linky-fit/linky-core/lib/messageRows";
+import { isIdentityChangeMessageContent } from "@linky-fit/linky-core/lib/identityChangeMessage";
+import type { NewLocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import { evoluAtom } from "@linky-fit/linky-core/state/session/evolu";
+import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
 import {
   contactsRepositoryAtom,
   conversationsRepositoryAtom,
   SessionSignedOut,
   unknownSendersRepositoryAtom,
-} from "../session/store";
-import { messagesCommandsAtom } from "./commands";
+} from "@linky-fit/linky-core/state/session/store";
+import { messagesCommandsAtom } from "@linky-fit/linky-core/state/messages/commands";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
@@ -39,7 +39,7 @@ vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
   openLinkyStore,
 }));
 const reportAppLog = vi.hoisted(() => vi.fn());
-vi.mock("../../../devtools/inspector/appLog", () => ({ reportAppLog }));
+vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({ reportAppLog }));
 
 const UNKNOWN_SENDER = Pubkey.make("a1".repeat(32));
 

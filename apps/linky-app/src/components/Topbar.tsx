@@ -7,7 +7,7 @@ import {
   TopBar,
 } from "@linky-fit/ui";
 import React from "react";
-import { useNostrPictureByNpub } from "../app/hooks/contacts/useProfileCache";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useTopbar } from "../app/hooks/layout/useTopbar";
 import { useTranslation } from "../app/hooks/shell";
 import { useRouting } from "../hooks/useRouting";
@@ -16,11 +16,11 @@ import {
   getDesktopSectionRoute,
   isDesktopSectionEntryRoute,
 } from "../app/routes/desktopRouteSection";
-import type { TopbarButton } from "../app/types/appTypes";
+import type { TopbarButton } from "../app/lib/topbarConfig";
 import { navigateTo } from "../hooks/useRouting";
 import type { Route } from "../types/route";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
-import { contactPictureUrl } from "../derivedProfile";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 
 const isMainSection = (route: Route): boolean =>
   route.kind === "contacts" ||

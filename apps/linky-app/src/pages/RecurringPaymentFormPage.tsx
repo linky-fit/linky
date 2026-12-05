@@ -24,7 +24,7 @@ import {
 } from "@linky-fit/ui";
 import React from "react";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
-import { walletOpRunningAtom } from "../app/state/wallet/opQueue";
+import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import {
   useRecurringMintUrl,
   useRecurringPaymentsActions,
@@ -33,25 +33,25 @@ import {
   contactSummaryLabel,
   isPayableContact,
   useContactSummaries,
-} from "../app/hooks/contacts/useContactSummaries";
-import { useRecurringPaymentOrders } from "../app/hooks/payments/useRecurringPaymentOrders";
+} from "@linky-fit/linky-core/react/contacts/useContactSummaries";
+import { useRecurringPaymentOrders } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders";
 import { useLinkyContact } from "../app/hooks/useFeedbackContact";
-import { recurringAmountFromInput } from "../app/lib/recurringAmount";
+import { recurringAmountFromInput } from "@linky-fit/linky-core/lib/recurringAmount";
 import {
   dateTimeLocalToEpoch,
   epochToDateTimeLocal,
   nextFullHourSec,
-} from "../app/lib/recurringPaymentDisplay";
+} from "@linky-fit/linky-core/lib/recurringPaymentDisplay";
 import { AmountKeypad } from "../components/AmountKeypad";
 import { ContactPicker } from "../components/ContactPicker";
 import { PaymentNoteInput } from "../components/PaymentNoteInput";
 import { ContactSummaryAvatar } from "../components/ContactSummaryAvatar";
 import { useAmountInputKeypad } from "../components/useAmountInputKeypad";
 import { navigateTo } from "../hooks/useRouting";
-import type { I18nKey } from "../i18n";
-import { normalizeLocale } from "../utils/formatting";
-import { formatMintHost } from "../utils/mint";
-import { nowSeconds } from "../utils/time";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
+import { normalizeLocale } from "@linky-fit/linky-core/utils/formatting";
+import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 
 type Frequency = Extract<RecurringIntervalUnit, "day" | "week" | "month">;
 

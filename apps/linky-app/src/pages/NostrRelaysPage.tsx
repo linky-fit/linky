@@ -2,7 +2,10 @@ import { EmptyState, Stack } from "@linky-fit/ui";
 import React from "react";
 import { useTranslation } from "../app/hooks/shell";
 import { useRelaySettings } from "../app/hooks/settings/useRelaySettings";
-import { relayDotState, useRelayHealth } from "../app/hooks/useRelayHealth";
+import {
+  relayDotState,
+  useRelayHealth,
+} from "@linky-fit/linky-core/react/settings/useRelayHealth";
 import { NostrRelayRow } from "../components/NostrRelayRow";
 export function NostrRelaysPage(): React.ReactElement {
   const { isRecommendedRelay, relayUrls } = useRelaySettings();

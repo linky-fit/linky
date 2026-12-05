@@ -1,14 +1,14 @@
 import { RegistryContext } from "@linky-fit/linkstr-react";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { payAmountAtom } from "../app/state/wallet/contactPay";
+import { payAmountAtom } from "@linky-fit/linky-core/state/wallet/contactPay";
 import { makeTestAppRegistry } from "../testUtils/appRegistry";
-import { contactIdFor } from "../testUtils/recurringOrders";
+import { contactIdFor } from "@linky-fit/linky-core/testing/recurringOrders";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import {
   CONTACTS_ONBOARDING_HAS_SUPPORTED_STORAGE_KEY,
   FEEDBACK_CONTACT_NPUB,
-} from "../utils/constants";
+} from "@linky-fit/linky-core/utils/constants";
 import { SupportLinkyPage } from "./SupportLinkyPage";
 
 const LINKY_ID = contactIdFor("linky");
@@ -22,7 +22,7 @@ const { createRecurringPayment, navigateTo, pushToast } = vi.hoisted(() => ({
 vi.mock("../app/hooks/shell", async () =>
   (await import("../testUtils/shellHooks")).shellHooksMock({ pushToast }),
 );
-vi.mock("../app/hooks/shell/navIntents", () => ({
+vi.mock("@linky-fit/linky-core/react/navIntents", () => ({
   useSetNavIntent: () => vi.fn(),
 }));
 vi.mock("../app/hooks/payments/useRecurringPaymentsActions", () => ({
@@ -41,7 +41,7 @@ vi.mock("../app/hooks/useFeedbackContact", () => ({
     saved: true,
   }),
 }));
-vi.mock("../app/hooks/contacts/useDisplayContacts", () => ({
+vi.mock("@linky-fit/linky-core/react/contacts/useDisplayContacts", () => ({
   useContacts: () => [{ id: LINKY_ID, npub: FEEDBACK_CONTACT_NPUB }],
 }));
 vi.mock("../hooks/useRouting", () => ({ navigateTo }));

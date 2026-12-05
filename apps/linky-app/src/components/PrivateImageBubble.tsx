@@ -1,6 +1,6 @@
 import { useDivRef } from "../hooks/useDivRef";
-import { useImageZoom } from "../hooks/useImageZoom";
-import { useLatest } from "../hooks/useLatest";
+import { useImageZoom } from "@linky-fit/linky/platform/useImageZoom.web";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { usePrivateImageUrl } from "../hooks/usePrivateImageUrl";
 import {
   Image,
@@ -15,9 +15,9 @@ import {
   sharePrivateImageBlob,
 } from "../app/lib/privateImageFile";
 import { isCancelledShareError } from "../platform/fileExport";
-import type { PrivateImageMessagePayload } from "../app/lib/privateImageMessage";
+import type { PrivateImageMessagePayload } from "@linky-fit/linky-core/lib/privateImageMessage";
 
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { AttachmentViewer } from "./AttachmentViewer";
 
 interface PrivateImageBubbleProps {

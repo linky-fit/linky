@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { InspectorRow } from "../inspector/inspectorRows";
-import { createInspectorStore } from "../inspector/inspectorStore";
+import type { InspectorRow } from "@linky-fit/linky-core/inspector/inspectorRows";
+import { createInspectorStore } from "@linky-fit/linky-core/inspector/inspectorStore";
 import {
   createInMemoryInspectorDataSource,
   createStaticInspectorDataSource,

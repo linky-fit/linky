@@ -7,7 +7,7 @@ import {
 } from "@linky-fit/ui";
 import type { ImageCropCenter } from "@linky-fit/ui";
 import React from "react";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { createSquareAvatarDataUrl } from "../utils/image";
 import type { FilePickerHandle } from "../utils/pickFile";
 import { pickFile } from "../utils/pickFile";

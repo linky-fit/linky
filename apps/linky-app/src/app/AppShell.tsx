@@ -15,9 +15,15 @@ import { useTokenContactSend } from "./hooks/wallet/useWalletTokens";
 import { BeaconController } from "./BeaconController";
 import { ListingsController } from "./ListingsController";
 import { OnchainTransfersSync } from "./OnchainTransfersSync";
-import { useLaneToShardMigration } from "./migrations/useLaneToShardMigration";
+import {
+  useLaneToShardMigration,
+  type LaneMigrationPlatform,
+} from "@linky-fit/linky-core/react/migrations/useLaneToShardMigration";
+import { readStoredSlip39Seed } from "../platform/identitySecrets";
+import { localStorageKeyValueStore } from "../platform/linkshu/localStorageKeyValueStore";
+import { localStorageKv } from "../utils/storage";
 import { AppRouteContent } from "./routes/AppRouteContent";
-import { sessionAtom } from "./state/session/session";
+import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
 import { AppShellWatchers } from "./useAppShellComposition";
 import { useUnauthenticatedAppShellComposition } from "./useUnauthenticatedAppShellComposition";
 
@@ -166,9 +172,15 @@ const UnauthenticatedAppShell = () => {
   );
 };
 
+const LANE_MIGRATION_PLATFORM: LaneMigrationPlatform = {
+  keyValueStore: localStorageKeyValueStore,
+  kv: localStorageKv,
+  readSlip39Seed: readStoredSlip39Seed,
+};
+
 /** Holds the authenticated shell back until the one-time lane migration ran. */
 const MigratedAppShell = (props: AuthenticatedAppShellProps) => {
-  const migrating = useLaneToShardMigration();
+  const migrating = useLaneToShardMigration(LANE_MIGRATION_PLATFORM);
   if (migrating) return <MigratingDataScreen />;
   return <AuthenticatedAppShell {...props} />;
 };

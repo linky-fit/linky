@@ -8,7 +8,7 @@ The atoms live in the registry React reads through `RegistryContext`; without a 
 
 ## Configure
 
-`linkstrConfigAtom` holds a `LinkstrConfig | null`. Set it when an identity is available; set it to `null` on logout. While it is null, every command resolves with a `LinkstrNotConfigured` failure. The config is `linkstrServices`'s plus `allowInsecureLocalhost` and `inspector`; key the `inboxCursorStore` storage by pubkey so switching accounts never reuses a cursor.
+`linkstrConfigAtom` holds a `LinkstrConfig | null`. Set it when an identity is available; set it to `null` on logout. While it is null, every command resolves with a `LinkstrNotConfigured` failure. The config is `linkstrServices`'s plus `allowInsecureLocalhost` and `inspector`; key the `inboxCursorStore` and `handledWrapStore` storage by pubkey so switching accounts never reuses a cursor or a handled wrap.
 
 Build the config from `identityFromNsec(nsec)` and relay strings filtered through `Schema.is(RelayUrl)`, and set it from one effect mounted near the root: `useAtomSet(linkstrConfigAtom)(config)`.
 
@@ -36,6 +36,7 @@ Each call runs exactly once, on the runtime that is current when the call is mad
 | `enqueuePaymentTelemetry`                  | `Outbox.enqueueTelemetry` (`{ draft, recipient, ref }`)                              |
 | `retractReaction`                          | `Reactions.retract`                                                                  |
 | `sendSeenReceipt`                          | `SeenReceipts.send`                                                                  |
+| `sendLatestSeenReceipt`                    | `SeenReceipts.sendLatest`                                                            |
 | `sendPaymentNotice`                        | `PaymentNotices.send`                                                                |
 | `sendBankOffer`                            | `BankOffers.send`                                                                    |
 | `publishProfile`, `publishStatus`          | `Profiles.publishProfile`, `Profiles.publishStatus`                                  |
@@ -95,8 +96,9 @@ export const useInboxSync = (
 ```
 
 - Run **one** sync loop per app. The feed is single-consumer; fan out inside your handler by `_tag`.
-- Return the promise of what the handler stores; the event is acked when it resolves. A rejection leaves it unacked (`InboxEventUnconfirmed`).
+- Return the promise of what the handler stores; the event is acked when it resolves. Resolve to `"for-now"` when its effect is not stored yet: it is acked for now (`ackForNow`, [inbox.md](./inbox.md#skipping-handled-wraps-handledwrapstore)) and delivered again on a later open. A rejection leaves it unacked (`InboxEventUnconfirmed`).
 - `since` only matters on a first session with an empty cursor store ([inbox.md](./inbox.md#the-cursor-and-inboxcursorstore)).
+- `wrapInboxCaughtUpAtom` is true once the open inbox has caught up (`feed.caughtUp`, [inbox.md](./inbox.md#open-the-feed)): every read relay finished its backfill walk or was given up, and the handler's promise for every event delivered so far has resolved. A rejection keeps it false until the next open. It belongs to one open: false while no open runs, false again as soon as that open closes (unmount, handler swap, config change), and false on every new open, also one with the same handler and config, until that open catches up. Read it with `useAtomValue` to hold back work that must see the backfill first.
 - The `fetchWrapEvent` command is the one-shot counterpart for notification opens.
 
 ## Outbox

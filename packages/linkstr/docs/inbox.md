@@ -27,16 +27,20 @@ const consume = Effect.scoped(
 - `open(options?)` returns `WrapInboxFeed` and requires a `Scope`. Leaving the scope closes every relay subscription and ends the stream.
 - Options: `since` (backfill start, used only when the cursor store is empty) and `resubscribeDelay` (base of the per-relay reconnect backoff, default 5 s).
 - Fails with `NoReadRelaysConfigured` when `RelayPolicy.readRelays` is empty.
-- `feed.events` is `Stream<DeliveredInboxEvent>`: `{ wrapId, delivery, event, ack }`, where `wrapId` names the gift wrap (null when the outer event was malformed). It is **single-consumer**; if two parts of your app need it, consume once and fan out.
-- Run `ack` once the event is handled and stored, drops included. It may run later and out of order; the cursor waits for it ([below](#the-cursor-and-inboxcursorstore)).
+- `feed.events` is `Stream<DeliveredInboxEvent>`: `{ wrapId, delivery, event, ack, ackForNow }`, where `wrapId` names the gift wrap (null when the outer event was malformed). It is **single-consumer**; if two parts of your app need it, consume once and fan out.
+- Run `ack` once the event is handled and stored for good, drops included. It may run later and out of order; the cursor waits for it ([below](#the-cursor-and-inboxcursorstore)).
+- Run `ackForNow` instead when the event's effect is not stored yet, such as a reaction waiting for its message, or state you keep only in memory. The cursor moves as on `ack`, but a `HandledWrapStore` does not record the wrap, so later opens deliver it again ([below](#skipping-handled-wraps-handledwrapstore)). Only the first of `ack` and `ackForNow` counts.
 - `delivery` is `"backfill"` for stored wraps and `"live"` for wraps a relay pushes after its EOSE. Interrupt the user (toast, notification) for live events only. After a reconnect the relay's window is fetched again, so those arrivals are backfill again.
 - Each read relay runs its own subscription and reconnect loop (exponential backoff with jitter from `resubscribeDelay`, capped at 12×), so one dead relay never stalls the others.
+- `feed.caughtUp` is an `Effect<void>` that completes once this open has caught up: every read relay has finished its [backfill](#backfill) walk or was given up, and every event delivered so far was confirmed with `ack` or `ackForNow`. It stays complete while the feed is open, and every open has its own. Wait for it before acting on state the backfill may still change, such as a deadline that passed while the app was closed. It never affects what `feed.events` delivers or when.
 
 ## Backfill
 
 Each attempt on a relay opens a live subscription that asks for a single stored wrap (`limit: 1`; some relays never answer `limit: 0` with EOSE). Once the relay answers it with EOSE, the inbox walks the relay's stored wraps back in pages: `limit` 200, newest first, each page's `until` set to the oldest wrap of the page before, down to the backfill start. An empty page ends the walk. A page repeating the boundary second moves the walk below that second, so repeated wraps never hide older history.
 
 If that boundary fills the largest page the relay has served during this walk, the inbox first retries it with `limit` 400. If it still fills the page, the relay may be hiding more wraps in that second. The walk continues through older history, but the cursor cannot pass that unresolved timestamp. Restarts keep those wraps in the backfill window; a relay with a larger result cap can recover them.
+
+A relay that never answers holds `caughtUp` only until it is given up, which takes three failed attempts (`InboxWalkGivenUp`, [diagnostics.md](./diagnostics.md#event-families)): an attempt fails when the relay cannot be reached, and a relay that connects but stays silent fails it when the first page goes unanswered past the transport's EOSE timeout. A relay that answers after it was given up does not take `caughtUp` back. An event the consumer never confirms holds `caughtUp` for the whole open, as it holds the cursor.
 
 The backfill starts at the cursor minus the two-day backdate margin, but never more than `MAX_BACKFILL_AGE_SECONDS` (30 days) ago; older wraps are skipped. The start is fixed when the feed opens, so every attempt on every relay walks back to the same point.
 
@@ -84,7 +88,7 @@ The cursor is the newest wrap `created_at` the consumer has confirmed, clamped t
 
 The cursor moves to the newest confirmed wrap only when every delivered wrap is acked and every read relay has finished a walk since the feed opened. An unresolved timestamp boundary limits that move as described above. A relay whose last three attempts failed before finishing stops holding it (`InboxWalkGivenUp`, [diagnostics.md](./diagnostics.md#event-families)). An event never acked holds it for the session, and the next session fetches it again. The inbox checkpoints each move to `InboxCursorStore`. So:
 
-- Restarts replay at least the two-day window. Handlers must be idempotent by rumor id.
+- Restarts replay at least the two-day window. Handlers must be idempotent by rumor id. A `HandledWrapStore` skips the wraps of that window you acked, but not the others.
 - `open({ since })` only seeds a session whose store is empty. Once a cursor is saved, `since` is ignored.
 - Without a cursor and without `since`, the backfill starts `MAX_BACKFILL_AGE_SECONDS` ago.
 
@@ -102,6 +106,18 @@ const cursorStoreFor = (pubkey: Pubkey) =>
 ```
 
 `fromStringStorage` takes any `{ getItem, setItem }` (`StringStorage`); an unreadable value loads as "no cursor".
+
+## Skipping handled wraps: `HandledWrapStore`
+
+Every restart backfills at least two days, and each wrap in that window costs two NIP-44 decryptions and three signature checks. That is quick in a browser, but on a phone without a JIT it is a large share of startup. An optional `HandledWrapStore` holds the wraps this device has handled for good, and the inbox skips them by wrap id before decrypting. The relays still receive the same subscription and backfill pages.
+
+- The inbox checks the store for each arriving wrap, after the in-session dedupe below. A known wrap is dropped as `InboxWrapDeduped` and never reaches the stream.
+- `ack` records the wrap. `ackForNow`, an unconfirmed event and a closed feed record nothing, so the wrap is delivered again on a later open.
+- Drops are recorded only when the outer signature was valid and a later attempt cannot pass: `unwrap-failed`, `invalid-seal`, `malformed-rumor`, `sender-forged`, `forged-rumor-id`. A copy with a forged signature never suppresses the honest wrap. A rumor from the future (`invalid-rumor-timestamp`) is not recorded, because it may pass later. Neither is a codec drop (`unsupported-kind`, `invalid-message`, ...), because a later version may decode it.
+- Each record is dated by the wrap's `created_at`, clamped to now. On open the inbox calls `forgetBefore(start)` with its backfill start, `max(cursor − NIP59_BACKDATE_MARGIN_SECONDS, now − MAX_BACKFILL_AGE_SECONDS)`. The store may forget wraps dated earlier, which no backfill fetches again, and must keep the rest. Retention follows the cursor: two days while it keeps up, up to `MAX_BACKFILL_AGE_SECONDS` while it is stuck.
+- A record the store loses, for example to a crash before it wrote, costs one more unwrap and nothing else. A record for a wrap that was not handled for good loses that event, so implement `record` to store exactly what it is given.
+
+Supply it through `runLinkstr({ handledWrapStore })`, `linkstrServices({ handledWrapStore })` or `LinkstrConfig.handledWrapStore`. There is no default: without one every open unwraps its whole window, and `ackForNow` acts as `ack`. `HandledWrapStore.inMemory` keeps the records only for the runtime's lifetime, which already spares the stop-and-start of an app moving between background and foreground. A durable store implements the `has`, `record` and `forgetBefore` methods of `HandledWrapStoreService` over device storage, keyed by pubkey like the cursor.
 
 ## Dedupe
 

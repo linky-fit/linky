@@ -8,7 +8,10 @@ import {
   UIProvider,
 } from "@linky-fit/ui";
 import React, { type ReactNode } from "react";
-import { getInitialLang, translations } from "./i18n";
+import { translations } from "@linky-fit/linky-core/i18n/index";
+import { getPrimaryBrowserLanguage } from "@linky-fit/linky/platform/browserLanguage.web";
+import { readStoredLang } from "@linky-fit/linky-core/utils/lang";
+import { localStorageKv } from "./utils/storage";
 import { getColorMode } from "./utils/colorMode";
 import {
   downloadBootDiagnostics,
@@ -47,7 +50,10 @@ export class ErrorBoundary extends React.Component<
 
   render() {
     if (this.state.hasError) {
-      const text = translations[getInitialLang()];
+      const text =
+        translations[
+          readStoredLang(localStorageKv, getPrimaryBrowserLanguage())
+        ];
       return (
         <UIProvider mode={getColorMode()}>
           <ScrollView height="100%">

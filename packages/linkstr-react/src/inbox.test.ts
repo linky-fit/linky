@@ -1,6 +1,7 @@
 import { AtomRegistry } from "./index";
 import {
   ClientId,
+  HandledWrapStore,
   InboxCursorStore,
   NIP59_BACKDATE_MARGIN_SECONDS,
   RetractionDraft,
@@ -19,7 +20,12 @@ import type { Event as NostrToolsEvent } from "nostr-tools";
 import type { LinkstrConfig } from "./config";
 import { linkstrCommands } from "./commands";
 import { linkstrConfigAtom } from "./config";
-import { wrapInboxAtom, wrapInboxHandlerAtom } from "./inbox";
+import {
+  wrapInboxAtom,
+  wrapInboxCaughtUpAtom,
+  wrapInboxHandlerAtom,
+} from "./inbox";
+import type { WrapInboxHandler } from "./inbox";
 import { inspectorEventsAtom, inspectorHandlerAtom } from "./inspector";
 import {
   configWith,
@@ -167,6 +173,48 @@ describe("wrapInboxAtom", () => {
     unmount();
   });
 
+  it.each([
+    ["records the wrap as handled when its handler resolves", undefined, true],
+    [
+      "only moves the cursor when its handler resolves for-now",
+      "for-now",
+      false,
+    ],
+  ] as const)("%s", async (_case, handledAs, recorded) => {
+    const wrap = await wrapFromBob(firstReaction);
+    const registry = AtomRegistry.make();
+    const subscriptions: Array<FakeSubscription> = [];
+    const saved: Array<UnixSeconds> = [];
+    const handledWraps: Array<WrapId> = [];
+
+    registry.set(linkstrConfigAtom, {
+      ...twoRelayConfig(alice, [], subscriptions),
+      inboxCursorStore: Layer.succeed(InboxCursorStore, {
+        load: Effect.succeed(null),
+        save: (cursor) => Effect.sync(() => saved.push(cursor)),
+      }),
+      handledWrapStore: Layer.succeed(HandledWrapStore, {
+        has: () => Effect.succeed(false),
+        record: (wrapId) => Effect.sync(() => handledWraps.push(wrapId)),
+        forgetBefore: () => Effect.void,
+      }),
+    });
+    registry.set(wrapInboxHandlerAtom, {
+      onEvent: () => Promise.resolve(handledAs),
+    });
+    const unmount = registry.mount(wrapInboxAtom);
+
+    await expect.poll(() => subscriptions.length).toBe(2);
+    for (const subscription of subscriptions) subscription.eose();
+    subscriptions[0]?.onEvent(wrap);
+
+    await expect.poll(() => saved).toEqual([wrap.created_at]);
+    expect(handledWraps).toEqual(recorded ? [wrap.id] : []);
+
+    unmount();
+    registry.dispose();
+  });
+
   it("reports an event whose handler rejects and leaves it unconfirmed", async () => {
     const wrap = await wrapFromBob(firstReaction);
     const registry = AtomRegistry.make();
@@ -244,5 +292,93 @@ describe("wrapInboxAtom", () => {
 
     unmount();
     await expect.poll(() => subscriptions.length).toBe(0);
+  });
+});
+
+describe("wrapInboxCaughtUpAtom", () => {
+  it("turns true once every relay answered and the handler stored the backfill, and false on every reopen and close", async () => {
+    const wrap = await wrapFromBob(firstReaction);
+    const registry = AtomRegistry.make();
+    const subscriptions: Array<FakeSubscription> = [];
+    let storeWrap = () => {};
+    const handler = (): WrapInboxHandler => ({
+      onEvent: () =>
+        new Promise<void>((resolve) => {
+          storeWrap = resolve;
+        }),
+    });
+    const caughtUp = () => registry.get(wrapInboxCaughtUpAtom);
+    const answerNewSubscriptions = async (
+      previous: ReadonlyArray<FakeSubscription>,
+    ) => {
+      await expect
+        .poll(
+          () =>
+            subscriptions.filter(
+              (subscription) => !previous.includes(subscription),
+            ).length,
+        )
+        .toBe(2);
+      for (const subscription of subscriptions) subscription.eose();
+    };
+
+    registry.set(linkstrConfigAtom, twoRelayConfig(alice, [], subscriptions));
+    registry.set(wrapInboxHandlerAtom, handler());
+    const unmount = registry.mount(wrapInboxAtom);
+    expect(caughtUp()).toBe(false);
+
+    await expect.poll(() => subscriptions.length).toBe(2);
+    subscriptions[0]?.onEvent(wrap);
+    for (const subscription of subscriptions) subscription.eose();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(caughtUp()).toBe(false);
+    storeWrap();
+    await expect.poll(caughtUp).toBe(true);
+
+    const firstOpen = [...subscriptions];
+    registry.set(wrapInboxHandlerAtom, handler());
+    expect(caughtUp()).toBe(false);
+    await answerNewSubscriptions(firstOpen);
+    await expect.poll(caughtUp).toBe(true);
+
+    const secondOpen = [...subscriptions];
+    registry.set(linkstrConfigAtom, twoRelayConfig(alice, [], subscriptions));
+    expect(caughtUp()).toBe(false);
+    await answerNewSubscriptions(secondOpen);
+    await expect.poll(caughtUp).toBe(true);
+
+    registry.set(wrapInboxHandlerAtom, null);
+    expect(caughtUp()).toBe(false);
+
+    unmount();
+    registry.dispose();
+  });
+
+  it("belongs to one open: false once the inbox closes, and false on a reopen with the same handler and config until that open catches up", async () => {
+    const registry = AtomRegistry.make();
+    const subscriptions: Array<FakeSubscription> = [];
+    const caughtUp = () => registry.get(wrapInboxCaughtUpAtom);
+    registry.mount(wrapInboxHandlerAtom);
+    registry.mount(wrapInboxCaughtUpAtom);
+
+    registry.set(linkstrConfigAtom, twoRelayConfig(alice, [], subscriptions));
+    registry.set(wrapInboxHandlerAtom, { onEvent: () => {} });
+    const unmountFirst = registry.mount(wrapInboxAtom);
+    await expect.poll(() => subscriptions.length).toBe(2);
+    for (const subscription of subscriptions) subscription.eose();
+    await expect.poll(caughtUp).toBe(true);
+
+    unmountFirst();
+    await expect.poll(() => subscriptions.length).toBe(0);
+    expect(caughtUp()).toBe(false);
+
+    registry.mount(wrapInboxAtom);
+    await expect.poll(() => subscriptions.length).toBe(2);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(caughtUp()).toBe(false);
+    for (const subscription of subscriptions) subscription.eose();
+    await expect.poll(caughtUp).toBe(true);
+
+    expect(() => registry.dispose()).not.toThrow();
   });
 });

@@ -11,34 +11,32 @@ import {
 import type { IconName } from "@linky-fit/ui";
 import React, { useCallback } from "react";
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
-import { useEvoluStatusSummary } from "../app/hooks/settings/useEvoluSettings";
+import { useEvoluStatusSummary } from "@linky-fit/linky-core/react/settings/useEvoluSettings";
 import { useIdentitySettings } from "../app/hooks/settings/useIdentitySettings";
 import {
   useDisplayAmounts,
   usePushToast,
   useTranslation,
 } from "../app/hooks/shell";
-import { useDefaultMintDisplay } from "../app/hooks/wallet/useDefaultMint";
-import { nostrRelayUrlsAtom } from "../app/state/messages/relays";
+import { useDefaultMintDisplay } from "@linky-fit/linky-core/react/wallet/useDefaultMint";
+import { nostrRelayUrlsAtom } from "@linky-fit/linky-core/state/messages/relays";
 import {
   lightningInvoiceAutoPayLimitAtom,
   payWithCashuEnabledAtom,
   receiveMethodAtom,
-} from "../app/state/wallet/prefs";
-import {
-  useSeenReceiptsSetting,
-  useTiltSetting,
-} from "../app/hooks/settings/useDeviceSettings";
+} from "@linky-fit/linky-core/state/wallet/prefs";
+import { useSeenReceiptsSetting } from "@linky-fit/linky-core/react/settings/useDeviceSettings";
+import { useTiltSetting } from "../app/hooks/settings/useTiltSetting";
 import { useOpenFeedbackContact } from "../app/hooks/useFeedbackContact";
 import { LogoutRow } from "../components/LogoutRow";
-import { currentNsecAtom } from "../app/state/session/session";
-import { useAllowTestMints } from "../app/hooks/useAllowTestMints";
+import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
+import { useAllowTestMints } from "@linky-fit/linky-core/react/wallet/useAllowTestMints";
 import {
   countConnectedRelays,
   overallRelayStatus,
   useRelayHealth,
-} from "../app/hooks/useRelayHealth";
-import { usePassOnListings } from "../app/hooks/usePassOnListings";
+} from "@linky-fit/linky-core/react/settings/useRelayHealth";
+import { usePassOnListings } from "@linky-fit/linky-core/react/collaboration/usePassOnListings";
 import { usePushNotificationsSetting } from "../app/hooks/usePushNotificationsSetting";
 import { useColorModePreference } from "../hooks/useColorMode";
 import { navigateTo, useRouting } from "../hooks/useRouting";
@@ -47,12 +45,12 @@ import type { Route } from "../types/route";
 import {
   connectionStatus,
   type ConnectionState,
-} from "../utils/connectionStatus";
-import { getDisplayUnitLabel } from "../utils/displayAmounts";
+} from "@linky-fit/linky-core/utils/connectionStatus";
+import { getDisplayUnitLabel } from "@linky-fit/linky-core/utils/displayAmounts";
 import { isDesktopShell, isNightlyOrigin } from "../platform/runtime";
 import { COLOR_MODE_PREFERENCE_LABEL_KEYS } from "../utils/colorMode";
-import { RECEIVE_METHOD_LABEL_KEYS } from "../utils/receiveMethod";
-import { LANGUAGE_LABEL_KEYS } from "./LanguagePage";
+import { RECEIVE_METHOD_LABEL_KEYS } from "@linky-fit/linky-core/utils/receiveMethod";
+import { LANGUAGE_LABEL_KEYS } from "@linky-fit/linky-core/i18n/languageLabels";
 
 export function AdvancedPage(): React.ReactElement {
   const route = useRouting();

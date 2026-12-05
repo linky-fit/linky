@@ -10,23 +10,26 @@ import {
   Text,
 } from "@linky-fit/ui";
 import React from "react";
-import { useContactSummaries } from "../app/hooks/contacts/useContactSummaries";
+import { useContactSummaries } from "@linky-fit/linky-core/react/contacts/useContactSummaries";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import { useRecurringPaymentsActions } from "../app/hooks/payments/useRecurringPaymentsActions";
 import {
   recurringRecipientLabel,
   useRecurringPaymentOrders,
-} from "../app/hooks/payments/useRecurringPaymentOrders";
-import { formatRecurringAmountText } from "../app/lib/recurringAmount";
+} from "@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders";
+import { formatRecurringAmountText } from "@linky-fit/linky-core/lib/recurringAmount";
 import {
   describeRecurringInterval,
   recurringLastRunLabel,
-} from "../app/lib/recurringPaymentDisplay";
+} from "@linky-fit/linky-core/lib/recurringPaymentDisplay";
 import { ContactSummaryAvatar } from "../components/ContactSummaryAvatar";
 import { UnitCyclePressable } from "../components/UnitCyclePressable";
 import { navigateTo } from "../hooks/useRouting";
-import { formatTimeAgo, normalizeLocale } from "../utils/formatting";
-import { formatMintHost } from "../utils/mint";
+import {
+  formatTimeAgo,
+  normalizeLocale,
+} from "@linky-fit/linky-core/utils/formatting";
+import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
 
 interface RecurringPaymentPageProps {
   id: string;

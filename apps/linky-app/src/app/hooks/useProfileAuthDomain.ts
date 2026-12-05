@@ -1,14 +1,13 @@
 import { navigateTo } from "../../hooks/useRouting";
-import {
-  appOwnerFromMnemonic,
-  type IdentityRepository,
-  type InboxCursorsRepository,
+import type {
+  IdentityRepository,
+  InboxCursorsRepository,
 } from "@linky-fit/linksync";
 import React from "react";
 import {
   buildLoreleiAvatarUrl,
   deriveDefaultProfile,
-} from "../../derivedProfile";
+} from "@linky-fit/linky-core/lib/derivedProfile";
 import {
   decodeNsec,
   derivePubkey,
@@ -24,7 +23,7 @@ import {
   useLinkstrCommands,
 } from "@linky-fit/linkstr-react";
 import { Cause, Exit, Option } from "effect";
-import type { Lang } from "../../i18n";
+import type { Lang } from "@linky-fit/linky-core/i18n/index";
 import {
   loadCachedProfile,
   saveCachedProfile,
@@ -42,12 +41,12 @@ import {
   writeStoredAttachedNsec,
   writeStoredCashuMnemonic,
 } from "../../platform/identitySecrets";
-import { reportAppLog } from "../../devtools/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { markAwaitingFirstHydration } from "@linky-fit/linksync/evolu";
-import { markLogoutPending } from "../../platform/logoutWipe";
+import { markLogoutPending } from "@linky-fit/linky/platform/logoutWipe.web";
 import { stopBeaconForIdentityChange } from "../lib/beaconStore";
 import { triggerPasswordManagerSeedSave } from "../../platform/passwordManager";
-import { CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY } from "../../utils/constants";
+import { CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { getDefaultNip05IdentifierFromAddress } from "../../utils/nostrNip05";
 import {
   analyzeSlip39Words,
@@ -55,15 +54,15 @@ import {
   fillSlip39Words,
   normalizeSlip39Input,
   slip39WordsToInput,
-} from "../../utils/slip39Input";
+} from "@linky-fit/linky-core/utils/slip39Input";
 import {
   createSlip39Seed,
   deriveCashuBip85MnemonicFromSlip39,
-  deriveEvoluOwnerMnemonicFromSlip39,
   deriveNostrKeysFromSlip39,
-} from "../../utils/slip39Nostr";
+} from "@linky-fit/linky-core/utils/slip39Nostr";
+import { identitySecretsFromSlip39 } from "@linky-fit/linky-core/lib/accountSetup";
 import { looksLikeSlip39Share } from "@linky-fit/identity";
-import { myProfileMetadataAtom } from "../state/contacts/profiles";
+import { myProfileMetadataAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import {
   attachedNpubAtom,
   attachedNsecAtom,
@@ -75,24 +74,27 @@ import {
   slip39SeedAtom,
   type NostrIdentitySource,
   type PendingIdentitySwitch,
-} from "../state/session/identity";
-import { currentNpubAtom } from "../state/session/session";
-import { useMessagesCommands } from "./messages/useMessagesCommands";
+} from "@linky-fit/linky-core/state/session/identity";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
+import { useMessagesCommands } from "@linky-fit/linky-core/react/messages/useMessagesCommands";
 import { buildLinkstrConfig } from "./useLinkstrConfigSync";
-import { clearLegacyLaneStorage } from "../migrations/laneToShardMigration";
-import { runWrite } from "../lib/storeWrite";
+import { clearLegacyLaneStorage } from "@linky-fit/linky-core/lib/laneToShardMigration";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { localStorageKv, safeLocalStorageSet } from "../../utils/storage";
 import type { FilePickerHandle } from "../../utils/pickFile";
-import { nowSeconds } from "../../utils/time";
-import { prepareProfilePicture } from "../lib/profilePicture";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
+import { prepareProfilePicture } from "../lib/profilePictureUpload";
 import {
   checkIdentityForSwitch,
   profileForIdentitySwitch,
+} from "@linky-fit/linky-core/lib/keySwitchProfile";
+import {
   type IdentityProfileSource,
   type IdentitySwitchTarget,
-} from "../lib/keySwitchProfile";
-import { fetchOwnedLightningAddress } from "../../utils/npubCashInfo";
-import type { I18nKey, Translate } from "../../i18n";
+} from "@linky-fit/linky-core/state/session/identity";
+import { fetchOwnedLightningAddress } from "@linky-fit/linky-core/utils/npubCashOwnedAddress";
+import { NPUB_CASH_SERVER_BASE_URL } from "../../utils/npubCashServer";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 
 export type { NostrIdentitySource };
 
@@ -296,23 +298,6 @@ export const useProfileAuthDomain = ({
     [deriveNpubFromNsec, identityRepository],
   );
 
-  const deriveAppMnemonicFromSlip39 = React.useCallback(
-    async (seed: string): Promise<string | null> => {
-      const normalizedSeed = seed.trim();
-      if (!normalizedSeed) return null;
-
-      const metaMnemonic = await deriveEvoluOwnerMnemonicFromSlip39(
-        normalizedSeed,
-        "meta",
-        0,
-      );
-      if (!metaMnemonic || appOwnerFromMnemonic(metaMnemonic) === null)
-        return null;
-      return metaMnemonic;
-    },
-    [],
-  );
-
   React.useEffect(() => {
     const normalizedSeed = (slip39Seed ?? "").trim();
     if (!normalizedSeed) {
@@ -505,15 +490,8 @@ export const useProfileAuthDomain = ({
         return;
       }
 
-      const appMnemonic = await deriveAppMnemonicFromSlip39(normalizedSlip39);
-      if (!appMnemonic) {
-        pushToast(t(invalidMessageKey));
-        return;
-      }
-
-      const derivedCashuMnemonic =
-        await deriveCashuBip85MnemonicFromSlip39(normalizedSlip39);
-      if (!derivedCashuMnemonic) {
+      const derived = await identitySecretsFromSlip39(raw, normalizedSlip39);
+      if (!derived) {
         pushToast(t(invalidMessageKey));
         return;
       }
@@ -524,6 +502,8 @@ export const useProfileAuthDomain = ({
         identitySource === "custom"
           ? (options?.switchedAtSec ?? changedAtSec)
           : null;
+      const secrets = { ...derived, identitySource, switchedAtSec };
+      const { appMnemonic, cashuMnemonic: derivedCashuMnemonic } = secrets;
       const previousNsec = (currentNsec ?? "").trim();
       const shouldRecordChatNotice =
         options?.recordChatNotice === true &&
@@ -540,14 +520,7 @@ export const useProfileAuthDomain = ({
 
       if (options?.attachNsec)
         await writeStoredAttachedNsec(options.attachNsec);
-      await persistIdentitySecrets({
-        appMnemonic,
-        cashuMnemonic: derivedCashuMnemonic,
-        identitySource,
-        nsec: raw,
-        slip39Seed: normalizedSlip39,
-        switchedAtSec,
-      });
+      await persistIdentitySecrets(secrets);
       if (options?.restoredAccount === true)
         markAwaitingFirstHydration(localStorageKv, appMnemonic);
 
@@ -562,7 +535,7 @@ export const useProfileAuthDomain = ({
         });
       }
 
-      clearLegacyLaneStorage();
+      clearLegacyLaneStorage(localStorageKv);
 
       setIsSeedLogin(true);
       setActiveNostrIdentitySource(identitySource);
@@ -579,7 +552,6 @@ export const useProfileAuthDomain = ({
     },
     [
       currentNsec,
-      deriveAppMnemonicFromSlip39,
       messagesCommands,
       setActiveNostrIdentitySource,
       publishProfileForNewKey,
@@ -1042,7 +1014,8 @@ export const useProfileAuthDomain = ({
       const checked = await Promise.race([
         checkIdentityForSwitch({
           fetchProfile,
-          lookupOwnedAddress: () => fetchOwnedLightningAddress(secretKey),
+          lookupOwnedAddress: () =>
+            fetchOwnedLightningAddress(NPUB_CASH_SERVER_BASE_URL, secretKey),
           npub,
           pubkey,
           target,

@@ -12,10 +12,10 @@ const state = vi.hoisted(() => ({
 vi.mock("../app/hooks/shell", async () =>
   (await import("../testUtils/shellHooks")).shellHooksMock(),
 );
-vi.mock("../app/hooks/payments/useRecurringPaymentOrders", () => ({
+vi.mock("@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders", () => ({
   useRecurringPaymentOrders: () => state.orders,
 }));
-vi.mock("../app/hooks/payments/useTransactionHistory", () => ({
+vi.mock("@linky-fit/linky-core/react/wallet/useTransactionHistory", () => ({
   useTransactionHistory: () => ({
     entries: [],
     t: (key: string) => key,

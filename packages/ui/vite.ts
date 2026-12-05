@@ -37,6 +37,11 @@ export function linkyUi(): Plugin {
             find: /^react-native-svg$/,
             replacement: "react-native-svg/lib/module/ReactNativeSVG.web.js",
           },
+          // React Native 0.88 dropped this package; Metro resolves it to the same react-native-web registry.
+          {
+            find: /^@react-native\/assets-registry\/registry$/,
+            replacement: "react-native-web/dist/modules/AssetRegistry/index.js",
+          },
         ],
       },
       optimizeDeps: {
@@ -44,6 +49,20 @@ export function linkyUi(): Plugin {
           resolveExtensions: extensions,
           // react-native-qrcode-svg publishes JSX in plain .js files: this covers dev prebundling, `transform` covers builds.
           loader: { ".js": "jsx" },
+          plugins: [
+            {
+              // react-native-svg requires this TurboModule only on Android; esbuild would still bundle it and fail on react-native-web.
+              name: "linky-ui-skip-svg-sound-module",
+              setup: (build) =>
+                build.onResolve(
+                  { filter: /\/fabric\/NativeSvgSoundModule$/ },
+                  ({ path }) => ({
+                    path,
+                    external: true,
+                  }),
+                ),
+            },
+          ],
         },
       },
     }),

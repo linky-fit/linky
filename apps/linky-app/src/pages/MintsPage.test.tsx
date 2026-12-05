@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createStoredProofFixture,
   createTransferFixture,
-} from "../testUtils/cashuInventory";
+} from "@linky-fit/linky-core/testing/cashuInventory";
 import {
   createMintSettings,
   type MintSettings,
@@ -29,13 +29,13 @@ vi.mock("../app/hooks/mint/useMintInfo", async () =>
   ),
 );
 
-vi.mock("../app/hooks/useAllowTestMints", async () =>
+vi.mock("@linky-fit/linky-core/react/wallet/useAllowTestMints", async () =>
   (await import("../testUtils/mintSettings")).mintSettingsMocks.allowTestMints(
     () => mintSettings,
   ),
 );
 
-vi.mock("../app/hooks/wallet/useDefaultMint", async () =>
+vi.mock("@linky-fit/linky-core/react/wallet/useDefaultMint", async () =>
   (await import("../testUtils/mintSettings")).mintSettingsMocks.defaultMint(
     () => mintSettings,
   ),

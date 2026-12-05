@@ -1,21 +1,24 @@
 import { ContactRow, Row, Stack, Text } from "@linky-fit/ui";
-import type { MintIcon } from "../utils/mint";
+import type { MintIcon } from "@linky-fit/linky-core/utils/mint";
 import React from "react";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import {
   chatMessagePlainText,
   formatChatMessagePreviewText,
-} from "../app/lib/chatMessageDisplay";
-import { hasMessageEntityPreview } from "../app/lib/messageEntityPreview";
-import type { CashuTokenMessageInfo } from "../app/lib/tokenMessageInfo";
-import type { ContactRowLike, LocalNostrMessage } from "../app/types/appTypes";
-import { parseProfileGeneralStatus } from "../nostrStatus";
-import { isDeletedMessage } from "../app/lib/deletedMessage";
-import { getContactName } from "../utils/contactName";
+} from "@linky-fit/linky-core/lib/chatMessageDisplay";
+import { hasMessageEntityPreview } from "@linky-fit/linky-core/lib/messageEntityPreview";
+import type { CashuTokenMessageInfo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
+import type {
+  ContactRowLike,
+  LocalNostrMessage,
+} from "@linky-fit/linky-core/types/appTypes";
+import { parseProfileGeneralStatus } from "@linky-fit/linky-core/lib/nostrStatus";
+import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
+import { getContactName } from "@linky-fit/linky-core/utils/contactName";
 import {
   formatContactMessageTimestamp,
   formatShortNpub,
-} from "../utils/formatting";
+} from "@linky-fit/linky-core/utils/formatting";
 import { CashuTokenPill } from "./CashuTokenPill";
 import type { NpubMessageContactInfo } from "./ChatMessage";
 import {

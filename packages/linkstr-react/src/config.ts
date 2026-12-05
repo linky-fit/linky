@@ -1,5 +1,6 @@
 import { Atom } from "effect/reactivity";
 import type {
+  HandledWrapStore,
   InboxCursorStore,
   NostrSecretKey,
   NostrTransport,
@@ -27,6 +28,11 @@ export interface LinkstrConfig {
    * non-durable in-memory storage.
    */
   readonly inboxCursorStore?: Layer.Layer<InboxCursorStore>;
+  /**
+   * Wraps this device handled for good, skipped before decrypting. Without
+   * it every backfill unwraps its whole window again.
+   */
+  readonly handledWrapStore?: Layer.Layer<HandledWrapStore>;
   /** Streams diagnostics through `inspectorEventsAtom` when true. */
   readonly inspector?: boolean;
 }

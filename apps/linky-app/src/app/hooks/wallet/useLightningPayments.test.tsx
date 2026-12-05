@@ -14,13 +14,13 @@ import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import {
   lightningInvoiceQuoteAtom,
   type LightningInvoiceQuoteState,
-} from "../../state/shell/confirmations";
+} from "@linky-fit/linky-core/state/shell/confirmations";
 import type {
   PayInvoiceOutcome,
   PayLightningAddressOutcome,
   PaymentsCommands,
   QuoteLightningInvoiceOutcome,
-} from "../../state/wallet/payments";
+} from "@linky-fit/linky-core/state/wallet/payments";
 import type { Route } from "../../../types/route";
 import { useLightningPayments } from "./useLightningPayments";
 
@@ -29,10 +29,15 @@ const { commandsRef, navigateTo } = vi.hoisted(() => {
   return { commandsRef, navigateTo: vi.fn() };
 });
 vi.mock("../../../hooks/useRouting", () => ({ navigateTo }));
-vi.mock("./paymentUi", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./paymentUi")>()),
-  usePaymentsCommands: () => commandsRef.current,
-}));
+vi.mock(
+  "@linky-fit/linky-core/react/wallet/paymentUi",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@linky-fit/linky-core/react/wallet/paymentUi")
+    >()),
+    usePaymentsCommands: () => commandsRef.current,
+  }),
+);
 
 const receipt = new MeltReceipt({
   mint: MintUrl.make("https://mint.example"),
@@ -296,6 +301,7 @@ describe("useLightningPayments", () => {
       _tag: "NeedsMintMove",
       fromMint: MintUrl.make("https://foreign.example"),
       toMint: MintUrl.make("https://mint.example"),
+      amountSat: 100,
     } as const;
     commandsAnswering({ invoice: shortfall });
     const ui = await render();

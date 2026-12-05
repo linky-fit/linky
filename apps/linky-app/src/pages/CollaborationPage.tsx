@@ -1,13 +1,13 @@
 import { ListRow, Section, Stack, Text } from "@linky-fit/ui";
 import React from "react";
-import { useProxyPaymentPayerContacts } from "../app/hooks/contacts/useDisplayContacts";
+import { useProxyPaymentPayerContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useTranslation } from "../app/hooks/shell";
 import {
   useCashContacts,
   usePeerListings,
-} from "../app/hooks/useCollaboration";
+} from "@linky-fit/linky-core/react/collaboration/useCollaboration";
 import { navigateTo, useRouting } from "../hooks/useRouting";
-import type { I18nKey, Translate } from "../i18n";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 
 type CountKeys = readonly [one: I18nKey, few: I18nKey, other: I18nKey];
 

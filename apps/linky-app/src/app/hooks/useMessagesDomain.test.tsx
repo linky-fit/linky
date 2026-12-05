@@ -28,15 +28,15 @@ import {
   makeTestAppRegistry,
   openTestEvolu,
 } from "../../testUtils/appRegistry";
-import { makeTestLinkyStore } from "../../testUtils/linkyStore";
-import { createSecretKey } from "../../testUtils/nostrKeys";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
-import { UNKNOWN_CONTACT_ID_PREFIX } from "../../utils/constants";
-import type { NewLocalNostrMessage } from "../types/appTypes";
+import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
+import type { NewLocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import type { Route } from "../../types/route";
-import { contactsAtom } from "../state/contacts/readModel";
-import { chatWritesAtom } from "../state/messages/chatWrites";
-import { applyChatMessageReceived } from "./messages/chatInbox";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
+import { applyChatMessageReceived } from "@linky-fit/linky-core/lib/chatInbox";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
@@ -430,6 +430,7 @@ describe("useMessagesDomain", () => {
           resolveContactId: () => null,
           updateLocalNostrMessage: current.updateLocalNostrMessage,
           visibleSinceSec: null,
+          writtenOf: current.writtenOf,
         },
       );
     };

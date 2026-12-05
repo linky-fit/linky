@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "../test/render";
 import { IconButton } from "./controls";
+import { DateTimeField } from "./date-time-field";
 import { TextField } from "./fields";
 
 describe("text inputs on the web", () => {
@@ -64,5 +65,52 @@ describe("TextField trailing", () => {
   it("renders a string as a suffix inside the field", async () => {
     const { frame } = await renderField("CZK");
     expect(frame?.textContent).toBe("CZK");
+  });
+});
+
+describe("DateTimeField on the web", () => {
+  it.each([
+    ["datetime", "datetime-local", "2026-12-01T09:30"],
+    ["date", "date", "2026-12-01"],
+  ] as const)(
+    "a %s field is the browser's %s input",
+    async (mode, type, value) => {
+      const input = (
+        await render(
+          <DateTimeField
+            label="Due"
+            confirmLabel="Done"
+            mode={mode}
+            value={value}
+            onChangeText={() => {}}
+          />,
+        )
+      ).querySelector("input");
+      expect(input?.getAttribute("type")).toBe(type);
+      expect(input?.value).toBe(value);
+    },
+  );
+});
+
+describe("an optional DateTimeField", () => {
+  it("clears its value with the clear button, which an empty field does not show", async () => {
+    const onChangeText = vi.fn();
+    const field = (value: string) => (
+      <DateTimeField
+        label="Due"
+        confirmLabel="Done"
+        mode="date"
+        clearLabel="Clear the date"
+        value={value}
+        onChangeText={onChangeText}
+      />
+    );
+    const container = await render(field("2026-12-01"));
+    container
+      .querySelector<HTMLElement>('[aria-label="Clear the date"]')
+      ?.click();
+    expect(onChangeText).toHaveBeenCalledExactlyOnceWith("");
+    const empty = await render(field(""));
+    expect(empty.querySelector('[aria-label="Clear the date"]')).toBeNull();
   });
 });

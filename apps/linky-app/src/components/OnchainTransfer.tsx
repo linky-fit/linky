@@ -14,13 +14,16 @@ import {
   ONCHAIN_TRANSFER_PHASE_LABEL_KEYS,
   ONCHAIN_TRANSFER_PHASE_TONES,
   onchainTransferHistoryAmount,
-} from "../app/lib/onchainTransferLabels";
+} from "@linky-fit/linky-core/lib/onchainTransferLabels";
 import {
   isFinishedOnchainTransferPhase,
   type OnchainTransferView,
-} from "../app/lib/onchainTransfers";
+} from "@linky-fit/linky-core/lib/onchainTransfers";
 import { navigateTo } from "../hooks/useRouting";
-import { formatClockTime, formatTimeAgo } from "../utils/formatting";
+import {
+  formatClockTime,
+  formatTimeAgo,
+} from "@linky-fit/linky-core/utils/formatting";
 
 export function OnchainTransferPhasePill({
   transfer,

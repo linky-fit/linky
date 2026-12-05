@@ -5,14 +5,12 @@ import { createEvoluDeps, createRun } from "@evolu/web";
 import { Effect } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vitest";
-import {
-  makeTestAppRegistry,
-  signedInSession,
-} from "../../../testUtils/appRegistry";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
-import { openSessionEvolu } from "./evolu";
-import { currentNpubAtom } from "./session";
-import { appOwnerIdAtom } from "./store";
+import { makeTestAppRegistry } from "../../../testUtils/appRegistry";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
+import { openSessionEvolu } from "@linky-fit/linky-core/state/session/evolu";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
+import { appOwnerIdAtom } from "@linky-fit/linky-core/state/session/store";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({

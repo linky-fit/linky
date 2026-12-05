@@ -2,7 +2,7 @@ import type { PrivateImage } from "@linky-fit/linkstr";
 import { Icon, Image, LoadingState, Stack, Text } from "@linky-fit/ui";
 import React from "react";
 import { usePrivateImageUrl } from "../hooks/usePrivateImageUrl";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 interface ListingImageProps {
   /** The uploaded photo, or a picked file not uploaded yet. */

@@ -1,9 +1,9 @@
-import { useLatest } from "../../hooks/useLatest";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import {
   createAnimatedQrReader,
   isAnimatedQrFrame,
   type AnimatedQrReader,
-} from "../../utils/animatedQr";
+} from "@linky-fit/linky-core/lib/animatedQr";
 import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import {
@@ -15,24 +15,26 @@ import {
 } from "../../platform/nativeBridge";
 import { getPlatformTarget, type PlatformTarget } from "../../platform/runtime";
 import type { Route } from "../../types/route";
-import { appendPushDebugLog } from "../../utils/pushDebugLog";
-import type { ContactRowLike } from "../types/appTypes";
+import { appendPushDebugLog } from "@linky-fit/linky/platform/pushDebugLog.web";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import {
   buildQrCameraConstraintCandidates,
   configureQrCameraTrack,
-} from "../lib/qrCamera";
+} from "@linky-fit/linky/platform/qrCamera.web";
 import {
   SCAN_DIAGNOSTICS_START,
-  scanCameraDevicesAtom,
   scanDiagnosticsAtom,
   scanEntryPointAtom,
   scanIsOpenAtom,
-  scanVideoRefAtom,
   type ScanDiagnostics,
   type ScanEntryPoint,
-} from "../state/shell/scan";
+} from "@linky-fit/linky-core/state/shell/scan";
+import {
+  scanCameraDevicesAtom,
+  scanVideoRefAtom,
+} from "../state/shell/scanCamera";
 import { useContactsGuide } from "./guide/useContactsGuide";
-import type { I18nKey, Translate } from "../../i18n";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 
 export type { ScanDiagnostics };
 

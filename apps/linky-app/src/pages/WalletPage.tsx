@@ -8,23 +8,23 @@ import {
   Text,
 } from "@linky-fit/ui";
 import React from "react";
-import { useTransactionHistory } from "../app/hooks/payments/useTransactionHistory";
-import { useRecurringPaymentOrders } from "../app/hooks/payments/useRecurringPaymentOrders";
+import { useTransactionHistory } from "@linky-fit/linky-core/react/wallet/useTransactionHistory";
+import { useRecurringPaymentOrders } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders";
 import { useTranslation } from "../app/hooks/shell";
 import { useOnchainTransfers } from "../app/hooks/useOnchainTransfers";
 import { useWalletBalance } from "../app/hooks/wallet/useWalletInventory";
 import {
   historyEntryTime,
   type HistoryEntry,
-} from "../app/lib/onchainTransferHistory";
-import { unfinishedOnchainTransfers } from "../app/lib/onchainTransfers";
+} from "@linky-fit/linky-core/lib/onchainTransferHistory";
+import { unfinishedOnchainTransfers } from "@linky-fit/linky-core/lib/onchainTransfers";
 import { DisplayAmount } from "../components/DisplayAmount";
 import { OnchainTransferHistoryRow } from "../components/OnchainTransfer";
 import { RecurringPaymentsList } from "../components/RecurringPaymentsList";
 import { TransactionRow } from "../components/TransactionRow";
 import { WalletPendingReceives } from "../components/WalletPendingReceives";
 import { navigateTo } from "../hooks/useRouting";
-import { formatChatDayLabel } from "../utils/formatting";
+import { formatChatDayLabel } from "@linky-fit/linky-core/utils/formatting";
 
 const TRANSACTION_PAGE_SIZE = 50;
 

@@ -2,9 +2,9 @@ import React from "react";
 import {
   decryptPrivateImageMessage,
   type PrivateImageSource,
-} from "../app/lib/privateImageMessage";
+} from "@linky-fit/linky-core/lib/privateImageMessage";
 import { useDivRef } from "./useDivRef";
-import { useLatest } from "./useLatest";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 
 /** An uploaded private image, or a picked file not uploaded yet. */
 export type PrivateImageInput = PrivateImageSource | File;

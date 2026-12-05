@@ -1,6 +1,6 @@
 import React from "react";
-import type { Translate } from "../i18n";
-import { formatMintHost } from "../utils/mint";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
+import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
 import { PaymentConfirmDialog } from "./PaymentConfirmDialog";
 
 interface PaymentMintMeltConfirmModalProps {

@@ -20,16 +20,19 @@ import { Exit } from "effect";
 import { getPublicKey, nip19 } from "nostr-tools";
 import React, { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createSecretKey } from "../../../testUtils/nostrKeys";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import type { PrivateImageMessagePayload } from "../../lib/privateImageMessage";
-import { serializePrivateImageMessage } from "../../lib/privateImageMessage";
-import { NO_WRITE, type WriteOutcome } from "../../lib/storeWrite";
+import type { PrivateImageMessagePayload } from "@linky-fit/linky-core/lib/privateImageMessage";
+import { serializePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
+import {
+  NO_WRITE,
+  type WriteOutcome,
+} from "@linky-fit/linky-core/lib/storeWrite";
 import type {
   AppendLocalNostrMessage,
   ContactIdentityRowLike,
   UpdateLocalNostrMessage,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 import type { ChatSendOutcome, ReplyContext } from "./useSendChatMessage";
 
 type EnqueueOutbox = (
@@ -49,14 +52,9 @@ vi.mock("@linky-fit/linkstr-react", () => ({
   useLinkstrCommands: () => ({ enqueueOutbox: enqueueOutboxMock }),
 }));
 
-vi.mock("../../lib/privateImageMessage", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../lib/privateImageMessage")>();
-  return {
-    ...actual,
-    uploadPrivateImage: uploadPrivateImageMock,
-  };
-});
+vi.mock("../../lib/browserPrivateImageUpload", () => ({
+  uploadPrivateImage: uploadPrivateImageMock,
+}));
 
 import { useSendChatMessage } from "./useSendChatMessage";
 

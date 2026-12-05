@@ -5,8 +5,8 @@ import {
   type PasswordManagerSaveResult,
 } from "../../../platform/passwordManager";
 import { writeBrowserClipboardText } from "../../../platform/clipboard";
-import type { IdentityProfileSource } from "../../lib/keySwitchProfile";
-import { contactsOnboardingHasBackedUpKeysAtom } from "../../state/contacts/onboarding";
+import type { IdentityProfileSource } from "@linky-fit/linky-core/state/session/identity";
+import { contactsOnboardingHasBackedUpKeysAtom } from "@linky-fit/linky-core/state/contacts/onboarding";
 import {
   attachedNpubAtom,
   canSwitchToDefaultIdentityAtom,
@@ -16,9 +16,12 @@ import {
   pendingIdentitySwitchAtom,
   seedMnemonicAtom,
   slip39SeedAtom,
-} from "../../state/session/identity";
-import { currentNpubAtom, currentNsecAtom } from "../../state/session/session";
-import { useEffectiveProfile } from "../profile/useEffectiveProfile";
+} from "@linky-fit/linky-core/state/session/identity";
+import {
+  currentNpubAtom,
+  currentNsecAtom,
+} from "@linky-fit/linky-core/state/session/session";
+import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
 import { usePushToast, useTranslation } from "../shell";
 
 export const useSeedMnemonic = () => useAtomValue(seedMnemonicAtom);

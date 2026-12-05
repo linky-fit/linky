@@ -1,16 +1,16 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { PaymentBanner } from "@linky-fit/ui";
 import React from "react";
-import { useNostrPictureByNpub } from "../app/hooks/contacts/useProfileCache";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useDisplayAmounts } from "../app/hooks/shell";
 import type {
   PaidOverlayDetails,
   PaidOverlayPhase,
-} from "../app/lib/paidOverlay";
-import { contactsAtom } from "../app/state/contacts/readModel";
-import { paidOverlayCommandsAtom } from "../app/state/shell/paidOverlay";
-import { contactPictureUrl } from "../derivedProfile";
-import type { Translate } from "../i18n";
+} from "@linky-fit/linky-core/lib/paidOverlay";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+import { paidOverlayCommandsAtom } from "@linky-fit/linky-core/state/shell/paidOverlay";
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 interface PaidOverlayProps {
   details: PaidOverlayDetails | null;

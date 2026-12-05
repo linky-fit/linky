@@ -61,7 +61,7 @@ vi.mock("./nativeBridge", () => ({
   readNativeBuiltinRuntimeFile: mocks.readBuiltinRuntime,
 }));
 
-vi.mock("../devtools/inspector/appLog", () => ({
+vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
   reportAppLog: mocks.reportAppLog,
 }));
 
@@ -114,7 +114,7 @@ const serveRelease = (manifest: LiveUpdateManifest | null, zip = bundle) => {
 
 const loadModules = async () => {
   vi.resetModules();
-  const pwaUpdate = await import("../utils/pwaUpdate");
+  const pwaUpdate = await import("@linky-fit/linky/platform/pwaUpdate.web");
   const liveUpdate = await import("./nativeLiveUpdate");
   return {
     pwaUpdate,

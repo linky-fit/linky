@@ -6,6 +6,7 @@ import {
   MuteListChange,
   ProfileMetadata,
   UnixSeconds,
+  type Pubkey,
 } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { act } from "react";
@@ -15,7 +16,8 @@ import {
   blockPubkey,
   readBlockList,
   unblockPubkey,
-} from "../app/lib/blockList";
+} from "@linky-fit/linky-core/lib/blockList";
+import { localStorageKv } from "../utils/storage";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 
 const [contact, profiled, stranger] = [
@@ -34,7 +36,7 @@ vi.mock("../app/hooks/shell", async () =>
 vi.mock("../app/hooks/contacts/useContactActions", () => ({
   useSetPubkeyBlocked: () => setPubkeyBlocked,
 }));
-vi.mock("../app/hooks/contacts/useDisplayContacts", () => ({
+vi.mock("@linky-fit/linky-core/react/contacts/useDisplayContacts", () => ({
   useContacts: () => [
     {
       id: "deleted-contact",
@@ -48,7 +50,8 @@ vi.mock("../app/hooks/contacts/useDisplayContacts", () => ({
 vi.mock("@linky-fit/linkstr-react", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@linky-fit/linkstr-react")>();
-  const { blockListAtom } = await import("../app/state/contacts/blockList");
+  const { blockListAtom } =
+    await import("@linky-fit/linky-core/state/contacts/blockList");
   return {
     ...actual,
     useAtomValue: (atom: typeof blockListAtom) =>
@@ -66,13 +69,14 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => {
   };
 });
 
-import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
+import { RegistryContext } from "@linky-fit/linkstr-react";
+import { makeTestAppRegistry } from "../testUtils/appRegistry";
 import { BlockedPage } from "./BlockedPage";
 
 // A fresh registry per render: the block list atom outlives a test's localStorage.
 const renderPage = () =>
   renderIntoDocument(
-    <RegistryContext.Provider value={AtomRegistry.make()}>
+    <RegistryContext.Provider value={makeTestAppRegistry()}>
       <BlockedPage />
     </RegistryContext.Provider>,
   );
@@ -80,11 +84,14 @@ const renderPage = () =>
 describe("BlockedPage", () => {
   beforeEach(() => {
     localStorage.clear();
-    setPubkeyBlocked.mockImplementation(unblockPubkey);
+    setPubkeyBlocked.mockImplementation((pubkey: Pubkey) =>
+      unblockPubkey(localStorageKv, pubkey),
+    );
   });
 
   it("names each block by its contact, profile or npub, and unblocks one", async () => {
-    for (const { pubkey } of [contact, profiled, stranger]) blockPubkey(pubkey);
+    for (const { pubkey } of [contact, profiled, stranger])
+      blockPubkey(localStorageKv, pubkey);
     const { container, unmount } = await renderPage();
     const row = (pubkey: string) =>
       container.querySelector(`[data-testid="blocked-${pubkey}"]`);
@@ -100,7 +107,10 @@ describe("BlockedPage", () => {
     });
     expect(setPubkeyBlocked).toHaveBeenCalledWith(contact.pubkey, false);
     expect(row(contact.pubkey)).toBeNull();
-    expect(readBlockList()).toEqual([profiled.pubkey, stranger.pubkey]);
+    expect(readBlockList(localStorageKv)).toEqual([
+      profiled.pubkey,
+      stranger.pubkey,
+    ]);
     await unmount();
   });
 
@@ -111,6 +121,7 @@ describe("BlockedPage", () => {
     const merge = (muted: boolean, at: number) =>
       act(async () => {
         adoptMuteList(
+          localStorageKv,
           new FetchedMuteList({
             eventId: EventId.make("e".repeat(64)),
             pubkeys: muted ? [stranger.pubkey] : [],
@@ -126,7 +137,7 @@ describe("BlockedPage", () => {
         );
       });
 
-    await act(async () => blockPubkey(profiled.pubkey));
+    await act(async () => blockPubkey(localStorageKv, profiled.pubkey));
     expect(row(profiled.pubkey)).not.toBeNull();
 
     await merge(true, 1_000);

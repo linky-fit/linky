@@ -1,5 +1,5 @@
-import { buildCashuToken } from "../testUtils/cashuToken";
-import type { LocalNostrMessage } from "../app/types/appTypes";
+import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { navigateTo } from "../hooks/useRouting";
 import { TokenTransfer } from "@linky-fit/linkshu";
 import { Schema } from "effect";
@@ -8,10 +8,10 @@ import { afterEach, assert, describe, expect, it, vi } from "vitest";
 import { CashuOperationId, ContactId } from "@linky-fit/linksync";
 import { QRCode } from "@linky-fit/ui";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
-import { ANIMATED_QR_FRAME_MS } from "../utils/animatedQr";
-import { formatTimeAgo } from "../utils/formatting";
+import { ANIMATED_QR_FRAME_MS } from "@linky-fit/linky-core/lib/animatedQr";
+import { formatTimeAgo } from "@linky-fit/linky-core/utils/formatting";
 import { CashuTokenPage } from "./CashuTokenPage";
-import { createStoredProofFixture } from "../testUtils/cashuInventory";
+import { createStoredProofFixture } from "@linky-fit/linky-core/testing/cashuInventory";
 
 vi.mock("../app/hooks/shell", async () =>
   (await import("../testUtils/shellHooks")).shellHooksMock(),

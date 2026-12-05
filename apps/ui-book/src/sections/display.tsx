@@ -18,6 +18,11 @@ export const display: Section = {
           />
         ))}
         <UI.Avatar name="Color study" uri={sampleImage} />
+        {/* An SVG picture, which phones draw with react-native-svg. */}
+        <UI.Avatar
+          name="Generated"
+          uri="https://api.dicebear.com/9.x/lorelei/svg?seed=Alex%20Rivers"
+        />
         <UI.Avatar name="Alex Rivers" fallback="🦊" />
         <UI.Avatar name="Acme Inc." icon="Building" />
         <UI.Avatar name="Add" icon="Plus" tone="accent" />

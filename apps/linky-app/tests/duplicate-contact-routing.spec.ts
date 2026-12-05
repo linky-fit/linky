@@ -7,6 +7,7 @@
  */
 import { expect, test } from "@playwright/test";
 import { MOBILE_VIEWPORT, setBaseStorage } from "./helpers/appState";
+import { contactRow } from "./helpers/contacts";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import {
   createRowId,
@@ -18,6 +19,7 @@ import {
 } from "./helpers/linkyHooks";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { sendDirectMessage, watchNostrInbox } from "./helpers/relay";
+import { expectRoute, onExpoBuild } from "./helpers/routes";
 
 test("a message from a duplicated npub lands on the active contact", async ({
   browser,
@@ -70,11 +72,14 @@ test("a message from a duplicated npub lands on the active contact", async ({
     await sendDirectMessage(hynek.nsec, dave.npub, "Yes 😀");
 
     const card = (id: string) =>
-      page.locator(
-        `[data-guide='contact-card'][data-guide-contact-id='${id}']`,
-      );
+      contactRow(page, { id, npub: hynek.npub, name: "Hynek" });
     await expect(card(activeId)).toContainText("Yes 😀", { timeout: 30_000 });
-    await expect(card(deletedId)).toHaveCount(0);
+    if (onExpoBuild()) {
+      // The Expo rows carry no id: the one row named Hynek opens the active contact.
+      await expect(card(activeId)).toHaveCount(1);
+      await card(activeId).click();
+      await expectRoute(page, `chat/${encodeURIComponent(activeId)}`);
+    } else await expect(card(deletedId)).toHaveCount(0);
     const deleted = (await shardRows(page, "contacts", "contact")).find(
       (row) => row.id === deletedId,
     );

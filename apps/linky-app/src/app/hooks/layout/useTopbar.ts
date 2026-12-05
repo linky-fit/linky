@@ -3,7 +3,7 @@ import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import type { ContactId } from "../../../evolu";
 import { useRouting } from "../../../hooks/useRouting";
-import { normalizeNpubIdentifier } from "../../../utils/nostrNpub";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import {
   buildTopbar,
   buildTopbarLeading,
@@ -13,24 +13,24 @@ import {
 import {
   activeContactGroupAtom,
   contactsSearchAtom,
-} from "../../state/contacts/contactsList";
-import { profileDraftAtom } from "../../state/contacts/profiles";
-import { currentPubkeyAtom } from "../../state/session/session";
+} from "@linky-fit/linky-core/state/contacts/contactsList";
+import { profileDraftAtom } from "@linky-fit/linky-core/state/contacts/profiles";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import {
   useBackFromContactNew,
   useCloseContactDetail,
   useDeleteContact,
 } from "../contacts/useContactActions";
 import { useToggleContactsFilter } from "../contacts/useContactsList";
-import {
-  useChatContact,
-  useRouteContact,
-} from "../contacts/useDisplayContacts";
+import { useChatContact, useRouteContact } from "../contacts/useRouteContacts";
 import { useTranslation } from "../shell";
-import { useNavIntent, useSetNavIntent } from "../shell/navIntents";
+import {
+  useNavIntent,
+  useSetNavIntent,
+} from "@linky-fit/linky-core/react/navIntents";
 import { useScanCommands } from "../shell/scan";
 import { useOnchainTransfers } from "../useOnchainTransfers";
-import { useChatIdOfMessage } from "../useSharedListing";
+import { useChatIdOfMessage } from "@linky-fit/linky-core/react/collaboration/useSharedListing";
 import { useMainMenu } from "./useMainMenuState";
 
 const parseContactId = (value: unknown): ContactId | null => {

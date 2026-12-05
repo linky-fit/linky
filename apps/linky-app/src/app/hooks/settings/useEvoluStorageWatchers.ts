@@ -12,9 +12,9 @@ import { getDesktopRouteSection } from "../../routes/desktopRouteSection";
 import {
   evoluStorageCommandsAtom,
   evoluWipeBusyAtom,
-} from "../../state/session/evoluSettings";
+} from "@linky-fit/linky-core/state/session/evoluSettings";
 import { usePushToast, useTranslation } from "../shell";
-import { useProvideOwnerCommands } from "../shell/ownerCommands";
+import { useProvideOwnerCommands } from "@linky-fit/linky-core/react/useProvideOwnerCommands";
 
 const EVOLU_PAGES: ReadonlySet<Route["kind"]> = new Set([
   "evoluServers",

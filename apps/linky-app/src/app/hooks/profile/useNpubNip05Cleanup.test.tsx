@@ -22,7 +22,7 @@ vi.mock("@linky-fit/linkstr-react", () => ({
   }),
 }));
 
-vi.mock("../../../hooks/useDeferredOnlineReady", () => ({
+vi.mock("@linky-fit/linky/platform/useDeferredOnlineReady.web", () => ({
   useDeferredOnlineReady: () => true,
 }));
 
@@ -31,7 +31,7 @@ vi.mock("../../../profileCache", () => ({
   saveCachedProfile: mocks.saveCachedProfile,
 }));
 
-vi.mock("../../../devtools/inspector/appLog", () => ({
+vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
   reportAppLog: mocks.reportAppLog,
 }));
 

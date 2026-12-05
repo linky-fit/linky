@@ -12,12 +12,12 @@ import { Exit } from "effect";
 import { getPublicKey, nip19 } from "nostr-tools";
 import React, { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createSecretKey } from "../../../testUtils/nostrKeys";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import type {
   ContactIdentityRowLike,
   UpdateLocalNostrMessage,
-} from "../../types/appTypes";
+} from "@linky-fit/linky-core/types/appTypes";
 
 type EnqueueOutbox = (
   input: EnqueueOutboxInput,
@@ -31,7 +31,7 @@ vi.mock("@linky-fit/linkstr-react", () => ({
   useLinkstrCommands: () => ({ enqueueOutbox: enqueueOutboxMock }),
 }));
 
-import { useEditChatMessage } from "./useEditChatMessage";
+import { useEditChatMessage } from "@linky-fit/linky-core/react/messages/useEditChatMessage";
 
 const MY_PRIVATE_KEY = createSecretKey(3);
 const CONTACT_PRIVATE_KEY = createSecretKey(4);

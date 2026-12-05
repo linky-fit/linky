@@ -11,38 +11,36 @@ import {
 import { useRouting } from "../../hooks/useRouting";
 import { ContactsPage } from "../../pages/ContactsPage";
 import { WalletPage } from "../../pages/WalletPage";
-import { boundedMemo } from "../../utils/boundedMemo";
-import { createContactNameFormatter } from "../../utils/contactName";
-import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
-import { nowSeconds } from "../../utils/time";
+import { boundedMemo } from "@linky-fit/linky-core/utils/boundedMemo";
+import { createContactNameFormatter } from "@linky-fit/linky-core/utils/contactName";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import {
   useOpenContactDetail,
   useOpenNewContactPage,
   useOpenContactCandidate,
 } from "../hooks/contacts/useContactActions";
-import {
-  useContactEditor,
-  useContactEditorParams,
-} from "../hooks/contacts/useContactEditor";
+import { useContactEditorParams } from "../hooks/contacts/contactsNavigation";
+import { useContactEditor } from "@linky-fit/linky-core/react/contacts/useContactEditor";
 import {
   isContactsSearchExact,
   useContactsSearchPeer,
-} from "../hooks/contacts/useContactsSearchPeer";
+} from "@linky-fit/linky-core/react/contacts/useContactsSearchPeer";
 import { useContactsListView } from "../hooks/contacts/useContactsList";
 import {
   useDisplayContacts,
   useNostrStatusByNpub,
   useNpubMessageContactInfo,
   type DisplayContact,
-} from "../hooks/contacts/useDisplayContacts";
-import { useNostrPictureByNpub } from "../hooks/contacts/useProfileCache";
-import { useStartContactsGuide } from "../hooks/guide/useContactsGuideControls";
+} from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
+import { useStartContactsGuide } from "@linky-fit/linky-core/react/guide/useContactsGuideControls";
 import { useContactsOnboarding } from "../hooks/guide/useContactsOnboarding";
 import { useMintIcons } from "../hooks/mint/useMintInfo";
 import { useTranslation } from "../hooks/shell";
 import { useScanCommands, useScanIsOpen } from "../hooks/shell/scan";
-import { useActiveBankPaymentOfferContacts } from "../hooks/useBankPaymentOffers";
-import { useChatIdOfMessage } from "../hooks/useSharedListing";
+import { useActiveBankPaymentOfferContacts } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
+import { useVisibleContactSections } from "@linky-fit/linky-core/react/contacts/useVisibleContactSections";
+import { useChatIdOfMessage } from "@linky-fit/linky-core/react/collaboration/useSharedListing";
 import { useCashuTokenMessageInfo } from "../hooks/wallet/useWalletInventory";
 import { useTokenContactSend } from "../hooks/wallet/useWalletTokens";
 import {
@@ -51,71 +49,11 @@ import {
   contactsSearchAtom,
   contactsSearchInputRefAtom,
   unreadByContactIdAtom,
-} from "../state/contacts/contactsList";
-import { lastVisibleMessageByContactIdAtom } from "../state/contacts/displayContacts";
-import type { ContactRowLike } from "../types/appTypes";
+} from "@linky-fit/linky-core/state/contacts/contactsList";
+import { lastVisibleMessageByContactIdAtom } from "@linky-fit/linky-core/state/contacts/displayContacts";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import { getDesktopActiveContactId } from "./desktopRouteSection";
-import { contactPictureUrl } from "../../derivedProfile";
-
-type ActiveBankPaymentOfferContacts = (nowSec: number) => {
-  contactIds: ReadonlySet<string>;
-  nextExpiryAtSec: number | null;
-};
-
-interface VisibleContactSections {
-  conversations: ContactRowLike[];
-  others: ContactRowLike[];
-  pinned: ContactRowLike[];
-  proxyPayments: ContactRowLike[];
-}
-
-const useVisibleContactSections = (
-  activeBankPaymentOfferContacts: ActiveBankPaymentOfferContacts,
-  visibleContacts: {
-    conversations: ContactRowLike[];
-    others: ContactRowLike[];
-    pinned: ContactRowLike[];
-  },
-): VisibleContactSections => {
-  const [nowSec, setNowSec] = React.useState(() => nowSeconds());
-  const activeOffers = React.useMemo(
-    () => activeBankPaymentOfferContacts(nowSec),
-    [activeBankPaymentOfferContacts, nowSec],
-  );
-
-  React.useEffect(() => {
-    if (activeOffers.nextExpiryAtSec === null) return;
-    const timeoutId = setTimeout(
-      () => setNowSec(nowSeconds()),
-      Math.max(0, activeOffers.nextExpiryAtSec * 1_000 - Date.now() + 25),
-    );
-    return () => clearTimeout(timeoutId);
-  }, [activeOffers.nextExpiryAtSec]);
-
-  return React.useMemo(() => {
-    const isProxyPaymentContact = (contact: ContactRowLike): boolean =>
-      contact.isUnknownContact !== true &&
-      activeOffers.contactIds.has((contact.id ?? "").trim());
-    const proxyPayments = [
-      ...visibleContacts.pinned,
-      ...visibleContacts.conversations,
-      ...visibleContacts.others,
-    ].filter(isProxyPaymentContact);
-
-    return {
-      conversations: visibleContacts.conversations.filter(
-        (contact) => !isProxyPaymentContact(contact),
-      ),
-      others: visibleContacts.others.filter(
-        (contact) => !isProxyPaymentContact(contact),
-      ),
-      pinned: visibleContacts.pinned.filter(
-        (contact) => !isProxyPaymentContact(contact),
-      ),
-      proxyPayments,
-    };
-  }, [activeOffers.contactIds, visibleContacts]);
-};
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 
 /** A contact row with its last message and avatar; picking it sends a pending token there. */
 const useContactCardRenderer = () => {

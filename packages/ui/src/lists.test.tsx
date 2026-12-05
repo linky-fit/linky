@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render } from "../test/render";
-import { ListRow } from "./lists";
+import { ListRow, VirtualList, type VirtualListHandle } from "./lists";
 
 describe("ListRow", () => {
   it("uses valid button ARIA instead of aria-selected", async () => {
@@ -38,5 +38,56 @@ describe("ListRow", () => {
     expect(container.querySelector('[aria-label="Balance"]')?.textContent).toBe(
       "100 sat",
     );
+  });
+});
+
+describe("VirtualList", () => {
+  it("renders its header and the first rows of a long list, not all of them", async () => {
+    const container = await render(
+      <div style={{ height: 400, display: "flex" }}>
+        <VirtualList
+          data={Array.from({ length: 2000 }, (_, index) => index)}
+          keyOf={String}
+          header={<ListRow title="Header" />}
+          renderItem={(index) => (
+            <ListRow title={`Row ${index}`} onPress={() => {}} />
+          )}
+        />
+      </div>,
+    );
+    expect(container.textContent).toContain("Header");
+    expect(container.textContent).toContain("Row 0");
+    expect(container.textContent).not.toContain("Row 1999");
+  });
+
+  it("shows its empty state without rows", async () => {
+    const container = await render(
+      <VirtualList
+        data={[]}
+        keyOf={String}
+        empty={<ListRow title="Nothing yet" />}
+        renderItem={() => null}
+      />,
+    );
+    expect(container.textContent).toContain("Nothing yet");
+  });
+
+  it("renders a conversation from its first row when inverted, and scrolls to it through the handle", async () => {
+    const handle: { current: VirtualListHandle | null } = { current: null };
+    const container = await render(
+      <div style={{ height: 400, display: "flex" }}>
+        <VirtualList
+          ref={handle}
+          inverted
+          data={Array.from({ length: 3000 }, (_, index) => index)}
+          keyOf={String}
+          renderItem={(index) => <ListRow title={`Message ${index}`} />}
+        />
+      </div>,
+    );
+    expect(container.textContent).toContain("Message 0");
+    expect(container.textContent).not.toContain("Message 2999");
+    expect(() => handle.current?.scrollToStart()).not.toThrow();
+    expect(() => handle.current?.scrollToKey("1")).not.toThrow();
   });
 });

@@ -1,15 +1,17 @@
 import React from "react";
 import { expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import type { ContactRowLike } from "../../types/appTypes";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import {
   type ContactSummary,
   isPayableContact,
   useContactSummaries,
-} from "./useContactSummaries";
+} from "@linky-fit/linky-core/react/contacts/useContactSummaries";
 
 const rows = vi.hoisted((): ContactRowLike[] => []);
-vi.mock("../useLinksync", () => ({ useContactRows: () => rows }));
+vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
+  useContactRows: () => rows,
+}));
 
 it("keeps deleted contacts for naming but not for paying", async () => {
   rows.push(

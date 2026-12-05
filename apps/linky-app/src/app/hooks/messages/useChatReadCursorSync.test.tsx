@@ -6,10 +6,10 @@ import {
 import { Effect } from "effect";
 import { act } from "react";
 import { describe, expect, it } from "vitest";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import type { LocalNostrMessage } from "../../types/appTypes";
-import { useChatReadCursorSync } from "./useChatReadCursorSync";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import { useChatReadCursorSync } from "@linky-fit/linky-core/react/messages/useChatReadCursorSync";
 
 type Params = Parameters<typeof useChatReadCursorSync>[0];
 

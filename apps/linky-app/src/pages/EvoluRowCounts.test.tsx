@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { EvoluErrorType } from "../evolu";
+import type { EvoluErrorType } from "@linky-fit/linky-core/state/session/evoluSettings";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { EvoluServersPage } from "./EvoluServersPage";
 
@@ -28,7 +28,7 @@ vi.mock("../app/hooks/shell", async () =>
   }),
 );
 
-vi.mock("../app/hooks/settings/useEvoluSettings", () => ({
+vi.mock("@linky-fit/linky-core/react/settings/useEvoluSettings", () => ({
   useEvoluErrorType: () => counts.errorType,
   useEvoluReloadRequired: () => counts.reloadRequired,
   useEvoluSettings: () => ({

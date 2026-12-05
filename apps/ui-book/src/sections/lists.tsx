@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import * as UI from "@linky-fit/ui";
 import type { Section } from "../section";
 
@@ -163,5 +163,100 @@ export const lists: Section = {
         </UI.Stack>
       );
     },
+    VirtualList: () => {
+      const [selected, setSelected] = useState<number | null>(null);
+      const [loaded, setLoaded] = useState(60);
+      const [away, setAway] = useState(false);
+      const [onScreen, setOnScreen] = useState<ReadonlyArray<string>>([]);
+      const conversation = useRef<UI.VirtualListHandle>(null);
+      return (
+        <UI.Stack gap="$lg">
+          {/* A list that scrolls itself needs a parent with a height. */}
+          <UI.Stack height={420} borderRadius="$card" overflow="hidden">
+            <UI.VirtualList
+              data={MANY_CONTACTS}
+              keyOf={(index) => String(index)}
+              header={
+                <UI.Text variant="caption" color="$colorMuted">
+                  2,000 contacts, rendered as they scroll in
+                </UI.Text>
+              }
+              footer={
+                <UI.Button
+                  variant="secondary"
+                  onPress={() => setSelected(null)}
+                >
+                  Clear selection
+                </UI.Button>
+              }
+              renderItem={(index) => (
+                <UI.ContactRow
+                  name={`Contact ${index + 1}`}
+                  preview={index % 3 === 0 ? "See you on Saturday." : undefined}
+                  selected={selected === index}
+                  onPress={() => setSelected(index)}
+                />
+              )}
+            />
+          </UI.Stack>
+          <UI.Stack
+            height={420}
+            borderRadius="$card"
+            overflow="hidden"
+            position="relative"
+          >
+            <UI.VirtualList
+              ref={conversation}
+              inverted
+              gap="xxs"
+              gutter="lg"
+              data={MANY_MESSAGES.slice(0, loaded)}
+              keyOf={(index) => String(index)}
+              onEndReached={() =>
+                setLoaded((count) => Math.min(count + 60, MANY_MESSAGES.length))
+              }
+              onAwayFromStartChange={setAway}
+              onViewableKeysChange={setOnScreen}
+              footer={
+                <UI.Text
+                  variant="caption"
+                  color="$colorMuted"
+                  alignSelf="center"
+                >
+                  {loaded < MANY_MESSAGES.length
+                    ? "Older messages load as you scroll up"
+                    : "Start of the conversation"}
+                </UI.Text>
+              }
+              renderItem={(index) => (
+                <UI.MessageBubble
+                  direction={index % 3 === 0 ? "outgoing" : "incoming"}
+                  time="10:42"
+                >
+                  {`Message ${MANY_MESSAGES.length - index}`}
+                </UI.MessageBubble>
+              )}
+            />
+            {away ? (
+              <UI.Stack position="absolute" right="$lg" bottom="$md">
+                <UI.IconButton
+                  icon="ChevronDown"
+                  variant="secondary"
+                  accessibilityLabel="Jump to the latest message"
+                  onPress={() => conversation.current?.scrollToStart()}
+                />
+              </UI.Stack>
+            ) : null}
+          </UI.Stack>
+          {/* A conversation marks as seen only what was on screen. */}
+          <UI.Text variant="caption" color="$colorMuted">
+            {`${onScreen.length} messages on screen, keys ${onScreen.join(", ")}`}
+          </UI.Text>
+        </UI.Stack>
+      );
+    },
   },
 };
+
+const MANY_CONTACTS = Array.from({ length: 2000 }, (_, index) => index);
+const MANY_MESSAGES = Array.from({ length: 3000 }, (_, index) => index);

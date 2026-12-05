@@ -1,15 +1,15 @@
 import { bitcoinPaymentUri } from "@linky-fit/onchain-transfer";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { OnchainTransferView } from "../app/lib/onchainTransfers";
+import type { OnchainTransferView } from "@linky-fit/linky-core/lib/onchainTransfers";
 import {
   REGTEST_ADDRESS,
   onchainTransferUpdateFixture,
   onchainTransferViewFixture,
   TXID,
-} from "../testUtils/onchainTransfers";
+} from "@linky-fit/linky-core/testing/onchainTransfers";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
-import { groupAddress } from "../utils/formatting";
+import { groupAddress } from "@linky-fit/linky-core/utils/formatting";
 import { OnchainTransferDetail } from "./OnchainTransferPage";
 
 const COPY: Partial<Record<string, string>> = {
@@ -22,7 +22,8 @@ const COPY: Partial<Record<string, string>> = {
 
 vi.mock("../app/hooks/shell", async () =>
   (await import("../testUtils/shellHooks")).shellHooksMock({
-    ...(await import("../testUtils/onchainTransfers")).EUR_DISPLAY,
+    ...(await import("@linky-fit/linky-core/testing/onchainTransfers"))
+      .EUR_DISPLAY,
     t: (key) => COPY[key] ?? key,
   }),
 );

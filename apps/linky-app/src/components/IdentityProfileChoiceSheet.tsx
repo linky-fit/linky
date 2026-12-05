@@ -12,13 +12,14 @@ import {
 } from "@linky-fit/ui";
 import React from "react";
 import type { PendingIdentitySwitch } from "../app/hooks/useProfileAuthDomain";
-import {
-  profileForIdentitySwitch,
-  type IdentityProfileSource,
-} from "../app/lib/keySwitchProfile";
-import type { Translate } from "../i18n";
+import { profileForIdentitySwitch } from "@linky-fit/linky-core/lib/keySwitchProfile";
+import { type IdentityProfileSource } from "@linky-fit/linky-core/state/session/identity";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { getProfilePictureUrl } from "../profileCache";
-import { formatShortNpub, getBestNostrName } from "../utils/formatting";
+import {
+  formatShortNpub,
+  getBestNostrName,
+} from "@linky-fit/linky-core/utils/formatting";
 
 interface IdentityProfileChoiceSheetProps {
   onAnswer: (source: IdentityProfileSource | null) => Promise<void>;

@@ -19,10 +19,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   LocalNostrMessage,
   LocalNostrReaction,
-} from "../app/types/appTypes";
-import { buildCashuPaymentRequestMessage } from "../app/lib/paymentRequestMessage";
+} from "@linky-fit/linky-core/types/appTypes";
+import { buildCashuPaymentRequestMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
-import { encodeBase64Url } from "../utils/base64";
+import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";
 import { ChatComposer, ChatNearbyBanner, ChatPage } from "./ChatPage";
 
 const nearby = vi.hoisted(() => ({
@@ -35,6 +35,9 @@ vi.mock("../app/hooks/useBeacon", () => ({
 }));
 
 vi.mock("../app/hooks/shell", async () =>
+  (await import("../testUtils/shellHooks")).shellHooksMock(),
+);
+vi.mock("@linky-fit/linky-core/react/shell", async () =>
   (await import("../testUtils/shellHooks")).shellHooksMock(),
 );
 

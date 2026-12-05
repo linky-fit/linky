@@ -1,15 +1,15 @@
 import { Avatar, NavigationRail, Pressable } from "@linky-fit/ui";
 import React from "react";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import { useEffectiveProfile } from "../app/hooks/profile/useEffectiveProfile";
+import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
 import { useTranslation } from "../app/hooks/shell";
-import { currentNpubAtom } from "../app/state/session/session";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import {
   getDesktopRouteSection,
   getDesktopSectionRoute,
 } from "../app/routes/desktopRouteSection";
 import { navigateTo, useRouting } from "../hooks/useRouting";
-import { formatShortNpub } from "../utils/formatting";
+import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 
 export function DesktopNavigation(): React.ReactElement {
   const route = useRouting();

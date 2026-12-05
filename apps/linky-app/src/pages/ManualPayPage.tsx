@@ -1,22 +1,21 @@
 import { Button, ContactRow, Section, Stack, TextField } from "@linky-fit/ui";
 import React, { type FC } from "react";
-import { useContacts } from "../app/hooks/contacts/useDisplayContacts";
-import { useNostrPictureByNpub } from "../app/hooks/contacts/useProfileCache";
+import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useTranslation } from "../app/hooks/shell";
-import type { ContactId } from "../evolu";
 import { navigateTo } from "../hooks/useRouting";
-import type { Translate } from "../i18n";
-import { formatMiddleDots } from "../utils/formatting";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
+import { formatMiddleDots } from "@linky-fit/linky-core/utils/formatting";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { useScanCommands } from "../app/hooks/shell/scan";
-import { contactPictureUrl } from "../derivedProfile";
-
-interface ManualPayContact {
-  id: ContactId;
-  lnAddress?: string | null;
-  name?: string | null;
-  npub?: string | null;
-}
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
+import {
+  contactSearchFields,
+  findExactContact,
+  normalizeSearch,
+  shouldTryLinkyAlias,
+  type ManualPayContact,
+} from "@linky-fit/linky-core/lib/manualPayTarget";
 
 interface ManualPayPageProps {
   contacts: readonly ManualPayContact[];
@@ -24,60 +23,6 @@ interface ManualPayPageProps {
   onSubmitText: (text: string) => Promise<void>;
   t: Translate;
 }
-
-const scanLikePrefix =
-  /^(lnbc|lntb|lnbcrt|lnurl|cashu|creq|npub|nprofile|nevent|note|nostr)/i;
-const linkyAliasPattern = /^[a-z0-9._-]+$/i;
-
-const normalizeSearch = (value: string | null | undefined): string =>
-  (value ?? "").trim().toLocaleLowerCase();
-
-const getLightningLocalPart = (
-  value: string | null | undefined,
-): string | null => {
-  const normalized = (value ?? "").trim();
-  const at = normalized.indexOf("@");
-  if (at <= 0) return null;
-  return normalized.slice(0, at);
-};
-
-const shouldTryLinkyAlias = (raw: string): boolean => {
-  const value = raw.trim();
-  if (!value) return false;
-  if (value.includes("@") || value.includes(":") || value.includes("/")) {
-    return false;
-  }
-  if (scanLikePrefix.test(value)) return false;
-  return linkyAliasPattern.test(value);
-};
-
-const contactSearchFields = (contact: ManualPayContact): string[] => {
-  const lnAddress = (contact.lnAddress ?? "").trim();
-  const lnLocal = getLightningLocalPart(lnAddress);
-  return [
-    (contact.name ?? "").trim(),
-    lnAddress,
-    (lnLocal ?? "").trim(),
-    (contact.npub ?? "").trim(),
-  ].filter((field) => field.length > 0);
-};
-
-// A typed name or npub picks the contact; a lightning address is paid as itself.
-const findExactContact = (
-  contacts: readonly ManualPayContact[],
-  query: string,
-): ManualPayContact | null => {
-  const needle = normalizeSearch(query);
-  if (!needle) return null;
-
-  return (
-    contacts.find((contact) =>
-      [contact.name, contact.npub].some(
-        (field) => normalizeSearch(field) === needle,
-      ),
-    ) ?? null
-  );
-};
 
 export const ManualPayPage: FC<ManualPayPageProps> = ({
   contacts,

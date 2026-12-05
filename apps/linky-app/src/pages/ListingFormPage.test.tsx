@@ -29,14 +29,15 @@ vi.mock("../app/hooks/shell", async () =>
   }),
 );
 
-vi.mock("../app/hooks/useLinksync", () => ({
+vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useListingRecords: () => records,
   useListingsRepository: () => ({ insert, update }),
 }));
 
 // The contact groups, and the enabled display currencies in Settings: sats off, bitcoin and koruna on.
 vi.mock("@linky-fit/linkstr-react", async (importOriginal) => {
-  const { contactGroupsAtom } = await import("../app/state/contacts/readModel");
+  const { contactGroupsAtom } =
+    await import("@linky-fit/linky-core/state/contacts/readModel");
   return {
     ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
     useAtomValue: (atom: unknown) =>

@@ -3,9 +3,9 @@
 // heard from unknown senders and blocked one of them.
 import { appOwnerFromMnemonic } from "@linky-fit/linksync";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { UNKNOWN_CONTACT_ID_PREFIX } from "../src/utils/constants";
+import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import { MOBILE_VIEWPORT, setBaseStorage } from "./helpers/appState";
-import { addContactByNpub } from "./helpers/contacts";
+import { addContactByNpub, contactRow } from "./helpers/contacts";
 import { watchAppErrors } from "./helpers/diagnostics";
 import {
   holdEvoluRelay,
@@ -31,6 +31,8 @@ import {
   waitForMuteListOnRelay,
   watchNostrInbox,
 } from "./helpers/relay";
+import { onExpoBuild, openRoute } from "./helpers/routes";
+import { guided } from "./helpers/targets";
 
 test.use({ actionTimeout: 20_000 });
 
@@ -58,23 +60,43 @@ const openDevice = async (
   return { context, errors, page };
 };
 
+/** Each identity's contact or unknown-sender id, so a row is found by either. */
+const npubs = new Map<string, string>();
 const card = (page: Page, contactId: string) =>
-  page.locator(
-    `[data-guide='contact-card'][data-guide-contact-id='${contactId}']`,
-  );
+  contactRow(page, { id: contactId, npub: npubs.get(contactId) ?? "" });
 
-const unknownId = (identity: SeedIdentity) =>
-  `${UNKNOWN_CONTACT_ID_PREFIX}${npubToHex(identity.npub)}`;
+const unknownId = (identity: SeedIdentity) => {
+  const id = `${UNKNOWN_CONTACT_ID_PREFIX}${npubToHex(identity.npub)}`;
+  npubs.set(id, identity.npub);
+  return id;
+};
 
-/** The open chat shows exactly these messages, each once, in order. */
+/** Adds `identity` as a contact and remembers its npub for `card`. */
+const addContact = async (page: Page, identity: SeedIdentity) => {
+  const id = await addContactByNpub(page, identity.npub);
+  npubs.set(id, identity.npub);
+  return id;
+};
+
+/**
+ * The open chat shows exactly these messages, each once, in order. The Expo
+ * chat's inverted list holds the newest first, and chats lower in its stack
+ * stay mounted, hidden.
+ */
 const expectBubbles = (page: Page, texts: ReadonlyArray<string>) =>
-  expect(page.getByTestId("chat-bubble")).toHaveText(
-    texts.map((text) => new RegExp(text)),
+  expect(
+    onExpoBuild()
+      ? page.locator("[data-testid=chat-bubble]:visible")
+      : page.getByTestId("chat-bubble"),
+  ).toHaveText(
+    (onExpoBuild() ? [...texts].reverse() : texts).map(
+      (text) => new RegExp(text),
+    ),
   );
 
 const sendInOpenChat = async (page: Page, text: string) => {
-  await page.locator('[data-guide="chat-input"]').fill(text);
-  await page.locator('[data-guide="chat-send"]').click();
+  await guided(page, "chat-input").fill(text);
+  await guided(page, "chat-send").click();
   await expect
     .poll(async () =>
       (await shardRows(page, "messages", "message")).some(
@@ -94,7 +116,7 @@ const unreadDots = async (
   page: Page,
   ids: { deleted: string; listed: ReadonlyArray<string> },
 ) => {
-  await page.goto("/#contacts");
+  await openRoute(page, "contacts");
   const dots: Record<string, boolean> = {};
   for (const id of ids.listed) {
     await expect(card(page, id)).toBeVisible();
@@ -128,13 +150,13 @@ test("a seed restore keeps the account's deleted contact, blocks and history int
 
     const xId =
       await test.step("A chats with X, then deletes the contact", async () => {
-        const id = await addContactByNpub(a.page, x.npub);
+        const id = await addContact(a.page, x);
         await sendInOpenChat(a.page, "Hi X");
         await sendDirectMessage(x.nsec, account.npub, "Hi from X");
         await expect(
           a.page.getByTestId("chat-bubble").filter({ hasText: "Hi from X" }),
         ).toBeVisible();
-        await a.page.goto(`/#contact/${id}/edit`);
+        await openRoute(a.page, `contact/${id}/edit`);
         await a.page
           .getByRole("banner")
           .getByRole("button", { name: "Delete contact", exact: true })
@@ -145,9 +167,9 @@ test("a seed restore keeps the account's deleted contact, blocks and history int
     const deletedAtSec = await contactDeletedAt(a.page, xId);
 
     await test.step("the messages scope rotates four shards past the deletion", async () => {
-      const fillerId = await addContactByNpub(a.page, filler.npub);
+      const fillerId = await addContact(a.page, filler);
       for (let index = 1; index <= ROTATIONS_PAST_DELETION; index += 1) {
-        await a.page.goto("/#evolu-current-data");
+        await openRoute(a.page, "evolu-current-data");
         await a.page
           .getByRole("button", { name: "Rotate messages shard", exact: true })
           .click();
@@ -155,14 +177,14 @@ test("a seed restore keeps the account's deleted contact, blocks and history int
           .poll(async () => (await shardIndexes(a.page)).messages)
           .toBe(index);
         // A rotation leaves no empty shard behind in real use.
-        await a.page.goto(`/#chat/${fillerId}`);
+        await openRoute(a.page, `chat/${fillerId}`);
         await sendInOpenChat(a.page, `Filler ${index}`);
       }
     });
 
     const yId =
       await test.step("A reads Y's first messages but not the last", async () => {
-        const id = await addContactByNpub(a.page, y.npub);
+        const id = await addContact(a.page, y);
         const nowSec = Math.floor(Date.now() / 1000);
         await sendDirectMessage(y.nsec, account.npub, Y_TEXTS[0], nowSec - 2);
         await sendDirectMessage(y.nsec, account.npub, Y_TEXTS[1], nowSec - 1);
@@ -175,7 +197,7 @@ test("a seed restore keeps the account's deleted contact, blocks and history int
               )?.lastSeenAtSec,
           )
           .toBe(nowSec - 1);
-        await a.page.goto("/#contacts");
+        await openRoute(a.page, "contacts");
         await sendDirectMessage(y.nsec, account.npub, Y_TEXTS[2], nowSec + 1);
         await expect(card(a.page, id)).toHaveAttribute("data-unread", "true");
         return id;
@@ -277,15 +299,15 @@ test("a seed restore keeps the account's deleted contact, blocks and history int
     });
 
     await test.step("B shows Y's messages once each", async () => {
-      await b.page.goto(`/#chat/${yId}`);
+      await openRoute(b.page, `chat/${yId}`);
       await expectBubbles(b.page, Y_TEXTS);
     });
 
     await test.step("B shows Z as an unknown sender and nothing from W", async () => {
-      await b.page.goto("/#contacts");
+      await openRoute(b.page, "contacts");
       await card(b.page, unknownId(z)).click();
       await expectBubbles(b.page, ["Hi from Z"]);
-      await b.page.goto("/#contacts");
+      await openRoute(b.page, "contacts");
       await expect(card(b.page, unknownId(w))).toHaveCount(0);
       expect(
         await b.page.evaluate(() =>
@@ -307,7 +329,7 @@ test("a seed restore keeps the account's deleted contact, blocks and history int
     });
 
     await test.step("B's Y chat gained no copies while it caught up", async () => {
-      await b.page.goto(`/#chat/${yId}`);
+      await openRoute(b.page, `chat/${yId}`);
       await expectBubbles(b.page, Y_TEXTS);
       expect(await shardIndexes(b.page)).toEqual(aPointers);
     });
@@ -321,7 +343,7 @@ test("a seed restore keeps the account's deleted contact, blocks and history int
       await expect
         .poll(() => unreadDots(a.page, { deleted: xId, listed: listedIds }))
         .toEqual({ [yId]: false, [unknownId(z)]: true });
-      await a.page.goto(`/#chat/${yId}`);
+      await openRoute(a.page, `chat/${yId}`);
       await expectBubbles(a.page, Y_TEXTS);
     });
 

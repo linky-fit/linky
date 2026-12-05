@@ -6,16 +6,16 @@ import { describe, expect, it, vi } from "vitest";
 import {
   makeTestAppRegistry,
   openTestEvolu,
-  signedInSession,
 } from "../../../testUtils/appRegistry";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
-import type { NewLocalNostrMessage } from "../../types/appTypes";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
+import type { NewLocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import {
   appOwnerIdAtom,
   conversationsRepositoryAtom,
   SessionSignedOut,
-} from "../session/store";
-import { chatWritesAtom } from "./chatWrites";
+} from "@linky-fit/linky-core/state/session/store";
+import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({

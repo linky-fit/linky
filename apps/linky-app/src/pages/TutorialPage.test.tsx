@@ -7,7 +7,7 @@ const { startContactsGuide } = vi.hoisted(() => ({
   startContactsGuide: vi.fn(),
 }));
 
-vi.mock("../app/hooks/guide/useContactsGuideControls", () => ({
+vi.mock("@linky-fit/linky-core/react/guide/useContactsGuideControls", () => ({
   useStartContactsGuide: () => startContactsGuide,
 }));
 vi.mock("../app/hooks/guide/useContactsOnboarding", () => ({

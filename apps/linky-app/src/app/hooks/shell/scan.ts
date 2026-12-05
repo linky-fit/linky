@@ -2,14 +2,16 @@ import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import { navigateTo, useRouting } from "../../../hooks/useRouting";
 import {
-  scanCameraDevicesAtom,
   scanCommandsAtom,
   scanDiagnosticsAtom,
   scanEntryPointAtom,
   scanIsOpenAtom,
-  scanVideoRefAtom,
   type ScanEntryPoint,
-} from "../../state/shell/scan";
+} from "@linky-fit/linky-core/state/shell/scan";
+import {
+  scanCameraDevicesAtom,
+  scanVideoRefAtom,
+} from "../../state/shell/scanCamera";
 import { useOpenNewContactPage } from "../contacts/useContactActions";
 
 /** Opens the scanner from any screen; the shell runs the camera. */

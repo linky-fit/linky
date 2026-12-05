@@ -10,8 +10,8 @@ import {
 import { transactionIdForOperation } from "@linky-fit/linksync";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { makeWalletOps } from "../../state/wallet/opQueue";
-import * as appLog from "../../../devtools/inspector/appLog";
+import { makeWalletOps } from "@linky-fit/linky-core/state/wallet/opQueue";
+import * as appLog from "@linky-fit/linky-core/inspector/appLog";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import { useDeferredReceiveRetry } from "./useDeferredReceiveRetry";
 

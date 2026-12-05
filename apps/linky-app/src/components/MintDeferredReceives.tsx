@@ -8,7 +8,7 @@ import {
 } from "../app/hooks/shell";
 import { useWalletInventory } from "../app/hooks/wallet/useWalletInventory";
 import { useWalletTokens } from "../app/hooks/wallet/useWalletTokens";
-import { normalizeMintUrl } from "../utils/mint";
+import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
 import { MintPendingPill } from "./MintPendingPill";
 
 interface MintDeferredReceivesProps {

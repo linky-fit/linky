@@ -11,13 +11,13 @@ vi.mock("./runtime", async (importOriginal) => ({
   getPlatformTarget: () => (mocks.isNativePlatform() ? "android" : "web"),
   isNativePlatform: mocks.isNativePlatform,
 }));
-vi.mock("../devtools/inspector/appLog", () => ({
+vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
   reportAppLog: mocks.reportAppLog,
 }));
 vi.mock("./linkshu/wipeLinkshuSeedBoundState", () => ({
   wipeLinkshuSeedBoundState: () => Promise.resolve(),
 }));
-vi.mock("../utils/pushNsecStorage", () => ({
+vi.mock("@linky-fit/linky/platform/pushNsecStorage.web", () => ({
   clearStoredPushNsec: () => Promise.resolve(),
   setStoredPushNsec: () => new Promise<void>(() => {}),
 }));
@@ -29,7 +29,7 @@ vi.mock("./linkshu/wipeLinkshuSeedBoundState", () => ({
 
 import { persistIdentitySecrets } from "./identitySecrets";
 import { makeWebPlatformPorts } from "./ports.web";
-import { loadSession } from "./session";
+import { loadSession } from "@linky-fit/linky-core/platform/session";
 
 const NSEC = "linky.nostr_nsec";
 const APP_MNEMONIC = "linky.initialMnemonic";
@@ -89,7 +89,10 @@ const localSecrets = () =>
     IDENTITY_KEYS.map((key) => [key, localStorage.getItem(key)]),
   );
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  vi.stubGlobal("__APP_VERSION__", "test");
+  localStorage.clear();
+});
 
 afterEach(() => {
   vi.clearAllMocks();

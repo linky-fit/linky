@@ -12,7 +12,7 @@ import {
   TextField,
   ListRow,
 } from "@linky-fit/ui";
-import type { ContactRowLike } from "../app/types/appTypes";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import React from "react";
 import { useDisplayAmounts, useTranslation } from "../app/hooks/shell";
 import { useWalletBalance } from "../app/hooks/wallet/useWalletInventory";
@@ -25,26 +25,36 @@ import {
   BANK_PAYMENT_OFFER_STAGGER_DELAY_STEP_SEC,
   createBlankBankPayment,
   isBankPaymentOfferCurrency,
-  type BankPayment,
-  type BankPaymentFieldKey,
-  type BankPaymentFormat,
   type BankPaymentOfferCurrency,
   type BankPaymentOfferOutcome,
-  formatDomesticBankAccount,
   getBankPaymentEditableFieldKeys,
   tryParseBankPayment,
-  updateBankPaymentFields,
 } from "@linky-fit/proxy-payment";
+import {
+  applyBankPaymentEdits,
+  bankPaymentAmountText,
+  buildSpdRows,
+  clampOfferDelaySec,
+  createDraftFields,
+  fromDateInputValue,
+  getFieldLabelKey,
+  getInitialOfferContactKeys,
+  getOfferContactKey,
+  getSpdAmountSat,
+  getSpdField,
+  OUTCOME_DOTS,
+  parseSpdAmount,
+  toDateInputValue,
+  type BankPaymentEdits,
+} from "@linky-fit/linky-core/lib/bankPaymentForm";
 import { DisplayAmount } from "../components/DisplayAmount";
 import { BankPaymentScreen, InvalidOfferView } from "./BankPaymentOfferViews";
 import { navigateTo } from "../hooks/useRouting";
-import type { I18nKey, Translate } from "../i18n";
-import type { FiatRates } from "../utils/displayAmounts";
-import { formatInteger } from "../utils/formatting";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useBankPaymentOfferContacts } from "../app/hooks/contacts/useContactsList";
-import { useBankOfferCommands } from "../app/hooks/useBankPaymentOffers";
-import { bankOfferDefaultsAtom } from "../app/state/messages/bankOffers";
+import { useBankOfferCommands } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
+import { bankOfferDefaultsAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
 
 interface SpdPaymentPageProps {
   cashuBalanceAfterMelt: number;
@@ -69,214 +79,6 @@ interface SpdPaymentPageProps {
   }) => Promise<{ chatId: string; offerId: string } | null>;
   spdPayload: string;
 }
-
-interface SpdPaymentFieldRow {
-  key: string;
-  label: string;
-  value: string;
-}
-
-const getSpdField = (payment: BankPayment, key: string): string =>
-  (payment.fields[key] ?? "").trim();
-
-// Czech and Slovak accounts are shown the way their banks display them.
-const getDisplayedFieldValue = (payment: BankPayment, key: string): string => {
-  const value = getSpdField(payment, key);
-  return key === "ACC" ? (formatDomesticBankAccount(value) ?? value) : value;
-};
-
-const SATS_PER_BTC = 100_000_000;
-
-// Bank QR formats carry the due date as YYYYMMDD; the date input speaks ISO.
-const toDateInputValue = (value: string): string =>
-  /^\d{8}$/.test(value)
-    ? `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`
-    : "";
-
-const fromDateInputValue = (value: string): string => value.replace(/-/g, "");
-
-const getOfferContactKey = (contact: ContactRowLike): string => {
-  const id = (contact.id ?? "").trim();
-  if (id) return `id:${id}`;
-  return `npub:${(contact.npub ?? "").trim()}`;
-};
-
-// Selection keeps insertion order: the offer is extended to recipients in
-// this order when a stagger delay is set.
-const getInitialOfferContactKeys = (
-  contacts: SpdPaymentPageProps["offerContacts"],
-  count: number,
-): string[] =>
-  contacts.slice(0, Math.max(0, count)).map(getOfferContactKey).filter(Boolean);
-
-const clampOfferDelaySec = (value: number): number => {
-  if (!Number.isFinite(value)) return BANK_PAYMENT_OFFER_MIN_STAGGER_DELAY_SEC;
-  return Math.min(
-    BANK_PAYMENT_OFFER_MAX_STAGGER_DELAY_SEC,
-    Math.max(BANK_PAYMENT_OFFER_MIN_STAGGER_DELAY_SEC, Math.trunc(value)),
-  );
-};
-
-const OUTCOME_DOTS: Record<
-  BankPaymentOfferOutcome,
-  { label: I18nKey; tone: "accent" | "danger" | "neutral" }
-> = {
-  canceled: { label: "spdPaymentOutcomeCanceled", tone: "danger" },
-  settled: { label: "spdPaymentOutcomeSettled", tone: "accent" },
-  unaccepted: { label: "spdPaymentOutcomeUnaccepted", tone: "neutral" },
-};
-
-const getRateForCurrency = (
-  currency: string,
-  fiatRates: FiatRates,
-): number | null => {
-  switch (currency.toUpperCase()) {
-    case "BRL":
-      return fiatRates.brlPerBtc;
-    case "CHF":
-      return fiatRates.chfPerBtc;
-    case "CZK":
-      return fiatRates.czkPerBtc;
-    case "EUR":
-      return fiatRates.eurPerBtc;
-    case "USD":
-      return fiatRates.usdPerBtc;
-    default:
-      return null;
-  }
-};
-
-const parseSpdAmount = (value: string): number | null => {
-  const normalized = value.trim().replace(/\s/g, "").replace(",", ".");
-  if (!/^\d+(\.\d+)?$/.test(normalized)) return null;
-
-  const amount = Number.parseFloat(normalized);
-  if (!Number.isFinite(amount) || amount <= 0) return null;
-  return amount;
-};
-
-const getSpdAmountSat = (
-  payment: BankPayment,
-  fiatRates: FiatRates | null,
-): number | null => {
-  const amount = parseSpdAmount(getSpdField(payment, "AM"));
-  if (amount === null) return null;
-
-  const currency = getSpdField(payment, "CC").toUpperCase();
-  if (currency === "SAT" || currency === "SATS") {
-    return Math.round(amount);
-  }
-
-  if (!fiatRates) return null;
-
-  const rate = getRateForCurrency(currency, fiatRates);
-  if (rate === null || rate <= 0) return null;
-
-  const amountSat = Math.round((amount / rate) * SATS_PER_BTC);
-  return Number.isFinite(amountSat) && amountSat > 0 ? amountSat : null;
-};
-
-const FIELD_LABEL_KEYS: Record<BankPaymentFieldKey, I18nKey> = {
-  ACC: "spdPaymentAccount",
-  AM: "spdPaymentAmount",
-  BIC: "spdPaymentBic",
-  CITY: "spdPaymentCity",
-  DT: "spdPaymentDueDate",
-  MSG: "spdPaymentMessage",
-  RF: "spdPaymentReference",
-  RN: "spdPaymentRecipient",
-  "X-KS": "spdPaymentConstantSymbol",
-  "X-SS": "spdPaymentSpecificSymbol",
-  "X-VS": "spdPaymentVariableSymbol",
-};
-
-// A Pix payment is addressed by a key, not an account number.
-const getFieldLabelKey = (
-  format: BankPaymentFormat,
-  key: BankPaymentFieldKey,
-): I18nKey =>
-  format === "pix" && key === "ACC"
-    ? "spdPaymentPixKey"
-    : FIELD_LABEL_KEYS[key];
-
-const buildSpdRows = (
-  payment: BankPayment,
-  t: Translate,
-): SpdPaymentFieldRow[] =>
-  getBankPaymentEditableFieldKeys(payment.format).flatMap((key) => {
-    const value = getDisplayedFieldValue(payment, key);
-    return value
-      ? [{ key, label: t(getFieldLabelKey(payment.format, key)), value }]
-      : [];
-  });
-
-type BankPaymentFields = Record<string, string>;
-
-// `confirmed` edits are what the offer is built from; `draft` holds the form
-// while the user is editing and becomes `confirmed` on confirm.
-interface BankPaymentEdits {
-  confirmed: BankPaymentFields | null;
-  draft: BankPaymentFields | null;
-  payload: string;
-}
-
-// The currency is only editable for a manual entry; a scanned payment keeps
-// its own value through the merge.
-const createDraftFields = (payment: BankPayment): BankPaymentFields =>
-  Object.fromEntries(
-    ["CC", "AM", ...getBankPaymentEditableFieldKeys(payment.format)].map(
-      (key) => [key, getDisplayedFieldValue(payment, key)],
-    ),
-  );
-
-interface BankPaymentEditError {
-  field: string | null;
-  key: I18nKey;
-}
-
-const EDIT_ERRORS: Record<string, BankPaymentEditError> = {
-  "bank-payment-invalid-account": {
-    field: "ACC",
-    key: "spdPaymentInvalidAccount",
-  },
-  "bank-payment-invalid-amount": {
-    field: "AM",
-    key: "spdPaymentInvalidAmount",
-  },
-  "bank-payment-invalid-bic": { field: "BIC", key: "spdPaymentInvalidBic" },
-  "bank-payment-invalid-city": { field: "CITY", key: "spdPaymentInvalidCity" },
-  "bank-payment-invalid-message": {
-    field: "MSG",
-    key: "spdPaymentInvalidMessage",
-  },
-  "bank-payment-invalid-recipient": {
-    field: "RN",
-    key: "spdPaymentInvalidRecipient",
-  },
-  "bank-payment-invalid-reference": {
-    field: "RF",
-    key: "spdPaymentInvalidReference",
-  },
-  "spd-missing-account": { field: "ACC", key: "spdPaymentMissingAccount" },
-};
-
-const getEditError = (error: unknown): BankPaymentEditError =>
-  (error instanceof Error ? EDIT_ERRORS[error.message] : undefined) ?? {
-    field: null,
-    key: "spdPaymentEditInvalid",
-  };
-
-const applyBankPaymentEdits = (
-  payment: BankPayment,
-  fields: BankPaymentFields | null,
-): { error: BankPaymentEditError | null; payment: BankPayment | null } => {
-  if (!fields) return { error: null, payment };
-  try {
-    return { error: null, payment: updateBankPaymentFields(payment, fields) };
-  } catch (error) {
-    return { error: getEditError(error), payment: null };
-  }
-};
 
 export const SpdPaymentPage: React.FC<SpdPaymentPageProps> = ({
   cashuBalanceAfterMelt,
@@ -386,14 +188,15 @@ export const SpdPaymentPage: React.FC<SpdPaymentPageProps> = ({
   const amountSat = activePayment
     ? getSpdAmountSat(activePayment, fiatRates)
     : null;
-  const amountText =
-    displayCurrency === "hidden" && amount !== null
-      ? "*****"
-      : amount !== null && currency === displayCurrency
-        ? `~${formatInteger(Math.round(amount), lang)} ${displayUnit}`
-        : amountSat === null
-          ? ""
-          : formatDisplayedAmountText(amountSat);
+  const amountText = bankPaymentAmountText({
+    amount,
+    amountSat,
+    currency,
+    displayCurrency,
+    displayUnit,
+    formatDisplayedAmountText,
+    lang,
+  });
   const rows = buildSpdRows(activePayment ?? payment, t);
   const editableKeys = getBankPaymentEditableFieldKeys(payment.format);
   // Untouched scanned values are always valid; an untouched manual form is

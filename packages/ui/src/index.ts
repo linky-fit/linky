@@ -31,6 +31,8 @@ export type { BrandMarkProps } from "./brand-mark";
 export {
   Button,
   Chip,
+  FloatingActionButton,
+  floatingActionButtonClearance,
   IconButton,
   OptionTile,
   Pressable,
@@ -43,6 +45,7 @@ export type {
   ButtonProps,
   ButtonVariant,
   ChipProps,
+  FloatingActionButtonProps,
   IconButtonProps,
   LabeledAction,
   OptionTileProps,
@@ -55,10 +58,14 @@ export type {
 } from "./controls";
 export { TextField } from "./fields";
 export type { TextFieldProps } from "./fields";
+export { DateTimeField } from "./date-time-field";
+export type { DateTimeFieldProps } from "./date-time-field";
 export { SelectField } from "./select-field";
 export type { SelectFieldProps, SelectOption } from "./select-field";
 export { keepInputFocus } from "./focus";
 export { RichTextInput } from "./rich-text-input";
+export { MessageInput } from "./message-input";
+export type { MessageInputHandle, MessageInputProps } from "./message-input";
 export type { RichTextInputProps } from "./rich-text-input";
 export { Form, SubmitButton } from "./form";
 export type { FormProps, SubmitButtonProps } from "./form";
@@ -82,8 +89,13 @@ export type {
   RailPillProps,
   StatusDotProps,
 } from "./display";
-export { ContactRow, ListRow } from "./lists";
-export type { ContactRowProps, ListRowProps } from "./lists";
+export { ContactRow, ListRow, VirtualList } from "./lists";
+export type {
+  ContactRowProps,
+  ListRowProps,
+  VirtualListHandle,
+  VirtualListProps,
+} from "./lists";
 export { SwipeRow } from "./swipe-row";
 export type { SwipeAction, SwipeRowProps } from "./swipe-row";
 export { NearbyAvatar, NearbyBanner, NearbyRow } from "./nearby";
@@ -130,6 +142,8 @@ export { Dialog, Sheet } from "./overlays";
 export type { DialogProps, SheetProps } from "./overlays";
 export { GuidedTour } from "./guided-tour";
 export type { GuidedTourProps, TourTarget } from "./guided-tour";
+export { TourTargets, TourTargetScope } from "./tour-targets";
+export { useTourTarget, useTourTargetRect } from "./tour-hooks";
 
 // Navigation
 export { NavigationRail, TabBar, TopBar } from "./navigation";

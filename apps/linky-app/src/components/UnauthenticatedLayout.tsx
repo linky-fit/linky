@@ -24,7 +24,11 @@ import type {
   PendingOnboardingProfile,
   ReturningOnboardingStep,
 } from "../app/hooks/useProfileAuthDomain";
-import { isLang, type I18nKey, type Lang } from "../i18n";
+import {
+  isLang,
+  type I18nKey,
+  type Lang,
+} from "@linky-fit/linky-core/i18n/index";
 import { useColorModePreference } from "../hooks/useColorMode";
 import {
   COLOR_MODE_PREFERENCE_LABEL_KEYS,
@@ -36,13 +40,13 @@ import {
   analyzeSlip39Words,
   fillSlip39Words,
   SLIP39_WORD_COUNT,
-} from "../utils/slip39Input";
+} from "@linky-fit/linky-core/utils/slip39Input";
 import { AvatarPhotoInput } from "./AvatarPhotoInput";
 import type { FilePickerHandle } from "../utils/pickFile";
 import { StickyTopBar } from "./StickyTopBar";
 import { SelfieCaptureModal } from "./SelfieCaptureModal";
 
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 
 interface UnauthenticatedLayoutProps {
   confirmPendingOnboardingProfile: () => Promise<void>;

@@ -62,7 +62,7 @@ const {
   setBeaconEnabled,
   setBeaconKeyTable,
   setBeaconPeers,
-} = await import("./beaconStore");
+} = (await import("./beaconStore")).beaconStore;
 
 const pubkeyOf = (fill: number) =>
   derivePubkey(NostrSecretKey.make(new Uint8Array(32).fill(fill)));

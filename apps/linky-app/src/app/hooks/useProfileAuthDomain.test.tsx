@@ -6,10 +6,12 @@ import { AsyncResult, type Atom } from "effect/reactivity";
 import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
-import type { IdentitySwitchCheck } from "../lib/keySwitchProfile";
-import { myProfileMetadataAtom } from "../state/contacts/profiles";
-import { messagesCommandsAtom } from "../state/messages/commands";
+import type { IdentitySwitchCheck } from "@linky-fit/linky-core/lib/keySwitchProfile";
+import { myProfileMetadataAtom } from "@linky-fit/linky-core/state/contacts/profiles";
+import { messagesCommandsAtom } from "@linky-fit/linky-core/state/messages/commands";
 import { useProfileAuthDomain } from "./useProfileAuthDomain";
+import { testPlatformPorts } from "../../testUtils/appRegistry";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
 
 const currentNsec = encodeNsec(makeIdentity().secretKey);
 const pastedNsec = encodeNsec(makeIdentity().secretKey);
@@ -46,10 +48,15 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => {
   };
 });
 
-vi.mock("../lib/keySwitchProfile", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../lib/keySwitchProfile")>()),
-  checkIdentityForSwitch: mocks.checkIdentityForSwitch,
-}));
+vi.mock(
+  "@linky-fit/linky-core/lib/keySwitchProfile",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@linky-fit/linky-core/lib/keySwitchProfile")
+    >()),
+    checkIdentityForSwitch: mocks.checkIdentityForSwitch,
+  }),
+);
 
 vi.mock("../../evolu", () => ({}));
 
@@ -61,7 +68,7 @@ vi.mock("../lib/beaconStore", () => ({
   stopBeaconForIdentityChange: () => mocks.calls.push("stopBeacon"),
 }));
 
-vi.mock("../../platform/logoutWipe", () => ({
+vi.mock("@linky-fit/linky/platform/logoutWipe.web", () => ({
   markLogoutPending: () => mocks.calls.push("markLogoutPending"),
 }));
 
@@ -78,7 +85,7 @@ vi.mock("../../platform/identitySecrets", () => ({
   writeStoredCashuMnemonic: vi.fn(),
 }));
 
-vi.mock("../../utils/slip39Nostr", () => ({
+vi.mock("@linky-fit/linky-core/utils/slip39Nostr", () => ({
   createSlip39Seed: vi.fn(),
   deriveCashuBip85MnemonicFromSlip39: async () => "cashu mnemonic",
   deriveEvoluOwnerMnemonicFromSlip39: async () => mocks.ownerMnemonic,
@@ -88,8 +95,10 @@ vi.mock("../../utils/slip39Nostr", () => ({
   }),
 }));
 
-vi.mock("../../utils/storage", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../utils/storage")>()),
+vi.mock("@linky-fit/linky-core/utils/storage", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@linky-fit/linky-core/utils/storage")
+  >()),
   getInitialNostrIdentitySource: () => mocks.identitySource,
 }));
 
@@ -128,7 +137,11 @@ const setup = async () => {
     return null;
   };
   ({ unmount } = await renderIntoDocument(
-    <RegistryContext.Provider value={AtomRegistry.make()}>
+    <RegistryContext.Provider
+      value={AtomRegistry.make({
+        initialValues: [[platformAtom, testPlatformPorts()]],
+      })}
+    >
       <Probe />
     </RegistryContext.Provider>,
   ));

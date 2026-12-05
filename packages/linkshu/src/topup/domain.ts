@@ -5,6 +5,7 @@ import {
   MintUnreachable,
   QuoteAlreadyIssued,
   QuoteExpired,
+  QuoteInProgress,
 } from "../domain/errors";
 import {
   Amount,
@@ -91,6 +92,7 @@ export const TopupAdoptError = Schema.Union([
   MintUnreachable,
   MintRejected,
   QuoteAlreadyIssued,
+  QuoteInProgress,
   CounterLockTimeout,
 ]);
 export type TopupAdoptError = typeof TopupAdoptError.Type;

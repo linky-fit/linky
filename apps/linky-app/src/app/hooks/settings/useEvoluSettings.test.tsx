@@ -3,15 +3,15 @@ import React, { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { testPlatformPorts } from "../../../testUtils/appRegistry";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import { platformAtom } from "../../state/platform";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import {
   evoluServersAtom,
   evoluStorageCommandsAtom,
-} from "../../state/session/evoluSettings";
-import { useClearEvoluDatabase } from "./useEvoluSettings";
+} from "@linky-fit/linky-core/state/session/evoluSettings";
+import { useClearEvoluDatabase } from "@linky-fit/linky-core/react/settings/useEvoluSettings";
 
 const pushToast = vi.hoisted(() => vi.fn<(message: string) => void>());
-vi.mock("../shell", async () =>
+vi.mock("@linky-fit/linky-core/react/shell", async () =>
   (await import("../../../testUtils/shellHooks")).shellHooksMock({
     pushToast: (message) => pushToast(message),
   }),

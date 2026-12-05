@@ -3,8 +3,8 @@ import { AtomRegistry } from "effect/reactivity";
 import { act, useEffect } from "react";
 import { describe, expect, it } from "vitest";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import { profileCacheAtom } from "../../state/contacts/profiles";
-import { useProfileCache } from "./useProfileCache";
+import { profileCacheAtom } from "@linky-fit/linky-core/state/contacts/profiles";
+import { useProfileCache } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 
 type ProfileCacheHook = ReturnType<typeof useProfileCache>;
 

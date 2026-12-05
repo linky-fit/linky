@@ -1,4 +1,4 @@
-import { useLatest } from "../../../hooks/useLatest";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import React from "react";
 import { NATIVE_BACK_BUTTON_EVENT } from "../../../hooks/useRouting";
 

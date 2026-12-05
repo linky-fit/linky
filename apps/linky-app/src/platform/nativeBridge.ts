@@ -3,7 +3,20 @@ import {
   registerPlugin,
   type PluginListenerHandle,
 } from "@capacitor/core";
-import { isPubkey, Pubkey } from "@linky-fit/linkstr";
+import type { Pubkey } from "@linky-fit/linkstr";
+import {
+  BeaconIdentitiesEvent,
+  BeaconNearbyEvent,
+  BeaconOpenConversationEvent,
+  BeaconPermissionEvent,
+  beaconIdentitiesOf,
+  BeaconPermissionState,
+  NativeBeaconStatus,
+  type BeaconPort,
+  type NativeBeaconKey,
+  type NativeBeaconSighting,
+  type NativeBeaconTrade,
+} from "@linky-fit/linky-core/lib/beaconPort";
 import type { ColorMode } from "@linky-fit/ui/tokens";
 import { Option, Schema } from "effect";
 import {
@@ -11,9 +24,9 @@ import {
   getTelemetryDevicePlatform,
   isNativePlatform,
 } from "./runtime";
-import { isRecord } from "../utils/unknown";
-import { asNonEmptyString } from "../utils/validation";
-import { NonBlankString } from "../utils/schema";
+import { isRecord } from "@linky-fit/linky-core/utils/unknown";
+import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
+import { NonBlankString } from "@linky-fit/linky-core/utils/schema";
 
 type NativeNotificationPermissionState =
   | "denied"
@@ -913,38 +926,13 @@ export const consumePendingIosNativeDeepLinkUrl = async (): Promise<
   }
 };
 
-export const BeaconPermissionState = Schema.Literals([
-  "granted",
-  "denied",
-  "prompt",
-  "unsupported",
-]);
-export type BeaconPermissionState = typeof BeaconPermissionState.Type;
-
-export type NativeBeaconTrade = "buy" | "sell" | "none";
-
-export const NativeBeaconStatus = Schema.Struct({
-  running: Schema.Boolean,
-  bluetoothOn: Schema.Boolean,
-  advertising: Schema.Boolean,
-  error: Schema.NullOr(Schema.String),
-});
-export type NativeBeaconStatus = typeof NativeBeaconStatus.Type;
-
-const NativeBeaconSighting = Schema.Struct({
-  pubkey: Pubkey,
-  state: Schema.Literals(["nearby", "buy", "sell"]),
-  lastSeenMs: Schema.Number,
-});
-export type NativeBeaconSighting = typeof NativeBeaconSighting.Type;
-
-/** One row of the table `setKeys` replaces; `priority` 0 is advertised first. */
-export interface NativeBeaconKey {
-  readonly pubkey: Pubkey;
-  readonly beaconKeyHex: string;
-  readonly priority: number;
-  readonly name: string;
-}
+export type {
+  BeaconPermissionState,
+  NativeBeaconKey,
+  NativeBeaconSighting,
+  NativeBeaconStatus,
+  NativeBeaconTrade,
+} from "@linky-fit/linky-core/lib/beaconPort";
 
 interface AndroidBeaconBridge {
   getPermissionState?: () => string;
@@ -996,8 +984,6 @@ const LinkyBeacon = registerPlugin<IosBeaconPlugin>("LinkyBeacon");
 
 const supportsIosBeacon = (): boolean =>
   getPlatformTarget() === "ios" && Capacitor.isPluginAvailable("LinkyBeacon");
-
-const BeaconPermissionEvent = Schema.Struct({ state: BeaconPermissionState });
 
 let iosBeaconPermission: BeaconPermissionState = "unsupported";
 
@@ -1171,23 +1157,17 @@ export const onNativeBeaconNearby = (
 ) =>
   onNativeBeaconEvent(
     "linky-beacon-nearby",
-    Schema.Struct({ contacts: Schema.Array(NativeBeaconSighting) }),
+    BeaconNearbyEvent,
     ({ contacts }) => listener(contacts),
   );
 
-/** Identity packets come from anyone, so a malformed pubkey is dropped rather than failing the snapshot. */
 export const onNativeBeaconIdentities = (
   listener: (pubkeys: ReadonlyArray<Pubkey>) => void,
 ) =>
   onNativeBeaconEvent(
     "linky-beacon-identities",
-    Schema.Struct({ pubkeys: Schema.Array(Schema.String) }),
-    ({ pubkeys }) =>
-      listener(
-        [...new Set(pubkeys.map((pubkey) => pubkey.toLowerCase()))].filter(
-          isPubkey,
-        ),
-      ),
+    BeaconIdentitiesEvent,
+    ({ pubkeys }) => listener(beaconIdentitiesOf(pubkeys)),
   );
 
 export const onNativeBeaconOpenConversation = (
@@ -1195,6 +1175,33 @@ export const onNativeBeaconOpenConversation = (
 ) =>
   onNativeBeaconEvent(
     "linky-beacon-open-conversation",
-    Schema.Struct({ pubkey: Pubkey }),
+    BeaconOpenConversationEvent,
     ({ pubkey }) => listener(pubkey),
   );
+
+/** The beacon port of the native shells; on the web every call finds no bridge and the permission reads `unsupported`. */
+export const capacitorBeaconPort: BeaconPort = {
+  permissionState: getNativeBeaconPermissionState,
+  takeStoppedByUser: takeNativeBeaconStoppedByUser,
+  requestPermissions: requestNativeBeaconPermissions,
+  setIdentity: setNativeBeaconIdentity,
+  setKeys: setNativeBeaconKeys,
+  setTrade: setNativeBeaconTrade,
+  start: startNativeBeacon,
+  stop: stopNativeBeacon,
+  startIdentityScan: startNativeBeaconIdentityScan,
+  stopIdentityScan: stopNativeBeaconIdentityScan,
+  onPermission: onNativeBeaconPermission,
+  onStatus: onNativeBeaconStatus,
+  onNearby: onNativeBeaconNearby,
+  onIdentities: onNativeBeaconIdentities,
+  onOpenConversation: onNativeBeaconOpenConversation,
+  onForeground: (listener) => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") listener();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+  },
+};

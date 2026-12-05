@@ -5,10 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 import { memoryKvPorts } from "../../../testUtils/appRegistry";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 import type { Route } from "../../../types/route";
-import type { WarmCashuMint } from "../../state/linkshu/commands";
-import { platformAtom } from "../../state/platform";
-import { scanIsOpenAtom } from "../../state/shell/scan";
-import { usePaymentMintWarmup } from "./usePaymentMintWarmup";
+import type { WarmCashuMint } from "@linky-fit/linky-core/state/linkshu/commands";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import { scanIsOpenAtom } from "@linky-fit/linky-core/state/shell/scan";
+import { usePaymentMintWarmup } from "@linky-fit/linky-core/react/wallet/usePaymentMintWarmup";
 
 const MINT_A = MintUrl.make("https://mint-a.example");
 const MINT_B = MintUrl.make("https://mint-b.example");

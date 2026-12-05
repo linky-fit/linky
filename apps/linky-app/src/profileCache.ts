@@ -1,88 +1,33 @@
-import { ProfileMetadata } from "@linky-fit/linkstr";
-import { Schema } from "effect";
-import {
-  safeLocalStorageGetJson,
-  safeLocalStorageSetJson,
-} from "./utils/storage";
-import { isHttpUrl } from "./utils/validation";
+import type { ProfileMetadata } from "@linky-fit/linkstr";
+import * as profileCache from "@linky-fit/linky-core/lib/profileCache";
+import type { AvatarCache } from "@linky-fit/linky-core/lib/profileCache";
+import { localStorageKv } from "./utils/storage";
+import { isHttpUrl } from "@linky-fit/linky-core/utils/validation";
 
-/**
- * v2 profile caches, keyed by npub. `updatedAt` is the Nostr event
- * `created_at`, so newest-wins survives across sessions: the watch handler
- * ignores facts that are not strictly newer than what is cached here.
- */
+export {
+  getProfilePictureUrl,
+  isDisplayableProfilePictureUrl,
+} from "@linky-fit/linky-core/lib/profileCache";
 
-const PROFILE_PREFIX = "linky_nostr_profile_v2:";
-const STATUS_PREFIX = "linky_nostr_status_v2:";
-
-const CachedProfile = Schema.Struct({
-  metadata: ProfileMetadata,
-  updatedAt: Schema.Number,
-});
-type CachedProfile = typeof CachedProfile.Type;
-
-const CachedStatus = Schema.Struct({
-  /** Raw kind-30315 content; empty string means the status was cleared. */
-  content: Schema.String,
-  updatedAt: Schema.Number,
-});
-type CachedStatus = typeof CachedStatus.Type;
-
-export const loadCachedProfile = (npub: string): CachedProfile | null =>
-  safeLocalStorageGetJson(
-    PROFILE_PREFIX + npub,
-    Schema.NullOr(CachedProfile),
-    null,
-  );
+export const loadCachedProfile = (npub: string) =>
+  profileCache.loadCachedProfile(localStorageKv, npub);
 
 export const saveCachedProfile = (
   npub: string,
   metadata: ProfileMetadata,
   updatedAt: number,
-): void => {
-  safeLocalStorageSetJson(PROFILE_PREFIX + npub, { metadata, updatedAt });
-};
+): void =>
+  profileCache.saveCachedProfile(localStorageKv, npub, metadata, updatedAt);
 
-export const loadCachedStatus = (npub: string): CachedStatus | null =>
-  safeLocalStorageGetJson(
-    STATUS_PREFIX + npub,
-    Schema.NullOr(CachedStatus),
-    null,
-  );
+export const loadCachedStatus = (npub: string) =>
+  profileCache.loadCachedStatus(localStorageKv, npub);
 
 export const saveCachedStatus = (
   npub: string,
   content: string,
   updatedAt: number,
-): void => {
-  safeLocalStorageSetJson(STATUS_PREFIX + npub, { content, updatedAt });
-};
-
-const isDataImageUrl = (value: string): boolean => {
-  try {
-    const url = new URL(value);
-    if (url.protocol !== "data:") return false;
-    return /^image\/(?:jpeg|jpg|png|webp|gif);base64,/i.test(url.pathname);
-  } catch {
-    return false;
-  }
-};
-
-export const isDisplayableProfilePictureUrl = (
-  value: unknown,
-): value is string => {
-  if (typeof value !== "string") return false;
-  const trimmed = value.trim();
-  if (!trimmed) return false;
-  return isHttpUrl(trimmed) || isDataImageUrl(trimmed);
-};
-
-export const getProfilePictureUrl = (
-  metadata: ProfileMetadata | null | undefined,
-): string | null => {
-  const picture = metadata?.picture;
-  return isDisplayableProfilePictureUrl(picture) ? picture.trim() : null;
-};
+): void =>
+  profileCache.saveCachedStatus(localStorageKv, npub, content, updatedAt);
 
 // Avatar blobs live in CacheStorage so they render offline; keyed by npub.
 
@@ -244,4 +189,11 @@ export const deleteCachedProfileAvatar = async (
   } catch {
     // ignore
   }
+};
+
+/** The browser's CacheStorage copies of profile pictures. */
+export const browserAvatarCache: AvatarCache = {
+  cache: cacheProfileAvatarFromUrl,
+  load: loadCachedProfileAvatarObjectUrl,
+  delete: deleteCachedProfileAvatar,
 };

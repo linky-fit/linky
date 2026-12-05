@@ -4,8 +4,8 @@ import { useTranslation } from "../app/hooks/shell";
 import {
   useEvoluErrorType,
   useEvoluReloadRequired,
-} from "../app/hooks/settings/useEvoluSettings";
-import { reportAppLog } from "../devtools/inspector/appLog";
+} from "@linky-fit/linky-core/react/settings/useEvoluSettings";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { retryQuotaSync, useOpenedEvolu } from "../evolu";
 
 export function EvoluReloadNotice(): React.ReactElement | null {

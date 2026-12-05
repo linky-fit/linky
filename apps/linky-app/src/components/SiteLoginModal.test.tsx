@@ -6,7 +6,10 @@ import {
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { PendingSiteLogin, SiteLoginRequest } from "../siteLogin";
+import type {
+  PendingSiteLogin,
+  SiteLoginRequest,
+} from "@linky-fit/linky-core/lib/siteLogin";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { callbackLogin, nostrLogin } from "../testUtils/siteLoginFixtures";
 import { SiteLoginModal, type SiteLoginPhase } from "./SiteLoginModal";

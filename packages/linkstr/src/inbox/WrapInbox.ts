@@ -17,7 +17,7 @@ import type { BankOfferInboxEvent } from "../bankOffers/events";
 import type { ChatInboxEvent } from "../chat/events";
 import type { AllRelaysUnreachable } from "../domain/errors";
 import { NoReadRelaysConfigured } from "../domain/errors";
-import { UnixSeconds, WrapId } from "../domain/primitives";
+import { isUnixSeconds, UnixSeconds, WrapId } from "../domain/primitives";
 import type { RelayUrl } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
 import {
@@ -44,9 +44,10 @@ import { LinkstrIdentity } from "../services/LinkstrIdentity";
 import { NostrTransport } from "../services/NostrTransport";
 import { RelayPolicy } from "../services/RelayPolicy";
 import { decodeWrapEvent } from "./decodeWrapEvent";
+import { HandledWrapStore } from "./HandledWrapStore";
 import { InboxCursorStore } from "./InboxCursorStore";
 import { WrapDropped } from "./events";
-import type { InboxDelivery } from "./events";
+import type { DropReason, InboxDelivery } from "./events";
 
 export type WrapInboxEvent =
   | AppMessageInboxEvent
@@ -69,10 +70,20 @@ export interface DeliveredInboxEvent {
   readonly delivery: InboxDelivery;
   readonly event: WrapInboxEvent;
   /**
-   * Confirms that the consumer has handled and stored the event. The cursor
-   * never passes an unconfirmed event; confirming twice is a no-op.
+   * Confirms that the consumer has handled and stored the event for good.
+   * The cursor never passes an unconfirmed event, and a `HandledWrapStore`
+   * records the wrap so later opens skip it. Only the first confirmation of
+   * an event counts.
    */
   readonly ack: Effect.Effect<void>;
+  /**
+   * Confirms the event for this open only: the cursor may pass it, but the
+   * wrap is not recorded as handled, so every later open within the backfill
+   * window delivers it again. For an event whose effect is not stored yet,
+   * such as one waiting for another event. Without a `HandledWrapStore` it is
+   * `ack`.
+   */
+  readonly ackForNow: Effect.Effect<void>;
 }
 
 export interface WrapInboxOptions {
@@ -95,6 +106,13 @@ export interface WrapFetchOptions {
 export interface WrapInboxFeed {
   /** Single-consumer: fan out downstream if multiple listeners are needed. */
   readonly events: Stream.Stream<DeliveredInboxEvent>;
+  /**
+   * Completes once this open has caught up: every read relay finished its
+   * backfill walk or was given up, and the consumer confirmed every event
+   * delivered so far. It stays complete while the feed is open; a new open
+   * has its own.
+   */
+  readonly caughtUp: Effect.Effect<void>;
 }
 
 interface RawArrival {
@@ -127,6 +145,29 @@ const wrapIdOf = (raw: unknown): WrapId | null =>
     onSuccess: ({ id }) => id,
   });
 
+const decodeWrapCreatedAt = Schema.decodeUnknownResult(
+  Schema.Struct({ created_at: Schema.Int }),
+);
+
+const createdAtOf = (raw: unknown): number | null =>
+  Result.match(decodeWrapCreatedAt(raw), {
+    onFailure: () => null,
+    onSuccess: ({ created_at }) => created_at,
+  });
+
+/**
+ * Drops that come after the outer signature verified, so their wrap id is
+ * authentic, and that no later attempt can pass. Every other drop, a codec
+ * one included, is delivered again on later opens.
+ */
+const FINAL_DROP_REASONS: ReadonlySet<DropReason> = new Set<DropReason>([
+  "unwrap-failed",
+  "invalid-seal",
+  "malformed-rumor",
+  "sender-forged",
+  "forged-rumor-id",
+]);
+
 /**
  * Owns the app's single kind-1059 subscription: one filter per read relay,
  * wraps deduped across relays, authenticated and routed by rumor kind into
@@ -137,7 +178,8 @@ const wrapIdOf = (raw: unknown): WrapId | null =>
  * truncate the backfill. The cursor is loaded from and checkpointed to
  * `InboxCursorStore`, and only moves once no read relay has a walk left to
  * finish (or has failed too often) and the consumer has confirmed every
- * delivered wrap.
+ * delivered wrap. With a `HandledWrapStore`, a wrap the consumer acked is
+ * recorded there and skipped before decrypting on every later arrival.
  */
 export class WrapInbox extends Context.Service<WrapInbox>()(
   "linkstr/WrapInbox",
@@ -147,6 +189,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
       const transport = yield* NostrTransport;
       const relayPolicy = yield* RelayPolicy;
       const cursorStore = yield* InboxCursorStore;
+      const handledWraps = yield* HandledWrapStore.orNone;
       const inspector = yield* Inspector.orNoop;
 
       const fetchWrapEvent = (
@@ -219,6 +262,8 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
             (yield* nowSeconds) - MAX_BACKFILL_AGE_SECONDS,
             0,
           );
+          if (isUnixSeconds(since))
+            yield* handledWraps.forgetBefore(UnixSeconds.make(since));
           let newestConfirmed = 0;
           let outstanding = 0;
           // Relays that have not finished a walk since it last started; every
@@ -226,6 +271,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
           const walking = new Set<RelayUrl>(relays);
           const unresolvedBoundaries = new Map<RelayUrl, number>();
           let closed = false;
+          const caughtUp = yield* Deferred.make<void>();
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => {
               closed = true;
@@ -245,6 +291,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
           const advanceWhenSettled = Effect.suspend(() => {
             if (closed || outstanding > 0 || walking.size > 0)
               return Effect.void;
+            Deferred.doneUnsafe(caughtUp, Exit.void);
             const confirmed = Math.min(
               newestConfirmed,
               ...unresolvedBoundaries.values(),
@@ -270,15 +317,38 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
               yield* advanceWhenSettled;
             });
 
-          const ackOnce = (
-            wrapCreatedAt: number | null,
-          ): Effect.Effect<void> => {
-            let acked = false;
-            return Effect.suspend(() => {
-              if (acked) return Effect.void;
-              acked = true;
-              return settle(wrapCreatedAt);
+          const recordHandled = (wrapId: WrapId, createdAt: number) =>
+            Effect.flatMap(nowSeconds, (now) => {
+              const datedAt = Math.min(createdAt, now);
+              return isUnixSeconds(datedAt)
+                ? handledWraps.record(wrapId, datedAt)
+                : Effect.void;
             });
+
+          /**
+           * `handled` names the wrap `ack` records as handled; null when the
+           * wrap must be delivered again on later opens.
+           */
+          const confirmations = (
+            wrapCreatedAt: number | null,
+            handled: {
+              readonly wrapId: WrapId;
+              readonly createdAt: number;
+            } | null,
+          ): Pick<DeliveredInboxEvent, "ack" | "ackForNow"> => {
+            let confirmed = false;
+            const confirm = (forGood: boolean) =>
+              Effect.suspend(() => {
+                if (confirmed) return Effect.void;
+                confirmed = true;
+                return Effect.andThen(
+                  forGood && handled !== null
+                    ? recordHandled(handled.wrapId, handled.createdAt)
+                    : Effect.void,
+                  settle(wrapCreatedAt),
+                );
+              });
+            return { ack: confirm(true), ackForNow: confirm(false) };
           };
 
           const wrapFilter = (window: Filter): Filter => ({
@@ -412,7 +482,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
             rumorKind: number | null,
             delivery: InboxDelivery,
             event: WrapInboxEvent,
-            ack: Effect.Effect<void>,
+            confirm: Pick<DeliveredInboxEvent, "ack" | "ackForNow">,
           ): Option.Option<DeliveredInboxEvent> => {
             inspector.emit(
               () =>
@@ -426,43 +496,57 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
                   { disableChecks: true },
                 ),
             );
-            return Option.some({ wrapId, delivery, event, ack });
+            return Option.some({ wrapId, delivery, event, ...confirm });
           };
 
           const processRaw = ({
             delivery,
             raw,
           }: RawArrival): Effect.Effect<Option.Option<DeliveredInboxEvent>> =>
-            Effect.suspend(() => {
+            Effect.gen(function* () {
               const wrapId = wrapIdOf(raw);
-              if (wrapId !== null && seenWrapIds.has(wrapId)) {
+              if (
+                wrapId !== null &&
+                (seenWrapIds.has(wrapId) || (yield* handledWraps.has(wrapId)))
+              ) {
                 inspector.emit(
                   () =>
                     new InboxWrapDeduped({ wrapId }, { disableChecks: true }),
                 );
-                return Effect.as(settle(null), Option.none());
+                yield* settle(null);
+                return Option.none();
               }
               const decoded = decodeWrapEvent(raw, identity);
               if (decoded.wrap === null) {
-                return Effect.succeed(
-                  routed(
-                    decoded.event.wrapId,
+                const { event } = decoded;
+                const createdAt = createdAtOf(raw);
+                const final =
+                  event.wrapId !== null &&
+                  createdAt !== null &&
+                  FINAL_DROP_REASONS.has(event.reason);
+                return routed(
+                  event.wrapId,
+                  null,
+                  delivery,
+                  event,
+                  confirmations(
                     null,
-                    delivery,
-                    decoded.event,
-                    ackOnce(null),
+                    final ? { wrapId: event.wrapId, createdAt } : null,
                   ),
                 );
               }
               const { wrap } = decoded;
               seenWrapIds.add(wrap.id);
-              return Effect.succeed(
-                routed(
-                  wrap.id,
-                  decoded.rumorKind,
-                  delivery,
-                  decoded.event,
-                  ackOnce(wrap.created_at),
+              return routed(
+                wrap.id,
+                decoded.rumorKind,
+                delivery,
+                decoded.event,
+                confirmations(
+                  wrap.created_at,
+                  decoded.event._tag === "WrapDropped"
+                    ? null
+                    : { wrapId: wrap.id, createdAt: wrap.created_at },
                 ),
               );
             });
@@ -473,7 +557,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
             Stream.map(({ value }) => value),
           );
 
-          return { events };
+          return { events, caughtUp: Deferred.await(caughtUp) };
         });
 
       return { fetchWrapEvent, open } as const;

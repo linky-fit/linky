@@ -19,9 +19,9 @@ import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
 import { Exit } from "effect";
 import { IDBFactory } from "fake-indexeddb";
 import { nip19 } from "nostr-tools";
-import { act, useEffect } from "react";
+import { act, useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createLinkyBankPaymentOfferEvent } from "../../testUtils/bankPaymentOfferEvent";
+import { createLinkyBankPaymentOfferEvent } from "@linky-fit/linky-core/testing/bankPaymentOfferEvent";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
 import {
   readBankPaymentOfferSpdRecord,
@@ -29,8 +29,12 @@ import {
   rememberBankPaymentOfferSpdPayload,
   reserveBankPaymentOfferBankDetails,
   rememberBankPaymentOfferStaggerQueue,
-} from "../lib/bankPaymentOfferStorage";
-import type { ContactRowLike, LocalNostrMessage } from "../types/appTypes";
+  webBankPaymentOfferStorage,
+} from "@linky-fit/linky/platform/browserBankPaymentOfferStorage.web";
+import type {
+  ContactRowLike,
+  LocalNostrMessage,
+} from "@linky-fit/linky-core/types/appTypes";
 
 type SendBankOffer = (
   draft: BankOfferDraft,
@@ -45,22 +49,20 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
 }));
 
 import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
-import { mergeBankPaymentOffersIntoChatMessages } from "../lib/bankPaymentOfferRows";
-import { contactsAtom } from "../state/contacts/readModel";
+import { mergeBankPaymentOffersIntoChatMessages } from "@linky-fit/linky-core/lib/bankPaymentOfferRows";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import {
   bankOfferDefaultsAtom,
   bankPaymentOfferMessagesAtom,
-} from "../state/messages/bankOffers";
-import { platformAtom } from "../state/platform";
-import { sessionAtom } from "../state/session/session";
-import {
-  signedInSession,
-  testPlatformPorts,
-} from "../../testUtils/appRegistry";
+} from "@linky-fit/linky-core/state/messages/bankOffers";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
+import { testPlatformPorts } from "../../testUtils/appRegistry";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
 import {
   useActiveBankPaymentOfferContacts,
   useBankPaymentOffers,
-} from "./useBankPaymentOffers";
+} from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
 
 const owner = makeIdentity();
 const recipient = makeIdentity();
@@ -171,9 +173,11 @@ const receipt = (draft: BankOfferDraft): BankOfferReceipt => {
 };
 
 const unmounts: (() => Promise<void>)[] = [];
+let setWatchersActive: (active: boolean) => void = () => {};
 const setup = async ({
   contacts: savedContacts = contacts,
-}: { contacts?: readonly ContactRowLike[] } = {}) => {
+  active: initiallyActive = true,
+}: { contacts?: readonly ContactRowLike[]; active?: boolean } = {}) => {
   let value:
     | (ReturnType<typeof useBankPaymentOffers> & {
         activeBankPaymentOfferContacts: ReturnType<
@@ -185,6 +189,7 @@ const setup = async ({
   const params: Parameters<typeof useBankPaymentOffers>[0] = {
     currentNsec,
     setStatus: vi.fn(),
+    storage: webBankPaymentOfferStorage,
     t: (key) => key,
   };
   const registry = AtomRegistry.make({
@@ -195,7 +200,11 @@ const setup = async ({
     ],
   });
   const Harness = () => {
-    const offers = useBankPaymentOffers(params);
+    const [active, setActive] = useState(initiallyActive);
+    useEffect(() => {
+      setWatchersActive = setActive;
+    }, []);
+    const offers = useBankPaymentOffers({ ...params, active });
     const activeBankPaymentOfferContacts = useActiveBankPaymentOfferContacts();
     useEffect(() => {
       value = { ...offers, activeBankPaymentOfferContacts };
@@ -756,6 +765,31 @@ describe("useBankPaymentOffers", () => {
     await act(async () => vi.advanceTimersByTimeAsync(30_000));
     await settle();
     expect(sendBankOfferMock).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing while paused and catches up once active again", async () => {
+    await rememberBankPaymentOfferSpdPayload({
+      offerId: BankOfferId.make("offer-1"),
+      ownerPubkey: owner.pubkey,
+      spdPayload: SPD,
+    });
+    const current = await setup({ active: false });
+    await act(async () => {
+      current().applyBankPaymentOfferSnapshot(snapshot("offered"));
+      current().applyBankPaymentOfferSnapshot(snapshot("accepted"));
+    });
+    await settle();
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(sendBankOfferMock).not.toHaveBeenCalled();
+    expect(current().bankPaymentOfferMessages.map(statusOf)).toEqual([
+      "accepted",
+    ]);
+
+    await act(async () => setWatchersActive(true));
+    await settle();
+    expect(sendBankOfferMock.mock.calls.map(([draft]) => draft.status)).toEqual(
+      ["bank_details_sent"],
+    );
   });
 
   it("cancels an owned offer when its phase expires", async () => {

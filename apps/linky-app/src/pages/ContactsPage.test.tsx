@@ -3,7 +3,7 @@ import { createIdFromString } from "@linky-fit/linksync";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NearbyContact } from "../app/lib/beaconStore";
-import type { ContactRowLike } from "../app/types/appTypes";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import { navigateTo } from "../hooks/useRouting";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { ContactsPage } from "./ContactsPage";
@@ -29,17 +29,17 @@ vi.mock("../app/hooks/useBeacon", () => ({
   useNearbyContacts: () => beacon.nearby,
 }));
 
-vi.mock("../app/hooks/useLinksync", () => ({
+vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useContactRows: () => beacon.rows,
 }));
 
-vi.mock("../app/hooks/profile/useEffectiveProfile", () => ({
+vi.mock("@linky-fit/linky-core/react/profile/useEffectiveProfile", () => ({
   useEffectiveProfile: () => ({
     effectiveProfileName: "Alex Rivers",
     effectiveProfilePicture: null,
   }),
 }));
-vi.mock("../app/hooks/contacts/useProfileCache", () => ({
+vi.mock("@linky-fit/linky-core/react/contacts/useProfileCache", () => ({
   useNostrPictureByNpub: () => ({}),
 }));
 

@@ -4,7 +4,7 @@ import {
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import { makeTestLinkyStore } from "../../../testUtils/linkyStore";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
 
 const state: { settingsRepository: SettingsRepository | null } = vi.hoisted(
@@ -13,7 +13,7 @@ const state: { settingsRepository: SettingsRepository | null } = vi.hoisted(
   }),
 );
 
-vi.mock("../useLinksync", () => ({
+vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useSettingsRepository: () => {
     if (state.settingsRepository === null)
       throw new Error("settingsRepository not configured");
@@ -30,7 +30,7 @@ describe("usePersistContactsOnboardingDismissed", () => {
     state.settingsRepository = repo;
 
     const { usePersistContactsOnboardingDismissed } =
-      await import("./useContactsOnboarding");
+      await import("@linky-fit/linky-core/react/guide/useContactsOnboardingProgress");
     let trigger: (() => void) | null = null;
     const Probe = ({ onReady }: { onReady: (fn: () => void) => void }) => {
       onReady(usePersistContactsOnboardingDismissed());
@@ -58,7 +58,7 @@ describe("usePersistContactsOnboardingDismissed", () => {
     state.settingsRepository = repo;
 
     const { usePersistContactsOnboardingDismissed } =
-      await import("./useContactsOnboarding");
+      await import("@linky-fit/linky-core/react/guide/useContactsOnboardingProgress");
     let trigger: (() => void) | null = null;
     const Probe = ({ onReady }: { onReady: (fn: () => void) => void }) => {
       onReady(usePersistContactsOnboardingDismissed());

@@ -1,12 +1,12 @@
-import { reportAppLog } from "../devtools/inspector/appLog";
-import { INITIAL_MNEMONIC_STORAGE_KEY } from "../mnemonic";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { INITIAL_MNEMONIC_STORAGE_KEY } from "@linky-fit/linky-core/lib/mnemonic";
 import {
   CASHU_BIP85_MNEMONIC_STORAGE_KEY,
   NOSTR_NSEC_STORAGE_KEY,
   NOSTR_SLIP39_SEED_STORAGE_KEY,
-} from "../utils/constants";
+} from "@linky-fit/linky-core/utils/constants";
 import { safeLocalStorageGet } from "../utils/storage";
-import { asNonEmptyString } from "../utils/validation";
+import { asNonEmptyString } from "@linky-fit/linky-core/utils/validation";
 import { getPlatformTarget, isNativePlatform } from "./runtime";
 import { readNativeSecret, writeNativeSecret } from "./secretStorage";
 

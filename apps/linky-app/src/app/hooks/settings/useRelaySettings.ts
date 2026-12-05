@@ -11,7 +11,7 @@ import {
   pendingRelayDeleteUrlAtom,
   recommendedRelaysAtom,
   relayCommandsAtom,
-} from "../../state/messages/relays";
+} from "@linky-fit/linky-core/state/messages/relays";
 
 /** The identity's Nostr relays as the relay settings pages show and edit them. */
 export const useRelaySettings = () => {

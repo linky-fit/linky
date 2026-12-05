@@ -6,10 +6,10 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { navigateTo } from "../../../hooks/useRouting";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import { PENDING_SHARED_PROFILE_NPUB_STORAGE_KEY } from "../../../utils/constants";
+import { PENDING_SHARED_PROFILE_NPUB_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { useSharedProfileLink } from "./useSharedProfileLink";
 
-vi.mock("../../../devtools/inspector/appLog", () => ({
+vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
   reportAppLog: vi.fn(),
 }));
 vi.mock("../../../hooks/useRouting", () => ({ navigateTo: vi.fn() }));

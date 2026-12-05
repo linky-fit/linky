@@ -3,7 +3,7 @@ import { encodeNpub, Pubkey } from "@linky-fit/linkstr";
 import { createId } from "@linky-fit/linksync";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseRouteFromHash } from "./route";
-import { parseNativeDeepLinkUrl } from "../utils/deepLinks";
+import { parseNativeDeepLinkUrl } from "@linky-fit/linky-core/utils/deepLinks";
 
 const replaceHash = (hash: string) => {
   window.history.replaceState(

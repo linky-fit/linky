@@ -8,7 +8,7 @@ import {
 } from "@linky-fit/linkstr";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
-import { createContactNameFormatter } from "../utils/contactName";
+import { createContactNameFormatter } from "@linky-fit/linky-core/utils/contactName";
 import { ContactCard } from "./ContactCard";
 
 vi.mock("../app/hooks/shell", async () =>

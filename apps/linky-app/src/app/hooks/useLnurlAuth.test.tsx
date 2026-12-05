@@ -1,17 +1,20 @@
 import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
-import type { LnurlAuthPreview } from "../../lnurlAuth";
+import type { LnurlAuthPreview } from "@linky-fit/linkshu";
 
 const { submitLnurlAuthMock } = vi.hoisted(() => ({
   submitLnurlAuthMock: vi.fn<() => Promise<void>>(),
 }));
 
-vi.mock("../../lnurlAuth", () => ({
+vi.mock("@linky-fit/linky-core/lib/lnurlAuth", () => ({
   submitLnurlAuth: submitLnurlAuthMock,
 }));
 
-import { useLnurlAuth, type LnurlAuthResult } from "./useLnurlAuth";
+import {
+  useLnurlAuth,
+  type LnurlAuthResult,
+} from "@linky-fit/linky-core/react/login/useLnurlAuth";
 
 const PREVIEW: LnurlAuthPreview = {
   action: "register",
@@ -27,7 +30,12 @@ describe("useLnurlAuth", () => {
   const setStatus = vi.fn();
 
   function Harness(): null {
-    const result = useLnurlAuth({ currentNsec: "nsec1test", setStatus, t });
+    const result = useLnurlAuth({
+      currentNsec: "nsec1test",
+      lnurlProxyOrigin: () => "",
+      setStatus,
+      t,
+    });
     useEffect(() => {
       latest.current = result;
     });

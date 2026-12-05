@@ -10,17 +10,17 @@ import {
   INSPECTOR_STREAM_PATH,
   isInspectorChannel,
   parseInspectorRow,
-} from "../src/devtools/inspector/inspectorRows";
+} from "../../../packages/linky-core/src/inspector/inspectorRows";
 import type {
   CollectedInspectorRow,
   InspectorRow,
-} from "../src/devtools/inspector/inspectorRows";
+} from "../../../packages/linky-core/src/inspector/inspectorRows";
 import {
   createInspectorStore,
   INSPECTOR_MAX_ROWS,
   INSPECTOR_QUERY_DEFAULT_LIMIT,
-} from "../src/devtools/inspector/inspectorStore";
-import type { InspectorQuery } from "../src/devtools/inspector/inspectorStore";
+} from "../../../packages/linky-core/src/inspector/inspectorStore";
+import type { InspectorQuery } from "../../../packages/linky-core/src/inspector/inspectorStore";
 
 const MAX_BODY_BYTES = 10 * 1024 * 1024;
 const HEARTBEAT_INTERVAL_MS = 25_000;

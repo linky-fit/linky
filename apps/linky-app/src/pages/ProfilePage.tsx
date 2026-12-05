@@ -1,4 +1,4 @@
-import { nowSeconds } from "../utils/time";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   Avatar,
   Button,
@@ -20,25 +20,25 @@ import {
   useDisplayAmounts,
   useTranslation,
 } from "../app/hooks/shell";
-import { useEffectiveProfile } from "../app/hooks/profile/useEffectiveProfile";
+import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
 import { useProfileEditor } from "../app/hooks/profile/useProfileEditor";
 import { useWalletBalance } from "../app/hooks/wallet/useWalletInventory";
 import { useNpubCashAuthHeader } from "../app/hooks/wallet/useNpubCash";
 import {
   myProfileAtom,
   ownedLightningAddressesAtom,
-} from "../app/state/contacts/profiles";
-import { currentNpubAtom } from "../app/state/session/session";
+} from "@linky-fit/linky-core/state/contacts/profiles";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { NPUB_CASH_SERVER_BASE_URL } from "../utils/npubCashServer";
 import { ProfileAvatarEditor } from "../components/ProfileAvatarEditor";
 import { ProfileShareSheet } from "../components/ProfileShareSheet";
 import { OwnLightningAddressClaimedModal } from "../components/OwnLightningAddressClaimedModal";
-import { parseProfileGeneralStatus } from "../nostrStatus";
+import { parseProfileGeneralStatus } from "@linky-fit/linky-core/lib/nostrStatus";
 import type { FilePickerHandle } from "../utils/pickFile";
 import {
   formatShortLightningAddress,
   formatShortNpub,
-} from "../utils/formatting";
+} from "@linky-fit/linky-core/utils/formatting";
 import { buildOwnProfileShareUrl } from "../sharedProfileLink";
 import {
   type Nip98AuthHeaderFactory,
@@ -48,7 +48,7 @@ import {
   getOwnLightningAddressInputCandidate,
   purchaseOwnLightningAddressClaim,
   requestOwnLightningAddressClaimPreview,
-} from "../utils/npubCashUsernameClaim";
+} from "@linky-fit/linky-core/utils/npubCashUsernameClaim";
 import { PageCard } from "../components/PageCard";
 import { canWriteNfc, useWriteCurrentNpubToNfc } from "../app/hooks/shell/nfc";
 import { useShareText } from "../app/hooks/shell/share";

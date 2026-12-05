@@ -18,7 +18,7 @@ import {
   useTranslation,
 } from "../app/hooks/shell";
 import { useRegisterTopModalDismiss } from "../app/hooks/shell/overlays";
-import { useMoveMintFunds } from "../app/hooks/mint/useMoveMintFunds";
+import { useMoveMintFunds } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
 import {
   useDeleteMint,
   useMintIcons,
@@ -26,27 +26,29 @@ import {
   useMintRuntime,
   useRefreshMintInfo,
 } from "../app/hooks/mint/useMintInfo";
-import { useAllowTestMints } from "../app/hooks/useAllowTestMints";
-import { useDefaultMintUrl } from "../app/hooks/wallet/useDefaultMint";
+import { useAllowTestMints } from "@linky-fit/linky-core/react/wallet/useAllowTestMints";
+import { useDefaultMintUrl } from "@linky-fit/linky-core/react/wallet/useDefaultMint";
 import { useApplyDefaultMint } from "../app/hooks/wallet/useNpubCash";
 import { useWalletInventory } from "../app/hooks/wallet/useWalletInventory";
-import { useWalletOps } from "../app/hooks/wallet/useWalletOps";
-import { holdingOf, mintHoldings } from "../app/lib/mintHoldings";
+import { useWalletOps } from "@linky-fit/linky-core/react/wallet/useWalletOps";
+import {
+  holdingOf,
+  mintHoldings,
+} from "@linky-fit/linky-core/lib/mintHoldings";
 import { MintBadge } from "../components/MintBadge";
 import { MintDeferredReceives } from "../components/MintDeferredReceives";
 import { MintFees } from "../components/MintFees";
 import { MintIcon } from "../components/MintIcon";
 import { MintMoveFundsForm } from "../components/MintMoveFundsForm";
 import { navigateTo } from "../hooks/useRouting";
-import { formatTimeAgo } from "../utils/formatting";
+import { formatTimeAgo } from "@linky-fit/linky-core/utils/formatting";
 import {
   formatMintLabel,
   isHiddenTestMint,
-  MAIN_MINT_URL,
   mintKindBadge,
   normalizeMintUrl,
-  PRESET_MINTS,
-} from "../utils/mint";
+} from "@linky-fit/linky-core/utils/mint";
+import { MAIN_MINT_URL, PRESET_MINTS } from "../utils/mint";
 
 /** Other mints funds can move to: the default first, then funded mints and presets. */
 const moveTargets = (

@@ -1,7 +1,7 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
-import { useExclusiveRun } from "./useExclusiveRun";
+import { useExclusiveRun } from "@linky-fit/linky-core/react/useExclusiveRun";
 
 const renderExclusiveRun = () => {
   const results: ReturnType<typeof useExclusiveRun>[] = [];

@@ -2,7 +2,7 @@ import { createId } from "@linky-fit/linksync";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import { useUnknownSenderReassignment } from "./useUnknownSenderReassignment";
+import { useUnknownSenderReassignment } from "@linky-fit/linky-core/react/messages/useUnknownSenderReassignment";
 
 type Params = Parameters<typeof useUnknownSenderReassignment>[0];
 

@@ -11,13 +11,16 @@ import {
 } from "@linky-fit/ui";
 import React from "react";
 import { useSetPubkeyBlocked } from "../app/hooks/contacts/useContactActions";
-import { useContacts } from "../app/hooks/contacts/useDisplayContacts";
+import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useSetStatus, useTranslation } from "../app/hooks/shell";
-import { blockListAtom } from "../app/state/contacts/blockList";
-import { profileCacheAtom } from "../app/state/contacts/profiles";
-import { getContactName } from "../utils/contactName";
-import { formatShortNpub, getBestNostrName } from "../utils/formatting";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
+import { profileCacheAtom } from "@linky-fit/linky-core/state/contacts/profiles";
+import { getContactName } from "@linky-fit/linky-core/utils/contactName";
+import {
+  formatShortNpub,
+  getBestNostrName,
+} from "@linky-fit/linky-core/utils/formatting";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 
 /** The block list, each entry named by its contact or profile, with unblock. */
 export function BlockedPage(): React.ReactElement {

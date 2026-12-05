@@ -1,9 +1,16 @@
-import { useWindowDimensions } from "react-native";
-import { Portal, View } from "tamagui";
+import { useEffect, useState } from "react";
+import {
+  AccessibilityInfo,
+  Keyboard,
+  Platform,
+  useWindowDimensions,
+} from "react-native";
+import { Portal, ScrollView, View } from "tamagui";
 import { Button } from "./controls";
 import type { LabeledAction } from "./controls";
 import { Card, Row, Stack, Text } from "./layout";
-import { border, shadow, size, space } from "./tokens";
+import { border, shadow } from "./tokens";
+import { tourCardPlacement } from "./tour-registry";
 
 export interface TourTarget {
   top: number;
@@ -22,6 +29,23 @@ export interface GuidedTourProps {
   back: LabeledAction;
   next: LabeledAction;
   skip: LabeledAction;
+  /** Fits the card into the room away from the target, scrolling its explanation, which becomes one focusable live element. */
+  adaptive?: boolean | undefined;
+}
+
+/** The on-screen keyboard's height while it is up, 0 otherwise and on the web. */
+function useKeyboardHeight() {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    const subscriptions = [
+      Keyboard.addListener("keyboardDidShow", (event) =>
+        setHeight(event.endCoordinates.height),
+      ),
+      Keyboard.addListener("keyboardDidHide", () => setHeight(0)),
+    ];
+    return () => subscriptions.forEach((subscription) => subscription.remove());
+  }, []);
+  return height;
 }
 
 /** Four bands that dim everything around the target and leave it lit. */
@@ -41,17 +65,40 @@ export function GuidedTour({
   back,
   next,
   skip,
+  adaptive = false,
 }: GuidedTourProps) {
   const { height } = useWindowDimensions();
-  const targetBelow =
-    target !== null && target.top + target.height / 2 > height / 2;
+  const keyboardHeight = useKeyboardHeight();
+  const placement = tourCardPlacement(
+    target,
+    height,
+    adaptive ? keyboardHeight : 0,
+  );
+  useEffect(() => {
+    // Android reads the live region; VoiceOver needs the announcement.
+    if (Platform.OS === "ios")
+      AccessibilityInfo.announceForAccessibility(`${title}. ${description}`);
+  }, [title, description]);
+  const explanation = (
+    <>
+      <Row justifyContent="space-between">
+        <Text variant="title" flex={1}>
+          {title}
+        </Text>
+        <Text variant="caption" color="$colorMuted">
+          {step} / {total}
+        </Text>
+      </Row>
+      <Text color="$colorSubtle">{description}</Text>
+    </>
+  );
   return (
     <Portal zIndex="$overlay">
       <Stack
         position="absolute"
         inset={0}
         pointerEvents="box-none"
-        aria-live="polite"
+        aria-live={adaptive ? undefined : "polite"}
       >
         {target ? (
           <>
@@ -80,10 +127,7 @@ export function GuidedTour({
           position="absolute"
           left="$xl"
           right="$xl"
-          {...(targetBelow
-            ? { top: "$huge" }
-            : // Clears a bottom tab bar, which may be the next highlighted target.
-              { bottom: size.row + space.xl })}
+          {...placement.edge}
           alignItems="center"
           pointerEvents="box-none"
         >
@@ -92,17 +136,18 @@ export function GuidedTour({
             aria-label={title}
             width="100%"
             maxWidth="$sheetWidth"
+            maxHeight={adaptive ? placement.maxHeight : undefined}
             boxShadow={shadow.floating}
           >
-            <Row justifyContent="space-between">
-              <Text variant="title" flex={1}>
-                {title}
-              </Text>
-              <Text variant="caption" color="$colorMuted">
-                {step} / {total}
-              </Text>
-            </Row>
-            <Text color="$colorSubtle">{description}</Text>
+            {adaptive ? (
+              <ScrollView flexGrow={0} flexShrink={1}>
+                <Stack accessible tabIndex={0} aria-live="polite">
+                  {explanation}
+                </Stack>
+              </ScrollView>
+            ) : (
+              explanation
+            )}
             <Row flexWrap="wrap" justifyContent="flex-end" gap="$sm">
               <Button variant="ghost" onPress={skip.onPress}>
                 {skip.label}

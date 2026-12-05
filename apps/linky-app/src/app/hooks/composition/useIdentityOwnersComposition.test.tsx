@@ -8,13 +8,15 @@ import {
 import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import {
-  signedInSession,
-  testPlatformPorts,
-} from "../../../testUtils/appRegistry";
+import { testPlatformPorts } from "../../../testUtils/appRegistry";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import { platformAtom } from "../../state/platform";
-import { sessionAtom, sessionSecrets } from "../../state/session/session";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import {
+  sessionAtom,
+  sessionSecrets,
+} from "@linky-fit/linky-core/state/session/session";
+import { toSyncedNostrIdentity } from "@linky-fit/linky-core/lib/syncedNostrIdentity";
 import { useIdentityOwnersComposition } from "./useIdentityOwnersComposition";
 
 const mocks = vi.hoisted(() => {
@@ -22,16 +24,19 @@ const mocks = vi.hoisted(() => {
   return { calls: new Array<string>(), synced };
 });
 
-vi.mock("../useLinksync", () => ({
+vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useAppOwnerId: () => "owner-1",
   useIdentityRepository: () => null,
   useInboxCursorsRepository: () => null,
-  useSyncedNostrIdentityRow: () => mocks.synced.row,
+}));
+vi.mock("@linky-fit/linky-core/react/useSyncedNostrIdentity", () => ({
+  useSyncedNostrIdentityToAdopt: () =>
+    mocks.synced.row ? toSyncedNostrIdentity(mocks.synced.row) : null,
 }));
 vi.mock("../useProfileAuthDomain", () => ({
   useProfileAuthDomain: () => ({}),
 }));
-vi.mock("../shell/ownerCommands", () => ({
+vi.mock("@linky-fit/linky-core/react/useProvideOwnerCommands", () => ({
   useProvideOwnerCommands: () => {},
 }));
 vi.mock("../../lib/beaconStore", () => ({

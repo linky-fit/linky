@@ -3,9 +3,9 @@ import { getPublicKey } from "nostr-tools";
 import { act, type ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BankOfferStatus } from "@linky-fit/proxy-payment";
-import type { LocalNostrMessage } from "../app/types/appTypes";
-import { createLinkyBankPaymentOfferEvent } from "../testUtils/bankPaymentOfferEvent";
-import { createSecretKey } from "../testUtils/nostrKeys";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import { createLinkyBankPaymentOfferEvent } from "@linky-fit/linky-core/testing/bankPaymentOfferEvent";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { pickFile } from "../utils/pickFile";
 import { renderIntoDocument } from "../testUtils/renderIntoDocument";
 import { BankPaymentOfferDetailPage } from "./BankPaymentOfferDetailPage";
@@ -18,7 +18,7 @@ const { appShellMock } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("../app/hooks/contacts/useProfileCache", () => ({
+vi.mock("@linky-fit/linky-core/react/contacts/useProfileCache", () => ({
   useNostrPictureByNpub: () => ({
     npub1alice: "https://example.com/alice.jpg",
   }),

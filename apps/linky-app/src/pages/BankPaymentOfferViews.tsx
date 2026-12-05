@@ -23,36 +23,27 @@ import {
 import type {
   BankOfferStatus,
   BankPaymentOfferCurrency,
-  BankPaymentOfferInfo,
 } from "@linky-fit/proxy-payment";
-import {
-  isPrivatePdfPayload,
-  type PrivateImageMessagePayload,
-} from "../app/lib/privateImageMessage";
-import type { ContactRowLike, LocalNostrMessage } from "../app/types/appTypes";
+import { isPrivatePdfPayload } from "@linky-fit/linky-core/lib/privateImageMessage";
+import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import { DisplayAmount } from "../components/DisplayAmount";
 import { PrivateFileBubble } from "../components/PrivateFileBubble";
 import { PrivateImageBubble } from "../components/PrivateImageBubble";
-import type { Translate } from "../i18n";
-import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { pickFile } from "../utils/pickFile";
-import { contactPictureUrl } from "../derivedProfile";
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
+import type {
+  BankPaymentConfirmation,
+  BankPaymentFieldRow,
+  BankPaymentOfferEntry,
+} from "@linky-fit/linky-core/lib/bankPaymentOfferEntries";
 
-export interface BankPaymentOfferEntry {
-  info: BankPaymentOfferInfo;
-  message: LocalNostrMessage;
-}
-
-export interface BankPaymentFieldRow {
-  key: string;
-  label: string;
-  value: string;
-}
-
-export interface BankPaymentConfirmation {
-  message: LocalNostrMessage;
-  payload: PrivateImageMessagePayload;
-}
+export type {
+  BankPaymentConfirmation,
+  BankPaymentFieldRow,
+  BankPaymentOfferEntry,
+} from "@linky-fit/linky-core/lib/bankPaymentOfferEntries";
 
 type TimerWithExtension = (
   offerEntry: BankPaymentOfferEntry,

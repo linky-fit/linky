@@ -1,7 +1,7 @@
 import { Button, Stack, Text } from "@linky-fit/ui";
 import type { IconName } from "@linky-fit/ui";
 import type { FC, ReactNode } from "react";
-import type { Translate } from "../i18n";
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import { AmountKeypad } from "./AmountKeypad";
 import {
   PaymentNoteInput,

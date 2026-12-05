@@ -2,12 +2,13 @@ import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
 import { nip19 } from "nostr-tools";
 import React, { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { signedInSession } from "../../../testUtils/appRegistry";
-import { createSecretKey } from "../../../testUtils/nostrKeys";
+import { signedInSession } from "@linky-fit/linky-core/testing/appRegistry";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { renderIntoDocument } from "../../../testUtils/renderIntoDocument";
-import type { WriteOutcome } from "../../lib/storeWrite";
-import { sessionAtom } from "../../state/session/session";
-import { useApplyDefaultMint, useOwnedLightningAddresses } from "./useNpubCash";
+import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
+import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
+import { useOwnedLightningAddresses } from "@linky-fit/linky-core/react/profile/useOwnedLightningAddresses";
+import { useApplyDefaultMint } from "./useNpubCash";
 
 const { pushToast, setDefaultMint, setStatus } = vi.hoisted(() => ({
   pushToast: vi.fn(),
@@ -15,26 +16,31 @@ const { pushToast, setDefaultMint, setStatus } = vi.hoisted(() => ({
   setStatus: vi.fn(),
 }));
 
-vi.mock("../shell", async () =>
+vi.mock("@linky-fit/linky-core/react/shell", async () =>
   (await import("../../../testUtils/shellHooks")).shellHooksMock({
     pushToast: (message) => pushToast(message),
     setStatus: (message) => setStatus(message),
   }),
 );
 
-vi.mock("../../state/wallet/defaultMint", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../state/wallet/defaultMint")>();
-  const { AsyncResult, Atom } = await import("effect/reactivity");
-  return {
-    ...actual,
-    defaultMintCommandsAtom: Atom.make(
-      AsyncResult.success({
-        setDefaultMint: (mint: string) => setDefaultMint(mint),
-      }),
-    ),
-  };
-});
+vi.mock(
+  "@linky-fit/linky-core/state/wallet/defaultMint",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("@linky-fit/linky-core/state/wallet/defaultMint")
+      >();
+    const { AsyncResult, Atom } = await import("effect/reactivity");
+    return {
+      ...actual,
+      defaultMintCommandsAtom: Atom.make(
+        AsyncResult.success({
+          setDefaultMint: (mint: string) => setDefaultMint(mint),
+        }),
+      ),
+    };
+  },
+);
 
 const validNsec = nip19.nsecEncode(createSecretKey(1));
 
@@ -130,6 +136,7 @@ describe("useOwnedLightningAddresses", () => {
       useOwnedLightningAddresses({
         currentNpub: "npub1test",
         currentNsec: validNsec,
+        serverUrl: "https://npub.linky.fit",
         setOwnedProfileLightningAddresses: setAddresses,
         setOwnedProfileLightningAddressesLoading: setLoading,
       });
