@@ -200,6 +200,8 @@ const mount = async (
     writeRelays: [],
   };
   registry.set(linkstrConfigAtom, runtimeConfig);
+  // The shell keeps the config subscribed; unsubscribed, the registry drops it.
+  registry.mount(linkstrConfigAtom);
   const container = await render(<NostrIdentityScreen />, registry);
   await settle();
   return { container, kvItems: items, reload, registry, runtimeConfig };
