@@ -93,7 +93,11 @@ const expectRedactedCell = (cell: Element | null, secret: string) => {
   expect(titles.join()).not.toContain(secret);
 };
 
-/** No secret in the page's text or in any of its tooltips. */
+/** An attribute value as `outerHTML` serializes it. */
+const escapeAttribute = (text: string) =>
+  text.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+
+/** No secret in the page's text, its tooltips or anywhere in its markup, such as an `aria-label`. */
 const expectNoSecretAnywhere = (container: HTMLElement) => {
   const titles = [...container.querySelectorAll("[title]")]
     .map((element) => element.getAttribute("title"))
@@ -101,7 +105,11 @@ const expectNoSecretAnywhere = (container: HTMLElement) => {
   for (const [, , secret] of secrets) {
     expect(container.textContent).not.toContain(secret);
     expect(titles).not.toContain(secret);
+    const prefix = secret.slice(0, 20);
+    expect(container.outerHTML).not.toContain(prefix);
+    expect(container.outerHTML).not.toContain(escapeAttribute(prefix));
   }
+  expect(container.textContent).toContain("[redacted]");
 };
 
 const currentTable = (container: HTMLElement, table: string) =>
