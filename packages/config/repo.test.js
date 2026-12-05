@@ -13,13 +13,14 @@ const workspaces = readJson("package.json").workspaces.flatMap((pattern) => {
     .filter((workspace) => existsSync(join(root, workspace, "package.json")));
 });
 
-test.each(["docker/linky-app/Dockerfile", "apps/push/Dockerfile"])(
-  "%s copies every workspace manifest before bun install",
-  (dockerfile) => {
-    const missing = workspaces.filter(
-      (workspace) =>
-        !read(dockerfile).includes(`COPY ${workspace}/package.json `),
-    );
-    expect(missing).toEqual([]);
-  },
-);
+test.each([
+  "docker/linky-web/Dockerfile",
+  "apps/push/Dockerfile",
+  "apps/npubcash-v1/Dockerfile",
+])("%s copies every workspace manifest before bun install", (dockerfile) => {
+  const missing = workspaces.filter(
+    (workspace) =>
+      !read(dockerfile).includes(`COPY ${workspace}/package.json `),
+  );
+  expect(missing).toEqual([]);
+});

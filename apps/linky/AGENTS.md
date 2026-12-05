@@ -16,7 +16,7 @@ The Expo rewrite of Linky for web, iOS and Android, built with expo-router. It n
 
 ## Web deployment and tests
 
-- `vercel.json` is the web deployment; `server/vercelRoutes.test.ts` reads its routing for every route of `src/navigation/routes.ts`. A rewrite never serves `index.html` for `/api/*`, `/_expo/*`, `/assets/*` or a path with a dot, and `index.html` is never cached. `docker/linky-app/nginx.expo.conf` serves the e2e image the same way.
+- `vercel.json` is the web deployment; `server/vercelRoutes.test.ts` reads its routing for every route of `src/navigation/routes.ts`. A rewrite never serves `index.html` for `/api/*`, `/_expo/*`, `/assets/*` or a path with a dot, and `index.html` is never cached. `docker/linky-web/nginx.conf` serves the e2e image the same way.
 - `api/` holds the deployment's functions; each is listed in `server/functions.ts` (a test checks), which `scripts/dev.ts` and `scripts/preview.ts` serve them from.
 - `e2e/` is the Playwright suite (`bun run e2e`).
 

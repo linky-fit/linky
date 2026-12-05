@@ -137,29 +137,27 @@ services:
         socat TCP-LISTEN:${LINKY_E2E_MINT_PORT:-3338},fork,reuseaddr TCP:cashu-mint:3338 &
         socat TCP-LISTEN:${LINKY_E2E_TARGET_MINT_PORT:-3339},fork,reuseaddr TCP:cashu-mint-target:3338
 
-  # Production build of the web app for the `local-stack` Playwright project;
-  # not used by `bun run dev`. Endpoints are build args because Vite inlines
-  # import.meta.env; the browser runs on the host, so these are host-published
+  # Production build of the web app for the Playwright suites; not used by
+  # `bun run dev`. Endpoints are build args because the export inlines
+  # EXPO_PUBLIC_*; the browser runs on the host, so these are host-published
   # ports.
-  linky-app:
+  linky-web:
     profiles: ["e2e"]
     # scripts/e2e.sh tags it per checkout so worktrees never run each other's build.
-    image: ${LINKY_E2E_WEB_IMAGE:-linky-app}
+    image: ${LINKY_E2E_WEB_IMAGE:-linky-web}
     build:
       context: .
-      dockerfile: docker/linky-app/Dockerfile
+      dockerfile: docker/linky-web/Dockerfile
       args:
-        VITE_ALLOW_INSECURE_LOCALHOST_RELAYS: "1"
-        VITE_NOSTR_RELAYS: ws://localhost:${LINKY_E2E_NOSTR_PORT:-7777}
-        VITE_EVOLU_SERVER_URLS: ws://localhost:${LINKY_E2E_EVOLU_PORT:-4001}
-        VITE_MAIN_MINT_URL: http://localhost:${LINKY_E2E_MINT_PORT:-3338}
-        VITE_NPUB_CASH_SERVER_URL: http://localhost:${LINKY_E2E_NPUBCASH_PORT:-3400}
-        VITE_NPUB_CASH_UPSTREAM_URL: ""
-        VITE_PUSH_SERVER_URL: http://localhost:8787
+        EXPO_PUBLIC_ALLOW_INSECURE_LOCALHOST_RELAYS: "1"
+        EXPO_PUBLIC_NOSTR_RELAYS: ws://localhost:${LINKY_E2E_NOSTR_PORT:-7777}
+        EXPO_PUBLIC_EVOLU_SERVER_URLS: ws://localhost:${LINKY_E2E_EVOLU_PORT:-4001}
+        EXPO_PUBLIC_MAIN_MINT_URL: http://localhost:${LINKY_E2E_MINT_PORT:-3338}
+        EXPO_PUBLIC_NPUB_CASH_SERVER_URL: http://localhost:${LINKY_E2E_NPUBCASH_PORT:-3400}
+        EXPO_PUBLIC_NPUB_CASH_UPSTREAM_URL: ""
+        EXPO_PUBLIC_PUSH_SERVER_URL: http://localhost:8787
         # Installs window.__linkyE2E, the seed/read hooks the Playwright suites use.
-        VITE_E2E: "1"
-        # `bun run e2e expo` builds the Expo web export of apps/linky instead.
-        WEB_BUNDLER: ${LINKY_E2E_WEB_BUNDLER:-vite}
+        EXPO_PUBLIC_E2E: "1"
     ports:
       - "${LINKY_E2E_WEB_PORT:-5176}:80"
     healthcheck:
