@@ -36,6 +36,7 @@ import {
   prepareEvoluWebStorage,
   shouldUseInMemoryEvoluStorage,
 } from "./evoluWebStorage.web";
+import { installIosViewportHeal } from "./iosViewportHeal.web";
 import { WALLET_WORK_LOCK_NAME } from "./pwaUpdate.web";
 
 /*
@@ -107,6 +108,7 @@ export const failBootstrap = (error: unknown): void => {
 export const beginBoot = (): void => {
   recordBootStage("init");
   armStuckTimer();
+  installIosViewportHeal();
 };
 
 /** Boot waits on the user or on moving data; neither watchdog may replace the screen meanwhile. */
