@@ -13,6 +13,11 @@ export default [
     ],
   },
   {
+    // The Playwright suite and the Vitest helpers under test/ are test code.
+    files: ["e2e/**", "test/**"],
+    rules: { "no-restricted-imports": "off" },
+  },
+  {
     files: ["e2e/**/*.ts"],
     rules: {
       "no-restricted-properties": [
