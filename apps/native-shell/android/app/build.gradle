@@ -2,7 +2,7 @@ import groovy.json.JsonSlurper
 
 apply plugin: 'com.android.application'
 
-def appPackageJsonFile = file('../../../linky-app/package.json')
+def appPackageJsonFile = file('../../../linky/package.json')
 if (!appPackageJsonFile.exists()) {
     throw new GradleException("Linky app package.json not found at ${appPackageJsonFile.path}")
 }
