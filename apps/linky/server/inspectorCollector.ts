@@ -52,17 +52,37 @@ const parseQuery = (searchParams: URLSearchParams): InspectorQuery => {
   return query;
 };
 
-/** A loopback host, so neither another device nor a DNS-rebound name can reach the rows. */
-const isLoopbackHost = (req: IncomingMessage): boolean => {
-  const host = req.headers.host;
-  if (host === undefined || !URL.canParse(`http://${host}`)) return false;
-  const hostname = new URL(`http://${host}`).hostname;
+/** The host the client asked for; HTTP/2, as Vite's HTTPS dev server speaks it, sends it as `:authority`. */
+const requestHost = (req: IncomingMessage): string | undefined => {
+  const authority = req.headers[":authority"];
   return (
-    hostname === "localhost" ||
-    hostname === "[::1]" ||
-    (isIP(hostname) === 4 && hostname.startsWith("127."))
+    req.headers.host ?? (typeof authority === "string" ? authority : undefined)
   );
 };
+
+const isLoopbackAddress = (address: string): boolean =>
+  address === "localhost" ||
+  address === "::1" ||
+  (isIP(address) === 4 && address.startsWith("127."));
+
+/** A loopback host, so a DNS-rebound name cannot reach the rows. */
+const isLoopbackHost = (req: IncomingMessage): boolean => {
+  const host = requestHost(req);
+  if (host === undefined || !URL.canParse(`http://${host}`)) return false;
+  return isLoopbackAddress(
+    new URL(`http://${host}`).hostname.replace(/^\[|\]$/g, ""),
+  );
+};
+
+/**
+ * A client on this machine. A server listening on every interface (Vite's
+ * HTTPS dev mode) relies on this; behind Metro the peer is Metro, whose
+ * loopback bind (scripts/dev.ts) keeps other devices out instead.
+ */
+const isLoopbackPeer = (req: IncomingMessage): boolean =>
+  isLoopbackAddress(
+    (req.socket.remoteAddress ?? "").replace(/^::ffff:(?=\d+\.)/, ""),
+  );
 
 const isSameOriginRequest = (req: IncomingMessage): boolean => {
   const site = req.headers["sec-fetch-site"];
@@ -72,7 +92,7 @@ const isSameOriginRequest = (req: IncomingMessage): boolean => {
   const origin = req.headers.origin;
   if (origin === undefined) return true;
   const protocol = req.socket instanceof TLSSocket ? "https" : "http";
-  return origin === `${protocol}://${req.headers.host}`;
+  return origin === `${protocol}://${requestHost(req)}`;
 };
 
 const sendJson = (
@@ -225,7 +245,11 @@ export const createInspectorCollector = async ({
     if (!requestUrl.startsWith("/__inspector")) return next();
 
     res.removeHeader("Access-Control-Allow-Origin");
-    if (!isLoopbackHost(req) || !isSameOriginRequest(req)) {
+    if (
+      !isLoopbackPeer(req) ||
+      !isLoopbackHost(req) ||
+      !isSameOriginRequest(req)
+    ) {
       sendJson(res, 403, { error: "Inspector requests must be same-origin" });
       return;
     }
