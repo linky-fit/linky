@@ -6,6 +6,7 @@ import { useLayoutEffect } from "react";
 import { useColorScheme } from "react-native";
 import { AppErrorBoundary } from "../src/AppErrorBoundary";
 import { boot, type Booted } from "../src/boot";
+import { bootColorModePreference } from "../src/bootColorMode";
 import { BootNotice } from "../src/BootScreens";
 import { setBootStatus, useBootStatus } from "../src/bootStatus";
 import { useE2eRegistry } from "../src/e2e/hooks";
@@ -34,18 +35,20 @@ export default function RootLayout() {
 
 function Root() {
   const systemMode = useColorScheme() === "dark" ? "dark" : "light";
+  const bootPreference = bootColorModePreference();
+  const bootMode = bootPreference === "auto" ? systemMode : bootPreference;
   const [fontsLoaded, fontError] = useManrope();
   const status = useBootStatus();
 
   if (fontError)
     return (
-      <UIProvider mode={systemMode}>
+      <UIProvider mode={bootMode}>
         <BootNotice status={{ _tag: "Failed", error: fontError.message }} />
       </UIProvider>
     );
   if (!fontsLoaded || status._tag !== "Booted")
     return (
-      <UIProvider mode={systemMode}>
+      <UIProvider mode={bootMode}>
         <BootNotice
           status={status._tag === "Booted" ? { _tag: "Booting" } : status}
         />
