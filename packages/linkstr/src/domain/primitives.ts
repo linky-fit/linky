@@ -34,8 +34,9 @@ const liftsOntoCurve = (hex: string): boolean => {
 // Lists check the same keys again and again.
 const rememberedOnCurve = boundedMemo(liftsOntoCurve, 10_000);
 
+// With `errors: "all"` the schema runs this filter after the pattern failed too.
 const isOnCurve = (value: string): boolean =>
-  rememberedOnCurve(value) === true;
+  HEX_64.test(value) && rememberedOnCurve(value) === true;
 
 export const Pubkey = Schema.String.check(
   Schema.isPattern(HEX_64),
