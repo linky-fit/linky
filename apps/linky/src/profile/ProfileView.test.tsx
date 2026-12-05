@@ -4,7 +4,10 @@ import {
   encodeNpub,
   NostrSecretKey,
 } from "@linky-fit/linkstr";
-import { myProfileAtom } from "@linky-fit/linky-core/state/contacts/profiles";
+import {
+  claimedOwnLightningAddressAtom,
+  myProfileAtom,
+} from "@linky-fit/linky-core/state/contacts/profiles";
 import {
   makeTestAppRegistry,
   signedInSession,
@@ -19,10 +22,11 @@ import { ProfileView } from "./ProfileView";
 const secretKey = NostrSecretKey.make(createSecretKey(5));
 const npub = encodeNpub(derivePubkey(secretKey));
 
-const renderProfile = async () => {
-  const registry = makeTestAppRegistry({
+const renderProfile = async (
+  registry = makeTestAppRegistry({
     session: signedInSession({ nsec: encodeNsec(secretKey) }),
-  });
+  }),
+) => {
   registry.set(myProfileAtom, {
     name: "Alice",
     picture: null,
@@ -51,6 +55,25 @@ describe("ProfileView", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.mocked(Clipboard.setStringAsync).mockClear();
+  });
+
+  it("congratulates on an address the editor just bought, once", async () => {
+    const registry = makeTestAppRegistry({
+      session: signedInSession({ nsec: encodeNsec(secretKey) }),
+    });
+    registry.set(claimedOwnLightningAddressAtom, "alice@linky.fit");
+    await renderProfile(registry);
+    const dialog = () =>
+      document.body.querySelector(
+        '[data-testid="profile-own-ln-address-claimed"]',
+      );
+    expect(dialog()?.textContent).toContain("alice@linky.fit");
+    await act(async () =>
+      [...(dialog()?.querySelectorAll<HTMLElement>("button") ?? [])]
+        .find((button) => button.textContent === "Done")
+        ?.click(),
+    );
+    expect(registry.get(claimedOwnLightningAddressAtom)).toBeNull();
   });
 
   it("shows the published name, lightning address and status", async () => {

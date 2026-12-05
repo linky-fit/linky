@@ -25,6 +25,7 @@ import {
   useTourTarget,
 } from "@linky-fit/ui";
 import { useState } from "react";
+import { OwnLightningAddressClaimedDialog } from "./OwnLightningAddressClaimedDialog";
 import { canShareText, useCopyText, useShareText } from "../contacts/clipboard";
 
 /** The user's own profile: picture, name, the npub as a QR code, the lightning address and sharing. */
@@ -109,6 +110,7 @@ export function ProfileView() {
           {statusText}
         </Text>
       ) : null}
+      <OwnLightningAddressClaimedDialog />
       <Sheet
         open={shareOpen}
         onOpenChange={setShareOpen}
