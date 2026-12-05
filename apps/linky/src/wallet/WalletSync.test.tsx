@@ -68,6 +68,15 @@ const pendingMelt = Schema.decodeUnknownSync(StoredOperation)({
   error: null,
 });
 
+const pendingDeferredReceive = Schema.decodeUnknownSync(StoredOperation)({
+  ...Schema.encodeSync(StoredOperation)(pendingMelt),
+  id: "deferred-1",
+  kind: "deferredReceive",
+  feeReserve: null,
+  inputsTotal: null,
+  quoteId: null,
+});
+
 let visibility: DocumentVisibilityState = "visible";
 
 /** Moves the app to the background or back, which the page's visibility tells React Native's AppState. */
@@ -164,5 +173,20 @@ describe("WalletSync", () => {
     expect(commands.resumePendingCashuMelts.mock.calls.length).toBeGreaterThan(
       afterReady,
     );
+  });
+
+  it("retries a deferred receive after 30 seconds while the app stays ready", async () => {
+    wallet.operations = [pendingDeferredReceive];
+    const device = await mount();
+    device.setOnline(true);
+    await pollNetwork();
+    const afterReady = commands.resumeDeferredCashuReceives.mock.calls.length;
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(
+      commands.resumeDeferredCashuReceives.mock.calls.length,
+    ).toBeGreaterThan(afterReady);
   });
 });
