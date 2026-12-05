@@ -48,17 +48,25 @@ if (typeof window !== "undefined") {
   }
 }
 
+const SERVED_PROBE_TIMEOUT_MS = 3_000;
+
 /**
  * Reloads at the current path, or at `/` when the server answers it with 404:
  * a deployment rolled back to the Vite build serves no Expo path, and its
- * worker takes over only after this reload.
+ * worker takes over only after this reload. A redirect, any other answer, no
+ * answer within 3 s or none at all reloads in place.
  */
 const reloadWhereServed = async (): Promise<void> => {
   if (location.pathname !== "/") {
-    const response = await fetch(location.pathname, {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), SERVED_PROBE_TIMEOUT_MS);
+    const response = await fetch(`${location.origin}${location.pathname}`, {
       method: "HEAD",
       cache: "no-store",
+      redirect: "manual",
+      signal: abort.signal,
     }).catch(() => null);
+    clearTimeout(timer);
     if (response?.status === 404) {
       location.replace("/");
       return;
