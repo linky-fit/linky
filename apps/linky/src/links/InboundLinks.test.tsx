@@ -88,7 +88,7 @@ vi.mock("@linky-fit/linky-core/state/contacts/readModel", () => ({
 
 import { router } from "expo-router";
 import { forgetInboundLinks } from "./forgetInboundLinks";
-import { listenForFragmentLinks } from "./fragmentLinks.web";
+import { listenForFragmentLinksInTest } from "../../test/fragmentListener";
 import { InboundLinks } from "./InboundLinks";
 import { inboundLinks, LINK_TURN_DEADLINE_MS } from "./pendingLinks";
 
@@ -378,7 +378,7 @@ describe("InboundLinks", () => {
     });
 
     it("takes a link opened in the running page out of the address bar, saves the peer and opens the conversation", async () => {
-      listenForFragmentLinks();
+      listenForFragmentLinksInTest();
       const registry = makeTestAppRegistry();
       await render(<InboundLinks />, registry);
       await act(async () => {
