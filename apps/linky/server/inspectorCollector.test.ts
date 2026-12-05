@@ -158,18 +158,14 @@ describe("inspector HTTP access", () => {
     expect(response.status).toBe(403);
   });
 
-  it("answers only requests naming a local host, so a DNS-rebound name cannot read", async () => {
-    const port = portOf(server);
-    const status = await new Promise<number | undefined>((resolve, reject) =>
+  const statusFor = (host: string) =>
+    new Promise<number | undefined>((resolve, reject) =>
       request(
         {
           host: "127.0.0.1",
-          port,
+          port: portOf(server),
           path: "/__inspector/events",
-          headers: {
-            Host: "attacker.example",
-            Origin: "http://attacker.example",
-          },
+          headers: { Host: host },
         },
         (response) => {
           response.resume();
@@ -179,8 +175,27 @@ describe("inspector HTTP access", () => {
         .on("error", reject)
         .end(),
     );
-    expect(status).toBe(403);
-  });
+
+  it.each([
+    "attacker.example",
+    "192.168.1.205:5290",
+    "100.81.25.53:5290",
+    "[fe80::1]:5290",
+    "10.0.2.2:5290",
+    "app.localhost:5290",
+  ])(
+    "refuses the host %s, so another device or a DNS-rebound name cannot read",
+    async (host) => {
+      expect(await statusFor(host)).toBe(403);
+    },
+  );
+
+  it.each(["localhost:5290", "127.0.0.1:5290", "[::1]:5290"])(
+    "answers the loopback host %s",
+    async (host) => {
+      expect(await statusFor(host)).toBe(200);
+    },
+  );
 
   it("restricts existing log files and their directory to their owner", async () => {
     expect((await fs.stat(path.dirname(rowsFile))).mode & 0o777).toBe(0o700);
