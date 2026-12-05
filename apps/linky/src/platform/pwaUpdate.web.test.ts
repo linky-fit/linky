@@ -75,14 +75,24 @@ describe("pwaUpdate", () => {
   });
 
   describe("on a path other than /", () => {
-    const reloadOn = async (status: number | null) => {
+    const stubPage = () => {
       const location = {
+        origin: "https://app.linky.fit",
         pathname: "/contacts",
+        search: "?tab=1",
+        hash: "#top",
         reload: vi.fn(),
         replace: vi.fn(),
       };
       vi.stubGlobal("location", location);
-      const fetch = vi.fn(() =>
+      return location;
+    };
+    const reloads = (location: ReturnType<typeof stubPage>) =>
+      location.reload.mock.calls.length + location.replace.mock.calls.length;
+
+    const reloadOn = async (status: number | null) => {
+      const location = stubPage();
+      const fetch = vi.fn<typeof globalThis.fetch>(() =>
         status === null
           ? Promise.reject(new TypeError("offline"))
           : Promise.resolve(new Response(null, { status })),
@@ -90,21 +100,24 @@ describe("pwaUpdate", () => {
       vi.stubGlobal("fetch", fetch);
       const pwaUpdate = await loadPwaUpdate();
       pwaUpdate.reloadAfterWalletWork();
-      await vi.waitFor(() =>
-        expect(
-          location.reload.mock.calls.length +
-            location.replace.mock.calls.length,
-        ).toBe(1),
+      await vi.waitFor(() => expect(reloads(location)).toBe(1));
+      expect(fetch).toHaveBeenCalledWith(
+        "https://app.linky.fit/contacts",
+        expect.objectContaining({
+          method: "HEAD",
+          cache: "no-store",
+          redirect: "manual",
+        }),
       );
-      expect(fetch).toHaveBeenCalledWith("/contacts", {
-        method: "HEAD",
-        cache: "no-store",
-      });
       return location;
     };
 
     it("reloads there when the server serves it", async () => {
       expect((await reloadOn(200)).reload).toHaveBeenCalled();
+    });
+
+    it("reloads there on a redirect, which it does not follow", async () => {
+      expect((await reloadOn(302)).reload).toHaveBeenCalled();
     });
 
     it("reloads there when the server cannot be asked, so the worker answers offline", async () => {
@@ -113,6 +126,29 @@ describe("pwaUpdate", () => {
 
     it("opens / when the server answers 404, as a rolled-back Vite deployment does", async () => {
       expect((await reloadOn(404)).replace).toHaveBeenCalledWith("/");
+    });
+
+    it("reloads there once the server has not answered for 3 s", async () => {
+      vi.useFakeTimers();
+      const location = stubPage();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn<typeof globalThis.fetch>(
+          (_url, init) =>
+            new Promise((_resolve, reject) =>
+              init?.signal?.addEventListener("abort", () =>
+                reject(new DOMException("aborted", "AbortError")),
+              ),
+            ),
+        ),
+      );
+      const pwaUpdate = await loadPwaUpdate();
+      pwaUpdate.reloadAfterWalletWork();
+      await vi.advanceTimersByTimeAsync(2_900);
+      expect(reloads(location)).toBe(0);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(location.reload).toHaveBeenCalledTimes(1);
+      expect(location.replace).not.toHaveBeenCalled();
     });
   });
 
