@@ -1,10 +1,8 @@
 /**
- * The web app's Content-Security-Policy, which both web builds deliver in a
- * meta tag leading the document: the Vite build through
- * the Vite app's server/contentSecurityPolicy.ts, the Expo export through
- * scripts/buildBootShell.ts. `scriptHashes` are the `'sha256-…'` sources of
- * the page's inline scripts; `allowLocalhost` admits local http and ws
- * services, which only the E2E image asks for.
+ * The web app's Content-Security-Policy, which scripts/buildBootShell.ts
+ * delivers in a meta tag leading the document. `scriptHashes` are the
+ * `'sha256-…'` sources of the page's inline scripts; `allowLocalhost` admits
+ * local http and ws services, which only the E2E image asks for.
  */
 export const contentSecurityPolicy = ({
   scriptHashes,
