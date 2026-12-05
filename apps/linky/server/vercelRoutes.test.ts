@@ -30,9 +30,9 @@ const appPaths = [
 ];
 
 describe("vercel.json", () => {
-  it("routes every function of api/", () => {
+  it("routes every function of api/, where Vercel deploys each file not named _*", () => {
     const files = readdirSync(join(import.meta.dirname, "../api"))
-      .filter((file) => !file.startsWith("_") && !file.endsWith(".test.ts"))
+      .filter((file) => !file.startsWith("_"))
       .map((file) => file.replace(/\.ts$/, ""));
     expect(Object.keys(apiFunctions).sort()).toEqual(files.sort());
     for (const name of files)
