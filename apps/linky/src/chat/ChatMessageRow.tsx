@@ -352,6 +352,11 @@ export const ChatMessageRow = memo(function ChatMessageRow({
               {request.description}
             </Text>
           ) : null}
+          {message.isEdited && !isOut ? (
+            <Text variant="caption" color="$colorMuted">
+              {t("paymentRequestChanged")}
+            </Text>
+          ) : null}
           {viewModel.canActOnPaymentRequest ? (
             <Row gap="$sm">
               <Button
