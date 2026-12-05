@@ -3,42 +3,34 @@ import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { createId } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import { act } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
-import { PENDING_SHARED_PROFILE_NPUB_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import type { ContactId } from "@linky-fit/linksync";
 import {
   useSharedProfileLink as useCoreSharedProfileLink,
   type SharedProfileLinkSource,
 } from "@linky-fit/linky-core/react/contacts/useSharedProfileLink";
-import { readAddContactNpubFromHash } from "@linky-fit/linky-core/lib/inboundLink";
-import {
-  safeLocalStorageGet,
-  safeLocalStorageRemove,
-  safeLocalStorageSet,
-} from "../platform/browserStorage.web";
 
 const navigateTo = vi.fn();
 
-/** A pending link in storage, and an `#add/<npub>` hash taken out of the address bar. */
-const hashLinkSource: SharedProfileLinkSource = {
-  readPending: () =>
-    safeLocalStorageGet(PENDING_SHARED_PROFILE_NPUB_STORAGE_KEY),
-  savePending: (npub) =>
-    safeLocalStorageSet(PENDING_SHARED_PROFILE_NPUB_STORAGE_KEY, npub),
-  clearPending: () =>
-    safeLocalStorageRemove(PENDING_SHARED_PROFILE_NPUB_STORAGE_KEY),
+/** A link source the test drives: a link stored for later, and links offered to the running hook. */
+const linkSource: {
+  pending: string | null;
+  accept: ((npub: string) => void) | null;
+} = { pending: null, accept: null };
+const injectedSource: SharedProfileLinkSource = {
+  readPending: () => linkSource.pending,
+  savePending: (npub) => {
+    linkSource.pending = npub;
+  },
+  clearPending: () => {
+    linkSource.pending = null;
+  },
   subscribe: (accept) => {
-    const acceptHashLink = () => {
-      const npub = readAddContactNpubFromHash(window.location.hash);
-      if (!npub) return;
-      const { pathname, search } = window.location;
-      window.history.replaceState(null, "", `${pathname}${search}#contacts`);
-      accept(npub);
+    linkSource.accept = accept;
+    return () => {
+      linkSource.accept = null;
     };
-    acceptHashLink();
-    window.addEventListener("hashchange", acceptHashLink);
-    return () => window.removeEventListener("hashchange", acceptHashLink);
   },
 };
 
@@ -52,7 +44,7 @@ const useSharedProfileLink = (
     ...params,
     openChat: (id: ContactId) => navigateTo({ route: "chat", id }),
     openProfile: () => navigateTo({ route: "profile" }),
-    source: hashLinkSource,
+    source: injectedSource,
   });
 
 vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
@@ -85,44 +77,38 @@ const Probe = (params: Params) => {
   return null;
 };
 
-const openHashLink = async (hash: string) => {
+const offerLink = async (npub: string) => {
   await act(async () => {
-    window.history.replaceState(null, "", hash);
-    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    linkSource.accept?.(npub);
   });
 };
 
 beforeEach(() => {
-  localStorage.clear();
-  window.history.replaceState(null, "", "#wallet");
+  linkSource.pending = null;
   vi.mocked(navigateTo).mockClear();
 });
-afterEach(() => localStorage.clear());
 
 describe("opening a shared profile link", () => {
   it("saves the peer and opens the conversation once its row is read back", async () => {
     const params = makeParams();
     const view = await renderIntoDocument(<Probe {...params} />);
-    await openHashLink(`#add/${peerNpub.toUpperCase()}`);
+    await offerLink(peerNpub);
 
     expect(params.saveNpubContact).toHaveBeenCalledWith(peerNpub);
     expect(params.setChatDraftOf).toHaveBeenCalledWith(
       contactId,
       "sharedProfileGreeting",
     );
-    expect(window.location.hash).toBe("#contacts");
     expect(navigateTo).not.toHaveBeenCalled();
 
     await view.rerender(<Probe {...params} contacts={[{ id: contactId }]} />);
     expect(navigateTo).toHaveBeenCalledWith({ route: "chat", id: contactId });
-    expect(localStorage.getItem(PENDING_SHARED_PROFILE_NPUB_STORAGE_KEY)).toBe(
-      null,
-    );
+    expect(linkSource.pending).toBe(null);
     await view.unmount();
   });
 
   it("waits for hydration, so a restored account finds the contact it has", async () => {
-    localStorage.setItem(PENDING_SHARED_PROFILE_NPUB_STORAGE_KEY, peerNpub);
+    linkSource.pending = peerNpub;
     const params = makeParams({ accountHydrated: false });
     const view = await renderIntoDocument(<Probe {...params} />);
     expect(params.saveNpubContact).not.toHaveBeenCalled();
@@ -139,7 +125,7 @@ describe("opening a shared profile link", () => {
       },
     });
     const view = await renderIntoDocument(<Probe {...params} />);
-    await openHashLink(`#add/${peerNpub}`);
+    await offerLink(peerNpub);
 
     expect(params.saveNpubContact).not.toHaveBeenCalled();
     expect(params.setChatDraftOf).not.toHaveBeenCalled();
@@ -160,7 +146,7 @@ describe("opening a shared profile link", () => {
       })),
     });
     const view = await renderIntoDocument(<Probe {...params} />);
-    await openHashLink(`#add/${peerNpub}`);
+    await offerLink(peerNpub);
 
     expect(params.setChatDraftOf).not.toHaveBeenCalled();
     expect(navigateTo).toHaveBeenCalledWith({ route: "chat", id: contactId });
@@ -170,7 +156,7 @@ describe("opening a shared profile link", () => {
   it("opens the profile for the user's own link", async () => {
     const params = makeParams();
     const view = await renderIntoDocument(<Probe {...params} />);
-    await openHashLink(`#add/${ownNpub}`);
+    await offerLink(ownNpub);
 
     expect(params.saveNpubContact).not.toHaveBeenCalled();
     expect(navigateTo).toHaveBeenCalledWith({ route: "profile" });

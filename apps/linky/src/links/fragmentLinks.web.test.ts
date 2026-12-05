@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
+import { isLinkauthLink } from "@linky-fit/linkauth/signer";
+import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { afterEach, describe, expect, it } from "vitest";
+import { CALLBACK_URL, linkauthFragment } from "../../test/siteLoginFixtures";
 import {
   acceptStartFragment,
   listenForFragmentLinks,
@@ -9,6 +12,9 @@ import { inboundLinks } from "./pendingLinks";
 const NPUB = "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
 const SALT = "test-salt";
 const any = () => true;
+
+const NOSTRCONNECT = `nostrconnect://${makeIdentity().pubkey}?relay=wss%3A%2F%2Frelay.example.com&secret=s3cr3t`;
+const LINKAUTH = linkauthFragment({ cb: CALLBACK_URL });
 
 const load = (url: string) => window.history.replaceState(null, "", url);
 
@@ -69,6 +75,33 @@ describe("a web link's fragment", () => {
       }
     },
   );
+
+  it.each([
+    ["nostrconnect", NOSTRCONNECT],
+    ["linkauth", LINKAUTH],
+  ])(
+    "hands a %s site login on whole and takes it out of the address bar without a history entry",
+    (_name, login) => {
+      load(`/wallet?ref=x#${login}`);
+      const length = window.history.length;
+      acceptStartFragment(SALT);
+      expect(window.location.href).toBe(
+        `${window.location.origin}/wallet?ref=x`,
+      );
+      expect(window.history.length).toBe(length);
+      expect(inboundLinks.take(any)?.link).toEqual({
+        _tag: "Text",
+        text: login,
+      });
+    },
+  );
+
+  it("hands a linkauth link on as the signer reads it", () => {
+    load(`/#${LINKAUTH}`);
+    acceptStartFragment(SALT);
+    const link = inboundLinks.take(any)?.link;
+    expect(link?._tag === "Text" && isLinkauthLink(link.text)).toBe(true);
+  });
 
   it("hands an old route hash the redirect cannot map to the inbound links", () => {
     load("/#nowhere/raw");
