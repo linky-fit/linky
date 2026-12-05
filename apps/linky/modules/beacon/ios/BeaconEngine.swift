@@ -657,6 +657,19 @@ final class BeaconEngine: NSObject, CBCentralManagerDelegate, CBPeripheralManage
         )
     }
 
+    /// Removes the trade notifications, delivered or not yet shown, which name contacts and their trades.
+    func removeTradeNotifications() {
+        let center = UNUserNotificationCenter.current()
+        center.getDeliveredNotifications { delivered in
+            center.removeDeliveredNotifications(withIdentifiers: delivered.map(\.request.identifier)
+                .filter { $0.hasPrefix(Self.notificationPrefix) })
+        }
+        center.getPendingNotificationRequests { pending in
+            center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier)
+                .filter { $0.hasPrefix(Self.notificationPrefix) })
+        }
+    }
+
     func presentationOptions(for notification: UNNotification) -> UNNotificationPresentationOptions {
         notification.request.identifier.hasPrefix(Self.notificationPrefix) ? [.banner, .list, .sound] : []
     }

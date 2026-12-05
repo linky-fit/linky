@@ -321,9 +321,10 @@ final class BeaconBridge {
 		BeaconEvents.dispatch(EVENT_PERMISSION, detail);
 	}
 
-	/** Forgets what the bridge and the service stored, at sign-out. */
+	/** Forgets what the bridge and the service stored and the trade notifications they showed, at sign-out. */
 	void clearStoredState() {
 		preferences.edit().clear().apply();
+		BeaconService.cancelTradeNotifications(context);
 	}
 
 	/** Stops the identity scan and the service; {@code done} runs on the main thread once the radio is down. */

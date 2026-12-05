@@ -29,6 +29,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.service.notification.StatusBarNotification;
 import android.util.Log;
 
 import androidx.annotation.RequiresApi;
@@ -66,7 +67,7 @@ public final class BeaconService extends Service {
 	private static final String TAG = "LinkyBeacon";
 	private static final String ACTION_STOP = "fit.linky.beacon.STOP";
 	private static final String RUNNING_CHANNEL_ID = "linky_beacon";
-	private static final String TRADE_CHANNEL_ID = "linky_beacon_trades";
+	static final String TRADE_CHANNEL_ID = "linky_beacon_trades";
 	private static final int RUNNING_NOTIFICATION_ID = 0x6c6b62;
 	private static final long NEARBY_TTL_MS = 120_000L;
 	private static final long FRAME_MS = 300L;
@@ -250,6 +251,16 @@ public final class BeaconService extends Service {
 		List<Runnable> due = new ArrayList<>(whenStopped);
 		whenStopped.clear();
 		due.forEach(Runnable::run);
+	}
+
+	/** Removes the trade notifications, which name contacts and their trades. */
+	static void cancelTradeNotifications(Context context) {
+		NotificationManager manager = context.getSystemService(NotificationManager.class);
+		for (StatusBarNotification shown : manager.getActiveNotifications()) {
+			if (TRADE_CHANNEL_ID.equals(shown.getNotification().getChannelId())) {
+				manager.cancel(shown.getTag(), shown.getId());
+			}
+		}
 	}
 
 	static boolean isRunning() {
