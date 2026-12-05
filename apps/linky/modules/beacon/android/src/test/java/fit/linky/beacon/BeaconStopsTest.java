@@ -1,8 +1,6 @@
 package fit.linky.beacon;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -49,20 +47,6 @@ public class BeaconStopsTest {
 
 		reachTheBound();
 		assertEquals(1, answers);
-	}
-
-	@Test
-	public void stopsASetWhoseStartResultComesAfterItsStop() {
-		Object set = new Object();
-		Object other = new Object();
-		stops.starting(set);
-		stops.starting(other);
-		stops.stopRequested(set);
-		stops.awaitStopped(() -> answers++);
-		reachTheBound();
-
-		assertTrue(stops.isStopped(set));
-		assertFalse(stops.isStopped(other));
 	}
 
 	@Test

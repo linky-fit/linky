@@ -37,7 +37,7 @@ final class BeaconStops {
 		}
 	}
 
-	/** True for a set whose stop came before its start result, which the caller then stops. */
+	/** True for a set whose stop came before its start result, which the caller then ignores. */
 	boolean isStopped(Object set) {
 		return !live.contains(set);
 	}
