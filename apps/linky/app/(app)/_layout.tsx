@@ -8,6 +8,8 @@ import { ContactsTour } from "../../src/guide/ContactsTour";
 import { AppRail, SectionListPane } from "../../src/shell/Navigation";
 import { LaneMigrationGate } from "../../src/shell/LaneMigrationGate";
 import { PaidOverlayHost } from "../../src/shell/PaidOverlayHost";
+import { ProfileShareOverlay } from "../../src/profile/ProfileShareOverlay";
+import { TiltShareWatcher } from "../../src/shell/TiltShareWatcher";
 import { InboundLinks } from "../../src/links/InboundLinks";
 import { PeopleSync } from "../../src/shell/PeopleSync";
 import { PushSync } from "../../src/push/PushSync";
@@ -78,6 +80,8 @@ export default function AppShell() {
             <InboundLinks />
             <PushSync />
             <BeaconController />
+            <TiltShareWatcher />
+            <ProfileShareOverlay />
           </Suspense>
           <Suspense fallback={null}>
             <ContactsTour />

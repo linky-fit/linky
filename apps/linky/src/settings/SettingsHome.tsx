@@ -1,3 +1,8 @@
+import { useTiltSetting } from "@linky-fit/linky-core/react/settings/useTiltSetting";
+import {
+  requestDeviceMotionPermission,
+  supportsDeviceMotion,
+} from "../platform/deviceMotion";
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import { LANGUAGE_LABEL_KEYS } from "@linky-fit/linky-core/i18n/languageLabels";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
@@ -126,6 +131,8 @@ export function SettingsHome() {
   const defaultMint = useDefaultMintDisplay();
   const { sendReadReceiptsEnabled, toggleSendReadReceipts } =
     useSeenReceiptsSetting();
+  const { showProfileQrOnTiltEnabled, toggleShowProfileQrOnTilt } =
+    useTiltSetting(requestDeviceMotionPermission);
   const { setPassOnListings } = usePassOnListings();
   const storedPassOn = useLoadedSetting("passOnListings");
   const [passOnListings, changePassOnListings] = useSyncedValue(
@@ -226,6 +233,15 @@ export function SettingsHome() {
         {linkRow({ kind: "settingsBlocked" }, "Ban", t("blocked"), {
           testID: "settings-blocked",
         })}
+        {supportsDeviceMotion() ? (
+          <ToggleRow
+            icon="Smartphone"
+            title={t("showProfileQrOnTilt")}
+            value={showProfileQrOnTiltEnabled}
+            onValueChange={() => void toggleShowProfileQrOnTilt()}
+            testID="settings-tilt"
+          />
+        ) : null}
       </Section>
 
       <Section grouped title={t("settingsAbout")}>

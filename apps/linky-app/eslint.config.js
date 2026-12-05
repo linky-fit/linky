@@ -107,7 +107,6 @@ export const platformSeamRatchet = [
   "src/app/hooks/useAppLanguage.ts",
   "src/app/hooks/useGuideScannerDomain.ts",
   "src/app/hooks/useProfileAuthDomain.ts",
-  "src/app/hooks/useTopDownTilt.ts",
   "src/app/lib/messageEditorDom.ts",
   "src/app/lib/notificationOpenHash.ts",
   "src/app/lib/privateImageFile.ts",

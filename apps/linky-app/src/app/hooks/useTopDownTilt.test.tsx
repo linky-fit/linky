@@ -1,11 +1,7 @@
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../testUtils/renderIntoDocument";
-import {
-  gravityYToElevationDeg,
-  nextTopDownState,
-  useTopDownTilt,
-} from "./useTopDownTilt";
+import { useTopDownTilt } from "./useTopDownTilt";
 
 const Harness = ({
   enabled,
@@ -33,20 +29,6 @@ const dispatchOrientation = (beta: number) => {
 };
 
 describe("top-down tilt detection", () => {
-  it("maps gravity along the screen axis to the top edge elevation", () => {
-    expect(gravityYToElevationDeg(9.81)).toBeCloseTo(90);
-    expect(gravityYToElevationDeg(0)).toBeCloseTo(0);
-    expect(gravityYToElevationDeg(-9.81)).toBeCloseTo(-90);
-    expect(gravityYToElevationDeg(-20)).toBeCloseTo(-90);
-  });
-
-  it("enters only past the deep threshold and leaves near horizontal", () => {
-    expect(nextTopDownState(false, -30)).toBe(false);
-    expect(nextTopDownState(false, -40)).toBe(true);
-    expect(nextTopDownState(true, -20)).toBe(true);
-    expect(nextTopDownState(true, -10)).toBe(false);
-  });
-
   it("reports each transition once from motion or orientation events", async () => {
     const onChange = vi.fn();
     const rendered = await renderIntoDocument(

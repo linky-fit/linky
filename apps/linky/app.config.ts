@@ -152,7 +152,12 @@ const config: ExpoConfig = {
   orientation: "portrait",
   userInterfaceStyle: "automatic",
   ios: { bundleIdentifier: appId },
-  android: { package: appId, allowBackup: false },
+  android: {
+    package: appId,
+    allowBackup: false,
+    // expo-sensors declares it for the pedometer; the app reads only the accelerometer.
+    blockedPermissions: ["android.permission.ACTIVITY_RECOGNITION"],
+  },
   web: { bundler: "metro", output: "single", name: "Linky" },
   plugins: [
     "expo-router",
@@ -169,6 +174,8 @@ const config: ExpoConfig = {
     "expo-localization",
     ["expo-secure-store", { configureAndroidBackup: false }],
     "expo-sqlite",
+    // The accelerometer needs no permission; the plugin's default would declare motion access.
+    ["expo-sensors", { motionPermission: false }],
     "react-native-quick-crypto",
   ],
 };
