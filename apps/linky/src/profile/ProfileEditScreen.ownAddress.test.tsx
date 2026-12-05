@@ -1,0 +1,417 @@
+import {
+  derivePubkey,
+  encodeNpub,
+  encodeNsec,
+  NostrSecretKey,
+  ProfileFetchResult,
+  ProfileMetadata,
+  ProfileUpdated,
+  UnixSeconds,
+} from "@linky-fit/linkstr";
+import type { LifecyclePort } from "@linky-fit/linky-core/platform/ports";
+import { ownedLightningAddressesAtom } from "@linky-fit/linky-core/state/contacts/profiles";
+import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
+import {
+  makeTestAppRegistry,
+  signedInSession,
+  testPlatformPorts,
+} from "@linky-fit/linky-core/testing/appRegistry";
+import {
+  invoiceTimestamp,
+  makeLightningInvoice,
+} from "@linky-fit/linky-core/testing/lightningInvoice";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
+import { Exit } from "effect";
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { byTestId, press, typeInto } from "../../test/dom";
+import { render } from "../../test/render";
+import { fakeWalletCommands } from "../../test/walletCommands";
+
+const relays = vi.hoisted(() => ({
+  fetchProfile: vi.fn(),
+  publishProfile: vi.fn(),
+  publishStatus: vi.fn(),
+}));
+vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
+  useLinkstrCommands: () => relays,
+}));
+vi.mock(
+  "@linky-fit/linky-core/react/profile/useProxyPaymentCurrencies",
+  () => ({ useOwnProxyPaymentCurrencies: () => [] }),
+);
+const wallet = vi.hoisted(() => ({ balance: 5000, busy: false }));
+vi.mock(
+  "@linky-fit/linky-core/react/wallet/useWalletInventory",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@linky-fit/linky-core/react/wallet/useWalletInventory")
+    >()),
+    useWalletBalance: () => ({
+      cashuBalance: wallet.balance,
+      cashuBalanceAfterMelt: wallet.balance,
+      cashuIsBusy: wallet.busy,
+    }),
+  }),
+);
+
+import { ProfileEditScreen } from "./ProfileEditScreen";
+
+const SERVER = "https://npub.linky.fit";
+const CLAIM_URL = `${SERVER}/api/v1/info/username`;
+const secretKey = NostrSecretKey.make(createSecretKey(7));
+const npub = encodeNpub(derivePubkey(secretKey));
+
+type Finalize = () => Response;
+const finalizeOk: Finalize = () =>
+  new Response(JSON.stringify({ error: false }), { status: 200 });
+
+/** npub.cash's username endpoint: a check answers with `preview`, a claim with `finalize`. */
+const stubServer = (preview: () => Response, finalize = finalizeOk) => {
+  const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+    expect(url).toBe(CLAIM_URL);
+    return String(init?.body).includes("paymentToken") ? finalize() : preview();
+  });
+  vi.stubGlobal("fetch", fetcher);
+  return fetcher;
+};
+
+const forSale = (invoice: string) => () =>
+  new Response(
+    JSON.stringify({
+      message: "Payment required",
+      data: { paymentRequest: invoice, paymentToken: "original-token" },
+    }),
+    { status: 402 },
+  );
+
+const advance = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+
+const mount = async (lifecycle: Partial<LifecyclePort> = {}) => {
+  const ports = testPlatformPorts();
+  const registry = makeTestAppRegistry({
+    ports: { ...ports, lifecycle: { ...ports.lifecycle, ...lifecycle } },
+    session: signedInSession({ nsec: encodeNsec(secretKey) }),
+  });
+  registry.set(ownedLightningAddressesAtom, { addresses: [], loading: false });
+  const commands = fakeWalletCommands();
+  registry.set(walletCommandsAtom, commands.owner);
+  const container = await render(<ProfileEditScreen />, registry);
+  await advance(0);
+  return { commands, container };
+};
+
+const field = (container: HTMLElement) =>
+  byTestId<HTMLInputElement>(container, "profile-edit-ln-address");
+const purchaseButton = (container: HTMLElement) =>
+  byTestId(container, "profile-own-ln-address-purchase");
+const claimedDialog = () =>
+  byTestId(document.body, "profile-own-ln-address-claimed");
+
+/** Starts own-address mode, types `username` and lets the availability check run. */
+const offer = async (container: HTMLElement, username = "alice") => {
+  await press(byTestId(container, "profile-own-ln-address"));
+  await typeInto(field(container), username);
+  await advance(1_000);
+};
+
+/** Taps the purchase and lets the payment, the claim and the profile save finish. */
+const buy = async (
+  container: HTMLElement,
+  commands: ReturnType<typeof fakeWalletCommands>,
+) => {
+  await press(purchaseButton(container));
+  await act(async () => commands.settle());
+  await advance(0);
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: invoiceTimestamp * 1000 });
+  wallet.balance = 5000;
+  wallet.busy = false;
+  relays.fetchProfile.mockResolvedValue(
+    Exit.succeed(
+      new ProfileFetchResult({
+        profile: new ProfileUpdated({
+          pubkey: derivePubkey(secretKey),
+          metadata: new ProfileMetadata({
+            name: "Alice",
+            lud16: `${npub}@linky.fit`,
+          }),
+          updatedAt: UnixSeconds.make(100),
+        }),
+        status: null,
+      }),
+    ),
+  );
+  relays.publishProfile.mockResolvedValue(Exit.succeed(undefined));
+  relays.publishStatus.mockResolvedValue(Exit.succeed(undefined));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+describe("getting an own lightning address", () => {
+  it("clears the npub address, shows the linky.fit suffix and hides saving until a username is bought", async () => {
+    const { container } = await mount();
+    await typeInto(byTestId(container, "profile-edit-name"), "Alice B");
+    expect(byTestId(container, "profile-save")).not.toBeNull();
+    expect(byTestId(container, "profile-own-ln-address-suffix")).toBeNull();
+
+    await press(byTestId(container, "profile-own-ln-address"));
+    expect(field(container)?.value).toBe("");
+    expect(
+      byTestId(container, "profile-own-ln-address-suffix")?.textContent,
+    ).toBe("@linky.fit");
+    expect(byTestId(container, "profile-own-ln-address")).toBeNull();
+    expect(purchaseButton(container)?.textContent).toBe("Purchase");
+    expect(purchaseButton(container)?.getAttribute("aria-disabled")).toBe(
+      "true",
+    );
+    expect(byTestId(container, "profile-save")).toBeNull();
+  });
+
+  it("leaves own-address mode when a domain is typed", async () => {
+    const { container } = await mount();
+    await press(byTestId(container, "profile-own-ln-address"));
+    await typeInto(field(container), "bob@example.com");
+    expect(byTestId(container, "profile-own-ln-address-suffix")).toBeNull();
+    expect(field(container)?.value).toBe("bob@example.com");
+  });
+});
+
+describe("buying an own lightning address", () => {
+  it("checks the username a second after typing, pays the shown invoice, claims it with its payment token, saves the profile and congratulates", async () => {
+    const invoice = makeLightningInvoice();
+    const fetcher = stubServer(forSale(invoice));
+    const { commands, container } = await mount();
+    await press(byTestId(container, "profile-own-ln-address"));
+    await typeInto(field(container), "alice");
+    await advance(900);
+    expect(fetcher).not.toHaveBeenCalled();
+    await advance(100);
+    expect(fetcher.mock.calls[0]?.[1]?.body).toBe(
+      JSON.stringify({ username: "alice" }),
+    );
+    expect(purchaseButton(container)?.textContent).toContain("2,000 sat");
+
+    await buy(container, commands);
+    expect(
+      commands.commands.payLightningInvoiceWithCashu,
+    ).toHaveBeenCalledExactlyOnceWith(invoice);
+    expect(fetcher.mock.calls[1]?.[1]?.body).toBe(
+      JSON.stringify({ paymentToken: "original-token", username: "alice" }),
+    );
+    expect(relays.publishProfile).toHaveBeenCalledWith(
+      expect.objectContaining({ lud16: "alice@linky.fit" }),
+    );
+    expect(claimedDialog()?.textContent).toContain("alice@linky.fit");
+  });
+
+  it("pays once however often the button is tapped while the purchase runs", async () => {
+    stubServer(forSale(makeLightningInvoice()));
+    const { commands, container } = await mount();
+    await offer(container);
+    await act(async () => {
+      purchaseButton(container)?.click();
+      purchaseButton(container)?.click();
+    });
+    await press(purchaseButton(container));
+    await act(async () => commands.settle());
+    await advance(0);
+    expect(
+      commands.commands.payLightningInvoiceWithCashu,
+    ).toHaveBeenCalledOnce();
+  });
+
+  it("pays nothing while another tab runs a purchase", async () => {
+    stubServer(forSale(makeLightningInvoice()));
+    const { commands, container } = await mount({
+      withTabLockIfFree: async () => undefined,
+    });
+    await offer(container);
+    await buy(container, commands);
+    expect(
+      commands.commands.payLightningInvoiceWithCashu,
+    ).not.toHaveBeenCalled();
+  });
+
+  it("holds the wallet-work guard from before the payment until the profile is saved", async () => {
+    stubServer(forSale(makeLightningInvoice()));
+    const events: string[] = [];
+    const { commands, container } = await mount({
+      acquireWalletWorkGuard: async () => {
+        events.push("guard");
+        return () => events.push("release");
+      },
+    });
+    commands.commands.payLightningInvoiceWithCashu.mockImplementation(
+      async () => {
+        events.push("pay");
+        return true;
+      },
+    );
+    relays.publishProfile.mockImplementation(async () => {
+      events.push("save");
+      return Exit.succeed(undefined);
+    });
+    await offer(container);
+    await buy(container, commands);
+    expect(events).toEqual(["guard", "pay", "save", "release"]);
+  });
+
+  it.each([
+    ["not an invoice", "lnbc1testinvoice"],
+    ["a link", "https://attacker.example"],
+    ["amountless", makeLightningInvoice("")],
+    ["expired", makeLightningInvoice("20u", 0)],
+  ])("offers no purchase for an invoice that is %s", async (_, invoice) => {
+    stubServer(forSale(invoice));
+    const { commands, container } = await mount();
+    await offer(container);
+    expect(purchaseButton(container)?.textContent).toBe("Purchase");
+    await press(purchaseButton(container));
+    expect(
+      commands.commands.payLightningInvoiceWithCashu,
+    ).not.toHaveBeenCalled();
+  });
+
+  it("says a taken username is taken and offers nothing", async () => {
+    stubServer(
+      () =>
+        new Response(
+          JSON.stringify({
+            error: true,
+            message: "This username is already taken",
+          }),
+          { status: 400 },
+        ),
+    );
+    const { container } = await mount();
+    await offer(container);
+    expect(container.textContent).toContain("This address is already taken.");
+    expect(purchaseButton(container)?.getAttribute("aria-disabled")).toBe(
+      "true",
+    );
+  });
+
+  it("says when the identity already has a username", async () => {
+    stubServer(
+      () =>
+        new Response(
+          JSON.stringify({ error: true, message: "Username already set" }),
+          { status: 400 },
+        ),
+    );
+    const { container } = await mount();
+    await offer(container);
+    expect(container.textContent).toContain(
+      "A custom lightning address is already set for this account.",
+    );
+  });
+
+  it("shows why the check failed", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("offline");
+      }),
+    );
+    const { container } = await mount();
+    await offer(container);
+    expect(container.textContent).toContain("offline");
+  });
+
+  it("refuses a price above the balance", async () => {
+    wallet.balance = 1999;
+    stubServer(forSale(makeLightningInvoice()));
+    const { commands, container } = await mount();
+    await offer(container);
+    expect(purchaseButton(container)?.textContent).toContain("2,000 sat");
+    expect(purchaseButton(container)?.getAttribute("aria-disabled")).toBe(
+      "true",
+    );
+    await buy(container, commands);
+    expect(
+      commands.commands.payLightningInvoiceWithCashu,
+    ).not.toHaveBeenCalled();
+  });
+
+  it("refuses an invoice that expired since it was shown", async () => {
+    stubServer(forSale(makeLightningInvoice("20u", 2)));
+    const { commands, container } = await mount();
+    await offer(container);
+    await advance(2_000);
+    await buy(container, commands);
+    expect(
+      commands.commands.payLightningInvoiceWithCashu,
+    ).not.toHaveBeenCalled();
+    expect(container.textContent).toContain(
+      "Invalid or expired payment invoice",
+    );
+  });
+
+  it("neither claims nor congratulates when the wallet did not pay", async () => {
+    const fetcher = stubServer(forSale(makeLightningInvoice()));
+    const { commands, container } = await mount();
+    commands.commands.payLightningInvoiceWithCashu.mockResolvedValue(false);
+    await offer(container);
+    await buy(container, commands);
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(relays.publishProfile).not.toHaveBeenCalled();
+    expect(claimedDialog()).toBeNull();
+  });
+
+  it("shows the server's answer and saves nothing when the claim fails after the payment", async () => {
+    stubServer(
+      forSale(makeLightningInvoice()),
+      () =>
+        new Response(JSON.stringify({ error: true, message: "Server down" }), {
+          status: 500,
+        }),
+    );
+    const { commands, container } = await mount();
+    await offer(container);
+    await buy(container, commands);
+    expect(
+      commands.commands.payLightningInvoiceWithCashu,
+    ).toHaveBeenCalledOnce();
+    expect(container.textContent).toContain("Server down");
+    expect(relays.publishProfile).not.toHaveBeenCalled();
+    expect(claimedDialog()).toBeNull();
+  });
+
+  it("asks npub.cash five times, a second apart, while it reports the invoice unpaid, then says so", async () => {
+    const fetcher = stubServer(
+      forSale(makeLightningInvoice()),
+      () =>
+        new Response(
+          JSON.stringify({ error: true, message: "Invoice unpaid..." }),
+          { status: 402 },
+        ),
+    );
+    const { commands, container } = await mount();
+    await offer(container);
+    await buy(container, commands);
+    await advance(5_000);
+    expect(fetcher).toHaveBeenCalledTimes(6);
+    expect(container.textContent).toContain("Payment has not settled yet.");
+    expect(claimedDialog()).toBeNull();
+  });
+
+  it("does not congratulate on a claim the profile save turned away", async () => {
+    stubServer(forSale(makeLightningInvoice()));
+    relays.publishStatus.mockResolvedValue(Exit.fail("relays down"));
+    const { commands, container } = await mount();
+    await offer(container);
+    await buy(container, commands);
+    expect(claimedDialog()).toBeNull();
+  });
+});

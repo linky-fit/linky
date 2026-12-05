@@ -4,6 +4,7 @@ import {
   type ProfileEditorPlatform,
 } from "@linky-fit/linky-core/react/profile/useProfileEditor";
 import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
+import { useOwnLightningAddressPurchase } from "@linky-fit/linky-core/react/profile/useOwnLightningAddressPurchase";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { ownedLightningAddressesAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
@@ -18,13 +19,15 @@ import {
   OptionTile,
   Row,
   Stack,
+  Text,
   TextField,
   useTourTarget,
 } from "@linky-fit/ui";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, type ComponentRef } from "react";
 import { useContactsNavigate } from "../contacts/useContactsNavigate";
 import { uploadProfilePicture } from "../files/privateFileUpload";
 import { AppScreen } from "../navigation/AppScreen";
+import { OwnLightningAddressClaimedDialog } from "./OwnLightningAddressClaimedDialog";
 import { useAvatarPhoto } from "./useAvatarPhoto";
 import { useOwnProfileRead } from "./useOwnProfileRead";
 
@@ -55,6 +58,8 @@ export function ProfileEditScreen() {
   const isRead = profileRead.read === "read";
   const { isProfileEditing, setIsProfileEditing, toggleProfileEditing } =
     editor;
+  const ownAddress = useOwnLightningAddressPurchase(editor);
+  const lnInputRef = useRef<ComponentRef<typeof TextField>>(null);
 
   useEffect(() => {
     if (isRead && !isProfileEditing) toggleProfileEditing();
@@ -71,8 +76,11 @@ export function ProfileEditScreen() {
     restoreLightningAddress !== null &&
     editor.profileEditLnAddress.trim().toLowerCase() !==
       restoreLightningAddress;
+  // In own-address mode there is nothing to save until a username is bought.
   const canSave =
-    editor.profileEditsSavable && !editor.unregisteredOwnLightningAddress;
+    editor.profileEditsSavable &&
+    !editor.unregisteredOwnLightningAddress &&
+    !(ownAddress.ownAddressMode && !ownAddress.isOwnAddressDraft);
   const previewName =
     editor.profileEditName.trim() ||
     profile.effectiveProfileName ||
@@ -160,30 +168,80 @@ export function ProfileEditScreen() {
           placeholder={t("name")}
           testID="profile-edit-name"
         />
-        <Stack ref={lnAddressTarget}>
+        <Stack ref={lnAddressTarget} gap="$sm">
           <TextField
+            ref={lnInputRef}
             label={t("lightningAddress")}
-            value={editor.profileEditLnAddress}
-            onChangeText={editor.setProfileEditLnAddress}
-            placeholder={t("lightningAddress")}
+            value={
+              ownAddress.ownAddressMode
+                ? ownAddress.ownAddressUsername
+                : editor.profileEditLnAddress
+            }
+            onChangeText={ownAddress.changeLnAddress}
+            placeholder={
+              ownAddress.ownAddressMode ? t("name") : t("lightningAddress")
+            }
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="email-address"
+            error={ownAddress.error ?? undefined}
             testID="profile-edit-ln-address"
             trailing={
-              canRestore ? (
-                <IconButton
-                  icon="RefreshCcw"
-                  size="sm"
-                  fullTouchTarget
-                  accessibilityLabel={t("restore")}
-                  onPress={() =>
-                    editor.setProfileEditLnAddress(restoreLightningAddress)
-                  }
-                />
-              ) : null
+              <Row alignItems="center" gap="$xs">
+                {ownAddress.ownAddressMode ? (
+                  <Text
+                    variant="caption"
+                    color="$colorMuted"
+                    numberOfLines={1}
+                    testID="profile-own-ln-address-suffix"
+                  >
+                    {ownAddress.ownAddressSuffix}
+                  </Text>
+                ) : null}
+                {canRestore ? (
+                  <IconButton
+                    icon="RefreshCcw"
+                    size="sm"
+                    fullTouchTarget
+                    accessibilityLabel={t("restore")}
+                    onPress={() =>
+                      ownAddress.restoreLnAddress(restoreLightningAddress)
+                    }
+                  />
+                ) : null}
+              </Row>
             }
           />
+          {ownAddress.ownAddressMode || ownAddress.isOwnAddressDraft ? (
+            <Button
+              alignSelf="flex-start"
+              loading={ownAddress.confirming}
+              disabled={ownAddress.purchaseDisabled}
+              tooltip={
+                ownAddress.insufficientBalance
+                  ? t("payInsufficient")
+                  : undefined
+              }
+              testID="profile-own-ln-address-purchase"
+              onPress={() => void ownAddress.purchase()}
+            >
+              {ownAddress.purchaseLabel}
+            </Button>
+          ) : (
+            <Button
+              alignSelf="flex-start"
+              variant="secondary"
+              icon="Zap"
+              testID="profile-own-ln-address"
+              onPress={() => {
+                ownAddress.startOwnAddress();
+                const input = lnInputRef.current;
+                if (input !== null && "focus" in input) input.focus();
+              }}
+            >
+              {t("claimOwnLightningAddressStart")}
+            </Button>
+          )}
         </Stack>
         <TextField
           label={t("status")}
@@ -192,6 +250,12 @@ export function ProfileEditScreen() {
           testID="profile-edit-status"
         />
       </Stack>
+      {ownAddress.claimedLightningAddress === null ? null : (
+        <OwnLightningAddressClaimedDialog
+          lightningAddress={ownAddress.claimedLightningAddress}
+          onClose={ownAddress.dismissClaimed}
+        />
+      )}
     </AppScreen>
   );
 }
