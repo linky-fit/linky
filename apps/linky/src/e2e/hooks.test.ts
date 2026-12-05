@@ -2,8 +2,14 @@
 import { router } from "expo-router";
 import { act, createContext, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { createInspectorStore } from "@linky-fit/linky-core/inspector/inspectorStore";
 import { beforeEach, expect, it, vi } from "vitest";
 import { pathOf } from "../navigation/routes";
+
+const inspectorStore = createInspectorStore();
+vi.mock("../inspector/appInspector", () => ({
+  appInspector: { store: inspectorStore },
+}));
 
 const useWalletInventory = vi.fn(() => ({
   operations: [{ id: "melt-1", kind: "melt", status: "pending" }],
@@ -64,6 +70,30 @@ it("exposes the hooks only in an e2e build, not in a development one", async () 
   expect(window.__linkyE2E?.melts()).toEqual([]);
   expect(window.__linkyE2E?.npub()).toBeNull();
   expect(await window.__linkyE2E?.hydrated()).toBe(false);
+});
+
+it("reads the live inspector timeline's rows by channel and tag", async () => {
+  await loadHooks(true);
+  const row = (channel: "evolu.sync" | "app.log", tag: string) => ({
+    at: 1,
+    channel,
+    tag,
+    summary: tag,
+    links: {},
+    payload: {},
+  });
+  inspectorStore.append("app-1", [
+    row("evolu.sync", "WriteSlow"),
+    row("evolu.sync", "Synced"),
+    row("app.log", "WriteSlow"),
+  ]);
+
+  expect(
+    window.__linkyE2E
+      ?.inspectorRows({ channel: "evolu.sync", tag: "WriteSlow" })
+      .map(({ channel, tag }) => `${channel} ${tag}`),
+  ).toEqual(["evolu.sync WriteSlow"]);
+  expect(window.__linkyE2E?.inspectorRows()).toHaveLength(3);
 });
 
 it("resolves an old route to the path this device salts, and opens it in the app as a link or the tab bar would", async () => {
