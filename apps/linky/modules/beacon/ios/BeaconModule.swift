@@ -71,9 +71,10 @@ public final class BeaconModule: Module, BeaconEngineListener {
     }
 
     // Advertising, scanning and connections end inside stop(), on the main queue the engine runs on.
-    AsyncFunction("stopConfirmed") {
+    AsyncFunction("stopConfirmed") { () -> Bool in
       BeaconEngine.shared.stopIdentityScan()
       BeaconEngine.shared.stop()
+      return true
     }.runOnQueue(.main)
 
     Function("startIdentityScan") {

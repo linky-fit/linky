@@ -33,6 +33,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /** The module's calls: beacon permissions, key table, service lifecycle and the identity scan. */
@@ -327,8 +328,8 @@ final class BeaconBridge {
 		BeaconService.cancelTradeNotifications(context);
 	}
 
-	/** Stops the identity scan and the service; {@code done} runs on the main thread once the radio is down. */
-	void stopConfirmed(Runnable done) {
+	/** Stops the identity scan and the service; {@code done} gets whether the beacon went off the air in time. */
+	void stopConfirmed(Consumer<Boolean> done) {
 		main.post(() -> {
 			identityScanWanted = false;
 			updateIdentityScan();
@@ -337,7 +338,7 @@ final class BeaconBridge {
 			if (isSupported()) {
 				BeaconService.stop(context, done);
 			} else {
-				done.run();
+				done.accept(true);
 			}
 		});
 	}

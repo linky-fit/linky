@@ -23,7 +23,7 @@ const native = vi.hoisted(() => {
     startIdentityScan: record("startIdentityScan"),
     stopIdentityScan: record("stopIdentityScan"),
     clearStoredState: record("clearStoredState"),
-    stopConfirmed: (): Promise<void> => native.stopConfirmed(),
+    stopConfirmed: (): Promise<boolean> => native.stopConfirmed(),
     addListener: (
       eventName: string,
       listener: (event: { detail: string }) => void,
@@ -36,7 +36,7 @@ const native = vi.hoisted(() => {
     calls,
     appState,
     module,
-    stopConfirmed: (): Promise<void> => Promise.resolve(),
+    stopConfirmed: (): Promise<boolean> => Promise.resolve(true),
     emit: (eventName: string, detail: string) =>
       listeners.get(eventName)?.({ detail }),
   };
@@ -130,11 +130,14 @@ describe("the beacon port over modules/beacon", () => {
   });
 
   it("answers once native confirms the radio is down, and false when it does not in time or fails", async () => {
-    native.stopConfirmed = () => Promise.resolve();
+    native.stopConfirmed = () => Promise.resolve(true);
     expect(await stopBeaconModuleConfirmed()).toBe(true);
 
+    native.stopConfirmed = () => Promise.resolve(false);
+    expect(await stopBeaconModuleConfirmed()).toBe(false);
+
     vi.useFakeTimers();
-    native.stopConfirmed = () => new Promise<void>(() => {});
+    native.stopConfirmed = () => new Promise<boolean>(() => {});
     const waiting = stopBeaconModuleConfirmed();
     await vi.advanceTimersByTimeAsync(5_000);
     expect(await waiting).toBe(false);

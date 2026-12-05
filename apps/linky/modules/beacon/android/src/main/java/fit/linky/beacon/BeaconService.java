@@ -73,7 +73,7 @@ public final class BeaconService extends Service {
 	private static final long FRAME_MS = 300L;
 	private static final long TICK_MS = 10_000L;
 	private static final long SCREEN_OFF_RESCAN_MS = 2_000L;
-	private static final long ADVERTISING_STOP_TIMEOUT_MS = 2_000L;
+	private static final long STOP_TIMEOUT_MS = 2_000L;
 	private static final String SCAN_FAILED = "scan_failed_";
 
 	record Contact(String pubkey, byte[] key, double priority, String name) {}
@@ -91,10 +91,7 @@ public final class BeaconService extends Service {
 	private static BeaconService instance;
 	/** The last start()/stop() call, which a service still being created has to honor. */
 	private static boolean wanted;
-	/** Between start() and onCreate(), when the service exists for Android but not yet here. */
-	private static boolean starting;
-	/** What stop() callers wait on: run once the radio is down. */
-	private static final List<Runnable> whenStopped = new ArrayList<>();
+	private static BeaconStops stops;
 	private static volatile boolean running;
 
 	private final Map<String, Sighting> nearby = new LinkedHashMap<>();
@@ -149,6 +146,9 @@ public final class BeaconService extends Service {
 				startRadio();
 			} else if (state == BluetoothAdapter.STATE_TURNING_OFF || state == BluetoothAdapter.STATE_OFF) {
 				stopRadio();
+				if (state == BluetoothAdapter.STATE_OFF) {
+					stops(context).radioWentOff();
+				}
 			}
 			dispatchStatus();
 		}
@@ -214,14 +214,26 @@ public final class BeaconService extends Service {
 		}
 	};
 
+	/** Main thread only, like everything it tracks. */
+	static BeaconStops stops(Context context) {
+		if (stops == null) {
+			BluetoothManager manager = context.getApplicationContext().getSystemService(BluetoothManager.class);
+			stops = new BeaconStops(main::postDelayed, () -> {
+				BluetoothAdapter adapter = manager.getAdapter();
+				return adapter == null || !adapter.isEnabled();
+			}, STOP_TIMEOUT_MS);
+		}
+		return stops;
+	}
+
 	static void start(Context context) {
 		wanted = true;
-		starting = true;
+		stops(context).startRequested();
 		try {
 			ContextCompat.startForegroundService(context, new Intent(context, BeaconService.class));
 		} catch (ForegroundServiceStartNotAllowedException error) {
-			starting = false;
 			wanted = false;
+			stops(context).startRefused();
 			dispatchIdle(context, "start_not_allowed");
 		}
 	}
@@ -230,28 +242,21 @@ public final class BeaconService extends Service {
 		stop(context, null);
 	}
 
-	/** {@code whenDown}, if given, runs on the main thread once advertising, scanning and the GATT server have ended. */
-	static void stop(Context context, Runnable whenDown) {
+	/** {@code whenOff}, if given, gets true on the main thread once the beacon is off the air, false if not in time. */
+	static void stop(Context context, Consumer<Boolean> whenOff) {
 		main.post(() -> {
 			wanted = false;
 			contacts = List.of();
 			identity = null;
-			if (whenDown != null) {
-				whenStopped.add(whenDown);
-			}
 			if (instance != null) {
 				instance.stopSelf();
-			} else if (!starting) {
+			} else if (!stops(context).isStarting()) {
 				dispatchIdle(context, null);
-				runWhenStopped();
+			}
+			if (whenOff != null) {
+				stops(context).awaitOff(whenOff);
 			}
 		});
-	}
-
-	private static void runWhenStopped() {
-		List<Runnable> due = new ArrayList<>(whenStopped);
-		whenStopped.clear();
-		due.forEach(Runnable::run);
 	}
 
 	/** Removes the trade notifications, which name contacts and their trades. */
@@ -335,7 +340,7 @@ public final class BeaconService extends Service {
 	public void onCreate() {
 		super.onCreate();
 		Log.d(TAG, "service created");
-		starting = false;
+		stops(this).serviceStarted();
 		instance = this;
 		running = true;
 		adapter = getSystemService(BluetoothManager.class).getAdapter();
@@ -367,6 +372,7 @@ public final class BeaconService extends Service {
 			stopSelf();
 			return START_NOT_STICKY;
 		}
+		stops(this).serviceStarted();
 		// A started foreground service must call startForeground even when stop() overtook it.
 		startForeground(RUNNING_NOTIFICATION_ID, runningNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
 		if (!wanted) {
@@ -392,7 +398,7 @@ public final class BeaconService extends Service {
 		running = false;
 		dispatchIdle(this, null);
 		dispatchNearby();
-		AdvertisingStops.whenDone(main, ADVERTISING_STOP_TIMEOUT_MS, BeaconService::runWhenStopped);
+		stops(this).serviceDestroyed();
 		super.onDestroy();
 	}
 
@@ -503,6 +509,7 @@ public final class BeaconService extends Service {
 					contactCallback = null;
 					error = "advertise_failed_" + status;
 				} else {
+					main.post(() -> stops(BeaconService.this).setStarted(this));
 					contactSet = set;
 					error = null;
 					applyFrame();
@@ -513,7 +520,7 @@ public final class BeaconService extends Service {
 
 			@Override
 			public void onAdvertisingSetStopped(AdvertisingSet set) {
-				main.post(AdvertisingStops::confirmed);
+				main.post(() -> stops(BeaconService.this).setStopped(this));
 			}
 		};
 		advertiser.startAdvertisingSet(
@@ -528,7 +535,7 @@ public final class BeaconService extends Service {
 
 	private void stopContactSet() {
 		if (contactCallback != null && advertiser != null) {
-			AdvertisingStops.requested();
+			stops(this).stopRequested(contactCallback);
 			advertiser.stopAdvertisingSet(contactCallback);
 		}
 		contactCallback = null;
@@ -553,7 +560,9 @@ public final class BeaconService extends Service {
 		identityCallback = new AdvertisingSetCallback() {
 			@Override
 			public void onAdvertisingSetStarted(AdvertisingSet set, int txPower, int status) {
-				if (this == identityCallback && status != ADVERTISE_SUCCESS) {
+				if (status == ADVERTISE_SUCCESS) {
+					main.post(() -> stops(BeaconService.this).setStarted(this));
+				} else if (this == identityCallback) {
 					identityCallback = null;
 					Log.d(TAG, "identity set failed status=" + status);
 				}
@@ -561,7 +570,7 @@ public final class BeaconService extends Service {
 
 			@Override
 			public void onAdvertisingSetStopped(AdvertisingSet set) {
-				main.post(AdvertisingStops::confirmed);
+				main.post(() -> stops(BeaconService.this).setStopped(this));
 			}
 		};
 		advertiser.startAdvertisingSet(
@@ -576,7 +585,7 @@ public final class BeaconService extends Service {
 
 	private void stopIdentitySet() {
 		if (identityCallback != null && advertiser != null) {
-			AdvertisingStops.requested();
+			stops(this).stopRequested(identityCallback);
 			advertiser.stopAdvertisingSet(identityCallback);
 		}
 		identityCallback = null;

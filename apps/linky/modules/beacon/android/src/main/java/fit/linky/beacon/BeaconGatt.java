@@ -62,14 +62,16 @@ final class BeaconGatt {
 	private final AdvertisingSetCallback advertisingCallback = new AdvertisingSetCallback() {
 		@Override
 		public void onAdvertisingSetStarted(AdvertisingSet set, int txPower, int status) {
-			if (status != ADVERTISE_SUCCESS) {
+			if (status == ADVERTISE_SUCCESS) {
+				main.post(() -> BeaconService.stops(service).setStarted(this));
+			} else {
 				Log.d(TAG, "service set failed status=" + status);
 			}
 		}
 
 		@Override
 		public void onAdvertisingSetStopped(AdvertisingSet set) {
-			main.post(AdvertisingStops::confirmed);
+			main.post(() -> BeaconService.stops(service).setStopped(this));
 		}
 	};
 
@@ -160,7 +162,7 @@ final class BeaconGatt {
 		new ArrayList<>(handshakes).forEach(handshake -> handshake.finish("closed"));
 		if (server != null) {
 			server.close();
-			AdvertisingStops.requested();
+			BeaconService.stops(service).stopRequested(advertisingCallback);
 			advertiser.stopAdvertisingSet(advertisingCallback);
 		}
 	}
