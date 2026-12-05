@@ -6,7 +6,7 @@ How each Linky and Fazole target ships, what you do for it, and how to recover w
 | --------------------------------------------------------------------- | -------------------------------------- | ----------------------------------- |
 | Nightly `nightly.app.linky.fit`                                       | every push to `main`                   | nothing                             |
 | Fazole nightly                                                        | every push to `main`                   | nothing                             |
-| Linky app: `app.linky.fit`, Google Play, macOS DMG, Zapstore          | a new version merged to `main`         | [release PR](#linky-app)            |
+| Linky app: `app.linky.fit`, macOS DMG                                 | a new version merged to `main`         | [release PR](#linky-app)            |
 | Fazole app                                                            | a new version merged to `main`         | [release PR](#fazole-app)           |
 | Site `linky.fit`, site `fazole.fit`                                   | every push to `main`, after its checks | nothing                             |
 | Error tracker                                                         | every push to `main`, after its checks | nothing                             |
@@ -27,18 +27,20 @@ No workflow clicks through the apps the way a user does. Before a Linky or Fazol
 
 ## Linky app
 
-One release ships the web app to `app.linky.fit`, the Android app to Google Play (internal and beta tracks) and GitHub Releases, the macOS DMG and Zapstore. Versions are CalVer `YY.M.MICRO`; MICRO restarts at 1 each month.
+One release ships the web app to `app.linky.fit` and the macOS DMG. Versions are CalVer `YY.M.MICRO`; MICRO restarts at 1 each month.
+
+No release builds the Android or iOS app. Google Play and Zapstore keep the last Android build of the Capacitor shell (`fit.linky.app`) until a release builds the Android app from `apps/linky` under that package id and signing key.
 
 ### Release
 
-1. On a branch from `main`, move the `[Unreleased]` entries in `apps/linky/CHANGELOG.md` under `## [<version>] - <date>`, `en-US` first, then `cs-CZ`. Each language becomes the Google Play notes and must stay within 500 characters; `scripts/extract-release-notes.sh <version> /tmp/notes <locale>` checks it. Leave an empty `## [Unreleased]` above.
-2. Set `version` in `apps/linky/package.json` and in the `apps/linky` entry of `bun.lock`, which `bun install` leaves alone. Both web apps, the desktop app, the site and the Android shell read it there.
+1. On a branch from `main`, move the `[Unreleased]` entries in `apps/linky/CHANGELOG.md` under `## [<version>] - <date>`, `en-US` first, then `cs-CZ`. Leave an empty `## [Unreleased]` above.
+2. Set `version` in `apps/linky/package.json` and in the `apps/linky` entry of `bun.lock`, which `bun install` leaves alone. The app, the desktop app and the site read it there.
 3. Open a PR and merge it once its checks pass.
 
 `CI` runs on the merged commit. When it succeeds, `release-linky.yml` starts, confirms the six checks, and, because `linky-v<version>` has no tag yet:
 
-1. `publish` builds the APK and AAB and creates the `linky-v<version>` tag and GitHub release on that commit, marked as the repository's latest release, which installed Android shells and the desktop app update from.
-2. In parallel: `web-production` moves `linky-production` to the tag and Vercel deploys `app.linky.fit`; `google-play`, `macos` and `zapstore` publish.
+1. `publish` creates the `linky-v<version>` tag and GitHub release on that commit, with the version's `CHANGELOG.md` entry as its notes, marked as the repository's latest release, which the desktop app updates from.
+2. In parallel: `web-production` moves `linky-production` to the tag and Vercel deploys `app.linky.fit`; `macos` builds the DMG and uploads it to the release.
 
 Every other push to `main` also starts `release-linky.yml`; it stops after `resolve` because its version is already tagged. Settings > Advanced on `app.linky.fit` shows the new version once the deploy finishes; installed PWAs update through their update prompt.
 
@@ -58,9 +60,11 @@ Every other push to `main` also starts `release-linky.yml`; it stops after `reso
 
 Don't open a PR from a hotfix branch; the push already runs `CI`, and a PR would run it twice.
 
+A hotfix of `linky-v26.12.1` or an older tag, the Vite build of `apps/linky-app`, does not ship through this workflow: its tree has no `apps/linky/package.json` for `resolve` to read and no `scripts/extract-release-notes.sh`, and the Vercel project builds `apps/linky`. Ship the fix in a release from `main` instead. Shipping such a hotfix would take the version fallback to `apps/linky-app/package.json` and the notes fallback to `apps/native-shell/scripts/extract-release-notes.sh` back in `release-linky.yml`, the Vercel project's root directory set to `apps/linky-app` with its `VITE_*` variables for that deployment and back to `apps/linky` before the next release, and the Android build by hand from that tag's `apps/native-shell`.
+
 ### Rollback
 
-Use Instant Rollback in the Vercel linky-app project. It lasts until the next release moves `linky-production`. Google Play and Zapstore have no rollback; ship a hotfix instead.
+Use Instant Rollback in the Vercel linky-app project. It lasts until the next release moves `linky-production`.
 
 The Expo build routes with paths, the Vite build with `#` routes and serves nothing but its files. A tab of the Expo build that takes a Vite build's worker reloads at `/` when the server answers its path with 404, so a rollback from the Expo build to a Vite deployment lands on the app; a bookmark of an Expo path opened on a Vite deployment still gets its 404.
 
@@ -145,7 +149,6 @@ Like the site, the push server ships ahead of the app and must keep working with
 - The `linky-production` branch has a ruleset that restricts updates and deletions, with the `Linky releases` GitHub App as the only bypass. `release-linky.yml` pushes with that app's token, whose credentials (variable `RELEASE_APP_CLIENT_ID`, secret `RELEASE_APP_PRIVATE_KEY`) live in the `Production` environment, which admits only `main` and `linky-v*` tags (a release started by `CI` runs in `main`'s context, hotfixes included); `GITHUB_TOKEN` can't bypass rulesets, and the organization blocks deploy keys.
 - The `fazole-production` branch has the same ruleset as `linky-production`. The `Fazole production` environment holds the same release app credentials and admits only `main` and `fazole-v*` tags.
 - Tags `linky-v*`, `fazole-v*` and `packages-v*`, and the `v*` tags of releases before the rename, have a ruleset that restricts updates and deletions. Creation stays open, because the releases create their tags with `GITHUB_TOKEN`.
-- The `zapstore` environment admits `main` and `linky-v*` tags, so a release run started from a tag can publish.
 - npm: the trusted publisher of all three packages names `release-npm.yml`, with no environment or the `npm` environment.
 - The README's app version badges read `version` from `apps/linky/package.json` on `linky-production` and `apps/fazole-app/package.json` on `fazole-production`. The other badges read GitHub deployments: `Production – linky-website` and `Production – fazole-site` (Vercel), `push` (`release-push.yml`) and `npm` (`release-npm.yml`). A job using an environment records a deployment, and GitHub creates the `push` and `npm` environments on their first run.
 

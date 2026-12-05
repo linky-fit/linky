@@ -16,7 +16,6 @@ packages/identity/src/**/*.js
 apps/linky-app/.inspector/
 apps/linky/.inspector/
 .journey/
-apps/linky-site/zapstore-screenshots/
 
 # Editor directories and files
 .vscode/*
