@@ -12,9 +12,6 @@
  * only B, sees it listed through B, sees A on its detail and can write to A
  * without adding them.
  *
- * Both builds run it; the Expo build skips the photo until it can pick and
- * upload one.
- *
  * Needs the docker stack up — see playwright.config.ts.
  */
 import { createHash } from "node:crypto";
@@ -107,6 +104,23 @@ const addPhoto = async (page: Page) => {
   await expect(page.getByTestId("listing-image").locator("img")).toBeVisible();
 };
 
+/** Waits until the listing's photo has decoded, not only until its element shows. */
+const expectDecodedPhoto = async (page: Page, title: string) => {
+  const photo = shown(page.getByRole("img", { name: title }));
+  await expect(photo).toBeVisible();
+  await expect
+    .poll(() =>
+      photo.evaluate((element) => {
+        const image =
+          element instanceof HTMLImageElement
+            ? element
+            : element.querySelector("img");
+        return image !== null && image.complete && image.naturalWidth > 0;
+      }),
+    )
+    .toBe(true);
+};
+
 const bootAccount = async (
   browser: Browser,
   label: string,
@@ -181,9 +195,7 @@ test("a listing and the cash intent reach a contact who saved the author back", 
       await expect(peer).toContainText("90 sat");
 
       await peer.click();
-      await expect(
-        shown(b.page.getByRole("img", { name: "Eggs from the garden" })),
-      ).toBeVisible();
+      await expectDecodedPhoto(b.page, "Eggs from the garden");
       await expect(b.page.getByTestId("listing-description")).toHaveText(
         "Free range.\nPick up in Brno.",
       );
@@ -248,9 +260,7 @@ test("a listing and the cash intent reach a contact who saved the author back", 
       await expect(
         a.page.getByRole("heading", { name: "Eggs from the garden" }),
       ).toBeVisible();
-      await expect(
-        shown(a.page.getByRole("img", { name: "Eggs from the garden" })),
-      ).toBeVisible();
+      await expectDecodedPhoto(a.page, "Eggs from the garden");
       await a.page.getByRole("button", { name: "Back" }).click();
       await expect(a.page).toHaveURL(chatUrl);
     });
