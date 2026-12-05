@@ -1,5 +1,6 @@
 import type { SharedListing } from "@linky-fit/linkstr";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
+import type { MessageContactsGroupAssignment } from "@linky-fit/linky-core/react/contacts/useNpubMessageContacts";
 import type { ChatMessageViewModel } from "@linky-fit/linky-core/lib/chatMessageViewModels";
 import { continuesRun } from "@linky-fit/linky-core/lib/chatMessageViewModels";
 import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
@@ -34,12 +35,13 @@ import {
   Stack,
   Text,
 } from "@linky-fit/ui";
-import { memo, useState, type ReactNode } from "react";
+import { memo, useMemo, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
 import { PrivateFileBubble } from "../files/PrivateFileBubble";
 import { PrivateImageBubble } from "../files/PrivateImageBubble";
 import { SharedListingCard } from "../collaboration/SharedListingCard";
 import { LinkPreviewCard } from "./LinkPreviewCard";
+import { MessageContactsGroupPicker } from "./MessageContactsGroupPicker";
 import { BankOfferCard } from "../proxy/BankOfferCard";
 import {
   CashuTokenAmount,
@@ -77,6 +79,7 @@ export interface ChatRowActions {
   onOpenActions: (message: LocalNostrMessage) => void;
   onReact: (message: LocalNostrMessage, emoji: string) => void;
   onOpenNpubContact: (npub: string) => void;
+  onAddNpubContacts: (npubs: ReadonlyArray<string>, messageId: string) => void;
   onCycleDisplayUnit: (() => void) | undefined;
   onMintIconError: (url: string) => void;
   onPayPaymentRequest: (
@@ -111,6 +114,8 @@ export interface ChatMessageRowProps {
   /** The wallet is busy, so an offer cannot be settled now. */
   readonly settleBankPaymentOfferDisabled: boolean;
   readonly actions: ChatRowActions;
+  /** The group offer for the contacts this message just saved, null for every other message. */
+  readonly contactsGroupAssignment: MessageContactsGroupAssignment | null;
   /** Whether the message has been on screen, after which its attachment and link preview load. */
   readonly shown: boolean;
 }
@@ -129,6 +134,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   canOpenBankPaymentOfferDetails,
   settleBankPaymentOfferDisabled,
   actions,
+  contactsGroupAssignment,
   shown,
 }: ChatMessageRowProps) {
   const [hovered, setHovered] = useState(false);
@@ -169,6 +175,27 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     : null;
   const showTime =
     !isIdentityChange && (!joinsNext || nextMinuteKey !== minuteKey);
+
+  const content = sharedListing?.note ?? message.content;
+  const unsavedNpubs = useMemo(() => {
+    if (
+      isOut ||
+      isDeleted ||
+      viewModel.paymentRequestInfo ||
+      viewModel.declineInfo ||
+      viewModel.bankPaymentOfferInfo ||
+      viewModel.privateImageInfo
+    )
+      return [];
+    const npubs = new Set<string>();
+    for (const [text] of content.matchAll(INLINE_ENTITY_PATTERN)) {
+      if (!MESSAGE_NPUB_PATTERN.test(text)) continue;
+      const npub = normalizeNpubIdentifier(text);
+      const contact = npub ? getNpubMessageContactInfo(npub) : null;
+      if (contact && !contact.isSaved) npubs.add(contact.npub);
+    }
+    return [...npubs];
+  }, [content, getNpubMessageContactInfo, isDeleted, isOut, viewModel]);
 
   const tokenPill = (
     info: CashuTokenMessageInfo,
@@ -499,6 +526,25 @@ export const ChatMessageRow = memo(function ChatMessageRow({
             </Stack>
           ) : null}
           {body()}
+          {unsavedNpubs.length > 1 ? (
+            <Button
+              size="sm"
+              variant="accent"
+              icon="Plus"
+              alignSelf="flex-start"
+              testID="chat-add-all-contacts"
+              onPress={() =>
+                actions.onAddNpubContacts(unsavedNpubs, message.id)
+              }
+            >
+              {t("addAllContacts")}
+            </Button>
+          ) : contactsGroupAssignment?.messageId === message.id ? (
+            <MessageContactsGroupPicker
+              assignment={contactsGroupAssignment}
+              t={t}
+            />
+          ) : null}
           {previewUrl ? (
             <LinkPreviewCard key={previewUrl} url={previewUrl} shown={shown} />
           ) : null}

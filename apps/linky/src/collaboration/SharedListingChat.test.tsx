@@ -44,6 +44,7 @@ const actions = (): ChatRowActions => ({
   onOpenActions: vi.fn(),
   onReact: vi.fn(),
   onOpenNpubContact: vi.fn(),
+  onAddNpubContacts: vi.fn(),
   onCycleDisplayUnit: undefined,
   onMintIconError: vi.fn(),
   onPayPaymentRequest: vi.fn(),
@@ -93,6 +94,7 @@ const renderRow = async (
       formatChatDayLabel={() => "Today"}
       formatDisplayedAmountText={(amount) => `${amount} sat`}
       getCashuTokenMessageInfo={() => null}
+      contactsGroupAssignment={null}
       getMintIconUrl={() => ({
         failed: false,
         host: null,

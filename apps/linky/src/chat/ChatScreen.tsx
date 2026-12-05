@@ -97,6 +97,7 @@ import { useWalletCommands } from "../wallet/useWalletCommands";
 import { useLoadedBalance } from "../wallet/useBalance";
 import { ChatComposer } from "./ChatComposer";
 import { ChatMessageRow, type ChatRowActions } from "./ChatMessageRow";
+import { useNpubMessageContacts } from "@linky-fit/linky-core/react/contacts/useNpubMessageContacts";
 import {
   AttachmentMessageActionsSheet,
   MessageActionsSheet,
@@ -242,6 +243,8 @@ function ConversationBody({
   );
   const openContactPay = useOpenContactPay(navigate);
   const openNpubContact = useOpenNpubMessageContact(navigate);
+  const { addNpubMessageContacts, contactsGroupAssignment } =
+    useNpubMessageContacts();
   const { addUnknownContactFromChat, blockUnknownContactFromChat } =
     useUnknownSenderActions(contact, navigate);
 
@@ -339,6 +342,7 @@ function ConversationBody({
     react: actions.react,
     decline: actions.declinePaymentRequest,
     openNpubContact,
+    addNpubMessageContacts,
     cycleDisplayCurrency,
     markMintIconFailed,
     walletCommands,
@@ -357,6 +361,8 @@ function ConversationBody({
       },
       onReact: (message, emoji) => latest.current.react(message, emoji),
       onOpenNpubContact: (npub) => latest.current.openNpubContact(npub),
+      onAddNpubContacts: (npubs, messageId) =>
+        latest.current.addNpubMessageContacts(npubs, messageId),
       onCycleDisplayUnit: canCycleUnit
         ? () => latest.current.cycleDisplayCurrency()
         : undefined,
@@ -555,6 +561,11 @@ function ConversationBody({
                 canOpenBankPaymentOfferDetails={!isUnknown}
                 settleBankPaymentOfferDisabled={balance?.cashuIsBusy ?? true}
                 actions={rowActions}
+                contactsGroupAssignment={
+                  contactsGroupAssignment?.messageId === viewModel.message.id
+                    ? contactsGroupAssignment
+                    : null
+                }
                 shown={shownIds.has(viewModel.message.id)}
               />
             )}
