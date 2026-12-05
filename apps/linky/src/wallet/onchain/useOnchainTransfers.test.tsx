@@ -8,7 +8,7 @@ import {
 } from "@linky-fit/linksync";
 import { encodeNpub, encodeNprofile } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
+import { RegistryContext } from "@linky-fit/linkstr-react";
 import { encodeTransferUpdateColumn } from "@linky-fit/onchain-transfer";
 import { Effect, Exit } from "effect";
 import React, { act } from "react";
@@ -28,7 +28,7 @@ import {
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import type { OnchainTransferPaymentOptions } from "@linky-fit/linky-core/state/wallet/walletCommands";
 
-const { navigateTo, payOnchainTransferPaymentRequest, saveNpubContact, state } =
+const { navigation, payOnchainTransferPaymentRequest, saveNpubContact, state } =
   vi.hoisted(() => {
     const state: {
       operator: OnchainOperator | null;
@@ -37,7 +37,10 @@ const { navigateTo, payOnchainTransferPaymentRequest, saveNpubContact, state } =
       repository: OnchainTransfersRepository | null;
     } = { operator: null, ownNprofile: null, rows: [], repository: null };
     return {
-      navigateTo: vi.fn<(action: unknown) => void>(),
+      navigation: {
+        push: vi.fn<(route: unknown) => void>(),
+        replace: vi.fn<(route: unknown) => void>(),
+      },
       payOnchainTransferPaymentRequest:
         vi.fn<
           (
@@ -90,6 +93,9 @@ vi.mock("@linky-fit/linky-core/react/contacts/useSaveNpubContact", () => ({
 vi.mock("@linky-fit/linky-core/react/wallet/useOwnNprofile", () => ({
   useOwnNprofile: () => state.ownNprofile,
 }));
+vi.mock("../../navigation/navigate", () => ({
+  useNavigate: () => navigation,
+}));
 vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
   useLinkstrCommands: () => ({
@@ -97,20 +103,14 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
   }),
 }));
 
-import {
-  useOnchainTransferCommands as useCoreOnchainTransferCommands,
-  useOnchainTransfersSync as useCoreOnchainTransfersSync,
-} from "@linky-fit/linky-core/react/wallet/useOnchainTransferCommands";
+import { useOnchainTransferCommands } from "@linky-fit/linky-core/react/wallet/useOnchainTransferCommands";
 import { useOnchainTransfers } from "@linky-fit/linky-core/react/wallet/useOnchainTransfers";
-
-/** The transfer hooks on the test's operator, opening screens through `navigateTo`. */
-const useOnchainTransfersSync = (): void =>
-  useCoreOnchainTransfersSync(state.operator);
-const useOnchainTransferCommands = () =>
-  useCoreOnchainTransferCommands(state.operator, {
-    openChat: (id) => navigateTo({ route: "chat", id }),
-    openTransfer: (id) => navigateTo({ route: "onchainTransfer", id }),
-  });
+import {
+  makeTestAppRegistry,
+  testPlatformPorts,
+} from "../../../test/webAppRegistry";
+import { OnchainTransfersSync } from "./OnchainTransfersSync";
+import { useOnchainCommands } from "./useOnchainCommands";
 
 const operatorIdentity = makeIdentity();
 state.operator = {
@@ -156,34 +156,39 @@ const storedOnchainSend = (
 
 interface Hook {
   transfers: readonly OnchainTransferView[];
-  commands: ReturnType<typeof useOnchainTransferCommands>;
+  commands: ReturnType<typeof useOnchainCommands>;
 }
 
-/** Renders the sync and, while `page` is true, a probe exposing the transfers and the commands; `rememberPaidSends` takes the core hook as the Expo app does. */
-const renderHook = async ({ rememberPaidSends = false } = {}) => {
+/** The core commands without the app's opt-in to remember the sends paid in this run. */
+const useCommandsForgettingPaidSends = () =>
+  useOnchainTransferCommands(state.operator, {
+    openChat: navigation.push,
+    openTransfer: navigation.replace,
+  });
+
+/** Renders the app's sync and, while `page` is true, a probe exposing the transfers and the app's commands; `rememberPaidSends: false` takes the core hook without the app's opt-in. */
+const renderHook = async ({ rememberPaidSends = true } = {}) => {
   const hook: { current: Hook | null } = { current: null };
-  const Sync = (): null => {
-    useOnchainTransfersSync();
-    return null;
-  };
   const Page = (): null => {
     const transfers = useOnchainTransfers();
-    const vite = useOnchainTransferCommands();
-    const expo = useCoreOnchainTransferCommands(state.operator, {
-      openChat: navigateTo,
-      openTransfer: navigateTo,
-      rememberPaidSends: true,
-    });
-    const commands = rememberPaidSends ? expo : vite;
+    const app = useOnchainCommands();
+    const forgetting = useCommandsForgettingPaidSends();
+    const commands = rememberPaidSends ? app : forgetting;
     React.useEffect(() => {
       hook.current = { transfers, commands };
     });
     return null;
   };
-  const registry = AtomRegistry.make();
+  const ports = testPlatformPorts();
+  const registry = makeTestAppRegistry({
+    ports: {
+      ...ports,
+      config: { ...ports.config, onchainOperator: state.operator },
+    },
+  });
   const tree = (page: boolean) => (
     <RegistryContext.Provider value={registry}>
-      <Sync />
+      <OnchainTransfersSync />
       {page ? <Page /> : null}
     </RegistryContext.Provider>
   );
@@ -194,7 +199,8 @@ const renderHook = async ({ rememberPaidSends = false } = {}) => {
 describe("useOnchainTransferCommands", () => {
   afterEach(() => {
     payOnchainTransferPaymentRequest.mockReset();
-    navigateTo.mockReset();
+    navigation.push.mockReset();
+    navigation.replace.mockReset();
     state.rows = [];
     state.repository = null;
     state.ownNprofile = null;
@@ -220,8 +226,8 @@ describe("useOnchainTransferCommands", () => {
     expect(saveNpubContact).not.toHaveBeenCalled();
     const [stored] = Effect.runSync(repository.all);
     if (stored === undefined) throw new Error("transfer not stored");
-    expect(navigateTo).toHaveBeenCalledWith({
-      route: "onchainTransfer",
+    expect(navigation.replace).toHaveBeenCalledWith({
+      kind: "onchainTransfer",
       id: stored.id,
     });
 

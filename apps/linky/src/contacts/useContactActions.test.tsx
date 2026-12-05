@@ -87,25 +87,12 @@ import {
 } from "@linky-fit/linky-core/react/contacts/useContactActions";
 import type { ContactsNavigate } from "@linky-fit/linky-core/react/contacts/contactsDestination";
 
-const navigateTo = vi.fn();
-
-/** Opens where a contacts action leaves the user, as a route of the old hash router. */
-const navigateToContactsDestination: ContactsNavigate = (destination) =>
-  navigateTo(
-    destination.kind === "contacts" ||
-      destination.kind === "contactNew" ||
-      destination.kind === "profile"
-      ? { route: destination.kind }
-      : destination.kind === "chat"
-        ? { route: "chat", id: destination.id }
-        : { route: destination.kind, id: destination.id },
-  );
+/** Where an action leaves the user; `useContactsNavigate`'s own test covers the screens each destination opens. */
+const navigateTo = vi.fn<ContactsNavigate>();
 const useBlockEditedContact = (id: ContactId | null) =>
-  useBlockEditedContactVia(id, navigateToContactsDestination);
-const useDeleteContact = () =>
-  useDeleteContactVia(navigateToContactsDestination);
-const useOpenContactCandidate = () =>
-  useOpenContactCandidateVia(navigateToContactsDestination);
+  useBlockEditedContactVia(id, navigateTo);
+const useDeleteContact = () => useDeleteContactVia(navigateTo);
+const useOpenContactCandidate = () => useOpenContactCandidateVia(navigateTo);
 
 const renderIntoDocument = (element: React.ReactElement) =>
   renderBare(
@@ -261,7 +248,7 @@ describe("useOpenContactCandidate", () => {
     await act(async () => seen.open!(candidate(npub)));
 
     expect(navigateTo).toHaveBeenCalledWith({
-      route: "chat",
+      kind: "chat",
       id: `unknown:${stranger.pubkey}`,
     });
     expect(seen.names?.[npub]).toBe("Stranger");
@@ -279,7 +266,7 @@ describe("useOpenContactCandidate", () => {
     );
 
     expect(navigateTo).toHaveBeenLastCalledWith({
-      route: "chat",
+      kind: "chat",
       id: withNpub.id,
     });
     await unmount();

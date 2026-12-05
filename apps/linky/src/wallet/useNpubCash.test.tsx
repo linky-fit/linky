@@ -9,10 +9,11 @@ import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
 import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
 import { useOwnedLightningAddresses } from "@linky-fit/linky-core/react/profile/useOwnedLightningAddresses";
 import { useApplyDefaultMint as useCoreApplyDefaultMint } from "@linky-fit/linky-core/react/wallet/useApplyDefaultMint";
+import { appConfig } from "../platform/config";
 
-/** `useApplyDefaultMint` at Linky's npubcash-server. */
+/** `useApplyDefaultMint` at the configured npubcash-server, as the mint screens apply it. */
 const useApplyDefaultMint = () =>
-  useCoreApplyDefaultMint("https://npub.linky.fit");
+  useCoreApplyDefaultMint(appConfig.npubCash.serverUrl);
 
 const { pushToast, setDefaultMint, setStatus } = vi.hoisted(() => ({
   pushToast: vi.fn(),

@@ -16,11 +16,16 @@ import {
   type UseScannedTextHandlerParams,
 } from "@linky-fit/linky-core/react/wallet/useScannedTextHandler";
 import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
+import { appConfig } from "../platform/config";
 
-/** The handler on no LNURL proxy, navigating with the test's `navigate`. */
+/** The handler on the app's LNURL proxy, as WalletSync wires it; `walletNavigation`'s tests cover the screens its destinations open. */
 const useScannedTextHandler = <TContact extends ContactRowLike>(
   params: Omit<UseScannedTextHandlerParams<TContact>, "lnurlProxyOrigin">,
-) => useCoreScannedTextHandler({ ...params, lnurlProxyOrigin: null });
+) =>
+  useCoreScannedTextHandler({
+    ...params,
+    lnurlProxyOrigin: appConfig.lnurlProxyOrigin,
+  });
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";
 import { optimizeCaseInsensitiveQrPayload } from "@linky-fit/linky-core/utils/qrPayload";

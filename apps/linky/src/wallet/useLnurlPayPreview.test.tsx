@@ -7,10 +7,11 @@ import {
   type LnurlPayPreviewResult,
 } from "@linky-fit/linky-core/react/wallet/useLnurlPayPreview";
 import type { LnurlPayPreview } from "@linky-fit/linkshu";
+import { appConfig } from "../platform/config";
 
-/** The preview without an LNURL proxy. */
+/** The preview through the app's LNURL proxy, as the pay screens load it. */
 const useLnurlPayPreview = (paymentTarget: string): LnurlPayPreviewResult =>
-  useCoreLnurlPayPreview(paymentTarget, null);
+  useCoreLnurlPayPreview(paymentTarget, appConfig.lnurlProxyOrigin);
 
 const renderPreviewHook = (target: string) => {
   const results: LnurlPayPreviewResult[] = [];

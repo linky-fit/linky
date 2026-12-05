@@ -1,13 +1,12 @@
-// @vitest-environment jsdom
 import { createEvoluDeps, createRun } from "@evolu/web";
 import { Effect } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   makeTestAppRegistry,
-  testPlatformPorts as makeWebPlatformPorts,
   signedInSession,
 } from "../../test/webAppRegistry";
+import { makePlatformPorts } from "../platform/ports";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import {
   AppMnemonicUnreadable,
@@ -43,7 +42,7 @@ const boot = async (
   appMnemonic: string | null = null,
   evoluRelayDefaults: string[] = [],
 ) => {
-  const ports = makeWebPlatformPorts();
+  const ports = makePlatformPorts();
   const registry = makeTestAppRegistry({
     ports: { ...ports, config: { ...ports.config, evoluRelayDefaults } },
     session: signedInSession({ appMnemonic }),
@@ -131,7 +130,7 @@ describe("session database", () => {
   it("propagates memoryOnly and derives hasEvoluRelay from valid WebSocket transports", async () => {
     const { store } = makeTestLinkyStore();
     openLinkyStore.mockResolvedValue(store);
-    const ports = makeWebPlatformPorts();
+    const ports = makePlatformPorts();
     const registry = makeTestAppRegistry({
       ports: {
         ...ports,

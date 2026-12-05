@@ -92,12 +92,10 @@ import {
   siteLoginBusyAtom,
   siteLoginDoneAtom,
 } from "@linky-fit/linky-core/state/shell/confirmations";
-import { nostrRelayConfigFromEnv } from "@linky-fit/linky-core/platform/appConfig";
 import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
+import { appConfig } from "../platform/config";
 
-const { isRelayUrl } = makeNostrRelays(
-  nostrRelayConfigFromEnv(undefined, false),
-);
+const { isRelayUrl } = makeNostrRelays(appConfig.nostrRelays);
 
 const parsed = parseNostrConnectUri(
   `nostrconnect://${makeIdentity().pubkey}?relay=wss%3A%2F%2Frelay.example.com&secret=s3cr3t&name=Example&url=https%3A%2F%2Fexample.com&perms=sign_event%3A24139`,

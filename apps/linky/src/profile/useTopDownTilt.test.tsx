@@ -2,16 +2,16 @@ import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import { useTopDownTilt as useCoreTopDownTilt } from "@linky-fit/linky-core/react/useTopDownTilt";
-import { subscribeBrowserGravityY } from "../platform/deviceMotion.web";
+import { subscribeGravityY } from "../platform/motionSensors";
 
-/** The tilt from the browser's motion events. */
+/** The tilt from the platform's motion sensors, as TiltShareWatcher reads it. */
 const useTopDownTilt = (params: {
   enabled: boolean;
   onChange: (topDown: boolean) => void;
 }): void =>
   useCoreTopDownTilt({
     ...params,
-    subscribeGravityY: subscribeBrowserGravityY,
+    subscribeGravityY,
   });
 
 const Harness = ({
