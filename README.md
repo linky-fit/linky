@@ -84,7 +84,6 @@ Requirements: Bun and Docker (local Nostr relay, Evolu relay, FakeWallet Cashu m
 ```bash
 bun install
 bun run dev           # Docker stack, Linky web app on :5290, push service on :8787
-bun run dev:vite      # the same with the Vite app on :5173
 bun run fazole:dev    # Fazole app on :5280; needs the Docker stack `bun run dev` starts
 bun run onchain-operator:dev  # on-chain operator console on :5295; also needs `bun run bitcoin:up`
 bun run test          # unit tests in every workspace

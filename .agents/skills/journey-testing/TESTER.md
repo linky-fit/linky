@@ -67,7 +67,7 @@ To test Linky with a mature Evolu database (~80 subscribed shards across `cashu`
 - **Production.** The browser blocks Linky's and Fazole's production hosts and the production mints. A journey that needs one fails here. Record it as not run.
 - **Last release.** Its origins run the released builds, which predate parts of this stack. Until a release contains them, the released Linky exposes the `window.__linkyE2E` test hooks, which you leave alone, the released Fazole cannot reach a bank, because it only knows the real MONETA, which the stack blocks, and uploads fail on both because they target Primal, which the browser blocks.
 
-Nothing here covers push delivery to a device, proxy payments, Nearby, the native shells or Safari on an iPhone.
+Nothing here covers push delivery to a device, proxy payments, Nearby, the phone apps or Safari on an iPhone.
 
 ## Not bugs
 
