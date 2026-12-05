@@ -444,6 +444,9 @@ public final class BeaconService extends Service {
 
 	private void stopRadio() {
 		main.removeCallbacks(cycleFrames);
+		// Stopping a set never throws, while stopScan can once the adapter is turning off.
+		stopContactSet();
+		stopIdentitySet();
 		try {
 			if (gatt != null) {
 				gatt.close();
@@ -451,10 +454,8 @@ public final class BeaconService extends Service {
 			if (scanner != null) {
 				scanner.stopScan(scanCallback);
 			}
-			stopContactSet();
-			stopIdentitySet();
 		} catch (IllegalStateException ignored) {
-			// The adapter already went down and took the scan and advertising sets with it.
+			// The adapter is going down and takes the scan with it.
 		}
 		contactCallback = null;
 		contactSet = null;

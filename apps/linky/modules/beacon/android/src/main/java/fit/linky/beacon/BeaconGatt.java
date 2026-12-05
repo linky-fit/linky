@@ -159,11 +159,13 @@ final class BeaconGatt {
 	}
 
 	void close() {
+		if (server != null) {
+			BeaconService.stops(service).stopRequested(advertisingCallback);
+			advertiser.stopAdvertisingSet(advertisingCallback);
+		}
 		new ArrayList<>(handshakes).forEach(handshake -> handshake.finish("closed"));
 		if (server != null) {
 			server.close();
-			BeaconService.stops(service).stopRequested(advertisingCallback);
-			advertiser.stopAdvertisingSet(advertisingCallback);
 		}
 	}
 
