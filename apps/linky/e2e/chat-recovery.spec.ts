@@ -4,8 +4,8 @@ import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { addContactByNpub } from "./helpers/contacts";
 import { stubFiatRates } from "./helpers/network";
 import { watchAppErrors, expectNoBootErrorPanel } from "./helpers/diagnostics";
-import { onExpoBuild } from "./helpers/routes";
-import { guided, shown } from "./helpers/targets";
+import { shown } from "./helpers/targets";
+import { visible } from "./helpers/expoAccounts";
 
 /** The chat's messages; the Expo app keeps the screens below the chat mounted and hidden. */
 const chatMessages = (page: Page): Locator =>
@@ -14,34 +14,23 @@ const chatMessages = (page: Page): Locator =>
 const chatBubbles = (page: Page): Locator =>
   shown(page.getByTestId("chat-bubble"));
 
-/** Opens a message's action and picks `name`: the Vite app's dialog, the Expo app's sheet rows. */
+/** Opens a message's actions and picks `name` from the sheet's rows. */
 const messageAction = async (message: Locator, name: string) => {
   await message.getByTestId("chat-bubble").click({ button: "right" });
   const page = message.page();
-  await (
-    onExpoBuild()
-      ? page
-          .locator('[data-testid="message-action"]:visible')
-          .filter({ hasText: name })
-      : page
-          .getByRole("dialog", { name: "Message actions" })
-          .getByRole("button", { name, exact: true })
-  ).click();
+  await page
+    .locator('[data-testid="message-action"]:visible')
+    .filter({ hasText: name })
+    .click();
 };
 
 /** The 👍 of the reactions a right click on a message offers. */
 const thumbsUp = (page: Page): Locator =>
-  onExpoBuild()
-    ? page.getByRole("button", { exact: true, name: "👍" })
-    : page
-        .getByRole("group", { name: "React" })
-        .getByRole("button", { name: "👍", exact: true });
+  page.getByRole("button", { exact: true, name: "👍" });
 
 /** The chat's scrolling list of messages. */
 const messageLog = (page: Page): Locator =>
-  onExpoBuild()
-    ? page.locator('[data-testid="chat-messages"]:visible')
-    : page.getByRole("log");
+  page.locator('[data-testid="chat-messages"]:visible');
 
 test("chat reaches a peer, edit and reaction survive reload with the service worker active", async ({
   browser,
@@ -79,8 +68,8 @@ test("chat reaches a peer, edit and reaction survive reload with the service wor
     await addContactByNpub(a.page, b.identity.npub);
     await addContactByNpub(b.page, a.identity.npub);
     await test.step("send and edit reach the second browser", async () => {
-      await guided(a.page, "chat-input").fill("Audit smoke original");
-      await guided(a.page, "chat-send").click();
+      await visible(a.page, "chat-input").fill("Audit smoke original");
+      await visible(a.page, "chat-send").click();
       await expect(
         chatBubbles(b.page).filter({ hasText: "Audit smoke original" }),
       ).toBeVisible();
@@ -97,13 +86,9 @@ test("chat reaches a peer, edit and reaction survive reload with the service wor
         chatMessages(a.page).filter({ hasText: "Audit smoke original" }),
         "Edit",
       );
-      await guided(a.page, "chat-input").fill("Audit smoke edited");
-      // The Vite app saves an edit with its own button, the Expo app with send.
-      await (
-        onExpoBuild()
-          ? guided(a.page, "chat-send")
-          : a.page.getByRole("button", { name: "Save", exact: true })
-      ).click();
+      await visible(a.page, "chat-input").fill("Audit smoke edited");
+      // The composer saves an edit with send.
+      await visible(a.page, "chat-send").click();
       await expect(
         chatMessages(b.page).filter({ hasText: "Audit smoke edited" }),
       ).toContainText("edited");
@@ -176,8 +161,8 @@ test("chat reaches a peer, edit and reaction survive reload with the service wor
     });
     await test.step("a long unbroken message wraps and the newest message opens in view, scrolling up to the composer", async () => {
       const unbroken = "x".repeat(300);
-      await guided(a.page, "chat-input").fill(unbroken);
-      await guided(a.page, "chat-send").click();
+      await visible(a.page, "chat-input").fill(unbroken);
+      await visible(a.page, "chat-send").click();
       await expect(
         chatBubbles(b.page).filter({ hasText: unbroken }),
       ).toBeVisible();
@@ -205,7 +190,7 @@ test("chat reaches a peer, edit and reaction survive reload with the service wor
           }),
         )
         .toBe(true);
-      const composerTop = await guided(b.page, "chat-input").evaluate(
+      const composerTop = await visible(b.page, "chat-input").evaluate(
         (input) => input.getBoundingClientRect().top,
       );
       const logBottom = await log.evaluate(

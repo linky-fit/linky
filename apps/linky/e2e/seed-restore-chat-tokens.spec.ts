@@ -32,7 +32,7 @@ import {
 } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { EVOLU_RELAY_URL } from "./helpers/stack";
-import { onExpoBuild, openRoute, routeOf } from "./helpers/routes";
+import { openRoute, routeOf } from "./helpers/routes";
 import { shown } from "./helpers/targets";
 import { topUp } from "./helpers/wallet";
 import { mintUrl } from "../../../packages/linkshu/tests/integration/helpers";
@@ -81,23 +81,13 @@ const sendTokenInChat = async (page: Page, sat: number): Promise<void> => {
     await shown(page.getByRole("button", { exact: true, name: digit })).click();
   }
   await shown(page.getByRole("button", { exact: true, name: "Issue" })).click();
-  if (onExpoBuild()) {
-    await expect
-      .poll(() => routeOf(page))
-      .toMatch(/^wallet\/token\/[0-9a-f]{16}$/);
-    await shown(page.getByRole("button", { name: "Send to Contact" })).click();
-    await expect.poll(() => routeOf(page)).toBe("contacts");
-    await shown(page.locator("[data-testid=contact-row-saved]"))
-      .first()
-      .click();
-    await expect.poll(() => routeOf(page)).toMatch(/^chat\/[0-9a-f]{16}$/);
-    return;
-  }
-  await expect(page).toHaveURL(/#wallet\/token\/(?!emit$)[A-Za-z0-9_-]+$/);
-  await page.getByRole("button", { name: "Send to Contact" }).click();
-  await page.waitForURL(/#contacts$/);
-  await page.locator("[data-guide='contact-card']").first().click();
-  await page.waitForURL(/#chat\/[^/]+$/);
+  await expect
+    .poll(() => routeOf(page))
+    .toMatch(/^wallet\/token\/[0-9a-f]{16}$/);
+  await shown(page.getByRole("button", { name: "Send to Contact" })).click();
+  await expect.poll(() => routeOf(page)).toBe("contacts");
+  await shown(page.locator("[data-testid=contact-row-saved]")).first().click();
+  await expect.poll(() => routeOf(page)).toMatch(/^chat\/[0-9a-f]{16}$/);
 };
 
 /** Records every receive status the page renders, however briefly. */
@@ -167,11 +157,10 @@ const openReplayedChat = async (page: Page): Promise<void> => {
   await openRoute(page, "wallet");
   await waitForNetworkReady(page);
   await openRoute(page, "contacts");
-  await expect(
-    shown(
-      page.locator("[data-guide='contact-card'], [data-testid^=contact-row-]"),
-    ),
-  ).toHaveCount(1, { timeout: 60_000 });
+  await expect(shown(page.locator("[data-testid^=contact-row-]"))).toHaveCount(
+    1,
+    { timeout: 60_000 },
+  );
 };
 
 const receiveStatuses = (page: Page) =>

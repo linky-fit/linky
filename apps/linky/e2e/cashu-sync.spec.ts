@@ -18,7 +18,7 @@ import {
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates } from "./helpers/network";
 import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
-import { onExpoBuild, openRoute } from "./helpers/routes";
+import { openRoute } from "./helpers/routes";
 import { shown } from "./helpers/targets";
 import { availableProofs, topUp } from "./helpers/wallet";
 
@@ -195,17 +195,11 @@ test("token recovery buttons find missing funds and reclaim handed-out proofs", 
     /^62\s*sat$/,
     /^0\s*sat$/,
   ]);
-  const available = onExpoBuild()
-    ? availableProofs(page)
-    : page.locator('[aria-label="Available"]');
-  const handedOut = onExpoBuild()
-    ? shown(page.getByTestId("proof-section-title")).filter({
-        hasText: "Handed out ·",
-      })
-    : page.locator('[aria-label="Handed out"]');
-  const availableTitle = onExpoBuild()
-    ? available
-    : available.getByTestId("proof-section-title");
+  const available = availableProofs(page);
+  const handedOut = shown(page.getByTestId("proof-section-title")).filter({
+    hasText: "Handed out ·",
+  });
+  const availableTitle = available;
   await page.getByRole("button", { name: "Issue", exact: true }).click();
   await page.getByRole("button", { name: "1", exact: true }).click();
   await page.getByRole("button", { name: "6", exact: true }).click();

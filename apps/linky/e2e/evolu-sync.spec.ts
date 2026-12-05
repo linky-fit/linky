@@ -8,7 +8,7 @@ import { isHydrated } from "./helpers/linkyHooks";
 import { stubFiatRates } from "./helpers/network";
 import { watchAppErrors } from "./helpers/diagnostics";
 import { sendDirectMessage, watchNostrInbox } from "./helpers/relay";
-import { expectRoute, onExpoBuild, openRoute } from "./helpers/routes";
+import { expectRoute, openRoute } from "./helpers/routes";
 import { EVOLU_RELAY_URL, isNostrRelay } from "./helpers/stack";
 
 test("an unknown sender's message reaches a device that has no Nostr relay, and moves when the sender is added", async ({
@@ -59,22 +59,13 @@ test("an unknown sender's message reaches a device that has no Nostr relay, and 
 
     await test.step("adding the sender moves the message onto the contact on both devices", async () => {
       await unknownCard(nostrDevice.page).click();
-      // The Expo contacts list below the chat has its own "Add contact" button.
-      await (
-        onExpoBuild()
-          ? visible(nostrDevice.page, "chat-unknown-add")
-          : nostrDevice.page.getByRole("button", {
-              name: "Add contact",
-              exact: true,
-            })
-      ).click();
+      // The contacts list below the chat has its own "Add contact" button.
+      await visible(nostrDevice.page, "chat-unknown-add").click();
       // Adding opens the contact's chat once the contact is saved.
-      if (onExpoBuild())
-        await expectRoute(
-          nostrDevice.page,
-          `chat/${await savedContactId(nostrDevice.page, unknownSender.npub)}`,
-        );
-      else await expect(nostrDevice.page).toHaveURL(/#chat\/(?!unknown)[^/]+$/);
+      await expectRoute(
+        nostrDevice.page,
+        `chat/${await savedContactId(nostrDevice.page, unknownSender.npub)}`,
+      );
       await expect(
         nostrDevice.page.getByTestId("chat-bubble").filter({ hasText: text }),
       ).toBeVisible();
@@ -83,9 +74,7 @@ test("an unknown sender's message reaches a device that has no Nostr relay, and 
         timeout: 30_000,
       });
       await evoluOnlyDevice.page
-        .locator(
-          "[data-guide='contact-card'], [data-testid^=contact-row-]:visible",
-        )
+        .locator("[data-testid^=contact-row-]:visible")
         .first()
         .click();
       await expect(
@@ -129,12 +118,10 @@ test("the Evolu wait status reserves space below the mobile navigation", async (
     },
   );
   await page.goto("/#contacts");
-  // The Expo app keeps the tabs it opened in the page, each screen with its own top bar and status.
-  const screen = onExpoBuild()
-    ? page
-        .getByTestId("app-screen")
-        .filter({ has: page.getByRole("heading", { name: "Contacts" }) })
-    : page;
+  // The app keeps the tabs it opened in the page, each screen with its own top bar and status.
+  const screen = page
+    .getByTestId("app-screen")
+    .filter({ has: page.getByRole("heading", { name: "Contacts" }) });
   const status = screen.getByRole("status").filter({
     hasText: "Waiting for the Evolu relay",
   });
@@ -159,10 +146,8 @@ test("the Evolu wait status reserves space below the mobile navigation", async (
   expect(content!.y).toBeGreaterThanOrEqual(banner!.y + banner!.height);
   await expect(status.getByRole("progressbar")).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 800 });
-  // The Expo app keeps one layout and puts the status inside each screen's frame.
-  const desktopLayout = onExpoBuild()
-    ? screen.getByTestId("page-frame")
-    : page.getByTestId("desktop-layout");
+  // The app keeps one layout and puts the status inside each screen's frame.
+  const desktopLayout = screen.getByTestId("page-frame");
   await expect(desktopLayout).toBeVisible();
   // The resize swaps the full-width status for the inset one, so measure once the wide layout has settled.
   await expect

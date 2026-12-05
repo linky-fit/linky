@@ -14,7 +14,7 @@ import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { mintUrl } from "../../../packages/linkshu/tests/integration/helpers";
 
 /**
- * The lanes are seeded through `window.__linkyE2E` (a VITE_E2E build hook)
+ * The lanes are seeded through `window.__linkyE2E` (an EXPO_PUBLIC_E2E build hook)
  * with rows written straight under the legacy lane owners, the way an
  * older app version writes them, so the spec keeps working once the app
  * itself stops writing to the lanes (#384 to #387).

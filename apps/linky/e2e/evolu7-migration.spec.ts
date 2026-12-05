@@ -1,5 +1,6 @@
 // Moving to Evolu 8 must keep what the Evolu 7 release stored on a device.
-// Each test runs the Evolu 7 build, then this build on the same origin and
+// Each test runs the Evolu 7 build, a Vite build that routes by `#` and marks
+// its controls with `data-guide`, then this build on the same origin and
 // browser profile. It needs that build's files, made with the stack's
 // endpoints, in LINKY_E2E_EVOLU7_DIST; the Evolu 8 release notes in
 // docs/releases.md say how to build them. Without it the tests skip.
@@ -13,12 +14,11 @@ import {
   setBaseStorage,
 } from "./helpers/appState";
 import { EVOLU_WORKER_BUNDLE } from "./helpers/bundles";
-import { addContactByNpub } from "./helpers/contacts";
+import { addContactByNpub, savedContactRows } from "./helpers/contacts";
 import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { EVOLU_RELAY_URL } from "./helpers/stack";
-import { topUp } from "./helpers/wallet";
 
 const evolu7Dist = process.env.LINKY_E2E_EVOLU7_DIST;
 
@@ -97,11 +97,60 @@ const openDevice = async (
   return { page, errors };
 };
 
-/** This build logs how it opened Evolu; the Evolu 7 build does not. */
+/** Waits until this build's shell has mounted, which it does once Evolu is open; the Evolu 7 build has no such hook. */
 const expectThisBuild = (page: Page) =>
-  page.waitForEvent("console", (message) =>
-    message.text().startsWith("[linky][boot] evolu opened"),
+  expect
+    .poll(() =>
+      page
+        .evaluate(() => {
+          const hooks: unknown = Reflect.get(window, "__linkyE2E");
+          const mounts: unknown =
+            typeof hooks === "object" && hooks !== null
+              ? Reflect.get(hooks, "shellMounts")
+              : null;
+          return typeof mounts === "function" ? Number(mounts()) : 0;
+        })
+        .catch(() => 0),
+    )
+    .toBeGreaterThan(0);
+
+/** The Evolu 7 build's saved contact cards. */
+const evolu7Contacts = (page: Page) =>
+  page.locator("[data-guide='contact-card']");
+
+/** Tops the Evolu 7 build's wallet up from the local mint, whose FakeWallet pays the invoice on its own. */
+const evolu7TopUp = async (page: Page, sats: number) => {
+  await page.goto("/#wallet/topup");
+  for (const digit of String(sats))
+    await page.getByRole("button", { exact: true, name: digit }).click();
+  const quoteCreated = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/v1/mint/quote/bolt11",
+    { timeout: 60_000 },
   );
+  await page.locator("[data-guide='topup-show-invoice']").click();
+  await quoteCreated;
+  await page.goto("/#wallet");
+};
+
+/** Saves `npub` in the Evolu 7 build and opens its chat. */
+const evolu7AddContact = async (page: Page, npub: string) => {
+  await page.goto("/#contacts");
+  const cards = evolu7Contacts(page);
+  const previousCount = await cards.count();
+  await page.locator("[data-guide='contact-add-button']").first().click();
+  await page.waitForURL(/#contact\/new$/);
+  const search = page.locator("[data-guide='contact-search-input']");
+  await search.fill(npub);
+  await search.press("Enter");
+  await page
+    .getByRole("button", { exact: true, name: "Add" })
+    .click({ timeout: 30_000 });
+  await expect(cards).toHaveCount(previousCount + 1);
+  await cards.first().click();
+  await page.waitForURL(/#chat\/[^/]+$/);
+};
 
 const expectMigrated = async (page: Page, label: string) => {
   await expect.poll(() => evolu7Directories(page)).toEqual([]);
@@ -129,9 +178,9 @@ test("an account's contacts, messages and wallet move from Evolu 7", async ({
     await test.step("the Evolu 7 build stores a contact, a message and ecash", async () => {
       await page.goto("/#wallet");
       await expect(page.getByLabel("Available balance")).toBeVisible();
-      await topUp(page, 210);
+      await evolu7TopUp(page, 210);
       await expect.poll(() => readBalanceSat(page)).toBe(210);
-      await addContactByNpub(page, (await createSeedIdentity()).npub);
+      await evolu7AddContact(page, (await createSeedIdentity()).npub);
       await page.locator('[data-guide="chat-input"]').fill(message);
       await page.locator('[data-guide="chat-send"]').click();
       await expect(
@@ -161,7 +210,6 @@ test("an account's contacts, messages and wallet move from Evolu 7", async ({
         await new Promise<void>((resolve) => (releaseWorker = resolve));
         await route.continue();
       });
-      const opened = expectThisBuild(page);
       // A new hash alone would keep the Evolu 7 document.
       await page.reload();
       await expect(
@@ -172,13 +220,15 @@ test("an account's contacts, messages and wallet move from Evolu 7", async ({
         contentType: "image/png",
       });
       releaseWorker();
-      await opened;
+      await expectThisBuild(page);
       await page.unroute(EVOLU_WORKER_BUNDLE);
       await page.goto("/#contacts");
-      await expect(page.locator('[data-guide="contact-card"]')).toHaveCount(1);
-      await page.locator('[data-guide="contact-card"]').click();
+      await expect(savedContactRows(page)).toHaveCount(1);
+      await savedContactRows(page).click();
       await expect(
-        page.getByTestId("chat-bubble").filter({ hasText: message }),
+        page
+          .locator("[data-testid=chat-bubble]:visible")
+          .filter({ hasText: message }),
       ).toBeVisible();
       await page.goto("/#wallet");
       await expect.poll(() => readBalanceSat(page)).toBe(210);
@@ -209,22 +259,20 @@ test("a session without an app mnemonic keeps the owner Evolu 7 created", async 
     const stopEvolu7 = await serveEvolu7Build(page, origin);
 
     await test.step("the Evolu 7 build stores a contact in linky-anon", async () => {
-      await page.goto("/#contacts");
-      await addContactByNpub(page, (await createSeedIdentity()).npub);
+      await evolu7AddContact(page, (await createSeedIdentity()).npub);
       expect(await evolu7Directories(page)).toEqual([".linky-anon"]);
     });
 
     await test.step("this build opens that owner with the contact", async () => {
       await stopEvolu7();
-      const opened = expectThisBuild(page);
       // A new hash alone would keep the Evolu 7 document.
       await page.reload();
-      await opened;
+      await expectThisBuild(page);
       await page.goto("/#contacts");
-      await expect(page.locator('[data-guide="contact-card"]')).toHaveCount(1);
+      await expect(savedContactRows(page)).toHaveCount(1);
       await expectMigrated(page, "anon");
       await page.reload();
-      await expect(page.locator('[data-guide="contact-card"]')).toHaveCount(1);
+      await expect(savedContactRows(page)).toHaveCount(1);
       errors.assertClean();
     });
   } finally {
@@ -254,20 +302,17 @@ test("an Evolu 7 device and an Evolu 8 device of one account sync through the re
       ),
     );
     await serveEvolu7Build(old.page, origin);
-    const contacts = (page: Page) =>
-      page.locator('[data-guide="contact-card"]');
 
     await test.step("a contact the Evolu 7 device adds reaches the Evolu 8 device", async () => {
-      await old.page.goto("/#contacts");
-      await addContactByNpub(old.page, (await createSeedIdentity()).npub);
+      await evolu7AddContact(old.page, (await createSeedIdentity()).npub);
       await current.page.goto("/#contacts");
-      await expect(contacts(current.page)).toHaveCount(1);
+      await expect(savedContactRows(current.page)).toHaveCount(1);
     });
 
     await test.step("a contact the Evolu 8 device adds reaches the Evolu 7 device", async () => {
       await addContactByNpub(current.page, (await createSeedIdentity()).npub);
       await old.page.goto("/#contacts");
-      await expect(contacts(old.page)).toHaveCount(2);
+      await expect(evolu7Contacts(old.page)).toHaveCount(2);
       current.errors.assertClean();
     });
   } finally {

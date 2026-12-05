@@ -24,8 +24,9 @@ import {
   type SeedIdentity,
 } from "./identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./network";
-import { expectRoute, onExpoBuild, openRoute } from "./routes";
-import { guided, shown } from "./targets";
+import { visible } from "./expoAccounts";
+import { expectRoute, openRoute } from "./routes";
+import { shown } from "./targets";
 import { topUp } from "./wallet";
 
 interface Account {
@@ -158,33 +159,25 @@ export const enterAmount = async (
 export const openForm = async (page: Page): Promise<void> => {
   await openRoute(page, "wallet/history");
   await shown(page.getByTestId("recurring-add-button")).click();
-  if (onExpoBuild()) await expectRoute(page, "wallet/recurring/new");
-  else await expect(page).toHaveURL(/#wallet\/recurring\/new$/);
+  await expectRoute(page, "wallet/recurring/new");
   await shown(page.getByTestId("recurring-picker-contact")).click();
 };
 
-/** Where the open recurring payment lives: the Vite app's hash, the Expo app's path. */
-export const orderLocation = (page: Page): string =>
-  onExpoBuild() ? new URL(page.url()).pathname : new URL(page.url()).hash;
-
-/** Opens the recurring payment `saveOrder` returned the location of; the Expo app salts that path per device, so it opens the order by its id. */
-export const gotoOrder = async (page: Page, location: string) => {
-  if (onExpoBuild())
-    await openRoute(page, `wallet/recurring/${(await readOrder(page)).id}`);
-  else await page.goto(`/${location}`);
+/** Opens the one recurring payment by its id, as its path is salted per device. */
+export const gotoOrder = async (page: Page) => {
+  await openRoute(page, `wallet/recurring/${(await readOrder(page)).id}`);
 };
 
 /** Waits until the wallet history shows. */
 export const expectHistory = async (page: Page): Promise<void> => {
-  if (onExpoBuild()) await expectRoute(page, "wallet/history");
-  else await expect(page).toHaveURL(/#wallet\/history$/);
+  await expectRoute(page, "wallet/history");
 };
 
 /** Saves the open form; its first payment stays hours ahead until `makeDue` moves it. */
 export const saveOrder = async (
   page: Page,
   amount = ORDER_SAT,
-): Promise<string> => {
+): Promise<void> => {
   await enterAmount(page, amount);
   await page.getByRole("radio", { name: "Daily", exact: true }).click();
   await page
@@ -198,12 +191,9 @@ export const saveOrder = async (
   await expect(card).toHaveCount(1);
   await expect(card).toContainText("daily");
   await card.click();
-  if (onExpoBuild())
-    await expect
-      .poll(() => new URL(page.url()).pathname)
-      .toMatch(/^\/wallet\/recurring\/[^/]+$/);
-  else await expect(page).toHaveURL(/#wallet\/recurring\/[^/]+$/);
-  return orderLocation(page);
+  await expect
+    .poll(() => new URL(page.url()).pathname)
+    .toMatch(/^\/wallet\/recurring\/[^/]+$/);
 };
 
 const OrderState = Schema.Struct({
@@ -299,23 +289,17 @@ export const invoicePaid = async (
 /** Saves a contact that has only `LIGHTNING_ADDRESS`, so payments to it go over Lightning. */
 export const addLightningContact = async (page: Page): Promise<void> => {
   await openRoute(page, "contacts");
-  await guided(page, "contact-add-button").first().click();
-  if (onExpoBuild()) await expectRoute(page, "contact/new");
-  else await page.waitForURL(/#contact\/new$/);
-  const search = guided(page, "contact-search-input");
+  await visible(page, "contact-add-button").first().click();
+  await expectRoute(page, "contact/new");
+  const search = visible(page, "contact-search-input");
   await search.fill(LIGHTNING_ADDRESS);
   await search.press("Enter");
   await page
     .getByRole("button", { name: "Save lightning address", exact: true })
     .click({ timeout: 30_000 });
-  if (onExpoBuild()) {
-    // The Expo form saves from its top bar.
-    await guided(page, "contact-save").click();
-    await expectRoute(page, "contacts");
-    return;
-  }
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.waitForURL(/#(?:contacts)?$/, { timeout: 20_000 });
+  // The form saves from its top bar.
+  await visible(page, "contact-save").click();
+  await expectRoute(page, "contacts");
 };
 
 export const triggerSchedulerPass = async (page: Page): Promise<void> => {
@@ -395,10 +379,7 @@ export const expectReceived = async (
 export const detailValue = (page: Page, label: string) =>
   shown(page.getByLabel(label, { exact: true }));
 
-export const expectPaidHistory = async (
-  page: Page,
-  hash: string,
-): Promise<void> => {
+export const expectPaidHistory = async (page: Page): Promise<void> => {
   await openRoute(page, "wallet/history");
   const pill = shown(page.getByTestId("transaction-recurring-pill"));
   await expect(pill).toHaveText("daily");
@@ -408,9 +389,7 @@ export const expectPaidHistory = async (
   await shown(
     page.getByRole("button", { name: "Recurring payment", exact: true }),
   ).click();
-  if (onExpoBuild())
-    await expectRoute(page, `wallet/recurring/${(await readOrder(page)).id}`);
-  else await expect.poll(() => new URL(page.url()).hash).toBe(hash);
+  await expectRoute(page, `wallet/recurring/${(await readOrder(page)).id}`);
   await expect(detailValue(page, "Payments made")).toHaveText("1");
   await expect(detailValue(page, "Last payment")).toContainText("paid");
 };

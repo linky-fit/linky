@@ -112,8 +112,7 @@ bun run bitcoin:down                          # stop it; chain and wallets stay 
 End-to-end tests (Playwright against a Docker stack owned by the checkout, so worktrees can run them side by side):
 
 ```bash
-bun run e2e expo     # the app suite (apps/linky/e2e) on the Expo web build; extra args go to Playwright
-bun run e2e          # the same suite on the Vite build of apps/linky-app
+bun run e2e          # the app suite (apps/linky/e2e) on its web build; extra args go to Playwright
 bun run e2e site     # linky-site suite
 bun run e2e down     # stop the stack and drop its data
 ```

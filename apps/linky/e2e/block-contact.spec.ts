@@ -26,7 +26,7 @@ import {
   waitForMuteListOnRelay,
   watchNostrInbox,
 } from "./helpers/relay";
-import { expectRoute, onExpoBuild, openRoute } from "./helpers/routes";
+import { expectRoute, openRoute } from "./helpers/routes";
 
 test.use({ actionTimeout: 20_000 });
 
@@ -71,8 +71,7 @@ test("blocks a deleted contact from the toast and unblocks it in Settings, on bo
   const [{ page }, { page: secondPage }] = devices;
   try {
     const hynekId = await addContactByNpub(page, hynek.npub);
-    const card = (on: Page) =>
-      contactRow(on, { id: hynekId, npub: hynek.npub });
+    const card = (on: Page) => contactRow(on, { npub: hynek.npub });
     const blockedRow = (on: Page) => on.getByTestId(`blocked-${hynekPubkey}`);
     await openRoute(secondPage, "contacts");
     await expect(card(secondPage)).toBeVisible({ timeout: 30_000 });
@@ -88,8 +87,7 @@ test("blocks a deleted contact from the toast and unblocks it in Settings, on bo
         .getByRole("button", { name: "Delete contact", exact: true })
         .click();
       // The edit page has its own Block button, so wait until the deletion left it.
-      if (onExpoBuild()) await expectRoute(page, "contacts");
-      else await page.waitForURL(/#contacts$/);
+      await expectRoute(page, "contacts");
       await page.getByRole("button", { name: "Block", exact: true }).click();
       await expect(page.getByText("Contact blocked.")).toBeVisible();
       await waitForMuteListOnRelay(dave.npub, hynekPubkey);

@@ -6,8 +6,9 @@ import { addContactByNpub } from "./helpers/contacts";
 import { watchAppErrors } from "./helpers/diagnostics";
 import { createSeedIdentity } from "./helpers/identity";
 import { stubFiatRates } from "./helpers/network";
-import { expectRoute, onExpoBuild, openRoute } from "./helpers/routes";
-import { guided, shown } from "./helpers/targets";
+import { expectRoute, openRoute } from "./helpers/routes";
+import { shown } from "./helpers/targets";
+import { visible } from "./helpers/expoAccounts";
 
 // The unsupported result is covered by passwordManager.test.ts and MasterKeysPage.test.tsx.
 for (const { serviceWorkers, saveResult } of [
@@ -53,23 +54,10 @@ for (const { serviceWorkers, saveResult } of [
       }, saveResult);
 
       await page.goto("/");
-      // The Expo web build has no service worker yet.
-      if (serviceWorkers === "allow" && !onExpoBuild()) {
-        await expect
-          .poll(() =>
-            page.evaluate(() => navigator.serviceWorker.controller !== null),
-          )
-          .toBe(true);
-      }
       await page.getByRole("button", { name: "Create a profile" }).click();
       await page.getByRole("button", { name: "Continue" }).click();
       await page.getByRole("button", { name: "Confirm profile" }).click();
-      // The Expo app opens the wallet after onboarding, the Vite app the contacts.
-      if (onExpoBuild()) await expectRoute(page, "wallet");
-      else
-        await expect(
-          page.locator("[data-guide='contact-add-button']"),
-        ).toBeVisible();
+      await expectRoute(page, "wallet");
 
       const seed = await page.evaluate(
         (key) => localStorage.getItem(key),
@@ -144,26 +132,19 @@ for (const { serviceWorkers, saveResult } of [
         const contact = await createSeedIdentity();
         const contactId = await addContactByNpub(page, contact.npub);
         const message = "First message after signing up";
-        await guided(page, "chat-input").fill(message);
-        await guided(page, "chat-send").click();
+        await visible(page, "chat-input").fill(message);
+        await visible(page, "chat-send").click();
         const bubble = shown(
           page.getByTestId("chat-bubble").filter({ hasText: message }),
         );
-        const expectChat = () =>
-          onExpoBuild()
-            ? expectRoute(page, `chat/${contactId}`)
-            : expect(page).toHaveURL(new RegExp(`#chat/${contactId}$`));
+        const expectChat = () => expectRoute(page, `chat/${contactId}`);
         await expect(bubble).toBeVisible();
 
         await page.reload();
         await expectChat();
         await expect(bubble).toBeVisible();
         await openRoute(page, "contacts");
-        const contactCard = shown(
-          page.locator(
-            '[data-guide="contact-card"], [data-testid^=contact-row-]',
-          ),
-        );
+        const contactCard = shown(page.locator("[data-testid^=contact-row-]"));
         await expect(contactCard).toHaveCount(1);
         await contactCard.click();
         await expectChat();
