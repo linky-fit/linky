@@ -48,12 +48,29 @@ if (typeof window !== "undefined") {
   }
 }
 
+/**
+ * Reloads at the current path, or at `/` when the server answers it with 404:
+ * a deployment rolled back to the Vite build serves no Expo path, and its
+ * worker takes over only after this reload.
+ */
+const reloadWhereServed = async (): Promise<void> => {
+  if (location.pathname !== "/") {
+    const response = await fetch(location.pathname, {
+      method: "HEAD",
+      cache: "no-store",
+    }).catch(() => null);
+    if (response?.status === 404) {
+      location.replace("/");
+      return;
+    }
+  }
+  location.reload();
+};
+
 const reloadPage = () => {
   if (reloadRequested) return;
   reloadRequested = true;
-  if (typeof location !== "undefined") {
-    location.reload();
-  }
+  if (typeof location !== "undefined") void reloadWhereServed();
 };
 
 const scheduleReloadFallback = () => {

@@ -10,7 +10,7 @@ const loadPwaUpdate = async () => {
 describe("pwaUpdate", () => {
   beforeEach(() => {
     vi.useRealTimers();
-    vi.stubGlobal("location", { reload: vi.fn() });
+    vi.stubGlobal("location", { pathname: "/", reload: vi.fn() });
   });
 
   afterEach(() => {
@@ -72,6 +72,48 @@ describe("pwaUpdate", () => {
     finishQueued();
     await applied;
     expect(updateSW).toHaveBeenCalledWith(true);
+  });
+
+  describe("on a path other than /", () => {
+    const reloadOn = async (status: number | null) => {
+      const location = {
+        pathname: "/contacts",
+        reload: vi.fn(),
+        replace: vi.fn(),
+      };
+      vi.stubGlobal("location", location);
+      const fetch = vi.fn(() =>
+        status === null
+          ? Promise.reject(new TypeError("offline"))
+          : Promise.resolve(new Response(null, { status })),
+      );
+      vi.stubGlobal("fetch", fetch);
+      const pwaUpdate = await loadPwaUpdate();
+      pwaUpdate.reloadAfterWalletWork();
+      await vi.waitFor(() =>
+        expect(
+          location.reload.mock.calls.length +
+            location.replace.mock.calls.length,
+        ).toBe(1),
+      );
+      expect(fetch).toHaveBeenCalledWith("/contacts", {
+        method: "HEAD",
+        cache: "no-store",
+      });
+      return location;
+    };
+
+    it("reloads there when the server serves it", async () => {
+      expect((await reloadOn(200)).reload).toHaveBeenCalled();
+    });
+
+    it("reloads there when the server cannot be asked, so the worker answers offline", async () => {
+      expect((await reloadOn(null)).reload).toHaveBeenCalled();
+    });
+
+    it("opens / when the server answers 404, as a rolled-back Vite deployment does", async () => {
+      expect((await reloadOn(404)).replace).toHaveBeenCalledWith("/");
+    });
   });
 
   it("waits past 5s for live wallet work in applyPwaUpdate and reloadAfterWalletWork", async () => {
