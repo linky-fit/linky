@@ -42,4 +42,5 @@ export const EXPO_SPECS: ReadonlyArray<string> = [
   "chat-recovery.spec.ts",
   "spayd-response.spec.ts",
   "browser-compat.spec.ts",
+  "profile-tilt-permission.spec.ts",
 ];
