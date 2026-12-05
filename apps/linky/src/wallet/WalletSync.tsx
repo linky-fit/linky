@@ -22,6 +22,7 @@ import {
   type Shortfall,
 } from "@linky-fit/linky-core/react/wallet/paymentUi";
 import { useAllowTestMints } from "@linky-fit/linky-core/react/wallet/useAllowTestMints";
+import { useAnonymousPaymentTelemetry } from "@linky-fit/linky-core/react/wallet/useAnonymousPaymentTelemetry";
 import { useBankPaymentOfferSettlement } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
 import { useCashuPaymentRequests } from "@linky-fit/linky-core/react/wallet/useCashuPaymentRequests";
 import { useContactPayments } from "@linky-fit/linky-core/react/wallet/useContactPayments";
@@ -100,6 +101,7 @@ import { useLoginSigners } from "../login/useLoginSigners";
 import { useCopyText } from "../contacts/clipboard";
 import { useCurrentRoute, useNavigate } from "../navigation/navigate";
 import { presetMints } from "../platform/config";
+import { paymentTelemetryLease } from "../platform/paymentTelemetryLease";
 import { contactScanTargetAtom } from "../scan/contactScanTarget";
 import { useScanner } from "../scan/useScanner";
 import { makeOfferSettlement } from "../proxy/offerSettlement";
@@ -160,6 +162,10 @@ export function WalletSync() {
   useEffect(() => {
     migrateLegacyPaymentEvents();
   }, [migrateLegacyPaymentEvents]);
+  useAnonymousPaymentTelemetry({
+    online: ready,
+    withLease: paymentTelemetryLease,
+  });
   useLegacyAcceptedTokenDrain();
 
   const {
