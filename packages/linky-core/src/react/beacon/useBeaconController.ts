@@ -36,6 +36,16 @@ const useBeaconContacts = (
   );
 };
 
+/** How the beacon relates to the shell's React tree. */
+export interface BeaconControllerOptions {
+  /**
+   * The beacon keeps running, with its key table, when the tree unmounts: a
+   * phone app's tree goes whenever Android destroys its activity. Without it
+   * an unmount stops the beacon, as the Vite app expects.
+   */
+  readonly keepRunningOnUnmount?: boolean;
+}
+
 /** What the key table derives from while the beacon runs; null while it is off. */
 export interface BeaconKeyTableSource {
   readonly contacts: ReadonlyArray<BeaconContact>;
@@ -46,6 +56,7 @@ export interface BeaconKeyTableSource {
 export const useBeaconKeyTable = (
   store: BeaconStore,
   { contacts, secretKey }: BeaconKeyTableSource,
+  { keepRunningOnUnmount = false }: BeaconControllerOptions = {},
 ): void => {
   const messages = useMessageRows();
   const conversations = useConversationRows();
@@ -60,7 +71,12 @@ export const useBeaconKeyTable = (
     return () => clearTimeout(timeout);
   }, [contacts, conversations, kv, messages, secretKey, store]);
 
-  React.useEffect(() => () => store.setBeaconKeyTable(null), [store]);
+  React.useEffect(
+    () => () => {
+      if (!keepRunningOnUnmount) store.setBeaconKeyTable(null);
+    },
+    [keepRunningOnUnmount, store],
+  );
 };
 
 const usePendingOpenConversation = (
@@ -91,6 +107,7 @@ export const useBeaconController = (
   store: BeaconStore,
   currentNsec: string,
   openChat: (contactId: ContactId) => void,
+  { keepRunningOnUnmount = false }: BeaconControllerOptions = {},
 ): BeaconKeyTableSource | null => {
   const { useBeacon, useBeaconSupport } = React.useMemo(
     () => makeBeaconHooks(store),
@@ -128,13 +145,15 @@ export const useBeaconController = (
   }, [blockList, contacts, identity, store, supported]);
 
   React.useEffect(
-    () => () =>
+    () => () => {
+      if (keepRunningOnUnmount) return;
       store.setBeaconPeers({
         supported: false,
         peers: NO_BEACON_PEERS,
         ownPubkey: null,
-      }),
-    [store],
+      });
+    },
+    [keepRunningOnUnmount, store],
   );
 
   usePendingOpenConversation(store, contacts, openChat);
