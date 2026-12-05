@@ -41,6 +41,7 @@ vi.mock("expo-router", async () => {
       canDismiss: () => false,
       dismissAll: vi.fn(),
     },
+    useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn() }),
     Redirect: vi.fn(() => null),
     useFocusEffect: () => {},
     useIsFocused: () =>
