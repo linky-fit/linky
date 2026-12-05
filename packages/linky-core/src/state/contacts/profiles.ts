@@ -25,6 +25,11 @@ export const profileCacheAtom = Atom.keepAlive(
   Atom.make<ProfileCache>(emptyProfileCache),
 );
 
+/** A linky.fit address just bought, congratulated on the profile until dismissed. */
+export const claimedOwnLightningAddressAtom = Atom.keepAlive(
+  Atom.make<string | null>(null),
+);
+
 /** The own profile as last published or watched; the profile composition keeps it current. */
 export const myProfileMetadataAtom = Atom.keepAlive(
   Atom.make<ProfileMetadata | null>(null),

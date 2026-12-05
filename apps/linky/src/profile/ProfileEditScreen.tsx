@@ -250,12 +250,7 @@ export function ProfileEditScreen() {
           testID="profile-edit-status"
         />
       </Stack>
-      {ownAddress.claimedLightningAddress === null ? null : (
-        <OwnLightningAddressClaimedDialog
-          lightningAddress={ownAddress.claimedLightningAddress}
-          onClose={ownAddress.dismissClaimed}
-        />
-      )}
+      <OwnLightningAddressClaimedDialog />
     </AppScreen>
   );
 }

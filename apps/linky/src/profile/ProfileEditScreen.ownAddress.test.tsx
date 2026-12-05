@@ -9,7 +9,10 @@ import {
   UnixSeconds,
 } from "@linky-fit/linkstr";
 import type { LifecyclePort } from "@linky-fit/linky-core/platform/ports";
-import { ownedLightningAddressesAtom } from "@linky-fit/linky-core/state/contacts/profiles";
+import {
+  claimedOwnLightningAddressAtom,
+  ownedLightningAddressesAtom,
+} from "@linky-fit/linky-core/state/contacts/profiles";
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import {
   makeTestAppRegistry,
@@ -102,7 +105,7 @@ const mount = async (lifecycle: Partial<LifecyclePort> = {}) => {
   registry.set(walletCommandsAtom, commands.owner);
   const container = await render(<ProfileEditScreen />, registry);
   await advance(0);
-  return { commands, container };
+  return { commands, container, registry };
 };
 
 const field = (container: HTMLElement) =>
@@ -191,7 +194,7 @@ describe("buying an own lightning address", () => {
   it("checks the username a second after typing, pays the shown invoice, claims it with its payment token, saves the profile and congratulates", async () => {
     const invoice = makeLightningInvoice();
     const fetcher = stubServer(forSale(invoice));
-    const { commands, container } = await mount();
+    const { commands, container, registry } = await mount();
     await press(byTestId(container, "profile-own-ln-address"));
     await typeInto(field(container), "alice");
     await advance(900);
@@ -213,6 +216,9 @@ describe("buying an own lightning address", () => {
       expect.objectContaining({ lud16: "alice@linky.fit" }),
     );
     expect(claimedDialog()?.textContent).toContain("alice@linky.fit");
+    expect(registry.get(claimedOwnLightningAddressAtom)).toBe(
+      "alice@linky.fit",
+    );
   });
 
   it("pays once however often the button is tapped while the purchase runs", async () => {

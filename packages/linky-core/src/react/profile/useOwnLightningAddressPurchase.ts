@@ -1,6 +1,7 @@
-import { useAtomValue } from "@linky-fit/linkstr-react";
+import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import type { LifecyclePort } from "../../platform/ports";
+import { claimedOwnLightningAddressAtom } from "../../state/contacts/profiles";
 import { platformAtom } from "../../state/platform";
 import { currentNsecAtom } from "../../state/session/session";
 import { makeNpubCashAuthHeader } from "../../state/wallet/npubCash";
@@ -88,9 +89,7 @@ export const useOwnLightningAddressPurchase = ({
   const [confirming, setConfirming] = React.useState(false);
   const [preview, setPreview] =
     React.useState<OwnLightningClaimAvailableResult | null>(null);
-  const [claimedLightningAddress, setClaimedLightningAddress] = React.useState<
-    string | null
-  >(null);
+  const setClaimedLightningAddress = useAtomSet(claimedOwnLightningAddressAtom);
   const [ownAddressMode, setOwnAddressMode] = React.useState(false);
   const previewSeqRef = React.useRef(0);
   // Set before the first await, so a second tap in the same frame finds it.
@@ -260,9 +259,7 @@ export const useOwnLightningAddressPurchase = ({
   return {
     changeLnAddress,
     checking,
-    claimedLightningAddress,
     confirming,
-    dismissClaimed: () => setClaimedLightningAddress(null),
     error,
     insufficientBalance,
     isOwnAddressDraft,
