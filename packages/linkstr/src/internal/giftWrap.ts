@@ -89,23 +89,18 @@ export type SealKey = (sender: Pubkey) => Uint8Array;
 
 /**
  * A `SealKey` that derives each sender's key once: every seal of one sender
- * derives the same key, an ECDH multiplication each (~40 ms on Hermes).
- * Its owner calls `clear` when it stops, so no derived key outlives it.
+ * derives the same key, an ECDH multiplication each (~40 ms on Hermes). The
+ * keys live as long as the returned function, so its owner decides how long.
  */
-export const makeSealKeys = (
-  recipientSecretKey: NostrSecretKey,
-): { readonly keyOf: SealKey; readonly clear: () => void } => {
+export const makeSealKeys = (recipientSecretKey: NostrSecretKey): SealKey => {
   const keys = new Map<Pubkey, Uint8Array>();
-  return {
-    keyOf: (sender) => {
-      const known = keys.get(sender);
-      if (known !== undefined) return known;
-      const key = getConversationKey(recipientSecretKey, sender);
-      if (keys.size >= 1_000) keys.clear();
-      keys.set(sender, key);
-      return key;
-    },
-    clear: () => keys.clear(),
+  return (sender) => {
+    const known = keys.get(sender);
+    if (known !== undefined) return known;
+    const key = getConversationKey(recipientSecretKey, sender);
+    if (keys.size >= 1_000) keys.clear();
+    keys.set(sender, key);
+    return key;
   };
 };
 

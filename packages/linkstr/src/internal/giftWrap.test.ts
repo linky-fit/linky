@@ -102,18 +102,18 @@ describe("authenticated wrap boundaries", () => {
         ),
       );
     const wraps = recipients.flatMap((recipient) => {
-      const sealKeys = makeSealKeys(recipient.secretKey);
+      const sealKey = makeSealKeys(recipient.secretKey);
       return [0, 1, 2].map((i) => ({
         recipient,
-        sealKeys,
+        sealKey,
         wrap: wrapFor(recipient, i),
       }));
     });
     vi.mocked(getConversationKey).mockClear();
 
-    const contents = wraps.map(({ recipient, sealKeys, wrap }) =>
+    const contents = wraps.map(({ recipient, sealKey, wrap }) =>
       Result.map(
-        unwrapToRumor(wrap, recipient.secretKey, sealKeys.keyOf),
+        unwrapToRumor(wrap, recipient.secretKey, sealKey),
         (rumor) => rumor.content,
       ),
     );

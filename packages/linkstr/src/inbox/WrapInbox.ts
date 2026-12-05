@@ -187,8 +187,8 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
   {
     make: Effect.gen(function* () {
       const identity = yield* LinkstrIdentity;
-      const sealKeys = makeSealKeys(identity.secretKey);
-      yield* Effect.addFinalizer(() => Effect.sync(sealKeys.clear));
+      // Held only by this inbox, so its derived keys go with it.
+      const sealKey = makeSealKeys(identity.secretKey);
       const transport = yield* NostrTransport;
       const relayPolicy = yield* RelayPolicy;
       const cursorStore = yield* InboxCursorStore;
@@ -218,7 +218,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
           });
           const candidates = raws.filter((raw) => wrapIdOf(raw) === wrapId);
           const decoded = candidates.map((raw) =>
-            decodeWrapEvent(raw, identity, sealKeys.keyOf),
+            decodeWrapEvent(raw, identity, sealKey),
           );
           const routed =
             decoded.find(({ event }) => event._tag !== "WrapDropped") ??
@@ -519,7 +519,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
                 yield* settle(null);
                 return Option.none();
               }
-              const decoded = decodeWrapEvent(raw, identity, sealKeys.keyOf);
+              const decoded = decodeWrapEvent(raw, identity, sealKey);
               if (decoded.wrap === null) {
                 const { event } = decoded;
                 const createdAt = createdAtOf(raw);
