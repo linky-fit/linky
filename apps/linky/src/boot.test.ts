@@ -25,6 +25,7 @@ const phone = vi.hoisted(() => ({
   opened: 0,
   signOutPending: false,
   forgetSystemLinks: vi.fn(),
+  stopNativeBeacon: vi.fn(),
 }));
 
 /** The device storage every start of a test reads. */
@@ -70,6 +71,10 @@ vi.mock("./links/systemLinks", () => ({
   forgetSystemLinks: phone.forgetSystemLinks,
 }));
 
+vi.mock("./beacon/beaconStore", () => ({
+  stopNativeBeacon: phone.stopNativeBeacon,
+}));
+
 vi.mock("./platform/appLanguage", () => ({ showAppLanguage: () => {} }));
 
 vi.mock("./platform/evoluRun", () => ({ createEvoluRun: () => ({}) }));
@@ -101,6 +106,7 @@ beforeEach(() => {
   phone.opened = 0;
   phone.signOutPending = false;
   phone.forgetSystemLinks.mockClear();
+  phone.stopNativeBeacon.mockClear();
   device.items.clear();
 });
 
@@ -190,6 +196,16 @@ describe("boot", () => {
       expect(device.items.has(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(false);
     },
   );
+
+  it("stops a beacon an earlier start left running when it starts signed out, and only then", async () => {
+    phone.secrets = new Map();
+    await boot();
+    expect(phone.stopNativeBeacon).toHaveBeenCalledOnce();
+
+    phone.secrets = new Map([[NOSTR_NSEC_STORAGE_KEY, NEW.nsec]]);
+    await boot();
+    expect(phone.stopNativeBeacon).toHaveBeenCalledOnce();
+  });
 
   it("keeps the system's link at a start nothing asked to discard it", async () => {
     phone.secrets = new Map();
