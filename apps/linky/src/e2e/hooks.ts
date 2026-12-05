@@ -1,5 +1,9 @@
 import type { OperationStatus } from "@linky-fit/linkshu";
 import { RegistryContext, useAtomValue } from "@linky-fit/linkstr-react";
+import {
+  isInspectorChannel,
+  type CollectedInspectorRow,
+} from "@linky-fit/linky-core/inspector/inspectorRows";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { useWalletInventory } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
 import { Effect } from "effect";
@@ -16,6 +20,7 @@ import { readDeviceSalt } from "../navigation/deviceSalt";
 import { legacyHashRedirect } from "../navigation/legacyHash";
 import { openTab } from "../navigation/navigate";
 import { isTab } from "../navigation/routes";
+import { appInspector } from "../inspector/appInspector";
 import { e2eBeaconFeed } from "./beaconFeed";
 import { makeStoreHooks, type E2eStoreHooks } from "./storeHooks";
 
@@ -45,6 +50,11 @@ export interface LinkyExpoE2eHooks extends E2eStoreHooks {
     key: string,
     ttlMs: number,
   ) => Promise<string | null>;
+  /** The live inspector timeline's rows, optionally of one channel and tag. */
+  readonly inspectorRows: (filter?: {
+    readonly channel?: string;
+    readonly tag?: string;
+  }) => ReadonlyArray<CollectedInspectorRow>;
 }
 
 declare global {
@@ -89,6 +99,10 @@ if (appConfig.isE2e)
     routePath,
     navigate,
     tryAcquireLease,
+    inspectorRows: ({ channel, tag } = {}) =>
+      appInspector.store
+        .query(isInspectorChannel(channel) ? { channel } : {})
+        .rows.filter((row) => tag === undefined || row.tag === tag),
     beacon: e2eBeaconFeed,
     ...makeStoreHooks(() => registry),
   };

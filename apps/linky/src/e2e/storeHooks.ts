@@ -25,6 +25,15 @@ import {
 } from "@linky-fit/linky-core/state/session/store";
 import { recurringPaymentUpdate } from "@linky-fit/linky-core/lib/recurringPaymentStore";
 import {
+  seedAccountHistory,
+  type AccountHistory,
+  type SeededAccountSummary,
+} from "@linky-fit/linky-core/e2e/seedAccountHistory";
+import {
+  seedCashuHistory,
+  type CashuHistory,
+} from "@linky-fit/linky-core/e2e/seedCashuHistory";
+import {
   editPatch,
   readRecurringPaymentOrder,
 } from "@linky-fit/recurring-payment";
@@ -64,6 +73,12 @@ export interface E2eStoreHooks {
   readonly activeNostrIdentityId: string;
   /** Restarts recurring payment `id`'s schedule at `atSec`, so its next run is due then. */
   readonly makeRecurringDue: (id: string, atSec: number) => Promise<void>;
+  /** Fills the cashu shards with a long-lived wallet's spent history; resolves to the active shard index. */
+  readonly seedCashuHistory: (history: CashuHistory) => Promise<number>;
+  /** Populates contacts, messages, transactions and cashu across rotated shards. */
+  readonly seedAccountHistory: (
+    history: AccountHistory,
+  ) => Promise<SeededAccountSummary>;
 }
 
 const isSchemaTable = (table: string): boolean => table in LinkyEvoluSchema;
@@ -183,5 +198,9 @@ export const makeStoreHooks = (
         }),
       );
     },
+    seedCashuHistory: async (history) =>
+      seedCashuHistory(await store(), db().mutate, history),
+    seedAccountHistory: async (history) =>
+      seedAccountHistory(await store(), db().mutate, history),
   };
 };

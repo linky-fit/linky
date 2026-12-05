@@ -38,8 +38,11 @@ import {
   seedAccountHistory,
   type AccountHistory,
   type SeededAccountSummary,
-} from "./seedAccountHistory";
-import { seedCashuHistory, type CashuHistory } from "./seedCashuHistory";
+} from "@linky-fit/linky-core/e2e/seedAccountHistory";
+import {
+  seedCashuHistory,
+  type CashuHistory,
+} from "@linky-fit/linky-core/e2e/seedCashuHistory";
 
 /**
  * Test-only entry point the Playwright suites reach through
@@ -109,7 +112,7 @@ const isScope = (scope: string): scope is LinkyScope => scope in linkyScopes;
 const isShardTable = (scope: LinkyScope, table: string): table is LinkyTable =>
   linkyScopes[scope].tables.some((known) => known === table);
 
-// removal gate in app/migrations/AGENTS.md
+// removal gate in linky-core/src/react/migrations/AGENTS.md
 const upsert = (
   { evolu }: OpenedEvolu,
   owner: Owner,
