@@ -21,41 +21,51 @@ const sampleDrafts: UI.AttachmentDraft[] = [
 export const messaging: Section = {
   title: "Messaging",
   entries: {
-    MessageBubble: () => (
-      <UI.Stack>
-        <UI.MessageBubble direction="incoming" time="10:40">
-          See you on Saturday.
-        </UI.MessageBubble>
-        <UI.MessageBubble direction="outgoing" groupPosition="first">
-          Sounds good!
-        </UI.MessageBubble>
-        <UI.MessageBubble
-          direction="outgoing"
-          groupPosition="last"
-          time="10:42"
-        >
-          I'll bring the cake.
-        </UI.MessageBubble>
-        <UI.MessageBubble direction="outgoing" pending>
-          Sending…
-        </UI.MessageBubble>
-        <UI.MessageBubble
-          direction="incoming"
-          time="10:43"
-          footer={<UI.Pill label="👍 1" size="sm" tone="neutral" />}
-          accessory={
-            <UI.IconButton
-              icon="Ellipsis"
-              size="sm"
-              accessibilityLabel="Message actions"
-              onPress={() => {}}
-            />
-          }
-        >
-          With a reaction and an actions button
-        </UI.MessageBubble>
-      </UI.Stack>
-    ),
+    MessageBubble: () => {
+      const [replies, setReplies] = useState(0);
+      return (
+        <UI.Stack>
+          <UI.MessageBubble direction="incoming" time="10:40">
+            See you on Saturday.
+          </UI.MessageBubble>
+          <UI.MessageBubble direction="outgoing" groupPosition="first">
+            Sounds good!
+          </UI.MessageBubble>
+          <UI.MessageBubble
+            direction="outgoing"
+            groupPosition="last"
+            time="10:42"
+          >
+            I'll bring the cake.
+          </UI.MessageBubble>
+          <UI.MessageBubble direction="outgoing" pending>
+            Sending…
+          </UI.MessageBubble>
+          <UI.MessageBubble
+            direction="incoming"
+            time="10:43"
+            footer={<UI.Pill label="👍 1" size="sm" tone="neutral" />}
+            accessory={
+              <UI.IconButton
+                icon="Ellipsis"
+                size="sm"
+                accessibilityLabel="Message actions"
+                onPress={() => {}}
+              />
+            }
+          >
+            With a reaction and an actions button
+          </UI.MessageBubble>
+          <UI.MessageBubble
+            direction="incoming"
+            time={replies === 0 ? undefined : `Replied ${replies}×`}
+            onSwipeReply={() => setReplies((count) => count + 1)}
+          >
+            Swipe me right with a finger to reply
+          </UI.MessageBubble>
+        </UI.Stack>
+      );
+    },
     DaySeparator: () => <UI.DaySeparator label="Today" />,
     ReplyPreview: () => (
       <UI.ReplyPreview author="Alex Rivers" body="See you on Saturday." />

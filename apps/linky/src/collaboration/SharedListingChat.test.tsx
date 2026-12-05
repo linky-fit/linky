@@ -43,6 +43,7 @@ const signedIn = () =>
 const actions = (): ChatRowActions => ({
   onOpenActions: vi.fn(),
   onReact: vi.fn(),
+  onReply: vi.fn(),
   onOpenNpubContact: vi.fn(),
   onAddNpubContacts: vi.fn(),
   onCycleDisplayUnit: undefined,

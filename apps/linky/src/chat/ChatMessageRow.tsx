@@ -78,6 +78,7 @@ const dayKeyOf = (sec: number): string => {
 export interface ChatRowActions {
   onOpenActions: (message: LocalNostrMessage) => void;
   onReact: (message: LocalNostrMessage, emoji: string) => void;
+  onReply: (message: LocalNostrMessage) => void;
   onOpenNpubContact: (npub: string) => void;
   onAddNpubContacts: (npubs: ReadonlyArray<string>, messageId: string) => void;
   onCycleDisplayUnit: (() => void) | undefined;
@@ -464,6 +465,11 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           )}
           onLongPress={
             hasActions ? () => actions.onOpenActions(message) : undefined
+          }
+          onSwipeReply={
+            hasActions && viewModel.canReplyOrReact
+              ? () => actions.onReply(message)
+              : undefined
           }
           {...hoverProps}
           accessory={
