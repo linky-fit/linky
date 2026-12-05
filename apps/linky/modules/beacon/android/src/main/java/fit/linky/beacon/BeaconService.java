@@ -73,6 +73,7 @@ public final class BeaconService extends Service {
 	private static final long FRAME_MS = 300L;
 	private static final long TICK_MS = 10_000L;
 	private static final long SCREEN_OFF_RESCAN_MS = 2_000L;
+	private static final long ADVERTISING_STOP_TIMEOUT_MS = 2_000L;
 	private static final String SCAN_FAILED = "scan_failed_";
 
 	record Contact(String pubkey, byte[] key, double priority, String name) {}
@@ -391,7 +392,7 @@ public final class BeaconService extends Service {
 		running = false;
 		dispatchIdle(this, null);
 		dispatchNearby();
-		runWhenStopped();
+		AdvertisingStops.whenDone(main, ADVERTISING_STOP_TIMEOUT_MS, BeaconService::runWhenStopped);
 		super.onDestroy();
 	}
 
@@ -509,6 +510,11 @@ public final class BeaconService extends Service {
 				}
 				dispatchStatus();
 			}
+
+			@Override
+			public void onAdvertisingSetStopped(AdvertisingSet set) {
+				main.post(AdvertisingStops::confirmed);
+			}
 		};
 		advertiser.startAdvertisingSet(
 			advertisingParameters(AdvertisingSetParameters.INTERVAL_LOW),
@@ -522,6 +528,7 @@ public final class BeaconService extends Service {
 
 	private void stopContactSet() {
 		if (contactCallback != null && advertiser != null) {
+			AdvertisingStops.requested();
 			advertiser.stopAdvertisingSet(contactCallback);
 		}
 		contactCallback = null;
@@ -551,6 +558,11 @@ public final class BeaconService extends Service {
 					Log.d(TAG, "identity set failed status=" + status);
 				}
 			}
+
+			@Override
+			public void onAdvertisingSetStopped(AdvertisingSet set) {
+				main.post(AdvertisingStops::confirmed);
+			}
 		};
 		advertiser.startAdvertisingSet(
 			advertisingParameters(AdvertisingSetParameters.INTERVAL_MEDIUM),
@@ -564,6 +576,7 @@ public final class BeaconService extends Service {
 
 	private void stopIdentitySet() {
 		if (identityCallback != null && advertiser != null) {
+			AdvertisingStops.requested();
 			advertiser.stopAdvertisingSet(identityCallback);
 		}
 		identityCallback = null;

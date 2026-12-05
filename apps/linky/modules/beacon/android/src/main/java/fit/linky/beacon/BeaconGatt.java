@@ -66,6 +66,11 @@ final class BeaconGatt {
 				Log.d(TAG, "service set failed status=" + status);
 			}
 		}
+
+		@Override
+		public void onAdvertisingSetStopped(AdvertisingSet set) {
+			main.post(AdvertisingStops::confirmed);
+		}
 	};
 
 	private final BluetoothGattServerCallback serverCallback = new BluetoothGattServerCallback() {
@@ -155,6 +160,7 @@ final class BeaconGatt {
 		new ArrayList<>(handshakes).forEach(handshake -> handshake.finish("closed"));
 		if (server != null) {
 			server.close();
+			AdvertisingStops.requested();
 			advertiser.stopAdvertisingSet(advertisingCallback);
 		}
 	}
