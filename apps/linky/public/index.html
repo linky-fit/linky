@@ -1,24 +1,57 @@
 <!doctype html>
-<html lang="%LANG_ISO_CODE%">
+<html lang="%LANG_ISO_CODE%" translate="no" class="notranslate">
   <head>
     <meta charset="utf-8" />
     <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="google" content="notranslate" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1, shrink-to-fit=no"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content"
     />
+    <meta name="theme-color" content="#070b14" />
     <title>%WEB_TITLE%</title>
     <!-- The installed app's identity, the Vite build's: an installed PWA stays the same app. -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <!-- No apple-mobile-web-app-status-bar-style on purpose: on iOS 26,
+         black-translucent makes the standalone web app's layout viewport
+         62px short at the bottom. iOS caches this chrome mode per origin. -->
+    <script>
+      // Paints the stored color mode (src/colorMode.ts) before the bundle loads.
+      try {
+        var preference = localStorage.getItem("linky.color_mode");
+        var light =
+          preference === "light" ||
+          (preference !== "dark" &&
+            matchMedia("(prefers-color-scheme: light)").matches);
+        if (light)
+          document.documentElement.setAttribute("data-color-mode", "light");
+      } catch (error) {
+        // Storage can be unavailable; the page stays dark.
+      }
+    </script>
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
     <style id="expo-reset">
+      /* Painted before the bundle loads, so these repeat themes.dark and themes.light of @linky-fit/ui. */
+      :root {
+        --app-flat-bg: #070b14;
+        --app-color: #e2e8f0;
+        color-scheme: dark;
+      }
+      :root[data-color-mode="light"] {
+        --app-flat-bg: #f2f4f7;
+        --app-color: #0f172a;
+        color-scheme: light;
+      }
       /* These styles make the body full-height */
       html,
       body {
         height: 100%;
+        overscroll-behavior: none;
+        background: var(--app-flat-bg);
+        color: var(--app-color);
       }
       /* These styles disable body scrolling if you are using <ScrollView> */
       body {
@@ -29,6 +62,13 @@
         display: flex;
         height: 100%;
         flex: 1;
+      }
+      /* Full-screen overlays of @linky-fit/ui mark the edges the device insets pad, which Tamagui props cannot read. */
+      [data-safe-area="top"] {
+        padding-top: env(safe-area-inset-top, 0px);
+      }
+      [data-safe-area="bottom"] {
+        padding-bottom: env(safe-area-inset-bottom, 0px);
       }
     </style>
   </head>

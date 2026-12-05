@@ -57,6 +57,10 @@ test("built CSP leads the document, blocks injected code and allows local servic
       .head.firstElementChild?.getAttribute("http-equiv"),
   );
   expect(firstTag).toBe("Content-Security-Policy");
+  // The page's inline color mode script ran under the policy: Playwright's light scheme paints light.
+  expect(
+    await page.evaluate(() => document.documentElement.dataset.colorMode),
+  ).toBe("light");
 
   const violations = await page.evaluate(async () => {
     const violations: string[] = [];
