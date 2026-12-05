@@ -17,14 +17,12 @@ COPY apps/desktop/package.json apps/desktop/
 COPY apps/fazole-app/package.json apps/fazole-app/
 COPY apps/fazole-site/package.json apps/fazole-site/
 COPY apps/linkshu-cli/package.json apps/linkshu-cli/
-COPY apps/native-shell/package.json apps/native-shell/
 COPY apps/npubcash-v1/package.json apps/npubcash-v1/
 COPY apps/push/package.json apps/push/
 COPY apps/onchain-operator/package.json apps/onchain-operator/
 COPY apps/linky-site/package.json apps/linky-site/
 COPY apps/ui-book/package.json apps/ui-book/
 COPY apps/linky/package.json apps/linky/
-COPY apps/linky-app/package.json apps/linky-app/
 COPY packages/config/package.json packages/config/
 COPY packages/identity/package.json packages/identity/
 COPY packages/linkauth/package.json packages/linkauth/

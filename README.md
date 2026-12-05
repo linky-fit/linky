@@ -25,9 +25,7 @@ A mobile-first PWA for contacts, private Nostr messaging and Lightning/Cashu pay
 ### Code
 
 - [`apps/linky`](./apps/linky/AGENTS.md): the app for the web, iOS and Android (Expo); changes in [`CHANGELOG.md`](./apps/linky/CHANGELOG.md)
-- [`apps/linky-app`](./apps/linky-app/): the Vite PWA the Expo app replaces
 - [`apps/linky-site`](./apps/linky-site/): the website `linky.fit`
-- [`apps/native-shell`](./apps/native-shell/README.md): the Capacitor Android and iOS builds of the Vite PWA, signing, push setup
 - [`apps/desktop`](./apps/desktop/README.md): macOS desktop shell
 - [`apps/push`](./apps/push/README.md): Web Push and FCM service at `push.linky.fit`
 - [`apps/npubcash-v1`](./apps/npubcash-v1/README.md): temporary npub.cash v1 API for old apps beside upstream v3 at `npub.linky.fit` (#694)
