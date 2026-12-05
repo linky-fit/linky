@@ -3,10 +3,8 @@ import { isLinkauthLink } from "@linky-fit/linkauth/signer";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { CALLBACK_URL, linkauthFragment } from "../../test/siteLoginFixtures";
-import {
-  acceptStartFragment,
-  listenForFragmentLinks,
-} from "./fragmentLinks.web";
+import { listenForFragmentLinksInTest } from "../../test/fragmentListener";
+import { acceptStartFragment } from "./fragmentLinks.web";
 import { inboundLinks } from "./pendingLinks";
 
 const NPUB = "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
@@ -114,7 +112,7 @@ describe("a web link's fragment", () => {
   });
 
   it("takes a link opened in the running page as a hash change", () => {
-    listenForFragmentLinks();
+    listenForFragmentLinksInTest();
     load("/wallet");
     window.location.hash = "#wallet/history";
     window.dispatchEvent(new HashChangeEvent("hashchange"));
