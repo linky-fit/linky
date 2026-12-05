@@ -21,6 +21,7 @@ test("security headers cover the shell, assets, WASM and errors", async ({
     "/",
     "/index.html",
     "/icon.svg",
+    "/licenses/Manrope-OFL.txt",
     `/${wasm}`,
     "/missing-security-test",
     "/_expo/static/js/web/missing-security-test.js",
@@ -37,6 +38,10 @@ test("security headers cover the shell, assets, WASM and errors", async ({
       expect(response.headers()["cache-control"]).toBe("no-store");
     }
   }
+  // The bundled Manrope ships with its licence, as the Vite build served it.
+  expect(
+    await (await request.get("/licenses/Manrope-OFL.txt")).text(),
+  ).toContain("SIL Open Font License");
 });
 
 // Script hashing and the policy text are covered by src/platform/contentSecurityPolicy.web.test.ts and scripts/indexHtml.test.ts.
