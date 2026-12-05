@@ -49,6 +49,16 @@ describe("identity codec", () => {
     expect(decodeNpub(npub)).toBe(pubkey);
   });
 
+  it("answers the same for an npub it decoded before", () => {
+    const npub = nip19.npubEncode(pubkey);
+    const nsec = nip19.nsecEncode(secretKey);
+    for (let round = 0; round < 2; round += 1) {
+      expect(decodeNpub(npub)).toBe(pubkey);
+      expect(decodeNpub(nsec)).toBeNull();
+      expect(decodeNpub("npub1notbech32")).toBeNull();
+    }
+  });
+
   it("derives the same pubkey as nostr-tools", () => {
     expect(derivePubkey(secretKey)).toBe(getPublicKey(secretKey));
   });
