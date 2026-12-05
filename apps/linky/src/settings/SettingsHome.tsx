@@ -39,6 +39,7 @@ import {
 import type { ReactNode } from "react";
 import { COLOR_MODE_PREFERENCES, colorModePreferenceAtom } from "../colorMode";
 import { useCurrentRoute, useNavigate } from "../navigation/navigate";
+import { versionLabel } from "../platform/buildInfo";
 import type { Destination, DestinationKind } from "../navigation/routes";
 import {
   isNotificationsSwitchHidden,
@@ -348,7 +349,7 @@ export function SettingsHome() {
         textAlign="center"
         paddingTop="$lg"
       >
-        {config.appVersion}
+        {versionLabel(config.appVersion)}
       </Text>
     </Stack>
   );

@@ -27,6 +27,7 @@ import {
   createEvoluRun,
   registerEvoluWorkerProbe,
 } from "./browserEvoluRun.web";
+import { appCommit } from "./buildInfo";
 import { appConfig } from "./config";
 import { evoluBootError, OTHER_TAB_ERRORS } from "./evoluBootError.web";
 import {
@@ -48,7 +49,7 @@ const STUCK_BOOT_MS = 15_000;
 const WIPE_WALLET_LOCK_TIMEOUT_MS = 30_000;
 
 const diagnostics = makeBootDiagnostics({
-  commit: "",
+  commit: appCommit,
   version: appConfig.appVersion,
 });
 

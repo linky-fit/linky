@@ -1,7 +1,6 @@
 {
   "name": "@linky-fit/linky-app",
   "private": true,
-  "version": "26.12.1",
   "license": "0BSD",
   "type": "module",
   "scripts": {

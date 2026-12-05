@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ConfigContext, ExpoConfig } from "expo/config";
@@ -186,11 +187,35 @@ const config: ExpoConfig = {
   ],
 };
 
-/** Linky's version and changelog, which the Vite app's package keeps until this app takes them over. */
+const shortCommit = (value: string | undefined): string | null => {
+  const trimmed = value?.trim() ?? "";
+  return /^[0-9a-f]{7,40}$/i.test(trimmed) ? trimmed.slice(0, 7) : null;
+};
+
+/** The commit the build is made from: Vercel's, CI's, or this checkout's. */
+const buildCommit = (projectRoot: string): string => {
+  const fromEnv = shortCommit(
+    process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GIT_COMMIT_SHA,
+  );
+  if (fromEnv !== null) return fromEnv;
+  try {
+    return (
+      shortCommit(
+        execFileSync("git", ["rev-parse", "HEAD"], {
+          cwd: projectRoot,
+          stdio: ["ignore", "pipe", "ignore"],
+        }).toString(),
+      ) ?? ""
+    );
+  } catch {
+    return "";
+  }
+};
+
+/** Linky's version, changelog and commit, which the settings and the boot diagnostics show. */
 const linkyRelease = (projectRoot: string) => {
-  const linkyApp = join(projectRoot, "../linky-app");
   const manifest: unknown = JSON.parse(
-    readFileSync(join(linkyApp, "package.json"), "utf8"),
+    readFileSync(join(projectRoot, "package.json"), "utf8"),
   );
   if (
     typeof manifest !== "object" ||
@@ -198,10 +223,13 @@ const linkyRelease = (projectRoot: string) => {
     !("version" in manifest) ||
     typeof manifest.version !== "string"
   )
-    throw new Error("apps/linky-app/package.json names no version");
+    throw new Error("apps/linky/package.json names no version");
   return {
     version: manifest.version,
-    extra: { changelog: readFileSync(join(linkyApp, "CHANGELOG.md"), "utf8") },
+    extra: {
+      changelog: readFileSync(join(projectRoot, "CHANGELOG.md"), "utf8"),
+      commit: buildCommit(projectRoot),
+    },
   };
 };
 

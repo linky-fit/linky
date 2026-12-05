@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeWebLocks } from "../../test/webLocks";
 
 vi.mock("./config", () => ({ appConfig: { appVersion: "test" } }));
+vi.mock("./buildInfo", () => ({ appCommit: "0123abc" }));
 
 /** The wipe's Evolu runs: their error store, as Evolu sets it, and whether each was disposed. */
 const evoluRuns = vi.hoisted(() => {
@@ -114,6 +115,14 @@ describe("bootGuard", () => {
       error: { message: "[stage: module-loaded] broken" },
     });
     expect(seen).toEqual(["linky-boot-failed", "linky-boot-failed"]);
+  });
+
+  it("records the build's version and commit", async () => {
+    const { guard } = await loadGuard();
+    expect(guard.getBootDiagnosticSnapshot().app).toEqual({
+      commit: "0123abc",
+      version: "test",
+    });
   });
 
   it("stores a failed boot's error redacted", async () => {

@@ -10,12 +10,10 @@ import { Pill, Row, Section, Stack, Text } from "@linky-fit/ui";
 import Constants from "expo-constants";
 import { useMemo } from "react";
 import { AppScreen } from "../navigation/AppScreen";
+import { onNightlyHost } from "../platform/buildInfo";
 
 const changelog = Constants.expoConfig?.extra?.changelog;
 const RELEASES = parseChangelog(typeof changelog === "string" ? changelog : "");
-
-const onNightlyHost = (): boolean =>
-  typeof location !== "undefined" && location.hostname.startsWith("nightly.");
 
 /** The changelog, one section per release; the unreleased notes show only where they already run. */
 export function WhatsNewScreen() {

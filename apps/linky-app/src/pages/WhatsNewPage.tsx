@@ -1,6 +1,6 @@
 import { Pill, Row, Section, Stack, Text } from "@linky-fit/ui";
 import React from "react";
-import changelogMarkdown from "../../CHANGELOG.md?raw";
+import changelogMarkdown from "../../../linky/CHANGELOG.md?raw";
 import { useTranslation } from "../app/hooks/shell";
 import {
   changelogNotesFor,

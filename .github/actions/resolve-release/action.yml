@@ -3,7 +3,7 @@ description: Name the commit and tag an app release ships, and require passing C
 
 inputs:
   manifest:
-    description: package.json whose version names the release
+    description: package.json whose version names the release; of several, separated by spaces, the first one with a version at the commit
     required: true
   tag-prefix:
     description: Prefix of the release tag, followed by the version
@@ -41,7 +41,12 @@ runs:
           release_tag="$GITHUB_REF_NAME"
         else
           git fetch --quiet --depth 1 origin "$SHA"
-          release_tag="$PREFIX$(git show "$SHA:$MANIFEST" | jq -r .version)"
+          version=""
+          for manifest in $MANIFEST; do
+            version=$(git show "$SHA:$manifest" 2>/dev/null | jq -r '.version // empty') || version=""
+            [[ -n "$version" ]] && break
+          done
+          release_tag="$PREFIX$version"
           if git ls-remote --exit-code --tags origin "refs/tags/$release_tag" >/dev/null; then
             echo "Tag $release_tag already exists; run the workflow from that tag to republish it."
             publish=false

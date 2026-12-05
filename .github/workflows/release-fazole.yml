@@ -60,7 +60,11 @@ jobs:
       - name: Prepare release notes
         env:
           CHANGELOG: apps/fazole-app/CHANGELOG.md
-        run: apps/native-shell/scripts/extract-release-notes.sh "$RELEASE_TAG" "$RUNNER_TEMP/release-notes.md"
+        # A hotfix of a release made before the script moved has it in the shell.
+        run: |
+          notes=scripts/extract-release-notes.sh
+          [[ -f "$notes" ]] || notes=apps/native-shell/scripts/extract-release-notes.sh
+          "$notes" "$RELEASE_TAG" "$RUNNER_TEMP/release-notes.md"
 
       - name: Create or update GitHub release
         env:
