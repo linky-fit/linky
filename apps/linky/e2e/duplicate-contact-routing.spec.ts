@@ -1,7 +1,8 @@
 /**
  * An npub saved as several contacts, one active and the others deleted, keeps
  * receiving into the active contact: a deleted duplicate never takes the
- * message and so never comes back as a second conversation.
+ * message and so never comes back as a second conversation. A message that
+ * lists unsaved npubs saves them all at once and offers them a group.
  *
  * Needs the docker stack up — see playwright.config.ts.
  */
@@ -81,6 +82,35 @@ test("a message from a duplicated npub lands on the active contact", async ({
       (row) => row.id === deletedId,
     );
     expect(deleted?.archivedAtSec).toBeGreaterThan(0);
+
+    await test.step("a message listing unsaved npubs saves them all, into a group", async () => {
+      const [carol, eve] = await Promise.all([
+        createSeedIdentity(),
+        createSeedIdentity(),
+      ]);
+      await sendDirectMessage(
+        hynek.nsec,
+        dave.npub,
+        `Meet ${carol.npub} and ${eve.npub}`,
+      );
+      await page.getByTestId("chat-add-all-contacts").click();
+      await expect(page.getByText("Contacts saved (2).")).toBeVisible();
+      const picker = page.getByTestId("chat-contacts-group-picker");
+      await picker.getByRole("button", { name: "Add to group" }).click();
+      await picker.getByPlaceholder("e.g. Friends").fill("Neighbours");
+      await picker.getByRole("button", { name: "Add", exact: true }).click();
+      await expect(
+        page.getByText("2 contacts added to Neighbours."),
+      ).toBeVisible();
+      await expect(picker).toHaveCount(0);
+      await expect
+        .poll(async () =>
+          (await shardRows(page, "contacts", "contact"))
+            .filter((row) => row.npub === carol.npub || row.npub === eve.npub)
+            .map((row) => row.groupName),
+        )
+        .toEqual(["Neighbours", "Neighbours"]);
+    });
   } finally {
     await context.close();
   }
