@@ -17,6 +17,7 @@ import {
 import { prepareInspectorRows } from "@linky-fit/linky-core/inspector/prepareRows";
 import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
 import { isRecord } from "@linky-fit/linky-core/utils/unknown";
+import type { DevCollector } from "./devCollector";
 
 /** A value with every `fileName` the sender gave an attachment removed, at any depth. */
 const dropFileNames = (value: unknown): unknown =>
@@ -47,10 +48,14 @@ interface Setup {
 /**
  * The app's inspector: the live timeline in memory (5 000 rows) and, while
  * the user keeps it, the 24-hour log on the device (25 MB). Rows hold
- * decrypted plaintext, so nothing here sends them anywhere or writes them to
- * the console; the log lives in storage that logging out erases.
+ * decrypted plaintext, so they leave the device only to a development
+ * build's dev server (`devCollector`), and never reach the console; the log
+ * lives in storage that logging out erases.
  */
-export const makeAppInspector = (storage: InspectorLogStorage) => {
+export const makeAppInspector = (
+  storage: InspectorLogStorage,
+  devCollector: DevCollector | null = null,
+) => {
   const store = createInspectorStore();
   const log = makePersistentInspectorLog(storage);
   const listeners = new Set<() => void>();
@@ -111,6 +116,7 @@ export const makeAppInspector = (storage: InspectorLogStorage) => {
         const prepared = prepareInspectorRows(rows).map(withoutFileNames);
         if (live) store.append(CLIENT_ID, prepared);
         if (logs) log.append(CLIENT_ID, prepared);
+        devCollector?.(CLIENT_ID, prepared);
       },
     } satisfies InspectorSink,
   };

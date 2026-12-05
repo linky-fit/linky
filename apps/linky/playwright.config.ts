@@ -27,7 +27,7 @@ export default defineConfig({
   testMatch: "**/*.spec.ts",
   fullyParallel: true,
   // The 4-vCPU runner also hosts the Docker stack and the site suite; 4 workers starved relay round trips.
-  workers: process.env.CI ? 3 : undefined,
+  ...(process.env.CI ? { workers: 3 } : {}),
   timeout: 120000,
   use: {
     headless: true,
