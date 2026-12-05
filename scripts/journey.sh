@@ -73,6 +73,7 @@ export LINKY_E2E_ESPLORA_PORT=$((port + 14))
 export LINKY_E2E_EXPLORER_PORT=$((port + 15))
 export LINKY_JOURNEY_BLOSSOM_PORT=$((port + 16))
 export LINKY_JOURNEY_HOOKED_PORT=$((port + 17))
+export LINKY_JOURNEY_EXPO_PORT=$((port + 18))
 export LINKY_JOURNEY_NOSTR_RELAY_URL="ws://localhost:$LINKY_E2E_NOSTR_PORT"
 export LINKSHU_MINT_URL="http://localhost:$LINKY_E2E_MINT_PORT"
 export LINKSHU_TARGET_MINT_URL="http://localhost:$LINKY_E2E_TARGET_MINT_PORT"
@@ -85,6 +86,7 @@ urls() {
     "Linky" "http://localhost:$LINKY_JOURNEY_LINKY_PORT" \
     "Linky $LINKY_JOURNEY_LINKY_RELEASE" "http://localhost:$LINKY_JOURNEY_LINKY_RELEASE_PORT" \
     "Linky with test hooks" "http://localhost:$LINKY_JOURNEY_HOOKED_PORT" \
+    "Linky, Expo web build" "http://localhost:$LINKY_JOURNEY_EXPO_PORT" \
     "Fazole" "http://localhost:$LINKY_JOURNEY_FAZOLE_PORT" \
     "Fazole $LINKY_JOURNEY_FAZOLE_RELEASE" "http://localhost:$LINKY_JOURNEY_FAZOLE_RELEASE_PORT" \
     "On-chain operator console" "http://localhost:$LINKY_JOURNEY_OPERATOR_PORT" \
