@@ -34,6 +34,9 @@ test("an incoming 2-sat chat request is paid and both sides see it paid", async 
     await stubFiatRates(page);
     await page.goto("/#wallet");
     await expect(page.getByLabel("Available balance")).toBeVisible();
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+    });
     accounts.push({ context, page, identity, errors });
   }
   const [payer, requester] = accounts;
