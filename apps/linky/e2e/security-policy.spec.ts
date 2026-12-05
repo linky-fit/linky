@@ -21,6 +21,7 @@ test("security headers cover the shell, assets, WASM and errors", async ({
     "/",
     "/index.html",
     "/icon.svg",
+    "/icon-animated.svg",
     "/licenses/Manrope-OFL.txt",
     `/${wasm}`,
     "/missing-security-test",

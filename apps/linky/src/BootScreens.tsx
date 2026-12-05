@@ -2,7 +2,7 @@ import {
   Button,
   CodeBlock,
   Disclosure,
-  LoadingState,
+  Image,
   Screen,
   Stack,
   Text,
@@ -39,11 +39,7 @@ export function BootNotice({
 }) {
   switch (status._tag) {
     case "Booting":
-      return (
-        <Screen flex={1} justifyContent="center">
-          <LoadingState label="Linky" />
-        </Screen>
-      );
+      return <BootLoading />;
     case "StorageIssue":
       return <StorageIssueScreen status={status} />;
     case "MovingData": {
@@ -68,6 +64,25 @@ export function BootNotice({
     case "Failed":
       return <BootFailure error={status.error} />;
   }
+}
+
+/** The page's own loading screen from index.html, kept until the app mounts. */
+function BootLoading() {
+  return (
+    <Screen
+      flex={1}
+      justifyContent="center"
+      alignItems="center"
+      gap="$lg"
+      role="status"
+      testID="boot-loading"
+    >
+      <Image src="/icon-animated.svg" alt="Linky" width={220} height={220} />
+      <Text variant="caption" opacity={0.85}>
+        Loading…
+      </Text>
+    </Screen>
+  );
 }
 
 function Message({
