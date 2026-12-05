@@ -9,19 +9,19 @@ For release `26.11.5`, `<slug>` is `26-11-5` and `<compact>` is `26115`. The las
 
 ## Steps
 
-1. Read `apps/linky-app/CHANGELOG.md`, `GLOSSARY.md`, `packages/linky-core/src/i18n/` and the user's focus points. Branch `docs/blog-linky-<slug>` from `origin/main`. Capture scripts, frames and the social posts page live in a temp directory outside git.
+1. Read `apps/linky/CHANGELOG.md`, `GLOSSARY.md`, `packages/linky-core/src/i18n/` and the user's focus points. Branch `docs/blog-linky-<slug>` from `origin/main`. Capture scripts, frames and the social posts page live in a temp directory outside git.
 2. Delegate in parallel:
    - **Demos** to Claude Opus delegates, one per new demo in `apps/linky-site/src/landing/demo/`, each restricted to its own files. Give each the rules in [Demos](#demos).
    - **Copy** to a Gemini Neon High delegate: the article in English and Czech, plus Slovak when the release concerns Slovak users or the user asks, and the social posts. Give it [Copy](#copy), `GLOSSARY.md` and the `unslop` skill.
 3. Register the finished demos in `demo/screens.tsx` and `landing/copy.ts`, then add the article files. Vite discovers the article by its folder name.
 4. Capture the videos and `cover.jpg` as in [Capture](#capture). Copy the cover to `apps/linky-site/public/blog/linky-<slug>/cover.jpg`.
-5. Look at frames from the opening, middle and final scene of every video, and at `cover.jpg`, beside the current `apps/linky-app` UI. Every scene matches the shipped screens before anything deploys.
+5. Look at frames from the opening, middle and final scene of every video, and at `cover.jpg`, beside the current `apps/linky` UI. Every scene matches the shipped screens before anything deploys.
 6. Build and deploy the [social posts page](#social-posts-page).
 7. Run `bun run check-changed`, `bun run test-changed`, `bun run site:build`, then `bun run e2e site` and `bun run e2e down`. Open the PR with the `file-linky-pr` skill, embedding `https://linky-<compact>.twoballers.dev/videos/cover.jpg` in the body.
 
 ## Demos
 
-- Build every scene from the current screens in `apps/linky-app/src/pages/` and `src/components/`. Existing demos in `landing/demo/` go stale when the app is redesigned, and a copied old Wallet screen ends up in the video.
+- Build every scene from the current screens in `apps/linky/app/` and `apps/linky/src/`. Existing demos in `landing/demo/` go stale when the app is redesigned, and a copied old Wallet screen ends up in the video.
 - Take copy verbatim from `packages/linky-core/src/i18n/` and colors from `@linky-fit/ui` theme tokens, so the demo works in dark and light mode.
 - Export cue timestamps from a separate `<name>Cues.ts`. ESLint's `react-refresh/only-export-components` rejects them in the component file, and the capture script reads them.
 

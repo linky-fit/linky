@@ -9,7 +9,7 @@ You orchestrate. Each tester is a delegate that drives browsers and reports find
 
 ## Steps
 
-1. Run `bun run journey up`. It builds this checkout's apps and the last Linky and Fazole releases as production builds, starts every backend and prints the URLs. It needs `docker`, `jq` and `playwright-cli` on the PATH. `bun run journey` lists the other commands.
+1. Run `bun run journey up`. It builds this checkout's apps, Linky also as its Expo web build, and the last Linky and Fazole releases as production builds, starts every backend and prints the URLs. It needs `docker`, `jq` and `playwright-cli` on the PATH. `bun run journey` lists the other commands.
 2. Pick the lanes from the table below that the change under test reaches. Before a release, run all of them.
 3. Start one tester per lane. Give each its lane, its scenarios and [TESTER.md](TESTER.md), which holds the rules, the stack's limits and the finding format. Run about six testers at a time. Memory is the limit, and a swapping host produces timeouts that testers report as app bugs.
 4. Merge the testers' findings into `.journey/evidence/FINDINGS.md` as they report. Send back any finding without its "On last release" line: that line decides whether the change under test caused it.
@@ -41,7 +41,7 @@ A lane that touches wallets needs the outside world: `bun run journey wallet`, `
 
 Run both once the testers are done and the main mint is in `auto`, because testers load the same mints. Report both tables. A cell varies by 30 to 50 % between runs of one build, so name a latency difference only when it is larger than that and a second run repeats it; report any `WriteSlow` rows on `heavy` that were absent on the other build (or any increase in their count or max duration).
 
-`BENCH_RUNS`, `BENCH_FLOWS`, `BENCH_ACCOUNTS`, `BENCH_PROOFS`, `BENCH_HEAVY_PROOFS`, `BENCH_HEAVY_SCALE`, `BENCH_LATENCY` and `BENCH_CPU_THROTTLE` narrow or widen a run; `apps/linky-app/bench/payments.bench.ts` has their values.
+`BENCH_RUNS`, `BENCH_FLOWS`, `BENCH_ACCOUNTS`, `BENCH_PROOFS`, `BENCH_HEAVY_PROOFS`, `BENCH_HEAVY_SCALE`, `BENCH_LATENCY` and `BENCH_CPU_THROTTLE` narrow or widen a run; `apps/linky/bench/payments.bench.ts` has their values.
 
 ## Report
 

@@ -14,6 +14,12 @@ The Expo rewrite of Linky for web, iOS and Android, built with expo-router. It n
 - `src/installPolyfills.native.ts` runs before any other module on Hermes: it installs react-native-quick-crypto (identity's PBKDF2 and slip39-ts need `crypto.subtle`, slip39-ts at load) and then Evolu's polyfills.
 - `.env.development` points `EXPO_PUBLIC_*` at the local stack from `docker-compose.dev.yml`; Release bundles skip it, so pass the variables in the environment, and prebuild with `LINKY_NATIVE_SERVICES=local` so Android Release allows the relay's cleartext `ws://`. The Android emulator reaches the host's relay after `adb reverse tcp:4001 tcp:4001`.
 
+## Web deployment and tests
+
+- `vercel.json` is the web deployment; `server/vercelRoutes.test.ts` reads its routing for every route of `src/navigation/routes.ts`. A rewrite never serves `index.html` for `/api/*`, `/_expo/*`, `/assets/*` or a path with a dot, and `index.html` is never cached. `docker/linky-app/nginx.expo.conf` serves the e2e image the same way.
+- `api/` holds the deployment's functions; each is listed in `server/functions.ts` (a test checks), which `scripts/dev.ts` and `scripts/preview.ts` serve them from.
+- `e2e/` is the Playwright suite (`bun run e2e expo`, `bun run e2e` for the Vite build); `viteOnly` marks the tests of the Vite app's own internals.
+
 ## Screens and navigation
 
 - Every signed-in destination is an entry in `src/navigation/routes.ts`, and its screen is the file under `app/(app)` at the entry's pattern (a test pairs them). Paths keep the Vite app's `#route` shapes, except that a listing takes one segment, so `legacyHash.ts` maps old links by the same table.

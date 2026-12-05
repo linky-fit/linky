@@ -1,6 +1,6 @@
 # @linky-fit/linky-core
 
-App logic that `apps/linky-app` and `apps/linky` share, platform-free: platform access goes through the ports in `src/platform/ports.ts`, implemented by each app. React hooks are allowed (`src/react/`); React DOM and React Native are not.
+App logic that `apps/linky` and `apps/linky-app` share, platform-free: platform access goes through the ports in `src/platform/ports.ts`, implemented by each app. React hooks are allowed (`src/react/`); React DOM and React Native are not.
 
 - Modules ship as extensionless TypeScript, so only a bundler (Vite, Metro, Vitest) loads them. Code that Node loads natively, such as an app's `vite.config.ts` and the `server/` middleware it imports, imports the package by type only or by relative path into `src/`.
 - State reads the platform from `platformAtom`, which `makeAppRegistry` seeds with the app's `PlatformPorts`; a registry built without it throws on first read. A new port method is shaped by its caller and implemented by every app.
