@@ -54,6 +54,13 @@ for (const { serviceWorkers, saveResult } of [
       }, saveResult);
 
       await page.goto("/");
+      if (serviceWorkers === "allow") {
+        await expect
+          .poll(() =>
+            page.evaluate(() => navigator.serviceWorker.controller !== null),
+          )
+          .toBe(true);
+      }
       await page.getByRole("button", { name: "Create a profile" }).click();
       await page.getByRole("button", { name: "Continue" }).click();
       await page.getByRole("button", { name: "Confirm profile" }).click();

@@ -39,6 +39,7 @@ import {
   type SeedIdentity,
 } from "./helpers/identity";
 import { saveContact } from "./helpers/expoAccounts";
+import { shown } from "./helpers/targets";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { expectRoute, gotoRoute, routeOf } from "./helpers/routes";
 
@@ -81,6 +82,30 @@ const stubBlossom = (page: Page) =>
     if (!body) return route.fallback();
     await route.fulfill({ headers, body, contentType: "text/plain" });
   });
+
+/** Picks a small generated PNG as the listing's photo and waits for its preview. */
+const addPhoto = async (page: Page) => {
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 48;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("No canvas context");
+    context.fillStyle = "#e0a030";
+    context.fillRect(0, 0, 64, 48);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  const fileChooser = page.waitForEvent("filechooser");
+  await page.getByTestId("listing-image-add").click();
+  await (
+    await fileChooser
+  ).setFiles({
+    name: "eggs.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(png ?? "", "base64"),
+  });
+  await expect(page.getByTestId("listing-image").locator("img")).toBeVisible();
+};
 
 const bootAccount = async (
   browser: Browser,
@@ -130,6 +155,7 @@ test("a listing and the cash intent reach a contact who saved the author back", 
       await a.page
         .getByTestId("listing-description")
         .fill("Free range.\nPick up in Brno.");
+      await addPhoto(a.page);
       await a.page.getByTestId("listing-save").click();
       await expectRoute(a.page, "collaboration/listings");
       const own = a.page.getByTestId("own-listing");
@@ -155,6 +181,9 @@ test("a listing and the cash intent reach a contact who saved the author back", 
       await expect(peer).toContainText("90 sat");
 
       await peer.click();
+      await expect(
+        shown(b.page.getByRole("img", { name: "Eggs from the garden" })),
+      ).toBeVisible();
       await expect(b.page.getByTestId("listing-description")).toHaveText(
         "Free range.\nPick up in Brno.",
       );
@@ -218,6 +247,9 @@ test("a listing and the cash intent reach a contact who saved the author back", 
         .toMatch(new RegExp(`^collaboration/listing/${SALTED}/m/${SALTED}$`));
       await expect(
         a.page.getByRole("heading", { name: "Eggs from the garden" }),
+      ).toBeVisible();
+      await expect(
+        shown(a.page.getByRole("img", { name: "Eggs from the garden" })),
       ).toBeVisible();
       await a.page.getByRole("button", { name: "Back" }).click();
       await expect(a.page).toHaveURL(chatUrl);

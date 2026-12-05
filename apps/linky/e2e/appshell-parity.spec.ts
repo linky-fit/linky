@@ -13,6 +13,19 @@ test.beforeEach(async ({ page }) => {
   await stubThirdPartyAssets(page);
 });
 
+const disableOpfs = async (page: Page) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.storage, "getDirectory", {
+      configurable: true,
+      value: () =>
+        Promise.reject(
+          new DOMException("OPFS is unavailable", "NotSupportedError"),
+        ),
+      writable: true,
+    });
+  });
+};
+
 /** Counts React commits through the DevTools hook, which production React also calls. */
 const countReactCommits = (page: Page) =>
   page.addInitScript(() => {
@@ -74,4 +87,33 @@ test("gates a signed-out wallet without render loops and restores from SLIP-39",
   await expect(page.getByLabel("Available balance")).toBeVisible({
     timeout: 30_000,
   });
+});
+
+test("restores an account when private browsing disables OPFS", async ({
+  page,
+}) => {
+  const slip39Share = await Effect.runPromise(createSlip39Share());
+  await setBaseStorage(page);
+  await disableOpfs(page);
+  await page.setViewportSize({ ...MOBILE_VIEWPORT });
+
+  await page.goto("/#wallet");
+  await page
+    .getByRole("button", { name: "Continue with temporary session" })
+    .click();
+  await page.getByRole("button", { name: "I already have a profile" }).click();
+  // The form submits a whole phrase in the first slot and restarts on the restored account.
+  const reloadFinished = page.waitForEvent("load");
+  await page.getByLabel("Word 1", { exact: true }).fill(slip39Share);
+
+  // The consent is remembered in sessionStorage, so the restart after the
+  // restore boots straight into the in-memory session without asking again.
+  await reloadFinished;
+  await page.goto("/#wallet");
+  await expect(page.getByLabel("Available balance")).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(
+    page.getByRole("button", { name: "Continue with temporary session" }),
+  ).toHaveCount(0);
 });

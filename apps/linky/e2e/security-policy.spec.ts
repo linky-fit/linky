@@ -23,10 +23,11 @@ test("security headers cover the shell, assets, WASM and errors", async ({
     "/icon.svg",
     `/${wasm}`,
     "/missing-security-test",
+    "/_expo/static/js/web/missing-security-test.js",
   ]) {
     const response = await request.get(path);
-    // The app routes with paths, so its server answers every unknown path with the app.
-    expect(response.status()).toBe(200);
+    // The app routes with paths, so its server answers an unknown path with the app, but a missing bundle with 404.
+    expect(response.status()).toBe(path.startsWith("/_expo/") ? 404 : 200);
     for (const { key, value } of vercel.headers[0].headers) {
       expect(response.headers()[key.toLowerCase()], `${path}: ${key}`).toBe(
         value,
@@ -38,7 +39,7 @@ test("security headers cover the shell, assets, WASM and errors", async ({
   }
 });
 
-// Script hashing and the policy text are covered by server/contentSecurityPolicy.test.ts and, for Expo, apps/linky/scripts/indexHtml.test.ts.
+// Script hashing and the policy text are covered by src/platform/contentSecurityPolicy.web.test.ts and scripts/indexHtml.test.ts.
 test("built CSP leads the document, blocks injected code and allows local services", async ({
   page,
 }) => {
