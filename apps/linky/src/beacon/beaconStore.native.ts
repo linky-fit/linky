@@ -3,7 +3,11 @@ import { withE2eBeaconFeed } from "../e2e/beaconFeed";
 import { listenForE2eBeaconLinks } from "../e2e/beaconLinks.native";
 import { appConfig } from "../platform/config";
 import { deviceKv } from "../platform/deviceStorage.native";
-import { beaconModulePort, clearBeaconModuleState } from "./beaconModulePort";
+import {
+  beaconModulePort,
+  clearBeaconModuleState,
+  stopBeaconModuleConfirmed,
+} from "./beaconModulePort";
 
 if (appConfig.isE2e) listenForE2eBeaconLinks();
 
@@ -15,6 +19,9 @@ export const beaconStore = makeBeaconStore(beaconPort, deviceKv);
 
 /** The service outlives a restart of the JavaScript, so a signed-out start stops what an earlier one left running. */
 export const stopNativeBeacon = (): void => beaconPort.stop();
+
+/** Stops the beacon and waits until the radio is down; false when it did not confirm in time. */
+export const stopNativeBeaconConfirmed = stopBeaconModuleConfirmed;
 
 /** Forgets what native stored for the beacon, at sign-out. */
 export const clearBeaconDeviceState = (): void => void clearBeaconModuleState();

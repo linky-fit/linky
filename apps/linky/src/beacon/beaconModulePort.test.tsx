@@ -23,6 +23,7 @@ const native = vi.hoisted(() => {
     startIdentityScan: record("startIdentityScan"),
     stopIdentityScan: record("stopIdentityScan"),
     clearStoredState: record("clearStoredState"),
+    stopConfirmed: (): Promise<void> => native.stopConfirmed(),
     addListener: (
       eventName: string,
       listener: (event: { detail: string }) => void,
@@ -35,6 +36,7 @@ const native = vi.hoisted(() => {
     calls,
     appState,
     module,
+    stopConfirmed: (): Promise<void> => Promise.resolve(),
     emit: (eventName: string, detail: string) =>
       listeners.get(eventName)?.({ detail }),
   };
@@ -52,7 +54,7 @@ vi.mock("react-native", async () => ({
   },
 }));
 
-const { beaconModulePort, clearBeaconModuleState } =
+const { beaconModulePort, clearBeaconModuleState, stopBeaconModuleConfirmed } =
   await import("./beaconModulePort");
 
 const alice = derivePubkey(NostrSecretKey.make(new Uint8Array(32).fill(1)));
@@ -125,5 +127,22 @@ describe("the beacon port over modules/beacon", () => {
     for (const listener of native.appState) listener("background");
     for (const listener of native.appState) listener("active");
     expect(foreground).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers once native confirms the radio is down, and false when it does not in time or fails", async () => {
+    native.stopConfirmed = () => Promise.resolve();
+    expect(await stopBeaconModuleConfirmed()).toBe(true);
+
+    vi.useFakeTimers();
+    native.stopConfirmed = () => new Promise<void>(() => {});
+    const waiting = stopBeaconModuleConfirmed();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await waiting).toBe(false);
+    vi.useRealTimers();
+
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    native.stopConfirmed = () => Promise.reject(new Error("radio gone"));
+    expect(await stopBeaconModuleConfirmed()).toBe(false);
+    warn.mockRestore();
   });
 });

@@ -24,6 +24,15 @@ const phone = vi.hoisted(() => ({
         : Promise.resolve(phone.secrets.get(key) ?? null),
   ),
   events: new Array<{ tag: string; payload: unknown }>(),
+  /** Each step that ran, the beacon's stop among them. */
+  steps: new Array<string>(),
+}));
+
+vi.mock("../beacon/beaconStore", () => ({
+  stopNativeBeaconConfirmed: async () => {
+    phone.steps.push("stopBeacon");
+    return !phone.failing.has("beaconStop");
+  },
 }));
 
 vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
@@ -62,7 +71,10 @@ vi.mock("./secureStore.native", () => ({
         ? Promise.reject(new Error("keystore unavailable"))
         : phone.failing.has("secureStoreDeleteHangs")
           ? new Promise<never>(() => {})
-          : Promise.resolve(void phone.secrets.delete(key)),
+          : Promise.resolve(
+              void (phone.steps.push("deleteSecret"),
+              phone.secrets.delete(key)),
+            ),
   },
 }));
 
@@ -100,6 +112,7 @@ const signInAndLogOut = async () => {
   phone.databases = new Set([phone.database]);
   phone.inspectorLogRows = 3;
   phone.failing = new Set();
+  phone.steps.length = 0;
   phone.readSecret.mockClear();
   await wipeDeviceData(makeTestAppRegistry());
 };
@@ -108,6 +121,20 @@ const signedOutWithNothingLeft = () =>
   phone.kv.size + phone.secrets.size + phone.inspectorLogRows === 0;
 
 describe("logging out on a phone", () => {
+  it("waits for the beacon to stop before it erases the identity, and keeps the logout pending while it does not", async () => {
+    await signInAndLogOut();
+    phone.failing.add("beaconStop");
+    await expect(finishPendingSignOut()).resolves.toBe("secretsUnavailable");
+    expect(phone.secrets.get(NSEC)).toBe("nsec1");
+    expect(phone.kv.get("linky.logoutPending")).toBe(phone.database);
+
+    phone.failing.clear();
+    await expect(finishPendingSignOut()).resolves.toBe("restart");
+    expect(phone.steps.indexOf("stopBeacon")).toBeLessThan(
+      phone.steps.indexOf("deleteSecret"),
+    );
+  });
+
   it("finishes at the next start without reading a secret, past a database that is not deleted", async () => {
     await signInAndLogOut();
     await expect(finishPendingSignOut()).resolves.toBe("restart");
@@ -165,6 +192,7 @@ const phoneWith = (
   phone.databases = new Set();
   phone.failing = new Set();
   phone.events.length = 0;
+  phone.steps.length = 0;
   phone.readSecret.mockClear();
 };
 
@@ -188,6 +216,20 @@ describe("starting without local data", () => {
     await expect(finishPendingSignOut()).resolves.toBe("none");
     expect(phone.secrets.get(NSEC)).toBe("nsec2");
     expect(phone.readSecret).not.toHaveBeenCalled();
+  });
+
+  it("waits for the beacon to stop before it removes a leftover identity, and keeps it while it does not", async () => {
+    phoneWith([]);
+    phone.failing.add("beaconStop");
+    await expect(finishPendingSignOut()).resolves.toBe("secretsUnavailable");
+    expect(phone.secrets.size).toBe(2);
+
+    phone.failing.clear();
+    await expect(finishPendingSignOut()).resolves.toBe("none");
+    expect(phone.secrets.size).toBe(0);
+    expect(phone.steps.indexOf("stopBeacon")).toBeLessThan(
+      phone.steps.indexOf("deleteSecret"),
+    );
   });
 
   it("keeps the identity of a device with its local data, also once the user cleared the Evolu data", async () => {

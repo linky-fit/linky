@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const marker = vi.hoisted(() => ({
   refused: false,
+  beaconStops: true,
   steps: new Array<string>(),
 }));
 vi.mock("./platform/deviceData", () => ({
@@ -15,17 +16,21 @@ vi.mock("./platform/deviceData", () => ({
   },
 }));
 vi.mock("./beacon/beaconStore", () => ({
-  beaconStore: {
-    stopBeaconForIdentityChange: () => marker.steps.push("stopBeacon"),
-  },
   clearBeaconDeviceState: () => marker.steps.push("clearBeacon"),
+}));
+vi.mock("./beacon/identityChange", () => ({
+  stopBeaconBeforeIdentityChange: async () => {
+    marker.steps.push("stopBeacon");
+    return marker.beaconStops;
+  },
 }));
 
 import { inboundLinks } from "./links/pendingLinks";
 import { signOut } from "./signOut";
 
-const signOutWith = async (refused: boolean) => {
+const signOutWith = async (refused: boolean, beaconStops = true) => {
   marker.refused = refused;
+  marker.beaconStops = beaconStops;
   marker.steps.length = 0;
   const reload = vi.fn();
   const base = testPlatformPorts();
@@ -53,9 +58,17 @@ describe("signOut", () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it("stops the beacon and forgets its native state before the identity is wiped", async () => {
+  it("waits for the beacon to stop and forgets its native state before the identity is wiped", async () => {
     await signOutWith(false);
     expect(marker.steps).toEqual(["stopBeacon", "clearBeacon", "wipe"]);
+  });
+
+  it("does not begin while the beacon does not confirm it stopped", async () => {
+    const { reload, result, link } = await signOutWith(false, false);
+    expect(result).toBe("rejected");
+    expect(marker.steps).toEqual(["stopBeacon"]);
+    expect(link).not.toBeNull();
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it("keeps handling links when the logout marker could not be written", async () => {

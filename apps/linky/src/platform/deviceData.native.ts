@@ -9,6 +9,7 @@ import { sleep } from "@linky-fit/linky-core/utils/time";
 import type { AtomRegistry } from "effect/reactivity";
 import { appInspector } from "../inspector/appInspector";
 import { IDENTITY_SWITCH_PENDING_STORAGE_KEY } from "../settings/identity/storedIdentitySwitch";
+import { stopNativeBeaconConfirmed } from "../beacon/beaconStore";
 import { clearDeviceStorage, deviceStorage } from "./deviceStorage.native";
 import { createEvoluRun } from "./evoluRun";
 import { makeNativeSecrets } from "./nativeSecrets";
@@ -71,6 +72,7 @@ const removeLeftoverIdentity = async (): Promise<boolean> => {
     (_, index) => stored[index]?._tag === "Found",
   );
   if (leftover.length > 0) {
+    if (!(await stopNativeBeaconConfirmed())) return false;
     const notRemoved = await deleteIdentitySecrets();
     reportAppLog({
       tag: "auth.leftoverIdentity",
@@ -99,6 +101,7 @@ export const finishPendingSignOut = async (): Promise<
   if (!(await removeLeftoverIdentity())) return "secretsUnavailable";
   const databaseName = deviceStorage.getItem(LOGOUT_PENDING_STORAGE_KEY);
   if (databaseName === null) return "none";
+  if (!(await stopNativeBeaconConfirmed())) return "secretsUnavailable";
   try {
     await deleteDatabase(databaseName);
   } catch (error) {

@@ -1,4 +1,4 @@
-import { beaconStore } from "../../beacon/beaconStore";
+import { stopBeaconBeforeIdentityChange } from "../../beacon/identityChange";
 import {
   decodeNsec,
   derivePubkey,
@@ -186,7 +186,8 @@ export const useIdentitySwitch = () => {
           pushToast(t("nostrKeySwitchProfilePublishFailed"));
           return false;
         }
-        beaconStore.stopBeaconForIdentityChange();
+        if (!(await stopBeaconBeforeIdentityChange(kv)))
+          throw new Error("The beacon did not stop, so the identity stays.");
         await switchStoredIdentity(
           deviceSecretStore,
           kv,

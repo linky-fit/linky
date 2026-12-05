@@ -14,5 +14,9 @@ export const beaconStore = makeBeaconStore(beaconPort, localStorageKv);
 /** Native keeps nothing a browser could clear. */
 export const clearBeaconDeviceState = (): void => {};
 
+/** A browser has no radio to wait on. */
+export const stopNativeBeaconConfirmed = (): Promise<boolean> =>
+  Promise.resolve(true);
+
 /** Stops what an earlier start left running, at a signed-out start. */
 export const stopNativeBeacon = (): void => beaconPort.stop();

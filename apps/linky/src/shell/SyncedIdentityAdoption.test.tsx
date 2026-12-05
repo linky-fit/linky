@@ -5,10 +5,15 @@ import { finishedIdentitySwitchAtom } from "../settings/identity/pendingIdentity
 
 const fake = vi.hoisted(() => {
   const steps: string[] = [];
+  const beacon = { stops: true };
   return {
     steps,
+    beacon,
     adopt: vi.fn(async () => void steps.push("adopt")),
-    stopBeacon: vi.fn(() => void steps.push("stopBeacon")),
+    stopBeacon: vi.fn(async () => {
+      steps.push("stopBeacon");
+      return beacon.stops;
+    }),
   };
 });
 
@@ -21,8 +26,8 @@ vi.mock("@linky-fit/linky-core/react/useSyncedNostrIdentity", () => ({
   }),
 }));
 vi.mock("./adoptSyncedIdentity", () => ({ adoptSyncedIdentity: fake.adopt }));
-vi.mock("../beacon/beaconStore", () => ({
-  beaconStore: { stopBeaconForIdentityChange: fake.stopBeacon },
+vi.mock("../beacon/identityChange", () => ({
+  stopBeaconBeforeIdentityChange: fake.stopBeacon,
 }));
 
 import { SyncedIdentityAdoption } from "./SyncedIdentityAdoption";
@@ -31,6 +36,7 @@ afterEach(() => {
   fake.adopt.mockClear();
   fake.stopBeacon.mockClear();
   fake.steps.length = 0;
+  fake.beacon.stops = true;
 });
 
 describe("SyncedIdentityAdoption", () => {
@@ -39,9 +45,15 @@ describe("SyncedIdentityAdoption", () => {
     expect(fake.adopt).toHaveBeenCalledOnce();
   });
 
-  it("stops the beacon before the identity changes", async () => {
+  it("waits for the beacon to stop before the identity changes", async () => {
     await render(<SyncedIdentityAdoption />);
     expect(fake.steps).toEqual(["stopBeacon", "adopt"]);
+  });
+
+  it("leaves the adoption to the next launch while the beacon does not confirm it stopped", async () => {
+    fake.beacon.stops = false;
+    await render(<SyncedIdentityAdoption />);
+    expect(fake.steps).toEqual(["stopBeacon"]);
   });
 
   it("adopts nothing in a start that finished this device's own switch, whose row may still be the older one", async () => {

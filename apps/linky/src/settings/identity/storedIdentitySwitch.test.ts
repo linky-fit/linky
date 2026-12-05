@@ -180,11 +180,12 @@ const runUntilKilled = (device: Device, killAfter: number) => {
 };
 
 /** The next start: boot settles the switch, then writes the synced row once the database is open. */
-const nextStart = async (device: Device) => {
+const nextStart = async (device: Device, beaconStops = true) => {
   const resolved = await resolvePendingIdentitySwitch(
     device.read,
     device.store,
     device.kv,
+    () => Promise.resolve(beaconStops),
   );
   if (resolved._tag === "Finished")
     await syncPendingIdentitySwitch(
@@ -314,6 +315,19 @@ describe("switchStoredIdentity", () => {
     expect(endedOn.indexOf("new")).toBeGreaterThan(0);
     expect(endedOn.slice(endedOn.indexOf("new"))).not.toContain("old");
   });
+
+  it.each([BEFORE_NSEC, BEFORE_NSEC + 1])(
+    "settles nothing while the beacon does not confirm it stopped, killed after write %i",
+    async (killAfter) => {
+      const device = await killedDuringSwitch(killAfter);
+      const before = identityOf(device);
+      expect(await nextStart(device, false)).toEqual({
+        _tag: "Unavailable",
+        cause: "the beacon did not stop",
+      });
+      expect(identityOf(device)).toEqual(before);
+    },
+  );
 
   it("drops a switch record it cannot read, and leaves the identity alone", async () => {
     const device = derivedDevice();
