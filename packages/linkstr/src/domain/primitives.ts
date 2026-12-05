@@ -1,6 +1,7 @@
 import { schnorr } from "@noble/curves/secp256k1";
 import { Schema } from "effect";
 import { getPublicKey } from "nostr-tools";
+import { boundedMemo } from "../internal/boundedMemo";
 
 const HEX_64 = /^[0-9a-f]{64}$/;
 
@@ -15,18 +16,8 @@ const liftsOntoCurve = (hex: string): boolean => {
   }
 };
 
-const CURVE_CHECK_CAPACITY = 10_000;
-const curveChecks = new Map<string, boolean>();
-
 // lift_x is BigInt math, which Hermes runs ~1 ms a key; lists check the same keys again and again.
-const isOnCurve = (hex: string): boolean => {
-  const known = curveChecks.get(hex);
-  if (known !== undefined) return known;
-  const onCurve = liftsOntoCurve(hex);
-  if (curveChecks.size >= CURVE_CHECK_CAPACITY) curveChecks.clear();
-  curveChecks.set(hex, onCurve);
-  return onCurve;
-};
+const isOnCurve = boundedMemo(liftsOntoCurve, 10_000);
 
 export const Pubkey = Schema.String.check(
   Schema.isPattern(HEX_64),

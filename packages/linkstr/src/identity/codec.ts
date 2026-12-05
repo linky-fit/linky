@@ -2,6 +2,7 @@ import { Option, Schema } from "effect";
 import { getPublicKey, nip19 } from "nostr-tools";
 import { getConversationKey } from "nostr-tools/nip44";
 import { NostrSecretKey, Pubkey, RelayUrl } from "../domain/primitives";
+import { boundedMemo } from "../internal/boundedMemo";
 
 const decodeSecretKey = Schema.decodeUnknownOption(NostrSecretKey);
 const decodePubkey = Schema.decodeUnknownOption(Pubkey);
@@ -20,7 +21,8 @@ export const decodeNsec = (value: string): NostrSecretKey | null => {
 export const encodeNsec = (secretKey: NostrSecretKey): string =>
   nip19.nsecEncode(secretKey);
 
-export const decodeNpub = (value: string): Pubkey | null => {
+// Contact lists decode the same npubs in several places on every read, and Hermes decodes bech32 slowly.
+export const decodeNpub = boundedMemo((value: string): Pubkey | null => {
   try {
     const decoded = nip19.decode(value);
     if (decoded.type !== "npub") return null;
@@ -28,7 +30,7 @@ export const decodeNpub = (value: string): Pubkey | null => {
   } catch {
     return null;
   }
-};
+}, 10_000);
 
 export const encodeNpub = (pubkey: Pubkey): string => nip19.npubEncode(pubkey);
 
