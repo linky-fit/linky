@@ -1,11 +1,10 @@
 // @vitest-environment node
 import fs from "node:fs/promises";
+import { createServer, request, type Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { createServer } from "vite";
-import type { ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { inspectorCollector } from "./inspectorCollector";
+import { createInspectorCollector } from "./inspectorCollector";
 
 const report = JSON.stringify({
   client: "access-test",
@@ -21,10 +20,17 @@ const report = JSON.stringify({
   ],
 });
 
-let server: ViteDevServer;
+let server: Server;
 let root: string;
 let origin: string;
 let rowsFile: string;
+
+const portOf = (listening: Server): number => {
+  const address = listening.address();
+  if (address === null || typeof address === "string")
+    throw new Error("The server listens on no port");
+  return address.port;
+};
 
 beforeAll(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), "linky-inspector-"));
@@ -32,21 +38,25 @@ beforeAll(async () => {
   await fs.mkdir(directory, { mode: 0o755 });
   rowsFile = path.join(directory, "rows-0.ndjson");
   await fs.writeFile(rowsFile, "old session", { mode: 0o644 });
-  server = await createServer({
-    configFile: false,
-    root,
-    plugins: [inspectorCollector()],
-    server: { host: "127.0.0.1", port: 0 },
-    optimizeDeps: { noDiscovery: true },
+  const collector = await createInspectorCollector({
+    directory,
+    port: 0,
+    onError: () => undefined,
   });
-  await server.listen();
-  const url = server.resolvedUrls?.local[0];
-  if (!url) throw new Error("Vite did not expose a local URL");
-  origin = new URL(url).origin;
+  server = createServer((req, res) => {
+    void collector.middleware(req, res, () => {
+      res.statusCode = 404;
+      res.end();
+    });
+  });
+  server.once("close", collector.close);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  origin = `http://127.0.0.1:${portOf(server)}`;
 });
 
 afterAll(async () => {
-  await server?.close();
+  server?.closeAllConnections();
+  await new Promise((resolve) => server?.close(resolve));
   if (root) await fs.rm(root, { recursive: true, force: true });
 });
 
@@ -131,7 +141,7 @@ describe("inspector HTTP access", () => {
     expect(await response.text()).toContain("private diagnostic");
   });
 
-  it("cannot bypass the origin check after a successful Vite CORS preflight", async () => {
+  it("cannot bypass the origin check with a CORS preflight", async () => {
     const foreignOrigin = "http://localhost:1234";
     const preflight = await fetch(`${origin}/__inspector/clear`, {
       method: "OPTIONS",
@@ -140,7 +150,7 @@ describe("inspector HTTP access", () => {
         "Access-Control-Request-Method": "POST",
       },
     });
-    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("Access-Control-Allow-Origin")).toBeNull();
     const response = await fetch(`${origin}/__inspector/clear`, {
       method: "POST",
       headers: { Origin: foreignOrigin },
@@ -148,12 +158,28 @@ describe("inspector HTTP access", () => {
     expect(response.status).toBe(403);
   });
 
-  it("keeps Vite's host validation ahead of the collector", async () => {
-    const response = await fetch(`${origin}/__inspector/events`, {
-      headers: { Host: "attacker.example", Origin: "http://attacker.example" },
-    });
-    expect(response.status).toBe(403);
-    expect(await response.text()).not.toContain("private diagnostic");
+  it("answers only requests naming a local host, so a DNS-rebound name cannot read", async () => {
+    const port = portOf(server);
+    const status = await new Promise<number | undefined>((resolve, reject) =>
+      request(
+        {
+          host: "127.0.0.1",
+          port,
+          path: "/__inspector/events",
+          headers: {
+            Host: "attacker.example",
+            Origin: "http://attacker.example",
+          },
+        },
+        (response) => {
+          response.resume();
+          resolve(response.statusCode);
+        },
+      )
+        .on("error", reject)
+        .end(),
+    );
+    expect(status).toBe(403);
   });
 
   it("restricts existing log files and their directory to their owner", async () => {
