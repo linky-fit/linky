@@ -88,6 +88,7 @@ vi.mock("@linky-fit/linky-core/state/contacts/readModel", () => ({
 
 import { router } from "expo-router";
 import { forgetInboundLinks } from "./forgetInboundLinks";
+import { listenForFragmentLinks } from "./fragmentLinks.web";
 import { InboundLinks } from "./InboundLinks";
 import { inboundLinks, LINK_TURN_DEADLINE_MS } from "./pendingLinks";
 
@@ -369,6 +370,31 @@ describe("InboundLinks", () => {
         registry.set(readModel.contacts, [{ id: NPUB, npub: NPUB }]),
       );
 
+      expect(saveNpubContact).toHaveBeenCalledExactlyOnceWith(
+        NPUB,
+        expect.any(Function),
+      );
+      expect(router.push).toHaveBeenCalledOnce();
+    });
+
+    it("takes a link opened in the running page out of the address bar, saves the peer and opens the conversation", async () => {
+      listenForFragmentLinks();
+      const registry = makeTestAppRegistry();
+      await render(<InboundLinks />, registry);
+      await act(async () => {
+        window.history.replaceState(
+          null,
+          "",
+          `/contacts#add/${NPUB.toUpperCase()}`,
+        );
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      await act(async () =>
+        registry.set(readModel.contacts, [{ id: NPUB, npub: NPUB }]),
+      );
+
+      expect(window.location.hash).toBe("");
+      expect(window.location.pathname).toBe("/contacts");
       expect(saveNpubContact).toHaveBeenCalledExactlyOnceWith(
         NPUB,
         expect.any(Function),
