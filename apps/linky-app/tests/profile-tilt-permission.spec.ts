@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { MOBILE_VIEWPORT, setBaseStorage } from "./helpers/appState";
+import { openRoute } from "./helpers/routes";
 import { setRandomIdentityStorage } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 
@@ -68,7 +69,7 @@ test("only the tilt toggle requests permission and a new launch requires a new g
   await page.getByTestId("profile-qr-button").click();
   await expect(page.getByTestId("profile-detail")).toBeVisible();
   expect(await requests()).toBe(0);
-  await page.goto("/#settings");
+  await openRoute(page, "settings");
   await expect(toggle).not.toBeChecked();
   await tilt(page);
   await expect(overlay).not.toBeVisible();
@@ -94,11 +95,11 @@ test("only the tilt toggle requests permission and a new launch requires a new g
   await tilt(page);
   await expect(overlay).toBeVisible();
   await overlay.click();
-  await page.goto("/#");
+  await openRoute(page, "contacts");
   await page.getByTestId("profile-qr-button").click();
   await expect(page.getByTestId("profile-detail")).toBeVisible();
   expect(await requests()).toBe(3);
-  await page.goto("/#settings");
+  await openRoute(page, "settings");
   await expect(toggle).toBeChecked();
   await toggle.click();
   await expect(toggle).not.toBeChecked();
@@ -122,7 +123,7 @@ test("only the tilt toggle requests permission and a new launch requires a new g
   await expect.poll(requests).toBe(1);
   await answer("granted");
   await expect(toggle).toBeChecked();
-  await page.goto("/#advanced/inspector/timeline");
+  await openRoute(page, "advanced/inspector/timeline");
   await page
     .getByRole("searchbox", { name: "Filter rows" })
     .fill("profileShare.tiltSettingChanged");
