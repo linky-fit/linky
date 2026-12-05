@@ -46,7 +46,6 @@ final class BeaconGatt {
 	private static final long TIMEOUT_MS = 10_000L;
 	private static final int MAX_HANDSHAKES = 2;
 	private static final int MAX_MTU = 517;
-	private static final int MAX_LOGGED_OVERFLOWS = 1000;
 	// iOS keeps one random address for about 15 minutes, so a confirmed iPhone stays recognizable for that long.
 	private static final long LINKY_PEER_MEMORY_MS = 15 * 60_000L;
 
@@ -55,7 +54,6 @@ final class BeaconGatt {
 	private final BluetoothLeAdvertiser advertiser;
 	private final BluetoothGattServer server;
 	private final Map<String, Long> throttledUntil = new HashMap<>();
-	private final Set<String> overflowLogged = new HashSet<>();
 	private final Map<String, Long> linkyPeersSeenAt = new HashMap<>();
 	private final Set<Handshake> handshakes = new HashSet<>();
 	private final Map<String, byte[]> reads = new HashMap<>();
@@ -173,12 +171,6 @@ final class BeaconGatt {
 		byte[] overflow = BeaconCodec.appleOverflowArea(record.getBytes());
 		if (overflow == null) {
 			return;
-		}
-		if (overflowLogged.size() >= MAX_LOGGED_OVERFLOWS) {
-			overflowLogged.clear();
-		}
-		if (overflowLogged.add(device.getAddress())) {
-			Log.d(TAG, "apple overflow " + device.getAddress() + " " + BeaconCodec.hex(overflow));
 		}
 		if (BeaconCodec.hasLinkyOverflowBit(overflow) || isRecentLinkyPeer(device.getAddress())) {
 			handshake(device, false);
@@ -332,7 +324,9 @@ final class BeaconGatt {
 				gatt.disconnect();
 				gatt.close();
 			}
-			Log.d(TAG, "handshake " + address + (failure == null ? " done" : " failed: " + failure));
+			if (failure != null) {
+				Log.d(TAG, "handshake failed: " + failure);
+			}
 		}
 	}
 }
