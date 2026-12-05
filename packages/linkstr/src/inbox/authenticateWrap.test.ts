@@ -1,21 +1,16 @@
 import { Result } from "effect";
-import { verifyEvent } from "nostr-tools";
+import { verifiedSymbol, verifyEvent } from "nostr-tools";
 import type { Event as NostrToolsEvent } from "nostr-tools";
 import { wrapEvent } from "nostr-tools/nip59";
 import { makeIdentity } from "../testing";
 import { authenticateWrap } from "./authenticateWrap";
 
-vi.mock("nostr-tools", async (importOriginal) => {
-  const nostrTools = await importOriginal<typeof import("nostr-tools")>();
-  return { ...nostrTools, verifyEvent: vi.fn(nostrTools.verifyEvent) };
-});
-
 const alice = makeIdentity();
 const bob = makeIdentity();
 
-/** A wrap as the relay delivers it: a fresh object, verified by nothing yet. */
-const delivered = (): NostrToolsEvent =>
-  JSON.parse(
+/** A wrap from alice to bob that nostr-tools verified and marked, as its relay pool does on delivery. */
+const verifiedWrap = (content: string): NostrToolsEvent => {
+  const wrap: NostrToolsEvent = JSON.parse(
     JSON.stringify(
       wrapEvent(
         {
@@ -23,40 +18,33 @@ const delivered = (): NostrToolsEvent =>
           created_at: 1_700_000_000,
           kind: 14,
           tags: [["p", bob.pubkey]],
-          content: "hello",
+          content,
         },
         alice.secretKey,
         bob.pubkey,
       ),
     ),
   );
+  expect(verifyEvent(wrap)).toBe(true);
+  expect(wrap[verifiedSymbol]).toBe(true);
+  return wrap;
+};
 
 describe("authenticateWrap", () => {
-  it("verifies the wrap and its seal when nothing verified the delivered event", () => {
-    const raw = delivered();
-    vi.mocked(verifyEvent).mockClear();
+  it("rejects a verified wrap whose signed fields changed afterwards, mark and all", () => {
+    const changed = verifiedWrap("hello");
+    changed.content = verifiedWrap("other").content;
+    const copied = { ...verifiedWrap("hello"), created_at: 1_700_000_001 };
+    expect(copied[verifiedSymbol]).toBe(true);
 
-    expect(Result.isSuccess(authenticateWrap(raw, bob))).toBe(true);
-    expect(verifyEvent).toHaveBeenCalledTimes(2);
-  });
-
-  it("verifies only the seal of a delivered event nostr-tools already verified", () => {
-    const raw = delivered();
-    expect(verifyEvent(raw)).toBe(true);
-    vi.mocked(verifyEvent).mockClear();
-
-    expect(Result.isSuccess(authenticateWrap(raw, bob))).toBe(true);
-    expect(verifyEvent).toHaveBeenCalledTimes(1);
-  });
-
-  it("drops a delivered event whose signature nostr-tools found invalid", () => {
-    const raw = { ...delivered(), sig: "00".repeat(64) };
-    expect(verifyEvent(raw)).toBe(false);
-
-    expect(authenticateWrap(raw, bob)).toEqual(
-      Result.fail(
-        expect.objectContaining({ wrapId: raw.id, reason: "invalid-wrap" }),
-      ),
-    );
+    for (const tampered of [changed, copied])
+      expect(authenticateWrap(tampered, bob)).toEqual(
+        Result.fail(
+          expect.objectContaining({
+            wrapId: tampered.id,
+            reason: "invalid-wrap",
+          }),
+        ),
+      );
   });
 });
