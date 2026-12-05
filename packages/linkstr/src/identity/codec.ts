@@ -22,15 +22,18 @@ export const encodeNsec = (secretKey: NostrSecretKey): string =>
   nip19.nsecEncode(secretKey);
 
 // Contact lists decode the same npubs in several places on every read, and Hermes decodes bech32 slowly.
-export const decodeNpub = boundedMemo((value: string): Pubkey | null => {
-  try {
-    const decoded = nip19.decode(value);
-    if (decoded.type !== "npub") return null;
-    return Option.getOrNull(decodePubkey(decoded.data));
-  } catch {
-    return null;
-  }
-}, 10_000);
+export const decodeNpub: (value: string) => Pubkey | null = boundedMemo(
+  (value: string): Pubkey | null => {
+    try {
+      const decoded = nip19.decode(value);
+      if (decoded.type !== "npub") return null;
+      return Option.getOrNull(decodePubkey(decoded.data));
+    } catch {
+      return null;
+    }
+  },
+  10_000,
+);
 
 export const encodeNpub = (pubkey: Pubkey): string => nip19.npubEncode(pubkey);
 
