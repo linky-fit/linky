@@ -242,6 +242,17 @@ case $command in
     esac
     target=head target_port=$LINKY_JOURNEY_HOOKED_PORT
     [ "${1:-}" = release ] && shift && target=release target_port=$LINKY_JOURNEY_LINKY_RELEASE_PORT
+    if [ "$target" = release ] && [ "$LINKY_JOURNEY_LINKY_RELEASE_APP" = apps/linky-app ]; then
+      cat >&2 <<EOM
+$LINKY_JOURNEY_LINKY_RELEASE is the Vite app, and this benchmark drives the Expo app's screens.
+Measure it with the payments benchmark of its own tree, against this stack:
+  git worktree add <dir> $LINKY_JOURNEY_LINKY_RELEASE && cd <dir> && bun install
+  cd apps/linky-app && BENCH_LABEL=release BENCH_BASE_URL=http://localhost:$target_port \\
+    LINKSHU_MINT_URL=$LINKSHU_MINT_URL LINKSHU_TARGET_MINT_URL=$LINKSHU_TARGET_MINT_URL \\
+    bunx playwright test -c bench/playwright.config.ts payments.bench.ts
+EOM
+      exit 1
+    fi
     cd "$root/apps/linky"
     BENCH_LABEL=${BENCH_LABEL:-$target} BENCH_BASE_URL="http://localhost:$target_port" \
       bunx playwright test -c bench/playwright.config.ts "$suite" "$@"
