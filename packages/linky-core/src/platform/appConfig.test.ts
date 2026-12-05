@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { FALLBACK_PRODUCTION_MINT_URL } from "../utils/mint";
-import { appConfigFromEnv } from "./appConfig";
+import { FALLBACK_PRODUCTION_MINT_URL, PRODUCTION_MINTS } from "../utils/mint";
+import {
+  appConfigFromEnv,
+  mainMintUrlFromEnv,
+  presetMintsFromEnv,
+} from "./appConfig";
 
 const shell = {
   isE2e: false,
@@ -51,5 +55,25 @@ describe("appConfigFromEnv", () => {
       },
       npubCash: { serverUrl: "http://localhost:3005", upstreamUrl: null },
     });
+  });
+});
+
+describe("mint presets", () => {
+  it("limits development discovery and recovery to the configured mint", () => {
+    expect(mainMintUrlFromEnv("http://localhost:3338")).toBe(
+      "http://localhost:3338",
+    );
+    expect(presetMintsFromEnv("http://localhost:3338")).toEqual([
+      "http://localhost:3338",
+    ]);
+  });
+
+  it("keeps the normal presets without an environment override", () => {
+    expect(mainMintUrlFromEnv("")).toBe("https://cashu.cz");
+    expect(presetMintsFromEnv("")).toEqual([
+      PRODUCTION_MINTS[0],
+      "https://testnut.cashu.space",
+      ...PRODUCTION_MINTS.slice(1),
+    ]);
   });
 });
