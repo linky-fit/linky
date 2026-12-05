@@ -10,6 +10,7 @@ import {
   testPlatformPorts,
 } from "@linky-fit/linky-core/testing/appRegistry";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
+import { BEACON_KEYS_STORAGE_KEY } from "@linky-fit/linky-core/lib/beaconKeys";
 import { NOSTR_NSEC_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { boot } from "./boot";
@@ -26,6 +27,7 @@ const phone = vi.hoisted(() => ({
   signOutPending: false,
   forgetSystemLinks: vi.fn(),
   stopNativeBeacon: vi.fn(),
+  beaconStops: true,
 }));
 
 /** The device storage every start of a test reads. */
@@ -73,6 +75,8 @@ vi.mock("./links/systemLinks", () => ({
 
 vi.mock("./beacon/beaconStore", () => ({
   stopNativeBeacon: phone.stopNativeBeacon,
+  stopNativeBeaconConfirmed: async () => phone.beaconStops,
+  beaconStore: {},
 }));
 
 vi.mock("./platform/appLanguage", () => ({ showAppLanguage: () => {} }));
@@ -107,6 +111,7 @@ beforeEach(() => {
   phone.signOutPending = false;
   phone.forgetSystemLinks.mockClear();
   phone.stopNativeBeacon.mockClear();
+  phone.beaconStops = true;
   device.items.clear();
 });
 
@@ -205,6 +210,43 @@ describe("boot", () => {
     phone.secrets = new Map([[NOSTR_NSEC_STORAGE_KEY, NEW.nsec]]);
     await boot();
     expect(phone.stopNativeBeacon).toHaveBeenCalledOnce();
+  });
+
+  it("settles no pending switch while the beacon does not confirm it stopped", async () => {
+    phone.storeWorks = true;
+    phone.unreadable = new Set();
+    phone.beaconStops = false;
+    const record = pendingSwitch(OLD.nsec, NEW.nsec);
+    phone.secrets = new Map([
+      [NOSTR_NSEC_STORAGE_KEY, NEW.nsec],
+      [IDENTITY_SWITCH_PENDING_STORAGE_KEY, record],
+    ]);
+
+    const booted = await boot();
+
+    expect(booted?.session).toEqual({
+      _tag: "SecretsUnavailable",
+      cause: "identity switch pending: the beacon did not stop",
+    });
+    expect(phone.secrets.get(IDENTITY_SWITCH_PENDING_STORAGE_KEY)).toBe(record);
+    expect(phone.opened).toBe(0);
+  });
+
+  it("forgets beacon keys another identity cached before the restart, and keeps its own", async () => {
+    const pubkeyOf = (npub: string) =>
+      derivePubkey(
+        NostrSecretKey.make(createSecretKey(npub === OLD.npub ? 1 : 2)),
+      );
+    const cache = (owner: string) => JSON.stringify({ owner, keys: {} });
+    phone.secrets = new Map([[NOSTR_NSEC_STORAGE_KEY, NEW.nsec]]);
+
+    device.items.set(BEACON_KEYS_STORAGE_KEY, cache(pubkeyOf(OLD.npub)));
+    await boot();
+    expect(device.items.has(BEACON_KEYS_STORAGE_KEY)).toBe(false);
+
+    device.items.set(BEACON_KEYS_STORAGE_KEY, cache(pubkeyOf(NEW.npub)));
+    await boot();
+    expect(device.items.has(BEACON_KEYS_STORAGE_KEY)).toBe(true);
   });
 
   it("keeps the system's link at a start nothing asked to discard it", async () => {

@@ -89,6 +89,10 @@ public final class BeaconService extends Service {
 	private static BeaconService instance;
 	/** The last start()/stop() call, which a service still being created has to honor. */
 	private static boolean wanted;
+	/** Between start() and onCreate(), when the service exists for Android but not yet here. */
+	private static boolean starting;
+	/** What stop() callers wait on: run once the radio is down. */
+	private static final List<Runnable> whenStopped = new ArrayList<>();
 	private static volatile boolean running;
 
 	private final Map<String, Sighting> nearby = new LinkedHashMap<>();
@@ -210,25 +214,42 @@ public final class BeaconService extends Service {
 
 	static void start(Context context) {
 		wanted = true;
+		starting = true;
 		try {
 			ContextCompat.startForegroundService(context, new Intent(context, BeaconService.class));
 		} catch (ForegroundServiceStartNotAllowedException error) {
+			starting = false;
 			wanted = false;
 			dispatchIdle(context, "start_not_allowed");
 		}
 	}
 
 	static void stop(Context context) {
+		stop(context, null);
+	}
+
+	/** {@code whenDown}, if given, runs on the main thread once advertising, scanning and the GATT server have ended. */
+	static void stop(Context context, Runnable whenDown) {
 		main.post(() -> {
 			wanted = false;
 			contacts = List.of();
 			identity = null;
-			if (instance == null) {
-				dispatchIdle(context, null);
-			} else {
+			if (whenDown != null) {
+				whenStopped.add(whenDown);
+			}
+			if (instance != null) {
 				instance.stopSelf();
+			} else if (!starting) {
+				dispatchIdle(context, null);
+				runWhenStopped();
 			}
 		});
+	}
+
+	private static void runWhenStopped() {
+		List<Runnable> due = new ArrayList<>(whenStopped);
+		whenStopped.clear();
+		due.forEach(Runnable::run);
 	}
 
 	static boolean isRunning() {
@@ -302,6 +323,7 @@ public final class BeaconService extends Service {
 	public void onCreate() {
 		super.onCreate();
 		Log.d(TAG, "service created");
+		starting = false;
 		instance = this;
 		running = true;
 		adapter = getSystemService(BluetoothManager.class).getAdapter();
@@ -358,6 +380,7 @@ public final class BeaconService extends Service {
 		running = false;
 		dispatchIdle(this, null);
 		dispatchNearby();
+		runWhenStopped();
 		super.onDestroy();
 	}
 

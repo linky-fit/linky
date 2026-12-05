@@ -202,6 +202,7 @@ export const resolvePendingIdentitySwitch = async (
   read: (key: string) => Promise<SecretRead>,
   store: SecretStore,
   kv: KeyValuePort,
+  stopBeacon: () => Promise<boolean>,
 ): Promise<PendingIdentitySwitch> => {
   const stored = await read(IDENTITY_SWITCH_PENDING_STORAGE_KEY);
   if (stored._tag === "Unavailable") return stored;
@@ -211,6 +212,8 @@ export const resolvePendingIdentitySwitch = async (
     await store.remove(IDENTITY_SWITCH_PENDING_STORAGE_KEY);
     return SETTLED;
   }
+  if (!(await stopBeacon()))
+    return { _tag: "Unavailable", cause: "the beacon did not stop" };
   const active = await read(NOSTR_NSEC_STORAGE_KEY);
   if (active._tag === "Unavailable") return active;
   const nsec = active._tag === "Found" ? active.value : null;

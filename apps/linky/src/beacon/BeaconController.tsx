@@ -6,9 +6,13 @@ import {
   type BeaconKeyTableSource,
 } from "@linky-fit/linky-core/react/beacon/useBeaconController";
 import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
-import { useCallback } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { useNavigate } from "../navigation/navigate";
 import { beaconStore } from "./beaconStore";
+import {
+  isIdentityChanging,
+  subscribeIdentityChanging,
+} from "./identityChange";
 
 const BeaconKeyTable = ({
   source,
@@ -28,5 +32,12 @@ export function BeaconController() {
     [push],
   );
   const keyTable = useBeaconController(beaconStore, currentNsec, openChat);
-  return keyTable ? <BeaconKeyTable source={keyTable} /> : null;
+  // Unmounting cancels a pending key-table update, which would cache the old identity's keys again.
+  const identityChanging = useSyncExternalStore(
+    subscribeIdentityChanging,
+    isIdentityChanging,
+  );
+  return keyTable && !identityChanging ? (
+    <BeaconKeyTable source={keyTable} />
+  ) : null;
 }

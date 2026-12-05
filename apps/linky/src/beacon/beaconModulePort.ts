@@ -11,6 +11,7 @@ import {
   type BeaconPort,
 } from "@linky-fit/linky-core/lib/beaconPort";
 import { Option, Schema } from "effect";
+import { sleep } from "@linky-fit/linky-core/utils/time";
 import { requireOptionalNativeModule, type NativeModule } from "expo";
 import { AppState } from "react-native";
 
@@ -31,6 +32,8 @@ declare class LinkyBeaconModule extends NativeModule<{
   setIdentity(pubkeyHex: string): void;
   start(): void;
   stop(): void;
+  /** Resolves once advertising, scanning and the GATT server have ended. */
+  stopConfirmed(): Promise<void>;
   takeStoppedByUser(): boolean;
   startIdentityScan(): void;
   stopIdentityScan(): void;
@@ -135,6 +138,24 @@ export const beaconModulePort: BeaconPort =
           return () => subscription.remove();
         },
       };
+
+// As long as the app waits on the secure store elsewhere.
+const STOP_TIMEOUT_MS = 5_000;
+
+/** Stops the beacon and waits until the radio is down; false when native did not confirm in time. */
+export const stopBeaconModuleConfirmed = async (): Promise<boolean> => {
+  if (beaconModule === null) return true;
+  return Promise.race([
+    beaconModule.stopConfirmed().then(
+      () => true,
+      (error: unknown) => {
+        warnCallFailed(error);
+        return false;
+      },
+    ),
+    sleep(STOP_TIMEOUT_MS).then(() => false),
+  ]);
+};
 
 /** Forgets what native stored for the beacon, at sign-out. */
 export const clearBeaconModuleState = call((module) =>

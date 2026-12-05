@@ -326,6 +326,21 @@ final class BeaconBridge {
 		preferences.edit().clear().apply();
 	}
 
+	/** Stops the identity scan and the service; {@code done} runs on the main thread once the radio is down. */
+	void stopConfirmed(Runnable done) {
+		main.post(() -> {
+			identityScanWanted = false;
+			updateIdentityScan();
+			identities.clear();
+			dispatchIdentities();
+			if (isSupported()) {
+				BeaconService.stop(context, done);
+			} else {
+				done.run();
+			}
+		});
+	}
+
 	@ChecksSdkIntAtLeast(api = 31)
 	private boolean isSupported() {
 		return Build.VERSION.SDK_INT >= 31

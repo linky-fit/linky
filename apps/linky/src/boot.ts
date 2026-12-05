@@ -1,4 +1,8 @@
-import { stopNativeBeacon } from "./beacon/beaconStore";
+import {
+  stopNativeBeacon,
+  stopNativeBeaconConfirmed,
+} from "./beacon/beaconStore";
+import { forgetOtherIdentitysBeaconKeys } from "./beacon/identityChange";
 import { encodeNpub, identityFromNsec } from "@linky-fit/linkstr";
 import { appOwnerFromMnemonic } from "@linky-fit/linksync";
 import { isAwaitingFirstHydration } from "@linky-fit/linksync/evolu";
@@ -61,6 +65,12 @@ const npubOf = (session: SessionState): string | null => {
   return identity === null ? null : encodeNpub(identity.pubkey);
 };
 
+/** The pubkey a session runs on, hex; null when it reads no identity. */
+const pubkeyOf = (session: SessionState): string | null =>
+  session._tag === "SignedIn"
+    ? (identityFromNsec(session.secrets.nsec.trim())?.pubkey ?? null)
+    : null;
+
 /** Reads the session and, signed in, opens its database; null when the app reloads instead. */
 export const boot = async (): Promise<Booted | null> => {
   beginBoot();
@@ -85,6 +95,7 @@ export const boot = async (): Promise<Booted | null> => {
           ports.secrets.read,
           deviceSecretStore,
           ports.kv,
+          stopNativeBeaconConfirmed,
         ).catch(
           (): PendingIdentitySwitch => ({
             _tag: "Unavailable",
@@ -103,6 +114,7 @@ export const boot = async (): Promise<Booted | null> => {
         : await loadSession(ports);
   mirrorPushNsec(session);
   discardLinkCachedBeforeSwitch(ports.kv, npubOf(session));
+  forgetOtherIdentitysBeaconKeys(ports.kv, pubkeyOf(session));
   const registry = makeAppRegistry({ ports, session });
   // Before the first render, which may format without naming a language.
   showAppLanguage(registry.get(displayPrefsAtom).lang);

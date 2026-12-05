@@ -65,6 +65,8 @@ const fake: {
   forgetSystemLinks: Mock<() => void>;
   /** The nsec stored each time the beacon was stopped. */
   beaconStoppedOver: Array<string | undefined>;
+  /** Whether native confirms the beacon stopped. */
+  beaconStops: boolean;
 } = vi.hoisted(() => ({
   items: new Map(),
   refuseNsec: false,
@@ -74,12 +76,13 @@ const fake: {
   appendNotices: vi.fn(async () => {}),
   forgetSystemLinks: vi.fn(),
   beaconStoppedOver: [],
+  beaconStops: true,
 }));
 
-vi.mock("../../beacon/beaconStore", () => ({
-  beaconStore: {
-    stopBeaconForIdentityChange: () =>
-      fake.beaconStoppedOver.push(fake.items.get(NOSTR_NSEC_STORAGE_KEY)),
+vi.mock("../../beacon/identityChange", () => ({
+  stopBeaconBeforeIdentityChange: async () => {
+    fake.beaconStoppedOver.push(fake.items.get(NOSTR_NSEC_STORAGE_KEY));
+    return fake.beaconStops;
   },
 }));
 
@@ -152,6 +155,7 @@ beforeAll(async () => {
 afterEach(() => {
   fake.items.clear();
   fake.beaconStoppedOver.length = 0;
+  fake.beaconStops = true;
   fake.refuseNsec = false;
   fake.nsecLandsOnceRefused = false;
   fake.publishProfile.mockReset();
@@ -261,6 +265,20 @@ describe("NostrIdentityScreen", () => {
     expect(fake.setIdentity).not.toHaveBeenCalled();
     expect(inboundLinks.take(() => true)).not.toBeNull();
     expect(kvItems.has(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("stays on the old identity and restarts nothing while the beacon does not confirm it stopped", async () => {
+    vi.mocked(Clipboard.getStringAsync).mockResolvedValue(CUSTOM);
+    fake.beaconStops = false;
+    const { container, reload } = await mount("derived");
+    await press(byTestId(container, "paste-nostr-keys"));
+    await settle();
+    await press(byTestId(document.body, "identity-profile-confirm"));
+    await settle();
+    expect(fake.beaconStoppedOver).toEqual([derived]);
+    expect(fake.items.get(NOSTR_NSEC_STORAGE_KEY)).toBe(derived);
+    expect(fake.setIdentity).not.toHaveBeenCalled();
     expect(reload).not.toHaveBeenCalled();
   });
 

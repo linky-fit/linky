@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import expo.modules.interfaces.permissions.PermissionsResponseListener
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -54,6 +55,8 @@ class BeaconModule : Module() {
     Function("start") { bridge.start() }
 
     Function("stop") { bridge.stop() }
+
+    AsyncFunction("stopConfirmed") { promise: Promise -> bridge.stopConfirmed { promise.resolve(null) } }
 
     Function("takeStoppedByUser") { bridge.takeStoppedByUser() }
 
