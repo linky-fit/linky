@@ -10,6 +10,7 @@ export const EXPO_SPECS: ReadonlyArray<string> = [
   "expo/chat.spec.ts",
   "expo/payments.spec.ts",
   "expo/tour.spec.ts",
+  "expo/beacon.spec.ts",
   "evolu-servers.spec.ts",
   "listings.spec.ts",
   "npubcash.spec.ts",
