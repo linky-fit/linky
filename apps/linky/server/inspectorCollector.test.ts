@@ -1,6 +1,13 @@
 // @vitest-environment node
 import fs from "node:fs/promises";
-import { createServer, request, type Server } from "node:http";
+import {
+  createServer,
+  IncomingMessage,
+  request,
+  ServerResponse,
+  type Server,
+} from "node:http";
+import { Socket } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -24,6 +31,7 @@ let server: Server;
 let root: string;
 let origin: string;
 let rowsFile: string;
+let collector: Awaited<ReturnType<typeof createInspectorCollector>>;
 
 const portOf = (listening: Server): number => {
   const address = listening.address();
@@ -38,7 +46,7 @@ beforeAll(async () => {
   await fs.mkdir(directory, { mode: 0o755 });
   rowsFile = path.join(directory, "rows-0.ndjson");
   await fs.writeFile(rowsFile, "old session", { mode: 0o644 });
-  const collector = await createInspectorCollector({
+  collector = await createInspectorCollector({
     directory,
     port: 0,
     onError: () => undefined,
@@ -196,6 +204,49 @@ describe("inspector HTTP access", () => {
       expect(await statusFor(host)).toBe(200);
     },
   );
+
+  /** The collector's answer to a request from `peer` naming `headers`, as a server on every interface would pass it. */
+  const statusFrom = async (
+    peer: string,
+    headers: IncomingMessage["headers"],
+  ): Promise<number> => {
+    const socket = new Socket();
+    Object.defineProperty(socket, "remoteAddress", { value: peer });
+    const req = new IncomingMessage(socket);
+    req.method = "GET";
+    req.url = "/__inspector/events";
+    req.headers = headers;
+    const res = new ServerResponse(req);
+    await collector.middleware(req, res, () => {
+      res.statusCode = 404;
+    });
+    socket.destroy();
+    return res.statusCode;
+  };
+
+  it.each(["192.168.1.205", "::ffff:192.168.1.205", "fe80::1"])(
+    "refuses the peer %s although it names a loopback host",
+    async (peer) => {
+      expect(await statusFrom(peer, { host: "localhost:5173" })).toBe(403);
+    },
+  );
+
+  it.each(["127.0.0.1", "::ffff:127.0.0.1", "::1"])(
+    "answers the loopback peer %s naming a loopback host, and refuses it naming another",
+    async (peer) => {
+      expect(await statusFrom(peer, { host: "localhost:5173" })).toBe(200);
+      expect(await statusFrom(peer, { host: "attacker.example" })).toBe(403);
+    },
+  );
+
+  it("reads the host of an HTTP/2 request from :authority", async () => {
+    expect(
+      await statusFrom("127.0.0.1", { ":authority": "localhost:5173" }),
+    ).toBe(200);
+    expect(
+      await statusFrom("127.0.0.1", { ":authority": "attacker.example" }),
+    ).toBe(403);
+  });
 
   it("restricts existing log files and their directory to their owner", async () => {
     expect((await fs.stat(path.dirname(rowsFile))).mode & 0o777).toBe(0o700);
