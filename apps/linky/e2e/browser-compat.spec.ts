@@ -55,7 +55,7 @@ const storedData = async (page: Page) => {
   });
 };
 
-test("an old browser opens the Expo build on the update message and its data stays for the updated one", async ({
+test("an old browser opens the Expo build on the update message, shows the recovery seed on a tap, and its data stays for the updated one", async ({
   context,
   page,
 }) => {
@@ -65,7 +65,8 @@ test("an old browser opens the Expo build on the update message and its data sta
   await stubFiatRates(page);
   await stubThirdPartyAssets(page);
   await setBaseStorage(page);
-  await setSeedLoginStorage(page, await createSeedIdentity());
+  const identity = await createSeedIdentity();
+  await setSeedLoginStorage(page, identity);
   await page.goto("/#wallet");
   await expect(page.getByLabel("Available balance")).toBeVisible();
   await addContactByNpub(page, (await createSeedIdentity()).npub);
@@ -100,6 +101,11 @@ test("an old browser opens the Expo build on the update message and its data sta
     await expect(
       old.getByRole("heading", { name: "The app failed to start" }),
     ).toHaveCount(0);
+    await expect(old.getByText(identity.share)).toHaveCount(0);
+    await old.getByRole("button", { name: "Show recovery seed" }).click();
+    await expect(old.locator("#linky-account-secret")).toHaveText(
+      identity.share,
+    );
     await old.close();
     expect(await storedData(probe), label).toEqual(stored);
     return requests;

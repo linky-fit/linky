@@ -120,4 +120,100 @@ describe("browser check", () => {
     }
     expect(message()).toBe("Aktualizujte prohlížeč");
   });
+
+  describe("on a browser it refuses", () => {
+    const SEED = "academic acid acrobat romp chubby ending";
+    const NSEC = `nsec1${"q".repeat(58)}`;
+    const refuseWith = async (stored: Record<string, string>) => {
+      localStorage.clear();
+      for (const [key, value] of Object.entries(stored))
+        localStorage.setItem(key, value);
+      Reflect.deleteProperty(Array, "fromAsync");
+      try {
+        await runCheck();
+      } finally {
+        Object.defineProperty(Array, "fromAsync", {
+          configurable: true,
+          writable: true,
+          value: async () => [],
+        });
+      }
+    };
+    const storage = () => JSON.stringify(Object.entries(localStorage).sort());
+    const revealButton = () =>
+      document.querySelector<HTMLButtonElement>("#linky-show-account-secret");
+    const shownSecret = () =>
+      document.querySelector("#linky-account-secret")?.textContent ?? null;
+
+    afterEach(() => localStorage.clear());
+
+    it("shows the stored recovery seed only after a tap, and changes no storage", async () => {
+      await refuseWith({
+        "linky.nostr_slip39_seed": ` ${SEED} `,
+        "linky.nostr_nsec": NSEC,
+        "linky.lang": "en",
+      });
+      const before = storage();
+      expect(revealButton()?.textContent).toBe("Show recovery seed");
+      expect(document.body.textContent).not.toContain(SEED);
+
+      revealButton()?.click();
+      expect(shownSecret()).toBe(SEED);
+      expect(document.body.textContent).toContain(
+        "These words open your account in an up-to-date browser or on another device.",
+      );
+      expect(document.body.textContent).not.toContain(NSEC);
+      expect(revealButton()).toBeNull();
+      expect(storage()).toBe(before);
+    });
+
+    it("shows the nsec of an account that has no recovery seed", async () => {
+      await refuseWith({ "linky.nostr_nsec": NSEC });
+      expect(revealButton()?.textContent).toBe("Show nsec");
+      expect(document.body.textContent).not.toContain(NSEC);
+      revealButton()?.click();
+      expect(shownSecret()).toBe(NSEC);
+      expect(document.body.textContent).toContain(
+        "This key opens your account in an up-to-date browser or on another device.",
+      );
+    });
+
+    it.each([{}, { "linky.nostr_slip39_seed": "  " }])(
+      "offers nothing without an identity: %o",
+      async (stored) => {
+        await refuseWith(stored);
+        expect(message()).toBe("Update your browser");
+        expect(revealButton()).toBeNull();
+      },
+    );
+
+    it("offers nothing when the storage cannot be read", async () => {
+      const getItem = vi
+        .spyOn(Storage.prototype, "getItem")
+        .mockImplementation(() => {
+          throw new Error("SecurityError");
+        });
+      try {
+        await refuseWith({});
+      } finally {
+        getItem.mockRestore();
+      }
+      expect(message()).toBe("Update your browser");
+      expect(revealButton()).toBeNull();
+    });
+
+    it("speaks Czech to a Czech browser", async () => {
+      vi.spyOn(navigator, "language", "get").mockReturnValue("cs-CZ");
+      try {
+        await refuseWith({ "linky.nostr_slip39_seed": SEED });
+        expect(revealButton()?.textContent).toBe("Zobrazit obnovovací seed");
+        revealButton()?.click();
+      } finally {
+        vi.restoreAllMocks();
+      }
+      expect(document.body.textContent).toContain(
+        "Tato slova otevřou váš účet v aktuálním prohlížeči nebo na jiném zařízení.",
+      );
+    });
+  });
 });
