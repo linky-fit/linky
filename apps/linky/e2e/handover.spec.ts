@@ -8,6 +8,7 @@ import {
   test,
   type BrowserContext,
   type Page,
+  type Response,
   type Route,
   type WebSocketRoute,
 } from "@playwright/test";
@@ -78,6 +79,27 @@ const quoteStateAt = async (
   Schema.decodeUnknownSync(QuoteState)(
     await (await fetch(`${mint}/v1/${kind}/quote/bolt11/${quote}`)).json(),
   ).state;
+
+const RELEASE_DOCUMENT = "/assets/index-";
+const THIS_DOCUMENT = "/_expo/static/js/web/";
+
+/** Expects a service worker to answer `load` with the document of the build `marker` names, whichever build the server serves. */
+const expectWorkerDocument = async (
+  load: Promise<Response | null>,
+  marker: string,
+  label: string,
+) => {
+  const response = await load;
+  expect(response?.fromServiceWorker(), `${label}: answered by a worker`).toBe(
+    true,
+  );
+  expect(await response?.text(), `${label}: the worker's build`).toContain(
+    marker,
+  );
+};
+
+const controlled = (page: Page): Promise<boolean> =>
+  page.evaluate(() => navigator.serviceWorker.controller !== null);
 
 /** Whether the page runs this build, whose e2e hooks the released build lacks. */
 const runsThisBuild = (page: Page): Promise<boolean> =>
@@ -301,7 +323,8 @@ test("a device of the released build switches to this one and back without losin
         !(await heldForRelease())
       )
         return route.continue();
-      const response = await route.fetch();
+      const response = await route.fetch().catch(() => null);
+      if (response === null) return route.abort();
       const body: unknown = await response.json();
       await route.fulfill({
         response,
@@ -383,8 +406,20 @@ test("a device of the released build switches to this one and back without losin
 
     let headBalance = 0;
     await test.step("the switch: the released build applies this build's worker and reloads into it", async () => {
+      expect(await controlled(page), "the released worker controls").toBe(true);
       origin.serve("head");
-      await page.goto("/");
+      // The server now serves this build, so only the released worker can answer with the released document.
+      await expectWorkerDocument(
+        page.goto("/"),
+        RELEASE_DOCUMENT,
+        "the first load after the deploy",
+      );
+      await expectThisBuild(page);
+      await expectWorkerDocument(
+        page.goto("/"),
+        THIS_DOCUMENT,
+        "a load after the switch",
+      );
       await expectThisBuild(page);
       expect(await hook(page, "npub")).toBe(identity.npub);
       expect(
@@ -494,8 +529,14 @@ test("a device of the released build switches to this one and back without losin
     await test.step("the rollback from a deep path of this build lands on the released build with the same data", async () => {
       await page.goto("/wallet/history");
       await expectThisBuild(page);
+      expect(await controlled(page), "this build's worker controls").toBe(true);
       origin.serve("release");
-      await page.reload();
+      // The server now serves the released build, so only this build's worker can answer with this build's document.
+      await expectWorkerDocument(
+        page.reload(),
+        THIS_DOCUMENT,
+        "the first load after the rollback",
+      );
       await expect
         .poll(
           async () =>
@@ -519,6 +560,11 @@ test("a device of the released build switches to this one and back without losin
       await expect(
         page.getByTestId("chat-bubble").filter({ hasText: message }),
       ).toBeVisible();
+      await expectWorkerDocument(
+        page.goto("/"),
+        RELEASE_DOCUMENT,
+        "a load after the rollback",
+      );
       // Only the rollback's probe of the deep path, which the released build does not serve.
       expect(
         origin.notFound.filter((entry) => !isOutgoingReleaseAsset(entry)),
