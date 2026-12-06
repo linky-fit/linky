@@ -25,7 +25,11 @@ import { SettingsHome } from "../settings/SettingsHome";
 /** A scrolling body for a section that does not scroll itself. */
 function Scrolling({ children }: { readonly children: ReactNode }) {
   return (
-    <ScrollView flex={1} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      flex={1}
+      contentContainerStyle={{ flexGrow: 1 }}
+      keyboardShouldPersistTaps="handled"
+    >
       <Screen>{children}</Screen>
     </ScrollView>
   );
