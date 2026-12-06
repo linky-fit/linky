@@ -223,17 +223,23 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
     let balance = 2300;
     await test.step("an invoice of the second mint under the auto-pay limit is paid at once", async () => {
       const quote = await quoteAt(targetMintUrl, 21);
+      const { paid } = await meltSummary(page);
       await sendText(page, quote.request);
       await expectRoute(page, "wallet");
       await expect
         .poll(() => quoteState(targetMintUrl, quote.quote))
         .toBe("PAID");
+      // The next step starts from this balance, so it is read once the melt settled, its change included.
+      await expect
+        .poll(() => meltSummary(page))
+        .toEqual({ held: 0, paid: paid + 1, pending: 0 });
       await expect.poll(() => readBalanceSat(page)).toBeLessThan(balance - 20);
       balance = await readBalanceSat(page);
     });
 
     await test.step("a larger invoice asks first, and a double tap on confirm pays it once", async () => {
       const quote = await quoteAt(targetMintUrl, 500);
+      const { paid } = await meltSummary(page);
       await sendText(page, quote.request);
       const confirm = visible(page, "payment-confirm");
       await expect(confirm).toBeEnabled();
@@ -242,6 +248,9 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
         .poll(() => quoteState(targetMintUrl, quote.quote))
         .toBe("PAID");
       await expectRoute(page, "wallet");
+      await expect
+        .poll(() => meltSummary(page))
+        .toEqual({ held: 0, paid: paid + 1, pending: 0 });
       await expect.poll(() => readBalanceSat(page)).toBeLessThan(balance - 499);
       const after = await readBalanceSat(page);
       // A second melt would have taken another 500.
