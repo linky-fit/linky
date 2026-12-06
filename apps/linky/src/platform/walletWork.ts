@@ -12,10 +12,18 @@ export const makeWalletWork = (
   /** Takes the wallet-work lock every tab of the origin shares; resolves to its release. */
   lockAcrossTabs?: () => Promise<() => void>,
 ): Required<
-  Pick<LifecyclePort, "reload" | "deferUpdateWhile" | "acquireWalletWorkGuard">
+  Pick<
+    LifecyclePort,
+    | "reload"
+    | "deferUpdateWhile"
+    | "acquireWalletWorkGuard"
+    | "refuseWalletWork"
+  >
 > => {
   const running = new Set<Promise<void>>();
   let restarting = false;
+  let refusing = false;
+  const refuses = () => restarting || refusing;
 
   const track = (work: Promise<void>): void => {
     holdBack(work);
@@ -27,7 +35,7 @@ export const makeWalletWork = (
   return {
     deferUpdateWhile: track,
     acquireWalletWorkGuard: () => {
-      if (restarting) return Promise.reject(new Error("The app is restarting"));
+      if (refuses()) return Promise.reject(new Error("The app is restarting"));
       const trackWork = () => {
         let release = () => {};
         track(new Promise<void>((resolve) => (release = resolve)));
@@ -36,7 +44,7 @@ export const makeWalletWork = (
       if (lockAcrossTabs === undefined) return Promise.resolve(trackWork());
       // Counted once held: work queued behind an update's exclusive lock must not hold back the reload that frees it.
       return lockAcrossTabs().then((unlock) => {
-        if (restarting) {
+        if (refuses()) {
           unlock();
           throw new Error("The app is restarting");
         }
@@ -46,6 +54,12 @@ export const makeWalletWork = (
           unlock();
         };
       });
+    },
+    refuseWalletWork: () => {
+      refusing = true;
+      return () => {
+        refusing = false;
+      };
     },
     reload: () => {
       if (restarting) return;
