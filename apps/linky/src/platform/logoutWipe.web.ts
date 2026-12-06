@@ -2,8 +2,8 @@ import { sleep } from "@linky-fit/linky-core/utils/time";
 import {
   safeLocalStorageClear,
   safeLocalStorageGet,
-  safeLocalStorageSet,
   safeSessionStorageClear,
+  tryLocalStorageSet,
 } from "./browserStorage.web";
 
 const LOGOUT_PENDING_STORAGE_KEY = "linky.logoutPending";
@@ -17,10 +17,11 @@ export const isLogoutPending = (): boolean =>
 /**
  * Every tab, this one included, has to reload after this: a booting tab sees
  * the pending logout and wipes before it opens Evolu, whose worker would
- * otherwise keep the database files open.
+ * otherwise keep the database files open. False when the storage did not
+ * keep the marker.
  */
-export const markLogoutPending = (): void =>
-  safeLocalStorageSet(LOGOUT_PENDING_STORAGE_KEY, "1");
+export const markLogoutPending = (): boolean =>
+  tryLocalStorageSet(LOGOUT_PENDING_STORAGE_KEY, "1") && isLogoutPending();
 
 export const onLogoutInAnotherTab = (callback: () => void): void => {
   window.addEventListener("storage", (event) => {
