@@ -3,7 +3,8 @@ import { UIProvider, themes } from "@linky-fit/ui";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useLayoutEffect } from "react";
-import { useColorScheme } from "react-native";
+import { Platform, useColorScheme } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AppErrorBoundary } from "../src/AppErrorBoundary";
 import { boot, type Booted } from "../src/boot";
 import { bootColorModePreference } from "../src/bootColorMode";
@@ -24,11 +25,19 @@ boot().then((booted) => {
 }, failBootstrap);
 
 export default function RootLayout() {
+  const root = (
+    <DesktopSafeArea>
+      <Root />
+    </DesktopSafeArea>
+  );
   return (
     <AppErrorBoundary>
-      <DesktopSafeArea>
-        <Root />
-      </DesktopSafeArea>
+      {/* Expo Router gives the web zero insets; this provider measures env(safe-area-inset-*). */}
+      {Platform.OS === "web" ? (
+        <SafeAreaProvider>{root}</SafeAreaProvider>
+      ) : (
+        root
+      )}
     </AppErrorBoundary>
   );
 }
