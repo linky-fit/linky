@@ -12,7 +12,13 @@ export const makeWalletWork = (
   /** Takes the wallet-work lock every tab of the origin shares; resolves to its release. */
   lockAcrossTabs?: () => Promise<() => void>,
 ): Required<
-  Pick<LifecyclePort, "reload" | "deferUpdateWhile" | "acquireWalletWorkGuard">
+  Pick<
+    LifecyclePort,
+    | "reload"
+    | "deferUpdateWhile"
+    | "acquireWalletWorkGuard"
+    | "walletWorkSettled"
+  >
 > => {
   const running = new Set<Promise<void>>();
   let restarting = false;
@@ -22,6 +28,10 @@ export const makeWalletWork = (
     running.add(work);
     const settle = () => running.delete(work);
     void work.then(settle, settle);
+  };
+
+  const settled = async (): Promise<void> => {
+    while (running.size > 0) await Promise.allSettled(running);
   };
 
   return {
@@ -47,13 +57,11 @@ export const makeWalletWork = (
         };
       });
     },
+    walletWorkSettled: settled,
     reload: () => {
       if (restarting) return;
       restarting = true;
-      void (async () => {
-        while (running.size > 0) await Promise.allSettled(running);
-        restart();
-      })();
+      void settled().then(restart);
     },
   };
 };

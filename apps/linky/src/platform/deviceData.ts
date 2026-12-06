@@ -18,14 +18,20 @@ export { isLogoutPending as isSignOutPending };
 
 /**
  * Finishes a sign-out an earlier page started, once no tab runs wallet work;
- * with none, reloads when another tab signs out. A wipe that fails or is cut
- * short leaves the sign-out pending for the next start.
+ * with none, reloads when another tab signs out, once this tab's wallet work
+ * finished with every lease it takes. A wipe that fails or is cut short
+ * leaves the sign-out pending for the next start.
  */
 export const finishPendingSignOut = async (
   ports: PlatformPorts,
 ): Promise<"none" | "restart" | "secretsUnavailable"> => {
   if (!isLogoutPending()) {
-    onLogoutInAnotherTab(ports.lifecycle.reload);
+    const { lifecycle } = ports;
+    onLogoutInAnotherTab(() => {
+      void (lifecycle.walletWorkSettled?.() ?? Promise.resolve()).then(
+        lifecycle.reload,
+      );
+    });
     return "none";
   }
   await holdWalletWorkForSignOut(finishPendingLogout);

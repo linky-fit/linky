@@ -11,6 +11,7 @@ import {
 } from "@linky-fit/linky-core/testing/appRegistry";
 import { NOSTR_NSEC_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { walletWithMove } from "../../test/walletMove";
 import { makeWebLocks } from "../../test/webLocks";
 import { finishPendingSignOut, wipeDeviceData } from "./deviceData";
 import { isLogoutPending } from "./logoutWipe.web";
@@ -242,23 +243,30 @@ describe("a sign-out while wallet work runs", () => {
 });
 
 describe("finishPendingSignOut in a browser", () => {
-  it("with nothing pending, follows a sign-out another tab starts", async () => {
+  it("with nothing pending, follows a sign-out another tab starts once its move between mints made both mint calls", async () => {
+    const wallet = walletWithMove();
     const ports = testPlatformPorts();
-    const reload = vi.fn();
-
     await expect(
       finishPendingSignOut({
         ...ports,
-        lifecycle: { ...ports.lifecycle, reload },
+        lifecycle: { ...ports.lifecycle, ...wallet.work },
       }),
     ).resolves.toBe("none");
+    const moving = wallet.startMove();
+    await vi.waitFor(() => expect(wallet.steps).toEqual(["melt sent"]));
+
     window.dispatchEvent(
       new StorageEvent("storage", {
         key: "linky.logoutPending",
         newValue: "1",
       }),
     );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(wallet.restart).not.toHaveBeenCalled();
+    wallet.answerMelt();
+    await moving;
 
-    expect(reload).toHaveBeenCalledTimes(1);
+    expect(wallet.steps).toEqual(["melt sent", "claim minted"]);
+    await vi.waitFor(() => expect(wallet.restart).toHaveBeenCalledOnce());
   });
 });
