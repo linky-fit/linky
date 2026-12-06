@@ -19,8 +19,8 @@ import { useDisplayAmounts } from "../displayAmounts";
 import { useLatest } from "../useLatest";
 import { useTranslation } from "../useTranslation";
 import { useWalletBalance } from "../wallet/useWalletInventory";
-import { holdingWalletWork } from "../../platform/holdingWalletWork";
 import {
+  holdingWalletWork,
   OWN_ADDRESS_CLAIM_LOCK,
   useOwnAddressClaimStore,
 } from "./ownAddressClaim";

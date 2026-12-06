@@ -36,7 +36,7 @@ export const makePlatformPorts = (): PlatformPorts => {
     keyValueStore: Layer.sync(KeyValueStore, () =>
       makeStorageKeyValueStore({
         storage: deviceStorage,
-        acquireGuard: walletWork.continueWalletWork,
+        acquireGuard: walletWork.acquireWalletWorkGuard,
       }),
     ),
   };
