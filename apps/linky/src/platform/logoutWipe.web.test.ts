@@ -84,9 +84,9 @@ describe("finishPendingLogout", () => {
     writePendingOwnAddressClaim(localStorageKv, npub, {
       username: "alice",
       lightningAddress: "alice@linky.fit",
+      phase: "claiming",
       paymentToken: "token-1",
-      invoiceExpiresAtSec: 1,
-      claimed: false,
+      invoice: "lnbc1",
     });
     markLogoutPending();
 

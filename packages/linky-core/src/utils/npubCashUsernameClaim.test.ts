@@ -11,8 +11,10 @@ import {
   normalizeOwnLightningUsername,
   requestOwnLightningAddressClaimPreview,
   purchaseOwnLightningAddressClaim,
-  completeOwnLightningAddressClaim,
+  advanceOwnAddressClaim,
+  walletPaymentOf,
   type OwnLightningClaimAvailableResult,
+  type WalletPayment,
 } from "./npubCashUsernameClaim";
 import type { PendingOwnAddressClaim } from "../state/contacts/ownAddressClaim";
 
@@ -150,330 +152,356 @@ describe("npubCashUsernameClaim", () => {
   });
 });
 
-describe("purchaseOwnLightningAddressClaim", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(invoiceTimestamp * 1000);
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
+const SERVER = "https://npub.linky.fit";
+const INVOICE = makeLightningInvoice();
 
-  const preview = (): OwnLightningClaimAvailableResult => ({
-    kind: "available",
-    username: "alice",
-    lightningAddress: "alice@linky.fit",
-    paymentToken: "original-token",
-    invoice: {
-      invoice: makeLightningInvoice(),
-      amountSat: 2000,
-      expiresAtSec: invoiceTimestamp + 3600,
-      description: "Username purchase",
-    },
-  });
-
-  it.each(["lnbc1invalid", makeLightningInvoice("")])(
-    "rejects invalid invoice %s even if a caller supplies a numeric preview",
-    async (invoice) => {
-      const pay = vi.fn(async () => true);
-      const result = await purchaseOwnLightningAddressClaim({
-        availableBalanceSat: 5000,
-        preview: { ...preview(), invoice: { ...preview().invoice, invoice } },
-        makeNip98AuthHeader: async () => "auth",
-        payLightningInvoiceWithCashu: pay,
-        rememberClaim: () => true,
-        saveClaimedLightningAddress: async () => true,
-        serverBaseUrl: "https://npub.linky.fit",
-      });
-      expect(result.kind).toBe("error");
-      expect(pay).not.toHaveBeenCalled();
+/** npub.cash: the claim PUT answers from `claims` in turn (the last repeats), `info` names the identity's username. */
+const serve = ({
+  claims = [],
+  info = () => Response.json({ username: null }),
+}: {
+  claims?: ReadonlyArray<() => Response>;
+  info?: () => Response;
+}) => {
+  const pending = [...claims];
+  const fetcher = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
+    async (url) => {
+      if (url.endsWith("/api/v1/info")) return info();
+      const next = pending.length > 1 ? pending.shift() : pending[0];
+      if (!next) throw new Error("no claim answer");
+      return next();
     },
   );
+  vi.stubGlobal("fetch", fetcher);
+  return fetcher;
+};
+const reply = (status: number, message?: string) => () =>
+  Response.json(
+    message === undefined ? { error: false } : { error: true, message },
+    { status },
+  );
+const ownName = (username: string | null) => () =>
+  Response.json({ username, npub: "npub1x", mintUrl: "m" });
 
-  it("rejects insufficient balance even if the UI guard is bypassed", async () => {
-    const pay = vi.fn(async () => true);
-    expect(
-      await purchaseOwnLightningAddressClaim({
-        availableBalanceSat: 1999,
-        preview: preview(),
-        makeNip98AuthHeader: async () => "auth",
-        payLightningInvoiceWithCashu: pay,
-        rememberClaim: () => true,
-        saveClaimedLightningAddress: async () => true,
-        serverBaseUrl: "https://npub.linky.fit",
-      }),
-    ).toEqual({ kind: "error", message: "Insufficient balance" });
-    expect(pay).not.toHaveBeenCalled();
-  });
+const claiming: PendingOwnAddressClaim = {
+  phase: "claiming",
+  username: "alice",
+  lightningAddress: "alice@linky.fit",
+  paymentToken: "token-1",
+  invoice: INVOICE,
+};
+const named: PendingOwnAddressClaim = {
+  phase: "named",
+  username: "alice",
+  lightningAddress: "alice@linky.fit",
+};
 
-  it("freezes the approved claim across asynchronous payment", async () => {
-    const approved = preview();
-    const originalInvoice = approved.invoice.invoice;
-    const fetcher = vi.fn(
-      async () => new Response(JSON.stringify({ error: false })),
-    );
-    vi.stubGlobal("fetch", fetcher);
-    const save = vi.fn(async () => true);
-    const pay = vi.fn(async () => {
-      approved.paymentToken = "substituted-token";
-      approved.username = "mallory";
-      approved.lightningAddress = "mallory@linky.fit";
-      approved.invoice.invoice = makeLightningInvoice("40u");
-      return true;
-    });
-    expect(
-      await purchaseOwnLightningAddressClaim({
-        availableBalanceSat: 5000,
-        preview: approved,
-        makeNip98AuthHeader: async () => "auth",
-        payLightningInvoiceWithCashu: pay,
-        rememberClaim: () => true,
-        saveClaimedLightningAddress: save,
-        serverBaseUrl: "https://npub.linky.fit",
-      }),
-    ).toEqual({ kind: "claimed" });
-    expect(pay).toHaveBeenCalledWith(originalInvoice);
-    expect(fetcher).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({
-        body: JSON.stringify({
-          paymentToken: "original-token",
-          username: "alice",
-        }),
-      }),
-    );
-    expect(save).toHaveBeenCalledWith("alice@linky.fit");
+const advance = (
+  claim: PendingOwnAddressClaim,
+  {
+    payment = "paid",
+    profile = true,
+  }: { payment?: WalletPayment; profile?: boolean } = {},
+) => {
+  const ensureProfileNames = vi.fn(async () => profile);
+  return {
+    ensureProfileNames,
+    step: advanceOwnAddressClaim(claim, {
+      makeNip98AuthHeader: async () => "auth",
+      serverBaseUrl: SERVER,
+      walletPayment: async () => payment,
+      ensureProfileNames,
+    }),
+  };
+};
+
+describe("walletPaymentOf", () => {
+  it.each([
+    [[], "unpaid"],
+    [[{ status: "unpaid" }, { status: "failed" }], "unpaid"],
+    [[{ status: "pending" }], "unknown"],
+    [[{ status: "failed" }, { status: "paid" }], "paid"],
+  ] as const)("reads melts %j as %s", (melts, payment) => {
+    expect(walletPaymentOf(melts)).toBe(payment);
   });
 });
 
-describe("a paid own address claim", () => {
-  const SERVER = "https://npub.linky.fit";
-  const claim = (fields: Partial<PendingOwnAddressClaim> = {}) => ({
-    username: "alice",
-    lightningAddress: "alice@linky.fit",
-    paymentToken: "token-1",
-    invoiceExpiresAtSec: invoiceTimestamp + 3600,
-    claimed: false,
-    ...fields,
-  });
-  /** npub.cash answering the claim PUTs in turn, and `info` for the identity's name. */
-  const serve = (
-    claims: ReadonlyArray<() => Response>,
-    info: () => Response = () => new Response("{}", { status: 500 }),
-  ) => {
-    const answers = [...claims];
-    const fetcher = vi.fn(async (url: string) =>
-      url.endsWith("/api/v1/info")
-        ? info()
-        : (answers.shift() ?? answers.at(-1) ?? claims.at(-1))!(),
-    );
-    vi.stubGlobal("fetch", fetcher);
-    return fetcher;
-  };
-  const reply = (status: number, message?: string) => () =>
-    new Response(
-      JSON.stringify(
-        message === undefined ? { error: false } : { error: true, message },
-      ),
-      { status },
-    );
-  const complete = (
-    pending: PendingOwnAddressClaim,
-    save = vi.fn(async () => true),
-  ) =>
-    completeOwnLightningAddressClaim({
-      claim: pending,
-      makeNip98AuthHeader: async () => "auth",
-      saveClaimedLightningAddress: save,
-      serverBaseUrl: SERVER,
-    });
-
+describe("advanceOwnAddressClaim", () => {
   beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(invoiceTimestamp * 1000);
+    vi.useFakeTimers({ now: invoiceTimestamp * 1000 });
   });
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
-  it("stays pending while npub.cash reports the invoice unpaid five times, as for a melt still settling", async () => {
-    const fetcher = serve([reply(402, "Invoice unpaid...")]);
-    const result = complete(claim());
-    await vi.runAllTimersAsync();
-    expect(await result).toEqual({ kind: "pending", claim: claim() });
-    expect(fetcher).toHaveBeenCalledTimes(5);
-  });
-
-  it("claims and saves at a later pass once the invoice settled", async () => {
-    serve([reply(200)]);
-    const save = vi.fn(async () => true);
-    expect(await complete(claim(), save)).toEqual({ kind: "claimed" });
-    expect(save).toHaveBeenCalledWith("alice@linky.fit");
-  });
-
-  it("keeps a claimed name pending when the profile save fails, and then only saves", async () => {
-    const fetcher = serve([reply(200)]);
-    expect(
-      await complete(
-        claim(),
-        vi.fn(async () => false),
-      ),
-    ).toEqual({
-      kind: "pending",
-      claim: claim({ claimed: true }),
-    });
-    fetcher.mockClear();
-    expect(await complete(claim({ claimed: true }))).toEqual({
-      kind: "claimed",
+  it("drops a claim the wallet never paid, without asking npub.cash", async () => {
+    const fetcher = serve({ claims: [reply(200)] });
+    expect(await advance(claiming, { payment: "unpaid" }).step).toEqual({
+      kind: "notPaid",
     });
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it.each(["paid", "unknown"] as const)(
+    "claims with the stored token when the wallet says %s, then names the address in the profile",
+    async (payment) => {
+      const fetcher = serve({ claims: [reply(200)] });
+      const { step, ensureProfileNames } = advance(claiming, { payment });
+      expect(await step).toEqual({ kind: "done" });
+      expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({
+        paymentToken: "token-1",
+        username: "alice",
+      });
+      expect(ensureProfileNames).toHaveBeenCalledWith("alice@linky.fit");
+    },
+  );
+
+  it.each([
+    [
+      "unpaid, as also when its mint is unreachable",
+      reply(402, "Invoice unpaid..."),
+    ],
+    ["a server error", reply(500, "Failed to update db")],
+  ])(
+    "keeps a paid claim that npub.cash answers %s, however late",
+    async (_, answer) => {
+      vi.setSystemTime((invoiceTimestamp + 7 * 24 * 3600) * 1000);
+      serve({ claims: [answer] });
+      expect(await advance(claiming).step).toEqual({
+        kind: "keep",
+        claim: claiming,
+      });
+    },
+  );
+
+  it("keeps a claim whose request never answers, once the request deadline passed", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise<Response>((_, reject) =>
+            init?.signal?.addEventListener("abort", () =>
+              reject(new Error("aborted")),
+            ),
+          ),
+      ),
+    );
+    const { step } = advance(claiming);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await step).toEqual({ kind: "keep", claim: claiming });
+  });
+
   it("takes an already set name as the claim when it is the claimed one", async () => {
-    serve([reply(400, "Username already set")], () =>
-      Response.json({ username: "alice", npub: "npub1x", mintUrl: "m" }),
-    );
-    expect(await complete(claim())).toEqual({ kind: "claimed" });
+    serve({
+      claims: [reply(400, "Username already set")],
+      info: ownName("alice"),
+    });
+    expect(await advance(claiming).step).toEqual({ kind: "done" });
   });
 
-  it("fails for good, paid, when the identity already has another name", async () => {
-    serve([reply(400, "Username already set")], () =>
-      Response.json({ username: "bob", npub: "npub1x", mintUrl: "m" }),
-    );
-    expect(await complete(claim())).toEqual({
-      kind: "failed",
-      paid: true,
-      message: "Username already set",
+  it("reports a paid claim lost when the identity has another name, or someone took it", async () => {
+    serve({
+      claims: [reply(400, "Username already set")],
+      info: ownName("bob"),
+    });
+    expect(await advance(claiming).step).toEqual({
+      kind: "lost",
+      reason: "Username already set",
+    });
+    serve({ claims: [reply(400, "This username is already taken")] });
+    expect(await advance(claiming).step).toEqual({
+      kind: "lost",
+      reason: "This username is already taken",
+    });
+    serve({ claims: [reply(400, "Invalid payment token")] });
+    expect(await advance(claiming).step).toEqual({
+      kind: "lost",
+      reason: "Invalid payment token",
     });
   });
 
-  it("stays pending when it cannot learn the identity's name", async () => {
-    serve([reply(400, "Username already set")]);
-    expect(await complete(claim())).toEqual({
-      kind: "pending",
-      claim: claim(),
+  it("waits for the wallet before calling a refused claim lost", async () => {
+    serve({ claims: [reply(400, "This username is already taken")] });
+    expect(await advance(claiming, { payment: "unknown" }).step).toEqual({
+      kind: "keep",
+      claim: claiming,
     });
   });
 
-  it("fails for good, paid, when someone else took the name meanwhile", async () => {
-    serve([reply(400, "This username is already taken")]);
-    expect(await complete(claim())).toEqual({
-      kind: "failed",
-      paid: true,
-      message: "This username is already taken",
+  it("keeps the claim when the identity's name cannot be read", async () => {
+    serve({
+      claims: [reply(400, "Username already set")],
+      info: () => new Response("", { status: 503 }),
+    });
+    expect(await advance(claiming).step).toEqual({
+      kind: "keep",
+      claim: claiming,
     });
   });
 
-  it("stays pending on a server or network error", async () => {
-    serve([reply(500, "Failed to update db")]);
-    expect((await complete(claim())).kind).toBe("pending");
-  });
-
-  it("gives up unpaid a day after the invoice expired, when nothing can pay it any more", async () => {
-    vi.setSystemTime((invoiceTimestamp + 3600 + 24 * 3600 + 1) * 1000);
-    serve([reply(402, "Invoice unpaid...")]);
-    const result = complete(claim());
-    await vi.runAllTimersAsync();
-    expect(await result).toEqual({
-      kind: "failed",
-      paid: false,
-      message: "Invoice unpaid...",
+  it("moves to named when the profile could not be read or saved, and then only finishes the profile", async () => {
+    const fetcher = serve({ claims: [reply(200)] });
+    expect(await advance(claiming, { profile: false }).step).toEqual({
+      kind: "keep",
+      claim: named,
     });
+    fetcher.mockClear();
+    expect(await advance(named).step).toEqual({ kind: "done" });
+    expect(fetcher).not.toHaveBeenCalled();
   });
 });
 
-describe("purchaseOwnLightningAddressClaim and the stored claim", () => {
-  const offer = (): OwnLightningClaimAvailableResult => ({
-    kind: "available",
-    username: "alice",
-    lightningAddress: "alice@linky.fit",
-    paymentToken: "token-1",
-    invoice: {
-      invoice: makeLightningInvoice(),
-      amountSat: 2000,
-      expiresAtSec: invoiceTimestamp + 3600,
-      description: "Username purchase",
-    },
-  });
+describe("purchaseOwnLightningAddressClaim", () => {
   beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(invoiceTimestamp * 1000);
+    vi.useFakeTimers({ now: invoiceTimestamp * 1000 });
   });
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
-  const buy = (
-    remembered: Array<PendingOwnAddressClaim | null>,
-    { pay = vi.fn(async () => true), store = true } = {},
-  ) =>
-    purchaseOwnLightningAddressClaim({
-      availableBalanceSat: 5000,
-      preview: offer(),
-      makeNip98AuthHeader: async () => "auth",
-      payLightningInvoiceWithCashu: pay,
-      rememberClaim: (claim) => {
-        remembered.push(claim);
-        return store;
-      },
-      saveClaimedLightningAddress: async () => true,
-      serverBaseUrl: "https://npub.linky.fit",
-    });
-
-  it("stores the claim before paying, and forgets it once the profile names the address", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Response.json({ error: false })),
-    );
-    const remembered: Array<PendingOwnAddressClaim | null> = [];
-    const pay = vi.fn(async () => {
-      expect(remembered).toHaveLength(1);
-      return true;
-    });
-    expect(await buy(remembered, { pay })).toEqual({ kind: "claimed" });
-    expect(remembered).toEqual([
-      {
-        username: "alice",
-        lightningAddress: "alice@linky.fit",
-        paymentToken: "token-1",
-        invoiceExpiresAtSec: invoiceTimestamp + 3600,
-        claimed: false,
-      },
-      null,
-    ]);
+  const offer = (
+    fields: Partial<OwnLightningClaimAvailableResult> = {},
+  ): OwnLightningClaimAvailableResult => ({
+    kind: "available",
+    username: "alice",
+    lightningAddress: "alice@linky.fit",
+    paymentToken: "token-1",
+    invoice: {
+      invoice: INVOICE,
+      amountSat: 2000,
+      expiresAtSec: invoiceTimestamp + 3600,
+      description: "Username purchase",
+    },
+    ...fields,
   });
 
-  it("pays nothing when the device refuses to store the claim", async () => {
-    const pay = vi.fn(async () => true);
-    expect((await buy([], { pay, store: false })).kind).toBe("error");
+  const buy = ({
+    preview = offer(),
+    balance = 5000,
+    pay = vi.fn(async () => true),
+    payment = "unpaid",
+    store = true,
+  }: {
+    preview?: OwnLightningClaimAvailableResult;
+    balance?: number;
+    pay?: () => Promise<boolean>;
+    payment?: WalletPayment;
+    store?: boolean;
+  } = {}) => {
+    const remembered: Array<PendingOwnAddressClaim | null> = [];
+    return {
+      remembered,
+      pay,
+      result: purchaseOwnLightningAddressClaim({
+        availableBalanceSat: balance,
+        makeNip98AuthHeader: async () => "auth",
+        payLightningInvoiceWithCashu: pay,
+        preview,
+        rememberClaim: (claim) => {
+          remembered.push(claim);
+          return store;
+        },
+        serverBaseUrl: SERVER,
+        walletPayment: async () => payment,
+      }),
+    };
+  };
+
+  it.each([
+    "lnbc1invalid",
+    makeLightningInvoice(""),
+    makeLightningInvoice("20u", 0),
+  ])(
+    "pays nothing for an invalid, amountless or expired invoice %s",
+    async (invoice) => {
+      serve({});
+      const { result, pay } = buy({
+        preview: offer({ invoice: { ...offer().invoice, invoice } }),
+      });
+      expect(await result).toEqual({ kind: "refused", reason: "invoice" });
+      expect(pay).not.toHaveBeenCalled();
+    },
+  );
+
+  it("pays nothing above the balance", async () => {
+    serve({});
+    const { result, pay } = buy({ balance: 1999 });
+    expect(await result).toEqual({ kind: "refused", reason: "balance" });
     expect(pay).not.toHaveBeenCalled();
   });
 
-  it("forgets the claim when the wallet paid nothing", async () => {
-    const remembered: Array<PendingOwnAddressClaim | null> = [];
-    expect(await buy(remembered, { pay: vi.fn(async () => false) })).toEqual({
-      kind: "cancelled",
-    });
-    expect(remembered.at(-1)).toBeNull();
+  it("asks npub.cash for the identity's name first, and pays nothing when that fails", async () => {
+    serve({ info: () => new Response("", { status: 502 }) });
+    const { result, pay, remembered } = buy();
+    expect(await result).toEqual({ kind: "refused", reason: "checkFailed" });
+    expect(pay).not.toHaveBeenCalled();
+    expect(remembered).toEqual([]);
   });
 
-  it("keeps the claim for the next start when npub.cash has not confirmed the payment", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () =>
-        Response.json(
-          { error: true, message: "Invoice unpaid..." },
-          { status: 402 },
-        ),
-      ),
-    );
-    const remembered: Array<PendingOwnAddressClaim | null> = [];
-    const result = buy(remembered);
-    await vi.runAllTimersAsync();
-    expect((await result).kind).toBe("pending");
-    expect(remembered.at(-1)).toMatchObject({ username: "alice" });
+  it("pays nothing when another tab or device already bought this name, and only finishes the profile", async () => {
+    serve({ info: ownName("alice") });
+    const { result, pay, remembered } = buy();
+    expect(await result).toEqual({ kind: "started" });
+    expect(pay).not.toHaveBeenCalled();
+    expect(remembered).toEqual([named]);
   });
+
+  it("refuses when the identity already has another name", async () => {
+    serve({ info: ownName("bob") });
+    const { result, pay } = buy();
+    expect(await result).toEqual({ kind: "refused", reason: "alreadySet" });
+    expect(pay).not.toHaveBeenCalled();
+  });
+
+  it("stores the claim before paying and leaves it to the driver", async () => {
+    serve({});
+    const remembered: Array<PendingOwnAddressClaim | null> = [];
+    const pay = vi.fn(async () => {
+      expect(remembered).toEqual([claiming]);
+      return true;
+    });
+    const run = purchaseOwnLightningAddressClaim({
+      availableBalanceSat: 5000,
+      makeNip98AuthHeader: async () => "auth",
+      payLightningInvoiceWithCashu: pay,
+      preview: offer(),
+      rememberClaim: (claim) => {
+        remembered.push(claim);
+        return true;
+      },
+      serverBaseUrl: SERVER,
+      walletPayment: async () => "paid",
+    });
+    expect(await run).toEqual({ kind: "started" });
+    expect(remembered).toEqual([claiming]);
+  });
+
+  it("pays nothing when the device refuses to store the claim", async () => {
+    serve({});
+    const { result, pay } = buy({ store: false });
+    expect(await result).toEqual({ kind: "refused", reason: "storage" });
+    expect(pay).not.toHaveBeenCalled();
+  });
+
+  it("drops the claim when the wallet failed and its records say nothing left", async () => {
+    serve({});
+    const { result, remembered } = buy({ pay: vi.fn(async () => false) });
+    expect(await result).toEqual({ kind: "cancelled" });
+    expect(remembered).toEqual([claiming, null]);
+  });
+
+  it.each(["paid", "unknown"] as const)(
+    "keeps the claim when the wallet failed but its records say %s",
+    async (payment) => {
+      serve({});
+      const { result, remembered } = buy({
+        pay: vi.fn(async () => false),
+        payment,
+      });
+      expect(await result).toEqual({ kind: "started" });
+      expect(remembered).toEqual([claiming]);
+    },
+  );
 });

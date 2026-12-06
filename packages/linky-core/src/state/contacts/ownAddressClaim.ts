@@ -5,19 +5,27 @@ import { readKvJson } from "../../utils/storage";
 import { platformAtom } from "../platform";
 
 /**
- * A linky.fit address paid for or about to be paid for, kept on the device
- * until the profile names it, so a reload, a failed claim or a failed save
- * resumes it instead of losing the payment. Written before the melt starts.
+ * A linky.fit address purchase the profile does not name yet, kept on the
+ * device until it does or until it can never complete. `claiming` is written
+ * before the melt starts: npub.cash sets the name for its payment token once
+ * the fee is paid. `named`: npub.cash set the name; the profile is left.
  */
-export const PendingOwnAddressClaim = Schema.Struct({
-  username: Schema.String,
-  lightningAddress: Schema.String,
-  /** npub.cash's JWT for this purchase; it does not expire. */
-  paymentToken: Schema.String,
-  invoiceExpiresAtSec: Schema.Number,
-  /** npub.cash already set the name; only the profile save is left. */
-  claimed: Schema.Boolean,
-});
+export const PendingOwnAddressClaim = Schema.Union([
+  Schema.Struct({
+    phase: Schema.Literal("claiming"),
+    username: Schema.String,
+    lightningAddress: Schema.String,
+    /** npub.cash's JWT for this purchase; it does not expire. */
+    paymentToken: Schema.String,
+    /** The invoice the wallet pays, by which its melt records tell whether money left. */
+    invoice: Schema.String,
+  }),
+  Schema.Struct({
+    phase: Schema.Literal("named"),
+    username: Schema.String,
+    lightningAddress: Schema.String,
+  }),
+]);
 export type PendingOwnAddressClaim = typeof PendingOwnAddressClaim.Type;
 
 const KEY_PREFIX = "linky.ownLightningAddressClaim.v1";
@@ -41,10 +49,8 @@ export const writePendingOwnAddressClaim = (
     kv.removeItem(keyOf(npub));
     return true;
   }
-  return (
-    kv.trySetItem(keyOf(npub), JSON.stringify(claim)) &&
-    readPendingOwnAddressClaim(kv, npub)?.paymentToken === claim.paymentToken
-  );
+  const json = JSON.stringify(claim);
+  return kv.trySetItem(keyOf(npub), json) && kv.getItem(keyOf(npub)) === json;
 };
 
 /** The identity's pending claim as this page last read or wrote it. */
@@ -59,3 +65,6 @@ export const pendingOwnAddressClaimAtom = Atom.family((npub: string) =>
     ),
   ),
 );
+
+/** Bumped to ask the claim driver for a pass now, e.g. before signing out. */
+export const ownAddressClaimNudgeAtom = Atom.keepAlive(Atom.make(0));
