@@ -316,6 +316,9 @@ describe("NostrIdentityScreen", () => {
     expect(kvItems.has(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(false);
     expect(inboundLinks.take(() => true)).not.toBeNull();
     expect(reload).not.toHaveBeenCalled();
+    // The beacon was never stopped, so it keeps running as the user left it.
+    expect(fake.beaconStoppedOver).toEqual([]);
+    expect(fake.beaconBack).not.toHaveBeenCalled();
   });
 
   it("stays on the old identity and keeps its links when the device storage refuses the record that has the next start discard the system's link", async () => {
