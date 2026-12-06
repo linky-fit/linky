@@ -2,18 +2,23 @@
 import {
   IDENTITY_SECRET_KEYS,
   makeIdentitySecrets,
-  type SecretStore,
 } from "@linky-fit/linky-core/platform/identitySecrets";
 import {
   makeTestAppRegistry,
   memoryKv,
   testPlatformPorts,
 } from "@linky-fit/linky-core/testing/appRegistry";
-import { NOSTR_SLIP39_SEED_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NOSTR_NSEC_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeWebLocks } from "../../test/webLocks";
 import { finishPendingSignOut, wipeDeviceData } from "./deviceData";
 import { isLogoutPending } from "./logoutWipe.web";
 import { mirroringActiveNsec } from "./pushNsecMirror.web";
+import { browserSecretStore } from "./secrets.web";
+import { makeWalletWork } from "./walletWork";
+
+vi.mock("./config", () => ({ appConfig: { appVersion: "test" } }));
+vi.mock("./buildInfo", () => ({ appCommit: "0123abc" }));
 
 const pushCopy = vi.hoisted(() => ({
   clear: vi.fn(async () => {}),
@@ -22,24 +27,20 @@ vi.mock("./pushNsecStorage.web", () => ({
   clearStoredPushNsec: pushCopy.clear,
   setStoredPushNsec: async () => {},
 }));
-beforeEach(() => {
-  pushCopy.clear.mockClear();
-  localStorage.clear();
-});
 
-/** A signed-in device's registry over the Expo web store; removing `refused` fails, as a store that refuses it does. */
-const signedInDevice = (refused?: string) => {
-  const items = new Map<string, string>(
-    IDENTITY_SECRET_KEYS.map((key) => [key, `${key} value`]),
-  );
-  const store: SecretStore = {
-    read: async (key) => items.get(key) ?? null,
-    writeSet: async () => {},
-    remove: async (key) => {
-      if (key === refused) throw new Error("refused");
-      items.delete(key);
-    },
-  };
+const NSEC = "nsec1signedin";
+
+/** A signed-in browser: its identity secrets in localStorage, as every web release keeps them. */
+const signIn = () => {
+  for (const key of IDENTITY_SECRET_KEYS)
+    localStorage.setItem(key, `${key} value`);
+  localStorage.setItem(NOSTR_NSEC_STORAGE_KEY, NSEC);
+};
+
+const signedIn = () => localStorage.getItem(NOSTR_NSEC_STORAGE_KEY) === NSEC;
+
+/** A registry whose identity secrets clear the browser store, as the app's do. */
+const browserRegistry = () => {
   const wipeSeedBoundState = vi.fn(async () => {});
   const ports = testPlatformPorts();
   const registry = makeTestAppRegistry({
@@ -48,15 +49,165 @@ const signedInDevice = (refused?: string) => {
       secrets: {
         ...ports.secrets,
         ...makeIdentitySecrets({
-          store: mirroringActiveNsec(store),
+          store: mirroringActiveNsec(browserSecretStore),
           kv: memoryKv().kv,
           wipeSeedBoundState,
         }),
       },
     },
   });
-  return { items, registry, wipeSeedBoundState };
+  return { registry, wipeSeedBoundState };
 };
+
+const opfs = vi.hoisted(() => ({ locked: false }));
+
+let locks = makeWebLocks();
+
+beforeEach(() => {
+  pushCopy.clear.mockClear();
+  localStorage.clear();
+  opfs.locked = false;
+  locks = makeWebLocks();
+  Object.defineProperty(navigator, "locks", {
+    configurable: true,
+    value: locks,
+  });
+  Object.defineProperty(navigator, "storage", {
+    configurable: true,
+    value: {
+      getDirectory: async () => ({
+        keys: async function* () {
+          yield ".linky-db";
+        },
+        removeEntry: async () => {
+          if (opfs.locked)
+            throw new DOMException("in use", "NoModificationAllowedError");
+        },
+      }),
+    },
+  });
+  vi.stubGlobal("indexedDB", { databases: async () => [] });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, "locks");
+  Reflect.deleteProperty(navigator, "storage");
+});
+
+describe("wipeDeviceData in a browser", () => {
+  it("removes the worker's nsec copy, then marks the sign-out pending and leaves the identity to the wipe", async () => {
+    signIn();
+    const { registry, wipeSeedBoundState } = browserRegistry();
+
+    await wipeDeviceData(registry);
+
+    expect(pushCopy.clear).toHaveBeenCalledOnce();
+    expect(isLogoutPending()).toBe(true);
+    expect(signedIn()).toBe(true);
+    expect(wipeSeedBoundState).not.toHaveBeenCalled();
+  });
+
+  it("marks nothing and rejects while the worker's nsec copy cannot be removed", async () => {
+    signIn();
+    pushCopy.clear.mockRejectedValueOnce(new Error("blocked"));
+
+    await expect(wipeDeviceData(browserRegistry().registry)).rejects.toThrow(
+      "blocked",
+    );
+    expect(isLogoutPending()).toBe(false);
+    expect(signedIn()).toBe(true);
+  });
+});
+
+describe("a sign-out while wallet work runs", () => {
+  it("in this tab: restarts only once the work settled, and lets no new work start meanwhile", async () => {
+    signIn();
+    const restart = vi.fn();
+    const lifecycle = makeWalletWork(restart);
+    const releasePayment = await lifecycle.acquireWalletWorkGuard();
+
+    await wipeDeviceData(browserRegistry().registry);
+    lifecycle.reload();
+    await expect(lifecycle.acquireWalletWorkGuard()).rejects.toThrow(
+      "The app is restarting",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(restart).not.toHaveBeenCalled();
+    expect(signedIn()).toBe(true);
+
+    releasePayment();
+    await vi.waitFor(() => expect(restart).toHaveBeenCalledOnce());
+  });
+
+  it("in another tab: wipes only once that tab's work settled", async () => {
+    signIn();
+    await wipeDeviceData(browserRegistry().registry);
+    const releaseOtherTab = await locks.holdInAnotherTab(
+      "linky.walletWork",
+      "shared",
+    );
+
+    const finishing = finishPendingSignOut(testPlatformPorts());
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(signedIn()).toBe(true);
+    expect(isLogoutPending()).toBe(true);
+
+    releaseOtherTab();
+    await expect(finishing).resolves.toBe("restart");
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("when another tab's work outlasts 30 s: fails asking to let it finish, keeps everything and finishes at the next start", async () => {
+    vi.useFakeTimers();
+    signIn();
+    await wipeDeviceData(browserRegistry().registry);
+    const releaseOtherTab = await locks.holdInAnotherTab(
+      "linky.walletWork",
+      "shared",
+    );
+
+    const finishing = finishPendingSignOut(testPlatformPorts());
+    const failure = expect(finishing).rejects.toThrow(
+      "A payment in another Linky tab is still running.",
+    );
+    await vi.advanceTimersByTimeAsync(30_000);
+    await failure;
+    expect(signedIn()).toBe(true);
+    expect(isLogoutPending()).toBe(true);
+
+    releaseOtherTab();
+    vi.useRealTimers();
+    await expect(finishPendingSignOut(testPlatformPorts())).resolves.toBe(
+      "restart",
+    );
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("cut short by a reload in the middle of the wipe: stays pending and finishes at the next start", async () => {
+    vi.useFakeTimers();
+    signIn();
+    await wipeDeviceData(browserRegistry().registry);
+    opfs.locked = true;
+
+    const finishing = finishPendingSignOut(testPlatformPorts());
+    const failure = expect(finishing).rejects.toThrow(
+      "Close other Linky tabs to finish logging out.",
+    );
+    await vi.advanceTimersByTimeAsync(10_000);
+    await failure;
+    expect(isLogoutPending()).toBe(true);
+    expect(signedIn()).toBe(true);
+
+    opfs.locked = false;
+    vi.useRealTimers();
+    await expect(finishPendingSignOut(testPlatformPorts())).resolves.toBe(
+      "restart",
+    );
+    expect(localStorage.length).toBe(0);
+  });
+});
 
 describe("finishPendingSignOut in a browser", () => {
   it("with nothing pending, follows a sign-out another tab starts", async () => {
@@ -77,53 +228,5 @@ describe("finishPendingSignOut in a browser", () => {
     );
 
     expect(reload).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("wipeDeviceData in a browser", () => {
-  it("clears nothing and rejects while the service worker's nsec copy cannot be removed", async () => {
-    pushCopy.clear.mockRejectedValueOnce(new Error("blocked"));
-    const ports = testPlatformPorts();
-    const clearIdentity = vi.fn(async () => {});
-    const registry = makeTestAppRegistry({
-      ports: { ...ports, secrets: { ...ports.secrets, clearIdentity } },
-    });
-
-    await expect(wipeDeviceData(registry)).rejects.toThrow("blocked");
-    expect(clearIdentity).not.toHaveBeenCalled();
-    expect(isLogoutPending()).toBe(false);
-
-    await wipeDeviceData(registry);
-    expect(clearIdentity).toHaveBeenCalledOnce();
-    expect(isLogoutPending()).toBe(true);
-  });
-});
-
-describe("a sign-out over the Expo web store", () => {
-  it("removes the worker's copy once, first, then clears everything", async () => {
-    const device = signedInDevice();
-    await wipeDeviceData(device.registry);
-    expect(pushCopy.clear).toHaveBeenCalledOnce();
-    expect(pushCopy.clear.mock.invocationCallOrder[0]).toBeLessThan(
-      device.wipeSeedBoundState.mock.invocationCallOrder[0] ?? 0,
-    );
-    expect(device.items.size).toBe(0);
-    expect(isLogoutPending()).toBe(true);
-  });
-
-  it("leaves the device signed in when the copy cannot be removed", async () => {
-    pushCopy.clear.mockRejectedValueOnce(new Error("blocked"));
-    const device = signedInDevice();
-    await expect(wipeDeviceData(device.registry)).rejects.toThrow("blocked");
-    expect(device.wipeSeedBoundState).not.toHaveBeenCalled();
-    expect(device.items.size).toBe(IDENTITY_SECRET_KEYS.length);
-    expect(isLogoutPending()).toBe(false);
-  });
-
-  it("rejects as before when a later step fails, with the copy removed once", async () => {
-    const device = signedInDevice(NOSTR_SLIP39_SEED_STORAGE_KEY);
-    await expect(wipeDeviceData(device.registry)).rejects.toThrow("refused");
-    expect(pushCopy.clear).toHaveBeenCalledOnce();
-    expect(isLogoutPending()).toBe(false);
   });
 });
