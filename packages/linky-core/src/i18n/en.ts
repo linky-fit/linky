@@ -221,6 +221,8 @@ export const en = {
     "This device isn't synced. Logging out deletes changes and funds that haven't reached a server. You can only log back in with your backed-up keys. Do you have your keys saved?",
   logoutConfirmBackedUp: "I have a backup, log out",
   logoutConfirmBackUpFirst: "Back up keys first",
+  logoutPendingAddressClaim:
+    "A paid linky.fit address ({address}) is still being claimed. Logging out now loses it. Try the claim again first, or log out anyway.",
 
   nostrIdentity: "Nostr identity",
   masterKeys: "Recovery seed",

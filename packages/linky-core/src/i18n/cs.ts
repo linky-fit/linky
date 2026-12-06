@@ -221,6 +221,8 @@ export const cs = {
     "Toto zařízení není synchronizované. Odhlášení smaže změny a peníze, které se nedostaly na server. Zpátky se přihlásíte jen se zálohovanými klíči. Máte klíče uložené?",
   logoutConfirmBackedUp: "Mám zálohu, odhlásit",
   logoutConfirmBackUpFirst: "Nejdřív zálohovat klíče",
+  logoutPendingAddressClaim:
+    "Zaplacená adresa linky.fit ({address}) se ještě získává. Odhlášením teď o ni přijdete. Nejdřív to zkuste znovu, nebo se přesto odhlaste.",
 
   nostrIdentity: "Nostr identita",
   masterKeys: "Obnovovací seed",

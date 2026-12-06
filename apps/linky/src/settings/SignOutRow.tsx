@@ -1,4 +1,6 @@
-import { RegistryContext } from "@linky-fit/linkstr-react";
+import { RegistryContext, useAtomSet } from "@linky-fit/linkstr-react";
+import { useOwnAddressClaimStore } from "@linky-fit/linky-core/react/profile/ownAddressClaim";
+import { ownAddressClaimNudgeAtom } from "@linky-fit/linky-core/state/contacts/ownAddressClaim";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { usePushToast } from "@linky-fit/linky-core/react/shell";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
@@ -21,6 +23,9 @@ export function SignOutRow({
   const registry = useContext(RegistryContext);
   const [confirming, setConfirming] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  // A paid address claim lives only on this device until the profile names it.
+  const pendingClaim = useOwnAddressClaimStore().claim;
+  const nudgeClaim = useAtomSet(ownAddressClaimNudgeAtom);
   return (
     <>
       <ListRow
@@ -35,9 +40,18 @@ export function SignOutRow({
         open={confirming}
         onOpenChange={setConfirming}
         title={t("logoutConfirmTitle")}
-        description={t(
-          evoluConnected ? "logoutConfirmBody" : "logoutConfirmUnsyncedBody",
-        )}
+        description={
+          pendingClaim === null
+            ? t(
+                evoluConnected
+                  ? "logoutConfirmBody"
+                  : "logoutConfirmUnsyncedBody",
+              )
+            : t("logoutPendingAddressClaim").replace(
+                "{address}",
+                pendingClaim.lightningAddress,
+              )
+        }
         actions={
           <>
             <Button
@@ -57,6 +71,16 @@ export function SignOutRow({
             >
               {t("logoutConfirmBackedUp")}
             </Button>
+            {pendingClaim === null ? null : (
+              <Button
+                variant="secondary"
+                icon="RefreshCcw"
+                testID="logout-retry-address-claim"
+                onPress={() => nudgeClaim((count) => count + 1)}
+              >
+                {t("profileReadRetry")}
+              </Button>
+            )}
             {onBackUpKeys ? (
               <Button
                 variant="secondary"

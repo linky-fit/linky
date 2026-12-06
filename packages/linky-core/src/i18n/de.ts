@@ -227,6 +227,8 @@ export const de = {
     "Dieses Gerät ist nicht synchronisiert. Beim Abmelden werden Änderungen und Guthaben gelöscht, die keinen Server erreicht haben. Anmelden kannst du dich danach nur mit deinen gesicherten Schlüsseln. Hast du deine Schlüssel gesichert?",
   logoutConfirmBackedUp: "Ich habe ein Backup, abmelden",
   logoutConfirmBackUpFirst: "Zuerst Schlüssel sichern",
+  logoutPendingAddressClaim:
+    "Eine bezahlte linky.fit-Adresse ({address}) wird noch beansprucht. Wenn du dich jetzt abmeldest, geht sie verloren. Versuche es zuerst erneut oder melde dich trotzdem ab.",
 
   nostrIdentity: "Nostr-Identität",
   masterKeys: "Wiederherstellungs-Seed",

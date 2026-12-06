@@ -227,6 +227,8 @@ export const pt = {
     "Este aparelho não está sincronizado. Sair apaga alterações e fundos que ainda não chegaram a um servidor. Você só consegue entrar de novo com suas chaves salvas. Você salvou suas chaves?",
   logoutConfirmBackedUp: "Tenho um backup, sair",
   logoutConfirmBackUpFirst: "Salvar as chaves primeiro",
+  logoutPendingAddressClaim:
+    "Um endereço linky.fit pago ({address}) ainda está sendo obtido. Sair agora faz você perdê-lo. Tente de novo primeiro ou saia mesmo assim.",
 
   nostrIdentity: "Identidade Nostr",
   masterKeys: "Seed de recuperação",
