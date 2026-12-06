@@ -357,6 +357,8 @@ export const advanceOwnAddressClaim = async (
  */
 export const purchaseOwnLightningAddressClaim = async (args: {
   availableBalanceSat: number;
+  /** Whether the user still wants this offer; read right before storing and paying. */
+  isStillOffered: () => boolean;
   makeNip98AuthHeader: Nip98AuthHeaderFactory;
   payLightningInvoiceWithCashu: (invoice: string) => Promise<boolean>;
   preview: OwnLightningClaimAvailableResult;
@@ -390,6 +392,7 @@ export const purchaseOwnLightningAddressClaim = async (args: {
     return { kind: "refused", reason: "balance" };
   const own = await fetchOwnNpubCashUsername(args);
   if (own === undefined) return { kind: "refused", reason: "checkFailed" };
+  if (!args.isStillOffered()) return { kind: "cancelled" };
   if (own === username) {
     // An earlier purchase of this name succeeded; only the profile is left.
     return args.rememberClaim({ phase: "named", username, lightningAddress })

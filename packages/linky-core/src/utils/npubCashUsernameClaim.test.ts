@@ -449,12 +449,14 @@ describe("purchaseOwnLightningAddressClaim", () => {
     pay = vi.fn(async () => true),
     payment = "unpaid",
     store = true,
+    isStillOffered = () => true,
   }: {
     preview?: OwnLightningClaimAvailableResult;
     balance?: number;
     pay?: () => Promise<boolean>;
     payment?: WalletPayment;
     store?: boolean;
+    isStillOffered?: () => boolean;
   } = {}) => {
     const remembered: Array<PendingOwnAddressClaim | null> = [];
     return {
@@ -462,6 +464,7 @@ describe("purchaseOwnLightningAddressClaim", () => {
       pay,
       result: purchaseOwnLightningAddressClaim({
         availableBalanceSat: balance,
+        isStillOffered,
         makeNip98AuthHeader: async () => "auth",
         payLightningInvoiceWithCashu: pay,
         preview,
@@ -506,6 +509,17 @@ describe("purchaseOwnLightningAddressClaim", () => {
     expect(remembered).toEqual([]);
   });
 
+  it("pays nothing when the offer changed while npub.cash was asked", async () => {
+    serve({});
+    let offered = true;
+    const pay = vi.fn(async () => true);
+    const { result, remembered } = buy({ pay, isStillOffered: () => offered });
+    offered = false;
+    expect(await result).toEqual({ kind: "cancelled" });
+    expect(pay).not.toHaveBeenCalled();
+    expect(remembered).toEqual([]);
+  });
+
   it("pays nothing when another tab or device already bought this name, and only finishes the profile", async () => {
     serve({ info: ownName("alice") });
     const { result, pay, remembered } = buy();
@@ -530,6 +544,7 @@ describe("purchaseOwnLightningAddressClaim", () => {
     });
     const run = purchaseOwnLightningAddressClaim({
       availableBalanceSat: 5000,
+      isStillOffered: () => true,
       makeNip98AuthHeader: async () => "auth",
       payLightningInvoiceWithCashu: pay,
       preview: offer(),
