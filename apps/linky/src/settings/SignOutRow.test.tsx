@@ -42,7 +42,10 @@ const claimOf = (username: string) => ({
 });
 
 /** Opens the logout confirmation on a device holding pending claims for `claimants` (npubs). */
-const mount = async (claimants: ReadonlyArray<string>) => {
+const mount = async (
+  claimants: ReadonlyArray<string>,
+  evoluConnected = true,
+) => {
   const { ports } = memoryKvPorts();
   for (const [index, claimant] of claimants.entries())
     writePendingOwnAddressClaim(ports.kv, claimant, claimOf(`name${index}`));
@@ -54,7 +57,7 @@ const mount = async (claimants: ReadonlyArray<string>) => {
   });
   const container = await render(
     <>
-      <SignOutRow evoluConnected onBackUpKeys={null} />
+      <SignOutRow evoluConnected={evoluConnected} onBackUpKeys={null} />
       <ClaimDriver />
     </>,
     registry,
@@ -78,6 +81,17 @@ describe("signing out", () => {
     expect(signOut).not.toHaveBeenCalled();
     await press(byTestId(document.body, "logout-confirm"));
     expect(signOut).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the unsynced warning after a pending claim's warning", async () => {
+    await mount([npub], false);
+    const text = document.body.textContent ?? "";
+    const claimAt = text.indexOf("Logging out now loses it.");
+    const unsyncedAt = text.indexOf(
+      "Logging out deletes changes and funds that haven't reached a server.",
+    );
+    expect(claimAt).toBeGreaterThanOrEqual(0);
+    expect(unsyncedAt).toBeGreaterThan(claimAt);
   });
 
   it("tries the pending claim again from the warning", async () => {
