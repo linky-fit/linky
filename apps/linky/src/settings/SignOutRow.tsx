@@ -70,21 +70,14 @@ export function SignOutRow({
         open={confirming}
         onOpenChange={setConfirming}
         title={t("logoutConfirmTitle")}
-        description={
-          pendingClaims.length === 0
-            ? t(
-                evoluConnected
-                  ? "logoutConfirmBody"
-                  : "logoutConfirmUnsyncedBody",
-              )
-            : pendingClaims
-                .map(({ npub, claim }) =>
-                  t("logoutPendingAddressClaim")
-                    .replace("{address}", claim.lightningAddress)
-                    .replace("{identity}", formatShortNpub(npub)),
-                )
-                .join("\n\n")
-        }
+        description={[
+          ...pendingClaims.map(({ npub, claim }) =>
+            t("logoutPendingAddressClaim")
+              .replace("{address}", claim.lightningAddress)
+              .replace("{identity}", formatShortNpub(npub)),
+          ),
+          t(evoluConnected ? "logoutConfirmBody" : "logoutConfirmUnsyncedBody"),
+        ].join("\n\n")}
         actions={
           <>
             <Button
