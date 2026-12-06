@@ -4,6 +4,7 @@ import {
   memoryKv,
 } from "@linky-fit/linky-core/testing/appRegistry";
 import { act } from "react";
+import { Platform } from "react-native";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { byTestId, press, typeInto } from "../../test/dom";
 import { render } from "../../test/render";
@@ -66,6 +67,18 @@ describe("InspectorSettingsScreen", () => {
     expect(appInspector.logsEnabled()).toBe(true);
     expect(items.get("linky.inspector_enabled")).toBe("true");
     expect(items.get("linky.inspector_logs_enabled")).toBe("true");
+  });
+
+  it("offers the push debug report on the web only", async () => {
+    const web = await render(<InspectorSettingsScreen />);
+    expect(byTestId(web, "inspector-push-debug")).not.toBeNull();
+    const os = vi.spyOn(Platform, "OS", "get").mockReturnValue("ios");
+    try {
+      const phone = await render(<InspectorSettingsScreen />);
+      expect(byTestId(phone, "inspector-push-debug")).toBeNull();
+    } finally {
+      os.mockRestore();
+    }
   });
 });
 

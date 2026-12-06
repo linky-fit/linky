@@ -15,7 +15,6 @@ import type { ReactNode } from "react";
 import { ContactsList } from "../contacts/ContactsList";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate } from "../navigation/navigate";
-import { NotBuiltBody } from "../navigation/NotBuilt";
 import type { Section, TabKind } from "../navigation/routes";
 import { ProfileView } from "../profile/ProfileView";
 import { ScanButton } from "../scan/ScanButton";
@@ -65,12 +64,6 @@ export function SectionHome({
       return (
         <Scrolling>
           <CollaborationHome />
-        </Scrolling>
-      );
-    default:
-      return (
-        <Scrolling>
-          <NotBuiltBody route={{ kind }} />
         </Scrolling>
       );
   }

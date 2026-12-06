@@ -1,6 +1,7 @@
-import { NotBuilt } from "../navigation/NotBuilt";
+import { Redirect } from "expo-router";
+import { routePath } from "../navigation/routes";
 
-/** Phones get push in a later stage. */
+/** Phones run no service worker to report on; an old link opens the inspector. */
 export function PushDebugScreen() {
-  return <NotBuilt kind="advancedPushDebug" />;
+  return <Redirect href={routePath({ kind: "advancedInspector" })} />;
 }

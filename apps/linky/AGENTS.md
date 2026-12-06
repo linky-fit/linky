@@ -30,4 +30,3 @@ Linky for web, iOS and Android, built with expo-router. App logic that needs no 
 - Back follows the stack: `goBack` falls back to `upOf` only when nothing is behind the screen. Tab switches replace their history entry, and back on a tab root leaves the app on Android.
 - On wide screens a section's list sits beside the stack (`SectionHome` in `src/shell/TabRoot.tsx`); a section's list screen goes there and its tab root shows what to pick.
 - Screens read core state with the `@linky-fit/linkstr-react` hooks on `@linky-fit/linky-core` atoms, and copy goes through `useTranslation`.
-- `NotBuilt` stands in for every screen not built yet; delete it with the last placeholder.
