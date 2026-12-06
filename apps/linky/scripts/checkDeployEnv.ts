@@ -131,24 +131,39 @@ export const deployEnvProblems = (env: Env): ReadonlyArray<string> => {
 export const hostedDeployEnvProblems = (env: Env): ReadonlyArray<string> =>
   env["VERCEL"] ? deployEnvProblems(env) : [];
 
-const listOrDefault = (urls: ReadonlyArray<string>): string =>
-  urls.length > 0 ? urls.join(", ") : "none set, the app's recommended list";
+/** A URL's origin, which holds no credential, path or query; null for a value that is no URL with an origin. */
+const originOf = (url: string): string | null => {
+  try {
+    const { origin } = new URL(url);
+    return origin === "null" ? null : origin;
+  } catch {
+    return null;
+  }
+};
 
-/** The public endpoints and key the build ships, as the app reads them from `env`. */
+const shownOrigin = (url: string): string =>
+  originOf(url) ?? "not a URL, not shown";
+
+const shownOrigins = (urls: ReadonlyArray<string>): string =>
+  urls.length > 0
+    ? urls.map(shownOrigin).join(", ")
+    : "none set, the app's recommended list";
+
+/** The origins of the endpoints and the public key the build ships, as the app reads them from `env`. */
 export const deployedEndpoints = (env: Env): ReadonlyArray<string> => {
   const npubCash = npubCashServersFromEnv(
     env["EXPO_PUBLIC_NPUB_CASH_SERVER_URL"],
     env["EXPO_PUBLIC_NPUB_CASH_UPSTREAM_URL"],
   );
   return [
-    `Nostr relays: ${listOrDefault(urlsOf(env["EXPO_PUBLIC_NOSTR_RELAYS"]))}`,
-    `Nostr search relays: ${listOrDefault(urlsOf(env["EXPO_PUBLIC_NOSTR_SEARCH_RELAYS"]))}`,
-    `Evolu servers: ${listOrDefault(evoluRelayDefaultsFromEnv(env["EXPO_PUBLIC_EVOLU_SERVER_URLS"]))}`,
-    `Main mint: ${mainMintUrlFromEnv(env["EXPO_PUBLIC_MAIN_MINT_URL"])}`,
-    `npub.cash server: ${npubCash.serverUrl}`,
-    `npub.cash upstream: ${npubCash.upstreamUrl ?? "none"}`,
-    `Push server: ${pushServerUrlFromEnv(env["EXPO_PUBLIC_PUSH_SERVER_URL"])}`,
-    `Blossom server: ${blossomServerUrlFromEnv(env["EXPO_PUBLIC_BLOSSOM_SERVER_URL"])}`,
+    `Nostr relays: ${shownOrigins(urlsOf(env["EXPO_PUBLIC_NOSTR_RELAYS"]))}`,
+    `Nostr search relays: ${shownOrigins(urlsOf(env["EXPO_PUBLIC_NOSTR_SEARCH_RELAYS"]))}`,
+    `Evolu servers: ${shownOrigins(evoluRelayDefaultsFromEnv(env["EXPO_PUBLIC_EVOLU_SERVER_URLS"]))}`,
+    `Main mint: ${shownOrigin(mainMintUrlFromEnv(env["EXPO_PUBLIC_MAIN_MINT_URL"]))}`,
+    `npub.cash server: ${shownOrigin(npubCash.serverUrl)}`,
+    `npub.cash upstream: ${npubCash.upstreamUrl === null ? "none" : shownOrigin(npubCash.upstreamUrl)}`,
+    `Push server: ${shownOrigin(pushServerUrlFromEnv(env["EXPO_PUBLIC_PUSH_SERVER_URL"]))}`,
+    `Blossom server: ${shownOrigin(blossomServerUrlFromEnv(env["EXPO_PUBLIC_BLOSSOM_SERVER_URL"]))}`,
     `On-chain operator: ${parseOnchainOperator(env["EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB"])?.npub ?? "none, on-chain transfers hidden"}`,
   ];
 };

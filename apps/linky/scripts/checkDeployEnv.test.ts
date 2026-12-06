@@ -294,6 +294,27 @@ describe("deployedEndpoints", () => {
   });
 });
 
+it("logs only the origin of each endpoint, so no credential, path or query reaches the build log", () => {
+  const lines = deployedEndpoints({
+    EXPO_PUBLIC_NOSTR_RELAYS:
+      "wss://user:pass@relay.example/path?token=secret1, not a url",
+    EXPO_PUBLIC_EVOLU_SERVER_URLS: "wss://evolu.example/?key=secret2",
+    EXPO_PUBLIC_MAIN_MINT_URL: "https://mint.example/Bitcoin?auth=secret3",
+    EXPO_PUBLIC_NPUB_CASH_SERVER_URL: "secret4",
+    EXPO_PUBLIC_PUSH_SERVER_URL: "https://push.example/v1#secret5",
+  });
+  expect(lines.join("\n")).not.toMatch(/secret|user|pass|token|Bitcoin/);
+  expect(lines).toEqual(
+    expect.arrayContaining([
+      "Nostr relays: wss://relay.example, not a URL, not shown",
+      "Evolu servers: wss://evolu.example",
+      "Main mint: https://mint.example",
+      "npub.cash server: not a URL, not shown",
+      "Push server: https://push.example",
+    ]),
+  );
+});
+
 it("guards the build Vercel runs, and the plain build where Vercel runs it", async () => {
   const vercel = await import("../vercel.json");
   const manifest = await import("../package.json");
