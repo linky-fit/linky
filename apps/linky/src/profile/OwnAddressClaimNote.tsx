@@ -56,7 +56,7 @@ export function OwnAddressClaimNote() {
               variant="danger"
               testID="profile-own-ln-address-give-up-confirm"
               onPress={() => {
-                if (confirming !== null) giveUp(confirming);
+                if (confirming !== null) void giveUp(confirming);
                 setConfirming(null);
               }}
             >

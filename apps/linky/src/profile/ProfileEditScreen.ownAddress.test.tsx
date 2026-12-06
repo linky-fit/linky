@@ -114,6 +114,11 @@ const stubServer = (
   return fetcher;
 };
 
+const invoiceUnpaid: Finalize = () =>
+  new Response(JSON.stringify({ error: true, message: "Invoice unpaid..." }), {
+    status: 402,
+  });
+
 const forSale = (invoice: string) => () =>
   new Response(
     JSON.stringify({
@@ -594,6 +599,38 @@ describe("buying an own lightning address", () => {
     const asked = claimsOf(fetcher).length;
     await advance(10 * 60_000);
     expect(claimsOf(fetcher)).toHaveLength(asked);
+  });
+
+  it("does not offer giving up an expired claim the wallet knows it paid, while npub.cash has not refused it", async () => {
+    stubServer(forSale(makeLightningInvoice()), invoiceUnpaid);
+    wallet.melts = [{ status: "paid" }];
+    const { commands, container } = await mount();
+    await offer(container);
+    await buy(container, commands);
+    await advance(3_610_000);
+    expect(
+      byTestId(container, "profile-own-ln-address-pending")?.textContent,
+    ).toContain("alice@linky.fit");
+    expect(byTestId(container, "profile-own-ln-address-give-up")).toBeNull();
+  });
+
+  it("keeps a claim given up after the wallet's records came to show its invoice paid", async () => {
+    stubServer(forSale(makeLightningInvoice()), invoiceUnpaid);
+    wallet.melts = [{ status: "failed" }];
+    const { commands, container, registry } = await mount();
+    await offer(container);
+    await buy(container, commands);
+    await advance(3_610_000);
+    const kv = registry.get(platformAtom).kv;
+    const stored = readPendingOwnAddressClaim(kv, npub);
+    await press(byTestId(container, "profile-own-ln-address-give-up"));
+    wallet.melts = [{ status: "paid" }];
+    await press(
+      byTestId(document.body, "profile-own-ln-address-give-up-confirm"),
+    );
+    await advance(0);
+    expect(stored).not.toBeNull();
+    expect(readPendingOwnAddressClaim(kv, npub)).toEqual(stored);
   });
 
   it("shows a refusal of a payment not known to be paid, with the way out at once", async () => {
