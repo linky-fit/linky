@@ -195,9 +195,14 @@ jobs:
               --set 'npubcash-server.cache-to=type=gha,scope=npubcash-server,mode=max' \
               --load &
             build=$!
+            # The released Vite build, which e2e/handover.spec.ts runs before this one on one origin.
+            LINKY_RELEASE_BUILD_ARGS='--cache-from type=gha,scope=linky-release --cache-to type=gha,scope=linky-release,mode=max' \
+              scripts/release-web-build.sh linky-v26.12.1 /tmp/linky-release-dist &
+            release=$!
             status=0
             wait "$pull" || status=$?
             wait "$build" || status=$?
+            wait "$release" || status=$?
             echo "$status" > /tmp/prepare-images.status
           } &> /tmp/prepare-images.log &
 
@@ -240,6 +245,8 @@ jobs:
 
       - name: Run e2e tests
         working-directory: apps/linky
+        env:
+          LINKY_E2E_RELEASE_DIST: /tmp/linky-release-dist
         run: bunx playwright test
 
       - name: Dump service logs

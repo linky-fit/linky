@@ -68,6 +68,15 @@ Use Instant Rollback in the Vercel linky-app project. It lasts until the next re
 
 The Expo build routes with paths, the Vite build with `#` routes and serves nothing but its files. A tab of the Expo build that takes a Vite build's worker reloads at `/` when the server answers its path with 404, so a rollback from the Expo build to a Vite deployment lands on the app; a bookmark of an Expo path opened on a Vite deployment still gets its 404.
 
+### The switch from the Vite build
+
+`apps/linky/e2e/handover.spec.ts` rehearses the switch from the last Vite release, `linky-v26.12.1`, on one origin with service workers allowed. The released build holds a balance, a contact and a message that never reached the Evolu relay, an unclaimed token, a top-up the mint reports to it as unpaid, and a payment whose answer from the mint never arrives. The released build then applies this build's worker update as it does for users. This build must show the same identity and rows, sync them once the relay is back, credit the top-up once and settle the payment once, with no 404 of its own, no policy violation and no recovery reload. Finally a rollback from a deep path must land on the released build with the same data. CI's `app-e2e` builds the release with `scripts/release-web-build.sh` and runs the spec. Locally:
+
+```bash
+bun run e2e release linky-v26.12.1 <dir>
+LINKY_E2E_RELEASE_DIST=<dir> bun run e2e e2e/handover.spec.ts
+```
+
 ### Moving to Evolu 8
 
 The first release on Evolu 8 moves each device's Evolu 7 database into Evolu 8 on its first start, then deletes it. It ships differently from other releases:

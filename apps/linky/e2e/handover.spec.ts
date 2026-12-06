@@ -1,0 +1,535 @@
+// The nightly switch: a browser that ran the released Vite build opens this
+// build on the same origin, its service worker included, and later rolls back.
+// It needs the released build's files, made with this stack's endpoints, in
+// LINKY_E2E_RELEASE_DIST (`bun run e2e release linky-v26.12.1 <dir>`). Without
+// them it skips, except in CI, which builds them.
+import {
+  expect,
+  test,
+  type BrowserContext,
+  type Page,
+  type Route,
+  type WebSocketRoute,
+} from "@playwright/test";
+import { Schema } from "effect";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import {
+  mintUrl,
+  targetMintUrl,
+} from "../../../packages/linkshu/tests/integration/helpers";
+import {
+  MOBILE_VIEWPORT,
+  readBalanceSat,
+  setBaseStorage,
+} from "./helpers/appState";
+import { savedContactRows } from "./helpers/contacts";
+import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
+import {
+  startHandoverOrigin,
+  startSwitchableRelay,
+} from "./helpers/handoverOrigin";
+import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
+import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
+import { EVOLU_RELAY_URL } from "./helpers/stack";
+
+const releaseDist = process.env.LINKY_E2E_RELEASE_DIST;
+
+test.skip(
+  !releaseDist && !process.env["CI"],
+  "LINKY_E2E_RELEASE_DIST names no released build",
+);
+test.use({
+  viewport: MOBILE_VIEWPORT,
+  // Chrome treats a document Playwright serves as public and would refuse its requests to the stack on localhost.
+  launchOptions: { args: ["--disable-features=LocalNetworkAccessChecks"] },
+});
+
+const MintQuote = Schema.Struct({
+  quote: Schema.String,
+  request: Schema.String,
+});
+const QuoteState = Schema.Struct({ state: Schema.String });
+const MeltRequest = Schema.Struct({ quote: Schema.String });
+const Melts = Schema.Array(
+  Schema.Struct({
+    status: Schema.String,
+    quoteId: Schema.NullOr(Schema.String),
+    heldProofs: Schema.Number,
+  }),
+);
+
+const quoteAt = async (mint: string, sats: number) =>
+  Schema.decodeUnknownSync(MintQuote)(
+    await (
+      await fetch(`${mint}/v1/mint/quote/bolt11`, {
+        body: JSON.stringify({ amount: sats, unit: "sat" }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      })
+    ).json(),
+  );
+
+const quoteStateAt = async (
+  mint: string,
+  kind: "mint" | "melt",
+  quote: string,
+) =>
+  Schema.decodeUnknownSync(QuoteState)(
+    await (await fetch(`${mint}/v1/${kind}/quote/bolt11/${quote}`)).json(),
+  ).state;
+
+/** Whether the page runs this build, whose e2e hooks the released build lacks. */
+const runsThisBuild = (page: Page): Promise<boolean> =>
+  page
+    .evaluate(() => typeof Reflect.get(window, "__linkyE2E") === "object")
+    .catch(() => false);
+
+const expectThisBuild = (page: Page) =>
+  expect
+    .poll(
+      () =>
+        page
+          .evaluate(() => {
+            const hooks: unknown = Reflect.get(window, "__linkyE2E");
+            const mounts: unknown =
+              typeof hooks === "object" && hooks !== null
+                ? Reflect.get(hooks, "shellMounts")
+                : null;
+            return typeof mounts === "function" ? Number(mounts()) : 0;
+          })
+          .catch(() => 0),
+      { timeout: 90_000 },
+    )
+    .toBeGreaterThan(0);
+
+const hook = (page: Page, name: string) =>
+  page.evaluate((key) => {
+    const hooks: unknown = Reflect.get(window, "__linkyE2E");
+    const read: unknown =
+      typeof hooks === "object" && hooks !== null
+        ? Reflect.get(hooks, key)
+        : null;
+    return typeof read === "function" ? read() : null;
+  }, name);
+
+const readMelts = async (page: Page) =>
+  Schema.decodeUnknownSync(Melts)(await hook(page, "melts"));
+
+const typeAmount = async (page: Page, sats: number) => {
+  for (const digit of String(sats))
+    await page.getByRole("button", { exact: true, name: digit }).click();
+};
+
+/** The released build: tops up from the local mint and answers the mint quote's id. */
+const releaseTopUp = async (page: Page, sats: number): Promise<string> => {
+  await page.goto("/#wallet/topup");
+  await typeAmount(page, sats);
+  const quoteCreated = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/v1/mint/quote/bolt11",
+    { timeout: 60_000 },
+  );
+  await page.locator("[data-guide='topup-show-invoice']").click();
+  const { quote } = Schema.decodeUnknownSync(MintQuote)(
+    await (await quoteCreated).json(),
+  );
+  await page.goto("/#wallet");
+  return quote;
+};
+
+/** The released build: saves `npub`, opens its chat and sends `message`. */
+const releaseMessageNewContact = async (
+  page: Page,
+  npub: string,
+  message: string,
+) => {
+  await page.goto("/#contacts");
+  const cards = page.locator("[data-guide='contact-card']");
+  await page.locator("[data-guide='contact-add-button']").first().click();
+  await page.waitForURL(/#contact\/new$/);
+  const search = page.locator("[data-guide='contact-search-input']");
+  await search.fill(npub);
+  await search.press("Enter");
+  await page
+    .getByRole("button", { exact: true, name: "Add" })
+    .click({ timeout: 30_000 });
+  await expect(cards).toHaveCount(1);
+  await cards.first().click();
+  await page.waitForURL(/#chat\/[^/]+$/);
+  await page.locator('[data-guide="chat-input"]').fill(message);
+  await page.locator('[data-guide="chat-send"]').click();
+  await expect(
+    page.getByTestId("chat-bubble").filter({ hasText: message }),
+  ).toBeVisible();
+};
+
+/** The released build: issues a token nobody claims. */
+const releaseIssueToken = async (page: Page, sats: number) => {
+  await page.goto("/#wallet");
+  await page.locator("[data-guide='wallet-send']").click();
+  await page.getByRole("button", { exact: true, name: "Issue" }).click();
+  await page.waitForURL(/#wallet\/token\/emit$/);
+  await typeAmount(page, sats);
+  await page.getByRole("button", { exact: true, name: "Issue" }).click();
+  await page.waitForURL(/#wallet\/token\/(?!emit)[^/]+$/);
+};
+
+/** The released build: pays `invoice`, which it sends at once under its auto-pay limit. */
+const releasePay = async (page: Page, invoice: string) => {
+  await page.goto("/#wallet");
+  await page.locator("[data-guide='wallet-send']").click();
+  await page.getByRole("button", { name: "Type recipient" }).click();
+  await page.getByPlaceholder("Address or invoice").fill(invoice);
+  await page.getByRole("button", { name: "Continue" }).click();
+};
+
+/** A 404 the released build's outgoing page met for one of its own files once this build's worker had taken over. */
+const isOutgoingReleaseAsset = (entry: string): boolean => {
+  const [build, pathname = ""] = entry.split(" ");
+  return (
+    build === "head" &&
+    pathname.startsWith("/assets/") &&
+    existsSync(path.join(releaseDist ?? "", pathname))
+  );
+};
+
+/** Faults the switch must not show: a policy violation, the shell's recovery reload, the boot error panel. */
+const watchSwitchFaults = (page: Page) => {
+  const violations: string[] = [];
+  page.on("console", (message) => {
+    if (
+      /Content Security Policy|Refused to (load|execute|connect)/.test(
+        message.text(),
+      )
+    )
+      violations.push(message.text());
+  });
+  return {
+    violations,
+    expectClean: async (label: string) => {
+      expect(violations, `${label}: policy violations`).toEqual([]);
+      await expectNoBootErrorPanel(page, label);
+      await expect(
+        page.getByRole("heading", { name: "The app failed to start" }),
+      ).toHaveCount(0);
+      expect(
+        await page.evaluate(() =>
+          sessionStorage.getItem("linky.boot.shell_recovery_at.v1"),
+        ),
+        `${label}: the shell's recovery reload`,
+      ).toBeNull();
+    },
+  };
+};
+
+const openSecondDevice = async (
+  context: BrowserContext,
+  storage: (page: Page) => Promise<void>,
+) => {
+  const page = await context.newPage();
+  await setBaseStorage(page);
+  await storage(page);
+  await stubFiatRates(page);
+  await stubThirdPartyAssets(page);
+  return page;
+};
+
+test("a device of the released build switches to this one and back without losing its data or a payment in flight", async ({
+  browser,
+}, testInfo) => {
+  test.setTimeout(600_000);
+  expect(releaseDist, "LINKY_E2E_RELEASE_DIST").toBeTruthy();
+  const headUrl = testInfo.project.use.baseURL ?? "";
+  const origin = await startHandoverOrigin({
+    releaseDist: releaseDist ?? "",
+    headUrl,
+  });
+  const relay = await startSwitchableRelay(EVOLU_RELAY_URL);
+  const context = await browser.newContext({
+    baseURL: origin.url,
+    serviceWorkers: "allow",
+    viewport: MOBILE_VIEWPORT,
+  });
+  const secondContext = await browser.newContext({
+    baseURL: headUrl,
+    serviceWorkers: "block",
+    viewport: MOBILE_VIEWPORT,
+  });
+  try {
+    const identity = await createSeedIdentity();
+    const page = await context.newPage();
+    const errors = watchAppErrors(page, "device");
+    const faults = watchSwitchFaults(page);
+    await setBaseStorage(page);
+    await setSeedLoginStorage(page, identity);
+    // The device reaches the Evolu relay only through the passage the test cuts and restores.
+    await page.addInitScript(
+      ({ proxied, direct }) => {
+        const written = "linky.test.relay-written";
+        if (sessionStorage.getItem(written) === "1") return;
+        sessionStorage.setItem(written, "1");
+        localStorage.setItem(
+          "linky.evoluServers.user.v1",
+          JSON.stringify([proxied]),
+        );
+        localStorage.setItem(
+          "linky.evoluServers.disabled.v1",
+          JSON.stringify([direct]),
+        );
+      },
+      { proxied: relay.url, direct: EVOLU_RELAY_URL },
+    );
+    await stubFiatRates(page);
+    await stubThirdPartyAssets(page);
+
+    // The mint answers the released build as if the late top-up were still unpaid and the held payment unknown.
+    let holdTopUp = false;
+    let holdMelt = false;
+    let meltQuote: string | null = null;
+    let meltReachedMint = () => {};
+    const meltPaid = new Promise<void>(
+      (resolve) => (meltReachedMint = resolve),
+    );
+    const mintSockets = new Set<WebSocketRoute>();
+    const heldForRelease = async () => !(await runsThisBuild(page));
+    await context.route(`${mintUrl}/v1/mint/quote/bolt11/*`, async (route) => {
+      if (
+        route.request().method() !== "GET" ||
+        !holdTopUp ||
+        !(await heldForRelease())
+      )
+        return route.continue();
+      const response = await route.fetch();
+      const body: unknown = await response.json();
+      await route.fulfill({
+        response,
+        json: { ...Object(body), state: "UNPAID", paid: false },
+      });
+    });
+    await context.route(`${mintUrl}/v1/melt/quote/bolt11/*`, async (route) =>
+      holdMelt && (await heldForRelease()) ? route.abort() : route.continue(),
+    );
+    await context.route(`${mintUrl}/v1/melt/bolt11`, async (route: Route) => {
+      if (meltQuote !== null) return route.continue();
+      meltQuote = Schema.decodeUnknownSync(MeltRequest)(
+        route.request().postDataJSON(),
+      ).quote;
+      holdMelt = true;
+      // The mint pays; its answer never reaches the released build.
+      await route.fetch();
+      meltReachedMint();
+    });
+    await context.routeWebSocket(
+      `${mintUrl.replace(/^http/, "ws")}/v1/ws`,
+      async (socket) => {
+        mintSockets.add(socket);
+        if (!holdTopUp || !(await heldForRelease())) socket.connectToServer();
+      },
+    );
+
+    const npub = (await createSeedIdentity()).npub;
+    const message = "Written by the released build while the relay was down";
+    let releaseBalance = 0;
+    let lateTopUpQuote = "";
+    const payment = await quoteAt(targetMintUrl, 30);
+
+    await test.step("the released build holds a balance, local-only rows, a pending token, a late top-up and a payment in flight", async () => {
+      await page.goto("/#wallet");
+      await expect(page.getByLabel("Available balance")).toBeVisible({
+        timeout: 60_000,
+      });
+      expect(await runsThisBuild(page)).toBe(false);
+      await releaseTopUp(page, 300);
+      await expect
+        .poll(() => readBalanceSat(page), { timeout: 60_000 })
+        .toBe(300);
+
+      relay.setReachable(false);
+      await releaseMessageNewContact(page, npub, message);
+
+      await releaseIssueToken(page, 20);
+      await page.goto("/#wallet");
+      await expect.poll(() => readBalanceSat(page)).toBeLessThan(281);
+      releaseBalance = await readBalanceSat(page);
+
+      holdTopUp = true;
+      for (const socket of mintSockets) await socket.close();
+      lateTopUpQuote = await releaseTopUp(page, 50);
+      // The mint has the invoice paid; the released build hears only that it is not.
+      await expect
+        .poll(() => quoteStateAt(mintUrl, "mint", lateTopUpQuote), {
+          timeout: 30_000,
+        })
+        .toBe("PAID");
+
+      await releasePay(page, payment.request);
+      await meltPaid;
+      expect(await quoteStateAt(mintUrl, "melt", meltQuote ?? "")).toBe("PAID");
+      expect(await quoteStateAt(targetMintUrl, "mint", payment.quote)).toBe(
+        "PAID",
+      );
+      await page.goto("/#wallet");
+      console.log(
+        `[handover] released build: ${releaseBalance} sat before the payment, ${await readBalanceSat(page)} sat shown while it is in flight`,
+      );
+      expect(origin.notFound).toEqual([]);
+      await testInfo.attach("the released build before the switch", {
+        body: await page.screenshot(),
+        contentType: "image/png",
+      });
+    });
+
+    let headBalance = 0;
+    await test.step("the switch: the released build applies this build's worker and reloads into it", async () => {
+      origin.serve("head");
+      await page.goto("/");
+      await expectThisBuild(page);
+      expect(await hook(page, "npub")).toBe(identity.npub);
+      expect(
+        await page.evaluate(() => localStorage.getItem("linky.nostr_nsec")),
+      ).toBe(identity.nsec);
+      const worker = await page.evaluate(
+        async () =>
+          (await navigator.serviceWorker.getRegistration())?.active
+            ?.scriptURL ?? null,
+      );
+      expect(worker).toBe(`${origin.url}/sw.js`);
+    });
+
+    await test.step("this build has the local-only contact and message", async () => {
+      await page.goto("/#contacts");
+      await expect(savedContactRows(page)).toHaveCount(1);
+      await savedContactRows(page).click();
+      await expect(
+        page
+          .locator("[data-testid=chat-bubble]:visible")
+          .filter({ hasText: message }),
+      ).toBeVisible();
+    });
+
+    await test.step("this build settles the held payment once and credits the late top-up once", async () => {
+      await page.goto("/#wallet");
+      await expect
+        .poll(
+          async () =>
+            (await readMelts(page)).filter(
+              ({ status, quoteId }) =>
+                status === "paid" && quoteId === meltQuote,
+            ).length,
+          { timeout: 90_000 },
+        )
+        .toBe(1);
+      await expect
+        .poll(
+          async () =>
+            (await readMelts(page)).filter(({ status }) => status === "pending")
+              .length,
+        )
+        .toBe(0);
+      expect(
+        (await readMelts(page)).reduce(
+          (sum, { heldProofs }) => sum + heldProofs,
+          0,
+        ),
+      ).toBe(0);
+      await expect
+        .poll(() => quoteStateAt(mintUrl, "mint", lateTopUpQuote), {
+          timeout: 90_000,
+        })
+        .toBe("ISSUED");
+      // The mint issues a quote once, so the top-up cannot be credited twice; the payment of 30 costs at most its fee reserve and input fees on top.
+      await expect
+        .poll(() => readBalanceSat(page), { timeout: 60_000 })
+        .toBeGreaterThan(releaseBalance + 50 - 30 - 5);
+      headBalance = await readBalanceSat(page);
+      expect(headBalance).toBeLessThanOrEqual(releaseBalance + 50 - 30);
+      expect(headBalance).toBeGreaterThan(releaseBalance + 50 - 30 - 5);
+      expect(await quoteStateAt(mintUrl, "melt", meltQuote ?? "")).toBe("PAID");
+      console.log(
+        `[handover] released build ${releaseBalance} sat; this build ${headBalance} sat after the payment of 30 and the top-up of 50`,
+      );
+    });
+
+    await test.step("this build keeps the pending token", async () => {
+      await page.goto("/wallet/tokens");
+      await expect(
+        page
+          .locator("[data-testid=cashu-transfer-row]:visible")
+          .filter({ hasText: "20" }),
+      ).toHaveCount(1);
+    });
+
+    await test.step("with the relay back, the local-only rows reach another device", async () => {
+      relay.setReachable(true);
+      const other = await openSecondDevice(secondContext, (device) =>
+        setSeedLoginStorage(device, identity),
+      );
+      await other.goto("/#contacts");
+      await expect(savedContactRows(other)).toHaveCount(1, { timeout: 90_000 });
+      await savedContactRows(other).click();
+      await expect(
+        other
+          .locator("[data-testid=chat-bubble]:visible")
+          .filter({ hasText: message }),
+      ).toBeVisible({ timeout: 60_000 });
+      await other.close();
+    });
+
+    await test.step("this build's switch showed no 404, policy violation or recovery reload", async () => {
+      await faults.expectClean("this build");
+      console.log(
+        `[handover] 404s of the released build's outgoing page: ${JSON.stringify(origin.notFound.filter(isOutgoingReleaseAsset))}`,
+      );
+      expect(
+        origin.notFound.filter((entry) => !isOutgoingReleaseAsset(entry)),
+      ).toEqual([]);
+      await page.goto("/");
+      await page.reload();
+      await expectThisBuild(page);
+      await expect.poll(() => readBalanceSat(page)).toBe(headBalance);
+    });
+
+    await test.step("the rollback from a deep path of this build lands on the released build with the same data", async () => {
+      await page.goto("/wallet/history");
+      await expectThisBuild(page);
+      origin.serve("release");
+      await page.reload();
+      await expect
+        .poll(
+          async () =>
+            (await runsThisBuild(page)) === false &&
+            new URL(page.url()).pathname === "/",
+          {
+            timeout: 90_000,
+          },
+        )
+        .toBe(true);
+      await expect(page.getByLabel("Available balance")).toBeVisible({
+        timeout: 60_000,
+      });
+      expect(
+        await page.evaluate(() => localStorage.getItem("linky.nostr_nsec")),
+      ).toBe(identity.nsec);
+      await expect.poll(() => readBalanceSat(page)).toBe(headBalance);
+      await page.goto("/#contacts");
+      await expect(page.locator("[data-guide='contact-card']")).toHaveCount(1);
+      await page.locator("[data-guide='contact-card']").first().click();
+      await expect(
+        page.getByTestId("chat-bubble").filter({ hasText: message }),
+      ).toBeVisible();
+      // Only the rollback's probe of the deep path, which the released build does not serve.
+      expect(
+        origin.notFound.filter((entry) => !isOutgoingReleaseAsset(entry)),
+      ).toEqual(["release /wallet/history"]);
+    });
+
+    errors.assertClean();
+  } finally {
+    await context.close();
+    await secondContext.close();
+    await relay.close();
+    await origin.close();
+  }
+});

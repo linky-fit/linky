@@ -3,6 +3,7 @@
 #   bun run e2e [playwright args]       apps/linky's suite on its web build
 #   bun run e2e site [playwright args]  linky-site suite
 #   bun run e2e down                    stop this checkout's stack and drop its data
+#   bun run e2e release <tag> <dir>     a released Vite build for this checkout's stack (scripts/release-web-build.sh)
 set -euo pipefail
 
 root=$(git rev-parse --show-toplevel)
@@ -27,6 +28,7 @@ export LINKSHU_TARGET_MINT_URL="http://localhost:$LINKY_E2E_TARGET_MINT_PORT"
 compose=(docker compose -f "$root/docker-compose.dev.yml" --profile e2e)
 case "${1-}" in
   down) exec "${compose[@]}" down --volumes ;;
+  release) shift && exec "$root/scripts/release-web-build.sh" "$@" ;;
   site) shift && app=linky-site ;;
   *) app=linky ;;
 esac
