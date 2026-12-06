@@ -15,7 +15,11 @@ import {
   ownedLightningAddressesAtom,
 } from "@linky-fit/linky-core/state/contacts/profiles";
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
-import { readPendingOwnAddressClaim } from "@linky-fit/linky-core/state/contacts/ownAddressClaim";
+import {
+  pendingOwnAddressClaimAtom,
+  readPendingOwnAddressClaim,
+  writePendingOwnAddressClaim,
+} from "@linky-fit/linky-core/state/contacts/ownAddressClaim";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import {
   makeTestAppRegistry,
@@ -514,6 +518,45 @@ describe("buying an own lightning address", () => {
     expect(
       readPendingOwnAddressClaim(registry.get(platformAtom).kv, npub),
     ).toBeNull();
+  });
+
+  it("keeps a claim that moved on to named while the give-up dialog was open", async () => {
+    stubServer(
+      forSale(makeLightningInvoice()),
+      () =>
+        new Response(
+          JSON.stringify({
+            error: true,
+            message: "This username is already taken",
+          }),
+          { status: 400 },
+        ),
+    );
+    wallet.melts = [{ status: "failed" }];
+    relays.publishProfile.mockResolvedValue(Exit.fail("relays down"));
+    const { commands, container, registry } = await mount();
+    await offer(container);
+    await buy(container, commands);
+    await press(byTestId(container, "profile-own-ln-address-give-up"));
+    const named = {
+      phase: "named" as const,
+      username: "alice",
+      lightningAddress: "alice@linky.fit",
+    };
+    const kv = registry.get(platformAtom).kv;
+    await act(async () => {
+      writePendingOwnAddressClaim(kv, npub, named);
+      registry.set(pendingOwnAddressClaimAtom(npub), named);
+    });
+    await press(
+      byTestId(document.body, "profile-own-ln-address-give-up-confirm"),
+    );
+    expect(readPendingOwnAddressClaim(kv, npub)).toEqual(named);
+    expect(
+      byTestId(container, "profile-own-ln-address-pending")?.textContent,
+    ).toBe(
+      "alice@linky.fit: The address is yours. Your profile will show it as soon as it can be saved.",
+    );
   });
 
   it("offers giving up a claim only once its invoice expired, and forgets it after the user confirms", async () => {
