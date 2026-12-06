@@ -1,5 +1,6 @@
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import type { AtomRegistry } from "effect/reactivity";
 import { clearBeaconDeviceState } from "./beacon/beaconStore";
 import {
@@ -8,6 +9,7 @@ import {
 } from "./beacon/identityChange";
 import { forgetInboundLinks } from "./links/forgetInboundLinks";
 import { wipeDeviceData } from "./platform/deviceData";
+import { forgetPushRegistration } from "./push/forgetPushRegistration";
 import {
   SIGN_OUT_WALLET_WORK_WAIT_MS,
   walletWorkSettlesWithin,
@@ -44,6 +46,8 @@ export const signOut = async (
   if (!(await stopBeaconBeforeIdentityChange(kv)))
     throw new Error("The beacon did not stop, so the logout did not begin.");
   clearBeaconDeviceState();
+  const nsec = registry.get(currentNsecAtom);
+  if (nsec !== null) await forgetPushRegistration(nsec);
   try {
     await wipeDeviceData(registry);
   } catch (error) {

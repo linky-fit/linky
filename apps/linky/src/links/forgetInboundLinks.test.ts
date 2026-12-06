@@ -27,6 +27,24 @@ const native = vi.hoisted(() => {
   };
 });
 vi.mock("expo", () => ({ requireNativeModule: () => native.module }));
+
+/** expo-notifications' native side: the newest tapped notification, kept across restarts of the JS. */
+const taps = vi.hoisted(() => {
+  let last: { notification: { request: unknown } } | null = null;
+  return {
+    tap: (identifier: string, data: Record<string, unknown>) => {
+      last = { notification: { request: { identifier, content: { data } } } };
+    },
+    module: {
+      getLastNotificationResponse: () => last,
+      clearLastNotificationResponse: () => {
+        last = null;
+      },
+      addNotificationResponseReceivedListener: () => ({ remove: () => {} }),
+    },
+  };
+});
+vi.mock("expo-notifications", () => taps.module);
 vi.mock("./systemLinks", () => import("./systemLinks.native"));
 
 import { memoryKv } from "@linky-fit/linky-core/testing/appRegistry";
@@ -175,6 +193,18 @@ describe("forgetInboundLinks", () => {
       _tag: "Text",
       text: `nostr:${LATER_NPUB}`,
     });
+  });
+
+  it("has the start that finishes a sign-out open no notification tapped before it", () => {
+    taps.tap("before-sign-out", { type: "nostr_inbox", route: "#contacts" });
+    const stop = nextStart(memoryKv().kv, {
+      signOutPending: true,
+      activeNpub: null,
+    });
+    stop();
+
+    expect(taps.module.getLastNotificationResponse()).toBeNull();
+    expect(inboundLinks.take(any)).toBeNull();
   });
 
   it("discards only at the first start after the commit", () => {

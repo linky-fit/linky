@@ -1,5 +1,6 @@
 import { readInboundUrl } from "@linky-fit/linky-core/lib/inboundLink";
 import { requireNativeModule, type NativeModule } from "expo";
+import * as Notifications from "expo-notifications";
 import { inboundLinks } from "./pendingLinks";
 
 declare class ExpoLinkingModule extends NativeModule<{
@@ -27,14 +28,44 @@ const offer = (url: string | null): void => {
   });
 };
 
-/** Offers the link the app was opened with, and each one the system delivers while it runs. */
-export const listenForSystemLinks = (): (() => void) => {
-  offer(linking.getLinkingURL());
-  const subscription = linking.addListener("onURLReceived", ({ url }) =>
-    offer(url),
-  );
-  return () => subscription.remove();
+let offeredTap: string | null = null;
+
+/**
+ * expo-notifications keeps the newest tap in native memory too, so a reload
+ * of the JS finds it again until cleared; at a cold start its listener may
+ * deliver that same tap once more.
+ */
+const offerTap = (response: Notifications.NotificationResponse | null) => {
+  if (response === null) return;
+  const { date, request } = response.notification;
+  // A local notification's identifier is its tag, which a later one reuses.
+  const id = `${request.identifier}@${date}`;
+  if (id === offeredTap) return;
+  offeredTap = id;
+  inboundLinks.offer({
+    link: {
+      _tag: "NotificationOpen",
+      detail: response.notification.request.content.data,
+    },
+    source: "notification",
+    release: () => Notifications.clearLastNotificationResponse(),
+  });
 };
 
-/** Drops the link the system still holds, so a sign-out leaves none for the next account. */
-export const forgetSystemLinks = (): void => linking.clearInitialURL();
+/** Offers the link or tapped notification the app was opened with, and each one the system delivers while it runs. */
+export const listenForSystemLinks = (): (() => void) => {
+  offer(linking.getLinkingURL());
+  offerTap(Notifications.getLastNotificationResponse());
+  const urls = linking.addListener("onURLReceived", ({ url }) => offer(url));
+  const taps = Notifications.addNotificationResponseReceivedListener(offerTap);
+  return () => {
+    urls.remove();
+    taps.remove();
+  };
+};
+
+/** Drops the link and the tap the system still holds, so a sign-out leaves none for the next account. */
+export const forgetSystemLinks = (): void => {
+  linking.clearInitialURL();
+  Notifications.clearLastNotificationResponse();
+};

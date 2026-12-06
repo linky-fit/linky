@@ -13,7 +13,8 @@ import {
   recurringOrderFixture,
   recurringPaymentIdFor,
 } from "@linky-fit/linky-core/testing/recurringOrders";
-import { useRecurringReminderSync } from "./useRecurringReminderSync.web";
+import { useRecurringReminderSync } from "./useRecurringReminderSync";
+import { localStorageKv } from "../platform/browserStorage.web";
 
 type Params = Parameters<typeof useRecurringReminderSync>[0];
 
@@ -40,10 +41,11 @@ const mount = async (orders: ReadonlyArray<RecurringPaymentOrder>) => {
   };
   const params = (next: ReadonlyArray<RecurringPaymentOrder>): Params => ({
     currentNsec: NSEC,
-    dependencies,
     enabled: true,
+    kv: localStorageKv,
     loadPush: async () => dependencies,
     orders: next,
+    storeReminderNotes: dependencies.storeReminderNotes,
   });
   const root = createRoot(
     document.body.appendChild(document.createElement("div")),

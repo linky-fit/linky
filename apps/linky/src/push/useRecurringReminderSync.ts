@@ -5,15 +5,12 @@ import {
   reminderTimesFor,
   type RecurringPaymentOrder,
 } from "@linky-fit/recurring-payment";
+import type { RecurringReminderNotes } from "../platform/recurringReminderNotes.web";
 import React from "react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { RECURRING_REMINDERS_SYNCED_STORAGE_KEY_PREFIX } from "@linky-fit/linky-core/utils/constants";
-import {
-  storeRecurringReminderNotes,
-  type RecurringReminderNotes,
-} from "./recurringReminderNotes.web";
-import { safeLocalStorageGet, safeLocalStorageSet } from "./browserStorage.web";
+import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 const SYNC_DEBOUNCE_MS = 2_000;
 /** Re-send an unchanged set this often so a server that lost it recovers. */
@@ -30,12 +27,12 @@ interface UseRecurringReminderSyncParams {
   currentNsec: string | null;
   enabled: boolean;
   orders: ReadonlyArray<RecurringPaymentOrder>;
+  /** Holds when the current set was last synced. */
+  kv: KeyValuePort;
   /** The app's push registration, which knows its push service. */
   loadPush: () => Promise<{ syncRecurringReminders: SyncRecurringReminders }>;
-  dependencies?: {
-    storeReminderNotes?: (notes: RecurringReminderNotes) => Promise<void>;
-    syncRecurringReminders?: SyncRecurringReminders;
-  };
+  /** Keeps the notes due at each time for whatever names the reminder on the device. */
+  storeReminderNotes: (notes: RecurringReminderNotes) => Promise<void>;
 }
 
 interface SyncedRemindersRecord {
@@ -43,8 +40,11 @@ interface SyncedRemindersRecord {
   key: string;
 }
 
-const readSynced = (storageKey: string): SyncedRemindersRecord | null => {
-  const raw = safeLocalStorageGet(storageKey);
+const readSynced = (
+  kv: KeyValuePort,
+  storageKey: string,
+): SyncedRemindersRecord | null => {
+  const raw = kv.getItem(storageKey);
   if (!raw) return null;
   const [atMsText, ...rest] = raw.split(":");
   const atMs = Number.parseInt(atMsText ?? "", 10);
@@ -61,10 +61,11 @@ const readSynced = (storageKey: string): SyncedRemindersRecord | null => {
  */
 export const useRecurringReminderSync = ({
   currentNsec,
-  dependencies,
   enabled,
+  kv,
   loadPush,
   orders,
+  storeReminderNotes,
 }: UseRecurringReminderSyncParams): void => {
   const [nowSec, setNowSec] = React.useState(nowSeconds);
   const reminders = React.useMemo(
@@ -80,11 +81,11 @@ export const useRecurringReminderSync = ({
     if (nextNotifyAtSec === undefined) return;
     const dueInMs =
       (nextNotifyAtSec - RECURRING_REMINDER_GRACE_SEC) * 1000 - Date.now();
-    const timeout = window.setTimeout(
+    const timeout = setTimeout(
       () => setNowSec(nowSeconds()),
       Math.min(dueInMs, MAX_TIMEOUT_MS),
     );
-    return () => window.clearTimeout(timeout);
+    return () => clearTimeout(timeout);
   }, [nextNotifyAtSec, nowSec]);
 
   const timesKey = reminders.times.join(",");
@@ -94,18 +95,14 @@ export const useRecurringReminderSync = ({
   React.useEffect(() => {
     if (!enabled || !currentNsec) return;
     let cancelled = false;
-    const timeout = window.setTimeout(() => {
+    const timeout = setTimeout(() => {
       void (async () => {
         const { syncRecurringReminders } = await loadPush();
-        const sync =
-          dependencies?.syncRecurringReminders ?? syncRecurringReminders;
         if (cancelled) return;
 
         const { times: notifyAtSecs, notes } = latestReminders.current;
         const syncedKey = notifyAtSecs.join(",");
-        const storeNotes =
-          dependencies?.storeReminderNotes ?? storeRecurringReminderNotes;
-        await storeNotes(notes).catch((error: unknown) => {
+        await storeReminderNotes(notes).catch((error: unknown) => {
           console.warn("[linky][recurring] reminder notes not stored", error);
         });
         if (cancelled) return;
@@ -113,7 +110,7 @@ export const useRecurringReminderSync = ({
         const pubkey = identityFromNsec(currentNsec)?.pubkey;
         if (!pubkey) return;
         const storageKey = `${RECURRING_REMINDERS_SYNCED_STORAGE_KEY_PREFIX}${pubkey}`;
-        const synced = readSynced(storageKey);
+        const synced = readSynced(kv, storageKey);
         const nowMs = Date.now();
         if (
           synced !== null &&
@@ -122,10 +119,10 @@ export const useRecurringReminderSync = ({
         ) {
           return;
         }
-        const result = await sync(currentNsec, notifyAtSecs);
+        const result = await syncRecurringReminders(currentNsec, notifyAtSecs);
         if (cancelled) return;
         if (result.success) {
-          safeLocalStorageSet(storageKey, `${nowMs}:${syncedKey}`);
+          kv.setItem(storageKey, `${nowMs}:${syncedKey}`);
         }
         reportAppLog({
           tag: "recurring.remindersSynced",
@@ -142,15 +139,16 @@ export const useRecurringReminderSync = ({
     }, SYNC_DEBOUNCE_MS);
     return () => {
       cancelled = true;
-      window.clearTimeout(timeout);
+      clearTimeout(timeout);
     };
   }, [
     currentNsec,
-    dependencies,
     enabled,
+    kv,
     latestReminders,
     loadPush,
     notesKey,
+    storeReminderNotes,
     timesKey,
   ]);
 };
