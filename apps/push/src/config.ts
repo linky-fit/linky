@@ -15,6 +15,7 @@ export interface PushServiceConfig {
   vapidPublicKey: string;
   vapidPrivateKey: string;
   firebaseServiceAccountJson: string | null;
+  expoAccessToken: string | null;
   defaultRelays: string[];
   allowInsecureLocalhostRelays: boolean;
   corsOrigins: string[];
@@ -177,6 +178,7 @@ export function loadConfig(
       env,
       "PUSH_FIREBASE_SERVICE_ACCOUNT_JSON",
     ),
+    expoAccessToken: readOptionalEnvString(env, "PUSH_EXPO_ACCESS_TOKEN"),
     defaultRelays: readRelayList(env),
     allowInsecureLocalhostRelays:
       env.PUSH_ALLOW_INSECURE_LOCALHOST_RELAYS === "1",

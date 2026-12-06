@@ -21,6 +21,7 @@ import type {
 
 interface PushDeliveryServiceOptions {
   firebaseServiceAccountJson: string | null;
+  expoAccessToken: string | null;
   vapidSubject: string;
   vapidPublicKey: string;
   vapidPrivateKey: string;
@@ -30,6 +31,9 @@ interface PushDeliveryServiceOptions {
 const DELIVERY_TTL_SECONDS = 24 * 60 * 60;
 /** Reminders age out fast: a day-old "payment is ready" is noise. */
 const REMINDER_TTL_SECONDS = 60 * 60;
+const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
+const EXPO_TIMEOUT_MS = 12_000;
+const EXPO_ANDROID_CHANNEL_ID = "linky_messages";
 const NOTIFICATION_BODY = "Nová aktivita v Linky";
 const REMINDER_BODY = "Pravidelná platba je připravena. Otevřete Linky.";
 
@@ -165,12 +169,14 @@ function readErrorBody(error: unknown): string | null {
 }
 
 export class PushDeliveryService {
-  readonly nativeDeliveryEnabled: boolean;
+  readonly fcmDeliveryEnabled: boolean;
   private readonly storage: PushStorage;
   private readonly messaging: Messaging | null;
+  private readonly expoAccessToken: string | null;
 
   constructor(options: PushDeliveryServiceOptions) {
     this.storage = options.storage;
+    this.expoAccessToken = options.expoAccessToken;
     webpush.setVapidDetails(
       options.vapidSubject,
       options.vapidPublicKey,
@@ -179,7 +185,7 @@ export class PushDeliveryService {
     this.messaging = createFirebaseMessaging(
       options.firebaseServiceAccountJson,
     );
-    this.nativeDeliveryEnabled = this.messaging !== null;
+    this.fcmDeliveryEnabled = this.messaging !== null;
   }
 
   async deliverWeb(
@@ -235,6 +241,9 @@ export class PushDeliveryService {
     subscription: StoredNativeSubscription,
     payloadData: PushNotificationData,
   ): Promise<void> {
+    if (subscription.platform === "expo") {
+      return this.deliverExpo(subscription, payloadData);
+    }
     if (this.messaging === null) {
       throw new Error("Native push delivery is not configured");
     }
@@ -282,6 +291,130 @@ export class PushDeliveryService {
       throw error;
     }
   }
+
+  private async deliverExpo(
+    subscription: StoredNativeSubscription,
+    payloadData: PushNotificationData,
+  ): Promise<void> {
+    const tokenHash = hashSecret(subscription.token);
+    const recipientHash = hashSecret(payloadData.recipientPubkey);
+    const message = {
+      to: subscription.token,
+      title: buildNotificationTitle(payloadData),
+      body: notificationBody(payloadData),
+      sound: "default",
+      priority: "high",
+      ttl: deliveryTtlSeconds(payloadData),
+      channelId: EXPO_ANDROID_CHANNEL_ID,
+      data: expoNotificationData(payloadData),
+    };
+
+    let ticket: ExpoPushTicket;
+    try {
+      ticket = await sendExpoPushMessage(message, this.expoAccessToken);
+    } catch (error) {
+      this.storage.countDelivery("failed");
+      console.warn(
+        `[push] expo delivery failed ${describePayload(payloadData)} to ${recipientHash} token=${tokenHash} reason=${error instanceof ExpoPushError ? error.reason : "request_failed"}`,
+      );
+      throw error;
+    }
+
+    if (ticket.status === "ok") {
+      this.storage.countDelivery("sent");
+      console.info(
+        `[push] sent expo notification successfully id=${subscription.id} ${describePayload(payloadData)} recipient=${recipientHash} token=${tokenHash}`,
+      );
+      return;
+    }
+
+    this.storage.countDelivery("failed");
+    if (ticket.error === "DeviceNotRegistered") {
+      this.storage.removeNativeSubscriptionById(subscription.id);
+      console.warn(
+        `[push] removed native subscription from db id=${subscription.id} token=${tokenHash} code=DeviceNotRegistered`,
+      );
+    }
+    console.warn(
+      `[push] expo delivery failed ${describePayload(payloadData)} to ${recipientHash} token=${tokenHash} code=${ticket.error ?? "unknown"}`,
+    );
+    throw new ExpoPushError(`ticket_${ticket.error ?? "error"}`);
+  }
+}
+
+class ExpoPushError extends Error {
+  readonly reason: string;
+
+  constructor(reason: string) {
+    super(`Expo push failed: ${reason}`);
+    this.reason = reason;
+  }
+}
+
+type ExpoPushTicket =
+  | { status: "ok" }
+  | { status: "error"; error: string | null };
+
+function expoNotificationData(
+  payloadData: PushNotificationData,
+): Record<string, string | number> {
+  const recipient = {
+    recipientPubkey: payloadData.recipientPubkey,
+    recipientNpub: payloadData.recipientNpub,
+  };
+  return payloadData.type === "recurring_reminder"
+    ? {
+        type: payloadData.type,
+        route: "#wallet",
+        ...recipient,
+        notifyAtSec: payloadData.notifyAtSec,
+      }
+    : {
+        type: payloadData.type,
+        route: "#contacts",
+        outerEventId: payloadData.outerEventId,
+        ...recipient,
+        createdAt: payloadData.createdAt,
+      };
+}
+
+async function sendExpoPushMessage(
+  message: object,
+  accessToken: string | null,
+): Promise<ExpoPushTicket> {
+  const response = await fetch(EXPO_PUSH_URL, {
+    method: "POST",
+    headers: {
+      accept: "application/json",
+      "content-type": "application/json",
+      ...(accessToken === null
+        ? {}
+        : { authorization: `Bearer ${accessToken}` }),
+    },
+    body: JSON.stringify(message),
+    signal: AbortSignal.timeout(EXPO_TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new ExpoPushError(`http_${response.status}`);
+  }
+  return readExpoPushTicket(await response.json());
+}
+
+function readExpoPushTicket(body: unknown): ExpoPushTicket {
+  const ticket = isRecord(body) ? body.data : null;
+  if (!isRecord(ticket)) {
+    throw new ExpoPushError("malformed_response");
+  }
+  if (ticket.status === "ok") {
+    return { status: "ok" };
+  }
+  if (ticket.status !== "error") {
+    throw new ExpoPushError("malformed_response");
+  }
+  const details = ticket.details;
+  const error = isRecord(details) ? details.error : null;
+  return { status: "error", error: typeof error === "string" ? error : null };
 }
 
 function createFirebaseMessaging(

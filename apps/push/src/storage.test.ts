@@ -315,6 +315,95 @@ describe("PushStorage native subscriptions", () => {
   });
 });
 
+describe("PushStorage native platform migration", () => {
+  function createLegacyDatabase(storagePath: string): void {
+    const db = new Database(storagePath, { create: true });
+    db.exec(`
+      CREATE TABLE native_subscriptions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        token TEXT NOT NULL UNIQUE,
+        installation_id TEXT,
+        platform TEXT NOT NULL CHECK (platform IN ('android')),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE native_subscription_pubkeys (
+        subscription_id INTEGER NOT NULL,
+        pubkey TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (subscription_id, pubkey),
+        FOREIGN KEY (subscription_id) REFERENCES native_subscriptions(id) ON DELETE CASCADE
+      );
+      CREATE UNIQUE INDEX idx_native_subscriptions_installation_id
+      ON native_subscriptions (installation_id)
+      WHERE installation_id IS NOT NULL;
+      INSERT INTO native_subscriptions VALUES
+        (7, 'token-legacy', 'install-legacy', 'android', 1, 2);
+      INSERT INTO native_subscription_pubkeys VALUES (7, '${pubkeyA}', 1);
+    `);
+    db.close();
+  }
+
+  it("rebuilds an android-only table so expo devices register, keeping rows and cascades", () => {
+    const storagePath = createStoragePath("linky-push-migration-");
+    createLegacyDatabase(storagePath);
+    try {
+      for (let open = 0; open < 2; open += 1) {
+        const storage = new PushStorage(storagePath);
+        storage.close();
+      }
+
+      const storage = new PushStorage(storagePath);
+      try {
+        expect(
+          storage.getNativeSubscriptionsForPubkeys([pubkeyA]).get(pubkeyA),
+        ).toEqual([{ id: 7, platform: "android", token: "token-legacy" }]);
+
+        storage.registerNativeSubscription({
+          ...registerDefaults,
+          device: { platform: "expo", token: "ExponentPushToken[abc]" },
+          recipientPubkeys: [pubkeyB],
+        });
+        expect(nativeTokensFor(storage, pubkeyB)).toEqual([
+          "ExponentPushToken[abc]",
+        ]);
+
+        // The installation id index survives: re-registering replaces the token.
+        storage.registerNativeSubscription({
+          ...registerDefaults,
+          installationId: "install-legacy",
+          device: nativeDevice("token-renewed"),
+          recipientPubkeys: [pubkeyA],
+        });
+        expect(nativeTokensFor(storage, pubkeyA)).toEqual(["token-renewed"]);
+
+        // The pubkey foreign key still cascades.
+        storage.removeNativeSubscriptionById(7);
+        expect(nativeTokensFor(storage, pubkeyA)).toEqual([]);
+      } finally {
+        storage.close();
+      }
+
+      const db = new Database(storagePath, { readonly: true });
+      expect(
+        db
+          .query(
+            "SELECT name FROM sqlite_master WHERE name = 'idx_native_subscriptions_installation_id'",
+          )
+          .all(),
+      ).toHaveLength(1);
+      expect(
+        db
+          .query("SELECT subscription_id FROM native_subscription_pubkeys")
+          .all(),
+      ).toEqual([{ subscription_id: 8 }]);
+      db.close();
+    } finally {
+      removeStoragePath(storagePath);
+    }
+  });
+});
+
 describe("PushStorage subscribed pubkeys", () => {
   it("lists each pubkey with a web or native subscription once, sorted", () => {
     withStorage((storage) => {

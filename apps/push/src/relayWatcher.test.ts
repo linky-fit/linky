@@ -153,6 +153,39 @@ describe("RelayWatcher", () => {
     );
   });
 
+  it("delivers a live wrap to an Expo device", async () => {
+    await withHarness(async ({ storage, pushDelivery, watcher }) => {
+      storage.registerNativeSubscription({
+        cleanupLegacySubscriptions: false,
+        installationId: null,
+        device: { platform: "expo", token: "ExponentPushToken[abc]" },
+        recipientPubkeys: [recipient],
+        consumedChallengeNonces: [],
+        maxPubkeysPerSubscription: 1,
+        maxSubscriptionsPerPubkey: 1,
+        nowMs: 1,
+      });
+      const event = deliveredWrap(6);
+
+      await watcher.handleDelivered(event);
+
+      expect(pushDelivery.webDeliveries).toHaveLength(0);
+      expect(pushDelivery.nativeDeliveries).toEqual([
+        {
+          subscription: expect.objectContaining({
+            platform: "expo",
+            token: "ExponentPushToken[abc]",
+          }),
+          payloadData: expect.objectContaining({
+            type: "nostr_inbox",
+            outerEventId: event.wrap.wrapId,
+            recipientPubkey: recipient,
+          }),
+        },
+      ]);
+    });
+  });
+
   it("does not record backfill before the same wrap arrives live", async () => {
     await withHarness(
       async ({ storage, storagePath, pushDelivery, watcher }) => {

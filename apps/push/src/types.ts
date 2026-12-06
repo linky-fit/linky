@@ -1,6 +1,6 @@
 export type ProofAction = "subscribe" | "unsubscribe";
 
-export type NativePushPlatform = "android";
+export type NativePushPlatform = "android" | "expo";
 
 export interface WebPushSubscriptionKeys {
   p256dh: string;
