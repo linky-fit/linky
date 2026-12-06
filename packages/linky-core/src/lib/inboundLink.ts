@@ -1,6 +1,7 @@
 import { decodeNpub } from "@linky-fit/linkstr";
 import type { ScanDestination } from "../react/wallet/useScannedTextHandler";
 import { parseNativeDeepLinkUrl } from "../utils/deepLinks";
+import { ContactId } from "./evoluIds";
 import { readNostrConnectUriFromHash } from "./siteLogin";
 import { NOTIFICATION_OPEN_HASH_PARAM } from "./notificationOpenTarget";
 import { extractCashuTokenFromText } from "./tokenText";
@@ -21,6 +22,7 @@ export type InboundLink =
 const ADD_CONTACT_HASH = /^#add\/(npub1[a-z0-9]+)$/i;
 const LINKAUTH_HASH = /^#linkauth\?/;
 const ONCHAIN_SEND_HASH = "#wallet/onchain/send?";
+const RECURRING_PAYMENT_NEW_HASH = "#wallet/recurring/new?";
 const BANK_PAYMENT_PREFIX = "#wallet/bank-payment/";
 const BANK_PAYMENT_EDIT_SUFFIX = "/edit";
 
@@ -60,6 +62,18 @@ const readDestinationFromHash = (rawHash: string): ScanDestination | null => {
       payoutAddress: query.get("address")?.trim() ?? "",
       ...(amount === null ? {} : { amount }),
     };
+  }
+  if (rawHash.startsWith(RECURRING_PAYMENT_NEW_HASH)) {
+    const query = new URLSearchParams(
+      rawHash.slice(RECURRING_PAYMENT_NEW_HASH.length),
+    );
+    const contactId = query.get("contact")?.trim();
+    if (ContactId.is(contactId))
+      return {
+        route: "recurringPaymentNew",
+        contactId,
+        amountSat: positiveAmount(query.get("amount")),
+      };
   }
   const hash = rawHash.split("?")[0] ?? rawHash;
   const invoice = segmentAfter(hash, "#payinvoice/");

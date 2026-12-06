@@ -103,7 +103,10 @@ const alice: ContactSummary = {
   npub: "npub1alice",
 };
 
-const openNew = async (prefill?: { amountSat: number; contactId: string }) => {
+const openNew = async (prefill?: {
+  amountSat: number | null;
+  contactId: string;
+}) => {
   const registry = makeTestAppRegistry();
   if (prefill) registry.set(recurringPaymentPrefillAtom, prefill);
   testRoute.params = {};
@@ -171,6 +174,14 @@ describe("the new recurring payment form", () => {
       byTestId<HTMLInputElement>(document.body, "recurring-first-run"),
       epochToDateTimeLocal(nowSeconds() - 120),
     );
+    expect(saveButton()?.hasAttribute("disabled")).toBe(true);
+  });
+
+  it("prefills only the contact of an old link that named no amount", async () => {
+    await openNew({ amountSat: null, contactId: ALICE });
+    expect(
+      byTestId(document.body, "recurring-recipient-name")?.textContent,
+    ).toBe("Alice");
     expect(saveButton()?.hasAttribute("disabled")).toBe(true);
   });
 
