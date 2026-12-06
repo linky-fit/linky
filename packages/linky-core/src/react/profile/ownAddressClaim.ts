@@ -34,6 +34,7 @@ import { makeNpubCashAuthHeader } from "../../state/wallet/npubCash";
 import { getProfileNip05 } from "../../utils/nostrNip05";
 import {
   advanceOwnAddressClaim,
+  isInvoiceCertainlyUnpaid,
   isInvoicePaid,
   type OwnAddressClaimStep,
 } from "../../utils/npubCashUsernameClaim";
@@ -41,6 +42,7 @@ import { nowSeconds } from "../../utils/time";
 import { usePushToast } from "../shell";
 import { useLatest } from "../useLatest";
 import { useTranslation } from "../useTranslation";
+import { useWalletInventory } from "../wallet/useWalletInventory";
 import { useUpdateMyProfile } from "./useProfileEditor";
 
 /** One purchase or claim pass of an own address at a time, across tabs. */
@@ -99,19 +101,24 @@ export const useOwnAddressClaimStore = () => {
   return { claim: npub ? claim : null, readStored, remember };
 };
 
-/** Whether the wallet's melt records show an invoice paid; null while the wallet is not open. */
-const useWalletPaid = () => {
+/** The wallet's melt records for an invoice; null while the wallet is not open or does not answer. */
+const useWalletMelts = () => {
   const commands = Option.getOrNull(
     AsyncResult.value(useAtomValue(linkshuCommandsAtom)),
   );
   return React.useCallback(
-    async (invoice: string): Promise<boolean | null> =>
+    async (
+      invoice: string,
+    ): Promise<ReadonlyArray<{ readonly status: string }> | null> =>
       commands === null
         ? null
-        : isInvoicePaid(await commands.readCashuMeltOperations(invoice)),
+        : commands.readCashuMeltOperations(invoice).catch(() => null),
     [commands],
   );
 };
+
+const sameInvoice = (a: string, b: string): boolean =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
  * Puts a bought address into the newest profile known, by event time,
@@ -177,7 +184,7 @@ export const useOwnLightningAddressClaimDriver = (enabled: boolean) => {
   const { config, lifecycle } = useAtomValue(platformAtom);
   const currentNsec = useAtomValue(currentNsecAtom);
   const { claim, readStored, remember } = useOwnAddressClaimStore();
-  const walletPaid = useWalletPaid();
+  const walletMelts = useWalletMelts();
   const ensureProfileNames = useEnsureProfileNames();
   const setClaimed = useAtomSet(claimedOwnLightningAddressAtom);
   const nudge = useAtomValue(ownAddressClaimNudgeAtom);
@@ -194,7 +201,8 @@ export const useOwnLightningAddressClaimDriver = (enabled: boolean) => {
           makeNip98AuthHeader: (url, method, payload) =>
             makeNpubCashAuthHeader(currentNsec, url, method, payload),
           serverBaseUrl: config.npubCash.serverUrl,
-          walletPaid: async (invoice) => (await walletPaid(invoice)) === true,
+          walletPaid: async (invoice) =>
+            isInvoicePaid((await walletMelts(invoice)) ?? []),
           ensureProfileNames,
         });
         // Given up, or moved on in another tab, while this pass waited.
@@ -234,7 +242,7 @@ export const useOwnLightningAddressClaimDriver = (enabled: boolean) => {
     remember,
     setClaimed,
     t,
-    walletPaid,
+    walletMelts,
   ]);
   const latestPass = useLatest(pass);
 
@@ -264,12 +272,13 @@ export const useOwnLightningAddressClaimDriver = (enabled: boolean) => {
 /**
  * Giving up the identity's claim, which the user may do once nothing else
  * would end it: after npub.cash refused it for good, or once its invoice
- * expired and the open wallet's records do not show it paid. `available`
- * turns true when the invoice expires and the wallet confirms that.
+ * expired and the wallet's current records show it neither paid nor still
+ * being paid. `available` follows the wallet as its records change.
  */
 export const useOwnAddressClaimGiveUp = () => {
   const { claim, readStored, remember } = useOwnAddressClaimStore();
-  const walletPaid = useWalletPaid();
+  const walletMelts = useWalletMelts();
+  const inventory = useWalletInventory();
   const opensAtSec = claim === null ? null : giveUpOpensAtSec(claim);
   const opened = opensAtSec !== null && opensAtSec <= nowSeconds();
   const [, rerender] = React.useReducer((count: number) => count + 1, 0);
@@ -280,21 +289,16 @@ export const useOwnAddressClaimGiveUp = () => {
     const timer = setTimeout(rerender, waitMs);
     return () => clearTimeout(timer);
   }, [opensAtSec]);
-  const [unpaidInvoice, setUnpaidInvoice] = React.useState<string | null>(null);
-  const unpaidCheck =
-    opened && claim?.phase === "claiming" && claim.refusal === undefined
-      ? claim.invoice
-      : null;
-  React.useEffect(() => {
-    if (unpaidCheck === null) return;
-    let live = true;
-    void walletPaid(unpaidCheck).then((paid) => {
-      if (live && paid === false) setUnpaidInvoice(unpaidCheck);
-    });
-    return () => {
-      live = false;
-    };
-  }, [unpaidCheck, walletPaid]);
+  const shownUnpaid =
+    claim?.phase === "claiming" &&
+    inventory.loaded &&
+    isInvoiceCertainlyUnpaid(
+      inventory.operations.filter(
+        (operation) =>
+          operation.kind === "melt" &&
+          sameInvoice(operation.invoice ?? "", claim.invoice),
+      ),
+    );
   /** Forgets `confirmed`, the claim the user saw, only while it is the stored one and may still be given up. */
   const giveUp = React.useCallback(
     async (confirmed: PendingOwnAddressClaim) => {
@@ -309,12 +313,15 @@ export const useOwnAddressClaimGiveUp = () => {
         return;
       const opensAt = giveUpOpensAtSec(stored);
       if (opensAt === null || opensAt > nowSeconds()) return;
-      if (
-        stored.refusal === undefined &&
-        ((await walletPaid(stored.invoice)) !== false ||
-          !isConfirmed(readStored()))
-      )
-        return;
+      if (stored.refusal === undefined) {
+        const melts = await walletMelts(stored.invoice);
+        if (
+          melts === null ||
+          !isInvoiceCertainlyUnpaid(melts) ||
+          !isConfirmed(readStored())
+        )
+          return;
+      }
       reportAppLog({
         tag: "profile.ownAddressClaimGivenUp",
         summary: "User gave up a linky.fit address claim",
@@ -325,13 +332,13 @@ export const useOwnAddressClaimGiveUp = () => {
       });
       remember(null);
     },
-    [readStored, remember, walletPaid],
+    [readStored, remember, walletMelts],
   );
   return {
     available:
       opened &&
       claim?.phase === "claiming" &&
-      (claim.refusal !== undefined || unpaidInvoice === claim.invoice),
+      (claim.refusal !== undefined || shownUnpaid),
     giveUp,
   };
 };

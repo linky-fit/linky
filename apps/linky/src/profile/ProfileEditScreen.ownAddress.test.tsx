@@ -55,6 +55,11 @@ const wallet = vi.hoisted(() => ({
   balance: 5000,
   busy: false,
   melts: new Array<{ status: string }>(),
+  /** The invoice the inventory's melts paid, as the live read model shows them. */
+  invoice: "",
+  inventoryLoaded: true,
+  /** Whether the wallet's commands answer, as an open wallet's do. */
+  commandsOpen: true,
 }));
 vi.mock(
   "@linky-fit/linky-core/state/linkshu/commands",
@@ -64,9 +69,12 @@ vi.mock(
       ...(await importOriginal<
         typeof import("@linky-fit/linky-core/state/linkshu/commands")
       >()),
-      linkshuCommandsAtom: Atom.make(
+      linkshuCommandsAtom: Atom.make(() =>
         AsyncResult.success({
-          readCashuMeltOperations: async () => wallet.melts,
+          readCashuMeltOperations: async () => {
+            if (!wallet.commandsOpen) throw new Error("wallet closed");
+            return wallet.melts;
+          },
         }),
       ),
     };
@@ -82,6 +90,19 @@ vi.mock(
       cashuBalance: wallet.balance,
       cashuBalanceAfterMelt: wallet.balance,
       cashuIsBusy: wallet.busy,
+    }),
+    useWalletInventory: () => ({
+      unspentProofs: [],
+      balances: [],
+      deferredReceives: [],
+      loaded: wallet.inventoryLoaded,
+      operations: wallet.melts.map(({ status }) => ({
+        kind: "melt",
+        invoice: wallet.invoice,
+        status,
+      })),
+      proofs: [],
+      transfers: [],
     }),
   }),
 );
@@ -201,6 +222,9 @@ beforeEach(() => {
   wallet.balance = 5000;
   wallet.busy = false;
   wallet.melts = [{ status: "paid" }];
+  wallet.invoice = "";
+  wallet.inventoryLoaded = true;
+  wallet.commandsOpen = true;
   relays.fetchProfile.mockResolvedValue(
     Exit.succeed(
       new ProfileFetchResult({
@@ -602,7 +626,8 @@ describe("buying an own lightning address", () => {
   });
 
   it("does not offer giving up an expired claim the wallet knows it paid, while npub.cash has not refused it", async () => {
-    stubServer(forSale(makeLightningInvoice()), invoiceUnpaid);
+    wallet.invoice = makeLightningInvoice();
+    stubServer(forSale(wallet.invoice), invoiceUnpaid);
     wallet.melts = [{ status: "paid" }];
     const { commands, container } = await mount();
     await offer(container);
@@ -613,6 +638,69 @@ describe("buying an own lightning address", () => {
     ).toContain("alice@linky.fit");
     expect(byTestId(container, "profile-own-ln-address-give-up")).toBeNull();
   });
+
+  it("does not offer giving up an expired claim whose payment is still pending, nor before the wallet is read", async () => {
+    wallet.invoice = makeLightningInvoice();
+    stubServer(forSale(wallet.invoice), invoiceUnpaid);
+    wallet.melts = [{ status: "pending" }];
+    const { commands, container } = await mount();
+    await offer(container);
+    await buy(container, commands);
+    await advance(3_610_000);
+    const giveUp = () => byTestId(container, "profile-own-ln-address-give-up");
+    expect(giveUp()).toBeNull();
+
+    wallet.melts = [{ status: "failed" }];
+    wallet.inventoryLoaded = false;
+    await advance(1_000);
+    expect(giveUp()).toBeNull();
+  });
+
+  it("takes the way out away once the wallet starts paying the invoice while the note is shown", async () => {
+    wallet.invoice = makeLightningInvoice();
+    stubServer(forSale(wallet.invoice), invoiceUnpaid);
+    wallet.melts = [{ status: "failed" }];
+    const { commands, container, registry } = await mount();
+    await offer(container);
+    await buy(container, commands);
+    await advance(3_610_000);
+    const giveUp = () => byTestId(container, "profile-own-ln-address-give-up");
+    expect(giveUp()).not.toBeNull();
+
+    wallet.melts = [{ status: "failed" }, { status: "pending" }];
+    const kv = registry.get(platformAtom).kv;
+    const stored = readPendingOwnAddressClaim(kv, npub);
+    // The live read model re-renders the note; here a copy of the same claim does.
+    await act(async () => {
+      if (stored) registry.set(pendingOwnAddressClaimAtom(npub), { ...stored });
+    });
+    expect(giveUp()).toBeNull();
+  });
+
+  it.each([
+    ["is still pending", () => void (wallet.melts = [{ status: "pending" }])],
+    ["cannot be read", () => void (wallet.commandsOpen = false)],
+  ])(
+    "keeps a claim given up while the wallet's payment of its invoice %s",
+    async (_case, change) => {
+      stubServer(forSale(makeLightningInvoice()), invoiceUnpaid);
+      wallet.melts = [{ status: "failed" }];
+      const { commands, container, registry } = await mount();
+      await offer(container);
+      await buy(container, commands);
+      await advance(3_610_000);
+      const kv = registry.get(platformAtom).kv;
+      const stored = readPendingOwnAddressClaim(kv, npub);
+      await press(byTestId(container, "profile-own-ln-address-give-up"));
+      change();
+      await press(
+        byTestId(document.body, "profile-own-ln-address-give-up-confirm"),
+      );
+      await advance(0);
+      expect(stored).not.toBeNull();
+      expect(readPendingOwnAddressClaim(kv, npub)).toEqual(stored);
+    },
+  );
 
   it("keeps a claim given up after the wallet's records came to show its invoice paid", async () => {
     stubServer(forSale(makeLightningInvoice()), invoiceUnpaid);

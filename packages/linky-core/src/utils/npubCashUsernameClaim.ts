@@ -250,6 +250,12 @@ const FINAL_CLAIM_MESSAGES = new Set([
   "Forbidden!",
 ]);
 
+/** Whether the wallet's melt records leave the invoice certainly unpaid: none of them paid, none still pending. */
+export const isInvoiceCertainlyUnpaid = (
+  melts: ReadonlyArray<{ readonly status: string }>,
+): boolean =>
+  !melts.some(({ status }) => status === "paid" || status === "pending");
+
 /** Whether the wallet's own melt records show the invoice paid; anything else is not known to be paid. */
 export const isInvoicePaid = (
   melts: ReadonlyArray<{ readonly status: string }>,
