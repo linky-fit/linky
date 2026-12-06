@@ -5,10 +5,10 @@ import {
   getEventHash,
   verifyEvent,
 } from "nostr-tools";
-import { decrypt, encrypt, getConversationKey } from "nostr-tools/nip44";
-import { createSeal, wrapEvent } from "nostr-tools/nip59";
+import { decrypt, encrypt } from "nostr-tools/nip44";
 import type { NostrSecretKey, Pubkey } from "../domain/primitives";
 import { Rumor, SignedSealEvent, SignedWrapEvent } from "./nostrEvent";
+import { nip44ConversationKey } from "./secp256k1";
 import { nowSeconds } from "./time";
 
 export type UnwrapFailure =
@@ -37,41 +37,54 @@ export interface WrapRumorOptions {
 const randomTimestampSeconds = (): number =>
   Math.round(Math.round(Date.now() / 1000) - Math.random() * TWO_DAYS_SECONDS);
 
-const createPushMarkedWrap = (
+const createSeal = (
   rumor: Rumor,
   senderSecretKey: NostrSecretKey,
   recipient: Pubkey,
-): SignedWrapEvent => {
-  const seal = createSeal(rumor, senderSecretKey, recipient);
-  const randomKey = generateSecretKey();
-  return decodeWrap(
-    finalizeEvent(
-      {
-        kind: 1059,
-        content: encrypt(
-          JSON.stringify(seal),
-          getConversationKey(randomKey, recipient),
-        ),
-        created_at: randomTimestampSeconds(),
-        tags: [
-          ["p", recipient],
-          [LINKY_PUSH_MARKER_TAG, LINKY_PUSH_MARKER_VALUE],
-        ],
-      },
-      randomKey,
-    ),
+) =>
+  finalizeEvent(
+    {
+      kind: 13,
+      content: encrypt(
+        JSON.stringify(rumor),
+        nip44ConversationKey(senderSecretKey, recipient),
+      ),
+      created_at: randomTimestampSeconds(),
+      tags: [],
+    },
+    senderSecretKey,
   );
-};
 
 export const wrapRumorFor = (
   rumor: Rumor,
   senderSecretKey: NostrSecretKey,
   recipient: Pubkey,
   options?: WrapRumorOptions,
-): SignedWrapEvent =>
-  options?.pushMarker === true
-    ? createPushMarkedWrap(rumor, senderSecretKey, recipient)
-    : decodeWrap(wrapEvent(rumor, senderSecretKey, recipient));
+): SignedWrapEvent => {
+  const seal = createSeal(rumor, senderSecretKey, recipient);
+  const randomKey = generateSecretKey();
+  const tags: string[][] =
+    options?.pushMarker === true
+      ? [
+          ["p", recipient],
+          [LINKY_PUSH_MARKER_TAG, LINKY_PUSH_MARKER_VALUE],
+        ]
+      : [["p", recipient]];
+  return decodeWrap(
+    finalizeEvent(
+      {
+        kind: 1059,
+        content: encrypt(
+          JSON.stringify(seal),
+          nip44ConversationKey(randomKey, recipient),
+        ),
+        created_at: randomTimestampSeconds(),
+        tags,
+      },
+      randomKey,
+    ),
+  );
+};
 
 const decryptJson = (
   payload: string,
@@ -97,7 +110,7 @@ export const makeSealKeys = (recipientSecretKey: NostrSecretKey): SealKey => {
   return (sender) => {
     const known = keys.get(sender);
     if (known !== undefined) return known;
-    const key = getConversationKey(recipientSecretKey, sender);
+    const key = nip44ConversationKey(recipientSecretKey, sender);
     if (keys.size >= 1_000) keys.clear();
     keys.set(sender, key);
     return key;
@@ -117,14 +130,15 @@ export const makeSealKeys = (recipientSecretKey: NostrSecretKey): SealKey => {
 export const unwrapToRumor = (
   wrap: SignedWrapEvent,
   recipientSecretKey: NostrSecretKey,
-  sealKey: SealKey = (sender) => getConversationKey(recipientSecretKey, sender),
+  sealKey: SealKey = (sender) =>
+    nip44ConversationKey(recipientSecretKey, sender),
 ): Result.Result<Rumor, UnwrapFailure> =>
   Result.gen(function* () {
     if (!verifyEvent(wrap)) {
       return yield* Result.fail<UnwrapFailure>("invalid-wrap");
     }
     const sealJson = yield* decryptJson(wrap.content, () =>
-      getConversationKey(recipientSecretKey, wrap.pubkey),
+      nip44ConversationKey(recipientSecretKey, wrap.pubkey),
     );
     const seal = yield* decodeSealResult(sealJson).pipe(
       Result.mapError((): UnwrapFailure => "invalid-seal"),

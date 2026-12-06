@@ -56,21 +56,6 @@ const awaitsHydration = (ports: PlatformPorts, session: SessionState) => {
   return owner !== null && isAwaitingFirstHydration(ports.kv, owner.id);
 };
 
-/** The npub a session runs on; null when it reads no identity. */
-const npubOf = (session: SessionState): string | null => {
-  const identity =
-    session._tag === "SignedIn"
-      ? identityFromNsec(session.secrets.nsec.trim())
-      : null;
-  return identity === null ? null : encodeNpub(identity.pubkey);
-};
-
-/** The pubkey a session runs on, hex; null when it reads no identity. */
-const pubkeyOf = (session: SessionState): string | null =>
-  session._tag === "SignedIn"
-    ? (identityFromNsec(session.secrets.nsec.trim())?.pubkey ?? null)
-    : null;
-
 /** Reads the session and, signed in, opens its database; null when the app reloads instead. */
 export const boot = async (): Promise<Booted | null> => {
   beginBoot();
@@ -113,8 +98,15 @@ export const boot = async (): Promise<Booted | null> => {
           }
         : await loadSession(ports);
   mirrorPushNsec(session);
-  discardLinkCachedBeforeSwitch(ports.kv, npubOf(session));
-  forgetOtherIdentitysBeaconKeys(ports.kv, pubkeyOf(session));
+  const identity =
+    session._tag === "SignedIn"
+      ? identityFromNsec(session.secrets.nsec.trim())
+      : null;
+  discardLinkCachedBeforeSwitch(
+    ports.kv,
+    identity === null ? null : encodeNpub(identity.pubkey),
+  );
+  forgetOtherIdentitysBeaconKeys(ports.kv, identity?.pubkey ?? null);
   const registry = makeAppRegistry({ ports, session });
   // Before the first render, which may format without naming a language.
   showAppLanguage(registry.get(displayPrefsAtom).lang);

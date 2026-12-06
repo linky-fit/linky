@@ -11,7 +11,8 @@ import {
   Stream,
 } from "effect";
 import type { Cause, Scope } from "effect";
-import { decrypt, encrypt, getConversationKey } from "nostr-tools/nip44";
+import { decrypt, encrypt } from "nostr-tools/nip44";
+import { nip44ConversationKey } from "../internal/secp256k1";
 import type { PlainEventReceipt } from "../domain/delivery";
 import type {
   AllRelaysUnreachable,
@@ -146,7 +147,7 @@ export class MuteList extends Context.Service<MuteList>()("linkstr/MuteList", {
     };
     const inspector = yield* Inspector.orNoop;
 
-    const ownKey = getConversationKey(
+    const ownKey = nip44ConversationKey(
       context.identity.secretKey,
       context.identity.pubkey,
     );

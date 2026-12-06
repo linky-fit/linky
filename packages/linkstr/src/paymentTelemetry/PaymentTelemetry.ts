@@ -1,7 +1,8 @@
 import { Context, Effect, Layer } from "effect";
-import { generateSecretKey, getPublicKey } from "nostr-tools";
+import { generateSecretKey } from "nostr-tools";
 import type { WrapNotDelivered } from "../domain/errors";
 import { NostrSecretKey, Pubkey } from "../domain/primitives";
+import { secp256k1PublicKey } from "../internal/secp256k1";
 import { nowSeconds } from "../internal/time";
 import { makeWrapSendContext, sendToRecipient } from "../internal/wrapSend";
 import { encodePaymentTelemetryRumor } from "./codec";
@@ -20,7 +21,7 @@ export class PaymentTelemetry extends Context.Service<PaymentTelemetry>()(
       ): Effect.Effect<PaymentTelemetryReceipt, WrapNotDelivered> =>
         Effect.gen(function* () {
           const senderSecretKey = NostrSecretKey.make(generateSecretKey());
-          const author = Pubkey.make(getPublicKey(senderSecretKey));
+          const author = Pubkey.make(secp256k1PublicKey(senderSecretKey));
           const sentAt = yield* nowSeconds;
           return yield* sendToRecipient(
             context,

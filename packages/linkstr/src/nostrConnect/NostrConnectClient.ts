@@ -11,7 +11,7 @@ import {
 } from "effect";
 import type { Scope } from "effect";
 import { generateSecretKey } from "nostr-tools";
-import { decrypt, encrypt, getConversationKey } from "nostr-tools/nip44";
+import { decrypt, encrypt } from "nostr-tools/nip44";
 import { RelayRejection } from "../domain/delivery";
 import { NostrSecretKey } from "../domain/primitives";
 import type { Pubkey } from "../domain/primitives";
@@ -24,6 +24,7 @@ import {
   signPlainEvent,
 } from "../internal/plainEvent";
 import type { PlainEventTemplate } from "../internal/plainEvent";
+import { nip44ConversationKey } from "../internal/secp256k1";
 import { nowSeconds } from "../internal/time";
 import { NostrTransport } from "../services/NostrTransport";
 import {
@@ -114,7 +115,7 @@ export class NostrConnectClient extends Context.Service<NostrConnectClient>()(
             try {
               plaintext = decrypt(
                 event.content,
-                getConversationKey(clientKey, event.pubkey),
+                nip44ConversationKey(clientKey, event.pubkey),
               );
             } catch {
               return;
@@ -220,7 +221,7 @@ export class NostrConnectClient extends Context.Service<NostrConnectClient>()(
                   tags: [["p", remote]],
                   content: encrypt(
                     JSON.stringify({ id, method, params }),
-                    getConversationKey(clientKey, remote),
+                    nip44ConversationKey(clientKey, remote),
                   ),
                 },
                 yield* nowSeconds,

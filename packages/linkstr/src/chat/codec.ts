@@ -1,5 +1,5 @@
 import { Result, Schema } from "effect";
-import { decrypt, getConversationKey } from "nostr-tools/nip44";
+import { decrypt } from "nostr-tools/nip44";
 import {
   ClientId,
   isClientId,
@@ -19,6 +19,7 @@ import {
   tagValues,
 } from "../internal/nostrEvent";
 import type { NostrTags } from "../internal/nostrEvent";
+import { nip44ConversationKey } from "../internal/secp256k1";
 import type { LinkstrIdentityService } from "../services/LinkstrIdentity";
 import { extractWholeCashuToken } from "./cashuToken";
 import {
@@ -265,7 +266,7 @@ const isNestedPayload = (
     if (uniqueCandidates.has(candidate)) continue;
     uniqueCandidates.add(candidate);
     try {
-      decrypt(payload, getConversationKey(identity.secretKey, candidate));
+      decrypt(payload, nip44ConversationKey(identity.secretKey, candidate));
       return true;
     } catch {
       continue;

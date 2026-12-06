@@ -1,6 +1,6 @@
 import { Context, Layer } from "effect";
-import { getPublicKey } from "nostr-tools";
 import { NostrSecretKey, Pubkey } from "../domain/primitives";
+import { secp256k1PublicKey } from "../internal/secp256k1";
 
 export interface LinkstrIdentityService {
   readonly pubkey: Pubkey;
@@ -15,7 +15,7 @@ export class LinkstrIdentity extends Context.Service<
     secretKey: NostrSecretKey,
   ): Layer.Layer<LinkstrIdentity> {
     return Layer.sync(LinkstrIdentity, () => ({
-      pubkey: Pubkey.make(getPublicKey(secretKey)),
+      pubkey: Pubkey.make(secp256k1PublicKey(secretKey)),
       secretKey,
     }));
   }

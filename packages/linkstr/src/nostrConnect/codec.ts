@@ -5,7 +5,7 @@ import {
   normalizeAudience,
 } from "@linky-fit/linkauth/signer";
 import { Effect, Option, Result, Schema } from "effect";
-import { decrypt, encrypt, getConversationKey } from "nostr-tools/nip44";
+import { decrypt, encrypt } from "nostr-tools/nip44";
 import { isPubkey, RelayUrl } from "../domain/primitives";
 import type { EventId, Pubkey, UnixSeconds } from "../domain/primitives";
 import { firstTagValue, NostrTags } from "../internal/nostrEvent";
@@ -15,6 +15,7 @@ import {
   signPlainEvent,
 } from "../internal/plainEvent";
 import type { PlainEventTemplate } from "../internal/plainEvent";
+import { nip44ConversationKey } from "../internal/secp256k1";
 import type { LinkstrIdentityService } from "../services/LinkstrIdentity";
 import { DeviceAuthorization, NostrConnectRequest } from "./domain";
 
@@ -177,7 +178,7 @@ export const openNostrConnectChannel = (
 ): NostrConnectChannel => ({
   identity,
   clientPubkey,
-  conversationKey: getConversationKey(identity.secretKey, clientPubkey),
+  conversationKey: nip44ConversationKey(identity.secretKey, clientPubkey),
 });
 
 export const encodeNostrConnectEvent = (
