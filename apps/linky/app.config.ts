@@ -201,6 +201,7 @@ const config: ExpoConfig = {
     ["expo-sensors", { motionPermission: false }],
     "react-native-quick-crypto",
   ],
+  owner: "qplatby",
   extra: { eas: { projectId: "4343b9b1-231e-47d8-93d2-61fc8b74c0c7" } },
 };
 
