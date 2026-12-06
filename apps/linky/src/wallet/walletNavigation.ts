@@ -14,7 +14,7 @@ import {
 import { onchainSendPrefillAtom } from "@linky-fit/linky-core/state/wallet/onchainTransfers";
 import { recurringPaymentPrefillAtom } from "@linky-fit/linky-core/state/wallet/recurring";
 import { useMemo } from "react";
-import { openTab, useNavigate, useTabsAtBottom } from "../navigation/navigate";
+import { useNavigate } from "../navigation/navigate";
 
 const EMPTY_LN_ADDRESS_PAY_DRAFT: LnAddressPayDraft = {
   amount: "",
@@ -24,8 +24,7 @@ const EMPTY_LN_ADDRESS_PAY_DRAFT: LnAddressPayDraft = {
 
 /** Where the wallet's flows lead; a payment detail goes into its screen's atom before the screen opens. */
 export const useWalletNavigation = () => {
-  const tabsAtBottom = useTabsAtBottom();
-  const { push, replace } = useNavigate();
+  const { openTab, push, replace } = useNavigate();
   const setLnAddressTarget = useAtomSet(lnAddressPayTargetAtom);
   const setLnAddressPayDraft = useAtomSet(lnAddressPayAtom);
   const setLnInvoiceTarget = useAtomSet(lnInvoicePayTargetAtom);
@@ -34,7 +33,7 @@ export const useWalletNavigation = () => {
   const setOnchainSendPrefill = useAtomSet(onchainSendPrefillAtom);
   const setRecurringPaymentPrefill = useAtomSet(recurringPaymentPrefillAtom);
   return useMemo(() => {
-    const leaveToWallet = () => openTab("wallet", tabsAtBottom);
+    const leaveToWallet = () => openTab("wallet");
     return {
       leaveToWallet,
       afterTokenSaved: (destination: SaveCashuDestination) => {
@@ -56,7 +55,7 @@ export const useWalletNavigation = () => {
             push({ kind: "contact", id: destination.id });
             return;
           case "profile":
-            openTab("profile", tabsAtBottom);
+            openTab("profile");
             return;
           case "bankPayment":
             setBankPaymentEdits(null);
@@ -81,6 +80,7 @@ export const useWalletNavigation = () => {
       },
     };
   }, [
+    openTab,
     push,
     replace,
     setBankPaymentEdits,
@@ -90,6 +90,5 @@ export const useWalletNavigation = () => {
     setLnInvoiceTarget,
     setOnchainSendPrefill,
     setRecurringPaymentPrefill,
-    tabsAtBottom,
   ]);
 };

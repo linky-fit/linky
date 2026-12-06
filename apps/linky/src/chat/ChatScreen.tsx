@@ -299,6 +299,7 @@ function ConversationBody({
         reactionsByMessageId,
         receivedSatByRequestId,
         t,
+        tailCount: visibleCount,
       }),
     [
       balance?.cashuBalanceAfterMelt,
@@ -312,6 +313,7 @@ function ConversationBody({
       reactionsByMessageId,
       receivedSatByRequestId,
       t,
+      visibleCount,
     ],
   );
   const firstUnreadId = useMemo(
@@ -325,10 +327,7 @@ function ConversationBody({
         : null,
     [chatMessages, unreadAfterSec],
   );
-  const rows = useMemo(
-    () => viewModels.slice(-visibleCount).reverse(),
-    [viewModels, visibleCount],
-  );
+  const rows = useMemo(() => [...viewModels].reverse(), [viewModels]);
 
   const locale = normalizeLocale(lang);
   const dayLabel = useCallback(
@@ -448,8 +447,62 @@ function ConversationBody({
   const canStartPay = Boolean(ln || npub) && cashuBalance > 0;
   const hasRecipient = Boolean(npub || hasUnknownPubkey);
 
-  const closeActions = () => setActionsFor(null);
+  const closeActions = useCallback(() => setActionsFor(null), []);
   const selected = actionsFor;
+  const conversationLength = conversation.length;
+  const handleEndReached = useCallback(
+    () =>
+      setVisibleCount((count) =>
+        count < conversationLength ? count + PAGE_SIZE : count,
+      ),
+    [conversationLength],
+  );
+  const emptyList = useMemo(() => <EmptyState title={t("chatEmpty")} />, [t]);
+  const cashuIsBusy = balance?.cashuIsBusy ?? false;
+  const settleBankPaymentOfferDisabled = balance?.cashuIsBusy ?? true;
+  const renderMessageRow = useCallback(
+    (viewModel: ChatMessageViewModel) => (
+      <ChatMessageRow
+        viewModel={viewModel}
+        firstUnread={viewModel.message.id === firstUnreadId}
+        locale={locale}
+        t={t}
+        formatChatDayLabel={dayLabel}
+        formatDisplayedAmountText={formatDisplayedAmountText}
+        getCashuTokenMessageInfo={getCashuTokenMessageInfo}
+        getMintIconUrl={getMintIconUrl}
+        getNpubMessageContactInfo={getNpubMessageContactInfo}
+        canOpenBankPaymentOfferDetails={!isUnknown}
+        settleBankPaymentOfferDisabled={settleBankPaymentOfferDisabled}
+        payPaymentRequestBusy={
+          viewModel.paymentRequestInfo !== null && cashuIsBusy
+        }
+        actions={rowActions}
+        contactsGroupAssignment={
+          contactsGroupAssignment?.messageId === viewModel.message.id
+            ? contactsGroupAssignment
+            : null
+        }
+        shown={shownIds.has(viewModel.message.id)}
+      />
+    ),
+    [
+      cashuIsBusy,
+      contactsGroupAssignment,
+      dayLabel,
+      firstUnreadId,
+      formatDisplayedAmountText,
+      getCashuTokenMessageInfo,
+      getMintIconUrl,
+      getNpubMessageContactInfo,
+      isUnknown,
+      locale,
+      rowActions,
+      settleBankPaymentOfferDisabled,
+      shownIds,
+      t,
+    ],
+  );
 
   return (
     <AppScreen
@@ -534,40 +587,11 @@ function ConversationBody({
             gutter="lg"
             data={rows}
             keyOf={keyOfRow}
-            onEndReached={() =>
-              setVisibleCount((count) =>
-                count < viewModels.length ? count + PAGE_SIZE : count,
-              )
-            }
+            onEndReached={handleEndReached}
             onAwayFromStartChange={setAway}
             onViewableKeysChange={observeViewableKeys}
-            empty={<EmptyState title={t("chatEmpty")} />}
-            renderItem={(viewModel) => (
-              <ChatMessageRow
-                viewModel={viewModel}
-                firstUnread={viewModel.message.id === firstUnreadId}
-                locale={locale}
-                t={t}
-                formatChatDayLabel={dayLabel}
-                formatDisplayedAmountText={formatDisplayedAmountText}
-                getCashuTokenMessageInfo={getCashuTokenMessageInfo}
-                getMintIconUrl={getMintIconUrl}
-                getNpubMessageContactInfo={getNpubMessageContactInfo}
-                canOpenBankPaymentOfferDetails={!isUnknown}
-                settleBankPaymentOfferDisabled={balance?.cashuIsBusy ?? true}
-                payPaymentRequestBusy={
-                  viewModel.paymentRequestInfo !== null &&
-                  (balance?.cashuIsBusy ?? false)
-                }
-                actions={rowActions}
-                contactsGroupAssignment={
-                  contactsGroupAssignment?.messageId === viewModel.message.id
-                    ? contactsGroupAssignment
-                    : null
-                }
-                shown={shownIds.has(viewModel.message.id)}
-              />
-            )}
+            empty={emptyList}
+            renderItem={renderMessageRow}
           />
           {away ? (
             <Stack

@@ -4,10 +4,8 @@ import { useCallback } from "react";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
 import {
   goBack,
-  openTab,
-  useCurrentRoute,
   useNavigate,
-  useTabsAtBottom,
+  useReadCurrentRoute,
 } from "../navigation/navigate";
 import { paramId, type Route } from "../navigation/routes";
 
@@ -18,21 +16,21 @@ import { paramId, type Route } from "../navigation/routes";
  * the stack replaces a contact form on top, so two forms never share the draft.
  */
 export const useContactsNavigate = (from: Route): ContactsNavigate => {
-  const { push, replace } = useNavigate();
-  const tabsAtBottom = useTabsAtBottom();
+  const { openTab, push, replace } = useNavigate();
+  const readCurrentRoute = useReadCurrentRoute();
   const salt = useAtomValue(deviceSaltAtom);
-  const topKind = useCurrentRoute()?.kind;
-  const open =
-    from.kind === "contacts" &&
-    (topKind === "contactEdit" || topKind === "contactNew")
-      ? replace
-      : push;
   return useCallback(
     (destination) => {
+      const topKind = readCurrentRoute()?.kind;
+      const open =
+        from.kind === "contacts" &&
+        (topKind === "contactEdit" || topKind === "contactNew")
+          ? replace
+          : push;
       switch (destination.kind) {
         case "contacts":
         case "profile":
-          openTab(destination.kind, tabsAtBottom);
+          openTab(destination.kind);
           return;
         case "contact":
           if (
@@ -50,6 +48,6 @@ export const useContactsNavigate = (from: Route): ContactsNavigate => {
           open(destination);
       }
     },
-    [from, open, replace, salt, tabsAtBottom],
+    [from, openTab, push, readCurrentRoute, replace, salt],
   );
 };

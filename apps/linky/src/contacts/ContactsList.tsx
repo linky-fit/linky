@@ -119,7 +119,7 @@ const useOpenContactSaltedId = () => {
 };
 
 /** Each contact's row: its name, avatar, status and last message. */
-const useContactRowProps = () => {
+const useContactRowProps = (openId: string | null) => {
   const { t } = useTranslation();
   const { displayContactById } = useDisplayContacts();
   const pictures = useNostrPictureByNpub();
@@ -129,7 +129,6 @@ const useContactRowProps = () => {
   const { displayCurrency, lang } = useAtomValue(displayPrefsAtom);
   const fiatRates = useAtomValue(fiatRatesAtom);
   const salt = useAtomValue(deviceSaltAtom);
-  const openId = useOpenContactSaltedId();
   const { push } = useNavigate();
   const openContactDetail = useOpenContactDetail(
     useContactsNavigate(CONTACTS_ROUTE),
@@ -401,6 +400,13 @@ function ContactsFilter({
   );
 }
 
+const CONTACTS_LIST_HEADER = (
+  <>
+    <OnboardingChecklist />
+    <NearbyContactsSection />
+  </>
+);
+
 /**
  * The contacts tab: the search and group filter, the contacts in their
  * sections, and the add action. `inPane` is the list beside the detail on
@@ -411,6 +417,24 @@ export function ContactsList({
 }: {
   readonly inPane?: boolean;
 }) {
+  return inPane ? (
+    <PaneContactsList />
+  ) : (
+    <ContactsListBody inPane={false} openId={null} />
+  );
+}
+
+function PaneContactsList() {
+  return <ContactsListBody inPane openId={useOpenContactSaltedId()} />;
+}
+
+function ContactsListBody({
+  inPane,
+  openId,
+}: {
+  readonly inPane: boolean;
+  readonly openId: string | null;
+}) {
   const { t } = useTranslation();
   const search = useAtomValue(contactsSearchAtom);
   const { contactFilterOptions, showGroupFilter, visibleContacts } =
@@ -419,7 +443,7 @@ export function ContactsList({
     useActiveBankPaymentOfferContacts(),
     visibleContacts,
   );
-  const rowProps = useContactRowProps();
+  const rowProps = useContactRowProps(openId);
   const openNewContactPage = useOpenNewContactPage(
     useContactsNavigate(CONTACTS_ROUTE),
   );
@@ -452,6 +476,15 @@ export function ContactsList({
       ),
     [],
   );
+  const emptyElement = useMemo(
+    () =>
+      isContactsSearchExact(search) ? (
+        <SearchPeer search={search} />
+      ) : (
+        <EmptyState title={t("noContactsYet")} />
+      ),
+    [search, t],
+  );
   return (
     <Stack flex={1} gap="$none" position="relative">
       <TokenContactSendBanner />
@@ -469,19 +502,8 @@ export function ContactsList({
         data={items}
         keyOf={keyOf}
         renderItem={renderItem}
-        empty={
-          isContactsSearchExact(search) ? (
-            <SearchPeer search={search} />
-          ) : (
-            <EmptyState title={t("noContactsYet")} />
-          )
-        }
-        header={
-          <>
-            <OnboardingChecklist />
-            <NearbyContactsSection />
-          </>
-        }
+        empty={emptyElement}
+        header={CONTACTS_LIST_HEADER}
         bottomInset={floatingActionButtonClearance}
       />
       <FloatingActionButton

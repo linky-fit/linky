@@ -12,7 +12,7 @@ import {
   Text,
   useTourTarget,
 } from "@linky-fit/ui";
-import { memo, type ReactNode } from "react";
+import { memo, useCallback, type ReactNode } from "react";
 import { CashuTokenPill, MessageEntityPreview } from "../chat/MessagePills";
 
 export interface ContactListRowProps {
@@ -33,6 +33,56 @@ export interface ContactListRowProps {
   readonly onSelect: (contact: DisplayContact) => void;
 }
 
+function EntityRowPreview({
+  content,
+  direction,
+  tokenInfo,
+}: {
+  readonly content: string;
+  readonly direction: "in" | "out" | null;
+  readonly tokenInfo: CashuTokenMessageInfo | null;
+}) {
+  const { getMintIconUrl } = useMintIcons();
+  const getNpubMessageContactInfo = useNpubMessageContactInfo();
+  const getTokenInfo = useCallback(() => tokenInfo, [tokenInfo]);
+  return (
+    <MessageEntityPreview
+      content={content}
+      direction={direction}
+      getCashuTokenMessageInfo={getTokenInfo}
+      getMintIconUrl={getMintIconUrl}
+      getNpubMessageContactInfo={getNpubMessageContactInfo}
+    />
+  );
+}
+
+function TokenRowPreview({
+  directionIcon,
+  tokenInfo,
+}: {
+  readonly directionIcon: ReactNode;
+  readonly tokenInfo: CashuTokenMessageInfo;
+}) {
+  const { formatDisplayedAmountText } = useDisplayAmounts();
+  const { getMintIconUrl, markMintIconFailed } = useMintIcons();
+  return (
+    <Row gap="$xs">
+      {directionIcon}
+      <CashuTokenPill
+        size="sm"
+        mintIcon={getMintIconUrl(tokenInfo.mintUrl)}
+        label={formatDisplayedAmountText(tokenInfo.amount ?? 0)}
+        tone={
+          !tokenInfo.isValid || tokenInfo.isHiddenTestMint
+            ? "neutral"
+            : "accent"
+        }
+        onMintIconError={markMintIconFailed}
+      />
+    </Row>
+  );
+}
+
 /** A contact in the list: avatar, name, status and the conversation's last message. */
 export const ContactListRow = memo(function ContactListRow({
   contact,
@@ -50,9 +100,7 @@ export const ContactListRow = memo(function ContactListRow({
   onSelect,
 }: ContactListRowProps) {
   const cardTarget = useTourTarget("contact-card");
-  const { formatDisplayedAmountText } = useDisplayAmounts();
-  const { getMintIconUrl, markMintIconFailed } = useMintIcons();
-  const getNpubMessageContactInfo = useNpubMessageContactInfo();
+  const handlePress = useCallback(() => onSelect(contact), [contact, onSelect]);
   const directionIcon = direction ? (
     <Icon
       name={direction === "out" ? "ArrowUpRight" : "ArrowDownRight"}
@@ -63,30 +111,15 @@ export const ContactListRow = memo(function ContactListRow({
   let previewContent: ReactNode = undefined;
   if (hasMessageEntityPreview(entityText))
     previewContent = (
-      <MessageEntityPreview
+      <EntityRowPreview
         content={entityText}
         direction={direction}
-        getCashuTokenMessageInfo={() => tokenInfo}
-        getMintIconUrl={getMintIconUrl}
-        getNpubMessageContactInfo={getNpubMessageContactInfo}
+        tokenInfo={tokenInfo}
       />
     );
   else if (tokenInfo)
     previewContent = (
-      <Row gap="$xs">
-        {directionIcon}
-        <CashuTokenPill
-          size="sm"
-          mintIcon={getMintIconUrl(tokenInfo.mintUrl)}
-          label={formatDisplayedAmountText(tokenInfo.amount ?? 0)}
-          tone={
-            !tokenInfo.isValid || tokenInfo.isHiddenTestMint
-              ? "neutral"
-              : "accent"
-          }
-          onMintIconError={markMintIconFailed}
-        />
-      </Row>
+      <TokenRowPreview directionIcon={directionIcon} tokenInfo={tokenInfo} />
     );
   else if (preview)
     previewContent = (
@@ -118,7 +151,7 @@ export const ContactListRow = memo(function ContactListRow({
         unread={unread}
         badge={contact.isUnknownContact ? "?" : undefined}
         selected={active}
-        onPress={() => onSelect(contact)}
+        onPress={handlePress}
       />
     </Stack>
   );

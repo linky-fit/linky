@@ -17,7 +17,7 @@ vi.mock("../platform/motionSensors", () => ({
   useMotionSensorsAllowed: () => sensors.allowed,
 }));
 vi.mock("../navigation/navigate", () => ({
-  useCurrentRoute: () => ({ kind: "contacts" }),
+  useReadCurrentRoute: () => () => ({ kind: "contacts" }),
 }));
 
 const { TiltShareWatcher } = await import("./TiltShareWatcher");

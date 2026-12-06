@@ -2,11 +2,29 @@ import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
 import type { SyncStorage } from "@linky-fit/linky-core/platform/storageKeyValueStore";
 import { Storage } from "expo-sqlite/kv-store";
 
+// Read-through cache for the synchronous SQLite KV store so repeated reads and
+// unchanged writes stay in memory instead of crossing the JSI/SQLite bridge.
+const cache = new Map<string, string | null>();
+
 /** The app's device-local key-value table, the native counterpart of localStorage; a refused write throws. */
 export const deviceStorage: SyncStorage = {
-  getItem: (key) => Storage.getItemSync(key),
-  setItem: (key, value) => Storage.setItemSync(key, value),
-  removeItem: (key) => void Storage.removeItemSync(key),
+  getItem: (key) => {
+    const cached = cache.get(key);
+    if (cached !== undefined) return cached;
+    const value = Storage.getItemSync(key);
+    cache.set(key, value);
+    return value;
+  },
+  setItem: (key, value) => {
+    if (cache.get(key) === value) return;
+    Storage.setItemSync(key, value);
+    cache.set(key, value);
+  },
+  removeItem: (key) => {
+    if (cache.has(key) && cache.get(key) === null) return;
+    Storage.removeItemSync(key);
+    cache.set(key, null);
+  },
   keys: () => Storage.getAllKeysSync(),
 };
 
@@ -33,4 +51,7 @@ export const deviceKv: KeyValuePort = {
 };
 
 /** Deletes every device-local entry, wallet state included. */
-export const clearDeviceStorage = (): void => void Storage.clearSync();
+export const clearDeviceStorage = (): void => {
+  cache.clear();
+  Storage.clearSync();
+};

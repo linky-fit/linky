@@ -55,7 +55,7 @@ export function SectionHome({
     case "settings":
       return (
         <Scrolling>
-          <SettingsHome />
+          <SettingsHome inPane={inPane} />
         </Scrolling>
       );
     case "wallet":
@@ -67,7 +67,7 @@ export function SectionHome({
     case "collaboration":
       return (
         <Scrolling>
-          <CollaborationHome />
+          <CollaborationHome inPane={inPane} />
         </Scrolling>
       );
   }

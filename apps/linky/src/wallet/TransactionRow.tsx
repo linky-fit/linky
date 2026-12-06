@@ -15,6 +15,7 @@ import {
   Stack,
   Text,
 } from "@linky-fit/ui";
+import { memo, useCallback } from "react";
 
 /** Whether the transaction did not go, or does not count, so its row fades. */
 const isUnsuccessful = (
@@ -58,15 +59,16 @@ export function TransactionAvatar({
 }
 
 /** A transaction in the payment history: who or what, when, its state and its amount. */
-export function TransactionRow({
+export const TransactionRow = memo(function TransactionRow({
   history,
   item,
-  onPress,
+  onSelect,
 }: {
   readonly history: TransactionHistory;
   readonly item: TransactionItem;
-  readonly onPress: () => void;
+  readonly onSelect: (id: string) => void;
 }) {
+  const handlePress = useCallback(() => onSelect(item.id), [item.id, onSelect]);
   const title = history.buildTitle(item);
   const requestStatus = history.getRequestStatus(item);
   const problem = history.buildProblemStatusPill(item, requestStatus);
@@ -125,8 +127,8 @@ export function TransactionRow({
           </Text>
         }
         chevron={false}
-        onPress={onPress}
+        onPress={handlePress}
       />
     </Stack>
   );
-}
+});

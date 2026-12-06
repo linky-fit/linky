@@ -306,12 +306,16 @@ export function WalletSync() {
     t,
   });
 
-  const saveCashuFromText = useSaveCashuFromText({
-    allowTestMints,
-    findContact: (contactId) =>
+  const findContact = useCallback(
+    (contactId: string) =>
       paidOverlayContact(
         contacts.find((contact) => (contact.id ?? "") === contactId),
       ),
+    [contacts],
+  );
+  const saveCashuFromText = useSaveCashuFromText({
+    allowTestMints,
+    findContact,
     formatDisplayedAmountParts,
     isCashuTokenStored,
     isMintDeleted,

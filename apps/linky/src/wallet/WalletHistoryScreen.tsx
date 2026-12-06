@@ -24,7 +24,6 @@ import {
 } from "@linky-fit/linky-core/utils/formatting";
 import {
   Avatar,
-  Button,
   ListRow,
   opacity,
   Pill,
@@ -32,27 +31,70 @@ import {
   Section,
   Stack,
   Text,
+  VirtualList,
 } from "@linky-fit/ui";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, type ReactElement } from "react";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate } from "../navigation/navigate";
 import { OnchainTransferRow } from "./onchain/OnchainParts";
 import { ContactSummaryAvatar } from "./recurring/RecurringPaymentScreens";
 import { TransactionRow } from "./TransactionRow";
 
-const PAGE_SIZE = 50;
+type HistoryListItem =
+  | {
+      readonly kind: "dayHeader";
+      readonly key: string;
+      readonly atMs: number;
+    }
+  | {
+      readonly kind: "entry";
+      readonly key: string;
+      readonly entry: HistoryEntry;
+      readonly firstInDay: boolean;
+      readonly lastInDay: boolean;
+    };
 
-/** Runs of entries from the same calendar day, newest first like the entries. */
-const groupByDay = (entries: ReadonlyArray<HistoryEntry>) => {
-  const days: { key: string; atMs: number; entries: HistoryEntry[] }[] = [];
-  for (const entry of entries) {
+const keyOfItem = (item: HistoryListItem) => item.key;
+
+const calendarDayKey = (atMs: number): string => {
+  const d = new Date(atMs);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+};
+
+/**
+ * Flattens entries into day-heading and row items so VirtualList mounts one
+ * screenful of rows at a time instead of whole multi-dozen-row day cards.
+ */
+const toHistoryListItems = (
+  entries: ReadonlyArray<HistoryEntry>,
+): HistoryListItem[] => {
+  const rows: HistoryListItem[] = [];
+  let currentDayKey = "";
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i]!;
     const atMs = historyEntryTime(entry) * 1000;
-    const key = new Date(atMs).toDateString();
-    const last = days.at(-1);
-    if (last?.key === key) last.entries.push(entry);
-    else days.push({ key, atMs, entries: [entry] });
+    const dayKey = calendarDayKey(atMs);
+    const firstInDay = dayKey !== currentDayKey;
+    if (firstInDay) {
+      currentDayKey = dayKey;
+      rows.push({ kind: "dayHeader", key: `day:${dayKey}:${i}`, atMs });
+    }
+    const next = entries[i + 1];
+    const lastInDay =
+      next === undefined ||
+      calendarDayKey(historyEntryTime(next) * 1000) !== dayKey;
+    rows.push({
+      kind: "entry",
+      key:
+        entry.kind === "onchainTransfer"
+          ? `onchain:${entry.transfer.id}`
+          : `tx:${entry.item.id}`,
+      entry,
+      firstInDay,
+      lastInDay,
+    });
   }
-  return days;
+  return rows;
 };
 
 function SectionHeading({ title }: { readonly title: string }) {
@@ -185,77 +227,86 @@ function RecurringPayments() {
   );
 }
 
-/** The transactions and the finished on-chain transfers by day, fifty more per press. */
-function Transactions() {
+/** The recurring payments and the transactions, opened from the wallet's History button. */
+export function WalletHistoryScreen() {
   const history = useTransactionHistory();
   const { lang, t } = useTranslation();
   const { push } = useNavigate();
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const items = history.entries;
-  const days = useMemo(
-    () => groupByDay(items.slice(0, visibleCount)),
-    [items, visibleCount],
+  const openTransaction = useCallback(
+    (id: string) =>
+      push({ kind: "transaction", id: TransactionId.orThrow(id) }),
+    [push],
   );
-  return (
-    <Stack gap="$sm">
-      <SectionHeading title={t("transactionsTitle")} />
-      {items.length === 0 ? (
-        <Section grouped>
-          <Text color="$colorSubtle" paddingVertical="$md">
-            {t("paymentsHistoryEmpty")}
-          </Text>
-        </Section>
-      ) : (
-        days.map((day) => (
-          <Section
-            key={day.key}
-            grouped
-            title={formatChatDayLabel(day.atMs, lang, t)}
+  const listItems = useMemo(() => toHistoryListItems(items), [items]);
+  const renderItem = useCallback(
+    (item: HistoryListItem): ReactElement => {
+      if (item.kind === "dayHeader") {
+        return (
+          <Text
+            eyebrow
+            role="heading"
+            paddingVertical="$sm"
+            paddingHorizontal="$md"
           >
-            {day.entries.map((entry) =>
-              entry.kind === "onchainTransfer" ? (
-                <OnchainTransferRow
-                  key={entry.transfer.id}
-                  transfer={entry.transfer}
-                />
-              ) : (
-                <TransactionRow
-                  key={entry.item.id}
-                  history={history}
-                  item={entry.item}
-                  onPress={() =>
-                    push({
-                      kind: "transaction",
-                      id: TransactionId.orThrow(entry.item.id),
-                    })
-                  }
-                />
-              ),
-            )}
-          </Section>
-        ))
-      )}
-      {visibleCount < items.length ? (
-        <Button
-          variant="ghost"
-          alignSelf="center"
-          onPress={() => setVisibleCount((count) => count + PAGE_SIZE)}
+            {formatChatDayLabel(item.atMs, lang, t)}
+          </Text>
+        );
+      }
+      return (
+        <Stack
+          paddingHorizontal="$md"
+          backgroundColor="$surface"
+          overflow="hidden"
+          borderTopLeftRadius={item.firstInDay ? "$card" : "$none"}
+          borderTopRightRadius={item.firstInDay ? "$card" : "$none"}
+          borderBottomLeftRadius={item.lastInDay ? "$card" : "$none"}
+          borderBottomRightRadius={item.lastInDay ? "$card" : "$none"}
+          marginBottom={item.lastInDay ? "$sm" : "$none"}
         >
-          {t("loadMore")}
-        </Button>
-      ) : null}
-    </Stack>
+          {item.entry.kind === "onchainTransfer" ? (
+            <OnchainTransferRow transfer={item.entry.transfer} />
+          ) : (
+            <TransactionRow
+              history={history}
+              item={item.entry.item}
+              onSelect={openTransaction}
+            />
+          )}
+        </Stack>
+      );
+    },
+    [history, lang, openTransaction, t],
   );
-}
-
-/** The recurring payments and the transactions, opened from the wallet's History button. */
-export function WalletHistoryScreen() {
-  return (
-    <AppScreen route={{ kind: "walletHistory" }}>
-      <Stack gap="$xxl">
+  const header = useMemo(
+    () => (
+      <Stack gap="$xxl" paddingBottom="$sm">
         <RecurringPayments />
-        <Transactions />
+        <SectionHeading title={t("transactionsTitle")} />
       </Stack>
+    ),
+    [t],
+  );
+  const empty = useMemo(
+    () => (
+      <Section grouped>
+        <Text color="$colorSubtle" paddingVertical="$md">
+          {t("paymentsHistoryEmpty")}
+        </Text>
+      </Section>
+    ),
+    [t],
+  );
+  return (
+    <AppScreen route={{ kind: "walletHistory" }} fill>
+      <VirtualList
+        data={listItems}
+        keyOf={keyOfItem}
+        renderItem={renderItem}
+        header={header}
+        empty={empty}
+        gap="none"
+      />
     </AppScreen>
   );
 }
