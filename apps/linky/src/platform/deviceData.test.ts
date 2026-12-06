@@ -269,4 +269,35 @@ describe("finishPendingSignOut in a browser", () => {
     expect(wallet.steps).toEqual(["melt sent", "claim minted"]);
     await vi.waitFor(() => expect(wallet.restart).toHaveBeenCalledOnce());
   });
+
+  it("with nothing pending, reloads 30 s after another tab starts a sign-out while its own wallet work does not settle", async () => {
+    vi.useFakeTimers();
+    const wallet = walletWithMove();
+    const reload = vi.fn(wallet.work.reload);
+    const ports = testPlatformPorts();
+    await finishPendingSignOut({
+      ...ports,
+      lifecycle: { ...ports.lifecycle, ...wallet.work, reload },
+    });
+    const moving = wallet.startMove();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(wallet.steps).toEqual(["melt sent"]);
+
+    window.dispatchEvent(
+      new StorageEvent("storage", {
+        key: "linky.logoutPending",
+        newValue: "1",
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(reload).toHaveBeenCalledOnce();
+    expect(wallet.restart).not.toHaveBeenCalled();
+
+    wallet.answerMelt();
+    await moving;
+    expect(wallet.steps).toEqual(["melt sent", "claim minted refused"]);
+    await vi.waitFor(() => expect(wallet.restart).toHaveBeenCalledOnce());
+  });
 });
