@@ -16,6 +16,7 @@ import {
 import { nowSeconds } from "../../utils/time";
 import { getUnknownErrorMessage } from "../../utils/unknown";
 import { useDisplayAmounts } from "../displayAmounts";
+import { useLatest } from "../useLatest";
 import { useTranslation } from "../useTranslation";
 import { useWalletBalance } from "../wallet/useWalletInventory";
 import {
@@ -174,6 +175,8 @@ export const useOwnLightningAddressPurchase = ({
     Number.isFinite(quotedAmountSat) &&
     quotedAmountSat > availableBalanceSat;
   const offered = preview !== null && preview.username === username;
+  // Read inside the locks: the draft may change while a purchase waits for them.
+  const latestOffer = useLatest({ preview, username });
 
   const purchaseLabel = (() => {
     if (quotedAmountSat === null) return t("claimOwnLightningAddressPurchase");
@@ -193,6 +196,9 @@ export const useOwnLightningAddressPurchase = ({
         holdingWalletWork(lifecycle, async () => {
           // Another purchase, here or in another tab, may have left a claim while this one waited.
           if (claimStore.readStored() !== null) return null;
+          const current = latestOffer.current;
+          if (current.preview !== claim || current.username !== claim.username)
+            return null;
           return purchaseOwnLightningAddressClaim({
             availableBalanceSat,
             makeNip98AuthHeader,
