@@ -102,6 +102,8 @@ const passDeadlines = () =>
 
 const TOKEN_TEXT = "cashu:cashuBexample";
 const NPUB = "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
+const LOGIN_LINK =
+  "https://linky.fit/#linkauth?o=https%3A%2F%2Fdemo.example&n=nonce";
 const OTHER_NPUB =
   "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6";
 const CONTACT_ID = ContactId.orThrow(createId<"Contact">());
@@ -241,6 +243,19 @@ describe("InboundLinks", () => {
     expect(scan.handleScannedText).not.toHaveBeenCalled();
     expect(openScanned).not.toHaveBeenCalled();
     expect(inboundLinks.take(() => true)?.link).toEqual(link);
+  });
+
+  it("opens a site login before the account's data arrived", async () => {
+    inboundLinks.offer({
+      link: { _tag: "Text", text: LOGIN_LINK },
+      source: "fragment",
+    });
+    const registry = makeTestAppRegistry();
+    registry.set(readModel.hydrated, false);
+    const scan = provideScanCommands(registry);
+    await render(<InboundLinks />, registry);
+
+    expect(scan.handleScannedText.mock.calls).toEqual([[LOGIN_LINK]]);
   });
 
   it("opens a payment screen with a link's details while running", async () => {
