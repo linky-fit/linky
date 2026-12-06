@@ -139,9 +139,12 @@ const withBeacon: ConfigPlugin = (config) =>
     (modConfig) => {
       modConfig.modResults.NSBluetoothAlwaysUsageDescription =
         "Linky uses Bluetooth to let mutual contacts nearby see each other, and to show nearby Linky users you can add.";
+      const modes = modConfig.modResults.UIBackgroundModes ?? [];
       modConfig.modResults.UIBackgroundModes = [
-        "bluetooth-central",
-        "bluetooth-peripheral",
+        ...modes,
+        ...["bluetooth-central", "bluetooth-peripheral"].filter(
+          (mode) => !modes.includes(mode),
+        ),
       ];
       return modConfig;
     },
