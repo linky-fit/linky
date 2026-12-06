@@ -1,3 +1,4 @@
+import type { LightningInvoicePayment } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
 import { encodeNpub } from "@linky-fit/linkstr";
 import { createId } from "@linky-fit/linksync";
@@ -82,8 +83,8 @@ const setup = async ({
     .fn<(request: CashuPaymentRequestMessageInfo) => boolean>()
     .mockReturnValue(canPayFromHeldMint);
   const payLightningInvoiceWithCashu = vi
-    .fn<(invoice: string) => Promise<boolean>>()
-    .mockResolvedValue(true);
+    .fn<(invoice: string) => Promise<LightningInvoicePayment>>()
+    .mockResolvedValue("paid");
   const requestLightningInvoiceConfirmation = vi.fn();
   const saveCashuFromText = vi
     .fn<ScanParams["saveCashuFromText"]>()

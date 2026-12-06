@@ -4,6 +4,7 @@ import { getUnknownErrorMessage } from "./unknown";
 import { asNonEmptyString, asRecord } from "./validation";
 import { nowSeconds } from "./time";
 import type { PendingOwnAddressClaim } from "../state/contacts/ownAddressClaim";
+import type { LightningInvoicePayment } from "../state/wallet/walletCommands";
 
 export const OWN_LIGHTNING_ADDRESS_DOMAIN = "linky.fit";
 const OWN_LIGHTNING_USERNAME_MIN_LENGTH = 3;
@@ -249,22 +250,10 @@ const FINAL_CLAIM_MESSAGES = new Set([
   "Forbidden!",
 ]);
 
-/** What the wallet's own melt records say about an invoice: paid, never paid (or returned), or not settled. */
-export type WalletPayment = "paid" | "unpaid" | "unknown";
-
-/**
- * Reads the melts the wallet made for one invoice. A melt is stored before
- * its request leaves, so none means the invoice was never paid from here;
- * `unpaid` and `failed` returned their inputs.
- */
-export const walletPaymentOf = (
+/** Whether the wallet's own melt records show the invoice paid; anything else is not known to be paid. */
+export const isInvoicePaid = (
   melts: ReadonlyArray<{ readonly status: string }>,
-): WalletPayment =>
-  melts.some(({ status }) => status === "paid")
-    ? "paid"
-    : melts.some(({ status }) => status !== "unpaid" && status !== "failed")
-      ? "unknown"
-      : "unpaid";
+): boolean => melts.some(({ status }) => status === "paid");
 
 /** The username npub.cash has set for the signed identity; null for none, undefined when it did not answer. */
 export const fetchOwnNpubCashUsername = async (args: {
@@ -291,53 +280,37 @@ export type OwnAddressClaimStep =
   | { readonly kind: "keep"; readonly claim: PendingOwnAddressClaim }
   /** The profile names the address. */
   | { readonly kind: "done" }
-  /** The wallet's records say the invoice was never paid, or the payment came back. */
-  | { readonly kind: "notPaid" }
   /** Paid, and npub.cash will never set the name for it. */
   | { readonly kind: "lost"; readonly reason: string };
 
 export interface OwnAddressClaimDeps {
   readonly makeNip98AuthHeader: Nip98AuthHeaderFactory;
   readonly serverBaseUrl: string;
-  readonly walletPayment: (invoice: string) => Promise<WalletPayment>;
-  /** Puts the address into the profile as relays have it now; false when that could not be read or saved. */
+  /** Whether the wallet's records show the invoice paid. */
+  readonly walletPaid: (invoice: string) => Promise<boolean>;
+  /** Puts the address into the newest known profile; false when that could not be read or saved. */
   readonly ensureProfileNames: (lightningAddress: string) => Promise<boolean>;
 }
 
 /**
- * One pass of the claim state machine. Only the wallet's records answer
- * whether money left: a claim is dropped unpaid only when they say so, and a
- * final refusal by npub.cash is reported as lost only once they say paid.
- * The payment token never expires and npub.cash answers it the same way each
- * time, so any pass may be cut off and run again without paying twice.
+ * One pass of the claim state machine. A claim leaves it only once the
+ * profile names the address, or as lost when npub.cash refused it for good
+ * and the wallet's records show it paid. A refusal not known to be paid is
+ * kept with its reason. The payment token never expires and npub.cash
+ * answers it the same way each time, so any pass may be cut off and run
+ * again without paying twice.
  */
 export const advanceOwnAddressClaim = async (
   claim: PendingOwnAddressClaim,
   deps: OwnAddressClaimDeps,
 ): Promise<OwnAddressClaimStep> => {
   if (claim.phase === "claiming") {
-    const payment = await deps.walletPayment(claim.invoice);
-    if (payment === "unpaid") return { kind: "notPaid" };
-    const refused = (reason: string): OwnAddressClaimStep =>
-      payment === "paid" ? { kind: "lost", reason } : { kind: "keep", claim };
-    const reply = await finalizeOwnLightningAddressClaim({
-      makeNip98AuthHeader: deps.makeNip98AuthHeader,
-      paymentToken: claim.paymentToken,
-      serverBaseUrl: deps.serverBaseUrl,
-      username: claim.username,
-    });
-    if (reply.kind === "already_set") {
-      const own = await fetchOwnNpubCashUsername(deps);
-      if (own === undefined) return { kind: "keep", claim };
-      if (own !== claim.username) return refused(USERNAME_ALREADY_SET_MESSAGE);
-    } else if (
-      reply.kind === "error" &&
-      FINAL_CLAIM_MESSAGES.has(reply.message)
-    ) {
-      return refused(reply.message);
-    } else if (reply.kind !== "success") {
-      return { kind: "keep", claim };
-    }
+    const refusal = await claimRefusal(claim, deps);
+    if (refusal === undefined) return { kind: "keep", claim };
+    if (refusal !== null)
+      return (await deps.walletPaid(claim.invoice))
+        ? { kind: "lost", reason: refusal }
+        : { kind: "keep", claim: { ...claim, refusal } };
   }
   const named: PendingOwnAddressClaim = {
     phase: "named",
@@ -349,22 +322,47 @@ export const advanceOwnAddressClaim = async (
     : { kind: "keep", claim: named };
 };
 
+/** npub.cash's answer to a claim: null once the name is set, its final refusal, or undefined while not settled. */
+const claimRefusal = async (
+  claim: PendingOwnAddressClaim & { readonly phase: "claiming" },
+  deps: OwnAddressClaimDeps,
+): Promise<string | null | undefined> => {
+  const reply = await finalizeOwnLightningAddressClaim({
+    makeNip98AuthHeader: deps.makeNip98AuthHeader,
+    paymentToken: claim.paymentToken,
+    serverBaseUrl: deps.serverBaseUrl,
+    username: claim.username,
+  });
+  if (reply.kind === "success") return null;
+  if (reply.kind === "already_set") {
+    const own = await fetchOwnNpubCashUsername(deps);
+    if (own === undefined) return undefined;
+    return own === claim.username ? null : USERNAME_ALREADY_SET_MESSAGE;
+  }
+  return reply.kind === "error" && FINAL_CLAIM_MESSAGES.has(reply.message)
+    ? reply.message
+    : undefined;
+};
+
 /**
  * Starts buying an offered username: refuses what may not be paid, stores
  * the claim, then pays. What follows is the claim driver's
  * (`advanceOwnAddressClaim`). An identity that already has this name gets
  * the claim as `named` without paying; one with another name gets nothing.
+ * The claim is forgotten only when the wallet refused the payment before
+ * any melt began.
  */
 export const purchaseOwnLightningAddressClaim = async (args: {
   availableBalanceSat: number;
   /** Whether the user still wants this offer; read right before storing and paying. */
   isStillOffered: () => boolean;
   makeNip98AuthHeader: Nip98AuthHeaderFactory;
-  payLightningInvoiceWithCashu: (invoice: string) => Promise<boolean>;
+  payLightningInvoiceWithCashu: (
+    invoice: string,
+  ) => Promise<LightningInvoicePayment>;
   preview: OwnLightningClaimAvailableResult;
   rememberClaim: (claim: PendingOwnAddressClaim | null) => boolean;
   serverBaseUrl: string;
-  walletPayment: (invoice: string) => Promise<WalletPayment>;
 }): Promise<
   | { readonly kind: "started" | "cancelled" }
   | {
@@ -410,11 +408,10 @@ export const purchaseOwnLightningAddressClaim = async (args: {
     })
   )
     return { kind: "refused", reason: "storage" };
-  if (await args.payLightningInvoiceWithCashu(invoice.invoice))
-    return { kind: "started" };
-  // false may still follow a melt the mint paid; only the wallet's records may drop the claim.
-  if ((await args.walletPayment(invoice.invoice)) !== "unpaid")
-    return { kind: "started" };
+  const payment = await args
+    .payLightningInvoiceWithCashu(invoice.invoice)
+    .catch((): LightningInvoicePayment => "unknown");
+  if (payment !== "notSent") return { kind: "started" };
   args.rememberClaim(null);
   return { kind: "cancelled" };
 };

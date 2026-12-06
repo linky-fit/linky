@@ -82,6 +82,7 @@ vi.mock(
   }),
 );
 
+import { makeTabLock } from "../platform/walletWork";
 import { ProfileEditScreen } from "./ProfileEditScreen";
 
 const SERVER = "https://npub.linky.fit";
@@ -131,7 +132,14 @@ const advance = (ms: number) =>
 const mount = async (lifecycle: Partial<LifecyclePort> = {}) => {
   const ports = testPlatformPorts();
   const registry = makeTestAppRegistry({
-    ports: { ...ports, lifecycle: { ...ports.lifecycle, ...lifecycle } },
+    ports: {
+      ...ports,
+      lifecycle: {
+        ...ports.lifecycle,
+        withTabLockIfFree: makeTabLock(),
+        ...lifecycle,
+      },
+    },
     session: signedInSession({ nsec: encodeNsec(secretKey) }),
   });
   registry.set(ownedLightningAddressesAtom, { addresses: [], loading: false });
@@ -175,7 +183,8 @@ const buy = async (
 ) => {
   await press(purchaseButton(container));
   await act(async () => commands.settle());
-  await advance(0);
+  // The driver found the purchase holding the claim lock and comes back a second later.
+  await advance(1_000);
 };
 
 beforeEach(() => {
@@ -328,7 +337,7 @@ describe("buying an own lightning address", () => {
     commands.commands.payLightningInvoiceWithCashu.mockImplementation(
       async () => {
         events.push("pay");
-        return true;
+        return "paid";
       },
     );
     relays.publishProfile.mockImplementation(async () => {
@@ -431,26 +440,24 @@ describe("buying an own lightning address", () => {
     );
   });
 
-  it("neither claims nor congratulates when the wallet did not pay, and forgets the claim", async () => {
+  it("forgets the claim at once when the wallet refused the payment before any melt", async () => {
     const fetcher = stubServer(forSale(makeLightningInvoice()));
     const { commands, container, registry } = await mount();
-    commands.commands.payLightningInvoiceWithCashu.mockResolvedValue(false);
-    wallet.melts = [{ status: "unpaid" }];
+    commands.commands.payLightningInvoiceWithCashu.mockResolvedValue("notSent");
     await offer(container);
     await buy(container, commands);
     expect(claimsOf(fetcher)).toEqual([]);
-    expect(relays.publishProfile).not.toHaveBeenCalled();
     expect(claimedDialog()).toBeNull();
     expect(
       readPendingOwnAddressClaim(registry.get(platformAtom).kv, npub),
     ).toBeNull();
   });
 
-  it("keeps the claim when the wallet cannot tell whether the melt went out, and completes it", async () => {
+  it("claims a payment the wallet recorded as failed after its melt, and congratulates", async () => {
     const fetcher = stubServer(forSale(makeLightningInvoice()));
     const { commands, container } = await mount();
-    commands.commands.payLightningInvoiceWithCashu.mockResolvedValue(false);
-    wallet.melts = [{ status: "pending" }];
+    commands.commands.payLightningInvoiceWithCashu.mockResolvedValue("unknown");
+    wallet.melts = [{ status: "failed" }];
     await offer(container);
     await buy(container, commands);
     expect(claimsOf(fetcher)).toHaveLength(1);
@@ -480,6 +487,67 @@ describe("buying an own lightning address", () => {
     expect(
       readPendingOwnAddressClaim(registry.get(platformAtom).kv, npub),
     ).toBeNull();
+  });
+
+  it("offers giving up a claim only once its invoice expired, and forgets it after the user confirms", async () => {
+    const fetcher = stubServer(
+      forSale(makeLightningInvoice()),
+      () =>
+        new Response(
+          JSON.stringify({ error: true, message: "Invoice unpaid..." }),
+          { status: 402 },
+        ),
+    );
+    wallet.melts = [{ status: "failed" }];
+    const { commands, container, registry } = await mount();
+    await offer(container);
+    await buy(container, commands);
+    const giveUp = () => byTestId(container, "profile-own-ln-address-give-up");
+    await advance(3_590_000);
+    expect(giveUp()).toBeNull();
+    await advance(20_000);
+    expect(giveUp()?.textContent).toBe("Give up this claim");
+    await press(giveUp());
+    expect(document.body.textContent).toContain(
+      "If the payment did go through, the name stays unclaimed.",
+    );
+    expect(
+      readPendingOwnAddressClaim(registry.get(platformAtom).kv, npub),
+    ).not.toBeNull();
+    await press(
+      byTestId(document.body, "profile-own-ln-address-give-up-confirm"),
+    );
+    expect(
+      readPendingOwnAddressClaim(registry.get(platformAtom).kv, npub),
+    ).toBeNull();
+    expect(byTestId(container, "profile-own-ln-address-pending")).toBeNull();
+    const asked = claimsOf(fetcher).length;
+    await advance(10 * 60_000);
+    expect(claimsOf(fetcher)).toHaveLength(asked);
+  });
+
+  it("shows a refusal of a payment not known to be paid, with the way out at once", async () => {
+    stubServer(
+      forSale(makeLightningInvoice()),
+      () =>
+        new Response(
+          JSON.stringify({
+            error: true,
+            message: "This username is already taken",
+          }),
+          { status: 400 },
+        ),
+    );
+    wallet.melts = [{ status: "failed" }];
+    const { commands, container } = await mount();
+    await offer(container);
+    await buy(container, commands);
+    expect(
+      byTestId(container, "profile-own-ln-address-pending")?.textContent,
+    ).toBe("alice@linky.fit: This address is already taken.");
+    expect(
+      byTestId(container, "profile-own-ln-address-give-up"),
+    ).not.toBeNull();
   });
 
   it("pays nothing when the identity's name could not be read before paying", async () => {
@@ -576,7 +644,7 @@ describe("buying an own lightning address", () => {
     commands.commands.payLightningInvoiceWithCashu.mockImplementation(
       async () => {
         storedWhilePaying = readPendingOwnAddressClaim(kv, npub);
-        return true;
+        return "paid";
       },
     );
     await offer(container);

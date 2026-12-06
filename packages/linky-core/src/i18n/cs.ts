@@ -301,6 +301,9 @@ export const cs = {
   claimOwnLightningAddressUnpaid: "Platba ještě nebyla potvrzena.",
   claimOwnLightningAddressProfilePending:
     "Adresa je vaše. Profil ji ukáže, jakmile ho půjde uložit.",
+  claimOwnLightningAddressGiveUp: "Vzdát se této adresy",
+  claimOwnLightningAddressGiveUpBody:
+    "Pokud platba přece jen prošla, jméno zůstane nezískané.",
   claimOwnLightningAddressFailedAfterPayment:
     "Platba proběhla, ale adresu {address} se nepodařilo získat: {reason} Kontaktujte prosím podporu.",
   restoreTokens: "Hledat chybějící tokeny",

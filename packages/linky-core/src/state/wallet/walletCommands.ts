@@ -12,12 +12,19 @@ export interface OnchainTransferPaymentOptions {
   readonly summary: string;
 }
 
+/**
+ * How a lightning invoice payment ended: `notSent` only when the wallet
+ * refused it before any melt began; `unknown` when a melt may have reached
+ * the mint (failed, pending or cut off).
+ */
+export type LightningInvoicePayment = "paid" | "notSent" | "unknown";
+
 export interface WalletCommands {
   readonly payLightningInvoiceWithCashu: (
     invoice: string,
     /** What an amountless invoice is paid with. */
     amountSat?: number,
-  ) => Promise<boolean>;
+  ) => Promise<LightningInvoicePayment>;
   readonly payLightningAddressWithCashu: (
     lnAddress: string,
     amountSat: number,

@@ -299,6 +299,9 @@ export const en = {
   claimOwnLightningAddressUnpaid: "Payment has not settled yet.",
   claimOwnLightningAddressProfilePending:
     "The address is yours. Your profile will show it as soon as it can be saved.",
+  claimOwnLightningAddressGiveUp: "Give up this claim",
+  claimOwnLightningAddressGiveUpBody:
+    "If the payment did go through, the name stays unclaimed.",
   claimOwnLightningAddressFailedAfterPayment:
     "Your payment went through, but {address} could not be claimed: {reason} Please contact support.",
   restoreTokens: "Look for missing tokens",

@@ -309,6 +309,9 @@ export const pt = {
   claimOwnLightningAddressUnpaid: "O pagamento ainda não foi liquidado.",
   claimOwnLightningAddressProfilePending:
     "O endereço é seu. Seu perfil vai mostrá-lo assim que puder ser salvo.",
+  claimOwnLightningAddressGiveUp: "Desistir deste endereço",
+  claimOwnLightningAddressGiveUpBody:
+    "Se o pagamento tiver sido feito, o nome continua sem dono.",
   claimOwnLightningAddressFailedAfterPayment:
     "O pagamento foi efetuado, mas não foi possível obter {address}: {reason} Entre em contato com o suporte.",
   restoreTokens: "Procurar tokens perdidos",

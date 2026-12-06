@@ -1,3 +1,4 @@
+import type { LightningInvoicePayment } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import {
   Amount,
   MeltReceipt,
@@ -257,7 +258,7 @@ describe("useLightningPayments", () => {
 
     expect(
       await act(() => ui.current().payLightningInvoiceWithCashu("lnbc", 25)),
-    ).toBe(true);
+    ).toBe("paid");
     expect(commandsRef.current?.payLightningInvoice).toHaveBeenCalledWith(
       "lnbc",
       { amountSat: 25 },
@@ -270,13 +271,28 @@ describe("useLightningPayments", () => {
     await ui.view.unmount();
   });
 
+  it.each([
+    [{ _tag: "Insufficient" }, "notSent"],
+    [{ _tag: "Invalid" }, "notSent"],
+  ] satisfies ReadonlyArray<[PayInvoiceOutcome, LightningInvoicePayment]>)(
+    "says an invoice payment ending %o was %s",
+    async (invoice, expected) => {
+      commandsAnswering({ invoice });
+      const ui = await render();
+      expect(
+        await act(() => ui.current().payLightningInvoiceWithCashu("lnbc")),
+      ).toBe(expected);
+      await ui.view.unmount();
+    },
+  );
+
   it("shows a paid invoice and returns to the wallet from manual pay", async () => {
     commandsAnswering({});
     const ui = await render();
 
     expect(
       await act(() => ui.current().payLightningInvoiceWithCashu("lnbc")),
-    ).toBe(true);
+    ).toBe("paid");
     expect(ui.showPaymentSending).toHaveBeenCalled();
     expect(ui.showPaidOverlay).toHaveBeenCalledWith("paidSent", {
       direction: "out",
@@ -287,11 +303,11 @@ describe("useLightningPayments", () => {
     await ui.view.unmount();
   });
 
-  it.each<[PayInvoiceOutcome, string | null, boolean]>([
-    [{ _tag: "Pending", pending }, "payPending", true],
-    [{ _tag: "Failed", detail: "boom" }, "payFailed: boom", false],
-    [{ _tag: "NetworkError" }, "payNetworkError", false],
-    [{ _tag: "Busy" }, null, false],
+  it.each<[PayInvoiceOutcome, string | null, LightningInvoicePayment]>([
+    [{ _tag: "Pending", pending }, "payPending", "unknown"],
+    [{ _tag: "Failed", detail: "boom" }, "payFailed: boom", "unknown"],
+    [{ _tag: "NetworkError" }, "payNetworkError", "unknown"],
+    [{ _tag: "Busy" }, null, "notSent"],
   ])("maps %o to its status", async (invoice, status, paid) => {
     commandsAnswering({ invoice });
     const ui = await render("wallet");

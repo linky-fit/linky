@@ -309,6 +309,9 @@ export const de = {
   claimOwnLightningAddressUnpaid: "Die Zahlung ist noch nicht eingegangen.",
   claimOwnLightningAddressProfilePending:
     "Die Adresse gehört dir. Dein Profil zeigt sie, sobald es gespeichert werden kann.",
+  claimOwnLightningAddressGiveUp: "Diese Adresse aufgeben",
+  claimOwnLightningAddressGiveUpBody:
+    "Falls die Zahlung doch durchging, bleibt der Name unbeansprucht.",
   claimOwnLightningAddressFailedAfterPayment:
     "Deine Zahlung ist durchgegangen, aber {address} konnte nicht reserviert werden: {reason} Bitte wende dich an den Support.",
   restoreTokens: "Nach fehlenden Tokens suchen",

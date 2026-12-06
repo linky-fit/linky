@@ -180,13 +180,35 @@ describe("the own address claim driver", () => {
     );
   });
 
-  it("drops a claim whose melt the wallet never sent, as after a crash before paying, and says the payment failed", async () => {
-    wallet.melts = [];
-    const fetcher = serve([[200]]);
+  it.each([
+    [
+      "recorded failed, as after a malformed mint response",
+      [{ status: "failed" }],
+    ],
+    ["missing from the wallet's records", []],
+  ])(
+    "claims a payment whose melt is %s, and deletes nothing before npub.cash set the name",
+    async (_, melts) => {
+      wallet.melts = melts;
+      const fetcher = serve([[200]]);
+      const { kv, registry } = await start(alice, deviceWith(claiming));
+      expect(claimCalls(fetcher)).toBe(1);
+      expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
+      expect(registry.get(claimedOwnLightningAddressAtom)).toBe(
+        "alice@linky.fit",
+      );
+    },
+  );
+
+  it("keeps a refused claim the wallet does not show paid, with the refusal, and tells nothing yet", async () => {
+    wallet.melts = [{ status: "failed" }];
+    serve([[400, "This username is already taken"]]);
     const { kv, toasts } = await start(alice, deviceWith(claiming));
-    expect(claimCalls(fetcher)).toBe(0);
-    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
-    expect(toasts).toEqual(["Payment failed"]);
+    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toEqual({
+      ...claiming,
+      refusal: "This username is already taken",
+    });
+    expect(toasts).toEqual([]);
   });
 
   it("completes while the app stays open once a melt settles and npub.cash stops answering unpaid", async () => {

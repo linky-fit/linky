@@ -1,3 +1,4 @@
+import { getPayableLightningInvoice } from "@linky-fit/linkshu";
 import { ProfileMetadata } from "@linky-fit/linkstr";
 import {
   RegistryContext,
@@ -33,9 +34,8 @@ import { makeNpubCashAuthHeader } from "../../state/wallet/npubCash";
 import { getProfileNip05 } from "../../utils/nostrNip05";
 import {
   advanceOwnAddressClaim,
-  walletPaymentOf,
+  isInvoicePaid,
   type OwnAddressClaimStep,
-  type WalletPayment,
 } from "../../utils/npubCashUsernameClaim";
 import { nowSeconds } from "../../utils/time";
 import { usePushToast } from "../shell";
@@ -99,16 +99,15 @@ export const useOwnAddressClaimStore = () => {
   return { claim: npub ? claim : null, readStored, remember };
 };
 
-/** What the wallet's melt records say about an invoice; unknown while the wallet is not open. */
-export const useWalletPayment = () => {
+/** Whether the wallet's melt records show an invoice paid; not while the wallet is not open. */
+const useWalletPaid = () => {
   const commands = Option.getOrNull(
     AsyncResult.value(useAtomValue(linkshuCommandsAtom)),
   );
   return React.useCallback(
-    async (invoice: string): Promise<WalletPayment> =>
-      commands === null
-        ? "unknown"
-        : walletPaymentOf(await commands.readCashuMeltOperations(invoice)),
+    async (invoice: string): Promise<boolean> =>
+      commands !== null &&
+      isInvoicePaid(await commands.readCashuMeltOperations(invoice)),
     [commands],
   );
 };
@@ -177,7 +176,7 @@ export const useOwnLightningAddressClaimDriver = (enabled: boolean) => {
   const { config, lifecycle } = useAtomValue(platformAtom);
   const currentNsec = useAtomValue(currentNsecAtom);
   const { claim, readStored, remember } = useOwnAddressClaimStore();
-  const walletPayment = useWalletPayment();
+  const walletPaid = useWalletPaid();
   const ensureProfileNames = useEnsureProfileNames();
   const setClaimed = useAtomSet(claimedOwnLightningAddressAtom);
   const nudge = useAtomValue(ownAddressClaimNudgeAtom);
@@ -194,9 +193,12 @@ export const useOwnLightningAddressClaimDriver = (enabled: boolean) => {
           makeNip98AuthHeader: (url, method, payload) =>
             makeNpubCashAuthHeader(currentNsec, url, method, payload),
           serverBaseUrl: config.npubCash.serverUrl,
-          walletPayment,
+          walletPaid,
           ensureProfileNames,
         });
+        // Given up, or moved on in another tab, while this pass waited.
+        if (JSON.stringify(readStored()) !== JSON.stringify(current))
+          return null;
         reportAppLog({
           tag: "profile.ownAddressClaimResumed",
           summary: `A linky.fit address claim pass: ${step.kind}`,
@@ -207,14 +209,12 @@ export const useOwnLightningAddressClaimDriver = (enabled: boolean) => {
           if (step.kind === "done") {
             setClaimed(current.lightningAddress);
             pushToast(t("claimOwnLightningAddressCongratsTitle"));
-          } else if (step.kind === "lost") {
+          } else {
             pushToast(
               t("claimOwnLightningAddressFailedAfterPayment")
                 .replace("{address}", current.lightningAddress)
                 .replace("{reason}", claimRefusalText(t, step.reason)),
             );
-          } else {
-            pushToast(t("payFailed"));
           }
         } else if (JSON.stringify(step.claim) !== JSON.stringify(current)) {
           remember(step.claim);
@@ -233,7 +233,7 @@ export const useOwnLightningAddressClaimDriver = (enabled: boolean) => {
     remember,
     setClaimed,
     t,
-    walletPayment,
+    walletPaid,
   ]);
   const latestPass = useLatest(pass);
 
@@ -258,6 +258,47 @@ export const useOwnLightningAddressClaimDriver = (enabled: boolean) => {
       clearTimeout(timer);
     };
   }, [claim, enabled, latestPass, nudge]);
+};
+
+/**
+ * Giving up the identity's claim, which the user may do once nothing else
+ * would end it: after npub.cash refused it for good, or once its invoice
+ * expired unpaid as far as the wallet knows. `available` turns true when
+ * the invoice expires.
+ */
+export const useOwnAddressClaimGiveUp = () => {
+  const { claim, readStored, remember } = useOwnAddressClaimStore();
+  const opensAtSec =
+    claim?.phase !== "claiming"
+      ? null
+      : claim.refusal !== undefined
+        ? 0
+        : (getPayableLightningInvoice(claim.invoice)?.expiresAtSec ?? 0);
+  const [, rerender] = React.useReducer((count: number) => count + 1, 0);
+  React.useEffect(() => {
+    if (opensAtSec === null) return;
+    const waitMs = (opensAtSec - nowSeconds()) * 1000;
+    if (waitMs <= 0) return;
+    const timer = setTimeout(rerender, waitMs);
+    return () => clearTimeout(timer);
+  }, [opensAtSec]);
+  const giveUp = React.useCallback(() => {
+    const stored = readStored();
+    if (stored === null) return;
+    reportAppLog({
+      tag: "profile.ownAddressClaimGivenUp",
+      summary: "User gave up a linky.fit address claim",
+      payload: {
+        username: stored.username,
+        refusal: stored.phase === "claiming" ? (stored.refusal ?? null) : null,
+      },
+    });
+    remember(null);
+  }, [readStored, remember]);
+  return {
+    available: opensAtSec !== null && opensAtSec <= nowSeconds(),
+    giveUp,
+  };
 };
 
 /** A server's reason for refusing a claim, in the user's words where the app has them. */
