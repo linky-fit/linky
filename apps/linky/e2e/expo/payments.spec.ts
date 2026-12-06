@@ -21,7 +21,7 @@ import {
   publishProfileStatusToRelay,
   waitForProfileStatusOnRelay,
 } from "../helpers/relay";
-import { expectRoute, gotoRoute, routeOf } from "../helpers/routes";
+import { expectRoute, gotoRoute, openRoute, routeOf } from "../helpers/routes";
 
 const openChatWith = async (page: Page, name: string) => {
   await page.getByRole("tab", { name: "Contacts" }).click();
@@ -66,13 +66,10 @@ const dueNowMinute = async (page: Page): Promise<Date> => {
   return new Date(await page.evaluate(() => Date.now()));
 };
 
+/** Opens the wallet tab in the running app and reads its balance; a reload would cut a receive short. */
 const balanceOf = async (page: Page) => {
-  const chat = routeOf(page);
-  await page.goto("/");
-  await expectRoute(page, "wallet");
-  const balance = await readBalanceSat(page);
-  await page.goto(`/${chat}`);
-  return balance;
+  await openRoute(page, "wallet");
+  return readBalanceSat(page);
 };
 
 test("a payment request is paid once and shown paid on both sides, and a recurring payment pays its first run once", async ({
@@ -120,7 +117,11 @@ test("a payment request is paid once and shown paid on both sides, and a recurri
     });
 
     await test.step("both still see it paid after a reload", async () => {
-      for (const account of [alice, bob]) {
+      for (const [account, peer] of [
+        [alice, "Bob Pay"],
+        [bob, "Alice Pay"],
+      ] as const) {
+        await openChatWith(account.page, peer);
         await account.page.reload();
         await expect(requestCard(account.page, "paid")).toHaveCount(1, {
           timeout: 60_000,
