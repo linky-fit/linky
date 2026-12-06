@@ -72,6 +72,12 @@ const balanceOf = async (page: Page) => {
   return readBalanceSat(page);
 };
 
+/** Reloads the page once and waits for the wallet to show `balance`, so a balance read live is the one the wallet keeps. */
+const expectBalanceAfterReload = async (page: Page, balance: number) => {
+  await page.reload();
+  await expect.poll(() => balanceOf(page)).toBe(balance);
+};
+
 test("a payment request is paid once and shown paid on both sides, and a recurring payment pays its first run once", async ({
   browser,
 }) => {
@@ -116,16 +122,17 @@ test("a payment request is paid once and shown paid on both sides, and a recurri
       await expect.poll(() => balanceOf(bob.page), { timeout: 60_000 }).toBe(2);
     });
 
-    await test.step("both still see it paid after a reload", async () => {
-      for (const [account, peer] of [
-        [alice, "Bob Pay"],
-        [bob, "Alice Pay"],
+    await test.step("both still see it paid and keep their balances after a reload", async () => {
+      for (const [account, peer, balance] of [
+        [alice, "Bob Pay", 46],
+        [bob, "Alice Pay", 2],
       ] as const) {
         await openChatWith(account.page, peer);
         await account.page.reload();
         await expect(requestCard(account.page, "paid")).toHaveCount(1, {
           timeout: 60_000,
         });
+        await expect.poll(() => balanceOf(account.page)).toBe(balance);
       }
     });
 
@@ -163,8 +170,8 @@ test("a payment request is paid once and shown paid on both sides, and a recurri
       await expect(visible(alice.page, "recurring-runs-count")).toContainText(
         "1",
       );
-      expect(await balanceOf(alice.page)).toBe(aliceAfter);
-      expect(await balanceOf(bob.page)).toBe(bobAfter);
+      await expectBalanceAfterReload(alice.page, aliceAfter);
+      await expectBalanceAfterReload(bob.page, bobAfter);
     });
     for (const watcher of errors) watcher.assertClean();
   } finally {
@@ -279,10 +286,14 @@ test("a proxy payment typed in by hand is accepted, paid at the bank and settled
       await expect
         .poll(() => balanceOf(payer.page), { timeout: 60_000 })
         .toBeGreaterThanOrEqual(38);
-      expect(await balanceOf(payer.page)).toBeLessThanOrEqual(40);
-      const spent = offererBefore - (await balanceOf(offerer.page));
+      const payerAfter = await balanceOf(payer.page);
+      expect(payerAfter).toBeLessThanOrEqual(40);
+      const offererAfter = await balanceOf(offerer.page);
+      const spent = offererBefore - offererAfter;
       expect(spent).toBeGreaterThanOrEqual(40);
       expect(spent).toBeLessThan(80);
+      await expectBalanceAfterReload(payer.page, payerAfter);
+      await expectBalanceAfterReload(offerer.page, offererAfter);
     });
     for (const watcher of errors) watcher.assertClean();
   } finally {
