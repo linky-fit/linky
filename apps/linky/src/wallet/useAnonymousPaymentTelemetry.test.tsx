@@ -147,6 +147,16 @@ describe("useAnonymousPaymentTelemetry", () => {
     expect(readBuffer()).toEqual([]);
   });
 
+  it("keeps an event a payment queued while the flush awaited the outbox", async () => {
+    queue(pendingEvent("event-1"));
+    enqueuePaymentTelemetry.mockImplementation(async () => {
+      queue(pendingEvent("event-2"), ...readBuffer());
+      return Exit.succeed(OutboxJobId.make("job-1"));
+    });
+    await mount();
+    expect(readBuffer().map((event) => event.id)).toEqual(["event-2"]);
+  });
+
   it("drops an event that can never be encoded", async () => {
     queue({ ...pendingEvent("event-1"), createdAtSec: -1 });
     await mount();
