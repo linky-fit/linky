@@ -339,6 +339,63 @@ const boundedWipe = async <T>(
 };
 
 /**
+ * Runs `task` holding the wallet-work lock exclusively, so no tab runs wallet
+ * work and none starts meanwhile; rejects with an AbortError when other tabs
+ * keep theirs for 30 s or `stop` aborts first.
+ */
+const lockOutWalletWork = <T>(
+  stop: AbortSignal,
+  task: () => Promise<T>,
+): Promise<T> => {
+  // Safari before 17.4 has no AbortSignal.any.
+  const waiting = new AbortController();
+  const stopWaiting = () => waiting.abort();
+  const timer = window.setTimeout(stopWaiting, WIPE_WALLET_LOCK_TIMEOUT_MS);
+  stop.addEventListener("abort", stopWaiting);
+  return navigator.locks
+    .request(
+      WALLET_WORK_LOCK_NAME,
+      { mode: "exclusive", signal: waiting.signal },
+      () => {
+        window.clearTimeout(timer);
+        return task();
+      },
+    )
+    .finally(() => {
+      window.clearTimeout(timer);
+      stop.removeEventListener("abort", stopWaiting);
+    });
+};
+
+/**
+ * Runs a pending sign-out's wipe once no tab runs wallet work and none starts
+ * meanwhile, so a payment in any tab completes or fails before its identity
+ * goes; when other tabs keep wallet work running for 30 s, fails asking to let
+ * it finish, and the next start tries again.
+ */
+export const holdWalletWorkForSignOut = async (
+  wipe: () => Promise<void>,
+): Promise<void> => {
+  pauseBoot();
+  let granted = false;
+  try {
+    if (typeof navigator.locks?.request !== "function") return await wipe();
+    return await lockOutWalletWork(new AbortController().signal, () => {
+      granted = true;
+      return wipe();
+    });
+  } catch (error) {
+    if (!granted && error instanceof DOMException)
+      throw new Error(
+        "A payment in another Linky tab is still running. Let it finish or close that tab, then reload to finish logging out.",
+      );
+    throw error;
+  } finally {
+    resumeBoot();
+  }
+};
+
+/**
  * Runs a local data wipe once no tab runs wallet work and none starts
  * meanwhile; when other tabs keep it for 30 s, fails asking to close them.
  */
@@ -367,30 +424,11 @@ export const holdWalletWorkForWipe = async <T>(
     return await navigator.locks.request(
       "linky.evoluWipe",
       { signal: pageHidden.signal },
-      () => {
-        // Stops waiting after 30 s or once the page is cached; Safari before 17.4 has no AbortSignal.any.
-        const waiting = new AbortController();
-        const stopWaiting = () => waiting.abort();
-        const timer = window.setTimeout(
-          stopWaiting,
-          WIPE_WALLET_LOCK_TIMEOUT_MS,
-        );
-        pageHidden.signal.addEventListener("abort", stopWaiting);
-        return navigator.locks
-          .request(
-            WALLET_WORK_LOCK_NAME,
-            { mode: "exclusive", signal: waiting.signal },
-            () => {
-              granted = true;
-              window.clearTimeout(timer);
-              return boundedWipe(wipe, pageHidden.signal);
-            },
-          )
-          .finally(() => {
-            window.clearTimeout(timer);
-            pageHidden.signal.removeEventListener("abort", stopWaiting);
-          });
-      },
+      () =>
+        lockOutWalletWork(pageHidden.signal, () => {
+          granted = true;
+          return boundedWipe(wipe, pageHidden.signal);
+        }),
     );
   } catch (error) {
     if (pageHidden.signal.aborted) return new Promise<never>(() => {});
