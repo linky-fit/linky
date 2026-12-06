@@ -57,6 +57,10 @@ export const createSeedIdentity = async (): Promise<SeedIdentity> => {
   };
 };
 
+/**
+ * Signs `page` in as `identity` at its first load, as a restore writes it:
+ * once, so a later identity switch is not reverted at the next load.
+ */
 export const setSeedLoginStorage = async (
   page: Page,
   identity: SeedIdentity,
@@ -64,6 +68,9 @@ export const setSeedLoginStorage = async (
   await page.addInitScript(
     ([share, nsec, evoluMnemonic, cashuMnemonic]) => {
       try {
+        const writtenKey = "linky.test.seed-login-written";
+        if (sessionStorage.getItem(writtenKey) === "1") return;
+        sessionStorage.setItem(writtenKey, "1");
         localStorage.setItem("linky.nostr_slip39_seed", share);
         localStorage.setItem("linky.nostr_nsec", nsec);
         localStorage.setItem("linky.initialMnemonic", evoluMnemonic);
