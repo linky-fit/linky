@@ -13,14 +13,19 @@ import {
 } from "./logoutWipe.web";
 import { mirrorPushNsecBestEffort } from "./pushNsecMirror.web";
 import { clearStoredPushNsec } from "./pushNsecStorage.web";
+import {
+  SIGN_OUT_WALLET_WORK_WAIT_MS,
+  walletWorkSettlesWithin,
+} from "./walletWork";
 
 export { isLogoutPending as isSignOutPending };
 
 /**
  * Finishes a sign-out an earlier page started, once no tab runs wallet work;
  * with none, reloads when another tab signs out, once this tab's wallet work
- * finished with every lease it takes. A wipe that fails or is cut short
- * leaves the sign-out pending for the next start.
+ * finished with every lease it takes, or after 30 s, when the reload still
+ * waits for what runs but refuses new leases. A wipe that fails or is cut
+ * short leaves the sign-out pending for the next start.
  */
 export const finishPendingSignOut = async (
   ports: PlatformPorts,
@@ -28,9 +33,10 @@ export const finishPendingSignOut = async (
   if (!isLogoutPending()) {
     const { lifecycle } = ports;
     onLogoutInAnotherTab(() => {
-      void (lifecycle.walletWorkSettled?.() ?? Promise.resolve()).then(
-        lifecycle.reload,
-      );
+      void walletWorkSettlesWithin(
+        lifecycle,
+        SIGN_OUT_WALLET_WORK_WAIT_MS,
+      ).then(lifecycle.reload);
     });
     return "none";
   }

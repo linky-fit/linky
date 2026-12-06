@@ -1,4 +1,18 @@
 import type { LifecyclePort } from "@linky-fit/linky-core/platform/ports";
+import { sleep } from "@linky-fit/linky-core/utils/time";
+
+/** How long a sign-out waits for running wallet work, in the tab that signs out and in every other. */
+export const SIGN_OUT_WALLET_WORK_WAIT_MS = 30_000;
+
+/** True once no wallet work runs, false when `ms` passed first. */
+export const walletWorkSettlesWithin = (
+  lifecycle: Pick<LifecyclePort, "walletWorkSettled">,
+  ms: number,
+): Promise<boolean> =>
+  Promise.race([
+    (lifecycle.walletWorkSettled?.() ?? Promise.resolve()).then(() => true),
+    sleep(ms).then(() => false),
+  ]);
 
 /**
  * Wallet work in this JS context: a restart waits until every running wallet
