@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AvatarPhoto } from "./avatar-photo.tsx";
+import { clearAvatarPhotoCache } from "./avatar-photo-cache.ts";
 
 const first = "https://avatars.example/first.svg";
 const second = "https://avatars.example/second.svg";
@@ -27,6 +28,7 @@ const roots: Root[] = [];
 afterEach(async () => {
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   answers.clear();
+  clearAvatarPhotoCache();
   document.body.innerHTML = "";
 });
 

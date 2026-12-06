@@ -1,4 +1,11 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Dimensions } from "react-native";
 import type { TourTarget } from "./guided-tour";
 import { measureInWindow, revealInWindow } from "./tour-measure";
@@ -19,13 +26,43 @@ export const TourScopeContext = createContext(true);
 export function useTourTarget(name: string | undefined) {
   const registry = useContext(TourRegistryContext);
   const active = useContext(TourScopeContext);
-  // Tamagui composes a component's refs once, so the ref stays the same and registration follows in an effect.
-  const [node, setNode] = useState<object | null>(null);
-  useEffect(
-    () =>
-      node && registry && active && name ? registry.add(name, node) : undefined,
-    [active, name, node, registry],
+  const nodeRef = useRef<object | null>(null);
+  const unregisterRef = useRef<(() => void) | null>(null);
+  const latestRef = useRef({ active, name, registry });
+
+  const sync = useCallback(() => {
+    unregisterRef.current?.();
+    unregisterRef.current = null;
+    const {
+      active: isActive,
+      name: targetName,
+      registry: reg,
+    } = latestRef.current;
+    const node = nodeRef.current;
+    if (node && reg && isActive && targetName) {
+      unregisterRef.current = reg.add(targetName, node);
+    }
+  }, []);
+
+  // Tamagui composes a component's refs once, so this callback stays stable without triggering a state re-render.
+  const setNode = useCallback(
+    (node: object | null) => {
+      if (nodeRef.current === node) return;
+      nodeRef.current = node;
+      sync();
+    },
+    [sync],
   );
+
+  useEffect(() => {
+    latestRef.current = { active, name, registry };
+    sync();
+    return () => {
+      unregisterRef.current?.();
+      unregisterRef.current = null;
+    };
+  }, [active, name, registry, sync]);
+
   return name && registry ? setNode : undefined;
 }
 

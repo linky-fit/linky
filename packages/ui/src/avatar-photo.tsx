@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { SvgXml } from "react-native-svg";
 import { Image } from "tamagui";
+import { fetchCachedSvg, getCachedSvg } from "./avatar-photo-cache";
 
 export interface AvatarPhotoProps {
   uri: string;
@@ -15,29 +16,29 @@ const isSvgUri = (uri: string): boolean => {
   }
 };
 
-const fetchSvg = async (uri: string): Promise<string> => {
-  const response = await fetch(uri);
-  if (!response.ok) throw new Error(`${uri} answered ${response.status}`);
-  return response.text();
-};
-
 /** Draws the SVG at `uri`, ignoring answers to the requests of earlier `uri`s. */
 function SvgPhoto({ uri, onError }: AvatarPhotoProps) {
-  const [xml, setXml] = useState<string | null>(null);
+  const cached = getCachedSvg(uri);
+  const [loaded, setLoaded] = useState<{
+    readonly uri: string;
+    readonly xml: string;
+  } | null>(null);
   const onErrorRef = useRef(onError);
   useEffect(() => {
     onErrorRef.current = onError;
   });
   useEffect(() => {
+    if (getCachedSvg(uri) !== undefined) return;
     let current = true;
-    fetchSvg(uri).then(
-      (text) => current && setXml(text),
+    fetchCachedSvg(uri).then(
+      (text) => current && setLoaded({ uri, xml: text }),
       () => current && onErrorRef.current(),
     );
     return () => {
       current = false;
     };
   }, [uri]);
+  const xml = cached ?? (loaded?.uri === uri ? loaded.xml : null);
   return <SvgXml xml={xml} width="100%" height="100%" />;
 }
 
