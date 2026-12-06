@@ -56,7 +56,14 @@ const MeltQuoteChange = Schema.Struct({
     Schema.NullOr(Schema.Array(Schema.Struct({ amount: Schema.Number }))),
   ),
 });
-const MeltRequest = Schema.Struct({ quote: Schema.String });
+const Amounts = Schema.Array(Schema.Struct({ amount: Schema.Number }));
+const SwapRequest = Schema.Struct({ inputs: Amounts, outputs: Amounts });
+const sumOf = (items: ReadonlyArray<{ readonly amount: number }>) =>
+  items.reduce((sum, { amount }) => sum + amount, 0);
+const MeltRequest = Schema.Struct({
+  quote: Schema.String,
+  inputs: Schema.Array(Schema.Struct({ amount: Schema.Number })),
+});
 const Melts = Schema.Array(
   Schema.Struct({
     status: Schema.String,
@@ -323,6 +330,9 @@ test("a device of the released build switches to this one and back without losin
     let holdTopUp = false;
     let holdMelt = false;
     let meltQuote: string | null = null;
+    let meltInputs = 0;
+    // Fees of the swaps the payment makes before its melt, by what each request sent and asked back.
+    let paymentSwapFees: number | null = null;
     let meltReachedMint = () => {};
     const meltPaid = new Promise<void>(
       (resolve) => (meltReachedMint = resolve),
@@ -347,11 +357,22 @@ test("a device of the released build switches to this one and back without losin
     await context.route(`${mintUrl}/v1/melt/quote/bolt11/*`, async (route) =>
       holdMelt && (await heldForRelease()) ? route.abort() : route.continue(),
     );
+    await context.route(`${mintUrl}/v1/swap`, async (route) => {
+      if (paymentSwapFees !== null) {
+        const swap = Schema.decodeUnknownSync(SwapRequest)(
+          route.request().postDataJSON(),
+        );
+        paymentSwapFees += sumOf(swap.inputs) - sumOf(swap.outputs);
+      }
+      await route.continue();
+    });
     await context.route(`${mintUrl}/v1/melt/bolt11`, async (route: Route) => {
       if (meltQuote !== null) return route.continue();
-      meltQuote = Schema.decodeUnknownSync(MeltRequest)(
+      const melt = Schema.decodeUnknownSync(MeltRequest)(
         route.request().postDataJSON(),
-      ).quote;
+      );
+      meltQuote = melt.quote;
+      meltInputs = sumOf(melt.inputs);
       holdMelt = true;
       // The mint pays; its answer never reaches the released build.
       await route.fetch();
@@ -388,8 +409,9 @@ test("a device of the released build switches to this one and back without losin
 
       await releaseIssueToken(page, 20);
       await page.goto("/#wallet");
-      await expect.poll(() => readBalanceSat(page)).toBeLessThan(281);
-      releaseBalance = await readBalanceSat(page);
+      // 300 less the 20 sat token and the local mint's 1 sat fee on its inputs.
+      releaseBalance = 279;
+      await expect.poll(() => readBalanceSat(page)).toBe(releaseBalance);
 
       holdTopUp = true;
       for (const socket of mintSockets) await socket.close();
@@ -401,6 +423,7 @@ test("a device of the released build switches to this one and back without losin
         })
         .toBe("PAID");
 
+      paymentSwapFees = 0;
       await releasePay(page, payment.request);
       await meltPaid;
       expect(await quoteStateAt(mintUrl, "melt", meltQuote ?? "")).toBe("PAID");
@@ -408,18 +431,11 @@ test("a device of the released build switches to this one and back without losin
         "PAID",
       );
       await page.goto("/#wallet");
-      // The held inputs leave the shown balance once the wallet refreshed, and it stays there while the payment is in flight.
-      let shown = -1;
-      await expect
-        .poll(async () => {
-          const previous = shown;
-          shown = await readBalanceSat(page);
-          return shown === previous && shown <= releaseBalance - 30;
-        })
-        .toBe(true);
-      inFlightBalance = shown;
+      // The inputs the melt request sent the mint are held while the payment is in flight; a swap before it cost its fee.
+      inFlightBalance = releaseBalance - (paymentSwapFees ?? 0) - meltInputs;
+      await expect.poll(() => readBalanceSat(page)).toBe(inFlightBalance);
       console.log(
-        `[handover] released build: ${releaseBalance} sat before the payment, ${inFlightBalance} sat shown while it is in flight`,
+        `[handover] released build: ${releaseBalance} sat before the payment, ${inFlightBalance} sat shown while it is in flight (melt inputs ${meltInputs} sat, swap fees ${paymentSwapFees ?? 0} sat)`,
       );
       expect(origin.notFound).toEqual([]);
       await testInfo.attach("the released build before the switch", {
