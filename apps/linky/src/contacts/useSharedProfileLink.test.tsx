@@ -65,6 +65,7 @@ const makeParams = (overrides: Partial<Params> = {}): Params => ({
   saveNpubContact: vi.fn((npub: string) => ({
     contact: { id: contactId, npub },
     created: true,
+    restored: false,
     npub,
   })),
   setChatDraftOf: vi.fn(),
@@ -142,6 +143,7 @@ describe("opening a shared profile link", () => {
       saveNpubContact: vi.fn((npub: string) => ({
         contact: { id: contactId, npub },
         created: false,
+        restored: false,
         npub,
       })),
     });

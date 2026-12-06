@@ -79,7 +79,12 @@ export const useSharedProfileLink = ({
           normalizeNpubIdentifier(contact.npub ?? "") === pendingNpub,
       );
       const saved = existing
-        ? { contact: existing, created: false, npub: pendingNpub }
+        ? {
+            contact: existing,
+            created: false,
+            restored: false,
+            npub: pendingNpub,
+          }
         : saveNpubContact(pendingNpub);
       if (!saved) return;
       if (saved.created) {

@@ -115,6 +115,8 @@ export const contactsCommandsAtom = Atom.readable((get) =>
 export interface SavedNpubContact {
   readonly contact: ContactRowLike & { readonly id: ContactId };
   readonly created: boolean;
+  /** A deleted contact this save brought back. */
+  readonly restored: boolean;
   readonly npub: string;
 }
 
@@ -156,12 +158,13 @@ export const saveNpubContactAtom = Atom.keepAlive(
             );
           if (existing) {
             // A deleted contact comes back instead of being saved twice.
-            if (isDeletedContact(existing))
-              void commands.restoreContact(existing.id);
-            return { contact: existing, created: false, npub };
+            const restored = isDeletedContact(existing);
+            if (restored) void commands.restoreContact(existing.id);
+            return { contact: existing, created: false, restored, npub };
           }
           const pendingContact = pending.get(npub);
-          if (pendingContact) return { ...pendingContact, created: false };
+          if (pendingContact)
+            return { ...pendingContact, created: false, restored: false };
           const bestName =
             get.registry.get(unknownNamesAtom)[npub] ??
             deriveDefaultProfile(npub, get.registry.get(displayPrefsAtom).lang)
@@ -171,7 +174,7 @@ export const saveNpubContactAtom = Atom.keepAlive(
             name: (bestName ?? "").trim() || formatShortNpub(npub),
             npub,
           };
-          const saved = { contact: row, created: true, npub };
+          const saved = { contact: row, created: true, restored: false, npub };
           pending.set(npub, saved);
           void runWrite(contactsRepository.insert(row)).then((outcome) => {
             if (outcome.ok) return;

@@ -4,12 +4,13 @@ import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { RegistryContext } from "@linky-fit/linkstr-react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useNpubMessageContacts } from "@linky-fit/linky-core/react/contacts/useNpubMessageContacts";
+import { useSaveNpubContact } from "@linky-fit/linky-core/react/contacts/useSaveNpubContact";
 import { contactsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
 import { statusAtom } from "@linky-fit/linky-core/state/shell/status";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { Effect } from "effect";
 import { AtomRegistry } from "effect/reactivity";
-import { act, useLayoutEffect } from "react";
+import { act, useLayoutEffect, useMemo } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import {
@@ -41,11 +42,17 @@ const mount = async () => {
   const contacts = await Effect.runPromise(
     AtomRegistry.getResult(registry, contactsRepositoryAtom),
   );
-  const hook: { current: ReturnType<typeof useNpubMessageContacts> | null } = {
-    current: null,
-  };
+  const hook: {
+    current:
+      | (ReturnType<typeof useNpubMessageContacts> & {
+          save: ReturnType<typeof useSaveNpubContact>;
+        })
+      | null;
+  } = { current: null };
   const Probe = () => {
-    const value = useNpubMessageContacts();
+    const contacts = useNpubMessageContacts();
+    const save = useSaveNpubContact();
+    const value = useMemo(() => ({ ...contacts, save }), [contacts, save]);
     useLayoutEffect(() => {
       hook.current = value;
     }, [value]);
@@ -117,6 +124,29 @@ describe("useNpubMessageContacts", () => {
           messageId: "message-1",
         }),
       }),
+    );
+    await view.unmount();
+  });
+
+  it("offers the group only to the contacts it saved, not to one another action saved meanwhile", async () => {
+    const view = await mount();
+    await act(async () => {
+      view.current().save(alice);
+      view.current().addNpubMessageContacts([alice, bob], "message-1");
+    });
+    expect(view.current().contactsGroupAssignment).toMatchObject({
+      contactCount: 1,
+    });
+    expect(view.registry.get(statusAtom)).toBe("Contacts saved (1).");
+    await act(async () => {
+      view.current().contactsGroupAssignment?.onAssign("Friends");
+    });
+    await vi.waitFor(async () =>
+      expect(
+        Object.fromEntries(
+          (await rows(view.contacts)).map((row) => [row.npub, row.groupName]),
+        ),
+      ).toEqual({ [alice]: null, [bob]: "Friends" }),
     );
     await view.unmount();
   });
