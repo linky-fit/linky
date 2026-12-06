@@ -1,7 +1,10 @@
+import { IDENTITY_SECRET_KEYS } from "@linky-fit/linky-core/platform/identitySecrets";
 import { sleep } from "@linky-fit/linky-core/utils/time";
+import { IDENTITY_SWITCH_PENDING_STORAGE_KEY } from "../settings/identity/storedIdentitySwitch";
 import {
   safeLocalStorageClear,
   safeLocalStorageGet,
+  safeLocalStorageRemove,
   safeSessionStorageClear,
   tryLocalStorageSet,
 } from "./browserStorage.web";
@@ -87,6 +90,12 @@ const unregisterServiceWorkers = async (): Promise<void> => {
 };
 
 const wipeSiteData = async (deadline: number): Promise<void> => {
+  // The identity goes first, so a wipe another tab cuts short leaves no secret behind.
+  for (const key of [
+    ...IDENTITY_SECRET_KEYS,
+    IDENTITY_SWITCH_PENDING_STORAGE_KEY,
+  ])
+    safeLocalStorageRemove(key);
   await unregisterServiceWorkers();
   await deleteCacheStorage();
   await untilDeadline(deadline, removeOpfsEntries);

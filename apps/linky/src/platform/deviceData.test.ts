@@ -215,7 +215,7 @@ describe("a sign-out while wallet work runs", () => {
     expect(localStorage.length).toBe(0);
   });
 
-  it("cut short by a reload in the middle of the wipe: stays pending and finishes at the next start", async () => {
+  it("cut short by a reload in the middle of the wipe: removes the identity first, stays pending and finishes at the next start", async () => {
     vi.useFakeTimers();
     signIn();
     await wipeDeviceData(browserRegistry().registry);
@@ -228,7 +228,9 @@ describe("a sign-out while wallet work runs", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     await failure;
     expect(isLogoutPending()).toBe(true);
-    expect(signedIn()).toBe(true);
+    expect(
+      IDENTITY_SECRET_KEYS.filter((key) => localStorage.getItem(key) !== null),
+    ).toEqual([]);
 
     opfs.locked = false;
     vi.useRealTimers();

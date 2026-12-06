@@ -15,6 +15,8 @@ import { localStorageKv } from "./browserStorage.web";
 const opfsEntries = new Set<string>();
 const indexedDbs = new Set<string>();
 let opfsLocked = false;
+/** The stored nsec each time an OPFS entry was being removed. */
+const nsecAtOpfsRemoval: Array<string | null> = [];
 
 const stubGlobal = (target: object, key: string, value: unknown) =>
   Object.defineProperty(target, key, { value, configurable: true });
@@ -23,6 +25,7 @@ beforeEach(() => {
   opfsEntries.clear();
   indexedDbs.clear();
   opfsLocked = false;
+  nsecAtOpfsRemoval.length = 0;
   stubGlobal(navigator, "locks", {
     request: (_name: string, callback: () => Promise<void>) => callback(),
   });
@@ -33,6 +36,7 @@ beforeEach(() => {
           yield* [...opfsEntries];
         },
         removeEntry: (name: string) => {
+          nsecAtOpfsRemoval.push(localStorage.getItem("linky.nostr_nsec"));
           if (opfsLocked) {
             return Promise.reject(
               new DOMException("in use", "NoModificationAllowedError"),
@@ -111,6 +115,10 @@ describe("finishPendingLogout", () => {
     opfsLocked = true;
     markLogoutPending();
 
+    localStorage.setItem("linky.nostr_nsec", "nsec1...");
+    localStorage.setItem("linky.nostr_slip39_seed", "seed words");
+    localStorage.setItem("linky.cashu_bip85_mnemonic", "cashu words");
+
     const result = finishPendingLogout();
     const assertion = expect(result).rejects.toThrow("Close other Linky tabs");
     await vi.advanceTimersByTimeAsync(11_000);
@@ -118,6 +126,16 @@ describe("finishPendingLogout", () => {
 
     expect(isLogoutPending()).toBe(true);
     expect(opfsEntries.size).toBe(1);
+    // The identity went before the database files were touched.
+    expect(nsecAtOpfsRemoval.length).toBeGreaterThan(0);
+    expect(nsecAtOpfsRemoval.every((nsec) => nsec === null)).toBe(true);
+    expect(
+      [
+        "linky.nostr_nsec",
+        "linky.nostr_slip39_seed",
+        "linky.cashu_bip85_mnemonic",
+      ].map((key) => localStorage.getItem(key)),
+    ).toEqual([null, null, null]);
   });
 
   it("finishes once the other tab lets go of the database", async () => {
