@@ -1,3 +1,12 @@
+import {
+  blossomServerUrlFromEnv,
+  evoluRelayDefaultsFromEnv,
+  mainMintUrlFromEnv,
+  npubCashServersFromEnv,
+  pushServerUrlFromEnv,
+} from "@linky-fit/linky-core/platform/appConfig";
+import { parseOnchainOperator } from "@linky-fit/linky-core/lib/onchainOperator";
+
 /**
  * Stops a hosted web build whose environment is unfit to ship. Vercel's build
  * command runs it (`build:deploy`), and `build` with `--if-hosted`, which
@@ -5,18 +14,54 @@
  *
  * The target comes from VERCEL_TARGET_ENV: `production`, a pull request's or
  * branch's `preview`, or the custom environment `nightly` that deploys `main`.
- * Test hooks never ship; production and nightly need the operator's npub for
- * on-chain transfers and never take plain ws:// relays on localhost.
+ * Test hooks never ship; production and nightly need a valid operator npub
+ * for on-chain transfers, never take plain ws:// relays on localhost, and
+ * ship each value the Vite releases built with under its `VITE_*` name.
  */
 const TARGETS = ["production", "nightly", "preview"] as const;
 type Target = (typeof TARGETS)[number];
 
+type Env = Readonly<Record<string, string | undefined>>;
+
 const isTarget = (value: string | undefined): value is Target =>
   TARGETS.some((target) => target === value);
 
-export const deployEnvProblems = (
-  env: Readonly<Record<string, string | undefined>>,
-): ReadonlyArray<string> => {
+/** Each variable the app reads, with the names the Vite releases read it under; the first non-empty one won there. */
+const VITE_NAMES = {
+  EXPO_PUBLIC_NOSTR_RELAYS: ["VITE_NOSTR_RELAYS"],
+  EXPO_PUBLIC_NOSTR_SEARCH_RELAYS: ["VITE_NOSTR_SEARCH_RELAYS"],
+  EXPO_PUBLIC_EVOLU_SERVER_URLS: ["VITE_EVOLU_SERVER_URLS"],
+  EXPO_PUBLIC_MAIN_MINT_URL: ["VITE_MAIN_MINT_URL"],
+  EXPO_PUBLIC_PUSH_SERVER_URL: [
+    "VITE_PUSH_SERVER_URL",
+    "VITE_NOTIFICATION_SERVER_URL",
+  ],
+  EXPO_PUBLIC_BLOSSOM_SERVER_URL: ["VITE_BLOSSOM_SERVER_URL"],
+  EXPO_PUBLIC_NPUB_CASH_SERVER_URL: ["VITE_NPUB_CASH_SERVER_URL"],
+  EXPO_PUBLIC_NPUB_CASH_UPSTREAM_URL: ["VITE_NPUB_CASH_UPSTREAM_URL"],
+  EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB: ["VITE_ONCHAIN_OPERATOR_NPUB"],
+} as const;
+
+const missedViteValues = (env: Env, target: Target): ReadonlyArray<string> =>
+  Object.entries(VITE_NAMES).flatMap(([name, viteNames]) => {
+    const set = viteNames.filter((viteName) => env[viteName] !== undefined);
+    if (set.length === 0) return [];
+    const viteValue = set.map((viteName) => env[viteName]).find(Boolean) ?? "";
+    return env[name] === viteValue
+      ? []
+      : [`${name} must equal ${set.join(" or ")} for ${target}`];
+  });
+
+const operatorProblems = (env: Env, target: Target): ReadonlyArray<string> => {
+  const npub = env["EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB"];
+  if (!npub?.trim())
+    return [`EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB is not set for ${target}`];
+  return parseOnchainOperator(npub) === null
+    ? [`EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB is not a valid npub for ${target}`]
+    : [];
+};
+
+export const deployEnvProblems = (env: Env): ReadonlyArray<string> => {
   const target = env["VERCEL_TARGET_ENV"];
   const e2e = env["EXPO_PUBLIC_E2E"]
     ? ["EXPO_PUBLIC_E2E must be unset on a hosted build"]
@@ -31,26 +76,54 @@ export const deployEnvProblems = (
   if (target === "preview") return e2e;
   return [
     ...e2e,
-    ...(env["EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB"]?.trim()
-      ? []
-      : [`EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB is not set for ${target}`]),
+    ...operatorProblems(env, target),
     ...(env["EXPO_PUBLIC_ALLOW_INSECURE_LOCALHOST_RELAYS"]
       ? [
           `EXPO_PUBLIC_ALLOW_INSECURE_LOCALHOST_RELAYS must be unset for ${target}`,
         ]
       : []),
+    ...missedViteValues(env, target),
   ];
 };
 
 /** The problems of a build that runs on Vercel, which sets `VERCEL`; none elsewhere. */
-export const hostedDeployEnvProblems = (
-  env: Readonly<Record<string, string | undefined>>,
-): ReadonlyArray<string> => (env["VERCEL"] ? deployEnvProblems(env) : []);
+export const hostedDeployEnvProblems = (env: Env): ReadonlyArray<string> =>
+  env["VERCEL"] ? deployEnvProblems(env) : [];
+
+const listOrDefault = (urls: ReadonlyArray<string>): string =>
+  urls.length > 0 ? urls.join(", ") : "none set, the app's recommended list";
+
+const urlsOf = (value: string | undefined): ReadonlyArray<string> =>
+  (value ?? "")
+    .split(",")
+    .map((url) => url.trim())
+    .filter(Boolean);
+
+/** The public endpoints and key the build ships, as the app reads them from `env`. */
+export const deployedEndpoints = (env: Env): ReadonlyArray<string> => {
+  const npubCash = npubCashServersFromEnv(
+    env["EXPO_PUBLIC_NPUB_CASH_SERVER_URL"],
+    env["EXPO_PUBLIC_NPUB_CASH_UPSTREAM_URL"],
+  );
+  return [
+    `Nostr relays: ${listOrDefault(urlsOf(env["EXPO_PUBLIC_NOSTR_RELAYS"]))}`,
+    `Nostr search relays: ${listOrDefault(urlsOf(env["EXPO_PUBLIC_NOSTR_SEARCH_RELAYS"]))}`,
+    `Evolu servers: ${listOrDefault(evoluRelayDefaultsFromEnv(env["EXPO_PUBLIC_EVOLU_SERVER_URLS"]))}`,
+    `Main mint: ${mainMintUrlFromEnv(env["EXPO_PUBLIC_MAIN_MINT_URL"])}`,
+    `npub.cash server: ${npubCash.serverUrl}`,
+    `npub.cash upstream: ${npubCash.upstreamUrl ?? "none"}`,
+    `Push server: ${pushServerUrlFromEnv(env["EXPO_PUBLIC_PUSH_SERVER_URL"])}`,
+    `Blossom server: ${blossomServerUrlFromEnv(env["EXPO_PUBLIC_BLOSSOM_SERVER_URL"])}`,
+    `On-chain operator: ${parseOnchainOperator(env["EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB"])?.npub ?? "none, on-chain transfers hidden"}`,
+  ];
+};
 
 if (import.meta.main) {
-  const problems = process.argv.includes("--if-hosted")
-    ? hostedDeployEnvProblems(process.env)
-    : deployEnvProblems(process.env);
-  for (const problem of problems) console.error(problem);
-  if (problems.length > 0) process.exit(1);
+  const hostedOnly = process.argv.includes("--if-hosted");
+  if (!hostedOnly || process.env["VERCEL"]) {
+    for (const line of deployedEndpoints(process.env)) console.log(line);
+    const problems = deployEnvProblems(process.env);
+    for (const problem of problems) console.error(problem);
+    if (problems.length > 0) process.exit(1);
+  }
 }
