@@ -1,10 +1,3 @@
-import { holdingWalletWork } from "@linky-fit/linky-core/platform/holdingWalletWork";
-import {
-  makeStorageKeyValueStore,
-  type SyncStorage,
-} from "@linky-fit/linky-core/platform/storageKeyValueStore";
-import { testPlatformPorts } from "@linky-fit/linky-core/testing/appRegistry";
-import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { makeTabLock, makeWalletWork } from "./walletWork";
 import { makeWebLocks } from "../../test/webLocks";
@@ -50,74 +43,6 @@ describe("makeWalletWork", () => {
 
     await expect(work.acquireWalletWorkGuard()).rejects.toThrow("restarting");
     release();
-  });
-});
-
-const memoryStorage = (): SyncStorage => {
-  const items = new Map<string, string>();
-  return {
-    getItem: (key) => items.get(key) ?? null,
-    setItem: (key, value) => void items.set(key, value),
-    removeItem: (key) => void items.delete(key),
-    keys: () => [...items.keys()],
-  };
-};
-
-/** The app's wallet work over the wallet store whose leases take its continuation, as the ports wire them, with new work already refused. */
-const refusedWallet = () => {
-  const restart = vi.fn();
-  const work = makeWalletWork(restart);
-  const store = makeStorageKeyValueStore({
-    storage: memoryStorage(),
-    acquireGuard: work.continueWalletWork,
-  });
-  const lease = (key: string) =>
-    Effect.runPromise(store.tryAcquireLease(key, 60_000));
-  const lifecycle = { ...testPlatformPorts().lifecycle, ...work };
-  return { restart, work, lease, lifecycle };
-};
-
-describe("wallet work admitted before new work is refused", () => {
-  it("takes the leases an admitted payment needs after the refusal and finishes, while a new payment is refused", async () => {
-    const { restart, work, lease } = refusedWallet();
-    const releasePayment = await work.acquireWalletWorkGuard();
-    work.refuseWalletWork();
-    work.reload();
-
-    expect(await lease("counter:mint")).not.toBeNull();
-    await expect(work.acquireWalletWorkGuard()).rejects.toThrow("restarting");
-    await flush();
-    expect(restart).not.toHaveBeenCalled();
-    releasePayment();
-    await flush();
-    expect(restart).not.toHaveBeenCalled();
-  });
-
-  it("refuses a lease once no admitted work runs", async () => {
-    const { work, lease } = refusedWallet();
-    work.refuseWalletWork();
-
-    expect(await lease("counter:mint")).toBeNull();
-  });
-
-  it("lets a recovery pass that was running finish its melt, and starts none after the refusal", async () => {
-    const { work, lease, lifecycle } = refusedWallet();
-    let reachTheMelt = () => {};
-    const atTheMelt = new Promise<void>((resolve) => (reachTheMelt = resolve));
-    const running = holdingWalletWork(lifecycle, async () => {
-      await atTheMelt;
-      return lease("melt:quote-1");
-    });
-    await flush();
-    work.refuseWalletWork();
-    reachTheMelt();
-    expect(await running).not.toBeNull();
-
-    const late = vi.fn(async () => "melted");
-    await expect(holdingWalletWork(lifecycle, late)).rejects.toThrow(
-      "restarting",
-    );
-    expect(late).not.toHaveBeenCalled();
   });
 });
 

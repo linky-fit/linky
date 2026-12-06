@@ -101,12 +101,6 @@ export interface LifecyclePort {
   /** Refuses new wallet work, as a pending reload does, until the returned resume runs. */
   readonly refuseWalletWork?: () => () => void;
   /**
-   * The guard of a step inside wallet work, a lease: while work admitted by
-   * `acquireWalletWorkGuard` runs, it is granted even once new work is
-   * refused or a reload is pending, so admitted work can finish.
-   */
-  readonly continueWalletWork?: () => Promise<() => void>;
-  /**
    * Runs `fn` unless a run under `key` is already going on in any tab or
    * process, and returns its result; `undefined` when it did not run.
    * `ttlMs` bounds a lock that has no process-scoped lease to fall back on.
