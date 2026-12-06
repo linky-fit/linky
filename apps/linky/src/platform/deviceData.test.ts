@@ -6,6 +6,7 @@ import {
 import {
   makeTestAppRegistry,
   memoryKv,
+  signedInSession,
   testPlatformPorts,
 } from "@linky-fit/linky-core/testing/appRegistry";
 import { NOSTR_NSEC_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
@@ -22,10 +23,11 @@ vi.mock("./buildInfo", () => ({ appCommit: "0123abc" }));
 
 const pushCopy = vi.hoisted(() => ({
   clear: vi.fn(async () => {}),
+  set: vi.fn<(nsec: string) => Promise<void>>(async () => {}),
 }));
 vi.mock("./pushNsecStorage.web", () => ({
   clearStoredPushNsec: pushCopy.clear,
-  setStoredPushNsec: async () => {},
+  setStoredPushNsec: pushCopy.set,
 }));
 
 const NSEC = "nsec1signedin";
@@ -65,6 +67,7 @@ let locks = makeWebLocks();
 
 beforeEach(() => {
   pushCopy.clear.mockClear();
+  pushCopy.set.mockClear();
   localStorage.clear();
   opfs.locked = false;
   locks = makeWebLocks();
@@ -118,6 +121,33 @@ describe("wipeDeviceData in a browser", () => {
     );
     expect(isLogoutPending()).toBe(false);
     expect(signedIn()).toBe(true);
+  });
+});
+
+describe("a sign-out the browser's storage does not keep", () => {
+  it("rejects, marks nothing and puts the worker's nsec copy back", async () => {
+    signIn();
+    const setItem = Storage.prototype.setItem;
+    const refuseMarker = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(function (this: Storage, key, value) {
+        if (key === "linky.logoutPending")
+          throw new DOMException("full", "QuotaExceededError");
+        setItem.call(this, key, value);
+      });
+    try {
+      await expect(
+        wipeDeviceData(
+          makeTestAppRegistry({ session: signedInSession({ nsec: NSEC }) }),
+        ),
+      ).rejects.toThrow("did not keep the logout");
+    } finally {
+      refuseMarker.mockRestore();
+    }
+    expect(isLogoutPending()).toBe(false);
+    expect(signedIn()).toBe(true);
+    expect(pushCopy.clear).toHaveBeenCalledOnce();
+    expect(pushCopy.set).toHaveBeenCalledExactlyOnceWith(NSEC);
   });
 });
 

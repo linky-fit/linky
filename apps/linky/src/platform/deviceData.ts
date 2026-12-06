@@ -1,4 +1,8 @@
 import type { PlatformPorts } from "@linky-fit/linky-core/platform/ports";
+import {
+  sessionAtom,
+  sessionSecrets,
+} from "@linky-fit/linky-core/state/session/session";
 import type { AtomRegistry } from "effect/reactivity";
 import { holdWalletWorkForSignOut } from "./bootGuard";
 import {
@@ -7,6 +11,7 @@ import {
   markLogoutPending,
   onLogoutInAnotherTab,
 } from "./logoutWipe.web";
+import { mirrorPushNsecBestEffort } from "./pushNsecMirror.web";
 import { clearStoredPushNsec } from "./pushNsecStorage.web";
 
 export { isLogoutPending as isSignOutPending };
@@ -31,11 +36,18 @@ export const finishPendingSignOut = async (
  * Marks the sign-out pending, which has every tab reload into the wipe once
  * its own wallet work settled; the wipe erases the identity with everything
  * else. The service worker's nsec copy goes first, its only removal in a
- * sign-out: when it cannot, nothing changes and the sign-out rejects.
+ * sign-out: when it cannot, nothing changes and the sign-out rejects. The
+ * marker goes last because other tabs act on it at once; when the storage
+ * does not keep it, the copy is put back and the sign-out rejects.
  */
-export const wipeDeviceData: (
+export const wipeDeviceData = async (
   registry: AtomRegistry.AtomRegistry,
-) => Promise<void> = async () => {
+): Promise<void> => {
   await clearStoredPushNsec();
-  markLogoutPending();
+  if (markLogoutPending()) return;
+  const nsec = sessionSecrets(registry.get(sessionAtom))?.nsec;
+  if (nsec) await mirrorPushNsecBestEffort(nsec);
+  throw new Error(
+    "The browser's storage did not keep the logout, so it did not begin.",
+  );
 };
