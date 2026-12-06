@@ -18,6 +18,7 @@ import { HydrationGate } from "../src/HydrationGate";
 import { failBootstrap, signalAppMounted } from "../src/platform/bootGuard";
 import { DesktopSafeArea } from "../src/platform/DesktopSafeArea";
 import { SecretsUnavailableScreen } from "../src/SecretsUnavailableScreen";
+import { TopEdgeColor } from "../src/shell/TopEdgeColor";
 
 // Started once per JS context, before the first render asks for it.
 boot().then((booted) => {
@@ -81,12 +82,14 @@ function App({ booted }: { readonly booted: Booted }) {
     return (
       <UIProvider mode={mode}>
         <StatusBar style={mode === "dark" ? "light" : "dark"} />
+        <TopEdgeColor color={themes[mode].background} />
         <SecretsUnavailableScreen />
       </UIProvider>
     );
   return (
     <UIProvider mode={mode}>
       <StatusBar style={mode === "dark" ? "light" : "dark"} />
+      <TopEdgeColor color={themes[mode].background} />
       <AppLanguage />
       <HydrationGate active={booted.awaitingHydration}>
         <Stack
