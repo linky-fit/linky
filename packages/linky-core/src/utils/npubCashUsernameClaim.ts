@@ -3,6 +3,7 @@ import { getPayableLightningInvoice } from "@linky-fit/linkshu";
 import { getUnknownErrorMessage } from "./unknown";
 import { asNonEmptyString, asRecord } from "./validation";
 import { nowSeconds, sleep } from "./time";
+import type { PendingOwnAddressClaim } from "../state/contacts/ownAddressClaim";
 
 export const OWN_LIGHTNING_ADDRESS_DOMAIN = "linky.fit";
 const OWN_LIGHTNING_USERNAME_MIN_LENGTH = 3;
@@ -249,16 +250,120 @@ export const finalizeOwnLightningAddressClaim = async (args: {
 
 const CLAIM_CONFIRM_RETRY_DELAY_MS = 1_000;
 const CLAIM_CONFIRM_RETRY_LIMIT = 5;
+// npub.cash only mints the fee once its invoice is paid; a melt still unsettled this long after the invoice expired never paid it.
+const UNPAID_GIVE_UP_AFTER_EXPIRY_SEC = 24 * 60 * 60;
+// Messages after which npub.cash will never set the name for this payment token.
+const FINAL_CLAIM_MESSAGES = new Set([
+  USERNAME_TAKEN_MESSAGE,
+  "Invalid payment token",
+  "Forbidden!",
+]);
 
+/** What a purchase or a resume leaves: done, worth another try later, or over for good. */
+export type OwnLightningClaimOutcome =
+  | { readonly kind: "claimed" }
+  | { readonly kind: "pending"; readonly claim: PendingOwnAddressClaim }
+  | {
+      readonly kind: "failed";
+      /** False when npub.cash never saw the invoice paid, so nothing was spent. */
+      readonly paid: boolean;
+      readonly message: string;
+    };
+
+/** The username npub.cash has set for the signed identity; null for none, undefined when it did not answer. */
+export const fetchOwnNpubCashUsername = async (args: {
+  makeNip98AuthHeader: Nip98AuthHeaderFactory;
+  serverBaseUrl: string;
+}): Promise<string | null | undefined> => {
+  const url = `${args.serverBaseUrl.replace(/\/+$/, "")}/api/v1/info`;
+  try {
+    const response = await fetch(url, {
+      headers: { Authorization: await args.makeNip98AuthHeader(url, "GET") },
+    });
+    if (!response.ok) return undefined;
+    const root = await parseResponseJson(response);
+    if (root === null) return undefined;
+    return asNonEmptyString(root.username)?.toLowerCase() ?? null;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Sets a paid claim's name at npub.cash and saves it into the profile. The
+ * payment token never expires and npub.cash answers it the same way every
+ * time, so this can run again after any interruption without paying again.
+ * "Username already set" means this identity has a name: the claim succeeded
+ * only when that name is the claimed one.
+ */
+export const completeOwnLightningAddressClaim = async (args: {
+  claim: PendingOwnAddressClaim;
+  makeNip98AuthHeader: Nip98AuthHeaderFactory;
+  saveClaimedLightningAddress: (lightningAddress: string) => Promise<boolean>;
+  serverBaseUrl: string;
+}): Promise<OwnLightningClaimOutcome> => {
+  const { claim } = args;
+  const saved = async (): Promise<OwnLightningClaimOutcome> =>
+    (await args.saveClaimedLightningAddress(claim.lightningAddress))
+      ? { kind: "claimed" }
+      : { kind: "pending", claim: { ...claim, claimed: true } };
+  if (claim.claimed) return saved();
+
+  for (let attempt = 1; ; attempt += 1) {
+    const result = await finalizeOwnLightningAddressClaim({
+      makeNip98AuthHeader: args.makeNip98AuthHeader,
+      paymentToken: claim.paymentToken,
+      serverBaseUrl: args.serverBaseUrl,
+      username: claim.username,
+    });
+    switch (result.kind) {
+      case "success":
+        return saved();
+      case "already_set": {
+        const own = await fetchOwnNpubCashUsername(args);
+        if (own === claim.username) return saved();
+        return own === undefined
+          ? { kind: "pending", claim }
+          : {
+              kind: "failed",
+              paid: true,
+              message: USERNAME_ALREADY_SET_MESSAGE,
+            };
+      }
+      case "unpaid":
+        if (attempt < CLAIM_CONFIRM_RETRY_LIMIT) {
+          await sleep(CLAIM_CONFIRM_RETRY_DELAY_MS);
+          continue;
+        }
+        return nowSeconds() >
+          claim.invoiceExpiresAtSec + UNPAID_GIVE_UP_AFTER_EXPIRY_SEC
+          ? { kind: "failed", paid: false, message: INVOICE_UNPAID_MESSAGE }
+          : { kind: "pending", claim };
+      case "error":
+        return FINAL_CLAIM_MESSAGES.has(result.message)
+          ? { kind: "failed", paid: true, message: result.message }
+          : { kind: "pending", claim };
+    }
+  }
+};
+
+/**
+ * Pays an offered username and claims it. The claim is handed to
+ * `rememberClaim` before the melt starts and is resumable from then on;
+ * `rememberClaim` refusing the write stops the purchase unpaid.
+ */
 export const purchaseOwnLightningAddressClaim = async (args: {
   availableBalanceSat: number;
   makeNip98AuthHeader: Nip98AuthHeaderFactory;
   payLightningInvoiceWithCashu: (invoice: string) => Promise<boolean>;
   preview: OwnLightningClaimAvailableResult;
+  rememberClaim: (claim: PendingOwnAddressClaim | null) => boolean;
   saveClaimedLightningAddress: (lightningAddress: string) => Promise<boolean>;
   serverBaseUrl: string;
 }): Promise<
-  { kind: "cancelled" | "success" } | { kind: "error"; message: string }
+  | OwnLightningClaimOutcome
+  | { readonly kind: "cancelled" }
+  | { readonly kind: "error"; readonly message: string }
 > => {
   const { paymentToken, username, lightningAddress } = args.preview;
   const invoice = getPayableLightningInvoice(args.preview.invoice.invoice);
@@ -275,29 +380,26 @@ export const purchaseOwnLightningAddressClaim = async (args: {
   ) {
     return { kind: "error", message: "Insufficient balance" };
   }
-  const paid = await args.payLightningInvoiceWithCashu(invoice.invoice);
-  if (!paid) return { kind: "cancelled" };
-
-  for (let attempt = 0; attempt < CLAIM_CONFIRM_RETRY_LIMIT; attempt += 1) {
-    const result = await finalizeOwnLightningAddressClaim({
-      makeNip98AuthHeader: args.makeNip98AuthHeader,
-      paymentToken,
-      serverBaseUrl: args.serverBaseUrl,
-      username,
-    });
-
-    if (result.kind === "success" || result.kind === "already_set") {
-      const saved = await args.saveClaimedLightningAddress(lightningAddress);
-      return saved ? { kind: "success" } : { kind: "cancelled" };
-    }
-
-    if (result.kind === "unpaid" && attempt + 1 < CLAIM_CONFIRM_RETRY_LIMIT) {
-      await sleep(CLAIM_CONFIRM_RETRY_DELAY_MS);
-      continue;
-    }
-
-    return { kind: "error", message: result.message };
+  const claim: PendingOwnAddressClaim = {
+    username,
+    lightningAddress,
+    paymentToken,
+    invoiceExpiresAtSec: invoice.expiresAtSec,
+    claimed: false,
+  };
+  if (!args.rememberClaim(claim))
+    return { kind: "error", message: "Device storage refused the claim" };
+  // false means the melt never left or the mint refused it: nothing was paid.
+  if (!(await args.payLightningInvoiceWithCashu(invoice.invoice))) {
+    args.rememberClaim(null);
+    return { kind: "cancelled" };
   }
-
-  return { kind: "error", message: INVOICE_UNPAID_MESSAGE };
+  const outcome = await completeOwnLightningAddressClaim({
+    claim,
+    makeNip98AuthHeader: args.makeNip98AuthHeader,
+    saveClaimedLightningAddress: args.saveClaimedLightningAddress,
+    serverBaseUrl: args.serverBaseUrl,
+  });
+  args.rememberClaim(outcome.kind === "pending" ? outcome.claim : null);
+  return outcome;
 };

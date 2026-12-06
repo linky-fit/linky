@@ -6,6 +6,11 @@ import {
   markLogoutPending,
   onLogoutInAnotherTab,
 } from "./logoutWipe.web";
+import {
+  readPendingOwnAddressClaim,
+  writePendingOwnAddressClaim,
+} from "@linky-fit/linky-core/state/contacts/ownAddressClaim";
+import { localStorageKv } from "./browserStorage.web";
 
 const opfsEntries = new Set<string>();
 const indexedDbs = new Set<string>();
@@ -72,6 +77,22 @@ describe("finishPendingLogout", () => {
     expect(indexedDbs.size).toBe(0);
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
+  });
+
+  it("forgets a pending own address claim, so nothing resumes it for the next account", async () => {
+    const npub = "npub1signedout";
+    writePendingOwnAddressClaim(localStorageKv, npub, {
+      username: "alice",
+      lightningAddress: "alice@linky.fit",
+      paymentToken: "token-1",
+      invoiceExpiresAtSec: 1,
+      claimed: false,
+    });
+    markLogoutPending();
+
+    await finishPendingLogout();
+
+    expect(readPendingOwnAddressClaim(localStorageKv, npub)).toBeNull();
   });
 
   it("leaves a fresh session alone once another tab finished the wipe", async () => {

@@ -1,6 +1,5 @@
 import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import type { LifecyclePort } from "../../platform/ports";
 import { claimedOwnLightningAddressAtom } from "../../state/contacts/profiles";
 import { platformAtom } from "../../state/platform";
 import { currentNsecAtom } from "../../state/session/session";
@@ -19,34 +18,15 @@ import { getUnknownErrorMessage } from "../../utils/unknown";
 import { useDisplayAmounts } from "../displayAmounts";
 import { useTranslation } from "../useTranslation";
 import { useWalletBalance } from "../wallet/useWalletInventory";
+import {
+  holdingWalletWork,
+  OWN_ADDRESS_CLAIM_LOCK,
+  ownAddressClaimFailureText,
+  useOwnAddressClaimStore,
+} from "./ownAddressClaim";
 
 const PREVIEW_DELAY_MS = 1_000;
-const PURCHASE_LOCK_KEY = "linky.ownLightningAddressPurchase";
-const PURCHASE_LOCK_TTL_MS = 2 * 60_000;
 const OWN_ADDRESS_SUFFIX = `@${OWN_LIGHTNING_ADDRESS_DOMAIN}`;
-
-/** Runs `task` so that no app update or restart cuts it short. */
-const holdingWalletWork = async <A>(
-  lifecycle: LifecyclePort,
-  task: () => Promise<A>,
-): Promise<A> => {
-  if (lifecycle.acquireWalletWorkGuard === undefined) {
-    const work = task();
-    lifecycle.deferUpdateWhile(
-      work.then(
-        () => {},
-        () => {},
-      ),
-    );
-    return work;
-  }
-  const release = await lifecycle.acquireWalletWorkGuard();
-  try {
-    return await task();
-  } finally {
-    release();
-  }
-};
 
 export interface UseOwnLightningAddressPurchaseParams {
   readonly isProfileEditing: boolean;
@@ -92,6 +72,7 @@ export const useOwnLightningAddressPurchase = ({
   const setClaimedLightningAddress = useAtomSet(claimedOwnLightningAddressAtom);
   const [ownAddressMode, setOwnAddressMode] = React.useState(false);
   const previewSeqRef = React.useRef(0);
+  const claimStore = useOwnAddressClaimStore();
   // Set before the first await, so a second tap in the same frame finds it.
   const purchasingRef = React.useRef(false);
 
@@ -207,33 +188,41 @@ export const useOwnLightningAddressPurchase = ({
     const commands = walletCommands?.read();
     if (commands === undefined) return;
     const result = await lifecycle.withTabLockIfFree({
-      key: PURCHASE_LOCK_KEY,
-      ttlMs: PURCHASE_LOCK_TTL_MS,
+      ...OWN_ADDRESS_CLAIM_LOCK,
       fn: () =>
-        holdingWalletWork(lifecycle, () =>
-          purchaseOwnLightningAddressClaim({
+        holdingWalletWork(lifecycle, async () => {
+          // Another purchase, here or in another tab, may have left a claim while this one waited.
+          if (claimStore.readStored() !== null) return null;
+          return purchaseOwnLightningAddressClaim({
             availableBalanceSat,
             makeNip98AuthHeader,
             payLightningInvoiceWithCashu: (invoice) =>
               commands.payLightningInvoiceWithCashu(invoice),
             preview: claim,
+            rememberClaim: claimStore.remember,
             saveClaimedLightningAddress,
             serverBaseUrl,
-          }),
-        ),
+          });
+        }),
     });
-    if (result?.kind === "success")
-      setClaimedLightningAddress(claim.lightningAddress);
-    if (result?.kind !== "error") return;
-    setError(
-      result.message === "Invoice unpaid..."
-        ? t("claimOwnLightningAddressUnpaid")
-        : result.message,
-    );
+    switch (result?.kind) {
+      case "claimed":
+        setClaimedLightningAddress(claim.lightningAddress);
+        return;
+      case "pending":
+        setError(t("claimOwnLightningAddressUnpaid"));
+        return;
+      case "failed":
+        setError(ownAddressClaimFailureText(t, result, claim.lightningAddress));
+        return;
+      case "error":
+        setError(result.message);
+        return;
+    }
   };
 
   const purchase = async () => {
-    if (preview === null || !offered) return;
+    if (preview === null || !offered || claimStore.claim !== null) return;
     if (cashuIsBusy || purchasingRef.current) return;
     if (insufficientBalance) {
       setError(t("payInsufficient"));
@@ -268,7 +257,10 @@ export const useOwnLightningAddressPurchase = ({
     ownAddressSuffix: OWN_ADDRESS_SUFFIX,
     ownAddressUsername,
     purchase,
+    /** A claim paid for and not yet in the profile; no other purchase starts meanwhile. */
+    pendingClaim: claimStore.claim,
     purchaseDisabled:
+      claimStore.claim !== null ||
       !offered ||
       cashuIsBusy ||
       insufficientBalance ||

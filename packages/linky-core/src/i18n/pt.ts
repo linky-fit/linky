@@ -305,6 +305,8 @@ export const pt = {
   claimOwnLightningAddressCheckFailed:
     "Não foi possível verificar a disponibilidade.",
   claimOwnLightningAddressUnpaid: "O pagamento ainda não foi liquidado.",
+  claimOwnLightningAddressFailedAfterPayment:
+    "O pagamento foi efetuado, mas não foi possível obter {address}: {reason} Entre em contato com o suporte.",
   restoreTokens: "Procurar tokens perdidos",
   cashuReclaimHandedOut: "Retomar todos os tokens entregues",
   cashuRestoreAndReclaimAll: "Restaurar e retomar todos os tokens",

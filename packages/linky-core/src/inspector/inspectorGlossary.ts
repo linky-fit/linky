@@ -346,6 +346,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The one-time upgrade published both Nostr relay lists with the Linky relay added. Event links identify the signed list publications; failed attempts remain pending for retry.",
   "pay.step":
     "One step of paying a contact with a cashu token sent as a chat message (start, mint-selected, swap-ok, plan-send-token, publish-pending, publish-ok, publish-failed, payment-notice-publish, message-ack). The client and message links tie the steps to the gift wraps they produced.",
+  "profile.ownAddressClaimResumed":
+    "A linky.fit address the user paid for and that was not yet in the profile was claimed again at npub.cash with the stored payment token, never paying again. outcome claimed: the name is set and the profile names it; pending: npub.cash did not confirm yet or the profile save failed, so it retries at the next start or return to the app; failed: npub.cash will never set the name for this payment (taken meanwhile, another name already set, or an invoice that was never paid). The payload names the username.",
   "contacts.addToGroup":
     "User assigned the contacts just saved from a chat message to a group; the payload lists the contact ids and the group name.",
   ChatImageShareFailed:
