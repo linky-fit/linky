@@ -228,7 +228,7 @@ export const pt = {
   logoutConfirmBackedUp: "Tenho um backup, sair",
   logoutConfirmBackUpFirst: "Salvar as chaves primeiro",
   logoutPendingAddressClaim:
-    "Um endereço linky.fit pago ({address}) ainda está sendo obtido. Sair agora faz você perdê-lo. Tente de novo primeiro ou saia mesmo assim.",
+    "Um endereço linky.fit pago ({address}) ainda está sendo obtido para {identity}. Sair agora faz você perdê-lo. Tente de novo primeiro ou saia mesmo assim.",
 
   nostrIdentity: "Identidade Nostr",
   masterKeys: "Seed de recuperação",

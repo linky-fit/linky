@@ -1,6 +1,17 @@
-import { RegistryContext, useAtomSet } from "@linky-fit/linkstr-react";
+import {
+  RegistryContext,
+  useAtomSet,
+  useAtomValue,
+} from "@linky-fit/linkstr-react";
 import { useOwnAddressClaimStore } from "@linky-fit/linky-core/react/profile/ownAddressClaim";
-import { ownAddressClaimNudgeAtom } from "@linky-fit/linky-core/state/contacts/ownAddressClaim";
+import {
+  ownAddressClaimNudgeAtom,
+  readAllPendingOwnAddressClaims,
+  type PendingOwnAddressClaim,
+} from "@linky-fit/linky-core/state/contacts/ownAddressClaim";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
+import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { usePushToast } from "@linky-fit/linky-core/react/shell";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
@@ -23,9 +34,28 @@ export function SignOutRow({
   const registry = useContext(RegistryContext);
   const [confirming, setConfirming] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  // A paid address claim lives only on this device until the profile names it.
-  const pendingClaim = useOwnAddressClaimStore().claim;
+  const { kv } = useAtomValue(platformAtom);
+  const currentNpub = useAtomValue(currentNpubAtom);
+  // A paid address claim lives only on this device until the profile names it; the wipe takes every identity's.
+  const activeClaim = useOwnAddressClaimStore().claim;
+  const [otherClaims, setOtherClaims] = useState<
+    ReadonlyArray<{ npub: string; claim: PendingOwnAddressClaim }>
+  >([]);
+  const pendingClaims = [
+    ...(activeClaim && currentNpub
+      ? [{ npub: currentNpub, claim: activeClaim }]
+      : []),
+    ...otherClaims,
+  ];
   const nudgeClaim = useAtomSet(ownAddressClaimNudgeAtom);
+  const openConfirmation = () => {
+    setOtherClaims(
+      readAllPendingOwnAddressClaims(kv).filter(
+        ({ npub }) => npub !== currentNpub,
+      ),
+    );
+    setConfirming(true);
+  };
   return (
     <>
       <ListRow
@@ -34,23 +64,26 @@ export function SignOutRow({
         testID="logout"
         trailing={signingOut ? <Spinner /> : null}
         disabled={signingOut}
-        onPress={() => setConfirming(true)}
+        onPress={openConfirmation}
       />
       <Dialog
         open={confirming}
         onOpenChange={setConfirming}
         title={t("logoutConfirmTitle")}
         description={
-          pendingClaim === null
+          pendingClaims.length === 0
             ? t(
                 evoluConnected
                   ? "logoutConfirmBody"
                   : "logoutConfirmUnsyncedBody",
               )
-            : t("logoutPendingAddressClaim").replace(
-                "{address}",
-                pendingClaim.lightningAddress,
-              )
+            : pendingClaims
+                .map(({ npub, claim }) =>
+                  t("logoutPendingAddressClaim")
+                    .replace("{address}", claim.lightningAddress)
+                    .replace("{identity}", formatShortNpub(npub)),
+                )
+                .join("\n\n")
         }
         actions={
           <>
@@ -71,7 +104,7 @@ export function SignOutRow({
             >
               {t("logoutConfirmBackedUp")}
             </Button>
-            {pendingClaim === null ? null : (
+            {activeClaim === null ? null : (
               <Button
                 variant="secondary"
                 icon="RefreshCcw"

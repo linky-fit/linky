@@ -222,7 +222,7 @@ export const en = {
   logoutConfirmBackedUp: "I have a backup, log out",
   logoutConfirmBackUpFirst: "Back up keys first",
   logoutPendingAddressClaim:
-    "A paid linky.fit address ({address}) is still being claimed. Logging out now loses it. Try the claim again first, or log out anyway.",
+    "A paid linky.fit address ({address}) is still being claimed for {identity}. Logging out now loses it. Try the claim again first, or log out anyway.",
 
   nostrIdentity: "Nostr identity",
   masterKeys: "Recovery seed",

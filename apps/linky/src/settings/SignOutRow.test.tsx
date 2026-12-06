@@ -12,6 +12,7 @@ import {
   signedInSession,
 } from "@linky-fit/linky-core/testing/appRegistry";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
+import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { byTestId, press } from "../../test/dom";
 import { render, unmountAll } from "../../test/render";
@@ -22,6 +23,9 @@ vi.mock("../signOut", () => ({ signOut }));
 
 const secretKey = NostrSecretKey.make(createSecretKey(9));
 const npub = encodeNpub(derivePubkey(secretKey));
+const otherNpub = encodeNpub(
+  derivePubkey(NostrSecretKey.make(createSecretKey(10))),
+);
 
 /** The shell's driver; npub.cash never answers here, so the claim stays pending. */
 function ClaimDriver() {
@@ -29,16 +33,19 @@ function ClaimDriver() {
   return null;
 }
 
-const mount = async (pendingClaim: boolean) => {
+const claimOf = (username: string) => ({
+  phase: "claiming" as const,
+  username,
+  lightningAddress: `${username}@linky.fit`,
+  paymentToken: "token-1",
+  invoice: "lnbc1",
+});
+
+/** Opens the logout confirmation on a device holding pending claims for `claimants` (npubs). */
+const mount = async (claimants: ReadonlyArray<string>) => {
   const { ports } = memoryKvPorts();
-  if (pendingClaim)
-    writePendingOwnAddressClaim(ports.kv, npub, {
-      phase: "claiming",
-      username: "alice",
-      lightningAddress: "alice@linky.fit",
-      paymentToken: "token-1",
-      invoice: "lnbc1",
-    });
+  for (const [index, claimant] of claimants.entries())
+    writePendingOwnAddressClaim(ports.kv, claimant, claimOf(`name${index}`));
   const fetcher = vi.fn(async () => new Response("down", { status: 503 }));
   vi.stubGlobal("fetch", fetcher);
   const registry = makeTestAppRegistry({
@@ -64,9 +71,9 @@ afterEach(async () => {
 
 describe("signing out", () => {
   it("warns that a pending paid address claim is lost, and logs out only when confirmed", async () => {
-    await mount(true);
+    await mount([npub]);
     expect(document.body.textContent).toContain(
-      "A paid linky.fit address (alice@linky.fit) is still being claimed. Logging out now loses it.",
+      `A paid linky.fit address (name0@linky.fit) is still being claimed for ${formatShortNpub(npub)}. Logging out now loses it.`,
     );
     expect(signOut).not.toHaveBeenCalled();
     await press(byTestId(document.body, "logout-confirm"));
@@ -74,7 +81,7 @@ describe("signing out", () => {
   });
 
   it("tries the pending claim again from the warning", async () => {
-    const { fetcher } = await mount(true);
+    const { fetcher } = await mount([npub]);
     const before = fetcher.mock.calls.length;
     await press(byTestId(document.body, "logout-retry-address-claim"));
     await vi.waitFor(() =>
@@ -84,8 +91,16 @@ describe("signing out", () => {
   });
 
   it("offers no retry without a pending claim", async () => {
-    await mount(false);
+    await mount([]);
     expect(document.body.textContent).not.toContain("still being claimed");
+    expect(byTestId(document.body, "logout-retry-address-claim")).toBeNull();
+  });
+
+  it("warns about another identity's pending claim on this device, naming that identity, without a retry", async () => {
+    await mount([otherNpub]);
+    expect(document.body.textContent).toContain(
+      `A paid linky.fit address (name0@linky.fit) is still being claimed for ${formatShortNpub(otherNpub)}.`,
+    );
     expect(byTestId(document.body, "logout-retry-address-claim")).toBeNull();
   });
 });
