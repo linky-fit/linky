@@ -297,6 +297,8 @@ export const cs = {
     "Vlastní lightning adresa už je pro tento účet nastavená.",
   claimOwnLightningAddressCheckFailed: "Nepodařilo se ověřit dostupnost.",
   claimOwnLightningAddressUnpaid: "Platba ještě nebyla potvrzena.",
+  claimOwnLightningAddressProfilePending:
+    "Adresa je vaše. Profil ji ukáže, jakmile ho půjde uložit.",
   claimOwnLightningAddressFailedAfterPayment:
     "Platba proběhla, ale adresu {address} se nepodařilo získat: {reason} Kontaktujte prosím podporu.",
   restoreTokens: "Hledat chybějící tokeny",

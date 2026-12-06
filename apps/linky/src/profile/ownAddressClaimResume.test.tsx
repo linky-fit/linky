@@ -3,10 +3,15 @@ import {
   encodeNpub,
   encodeNsec,
   NostrSecretKey,
+  ProfileFetchResult,
+  ProfileMetadata,
+  ProfileUpdated,
+  UnixSeconds,
 } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import { useOwnLightningAddressClaimResume } from "@linky-fit/linky-core/react/profile/ownAddressClaim";
+import { useOwnLightningAddressClaimDriver } from "@linky-fit/linky-core/react/profile/ownAddressClaim";
 import {
+  ownAddressClaimNudgeAtom,
   pendingOwnAddressClaimAtom,
   readPendingOwnAddressClaim,
   writePendingOwnAddressClaim,
@@ -20,51 +25,95 @@ import {
   signedInSession,
 } from "@linky-fit/linky-core/testing/appRegistry";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
-import { invoiceTimestamp } from "@linky-fit/linky-core/testing/lightningInvoice";
 import { Exit } from "effect";
 import { Atom } from "effect/reactivity";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "../../test/render";
+import { render, unmountAll } from "../../test/render";
 
-const relays = vi.hoisted(() => ({ publishProfile: vi.fn() }));
+const relays = vi.hoisted(() => ({
+  fetchProfile: vi.fn(),
+  publishProfile: vi.fn(),
+}));
 vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
   useLinkstrCommands: () => relays,
 }));
 
+/** The wallet's melt records for the claim's invoice, as the test sets them. */
+const wallet = vi.hoisted(() => ({
+  melts: new Array<{ status: string }>(),
+}));
+vi.mock(
+  "@linky-fit/linky-core/state/linkshu/commands",
+  async (importOriginal) => {
+    const { Atom: TestAtom, AsyncResult } = await import("effect/reactivity");
+    return {
+      ...(await importOriginal<
+        typeof import("@linky-fit/linky-core/state/linkshu/commands")
+      >()),
+      linkshuCommandsAtom: TestAtom.make(
+        AsyncResult.success({
+          readCashuMeltOperations: async () => wallet.melts,
+        }),
+      ),
+    };
+  },
+);
+
 const alice = NostrSecretKey.make(createSecretKey(11));
 const bob = NostrSecretKey.make(createSecretKey(12));
 const npubOf = (key: NostrSecretKey) => encodeNpub(derivePubkey(key));
 
-const claim: PendingOwnAddressClaim = {
+const claiming: PendingOwnAddressClaim = {
+  phase: "claiming",
   username: "alice",
   lightningAddress: "alice@linky.fit",
   paymentToken: "token-1",
-  invoiceExpiresAtSec: invoiceTimestamp + 3600,
-  claimed: false,
+  invoice: "lnbc1invoice",
 };
 
 const enabledAtom = Atom.make(true);
-function Resume() {
-  useOwnLightningAddressClaimResume(useAtomValue(enabledAtom));
+function Driver() {
+  useOwnLightningAddressClaimDriver(useAtomValue(enabledAtom));
   return null;
 }
 
-/** npub.cash's claim endpoint answering `status` with `message`, or success. */
-const serveClaim = (status = 200, message?: string) => {
+/** npub.cash's claim endpoint answering in turn from `answers` (the last repeats), and `info` naming the identity's username. */
+const serve = (answers: ReadonlyArray<[number, string?]>, ownName = "") => {
+  const queue = [...answers];
   const fetcher = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
-    async () =>
-      Response.json(
+    async (url) => {
+      if (url.endsWith("/api/v1/info"))
+        return Response.json({ username: ownName || null });
+      const [status, message] = (queue.length > 1
+        ? queue.shift()
+        : queue[0]) ?? [200];
+      return Response.json(
         message === undefined ? { error: false } : { error: true, message },
         { status },
-      ),
+      );
+    },
   );
   vi.stubGlobal("fetch", fetcher);
   return fetcher;
 };
+const claimCalls = (fetcher: ReturnType<typeof serve>) =>
+  fetcher.mock.calls.filter(([url]) => url.endsWith("/info/username")).length;
 
-/** A start of the app as `key`, on a device whose storage `kv` already holds. */
+const relayProfile = (metadata: ProfileMetadata) =>
+  Exit.succeed(
+    new ProfileFetchResult({
+      profile: new ProfileUpdated({
+        pubkey: derivePubkey(alice),
+        metadata,
+        updatedAt: UnixSeconds.make(100),
+      }),
+      status: null,
+    }),
+  );
+
+/** A start of the app as `key` on a device whose storage `ports` already holds. */
 const start = async (
   key: NostrSecretKey,
   ports = memoryKvPorts().ports,
@@ -80,37 +129,49 @@ const start = async (
     for (const { message } of shown)
       if (!toasts.includes(message)) toasts.push(message);
   });
-  await render(<Resume />, registry);
+  await render(<Driver />, registry);
   await act(async () => {
-    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(0);
   });
   return { registry, kv: ports.kv, toasts };
 };
+const wait = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+
+const deviceWith = (claim: PendingOwnAddressClaim, key = alice) => {
+  const { ports } = memoryKvPorts();
+  writePendingOwnAddressClaim(ports.kv, npubOf(key), claim);
+  return ports;
+};
 
 beforeEach(() => {
-  vi.useFakeTimers({ now: invoiceTimestamp * 1000 });
+  vi.useFakeTimers();
+  wallet.melts = [{ status: "paid" }];
+  relays.fetchProfile.mockResolvedValue(
+    relayProfile(new ProfileMetadata({ name: "Alice on relays" })),
+  );
   relays.publishProfile.mockResolvedValue(Exit.succeed(undefined));
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await unmountAll();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
-describe("resuming a paid own address claim", () => {
-  it("claims a payment a reload cut off right after the melt, at the next start, without paying, and congratulates", async () => {
-    const { ports } = memoryKvPorts();
-    writePendingOwnAddressClaim(ports.kv, npubOf(alice), claim);
-    const fetcher = serveClaim();
-    const { registry, kv } = await start(alice, ports);
-    expect(fetcher).toHaveBeenCalledOnce();
-    expect(JSON.parse(String(fetcher.mock.lastCall?.[1]?.body))).toEqual({
-      paymentToken: "token-1",
-      username: "alice",
-    });
+describe("the own address claim driver", () => {
+  it("claims a payment a crash or reload cut off, at the next start, into the profile relays have now, and congratulates", async () => {
+    const fetcher = serve([[200]]);
+    const { registry, kv } = await start(alice, deviceWith(claiming));
+    expect(claimCalls(fetcher)).toBe(1);
     expect(relays.publishProfile).toHaveBeenCalledWith(
-      expect.objectContaining({ lud16: "alice@linky.fit" }),
+      expect.objectContaining({
+        name: "Alice on relays",
+        lud16: "alice@linky.fit",
+      }),
     );
     expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
     expect(registry.get(claimedOwnLightningAddressAtom)).toBe(
@@ -118,86 +179,109 @@ describe("resuming a paid own address claim", () => {
     );
   });
 
-  it("keeps a claim whose melt is still settling, and completes it when the app is back in the foreground", async () => {
-    const { ports } = memoryKvPorts();
-    writePendingOwnAddressClaim(ports.kv, npubOf(alice), claim);
-    serveClaim(402, "Invoice unpaid...");
-    const { registry, kv } = await start(alice, ports);
-    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toEqual(claim);
-    expect(registry.get(pendingOwnAddressClaimAtom(npubOf(alice)))).toEqual(
-      claim,
-    );
+  it("drops a claim whose melt the wallet never sent, as after a crash before paying, and says the payment failed", async () => {
+    wallet.melts = [];
+    const fetcher = serve([[200]]);
+    const { kv, toasts } = await start(alice, deviceWith(claiming));
+    expect(claimCalls(fetcher)).toBe(0);
+    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
+    expect(toasts).toEqual(["Payment failed"]);
+  });
 
-    serveClaim();
-    await act(async () => registry.set(enabledAtom, false));
-    await act(async () => {
-      registry.set(enabledAtom, true);
-      await vi.runAllTimersAsync();
+  it("completes while the app stays open once a melt settles and npub.cash stops answering unpaid", async () => {
+    wallet.melts = [{ status: "pending" }];
+    const fetcher = serve([
+      [402, "Invoice unpaid..."],
+      [402, "Invoice unpaid..."],
+      [200],
+    ]);
+    const { kv } = await start(alice, deviceWith(claiming));
+    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toEqual(claiming);
+    wallet.melts = [{ status: "paid" }];
+    await wait(2_000);
+    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toEqual(claiming);
+    await wait(4_000);
+    expect(claimCalls(fetcher)).toBe(3);
+    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
+  });
+
+  it("never drops a paid claim npub.cash keeps answering unpaid, as when its mint is unreachable, and completes once it recovers", async () => {
+    const fetcher = serve([[402, "Invoice unpaid..."]]);
+    const { kv } = await start(alice, deviceWith(claiming));
+    await wait(3 * 24 * 60 * 60 * 1000);
+    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toEqual(claiming);
+    serve([[200]]);
+    await wait(5 * 60 * 1000);
+    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
+    expect(claimCalls(fetcher)).toBeGreaterThan(5);
+  });
+
+  it("keeps a set name as named when the current profile cannot be read, and publishes once it can", async () => {
+    serve([[200]]);
+    relays.fetchProfile.mockResolvedValue(Exit.fail("relays down"));
+    const { kv } = await start(alice, deviceWith(claiming));
+    await wait(10_000);
+    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toEqual({
+      phase: "named",
+      username: "alice",
+      lightningAddress: "alice@linky.fit",
     });
-    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
-    expect(relays.publishProfile).toHaveBeenCalledOnce();
-  });
-
-  it("completes at the next start a claim npub.cash refused five times", async () => {
-    const { ports } = memoryKvPorts();
-    writePendingOwnAddressClaim(ports.kv, npubOf(alice), claim);
-    const unpaid = serveClaim(402, "Invoice unpaid...");
-    await start(alice, ports);
-    expect(unpaid).toHaveBeenCalledTimes(5);
-    expect(readPendingOwnAddressClaim(ports.kv, npubOf(alice))).toEqual(claim);
-
-    serveClaim();
-    const { kv } = await start(alice, ports);
-    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
-  });
-
-  it("keeps a claimed name whose profile save failed, and saves it at the next start without asking npub.cash again", async () => {
-    const { ports } = memoryKvPorts();
-    writePendingOwnAddressClaim(ports.kv, npubOf(alice), claim);
-    serveClaim();
-    relays.publishProfile.mockResolvedValueOnce(Exit.fail("relays down"));
-    await start(alice, ports);
-    expect(readPendingOwnAddressClaim(ports.kv, npubOf(alice))).toEqual({
-      ...claim,
-      claimed: true,
-    });
-
-    const fetcher = serveClaim();
-    const { kv } = await start(alice, ports);
-    expect(fetcher).not.toHaveBeenCalled();
-    expect(relays.publishProfile).toHaveBeenLastCalledWith(
-      expect.objectContaining({ lud16: "alice@linky.fit" }),
-    );
-    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
-  });
-
-  it("never resumes another identity's claim, and leaves it for that identity", async () => {
-    const { ports } = memoryKvPorts();
-    writePendingOwnAddressClaim(ports.kv, npubOf(alice), claim);
-    const fetcher = serveClaim();
-    await start(bob, ports);
-    expect(fetcher).not.toHaveBeenCalled();
     expect(relays.publishProfile).not.toHaveBeenCalled();
-    expect(readPendingOwnAddressClaim(ports.kv, npubOf(alice))).toEqual(claim);
-    expect(readPendingOwnAddressClaim(ports.kv, npubOf(bob))).toBeNull();
+    relays.fetchProfile.mockResolvedValue(
+      relayProfile(new ProfileMetadata({ name: "Alice on relays" })),
+    );
+    await wait(16_000);
+    expect(relays.publishProfile).toHaveBeenCalledOnce();
+    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
   });
 
-  it("drops a claim npub.cash will never complete and says the payment went through", async () => {
-    const { ports } = memoryKvPorts();
-    writePendingOwnAddressClaim(ports.kv, npubOf(alice), claim);
-    serveClaim(400, "This username is already taken");
-    const { kv, toasts } = await start(alice, ports);
+  it("does not publish when the profile on relays already names the address", async () => {
+    serve([[200]]);
+    relays.fetchProfile.mockResolvedValue(
+      relayProfile(new ProfileMetadata({ lud16: "alice@linky.fit" })),
+    );
+    const { kv } = await start(
+      alice,
+      deviceWith({
+        phase: "named",
+        username: "alice",
+        lightningAddress: "alice@linky.fit",
+      }),
+    );
+    expect(relays.publishProfile).not.toHaveBeenCalled();
+    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
+  });
+
+  it("drops a paid claim npub.cash will never complete and says the payment went through", async () => {
+    serve([[400, "This username is already taken"]]);
+    const { kv, toasts } = await start(alice, deviceWith(claiming));
     expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
     expect(toasts).toEqual([
       "Your payment went through, but alice@linky.fit could not be claimed: This address is already taken. Please contact support.",
     ]);
   });
 
-  it("does nothing while the shell is not ready", async () => {
-    const { ports } = memoryKvPorts();
-    writePendingOwnAddressClaim(ports.kv, npubOf(alice), claim);
-    const fetcher = serveClaim();
+  it("runs a pass at once when nudged, as the sign-out warning's retry does", async () => {
+    const fetcher = serve([[500, "Failed to update db"]]);
+    const { registry } = await start(alice, deviceWith(claiming));
+    expect(claimCalls(fetcher)).toBe(1);
+    await act(async () => {
+      registry.set(ownAddressClaimNudgeAtom, 1);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(claimCalls(fetcher)).toBe(2);
+  });
+
+  it("leaves another identity's claim alone, and does nothing while the shell is not ready", async () => {
+    const fetcher = serve([[200]]);
+    const ports = deviceWith(claiming);
+    const { registry } = await start(bob, ports);
+    expect(registry.get(pendingOwnAddressClaimAtom(npubOf(bob)))).toBeNull();
+    await unmountAll();
     await start(alice, ports, false);
     expect(fetcher).not.toHaveBeenCalled();
+    expect(readPendingOwnAddressClaim(ports.kv, npubOf(alice))).toEqual(
+      claiming,
+    );
   });
 });

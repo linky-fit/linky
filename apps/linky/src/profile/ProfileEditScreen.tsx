@@ -218,7 +218,11 @@ export function ProfileEditScreen() {
               color="$colorMuted"
               testID="profile-own-ln-address-pending"
             >
-              {`${ownAddress.pendingClaim.lightningAddress}: ${t("claimOwnLightningAddressUnpaid")}`}
+              {`${ownAddress.pendingClaim.lightningAddress}: ${t(
+                ownAddress.pendingClaim.phase === "named"
+                  ? "claimOwnLightningAddressProfilePending"
+                  : "claimOwnLightningAddressUnpaid",
+              )}`}
             </Text>
           )}
           {ownAddress.ownAddressMode || ownAddress.isOwnAddressDraft ? (

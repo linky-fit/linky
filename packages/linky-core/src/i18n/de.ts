@@ -305,6 +305,8 @@ export const de = {
   claimOwnLightningAddressCheckFailed:
     "Verfügbarkeit konnte nicht geprüft werden.",
   claimOwnLightningAddressUnpaid: "Die Zahlung ist noch nicht eingegangen.",
+  claimOwnLightningAddressProfilePending:
+    "Die Adresse gehört dir. Dein Profil zeigt sie, sobald es gespeichert werden kann.",
   claimOwnLightningAddressFailedAfterPayment:
     "Deine Zahlung ist durchgegangen, aber {address} konnte nicht reserviert werden: {reason} Bitte wende dich an den Support.",
   restoreTokens: "Nach fehlenden Tokens suchen",

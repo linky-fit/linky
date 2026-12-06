@@ -5,13 +5,14 @@ import {
   useAtomValue,
   useLinkstrCommands,
 } from "@linky-fit/linkstr-react";
-import { Exit, Struct } from "effect";
+import { Exit, Option, Struct } from "effect";
+import { AsyncResult } from "effect/reactivity";
 import React from "react";
 import { reportAppLog } from "../../inspector/appLog";
-import type { Translate } from "../../i18n/index";
 import { loadCachedProfile, saveCachedProfile } from "../../lib/profileCache";
 import type { LifecyclePort } from "../../platform/ports";
 import {
+  ownAddressClaimNudgeAtom,
   pendingOwnAddressClaimAtom,
   readPendingOwnAddressClaim,
   writePendingOwnAddressClaim,
@@ -21,13 +22,20 @@ import {
   claimedOwnLightningAddressAtom,
   myProfileMetadataAtom,
 } from "../../state/contacts/profiles";
+import { linkshuCommandsAtom } from "../../state/linkshu/commands";
 import { platformAtom } from "../../state/platform";
-import { currentNpubAtom, currentNsecAtom } from "../../state/session/session";
+import {
+  currentNpubAtom,
+  currentNsecAtom,
+  currentPubkeyAtom,
+} from "../../state/session/session";
 import { makeNpubCashAuthHeader } from "../../state/wallet/npubCash";
 import { getProfileNip05 } from "../../utils/nostrNip05";
 import {
-  completeOwnLightningAddressClaim,
-  type OwnLightningClaimOutcome,
+  advanceOwnAddressClaim,
+  walletPaymentOf,
+  type OwnAddressClaimStep,
+  type WalletPayment,
 } from "../../utils/npubCashUsernameClaim";
 import { nowSeconds } from "../../utils/time";
 import { usePushToast } from "../shell";
@@ -35,11 +43,15 @@ import { useLatest } from "../useLatest";
 import { useTranslation } from "../useTranslation";
 import { useUpdateMyProfile } from "./useProfileEditor";
 
-/** One purchase or resume of an own address at a time, across tabs. */
+/** One purchase or claim pass of an own address at a time, across tabs. */
 export const OWN_ADDRESS_CLAIM_LOCK = {
   key: "linky.ownLightningAddressPurchase",
   ttlMs: 2 * 60_000,
 };
+
+const FIRST_RETRY_MS = 2_000;
+const MAX_RETRY_MS = 5 * 60_000;
+const LOCK_BUSY_RETRY_MS = 1_000;
 
 /** Runs `task` so that no app update or restart cuts it short. */
 export const holdingWalletWork = async <A>(
@@ -87,53 +99,59 @@ export const useOwnAddressClaimStore = () => {
   return { claim: npub ? claim : null, readStored, remember };
 };
 
-/** What the user is told when a claim ends without the address. */
-export const ownAddressClaimFailureText = (
-  t: Translate,
-  outcome: Extract<OwnLightningClaimOutcome, { kind: "failed" }>,
-  lightningAddress: string,
-): string => {
-  if (!outcome.paid) return t("claimOwnLightningAddressInvoiceInvalid");
-  const reason =
-    outcome.message === "This username is already taken"
-      ? t("claimOwnLightningAddressTaken")
-      : outcome.message === "Username already set"
-        ? t("claimOwnLightningAddressAlreadySet")
-        : outcome.message;
-  return t("claimOwnLightningAddressFailedAfterPayment")
-    .replace("{address}", lightningAddress)
-    .replace("{reason}", reason);
+/** What the wallet's melt records say about an invoice; unknown while the wallet is not open. */
+export const useWalletPayment = () => {
+  const commands = Option.getOrNull(
+    AsyncResult.value(useAtomValue(linkshuCommandsAtom)),
+  );
+  return React.useCallback(
+    async (invoice: string): Promise<WalletPayment> =>
+      commands === null
+        ? "unknown"
+        : walletPaymentOf(await commands.readCashuMeltOperations(invoice)),
+    [commands],
+  );
 };
 
-/** Puts a bought address into the published profile and keeps every other field as the watch last saw it. */
-const usePublishOwnLightningAddress = () => {
+/** Puts a bought address into the profile as relays have it now; false when they did not answer or the publish failed. */
+const useEnsureProfileNames = () => {
   const { kv } = useAtomValue(platformAtom);
   const npub = useAtomValue(currentNpubAtom);
-  const myProfileMetadata = useAtomValue(myProfileMetadataAtom);
+  const pubkey = useAtomValue(currentPubkeyAtom);
   const setMyProfileMetadata = useAtomSet(myProfileMetadataAtom);
   const updateMyProfile = useUpdateMyProfile();
-  const { publishProfile } = useLinkstrCommands();
+  const { fetchProfile, publishProfile } = useLinkstrCommands();
   return React.useCallback(
     async (lightningAddress: string): Promise<boolean> => {
-      if (!npub) return false;
-      const prev =
-        myProfileMetadata ?? loadCachedProfile(kv, npub)?.metadata ?? null;
-      const nip05 = getProfileNip05(lightningAddress, prev?.nip05);
+      if (!npub || !pubkey) return false;
+      const fetched = await fetchProfile(pubkey);
+      if (Exit.isFailure(fetched)) return false;
+      // Relays without any profile leave the device's copy as the newest one.
+      const current =
+        fetched.value.profile?.metadata ??
+        loadCachedProfile(kv, npub)?.metadata ??
+        null;
+      const keep = (metadata: ProfileMetadata) => {
+        saveCachedProfile(kv, npub, metadata, nowSeconds());
+        setMyProfileMetadata(metadata);
+        updateMyProfile({ lnAddress: lightningAddress });
+        return true;
+      };
+      if (current?.lud16?.trim().toLowerCase() === lightningAddress)
+        return keep(current);
+      const nip05 = getProfileNip05(lightningAddress, current?.nip05);
       const next = new ProfileMetadata({
-        ...(prev ? Struct.omit(prev, ["lud16", "lud06", "nip05"]) : {}),
+        ...(current ? Struct.omit(current, ["lud16", "lud06", "nip05"]) : {}),
         lud16: lightningAddress,
         ...(nip05 ? { nip05 } : {}),
       });
-      if (Exit.isFailure(await publishProfile(next))) return false;
-      saveCachedProfile(kv, npub, next, nowSeconds());
-      setMyProfileMetadata(next);
-      updateMyProfile({ lnAddress: lightningAddress });
-      return true;
+      return Exit.isSuccess(await publishProfile(next)) && keep(next);
     },
     [
+      fetchProfile,
       kv,
-      myProfileMetadata,
       npub,
+      pubkey,
       publishProfile,
       setMyProfileMetadata,
       updateMyProfile,
@@ -142,75 +160,108 @@ const usePublishOwnLightningAddress = () => {
 };
 
 /**
- * Finishes a claim an earlier purchase left pending, without paying again:
- * when `enabled` turns true, which the shell makes it at start and each time
- * the app is online in the foreground. The address then lands in the
- * profile and is congratulated on; a claim that can never complete is
- * dropped with the reason.
+ * Drives the identity's pending claim (`advanceOwnAddressClaim`) while
+ * `enabled`, which the shell makes it while the app is online in the
+ * foreground: a pass whenever the claim changes or is nudged, then again
+ * with a backoff from 2 s to 5 min while it stays pending. The outcome is
+ * congratulated on, or told as a toast.
  */
-export const useOwnLightningAddressClaimResume = (enabled: boolean) => {
+export const useOwnLightningAddressClaimDriver = (enabled: boolean) => {
   const { t } = useTranslation();
   const pushToast = usePushToast();
   const { config, lifecycle } = useAtomValue(platformAtom);
   const currentNsec = useAtomValue(currentNsecAtom);
-  const { readStored, remember } = useOwnAddressClaimStore();
-  const publish = usePublishOwnLightningAddress();
+  const { claim, readStored, remember } = useOwnAddressClaimStore();
+  const walletPayment = useWalletPayment();
+  const ensureProfileNames = useEnsureProfileNames();
   const setClaimed = useAtomSet(claimedOwnLightningAddressAtom);
-  const running = React.useRef(false);
+  const nudge = useAtomValue(ownAddressClaimNudgeAtom);
 
-  const resume = React.useCallback(async () => {
-    const claim = readStored();
-    if (claim === null || running.current) return;
-    running.current = true;
-    try {
-      const outcome = await lifecycle.withTabLockIfFree({
-        ...OWN_ADDRESS_CLAIM_LOCK,
-        fn: async () => {
-          // A purchase in another tab may have finished it meanwhile.
-          const current = readStored();
-          if (current === null) return null;
-          return completeOwnLightningAddressClaim({
-            claim: current,
-            makeNip98AuthHeader: (url, method, payload) =>
-              makeNpubCashAuthHeader(currentNsec, url, method, payload),
-            saveClaimedLightningAddress: publish,
-            serverBaseUrl: config.npubCash.serverUrl,
-          });
-        },
-      });
-      if (outcome === undefined || outcome === null) return;
-      remember(outcome.kind === "pending" ? outcome.claim : null);
-      reportAppLog({
-        tag: "profile.ownAddressClaimResumed",
-        summary: `A pending linky.fit address claim resumed: ${outcome.kind}`,
-        payload: { outcome: outcome.kind, username: claim.username },
-      });
-      if (outcome.kind === "claimed") {
-        setClaimed(claim.lightningAddress);
-        pushToast(t("claimOwnLightningAddressCongratsTitle"));
-      } else if (outcome.kind === "failed") {
-        pushToast(
-          ownAddressClaimFailureText(t, outcome, claim.lightningAddress),
-        );
-      }
-    } finally {
-      running.current = false;
-    }
+  const pass = React.useCallback(async (): Promise<
+    OwnAddressClaimStep | "busy" | null
+  > => {
+    const outcome = await lifecycle.withTabLockIfFree({
+      ...OWN_ADDRESS_CLAIM_LOCK,
+      fn: async () => {
+        const current = readStored();
+        if (current === null) return null;
+        const step = await advanceOwnAddressClaim(current, {
+          makeNip98AuthHeader: (url, method, payload) =>
+            makeNpubCashAuthHeader(currentNsec, url, method, payload),
+          serverBaseUrl: config.npubCash.serverUrl,
+          walletPayment,
+          ensureProfileNames,
+        });
+        reportAppLog({
+          tag: "profile.ownAddressClaimResumed",
+          summary: `A linky.fit address claim pass: ${step.kind}`,
+          payload: { outcome: step.kind, username: current.username },
+        });
+        if (step.kind !== "keep") {
+          remember(null);
+          if (step.kind === "done") {
+            setClaimed(current.lightningAddress);
+            pushToast(t("claimOwnLightningAddressCongratsTitle"));
+          } else if (step.kind === "lost") {
+            pushToast(
+              t("claimOwnLightningAddressFailedAfterPayment")
+                .replace("{address}", current.lightningAddress)
+                .replace("{reason}", claimRefusalText(t, step.reason)),
+            );
+          } else {
+            pushToast(t("payFailed"));
+          }
+        } else if (JSON.stringify(step.claim) !== JSON.stringify(current)) {
+          remember(step.claim);
+        }
+        return step;
+      },
+    });
+    return outcome === undefined ? "busy" : outcome;
   }, [
     config.npubCash.serverUrl,
     currentNsec,
+    ensureProfileNames,
     lifecycle,
-    publish,
     pushToast,
     readStored,
     remember,
     setClaimed,
     t,
+    walletPayment,
   ]);
+  const latestPass = useLatest(pass);
 
-  // Only `enabled` turning true starts a pass, not a newer profile or translation.
-  const latestResume = useLatest(resume);
   React.useEffect(() => {
-    if (enabled) void latestResume.current();
-  }, [enabled, latestResume]);
+    if (!enabled || claim === null) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let delay = FIRST_RETRY_MS;
+    const run = async () => {
+      const outcome = await latestPass.current().catch(() => "busy" as const);
+      if (stopped || outcome === null) return;
+      if (outcome === "busy") {
+        timer = setTimeout(() => void run(), LOCK_BUSY_RETRY_MS);
+      } else if (outcome.kind === "keep") {
+        timer = setTimeout(() => void run(), delay);
+        delay = Math.min(delay * 2, MAX_RETRY_MS);
+      }
+    };
+    void run();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [claim, enabled, latestPass, nudge]);
 };
+
+/** A server's reason for refusing a claim, in the user's words where the app has them. */
+export const claimRefusalText = (
+  t: ReturnType<typeof useTranslation>["t"],
+  reason: string,
+): string =>
+  reason === "This username is already taken"
+    ? t("claimOwnLightningAddressTaken")
+    : reason === "Username already set"
+      ? t("claimOwnLightningAddressAlreadySet")
+      : reason;

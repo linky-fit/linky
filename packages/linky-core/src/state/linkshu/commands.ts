@@ -296,6 +296,11 @@ export type ResumePendingCashuAutoswapClaims = () => Promise<
 /** The wallet's balances as stored now (`Tokens.balances`), test mints included. */
 export type ReadWalletBalances = () => Promise<WalletBalances>;
 
+/** The stored melts that paid or tried to pay `invoice`, read from the store now. */
+export type ReadCashuMeltOperations = (
+  invoice: string,
+) => Promise<ReadonlyArray<StoredOperation>>;
+
 /** The stored topup operation of a mint's quote, in any status; null when none. */
 export type ReadCashuTopupOperation = (
   mint: string,
@@ -653,6 +658,20 @@ const makeLinkshuCommands = (run: LinkshuRun) => {
   const readWalletBalances: ReadWalletBalances = () =>
     run(Effect.flatMap(Tokens, (tokens) => tokens.balances));
 
+  const readCashuMeltOperations: ReadCashuMeltOperations = (invoice) =>
+    run(
+      Effect.map(
+        Effect.flatMap(Tokens, (tokens) => tokens.operations),
+        (operations) =>
+          operations.filter(
+            (operation) =>
+              operation.kind === "melt" &&
+              operation.invoice?.trim().toLowerCase() ===
+                invoice.trim().toLowerCase(),
+          ),
+      ),
+    );
+
   const readCashuTopupOperation: ReadCashuTopupOperation = (mint, quoteId) =>
     run(
       Effect.map(
@@ -824,6 +843,7 @@ const makeLinkshuCommands = (run: LinkshuRun) => {
     meltCashuInvoice,
     probeLightningFee,
     quoteCashuMelt,
+    readCashuMeltOperations,
     readCashuTopupOperation,
     readWalletBalances,
     receiveCashuToken,

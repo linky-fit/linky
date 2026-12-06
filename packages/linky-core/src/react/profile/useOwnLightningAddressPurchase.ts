@@ -1,6 +1,5 @@
-import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
+import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
-import { claimedOwnLightningAddressAtom } from "../../state/contacts/profiles";
 import { platformAtom } from "../../state/platform";
 import { currentNsecAtom } from "../../state/session/session";
 import { makeNpubCashAuthHeader } from "../../state/wallet/npubCash";
@@ -15,6 +14,7 @@ import {
 } from "../../utils/npubCashUsernameClaim";
 import { nowSeconds } from "../../utils/time";
 import { getUnknownErrorMessage } from "../../utils/unknown";
+import type { I18nKey } from "../../i18n/index";
 import { useDisplayAmounts } from "../displayAmounts";
 import { useLatest } from "../useLatest";
 import { useTranslation } from "../useTranslation";
@@ -22,11 +22,18 @@ import { useWalletBalance } from "../wallet/useWalletInventory";
 import {
   holdingWalletWork,
   OWN_ADDRESS_CLAIM_LOCK,
-  ownAddressClaimFailureText,
   useOwnAddressClaimStore,
+  useWalletPayment,
 } from "./ownAddressClaim";
 
 const PREVIEW_DELAY_MS = 1_000;
+const REFUSAL_MESSAGES = {
+  checkFailed: "claimOwnLightningAddressCheckFailed",
+  alreadySet: "claimOwnLightningAddressAlreadySet",
+  invoice: "claimOwnLightningAddressInvoiceInvalid",
+  balance: "payInsufficient",
+  storage: "payFailed",
+} as const satisfies Record<string, I18nKey>;
 const OWN_ADDRESS_SUFFIX = `@${OWN_LIGHTNING_ADDRESS_DOMAIN}`;
 
 export interface UseOwnLightningAddressPurchaseParams {
@@ -34,9 +41,6 @@ export interface UseOwnLightningAddressPurchaseParams {
   readonly profileEditLnAddress: string;
   readonly setProfileEditLnAddress: (value: string) => void;
   readonly unregisteredOwnLightningAddress: OwnLightningAddressInputCandidate | null;
-  readonly saveClaimedLightningAddress: (
-    lightningAddress: string,
-  ) => Promise<boolean>;
 }
 
 /**
@@ -52,7 +56,6 @@ export const useOwnLightningAddressPurchase = ({
   profileEditLnAddress,
   setProfileEditLnAddress,
   unregisteredOwnLightningAddress,
-  saveClaimedLightningAddress,
 }: UseOwnLightningAddressPurchaseParams) => {
   const { t } = useTranslation();
   const { formatDisplayedAmountParts } = useDisplayAmounts();
@@ -70,10 +73,10 @@ export const useOwnLightningAddressPurchase = ({
   const [confirming, setConfirming] = React.useState(false);
   const [preview, setPreview] =
     React.useState<OwnLightningClaimAvailableResult | null>(null);
-  const setClaimedLightningAddress = useAtomSet(claimedOwnLightningAddressAtom);
   const [ownAddressMode, setOwnAddressMode] = React.useState(false);
   const previewSeqRef = React.useRef(0);
   const claimStore = useOwnAddressClaimStore();
+  const walletPayment = useWalletPayment();
   // Set before the first await, so a second tap in the same frame finds it.
   const purchasingRef = React.useRef(false);
 
@@ -206,25 +209,13 @@ export const useOwnLightningAddressPurchase = ({
               commands.payLightningInvoiceWithCashu(invoice),
             preview: claim,
             rememberClaim: claimStore.remember,
-            saveClaimedLightningAddress,
             serverBaseUrl,
+            walletPayment,
           });
         }),
     });
-    switch (result?.kind) {
-      case "claimed":
-        setClaimedLightningAddress(claim.lightningAddress);
-        return;
-      case "pending":
-        setError(t("claimOwnLightningAddressUnpaid"));
-        return;
-      case "failed":
-        setError(ownAddressClaimFailureText(t, result, claim.lightningAddress));
-        return;
-      case "error":
-        setError(result.message);
-        return;
-    }
+    if (result?.kind !== "refused") return;
+    setError(t(REFUSAL_MESSAGES[result.reason]));
   };
 
   const purchase = async () => {
