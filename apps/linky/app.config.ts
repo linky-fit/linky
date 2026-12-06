@@ -173,6 +173,9 @@ const config: ExpoConfig = {
       backgroundColor: "#FFFFFF",
     },
     allowBackup: false,
+    // EAS can hand in another project's config as a file secret.
+    googleServicesFile:
+      process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json",
     // expo-sensors declares it for the pedometer; the app reads only the accelerometer.
     blockedPermissions: ["android.permission.ACTIVITY_RECOGNITION"],
   },
@@ -203,6 +206,8 @@ const config: ExpoConfig = {
     // The accelerometer needs no permission; the plugin's default would declare motion access.
     ["expo-sensors", { motionPermission: false }],
     "react-native-quick-crypto",
+    // The push service names this channel in every push; nativePush.native.ts creates it.
+    ["expo-notifications", { defaultChannel: "linky_messages" }],
   ],
   owner: "qplatby",
   extra: { eas: { projectId: "4343b9b1-231e-47d8-93d2-61fc8b74c0c7" } },

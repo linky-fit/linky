@@ -1,7 +1,18 @@
-import type { PushNotificationsSetting } from "../platform/usePushNotificationsSetting.web";
+import { hasNotificationPermission, loadNativePush } from "./nativePush.native";
+import {
+  usePushNotificationsSetting,
+  type PushNotificationsSetting,
+  type PushSettingPlatform,
+} from "./usePushNotificationsSetting";
 
-/** Phones get push in a later stage, so they have no switch yet. */
+const nativePushSetting: PushSettingPlatform = {
+  nativePermissionState: async () =>
+    (await hasNotificationPermission()) ? "granted" : "denied",
+  load: loadNativePush,
+};
+
+/** The phone's push switch. */
 export const useNotificationsSwitch = (): PushNotificationsSetting | null =>
-  null;
+  usePushNotificationsSetting(nativePushSetting);
 
 export const isNotificationsSwitchHidden = (): boolean => false;

@@ -3,7 +3,7 @@ import { useAtomValue } from "@linky-fit/linkstr-react";
 import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import { usePushToast } from "@linky-fit/linky-core/react/shell";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import type { PushRegistrationResult } from "./webPush.web";
+import type { PushRegistrationResult } from "./pushServer";
 
 /** What the switch calls in the app's push registration, the native shell's included. */
 export interface PushSettingOps {
@@ -22,8 +22,8 @@ export interface PushSettingOps {
 }
 
 export interface PushSettingPlatform {
-  /** The native shell's notification permission; null on the web. */
-  readonly nativePermissionState: (() => string | null) | null;
+  /** The phone's notification permission; null on the web. */
+  readonly nativePermissionState: (() => Promise<string | null>) | null;
   readonly load: () => Promise<PushSettingOps>;
 }
 
@@ -45,7 +45,8 @@ const readPushNotificationsEnabled = async (
   if (arePushNotificationsDisabledByUser()) return false;
 
   if (platform.nativePermissionState) {
-    const permissionGranted = platform.nativePermissionState() === "granted";
+    const permissionGranted =
+      (await platform.nativePermissionState()) === "granted";
     const registrationStored =
       currentNsec && hasNativePushRegistrationForIdentity
         ? await hasNativePushRegistrationForIdentity(currentNsec)
@@ -112,7 +113,7 @@ export const usePushNotificationsSetting = (
           if (!permissionGranted) {
             setPushNotificationsDisabledByUser(true);
             const isUnsupported =
-              platform.nativePermissionState?.() === "unsupported";
+              (await platform.nativePermissionState?.()) === "unsupported";
             pushToast(
               t(
                 isUnsupported

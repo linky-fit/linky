@@ -1,0 +1,67 @@
+{
+  "project_info": {
+    "project_number": "782312102334",
+    "project_id": "linky-8a16e",
+    "storage_bucket": "linky-8a16e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:782312102334:android:36a2d29764225b3534c1ef",
+        "android_client_info": {
+          "package_name": "fit.linky.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBcDlNdnNzEnk3R7TOKwfDx3KyRKfx13QQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:782312102334:android:0965cf7c196c38d234c1ef",
+        "android_client_info": {
+          "package_name": "fit.linky.app.debug"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBcDlNdnNzEnk3R7TOKwfDx3KyRKfx13QQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:782312102334:android:d9014fe4faf0ae1734c1ef",
+        "android_client_info": {
+          "package_name": "fit.linky.expo.dev"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBcDlNdnNzEnk3R7TOKwfDx3KyRKfx13QQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

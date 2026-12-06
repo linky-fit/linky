@@ -55,7 +55,9 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
   "auth.loggedOut":
     "User confirmed logout. Every open tab reloads and the first one to boot deletes everything the site stored on this device: the Evolu databases, IndexedDB (including this inspector buffer), localStorage, caches and the service worker. The payload says whether Evolu was connected, i.e. whether unsynced data may have been lost.",
   "push.nativeRegistered":
-    "The Android app registered this identity with the push service, or failed to. `transport` is `fcm` where Google Play Services exist and `unifiedpush` otherwise (e.g. GrapheneOS with a distributor such as ntfy). Fires on enabling notifications and on each revalidation when the app comes to the foreground.",
+    "The iOS or Android app registered this phone's Expo push token for the identity with the push service, or failed to (no permission, no token on a simulator or a phone without Google Play Services, or a server error); the payload has the platform and the error, never the token. Fires on enabling notifications, on the first start online, on each revalidation when the app comes to the foreground and when the OS rotates the token. Earlier Android builds logged `transport` `fcm` or `unifiedpush` here.",
+  "push.nativeUnregistered":
+    "The phone asked the push service to forget its push token for the identity, when the user turned notifications off or logged out. `removed` says whether nothing stays registered; `hadToken` whether a token was stored at all.",
   "push.webRegistered":
     "The web app registered this browser's Web Push subscription for the identity with the push service, or failed to; the payload has the error, never the endpoint or its keys. Fires on enabling notifications, on each start with notifications on, and on each revalidation (focus, coming online, a push or a subscription change).",
   "push.webUnregistered":

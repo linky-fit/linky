@@ -1,6 +1,6 @@
 import {
+  localStorageKv,
   safeLocalStorageGet,
-  safeLocalStorageRemove,
   safeLocalStorageSet,
 } from "./browserStorage.web";
 import {
@@ -8,17 +8,13 @@ import {
   encodeBase64Url,
 } from "@linky-fit/linky-core/utils/base64";
 import { Option, Schema } from "effect";
-import { NonBlankString } from "@linky-fit/linky-core/utils/schema";
-import {
-  identityFromNsec,
-  makePushOwnershipProof,
-  UnixSeconds,
-  type NostrSecretKey,
-  type SignedPlainEvent,
-} from "@linky-fit/linkstr";
 import { appendPushDebugLog } from "./pushDebugLog.web";
 import { base64 } from "@scure/base";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
+import * as pushServer from "../push/pushServer";
+import type { PushRegistrationResult } from "../push/pushServer";
+
+export type { PushRegistrationResult } from "../push/pushServer";
+
 let configuredPushServerUrl: string | null = null;
 
 /** Each app names the push service before its first call into this module. */
@@ -32,13 +28,13 @@ export const pushServerUrl = (): string => {
   return configuredPushServerUrl;
 };
 
+const debugLog: pushServer.PushLog = (message, details) =>
+  appendPushDebugLog("client", message, details);
+
 const VAPID_KEY_STORAGE_KEY = "linky.push_vapid_public_key";
-const PUSH_INSTALLATION_ID_STORAGE_KEY = "linky.push_installation_id";
 const REGISTERED_PUSH_ENDPOINT_STORAGE_KEY = "linky.push_subscription_endpoint";
 const REGISTERED_PUSH_PUBKEY_STORAGE_KEY = "linky.push_subscription_pubkey";
-const PUSH_NOTIFICATIONS_DISABLED_STORAGE_KEY =
-  "linky.push_notifications_disabled";
-export async function fetchVapidPublicKey(): Promise<string> {
+async function fetchVapidPublicKey(): Promise<string> {
   let response: Response;
   try {
     response = await fetch(`${pushServerUrl()}/vapid-public-key`);
@@ -62,107 +58,31 @@ export async function fetchVapidPublicKey(): Promise<string> {
   return data.value.vapidPublicKey;
 }
 
-export function getOrCreatePushInstallationId(): string {
-  const existing = safeLocalStorageGet(PUSH_INSTALLATION_ID_STORAGE_KEY);
-  if (existing && existing.trim().length > 0) {
-    return existing;
-  }
+const getOrCreatePushInstallationId = (): string =>
+  pushServer.getOrCreatePushInstallationId(localStorageKv);
 
-  const nextId =
-    typeof crypto.randomUUID === "function"
-      ? crypto.randomUUID()
-      : encodeBase64Url(crypto.getRandomValues(new Uint8Array(16)));
-  safeLocalStorageSet(PUSH_INSTALLATION_ID_STORAGE_KEY, nextId);
-  return nextId;
-}
-
-interface StoredPushRegistration {
-  /** Web Push endpoint (browser or UnifiedPush) or FCM token, depending on the store. */
-  readonly id: string | null;
-  readonly pubkey: string | null;
-}
-
-export const makePushRegistrationStore = (
-  idKey: string,
-  pubkeyKey: string,
-) => ({
-  read: (): StoredPushRegistration => ({
-    id: safeLocalStorageGet(idKey),
-    pubkey: safeLocalStorageGet(pubkeyKey),
-  }),
-  write: (id: string, pubkey: string): void => {
-    safeLocalStorageSet(idKey, id);
-    safeLocalStorageSet(pubkeyKey, pubkey);
-  },
-  clear: (): void => {
-    safeLocalStorageRemove(idKey);
-    safeLocalStorageRemove(pubkeyKey);
-  },
-});
-
-export const webPushRegistrationStore = makePushRegistrationStore(
+const webPushRegistrationStore = pushServer.makePushRegistrationStore(
+  localStorageKv,
   REGISTERED_PUSH_ENDPOINT_STORAGE_KEY,
   REGISTERED_PUSH_PUBKEY_STORAGE_KEY,
 );
-export function arePushNotificationsDisabledByUser(): boolean {
-  return safeLocalStorageGet(PUSH_NOTIFICATIONS_DISABLED_STORAGE_KEY) === "1";
-}
 
-export function setPushNotificationsDisabledByUser(disabled: boolean): void {
-  if (disabled) {
-    safeLocalStorageSet(PUSH_NOTIFICATIONS_DISABLED_STORAGE_KEY, "1");
-    return;
-  }
+export const arePushNotificationsDisabledByUser = (): boolean =>
+  pushServer.arePushNotificationsDisabledByUser(localStorageKv);
 
-  safeLocalStorageRemove(PUSH_NOTIFICATIONS_DISABLED_STORAGE_KEY);
-}
+export const setPushNotificationsDisabledByUser = (disabled: boolean): void =>
+  pushServer.setPushNotificationsDisabledByUser(localStorageKv, disabled);
 
-/**
- * Tells the push service when to remind this identity of upcoming recurring
- * payments. The whole set is replaced on every call; the server learns only
- * that this pubkey wants a nudge at those moments.
- */
-export async function syncRecurringReminders(
+export const syncRecurringReminders = (
   currentNsec: string,
   notifyAtSecs: readonly number[],
-): Promise<{ success: boolean; error?: string }> {
-  try {
-    const { pubkey } = derivePushIdentity(currentNsec);
-    const challenge = await requestChallenge(pubkey, "subscribe");
-    const proof = await createOwnershipProof({
-      action: "subscribe",
-      challenge: challenge.challenge,
-      currentNsec,
-    });
-    const response = await fetch(`${pushServerUrl()}/reminders`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        pubkey,
-        notifyAtSecs: [...notifyAtSecs],
-        proofs: [proof],
-      }),
-    });
-    if (!response.ok) {
-      const errorMessage = await readErrorMessage(response);
-      appendPushDebugLog("client", "recurring reminders sync server error", {
-        count: notifyAtSecs.length,
-        errorMessage,
-        status: response.status,
-      });
-      return { success: false, error: errorMessage };
-    }
-    appendPushDebugLog("client", "recurring reminders synced", {
-      count: notifyAtSecs.length,
-    });
-    return { success: true };
-  } catch (error) {
-    appendPushDebugLog("client", "recurring reminders sync exception", {
-      error,
-    });
-    return { success: false, error: String(error ?? "") };
-  }
-}
+): Promise<{ success: boolean; error?: string }> =>
+  pushServer.syncRecurringReminders(
+    pushServerUrl(),
+    currentNsec,
+    notifyAtSecs,
+    debugLog,
+  );
 
 export interface PushSubscriptionData {
   endpoint: string;
@@ -173,22 +93,9 @@ export interface PushSubscriptionData {
   };
 }
 
-const ChallengeResponse = Schema.Struct({
-  action: Schema.Literals(["subscribe", "unsubscribe"]),
-  challenge: NonBlankString,
-  expiresAt: Schema.Finite,
-  pubkey: NonBlankString,
-});
-type ChallengeResponse = typeof ChallengeResponse.Type;
-const decodeChallengeResponse = Schema.decodeUnknownSync(ChallengeResponse);
 const decodeVapidPublicKeyResponse = Schema.decodeUnknownOption(
   Schema.Struct({ vapidPublicKey: Schema.String }),
 );
-
-interface OwnershipProof {
-  event: SignedPlainEvent;
-  pubkey: string;
-}
 
 function describeSubscription(subscription: PushSubscription | null): {
   applicationServerKey: string | null;
@@ -211,13 +118,6 @@ function describeSubscription(subscription: PushSubscription | null): {
   };
 }
 
-export function hashStoredIdentifier(value: string | null): string | null {
-  if (value === null) {
-    return null;
-  }
-  return value.slice(-24);
-}
-
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return new Uint8Array(bytes).buffer;
 }
@@ -226,108 +126,13 @@ function encodeKey(value: ArrayBuffer | null): string {
   return value ? base64.encode(new Uint8Array(value)) : "";
 }
 
-export async function readErrorMessage(response: Response): Promise<string> {
-  try {
-    const text = await response.text();
-    return text.trim() || `HTTP ${response.status}`;
-  } catch {
-    return `HTTP ${response.status}`;
-  }
-}
-
-export function derivePushIdentity(currentNsec: string): {
-  pubkey: string;
-  secretKey: NostrSecretKey;
-} {
-  const identity = identityFromNsec(currentNsec);
-  if (!identity) throw new Error("Invalid nsec");
-  return identity;
-}
-
-export async function requestChallenge(
-  pubkey: string,
-  action: "subscribe" | "unsubscribe",
-): Promise<ChallengeResponse> {
-  const response = await fetch(`${pushServerUrl()}/auth/challenge`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      action,
-      pubkey,
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error(await readErrorMessage(response));
-  }
-
-  return decodeChallengeResponse(await response.json());
-}
-
-export async function unregisterOnServer(
+const unregisterEndpoint = (
   currentNsec: string,
-  path: "/unsubscribe" | "/native/unsubscribe",
-  target: { endpoint: string } | { token: string },
-): Promise<boolean> {
-  const { pubkey } = derivePushIdentity(currentNsec);
-  const challenge = await requestChallenge(pubkey, "unsubscribe");
-  const proof = await createOwnershipProof({
-    action: "unsubscribe",
-    challenge: challenge.challenge,
-    currentNsec,
+  endpoint: string,
+): Promise<boolean> =>
+  pushServer.unregisterOnServer(pushServerUrl(), currentNsec, "/unsubscribe", {
+    endpoint,
   });
-  const response = await fetch(`${pushServerUrl()}${path}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      ...target,
-      recipientPubkeys: [pubkey],
-      proofs: [proof],
-    }),
-  });
-
-  return response.ok;
-}
-
-export async function cleanupStaleRegistration(args: {
-  details: Record<string, unknown>;
-  logPrefix: string;
-  unregister: () => Promise<boolean>;
-}): Promise<void> {
-  try {
-    const removed = await args.unregister();
-    appendPushDebugLog("client", `${args.logPrefix} result`, {
-      ...args.details,
-      removed,
-    });
-  } catch (error) {
-    appendPushDebugLog("client", `${args.logPrefix} failed`, {
-      ...args.details,
-      error,
-    });
-  }
-}
-
-export async function createOwnershipProof(params: {
-  action: "subscribe" | "unsubscribe";
-  challenge: string;
-  currentNsec: string;
-}): Promise<OwnershipProof> {
-  const { secretKey, pubkey } = derivePushIdentity(params.currentNsec);
-
-  return {
-    event: makePushOwnershipProof(
-      { action: params.action, challenge: params.challenge },
-      secretKey,
-      UnixSeconds.make(nowSeconds()),
-    ),
-    pubkey,
-  };
-}
 
 function readApplicationServerKey(
   subscription: PushSubscription,
@@ -353,20 +158,11 @@ function toPushSubscriptionData(
   };
 }
 
-export type PushRegistrationResult =
-  | { success: true }
-  | {
-      success: false;
-      error?: string;
-      /** The device has no Google Play Services and no UnifiedPush distributor. */
-      reason?: "no_push_distributor";
-    };
-
 /**
  * Hands a Web Push endpoint, from the browser or a UnifiedPush distributor, to
  * the push service and drops the endpoint it replaces.
  */
-export async function subscribeWebPushEndpoint(params: {
+async function subscribeWebPushEndpoint(params: {
   currentNsec: string;
   /** Endpoint this registration supersedes even when stored for another identity. */
   replacedEndpoint: string | null;
@@ -374,40 +170,33 @@ export async function subscribeWebPushEndpoint(params: {
 }): Promise<PushRegistrationResult> {
   const { currentNsec, replacedEndpoint, subscription } = params;
   const installationId = getOrCreatePushInstallationId();
-  const { pubkey } = derivePushIdentity(currentNsec);
   const { id: storedEndpoint, pubkey: storedPubkey } =
     webPushRegistrationStore.read();
   const previousEndpoint = replacedEndpoint ?? storedEndpoint;
   const currentEndpoint = subscription.endpoint;
 
-  const challenge = await requestChallenge(pubkey, "subscribe");
+  const { challenge, proof } = await pushServer.proveOwnership(
+    pushServerUrl(),
+    currentNsec,
+    "subscribe",
+  );
+  const { pubkey } = proof;
   appendPushDebugLog("client", "push challenge received", {
     action: challenge.action,
     expiresAt: challenge.expiresAt,
     pubkey: challenge.pubkey,
   });
-  const proof = await createOwnershipProof({
-    action: "subscribe",
-    challenge: challenge.challenge,
-    currentNsec,
-  });
 
-  const response = await fetch(`${pushServerUrl()}/subscribe`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      cleanupLegacySubscriptions: true,
-      installationId,
-      proofs: [proof],
-      recipientPubkeys: [pubkey],
-      subscription,
-    }),
+  const response = await pushServer.postJson(`${pushServerUrl()}/subscribe`, {
+    cleanupLegacySubscriptions: true,
+    installationId,
+    proofs: [proof],
+    recipientPubkeys: [pubkey],
+    subscription,
   });
 
   if (!response.ok) {
-    const errorMessage = await readErrorMessage(response);
+    const errorMessage = await pushServer.readErrorMessage(response);
     appendPushDebugLog("client", "push register server error", {
       endpointHash: currentEndpoint.slice(-24),
       errorMessage,
@@ -427,7 +216,7 @@ export async function subscribeWebPushEndpoint(params: {
       storedPubkey === pubkey ||
       replacedEndpoint !== null);
   if (shouldCleanupPreviousEndpoint) {
-    await cleanupStaleRegistration({
+    await pushServer.cleanupStaleRegistration({
       details: {
         currentEndpointHash: currentEndpoint.slice(-24),
         installationId,
@@ -437,11 +226,9 @@ export async function subscribeWebPushEndpoint(params: {
           replacedEndpoint === null ? null : replacedEndpoint.slice(-24),
         storedPubkey,
       },
+      log: debugLog,
       logPrefix: "push stale endpoint cleanup",
-      unregister: () =>
-        unregisterOnServer(currentNsec, "/unsubscribe", {
-          endpoint: previousEndpoint,
-        }),
+      unregister: () => unregisterEndpoint(currentNsec, previousEndpoint),
     });
   }
 
@@ -504,7 +291,7 @@ export async function registerPushNotifications(
     const vapidKeyChanged = storedKey !== null && storedKey !== vapidPublicKey;
     const installationId = getOrCreatePushInstallationId();
 
-    const { pubkey } = derivePushIdentity(currentNsec);
+    const { pubkey } = pushServer.derivePushIdentity(currentNsec);
     const { id: storedEndpoint, pubkey: storedPubkey } =
       webPushRegistrationStore.read();
     const registration = await navigator.serviceWorker.ready;
@@ -606,9 +393,9 @@ export async function unregisterPushNotifications(
 
     if (!subscription) {
       const responseOk = storedEndpoint
-        ? await unregisterOnServer(currentNsec, "/unsubscribe", {
-            endpoint: storedEndpoint,
-          }).catch(() => false)
+        ? await unregisterEndpoint(currentNsec, storedEndpoint).catch(
+            () => false,
+          )
         : false;
       webPushRegistrationStore.clear();
       if (storedEndpoint) {
@@ -625,9 +412,10 @@ export async function unregisterPushNotifications(
       return true;
     }
 
-    const responseOk = await unregisterOnServer(currentNsec, "/unsubscribe", {
-      endpoint: subscription.endpoint,
-    }).catch(() => false);
+    const responseOk = await unregisterEndpoint(
+      currentNsec,
+      subscription.endpoint,
+    ).catch(() => false);
     const unsubscribed = await subscription.unsubscribe().catch(() => false);
     const isDisabled = responseOk || unsubscribed;
     if (isDisabled) {

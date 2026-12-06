@@ -3,11 +3,13 @@ import { useRecurringPaymentOrders } from "@linky-fit/linky-core/react/wallet/us
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import { useEffect } from "react";
+import { localStorageKv } from "../platform/browserStorage.web";
 import { storePushContactNamesOf } from "../platform/pushContactNamesStorage.web";
+import { storeRecurringReminderNotes } from "../platform/recurringReminderNotes.web";
 import { useDeferredOnlineReady } from "../platform/useDeferredOnlineReady.web";
 import { usePushRegistrationLifecycle } from "../platform/usePushRegistrationLifecycle.web";
-import { useRecurringReminderSync } from "../platform/useRecurringReminderSync.web";
 import { useLinkshuCommands } from "../wallet/useLinkshuCommands";
+import { useRecurringReminderSync } from "./useRecurringReminderSync";
 import { loadWebPush } from "./webPush.web";
 
 /**
@@ -28,8 +30,10 @@ export function PushSync() {
   useRecurringReminderSync({
     currentNsec,
     enabled: useLinkshuCommands() !== null,
+    kv: localStorageKv,
     loadPush: loadWebPush,
     orders: useRecurringPaymentOrders(),
+    storeReminderNotes: storeRecurringReminderNotes,
   });
   useEffect(() => {
     void storePushContactNamesOf(contacts);

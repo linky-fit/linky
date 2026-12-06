@@ -2,7 +2,7 @@ import {
   usePushNotificationsSetting,
   type PushNotificationsSetting,
   type PushSettingPlatform,
-} from "../platform/usePushNotificationsSetting.web";
+} from "./usePushNotificationsSetting";
 import { loadWebPush } from "./webPush.web";
 
 const webPushSetting: PushSettingPlatform = {
