@@ -16,14 +16,20 @@ import { useSetChatDraftOf } from "@linky-fit/linky-core/react/messages/useChatC
 import { useSetStatus } from "@linky-fit/linky-core/react/shell";
 import {
   useAccountHydrated,
+  useAwaitingFirstHydration,
   useContactsRepository,
 } from "@linky-fit/linky-core/react/useLinksync";
+import { useSyncedNostrIdentityToAdopt } from "@linky-fit/linky-core/react/useSyncedNostrIdentity";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import {
   contactsAtom,
   contactsLoadedAtom,
 } from "@linky-fit/linky-core/state/contacts/readModel";
-import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
+import {
+  currentNpubAtom,
+  sessionAtom,
+  sessionSecrets,
+} from "@linky-fit/linky-core/state/session/session";
 import { scanCommandsAtom } from "@linky-fit/linky-core/state/shell/scan";
 import { readNotificationOpenRoute } from "@linky-fit/linky-core/lib/notificationOpenTarget";
 import { parseNativeDeepLinkUrl } from "@linky-fit/linky-core/utils/deepLinks";
@@ -44,7 +50,11 @@ import { listenForSystemLinks } from "./systemLinks";
 
 const isSharedProfile = (link: InboundLink) => link._tag === "SharedProfile";
 
-/** A site login signs with the identity alone, so it does not wait for the account's data. */
+/**
+ * A site login signs with the session's identity alone, so it waits for the
+ * account's data only where that data can make another identity active: a
+ * restored account, and an adoption of the identity another device chose.
+ */
 const isSiteLogin = (link: InboundLink) =>
   link._tag === "Text" &&
   ["linkauthLogin", "nostrConnectLogin"].includes(scannedTextKind(link.text));
@@ -147,6 +157,12 @@ export function InboundLinks() {
   const walletReady = useLinkshuCommands() !== null;
   // The scanned-text handler looks contacts up in the read model, which holds none before its first read.
   const accountHydrated = useAccountHydrated();
+  const awaitingFirstHydration = useAwaitingFirstHydration();
+  const identityToAdopt = useSyncedNostrIdentityToAdopt(
+    sessionSecrets(useAtomValue(sessionAtom))?.nsec ?? "",
+  );
+  const siteLoginReady =
+    (accountHydrated || !awaitingFirstHydration) && identityToAdopt === null;
   const contactsLoaded = useAtomValue(contactsLoadedAtom);
   const contactsRepository = useContactsRepository();
   const currentNpub = useAtomValue(currentNpubAtom);
@@ -218,7 +234,8 @@ export function InboundLinks() {
     const open = () => {
       const entry = inboundLinks.take(
         (link) =>
-          !isSharedProfile(link) && (accountHydrated || isSiteLogin(link)),
+          !isSharedProfile(link) &&
+          (isSiteLogin(link) ? siteLoginReady : accountHydrated),
       );
       if (entry === null) return;
       const { link } = entry;
@@ -239,6 +256,7 @@ export function InboundLinks() {
     salt,
     scan,
     setStatus,
+    siteLoginReady,
     t,
     tabsAtBottom,
     walletReady,

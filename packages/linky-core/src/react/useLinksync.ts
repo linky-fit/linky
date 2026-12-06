@@ -23,6 +23,7 @@ import {
   type UnknownSendersRepository,
   type WalletRepository,
 } from "@linky-fit/linksync";
+import { isAwaitingFirstHydration } from "@linky-fit/linksync/evolu";
 import {
   useHydrated,
   useLiveValue,
@@ -30,7 +31,11 @@ import {
   type LiveSource,
 } from "@linky-fit/linksync/react";
 import type { StoredOperation } from "@linky-fit/linkshu";
-import { useAtom, useAtomSuspense } from "@linky-fit/linkstr-react";
+import {
+  useAtom,
+  useAtomSuspense,
+  useAtomValue,
+} from "@linky-fit/linkstr-react";
 import { Effect } from "effect";
 import React from "react";
 import { reportAppLog } from "../inspector/appLog";
@@ -51,6 +56,7 @@ import {
   walletRepositoryAtom,
 } from "../state/session/store";
 import { rotatingShardScopeAtom } from "../state/session/evoluSettings";
+import { platformAtom } from "../state/platform";
 
 /** The session's shard store; suspends until the local database has answered. */
 export const useLinkyStore = (): LinkyStore =>
@@ -233,3 +239,10 @@ export const useShardRotation = () => {
 
 /** Whether the account's data has arrived from an Evolu relay; see `ShardStore.hydrated`. */
 export const useAccountHydrated = (): boolean => useHydrated(useLinkyStore());
+
+/** Whether this device restored the account and its data has not arrived yet; read once per render. */
+export const useAwaitingFirstHydration = (): boolean =>
+  isAwaitingFirstHydration(
+    useAtomValue(platformAtom).kv,
+    useLinkyStore().appOwner.id,
+  );
