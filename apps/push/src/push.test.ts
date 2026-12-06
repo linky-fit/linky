@@ -237,9 +237,17 @@ describe("PushDeliveryService Expo delivery", () => {
           details: { error: "MessageRateExceeded" },
         }),
       );
+      fetchSpy.mockResolvedValueOnce(
+        expoTicket({ status: "error", details: { error: expoToken } }),
+      );
       fetchSpy.mockResolvedValueOnce(new Response("busy", { status: 503 }));
       fetchSpy.mockRejectedValueOnce(new Error("timed out"));
-      for (const reason of ["MessageRateExceeded", "http_503", "timed out"]) {
+      for (const reason of [
+        "MessageRateExceeded",
+        "ticket_error",
+        "http_503",
+        "timed out",
+      ]) {
         await expect(
           service.deliverNative(subscription, payloadData),
         ).rejects.toThrow(reason);
@@ -249,7 +257,7 @@ describe("PushDeliveryService Expo delivery", () => {
         storage.getNativeSubscriptionsForPubkeys([payloadData.recipientPubkey])
           .size,
       ).toBe(1);
-      expect(readPushStats(storagePath)).toEqual({ sent: 0, failed: 3 });
+      expect(readPushStats(storagePath)).toEqual({ sent: 0, failed: 4 });
     }).finally(() => fetchSpy.mockRestore());
   });
 });

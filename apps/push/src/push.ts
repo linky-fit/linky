@@ -34,6 +34,8 @@ const REMINDER_TTL_SECONDS = 60 * 60;
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const EXPO_TIMEOUT_MS = 12_000;
 const EXPO_ANDROID_CHANNEL_ID = "linky_messages";
+// Expo error codes are identifiers; anything else may echo the token.
+const EXPO_ERROR_CODE_PATTERN = /^[A-Za-z]{1,64}$/;
 const NOTIFICATION_BODY = "Nová aktivita v Linky";
 const REMINDER_BODY = "Pravidelná platba je připravena. Otevřete Linky.";
 
@@ -414,7 +416,13 @@ function readExpoPushTicket(body: unknown): ExpoPushTicket {
   }
   const details = ticket.details;
   const error = isRecord(details) ? details.error : null;
-  return { status: "error", error: typeof error === "string" ? error : null };
+  return {
+    status: "error",
+    error:
+      typeof error === "string" && EXPO_ERROR_CODE_PATTERN.test(error)
+        ? error
+        : null,
+  };
 }
 
 function createFirebaseMessaging(
