@@ -228,7 +228,7 @@ export const de = {
   logoutConfirmBackedUp: "Ich habe ein Backup, abmelden",
   logoutConfirmBackUpFirst: "Zuerst Schlüssel sichern",
   logoutPendingAddressClaim:
-    "Eine bezahlte linky.fit-Adresse ({address}) wird noch beansprucht. Wenn du dich jetzt abmeldest, geht sie verloren. Versuche es zuerst erneut oder melde dich trotzdem ab.",
+    "Eine bezahlte linky.fit-Adresse ({address}) wird für {identity} noch beansprucht. Wenn du dich jetzt abmeldest, geht sie verloren. Versuche es zuerst erneut oder melde dich trotzdem ab.",
 
   nostrIdentity: "Nostr-Identität",
   masterKeys: "Wiederherstellungs-Seed",

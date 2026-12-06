@@ -53,6 +53,20 @@ export const writePendingOwnAddressClaim = (
   return kv.trySetItem(keyOf(npub), json) && kv.getItem(keyOf(npub)) === json;
 };
 
+/** Every identity's pending claim on the device, as storage holds it now. */
+export const readAllPendingOwnAddressClaims = (
+  kv: KeyValuePort,
+): ReadonlyArray<{
+  readonly npub: string;
+  readonly claim: PendingOwnAddressClaim;
+}> =>
+  kv.keys().flatMap((key) => {
+    if (!key.startsWith(`${KEY_PREFIX}.`)) return [];
+    const npub = key.slice(KEY_PREFIX.length + 1);
+    const claim = readPendingOwnAddressClaim(kv, npub);
+    return claim === null ? [] : [{ npub, claim }];
+  });
+
 /** The identity's pending claim as this page last wrote it or storage last changed. */
 export const pendingOwnAddressClaimAtom = Atom.family((npub: string) =>
   Atom.keepAlive(

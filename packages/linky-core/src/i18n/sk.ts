@@ -224,7 +224,7 @@ export const sk = {
   logoutConfirmBackedUp: "Mám zálohu, odhlásiť",
   logoutConfirmBackUpFirst: "Najprv zálohovať kľúče",
   logoutPendingAddressClaim:
-    "Zaplatená adresa linky.fit ({address}) sa ešte získava. Odhlásením teraz o ňu prídete. Najprv to skúste znova, alebo sa aj tak odhláste.",
+    "Zaplatená adresa linky.fit ({address}) sa pre {identity} ešte získava. Odhlásením teraz o ňu prídete. Najprv to skúste znova, alebo sa aj tak odhláste.",
 
   nostrIdentity: "Nostr identita",
   masterKeys: "Obnovovací seed",
