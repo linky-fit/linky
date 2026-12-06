@@ -9,7 +9,12 @@ import {
 import { forgetInboundLinks } from "./links/forgetInboundLinks";
 import { wipeDeviceData } from "./platform/deviceData";
 
-/** Logs out and restarts into the erasing of this device's data, which finishes before the next start reads the session; rejects when the logout could not begin. */
+/**
+ * Logs out and restarts into the erasing of this device's data, which
+ * finishes before the next start reads the session; no new wallet work starts
+ * from the confirmation on. Rejects when the logout could not begin, and
+ * wallet work is taken again.
+ */
 export const signOut = async (
   registry: AtomRegistry.AtomRegistry,
 ): Promise<void> => {
@@ -18,15 +23,22 @@ export const signOut = async (
     summary: "User logged out; the app restarts to erase this device's data",
     payload: {},
   });
-  if (!(await stopBeaconBeforeIdentityChange(registry.get(platformAtom).kv)))
-    throw new Error("The beacon did not stop, so the logout did not begin.");
-  clearBeaconDeviceState();
+  const { kv, lifecycle } = registry.get(platformAtom);
+  const resumeWalletWork = lifecycle.refuseWalletWork?.() ?? (() => {});
   try {
-    await wipeDeviceData(registry);
+    if (!(await stopBeaconBeforeIdentityChange(kv)))
+      throw new Error("The beacon did not stop, so the logout did not begin.");
+    clearBeaconDeviceState();
+    try {
+      await wipeDeviceData(registry);
+    } catch (error) {
+      identityChangeAbandoned();
+      throw error;
+    }
   } catch (error) {
-    identityChangeAbandoned();
+    resumeWalletWork();
     throw error;
   }
   forgetInboundLinks();
-  registry.get(platformAtom).lifecycle.reload();
+  lifecycle.reload();
 };

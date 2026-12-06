@@ -98,6 +98,8 @@ export interface LifecyclePort {
    * the returned release callback runs; rejects when a local database wipe is pending.
    */
   readonly acquireWalletWorkGuard?: () => Promise<() => void>;
+  /** Refuses new wallet work, as a pending reload does, until the returned resume runs. */
+  readonly refuseWalletWork?: () => () => void;
   /**
    * Runs `fn` unless a run under `key` is already going on in any tab or
    * process, and returns its result; `undefined` when it did not run.
