@@ -201,6 +201,7 @@ const config: ExpoConfig = {
     ["expo-sensors", { motionPermission: false }],
     "react-native-quick-crypto",
   ],
+  extra: { eas: { projectId: "4343b9b1-231e-47d8-93d2-61fc8b74c0c7" } },
 };
 
 const shortCommit = (value: string | undefined): string | null => {
@@ -250,8 +251,13 @@ const linkyRelease = (projectRoot: string) => {
 };
 
 export default ({ projectRoot }: ConfigContext): ExpoConfig => {
+  const { version, extra } = linkyRelease(projectRoot);
   const released = withBeacon(
-    withoutBackups({ ...config, ...linkyRelease(projectRoot) }),
+    withoutBackups({
+      ...config,
+      version,
+      extra: { ...config.extra, ...extra },
+    }),
   );
   return process.env.LINKY_NATIVE_SERVICES === "local"
     ? withCleartextTraffic(released)

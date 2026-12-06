@@ -17,6 +17,14 @@ describe("app.config", () => {
     );
     expect(config.orientation).toBe("portrait");
   });
+
+  it("links the EAS project beside the release's changelog and commit", () => {
+    expect(config.extra).toEqual({
+      eas: { projectId: "4343b9b1-231e-47d8-93d2-61fc8b74c0c7" },
+      changelog: expect.any(String),
+      commit: expect.any(String),
+    });
+  });
 });
 
 describe("the phone icon and splash", () => {
