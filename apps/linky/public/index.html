@@ -38,11 +38,13 @@
       :root {
         --app-flat-bg: #070b14;
         --app-color: #e2e8f0;
+        --app-accent: #2dd4bf;
         color-scheme: dark;
       }
       :root[data-color-mode="light"] {
         --app-flat-bg: #f2f4f7;
         --app-color: #0f172a;
+        --app-accent: #0f766e;
         color-scheme: light;
       }
       /* These styles make the body full-height */
@@ -69,6 +71,35 @@
       }
       [data-safe-area="bottom"] {
         padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      /* A phone held sideways sees a phone turned upright instead of a squeezed app. */
+      @media (orientation: landscape) and (max-height: 600px) and (min-aspect-ratio: 3/2) {
+        #root {
+          visibility: hidden;
+        }
+        body::before,
+        body::after {
+          content: "";
+          position: fixed;
+          z-index: 9999;
+          pointer-events: none;
+        }
+        body::before {
+          inset: 0;
+          background: var(--app-flat-bg);
+        }
+        body::after {
+          left: 50%;
+          top: 50%;
+          width: 42px;
+          height: 70px;
+          border: 3px solid var(--app-accent);
+          border-radius: 13px;
+          box-shadow:
+            0 0 0 1px color-mix(in srgb, var(--app-accent) 20%, transparent),
+            0 18px 42px rgba(0, 0, 0, 0.35);
+          transform: translate(-50%, -50%) rotate(-90deg);
+        }
       }
     </style>
   </head>

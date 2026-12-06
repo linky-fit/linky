@@ -61,6 +61,25 @@ const expectRendersToSettle = async (page: Page) => {
     .toBe(true);
 };
 
+test("a phone held sideways sees the turn-upright hint instead of the app", async ({
+  page,
+}) => {
+  const rootVisibility = () =>
+    page.evaluate(
+      () => getComputedStyle(document.getElementById("root")!).visibility,
+    );
+  const hint = () =>
+    page.evaluate(
+      () => getComputedStyle(document.body, "::after").borderTopWidth,
+    );
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/");
+  expect(await rootVisibility()).toBe("hidden");
+  expect(await hint()).toBe("3px");
+  await page.setViewportSize(MOBILE_VIEWPORT);
+  expect(await rootVisibility()).toBe("visible");
+});
+
 test("gates a signed-out wallet without render loops and restores from SLIP-39", async ({
   page,
 }) => {
