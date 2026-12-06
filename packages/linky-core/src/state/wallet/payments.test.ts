@@ -51,6 +51,7 @@ import { walletBalancesOf } from "../../testing/walletFakes";
 import type { CashuPaymentRequestMessageInfo } from "../../lib/paymentRequestMessage";
 import { NO_WRITE } from "../../lib/storeWrite";
 import type { CashuTransferLifecycle } from "../linkshu/commands";
+import { makeMintReachability } from "./mintReachability";
 import { makeWalletOps } from "./opQueue";
 import {
   makePaymentsCommands,

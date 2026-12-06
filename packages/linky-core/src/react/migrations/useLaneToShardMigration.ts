@@ -201,8 +201,13 @@ const bootLaneMigration = async (
   resolveSeed: () => Promise<Bip39Seed>,
   memoryOnly: boolean,
 ): Promise<void> => {
-  const startedAtMs = Date.now();
   const firstRun = memoryOnly || !isLaneMigrationDoneLocally(kv);
+  if (!firstRun) {
+    if (!isLaneGracePeriodActive(Date.now())) return;
+    // Returning devices already migrated once; keep grace-period lane sync off startup hydration.
+    await waitForStoreHydration(store);
+  }
+  const startedAtMs = Date.now();
   const gracePeriodActive = isLaneGracePeriodActive(startedAtMs);
   if (!firstRun && !gracePeriodActive) return;
   const seed = (await readSlip39Seed())?.trim() ?? "";

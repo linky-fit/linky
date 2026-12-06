@@ -54,6 +54,11 @@ import { allowTestMintsAtom } from "../session/settings";
 import { currentNsecAtom } from "../session/session";
 import { defaultMintAtom } from "./defaultMint";
 import { walletOpsAtom, type WalletOps } from "./opQueue";
+import {
+  attemptAtMints,
+  mintReachabilityAtom,
+  type MintReachability,
+} from "./mintReachability";
 import { logPayStep, paymentLogAtom, type PaymentLog } from "./paymentLog";
 import { chatWritesAtom, type ChatWrites } from "../messages/chatWrites";
 

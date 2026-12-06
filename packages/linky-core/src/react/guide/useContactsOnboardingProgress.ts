@@ -1,8 +1,9 @@
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
+import { Effect } from "effect";
 import React from "react";
 import type { Translate } from "../../i18n/index";
 import { runWrite } from "../../lib/storeWrite";
-import { useSetting, useSettingsRepository } from "../useLinksync";
+import { useSettingsRepository } from "../useLinksync";
 import {
   contactsOnboardingHasSupportedAtom,
   hasContactGroupsAtom,
@@ -191,11 +192,20 @@ export const contactsOnboardingTasksOf = ({
 /** Mirrors a dismissal into the synced setting, so the user's other devices hide the checklist too. */
 export const usePersistContactsOnboardingDismissed = () => {
   const settingsRepository = useSettingsRepository();
-  const dismissedSynced = useSetting("onboardingTutorial") === "dismissed";
+  const inFlightRef = React.useRef(false);
   return React.useCallback(() => {
-    if (dismissedSynced) return;
-    void runWrite(settingsRepository.set("onboardingTutorial", "dismissed"));
-  }, [dismissedSynced, settingsRepository]);
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    void runWrite(
+      Effect.flatMap(settingsRepository.get("onboardingTutorial"), (stored) =>
+        stored === "dismissed"
+          ? Effect.void
+          : settingsRepository.set("onboardingTutorial", "dismissed"),
+      ),
+    ).finally(() => {
+      inFlightRef.current = false;
+    });
+  }, [settingsRepository]);
 };
 
 /**

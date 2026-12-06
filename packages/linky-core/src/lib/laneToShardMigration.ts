@@ -53,7 +53,10 @@ import type {
   TransactionRow,
 } from "./legacyLaneQueries";
 import type { KeyValuePort } from "../platform/ports";
-import { deriveEvoluOwnerMnemonicFromSlip39 } from "../utils/slip39Nostr";
+import {
+  deriveEvoluOwnerMnemonicsFromSlip39,
+  type EvoluOwnerMnemonicRequest,
+} from "../utils/slip39Nostr";
 import { toLegacyTokenRow } from "./legacyTokenRow";
 import { readRowOwnerId } from "./rowOwnerId";
 

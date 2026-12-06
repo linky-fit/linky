@@ -28,16 +28,14 @@ export const liveRowsAtom = <A>(
     ),
   );
 
-const contactsReadAtom = liveAtom(
+export const contactRowsResultAtom = liveAtom(
   contactsRepositoryAtom,
   (contacts) => contacts,
 );
 
-export const contactRowsAtom = liveRowsAtom(contactsReadAtom);
-
 /** Whether the saved contacts were read once, so an empty list means there are none. */
 export const contactsLoadedAtom = Atom.readable((get) =>
-  Option.isSome(AsyncResult.value(get(contactsReadAtom))),
+  Option.isSome(AsyncResult.value(get(contactRowsResultAtom))),
 );
 
 export const conversationRowsResultAtom = liveAtom(

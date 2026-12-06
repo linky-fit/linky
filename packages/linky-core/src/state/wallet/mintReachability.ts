@@ -1,8 +1,8 @@
 import type { MintUrl } from "@linky-fit/linkshu";
 import { Array as Arr, Order } from "effect";
 import { Atom } from "effect/reactivity";
-import { reportAppLog } from "../../../devtools/inspector/appLog";
-import { nowSeconds } from "../../../utils/time";
+import { reportAppLog } from "../../inspector/appLog";
+import { nowSeconds } from "../../utils/time";
 
 const FORGET_AFTER_SECONDS = 5 * 60;
 

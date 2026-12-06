@@ -40,6 +40,7 @@ import { walletBalancesOf } from "../../testing/walletFakes";
 import { NO_WRITE } from "../../lib/storeWrite";
 import type { CashuTransferLifecycle } from "../linkshu/commands";
 import { makeWalletOps } from "./opQueue";
+import { makeMintReachability } from "./mintReachability";
 import {
   makeTokensCommands,
   restoreCandidates,
