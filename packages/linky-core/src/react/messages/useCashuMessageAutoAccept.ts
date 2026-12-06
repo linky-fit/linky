@@ -6,8 +6,8 @@ import React from "react";
 import { reportAppLog } from "../../inspector/appLog";
 import {
   cashuAutoAcceptKey,
-  isCashuAutoAcceptResolved,
   markCashuAutoAcceptResolved,
+  readResolvedCashuAutoAcceptKeys,
 } from "../../lib/autoAcceptedCashuMessages";
 import { paymentRequestIdOfPayment } from "../../lib/paymentRequestMessage";
 import { requestIdFulfilledBy } from "../../lib/paymentRequestStatus";
@@ -82,13 +82,14 @@ export const useCashuMessageAutoAccept = ({
   const autoAcceptCashuTokenFromMessages = React.useCallback(
     (messages: readonly LocalNostrMessage[], newestFirst: boolean): void => {
       const candidates = newestFirst ? [...messages].reverse() : messages;
+      // Read the persisted set at most once per scan, and only if a message actually carries a token.
+      let resolvedKeys: ReadonlySet<string> | null = null;
 
       for (const message of candidates) {
+        if (message.direction !== "in") continue;
         const key = cashuAutoAcceptKey(message);
         if (!key) continue;
         if (autoAcceptedChatMessageIdsRef.current.has(key)) continue;
-        if (isCashuAutoAcceptResolved(kv, message)) continue;
-        if (message.direction !== "in") continue;
 
         const content = message.content;
         if (decodeBankPaymentOffer(content)) continue;
@@ -98,6 +99,11 @@ export const useCashuMessageAutoAccept = ({
         if (!info) continue;
         // Not marked attempted: allowing test mints later accepts it.
         if (info.isHiddenTestMint) continue;
+
+        resolvedKeys ??= readResolvedCashuAutoAcceptKeys(kv);
+        const rowId = message.id.trim();
+        if (resolvedKeys.has(key) || (rowId !== "" && resolvedKeys.has(rowId)))
+          continue;
 
         autoAcceptedChatMessageIdsRef.current.add(key);
         if (!info.isValid) continue;

@@ -10,7 +10,6 @@ import { trimString } from "../../utils/validation";
 import { buildUnknownContactId } from "../../lib/contactIdentity";
 import {
   dedupeChatMessages,
-  compareMessagesByTime,
   dedupeNostrMessagesByPriority,
 } from "../../lib/messageHelpers";
 import {
@@ -149,26 +148,31 @@ export const contactMessagesAtom = Atom.keepAlive(
       );
       if (normalized) parsed.push(normalized);
     }
-    return dedupeNostrMessagesByPriority(parsed).sort(compareMessagesByTime);
+    return dedupeNostrMessagesByPriority(parsed);
   }),
 );
 
 /** Every local message, unknown senders' included, oldest first. */
 export const localMessagesAtom = Atom.keepAlive(
   Atom.readable((get) => {
-    const unknownSenderMessages = get(unknownSenderRowsAtom).flatMap((row) => {
-      const message = toLocalNostrMessage(
-        row,
-        buildUnknownContactId(row.peerPubkey) ?? undefined,
-      );
-      return message ? [message] : [];
-    });
+    const contactMessages = get(contactMessagesAtom);
+    const unknownRows = get(unknownSenderRowsAtom);
+    const merged =
+      unknownRows.length === 0
+        ? contactMessages
+        : dedupeNostrMessagesByPriority([
+            ...contactMessages,
+            ...unknownRows.flatMap((row) => {
+              const message = toLocalNostrMessage(
+                row,
+                buildUnknownContactId(row.peerPubkey) ?? undefined,
+              );
+              return message ? [message] : [];
+            }),
+          ]);
     return keepUnchangedRows(
       Option.getOrUndefined(get.self<LocalNostrMessage[]>()),
-      dedupeNostrMessagesByPriority([
-        ...get(contactMessagesAtom),
-        ...unknownSenderMessages,
-      ]).sort(compareMessagesByTime),
+      merged,
     );
   }),
 );

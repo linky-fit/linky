@@ -1,17 +1,15 @@
 import { getLightningInvoicePreview } from "@linky-fit/linkshu";
+import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import type { Translate } from "../../i18n/index";
 import { formatClockTime, formatInteger } from "../../utils/formatting";
 import { asNonEmptyString } from "../../utils/validation";
-import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
 import {
   withOnchainTransfers,
   type HistoryEntry,
 } from "../../lib/onchainTransferHistory";
 import { describeRecurringInterval } from "../../lib/recurringPaymentDisplay";
 import {
-  buildTransactionHistory,
-  deriveDeclinedRequestIds,
   isPaymentRequestTransaction,
   readJsonRecord,
   readStringArrayFromJson,
@@ -19,19 +17,20 @@ import {
   type TransactionItem,
 } from "../../lib/transactionHistory";
 import {
-  receivedSatByRequestId,
   transactionRequestStatus,
   type TransactionRequestStatus,
 } from "../../lib/paymentRequestStatus";
 import { calculateTransactionHistoryFee } from "../../lib/transactionHistoryFee";
+import {
+  allTransactionsAtom,
+  declinedRequestIdsAtom,
+  historyContactsByIdAtom,
+  receivedSatByRequestIdAtom,
+  tokenByReferenceIdAtom,
+  transactionsByIdAtom,
+} from "../../state/wallet/history";
 import { useNostrPictureByNpub } from "../contacts/useProfileCache";
 import { useDisplayAmounts, useTranslation } from "../shell";
-import {
-  useContactRows,
-  useMessageRows,
-  useTransactionRecords,
-  useWalletOperations,
-} from "../useLinksync";
 import { useOnchainTransfers } from "./useOnchainTransfers";
 import { useRecurringPaymentOrders } from "./useRecurringPaymentOrders";
 
@@ -59,14 +58,6 @@ export interface TransactionStatusPill {
   label: string;
   tone: Tone;
 }
-
-const scoreContact = (contact: ContactSummary): number => {
-  let score = 0;
-  if (contact.name) score += 4;
-  if (contact.npub) score += 2;
-  if (contact.lnAddress) score += 1;
-  return score;
-};
 
 const formatCompactToken = (value: string): string => {
   if (value.length <= 28) return value;
@@ -127,10 +118,6 @@ export const useTransactionHistory = (): TransactionHistory => {
   const { formatDisplayedAmountText } = useDisplayAmounts();
   const nostrPictureByNpub = useNostrPictureByNpub();
 
-  const contactRows = useContactRows();
-  const cashuOperations = useWalletOperations();
-  const messageRows = useMessageRows();
-  const transactionRecords = useTransactionRecords();
   const recurringOrders = useRecurringPaymentOrders();
   const recurringIntervalById = React.useMemo(
     () =>
@@ -143,49 +130,11 @@ export const useTransactionHistory = (): TransactionHistory => {
     [recurringOrders, t],
   );
 
-  const tokenByReferenceId = React.useMemo(() => {
-    const tokens = new Map<string, string>();
-    for (const operation of cashuOperations) {
-      if (operation.tokenText !== null)
-        tokens.set(
-          createCashuTokenId(operation.tokenText),
-          operation.tokenText,
-        );
-    }
-    return tokens;
-  }, [cashuOperations]);
-
-  const contactsById = React.useMemo(() => {
-    const byId = new Map<string, ContactSummary>();
-    for (const row of contactRows) {
-      const id = asNonEmptyString(row.id);
-      if (!id) continue;
-      const candidate: ContactSummary = {
-        id,
-        lnAddress: asNonEmptyString(row.lnAddress),
-        name: asNonEmptyString(row.name),
-        npub: asNonEmptyString(row.npub),
-      };
-      const existing = byId.get(id);
-      if (!existing || scoreContact(candidate) >= scoreContact(existing)) {
-        byId.set(id, candidate);
-      }
-    }
-    return byId;
-  }, [contactRows]);
-
-  const { transactions: allTransactions } = React.useMemo(
-    () => buildTransactionHistory(transactionRecords, cashuOperations),
-    [cashuOperations, transactionRecords],
-  );
-  const receivedByRequestId = React.useMemo(
-    () => receivedSatByRequestId(transactionRecords),
-    [transactionRecords],
-  );
-  const transactionsById = React.useMemo(
-    () => new Map(allTransactions.map((item) => [item.id, item])),
-    [allTransactions],
-  );
+  const tokenByReferenceId = useAtomValue(tokenByReferenceIdAtom);
+  const contactsById = useAtomValue(historyContactsByIdAtom);
+  const allTransactions = useAtomValue(allTransactionsAtom);
+  const receivedByRequestId = useAtomValue(receivedSatByRequestIdAtom);
+  const transactionsById = useAtomValue(transactionsByIdAtom);
   const onchainTransfers = useOnchainTransfers();
   const entries = React.useMemo(
     () =>
@@ -195,11 +144,7 @@ export const useTransactionHistory = (): TransactionHistory => {
       ),
     [allTransactions, onchainTransfers],
   );
-
-  const declinedRequestIds = React.useMemo(
-    () => deriveDeclinedRequestIds(messageRows),
-    [messageRows],
-  );
+  const declinedRequestIds = useAtomValue(declinedRequestIdsAtom);
 
   const buildTitle = React.useCallback(
     (item: TransactionItem): string => {

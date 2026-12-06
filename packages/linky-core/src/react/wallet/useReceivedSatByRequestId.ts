@@ -1,12 +1,7 @@
-import React from "react";
-import {
-  receivedSatByRequestId,
-  type ReceivedSatByRequestId,
-} from "../../lib/paymentRequestStatus";
-import { useTransactionRecords } from "../useLinksync";
+import { useAtomValue } from "@linky-fit/linkstr-react";
+import type { ReceivedSatByRequestId } from "../../lib/paymentRequestStatus";
+import { receivedSatByRequestIdAtom } from "../../state/wallet/history";
 
 /** What the synced payment history received per request id, on every device of the account. */
-export const useReceivedSatByRequestId = (): ReceivedSatByRequestId => {
-  const records = useTransactionRecords();
-  return React.useMemo(() => receivedSatByRequestId(records), [records]);
-};
+export const useReceivedSatByRequestId = (): ReceivedSatByRequestId =>
+  useAtomValue(receivedSatByRequestIdAtom);

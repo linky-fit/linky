@@ -27,7 +27,6 @@ import { isAwaitingFirstHydration } from "@linky-fit/linksync/evolu";
 import {
   useHydrated,
   useLiveValue,
-  useRepositoryRows,
   type LiveSource,
 } from "@linky-fit/linksync/react";
 import type { StoredOperation } from "@linky-fit/linkshu";
@@ -40,6 +39,11 @@ import { Effect } from "effect";
 import React from "react";
 import { reportAppLog } from "../inspector/appLog";
 import { getUnknownErrorMessage } from "../utils/unknown";
+import {
+  contactRowsAtom,
+  conversationRowsAtom,
+} from "../state/contacts/readModel";
+import { messageRowsAtom } from "../state/messages/readModel";
 import {
   contactsRepositoryAtom,
   conversationsRepositoryAtom,
@@ -57,6 +61,15 @@ import {
 } from "../state/session/store";
 import { rotatingShardScopeAtom } from "../state/session/evoluSettings";
 import { platformAtom } from "../state/platform";
+import {
+  listingRecordsAtom,
+  onchainTransferRecordsAtom,
+  recurringPaymentRecordsAtom,
+  transactionRecordsAtom,
+  walletOperationsAtom,
+} from "../state/wallet/history";
+
+const NO_MESSAGES: ReadonlyArray<MessageRecord> = [];
 
 /** The session's shard store; suspends until the local database has answered. */
 export const useLinkyStore = (): LinkyStore =>
@@ -70,13 +83,13 @@ export const useContactsRepository = (): ContactsRepository =>
   useAtomSuspense(contactsRepositoryAtom).value;
 
 export const useContactRows = (): ReadonlyArray<ContactRecord> =>
-  useRepositoryRows(useContactsRepository());
+  useAtomValue(contactRowsAtom);
 
 export const useConversationsRepository = (): ConversationsRepository =>
   useAtomSuspense(conversationsRepositoryAtom).value;
 
 export const useConversationRows = (): ReadonlyArray<ConversationRecord> =>
-  useRepositoryRows(useConversationsRepository());
+  useAtomValue(conversationRowsAtom);
 
 export const useInboxCursorsRepository = (): InboxCursorsRepository =>
   useAtomSuspense(inboxCursorsRepositoryAtom).value;
@@ -85,7 +98,7 @@ export const useUnknownSendersRepository = (): UnknownSendersRepository =>
   useAtomSuspense(unknownSendersRepositoryAtom).value;
 
 export const useMessageRows = (): ReadonlyArray<MessageRecord> =>
-  useRepositoryRows(useConversationsRepository().messages);
+  useAtomValue(messageRowsAtom) ?? NO_MESSAGES;
 
 export const useIdentityRepository = (): IdentityRepository =>
   useAtomSuspense(identityRepositoryAtom).value;
@@ -120,42 +133,34 @@ export const useTransactionsRepository = (): TransactionsRepository =>
   useAtomSuspense(transactionsRepositoryAtom).value;
 
 export const useTransactionRecords = (): ReadonlyArray<TransactionRecord> =>
-  useRepositoryRows(useTransactionsRepository());
+  useAtomValue(transactionRecordsAtom);
 
 export const useRecurringPaymentsRepository = (): RecurringPaymentsRepository =>
   useAtomSuspense(recurringPaymentsRepositoryAtom).value;
 
 export const useRecurringPaymentRecords =
   (): ReadonlyArray<RecurringPaymentRecord> =>
-    useRepositoryRows(useRecurringPaymentsRepository());
+    useAtomValue(recurringPaymentRecordsAtom);
 
 export const useListingsRepository = (): ListingsRepository =>
   useAtomSuspense(listingsRepositoryAtom).value;
 
 export const useListingRecords = (): ReadonlyArray<ListingRecord> =>
-  useRepositoryRows(useListingsRepository());
+  useAtomValue(listingRecordsAtom);
 
 export const useOnchainTransfersRepository = (): OnchainTransfersRepository =>
   useAtomSuspense(onchainTransfersRepositoryAtom).value;
 
 export const useOnchainTransferRecords =
   (): ReadonlyArray<OnchainTransferRecord> =>
-    useRepositoryRows(useOnchainTransfersRepository());
+    useAtomValue(onchainTransferRecordsAtom);
 
 /** linkshu's stores over the cashu shards; the wallet runtime is built on it. */
 export const useWalletRepository = (): WalletRepository =>
   useAtomSuspense(walletRepositoryAtom).value;
 
-const NO_OPERATIONS: ReadonlyArray<StoredOperation> = [];
-
-export const useWalletOperations = (): ReadonlyArray<StoredOperation> => {
-  const wallet = useWalletRepository();
-  const source = React.useMemo(
-    () => ({ all: wallet.operations.loadAll, subscribe: wallet.subscribe }),
-    [wallet],
-  );
-  return useLiveValue(source, NO_OPERATIONS);
-};
+export const useWalletOperations = (): ReadonlyArray<StoredOperation> =>
+  useAtomValue(walletOperationsAtom);
 
 export interface ShardSummary {
   readonly scope: LinkyScope;

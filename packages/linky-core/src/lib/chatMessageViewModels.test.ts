@@ -23,7 +23,11 @@ const message = (
   ...fields,
 });
 
-const build = (chatMessages: LocalNostrMessage[], peerSeenUpToSec = 0) =>
+const build = (
+  chatMessages: LocalNostrMessage[],
+  peerSeenUpToSec = 0,
+  tailCount?: number,
+) =>
   buildChatMessageViewModels({
     bankPaymentOfferMessages: [],
     cashuBalanceAfterMelt: 0,
@@ -36,6 +40,7 @@ const build = (chatMessages: LocalNostrMessage[], peerSeenUpToSec = 0) =>
     reactionsByMessageId: new Map(),
     receivedSatByRequestId: new Map(),
     t: (key) => translations.en[key],
+    ...(tailCount === undefined ? {} : { tailCount }),
   });
 
 describe("buildChatMessageViewModels", () => {
@@ -71,6 +76,21 @@ describe("buildChatMessageViewModels", () => {
     expect(seen?.isSeen).toBe(true);
     expect(seen?.replyQuoteText).toBe("text of m1");
     expect(unseen?.isSeen).toBe(false);
+  });
+
+  it("builds only the newest tailCount view models while keeping previousMessage and older reply quotes", () => {
+    const first = message("m1", { direction: "in", createdAtSec: AT });
+    const second = message("m2", { createdAtSec: AT + 10 });
+    const third = message("m3", {
+      createdAtSec: AT + 20,
+      replyToId: first.rumorId,
+    });
+    const tail = build([first, second, third], 0, 1);
+    expect(tail).toHaveLength(1);
+    expect(tail[0]?.message.id).toBe("m3");
+    expect(tail[0]?.previousMessage?.id).toBe("m2");
+    expect(tail[0]?.nextMessage).toBeNull();
+    expect(tail[0]?.replyQuoteText).toBe("text of m1");
   });
 });
 
