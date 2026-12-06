@@ -408,7 +408,16 @@ test("a device of the released build switches to this one and back without losin
         "PAID",
       );
       await page.goto("/#wallet");
-      inFlightBalance = await readBalanceSat(page);
+      // The held inputs leave the shown balance once the wallet refreshed, and it stays there while the payment is in flight.
+      let shown = -1;
+      await expect
+        .poll(async () => {
+          const previous = shown;
+          shown = await readBalanceSat(page);
+          return shown === previous && shown <= releaseBalance - 30;
+        })
+        .toBe(true);
+      inFlightBalance = shown;
       console.log(
         `[handover] released build: ${releaseBalance} sat before the payment, ${inFlightBalance} sat shown while it is in flight`,
       );
