@@ -91,12 +91,12 @@ export const useAnonymousPaymentTelemetry = ({
         if (pending.length === 0) return;
         const recipient = decodeNpub(PAYMENT_ANALYTICS_RECIPIENT_NPUB);
         if (!recipient) return;
-        const remainingById = new Map(pending.map((item) => [item.id, item]));
+        const handled = new Set<string>();
 
         for (const item of pending.slice(0, MAX_ITEMS_PER_FLUSH)) {
           const draft = toPaymentTelemetryDraft(item);
           if (draft === null) {
-            remainingById.delete(item.id); // unencodable: it can never be sent
+            handled.add(item.id); // unencodable: it can never be sent
             continue;
           }
           const outcome = await enqueuePaymentTelemetry({
@@ -104,10 +104,15 @@ export const useAnonymousPaymentTelemetry = ({
             recipient,
             ref: OutboxRef.make(`telemetry:${item.id}`),
           });
-          if (Exit.isSuccess(outcome)) remainingById.delete(item.id);
+          if (Exit.isSuccess(outcome)) handled.add(item.id);
         }
 
-        writeKvJson(kv, storageKey, Array.from(remainingById.values()));
+        // Read again: a payment may have queued an event while the outbox was awaited.
+        writeKvJson(
+          kv,
+          storageKey,
+          readQueue().filter((item) => !handled.has(item.id)),
+        );
       },
     )
       .catch(() => {
