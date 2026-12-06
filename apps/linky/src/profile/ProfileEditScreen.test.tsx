@@ -21,6 +21,7 @@ import {
 } from "@linky-fit/linky-core/lib/profileCache";
 import {
   myProfileAtom,
+  myProfileMetadataAtom,
   ownedLightningAddressesAtom,
 } from "@linky-fit/linky-core/state/contacts/profiles";
 import {
@@ -117,6 +118,54 @@ describe("ProfileEditScreen", () => {
     );
     expect(registry.get(myProfileAtom).name).toBe("Alice B");
     expect(router.navigate).toHaveBeenCalledWith("/profile");
+  });
+
+  it.each([
+    [
+      "drops the npub…@linky.fit nip05 older versions published",
+      `${npub}@linky.fit`,
+      undefined,
+    ],
+    [
+      "keeps a handle on another domain",
+      "alice@example.com",
+      "alice@example.com",
+    ],
+  ])("%s at the next save", async (_, nip05, published) => {
+    relays.fetchProfile.mockResolvedValue(
+      Exit.succeed(new ProfileFetchResult({ profile: null, status: null })),
+    );
+    const registry = makeTestAppRegistry({
+      ports: memoryKvPorts().ports,
+      session: signedInSession({ nsec: encodeNsec(secretKey) }),
+    });
+    registry.set(myProfileAtom, {
+      name: "Alice",
+      picture: null,
+      lnAddress: `${npub}@linky.fit`,
+      status: null,
+    });
+    registry.set(
+      myProfileMetadataAtom,
+      new ProfileMetadata({ name: "Alice", lud16: `${npub}@linky.fit`, nip05 }),
+    );
+    registry.set(ownedLightningAddressesAtom, {
+      addresses: [],
+      loading: false,
+    });
+    const container = await render(<ProfileEditScreen />, registry);
+    await settle();
+    await typeInto(testIdOf(container, "profile-edit-name"), "Alice B");
+    await act(async () => testIdOf(container, "profile-save")?.click());
+    await settle();
+    expect(relays.publishProfile).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: "Alice B" }),
+    );
+    expect(relays.publishProfile).toHaveBeenLastCalledWith(
+      published === undefined
+        ? expect.not.objectContaining({ nip05: expect.anything() })
+        : expect.objectContaining({ nip05: published }),
+    );
   });
 
   it("waits for the published profile and status before it seeds the form, so a name-only edit keeps them", async () => {

@@ -6,7 +6,6 @@ import {
 import { buildLinkstrConfig } from "@linky-fit/linky-core/lib/linkstrConfig";
 import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useProfileCache } from "@linky-fit/linky-core/react/contacts/useProfileCache";
-import { useNpubNip05Cleanup } from "@linky-fit/linky-core/react/profile/useNpubNip05Cleanup";
 import { useOwnLightningAddressClaimResume } from "@linky-fit/linky-core/react/profile/ownAddressClaim";
 import { useOwnProfileFromWatch } from "@linky-fit/linky-core/react/profile/useOwnProfileFromWatch";
 import { useLinkstrProfileSync } from "@linky-fit/linky-core/react/useLinkstrProfileSync";
@@ -113,7 +112,6 @@ export function PeopleSync() {
     pictureByNpub: cache.pictureByNpub,
     statusByNpub: cache.statusByNpub,
   });
-  useNpubNip05Cleanup({ currentNpub: npub, enabled });
   useOwnLightningAddressClaimResume(enabled);
   return (
     // The stores open after the people watchers; waiting for one must not hold back the rest.
