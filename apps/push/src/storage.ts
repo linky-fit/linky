@@ -5,6 +5,7 @@ import { Database, type SQLQueryBindings } from "bun:sqlite";
 
 import type {
   ChallengeRecord,
+  NativePushPlatform,
   NativePushSubscriptionData,
   ProofAction,
   StoredNativeSubscription,
@@ -69,7 +70,7 @@ interface SubscriptionRow {
 interface NativeSubscriptionRow {
   pubkey: string;
   id: number;
-  platform: "android";
+  platform: NativePushPlatform;
   token: string;
 }
 
@@ -183,7 +184,7 @@ export class PushStorage {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         token TEXT NOT NULL UNIQUE,
         installation_id TEXT,
-        platform TEXT NOT NULL CHECK (platform IN ('android')),
+        platform TEXT NOT NULL CHECK (platform IN ('android', 'expo')),
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
@@ -238,6 +239,7 @@ export class PushStorage {
       VALUES ('sent', 0), ('failed', 0);
     `);
     this.ensureSubscriptionsInstallationIdColumn();
+    this.ensureNativeSubscriptionsAllowExpo();
     this.db.exec(`
       CREATE UNIQUE INDEX IF NOT EXISTS idx_subscriptions_installation_id
       ON subscriptions (installation_id)
@@ -259,6 +261,52 @@ export class PushStorage {
       return;
     }
     this.db.exec("ALTER TABLE subscriptions ADD COLUMN installation_id TEXT;");
+  }
+
+  // Databases created before Expo support constrain platform to 'android';
+  // SQLite cannot alter a CHECK, so the table is rebuilt.
+  private ensureNativeSubscriptionsAllowExpo(): void {
+    const table = this.db
+      .query<
+        { sql: string },
+        []
+      >("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'native_subscriptions'")
+      .get();
+    if (table === null || table.sql.includes("'expo'")) {
+      return;
+    }
+
+    this.db.exec("PRAGMA foreign_keys = OFF;");
+    try {
+      this.transaction(() => {
+        this.db.exec(`
+          CREATE TABLE native_subscriptions_new (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            token TEXT NOT NULL UNIQUE,
+            installation_id TEXT,
+            platform TEXT NOT NULL CHECK (platform IN ('android', 'expo')),
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+          );
+          INSERT INTO native_subscriptions_new
+            (id, token, installation_id, platform, created_at, updated_at)
+          SELECT id, token, installation_id, platform, created_at, updated_at
+          FROM native_subscriptions;
+          DROP TABLE native_subscriptions;
+          ALTER TABLE native_subscriptions_new RENAME TO native_subscriptions;
+        `);
+        const violations = this.db
+          .query("PRAGMA foreign_key_check(native_subscription_pubkeys)")
+          .all();
+        if (violations.length > 0) {
+          throw new Error(
+            "native_subscriptions rebuild broke native_subscription_pubkeys foreign keys",
+          );
+        }
+      });
+    } finally {
+      this.db.exec("PRAGMA foreign_keys = ON;");
+    }
   }
 
   close(): void {

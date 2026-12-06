@@ -18,6 +18,7 @@ const nowSec = nowMs / 1000;
 class RecordingPushDelivery {
   readonly web: PushNotificationData[] = [];
   readonly native: PushNotificationData[] = [];
+  readonly nativePlatforms: string[] = [];
   deliverWeb(
     _subscription: StoredSubscription,
     payloadData: PushNotificationData,
@@ -26,10 +27,11 @@ class RecordingPushDelivery {
     return Promise.resolve();
   }
   deliverNative(
-    _subscription: StoredNativeSubscription,
+    subscription: StoredNativeSubscription,
     payloadData: PushNotificationData,
   ): Promise<void> {
     this.native.push(payloadData);
+    this.nativePlatforms.push(subscription.platform);
     return Promise.reject(new Error("fcm down"));
   }
 }
@@ -82,6 +84,11 @@ describe("ReminderDispatcher", () => {
         device: { platform: "android", token: "token" },
         recipientPubkeys: [recipient],
       });
+      storage.registerNativeSubscription({
+        ...subscriptionDefaults,
+        device: { platform: "expo", token: "ExponentPushToken[abc]" },
+        recipientPubkeys: [recipient],
+      });
       storage.replaceReminders({
         consumedChallengeNonces: [],
         maxRemindersPerPubkey: 32,
@@ -102,7 +109,8 @@ describe("ReminderDispatcher", () => {
       };
       expect(delivery.web).toEqual([expected]);
       // A failing native delivery does not stop the web one or the pass.
-      expect(delivery.native).toEqual([expected]);
+      expect(delivery.native).toEqual([expected, expected]);
+      expect(delivery.nativePlatforms).toEqual(["android", "expo"]);
 
       expect(await dispatcher.dispatch(nowMs + 120_000)).toBe(0);
       expect(delivery.web).toHaveLength(1);

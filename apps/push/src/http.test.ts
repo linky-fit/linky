@@ -39,7 +39,7 @@ function serve(extraEnv: Record<string, string> = {}) {
         loadChallenge: (nonce) => storage.getChallenge(nonce),
       }),
       rateLimiter: new InMemoryRateLimiter(),
-      pushDelivery: { nativeDeliveryEnabled: false },
+      pushDelivery: { fcmDeliveryEnabled: false },
     }),
   });
   cleanup.push(() => {
@@ -187,6 +187,77 @@ describe("push HTTP boundaries", () => {
       storage.getSubscriptionsForPubkeys([pubkey]).get(pubkey)?.[0]?.endpoint,
     ).toBe(body.subscription.endpoint);
   });
+  it("registers and unregisters Expo devices without Firebase and rejects non-Expo tokens", async () => {
+    const { server, storage } = serve();
+    const proofFor = (action: "subscribe" | "unsubscribe") => {
+      const nonce = storage.createChallenge(
+        pubkey,
+        action,
+        Date.now() + 60_000,
+        Date.now(),
+      );
+      return {
+        pubkey,
+        event: makePushOwnershipProof(
+          { action, challenge: nonce },
+          secretKey,
+          UnixSeconds.make(Math.floor(Date.now() / 1000)),
+        ),
+      };
+    };
+    const subscribe = (device: unknown) =>
+      post(server, "/native/subscribe", {
+        recipientPubkeys: [pubkey],
+        proofs: [proofFor("subscribe")],
+        device,
+      });
+
+    for (const token of [
+      "fcm-token",
+      "ExponentPushToken[]",
+      "ExponentPushToken[abc",
+      "ExponentPushToken[a b]",
+      `ExponentPushToken[${"a".repeat(4096)}]`,
+    ]) {
+      expect((await subscribe({ platform: "expo", token })).status).toBe(400);
+    }
+    expect((await subscribe({ platform: "ios", token: "x" })).status).toBe(400);
+    const android = await subscribe({ platform: "android", token: "fcm" });
+    expect(android.status).toBe(503);
+    expect(await android.json()).toMatchObject({
+      error: "native_push_unavailable",
+    });
+
+    for (const token of ["ExponentPushToken[abc]", "ExpoPushToken[def]"]) {
+      expect((await subscribe({ platform: "expo", token })).status).toBe(200);
+    }
+    expect(
+      storage
+        .getNativeSubscriptionsForPubkeys([pubkey])
+        .get(pubkey)
+        ?.map(({ platform, token }) => ({ platform, token })),
+    ).toEqual([
+      { platform: "expo", token: "ExponentPushToken[abc]" },
+      { platform: "expo", token: "ExpoPushToken[def]" },
+    ]);
+
+    expect(
+      (
+        await post(server, "/native/unsubscribe", {
+          token: "ExponentPushToken[abc]",
+          recipientPubkeys: [pubkey],
+          proofs: [proofFor("unsubscribe")],
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      storage
+        .getNativeSubscriptionsForPubkeys([pubkey])
+        .get(pubkey)
+        ?.map(({ token }) => token),
+    ).toEqual(["ExpoPushToken[def]"]);
+  });
+
   it("replaces a pubkey's reminders with a subscribe proof and rejects bad times", async () => {
     const { server, storage } = serve();
     const nowSec = Math.floor(Date.now() / 1000);

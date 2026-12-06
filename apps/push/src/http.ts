@@ -27,7 +27,7 @@ interface HttpHandlerDependencies {
   ownershipVerifier: OwnershipVerifier;
   rateLimiter: InMemoryRateLimiter;
   pushDelivery: {
-    nativeDeliveryEnabled: boolean;
+    fcmDeliveryEnabled: boolean;
   };
 }
 
@@ -278,13 +278,6 @@ export function createHttpHandler({
           nowMs,
         );
 
-        if (!pushDelivery.nativeDeliveryEnabled) {
-          return jsonResponse(config, request, 503, {
-            error: "native_push_unavailable",
-            message: "Native push delivery is not configured on the server",
-          });
-        }
-
         const { body, consumedChallengeNonces } =
           await readVerifiedOwnershipRequest(
             request,
@@ -293,6 +286,16 @@ export function createHttpHandler({
             ownershipVerifier,
             nowMs,
           );
+
+        if (
+          body.device.platform === "android" &&
+          !pushDelivery.fcmDeliveryEnabled
+        ) {
+          return jsonResponse(config, request, 503, {
+            error: "native_push_unavailable",
+            message: "Native push delivery is not configured on the server",
+          });
+        }
 
         storage.registerNativeSubscription({
           cleanupLegacySubscriptions: body.cleanupLegacySubscriptions,

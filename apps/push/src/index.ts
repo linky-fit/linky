@@ -17,6 +17,7 @@ const ownershipVerifier = new OwnershipVerifier({
 const rateLimiter = new InMemoryRateLimiter();
 const pushDelivery = new PushDeliveryService({
   firebaseServiceAccountJson: config.firebaseServiceAccountJson,
+  expoAccessToken: config.expoAccessToken,
   vapidSubject: config.vapidSubject,
   vapidPublicKey: config.vapidPublicKey,
   vapidPrivateKey: config.vapidPrivateKey,

@@ -217,6 +217,8 @@ function readWebPushSubscription(value: unknown): WebPushSubscriptionData {
   };
 }
 
+const EXPO_PUSH_TOKEN_PATTERN = /^Expo(nent)?PushToken\[[^[\]\s]+\]$/;
+
 function readNativePushSubscription(
   value: unknown,
 ): NativePushSubscriptionData {
@@ -225,18 +227,24 @@ function readNativePushSubscription(
   }
 
   const platform = readString(value.platform, "device.platform");
-  if (platform !== "android") {
+  if (platform !== "android" && platform !== "expo") {
     throw new RequestError(
       400,
       "invalid_request",
-      "device.platform must be android",
+      "device.platform must be android or expo",
     );
   }
 
-  return {
-    platform,
-    token: readStringWithMaxLength(value.token, "device.token", 4096),
-  };
+  const token = readStringWithMaxLength(value.token, "device.token", 4096);
+  if (platform === "expo" && !EXPO_PUSH_TOKEN_PATTERN.test(token)) {
+    throw new RequestError(
+      400,
+      "invalid_request",
+      "device.token must be an Expo push token",
+    );
+  }
+
+  return { platform, token };
 }
 
 function readOwnershipProofs(value: unknown): OwnershipProofInput[] {
