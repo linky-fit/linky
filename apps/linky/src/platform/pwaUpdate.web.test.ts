@@ -9,7 +9,8 @@ const loadPwaUpdate = async () => {
 
 describe("pwaUpdate", () => {
   beforeEach(() => {
-    vi.useRealTimers();
+    // Fake but running in real time, so afterEach clears an update's reload fallback before it reaches the next test's location.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.stubGlobal("location", { pathname: "/", reload: vi.fn() });
   });
 
