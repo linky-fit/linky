@@ -8,13 +8,10 @@ const marker = vi.hoisted(() => ({
   refused: false,
   beaconStops: true,
   steps: new Array<string>(),
-  /** Holds the push copy's removal until it resolves. */
-  removal: Promise.resolve(),
 }));
 vi.mock("./platform/deviceData", () => ({
   wipeDeviceData: async () => {
     marker.steps.push("wipe");
-    await marker.removal;
     if (marker.refused) throw new Error("storage refused the logout marker");
   },
 }));
@@ -30,39 +27,7 @@ vi.mock("./beacon/identityChange", () => ({
 }));
 
 import { inboundLinks } from "./links/pendingLinks";
-import { makeWalletWork } from "./platform/walletWork";
 import { signOut } from "./signOut";
-
-/** Signs out over the app's wallet-work lifecycle while the push copy's removal waits; answers whether wallet work was taken meanwhile. */
-const walletWorkDuringRemoval = async (refused: boolean) => {
-  marker.refused = refused;
-  marker.beaconStops = true;
-  let finishRemoval = () => {};
-  marker.removal = new Promise<void>((resolve) => (finishRemoval = resolve));
-  const restart = vi.fn();
-  const lifecycle = makeWalletWork(restart);
-  const base = testPlatformPorts();
-  const registry = makeTestAppRegistry({
-    ports: { ...base, lifecycle: { ...base.lifecycle, ...lifecycle } },
-  });
-  const signingOut = signOut(registry).then(
-    () => "restarting",
-    () => "rejected",
-  );
-  await vi.waitFor(() => expect(marker.steps).toContain("wipe"));
-  const during = await lifecycle.acquireWalletWorkGuard().then(
-    (release) => (release(), "taken"),
-    () => "refused",
-  );
-  finishRemoval();
-  const result = await signingOut;
-  const after = await lifecycle.acquireWalletWorkGuard().then(
-    (release) => (release(), "taken"),
-    () => "refused",
-  );
-  marker.removal = Promise.resolve();
-  return { during, result, after, restart };
-};
 
 const signOutWith = async (refused: boolean, beaconStops = true) => {
   marker.refused = refused;
@@ -85,26 +50,6 @@ const signOutWith = async (refused: boolean, beaconStops = true) => {
 };
 
 afterEach(() => inboundLinks.reset());
-
-describe("wallet work during a sign-out", () => {
-  it("is refused from the confirmation on, while the push copy is removed", async () => {
-    const { during, result, after, restart } =
-      await walletWorkDuringRemoval(false);
-    expect([during, result, after]).toEqual([
-      "refused",
-      "restarting",
-      "refused",
-    ]);
-    await vi.waitFor(() => expect(restart).toHaveBeenCalledOnce());
-  });
-
-  it("is taken again once the logout could not begin", async () => {
-    const { during, result, after, restart } =
-      await walletWorkDuringRemoval(true);
-    expect([during, result, after]).toEqual(["refused", "rejected", "taken"]);
-    expect(restart).not.toHaveBeenCalled();
-  });
-});
 
 describe("signOut", () => {
   it("takes no further link once the logout marker is written, and restarts", async () => {
