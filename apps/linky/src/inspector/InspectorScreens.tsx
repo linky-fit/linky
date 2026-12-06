@@ -27,6 +27,7 @@ import {
 } from "@linky-fit/ui";
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useMemo, useState } from "react";
+import { Platform } from "react-native";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate } from "../navigation/navigate";
 import { inspectorLogFiles } from "../platform/inspectorLogFiles";
@@ -172,14 +173,16 @@ export function InspectorSettingsScreen() {
             }
           />
         </Section>
-        <Section>
-          <ListRow
-            icon="FlaskConical"
-            title={t("pushDebug")}
-            testID="inspector-push-debug"
-            onPress={() => push({ kind: "advancedPushDebug" })}
-          />
-        </Section>
+        {Platform.OS === "web" ? (
+          <Section>
+            <ListRow
+              icon="FlaskConical"
+              title={t("pushDebug")}
+              testID="inspector-push-debug"
+              onPress={() => push({ kind: "advancedPushDebug" })}
+            />
+          </Section>
+        ) : null}
       </Stack>
     </AppScreen>
   );
