@@ -1,7 +1,7 @@
 import {
   redactDiagnosticText,
   stringifyDiagnosticValue,
-} from "./bootDiagnosticRedaction.web";
+} from "./bootDiagnosticRedaction";
 
 /*
  * The Expo web build's HTML shell, the Vite app's inline script in its

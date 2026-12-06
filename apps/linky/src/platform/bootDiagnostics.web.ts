@@ -3,7 +3,7 @@ import { JsonValue } from "@linky-fit/linky-core/types/json";
 import {
   redactDiagnosticText,
   stringifyDiagnosticValue,
-} from "./bootDiagnosticRedaction.web";
+} from "./bootDiagnosticRedaction";
 import {
   safeSessionStorageGet,
   safeSessionStorageRemove,
