@@ -6,6 +6,7 @@ import {
   makeTestAppRegistry,
   signedInSession,
 } from "@linky-fit/linky-core/testing/appRegistry";
+import type { SyncedNostrIdentity } from "@linky-fit/linky-core/lib/syncedNostrIdentity";
 import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import {
   ContactId,
@@ -32,6 +33,8 @@ const readModel = await vi.hoisted(async () => {
     contacts: A.make<ReadonlyArray<ContactRowLike>>([]),
     loaded: A.make(true),
     hydrated: A.make(true),
+    awaitingFirstHydration: A.make(false),
+    identityToAdopt: A.make<SyncedNostrIdentity | null>(null),
   };
 });
 /** The contact rows the account's store holds, which the read model shows a read later; a read waits for `gate`. */
@@ -46,9 +49,16 @@ vi.mock("@linky-fit/linky-core/react/useLinksync", async () => {
   const { Effect: E } = await import("effect");
   return {
     useAccountHydrated: () => useValue(readModel.hydrated),
+    useAwaitingFirstHydration: () => useValue(readModel.awaitingFirstHydration),
     useContactsRepository: () => ({
       all: E.promise(() => store.gate.then(() => store.rows)),
     }),
+  };
+});
+vi.mock("@linky-fit/linky-core/react/useSyncedNostrIdentity", async () => {
+  const { useAtomValue: useValue } = await import("@linky-fit/linkstr-react");
+  return {
+    useSyncedNostrIdentityToAdopt: () => useValue(readModel.identityToAdopt),
   };
 });
 const saveNpubContact = vi.hoisted(() =>
@@ -104,6 +114,14 @@ const TOKEN_TEXT = "cashu:cashuBexample";
 const NPUB = "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
 const LOGIN_LINK =
   "https://linky.fit/#linkauth?o=https%3A%2F%2Fdemo.example&n=nonce";
+const custom = makeIdentity();
+/** The custom identity another device of a restored account made active. */
+const CUSTOM_IDENTITY: SyncedNostrIdentity = {
+  nsec: encodeNsec(custom.secretKey),
+  npub: encodeNpub(custom.pubkey),
+  source: "custom",
+  switchedAtSec: 1,
+};
 const OTHER_NPUB =
   "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6";
 const CONTACT_ID = ContactId.orThrow(createId<"Contact">());
@@ -245,7 +263,7 @@ describe("InboundLinks", () => {
     expect(inboundLinks.take(() => true)?.link).toEqual(link);
   });
 
-  it("opens a site login before the account's data arrived", async () => {
+  it("opens a site login at once on a device that did not restore the account, while its data has not arrived", async () => {
     inboundLinks.offer({
       link: { _tag: "Text", text: LOGIN_LINK },
       source: "fragment",
@@ -255,6 +273,27 @@ describe("InboundLinks", () => {
     const scan = provideScanCommands(registry);
     await render(<InboundLinks />, registry);
 
+    expect(scan.handleScannedText.mock.calls).toEqual([[LOGIN_LINK]]);
+  });
+
+  it("opens a site login on a restored account only once its data arrived and no other identity waits to be adopted", async () => {
+    const link = { _tag: "Text", text: LOGIN_LINK } as const;
+    inboundLinks.offer({ link, source: "fragment" });
+    const registry = makeTestAppRegistry();
+    registry.set(readModel.hydrated, false);
+    registry.set(readModel.awaitingFirstHydration, true);
+    const scan = provideScanCommands(registry);
+    await render(<InboundLinks />, registry);
+    expect(scan.handleScannedText).not.toHaveBeenCalled();
+
+    await act(async () => {
+      registry.set(readModel.identityToAdopt, CUSTOM_IDENTITY);
+      registry.set(readModel.awaitingFirstHydration, false);
+      registry.set(readModel.hydrated, true);
+    });
+    expect(scan.handleScannedText).not.toHaveBeenCalled();
+
+    await act(async () => registry.set(readModel.identityToAdopt, null));
     expect(scan.handleScannedText.mock.calls).toEqual([[LOGIN_LINK]]);
   });
 
