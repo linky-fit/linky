@@ -21,6 +21,7 @@ import {
 } from "./linkshuStore.web";
 import { migrateLegacyCashuLocalState } from "./linkshuStorageMigration.web";
 import {
+  acquireWalletWorkGuard,
   acquireWalletWorkGuardUnlessReloading,
   deferPwaUpdateWhile,
 } from "./pwaUpdate.web";
@@ -36,12 +37,13 @@ export const makePlatformPorts = (): PlatformPorts => {
     restartApp,
     deferPwaUpdateWhile,
     acquireWalletWorkGuardUnlessReloading,
+    acquireWalletWorkGuard,
   );
   const wallet: WalletPort = {
     keyValueStore: Layer.sync(KeyValueStore, () =>
       makeLocalStorageKeyValueStore(
         browserLeaseLocks(),
-        walletWork.acquireWalletWorkGuard,
+        walletWork.continueWalletWork,
       ),
     ),
     // Before the seed, so the runtime sees the copied counters. Removal gate in linky-core/src/react/migrations/AGENTS.md.

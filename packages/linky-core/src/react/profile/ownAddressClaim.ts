@@ -11,7 +11,6 @@ import { AsyncResult } from "effect/reactivity";
 import React from "react";
 import { reportAppLog } from "../../inspector/appLog";
 import { loadCachedProfile, saveCachedProfile } from "../../lib/profileCache";
-import type { LifecyclePort } from "../../platform/ports";
 import {
   ownAddressClaimNudgeAtom,
   pendingOwnAddressClaimAtom,
@@ -54,29 +53,6 @@ export const OWN_ADDRESS_CLAIM_LOCK = {
 const FIRST_RETRY_MS = 2_000;
 const MAX_RETRY_MS = 5 * 60_000;
 const LOCK_BUSY_RETRY_MS = 1_000;
-
-/** Runs `task` so that no app update or restart cuts it short. */
-export const holdingWalletWork = async <A>(
-  lifecycle: LifecyclePort,
-  task: () => Promise<A>,
-): Promise<A> => {
-  if (lifecycle.acquireWalletWorkGuard === undefined) {
-    const work = task();
-    lifecycle.deferUpdateWhile(
-      work.then(
-        () => {},
-        () => {},
-      ),
-    );
-    return work;
-  }
-  const release = await lifecycle.acquireWalletWorkGuard();
-  try {
-    return await task();
-  } finally {
-    release();
-  }
-};
 
 /** The signed identity's pending claim, and storing or forgetting it on the device. */
 export const useOwnAddressClaimStore = () => {
