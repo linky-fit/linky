@@ -251,6 +251,26 @@ describe("buying an own lightning address", () => {
     ).not.toHaveBeenCalled();
   });
 
+  it("pays nothing when the username changed while the purchase waited for the lock", async () => {
+    stubServer(forSale(makeLightningInvoice()));
+    let release: () => void = () => {};
+    const lockFree = new Promise<void>((resolve) => (release = resolve));
+    const { commands, container } = await mount({
+      withTabLockIfFree: async ({ fn }) => {
+        await lockFree;
+        return fn();
+      },
+    });
+    await offer(container);
+    await press(purchaseButton(container));
+    await typeInto(field(container), "bob");
+    await act(async () => release());
+    await advance(0);
+    expect(
+      commands.commands.payLightningInvoiceWithCashu,
+    ).not.toHaveBeenCalled();
+  });
+
   it("holds the wallet-work guard from before the payment until the profile is saved", async () => {
     stubServer(forSale(makeLightningInvoice()));
     const events: string[] = [];
