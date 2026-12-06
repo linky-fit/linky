@@ -3,8 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render } from "../../test/render";
 
 const screenOptions = vi.hoisted(() => vi.fn());
-vi.mock("expo-router", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("expo-router")>()),
+vi.mock("expo-router", () => ({
   Stack: {
     Screen: ({ options }: { readonly options: unknown }) => {
       screenOptions(options);
