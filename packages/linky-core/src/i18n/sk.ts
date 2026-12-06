@@ -298,6 +298,8 @@ export const sk = {
     "Vlastná lightning adresa už je pre tento účet nastavená.",
   claimOwnLightningAddressCheckFailed: "Nepodarilo sa overiť dostupnosť.",
   claimOwnLightningAddressUnpaid: "Platba ešte nebola potvrdená.",
+  claimOwnLightningAddressFailedAfterPayment:
+    "Platba prebehla, ale adresu {address} sa nepodarilo získať: {reason} Kontaktujte prosím podporu.",
   restoreTokens: "Hľadať chýbajúce tokeny",
   cashuReclaimHandedOut: "Vrátiť všetky odovzdané tokeny",
   cashuRestoreAndReclaimAll: "Obnoviť a vrátiť všetky tokeny",

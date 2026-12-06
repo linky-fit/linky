@@ -14,6 +14,8 @@ import {
   ownedLightningAddressesAtom,
 } from "@linky-fit/linky-core/state/contacts/profiles";
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
+import { readPendingOwnAddressClaim } from "@linky-fit/linky-core/state/contacts/ownAddressClaim";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import {
   makeTestAppRegistry,
   signedInSession,
@@ -375,7 +377,7 @@ describe("buying an own lightning address", () => {
     expect(claimedDialog()).toBeNull();
   });
 
-  it("shows the server's answer and saves nothing when the claim fails after the payment", async () => {
+  it("keeps a paid claim pending, shows it and offers no second purchase when npub.cash fails after the payment", async () => {
     stubServer(
       forSale(makeLightningInvoice()),
       () =>
@@ -383,15 +385,48 @@ describe("buying an own lightning address", () => {
           status: 500,
         }),
     );
-    const { commands, container } = await mount();
+    const { commands, container, registry } = await mount();
     await offer(container);
     await buy(container, commands);
     expect(
       commands.commands.payLightningInvoiceWithCashu,
     ).toHaveBeenCalledOnce();
-    expect(container.textContent).toContain("Server down");
+    expect(
+      byTestId(container, "profile-own-ln-address-pending")?.textContent,
+    ).toBe("alice@linky.fit: Payment has not settled yet.");
     expect(relays.publishProfile).not.toHaveBeenCalled();
     expect(claimedDialog()).toBeNull();
+    expect(
+      readPendingOwnAddressClaim(registry.get(platformAtom).kv, npub),
+    ).toMatchObject({ username: "alice", paymentToken: "original-token" });
+    expect(purchaseButton(container)?.getAttribute("aria-disabled")).toBe(
+      "true",
+    );
+    await press(purchaseButton(container));
+    expect(
+      commands.commands.payLightningInvoiceWithCashu,
+    ).toHaveBeenCalledOnce();
+  });
+
+  it("has the claim stored before the wallet pays, so a reload right after the melt finds it", async () => {
+    stubServer(forSale(makeLightningInvoice()), () => {
+      throw new Error("the page reloaded");
+    });
+    const { commands, container, registry } = await mount();
+    const kv = registry.get(platformAtom).kv;
+    let storedWhilePaying: unknown = null;
+    commands.commands.payLightningInvoiceWithCashu.mockImplementation(
+      async () => {
+        storedWhilePaying = readPendingOwnAddressClaim(kv, npub);
+        return true;
+      },
+    );
+    await offer(container);
+    await buy(container, commands);
+    expect(storedWhilePaying).toMatchObject({ username: "alice" });
+    expect(readPendingOwnAddressClaim(kv, npub)).toMatchObject({
+      username: "alice",
+    });
   });
 
   it("asks npub.cash five times, a second apart, while it reports the invoice unpaid, then says so", async () => {

@@ -212,6 +212,15 @@ export function ProfileEditScreen() {
               </Row>
             }
           />
+          {ownAddress.pendingClaim === null ? null : (
+            <Text
+              variant="caption"
+              color="$colorMuted"
+              testID="profile-own-ln-address-pending"
+            >
+              {`${ownAddress.pendingClaim.lightningAddress}: ${t("claimOwnLightningAddressUnpaid")}`}
+            </Text>
+          )}
           {ownAddress.ownAddressMode || ownAddress.isOwnAddressDraft ? (
             <Button
               alignSelf="flex-start"

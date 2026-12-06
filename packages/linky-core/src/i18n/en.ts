@@ -295,6 +295,8 @@ export const en = {
     "A custom lightning address is already set for this account.",
   claimOwnLightningAddressCheckFailed: "Couldn't check availability.",
   claimOwnLightningAddressUnpaid: "Payment has not settled yet.",
+  claimOwnLightningAddressFailedAfterPayment:
+    "Your payment went through, but {address} could not be claimed: {reason} Please contact support.",
   restoreTokens: "Look for missing tokens",
   cashuReclaimHandedOut: "Reclaim all handed-out tokens",
   cashuRestoreAndReclaimAll: "Restore and reclaim all tokens",
