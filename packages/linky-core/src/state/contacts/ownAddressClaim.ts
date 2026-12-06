@@ -53,14 +53,20 @@ export const writePendingOwnAddressClaim = (
   return kv.trySetItem(keyOf(npub), json) && kv.getItem(keyOf(npub)) === json;
 };
 
-/** The identity's pending claim as this page last read or wrote it. */
+/** The identity's pending claim as this page last wrote it or storage last changed. */
 export const pendingOwnAddressClaimAtom = Atom.family((npub: string) =>
   Atom.keepAlive(
     Atom.writable(
-      (get) =>
-        Option.getOrElse(get.self<PendingOwnAddressClaim | null>(), () =>
-          readPendingOwnAddressClaim(get(platformAtom).kv, npub),
-        ),
+      (get) => {
+        const { kv } = get(platformAtom);
+        const unsubscribe = kv.onChangedElsewhere?.(keyOf(npub), () =>
+          get.setSelf(readPendingOwnAddressClaim(kv, npub)),
+        );
+        if (unsubscribe) get.addFinalizer(unsubscribe);
+        return Option.getOrElse(get.self<PendingOwnAddressClaim | null>(), () =>
+          readPendingOwnAddressClaim(kv, npub),
+        );
+      },
       (ctx, claim: PendingOwnAddressClaim | null) => ctx.setSelf(claim),
     ),
   ),
