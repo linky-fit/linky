@@ -51,6 +51,11 @@ const MintQuote = Schema.Struct({
   request: Schema.String,
 });
 const QuoteState = Schema.Struct({ state: Schema.String });
+const MeltQuoteChange = Schema.Struct({
+  change: Schema.optional(
+    Schema.NullOr(Schema.Array(Schema.Struct({ amount: Schema.Number }))),
+  ),
+});
 const MeltRequest = Schema.Struct({ quote: Schema.String });
 const Melts = Schema.Array(
   Schema.Struct({
@@ -79,6 +84,14 @@ const quoteStateAt = async (
   Schema.decodeUnknownSync(QuoteState)(
     await (await fetch(`${mint}/v1/${kind}/quote/bolt11/${quote}`)).json(),
   ).state;
+
+/** The change the mint returned for a paid melt, by its own record of the quote. */
+const meltChangeAt = async (mint: string, quote: string): Promise<number> =>
+  (
+    Schema.decodeUnknownSync(MeltQuoteChange)(
+      await (await fetch(`${mint}/v1/melt/quote/bolt11/${quote}`)).json(),
+    ).change ?? []
+  ).reduce((sum, { amount }) => sum + amount, 0);
 
 const RELEASE_DOCUMENT = "/assets/index-";
 const THIS_DOCUMENT = "/_expo/static/js/web/";
@@ -355,6 +368,7 @@ test("a device of the released build switches to this one and back without losin
     const npub = (await createSeedIdentity()).npub;
     const message = "Written by the released build while the relay was down";
     let releaseBalance = 0;
+    let inFlightBalance = 0;
     let lateTopUpQuote = "";
     const payment = await quoteAt(targetMintUrl, 30);
 
@@ -394,8 +408,9 @@ test("a device of the released build switches to this one and back without losin
         "PAID",
       );
       await page.goto("/#wallet");
+      inFlightBalance = await readBalanceSat(page);
       console.log(
-        `[handover] released build: ${releaseBalance} sat before the payment, ${await readBalanceSat(page)} sat shown while it is in flight`,
+        `[handover] released build: ${releaseBalance} sat before the payment, ${inFlightBalance} sat shown while it is in flight`,
       );
       expect(origin.notFound).toEqual([]);
       await testInfo.attach("the released build before the switch", {
@@ -474,16 +489,15 @@ test("a device of the released build switches to this one and back without losin
           timeout: 90_000,
         })
         .toBe("ISSUED");
-      // The mint issues a quote once, so the top-up cannot be credited twice; the payment of 30 costs at most its fee reserve and input fees on top.
+      expect(await quoteStateAt(mintUrl, "melt", meltQuote ?? "")).toBe("PAID");
+      // What the released build kept while the payment held its inputs, the change the mint returned for it, and the top-up the mint issued once.
+      const change = await meltChangeAt(mintUrl, meltQuote ?? "");
+      headBalance = inFlightBalance + change + 50;
       await expect
         .poll(() => readBalanceSat(page), { timeout: 60_000 })
-        .toBeGreaterThan(releaseBalance + 50 - 30 - 5);
-      headBalance = await readBalanceSat(page);
-      expect(headBalance).toBeLessThanOrEqual(releaseBalance + 50 - 30);
-      expect(headBalance).toBeGreaterThan(releaseBalance + 50 - 30 - 5);
-      expect(await quoteStateAt(mintUrl, "melt", meltQuote ?? "")).toBe("PAID");
+        .toBe(headBalance);
       console.log(
-        `[handover] released build ${releaseBalance} sat; this build ${headBalance} sat after the payment of 30 and the top-up of 50`,
+        `[handover] released build ${releaseBalance} sat, ${inFlightBalance} sat while paying 30; the mint returned ${change} sat change; this build ${headBalance} sat after the top-up of 50`,
       );
     });
 
