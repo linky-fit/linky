@@ -525,14 +525,7 @@ function ConversationBody({
             <Notice tone="accent" title={t("chatMissingContactNpub")} />
           </Stack>
         ) : null}
-        <Stack
-          flex={1}
-          minHeight={0}
-          position="relative"
-          width="100%"
-          maxWidth="$contentWidth"
-          alignSelf="center"
-        >
+        <Stack flex={1} minHeight={0} position="relative">
           <VirtualList
             ref={list}
             testID="chat-messages"

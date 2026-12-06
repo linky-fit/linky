@@ -348,12 +348,7 @@ export function ChatComposer({
     ) : null;
 
   return (
-    <Stack
-      testID="chat-compose"
-      width="100%"
-      maxWidth="$contentWidth"
-      alignSelf="center"
-    >
+    <Stack testID="chat-compose">
       <MessageComposerFrame
         header={header}
         actions={
