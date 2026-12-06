@@ -182,6 +182,7 @@ export const useIdentitySwitch = () => {
           : source === "custom"
             ? currentNsec || null
             : null;
+      let beaconStopBegan = false;
       const stored = await (async () => {
         if (!forgetCachedLinkAtNextStart(kv, next.npub))
           throw new SecretsNotSaved([FORGET_CACHED_LINK_STORAGE_KEY]);
@@ -189,6 +190,7 @@ export const useIdentitySwitch = () => {
           pushToast(t("nostrKeySwitchProfilePublishFailed"));
           return false;
         }
+        beaconStopBegan = true;
         if (!(await stopBeaconBeforeIdentityChange(kv)))
           throw new Error("The beacon did not stop, so the identity stays.");
         await switchStoredIdentity(
@@ -212,7 +214,7 @@ export const useIdentitySwitch = () => {
         return false;
       });
       if (!stored) {
-        identityChangeAbandoned();
+        if (beaconStopBegan) identityChangeAbandoned();
         // A store whose undo failed may hold the new nsec after all; the next start, running on it, settles the record.
         const nsec = await deviceSecretStore
           .read(NOSTR_NSEC_STORAGE_KEY)
