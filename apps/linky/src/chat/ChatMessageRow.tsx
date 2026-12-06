@@ -114,6 +114,8 @@ export interface ChatMessageRowProps {
   readonly canOpenBankPaymentOfferDetails: boolean;
   /** The wallet is busy, so an offer cannot be settled now. */
   readonly settleBankPaymentOfferDisabled: boolean;
+  /** The wallet is paying or otherwise busy, which a payment request's Pay button shows as loading. */
+  readonly payPaymentRequestBusy: boolean;
   readonly actions: ChatRowActions;
   /** The group offer for the contacts this message just saved, null for every other message. */
   readonly contactsGroupAssignment: MessageContactsGroupAssignment | null;
@@ -134,6 +136,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   getNpubMessageContactInfo,
   canOpenBankPaymentOfferDetails,
   settleBankPaymentOfferDisabled,
+  payPaymentRequestBusy,
   actions,
   contactsGroupAssignment,
   shown,
@@ -363,7 +366,13 @@ export const ChatMessageRow = memo(function ChatMessageRow({
               <Button
                 flex={1}
                 icon="HandCoins"
+                loading={payPaymentRequestBusy}
                 disabled={viewModel.payPaymentRequestDisabled}
+                tooltip={
+                  viewModel.payPaymentRequestDisabled && !payPaymentRequestBusy
+                    ? t("payInsufficient")
+                    : undefined
+                }
                 testID="chat-payment-request-pay"
                 onPress={() => actions.onPayPaymentRequest(message, request)}
               >
