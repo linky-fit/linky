@@ -81,49 +81,57 @@ export function AppScreen({
           // The tab bar keeps the bottom edge of a tab root on phones.
           paddingBottom={(tab && !wide) || keyboardShown ? 0 : insets.bottom}
         >
-          <TopBar
-            title={title ?? t(titleOf(route.kind))}
-            content={content}
-            large={tab}
-            leading={
-              tab ? (
-                leading
+          <Stack
+            flex={1}
+            gap="$none"
+            width="100%"
+            maxWidth="$readable"
+            alignSelf="center"
+          >
+            <TopBar
+              title={title ?? t(titleOf(route.kind))}
+              content={content}
+              large={tab}
+              leading={
+                tab ? (
+                  leading
+                ) : (
+                  <IconButton
+                    icon="ChevronLeft"
+                    size="sm"
+                    variant="ghost"
+                    accessibilityLabel={t("back")}
+                    testID="topbar-back"
+                    onPress={onBack ?? (() => goBack(route))}
+                  />
+                )
+              }
+              trailing={trailing}
+            />
+            <EvoluWaitBanner inset={wide} />
+            <Stack flex={1} gap="$none" testID="page-frame">
+              {fill ? (
+                children
               ) : (
-                <IconButton
-                  icon="ChevronLeft"
-                  size="sm"
-                  variant="ghost"
-                  accessibilityLabel={t("back")}
-                  testID="topbar-back"
-                  onPress={onBack ?? (() => goBack(route))}
-                />
-              )
-            }
-            trailing={trailing}
-          />
-          <EvoluWaitBanner inset={wide} />
-          <Stack flex={1} gap="$none" testID="page-frame">
-            {fill ? (
-              children
-            ) : (
-              <ScrollView flex={1} keyboardShouldPersistTaps="handled">
-                <Screen>{children}</Screen>
-              </ScrollView>
-            )}
-          </Stack>
-          {footer ? (
-            <Stack
-              gap="$sm"
-              paddingHorizontal="$xl"
-              paddingTop="$xs"
-              paddingBottom="$lg"
-              width="100%"
-              maxWidth="$sheetWidth"
-              alignSelf="center"
-            >
-              {footer}
+                <ScrollView flex={1} keyboardShouldPersistTaps="handled">
+                  <Screen>{children}</Screen>
+                </ScrollView>
+              )}
             </Stack>
-          ) : null}
+            {footer ? (
+              <Stack
+                gap="$sm"
+                paddingHorizontal="$xl"
+                paddingTop="$xs"
+                paddingBottom="$lg"
+                width="100%"
+                maxWidth="$sheetWidth"
+                alignSelf="center"
+              >
+                {footer}
+              </Stack>
+            ) : null}
+          </Stack>
         </Stack>
       </KeyboardAvoidingView>
     </TourTargetScope>
