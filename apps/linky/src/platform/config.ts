@@ -1,6 +1,9 @@
 import {
   appConfigFromEnv,
+  blossomServerUrlFromEnv,
   presetMintsFromEnv,
+  PRIMAL_BLOSSOM_URL,
+  pushServerUrlFromEnv,
 } from "@linky-fit/linky-core/platform/appConfig";
 import type { BlossomServer } from "@linky-fit/linky-core/lib/privateImageUpload";
 import type { AppConfig } from "@linky-fit/linky-core/platform/ports";
@@ -36,15 +39,16 @@ export const appConfig: AppConfig = appConfigFromEnv(
 );
 
 /** The push service the web build registers its Web Push subscription with, as the Vite app's. */
-export const pushServerUrl =
-  process.env.EXPO_PUBLIC_PUSH_SERVER_URL?.trim() || "https://push.linky.fit";
+export const pushServerUrl = pushServerUrlFromEnv(
+  process.env.EXPO_PUBLIC_PUSH_SERVER_URL,
+);
 
 /** The origin of Linky's own API (link previews, the upload proxy): the page's on the web, the hosted app's on phones, as in the Vite app and its shell. */
 export const appApiOrigin = appConfig.lnurlProxyOrigin ?? "";
 
-const PRIMAL_BLOSSOM_URL = "https://blossom.primal.net";
-const blossomUrl =
-  process.env.EXPO_PUBLIC_BLOSSOM_SERVER_URL?.trim() || PRIMAL_BLOSSOM_URL;
+const blossomUrl = blossomServerUrlFromEnv(
+  process.env.EXPO_PUBLIC_BLOSSOM_SERVER_URL,
+);
 
 /** Where photos and attachments are uploaded; only Primal has Linky's relay for a browser that cannot reach it. */
 export const blossomServer: BlossomServer = {

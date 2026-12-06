@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { deployEnvProblems, hostedDeployEnvProblems } from "./checkDeployEnv";
+import {
+  deployedEndpoints,
+  deployEnvProblems,
+  hostedDeployEnvProblems,
+} from "./checkDeployEnv";
 
-const npub = { EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB: "npub1operator" };
+const OPERATOR =
+  "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
+const npub = { EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB: OPERATOR };
 
 describe("deployEnvProblems", () => {
   it.each(["production", "nightly"])(
@@ -36,6 +42,113 @@ describe("deployEnvProblems", () => {
       ]);
     },
   );
+
+  it.each(["production", "nightly"])(
+    "refuses an operator npub the app would read as missing for %s",
+    (target) => {
+      for (const malformed of ["x", `${OPERATOR.slice(0, -1)}q`, "nsec1abc"])
+        expect(
+          deployEnvProblems({
+            VERCEL_TARGET_ENV: target,
+            EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB: malformed,
+          }),
+        ).toEqual([
+          `EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB is not a valid npub for ${target}`,
+        ]);
+    },
+  );
+
+  it.each([
+    ["EXPO_PUBLIC_NOSTR_RELAYS", "VITE_NOSTR_RELAYS"],
+    ["EXPO_PUBLIC_NOSTR_SEARCH_RELAYS", "VITE_NOSTR_SEARCH_RELAYS"],
+    ["EXPO_PUBLIC_EVOLU_SERVER_URLS", "VITE_EVOLU_SERVER_URLS"],
+    ["EXPO_PUBLIC_MAIN_MINT_URL", "VITE_MAIN_MINT_URL"],
+    ["EXPO_PUBLIC_PUSH_SERVER_URL", "VITE_PUSH_SERVER_URL"],
+    ["EXPO_PUBLIC_BLOSSOM_SERVER_URL", "VITE_BLOSSOM_SERVER_URL"],
+    ["EXPO_PUBLIC_NPUB_CASH_SERVER_URL", "VITE_NPUB_CASH_SERVER_URL"],
+    ["EXPO_PUBLIC_NPUB_CASH_UPSTREAM_URL", "VITE_NPUB_CASH_UPSTREAM_URL"],
+  ])(
+    "fails production and nightly when %s misses or differs from %s",
+    (name, viteName) => {
+      for (const target of ["production", "nightly"]) {
+        const env = {
+          VERCEL_TARGET_ENV: target,
+          ...npub,
+          [viteName]: "https://a.example",
+        };
+        const problem = `${name} must equal ${viteName} for ${target}`;
+        expect(deployEnvProblems(env)).toEqual([problem]);
+        expect(
+          deployEnvProblems({ ...env, [name]: "https://b.example" }),
+        ).toEqual([problem]);
+        expect(
+          deployEnvProblems({ ...env, [name]: "https://a.example" }),
+        ).toEqual([]);
+      }
+      expect(
+        deployEnvProblems({
+          VERCEL_TARGET_ENV: "preview",
+          [viteName]: "https://a.example",
+        }),
+      ).toEqual([]);
+    },
+  );
+
+  it("fails when the operator npub misses its VITE_ twin, also when that twin is the same key", () => {
+    expect(
+      deployEnvProblems({
+        VERCEL_TARGET_ENV: "production",
+        VITE_ONCHAIN_OPERATOR_NPUB: OPERATOR,
+      }),
+    ).toEqual([
+      "EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB is not set for production",
+      "EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB must equal VITE_ONCHAIN_OPERATOR_NPUB for production",
+    ]);
+  });
+
+  it("takes the push server the Vite releases took: VITE_PUSH_SERVER_URL, else VITE_NOTIFICATION_SERVER_URL", () => {
+    const problem =
+      "EXPO_PUBLIC_PUSH_SERVER_URL must equal VITE_NOTIFICATION_SERVER_URL for nightly";
+    const old = {
+      VERCEL_TARGET_ENV: "nightly",
+      ...npub,
+      VITE_NOTIFICATION_SERVER_URL: "https://old-push.example",
+    };
+    expect(deployEnvProblems(old)).toEqual([problem]);
+    expect(
+      deployEnvProblems({
+        ...old,
+        EXPO_PUBLIC_PUSH_SERVER_URL: "https://push.linky.fit",
+      }),
+    ).toEqual([problem]);
+    expect(
+      deployEnvProblems({
+        ...old,
+        EXPO_PUBLIC_PUSH_SERVER_URL: "https://old-push.example",
+      }),
+    ).toEqual([]);
+    expect(
+      deployEnvProblems({
+        ...old,
+        VITE_PUSH_SERVER_URL: "https://push.example",
+        EXPO_PUBLIC_PUSH_SERVER_URL: "https://push.example",
+      }),
+    ).toEqual([]);
+  });
+
+  it("keeps an empty npub.cash upstream, which turns the upstream off, only when the twin is empty too", () => {
+    const env = {
+      VERCEL_TARGET_ENV: "production",
+      ...npub,
+      VITE_NPUB_CASH_UPSTREAM_URL: "",
+    };
+    expect(deployEnvProblems(env)).toEqual([
+      "EXPO_PUBLIC_NPUB_CASH_UPSTREAM_URL must equal VITE_NPUB_CASH_UPSTREAM_URL for production",
+    ]);
+    expect(
+      deployEnvProblems({ ...env, EXPO_PUBLIC_NPUB_CASH_UPSTREAM_URL: "" }),
+    ).toEqual([]);
+  });
 
   it("lets a preview through without the operator's npub", () => {
     expect(deployEnvProblems({ VERCEL_TARGET_ENV: "preview" })).toEqual([]);
@@ -106,6 +219,41 @@ describe("hostedDeployEnvProblems, which a plain build runs", () => {
         EXPO_PUBLIC_E2E: "1",
       }),
     ).toEqual(["EXPO_PUBLIC_E2E must be unset on a hosted build"]);
+  });
+});
+
+describe("deployedEndpoints", () => {
+  it("names each public endpoint and the operator key the build ships, defaults included", () => {
+    expect(deployedEndpoints({})).toEqual([
+      "Nostr relays: none set, the app's recommended list",
+      "Nostr search relays: none set, the app's recommended list",
+      "Evolu servers: none set, the app's recommended list",
+      "Main mint: https://cashu.cz",
+      "npub.cash server: https://npub.linky.fit",
+      "npub.cash upstream: https://npub.cash",
+      "Push server: https://push.linky.fit",
+      "Blossom server: https://blossom.primal.net",
+      "On-chain operator: none, on-chain transfers hidden",
+    ]);
+    expect(
+      deployedEndpoints({
+        EXPO_PUBLIC_NOSTR_RELAYS: "wss://a.example, wss://b.example",
+        EXPO_PUBLIC_EVOLU_SERVER_URLS: "wss://evolu.example",
+        EXPO_PUBLIC_MAIN_MINT_URL: "https://mint.example",
+        EXPO_PUBLIC_NPUB_CASH_UPSTREAM_URL: "",
+        EXPO_PUBLIC_PUSH_SERVER_URL: "https://push.example",
+        ...npub,
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        "Nostr relays: wss://a.example, wss://b.example",
+        "Evolu servers: wss://evolu.example",
+        "Main mint: https://mint.example",
+        "npub.cash upstream: none",
+        "Push server: https://push.example",
+        `On-chain operator: ${OPERATOR}`,
+      ]),
+    );
   });
 });
 

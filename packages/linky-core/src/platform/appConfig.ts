@@ -66,6 +66,16 @@ export const npubCashServersFromEnv = (
     upstreamUrl === undefined ? "https://npub.cash" : upstreamUrl || null,
 });
 
+/** The push service the web build registers its Web Push subscription with. */
+export const pushServerUrlFromEnv = (value: string | undefined): string =>
+  value?.trim() || "https://push.linky.fit";
+
+export const PRIMAL_BLOSSOM_URL = "https://blossom.primal.net";
+
+/** Where photos and attachments are uploaded. */
+export const blossomServerUrlFromEnv = (value: string | undefined): string =>
+  value?.trim() || PRIMAL_BLOSSOM_URL;
+
 /** The build's settings from its env; the rest comes from the app shell. */
 export const appConfigFromEnv = (
   env: BuildEnv,
