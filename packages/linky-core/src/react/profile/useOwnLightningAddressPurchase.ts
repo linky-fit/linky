@@ -199,11 +199,13 @@ export const useOwnLightningAddressPurchase = ({
         holdingWalletWork(lifecycle, async () => {
           // Another purchase, here or in another tab, may have left a claim while this one waited.
           if (claimStore.readStored() !== null) return null;
-          const current = latestOffer.current;
-          if (current.preview !== claim || current.username !== claim.username)
-            return null;
+          const isStillOffered = () =>
+            latestOffer.current.preview === claim &&
+            latestOffer.current.username === claim.username;
+          if (!isStillOffered()) return null;
           return purchaseOwnLightningAddressClaim({
             availableBalanceSat,
+            isStillOffered,
             makeNip98AuthHeader,
             payLightningInvoiceWithCashu: (invoice) =>
               commands.payLightningInvoiceWithCashu(invoice),

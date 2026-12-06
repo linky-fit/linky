@@ -457,6 +457,31 @@ describe("buying an own lightning address", () => {
     expect(claimedDialog()?.textContent).toContain("alice@linky.fit");
   });
 
+  it("pays nothing when the username changed while npub.cash was asked for the identity's name", async () => {
+    let answerInfo: () => void = () => {};
+    const infoAnswered = new Promise<void>((resolve) => (answerInfo = resolve));
+    const fetcher = vi.fn(async (url: string) => {
+      if (url === INFO_URL) {
+        await infoAnswered;
+        return Response.json({ username: null });
+      }
+      return forSale(makeLightningInvoice())();
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const { commands, container, registry } = await mount();
+    await offer(container);
+    await press(purchaseButton(container));
+    await typeInto(field(container), "bob");
+    await act(async () => answerInfo());
+    await advance(0);
+    expect(
+      commands.commands.payLightningInvoiceWithCashu,
+    ).not.toHaveBeenCalled();
+    expect(
+      readPendingOwnAddressClaim(registry.get(platformAtom).kv, npub),
+    ).toBeNull();
+  });
+
   it("pays nothing when the identity's name could not be read before paying", async () => {
     const fetcher = stubServer(
       forSale(makeLightningInvoice()),
