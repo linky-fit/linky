@@ -48,6 +48,6 @@ export const wipeDeviceData = async (
   const nsec = sessionSecrets(registry.get(sessionAtom))?.nsec;
   if (nsec) await mirrorPushNsecBestEffort(nsec);
   throw new Error(
-    "The browser's storage did not keep the logout, so it did not begin.",
+    "The browser's storage refused the logout. It did not begin.",
   );
 };

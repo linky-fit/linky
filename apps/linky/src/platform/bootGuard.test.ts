@@ -238,6 +238,24 @@ describe("bootGuard", () => {
       await expect(wiping).resolves.toBe("restart");
     });
 
+    it("shows the whole message, unredacted, when another tab's payment holds a sign-out past 30 s", async () => {
+      vi.useFakeTimers();
+      const locks = makeWebLocks();
+      vi.stubGlobal("navigator", { ...navigator, locks });
+      const { guard } = await loadGuard();
+      await locks.holdInAnotherTab("linky.walletWork", "shared");
+      const message =
+        "A payment in another Linky tab is still running. Let it finish or close that tab. Then reload to finish logging out.";
+
+      const finishing = guard
+        .holdWalletWorkForSignOut(async () => {})
+        .catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(guard.formatBootError(await finishing).split("\n")[0]).toBe(
+        message,
+      );
+    });
+
     it("asks to close the other tabs when their wallet work outlasts 30 s", async () => {
       vi.useFakeTimers();
       const locks = makeWebLocks();

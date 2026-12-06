@@ -140,7 +140,7 @@ describe("a sign-out the browser's storage does not keep", () => {
         wipeDeviceData(
           makeTestAppRegistry({ session: signedInSession({ nsec: NSEC }) }),
         ),
-      ).rejects.toThrow("did not keep the logout");
+      ).rejects.toThrow("The browser's storage refused the logout.");
     } finally {
       refuseMarker.mockRestore();
     }
@@ -200,7 +200,7 @@ describe("a sign-out while wallet work runs", () => {
 
     const finishing = finishPendingSignOut(testPlatformPorts());
     const failure = expect(finishing).rejects.toThrow(
-      "A payment in another Linky tab is still running.",
+      "A payment in another Linky tab is still running. Let it finish or close that tab. Then reload to finish logging out.",
     );
     await vi.advanceTimersByTimeAsync(30_000);
     await failure;

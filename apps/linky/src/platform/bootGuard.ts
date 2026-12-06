@@ -387,7 +387,7 @@ export const holdWalletWorkForSignOut = async (
   } catch (error) {
     if (!granted && error instanceof DOMException)
       throw new Error(
-        "A payment in another Linky tab is still running. Let it finish or close that tab, then reload to finish logging out.",
+        "A payment in another Linky tab is still running. Let it finish or close that tab. Then reload to finish logging out.",
       );
     throw error;
   } finally {
