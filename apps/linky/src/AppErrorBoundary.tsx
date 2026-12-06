@@ -1,6 +1,6 @@
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { redactDiagnosticText } from "./platform/bootDiagnosticRedaction.web";
+import { redactDiagnosticText } from "./platform/bootDiagnosticRedaction";
 import { reportRenderError } from "./platform/bootGuard";
 import { RenderFailure } from "./RenderFailure";
 

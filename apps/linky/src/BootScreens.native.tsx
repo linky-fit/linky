@@ -1,6 +1,7 @@
 import { isLang, translations } from "@linky-fit/linky-core/i18n/index";
 import { Button, LoadingState, Screen, Text } from "@linky-fit/ui";
 import type { BootStatus } from "./bootStatus";
+import { redactDiagnosticText } from "./platform/bootDiagnosticRedaction";
 import { deviceLanguage } from "./platform/deviceLanguage";
 import { restartApp } from "./platform/restart";
 
@@ -11,7 +12,7 @@ export function BootNotice({
   readonly status: Exclude<BootStatus, { readonly _tag: "Booted" }>;
 }) {
   if (status._tag === "Failed")
-    return <BootFailure error={String(status.error)} />;
+    return <BootFailure error={redactDiagnosticText(String(status.error))} />;
   return (
     <Screen flex={1} justifyContent="center">
       <LoadingState label="Linky" />
