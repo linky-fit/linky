@@ -2,7 +2,8 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes, randomBytes } from "@noble/hashes/utils.js";
 import { Option, Result, Schema, Struct } from "effect";
 import type { Filter } from "nostr-tools";
-import { decrypt, encrypt, getConversationKey } from "nostr-tools/nip44";
+import { decrypt, encrypt } from "nostr-tools/nip44";
+import { nip44ConversationKey } from "../internal/secp256k1";
 import type { NostrSecretKey, Pubkey } from "../domain/primitives";
 import { chunkAuthors } from "../internal/authorChunks";
 import { firstTagValue, tagsNamed } from "../internal/nostrEvent";
@@ -210,7 +211,7 @@ export const encodeListingsEvents = (
   // Padded to one length, so the slots of an audience's members look like everyone else's.
   const readableLength = Math.max(0, ...readable.map((json) => json.length));
   const slots: NostrTags = recipients.map((recipient, index) => {
-    const conversationKey = getConversationKey(secretKey, recipient);
+    const conversationKey = nip44ConversationKey(secretKey, recipient);
     return [
       LISTINGS_SLOT_TAG,
       listingsSlotId(conversationKey),
@@ -328,7 +329,7 @@ export const decodeListingsEvent = (
   const position = chunkPosition(event);
   if (Result.isFailure(position)) return Result.fail(position.failure);
   const { chunk, chunks } = position.success;
-  const conversationKey = getConversationKey(secretKey, event.pubkey);
+  const conversationKey = nip44ConversationKey(secretKey, event.pubkey);
   const slotId = listingsSlotId(conversationKey);
   if (listingsChunkOf(slotId, chunks) !== chunk) {
     return Result.fail("other-chunk");

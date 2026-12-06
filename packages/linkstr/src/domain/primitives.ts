@@ -1,6 +1,6 @@
 import { Schema } from "effect";
-import { getPublicKey } from "nostr-tools";
 import { boundedMemo } from "../internal/boundedMemo";
+import { isValidSecp256k1SecretKey } from "../internal/secp256k1";
 
 const HEX_64 = /^[0-9a-f]{64}$/;
 
@@ -110,18 +110,8 @@ export const UnixSeconds = Schema.Int.check(Schema.isGreaterThan(0)).pipe(
 export type UnixSeconds = typeof UnixSeconds.Type;
 export const isUnixSeconds = Schema.is(UnixSeconds);
 
-const isUsableSecretKey = (bytes: Uint8Array): boolean => {
-  if (bytes.length !== 32) return false;
-  try {
-    getPublicKey(bytes);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 export const NostrSecretKey = Schema.Uint8Array.check(
-  Schema.makeFilter(isUsableSecretKey, {
+  Schema.makeFilter(isValidSecp256k1SecretKey, {
     expected: "a 32-byte secp256k1 secret key in curve order",
   }),
 ).pipe(Schema.brand("NostrSecretKey"));

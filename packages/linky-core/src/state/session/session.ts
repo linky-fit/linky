@@ -23,7 +23,6 @@ export const currentPubkeyAtom = Atom.make((get) => {
 });
 
 export const currentNpubAtom = Atom.make((get) => {
-  const nsec = get(currentNsecAtom)?.trim();
-  const identity = nsec ? identityFromNsec(nsec) : null;
-  return identity === null ? null : encodeNpub(identity.pubkey);
+  const pubkey = get(currentPubkeyAtom);
+  return pubkey === null ? null : encodeNpub(pubkey);
 });

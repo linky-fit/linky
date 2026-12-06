@@ -1,8 +1,11 @@
 import { Option, Schema } from "effect";
-import { getPublicKey, nip19 } from "nostr-tools";
-import { getConversationKey } from "nostr-tools/nip44";
+import { nip19 } from "nostr-tools";
 import { NostrSecretKey, Pubkey, RelayUrl } from "../domain/primitives";
 import { boundedMemo } from "../internal/boundedMemo";
+import {
+  nip44ConversationKey,
+  secp256k1PublicKey,
+} from "../internal/secp256k1";
 
 const decodeSecretKey = Schema.decodeUnknownOption(NostrSecretKey);
 const decodePubkey = Schema.decodeUnknownOption(Pubkey);
@@ -38,13 +41,13 @@ export const decodeNpub: (value: string) => Pubkey | null = boundedMemo(
 export const encodeNpub = (pubkey: Pubkey): string => nip19.npubEncode(pubkey);
 
 export const derivePubkey = (secretKey: NostrSecretKey): Pubkey =>
-  Pubkey.make(getPublicKey(secretKey));
+  Pubkey.make(secp256k1PublicKey(secretKey));
 
 /** The NIP-44 conversation key both sides of a pair derive alike; key material, never log it. */
 export const deriveConversationKey = (
   secretKey: NostrSecretKey,
   pubkey: Pubkey,
-): Uint8Array => getConversationKey(secretKey, pubkey);
+): Uint8Array => nip44ConversationKey(secretKey, pubkey);
 
 export const parsePubkey = (value: string): Pubkey | null => {
   const decoded = decodeNpub(value);

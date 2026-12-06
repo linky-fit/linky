@@ -1,0 +1,91 @@
+import { extract as hkdfExtract } from "@noble/hashes/hkdf.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+import { getPublicKey as nobleGetPublicKey } from "nostr-tools";
+import { getConversationKey as nobleGetConversationKey } from "nostr-tools/nip44";
+
+const NIP44_V2_SALT = utf8ToBytes("nip44-v2");
+
+// secp256k1 curve order n, big-endian.
+const SECP256K1_ORDER = new Uint8Array([
+  0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+  0xff, 0xff, 0xfe, 0xba, 0xae, 0xdc, 0xe6, 0xaf, 0x48, 0xa0, 0x3b, 0xbf, 0xd2,
+  0x5e, 0x8c, 0xd0, 0x36, 0x41, 0x41,
+]);
+
+/** Whether `bytes` is a valid 32-byte secp256k1 scalar in `[1, n - 1]`. */
+export const isValidSecp256k1SecretKey = (bytes: Uint8Array): boolean => {
+  if (bytes.length !== 32) return false;
+  let nonZero = false;
+  let lessThanOrder = false;
+  for (let i = 0; i < 32; i++) {
+    const b = bytes[i]!;
+    if (b !== 0) nonZero = true;
+    if (!lessThanOrder) {
+      const n = SECP256K1_ORDER[i]!;
+      if (b < n) lessThanOrder = true;
+      else if (b > n) return false;
+    }
+  }
+  return nonZero && lessThanOrder;
+};
+
+export interface NativeEcdh {
+  setPrivateKey(privateKey: Uint8Array): void;
+  getPublicKey(): Uint8Array;
+  computeSecret(otherPublicKey: string, inputEncoding: "hex"): Uint8Array;
+}
+
+export type CreateEcdh = (curveName: string) => NativeEcdh;
+
+const isCreateEcdh = (value: unknown): value is CreateEcdh =>
+  typeof value === "function";
+
+// react-native-quick-crypto installs OpenSSL's createECDH on globalThis.crypto;
+// web and Node use WebCrypto without it and fall back to nostr-tools.
+const nativeCreateEcdh = (): CreateEcdh | null => {
+  const cryptoObj: unknown = globalThis.crypto;
+  if (typeof cryptoObj !== "object" || cryptoObj === null) return null;
+  const candidate: unknown = Reflect.get(cryptoObj, "createECDH");
+  return isCreateEcdh(candidate) ? candidate : null;
+};
+
+/**
+ * secp256k1 x-only public key (64 lowercase hex chars). Uses OpenSSL ECDH when
+ * available (react-native-quick-crypto on Hermes, where pure-JS BigInt takes
+ * ~60 ms per call), falling back to nostr-tools.
+ */
+export const secp256k1PublicKey = (
+  secretKey: Uint8Array,
+  createEcdh: CreateEcdh | null = nativeCreateEcdh(),
+): string => {
+  if (createEcdh !== null) {
+    const ecdh = createEcdh("secp256k1");
+    ecdh.setPrivateKey(secretKey);
+    const point = ecdh.getPublicKey();
+    // Uncompressed is 0x04 || X(32) || Y(32); compressed is 0x02|0x03 || X(32).
+    if (point.length >= 33) return bytesToHex(point.subarray(1, 33));
+  }
+  return nobleGetPublicKey(secretKey);
+};
+
+/**
+ * NIP-44 v2 conversation key: HKDF-Extract(salt="nip44-v2", ikm=ECDH_x(priv, 02||pub)).
+ * Uses OpenSSL ECDH when available on Hermes, falling back to nostr-tools.
+ */
+export const nip44ConversationKey = (
+  secretKey: Uint8Array,
+  pubkeyHex: string,
+  createEcdh: CreateEcdh | null = nativeCreateEcdh(),
+): Uint8Array => {
+  if (createEcdh !== null) {
+    const ecdh = createEcdh("secp256k1");
+    ecdh.setPrivateKey(secretKey);
+    const sharedX = ecdh.computeSecret(`02${pubkeyHex}`, "hex");
+    if (sharedX.length === 32) {
+      // Copy into a plain Uint8Array so @noble/hashes accepts Buffer subclasses.
+      return hkdfExtract(sha256, Uint8Array.from(sharedX), NIP44_V2_SALT);
+    }
+  }
+  return nobleGetConversationKey(secretKey, pubkeyHex);
+};

@@ -1,12 +1,12 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { Result } from "effect";
-import { getPublicKey } from "nostr-tools";
 import type { NostrSecretKey, UnixSeconds } from "../domain/primitives";
 import { singleTagValue } from "../internal/nostrEvent";
 import type { SignedPlainEvent } from "../internal/nostrEvent";
 import { decodeVerifiedPlainEvent } from "../internal/plainEvent";
 import { signPlainEvent } from "../internal/plainEvent";
+import { secp256k1PublicKey } from "../internal/secp256k1";
 import type {
   BlossomUploadAuthDraft,
   Nip98AuthDraft,
@@ -78,7 +78,7 @@ export const makePushOwnershipProof = (
   secretKey: NostrSecretKey,
   now: UnixSeconds,
 ): SignedPlainEvent => {
-  const pubkey = getPublicKey(secretKey);
+  const pubkey = secp256k1PublicKey(secretKey);
   return signPlainEvent(
     {
       kind: HTTP_AUTH_KIND,
