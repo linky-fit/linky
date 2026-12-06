@@ -26,28 +26,69 @@ type Env = Readonly<Record<string, string | undefined>>;
 const isTarget = (value: string | undefined): value is Target =>
   TARGETS.some((target) => target === value);
 
-/** Each variable the app reads, with the names the Vite releases read it under; the first non-empty one won there. */
-const VITE_NAMES = {
-  EXPO_PUBLIC_NOSTR_RELAYS: ["VITE_NOSTR_RELAYS"],
-  EXPO_PUBLIC_NOSTR_SEARCH_RELAYS: ["VITE_NOSTR_SEARCH_RELAYS"],
-  EXPO_PUBLIC_EVOLU_SERVER_URLS: ["VITE_EVOLU_SERVER_URLS"],
-  EXPO_PUBLIC_MAIN_MINT_URL: ["VITE_MAIN_MINT_URL"],
-  EXPO_PUBLIC_PUSH_SERVER_URL: [
-    "VITE_PUSH_SERVER_URL",
-    "VITE_NOTIFICATION_SERVER_URL",
-  ],
-  EXPO_PUBLIC_BLOSSOM_SERVER_URL: ["VITE_BLOSSOM_SERVER_URL"],
-  EXPO_PUBLIC_NPUB_CASH_SERVER_URL: ["VITE_NPUB_CASH_SERVER_URL"],
-  EXPO_PUBLIC_NPUB_CASH_UPSTREAM_URL: ["VITE_NPUB_CASH_UPSTREAM_URL"],
-  EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB: ["VITE_ONCHAIN_OPERATOR_NPUB"],
-} as const;
+const urlsOf = (value: string | undefined): ReadonlyArray<string> =>
+  (value ?? "")
+    .split(",")
+    .map((url) => url.trim())
+    .filter(Boolean);
+
+/**
+ * Each variable the app reads: the names the Vite releases read it under,
+ * the first non-empty one winning there, and what the app's own parser
+ * makes of a value, so a twin is compared as the app would run it.
+ */
+const VITE_TWINS: Readonly<
+  Record<
+    string,
+    {
+      readonly viteNames: ReadonlyArray<string>;
+      readonly parse: (value: string | undefined) => unknown;
+    }
+  >
+> = {
+  EXPO_PUBLIC_NOSTR_RELAYS: { viteNames: ["VITE_NOSTR_RELAYS"], parse: urlsOf },
+  EXPO_PUBLIC_NOSTR_SEARCH_RELAYS: {
+    viteNames: ["VITE_NOSTR_SEARCH_RELAYS"],
+    parse: urlsOf,
+  },
+  EXPO_PUBLIC_EVOLU_SERVER_URLS: {
+    viteNames: ["VITE_EVOLU_SERVER_URLS"],
+    parse: evoluRelayDefaultsFromEnv,
+  },
+  EXPO_PUBLIC_MAIN_MINT_URL: {
+    viteNames: ["VITE_MAIN_MINT_URL"],
+    parse: mainMintUrlFromEnv,
+  },
+  EXPO_PUBLIC_PUSH_SERVER_URL: {
+    viteNames: ["VITE_PUSH_SERVER_URL", "VITE_NOTIFICATION_SERVER_URL"],
+    parse: pushServerUrlFromEnv,
+  },
+  EXPO_PUBLIC_BLOSSOM_SERVER_URL: {
+    viteNames: ["VITE_BLOSSOM_SERVER_URL"],
+    parse: blossomServerUrlFromEnv,
+  },
+  EXPO_PUBLIC_NPUB_CASH_SERVER_URL: {
+    viteNames: ["VITE_NPUB_CASH_SERVER_URL"],
+    parse: (value) => npubCashServersFromEnv(value, undefined).serverUrl,
+  },
+  EXPO_PUBLIC_NPUB_CASH_UPSTREAM_URL: {
+    viteNames: ["VITE_NPUB_CASH_UPSTREAM_URL"],
+    parse: (value) => npubCashServersFromEnv(undefined, value).upstreamUrl,
+  },
+  EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB: {
+    viteNames: ["VITE_ONCHAIN_OPERATOR_NPUB"],
+    parse: (value) => parseOnchainOperator(value)?.npub ?? null,
+  },
+};
 
 const missedViteValues = (env: Env, target: Target): ReadonlyArray<string> =>
-  Object.entries(VITE_NAMES).flatMap(([name, viteNames]) => {
+  Object.entries(VITE_TWINS).flatMap(([name, { viteNames, parse }]) => {
     const set = viteNames.filter((viteName) => env[viteName] !== undefined);
     if (set.length === 0) return [];
     const viteValue = set.map((viteName) => env[viteName]).find(Boolean) ?? "";
-    return env[name] === viteValue
+    const twin = env[name];
+    return twin !== undefined &&
+      JSON.stringify(parse(twin)) === JSON.stringify(parse(viteValue))
       ? []
       : [`${name} must equal ${set.join(" or ")} for ${target}`];
   });
@@ -92,12 +133,6 @@ export const hostedDeployEnvProblems = (env: Env): ReadonlyArray<string> =>
 
 const listOrDefault = (urls: ReadonlyArray<string>): string =>
   urls.length > 0 ? urls.join(", ") : "none set, the app's recommended list";
-
-const urlsOf = (value: string | undefined): ReadonlyArray<string> =>
-  (value ?? "")
-    .split(",")
-    .map((url) => url.trim())
-    .filter(Boolean);
 
 /** The public endpoints and key the build ships, as the app reads them from `env`. */
 export const deployedEndpoints = (env: Env): ReadonlyArray<string> => {
