@@ -119,6 +119,8 @@ const renderRows = async (
     shown = true,
     contactInfo = () => null,
     groupAssignment = null,
+    busy = false,
+    balanceAfterMelt = 0,
   }: {
     reactions?: Map<string, LocalNostrReaction[]>;
     tokenInfo?: (text: string) => CashuTokenMessageInfo | null;
@@ -127,12 +129,14 @@ const renderRows = async (
     shown?: boolean;
     contactInfo?: GetContactInfo;
     groupAssignment?: MessageContactsGroupAssignment | null;
+    busy?: boolean;
+    balanceAfterMelt?: number;
   } = {},
 ) => {
   const viewModels = buildChatMessageViewModels({
     bankPaymentOfferMessages: [],
-    cashuBalanceAfterMelt: 0,
-    cashuIsBusy: false,
+    cashuBalanceAfterMelt: balanceAfterMelt,
+    cashuIsBusy: busy,
     chatMessages: messages,
     chatOwnPubkeyHex: OWN,
     formatDisplayedAmountText: (amount) => `${amount} sat`,
@@ -164,6 +168,7 @@ const renderRows = async (
           getNpubMessageContactInfo={contactInfo}
           canOpenBankPaymentOfferDetails
           settleBankPaymentOfferDisabled={false}
+          payPaymentRequestBusy={busy}
           actions={rowActions}
           contactsGroupAssignment={groupAssignment}
         />
@@ -376,6 +381,37 @@ describe("ChatMessageRow", () => {
       texts.find((element) => element.textContent === t("chatMessageDeleted")),
     );
     expect(rowActions.onReply).toHaveBeenCalledOnce();
+  });
+
+  it("shows the wallet paying on a request's Pay button, and a short balance as its tooltip", async () => {
+    const request = buildCashuPaymentRequestMessage({
+      amount: 21,
+      description: null,
+      mintUrls: ["https://mint.example"],
+      recipientNprofile: nip19.nprofileEncode({
+        pubkey:
+          "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+      }),
+      requestId: PaymentRequestId.make("request-1"),
+    });
+    const pay = (container: HTMLElement) =>
+      byTestId(container, "chat-payment-request-pay");
+    const short = await renderRows([message("m1", { content: request })], {
+      balanceAfterMelt: 20,
+    });
+    expect(pay(short)?.getAttribute("aria-disabled")).toBe("true");
+    expect(pay(short)?.getAttribute("title")).toBe(t("payInsufficient"));
+    const busy = await renderRows([message("m2", { content: request })], {
+      balanceAfterMelt: 100,
+      busy: true,
+    });
+    expect(pay(busy)?.getAttribute("title")).toBeNull();
+    expect(pay(busy)?.getAttribute("aria-busy")).toBe("true");
+    const ready = await renderRows([message("m3", { content: request })], {
+      balanceAfterMelt: 100,
+    });
+    expect(pay(ready)?.getAttribute("aria-disabled")).toBeNull();
+    expect(pay(ready)?.getAttribute("title")).toBeNull();
   });
 
   it("quotes the replied message, marks an edit and leaves a placeholder for a deletion", async () => {

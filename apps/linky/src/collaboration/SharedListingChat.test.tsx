@@ -105,6 +105,7 @@ const renderRow = async (
       getNpubMessageContactInfo={() => null}
       canOpenBankPaymentOfferDetails
       settleBankPaymentOfferDisabled={false}
+      payPaymentRequestBusy={false}
       actions={rowActions}
     />,
     signedIn(),

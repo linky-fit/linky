@@ -562,6 +562,10 @@ function ConversationBody({
                 getNpubMessageContactInfo={getNpubMessageContactInfo}
                 canOpenBankPaymentOfferDetails={!isUnknown}
                 settleBankPaymentOfferDisabled={balance?.cashuIsBusy ?? true}
+                payPaymentRequestBusy={
+                  viewModel.paymentRequestInfo !== null &&
+                  (balance?.cashuIsBusy ?? false)
+                }
                 actions={rowActions}
                 contactsGroupAssignment={
                   contactsGroupAssignment?.messageId === viewModel.message.id
