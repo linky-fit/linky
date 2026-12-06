@@ -113,7 +113,11 @@ export const useWalletPayment = () => {
   );
 };
 
-/** Puts a bought address into the profile as relays have it now; false when they did not answer or the publish failed. */
+/**
+ * Puts a bought address into the newest profile known, by event time,
+ * between what relays answer now and the device's copy; false when relays
+ * did not answer or the publish failed.
+ */
 const useEnsureProfileNames = () => {
   const { kv } = useAtomValue(platformAtom);
   const npub = useAtomValue(currentNpubAtom);
@@ -126,11 +130,12 @@ const useEnsureProfileNames = () => {
       if (!npub || !pubkey) return false;
       const fetched = await fetchProfile(pubkey);
       if (Exit.isFailure(fetched)) return false;
-      // Relays without any profile leave the device's copy as the newest one.
+      const relayed = fetched.value.profile;
+      const cached = loadCachedProfile(kv, npub);
       const current =
-        fetched.value.profile?.metadata ??
-        loadCachedProfile(kv, npub)?.metadata ??
-        null;
+        relayed && (cached === null || relayed.updatedAt > cached.updatedAt)
+          ? relayed.metadata
+          : (cached?.metadata ?? null);
       const keep = (metadata: ProfileMetadata) => {
         saveCachedProfile(kv, npub, metadata, nowSeconds());
         setMyProfileMetadata(metadata);
@@ -141,7 +146,7 @@ const useEnsureProfileNames = () => {
         return keep(current);
       const nip05 = getProfileNip05(lightningAddress, current?.nip05);
       const next = new ProfileMetadata({
-        ...(current ? Struct.omit(current, ["lud16", "lud06", "nip05"]) : {}),
+        ...(current ? Struct.omit(current, ["lud16", "nip05"]) : {}),
         lud16: lightningAddress,
         ...(nip05 ? { nip05 } : {}),
       });
