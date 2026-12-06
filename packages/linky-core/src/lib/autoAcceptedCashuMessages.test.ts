@@ -3,6 +3,7 @@ import { memoryKv } from "../testing/appRegistry";
 import {
   isCashuAutoAcceptResolved,
   markCashuAutoAcceptResolved,
+  readResolvedCashuAutoAcceptKeys,
 } from "./autoAcceptedCashuMessages";
 
 const message = (id: string, rumorId: string | null = null) => ({
@@ -46,6 +47,15 @@ describe("autoAcceptedCashuMessages", () => {
     markCashuAutoAcceptResolved(kv, message("msg-1"));
     markCashuAutoAcceptResolved(kv, message("msg-1"));
     expect(isCashuAutoAcceptResolved(kv, message("msg-1"))).toBe(true);
+  });
+
+  it("reads the resolved keys as a set in one pass", () => {
+    markCashuAutoAcceptResolved(kv, message("row-1", "rumor-1"));
+    markCashuAutoAcceptResolved(kv, message("row-2"));
+    const keys = readResolvedCashuAutoAcceptKeys(kv);
+    expect(keys.has("rumor-1")).toBe(true);
+    expect(keys.has("row-2")).toBe(true);
+    expect(keys.has("unknown")).toBe(false);
   });
 
   it("keeps the newest entries when the bound is exceeded", () => {

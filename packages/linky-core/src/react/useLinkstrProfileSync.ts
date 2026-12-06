@@ -150,9 +150,17 @@ const syncContactsFromProfile = (
   metadata: ProfileMetadata,
   previousMetadata: ProfileMetadata | null | undefined,
   ctx: ProfileSyncContext,
+  matchingContacts?: readonly (ContactRowLike & { id: ContactId })[],
 ): void => {
   // Never rewrite rows under an open contact form.
   if (isContactFormRoute(ctx.routeKind)) return;
+
+  const targets =
+    matchingContacts ??
+    ctx.contacts.filter(
+      (contact) => normalizeNpubIdentifier(contact.npub ?? "") === npub,
+    );
+  if (targets.length === 0) return;
 
   const bestName = getBestNostrName(metadata) ?? "";
   const profileLn = getContactPublicProfile(npub, metadata).lnAddress;
@@ -164,9 +172,7 @@ const syncContactsFromProfile = (
     previousMetadata,
   ).lnAddress.toLowerCase();
 
-  for (const contact of ctx.contacts) {
-    if (normalizeNpubIdentifier(contact.npub ?? "") !== npub) continue;
-
+  for (const contact of targets) {
     const patch: {
       lnAddress?: ContactPatch["lnAddress"];
       name?: ContactPatch["name"];
@@ -351,7 +357,20 @@ export const useLinkstrProfileSync = ({
   // open contact form are reconciled once it closes. Writes only on diffs.
   React.useEffect(() => {
     if (contactFormOpen) return;
+    const contactsByNpub = new Map<
+      string,
+      (ContactRowLike & { id: ContactId })[]
+    >();
+    for (const contact of contextRef.current.contacts) {
+      const normalized = normalizeNpubIdentifier(contact.npub ?? "");
+      if (!normalized) continue;
+      const list = contactsByNpub.get(normalized);
+      if (list) list.push(contact);
+      else contactsByNpub.set(normalized, [contact]);
+    }
     for (const npub of watchedNpubs) {
+      const matching = contactsByNpub.get(npub);
+      if (!matching) continue;
       const cachedProfile = loadCachedProfile(kv, npub);
       if (!cachedProfile) continue;
       syncContactsFromProfile(
@@ -359,26 +378,26 @@ export const useLinkstrProfileSync = ({
         cachedProfile.metadata,
         cachedProfile.metadata,
         contextRef.current,
+        matching,
       );
     }
   }, [contactFormOpen, kv, watchedNpubs]);
 
   React.useEffect(() => {
     let cancelled = false;
+    const metadataEntries: [string, ProfileMetadata][] = [];
+    const pictureEntries: [string, string | null][] = [];
+    const statusEntries: [string, string | null][] = [];
 
     for (const npub of watchedNpubs) {
       const cachedProfile = loadCachedProfile(kv, npub);
       if (cachedProfile) {
         const metadata = cachedProfile.metadata;
-        setNostrMetadataByNpub((prev) =>
-          prev[npub] ? prev : { ...prev, [npub]: metadata },
-        );
+        metadataEntries.push([npub, metadata]);
         const url = getProfilePictureUrl(metadata);
-        setNostrPictureByNpub((prev) =>
-          npub in prev ? prev : { ...prev, [npub]: url },
-        );
-        if (url) {
-          void avatarCache?.load(npub).then((blobUrl) => {
+        pictureEntries.push([npub, url]);
+        if (url && avatarCache) {
+          void avatarCache.load(npub).then((blobUrl) => {
             if (cancelled || !blobUrl) return;
             setNostrPictureByNpub((prev) =>
               prev[npub] === url ? { ...prev, [npub]: blobUrl } : prev,
@@ -389,12 +408,42 @@ export const useLinkstrProfileSync = ({
 
       const cachedStatus = loadCachedStatus(kv, npub);
       if (cachedStatus) {
-        setNostrStatusByNpub((prev) =>
-          npub in prev
-            ? prev
-            : { ...prev, [npub]: cachedStatus.content || null },
-        );
+        statusEntries.push([npub, cachedStatus.content || null]);
       }
+    }
+
+    if (metadataEntries.length > 0) {
+      setNostrMetadataByNpub((prev) => {
+        let next: Record<string, ProfileMetadata | null> | null = null;
+        for (const [npub, metadata] of metadataEntries) {
+          if (prev[npub]) continue;
+          next ??= { ...prev };
+          next[npub] = metadata;
+        }
+        return next ?? prev;
+      });
+    }
+    if (pictureEntries.length > 0) {
+      setNostrPictureByNpub((prev) => {
+        let next: Record<string, string | null> | null = null;
+        for (const [npub, url] of pictureEntries) {
+          if (npub in prev) continue;
+          next ??= { ...prev };
+          next[npub] = url;
+        }
+        return next ?? prev;
+      });
+    }
+    if (statusEntries.length > 0) {
+      setNostrStatusByNpub((prev) => {
+        let next: Record<string, string | null> | null = null;
+        for (const [npub, status] of statusEntries) {
+          if (npub in prev) continue;
+          next ??= { ...prev };
+          next[npub] = status;
+        }
+        return next ?? prev;
+      });
     }
 
     return () => {

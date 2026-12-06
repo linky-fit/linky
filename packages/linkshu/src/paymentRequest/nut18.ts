@@ -264,8 +264,10 @@ export interface PaymentRequestPayloadSummary {
  */
 export const decodePaymentRequestPayload = (
   text: string,
-): PaymentRequestPayloadSummary | null =>
-  Option.match(decodePaymentPayload(text.trim()), {
+): PaymentRequestPayloadSummary | null => {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{")) return null;
+  return Option.match(decodePaymentPayload(trimmed), {
     onNone: () => null,
     onSome: (payload) => ({
       requestId: paymentRequestIdOrNull(payload.id),
@@ -275,3 +277,4 @@ export const decodePaymentRequestPayload = (
       amount: payload.proofs.reduce((sum, proof) => sum + proof.amount, 0),
     }),
   });
+};

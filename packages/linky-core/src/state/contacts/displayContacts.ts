@@ -61,19 +61,17 @@ export const unknownSendersAtom = Atom.keepAlive(
       const candidatePubkeyFromLast = normalizePubkeyHex(lastMessage.pubkey);
       const candidatePubkeyFromId =
         readUnknownContactIdPubkey(normalizedContactId);
-      const candidatePubkeyFromThread = messages
-        .filter((message) => message.contactId.trim() === normalizedContactId)
-        .map((message) => normalizePubkeyHex(message.pubkey))
-        .find((pubkey) => {
-          if (!pubkey) return false;
-          if (blocked.has(pubkey)) return false;
-          if (ownPubkey && ownPubkey === pubkey) return false;
-          return true;
-        });
-
       const unknownPubkeyHex =
         candidatePubkeyFromId ??
-        candidatePubkeyFromThread ??
+        messages
+          .filter((message) => message.contactId.trim() === normalizedContactId)
+          .map((message) => normalizePubkeyHex(message.pubkey))
+          .find((pubkey) => {
+            if (!pubkey) return false;
+            if (blocked.has(pubkey)) return false;
+            if (ownPubkey && ownPubkey === pubkey) return false;
+            return true;
+          }) ??
         candidatePubkeyFromLast ??
         null;
       if (unknownPubkeyHex && blocked.has(unknownPubkeyHex)) continue;

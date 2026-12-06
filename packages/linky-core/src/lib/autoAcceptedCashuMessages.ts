@@ -25,6 +25,10 @@ export const cashuAutoAcceptKey = (message: KeyedMessage): string =>
 const read = (kv: KeyValueStorage): readonly string[] =>
   readKvJson(kv, AUTO_ACCEPTED_CASHU_MESSAGES_STORAGE_KEY, MessageKeys, []);
 
+export const readResolvedCashuAutoAcceptKeys = (
+  kv: KeyValueStorage,
+): ReadonlySet<string> => new Set(read(kv));
+
 export const isCashuAutoAcceptResolved = (
   kv: KeyValueStorage,
   message: KeyedMessage,

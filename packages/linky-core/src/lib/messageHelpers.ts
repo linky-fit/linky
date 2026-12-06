@@ -122,9 +122,13 @@ const mergeMessageMetadata = (
 export const compareMessagesByTime = (
   a: LocalNostrMessage,
   b: LocalNostrMessage,
-): number =>
-  a.createdAtSec - b.createdAtSec ||
-  (a.createdAt ?? "").localeCompare(b.createdAt ?? "");
+): number => {
+  const diff = a.createdAtSec - b.createdAtSec;
+  if (diff !== 0) return diff;
+  const aAt = a.createdAt ?? "";
+  const bAt = b.createdAt ?? "";
+  return aAt < bAt ? -1 : aAt > bAt ? 1 : 0;
+};
 
 export const dedupeNostrMessagesByPriority = (
   input: readonly LocalNostrMessage[],
@@ -136,6 +140,7 @@ export const dedupeNostrMessagesByPriority = (
   const indexByWrapId = new Map<string, number>();
   const indexByClientKey = new Map<string, number>();
   const indexByRumorKey = new Map<string, number>();
+  let mergedAny = false;
 
   for (const message of rows) {
     const wrapId = trimString(message.wrapId);
@@ -174,6 +179,7 @@ export const dedupeNostrMessagesByPriority = (
       continue;
     }
 
+    mergedAny = true;
     const current = deduped[existingIndex];
     const currentWrapId = trimString(current.wrapId);
     const candidateWrapId = trimString(message.wrapId);
@@ -222,7 +228,7 @@ export const dedupeNostrMessagesByPriority = (
     if (droppedRumorKey) indexByRumorKey.set(droppedRumorKey, existingIndex);
   }
 
-  deduped.sort(compareMessagesByTime);
+  if (mergedAny) deduped.sort(compareMessagesByTime);
   return applyDeletions(deduped);
 };
 

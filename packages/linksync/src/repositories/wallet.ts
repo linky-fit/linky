@@ -60,12 +60,20 @@ import { tableRepository } from "./tableRepository";
 
 const decodeStoredProof = Schema.decodeUnknownOption(StoredProof);
 const decodeStoredOperation = Schema.decodeUnknownOption(StoredOperation);
+// Evolu keeps unchanged row objects across query reads, so decoding once per row object avoids re-validating every proof/operation on each wallet update.
+const storedProofCache = new WeakMap<CashuProofRow, StoredProof | null>();
+const storedOperationCache = new WeakMap<
+  CashuOperationRow,
+  StoredOperation | null
+>();
 
 const isoToUnixSeconds = (iso: string): number =>
   Math.max(1, Math.floor(Date.parse(iso) / 1000));
 
 /** A stored row in the port's shape; `null` for a row that does not validate. */
 export const toStoredProof = (row: CashuProofRow): StoredProof | null => {
+  const cached = storedProofCache.get(row);
+  if (cached !== undefined) return cached;
   const decoded = decodeStoredProof({
     id: row.id,
     mint: row.mint,
@@ -79,12 +87,16 @@ export const toStoredProof = (row: CashuProofRow): StoredProof | null => {
     operationId: row.operationId,
     createdAt: isoToUnixSeconds(row.createdAt),
   });
-  return decoded._tag === "Some" ? decoded.value : null;
+  const value = decoded._tag === "Some" ? decoded.value : null;
+  storedProofCache.set(row, value);
+  return value;
 };
 
 export const toStoredOperation = (
   row: CashuOperationRow,
 ): StoredOperation | null => {
+  const cached = storedOperationCache.get(row);
+  if (cached !== undefined) return cached;
   const decoded = decodeStoredOperation({
     id: row.id,
     kind: row.kind,
@@ -105,7 +117,9 @@ export const toStoredOperation = (
     tokenText: row.tokenText,
     error: row.error,
   });
-  return decoded._tag === "Some" ? decoded.value : null;
+  const value = decoded._tag === "Some" ? decoded.value : null;
+  storedOperationCache.set(row, value);
+  return value;
 };
 
 const toOperationIdColumn = (

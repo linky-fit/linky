@@ -212,6 +212,8 @@ export interface ChatMessageViewModelInputs {
   reactionsByMessageId: ReadonlyMap<string, LocalNostrReaction[]>;
   receivedSatByRequestId: ReceivedSatByRequestId;
   t: Translate;
+  /** When set, only build view models for the newest `tailCount` messages while keeping full-thread lookup context. */
+  tailCount?: number;
 }
 
 /** What each row of a conversation shows and allows, oldest first. */
@@ -227,7 +229,13 @@ export const buildChatMessageViewModels = ({
   reactionsByMessageId,
   receivedSatByRequestId,
   t,
+  tailCount,
 }: ChatMessageViewModelInputs): ChatMessageViewModel[] => {
+  const startIndex =
+    tailCount !== undefined && tailCount < chatMessages.length
+      ? Math.max(0, chatMessages.length - tailCount)
+      : 0;
+
   const byRumorId = new Map<string, LocalNostrMessage>();
   for (const message of chatMessages) {
     const rumorId = (message.rumorId ?? "").trim();
@@ -241,7 +249,11 @@ export const buildChatMessageViewModels = ({
 
   const offersById = buildBankPaymentOfferIndex(bankPaymentOfferMessages);
 
-  return chatMessages.map((message, index) => {
+  const visibleMessages =
+    startIndex > 0 ? chatMessages.slice(startIndex) : chatMessages;
+
+  return visibleMessages.map((message, offset) => {
+    const index = startIndex + offset;
     const parsed = parseChatMessageContent(message.content);
     const rumorId = (message.rumorId ?? "").trim();
     const createdAtSec = message.createdAtSec || 0;
@@ -332,9 +344,12 @@ export function continuesRun(
   if (!message || !next || message.direction !== next.direction) return false;
   const at = message.createdAtSec || 0;
   const nextAt = next.createdAtSec || 0;
+  if (nextAt - at >= RUN_GAP_SEC) return false;
+  const aDate = new Date(at * 1000);
+  const bDate = new Date(nextAt * 1000);
   return (
-    nextAt - at < RUN_GAP_SEC &&
-    new Date(at * 1000).toDateString() ===
-      new Date(nextAt * 1000).toDateString()
+    aDate.getDate() === bDate.getDate() &&
+    aDate.getMonth() === bDate.getMonth() &&
+    aDate.getFullYear() === bDate.getFullYear()
   );
 }

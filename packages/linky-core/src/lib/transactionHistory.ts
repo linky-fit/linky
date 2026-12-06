@@ -13,6 +13,7 @@ import {
 import { Option, Schema } from "effect";
 import type { I18nKey } from "../i18n/index";
 import { JsonValue } from "../types/json";
+import { boundedMemo } from "../utils/boundedMemo";
 import { isRecord } from "../utils/unknown";
 import { asNonEmptyString } from "../utils/validation";
 import {
@@ -45,12 +46,18 @@ export interface TransactionItem {
   unit: string | null;
 }
 
+const decodeJsonValue = Schema.decodeUnknownOption(
+  Schema.fromJsonString(JsonValue),
+);
+
+const parseJsonStringMemo = boundedMemo(
+  (value: string): JsonValue | null => Option.getOrNull(decodeJsonValue(value)),
+  5_000,
+);
+
 export const parseJsonValue = (value: string | null): JsonValue | null => {
   if (!value) return null;
-  const result = Schema.decodeUnknownOption(Schema.fromJsonString(JsonValue))(
-    value,
-  );
-  return Option.getOrNull(result);
+  return parseJsonStringMemo(value);
 };
 
 export const readJsonRecord = (
@@ -331,7 +338,7 @@ export const buildTransactionHistory = (
   items.sort((left, right) => {
     const createdAtDiff = right.createdAtSec - left.createdAtSec;
     if (createdAtDiff !== 0) return createdAtDiff;
-    return right.id.localeCompare(left.id);
+    return right.id < left.id ? -1 : right.id > left.id ? 1 : 0;
   });
 
   const requestByRequestId = new Map<string, TransactionItem>();
@@ -442,18 +449,22 @@ export const deriveDeclinedRequestIds = (
   const latestDeclineAtByRequestId = new Map<string, number>();
 
   for (const row of nostrMessageRows) {
-    const rumorId = asNonEmptyString(row.rumorId);
     const content = row.content ?? "";
+    if (!content.includes("creqA")) continue;
+    const rumorId = asNonEmptyString(row.rumorId);
+    if (!rumorId) continue;
     const requestInfo = parseCashuPaymentRequestMessage(content);
     const requestId = (requestInfo?.requestId ?? "").trim();
 
-    if (rumorId && requestId) {
+    if (requestId) {
       requestIdByRumorId.set(rumorId, requestId);
     }
   }
+  if (requestIdByRumorId.size === 0) return new Set();
 
   for (const row of nostrMessageRows) {
     const content = row.content ?? "";
+    if (!content.includes("linky:req-decline:v1")) continue;
     const declineInfo = parseLinkyPaymentRequestDeclineMessage(content);
     const requestRumorId = (declineInfo?.requestRumorId ?? "").trim();
     if (!requestRumorId) continue;

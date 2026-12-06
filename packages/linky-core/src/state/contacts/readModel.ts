@@ -62,7 +62,9 @@ export const contactsAtom = Atom.keepAlive(
       Option.getOrUndefined(get.self<ContactWithChatState[]>()),
       joinContactChatState(get(contactRowsAtom), get(conversationRowsAtom))
         .map(withNormalizedName)
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+        .sort((a, b) =>
+          b.createdAt < a.createdAt ? -1 : b.createdAt > a.createdAt ? 1 : 0,
+        ),
     ),
   ),
 );
