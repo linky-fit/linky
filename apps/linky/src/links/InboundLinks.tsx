@@ -3,7 +3,10 @@ import { useAtomValue } from "@linky-fit/linkstr-react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
 import type { InboundLink } from "@linky-fit/linky-core/lib/inboundLink";
-import { inboundLinkKind } from "@linky-fit/linky-core/lib/scannedTextKind";
+import {
+  inboundLinkKind,
+  scannedTextKind,
+} from "@linky-fit/linky-core/lib/scannedTextKind";
 import {
   useSharedProfileLink,
   type SharedProfileLinkSource,
@@ -40,6 +43,11 @@ import { inboundLinks, type PendingInboundLink } from "./pendingLinks";
 import { listenForSystemLinks } from "./systemLinks";
 
 const isSharedProfile = (link: InboundLink) => link._tag === "SharedProfile";
+
+/** A site login signs with the identity alone, so it does not wait for the account's data. */
+const isSiteLogin = (link: InboundLink) =>
+  link._tag === "Text" &&
+  ["linkauthLogin", "nostrConnectLogin"].includes(scannedTextKind(link.text));
 
 const canonicalNpub = (text: string): string | null => {
   const pubkey = decodeNpub(
@@ -149,8 +157,7 @@ export function InboundLinks() {
   useEffect(() => listenForSystemLinks(), []);
 
   useEffect(() => {
-    if (scan === null || !walletReady || !accountHydrated || !contactsLoaded)
-      return;
+    if (scan === null || !walletReady || !contactsLoaded) return;
     // The read model can still miss a contact that synced with hydration, so a linked npub is looked up in the store.
     const openText = async (text: string) => {
       const npub = linkedNpub(text);
@@ -209,7 +216,10 @@ export function InboundLinks() {
       }
     };
     const open = () => {
-      const entry = inboundLinks.take((link) => !isSharedProfile(link));
+      const entry = inboundLinks.take(
+        (link) =>
+          !isSharedProfile(link) && (accountHydrated || isSiteLogin(link)),
+      );
       if (entry === null) return;
       const { link } = entry;
       inboundLinks.handleInTurn(
