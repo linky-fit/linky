@@ -2,10 +2,11 @@ import { useAtomValue } from "@linky-fit/linkstr-react";
 import {
   router,
   useLocalSearchParams,
+  useNavigationContainerRef,
   usePathname,
   useRootNavigationState,
 } from "expo-router";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { deviceSaltAtom } from "./deviceSalt";
 import {
   destinationKinds,
@@ -34,13 +35,23 @@ import {
 interface StackRoute {
   readonly name: string;
   readonly params?: object | undefined;
+  readonly state?:
+    | {
+        readonly index?: number;
+        readonly routes?: ReadonlyArray<StackRoute>;
+      }
+    | undefined;
 }
+
+const appStackOf = (
+  root: { readonly routes?: ReadonlyArray<StackRoute> } | undefined,
+): ReadonlyArray<StackRoute> =>
+  root?.routes?.[0]?.state?.routes?.find((route) => route.name === "(app)")
+    ?.state?.routes ?? [];
 
 /** The signed-in stack's screens, bottom first. */
 const useAppStack = (): ReadonlyArray<StackRoute> =>
-  useRootNavigationState().routes[0]?.state?.routes.find(
-    (route) => route.name === "(app)",
-  )?.state?.routes ?? [];
+  appStackOf(useRootNavigationState());
 
 /** The path a stacked screen shows; null for the tabs. */
 const stackRoutePath = ({ name, params = {} }: StackRoute): string | null => {
@@ -71,15 +82,15 @@ const QUEUED_PUSH_MS = 1000;
  */
 export const useNavigate = () => {
   const salt = useAtomValue(deviceSaltAtom);
-  const paths = useAppStack().map(stackRoutePath);
-  const top = paths.at(-1);
-  const below = paths.at(-2);
+  const navRef = useNavigationContainerRef();
   const queuedPush = useRef<QueuedPush | null>(null);
-  useEffect(() => {
-    if (queuedPush.current?.path === top) queuedPush.current = null;
-  }, [top]);
+  const unsubState = useRef<(() => void) | null>(null);
+  useEffect(() => () => unsubState.current?.(), []);
   return useMemo(() => {
+    const readStackPaths = () =>
+      appStackOf(navRef.getRootState()).map(stackRoutePath);
     const pushPath = (path: string) => {
+      const top = readStackPaths().at(-1);
       const queued = queuedPush.current;
       const pending =
         queued !== null &&
@@ -89,6 +100,17 @@ export const useNavigate = () => {
           : null;
       if (path === top || path === pending) return;
       queuedPush.current = { path, over: top, atMs: Date.now() };
+      // Clear the queued-push guard once expo-router applies it without subscribing callers to every navigation render.
+      if (unsubState.current === null) {
+        unsubState.current = navRef.addListener("state", () => {
+          const currentTop = readStackPaths().at(-1);
+          if (queuedPush.current?.path === currentTop) {
+            queuedPush.current = null;
+            unsubState.current?.();
+            unsubState.current = null;
+          }
+        });
+      }
       router.push(path);
     };
     return {
@@ -97,16 +119,18 @@ export const useNavigate = () => {
       /** Opens a destination, going back to it when it is the screen below. */
       reach: (destination: Destination) => {
         const path = pathOf(destination, salt);
-        if (path === below) router.back();
+        if (path === readStackPaths().at(-2)) router.back();
         else pushPath(path);
       },
       replace: (destination: Destination) => {
         const path = pathOf(destination, salt);
-        if (path === below) router.back();
+        if (path === readStackPaths().at(-2)) router.back();
         else router.replace(path);
       },
+      openTab: (kind: TabKind) =>
+        openTab(kind, appStackOf(navRef.getRootState())[0]?.name === "(tabs)"),
     };
-  }, [below, salt, top]);
+  }, [navRef, salt]);
 };
 
 /**
@@ -142,6 +166,36 @@ export const useRoute = <K extends DestinationKind>(
 
 /** The route on screen, from the current path. */
 export const useCurrentRoute = (): Route | null => routeOfPath(usePathname());
+
+const activeRouteFromState = (
+  state:
+    | {
+        readonly index?: number;
+        readonly routes?: ReadonlyArray<StackRoute>;
+      }
+    | undefined,
+): Route | null => {
+  const stack = appStackOf(state);
+  const top = stack.at(-1);
+  if (!top) return null;
+  if (top.name === "(tabs)") {
+    const tabRoutes = top.state?.routes;
+    const tabIndex = top.state?.index ?? 0;
+    const tab = tabRoutes?.[tabIndex];
+    return tab ? routeOfPath(`/${tab.name}`) : null;
+  }
+  const path = stackRoutePath(top);
+  return path ? routeOfPath(path) : null;
+};
+
+/** Reads the current route on demand without subscribing the caller to navigation renders. */
+export const useReadCurrentRoute = (): (() => Route | null) => {
+  const navRef = useNavigationContainerRef();
+  return useCallback(
+    () => activeRouteFromState(navRef.getRootState()),
+    [navRef],
+  );
+};
 
 /**
  * The item of the device's `items` that the screen's `name` param names;

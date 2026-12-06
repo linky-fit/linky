@@ -41,10 +41,29 @@ const LISTING_KINDS: ReadonlySet<string> = new Set([
 ]);
 
 /** The collaboration tab: proxy payments, cash and listings, each with how many contacts take part. */
-export function CollaborationHome() {
+export function CollaborationHome({
+  inPane = false,
+}: {
+  readonly inPane?: boolean;
+}) {
+  return inPane ? (
+    <PaneCollaborationHome />
+  ) : (
+    <CollaborationHomeBody routeKind={undefined} />
+  );
+}
+
+function PaneCollaborationHome() {
+  return <CollaborationHomeBody routeKind={useCurrentRoute()?.kind} />;
+}
+
+function CollaborationHomeBody({
+  routeKind,
+}: {
+  readonly routeKind: string | undefined;
+}) {
   const { t } = useTranslation();
   const { push } = useNavigate();
-  const routeKind = useCurrentRoute()?.kind;
   const payers = useProxyPaymentPayerContacts();
   const { offering, wanting } = useCashContacts();
   const listings = usePeerListings();

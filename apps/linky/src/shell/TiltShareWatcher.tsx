@@ -4,7 +4,7 @@ import { useTopDownTilt } from "@linky-fit/linky-core/react/useTopDownTilt";
 import { showProfileQrOnTiltAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import { profileShareOverlayOpenAtom } from "@linky-fit/linky-core/state/shell/overlays";
 import { scanIsOpenAtom } from "@linky-fit/linky-core/state/shell/scan";
-import { useCurrentRoute } from "../navigation/navigate";
+import { useReadCurrentRoute } from "../navigation/navigate";
 import {
   subscribeGravityY,
   useMotionSensorsAllowed,
@@ -12,7 +12,7 @@ import {
 
 /** Shows the contact card while the phone is held top-down, when the setting is on, the scanner is closed and the platform lets the sensors run. */
 export function TiltShareWatcher() {
-  const routeKind = useCurrentRoute()?.kind ?? "";
+  const readCurrentRoute = useReadCurrentRoute();
   const tiltEnabled = useAtomValue(showProfileQrOnTiltAtom);
   const scanIsOpen = useAtomValue(scanIsOpenAtom);
   const sensorsAllowed = useMotionSensorsAllowed();
@@ -26,7 +26,7 @@ export function TiltShareWatcher() {
         reportAppLog({
           tag: "profileShare.tiltOpened",
           summary: "Phone flipped top-down: showing the contact card",
-          payload: { route: routeKind },
+          payload: { route: readCurrentRoute()?.kind ?? "" },
         });
     },
   });

@@ -37,6 +37,33 @@ import { useCurrentRoute } from "../navigation/navigate";
 import { handledWrapStorage } from "./handledWrapStorage";
 import { useNetworkReady } from "./useNetworkReady";
 
+/** Watches Nostr profiles and updates the profile cache without re-rendering sibling messaging/listings syncs. */
+function ProfileSync({ enabled }: { readonly enabled: boolean }) {
+  const { kv } = useAtomValue(platformAtom);
+  const npub = useAtomValue(currentNpubAtom);
+  const { cache, setMetadataByNpub, setPictureByNpub, setStatusByNpub } =
+    useProfileCache();
+  useLinkstrProfileSync({
+    avatarCache: null,
+    kv,
+    contacts: useContacts(),
+    contactsRepository: useContactsRepository(),
+    currentNpub: npub,
+    enabled,
+    routeKind: useCurrentRoute()?.kind ?? "",
+    setNostrMetadataByNpub: setMetadataByNpub,
+    setNostrPictureByNpub: setPictureByNpub,
+    setNostrStatusByNpub: setStatusByNpub,
+  });
+  useOwnProfileFromWatch({
+    currentNpub: npub,
+    metadataByNpub: cache.metadataByNpub,
+    pictureByNpub: cache.pictureByNpub,
+    statusByNpub: cache.statusByNpub,
+  });
+  return null;
+}
+
 /**
  * The signed-in identity's Nostr runtime with the people watchers: the
  * profiles of every contact and the own one, the mute list, the messaging
@@ -46,7 +73,6 @@ import { useNetworkReady } from "./useNetworkReady";
 export function PeopleSync() {
   const { kv, config } = useAtomValue(platformAtom);
   const nsec = useAtomValue(currentNsecAtom);
-  const npub = useAtomValue(currentNpubAtom);
   const pubkey = useAtomValue(currentPubkeyAtom);
   const relayUrls = useAtomValue(nostrRelayUrlsAtom);
   const inboxCursors = useInboxCursorsRepository();
@@ -92,30 +118,11 @@ export function PeopleSync() {
     retryKey: network.readyCount,
   });
 
-  const { cache, setMetadataByNpub, setPictureByNpub, setStatusByNpub } =
-    useProfileCache();
-  useLinkstrProfileSync({
-    avatarCache: null,
-    kv,
-    contacts: useContacts(),
-    contactsRepository: useContactsRepository(),
-    currentNpub: npub,
-    enabled,
-    routeKind: useCurrentRoute()?.kind ?? "",
-    setNostrMetadataByNpub: setMetadataByNpub,
-    setNostrPictureByNpub: setPictureByNpub,
-    setNostrStatusByNpub: setStatusByNpub,
-  });
-  useOwnProfileFromWatch({
-    currentNpub: npub,
-    metadataByNpub: cache.metadataByNpub,
-    pictureByNpub: cache.pictureByNpub,
-    statusByNpub: cache.statusByNpub,
-  });
   useOwnLightningAddressClaimDriver(enabled);
   return (
     // The stores open after the people watchers; waiting for one must not hold back the rest.
     <>
+      <ProfileSync enabled={enabled} />
       <RelaySync networkEnabled={enabled} />
       <LinkstrInspectorBridge />
       <Suspense fallback={null}>

@@ -116,10 +116,29 @@ function ToggleRow({
 }
 
 /** The settings list: preferences, payments, network, security and the way to the advanced tools. */
-export function SettingsHome() {
+export function SettingsHome({
+  inPane = false,
+}: {
+  readonly inPane?: boolean;
+}) {
+  return inPane ? (
+    <PaneSettingsHome />
+  ) : (
+    <SettingsHomeBody routeKind={undefined} />
+  );
+}
+
+function PaneSettingsHome() {
+  return <SettingsHomeBody routeKind={useCurrentRoute()?.kind} />;
+}
+
+function SettingsHomeBody({
+  routeKind,
+}: {
+  readonly routeKind: DestinationKind | undefined;
+}) {
   const { lang, t } = useTranslation();
   const { push } = useNavigate();
-  const routeKind = useCurrentRoute()?.kind;
   const { config } = useAtomValue(platformAtom);
   const nsec = useAtomValue(currentNsecAtom);
   const notifications = useNotificationsSwitch();
