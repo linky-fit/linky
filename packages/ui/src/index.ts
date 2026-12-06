@@ -174,6 +174,7 @@ export {
   ImageAttachment,
   LinkPreview,
   MessageBubble,
+  swipeReplySystemEdge,
   MessageComposerFrame,
   MessageLink,
   ReplyPreview,

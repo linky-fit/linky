@@ -53,8 +53,8 @@ export const swipeReplyThreshold = 48;
 const SWIPE_SLOP = 10;
 // Vertical travel that turns the drag back into the list's scroll.
 const SWIPE_VERTICAL_TOLERANCE = 24;
-// A touch starting this close to the screen's left edge belongs to the system back gesture.
-const SYSTEM_EDGE = 30;
+/** A touch starting this close to the screen's left edge belongs to the system back gesture, not to a swipe reply. */
+export const swipeReplySystemEdge = 30;
 
 // A mouse drag selects text on the web, so only a touch swipes.
 const isTouch = ({ nativeEvent }: GestureResponderEvent) =>
@@ -70,7 +70,7 @@ const isReplySwipe = (
   state.dx > SWIPE_SLOP &&
   state.dx > 2 * Math.abs(state.dy) &&
   // x0 is set only once a gesture is granted.
-  state.moveX - state.dx > SYSTEM_EDGE &&
+  state.moveX - state.dx > swipeReplySystemEdge &&
   isTouch(event);
 
 /** The pan handlers and the offset of a bubble that replies on a right swipe, or null without `onSwipeReply`. */
