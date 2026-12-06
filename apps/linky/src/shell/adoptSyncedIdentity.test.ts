@@ -53,7 +53,7 @@ const adopt = async (
     link: { _tag: "Text", text: "cashu:cashuBwaiting" },
     source: "url",
   });
-  await adoptSyncedIdentity(
+  restarts = await adoptSyncedIdentity(
     {
       secrets: { persistActiveNsec, read: () => Promise.resolve(stored) },
       kv: {
@@ -72,6 +72,9 @@ const adopt = async (
   return reload;
 };
 
+/** What the last adoption answered. */
+let restarts: boolean | undefined;
+
 /** What the device storage kept of the adoption's own writes. */
 const recorded = new Map<string, string>();
 
@@ -85,6 +88,7 @@ describe("adoptSyncedIdentity", () => {
     expect(forgetSystemLinks).toHaveBeenCalledOnce();
     expect(recorded.get(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(NEW_NPUB);
     expect(reload).toHaveBeenCalledOnce();
+    expect(restarts).toBe(true);
   });
 
   it("stays, keeping its links and writing no nsec, when the device storage refuses the record that has the next start discard the system's link", async () => {
@@ -98,6 +102,7 @@ describe("adoptSyncedIdentity", () => {
   it("stays on a store that reported success but kept the old nsec, as a browser refusing the write does", async () => {
     const reload = await adopt(() => Promise.resolve(), oldNsec);
     expect(reload).not.toHaveBeenCalled();
+    expect(restarts).toBe(false);
     expect(recorded.has(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(false);
   });
 

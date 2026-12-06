@@ -8,8 +8,19 @@ import { beaconStore, stopNativeBeaconConfirmed } from "./beaconStore";
 let changing = false;
 const listeners = new Set<() => void>();
 
-/** Set once this launch began changing the identity; the key table stops deriving keys for it. */
+/** Set while this launch is changing the identity; the key table stops deriving keys for it. */
 export const isIdentityChanging = (): boolean => changing;
+
+const setChanging = (next: boolean): void => {
+  changing = next;
+  for (const listener of listeners) listener();
+};
+
+/** The identity change did not happen and this launch stays on its identity: the key table runs again and the beacon waits for its switch. */
+export const identityChangeAbandoned = (): void => {
+  beaconStore.abandonIdentityChange();
+  setChanging(false);
+};
 
 export const subscribeIdentityChanging = (listener: () => void) => {
   listeners.add(listener);
@@ -24,8 +35,7 @@ export const subscribeIdentityChanging = (listener: () => void) => {
 export const stopBeaconBeforeIdentityChange = async (
   kv: KeyValueStorage,
 ): Promise<boolean> => {
-  changing = true;
-  for (const listener of listeners) listener();
+  setChanging(true);
   beaconStore.stopBeaconForIdentityChange();
   if (!(await stopNativeBeaconConfirmed())) {
     reportAppLog({
@@ -33,6 +43,7 @@ export const stopBeaconBeforeIdentityChange = async (
       summary: "The beacon did not confirm it stopped; the identity stays",
       payload: {},
     });
+    identityChangeAbandoned();
     return false;
   }
   kv.removeItem(BEACON_KEYS_STORAGE_KEY);

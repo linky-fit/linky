@@ -23,6 +23,7 @@ vi.mock("./beacon/identityChange", () => ({
     marker.steps.push("stopBeacon");
     return marker.beaconStops;
   },
+  identityChangeAbandoned: () => marker.steps.push("beaconBack"),
 }));
 
 import { inboundLinks } from "./links/pendingLinks";
@@ -71,9 +72,15 @@ describe("signOut", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it("keeps handling links when the logout marker could not be written", async () => {
+  it("keeps handling links and gives the beacon back when the logout marker could not be written", async () => {
     const { reload, result, link } = await signOutWith(true);
     expect(result).toBe("rejected");
+    expect(marker.steps).toEqual([
+      "stopBeacon",
+      "clearBeacon",
+      "wipe",
+      "beaconBack",
+    ]);
     expect(link).not.toBeNull();
     expect(reload).not.toHaveBeenCalled();
   });
