@@ -79,8 +79,11 @@ export const useNpubMessageContacts = () => {
       for (const npub of newNpubs) {
         const saved = saveNpubContact(npub);
         if (!saved) return;
-        savedContactIds.push(saved.contact.id);
+        // A contact another action saved meanwhile keeps its own groups.
+        if (saved.created || saved.restored)
+          savedContactIds.push(saved.contact.id);
       }
+      if (savedContactIds.length === 0) return;
 
       setPendingContactsGroupAssignment({ messageId, savedContactIds });
       setStatus(

@@ -61,7 +61,12 @@ const saveNpubContact = vi.hoisted(() =>
       created: boolean;
       npub: string;
     }
-  >((npub) => ({ contact: { id: npub, npub }, created: true, npub })),
+  >((npub) => ({
+    contact: { id: npub, npub },
+    created: true,
+    restored: false,
+    npub,
+  })),
 );
 /** Link turn deadlines, which pass only when a test passes them. */
 const deadlines = vi.hoisted((): { waiting: Array<() => void> } => ({
@@ -584,7 +589,12 @@ describe("InboundLinks", () => {
     it("hands the turn on when a shared profile's contact insert fails", async () => {
       saveNpubContact.mockImplementationOnce((npub, onWriteFailed) => {
         queueMicrotask(() => onWriteFailed?.());
-        return { contact: { id: npub, npub }, created: true, npub };
+        return {
+          contact: { id: npub, npub },
+          created: true,
+          restored: false,
+          npub,
+        };
       });
       offerProfileLink(NPUB);
       const registry = makeTestAppRegistry();
