@@ -454,5 +454,6 @@ describe("the seen receipt over a chat's events", () => {
           ).toBeGreaterThanOrEqual(newest);
       }
     }
-  });
+    // 80,000 steps: under a second alone, past 5s on a CI runner busy with every workspace's suite.
+  }, 30_000);
 });
