@@ -1,3 +1,4 @@
+import { createId } from "@linky-fit/linksync";
 import { describe, expect, it } from "vitest";
 import { buildCashuToken } from "../testing/cashuToken";
 import {
@@ -119,6 +120,32 @@ describe("readInboundFragment", () => {
       _tag: "Destination",
       destination: { route: "onchainSend", payoutAddress: "bcrt1qxyz" },
     });
+  });
+
+  it("reads an old link to a new recurring payment as its prefill, only with a valid contact id", () => {
+    const contactId = createId<"Contact">();
+    expect(
+      readInboundFragment(
+        `#wallet/recurring/new?contact=${contactId}&amount=10`,
+      ),
+    ).toEqual({
+      _tag: "Destination",
+      destination: { route: "recurringPaymentNew", contactId, amountSat: 10 },
+    });
+    expect(
+      readInboundFragment(
+        `#wallet/recurring/new?contact=${contactId}&amount=1.5`,
+      ),
+    ).toEqual({
+      _tag: "Destination",
+      destination: { route: "recurringPaymentNew", contactId, amountSat: null },
+    });
+    for (const contact of ["", "not-an-id", `${contactId}x`])
+      expect(
+        readInboundFragment(
+          `#wallet/recurring/new?contact=${contact}&amount=10`,
+        ),
+      ).toEqual({ _tag: "Route", route: "wallet/recurring/new" });
   });
 
   it("names any other fragment as the screen of its hash, without its query", () => {

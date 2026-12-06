@@ -44,9 +44,10 @@ export const recurringPaymentOrdersAtom = Atom.keepAlive(
   ),
 );
 
-/** The recipient and amount a new recurring payment starts from, left by the screen that opened the form. */
+/** The recipient and amount a new recurring payment starts from, left by the screen or link that opened the form. */
 export const recurringPaymentPrefillAtom = Atom.keepAlive(
-  Atom.make<{ readonly amountSat: number; readonly contactId: string } | null>(
-    null,
-  ),
+  Atom.make<{
+    readonly amountSat: number | null;
+    readonly contactId: string;
+  } | null>(null),
 );

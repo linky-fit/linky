@@ -55,7 +55,12 @@ export type ScanDestination =
   | { readonly route: "profile" }
   | { readonly route: "contact"; readonly id: ContactId }
   | { readonly route: "lnAddressPay"; readonly lnAddress: string }
-  | { readonly route: "lnInvoicePay"; readonly invoice: string };
+  | { readonly route: "lnInvoicePay"; readonly invoice: string }
+  | {
+      readonly route: "recurringPaymentNew";
+      readonly contactId: ContactId;
+      readonly amountSat: number | null;
+    };
 
 export interface UseScannedTextHandlerParams<TContact extends ContactRowLike> {
   /** Whether a mint the wallet holds pays the request; otherwise a BIP-321 Lightning leg goes first. */

@@ -12,6 +12,7 @@ import {
   type LnAddressPayDraft,
 } from "@linky-fit/linky-core/state/wallet/contactPay";
 import { onchainSendPrefillAtom } from "@linky-fit/linky-core/state/wallet/onchainTransfers";
+import { recurringPaymentPrefillAtom } from "@linky-fit/linky-core/state/wallet/recurring";
 import { useMemo } from "react";
 import { openTab, useNavigate, useTabsAtBottom } from "../navigation/navigate";
 
@@ -31,6 +32,7 @@ export const useWalletNavigation = () => {
   const setBankPaymentPayload = useAtomSet(bankPaymentPayloadAtom);
   const setBankPaymentEdits = useAtomSet(bankPaymentEditsAtom);
   const setOnchainSendPrefill = useAtomSet(onchainSendPrefillAtom);
+  const setRecurringPaymentPrefill = useAtomSet(recurringPaymentPrefillAtom);
   return useMemo(() => {
     const leaveToWallet = () => openTab("wallet", tabsAtBottom);
     return {
@@ -68,6 +70,13 @@ export const useWalletNavigation = () => {
             });
             push({ kind: "onchainSend" });
             return;
+          case "recurringPaymentNew":
+            setRecurringPaymentPrefill({
+              contactId: destination.contactId,
+              amountSat: destination.amountSat,
+            });
+            push({ kind: "recurringPaymentNew" });
+            return;
         }
       },
     };
@@ -80,6 +89,7 @@ export const useWalletNavigation = () => {
     setLnAddressTarget,
     setLnInvoiceTarget,
     setOnchainSendPrefill,
+    setRecurringPaymentPrefill,
     tabsAtBottom,
   ]);
 };

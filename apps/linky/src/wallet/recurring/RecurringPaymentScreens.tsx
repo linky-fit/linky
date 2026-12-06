@@ -214,20 +214,20 @@ function ContactPicker({
   );
 }
 
-/** A new recurring payment, prefilled from a completed payment when the opener left one. */
+/** A new recurring payment, prefilled from a completed payment or an old link when the opener left one. */
 export function RecurringPaymentNewScreen() {
   const route = useRoute("recurringPaymentNew");
   const [prefill, setPrefill] = useAtom(recurringPaymentPrefillAtom);
   // The prefill is read once, so leaving and opening the form again starts fresh.
   const [initial] = useState(
     (): FormInitial => ({
-      amountSat: prefill ? String(prefill.amountSat) : "",
+      amountSat: prefill?.amountSat == null ? "" : String(prefill.amountSat),
       amountDisplayValue: null,
       contactId: prefill?.contactId ?? "",
       firstRunSec: null,
       frequency: "month",
       note: "",
-      repeatsPayment: prefill !== null,
+      repeatsPayment: prefill !== null && prefill.amountSat !== null,
     }),
   );
   useEffect(() => setPrefill(null), [setPrefill]);
