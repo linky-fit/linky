@@ -31,7 +31,7 @@ import { Exit } from "effect";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { byTestId, press, typeInto } from "../../test/dom";
-import { render } from "../../test/render";
+import { render, unmountAll } from "../../test/render";
 import { fakeWalletCommands } from "../../test/walletCommands";
 
 const relays = vi.hoisted(() => ({
@@ -479,6 +479,33 @@ describe("buying an own lightning address", () => {
     await offer(container);
     await press(purchaseButton(container));
     await typeInto(field(container), "bob");
+    await act(async () => answerInfo());
+    await advance(0);
+    expect(
+      commands.commands.payLightningInvoiceWithCashu,
+    ).not.toHaveBeenCalled();
+    expect(
+      readPendingOwnAddressClaim(registry.get(platformAtom).kv, npub),
+    ).toBeNull();
+  });
+
+  it("pays nothing when the editor closed while npub.cash was asked for the identity's name", async () => {
+    let answerInfo: () => void = () => {};
+    const infoAnswered = new Promise<void>((resolve) => (answerInfo = resolve));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === INFO_URL) {
+          await infoAnswered;
+          return Response.json({ username: null });
+        }
+        return forSale(makeLightningInvoice())();
+      }),
+    );
+    const { commands, container, registry } = await mount();
+    await offer(container);
+    await press(purchaseButton(container));
+    await unmountAll();
     await act(async () => answerInfo());
     await advance(0);
     expect(

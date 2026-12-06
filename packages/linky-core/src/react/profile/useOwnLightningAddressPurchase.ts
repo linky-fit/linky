@@ -178,6 +178,14 @@ export const useOwnLightningAddressPurchase = ({
   const offered = preview !== null && preview.username === username;
   // Read inside the locks: the draft may change while a purchase waits for them.
   const latestOffer = useLatest({ preview, username });
+  // A purchase outliving the editor pays nothing.
+  const editorOpen = React.useRef(false);
+  React.useEffect(() => {
+    editorOpen.current = true;
+    return () => {
+      editorOpen.current = false;
+    };
+  }, []);
 
   const purchaseLabel = (() => {
     if (quotedAmountSat === null) return t("claimOwnLightningAddressPurchase");
@@ -198,6 +206,7 @@ export const useOwnLightningAddressPurchase = ({
           // Another purchase, here or in another tab, may have left a claim while this one waited.
           if (claimStore.readStored() !== null) return null;
           const isStillOffered = () =>
+            editorOpen.current &&
             latestOffer.current.preview === claim &&
             latestOffer.current.username === claim.username;
           if (!isStillOffered()) return null;
