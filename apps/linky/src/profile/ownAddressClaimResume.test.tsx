@@ -18,6 +18,7 @@ import {
   type PendingOwnAddressClaim,
 } from "@linky-fit/linky-core/state/contacts/ownAddressClaim";
 import { claimedOwnLightningAddressAtom } from "@linky-fit/linky-core/state/contacts/profiles";
+import { saveCachedProfile } from "@linky-fit/linky-core/lib/profileCache";
 import { toastsAtom } from "@linky-fit/linky-core/state/shell/toasts";
 import {
   makeTestAppRegistry,
@@ -101,13 +102,13 @@ const serve = (answers: ReadonlyArray<[number, string?]>, ownName = "") => {
 const claimCalls = (fetcher: ReturnType<typeof serve>) =>
   fetcher.mock.calls.filter(([url]) => url.endsWith("/info/username")).length;
 
-const relayProfile = (metadata: ProfileMetadata) =>
+const relayProfile = (metadata: ProfileMetadata, updatedAt = 100) =>
   Exit.succeed(
     new ProfileFetchResult({
       profile: new ProfileUpdated({
         pubkey: derivePubkey(alice),
         metadata,
-        updatedAt: UnixSeconds.make(100),
+        updatedAt: UnixSeconds.make(updatedAt),
       }),
       status: null,
     }),
@@ -233,6 +234,33 @@ describe("the own address claim driver", () => {
     await wait(16_000);
     expect(relays.publishProfile).toHaveBeenCalledOnce();
     expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
+  });
+
+  it("publishes into the device's copy when it is newer than what a lagging relay returns, keeping lud06", async () => {
+    serve([[200]]);
+    relays.fetchProfile.mockResolvedValue(
+      relayProfile(new ProfileMetadata({ name: "Old name" }), 100),
+    );
+    const ports = deviceWith(claiming);
+    saveCachedProfile(
+      ports.kv,
+      npubOf(alice),
+      new ProfileMetadata({
+        name: "New name",
+        lud06: "lnurl1old",
+        nip05: `${npubOf(alice)}@linky.fit`,
+      }),
+      200,
+    );
+    await start(alice, ports);
+    expect(relays.publishProfile).toHaveBeenCalledWith(
+      new ProfileMetadata({
+        name: "New name",
+        lud06: "lnurl1old",
+        lud16: "alice@linky.fit",
+        nip05: "alice@linky.fit",
+      }),
+    );
   });
 
   it("does not publish when the profile on relays already names the address", async () => {
