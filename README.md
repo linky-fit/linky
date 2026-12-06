@@ -5,7 +5,7 @@ A Bun monorepo for local-first Bitcoin apps on Nostr, Cashu and Evolu: the Linky
 ## Linky
 
 [![Linky release](https://img.shields.io/github/v/release/linky-fit/linky?label=release&filter=linky-v*)](https://github.com/linky-fit/linky/releases/latest)
-[![app.linky.fit](https://img.shields.io/github/package-json/v/linky-fit/linky/linky-production?filename=apps/linky/package.json&label=app.linky.fit)](https://app.linky.fit)
+[![app.linky.fit](https://img.shields.io/github/deployments/linky-fit/linky/Production%20%E2%80%93%20linky?label=app.linky.fit)](https://github.com/linky-fit/linky/deployments/Production%20%E2%80%93%20linky)
 [![linky.fit](https://img.shields.io/github/deployments/linky-fit/linky/Production%20%E2%80%93%20linky-website?label=linky.fit)](https://github.com/linky-fit/linky/deployments/Production%20%E2%80%93%20linky-website)
 [![push.linky.fit](https://img.shields.io/github/deployments/linky-fit/linky/push?label=push.linky.fit)](https://github.com/linky-fit/linky/deployments/push)
 
