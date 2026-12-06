@@ -6,9 +6,10 @@ import { platformAtom } from "../platform";
 
 /**
  * A linky.fit address purchase the profile does not name yet, kept on the
- * device until it does or until it can never complete. `claiming` is written
- * before the melt starts: npub.cash sets the name for its payment token once
- * the fee is paid. `named`: npub.cash set the name; the profile is left.
+ * device until it does, until npub.cash refuses a payment the wallet shows
+ * paid, or until the user gives it up. `claiming` is written before the melt
+ * starts: npub.cash sets the name for its payment token once the fee is
+ * paid. `named`: npub.cash set the name; the profile is left.
  */
 export const PendingOwnAddressClaim = Schema.Union([
   Schema.Struct({
@@ -19,6 +20,8 @@ export const PendingOwnAddressClaim = Schema.Union([
     paymentToken: Schema.String,
     /** The invoice the wallet pays, by which its melt records tell whether money left. */
     invoice: Schema.String,
+    /** npub.cash's final refusal, kept while the wallet does not show the invoice paid. */
+    refusal: Schema.optional(Schema.String),
   }),
   Schema.Struct({
     phase: Schema.Literal("named"),

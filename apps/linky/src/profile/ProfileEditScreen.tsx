@@ -27,6 +27,7 @@ import { useEffect, useMemo, useRef, type ComponentRef } from "react";
 import { useContactsNavigate } from "../contacts/useContactsNavigate";
 import { uploadProfilePicture } from "../files/privateFileUpload";
 import { AppScreen } from "../navigation/AppScreen";
+import { OwnAddressClaimNote } from "./OwnAddressClaimNote";
 import { OwnLightningAddressClaimedDialog } from "./OwnLightningAddressClaimedDialog";
 import { useAvatarPhoto } from "./useAvatarPhoto";
 import { useOwnProfileRead } from "./useOwnProfileRead";
@@ -212,19 +213,7 @@ export function ProfileEditScreen() {
               </Row>
             }
           />
-          {ownAddress.pendingClaim === null ? null : (
-            <Text
-              variant="caption"
-              color="$colorMuted"
-              testID="profile-own-ln-address-pending"
-            >
-              {`${ownAddress.pendingClaim.lightningAddress}: ${t(
-                ownAddress.pendingClaim.phase === "named"
-                  ? "claimOwnLightningAddressProfilePending"
-                  : "claimOwnLightningAddressUnpaid",
-              )}`}
-            </Text>
-          )}
+          <OwnAddressClaimNote />
           {ownAddress.ownAddressMode || ownAddress.isOwnAddressDraft ? (
             <Button
               alignSelf="flex-start"

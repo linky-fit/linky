@@ -1,3 +1,4 @@
+import type { LightningInvoicePayment } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import type { WalletCommands } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import { vi } from "vitest";
 
@@ -18,7 +19,9 @@ export const fakeWalletCommands = () => {
     enterCashuPaymentRequestAmount: vi.fn(later),
     payChatPaymentRequest: vi.fn(later),
     payLightningAddressWithCashu: vi.fn(later),
-    payLightningInvoiceWithCashu: vi.fn(() => later().then(() => true)),
+    payLightningInvoiceWithCashu: vi.fn(() =>
+      later().then((): LightningInvoicePayment => "paid"),
+    ),
     payOnchainTransferPaymentRequest: vi.fn(later),
     paySelectedContact: vi.fn(later),
     reclaimHandedOutTokens: vi.fn(later),

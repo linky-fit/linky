@@ -1,3 +1,4 @@
+import type { LightningInvoicePayment } from "../../state/wallet/walletCommands";
 import {
   getLightningInvoicePreview,
   getLnurlPayDisplayText,
@@ -10,6 +11,7 @@ import { getUnknownErrorMessage } from "../../utils/unknown";
 import type {
   LightningInvoiceQuote,
   PayInvoiceOptions,
+  PayInvoiceOutcome,
   QuoteLightningInvoiceOutcome,
 } from "../../state/wallet/payments";
 import type { DisplayAmountParts } from "../../utils/displayAmounts";
@@ -30,6 +32,18 @@ import {
   useRememberLinkySupport,
   type Shortfall,
 } from "./paymentUi";
+
+/** Whether an ended payment could have sent anything: the refusals come before any melt; a network error may be offline or a melt cut off. */
+const INVOICE_PAYMENT = {
+  Paid: "paid",
+  Pending: "unknown",
+  Failed: "unknown",
+  NetworkError: "unknown",
+  Insufficient: "notSent",
+  NeedsMintMove: "notSent",
+  Busy: "notSent",
+  Invalid: "notSent",
+} as const satisfies Record<PayInvoiceOutcome["_tag"], LightningInvoicePayment>;
 
 export interface UseLightningPaymentsParams {
   dismissPaymentSending: () => void;
@@ -124,10 +138,13 @@ export const useLightningPayments = ({
   ]);
 
   const payInvoice = React.useCallback(
-    async (invoice: string, options?: PayInvoiceOptions): Promise<boolean> => {
+    async (
+      invoice: string,
+      options?: PayInvoiceOptions,
+    ): Promise<PayInvoiceOutcome["_tag"]> => {
       if (commands === null) {
         setStatus(`${t("errorPrefix")}: ${NOT_READY}`);
-        return false;
+        return "Invalid";
       }
       // On screen before the wallet is even asked, so the user sees the payment start at once.
       showPaymentSending({
@@ -156,20 +173,20 @@ export const useLightningPayments = ({
         case "Insufficient":
         case "NeedsMintMove":
           reportShortfall(outcome);
-          return false;
+          return outcome._tag;
         case "Failed":
           setStatus(`${t("payFailed")}: ${outcome.detail}`);
-          return false;
+          return outcome._tag;
         case "NetworkError":
           setStatus(t("payNetworkError"));
-          return false;
+          return outcome._tag;
         case "Busy":
         case "Invalid":
-          return false;
+          return outcome._tag;
       }
       if (routeKind === "manualPay" || routeKind === "lnInvoicePay")
         leaveToWallet();
-      return true;
+      return outcome._tag;
     },
     [
       commands,
@@ -188,8 +205,16 @@ export const useLightningPayments = ({
 
   /** Pays `invoice`; `amountSat` is what an amountless one is paid with. */
   const payLightningInvoiceWithCashu = React.useCallback(
-    (invoice: string, amountSat?: number) =>
-      payInvoice(invoice, amountSat === undefined ? undefined : { amountSat }),
+    async (
+      invoice: string,
+      amountSat?: number,
+    ): Promise<LightningInvoicePayment> =>
+      INVOICE_PAYMENT[
+        await payInvoice(
+          invoice,
+          amountSat === undefined ? undefined : { amountSat },
+        )
+      ],
     [payInvoice],
   );
 
@@ -307,7 +332,8 @@ export const useLightningPayments = ({
     if (!pending) return;
     // Without a confirmed quote yet, the melt asks the mint for its own.
     const quote = confirmedQuote(invoiceQuote, pending.invoice);
-    if (await payInvoice(pending.invoice, { quote }))
+    const ended = await payInvoice(pending.invoice, { quote });
+    if (ended === "Paid" || ended === "Pending")
       setPendingLightningInvoiceConfirmation(null);
     // A failed attempt may have used up, outlived or outdated the estimate; the dialog shows a fresh one.
     else requote();

@@ -132,7 +132,7 @@ function ScannedTextHandler({
     onContactIdentifierScanned: null,
     openSavedContact: () => {},
     payCashuPaymentRequest: async () => {},
-    payLightningInvoiceWithCashu: async () => false,
+    payLightningInvoiceWithCashu: async () => "notSent" as const,
     requestLightningInvoiceConfirmation: () => {},
     requestLinkauthLogin: async () => {},
     requestLnurlAuthConfirmation: () => {},

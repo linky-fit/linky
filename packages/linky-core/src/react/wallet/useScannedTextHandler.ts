@@ -1,3 +1,4 @@
+import type { WalletCommands } from "../../state/wallet/walletCommands";
 import { isLinkauthLink } from "@linky-fit/linkauth/signer";
 import {
   decodeNpub,
@@ -77,7 +78,7 @@ export interface UseScannedTextHandlerParams<TContact extends ContactRowLike> {
   payCashuPaymentRequest: (
     requestInfo: CashuPaymentRequestMessageInfo,
   ) => Promise<void>;
-  payLightningInvoiceWithCashu: (invoice: string) => Promise<boolean>;
+  payLightningInvoiceWithCashu: WalletCommands["payLightningInvoiceWithCashu"];
   requestLightningInvoiceConfirmation: (
     preview: LightningInvoicePreview,
   ) => void;

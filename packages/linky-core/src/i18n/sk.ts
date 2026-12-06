@@ -302,6 +302,9 @@ export const sk = {
   claimOwnLightningAddressUnpaid: "Platba ešte nebola potvrdená.",
   claimOwnLightningAddressProfilePending:
     "Adresa je vaša. Profil ju ukáže, len čo ho pôjde uložiť.",
+  claimOwnLightningAddressGiveUp: "Vzdať sa tejto adresy",
+  claimOwnLightningAddressGiveUpBody:
+    "Ak platba predsa len prešla, meno zostane nezískané.",
   claimOwnLightningAddressFailedAfterPayment:
     "Platba prebehla, ale adresu {address} sa nepodarilo získať: {reason} Kontaktujte prosím podporu.",
   restoreTokens: "Hľadať chýbajúce tokeny",

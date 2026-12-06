@@ -23,7 +23,6 @@ import {
   holdingWalletWork,
   OWN_ADDRESS_CLAIM_LOCK,
   useOwnAddressClaimStore,
-  useWalletPayment,
 } from "./ownAddressClaim";
 
 const PREVIEW_DELAY_MS = 1_000;
@@ -76,7 +75,6 @@ export const useOwnLightningAddressPurchase = ({
   const [ownAddressMode, setOwnAddressMode] = React.useState(false);
   const previewSeqRef = React.useRef(0);
   const claimStore = useOwnAddressClaimStore();
-  const walletPayment = useWalletPayment();
   // Set before the first await, so a second tap in the same frame finds it.
   const purchasingRef = React.useRef(false);
 
@@ -212,7 +210,6 @@ export const useOwnLightningAddressPurchase = ({
             preview: claim,
             rememberClaim: claimStore.remember,
             serverBaseUrl,
-            walletPayment,
           });
         }),
     });
@@ -257,7 +254,6 @@ export const useOwnLightningAddressPurchase = ({
     ownAddressUsername,
     purchase,
     /** A claim paid for and not yet in the profile; no other purchase starts meanwhile. */
-    pendingClaim: claimStore.claim,
     purchaseDisabled:
       claimStore.claim !== null ||
       !offered ||
