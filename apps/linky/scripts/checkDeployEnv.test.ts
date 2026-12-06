@@ -74,25 +74,62 @@ describe("deployEnvProblems", () => {
         const env = {
           VERCEL_TARGET_ENV: target,
           ...npub,
-          [viteName]: "https://a.example",
+          [viteName]: "wss://a.example",
         };
         const problem = `${name} must equal ${viteName} for ${target}`;
         expect(deployEnvProblems(env)).toEqual([problem]);
         expect(
-          deployEnvProblems({ ...env, [name]: "https://b.example" }),
+          deployEnvProblems({ ...env, [name]: "wss://b.example" }),
         ).toEqual([problem]);
         expect(
-          deployEnvProblems({ ...env, [name]: "https://a.example" }),
+          deployEnvProblems({ ...env, [name]: "wss://a.example" }),
         ).toEqual([]);
       }
       expect(
         deployEnvProblems({
           VERCEL_TARGET_ENV: "preview",
-          [viteName]: "https://a.example",
+          [viteName]: "wss://a.example",
         }),
       ).toEqual([]);
     },
   );
+
+  it("compares a twin as the app parses it, so spacing in a list is no difference", () => {
+    expect(
+      deployEnvProblems({
+        VERCEL_TARGET_ENV: "production",
+        ...npub,
+        VITE_NOSTR_RELAYS: "wss://a.example,wss://b.example",
+        EXPO_PUBLIC_NOSTR_RELAYS: " wss://a.example, wss://b.example ",
+        VITE_EVOLU_SERVER_URLS: "wss://evolu.example",
+        EXPO_PUBLIC_EVOLU_SERVER_URLS: "wss://evolu.example ",
+        VITE_ONCHAIN_OPERATOR_NPUB: OPERATOR,
+        EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB: ` ${OPERATOR.toUpperCase()} `,
+      }),
+    ).toEqual([]);
+    expect(
+      deployEnvProblems({
+        VERCEL_TARGET_ENV: "production",
+        ...npub,
+        VITE_NOSTR_RELAYS: "wss://a.example,wss://b.example",
+        EXPO_PUBLIC_NOSTR_RELAYS: "wss://b.example,wss://a.example",
+      }),
+    ).toEqual([
+      "EXPO_PUBLIC_NOSTR_RELAYS must equal VITE_NOSTR_RELAYS for production",
+    ]);
+  });
+
+  it("requires the twin itself even when both would leave the app on its default", () => {
+    expect(
+      deployEnvProblems({
+        VERCEL_TARGET_ENV: "nightly",
+        ...npub,
+        VITE_PUSH_SERVER_URL: "",
+      }),
+    ).toEqual([
+      "EXPO_PUBLIC_PUSH_SERVER_URL must equal VITE_PUSH_SERVER_URL for nightly",
+    ]);
+  });
 
   it("fails when the operator npub misses its VITE_ twin, also when that twin is the same key", () => {
     expect(
