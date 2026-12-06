@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { View, getVariableValue, useTheme } from "tamagui";
 import type { ColorTokens } from "tamagui";
 import { icons } from "./icon-set";
@@ -14,6 +15,9 @@ const iconSizes = {
   xl: size.iconXl,
 };
 
+// An icon keeps its size in a row whose text runs out of room.
+const ICON_STYLE = { flexShrink: 0 } as const;
+
 export type IconSize = keyof typeof iconSizes;
 
 export interface IconProps {
@@ -24,7 +28,7 @@ export interface IconProps {
   tooltip?: string | undefined;
 }
 
-export function Icon({
+export const Icon = memo(function Icon({
   name,
   size = "md",
   color = "$color",
@@ -38,8 +42,7 @@ export function Icon({
       size={iconSizes[size]}
       color={themed ? getVariableValue(themed) : color}
       strokeWidth={iconStroke}
-      // An icon keeps its size in a row whose text runs out of room.
-      style={{ flexShrink: 0 }}
+      style={ICON_STYLE}
       aria-hidden
     />
   );
@@ -54,4 +57,4 @@ export function Icon({
       {glyph}
     </View>
   );
-}
+});

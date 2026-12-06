@@ -174,7 +174,6 @@ function TabBarItem<T extends string>({
         height="$controlSm"
         borderRadius="$pill"
         backgroundColor={active ? "$accentSoft" : "$transparent"}
-        transition="fast"
       >
         {item.leading ??
           (item.icon ? (

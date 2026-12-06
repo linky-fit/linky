@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useContext,
   useEffect,
   useImperativeHandle,
@@ -7,7 +8,7 @@ import {
   useState,
 } from "react";
 import type { ReactElement, ReactNode, Ref } from "react";
-import { FlatList, View as NativeView } from "react-native";
+import { FlatList, Platform, View as NativeView } from "react-native";
 import type {
   FlatListProps,
   NativeScrollEvent,
@@ -58,18 +59,15 @@ export interface ListRowProps {
   tourTarget?: string | undefined;
 }
 
-/**
- * The single row primitive: settings links, options, transactions, mints and relays.
- * Its content lines up with the surrounding content; the press and selection highlight extends `$md` past it on both sides.
- */
-export function ListRow({
+function ListRowInner({
   action,
   testID,
-  tourTarget,
+  target,
   ...props
-}: ListRowProps) {
+}: Omit<ListRowProps, "tourTarget"> & {
+  readonly target?: ((node: object | null) => void) | undefined;
+}) {
   const grouped = useContext(GroupedSectionContext);
-  const target = useTourTarget(tourTarget);
   if (action === undefined)
     return <ListRowFrame ref={target} testID={testID} {...props} />;
   // A button can't hold the action's button, so the row around both carries the highlight.
@@ -90,6 +88,23 @@ export function ListRow({
       {action}
     </Row>
   );
+}
+
+function TourListRow({
+  tourTarget,
+  ...props
+}: ListRowProps & { readonly tourTarget: string }) {
+  const target = useTourTarget(tourTarget);
+  return <ListRowInner target={target} {...props} />;
+}
+
+/**
+ * The single row primitive: settings links, options, transactions, mints and relays.
+ * Its content lines up with the surrounding content; the press and selection highlight extends `$md` past it on both sides.
+ */
+export function ListRow({ tourTarget, ...props }: ListRowProps) {
+  if (tourTarget === undefined) return <ListRowInner {...props} />;
+  return <TourListRow tourTarget={tourTarget} {...props} />;
 }
 
 function ListRowFrame({
@@ -347,6 +362,8 @@ const ON_SCREEN = [
   { viewAreaCoveragePercentThreshold: 50 },
 ];
 
+const LIST_STYLE = { flex: 1 } as const;
+
 /**
  * A page body of rows that renders only those near the screen, for lists
  * that can run to thousands, e.g. contacts or a conversation. It fills its
@@ -373,10 +390,10 @@ export function VirtualList<T>({
   const awayRef = useRef(false);
   const lengthsRef = useRef({ rows: 0, list: 0 });
   const [overflowing, setOverflowing] = useState(false);
-  const measure = (part: "rows" | "list", length: number) => {
+  const measure = useCallback((part: "rows" | "list", length: number) => {
     lengthsRef.current[part] = length;
     setOverflowing(lengthsRef.current.rows > lengthsRef.current.list);
-  };
+  }, []);
   const viewableKeysChangeRef = useRef(onViewableKeysChange);
   useEffect(() => {
     viewableKeysChangeRef.current = onViewableKeysChange;
@@ -418,14 +435,81 @@ export function VirtualList<T>({
     [data, keyOf],
   );
 
-  const onScroll = onAwayFromStartChange
-    ? (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-        const away = event.nativeEvent.contentOffset.y > AWAY_FROM_START_PX;
-        if (away === awayRef.current) return;
-        awayRef.current = away;
-        onAwayFromStartChange(away);
-      }
-    : undefined;
+  const onAwayRef = useRef(onAwayFromStartChange);
+  useEffect(() => {
+    onAwayRef.current = onAwayFromStartChange;
+  });
+  const tracksAway = onAwayFromStartChange !== undefined;
+  const onScroll = useMemo(
+    () =>
+      tracksAway
+        ? (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+            const away = event.nativeEvent.contentOffset.y > AWAY_FROM_START_PX;
+            if (away === awayRef.current) return;
+            awayRef.current = away;
+            onAwayRef.current?.(away);
+          }
+        : undefined,
+    [tracksAway],
+  );
+
+  const renderFlatItem = useCallback(
+    ({ item }: { item: T }) => renderItem(item),
+    [renderItem],
+  );
+  const emptyComponent = useMemo(
+    () => (empty ? <NativeView>{empty}</NativeView> : undefined),
+    [empty],
+  );
+  const contentContainerStyle = useMemo(
+    () => ({
+      paddingHorizontal: space[gutter],
+      paddingTop: space.lg,
+      paddingBottom: space.lg + bottomInset,
+      gap: space[gap],
+    }),
+    [bottomInset, gap, gutter],
+  );
+  const onScrollToIndexFailed = useCallback<
+    NonNullable<FlatListProps<T>["onScrollToIndexFailed"]>
+  >(({ averageItemLength, index }) => {
+    // Rows far off screen are not measured yet: jump near, then retry once they render.
+    listRef.current?.scrollToOffset({
+      offset: averageItemLength * index,
+      animated: false,
+    });
+    setTimeout(
+      () =>
+        listRef.current?.scrollToIndex({
+          index,
+          viewPosition: 0.5,
+          animated: true,
+        }),
+      100,
+    );
+  }, []);
+  const onLayout = useMemo(
+    () =>
+      inverted
+        ? (event: { nativeEvent: { layout: { height: number } } }) =>
+            measure("list", event.nativeEvent.layout.height)
+        : undefined,
+    [inverted, measure],
+  );
+  const onContentSizeChange = useMemo(
+    () =>
+      inverted
+        ? (_: number, height: number) => measure("rows", height)
+        : undefined,
+    [inverted, measure],
+  );
+  const maintainVisibleContentPosition = useMemo(
+    () =>
+      inverted && overflowing
+        ? { minIndexForVisible: 0, autoscrollToTopThreshold: FOLLOW_START_PX }
+        : undefined,
+    [inverted, overflowing],
+  );
 
   return (
     <FlatList
@@ -433,10 +517,10 @@ export function VirtualList<T>({
       testID={testID}
       data={data}
       keyExtractor={keyOf}
-      renderItem={({ item }) => renderItem(item)}
+      renderItem={renderFlatItem}
       ListHeaderComponent={header}
       // The list flips its empty state through a `style` prop, which a plain view takes.
-      ListEmptyComponent={empty ? <NativeView>{empty}</NativeView> : undefined}
+      ListEmptyComponent={emptyComponent}
       ListFooterComponent={footer}
       inverted={inverted}
       onEndReached={onEndReached}
@@ -447,48 +531,19 @@ export function VirtualList<T>({
       }
       CellRendererComponent={onViewableKeysChange ? MeasuredCell : undefined}
       scrollEventThrottle={onAwayFromStartChange ? 16 : undefined}
-      onScrollToIndexFailed={({ averageItemLength, index }) => {
-        // Rows far off screen are not measured yet: jump near, then retry once they render.
-        listRef.current?.scrollToOffset({
-          offset: averageItemLength * index,
-          animated: false,
-        });
-        setTimeout(
-          () =>
-            listRef.current?.scrollToIndex({
-              index,
-              viewPosition: 0.5,
-              animated: true,
-            }),
-          100,
-        );
-      }}
-      onLayout={
-        inverted
-          ? (event) => measure("list", event.nativeEvent.layout.height)
-          : undefined
-      }
-      onContentSizeChange={
-        inverted ? (_, height) => measure("rows", height) : undefined
-      }
+      onScrollToIndexFailed={onScrollToIndexFailed}
+      onLayout={onLayout}
+      onContentSizeChange={onContentSizeChange}
       // Only rows taller than the list have a place to keep. While they fit, Android can't scroll to keep it, sends no scroll event, and the list reports no rows on screen until one arrives.
-      maintainVisibleContentPosition={
-        inverted && overflowing
-          ? { minIndexForVisible: 0, autoscrollToTopThreshold: FOLLOW_START_PX }
-          : undefined
-      }
-      style={{ flex: 1 }}
-      contentContainerStyle={{
-        paddingHorizontal: space[gutter],
-        paddingTop: space.lg,
-        paddingBottom: space.lg + bottomInset,
-        gap: space[gap],
-      }}
+      maintainVisibleContentPosition={maintainVisibleContentPosition}
+      style={LIST_STYLE}
+      contentContainerStyle={contentContainerStyle}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
-      initialNumToRender={16}
-      maxToRenderPerBatch={16}
-      windowSize={9}
+      removeClippedSubviews={Platform.OS === "android"}
+      initialNumToRender={12}
+      maxToRenderPerBatch={8}
+      windowSize={7}
     />
   );
 }

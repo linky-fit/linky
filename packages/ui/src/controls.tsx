@@ -1,5 +1,5 @@
 import type { ComponentRef, ReactNode, Ref } from "react";
-import { Slider, Button as TamaguiButton, useMedia, View } from "tamagui";
+import { Slider, styled, useMedia, View } from "tamagui";
 import type { ColorTokens, GetProps } from "tamagui";
 import { busyControlLabel } from "./busy-label";
 import { Icon } from "./icons";
@@ -11,31 +11,55 @@ import { focusRing, toneColors, tooltipProps } from "./styles";
 import type { Tone } from "./tokens";
 import { border, opacity, shadow, size as sizes, space } from "./tokens";
 
-export type PressableProps = GetProps<typeof TamaguiButton> & {
-  ref?: Ref<ComponentRef<typeof TamaguiButton>> | undefined;
+const PressableFrame = styled(View, {
+  name: "Pressable",
+  // Unlike its default JSX element, a string element gets the native `disabled`, which also blocks keys and form submits.
+  render: "button",
+  role: "button",
+  focusable: true,
+  flexDirection: "row",
+  alignItems: "center",
+  cursor: "pointer",
+  backgroundColor: "$transparent",
+  borderWidth: 0,
+  padding: "$none",
+  focusVisibleStyle: focusRing,
+  disabledStyle: { opacity: opacity.disabled, cursor: "default" },
+  // Tamagui's disabled button ignores the pointer, which would hide its tooltip.
+  pointerEvents: "auto",
+});
+
+export type PressableProps = Omit<
+  GetProps<typeof PressableFrame>,
+  "disabled"
+> & {
+  ref?: Ref<ComponentRef<typeof PressableFrame>> | undefined;
+  disabled?: boolean | undefined;
+  /** Button HTML type on the web, e.g. `"submit"` inside a form. */
+  type?: "button" | "submit" | "reset" | undefined;
   /** A browser tooltip on the web; ignored on native. */
   tooltip?: string | undefined;
 };
 
 /** An unstyled, focusable press target; every pressable in the library builds on it. */
-export function Pressable({ disabled, tooltip, ...props }: PressableProps) {
+export function Pressable({
+  disabled,
+  tooltip,
+  onPress,
+  onPressIn,
+  onPressOut,
+  onLongPress,
+  ...props
+}: PressableProps) {
   return (
-    <TamaguiButton
-      unstyled
-      // Unlike its default JSX element, a string element gets the native `disabled`, which also blocks keys and form submits.
-      render="button"
+    <PressableFrame
       type="button"
-      flexDirection="row"
-      alignItems="center"
-      cursor="pointer"
-      backgroundColor="$transparent"
-      borderWidth={0}
-      padding="$none"
-      focusVisibleStyle={focusRing}
-      disabledStyle={{ opacity: opacity.disabled, cursor: "default" }}
-      disabled={disabled}
-      // Tamagui's disabled button ignores the pointer, which would hide its tooltip.
-      pointerEvents="auto"
+      disabled={Boolean(disabled)}
+      aria-disabled={disabled || undefined}
+      onPress={disabled ? undefined : onPress}
+      onPressIn={disabled ? undefined : onPressIn}
+      onPressOut={disabled ? undefined : onPressOut}
+      onLongPress={disabled ? undefined : onLongPress}
       {...tooltipProps(tooltip)}
       {...props}
     />

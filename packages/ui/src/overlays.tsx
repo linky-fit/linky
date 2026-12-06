@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Dialog as TamaguiDialog, useMedia, VisuallyHidden } from "tamagui";
 import { IconButton } from "./controls";
 import { useDialogBehavior } from "./dialogBehavior";
@@ -129,7 +129,15 @@ export interface DialogProps {
   testID?: string | undefined;
 }
 
-export function Dialog({
+export function Dialog(props: DialogProps) {
+  // Closed dialogs stay unmounted until opened once, so screens with confirmation dialogs pay nothing on mount.
+  const [everOpened, setEverOpened] = useState(props.open);
+  if (props.open && !everOpened) setEverOpened(true);
+  if (!everOpened) return null;
+  return <MountedDialog {...props} />;
+}
+
+function MountedDialog({
   open,
   onOpenChange,
   title,
@@ -212,7 +220,14 @@ export interface SheetProps {
 }
 
 /** A bottom sheet for action lists and pickers, centered on wide screens; its content scrolls when it outgrows the screen. */
-export function Sheet({
+export function Sheet(props: SheetProps) {
+  const [everOpened, setEverOpened] = useState(props.open);
+  if (props.open && !everOpened) setEverOpened(true);
+  if (!everOpened) return null;
+  return <MountedSheet {...props} />;
+}
+
+function MountedSheet({
   open,
   onOpenChange,
   title,
