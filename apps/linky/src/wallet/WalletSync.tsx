@@ -94,6 +94,7 @@ import { receiveTokenDraftAtom } from "@linky-fit/linky-core/state/wallet/tokenA
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import type { StoredProof, TokenTransfer } from "@linky-fit/linkshu";
+import { useAdmittedResumes } from "./admittedResumes";
 import type { ContactId } from "@linky-fit/linksync";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useOpenChatId } from "../chat/openChat";
@@ -208,13 +209,13 @@ export function WalletSync() {
     nostrMessagesRecent: NO_MESSAGES,
     walletTransfers: inventory.transfers,
   });
+  const resumes = useAdmittedResumes(readyCommands);
   useWalletResumes({
     online: ready,
     operations: inventory.operations,
     pushToast,
-    resumePendingCashuAutoswapClaims:
-      readyCommands?.resumePendingCashuAutoswapClaims ?? null,
-    resumePendingCashuMelts: readyCommands?.resumePendingCashuMelts ?? null,
+    resumePendingCashuAutoswapClaims: resumes?.autoswapClaims ?? null,
+    resumePendingCashuMelts: resumes?.melts ?? null,
     subscribeReconnect: NO_RECONNECT,
     t,
     transactions,
@@ -231,7 +232,7 @@ export function WalletSync() {
     mainMintUrl: config.mainMintUrl,
     receivedSatByRequestId,
     requestMintUrls,
-    resumePendingCashuTopups: readyCommands?.resumePendingCashuTopups ?? null,
+    resumePendingCashuTopups: resumes?.topups ?? null,
     routeKind,
     showPaidOverlay,
     startCashuTopup: commands?.startCashuTopup ?? null,
