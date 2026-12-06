@@ -263,6 +263,28 @@ describe("the own address claim driver", () => {
     );
   });
 
+  it("completes a claim another tab stored after this tab started, as when the buying tab was closed", async () => {
+    const fetcher = serve([[200]]);
+    const { ports } = memoryKvPorts();
+    const elsewhere = new Set<() => void>();
+    const kv = {
+      ...ports.kv,
+      onChangedElsewhere: (_key: string, listener: () => void) => {
+        elsewhere.add(listener);
+        return () => elsewhere.delete(listener);
+      },
+    };
+    await start(alice, { ...ports, kv });
+    expect(claimCalls(fetcher)).toBe(0);
+    await act(async () => {
+      writePendingOwnAddressClaim(kv, npubOf(alice), claiming);
+      for (const listener of elsewhere) listener();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(claimCalls(fetcher)).toBe(1);
+    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
+  });
+
   it("does not publish when the profile on relays already names the address", async () => {
     serve([[200]]);
     relays.fetchProfile.mockResolvedValue(
