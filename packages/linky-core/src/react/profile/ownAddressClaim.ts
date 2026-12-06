@@ -268,12 +268,7 @@ export const useOwnLightningAddressClaimDriver = (enabled: boolean) => {
  */
 export const useOwnAddressClaimGiveUp = () => {
   const { claim, readStored, remember } = useOwnAddressClaimStore();
-  const opensAtSec =
-    claim?.phase !== "claiming"
-      ? null
-      : claim.refusal !== undefined
-        ? 0
-        : (getPayableLightningInvoice(claim.invoice)?.expiresAtSec ?? 0);
+  const opensAtSec = claim === null ? null : giveUpOpensAtSec(claim);
   const [, rerender] = React.useReducer((count: number) => count + 1, 0);
   React.useEffect(() => {
     if (opensAtSec === null) return;
@@ -282,24 +277,43 @@ export const useOwnAddressClaimGiveUp = () => {
     const timer = setTimeout(rerender, waitMs);
     return () => clearTimeout(timer);
   }, [opensAtSec]);
-  const giveUp = React.useCallback(() => {
-    const stored = readStored();
-    if (stored === null) return;
-    reportAppLog({
-      tag: "profile.ownAddressClaimGivenUp",
-      summary: "User gave up a linky.fit address claim",
-      payload: {
-        username: stored.username,
-        refusal: stored.phase === "claiming" ? (stored.refusal ?? null) : null,
-      },
-    });
-    remember(null);
-  }, [readStored, remember]);
+  /** Forgets `confirmed`, the claim the user saw, only while it is the stored one and may still be given up. */
+  const giveUp = React.useCallback(
+    (confirmed: PendingOwnAddressClaim) => {
+      const stored = readStored();
+      if (
+        stored === null ||
+        JSON.stringify(stored) !== JSON.stringify(confirmed)
+      )
+        return;
+      const opensAt = giveUpOpensAtSec(stored);
+      if (opensAt === null || opensAt > nowSeconds()) return;
+      reportAppLog({
+        tag: "profile.ownAddressClaimGivenUp",
+        summary: "User gave up a linky.fit address claim",
+        payload: {
+          username: stored.username,
+          refusal:
+            stored.phase === "claiming" ? (stored.refusal ?? null) : null,
+        },
+      });
+      remember(null);
+    },
+    [readStored, remember],
+  );
   return {
     available: opensAtSec !== null && opensAtSec <= nowSeconds(),
     giveUp,
   };
 };
+
+/** When the user may give up `claim`: at once after a refusal, once its invoice expired, never once the name is set. */
+const giveUpOpensAtSec = (claim: PendingOwnAddressClaim): number | null =>
+  claim.phase !== "claiming"
+    ? null
+    : claim.refusal !== undefined
+      ? 0
+      : (getPayableLightningInvoice(claim.invoice)?.expiresAtSec ?? 0);
 
 /** A server's reason for refusing a claim, in the user's words where the app has them. */
 export const claimRefusalText = (

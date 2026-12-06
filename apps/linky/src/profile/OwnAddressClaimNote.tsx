@@ -5,6 +5,7 @@ import {
 } from "@linky-fit/linky-core/react/profile/ownAddressClaim";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { Button, Dialog, Stack, Text } from "@linky-fit/ui";
+import type { PendingOwnAddressClaim } from "@linky-fit/linky-core/state/contacts/ownAddressClaim";
 import { useState } from "react";
 
 /** Where the identity's pending address claim stands, and giving it up once nothing else would end it. */
@@ -12,7 +13,10 @@ export function OwnAddressClaimNote() {
   const { t } = useTranslation();
   const { claim } = useOwnAddressClaimStore();
   const { available, giveUp } = useOwnAddressClaimGiveUp();
-  const [confirming, setConfirming] = useState(false);
+  // The claim the user is asked about; another one may replace it while the dialog is open.
+  const [confirming, setConfirming] = useState<PendingOwnAddressClaim | null>(
+    null,
+  );
   if (claim === null) return null;
   const status =
     claim.phase === "named"
@@ -34,14 +38,16 @@ export function OwnAddressClaimNote() {
           variant="secondary"
           size="sm"
           testID="profile-own-ln-address-give-up"
-          onPress={() => setConfirming(true)}
+          onPress={() => setConfirming(claim)}
         >
           {t("claimOwnLightningAddressGiveUp")}
         </Button>
       ) : null}
       <Dialog
-        open={confirming}
-        onOpenChange={setConfirming}
+        open={confirming !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirming(null);
+        }}
         title={claim.lightningAddress}
         description={t("claimOwnLightningAddressGiveUpBody")}
         actions={
@@ -50,13 +56,13 @@ export function OwnAddressClaimNote() {
               variant="danger"
               testID="profile-own-ln-address-give-up-confirm"
               onPress={() => {
-                setConfirming(false);
-                giveUp();
+                if (confirming !== null) giveUp(confirming);
+                setConfirming(null);
               }}
             >
               {t("claimOwnLightningAddressGiveUp")}
             </Button>
-            <Button variant="secondary" onPress={() => setConfirming(false)}>
+            <Button variant="secondary" onPress={() => setConfirming(null)}>
               {t("back")}
             </Button>
           </>
