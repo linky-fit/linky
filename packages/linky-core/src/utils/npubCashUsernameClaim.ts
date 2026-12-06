@@ -147,13 +147,11 @@ export const requestOwnLightningAddressClaimPreview = async (args: {
     if (args.signal) {
       requestInit.signal = args.signal;
     }
-    const response = await fetchBounded(url, requestInit);
-    const json = await parseResponseJson(response);
+    const { response, root: json } = await fetchJsonBounded(url, requestInit);
     const message = getResponseMessage(json, `HTTP ${response.status}`);
 
     if (response.status === 402 || message === PAYMENT_REQUIRED_MESSAGE) {
-      const root = asRecord(json);
-      const data = asRecord(root?.data);
+      const data = asRecord(json?.data);
       const paymentToken = asNonEmptyString(data?.paymentToken);
       const paymentRequest = asNonEmptyString(data?.paymentRequest);
       if (!paymentToken || !paymentRequest) {
@@ -213,7 +211,7 @@ export const finalizeOwnLightningAddressClaim = async (args: {
 
   try {
     const auth = await args.makeNip98AuthHeader(url, "PUT", payload);
-    const response = await fetchBounded(url, {
+    const { response, root } = await fetchJsonBounded(url, {
       body: JSON.stringify(payload),
       headers: {
         Authorization: auth,
@@ -221,11 +219,9 @@ export const finalizeOwnLightningAddressClaim = async (args: {
       },
       method: "PUT",
     });
-    const json = await parseResponseJson(response);
-    const root = asRecord(json);
-    const message = getResponseMessage(json, `HTTP ${response.status}`);
+    const message = getResponseMessage(root, `HTTP ${response.status}`);
 
-    if (response.ok && root?.error !== true) {
+    if (response.ok && root?.error === false) {
       return { kind: "success" };
     }
 
@@ -277,13 +273,13 @@ export const fetchOwnNpubCashUsername = async (args: {
 }): Promise<string | null | undefined> => {
   const url = `${args.serverBaseUrl.replace(/\/+$/, "")}/api/v1/info`;
   try {
-    const response = await fetchBounded(url, {
+    const { response, root } = await fetchJsonBounded(url, {
       headers: { Authorization: await args.makeNip98AuthHeader(url, "GET") },
     });
-    if (!response.ok) return undefined;
-    const root = await parseResponseJson(response);
-    if (root === null) return undefined;
-    return asNonEmptyString(root.username)?.toLowerCase() ?? null;
+    if (!response.ok || root === null || !("username" in root))
+      return undefined;
+    if (root.username === null) return null;
+    return asNonEmptyString(root.username)?.toLowerCase();
   } catch {
     return undefined;
   }
@@ -422,18 +418,22 @@ export const purchaseOwnLightningAddressClaim = async (args: {
 
 const REQUEST_DEADLINE_MS = 15_000;
 
-/** `fetch` that gives up after the deadline, so no request can hold the claim lock. */
-const fetchBounded = async (
+/** `fetch` and its JSON body within one deadline, so no request can hold the claim lock; `root` is null for a body that is not a JSON object. */
+const fetchJsonBounded = async (
   url: string,
   init: RequestInit,
-): Promise<Response> => {
+): Promise<{
+  readonly response: Response;
+  readonly root: Record<string, unknown> | null;
+}> => {
   const controller = new AbortController();
   const outer = init.signal;
   const abort = () => controller.abort();
   outer?.addEventListener("abort", abort);
   const timer = setTimeout(abort, REQUEST_DEADLINE_MS);
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    const response = await fetch(url, { ...init, signal: controller.signal });
+    return { response, root: await parseResponseJson(response) };
   } finally {
     clearTimeout(timer);
     outer?.removeEventListener("abort", abort);

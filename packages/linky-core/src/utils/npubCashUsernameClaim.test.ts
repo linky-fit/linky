@@ -12,6 +12,7 @@ import {
   requestOwnLightningAddressClaimPreview,
   purchaseOwnLightningAddressClaim,
   advanceOwnAddressClaim,
+  fetchOwnNpubCashUsername,
   walletPaymentOf,
   type OwnLightningClaimAvailableResult,
   type WalletPayment,
@@ -215,6 +216,22 @@ const advance = (
   };
 };
 
+/** A `fetch` whose response headers arrive but whose body never ends. */
+const stallBody = () =>
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          init?.signal?.addEventListener("abort", () =>
+            controller.error(new Error("aborted")),
+          );
+        },
+      });
+      return new Response(body, { status: 200 });
+    }),
+  );
+
 describe("walletPaymentOf", () => {
   it.each([
     [[], "unpaid"],
@@ -263,6 +280,7 @@ describe("advanceOwnAddressClaim", () => {
       reply(402, "Invoice unpaid..."),
     ],
     ["a server error", reply(500, "Failed to update db")],
+    ["success in a body that is not npub.cash's", () => new Response("ok")],
   ])(
     "keeps a paid claim that npub.cash answers %s, however late",
     async (_, answer) => {
@@ -287,6 +305,13 @@ describe("advanceOwnAddressClaim", () => {
           ),
       ),
     );
+    const { step } = advance(claiming);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await step).toEqual({ kind: "keep", claim: claiming });
+  });
+
+  it("keeps a claim whose response body stalls, once the request deadline passed", async () => {
+    stallBody();
     const { step } = advance(claiming);
     await vi.advanceTimersByTimeAsync(15_000);
     expect(await step).toEqual({ kind: "keep", claim: claiming });
@@ -329,10 +354,18 @@ describe("advanceOwnAddressClaim", () => {
     });
   });
 
-  it("keeps the claim when the identity's name cannot be read", async () => {
+  it("keeps the claim when the identity's name cannot be read, or comes back in another shape", async () => {
     serve({
       claims: [reply(400, "Username already set")],
       info: () => new Response("", { status: 503 }),
+    });
+    expect(await advance(claiming).step).toEqual({
+      kind: "keep",
+      claim: claiming,
+    });
+    serve({
+      claims: [reply(400, "Username already set")],
+      info: () => Response.json({ name: "bob" }),
     });
     expect(await advance(claiming).step).toEqual({
       kind: "keep",
@@ -349,6 +382,39 @@ describe("advanceOwnAddressClaim", () => {
     fetcher.mockClear();
     expect(await advance(named).step).toEqual({ kind: "done" });
     expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+describe("fetchOwnNpubCashUsername", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  const read = () =>
+    fetchOwnNpubCashUsername({
+      makeNip98AuthHeader: async () => "auth",
+      serverBaseUrl: SERVER,
+    });
+
+  it.each([
+    [{ username: "Alice", npub: "npub1x" }, "alice"],
+    [{ username: null, npub: "npub1x" }, null],
+    [{ npub: "npub1x" }, undefined],
+    [{ username: 7 }, undefined],
+  ])("reads %j as %s", async (body, name) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(body)),
+    );
+    expect(await read()).toBe(name);
+  });
+
+  it("gives up on a stalled body after the deadline", async () => {
+    vi.useFakeTimers();
+    stallBody();
+    const name = read();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await name).toBeUndefined();
   });
 });
 
