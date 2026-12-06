@@ -226,4 +226,29 @@ describe("beacon store before an identity change", () => {
 
     expect(native.calls).toEqual([["stop"]]);
   });
+
+  it("stays off once the identity change did not happen, and starts when the user switches it on again", () => {
+    const native = fakeBeaconPort();
+    const store = makeBeaconStore(native.port, memoryKv().kv);
+    store.setBeaconPeers({ supported: true, peers, ownPubkey: carol });
+    store.setBeaconKeyTable([
+      { pubkey: alice, beaconKeyHex: "11".repeat(32), priority: 0, name: "" },
+    ]);
+    store.setBeaconEnabled(true);
+    store.stopBeaconForIdentityChange();
+    native.calls.length = 0;
+
+    store.abandonIdentityChange();
+    native.emit.status({
+      running: false,
+      bluetoothOn: true,
+      advertising: false,
+      error: null,
+    });
+    expect(store.getBeaconSnapshot().enabled).toBe(false);
+    expect(native.calls).not.toContainEqual(["start"]);
+
+    store.setBeaconEnabled(true);
+    expect(native.calls.at(-1)).toEqual(["start"]);
+  });
 });

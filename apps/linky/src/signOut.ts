@@ -2,7 +2,10 @@ import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import type { AtomRegistry } from "effect/reactivity";
 import { clearBeaconDeviceState } from "./beacon/beaconStore";
-import { stopBeaconBeforeIdentityChange } from "./beacon/identityChange";
+import {
+  identityChangeAbandoned,
+  stopBeaconBeforeIdentityChange,
+} from "./beacon/identityChange";
 import { forgetInboundLinks } from "./links/forgetInboundLinks";
 import { wipeDeviceData } from "./platform/deviceData";
 
@@ -18,7 +21,12 @@ export const signOut = async (
   if (!(await stopBeaconBeforeIdentityChange(registry.get(platformAtom).kv)))
     throw new Error("The beacon did not stop, so the logout did not begin.");
   clearBeaconDeviceState();
-  await wipeDeviceData(registry);
+  try {
+    await wipeDeviceData(registry);
+  } catch (error) {
+    identityChangeAbandoned();
+    throw error;
+  }
   forgetInboundLinks();
   registry.get(platformAtom).lifecycle.reload();
 };

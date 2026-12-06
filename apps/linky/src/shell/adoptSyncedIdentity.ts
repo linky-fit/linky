@@ -26,7 +26,7 @@ import {
  * identity source and the switch time. A link waiting for the old identity is
  * forgotten, and the next start discards one the system cached until then. A
  * store that did not keep one of them leaves the adoption, and the record of
- * the cached link, to the next launch.
+ * the cached link, to the next launch. True when it restarts.
  */
 export const adoptSyncedIdentity = async (
   ports: {
@@ -38,7 +38,7 @@ export const adoptSyncedIdentity = async (
     readonly lifecycle: Pick<LifecyclePort, "reload">;
   },
   identity: SyncedNostrIdentity,
-): Promise<void> => {
+): Promise<boolean> => {
   const payload = { source: identity.source };
   reportAppLog({
     tag: "identity.syncedAdopted",
@@ -72,7 +72,7 @@ export const adoptSyncedIdentity = async (
   ) {
     forgetInboundLinks();
     ports.lifecycle.reload();
-    return;
+    return true;
   }
   // A new nsec stored without its markers is what the next start runs on; that start settles the record.
   if (storedNsec !== identity.nsec) keepCachedLinkAtNextStart(ports.kv);
@@ -82,4 +82,5 @@ export const adoptSyncedIdentity = async (
       "The device did not keep the identity another device made active; the next launch tries again",
     payload,
   });
+  return false;
 };

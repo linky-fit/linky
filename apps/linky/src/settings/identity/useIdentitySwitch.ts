@@ -1,4 +1,7 @@
-import { stopBeaconBeforeIdentityChange } from "../../beacon/identityChange";
+import {
+  identityChangeAbandoned,
+  stopBeaconBeforeIdentityChange,
+} from "../../beacon/identityChange";
 import {
   decodeNsec,
   derivePubkey,
@@ -209,6 +212,7 @@ export const useIdentitySwitch = () => {
         return false;
       });
       if (!stored) {
+        identityChangeAbandoned();
         // A store whose undo failed may hold the new nsec after all; the next start, running on it, settles the record.
         const nsec = await deviceSecretStore
           .read(NOSTR_NSEC_STORAGE_KEY)

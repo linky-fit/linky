@@ -6,7 +6,10 @@ import {
   sessionSecrets,
 } from "@linky-fit/linky-core/state/session/session";
 import { useEffect, useRef } from "react";
-import { stopBeaconBeforeIdentityChange } from "../beacon/identityChange";
+import {
+  identityChangeAbandoned,
+  stopBeaconBeforeIdentityChange,
+} from "../beacon/identityChange";
 import { finishedIdentitySwitchAtom } from "../settings/identity/pendingIdentitySync";
 import { adoptSyncedIdentity } from "./adoptSyncedIdentity";
 
@@ -25,11 +28,13 @@ export function SyncedIdentityAdoption() {
     if (identity === null || finishedOwnSwitch || attempted.current) return;
     attempted.current = true;
     // A beacon that does not confirm its stop leaves the adoption to the next launch.
-    void stopBeaconBeforeIdentityChange(kv).then((stopped) =>
-      stopped
-        ? adoptSyncedIdentity({ secrets, kv, lifecycle }, identity)
-        : undefined,
-    );
+    void stopBeaconBeforeIdentityChange(kv).then(async (stopped) => {
+      if (
+        stopped &&
+        !(await adoptSyncedIdentity({ secrets, kv, lifecycle }, identity))
+      )
+        identityChangeAbandoned();
+    });
   }, [identity, kv, lifecycle, finishedOwnSwitch, secrets]);
   return null;
 }

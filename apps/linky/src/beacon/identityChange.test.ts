@@ -10,6 +10,7 @@ const beacon = vi.hoisted(() => ({
 vi.mock("./beaconStore", () => ({
   beaconStore: {
     stopBeaconForIdentityChange: () => beacon.steps.push("storeStop"),
+    abandonIdentityChange: () => beacon.steps.push("storeAbandon"),
   },
   stopNativeBeaconConfirmed: () => {
     beacon.steps.push("nativeStop");
@@ -19,6 +20,7 @@ vi.mock("./beaconStore", () => ({
 
 const {
   forgetOtherIdentitysBeaconKeys,
+  identityChangeAbandoned,
   isIdentityChanging,
   stopBeaconBeforeIdentityChange,
   subscribeIdentityChanging,
@@ -50,12 +52,32 @@ describe("stopBeaconBeforeIdentityChange", () => {
     expect(items.has(BEACON_KEYS_STORAGE_KEY)).toBe(false);
   });
 
-  it("answers false and keeps the keys when native does not confirm in time", async () => {
+  it("answers false, keeps the keys and gives the key table back when native does not confirm in time", async () => {
     const { items, kv } = memoryKv({ [BEACON_KEYS_STORAGE_KEY]: cache("old") });
+    const notified = vi.fn(() => seen.push(isIdentityChanging()));
+    const seen: boolean[] = [];
+    const unsubscribe = subscribeIdentityChanging(notified);
     beacon.confirm = () => Promise.resolve(false);
 
     expect(await stopBeaconBeforeIdentityChange(kv)).toBe(false);
+    unsubscribe();
     expect(items.has(BEACON_KEYS_STORAGE_KEY)).toBe(true);
+    expect(isIdentityChanging()).toBe(false);
+    expect(seen).toEqual([true, false]);
+    expect(beacon.steps).toEqual(["storeStop", "nativeStop", "storeAbandon"]);
+  });
+
+  it("gives the key table back when the identity change fails after a confirmed stop", async () => {
+    const { kv } = memoryKv();
+    expect(await stopBeaconBeforeIdentityChange(kv)).toBe(true);
+    expect(isIdentityChanging()).toBe(true);
+    const notified = vi.fn();
+    const unsubscribe = subscribeIdentityChanging(notified);
+    identityChangeAbandoned();
+    unsubscribe();
+    expect(isIdentityChanging()).toBe(false);
+    expect(notified).toHaveBeenCalledOnce();
+    expect(beacon.steps.at(-1)).toBe("storeAbandon");
   });
 });
 

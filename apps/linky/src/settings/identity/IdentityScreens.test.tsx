@@ -67,6 +67,7 @@ const fake: {
   beaconStoppedOver: Array<string | undefined>;
   /** Whether native confirms the beacon stopped. */
   beaconStops: boolean;
+  beaconBack: Mock<() => void>;
 } = vi.hoisted(() => ({
   items: new Map(),
   refuseNsec: false,
@@ -77,6 +78,7 @@ const fake: {
   forgetSystemLinks: vi.fn(),
   beaconStoppedOver: [],
   beaconStops: true,
+  beaconBack: vi.fn(),
 }));
 
 vi.mock("../../beacon/identityChange", () => ({
@@ -84,6 +86,7 @@ vi.mock("../../beacon/identityChange", () => ({
     fake.beaconStoppedOver.push(fake.items.get(NOSTR_NSEC_STORAGE_KEY));
     return fake.beaconStops;
   },
+  identityChangeAbandoned: fake.beaconBack,
 }));
 
 vi.mock("../../links/systemLinks", () => ({
@@ -156,6 +159,7 @@ afterEach(() => {
   fake.items.clear();
   fake.beaconStoppedOver.length = 0;
   fake.beaconStops = true;
+  fake.beaconBack.mockClear();
   fake.refuseNsec = false;
   fake.nsecLandsOnceRefused = false;
   fake.publishProfile.mockReset();
@@ -268,6 +272,7 @@ describe("NostrIdentityScreen", () => {
     expect(inboundLinks.take(() => true)).not.toBeNull();
     expect(kvItems.has(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(false);
     expect(reload).not.toHaveBeenCalled();
+    expect(fake.beaconBack).toHaveBeenCalled();
   });
 
   it("stays on the old identity and restarts nothing while the beacon does not confirm it stopped", async () => {

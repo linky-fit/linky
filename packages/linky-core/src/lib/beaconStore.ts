@@ -141,6 +141,8 @@ export interface BeaconStore {
   readonly subscribeBeacon: (listener: () => void) => () => void;
   /** Before a restart that logs out or switches the identity: native outlives the page and would keep advertising this identity's keys. */
   readonly stopBeaconForIdentityChange: () => void;
+  /** The identity change did not happen: the beacon stays off until the user switches it on again. */
+  readonly abandonIdentityChange: () => void;
   readonly setBeaconEnabled: (enabled: boolean) => void;
   readonly setBeaconTrade: (trade: BeaconTrade) => void;
   readonly markBeaconIntroSeen: () => void;
@@ -248,6 +250,13 @@ export const makeBeaconStore = (
   const stopBeaconForIdentityChange = (): void => {
     identityChanging = true;
     stopNative({ reason: "identityChange" });
+  };
+
+  // Native may still report the stop it was asked for, which a restart here would read as the user's Stop.
+  const abandonIdentityChange = (): void => {
+    identityChanging = false;
+    writeBeaconEnabled(kv, false);
+    update({ enabled: false });
   };
 
   /** Brings the native service in line with the switch, the permission and the latest key table. */
@@ -420,6 +429,7 @@ export const makeBeaconStore = (
     getBeaconSnapshot,
     subscribeBeacon,
     stopBeaconForIdentityChange,
+    abandonIdentityChange,
     setBeaconEnabled,
     setBeaconTrade,
     markBeaconIntroSeen,
