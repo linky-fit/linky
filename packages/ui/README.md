@@ -57,7 +57,7 @@ export default defineConfig({ plugins: [linkyUi(), react()] });
 
 On the web, import `@linky-fit/ui/manrope.css` once (from CSS or JS); it registers self-hosted `Manrope` for weights 400, 600 and 700, and the font stack falls back to `system-ui`. Publish `fonts/manrope/OFL.txt` with the app, e.g. at `public/licenses/Manrope-OFL.txt`.
 
-A full-screen `Dialog` marks its top and bottom edges with `data-safe-area="top"` and `data-safe-area="bottom"`. On the web, give those attributes the device insets as `padding-top` and `padding-bottom`, e.g. `env(safe-area-inset-top)`; the dialog adds its own padding inside them.
+A full-screen `Dialog` marks its top and bottom edges with `data-safe-area="top"` and `data-safe-area="bottom"`, and a `PaymentBanner` that is not `contained` marks its top edge. On the web, give those attributes the device insets as `padding-top` and `padding-bottom`, e.g. `env(safe-area-inset-top)`; both add their own padding inside them.
 
 ## Tokens and themes
 
