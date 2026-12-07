@@ -105,8 +105,7 @@ export function MessageContextMenu({
       duration: duration.fast,
       easing: Easing.out(Easing.quad),
       useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (!finished) return;
+    }).start(() => {
       then?.();
       onClose();
     });
@@ -144,7 +143,7 @@ export function MessageContextMenu({
     <Portal zIndex="$overlay">
       <View
         style={StyleSheet.absoluteFill}
-        pointerEvents={closing ? "none" : "box-none"}
+        pointerEvents={closing ? "box-only" : "box-none"}
       >
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade }]}>
           {backdrop}
