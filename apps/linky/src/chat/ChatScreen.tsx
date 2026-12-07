@@ -72,6 +72,8 @@ import {
   Pressable,
   Row,
   shadow,
+  size,
+  space,
   Stack,
   Text,
   VirtualList,
@@ -622,11 +624,14 @@ function ConversationBody({
             empty={emptyList}
             renderItem={renderMessageRow}
           />
+        </Stack>
+        <KeyboardSticky>
           {away && !keyboardMoving ? (
             <Stack
               position="absolute"
               right="$lg"
-              bottom="$md"
+              top="$none"
+              y={-(size.control + space.md)}
               zIndex="$sticky"
             >
               <IconButton
@@ -639,8 +644,6 @@ function ConversationBody({
               />
             </Stack>
           ) : null}
-        </Stack>
-        <KeyboardSticky>
           <ChatComposer
             draft={composer.text}
             setDraft={composer.setText}
