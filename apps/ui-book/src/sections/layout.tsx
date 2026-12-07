@@ -43,6 +43,20 @@ export const layout: Section = {
         </UI.Section>
       </UI.Stack>
     ),
+    GroupedSectionRow: () => (
+      <UI.Stack gap="$none">
+        {["Language", "Appearance", "Currency"].map((title, index, rows) => (
+          <UI.GroupedSectionRow
+            key={title}
+            title={index === 0 ? "Rows rendered one by one" : undefined}
+            first={index === 0}
+            last={index === rows.length - 1}
+          >
+            <UI.ListRow title={title} onPress={() => {}} />
+          </UI.GroupedSectionRow>
+        ))}
+      </UI.Stack>
+    ),
     Divider: () => (
       <UI.Stack>
         <UI.Text>Above</UI.Text>
