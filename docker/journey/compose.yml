@@ -15,8 +15,7 @@ x-build-args: &build-args
   VITE_NPUB_CASH_UPSTREAM_URL: ""
   VITE_PUSH_SERVER_URL: http://localhost:${LINKY_JOURNEY_PUSH_PORT}
   VITE_BLOSSOM_SERVER_URL: https://localhost:${LINKY_JOURNEY_BLOSSOM_PORT}
-  # The dev operator of apps/onchain-operator/README.md.
-  VITE_ONCHAIN_OPERATOR_NPUB: npub1j3ntgmxzkw4rrxeh5ksrkca4tq994exjxxz2xr8dwp6xzgtjqq3s490wfg
+  VITE_ONCHAIN_OPERATOR_NPUB: ${LINKY_JOURNEY_OPERATOR_NPUB}
   VITE_BITCOIN_NETWORK: regtest
   VITE_ESPLORA_URL: http://localhost:${LINKY_E2E_ESPLORA_PORT}
   VITE_EXPLORER_URL: http://localhost:${LINKY_E2E_EXPLORER_PORT}

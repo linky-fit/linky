@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The journey-test stack of this checkout: every backend, the apps as production builds, the last releases
-# beside them, and what a tester needs around a browser. Run by hand before a release; CI never runs it.
+# beside them, and what a tester needs around a browser or a phone. Run by hand before a release; CI never runs it.
 # The journey-testing skill says how to test with it.
 #   bun run journey up                    build and start everything, then print the URLs
 #   bun run journey urls                  the URLs again
@@ -11,7 +11,8 @@
 #   bun run journey pw <device> <playwright-cli command...>
 #   bun run journey inventory <device>    what the page's origin stores
 #   bun run journey seed <device> [options]           give the device's account a heavy history; --help lists the sizes
-#   bun run journey inspector <device> [tag|channel]  read inspector log rows from the device (e.g. WriteSlow)
+#   bun run journey inspector <device> [tag|channel]  the device's inspector rows (e.g. WriteSlow); a simulator UDID reads the phone app's
+#   bun run journey native ios <udid>|android <serial>  build this checkout's Release app against the stack and install it fresh
 #   bun run journey wallet <name> <command>           a Cashu wallet outside the apps; no command prints its usage
 #   bun run journey ln invoice <sat>                  an invoice for an app to pay
 #   bun run journey ln quote <id>                     whether that invoice was paid
@@ -84,8 +85,12 @@ export LINKY_E2E_EXPLORER_PORT=$((port + 15))
 export LINKY_JOURNEY_BLOSSOM_PORT=$((port + 16))
 export LINKY_JOURNEY_HOOKED_PORT=$((port + 17))
 export LINKY_JOURNEY_NOSTR_RELAY_URL="ws://localhost:$LINKY_E2E_NOSTR_PORT"
+# The dev operator of apps/onchain-operator/README.md.
+export LINKY_JOURNEY_OPERATOR_NPUB=npub1j3ntgmxzkw4rrxeh5ksrkca4tq994exjxxz2xr8dwp6xzgtjqq3s490wfg
 export LINKSHU_MINT_URL="http://localhost:$LINKY_E2E_MINT_PORT"
 export LINKSHU_TARGET_MINT_URL="http://localhost:$LINKY_E2E_TARGET_MINT_PORT"
+
+native_app_id=fit.linky.expo.dev
 
 compose=(docker compose -f "$root/docker-compose.dev.yml" -f "$root/docker/journey/compose.yml"
   --profile integration --profile bitcoin)
@@ -200,6 +205,13 @@ case $command in
   inspector)
     device=${1:?device}
     tag=${2:-}
+    if data=$(xcrun simctl get_app_container "$device" "$native_app_id" data 2>/dev/null); then
+      sqlite3 -json "$data/Library/Caches/linky.inspector.db" "SELECT row FROM rows ORDER BY id" | jq -s --arg tag "$tag" '
+        [(.[0] // [])[].row | fromjson] as $all
+        | [$all[] | select($tag == "" or .tag == $tag or .channel == $tag)] as $hit
+        | { total: ($all | length), matched: ($hit | length), rows: [$hit[-100:][] | { at, channel, tag, summary, payload }] }'
+      exit
+    fi
     arg=$(jq -n --arg tag "$tag" '{ tag: (if $tag == "" then null else $tag end) }')
     out=$(pw "$device" --raw run-code "async (page) => ($(cat "$root/scripts/journey/inspector.js"))(page, $arg)")
     jq . <<<"$out" 2>/dev/null || { echo "$out" >&2 && exit 1; }
@@ -253,6 +265,47 @@ EOM
     cd "$root/apps/linky"
     BENCH_LABEL=${BENCH_LABEL:-$target} BENCH_BASE_URL="http://localhost:$target_port" \
       bunx playwright test -c bench/playwright.config.ts "$suite" "$@"
+    ;;
+  native)
+    cd "$root/apps/linky"
+    # Release bundles inline these; a fresh install takes them as its defaults.
+    export LANG=en_US.UTF-8 \
+      EXPO_PUBLIC_NOSTR_RELAYS=$LINKY_JOURNEY_NOSTR_RELAY_URL \
+      EXPO_PUBLIC_NOSTR_SEARCH_RELAYS=$LINKY_JOURNEY_NOSTR_RELAY_URL \
+      EXPO_PUBLIC_EVOLU_SERVER_URLS=ws://localhost:$LINKY_E2E_EVOLU_PORT \
+      EXPO_PUBLIC_MAIN_MINT_URL=$LINKSHU_MINT_URL \
+      EXPO_PUBLIC_NPUB_CASH_SERVER_URL=http://localhost:$LINKY_E2E_NPUBCASH_PORT \
+      EXPO_PUBLIC_NPUB_CASH_UPSTREAM_URL= \
+      EXPO_PUBLIC_ALLOW_INSECURE_LOCALHOST_RELAYS=1 \
+      EXPO_PUBLIC_PUSH_SERVER_URL=http://localhost:$LINKY_JOURNEY_PUSH_PORT \
+      EXPO_PUBLIC_BLOSSOM_SERVER_URL=https://localhost:$LINKY_JOURNEY_BLOSSOM_PORT \
+      EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB=$LINKY_JOURNEY_OPERATOR_NPUB
+    case ${1:-} in
+      ios)
+        udid=${2:?simulator UDID}
+        [ -d ios ] || npx expo prebuild --platform ios
+        # Ad-hoc signing gives the app the keychain expo-secure-store reads the account keys from.
+        xcodebuild -workspace ios/LinkyExpoDev.xcworkspace -scheme LinkyExpoDev -configuration Release \
+          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build \
+          CODE_SIGN_IDENTITY=- -quiet
+        xcrun simctl uninstall "$udid" "$native_app_id"
+        xcrun simctl install "$udid" ios/build/Build/Products/Release-iphonesimulator/LinkyExpoDev.app
+        ;;
+      android)
+        serial=${2:?emulator serial}
+        grep -qs usesCleartextTraffic android/app/src/main/AndroidManifest.xml ||
+          LINKY_NATIVE_SERVICES=local npx expo prebuild --clean --platform android
+        rm -rf android/app/build/generated/assets/react
+        (cd android && ./gradlew assembleRelease -q)
+        adb -s "$serial" uninstall "$native_app_id" || true
+        adb -s "$serial" install android/app/build/outputs/apk/release/app-release.apk
+        for p in $LINKY_E2E_NOSTR_PORT $LINKY_E2E_EVOLU_PORT $LINKY_E2E_MINT_PORT $LINKY_E2E_TARGET_MINT_PORT \
+          $LINKY_E2E_NPUBCASH_PORT $LINKY_JOURNEY_PUSH_PORT $LINKY_JOURNEY_BLOSSOM_PORT; do
+          adb -s "$serial" reverse "tcp:$p" "tcp:$p" >/dev/null
+        done
+        ;;
+      *) echo "usage: bun run journey native ios <simulator UDID> | android <emulator serial>" >&2 && exit 1 ;;
+    esac
     ;;
   bank)
     [ "${1:-}" = pay ] || { echo "usage: bun run journey bank pay <czk> <variable symbol>" >&2 && exit 1; }
