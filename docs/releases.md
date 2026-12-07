@@ -17,7 +17,7 @@ The desktop shell loads `app.linky.fit`, so it follows the Linky app release.
 
 ## CI gates every release
 
-`ci.yml` has six checks: `lint` (typecheck, ESLint and Prettier for the whole repo), `unit-tests` (every workspace), `linkshu-integration`, `npm-packages`, `app-e2e` (the suite of `apps/linky/e2e` on the web build) and `site-e2e`. Pushes to `main` and `hotfix/**` run all six. Pull requests and merge-queue groups skip the jobs their change cannot affect: anything outside `apps/` runs all six, `apps/linky` or `apps/linky-site` adds the two e2e suites to `lint` and `unit-tests`, and any other app runs only `lint` and `unit-tests`. The `main` ruleset merges through a merge queue and requires `ci-ok`, which fails if any job that ran failed.
+`ci.yml` has six checks: `lint` (typecheck, ESLint and Prettier for the whole repo), `unit-tests` (every workspace), `linkshu-integration`, `npm-packages`, `app-e2e` (the suite of `apps/linky/e2e` on the web build, split over six runners) and `site-e2e`. Pushes to `main` and `hotfix/**` run all six. Pull requests and merge-queue groups skip the jobs their change cannot affect: anything outside `apps/` runs all six, `apps/linky` or `apps/linky-site` adds the two e2e suites to `lint` and `unit-tests`, and any other app runs only `lint` and `unit-tests`. The `main` ruleset merges through a merge queue and requires `ci-ok`, which fails if any job that ran failed.
 
 Release workflows run no tests. They ship a commit only after `.github/actions/require-ci` confirms that all six checks succeeded on it, so a release always ships code its CI run tested. It waits up to 45 minutes for checks that are still running or not yet started, and fails as soon as one fails.
 

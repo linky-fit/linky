@@ -159,13 +159,18 @@ jobs:
           path: dist/npm/*.tgz
           if-no-files-found: error
 
-  # The suite of apps/linky on its web build; releases and hotfixes require a
-  # check named app-e2e.
-  app-e2e:
+  # The suite of apps/linky on its web build, split over runners that each start
+  # their own stack, since the 4-vCPU runner tops out at 3 workers.
+  app-e2e-shard:
+    name: app-e2e ${{ matrix.shard }}/6
     needs: changes
     if: needs.changes.outputs.linky-e2e == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
 
     steps:
       - name: Checkout
@@ -217,6 +222,7 @@ jobs:
       # Runs here rather than in the image builds, overlapping the background
       # image prep while still failing the `app-e2e` check that gates releases.
       - name: Typecheck the web app
+        if: matrix.shard == 1
         run: bun run --filter @linky-fit/linky typecheck
 
       - name: Resolve Playwright version
@@ -247,7 +253,7 @@ jobs:
         working-directory: apps/linky
         env:
           LINKY_E2E_RELEASE_DIST: /tmp/linky-release-dist
-        run: bunx playwright test
+        run: bunx playwright test --shard=${{ matrix.shard }}/6
 
       - name: Dump service logs
         if: failure()
@@ -257,9 +263,19 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: app-e2e-test-results
+          name: app-e2e-test-results-${{ matrix.shard }}
           path: apps/linky/test-results/
           retention-days: 7
+
+  # Releases and hotfixes require a check named app-e2e.
+  app-e2e:
+    if: always() && needs.changes.outputs.linky-e2e == 'true'
+    needs: [changes, app-e2e-shard]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless every shard passed
+        if: needs.app-e2e-shard.result != 'success'
+        run: exit 1
 
   site-e2e:
     needs: changes

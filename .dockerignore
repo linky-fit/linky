@@ -17,3 +17,6 @@ coverage
 apps/linky/ios
 apps/linky/android
 apps/linky/.expo
+apps/linky/e2e
+**/*.test.ts
+**/*.test.tsx
