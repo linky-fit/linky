@@ -77,12 +77,15 @@ import {
   VirtualList,
   type VirtualListHandle,
   useTourTarget,
+  type MessageContextMenuAnchor,
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
-import { Keyboard } from "react-native";
+import { Keyboard, type ScrollViewProps } from "react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChatNearbyBanner } from "./ChatNearbyBanner";
 import { AppScreen } from "../navigation/AppScreen";
+import { ChatScrollView, KeyboardSticky } from "../navigation/keyboard";
+import { useKeyboardMoving } from "../navigation/keyboardMotion";
 import {
   openTab,
   useCurrentRoute,
@@ -99,9 +102,10 @@ import { ChatComposer } from "./ChatComposer";
 import { ChatMessageRow, type ChatRowActions } from "./ChatMessageRow";
 import { useNpubMessageContacts } from "@linky-fit/linky-core/react/contacts/useNpubMessageContacts";
 import {
-  AttachmentMessageActionsSheet,
-  MessageActionsSheet,
-} from "./MessageActionsSheet";
+  AttachmentMessageActions,
+  MessageActions,
+  type MessageActionsProps,
+} from "./MessageActions";
 import { useObserveOpenChat } from "./openChat";
 import { useChatActions } from "./useChatActions";
 import { usePickFiles } from "../files/usePickFiles";
@@ -111,6 +115,9 @@ import { stageBrowserFile } from "../platform/pickedFiles";
 const PAGE_SIZE = 60;
 
 const chatIdOf = (id: string) => id;
+const renderChatScrollView = (props: ScrollViewProps) => (
+  <ChatScrollView {...props} />
+);
 const keyOfRow = (viewModel: ChatMessageViewModel) => viewModel.message.id;
 
 /** The conversation ids the device knows: saved contacts, unknown senders and peers opened from a search. */
@@ -220,9 +227,14 @@ function ConversationBody({
   const list = useRef<VirtualListHandle>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [away, setAway] = useState(false);
-  const [actionsFor, setActionsFor] = useState<ChatMessageViewModel | null>(
-    null,
-  );
+  // Android reports the keyboard's padding as scroll while it animates, which reads as scrolled away.
+  const keyboardMoving = useKeyboardMoving();
+  const [actionsFor, setActionsFor] = useState<{
+    readonly viewModel: ChatMessageViewModel;
+    /** Where the long-pressed message sat, while its lifted menu is up. */
+    readonly anchor: MessageContextMenuAnchor | null;
+    readonly catalogOpen: boolean;
+  } | null>(null);
   const [confirmBlock, setConfirmBlock] = useState(false);
 
   const navigate = useCallback<ContactsNavigate>(
@@ -350,14 +362,18 @@ function ConversationBody({
   });
   const rowActions = useMemo<ChatRowActions>(
     () => ({
-      onOpenActions: (message: LocalNostrMessage) => {
+      onOpenActions: (message: LocalNostrMessage, anchor) => {
+        const viewModel = latest.current.viewModels.find(
+          (candidate) => candidate.message.id === message.id,
+        );
+        if (!viewModel) return;
         // The sheet opens at the bottom, where an open keyboard would cover it.
         Keyboard.dismiss();
-        setActionsFor(
-          latest.current.viewModels.find(
-            (viewModel) => viewModel.message.id === message.id,
-          ) ?? null,
-        );
+        setActionsFor({
+          viewModel,
+          anchor: anchor ?? null,
+          catalogOpen: false,
+        });
       },
       onReact: (message, emoji) => latest.current.react(message, emoji),
       onReply: (message) => latest.current.reply(message),
@@ -448,7 +464,15 @@ function ConversationBody({
   const hasRecipient = Boolean(npub || hasUnknownPubkey);
 
   const closeActions = useCallback(() => setActionsFor(null), []);
-  const selected = actionsFor;
+  const openCatalog = useCallback(
+    () =>
+      setActionsFor(
+        (open) => open && { ...open, anchor: null, catalogOpen: true },
+      ),
+    [],
+  );
+  const selected = actionsFor?.viewModel ?? null;
+  const liftedId = actionsFor?.anchor ? selected?.message.id : undefined;
   const conversationLength = conversation.length;
   const handleEndReached = useCallback(
     () =>
@@ -461,7 +485,7 @@ function ConversationBody({
   const cashuIsBusy = balance?.cashuIsBusy ?? false;
   const settleBankPaymentOfferDisabled = balance?.cashuIsBusy ?? true;
   const renderMessageRow = useCallback(
-    (viewModel: ChatMessageViewModel) => (
+    (viewModel: ChatMessageViewModel, preview = false) => (
       <ChatMessageRow
         viewModel={viewModel}
         firstUnread={viewModel.message.id === firstUnreadId}
@@ -484,6 +508,8 @@ function ConversationBody({
             : null
         }
         shown={shownIds.has(viewModel.message.id)}
+        lifted={!preview && viewModel.message.id === liftedId}
+        preview={preview}
       />
     ),
     [
@@ -496,6 +522,7 @@ function ConversationBody({
       getMintIconUrl,
       getNpubMessageContactInfo,
       isUnknown,
+      liftedId,
       locale,
       rowActions,
       settleBankPaymentOfferDisabled,
@@ -508,6 +535,7 @@ function ConversationBody({
     <AppScreen
       route={route}
       fill
+      ownsKeyboard
       onBack={undefined}
       content={
         <Pressable
@@ -587,13 +615,14 @@ function ConversationBody({
             gutter="lg"
             data={rows}
             keyOf={keyOfRow}
+            renderScrollComponent={renderChatScrollView}
             onEndReached={handleEndReached}
             onAwayFromStartChange={setAway}
             onViewableKeysChange={observeViewableKeys}
             empty={emptyList}
             renderItem={renderMessageRow}
           />
-          {away ? (
+          {away && !keyboardMoving ? (
             <Stack
               position="absolute"
               right="$lg"
@@ -611,82 +640,73 @@ function ConversationBody({
             </Stack>
           ) : null}
         </Stack>
-        <ChatComposer
-          draft={composer.text}
-          setDraft={composer.setText}
-          sendBusy={actions.chatSendIsBusy}
-          onSend={actions.send}
-          canSend={
-            hasRecipient &&
-            !actions.chatSendIsBusy &&
-            (Boolean(composer.text.trim()) ||
-              ((actions.listing.attached !== null ||
-                actions.attachments.files.length > 0) &&
-                !composer.editContext))
-          }
-          replyContext={composer.replyContext}
-          replyPreviewText={replyPreviewText}
-          onCancelReply={composer.onCancelReply}
-          editContext={composer.editContext}
-          onCancelEdit={composer.onCancelEdit}
-          mentionContacts={mentionContacts}
-          ownNpub={ownNpub}
-          listing={{
-            attached: actions.listing.attached,
-            mentionable: mentionListings,
-            attach: actions.listing.attach,
-            clear: actions.listing.clear,
-          }}
-          payment={{
-            canPay,
-            canRequest: !isUnknown && hasRecipient,
-            canStartPay,
-            busy: balance?.cashuIsBusy ?? false,
-            isFeedbackContact: npub === FEEDBACK_CONTACT_NPUB,
-            pay: () => openContactPay(chatId, true),
-            request: () => openContactPay(chatId, true, "request"),
-          }}
-          attachments={{
-            files: actions.attachments.files,
-            canAttach: hasRecipient && !composer.editContext,
-            add: pickAttachments.pick,
-            remove: actions.attachments.remove,
-            paste: (files) =>
-              actions.attachments.add(files.map(stageBrowserFile)),
-          }}
-          getCashuTokenMessageInfo={getCashuTokenMessageInfo}
-          getMintIconUrl={getMintIconUrl}
-          getNpubMessageContactInfo={getNpubMessageContactInfo}
-        />
+        <KeyboardSticky>
+          <ChatComposer
+            draft={composer.text}
+            setDraft={composer.setText}
+            sendBusy={actions.chatSendIsBusy}
+            onSend={actions.send}
+            canSend={
+              hasRecipient &&
+              !actions.chatSendIsBusy &&
+              (Boolean(composer.text.trim()) ||
+                ((actions.listing.attached !== null ||
+                  actions.attachments.files.length > 0) &&
+                  !composer.editContext))
+            }
+            replyContext={composer.replyContext}
+            replyPreviewText={replyPreviewText}
+            onCancelReply={composer.onCancelReply}
+            editContext={composer.editContext}
+            onCancelEdit={composer.onCancelEdit}
+            mentionContacts={mentionContacts}
+            ownNpub={ownNpub}
+            listing={{
+              attached: actions.listing.attached,
+              mentionable: mentionListings,
+              attach: actions.listing.attach,
+              clear: actions.listing.clear,
+            }}
+            payment={{
+              canPay,
+              canRequest: !isUnknown && hasRecipient,
+              canStartPay,
+              busy: balance?.cashuIsBusy ?? false,
+              isFeedbackContact: npub === FEEDBACK_CONTACT_NPUB,
+              pay: () => openContactPay(chatId, true),
+              request: () => openContactPay(chatId, true, "request"),
+            }}
+            attachments={{
+              files: actions.attachments.files,
+              canAttach: hasRecipient && !composer.editContext,
+              add: pickAttachments.pick,
+              remove: actions.attachments.remove,
+              paste: (files) =>
+                actions.attachments.add(files.map(stageBrowserFile)),
+            }}
+            getCashuTokenMessageInfo={getCashuTokenMessageInfo}
+            getMintIconUrl={getMintIconUrl}
+            getNpubMessageContactInfo={getNpubMessageContactInfo}
+          />
+        </KeyboardSticky>
       </Stack>
       {pickAttachments.sheet}
-      {selected?.privateImageInfo ? (
-        <AttachmentMessageActionsSheet
-          payload={selected.privateImageInfo}
-          rumorId={(selected.message.rumorId ?? "").trim() || null}
-          canCopy={false}
-          canDelete={selected.canDelete}
-          canEdit={selected.canEdit}
-          canReplyOrReact={selected.canReplyOrReact}
+      {actionsFor && selected ? (
+        <SelectedMessageActions
+          viewModel={selected}
+          lifted={
+            actionsFor.anchor && {
+              anchor: actionsFor.anchor,
+              outgoing: selected.message.direction === "out",
+              preview: renderMessageRow(selected, true),
+            }
+          }
+          catalogOpen={actionsFor.catalogOpen}
+          onOpenCatalog={openCatalog}
           onClose={closeActions}
-          onCopy={() => actions.copy(selected.message)}
-          onDelete={() => void actions.deleteMessage(selected.message)}
-          onEdit={() => composer.onEditChatMessage(selected.message)}
-          onReact={(emoji) => actions.react(selected.message, emoji)}
-          onReply={() => composer.onReplyToChatMessage(selected.message)}
-        />
-      ) : selected ? (
-        <MessageActionsSheet
-          canCopy={!selected.privateImageInfo}
-          canDelete={selected.canDelete}
-          canEdit={selected.canEdit}
-          canReplyOrReact={selected.canReplyOrReact}
-          onClose={closeActions}
-          onCopy={() => actions.copy(selected.message)}
-          onDelete={() => void actions.deleteMessage(selected.message)}
-          onEdit={() => composer.onEditChatMessage(selected.message)}
-          onReact={(emoji) => actions.react(selected.message, emoji)}
-          onReply={() => composer.onReplyToChatMessage(selected.message)}
+          actions={actions}
+          onEdit={composer.onEditChatMessage}
+          onReply={composer.onReplyToChatMessage}
         />
       ) : null}
       <Dialog
@@ -713,5 +733,54 @@ function ConversationBody({
         }
       />
     </AppScreen>
+  );
+}
+
+/** The open actions of one message, with an attachment's save and share when it holds one. */
+function SelectedMessageActions({
+  viewModel,
+  lifted,
+  catalogOpen,
+  onOpenCatalog,
+  onClose,
+  actions,
+  onEdit,
+  onReply,
+}: Pick<
+  MessageActionsProps,
+  "lifted" | "catalogOpen" | "onOpenCatalog" | "onClose"
+> & {
+  readonly viewModel: ChatMessageViewModel;
+  readonly actions: ReturnType<typeof useChatActions>;
+  readonly onEdit: (message: LocalNostrMessage) => void;
+  readonly onReply: (message: LocalNostrMessage) => void;
+}) {
+  const { message, privateImageInfo } = viewModel;
+  const props = {
+    canCopy: !privateImageInfo,
+    canDelete: viewModel.canDelete,
+    canEdit: viewModel.canEdit,
+    canReplyOrReact: viewModel.canReplyOrReact,
+    reactedWith: viewModel.reactions
+      .filter((reaction) => reaction.reactedByMe)
+      .map((reaction) => reaction.emoji),
+    lifted,
+    catalogOpen,
+    onOpenCatalog,
+    onClose,
+    onCopy: () => actions.copy(message),
+    onDelete: () => void actions.deleteMessage(message),
+    onEdit: () => onEdit(message),
+    onReact: (emoji: string) => actions.react(message, emoji),
+    onReply: () => onReply(message),
+  };
+  return privateImageInfo ? (
+    <AttachmentMessageActions
+      {...props}
+      payload={privateImageInfo}
+      rumorId={(message.rumorId ?? "").trim() || null}
+    />
+  ) : (
+    <MessageActions {...props} />
   );
 }

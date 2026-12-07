@@ -16,6 +16,7 @@ import { AppLanguage } from "../src/settings/AppLanguage";
 import { useManrope } from "../src/fonts";
 import { HydrationGate } from "../src/HydrationGate";
 import { failBootstrap, signalAppMounted } from "../src/platform/bootGuard";
+import { KeyboardRoot } from "../src/navigation/keyboard";
 import { DesktopSafeArea } from "../src/platform/DesktopSafeArea";
 import { SecretsUnavailableScreen } from "../src/SecretsUnavailableScreen";
 import { TopEdgeColor } from "../src/shell/TopEdgeColor";
@@ -27,9 +28,11 @@ boot().then((booted) => {
 
 export default function RootLayout() {
   const root = (
-    <DesktopSafeArea>
-      <Root />
-    </DesktopSafeArea>
+    <KeyboardRoot>
+      <DesktopSafeArea>
+        <Root />
+      </DesktopSafeArea>
+    </KeyboardRoot>
   );
   return (
     <AppErrorBoundary>

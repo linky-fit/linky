@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ComponentRef } from "react";
+import { View } from "react-native";
 import * as UI from "@linky-fit/ui";
 import type { Section } from "../section";
 import { sampleImage } from "../sample-image";
@@ -147,6 +148,59 @@ export const messaging: Section = {
         <UI.ComposerMenuItem icon="HandCoins" label="Pay" disabled />
       </UI.Row>
     ),
+    MessageContextMenu: () => {
+      const bubble = useRef<ComponentRef<typeof View>>(null);
+      const [anchor, setAnchor] = useState<UI.MessageContextMenuAnchor>();
+      const [reaction, setReaction] = useState<string>();
+      const message = (
+        <UI.MessageBubble
+          direction="outgoing"
+          time="10:42"
+          footer={reaction ? <UI.Pill label={reaction} size="sm" /> : null}
+        >
+          Long-press me
+        </UI.MessageBubble>
+      );
+      return (
+        <UI.Stack>
+          <View ref={bubble} style={{ opacity: anchor ? 0 : 1 }}>
+            <UI.Pressable
+              onLongPress={() =>
+                bubble.current?.measureInWindow((x, y, width, height) =>
+                  setAnchor({ x, y, width, height }),
+                )
+              }
+            >
+              {message}
+            </UI.Pressable>
+          </View>
+          {anchor ? (
+            <UI.MessageContextMenu
+              anchor={anchor}
+              side="end"
+              preview={message}
+              reactions={{
+                label: "React",
+                emojis: ["❤️", "👍", "😂"],
+                selected: reaction ? [reaction] : [],
+                onSelect: setReaction,
+              }}
+              actions={[
+                { icon: "Reply", label: "Reply", onPress: () => {} },
+                { icon: "Copy", label: "Copy", onPress: () => {} },
+                {
+                  icon: "Trash2",
+                  label: "Delete",
+                  destructive: true,
+                  onPress: () => setReaction(undefined),
+                },
+              ]}
+              onClose={() => setAnchor(undefined)}
+            />
+          ) : null}
+        </UI.Stack>
+      );
+    },
     MessageLink: () => (
       <UI.MessageLink href="https://example.com">example.com</UI.MessageLink>
     ),
