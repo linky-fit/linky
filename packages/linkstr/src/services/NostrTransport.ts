@@ -3,7 +3,6 @@ import { SimplePool } from "nostr-tools";
 import type { Event as NostrToolsEvent, Filter } from "nostr-tools";
 import { RelayUrl } from "../domain/primitives";
 import { acquireRelayPool } from "../internal/relayPoolLifetime";
-import { verifyNostrEvent } from "../internal/secp256k1";
 import type { SignedPlainEvent, SignedWrapEvent } from "../internal/nostrEvent";
 
 export class RelayPublishResult extends Schema.Class<RelayPublishResult>(
@@ -405,7 +404,9 @@ export const makeNostrTransportSimplePool = (options?: {
           enablePing: true,
           enableReconnect: false,
         });
-        pool.verifyEvent = (event) => verifyNostrEvent(event);
+        // Every linkstr consumer verifies signatures itself after pre-filtering
+        // and yielding; running BIP-340 inside ws.onmessage stalls Hermes for seconds.
+        pool.verifyEvent = () => true;
         return pool;
       }),
       (pool) => makeRelayPoolTransport(pool, options),

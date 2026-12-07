@@ -21,10 +21,12 @@ import { subscriptionRequests } from "../internal/authorChunks";
 import { inspectPlainOperation } from "../internal/inspectPlainOperation";
 import type { SignedPlainEvent } from "../internal/nostrEvent";
 import { publishPlainEvent, replacementDate } from "../internal/plainDelivery";
-import { decodeVerifiedPlainEvent } from "../internal/plainEvent";
+import { decodeUnverifiedPlainEvent } from "../internal/plainEvent";
 import { redactInspectorSecrets } from "../internal/redactInspectorSecrets";
 import { resubscribeForever } from "../internal/resubscribe";
+import { verifyNostrEvent } from "../internal/secp256k1";
 import { acquireStreamQueue } from "../internal/streamQueue";
+import { makeTimeSlicedYield } from "../internal/yield";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
 import { NostrTransport } from "../services/NostrTransport";
 import { RelayPolicy } from "../services/RelayPolicy";
@@ -35,11 +37,16 @@ import {
 } from "./codec";
 import type { ListingsDraft } from "./domain";
 import { ListingsEventDropped, ListingsUpdated } from "./events";
-import type { ListingsDropReason } from "./events";
 
 export interface ListingsWatchOptions {
   /** Base delay of the per-relay resubscribe backoff. */
   readonly resubscribeDelay?: Duration.Duration;
+  /**
+   * Optional already-verified `created_at` watermark per author from
+   * persistent cache; events at or before it are dropped as stale before
+   * verifying their signature or decrypting their payload.
+   */
+  readonly knownUpdatedAt?: (pubkey: Pubkey) => number | undefined;
 }
 
 const DEFAULT_RESUBSCRIBE_DELAY = Duration.seconds(5);
@@ -133,26 +140,15 @@ export class Listings extends Context.Service<Listings>()("linkstr/Listings", {
         );
 
         const newestSeen = new Map<Pubkey, number>();
-        const route = (
-          event: SignedPlainEvent,
-        ): Result.Result<ListingsUpdated, ListingsDropReason> => {
-          if (!watched.has(event.pubkey)) {
-            return Result.fail("unwatched-author");
-          }
-          const best = newestSeen.get(event.pubkey);
-          if (best !== undefined && event.created_at <= best) {
-            return Result.fail("stale");
-          }
-          return Result.map(
-            decodeListingsEvent(event, context.identity.secretKey),
-            ({ document, reachesReader }) =>
-              new ListingsUpdated({
-                pubkey: event.pubkey,
-                document,
-                reachesReader,
-                updatedAt: event.created_at,
-              }),
-          );
+        const yieldWhenBusy = makeTimeSlicedYield();
+        const isStale = (event: SignedPlainEvent): boolean => {
+          const seen = newestSeen.get(event.pubkey);
+          const cached = options?.knownUpdatedAt?.(event.pubkey);
+          const best =
+            seen !== undefined && cached !== undefined
+              ? Math.max(seen, cached)
+              : (seen ?? cached);
+          return best !== undefined && event.created_at <= best;
         };
 
         const emitRouted = (
@@ -172,34 +168,82 @@ export class Listings extends Context.Service<Listings>()("linkstr/Listings", {
           );
         };
 
-        const processRaw = (raw: unknown): Option.Option<ListingsUpdated> =>
-          Result.match(decodeVerifiedPlainEvent(raw), {
-            onFailure: (reason) => {
+        const processRaw = (
+          raw: unknown,
+        ): Effect.Effect<Option.Option<ListingsUpdated>> =>
+          Effect.gen(function* () {
+            const decoded = decodeUnverifiedPlainEvent(raw);
+            if (Result.isFailure(decoded)) {
               emitRouted(
                 null,
-                new ListingsEventDropped({ eventId: null, reason }),
+                new ListingsEventDropped({
+                  eventId: null,
+                  reason: decoded.failure,
+                }),
               );
               return Option.none();
-            },
-            onSuccess: (event) =>
-              Result.match(route(event), {
-                onFailure: (reason) => {
-                  emitRouted(
-                    event,
-                    new ListingsEventDropped({ eventId: event.id, reason }),
-                  );
-                  return Option.none();
-                },
-                onSuccess: (fact) => {
-                  newestSeen.set(event.pubkey, event.created_at);
-                  emitRouted(event, fact);
-                  return Option.some(fact);
-                },
-              }),
+            }
+            const event = decoded.success;
+            if (!watched.has(event.pubkey)) {
+              emitRouted(
+                event,
+                new ListingsEventDropped({
+                  eventId: event.id,
+                  reason: "unwatched-author",
+                }),
+              );
+              return Option.none();
+            }
+            if (isStale(event)) {
+              emitRouted(
+                event,
+                new ListingsEventDropped({
+                  eventId: event.id,
+                  reason: "stale",
+                }),
+              );
+              return Option.none();
+            }
+            const valid = verifyNostrEvent(event);
+            yield* yieldWhenBusy;
+            if (!valid) {
+              emitRouted(
+                null,
+                new ListingsEventDropped({
+                  eventId: null,
+                  reason: "invalid-signature",
+                }),
+              );
+              return Option.none();
+            }
+            const routed = Result.map(
+              decodeListingsEvent(event, context.identity.secretKey),
+              ({ document, reachesReader }) =>
+                new ListingsUpdated({
+                  pubkey: event.pubkey,
+                  document,
+                  reachesReader,
+                  updatedAt: event.created_at,
+                }),
+            );
+            if (Result.isFailure(routed)) {
+              emitRouted(
+                event,
+                new ListingsEventDropped({
+                  eventId: event.id,
+                  reason: routed.failure,
+                }),
+              );
+              return Option.none();
+            }
+            const fact = routed.success;
+            newestSeen.set(event.pubkey, event.created_at);
+            emitRouted(event, fact);
+            return Option.some(fact);
           });
 
         return Stream.fromQueue(rawEvents).pipe(
-          Stream.map(processRaw),
+          Stream.mapEffect(processRaw),
           Stream.filter(Option.isSome),
           Stream.map(({ value }) => value),
         );

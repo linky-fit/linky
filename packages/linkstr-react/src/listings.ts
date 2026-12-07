@@ -11,6 +11,8 @@ export const watchedListingsAtom = Atom.make<ReadonlyArray<Pubkey>>([]);
  * setter's updater-form interpretation of function values. */
 export interface ListingsWatchHandler {
   readonly onEvent: (event: ListingsUpdated) => void;
+  /** Optional persistent-cache watermark so stale listings skip verification and decryption. */
+  readonly knownUpdatedAt?: (pubkey: Pubkey) => number | undefined;
 }
 
 export const listingsWatchHandlerAtom = Atom.make<ListingsWatchHandler | null>(
@@ -29,7 +31,12 @@ export const listingsWatchAtom = linkstrRuntimeAtom.atom((get) => {
   return Stream.unwrap(
     Effect.gen(function* () {
       const listings = yield* Listings;
-      const facts = yield* listings.watch(pubkeys);
+      const facts = yield* listings.watch(
+        pubkeys,
+        handler.knownUpdatedAt
+          ? { knownUpdatedAt: handler.knownUpdatedAt }
+          : undefined,
+      );
       return Stream.tap(facts, (event) =>
         Effect.sync(() => handler.onEvent(event)),
       );

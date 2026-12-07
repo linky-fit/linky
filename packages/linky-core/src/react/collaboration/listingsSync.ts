@@ -158,6 +158,11 @@ export const usePeerListingsStore = (ownPubkey: Pubkey): boolean => {
 export const useListingsWatch = (
   recipients: ReadonlyArray<ListingsRecipient>,
 ): void => {
+  const peerListings = useAtomValue(peerListingsAtom);
+  const peerListingsRef = React.useRef(peerListings);
+  React.useEffect(() => {
+    peerListingsRef.current = peerListings;
+  }, [peerListings]);
   const setPeerListings = useAtomSet(peerListingsAtom);
   const setWatched = useAtomSet(watchedListingsAtom);
   const setHandler = useAtomSet(listingsWatchHandlerAtom);
@@ -191,7 +196,18 @@ export const useListingsWatch = (
         },
       });
     };
-    setHandler({ onEvent });
+    setHandler({
+      onEvent,
+      // Stored copies lack `reachesReader`; allow one equal-timestamp relay
+      // event to fill it, while skipping strictly older or already-observed ones.
+      knownUpdatedAt: (pubkey) => {
+        const entry = peerListingsRef.current[pubkey];
+        if (!entry) return undefined;
+        return entry.reachesReader !== undefined
+          ? entry.updatedAt
+          : entry.updatedAt - 1;
+      },
+    });
     return () => setHandler(null);
   }, [setHandler, setPeerListings]);
 

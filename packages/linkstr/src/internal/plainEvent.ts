@@ -33,6 +33,14 @@ export const signPlainEvent = (
 
 export type PlainEventFailure = "malformed-event" | "invalid-signature";
 
+/** Structural check only; callers must run `verifyNostrEvent` before trusting the event. */
+export const decodeUnverifiedPlainEvent = (
+  raw: unknown,
+): Result.Result<SignedPlainEvent, "malformed-event"> =>
+  decodeSignedResult(raw).pipe(
+    Result.mapError((): "malformed-event" => "malformed-event"),
+  );
+
 /**
  * Plain events have no seal: the event signature is their only
  * authentication, so it is always verified before anything is decoded out.
@@ -41,9 +49,7 @@ export const decodeVerifiedPlainEvent = (
   raw: unknown,
 ): Result.Result<SignedPlainEvent, PlainEventFailure> =>
   Result.gen(function* () {
-    const event = yield* decodeSignedResult(raw).pipe(
-      Result.mapError((): PlainEventFailure => "malformed-event"),
-    );
+    const event = yield* decodeUnverifiedPlainEvent(raw);
     if (!verifyNostrEvent(event)) {
       return yield* Result.fail<PlainEventFailure>("invalid-signature");
     }

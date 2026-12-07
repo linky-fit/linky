@@ -310,6 +310,67 @@ describe("ProfileWatch", () => {
         expect(facts).toHaveLength(0);
       }),
     ));
+
+  it("drops events at or before knownUpdatedAt as stale before verifying signatures", () => {
+    const subscriptions: Array<FakeSubscription> = [];
+    const facts: Array<ProfileWatchEvent> = [];
+    const inspected: Array<InspectorEvent> = [];
+    return Effect.gen(function* () {
+      const inspector = yield* Inspector;
+      yield* Effect.forkScoped(
+        Stream.runForEach(inspector.events, (event) =>
+          Effect.sync(() => inspected.push(event)),
+        ),
+      );
+      const profileWatch = yield* ProfileWatch;
+      const stream = yield* profileWatch.watch([alice.pubkey], {
+        knownUpdatedAt: (pubkey, kind) =>
+          pubkey === alice.pubkey && kind === 0 ? base + 10 : undefined,
+      });
+      yield* Effect.forkScoped(
+        Stream.runForEach(stream, (fact) =>
+          Effect.sync(() => facts.push(fact)),
+        ),
+      );
+      yield* eventually(() => subscriptions.length === 4);
+
+      // Even a tampered event at the cached watermark drops as stale without verifying.
+      subscriptions[0]?.onEvent({
+        ...profileEvent(alice, JSON.stringify({ name: "cached" }), base + 10),
+        sig: "00".repeat(64),
+      });
+      subscriptions[0]?.onEvent(
+        profileEvent(alice, JSON.stringify({ name: "fresh" }), base + 11),
+      );
+      yield* eventually(() => facts.length === 1);
+      expect(facts[0]).toEqual(
+        expect.objectContaining({
+          _tag: "ProfileUpdated",
+          updatedAt: base + 11,
+        }),
+      );
+      expect(droppedWith(inspected).map((drop) => drop.reason)).toEqual([
+        "stale",
+      ]);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        ProfileWatch.layer.pipe(
+          Layer.provideMerge(
+            Layer.mergeAll(
+              Layer.succeed(NostrTransport, watchTransport(subscriptions)),
+              RelayPolicy.fixed({
+                readRelays: [relayA, relayB],
+                writeRelays: [],
+              }),
+            ),
+          ),
+          Layer.provideMerge(Inspector.live),
+        ),
+      ),
+      Effect.runPromise,
+    );
+  });
 });
 
 describe("ProfileWatch without read relays", () => {
