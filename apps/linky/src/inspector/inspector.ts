@@ -67,9 +67,22 @@ export const makeAppInspector = (
   const emitting = () =>
     setup !== null && resolveInspectorEmissionEnabled(setup.isDev, live, logs);
 
-  /** The rows the log kept from earlier starts, put back on the timeline. */
+  /** The rows the log kept from earlier starts, put back on the timeline in client batches. */
   const restoreKeptRows = async () => {
-    for (const row of await log.rows()) store.append(row.client, [row]);
+    const kept = await log.rows();
+    let batchClient: string | null = null;
+    let batch: InspectorRow[] = [];
+    for (const row of kept) {
+      if (batchClient !== null && row.client !== batchClient) {
+        store.append(batchClient, batch);
+        batch = [];
+      }
+      batchClient = row.client;
+      batch.push(row);
+    }
+    if (batchClient !== null && batch.length > 0) {
+      store.append(batchClient, batch);
+    }
   };
 
   return {

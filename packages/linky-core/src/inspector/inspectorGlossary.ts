@@ -128,6 +128,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "Evolu could not store a local write, so none of its batch was stored. The write fails, so its caller retries or reports it like any failed write. Owner links name the affected owners; the payload names the tables, the row count and the error.",
   WriteSlow:
     "A local write took 250 ms or more from being queued to Evolu's worker applying it. Evolu re-runs every subscribed query inside each write, so the time grows with what the app keeps subscribed and with how much data the device holds. The payload gives the tables, the row count and the duration.",
+  ReadSlow:
+    "A local Evolu read took 100 ms or more. queryMs includes time spent in SQLite and waiting behind Evolu sync work on the JS thread; mapMs is JS row mapping time.",
   ShardPointerRepaired:
     "After hydration, a scope's shard pointer stood below a shard that holds rows, so this device moved it back up to the newest such shard and the shards in between are read again. It happens when a device wrote the pointer from a stale read, such as a seed restore on an older build. The payload gives scope, from and to; the owner link is the shard now active.",
   LaneMigrationStarted:
@@ -438,6 +440,18 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The envelope of a deleted Lightning recurring payment was swapped back into the balance (or the attempt failed, see error). A Cashu recurring payment's envelope is never released: its token is delivered to the contact instead.",
   "send.rowForgotten":
     "The app dropped a pending send row because its token verifiably reached the recipient (chat message published, or payment request POSTed). Follow the row link back to the send.send operation that produced it.",
+  "perf.boot":
+    "Cold boot timings from the start of boot() until the signed-in database opened (or stopped for onboarding). Breaks down logout wipe, storage check, session load, key derivation, registry creation, and Evolu open in ms.",
+  "perf.appState":
+    "The app moved between foreground (active) and inactive or background states, with the route on screen and ms since the previous state change.",
+  "perf.networkReady":
+    "Foreground network readiness flipped (device online and app active). Each transition to ready=true starts or resumes relay, profile, inbox, and wallet catch-up work.",
+  "perf.tabSwitch":
+    "The user switched bottom tabs. commitMs is time to the first animation frame after navigation and paintMs is time to the second frame after layout and paint settled.",
+  "perf.jsStall":
+    "The JS thread missed frames for at least 100 ms while the app was active in the foreground. Compare its timestamp with adjacent evolu.sync, nostr.wire, cashu, and app.log rows to see what blocked the thread.",
+  "perf.kvSlow":
+    "A 500 ms window of uncached synchronous native SQLite KV operations exceeded 40 ms total or 25 calls. Lists counts, timings, and sample key names without values.",
 };
 
 const describeTag = (row: CollectedInspectorRow): string => {

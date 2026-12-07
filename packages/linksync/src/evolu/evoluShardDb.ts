@@ -145,6 +145,17 @@ export interface AppliedWrite {
   readonly durationMs: number;
 }
 
+/** A read Evolu answered slowly, with time spent in SQLite and mapping rows. */
+export interface SlowRead {
+  readonly table: string;
+  readonly rows: number;
+  readonly queryMs: number;
+  readonly mapMs: number;
+  readonly durationMs: number;
+}
+
+const SLOW_READ_MS = 100;
+
 export interface EvoluShardDbOptions {
   readonly syncState: ReadonlyStore<SyncState | null>;
   /** Without a relay `useOwner` subscribes nothing, because Evolu syncs nothing then. */
@@ -154,6 +165,7 @@ export interface EvoluShardDbOptions {
   ) => () => void;
   readonly onWriteFailed?: (write: FailedWrite) => void;
   readonly onWriteApplied?: (write: AppliedWrite) => void;
+  readonly onReadSlow?: (read: SlowRead) => void;
 }
 
 /**
@@ -231,6 +243,7 @@ export const createEvoluShardDb = (
     onOwnerDeleted,
     onWriteFailed,
     onWriteApplied,
+    onReadSlow,
   }: EvoluShardDbOptions,
 ): ShardDb<LinkyDbSchema> => {
   const tableQueries = new Map<string, UntypedQuery>();
@@ -307,14 +320,44 @@ export const createEvoluShardDb = (
 
   const loadRows = (
     query: UntypedQuery,
+    table: string,
   ): Effect.Effect<ReadonlyArray<Row<Columns>>> =>
     Effect.promise(async () => {
+      const startMs = onReadSlow ? performance.now() : 0;
       const result = await loadQueryFreshWhenStale(query);
+      const queryDoneMs = onReadSlow ? performance.now() : 0;
       const cached = rowsByResult.get(result);
-      if (cached !== undefined) return cached;
+      if (cached !== undefined) {
+        if (onReadSlow) {
+          const queryMs = Math.round(queryDoneMs - startMs);
+          if (queryMs >= SLOW_READ_MS) {
+            onReadSlow({
+              table,
+              rows: cached.length,
+              queryMs,
+              mapMs: 0,
+              durationMs: queryMs,
+            });
+          }
+        }
+        return cached;
+      }
       const rows = result.flatMap((row: UntypedRow) =>
         isStoredRow(row) ? withChangeTimes(row) : [],
       );
+      if (onReadSlow) {
+        const endMs = performance.now();
+        const durationMs = Math.round(endMs - startMs);
+        if (durationMs >= SLOW_READ_MS) {
+          onReadSlow({
+            table,
+            rows: rows.length,
+            queryMs: Math.round(queryDoneMs - startMs),
+            mapMs: Math.round(endMs - queryDoneMs),
+            durationMs,
+          });
+        }
+      }
       rowsByResult.set(result, rows);
       return rows;
     });
@@ -327,7 +370,9 @@ export const createEvoluShardDb = (
   function readTable(
     table: string,
   ): Effect.Effect<ReadonlyArray<Row<Columns>>> {
-    return isTable(table) ? loadRows(tableQuery(table)) : Effect.succeed([]);
+    return isTable(table)
+      ? loadRows(tableQuery(table), table)
+      : Effect.succeed([]);
   }
 
   function readCopies<T extends LinkyTable>(
@@ -347,6 +392,7 @@ export const createEvoluShardDb = (
             "copies",
             { prepare: true },
           ),
+          table,
         ),
       ),
       (chunks) => chunks.flat(),
@@ -382,7 +428,7 @@ export const createEvoluShardDb = (
   ): Effect.Effect<ReadonlyArray<Row<Columns>>> {
     if (!isTable(table) || !isColumnOf(table, column) || values.length === 0)
       return Effect.succeed([]);
-    return loadRows(copiesWhereQuery(table, column, values, options));
+    return loadRows(copiesWhereQuery(table, column, values, options), table);
   }
 
   function readOldest<T extends LinkyTable>(
@@ -415,6 +461,7 @@ export const createEvoluShardDb = (
             "oldest",
             { prepare: true },
           ),
+          table,
         ),
       ),
       (perValue) => oldestPerValue(perValue.flat(), column, values, thenBy),
