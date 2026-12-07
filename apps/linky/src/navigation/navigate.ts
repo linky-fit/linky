@@ -1,4 +1,6 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
 import {
   router,
   useLocalSearchParams,
@@ -139,10 +141,24 @@ export const useNavigate = () => {
  * there gives way to it.
  */
 export const openTab = (kind: TabKind, tabsAtBottom: boolean): void => {
+  const startedAt = getInspectorEmissionEnabled() ? performance.now() : null;
   const path = routePath({ kind });
   if (router.canDismiss()) router.dismissAll();
   if (tabsAtBottom) router.navigate(path);
   else router.replace(path);
+  if (startedAt !== null && typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => {
+      const commitMs = Math.round(performance.now() - startedAt);
+      requestAnimationFrame(() => {
+        const paintMs = Math.round(performance.now() - startedAt);
+        reportAppLog({
+          tag: "perf.tabSwitch",
+          summary: `Tab -> ${kind} settled in ${paintMs} ms (commit ${commitMs} ms)`,
+          payload: { to: kind, tabsAtBottom, commitMs, paintMs },
+        });
+      });
+    });
+  }
 };
 
 /** Whether the tabs are the signed-in stack's bottom screen, which a cold start on a deep link leaves out. */

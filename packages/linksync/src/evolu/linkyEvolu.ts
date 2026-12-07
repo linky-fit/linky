@@ -32,6 +32,7 @@ import {
   type EvoluRuntime,
   type FailedWrite,
   type LinkyEvolu,
+  type SlowRead,
 } from "./evoluShardDb";
 import { createAccountStore } from "./firstHydration";
 import { readJson, writeJson, type KeyValueStorage } from "./keyValueStorage";
@@ -115,6 +116,7 @@ export type LinkyEvoluEvent =
   | { readonly _tag: "OwnerDeleted"; readonly ownerId: OwnerId }
   | { readonly _tag: "WriteFailed"; readonly write: FailedWrite }
   | { readonly _tag: "WriteApplied"; readonly write: AppliedWrite }
+  | { readonly _tag: "ReadSlow"; readonly read: SlowRead }
   | {
       readonly _tag: "ShardPointersRepaired";
       readonly repairs: ReadonlyArray<{
@@ -412,6 +414,7 @@ export const openLinkyStore = async (
       ...(onOwnerDeleted ? { onOwnerDeleted } : {}),
       onWriteFailed: (write) => onEvent?.({ _tag: "WriteFailed", write }),
       onWriteApplied: (write) => onEvent?.({ _tag: "WriteApplied", write }),
+      onReadSlow: (read) => onEvent?.({ _tag: "ReadSlow", read }),
     }),
     owner,
     {

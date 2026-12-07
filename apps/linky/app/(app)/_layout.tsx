@@ -5,6 +5,7 @@ import { useColorScheme } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BeaconController } from "../../src/beacon/BeaconController";
 import { ContactsTour } from "../../src/guide/ContactsTour";
+import { AppPerfMonitor } from "../../src/inspector/AppPerfMonitor";
 import { AppRail, SectionListPane } from "../../src/shell/Navigation";
 import { LaneMigrationGate } from "../../src/shell/LaneMigrationGate";
 import { PaidOverlayHost } from "../../src/shell/PaidOverlayHost";
@@ -82,6 +83,7 @@ export default function AppShell() {
             <BeaconController />
             <TiltShareWatcher />
             <ProfileShareOverlay />
+            <AppPerfMonitor />
           </Suspense>
           <Suspense fallback={null}>
             <ContactsTour />

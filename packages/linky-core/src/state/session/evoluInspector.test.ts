@@ -157,6 +157,28 @@ describe("reportLinkyEvoluEvent", () => {
     ]);
   });
 
+  it("reports slow reads as evolu.sync ReadSlow rows", () => {
+    const slow = {
+      table: "message",
+      rows: 1500,
+      queryMs: 140,
+      mapMs: 18,
+      durationMs: 158,
+    };
+    reportLinkyEvoluEvent({ _tag: "ReadSlow", read: slow });
+    expect(inspector.rows).toHaveBeenCalledWith([
+      {
+        at: expect.any(Number),
+        channel: "evolu.sync",
+        tag: "ReadSlow",
+        summary:
+          "An Evolu message read of 1500 rows took 158 ms (query 140 ms, map 18 ms)",
+        links: {},
+        payload: slow,
+      },
+    ]);
+  });
+
   it("reports nothing while the inspector is off", () => {
     inspector.enabled = false;
     reportLinkyEvoluEvent({ _tag: "AccountHydrated", owners: [app] });

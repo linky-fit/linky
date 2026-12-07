@@ -126,6 +126,18 @@ export const reportLinkyEvoluEvent = (event: LinkyEvoluEvent): void => {
         },
       ]);
       return;
+    case "ReadSlow":
+      reportInspectorRows([
+        {
+          at: Date.now(),
+          channel: "evolu.sync",
+          tag: "ReadSlow",
+          summary: `An Evolu ${event.read.table} read of ${event.read.rows} rows took ${event.read.durationMs} ms (query ${event.read.queryMs} ms, map ${event.read.mapMs} ms)`,
+          links: {},
+          payload: event.read,
+        },
+      ]);
+      return;
     case "ShardPointersRepaired":
       reportInspectorRows(
         event.repairs.map(({ repair, owner }) => ({
