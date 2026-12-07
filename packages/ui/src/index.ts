@@ -9,6 +9,7 @@ export {
   BulletList,
   Card,
   Divider,
+  GroupedSectionRow,
   Image,
   Row,
   Screen,
@@ -20,7 +21,12 @@ export {
   Text,
   TextLink,
 } from "./layout";
-export type { BulletListProps, SectionProps, TextLinkProps } from "./layout";
+export type {
+  BulletListProps,
+  GroupedSectionRowProps,
+  SectionProps,
+  TextLinkProps,
+} from "./layout";
 export { Icon } from "./icons";
 export { icons } from "./icon-set";
 export type { IconName, IconProps, IconSize } from "./icons";

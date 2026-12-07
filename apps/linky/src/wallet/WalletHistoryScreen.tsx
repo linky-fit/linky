@@ -24,6 +24,7 @@ import {
 } from "@linky-fit/linky-core/utils/formatting";
 import {
   Avatar,
+  GroupedSectionRow,
   ListRow,
   opacity,
   Pill,
@@ -40,61 +41,33 @@ import { OnchainTransferRow } from "./onchain/OnchainParts";
 import { ContactSummaryAvatar } from "./recurring/RecurringPaymentScreens";
 import { TransactionRow } from "./TransactionRow";
 
-type HistoryListItem =
-  | {
-      readonly kind: "dayHeader";
-      readonly key: string;
-      readonly atMs: number;
-    }
-  | {
-      readonly kind: "entry";
-      readonly key: string;
-      readonly entry: HistoryEntry;
-      readonly firstInDay: boolean;
-      readonly lastInDay: boolean;
-    };
+interface HistoryListItem {
+  readonly key: string;
+  readonly entry: HistoryEntry;
+  /** The day's time, set on its first entry, which carries the day's title. */
+  readonly dayAtMs: number | undefined;
+  readonly lastInDay: boolean;
+}
 
 const keyOfItem = (item: HistoryListItem) => item.key;
 
-const calendarDayKey = (atMs: number): string => {
-  const d = new Date(atMs);
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-};
-
-/**
- * Flattens entries into day-heading and row items so VirtualList mounts one
- * screenful of rows at a time instead of whole multi-dozen-row day cards.
- */
+/** One item per entry, so VirtualList mounts one screenful of rows at a time. */
 const toHistoryListItems = (
   entries: ReadonlyArray<HistoryEntry>,
 ): HistoryListItem[] => {
-  const rows: HistoryListItem[] = [];
-  let currentDayKey = "";
-  for (let i = 0; i < entries.length; i += 1) {
-    const entry = entries[i]!;
-    const atMs = historyEntryTime(entry) * 1000;
-    const dayKey = calendarDayKey(atMs);
-    const firstInDay = dayKey !== currentDayKey;
-    if (firstInDay) {
-      currentDayKey = dayKey;
-      rows.push({ kind: "dayHeader", key: `day:${dayKey}:${i}`, atMs });
-    }
-    const next = entries[i + 1];
-    const lastInDay =
-      next === undefined ||
-      calendarDayKey(historyEntryTime(next) * 1000) !== dayKey;
-    rows.push({
-      kind: "entry",
-      key:
-        entry.kind === "onchainTransfer"
-          ? `onchain:${entry.transfer.id}`
-          : `tx:${entry.item.id}`,
-      entry,
-      firstInDay,
-      lastInDay,
-    });
-  }
-  return rows;
+  const days = entries.map((entry) =>
+    new Date(historyEntryTime(entry) * 1000).toDateString(),
+  );
+  return entries.map((entry, i) => ({
+    key:
+      entry.kind === "onchainTransfer"
+        ? `onchain:${entry.transfer.id}`
+        : `tx:${entry.item.id}`,
+    entry,
+    dayAtMs:
+      days[i - 1] === days[i] ? undefined : historyEntryTime(entry) * 1000,
+    lastInDay: days[i + 1] !== days[i],
+  }));
 };
 
 function SectionHeading({ title }: { readonly title: string }) {
@@ -240,29 +213,16 @@ export function WalletHistoryScreen() {
   );
   const listItems = useMemo(() => toHistoryListItems(items), [items]);
   const renderItem = useCallback(
-    (item: HistoryListItem): ReactElement => {
-      if (item.kind === "dayHeader") {
-        return (
-          <Text
-            eyebrow
-            role="heading"
-            paddingVertical="$sm"
-            paddingHorizontal="$md"
-          >
-            {formatChatDayLabel(item.atMs, lang, t)}
-          </Text>
-        );
-      }
-      return (
-        <Stack
-          paddingHorizontal="$md"
-          backgroundColor="$surface"
-          overflow="hidden"
-          borderTopLeftRadius={item.firstInDay ? "$card" : "$none"}
-          borderTopRightRadius={item.firstInDay ? "$card" : "$none"}
-          borderBottomLeftRadius={item.lastInDay ? "$card" : "$none"}
-          borderBottomRightRadius={item.lastInDay ? "$card" : "$none"}
-          marginBottom={item.lastInDay ? "$sm" : "$none"}
+    (item: HistoryListItem): ReactElement => (
+      <Stack paddingBottom={item.lastInDay ? "$sm" : "$none"}>
+        <GroupedSectionRow
+          title={
+            item.dayAtMs === undefined
+              ? undefined
+              : formatChatDayLabel(item.dayAtMs, lang, t)
+          }
+          first={item.dayAtMs !== undefined}
+          last={item.lastInDay}
         >
           {item.entry.kind === "onchainTransfer" ? (
             <OnchainTransferRow transfer={item.entry.transfer} />
@@ -273,9 +233,9 @@ export function WalletHistoryScreen() {
               onSelect={openTransaction}
             />
           )}
-        </Stack>
-      );
-    },
+        </GroupedSectionRow>
+      </Stack>
+    ),
     [history, lang, openTransaction, t],
   );
   const header = useMemo(

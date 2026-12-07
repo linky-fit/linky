@@ -135,33 +135,76 @@ export interface SectionProps {
   grouped?: boolean | undefined;
 }
 
+function SectionTitle({
+  title,
+  grouped,
+}: {
+  readonly title: string;
+  readonly grouped: boolean;
+}) {
+  return (
+    <Text
+      eyebrow
+      role="heading"
+      paddingVertical="$sm"
+      paddingHorizontal={grouped ? "$md" : "$none"}
+    >
+      {title}
+    </Text>
+  );
+}
+
+const GroupedPanel = styled(YStack, {
+  name: "GroupedPanel",
+  gap: "$none",
+  paddingHorizontal: "$md",
+  backgroundColor: "$surface",
+  // Row highlights reach the panel's edge; its corners clip them.
+  overflow: "hidden",
+});
+
 export function Section({ title, children, grouped = false }: SectionProps) {
   return (
     <Stack gap="$xs">
-      {title ? (
-        <Text
-          eyebrow
-          role="heading"
-          paddingVertical="$sm"
-          paddingHorizontal={grouped ? "$md" : "$none"}
-        >
-          {title}
-        </Text>
-      ) : null}
+      {title ? <SectionTitle title={title} grouped={grouped} /> : null}
       {grouped ? (
-        <Stack
-          gap="$none"
-          paddingHorizontal="$md"
-          borderRadius="$card"
-          backgroundColor="$surface"
-          // Row highlights reach the card's edge; the card's corners clip them.
-          overflow="hidden"
-        >
+        <GroupedPanel borderRadius="$card">
           <GroupedSectionContext value>{children}</GroupedSectionContext>
-        </Stack>
+        </GroupedPanel>
       ) : (
         children
       )}
+    </Stack>
+  );
+}
+
+export interface GroupedSectionRowProps {
+  /** Heads the row, as a grouped `Section`'s title heads its first row. */
+  title?: string | undefined;
+  first: boolean;
+  last: boolean;
+  children: ReactNode;
+}
+
+/** One row of a grouped `Section`, for lists that render each row as its own item, like `VirtualList`. */
+export function GroupedSectionRow({
+  title,
+  first,
+  last,
+  children,
+}: GroupedSectionRowProps) {
+  const corner = (rounded: boolean) => (rounded ? "$card" : "$none");
+  return (
+    <Stack gap="$xs">
+      {title ? <SectionTitle title={title} grouped /> : null}
+      <GroupedPanel
+        borderTopLeftRadius={corner(first)}
+        borderTopRightRadius={corner(first)}
+        borderBottomLeftRadius={corner(last)}
+        borderBottomRightRadius={corner(last)}
+      >
+        <GroupedSectionContext value>{children}</GroupedSectionContext>
+      </GroupedPanel>
     </Stack>
   );
 }
