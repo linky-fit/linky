@@ -451,7 +451,7 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
   "perf.jsStall":
     "The JS thread missed frames for at least 100 ms while the app was active in the foreground. Compare its timestamp with adjacent evolu.sync, nostr.wire, cashu, and app.log rows to see what blocked the thread.",
   "perf.kvSlow":
-    "A 500 ms window of uncached synchronous native SQLite KV operations exceeded 40 ms total or 25 calls. Lists counts, timings, and sample key names without values.",
+    "A 500 ms window of uncached synchronous native SQLite KV operations exceeded 40 ms total or 25 calls. Lists read and write counts and timings, never keys or values.",
 };
 
 const describeTag = (row: CollectedInspectorRow): string => {

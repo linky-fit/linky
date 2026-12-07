@@ -11,13 +11,11 @@ const cache = new Map<string, string | null>();
 const KV_WINDOW_MS = 500;
 const KV_SLOW_MS = 40;
 const KV_SLOW_OPS = 25;
-const KV_SAMPLE_LIMIT = 8;
 
 let kvReads = 0;
 let kvReadMs = 0;
 let kvWrites = 0;
 let kvWriteMs = 0;
-let kvSampleKeys: string[] = [];
 let kvTimer: ReturnType<typeof setTimeout> | null = null;
 
 const flushKvStats = () => {
@@ -26,31 +24,26 @@ const flushKvStats = () => {
   const readMs = Math.round(kvReadMs * 10) / 10;
   const writes = kvWrites;
   const writeMs = Math.round(kvWriteMs * 10) / 10;
-  const sampleKeys = kvSampleKeys;
   kvReads = 0;
   kvReadMs = 0;
   kvWrites = 0;
   kvWriteMs = 0;
-  kvSampleKeys = [];
   if (readMs + writeMs >= KV_SLOW_MS || reads + writes >= KV_SLOW_OPS) {
     reportAppLog({
       tag: "perf.kvSlow",
       summary: `Native KV: ${reads} reads (${readMs} ms), ${writes} writes (${writeMs} ms)`,
-      payload: { reads, readMs, writes, writeMs, sampleKeys },
+      payload: { reads, readMs, writes, writeMs },
     });
   }
 };
 
-const recordKvOp = (op: "r" | "w", key: string, ms: number) => {
+const recordKvOp = (op: "r" | "w", ms: number) => {
   if (op === "r") {
     kvReads += 1;
     kvReadMs += ms;
   } else {
     kvWrites += 1;
     kvWriteMs += ms;
-  }
-  if (kvSampleKeys.length < KV_SAMPLE_LIMIT) {
-    kvSampleKeys.push(`${op}:${key}`);
   }
   if (kvTimer === null) {
     kvTimer = setTimeout(flushKvStats, KV_WINDOW_MS);
@@ -65,7 +58,7 @@ export const deviceStorage: SyncStorage = {
     const track = getInspectorEmissionEnabled();
     const startMs = track ? performance.now() : 0;
     const value = Storage.getItemSync(key);
-    if (track) recordKvOp("r", key, performance.now() - startMs);
+    if (track) recordKvOp("r", performance.now() - startMs);
     cache.set(key, value);
     return value;
   },
@@ -74,7 +67,7 @@ export const deviceStorage: SyncStorage = {
     const track = getInspectorEmissionEnabled();
     const startMs = track ? performance.now() : 0;
     Storage.setItemSync(key, value);
-    if (track) recordKvOp("w", key, performance.now() - startMs);
+    if (track) recordKvOp("w", performance.now() - startMs);
     cache.set(key, value);
   },
   removeItem: (key) => {
@@ -82,7 +75,7 @@ export const deviceStorage: SyncStorage = {
     const track = getInspectorEmissionEnabled();
     const startMs = track ? performance.now() : 0;
     Storage.removeItemSync(key);
-    if (track) recordKvOp("w", key, performance.now() - startMs);
+    if (track) recordKvOp("w", performance.now() - startMs);
     cache.set(key, null);
   },
   keys: () => Storage.getAllKeysSync(),
