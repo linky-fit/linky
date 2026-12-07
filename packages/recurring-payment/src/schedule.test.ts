@@ -21,6 +21,25 @@ const utc = (
 // 2026 DST in Prague: starts 03-29 01:00Z (CET → CEST), ends 10-25 01:00Z.
 describe("recurringSchedule", () => {
   describe("recurringDueAt", () => {
+    it("adds hours to the instant regardless of zone", () => {
+      const anchor = utc(2026, 3, 28, 23, 15);
+      expect(
+        recurringDueAt(anchor, { unit: "hour", count: 6 }, 1, PRAGUE),
+      ).toBe(anchor + 6 * 3600);
+      expect(
+        recurringDueAt(anchor, { unit: "hour", count: 6 }, 0, PRAGUE),
+      ).toBe(anchor);
+    });
+
+    it("keeps the wall clock across a DST end for weekly steps", () => {
+      const anchor = utc(2026, 10, 20, 16, 30); // Tue 18:30 CEST
+      expect(
+        recurringDueAt(anchor, { unit: "week", count: 1 }, 1, PRAGUE),
+      ).toBe(
+        utc(2026, 10, 27, 17, 30), // Tue 18:30 CET
+      );
+    });
+
     it("keeps the wall clock across a DST start for daily steps", () => {
       const anchor = utc(2026, 3, 28, 8); // 09:00 CET
       expect(recurringDueAt(anchor, { unit: "day", count: 1 }, 1, PRAGUE)).toBe(
