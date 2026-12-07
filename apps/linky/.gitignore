@@ -2,4 +2,5 @@
 dist/
 /ios/
 /android/
+/keys/
 /modules/*/android/build/

@@ -208,7 +208,19 @@ const config: ExpoConfig = {
     "react-native-quick-crypto",
     // The push service names this channel in every push; nativePush.native.ts creates it.
     ["expo-notifications", { defaultChannel: "linky_messages" }],
+    "expo-updates",
   ],
+  runtimeVersion: {
+    policy: "fingerprint",
+  },
+  updates: {
+    url: "https://u.expo.dev/4343b9b1-231e-47d8-93d2-61fc8b74c0c7",
+    codeSigningCertificate: "./certs/certificate.pem",
+    codeSigningMetadata: {
+      keyid: "main",
+      alg: "rsa-v1_5-sha256",
+    },
+  },
   owner: "qplatby",
   extra: { eas: { projectId: "4343b9b1-231e-47d8-93d2-61fc8b74c0c7" } },
 };
