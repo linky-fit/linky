@@ -1,11 +1,11 @@
 import { Result, Schema } from "effect";
-import { verifyEvent } from "nostr-tools";
 import { Pubkey, WrapId } from "../domain/primitives";
 import {
   LINKY_PUSH_MARKER_TAG,
   LINKY_PUSH_MARKER_VALUE,
 } from "../internal/giftWrap";
 import { SignedWrapEvent, tagValues } from "../internal/nostrEvent";
+import { verifyNostrEvent } from "../internal/secp256k1";
 
 export type PushWrapFailure =
   | "malformed-event"
@@ -60,7 +60,7 @@ export const decodePushWrap = (
     if (wrap.kind !== 1059) {
       return yield* Result.fail<PushWrapFailure>("wrong-kind");
     }
-    if (!verifyEvent(wrap)) {
+    if (!verifyNostrEvent(wrap)) {
       return yield* Result.fail<PushWrapFailure>("invalid-signature");
     }
 

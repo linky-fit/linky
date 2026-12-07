@@ -1,7 +1,13 @@
 import { extract as hkdfExtract } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
-import { getPublicKey as nobleGetPublicKey } from "nostr-tools";
+import {
+  getEventHash,
+  getPublicKey as nobleGetPublicKey,
+  verifiedSymbol,
+  verifyEvent as nobleVerifyEvent,
+} from "nostr-tools";
+import type { Event as NostrToolsEvent } from "nostr-tools";
 import { getConversationKey as nobleGetConversationKey } from "nostr-tools/nip44";
 
 const NIP44_V2_SALT = utf8ToBytes("nip44-v2");
@@ -88,4 +94,59 @@ export const nip44ConversationKey = (
     }
   }
   return nobleGetConversationKey(secretKey, pubkeyHex);
+};
+
+const MAX_VERIFIED_EVENTS = 10_000;
+// Maps verified event.id -> `${pubkey}:${sig}` so cross-relay duplicates and
+// post-resume replays skip repeated BIP-340 Schnorr checks (~100 ms on Hermes).
+const verifiedEventSignatures = new Map<string, string>();
+
+const hasVerifiedFlag = (
+  event: NostrToolsEvent,
+): event is NostrToolsEvent & { [verifiedSymbol]?: boolean } =>
+  verifiedSymbol in event;
+
+/**
+ * Verifies a Nostr event's id hash and BIP-340 signature, caching verified
+ * `(id, pubkey, sig)` tuples across relay duplicates and app resumes. A cached
+ * match still recomputes SHA-256 (`getEventHash`) so tampered content with a
+ * reused id is always rejected.
+ */
+export const verifyNostrEvent = (
+  event: NostrToolsEvent,
+  verify: (event: NostrToolsEvent) => boolean = nobleVerifyEvent,
+): boolean => {
+  if (hasVerifiedFlag(event) && event[verifiedSymbol] === true) return true;
+  const sigKey = `${event.pubkey}:${event.sig}`;
+  if (verifiedEventSignatures.get(event.id) === sigKey) {
+    try {
+      if (getEventHash(event) === event.id) {
+        if (Object.isExtensible(event)) {
+          Object.defineProperty(event, verifiedSymbol, {
+            value: true,
+            configurable: true,
+            writable: true,
+          });
+        }
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+  const valid = verify(event);
+  if (valid) {
+    if (verifiedEventSignatures.size >= MAX_VERIFIED_EVENTS) {
+      const oldest = verifiedEventSignatures.keys().next().value;
+      if (oldest !== undefined) verifiedEventSignatures.delete(oldest);
+    }
+    verifiedEventSignatures.set(event.id, sigKey);
+  }
+  return valid;
+};
+
+/** Clears the in-memory verified-signature cache; for tests. */
+export const clearVerifiedEventCache = (): void => {
+  verifiedEventSignatures.clear();
 };

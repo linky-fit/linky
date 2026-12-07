@@ -3,6 +3,7 @@ import { SimplePool } from "nostr-tools";
 import type { Event as NostrToolsEvent, Filter } from "nostr-tools";
 import { RelayUrl } from "../domain/primitives";
 import { acquireRelayPool } from "../internal/relayPoolLifetime";
+import { verifyNostrEvent } from "../internal/secp256k1";
 import type { SignedPlainEvent, SignedWrapEvent } from "../internal/nostrEvent";
 
 export class RelayPublishResult extends Schema.Class<RelayPublishResult>(
@@ -399,9 +400,14 @@ export const makeNostrTransportSimplePool = (options?: {
       // backdated wraps for the rest of the session. A hard close instead
       // lets the inbox machine resubscribe with correct cursor-based
       // filters — resubscribe policy lives there, not in the transport.
-      acquireRelayPool(
-        () => new SimplePool({ enablePing: true, enableReconnect: false }),
-      ),
+      acquireRelayPool(() => {
+        const pool = new SimplePool({
+          enablePing: true,
+          enableReconnect: false,
+        });
+        pool.verifyEvent = (event) => verifyNostrEvent(event);
+        return pool;
+      }),
       (pool) => makeRelayPoolTransport(pool, options),
     ),
   );
