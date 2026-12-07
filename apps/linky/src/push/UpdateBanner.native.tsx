@@ -10,6 +10,7 @@ import {
   checkOtaUpdateOnForeground,
   otaUpdatesEnabled,
 } from "../platform/otaUpdate.native";
+import { takeUpdateOnNextRestart } from "../platform/restart.native";
 
 /** The phone's update prompt: a downloaded over-the-air update waits until the user takes it. */
 export function UpdateBanner() {
@@ -46,9 +47,10 @@ function OtaUpdateBanner() {
       payload: { channel: Updates.channel },
     });
     // Running work may still take leases a pending reload refuses, so the reload waits until it settles.
-    void (lifecycle.walletWorkSettled?.() ?? Promise.resolve()).then(() =>
-      lifecycle.reload(),
-    );
+    void (lifecycle.walletWorkSettled?.() ?? Promise.resolve()).then(() => {
+      takeUpdateOnNextRestart();
+      lifecycle.reload();
+    });
   };
   return (
     <Stack flexShrink={0} gap="$none" paddingTop={top}>

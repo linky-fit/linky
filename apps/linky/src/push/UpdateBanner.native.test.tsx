@@ -39,6 +39,9 @@ vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
   reportAppLog: reports,
 }));
 
+const restart = vi.hoisted(() => ({ takeUpdateOnNextRestart: vi.fn() }));
+vi.mock("../platform/restart.native", () => restart);
+
 const renderBanner = (
   reload = vi.fn(),
   walletWorkSettled = () => Promise.resolve(),
@@ -82,6 +85,7 @@ describe("a phone's UpdateBanner", () => {
     expect(reload).not.toHaveBeenCalled();
 
     await act(async () => settleWalletWork());
+    expect(restart.takeUpdateOnNextRestart).toHaveBeenCalledOnce();
     expect(reload).toHaveBeenCalledOnce();
     expect(reports).toHaveBeenCalledWith(
       expect.objectContaining({

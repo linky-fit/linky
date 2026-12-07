@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { restartApp } from "./restart.native";
 import { makeWalletWork } from "./walletWork";
 
 const native = vi.hoisted(() => ({
@@ -26,6 +25,12 @@ vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
 }));
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** A fresh module, as each launch starts without a pending update reload. */
+const loadRestart = async () => {
+  vi.resetModules();
+  return import("./restart.native");
+};
 
 describe("a phone's restart", () => {
   let frames: (() => void)[];
@@ -54,7 +59,8 @@ describe("a phone's restart", () => {
     await flush();
   };
 
-  it("reloads into the newest update only once wallet work settles, refusing new work meanwhile, with the keyboard down a frame ahead", async () => {
+  it("restarts only once wallet work settles, refusing new work meanwhile, with the keyboard down a frame ahead, on the bundle it runs", async () => {
+    const { restartApp } = await loadRestart();
     const lifecycle = makeWalletWork(restartApp);
     const release = await lifecycle.acquireWalletWorkGuard();
 
@@ -70,6 +76,16 @@ describe("a phone's restart", () => {
     expect(native.calls).toEqual(["dismissKeyboard", "waitFrame"]);
 
     await runFrame();
+    expect(native.reloadAppAsync).toHaveBeenCalledOnce();
+    expect(native.reloadAsync).not.toHaveBeenCalled();
+  });
+
+  it("reloads into the downloaded update when the restart was asked to take it", async () => {
+    const { restartApp, takeUpdateOnNextRestart } = await loadRestart();
+    takeUpdateOnNextRestart();
+    restartApp();
+    await runFrame();
+
     expect(native.calls).toEqual([
       "dismissKeyboard",
       "waitFrame",
@@ -80,6 +96,8 @@ describe("a phone's restart", () => {
 
   it("falls back to a plain reload and reports why when the update reload fails", async () => {
     native.reloadAsync.mockRejectedValue(new Error("no update to launch"));
+    const { restartApp, takeUpdateOnNextRestart } = await loadRestart();
+    takeUpdateOnNextRestart();
     restartApp();
     await runFrame();
 
@@ -97,6 +115,8 @@ describe("a phone's restart", () => {
 
   it("reloads the bundle it runs when expo-updates is disabled, as in a development build", async () => {
     native.isEnabled = false;
+    const { restartApp, takeUpdateOnNextRestart } = await loadRestart();
+    takeUpdateOnNextRestart();
     restartApp();
     await runFrame();
 
