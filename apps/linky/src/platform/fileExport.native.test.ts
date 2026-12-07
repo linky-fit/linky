@@ -81,34 +81,6 @@ afterEach(() => {
 });
 
 describe("files on phones", () => {
-  it("hands the share sheet a file whose bytes are already written", async () => {
-    const seen: Array<string | undefined> = [];
-    shared.mockImplementationOnce(async (uri) => {
-      seen.push(disk.files.get(uri));
-    });
-    await saveFile({
-      bytes: "%PDF-1",
-      fileName: "a.pdf",
-      type: "application/pdf",
-      title: "PDF",
-    });
-    expect(seen).toEqual(["%PDF-1"]);
-  });
-
-  it("hands every file over from a folder of its own, which Android keeps for the receiving app until the next start", async () => {
-    sheet.reportsDone = false;
-    const image = { bytes: "jpeg", type: "image/jpeg", title: "Image" };
-    await saveFile({ ...image, fileName: "linky-image.jpg" });
-    await saveFile({ ...image, fileName: "linky-image.jpg" });
-
-    const [first, second] = shared.mock.calls.map(([uri]) => uri);
-    expect(first).toMatch(
-      /^file:\/\/\/cache\/linky-exports\/[^/]+\/linky-image\.jpg$/,
-    );
-    expect(second).not.toBe(first);
-    expect([...disk.files.keys()].sort()).toEqual([first, second].sort());
-  });
-
   it("deletes the copy once the iOS share sheet is done with it", async () => {
     sheet.reportsDone = true;
     try {

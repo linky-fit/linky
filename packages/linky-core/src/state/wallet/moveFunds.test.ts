@@ -1,8 +1,6 @@
 import {
   Amount,
   InsufficientFunds,
-  MaxTotalExceeded,
-  MintUnreachable,
   MintUrl,
   NonNegativeAmount,
   PaymentFailed,
@@ -108,31 +106,6 @@ describe("estimateMintMove", () => {
     });
   });
 
-  it("asks linkshu for the exact estimate only when told to", async () => {
-    const { commands, linkshu } = setup();
-    const move = { sourceMint: FOREIGN_STORED, targetMint: TARGET };
-
-    await commands.estimateMintMove(move);
-    await commands.estimateMintMove(move, { exact: true });
-
-    expect(linkshu.estimateAutoswapCashu.mock.calls).toEqual([
-      [move],
-      [{ ...move, exact: true }],
-    ]);
-  });
-
-  it("reports a failed estimate with its detail", async () => {
-    const { commands, linkshu } = setup();
-    linkshu.estimateAutoswapCashu.mockRejectedValueOnce(new Error("offline"));
-
-    expect(
-      await commands.estimateMintMove({
-        sourceMint: FOREIGN_STORED,
-        targetMint: TARGET,
-      }),
-    ).toEqual({ _tag: "Failed", detail: "offline" });
-  });
-
   it("tells a source that cannot pay the move and its fees apart", async () => {
     const { commands, linkshu } = setup();
     linkshu.estimateAutoswapCashu.mockResolvedValueOnce(
@@ -191,23 +164,6 @@ describe("moveMintFunds", () => {
     });
   });
 
-  it("reports a melt that refused its maximum total in fixed words", async () => {
-    const { commands } = setup({
-      autoswapCashu: async () =>
-        Result.fail(
-          new MaxTotalExceeded({
-            mint: MintUrl.make(FOREIGN_STORED),
-            total: Amount.make(29),
-            maxTotal: Amount.make(28),
-          }),
-        ),
-    });
-    expect(await commands.moveMintFunds(move)).toEqual({
-      _tag: "Failed",
-      detail: "The payment now costs more than confirmed; nothing was sent",
-    });
-  });
-
   it("drops a move started while another wallet operation runs", async () => {
     const { commands, linkshu, ops } = setup();
     let finish = () => {};
@@ -238,45 +194,12 @@ describe("meltToDefaultMint", () => {
     });
   });
 
-  it("reports the swept balance while the claim is pending", async () => {
-    const { commands } = setup({
-      autoswapCashu: async () => Result.fail(paymentFailedAt(TARGET)),
-    });
-    expect(await commands.meltToDefaultMint()).toEqual({
-      _tag: "ClaimPending",
-      amount: 80,
-    });
-  });
-
   it("is unavailable while no other mint holds funds", async () => {
     const { commands, linkshu } = setup({ balances: { [TARGET]: 10 } });
     expect(await commands.meltToDefaultMint()).toEqual({
       _tag: "Unavailable",
     });
     expect(linkshu.autoswapCashu).not.toHaveBeenCalled();
-  });
-
-  it("refuses a default mint without a url", async () => {
-    const { commands } = setup({ defaultMint: " " });
-    expect(await commands.meltToDefaultMint()).toEqual({
-      _tag: "InvalidTarget",
-    });
-  });
-
-  it("fails with the claim's error", async () => {
-    const { commands } = setup({
-      autoswapCashu: async () =>
-        Result.fail(
-          new MintUnreachable({
-            mint: MintUrl.make(FOREIGN_STORED),
-            detail: "offline",
-          }),
-        ),
-    });
-    expect(await commands.meltToDefaultMint()).toEqual({
-      _tag: "Failed",
-      detail: expect.any(String),
-    });
   });
 });
 
@@ -330,25 +253,6 @@ describe("moveConfirmedMintFunds", () => {
     });
   });
 
-  it("moves exactly the confirmed amount while the source still holds it", async () => {
-    const { commands, linkshu } = setup({
-      balances: { [TARGET]: 10, [FOREIGN_STORED]: 30 },
-    });
-
-    await commands.moveConfirmedMintFunds({
-      ...sweep,
-      amountSat: 25,
-      maxFromSource: 28,
-    });
-
-    expect(linkshu.autoswapCashu).toHaveBeenCalledWith({
-      sourceMint: FOREIGN_STORED,
-      targetMint: TARGET,
-      amountSat: 25,
-      maxFromSourceSat: 28,
-    });
-  });
-
   it("asks again when fresh fees would take more than the confirmed total", async () => {
     // linkshu refuses an attempt priced above maxFromSource before its melt.
     const { commands, linkshu } = setup({
@@ -372,28 +276,6 @@ describe("moveConfirmedMintFunds", () => {
     expect(linkshu.autoswapCashu).toHaveBeenCalledWith(
       expect.objectContaining({ amountSat: 25, maxFromSourceSat: 28 }),
     );
-  });
-
-  it("asks again when the melt refused the confirmed total before sending", async () => {
-    // The source's proofs changed after linkshu's check; its melt sent nothing.
-    const { commands } = setup({
-      autoswapCashu: async () =>
-        Result.fail(
-          new MaxTotalExceeded({
-            mint: MintUrl.make(FOREIGN_STORED),
-            total: Amount.make(29),
-            maxTotal: Amount.make(28),
-          }),
-        ),
-    });
-
-    expect(
-      await commands.moveConfirmedMintFunds({
-        ...sweep,
-        amountSat: 25,
-        maxFromSource: 28,
-      }),
-    ).toMatchObject({ _tag: "Changed" });
   });
 
   it.each([

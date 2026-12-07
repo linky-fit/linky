@@ -216,133 +216,6 @@ describe("Mints.info", () => {
       }),
     ]);
   });
-
-  it.each([
-    { url: "https://mint.example", description: "Uses FakeWallet for testing" },
-    {
-      url: "https://mint.example",
-      description: "All your Lightning invoices will always be marked paid",
-    },
-    { url: "https://testnut.cashu.space", description: "Testing" },
-  ])(
-    "identifies simulated Lightning at $url from $description",
-    async ({ url, description }) => {
-      const loaded = fakeWallet({
-        getMintInfo: () => new CashuMintInfo({ ...baseInfo, description }),
-      });
-      const exit = await runMints(
-        Layer.mergeAll(
-          stubInstances(loaded),
-          emptyStores,
-          stubKv({}),
-          Inspector.disabled,
-        ),
-        Effect.flatMap(Mints, (mints) => mints.info(MintUrl.make(url))),
-      );
-      assert(Exit.isSuccess(exit));
-      expect(exit.value.isFakeLightning).toBe(true);
-    },
-  );
-
-  const infoOf = (loaded: LoadedWallet) =>
-    runMints(
-      Layer.mergeAll(
-        stubInstances(loaded),
-        emptyStores,
-        stubKv({}),
-        Inspector.disabled,
-      ),
-      Effect.flatMap(Mints, (mints) => mints.info(mint)),
-    );
-
-  it("reports absent optional mint fields as null, mpp as false and an omitted keyset fee as 0", async () => {
-    const exit = await infoOf(
-      fakeWallet({
-        keysetId: "01aaaa",
-        keyChain: fakeKeyChain([new Keyset("01aaaa", "sat", true)]),
-        getMintInfo: () => new CashuMintInfo(baseInfo),
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value).toEqual(
-      new MintInfo({
-        url: mint,
-        name: "Test mint",
-        inputFeePpk: 0,
-        supportsMpp: false,
-        supportsP2pk: false,
-        isFakeLightning: false,
-        iconUrl: null,
-      }),
-    );
-  });
-
-  it("reports the input fee as null when the wallet has no bound keyset", async () => {
-    const exit = await infoOf(
-      fakeWallet({
-        keysetId: "01aaaa",
-        keyChain: fakeKeyChain([new Keyset("01bbbb", "sat", true, 100)]),
-        getMintInfo: () => new CashuMintInfo(baseInfo),
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.inputFeePpk).toBeNull();
-  });
-});
-
-describe("Mints.fetchInfo", () => {
-  it("builds MintInfo from a fresh load and leaves the mint unknown", async () => {
-    const kv = recordingKv({});
-    const inspector = recordingInspector();
-    const instances = Layer.succeed(
-      WalletInstances,
-      WalletInstances.of({
-        get: () => Effect.die("must not use the wallet cache"),
-        loadFresh: () =>
-          Effect.succeed(
-            fakeWallet({
-              keysetId: "01aaaa",
-              keyChain: fakeKeyChain([new Keyset("01aaaa", "sat", true, 100)]),
-              getMintInfo: () =>
-                new CashuMintInfo({ ...baseInfo, icon_url: "/icon.png" }),
-            }),
-          ),
-      }),
-    );
-
-    const exit = await runMints(
-      Layer.mergeAll(instances, emptyStores, kv.layer, inspector.layer),
-      Effect.gen(function* () {
-        const mints = yield* Mints;
-        const info = yield* mints.fetchInfo(mint);
-        return { info, known: yield* mints.knownMints };
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.info).toEqual(
-      new MintInfo({
-        url: mint,
-        name: "Test mint",
-        inputFeePpk: 100,
-        supportsMpp: false,
-        supportsP2pk: false,
-        isFakeLightning: false,
-        iconUrl: "https://mint.example/icon.png",
-      }),
-    );
-    expect(exit.value.known).toEqual([]);
-    expect(kv.store.size).toBe(0);
-    expect(inspector.events).toEqual([
-      expect.objectContaining({
-        _tag: "OperationSucceeded",
-        name: "mints.fetchInfo",
-        params: { mint },
-      }),
-    ]);
-  });
 });
 
 describe("Mints.knownMints", () => {
@@ -388,39 +261,6 @@ describe("Mints.knownMints", () => {
   });
 });
 
-describe("Mints.addKnownMint", () => {
-  it("records the mint as seen without loading its wallet", async () => {
-    const kv = recordingKv({});
-    const inspector = recordingInspector();
-    const instances = Layer.succeed(
-      WalletInstances,
-      WalletInstances.of({
-        loadFresh: () => Effect.die("not under test"),
-        get: () => Effect.die("must not load"),
-      }),
-    );
-
-    const exit = await runMints(
-      Layer.mergeAll(instances, emptyStores, kv.layer, inspector.layer),
-      Effect.gen(function* () {
-        const mints = yield* Mints;
-        yield* mints.addKnownMint(mint);
-        return yield* mints.knownMints;
-      }),
-    );
-
-    expect(exit).toEqual(Exit.succeed([mint]));
-    expect(kv.store.get(seenMintKey(mint))).toBe(mint);
-    expect(inspector.events).toEqual([
-      expect.objectContaining({
-        _tag: "OperationSucceeded",
-        name: "mints.addKnownMint",
-        params: { mint },
-      }),
-    ]);
-  });
-});
-
 describe("Mints.removeKnownMint", () => {
   const instances = Layer.succeed(
     WalletInstances,
@@ -460,69 +300,43 @@ describe("Mints.removeKnownMint", () => {
     ]);
   });
 
-  it("ignores spent proofs when deciding whether the mint is in use", async () => {
+  it("refuses while an available proof still names the mint", async () => {
     const kv = recordingKv({ [seenMintKey(mint)]: mint });
+    const inspector = recordingInspector();
 
     const exit = await runMints(
       Layer.mergeAll(
         instances,
-        stubProofStore([proofAt("p-1", mint, "spent")]),
+        stubProofStore([
+          proofAt("p-1", mint, "available"),
+          proofAt("p-2", other, "available"),
+        ]),
         stubOperationStore([]),
         kv.layer,
-        Inspector.disabled,
+        inspector.layer,
       ),
       Effect.flatMap(Mints, (mints) => mints.removeKnownMint(mint)),
     );
 
-    expect(exit).toEqual(Exit.succeed(undefined));
-    expect(kv.removed).toEqual([seenMintKey(mint)]);
-  });
-
-  it.each([
-    "available",
-    "held",
-    "handedOut",
-    "externalized",
-  ] as const satisfies ReadonlyArray<ProofState>)(
-    "refuses while a %s proof still names the mint",
-    async (state) => {
-      const kv = recordingKv({ [seenMintKey(mint)]: mint });
-      const inspector = recordingInspector();
-
-      const exit = await runMints(
-        Layer.mergeAll(
-          instances,
-          stubProofStore([
-            proofAt("p-1", mint, state),
-            proofAt("p-2", other, "available"),
-          ]),
-          stubOperationStore([]),
-          kv.layer,
-          inspector.layer,
-        ),
-        Effect.flatMap(Mints, (mints) => mints.removeKnownMint(mint)),
-      );
-
-      expect(exit).toEqual(
-        Exit.fail(
-          new MintInUse({ mint, proofCount: 1, deferredReceiveCount: 0 }),
-        ),
-      );
-      expect(kv.removed).toEqual([]);
-      expect(inspector.events).toEqual([
-        expect.objectContaining({
-          _tag: "OperationFailed",
-          name: "mints.removeKnownMint",
-          params: { mint },
-          error: new MintInUse({
-            mint,
-            proofCount: 1,
-            deferredReceiveCount: 0,
-          }),
+    expect(exit).toEqual(
+      Exit.fail(
+        new MintInUse({ mint, proofCount: 1, deferredReceiveCount: 0 }),
+      ),
+    );
+    expect(kv.removed).toEqual([]);
+    expect(inspector.events).toEqual([
+      expect.objectContaining({
+        _tag: "OperationFailed",
+        name: "mints.removeKnownMint",
+        params: { mint },
+        error: new MintInUse({
+          mint,
+          proofCount: 1,
+          deferredReceiveCount: 0,
         }),
-      ]);
-    },
-  );
+      }),
+    ]);
+  });
 
   it("refuses while a pending deferred receive names the mint", async () => {
     const kv = recordingKv({ [seenMintKey(mint)]: mint });

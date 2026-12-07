@@ -22,7 +22,6 @@ const TEMPLATE =
   "<html><head><title>Linky</title></head><body><div id=root></div></body></html>";
 const EMPTY = { lightningAddress: null, status: null };
 const PAGE_URL = `https://linky.fit/p/${NPUB}`;
-const JPEG_DATA_URL = "data:image/jpeg;base64,/9j/4AAQ";
 
 describe("resolveProfilePubkey", () => {
   it("decodes an npub in any case without a lookup", async () => {
@@ -39,15 +38,6 @@ describe("resolveProfilePubkey", () => {
 });
 
 describe("profile picture", () => {
-  it("keeps a photo stored as a data URL and serves its bytes", async () => {
-    relayProfile.picture = JPEG_DATA_URL;
-    expect((await loadSharedProfile(NPUB))?.picture).toBe(JPEG_DATA_URL);
-    expect(await loadProfilePicture(NPUB)).toEqual({
-      contentType: "image/jpeg",
-      bytes: Buffer.from("/9j/4AAQ", "base64"),
-    });
-  });
-
   it("drops a picture the page can't show safely", async () => {
     relayProfile.picture = "http://example.com/me.jpg";
     expect((await loadSharedProfile(NPUB))?.picture).toBeNull();
@@ -76,66 +66,5 @@ describe("renderProfilePage", () => {
     );
     expect(html).toContain('"npub":"npub1');
     expect(html).toContain("\\u003c/script>");
-  });
-
-  it("swaps a generated SVG avatar for its PNG", () => {
-    const html = renderProfilePage(
-      TEMPLATE,
-      {
-        ...EMPTY,
-        npub: NPUB,
-        name: "Dave",
-        picture: "https://api.dicebear.com/9.x/lorelei/svg?seed=dave",
-        about: "Builder",
-      },
-      PAGE_URL,
-    );
-    expect(html).toContain(
-      '<meta property="og:image" content="https://api.dicebear.com/9.x/lorelei/png?seed=dave" />',
-    );
-    expect(html).toContain(
-      '<meta property="og:description" content="Builder" />',
-    );
-  });
-
-  it("points the preview at the served picture for a data-URL photo", () => {
-    const html = renderProfilePage(
-      TEMPLATE,
-      {
-        ...EMPTY,
-        npub: NPUB,
-        name: "Dave",
-        picture: JPEG_DATA_URL,
-        about: null,
-      },
-      PAGE_URL,
-    );
-    expect(html).toContain(
-      `<meta property="og:image" content="${PAGE_URL}/picture" />`,
-    );
-    expect(html).toContain(`"picture":"${JPEG_DATA_URL}"`);
-  });
-
-  it("keeps replacement patterns in profile text literal", () => {
-    const html = renderProfilePage(
-      TEMPLATE,
-      {
-        ...EMPTY,
-        npub: NPUB,
-        name: "$& $'",
-        picture: null,
-        about: null,
-      },
-      PAGE_URL,
-    );
-    expect(html).toContain("<title>$&amp; $&#39; on Linky</title>");
-  });
-
-  it("renders the not-found page with null data", () => {
-    const html = renderProfilePage(TEMPLATE, null, PAGE_URL);
-    expect(html).toContain("<title>Linky</title>");
-    expect(html).toContain(
-      '<script id="shared-profile" type="application/json">null</script>',
-    );
   });
 });

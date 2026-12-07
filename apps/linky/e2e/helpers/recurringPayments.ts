@@ -36,7 +36,6 @@ interface Account {
 interface BootOptions {
   identity?: SeedIdentity;
   hidden?: boolean;
-  fiat?: boolean;
   inspector?: boolean;
 }
 type BootAccount = (label: string, options?: BootOptions) => Promise<Account>;
@@ -62,7 +61,7 @@ export const test = base.extend<{ bootAccount: BootAccount }>({
         await setBaseStorage(page);
         await setSeedLoginStorage(page, identity);
         await page.addInitScript(
-          ({ hidden, fiat, inspector }) => {
+          ({ hidden, inspector }) => {
             Object.defineProperty(document, "visibilityState", {
               configurable: true,
               get: () => (hidden ? "hidden" : "visible"),
@@ -72,11 +71,6 @@ export const test = base.extend<{ bootAccount: BootAccount }>({
               get: () => hidden,
             });
             try {
-              if (fiat)
-                localStorage.setItem(
-                  "linky.display_allowed_currencies.v1",
-                  JSON.stringify(["sat", "czk"]),
-                );
               if (inspector) {
                 localStorage.setItem("linky.inspector_enabled", "true");
                 localStorage.setItem("linky.inspector_logs_enabled", "true");
@@ -87,7 +81,6 @@ export const test = base.extend<{ bootAccount: BootAccount }>({
           },
           {
             hidden: options.hidden ?? false,
-            fiat: options.fiat ?? false,
             inspector: options.inspector ?? false,
           },
         );
@@ -174,11 +167,8 @@ export const expectHistory = async (page: Page): Promise<void> => {
 };
 
 /** Saves the open form; its first payment stays hours ahead until `makeDue` moves it. */
-export const saveOrder = async (
-  page: Page,
-  amount = ORDER_SAT,
-): Promise<void> => {
-  await enterAmount(page, amount);
+export const saveOrder = async (page: Page): Promise<void> => {
+  await enterAmount(page, ORDER_SAT);
   await page.getByRole("radio", { name: "Daily", exact: true }).click();
   await page
     .getByLabel("First payment", { exact: true })

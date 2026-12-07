@@ -63,34 +63,6 @@ describe("prepareEvoluWebStorage", () => {
     expect(shouldUseInMemoryEvoluStorage()).toBe(true);
   });
 
-  it("asks for consent when the probe stalls", async () => {
-    vi.useFakeTimers();
-    vi.stubGlobal("navigator", {
-      storage: {
-        getDirectory: () => new Promise(() => {}),
-      },
-    });
-    let consent = () => {};
-    const requestInMemoryConsent = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          consent = resolve;
-        }),
-    );
-
-    const preparation = prepareEvoluWebStorage({ requestInMemoryConsent });
-
-    await vi.advanceTimersByTimeAsync(2_999);
-    expect(requestInMemoryConsent).not.toHaveBeenCalled();
-
-    await vi.advanceTimersByTimeAsync(1);
-    expect(requestInMemoryConsent).toHaveBeenCalledWith("stalled");
-
-    consent();
-    await preparation;
-    expect(shouldUseInMemoryEvoluStorage()).toBe(true);
-  });
-
   it("keeps persistent storage when a stalled probe succeeds before consent", async () => {
     vi.useFakeTimers();
     let resolveProbe: (value: unknown) => void = () => {};

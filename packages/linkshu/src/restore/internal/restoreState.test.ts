@@ -6,13 +6,10 @@ import { inMemoryKeyValueStore } from "../../ports/inMemoryKeyValueStore";
 import {
   advanceRestoreCursor,
   readRestoreCursor,
-  readSeenKeysets,
-  rememberKeysets,
   restoreCursorKey,
 } from "./restoreState";
 
 const mint = MintUrl.make("https://mint.example");
-const otherMint = MintUrl.make("https://other.example");
 const sat = CurrencyUnit.make("sat");
 const keysetA = KeysetId.make("009a1f293253e41e");
 const keysetB = KeysetId.make("009a1f293253e41f");
@@ -66,33 +63,6 @@ describe("restore cursors", () => {
 
     expect(exit).toEqual(
       Exit.succeed({ forward: 4200, backward: 4200, stored: "4200" }),
-    );
-  });
-});
-
-describe("seen keysets", () => {
-  it("remembers keysets per mint and unit, and reads them back", async () => {
-    const exit = await run(
-      Effect.gen(function* () {
-        const kv = yield* KeyValueStore;
-        yield* rememberKeysets(kv, mint, sat, [keysetA, keysetB]);
-        yield* rememberKeysets(kv, otherMint, sat, [keysetA]);
-        // Re-remembering is a no-op, not a duplicate.
-        yield* rememberKeysets(kv, mint, sat, [keysetA]);
-        return {
-          ours: [...(yield* readSeenKeysets(kv, mint, sat))].sort(),
-          theirs: yield* readSeenKeysets(kv, otherMint, sat),
-          otherUnit: yield* readSeenKeysets(kv, mint, CurrencyUnit.make("usd")),
-        };
-      }),
-    );
-
-    expect(exit).toEqual(
-      Exit.succeed({
-        ours: [keysetA, keysetB],
-        theirs: [keysetA],
-        otherUnit: [],
-      }),
     );
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ShardSummary } from "../react/useLinksync";
-import { filterRowsToVisibleShards, scopeOfTable } from "./shardTables";
+import { filterRowsToVisibleShards } from "./shardTables";
 
 const shards: ShardSummary[] = [
   {
@@ -13,13 +13,6 @@ const shards: ShardSummary[] = [
 ];
 
 describe("shardTables", () => {
-  it("knows which scope a table belongs to", () => {
-    expect(scopeOfTable("message")).toBe("messages");
-    expect(scopeOfTable("cashuProof")).toBe("cashu");
-    expect(scopeOfTable("shardPointer")).toBe("meta");
-    expect(scopeOfTable("nostrMessage")).toBeNull();
-  });
-
   it("keeps the rows of visible shards and every row of a legacy table", () => {
     const rows = [{ ownerId: "m0" }, { ownerId: "m1" }, { ownerId: "m2" }];
     expect(

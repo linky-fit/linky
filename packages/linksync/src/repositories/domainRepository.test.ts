@@ -40,42 +40,6 @@ describe("domainTableRepository", () => {
     expect(runNow(db.readTable("contact"))[0]?.nameSetByUser).toBeNull();
   });
 
-  it("omits undefined optional fields on insert while preserving explicit null", () => {
-    const { store } = linkyStore();
-    const listings = domainTableRepository(store, "contacts", "listing");
-    const id = createId<"Listing">();
-
-    runNow(
-      listings.insert({
-        id,
-        createdAtSec: 1_000,
-        side: "offer",
-        title: "Eggs",
-        amount: "100",
-        currency: "CZK",
-        unit: "dozen",
-        description: "Fresh from the garden",
-      }),
-    );
-    expect(runNow(listings.byId(id))?.description).toBe(
-      "Fresh from the garden",
-    );
-
-    runNow(
-      listings.insert({
-        id,
-        createdAtSec: 2_000,
-        side: "offer",
-        title: "Eggs",
-        amount: "100",
-        currency: "CZK",
-        unit: "dozen",
-        description: null,
-      }),
-    );
-    expect(runNow(listings.byId(id))?.description).toBeNull();
-  });
-
   it("fails with ShardDbError on invalid column values", () => {
     const { store } = linkyStore();
     const contacts = domainTableRepository(store, "contacts", "contact");

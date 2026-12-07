@@ -61,26 +61,6 @@ describe("paysAddress", () => {
 });
 
 describe("depositStatus", () => {
-  it("reports nothing for an address no transaction pays", () => {
-    expect(
-      depositStatus({
-        address,
-        transactions: [tx("a", [[other, 1]], 100)],
-        tipHeight: 105,
-      }),
-    ).toEqual({ receivedSat: 0, confirmations: 0, txids: [] });
-  });
-
-  it("counts a transaction in the tip block as one confirmation", () => {
-    expect(
-      depositStatus({
-        address,
-        transactions: [tx("a", [[address, 100_000]], 105)],
-        tipHeight: 105,
-      }),
-    ).toEqual({ receivedSat: 100_000, confirmations: 1, txids: ["a"] });
-  });
-
   it("sums several deposits and takes the least confirmed", () => {
     expect(
       depositStatus({
@@ -214,22 +194,15 @@ describe("makeEsploraClient", () => {
     });
   });
 
-  const failure = (
-    route: { readonly status?: number; readonly body: string } | null,
-  ) => {
-    const url = `${base}/blocks/tip/height`;
-    const { fetch } = fakeFetch(route === null ? {} : { [url]: route });
+  const failure = (route: {
+    readonly status?: number;
+    readonly body: string;
+  }) => {
+    const { fetch } = fakeFetch({ [`${base}/blocks/tip/height`]: route });
     return Effect.runPromise(
       Effect.flip(makeEsploraClient({ baseUrl: base, fetch }).tipHeight()),
     );
   };
-
-  it("fails with EsploraError when the request fails", async () => {
-    await expect(failure(null)).resolves.toMatchObject({
-      _tag: "EsploraError",
-      message: "Error: offline",
-    });
-  });
 
   it("fails with EsploraError and the status for a non-2xx answer", async () => {
     await expect(

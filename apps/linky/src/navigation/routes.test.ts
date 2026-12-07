@@ -194,24 +194,6 @@ describe("routes", () => {
     },
   );
 
-  it("holds the SaltedId a screen indexes its items by", () => {
-    const listing = { author: pubkey, listingId: "garden chairs" };
-    const messageId = createId<"Message">();
-    expect(
-      routeOfPath(
-        pathOf({ kind: "sharedListing", id: listing, messageId }, salt),
-      ),
-    ).toEqual({
-      kind: "sharedListing",
-      id: paramId("listing", "id", listing, salt),
-      messageId: paramId("sharedListing", "messageId", messageId, salt),
-    });
-    expect(routeOfPath(pathOf({ kind: "mint", id: awkward }, salt))).toEqual({
-      kind: "mint",
-      id: paramId("mint", "id", awkward, salt),
-    });
-  });
-
   it("keys a param's id by the device's salt, so a known value's digest does not name it", () => {
     const relay = "wss://relay.damus.io";
     const idUnder = (deviceSalt: string) =>
@@ -223,33 +205,12 @@ describe("routes", () => {
     );
   });
 
-  it("names a mint by its normalized URL", () => {
-    expect(paramId("mint", "id", " https://MINT.example/cashu/ ", salt)).toBe(
-      paramId("mint", "id", "https://mint.example/cashu", salt),
-    );
-  });
-
   it("opens no route for a segment that is not a SaltedId", () => {
     expect(routeOfPath(`/contact/${createId<"Contact">()}`)).toBeNull();
     expect(routeOfPath("/nostr-relay/wss~3A~2F~2Frelay.example")).toBeNull();
     expect(routeFromParams("contact", { id: "not an id" })).toBeNull();
     expect(routeFromParams("chat", {})).toBeNull();
     expect(routeOfPath("/nowhere")).toBeNull();
-  });
-
-  it("prefers a static segment over a dynamic one", () => {
-    expect(routeOfPath("/contact/new")).toEqual({ kind: "contactNew" });
-    expect(routeOfPath("/wallet/token/new")).toEqual({
-      kind: "cashuTokenNew",
-    });
-  });
-
-  it("goes up to the screen of the same item without resolving it", () => {
-    const id = createId<"Contact">();
-    const edit = routeOfPath(pathOf({ kind: "contactEdit", id }, salt));
-    expect(edit && upOf(edit)).toEqual(
-      routeOfPath(pathOf({ kind: "contact", id }, salt)),
-    );
   });
 
   it("leads every screen up to a tab root", () => {

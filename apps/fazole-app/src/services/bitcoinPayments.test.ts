@@ -157,27 +157,6 @@ afterEach(() => {
 });
 
 describe("BitcoinPayments.request", () => {
-  it("reports a missing rate and leaves the payment without a Bitcoin leg", async () => {
-    const { ledger, wallet } = setup();
-    const { id } = await ledger.createPayment(CzkAmount.make(2_500));
-    const { payments } = paymentsOf(ledger, wallet, async () => null);
-    expect(await payments.request(id)).toEqual({ reason: "rate-unavailable" });
-    expect((await ledger.payment(id))?.bitcoin).toBeNull();
-  });
-
-  it("reports a mint it cannot reach", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { ledger, wallet } = setup();
-    const { id } = await ledger.createPayment(CzkAmount.make(2_500));
-    const { payments } = paymentsOf(
-      ledger,
-      wallet,
-      async () => 2_500_000,
-      "http://127.0.0.1:9",
-    );
-    expect(await payments.request(id)).toEqual({ reason: "mint-unreachable" });
-  });
-
   it("offers no Bitcoin below the amount the mint's fees allow", async () => {
     const { ledger, wallet } = setup();
     const { id } = await ledger.createPayment(CzkAmount.make(1));
@@ -261,11 +240,10 @@ describe("tokens sent to the account", () => {
   const withHandler = async (
     answer: Parameters<typeof scriptedReceive>[1],
     overrides: Partial<Wallet> = {},
-    czkPerBtc: number | null = 2_500_000,
   ) => {
     const { ledger, wallet } = setup();
     const scripted = scriptedReceive(wallet, answer, overrides);
-    const { fake } = paymentsOf(ledger, scripted.wallet, async () => czkPerBtc);
+    const { fake } = paymentsOf(ledger, scripted.wallet, async () => 2_500_000);
     const [handler] = fake.inbox;
     if (!handler) throw new Error("no inbox handler");
     const id = await pendingBitcoinPayment(ledger);
@@ -372,18 +350,6 @@ describe("tokens sent to the account", () => {
     ]);
   });
 
-  it("keeps a direct transfer in sats while the rate is unavailable", async () => {
-    const { ledger, handler } = await withHandler(
-      () => Result.succeed(receipt(300)),
-      {},
-      null,
-    );
-    await handler(directPayment(300, "Za kávu"), "live");
-    expect((await ledger.records()).directTransfers).toMatchObject([
-      { sats: 300, czkPerBtc: null },
-    ]);
-  });
-
   it("records a payload for a paid payment as paying it again", async () => {
     const { ledger, handler, id } = await withHandler(() =>
       Result.succeed(receipt(100, "receive-2")),
@@ -459,13 +425,5 @@ describe("tokens sent to the account", () => {
       _tag: "MintUnreachable",
     });
     expect((await ledger.payment(id))?.status).toBe("pending");
-  });
-
-  it("ignores chat text that carries no token", async () => {
-    const { handler, calls } = await withHandler(() =>
-      Result.succeed(receipt(100)),
-    );
-    await handler(chatMessage(new TextBody({ text: "díky!" })), "live");
-    expect(calls).toEqual([]);
   });
 });

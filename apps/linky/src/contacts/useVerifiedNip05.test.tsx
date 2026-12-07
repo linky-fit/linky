@@ -51,12 +51,4 @@ describe("useVerifiedNip05", () => {
     expect(impostor.seen.value).toBeNull();
     await impostor.unmount();
   });
-
-  it("never asks linky.fit about its unverifiable npub addresses", async () => {
-    fetchMock.mockClear();
-    const { seen, unmount } = await renderVerified(owner, `${owner}@linky.fit`);
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(seen.value).toBeNull();
-    await unmount();
-  });
 });

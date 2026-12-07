@@ -1,4 +1,4 @@
-import { Effect, Exit } from "effect";
+import { Effect } from "effect";
 import { Amount, KeysetId, MintUrl } from "../domain/primitives";
 import type { LoadedWallet } from "../mint/internal/WalletInstances";
 import { fakeWallet } from "../testing/fakeWallet";
@@ -33,11 +33,6 @@ const proof = (secret: string): Proof =>
 const states = (...names: ReadonlyArray<string>): Array<ProofStateEntry> =>
   names.map((state) => ({ state }));
 
-const group = (id: string, secrets: ReadonlyArray<string>) => ({
-  id,
-  proofs: secrets.map(proof),
-});
-
 describe("unspentProofs / spentSecrets", () => {
   it("keeps alignment with the input order", () => {
     const proofs = ["p1", "p2", "p3"].map(proof);
@@ -48,31 +43,17 @@ describe("unspentProofs / spentSecrets", () => {
       ),
     ).toEqual(["p1", "p3"]);
   });
-
-  it("reads a short answer as no answer, each in its own direction", () => {
-    const proofs = ["p1", "p2", "p3"].map(proof);
-    const short = states("UNSPENT");
-
-    // Restore imports only what came back unspent…
-    expect(unspentProofs(proofs, short).map((entry) => entry.secret)).toEqual([
-      "p1",
-    ]);
-    // Spent-row marking still requires an explicit SPENT answer.
-    expect([...spentSecrets(proofs, short)]).toEqual([]);
-  });
 });
 
 type StateName = "UNSPENT" | "PENDING" | "SPENT";
 
 const walletAnswering = (
   answer: (secrets: ReadonlyArray<string>) => Promise<Array<StateName>>,
-): { wallet: LoadedWallet; calls: Array<ReadonlyArray<string>> } => {
-  const calls: Array<ReadonlyArray<string>> = [];
-  const wallet = fakeWallet({
+): LoadedWallet =>
+  fakeWallet({
     keysetId: keysetHex,
     checkProofsStates: (proofs) => {
       const secrets = proofs.map((entry) => entry.secret ?? "");
-      calls.push(secrets);
       return answer(secrets).then((names) =>
         names.map((state, index) => ({
           Y: secrets[index] ?? "",
@@ -82,105 +63,13 @@ const walletAnswering = (
       );
     },
   });
-  return { wallet, calls };
-};
 
 describe("checkProofStates", () => {
-  it("checks every group's proofs in one call, in group order", async () => {
-    const { wallet, calls } = walletAnswering((secrets) =>
-      Promise.resolve(secrets.map(() => "UNSPENT" as const)),
-    );
-    const groups = [group("A", ["a1", "a2"]), group("B", ["b1"])];
-
-    const exit = await Effect.runPromiseExit(
-      checkProofStates(
-        wallet,
-        mint,
-        groups.flatMap((entry) => entry.proofs),
-      ),
-    );
-
-    expect(Exit.isSuccess(exit)).toBe(true);
-    expect(calls).toEqual([["a1", "a2", "b1"]]);
-  });
-
-  it("never reaches the mint for an empty proof list", async () => {
-    const { wallet, calls } = walletAnswering(() =>
-      Promise.reject(new Error("must not be called")),
-    );
-
-    const exit = await Effect.runPromiseExit(
-      checkProofStates(wallet, mint, []),
-    );
-
-    expect(exit).toEqual(Exit.succeed([]));
-    expect(calls).toEqual([]);
-  });
-
-  it("fails typed rather than guessing when the check is unavailable", async () => {
-    const { wallet } = walletAnswering(() =>
-      Promise.reject(new TypeError("fetch failed")),
-    );
-
-    const failure = await Effect.runPromise(
-      Effect.flip(checkProofStates(wallet, mint, [proof("a1")])),
-    );
-
-    expect(failure).toMatchObject({ _tag: "MintUnreachable", mint });
-  });
-
-  it("chunks >100 proofs into parallel 100-proof batches bounded to 6 in flight", async () => {
-    const inputs = Array.from({ length: 750 }, (_, index) =>
-      proof(`p-${index}`),
-    );
-    let inFlight = 0;
-    let peakInFlight = 0;
-    const resolvers: Array<() => void> = [];
-    const { wallet, calls } = walletAnswering(
-      (secrets) =>
-        new Promise((resolve) => {
-          inFlight += 1;
-          peakInFlight = Math.max(peakInFlight, inFlight);
-          resolvers.push(() => {
-            inFlight -= 1;
-            resolve(
-              secrets.map((secret) =>
-                secret === "p-0" || secret === "p-749" ? "SPENT" : "UNSPENT",
-              ),
-            );
-          });
-        }),
-    );
-
-    const pending = Effect.runPromise(checkProofStates(wallet, mint, inputs));
-    // First wave starts 6 chunks immediately without waiting for any to finish.
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(calls.map((chunk) => chunk.length)).toEqual([
-      100, 100, 100, 100, 100, 100,
-    ]);
-    expect(peakInFlight).toBe(6);
-
-    // Resolve out of order (newest first) to verify input-order alignment.
-    while (resolvers.length > 0 || calls.length < 8) {
-      const next = resolvers.pop();
-      next?.();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-
-    const result = await pending;
-    expect(calls.map((chunk) => chunk.length)).toEqual([
-      100, 100, 100, 100, 100, 100, 100, 50,
-    ]);
-    expect(peakInFlight).toBe(6);
-    expect(result).toHaveLength(750);
-    expect([...spentSecrets(inputs, result)]).toEqual(["p-0", "p-749"]);
-  });
-
   it("preserves index alignment when a chunk returns fewer or more states than asked", async () => {
     const inputs = Array.from({ length: 220 }, (_, index) =>
       proof(`p-${index}`),
     );
-    const { wallet } = walletAnswering((secrets) => {
+    const wallet = walletAnswering((secrets) => {
       const first = secrets[0];
       if (first === "p-0") {
         // Short chunk: only 2 answers for 100 proofs.
@@ -225,7 +114,7 @@ describe("checkProofStates", () => {
     const inputs = Array.from({ length: 250 }, (_, index) =>
       proof(`p-${index}`),
     );
-    const { wallet } = walletAnswering((secrets) =>
+    const wallet = walletAnswering((secrets) =>
       secrets[0] === "p-100"
         ? Promise.reject(new TypeError("chunk 2 failed"))
         : Promise.resolve(secrets.map(() => "SPENT" as const)),

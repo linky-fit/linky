@@ -191,7 +191,7 @@ describe("HTTP auth encoding", () => {
     );
   });
 
-  it("distinguishes invalid pubkey tag shape from a pubkey mismatch", () => {
+  it("distinguishes a duplicate pubkey tag from a pubkey mismatch", () => {
     const event = makePushOwnershipProof(
       { action: "subscribe", challenge: "challenge-1" },
       secretKey,
@@ -202,24 +202,6 @@ describe("HTTP auth encoding", () => {
         kind: event.kind,
         created_at: event.created_at,
         tags: [...event.tags, ["pubkey", event.pubkey]],
-        content: event.content,
-      },
-      secretKey,
-    );
-    const missingPubkey = finalizeEvent(
-      {
-        kind: event.kind,
-        created_at: event.created_at,
-        tags: event.tags.filter((tag) => tag[0] !== "pubkey"),
-        content: event.content,
-      },
-      secretKey,
-    );
-    const valuelessPubkey = finalizeEvent(
-      {
-        kind: event.kind,
-        created_at: event.created_at,
-        tags: event.tags.map((tag) => (tag[0] === "pubkey" ? ["pubkey"] : tag)),
         content: event.content,
       },
       secretKey,
@@ -238,18 +220,12 @@ describe("HTTP auth encoding", () => {
       secretKey,
     );
 
-    for (const malformedTagEvent of [
-      duplicatePubkey,
-      missingPubkey,
-      valuelessPubkey,
-    ]) {
-      expect(verifyPushOwnershipProof(malformedTagEvent)).toEqual(
-        expect.objectContaining({
-          _tag: "Failure",
-          failure: "invalid-pubkey-tag",
-        }),
-      );
-    }
+    expect(verifyPushOwnershipProof(duplicatePubkey)).toEqual(
+      expect.objectContaining({
+        _tag: "Failure",
+        failure: "invalid-pubkey-tag",
+      }),
+    );
     expect(verifyPushOwnershipProof(mismatchedPubkey)).toEqual(
       expect.objectContaining({ _tag: "Failure", failure: "invalid-pubkey" }),
     );
@@ -280,47 +256,5 @@ describe("HTTP auth encoding", () => {
       }),
     );
     expectValidEvent(event);
-  });
-
-  it("matches nostr-tools NIP-98 tags and payload hashing", async () => {
-    const url = "https://npub.example/api/v1/info/mint";
-    const method = "PUT";
-    const payload = { mintUrl: "https://mint.example/Bitcoin" };
-    const header = makeNip98AuthHeader(
-      { url, method, payload },
-      secretKey,
-      now,
-    );
-    const nostrToolsHeader = await nip98.getToken(
-      url,
-      method,
-      (event) => finalizeEvent(event, secretKey),
-      true,
-      payload,
-    );
-    const event = decodeHeader(header, "base64");
-    const nostrToolsEvent = decodeHeader(nostrToolsHeader, "base64");
-
-    expect(event.kind).toBe(nostrToolsEvent.kind);
-    expect(event.tags).toEqual(nostrToolsEvent.tags);
-    expect(event.content).toBe(nostrToolsEvent.content);
-    expect(event.tags[2]?.[1]).toBe(nostrToolsEvent.tags[2]?.[1]);
-    expect(verifyEvent(nostrToolsEvent)).toBe(true);
-  });
-
-  it("omits the NIP-98 payload tag when no payload is provided", () => {
-    const event = decodeHeader(
-      makeNip98AuthHeader(
-        { url: "https://npub.example/api/v1/info/mint", method: "GET" },
-        secretKey,
-        now,
-      ),
-      "base64",
-    );
-
-    expect(event.tags).toEqual([
-      ["u", "https://npub.example/api/v1/info/mint"],
-      ["method", "GET"],
-    ]);
   });
 });

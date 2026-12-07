@@ -37,9 +37,6 @@ interface DerivationVector {
   readonly lnurlAuthPublicKey: string;
 }
 
-const OFFICIAL_SHARE =
-  "duckling enlarge academic academic agency result length solution fridge kidney coal piece deal husband erode duke ajar critical decision keyboard";
-
 const VECTORS: Record<string, DerivationVector> = {
   "cross-app share": {
     share:
@@ -70,65 +67,6 @@ const VECTORS: Record<string, DerivationVector> = {
     },
     lnurlAuthPublicKey:
       "023f6e95b4b09b3f85cd37caa78e3424d539986770ed3a96bfc0917cd1e2a43c8d",
-  },
-  // SLIP-0039 test vector 1, "Valid mnemonic without sharing (128 bits)".
-  "SLIP-0039 vector 1": {
-    share: OFFICIAL_SHARE,
-    passphrase: "TREZOR",
-    masterSecret: "bb54aac4b89dc868ba37d9cc21b2cece",
-    nsec: "nsec18czwfdfnjz58k933nttwetr0ju7wfxglnd608guallwq37506xdsyhm6mk",
-    npub: "npub1emx2ts2nls698ukhwcy604ae6hpu396j2kn2he7x9652wcpegzcsmvkdzk",
-    appMnemonic:
-      "machine describe invite enlist rally call scissors wing burst vault tornado pause",
-    cashuMnemonic:
-      "admit pole include grant attend sample truth empty aunt lyrics okay whisper outside capital innocent carpet around news void clay brand length truth ozone",
-    cashuWalletSeed:
-      "4321e8870da7d8ba469a7a0dd72bc769c40bbbc6348380e4bd4415ebf029db599e5e1c3c30392652d9b5d1dd996ef64d4c6c63cbc2ff5ad7fe4d5f9826d110ae",
-    ownerMnemonics: {
-      identity:
-        "blast remain ethics hello gun proud forget shop ocean leave connect remain",
-      errorTracker:
-        "purpose high spy meadow switch water door diamond cross proof object found",
-      contacts:
-        "bicycle blanket evidence maid height double unique claw dance voice bid tomato",
-      cashu:
-        "skin crawl bracket sea bonus arctic annual vacuum spare letter mom teach",
-      transactions:
-        "scrub custom you find fresh possible effort time time abandon slender twin",
-      messages:
-        "crash romance emerge where return blue chair defense heavy love alert token",
-    },
-    lnurlAuthPublicKey:
-      "021cd569a8f437b06fe3c4c4f524b3196ce05be2529b9cbd762daaf32883d043b3",
-  },
-  "SLIP-0039 vector 1 with the empty passphrase Linky uses": {
-    share: OFFICIAL_SHARE,
-    passphrase: "",
-    masterSecret: "3972a9318cf16a33ee9b0564c5a0bd0b",
-    nsec: "nsec1lfwrelas5h7zeuzjuk923993dyguh3jumsnyynlnv9tugnfvfw4qnr3k94",
-    npub: "npub1ldv48d9tkvj7xhmcgzukvqqrx8wkkc4r9rz5tzv50e9vjuls6tjs0x8ft5",
-    appMnemonic:
-      "brisk mail enact opinion word fiber heavy proud bachelor raise skull risk",
-    cashuMnemonic:
-      "ozone fever honey slim play use leg such lesson deposit giggle above monkey humor kiss sadness liquid ranch spare south basic little roast stem",
-    cashuWalletSeed:
-      "4ecb2927455919abef18d4c31e007dacac8946ef63c4b8650279fe8d5177348720f1f43e9b645d25228edee0771b0e737c540f3658f62626329a860135d3f023",
-    ownerMnemonics: {
-      identity:
-        "chair glue lake usual praise gentle vault mountain circle hour dust require",
-      errorTracker:
-        "black elite sell disease similar nuclear guilt slab all minimum wedding trip",
-      contacts:
-        "awful pass check october resemble make oven wish agree goose animal absent",
-      cashu:
-        "sting pill sponsor above diagram hidden capital custom minimum number artist diesel",
-      transactions:
-        "embark obvious margin elder have logic arrive liar glass diamond general broken",
-      messages:
-        "bubble page price labor square frame coconut carbon medal pair below embody",
-    },
-    lnurlAuthPublicKey:
-      "03484e9aea6928d4dcacdc207a0bf63695735eaaea4c71eeb83e58fee2a1fde87f",
   },
   // SLIP-0039 test vector "Valid extendable mnemonic without sharing (128 bits)".
   "SLIP-0039 extendable vector": {

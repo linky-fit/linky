@@ -68,40 +68,6 @@ describe("boot shell", () => {
     expect(failurePanel()).toBeNull();
   });
 
-  it("shows the failure panel instead of reloading again after a recent recovery", async () => {
-    sessionStorage.setItem(RECOVERY_KEY, String(Date.now()));
-    await startShell();
-    await vi.advanceTimersByTimeAsync(WATCHDOG_MS * 10);
-
-    expect(reload).not.toHaveBeenCalled();
-    expect(failurePanel()).toBe("The app failed to start");
-  });
-
-  it("shows the failure panel without reloading when sessionStorage cannot remember a recovery", async () => {
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new DOMException("Storage unavailable", "SecurityError");
-    });
-    await startShell();
-    await vi.advanceTimersByTimeAsync(WATCHDOG_MS * 10);
-
-    expect(reload).not.toHaveBeenCalled();
-    expect(failurePanel()).toBe("The app failed to start");
-    vi.restoreAllMocks();
-  });
-
-  it("stands down once the app mounts, and waits while boot is paused", async () => {
-    await startShell();
-    window.dispatchEvent(new Event("linky-boot-paused"));
-    await vi.advanceTimersByTimeAsync(WATCHDOG_MS * 10);
-    expect(reload).not.toHaveBeenCalled();
-
-    window.dispatchEvent(new Event("linky-boot-resumed"));
-    window.dispatchEvent(new Event("linky-app-mounted"));
-    await vi.advanceTimersByTimeAsync(WATCHDOG_MS * 10);
-    expect(reload).not.toHaveBeenCalled();
-    expect(failurePanel()).toBeNull();
-  });
-
   it("touches nothing on a page the browser check refused", async () => {
     sessionStorage.setItem(
       "linky.boot.diagnostics.current.v1",

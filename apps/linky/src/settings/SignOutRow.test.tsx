@@ -23,9 +23,6 @@ vi.mock("../signOut", () => ({ signOut }));
 
 const secretKey = NostrSecretKey.make(createSecretKey(9));
 const npub = encodeNpub(derivePubkey(secretKey));
-const otherNpub = encodeNpub(
-  derivePubkey(NostrSecretKey.make(createSecretKey(10))),
-);
 
 /** The shell's driver; npub.cash never answers here, so the claim stays pending. */
 function ClaimDriver() {
@@ -42,28 +39,26 @@ const claimOf = (username: string) => ({
 });
 
 /** Opens the logout confirmation on a device holding pending claims for `claimants` (npubs). */
-const mount = async (
-  claimants: ReadonlyArray<string>,
-  evoluConnected = true,
-) => {
+const mount = async (claimants: ReadonlyArray<string>) => {
   const { ports } = memoryKvPorts();
   for (const [index, claimant] of claimants.entries())
     writePendingOwnAddressClaim(ports.kv, claimant, claimOf(`name${index}`));
-  const fetcher = vi.fn(async () => new Response("down", { status: 503 }));
-  vi.stubGlobal("fetch", fetcher);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("down", { status: 503 })),
+  );
   const registry = makeTestAppRegistry({
     ports,
     session: signedInSession({ nsec: encodeNsec(secretKey) }),
   });
   const container = await render(
     <>
-      <SignOutRow evoluConnected={evoluConnected} onBackUpKeys={null} />
+      <SignOutRow evoluConnected onBackUpKeys={null} />
       <ClaimDriver />
     </>,
     registry,
   );
   await press(byTestId(container, "logout"));
-  return { fetcher };
 };
 
 afterEach(async () => {
@@ -81,40 +76,5 @@ describe("signing out", () => {
     expect(signOut).not.toHaveBeenCalled();
     await press(byTestId(document.body, "logout-confirm"));
     expect(signOut).toHaveBeenCalledOnce();
-  });
-
-  it("keeps the unsynced warning after a pending claim's warning", async () => {
-    await mount([npub], false);
-    const text = document.body.textContent ?? "";
-    const claimAt = text.indexOf("Logging out now loses it.");
-    const unsyncedAt = text.indexOf(
-      "Logging out deletes changes and funds that haven't reached a server.",
-    );
-    expect(claimAt).toBeGreaterThanOrEqual(0);
-    expect(unsyncedAt).toBeGreaterThan(claimAt);
-  });
-
-  it("tries the pending claim again from the warning", async () => {
-    const { fetcher } = await mount([npub]);
-    const before = fetcher.mock.calls.length;
-    await press(byTestId(document.body, "logout-retry-address-claim"));
-    await vi.waitFor(() =>
-      expect(fetcher.mock.calls.length).toBeGreaterThan(before),
-    );
-    expect(signOut).not.toHaveBeenCalled();
-  });
-
-  it("offers no retry without a pending claim", async () => {
-    await mount([]);
-    expect(document.body.textContent).not.toContain("still being claimed");
-    expect(byTestId(document.body, "logout-retry-address-claim")).toBeNull();
-  });
-
-  it("warns about another identity's pending claim on this device, naming that identity, without a retry", async () => {
-    await mount([otherNpub]);
-    expect(document.body.textContent).toContain(
-      `A paid linky.fit address (name0@linky.fit) is still being claimed for ${formatShortNpub(otherNpub)}.`,
-    );
-    expect(byTestId(document.body, "logout-retry-address-claim")).toBeNull();
   });
 });

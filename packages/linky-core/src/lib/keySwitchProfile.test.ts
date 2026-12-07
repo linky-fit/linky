@@ -53,23 +53,6 @@ describe("checkIdentityForSwitch", () => {
       target: "custom",
     });
 
-  it.each([
-    ["none", fetched(null)],
-    ["found", fetched(new ProfileMetadata({ name: "Bob" }))],
-    ["unchecked", Exit.fail("unreachable")],
-  ] as const)("reports a %s profile", async (kind, exit) => {
-    const result = await check(exit, async () => null);
-
-    expect(result.check.kind).toBe(kind);
-    expect(mocks.reportAppLog).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        tag: "identitySwitch.profileChecked",
-        links: { pubkey: newPubkey },
-        payload: { boughtName: "none", profile: kind, target: "custom" },
-      }),
-    );
-  });
-
   it("uses the identity's bought name as its address", async () => {
     const result = await check(fetched(null), async () => "bob@linky.fit");
     expect(result.lightningAddress).toBe("bob@linky.fit");
@@ -130,20 +113,6 @@ describe("profileForIdentitySwitch", () => {
         extraFields: { banner: "https://bob.example/b.png" },
       }),
     );
-  });
-
-  it("keeps the identity's own picture under the Linky profile", () => {
-    const profile = profileForIdentitySwitch({
-      lightningAddress: NEW_ADDRESS,
-      linkyProfile,
-      nostrProfile: new ProfileMetadata({
-        ...nostrProfile,
-        picture: "https://bob.example/bob.png",
-      }),
-      source: "linky",
-    });
-    expect(profile.name).toBe("Alice");
-    expect(profile.picture).toBe("https://bob.example/bob.png");
   });
 
   it("imports the Nostr profile with its lightning address", () => {

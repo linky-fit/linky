@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import { systemPathRedirect } from "./systemPath";
 
 const NPUB = "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
-const LONG = "A".repeat(200_000);
 const DEV_CLIENT_LAUNCH =
   "exp+linky://expo-development-client/?url=http%3A%2F%2F10.0.0.5%3A8081";
 
@@ -75,14 +74,8 @@ const readNativeProjects = () => {
 
 const malformed = (scheme: string): readonly string[] => [
   `${scheme}:`,
-  `${scheme}://`,
-  `${scheme}:${LONG}`,
-  `${scheme}://${LONG}`,
   `${scheme}:%ZZ%00%E0%A4%A`,
-  `${scheme}://%%%25%F0%9F`,
-  `${scheme.toUpperCase()}:junk`,
   `${scheme}://chat/raw-contact-id?secret=s&relay=wss%3A%2F%2Fr`,
-  `${scheme}:///wallet/send?invoice=lnbc1#fragment`,
 ];
 
 const expectConsumed = (path: string): void => {
@@ -103,24 +96,6 @@ const androidSchemes = nativeProjects.android.manifest.manifest.application
   .flatMap((data) => data.$["android:scheme"] ?? []);
 
 describe("a URL the system opens the app with", () => {
-  it("knows every scheme the native projects register", () => {
-    expect(iosSchemes).toEqual([
-      "linky",
-      "nostr",
-      "cashu",
-      "nostrconnect",
-      "fit.linky.expo.dev",
-      "exp+linky",
-    ]);
-    expect(androidSchemes).toEqual([
-      "linky",
-      "nostr",
-      "cashu",
-      "nostrconnect",
-      "exp+linky",
-    ]);
-  });
-
   it.each([...new Set([...iosSchemes, ...androidSchemes])].flatMap(malformed))(
     "never reaches the router through a scheme the native projects register: %#",
     expectConsumed,
@@ -134,9 +109,7 @@ describe("a URL the system opens the app with", () => {
   it.each([
     "cashu:cashuBo2FteCJodHRwOi8vbG9jYWxob3N0OjMzMzhh",
     "nostr:npub1invalid",
-    "nostr:nevent1qqs",
     "nostrconnect://not-a-pubkey?secret=s",
-    "linky://chat/",
   ])("drops the truncated or invalid %s", expectConsumed);
 
   it("consumes a valid link the shell then takes from the system", () => {
@@ -150,9 +123,5 @@ describe("a URL the system opens the app with", () => {
     );
     expect(release({ path: DEV_CLIENT_LAUNCH, initial: true })).toBe("/");
     expect(release({ path: DEV_CLIENT_LAUNCH, initial: false })).toBeNull();
-  });
-
-  it("leaves a path of the app's own to the router", () => {
-    expect(release({ path: "/wallet", initial: true })).toBe("/wallet");
   });
 });

@@ -49,11 +49,6 @@ const phase = (
   });
 
 describe("onchainTransferPhase of a send", () => {
-  it("waits for the operator before any update, unless the user already paid", () => {
-    expect(phase("send", null)).toBe("waitingForDetails");
-    expect(phase("send", null, { sent: true })).toBe("sent");
-  });
-
   it("is ready to send once accepted, and sent once paid", () => {
     expect(phase("send", "accepted")).toBe("readyToSend");
     expect(phase("send", "accepted", { sent: true })).toBe("sent");
@@ -67,13 +62,6 @@ describe("onchainTransferPhase of a send", () => {
     expect(phase("send", "refunded", { sent: true, payoutTxid })).toBe(
       "refunded",
     );
-  });
-
-  it("follows completed, denied, cancelled and refunded updates", () => {
-    expect(phase("send", "completed")).toBe("completed");
-    expect(phase("send", "denied")).toBe("denied");
-    expect(phase("send", "cancelled")).toBe("cancelled");
-    expect(phase("send", "refunded", { sent: true })).toBe("refunded");
   });
 
   it("is cancelled by the user only while nothing was sent", () => {
@@ -133,12 +121,6 @@ describe("onchainTransferPhase of a receive", () => {
       "completed",
     );
     expect(phase("receive", null, { requestPaid: true })).toBe("completed");
-  });
-
-  it("follows denied, cancelled and refunded updates", () => {
-    expect(phase("receive", "denied")).toBe("denied");
-    expect(phase("receive", "cancelled")).toBe("cancelled");
-    expect(phase("receive", "refunded")).toBe("refunded");
   });
 
   it("is cancelled by the user only before a deposit is seen", () => {

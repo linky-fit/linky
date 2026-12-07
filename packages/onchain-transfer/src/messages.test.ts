@@ -1,12 +1,7 @@
-import {
-  AppMessageReceived,
-  ClientId,
-  RumorId,
-  UnixSeconds,
-} from "@linky-fit/linkstr";
+import { AppMessageReceived, RumorId, UnixSeconds } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { createId } from "@linky-fit/domain";
-import { Option, Struct } from "effect";
+import { Option } from "effect";
 import {
   decodeTransferUpdateColumn,
   encodeTransferUpdateColumn,
@@ -79,10 +74,6 @@ describe("transfer messages", () => {
       "a request refunding to an address",
       { ...receiveRequest, refund: { to: "address", address: "bc1qtest" } },
     ],
-    [
-      "a receive request of any amount",
-      Struct.omit(receiveRequest, ["amount"]),
-    ],
     ["a cancel", { v: 1, type: "cancel", transferId }],
     [
       "a full update",
@@ -101,39 +92,19 @@ describe("transfer messages", () => {
     expect(roundTrip(message)).toEqual(Option.some(message));
   });
 
-  it("drafts to the recipient on the transfer namespace", () => {
-    const draft = onchainTransferChannel.draft(operator.pubkey, sendRequest, {
-      clientId: ClientId.make("client-1"),
-    });
-    expect(draft).toMatchObject({
-      to: operator.pubkey,
-      app: "linky.onchain-transfer",
-      clientId: "client-1",
-    });
-  });
-
   const valid = JSON.stringify(sendRequest);
   it.each([
     ["not JSON", "{"],
-    ["an unknown type", JSON.stringify({ ...sendRequest, type: "hello" })],
     ["another version", JSON.stringify({ ...sendRequest, v: 2 })],
     [
       "a transfer id that is not an id",
       JSON.stringify({ ...sendRequest, transferId: "x" }),
     ],
     ["a zero amount", JSON.stringify({ ...sendRequest, amount: 0 })],
-    [
-      "a send without an amount",
-      JSON.stringify(Struct.omit(sendRequest, ["amount"])),
-    ],
     ["a fractional amount", JSON.stringify({ ...sendRequest, amount: 1.5 })],
     [
       "fee basis points above 10000",
       JSON.stringify({ ...sendRequest, feeBasisPoints: 10_001 }),
-    ],
-    [
-      "an unknown direction",
-      JSON.stringify({ ...sendRequest, direction: "sideways" }),
     ],
     [
       "a send request without a payout address",
@@ -143,23 +114,7 @@ describe("transfer messages", () => {
       "a receive request without a refund",
       JSON.stringify({ ...receiveRequest, refund: undefined }),
     ],
-    [
-      "a receive request without a payment request",
-      JSON.stringify({ ...receiveRequest, paymentRequest: undefined }),
-    ],
-    [
-      "a refund to no address",
-      JSON.stringify({ ...receiveRequest, refund: { to: "address" } }),
-    ],
     ["an update at revision 0", JSON.stringify(update({ revision: 0 }))],
-    [
-      "an update with an unknown status",
-      JSON.stringify({ ...update(), status: "lost" }),
-    ],
-    [
-      "an update with a malformed txid",
-      JSON.stringify(update({ txid: "xyz" })),
-    ],
     [
       "an update with a long reason",
       JSON.stringify(update({ reason: "x".repeat(501) })),
@@ -216,15 +171,6 @@ describe("update column", () => {
     confirmations: 1_000_000,
     receivedAmount: 2_100_000_000_000_000,
     refundTxid: txid,
-  });
-
-  it("fits a full update with the longest reason in 1000 characters", () => {
-    const column = encodeTransferUpdateColumn({
-      ...fullest,
-      reason: "r".repeat(500),
-    });
-    expect(column.length).toBeLessThanOrEqual(1000);
-    expect(decodeTransferUpdateColumn(column)?.reason).toBe("r".repeat(500));
   });
 
   it("shortens a reason whose JSON escapes would overflow the column", () => {

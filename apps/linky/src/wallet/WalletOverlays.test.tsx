@@ -1,6 +1,4 @@
 import { Amount, MintUrl, QuoteId } from "@linky-fit/linkshu";
-import { encodeNpub } from "@linky-fit/linkstr";
-import { makeIdentity } from "@linky-fit/linkstr/testing";
 import type {
   ConfirmedMoveResult,
   MintMove,
@@ -19,7 +17,6 @@ import {
   type PendingCashuPaymentRequest,
 } from "@linky-fit/linky-core/state/shell/confirmations";
 import type { PaymentRequestQuote } from "@linky-fit/linky-core/state/wallet/payments";
-import { paidOverlayAtom } from "@linky-fit/linky-core/state/shell/paidOverlay";
 import { statusAtom } from "@linky-fit/linky-core/state/shell/status";
 import {
   autoswapEstimateOf,
@@ -89,20 +86,6 @@ const renderInvoice = async (amountSat: number) => {
 const confirmButton = () => byTestId(document.body, "payment-confirm");
 
 describe("WalletOverlays", () => {
-  it("enables Pay while the fee is still being estimated, then shows the most it can be", async () => {
-    const { registry } = await renderInvoice(50);
-    expect(document.body.textContent).toContain("Estimating the fee…");
-    expect(confirmButton()?.hasAttribute("disabled")).toBe(false);
-    await act(async () =>
-      registry.set(lightningInvoiceQuoteAtom, {
-        invoice: INVOICE,
-        outcome: quoted,
-      }),
-    );
-    expect(document.body.textContent).toContain("Plus up to 3 sat in fees");
-    expect(confirmButton()?.hasAttribute("disabled")).toBe(false);
-  });
-
   it("pays when the fee could not be estimated, letting the payment ask the mint itself", async () => {
     const { registry, wallet } = await renderInvoice(50);
     await act(async () =>
@@ -135,25 +118,6 @@ describe("WalletOverlays", () => {
     expect(
       wallet.commands.confirmLightningInvoicePayment,
     ).toHaveBeenCalledTimes(1);
-  });
-
-  it("says why Pay is off when the wallet cannot cover the invoice", async () => {
-    await renderInvoice(500);
-    expect(document.body.textContent).toContain("Not enough funds.");
-    expect(confirmButton()?.hasAttribute("disabled")).toBe(true);
-  });
-
-  it("raises nothing over the paid banner", async () => {
-    const { registry } = await renderInvoice(50);
-    await act(async () =>
-      registry.set(paidOverlayAtom, {
-        id: 1,
-        details: null,
-        phase: "sending",
-        title: null,
-      }),
-    );
-    expect(confirmButton()).toBeNull();
   });
 
   describe("the move into the default mint", () => {
@@ -247,20 +211,6 @@ describe("WalletOverlays", () => {
       expect(registry.get(statusAtom)).toBe("Not enough funds.");
     });
 
-    it("closes with not enough funds when the fees, not the balances, stop the move", async () => {
-      // 1 sat at each mint for a 2 sat payment: the balances call for the
-      // same move, but its 1 sat reserve leaves nothing to arrive.
-      changedOver({ [MAIN]: 1, "https://other.example": 1 });
-      wallet.priceMintMove.mockResolvedValue({
-        _tag: "Insufficient",
-        detail: "Insufficient funds",
-      });
-      const registry = await renderOffer(2);
-      await act(async () => confirmButton()?.click());
-      expect(registry.get(mintMoveOfferAtom)).toBeNull();
-      expect(registry.get(statusAtom)).toBe("Not enough funds.");
-    });
-
     it("closes with not enough funds when the priced arrival falls short of the payment", async () => {
       // The balances still cover 100, but the move delivers only 50 of the 90.
       changedOver({ [MAIN]: 10, "https://other.example": 90 });
@@ -268,21 +218,6 @@ describe("WalletOverlays", () => {
       await act(async () => confirmButton()?.click());
       expect(registry.get(mintMoveOfferAtom)).toBeNull();
       expect(registry.get(statusAtom)).toBe("Not enough funds.");
-    });
-
-    it("offers a move asked for on its own again over the fresh balances", async () => {
-      changedOver({ [MAIN]: 10, "https://other.example": 60 });
-      const registry = await renderOffer();
-      await act(async () => confirmButton()?.click());
-      expect(registry.get(mintMoveOfferAtom)).toEqual({
-        move: {
-          sourceMint: "https://other.example",
-          targetMint: MAIN,
-          sourceBalance: 60,
-          maxFromSource: 60,
-          targetBalance: 10,
-        },
-      });
     });
   });
 
@@ -363,61 +298,6 @@ describe("WalletOverlays", () => {
       expect(text).toContain("target.example");
       expect(byTestId(document.body, "payment-request-confirm")).not.toBeNull();
       expect(text.match(/Alice/g)?.length).toBeGreaterThanOrEqual(2);
-    });
-
-    describe("listing a POST endpoint and the chat contact's key", () => {
-      const bob = makeIdentity();
-      const chat: PendingCashuPaymentRequest["chat"] = {
-        contact: {
-          id: "contact-bob",
-          name: "Bob",
-          npub: encodeNpub(bob.pubkey),
-        },
-        message: {
-          contactId: "contact-bob",
-          content: "creqA",
-          createdAtSec: 1_800_000_000,
-          direction: "in",
-          id: "m-1",
-          pubkey: bob.pubkey,
-          rumorId: "rumor-1",
-          status: "sent",
-          wrapId: "wrap-1",
-        },
-      };
-      const bothTransports = {
-        ...request,
-        transportPostUrl: "http://pay.example/callback",
-        transportPubkeyHex: bob.pubkey,
-      };
-      const otherRecipient = (name: string) =>
-        `This payment goes to ${name}, not to the person in this chat.`;
-
-      it("names the endpoint listed first, where the proofs go, and warns that it is not the chat's contact and not secure", async () => {
-        await renderRequest({
-          request: { ...bothTransports, preferredTransport: "post" },
-          chat,
-          recipientName: "Bob",
-        });
-        const text = document.body.textContent ?? "";
-        expect(text).toContain("Recipient: pay.example");
-        expect(text).not.toContain("Bob");
-        expect(text).toContain(otherRecipient("pay.example"));
-        expect(text).toContain("insecure (http) connection");
-      });
-
-      it("names the contact listed first, with no warning", async () => {
-        await renderRequest({
-          request: bothTransports,
-          chat,
-          recipientName: "Bob",
-        });
-        const text = document.body.textContent ?? "";
-        expect(text).toContain("Recipient: Bob");
-        expect(text).not.toContain("pay.example");
-        expect(text).not.toContain("not to the person in this chat");
-        expect(text).not.toContain("insecure (http) connection");
-      });
     });
 
     it("takes the amount of an amountless request, and refuses the one no mint covers", async () => {

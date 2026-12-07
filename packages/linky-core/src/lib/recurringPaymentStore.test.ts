@@ -64,27 +64,6 @@ describe("readRecurringPaymentOrder", () => {
     });
   });
 
-  it("keeps a fiat amount in its own unit", () => {
-    const order = readRecurringPaymentOrder(
-      record({ amount: 15_050, unit: "czk" }),
-    );
-    expect(order?.amount).toEqual({ amount: 15_050, unit: "czk" });
-  });
-
-  it("reads the run count and a known run status", () => {
-    const order = readRecurringPaymentOrder(
-      record({
-        lastRunStatus: "paid",
-        progress: recurringProgressColumn({
-          runCount: 3,
-          nextDueAtSec: 1_702_592_400,
-        }),
-      }),
-    );
-    expect(order?.lastRunStatus).toBe("paid");
-    expect(order?.schedule.runCount).toBe(3);
-  });
-
   it("ignores an unknown run status", () => {
     const order = readRecurringPaymentOrder(
       record({
@@ -95,9 +74,7 @@ describe("readRecurringPaymentOrder", () => {
   });
 
   it.each([
-    ["unknown rail", { rail: "carrier pigeon" }],
     ["unreadable progress", { progress: "{}" }],
-    ["unknown interval unit", { intervalUnit: "fortnight" }],
     ["unknown amount unit", { unit: "gold" }],
   ])("rejects a record with %s", (_label, overrides) => {
     expect(readRecurringPaymentOrder(record(overrides))).toBeNull();

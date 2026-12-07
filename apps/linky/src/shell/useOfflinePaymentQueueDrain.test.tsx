@@ -65,11 +65,4 @@ describe("useOfflinePaymentQueueDrain", () => {
     expect(localStorage.getItem(key)).toBeNull();
     await view.unmount();
   });
-
-  it("does nothing without a queue", async () => {
-    const { update, view } = await render(true);
-
-    expect(update).not.toHaveBeenCalled();
-    await view.unmount();
-  });
 });

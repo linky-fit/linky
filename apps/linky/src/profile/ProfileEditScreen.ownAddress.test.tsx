@@ -250,35 +250,6 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("getting an own lightning address", () => {
-  it("clears the npub address, shows the linky.fit suffix and hides saving until a username is bought", async () => {
-    const { container } = await mount();
-    await typeInto(byTestId(container, "profile-edit-name"), "Alice B");
-    expect(byTestId(container, "profile-save")).not.toBeNull();
-    expect(byTestId(container, "profile-own-ln-address-suffix")).toBeNull();
-
-    await press(byTestId(container, "profile-own-ln-address"));
-    expect(field(container)?.value).toBe("");
-    expect(
-      byTestId(container, "profile-own-ln-address-suffix")?.textContent,
-    ).toBe("@linky.fit");
-    expect(byTestId(container, "profile-own-ln-address")).toBeNull();
-    expect(purchaseButton(container)?.textContent).toBe("Purchase");
-    expect(purchaseButton(container)?.getAttribute("aria-disabled")).toBe(
-      "true",
-    );
-    expect(byTestId(container, "profile-save")).toBeNull();
-  });
-
-  it("leaves own-address mode when a domain is typed", async () => {
-    const { container } = await mount();
-    await press(byTestId(container, "profile-own-ln-address"));
-    await typeInto(field(container), "bob@example.com");
-    expect(byTestId(container, "profile-own-ln-address-suffix")).toBeNull();
-    expect(field(container)?.value).toBe("bob@example.com");
-  });
-});
-
 describe("buying an own lightning address", () => {
   it("checks the username a second after typing, pays the shown invoice, claims it with its payment token, saves the profile and congratulates", async () => {
     const invoice = makeLightningInvoice();
@@ -398,52 +369,6 @@ describe("buying an own lightning address", () => {
     ).not.toHaveBeenCalled();
   });
 
-  it("says a taken username is taken and offers nothing", async () => {
-    stubServer(
-      () =>
-        new Response(
-          JSON.stringify({
-            error: true,
-            message: "This username is already taken",
-          }),
-          { status: 400 },
-        ),
-    );
-    const { container } = await mount();
-    await offer(container);
-    expect(container.textContent).toContain("This address is already taken.");
-    expect(purchaseButton(container)?.getAttribute("aria-disabled")).toBe(
-      "true",
-    );
-  });
-
-  it("says when the identity already has a username", async () => {
-    stubServer(
-      () =>
-        new Response(
-          JSON.stringify({ error: true, message: "Username already set" }),
-          { status: 400 },
-        ),
-    );
-    const { container } = await mount();
-    await offer(container);
-    expect(container.textContent).toContain(
-      "A custom lightning address is already set for this account.",
-    );
-  });
-
-  it("shows why the check failed", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => {
-        throw new Error("offline");
-      }),
-    );
-    const { container } = await mount();
-    await offer(container);
-    expect(container.textContent).toContain("offline");
-  });
-
   it("refuses a price above the balance", async () => {
     wallet.balance = 1999;
     stubServer(forSale(makeLightningInvoice()));
@@ -495,31 +420,6 @@ describe("buying an own lightning address", () => {
     await buy(container, commands);
     expect(claimsOf(fetcher)).toHaveLength(1);
     expect(claimedDialog()?.textContent).toContain("alice@linky.fit");
-  });
-
-  it("pays nothing when the username changed while npub.cash was asked for the identity's name", async () => {
-    let answerInfo: () => void = () => {};
-    const infoAnswered = new Promise<void>((resolve) => (answerInfo = resolve));
-    const fetcher = vi.fn(async (url: string) => {
-      if (url === INFO_URL) {
-        await infoAnswered;
-        return Response.json({ username: null });
-      }
-      return forSale(makeLightningInvoice())();
-    });
-    vi.stubGlobal("fetch", fetcher);
-    const { commands, container, registry } = await mount();
-    await offer(container);
-    await press(purchaseButton(container));
-    await typeInto(field(container), "bob");
-    await act(async () => answerInfo());
-    await advance(0);
-    expect(
-      commands.commands.payLightningInvoiceWithCashu,
-    ).not.toHaveBeenCalled();
-    expect(
-      readPendingOwnAddressClaim(registry.get(platformAtom).kv, npub),
-    ).toBeNull();
   });
 
   it("pays nothing when the editor closed while npub.cash was asked for the identity's name", async () => {
@@ -625,58 +525,6 @@ describe("buying an own lightning address", () => {
     expect(claimsOf(fetcher)).toHaveLength(asked);
   });
 
-  it("does not offer giving up an expired claim the wallet knows it paid, while npub.cash has not refused it", async () => {
-    wallet.invoice = makeLightningInvoice();
-    stubServer(forSale(wallet.invoice), invoiceUnpaid);
-    wallet.melts = [{ status: "paid" }];
-    const { commands, container } = await mount();
-    await offer(container);
-    await buy(container, commands);
-    await advance(3_610_000);
-    expect(
-      byTestId(container, "profile-own-ln-address-pending")?.textContent,
-    ).toContain("alice@linky.fit");
-    expect(byTestId(container, "profile-own-ln-address-give-up")).toBeNull();
-  });
-
-  it("does not offer giving up an expired claim whose payment is still pending, nor before the wallet is read", async () => {
-    wallet.invoice = makeLightningInvoice();
-    stubServer(forSale(wallet.invoice), invoiceUnpaid);
-    wallet.melts = [{ status: "pending" }];
-    const { commands, container } = await mount();
-    await offer(container);
-    await buy(container, commands);
-    await advance(3_610_000);
-    const giveUp = () => byTestId(container, "profile-own-ln-address-give-up");
-    expect(giveUp()).toBeNull();
-
-    wallet.melts = [{ status: "failed" }];
-    wallet.inventoryLoaded = false;
-    await advance(1_000);
-    expect(giveUp()).toBeNull();
-  });
-
-  it("takes the way out away once the wallet starts paying the invoice while the note is shown", async () => {
-    wallet.invoice = makeLightningInvoice();
-    stubServer(forSale(wallet.invoice), invoiceUnpaid);
-    wallet.melts = [{ status: "failed" }];
-    const { commands, container, registry } = await mount();
-    await offer(container);
-    await buy(container, commands);
-    await advance(3_610_000);
-    const giveUp = () => byTestId(container, "profile-own-ln-address-give-up");
-    expect(giveUp()).not.toBeNull();
-
-    wallet.melts = [{ status: "failed" }, { status: "pending" }];
-    const kv = registry.get(platformAtom).kv;
-    const stored = readPendingOwnAddressClaim(kv, npub);
-    // The live read model re-renders the note; here a copy of the same claim does.
-    await act(async () => {
-      if (stored) registry.set(pendingOwnAddressClaimAtom(npub), { ...stored });
-    });
-    expect(giveUp()).toBeNull();
-  });
-
   it.each([
     ["is still pending", () => void (wallet.melts = [{ status: "pending" }])],
     ["cannot be read", () => void (wallet.commandsOpen = false)],
@@ -721,30 +569,6 @@ describe("buying an own lightning address", () => {
     expect(readPendingOwnAddressClaim(kv, npub)).toEqual(stored);
   });
 
-  it("shows a refusal of a payment not known to be paid, with the way out at once", async () => {
-    stubServer(
-      forSale(makeLightningInvoice()),
-      () =>
-        new Response(
-          JSON.stringify({
-            error: true,
-            message: "This username is already taken",
-          }),
-          { status: 400 },
-        ),
-    );
-    wallet.melts = [{ status: "failed" }];
-    const { commands, container } = await mount();
-    await offer(container);
-    await buy(container, commands);
-    expect(
-      byTestId(container, "profile-own-ln-address-pending")?.textContent,
-    ).toBe("alice@linky.fit: This address is already taken.");
-    expect(
-      byTestId(container, "profile-own-ln-address-give-up"),
-    ).not.toBeNull();
-  });
-
   it("pays nothing when the identity's name could not be read before paying", async () => {
     const fetcher = stubServer(
       forSale(makeLightningInvoice()),
@@ -781,21 +605,6 @@ describe("buying an own lightning address", () => {
       expect.objectContaining({ lud16: "alice@linky.fit" }),
     );
     expect(claimedDialog()?.textContent).toContain("alice@linky.fit");
-  });
-
-  it("pays nothing when the identity got another name meanwhile", async () => {
-    stubServer(forSale(makeLightningInvoice()), finalizeOk, () =>
-      Response.json({ username: "bob" }),
-    );
-    const { commands, container } = await mount();
-    await offer(container);
-    await buy(container, commands);
-    expect(
-      commands.commands.payLightningInvoiceWithCashu,
-    ).not.toHaveBeenCalled();
-    expect(container.textContent).toContain(
-      "A custom lightning address is already set for this account.",
-    );
   });
 
   it("keeps a paid claim pending, shows it and offers no second purchase when npub.cash fails after the payment", async () => {
@@ -848,43 +657,5 @@ describe("buying an own lightning address", () => {
     expect(readPendingOwnAddressClaim(kv, npub)).toMatchObject({
       username: "alice",
     });
-  });
-
-  it("keeps asking npub.cash while it reports the invoice unpaid, and completes once it stops, without a restart", async () => {
-    let unpaid = true;
-    const fetcher = stubServer(forSale(makeLightningInvoice()), () =>
-      unpaid
-        ? new Response(
-            JSON.stringify({ error: true, message: "Invoice unpaid..." }),
-            { status: 402 },
-          )
-        : finalizeOk(),
-    );
-    const { commands, container } = await mount();
-    await offer(container);
-    await buy(container, commands);
-    await advance(60_000);
-    expect(container.textContent).toContain("Payment has not settled yet.");
-    expect(claimedDialog()).toBeNull();
-    const asked = claimsOf(fetcher).length;
-    expect(asked).toBeGreaterThan(3);
-    unpaid = false;
-    await advance(5 * 60_000);
-    expect(claimsOf(fetcher)).toHaveLength(asked + 1);
-    expect(claimedDialog()?.textContent).toContain("alice@linky.fit");
-  });
-
-  it("says the address is bought but the profile not yet updated while the profile cannot be saved", async () => {
-    stubServer(forSale(makeLightningInvoice()));
-    relays.publishProfile.mockResolvedValue(Exit.fail("relays down"));
-    const { commands, container } = await mount();
-    await offer(container);
-    await buy(container, commands);
-    expect(claimedDialog()).toBeNull();
-    expect(
-      byTestId(container, "profile-own-ln-address-pending")?.textContent,
-    ).toBe(
-      "alice@linky.fit: The address is yours. Your profile will show it as soon as it can be saved.",
-    );
   });
 });

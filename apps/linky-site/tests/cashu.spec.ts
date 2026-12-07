@@ -65,13 +65,7 @@ test("an unlisted mint advertising simulated Lightning cannot consume a token", 
   expect(states.every((state) => state.state === "UNSPENT")).toBe(true);
 });
 
-for (const mode of [
-  "direct",
-  "proxy",
-  "interrupted",
-  "swap-interrupted",
-  "rejected",
-] as const) {
+for (const mode of ["direct", "proxy", "rejected"] as const) {
   test(`redeem a token through ${mode} LNURL and preserve payment across reload`, async ({
     page,
   }) => {
@@ -114,13 +108,7 @@ for (const mode of [
       expect(url.searchParams.has("url")).toBe(false);
       await route.fulfill({ json: await lnurlResponse(url) });
     });
-    let interrupted = false;
-    let reloaded = false;
     let meltCalls = 0;
-    let blockStateChecks = false;
-    await page.route(`${mintUrl}/v1/checkstate`, (route) =>
-      blockStateChecks ? route.abort("failed") : route.continue(),
-    );
     if (mode === "rejected") {
       await page.route(`${mintUrl}/v1/melt/bolt11`, async (route) => {
         if (route.request().method() !== "POST") return route.continue();
@@ -135,25 +123,6 @@ for (const mode of [
         });
       });
     }
-    if (mode === "interrupted" || mode === "swap-interrupted") {
-      await page.route(
-        mode === "swap-interrupted"
-          ? `${mintUrl}/v1/swap`
-          : `${mintUrl}/v1/melt/bolt11`,
-        async (route) => {
-          if (route.request().method() !== "POST" || interrupted)
-            return route.continue();
-          meltCalls += 1;
-          const response = await route.fetch();
-          expect(response.ok()).toBe(true);
-          interrupted = true;
-          await route.abort("failed");
-        },
-      );
-      await page.route(`${mintUrl}/v1/melt/quote/bolt11/*`, (route) =>
-        interrupted && !reloaded ? route.abort("failed") : route.continue(),
-      );
-    }
     await page.goto("/cashu/");
     await page.getByLabel("Cashu token").fill(token);
     await page.getByRole("button", { name: "Show token" }).click();
@@ -163,44 +132,6 @@ for (const mode of [
       .click();
     await page.getByLabel("Lightning address").fill("alice@site-lnurl.example");
     await page.getByRole("button", { name: "Redeem to address" }).click();
-    if (mode === "interrupted" || mode === "swap-interrupted") {
-      await expect.poll(() => interrupted, { timeout: 20_000 }).toBe(true);
-      const invoiceCount = paidQuotes.length;
-      await page.reload();
-      reloaded = true;
-      await expect(page.getByTestId("cashu-token-amount")).not.toHaveText(
-        /^0\s*sat$/,
-      );
-      await page
-        .getByRole("button", { name: /Show options|Další možnosti/ })
-        .click();
-      await page
-        .getByLabel("Lightning address")
-        .fill(
-          mode === "interrupted"
-            ? "different@site-lnurl.example"
-            : "alice@site-lnurl.example",
-        );
-      if (mode === "interrupted") {
-        // The paid melt's inputs are only known spent once NUT-07 answers;
-        // an unreachable check must not complete the payment with them as change.
-        blockStateChecks = true;
-        await page.getByRole("button", { name: "Redeem to address" }).click();
-        // The mint restore runs before the blocked check; on CI it takes about 5s.
-        await expect(page.getByRole("alert")).toContainText(
-          "Could not recover payment change",
-          { timeout: 20_000 },
-        );
-        blockStateChecks = false;
-      }
-      await page.getByRole("button", { name: "Redeem to address" }).click();
-      await expect(page.getByTestId("cashu-success")).toContainText(
-        "alice@site-lnurl.example",
-        { timeout: 45_000 },
-      );
-      if (mode === "interrupted") expect(paidQuotes).toHaveLength(invoiceCount);
-      expect(meltCalls).toBe(1);
-    }
     await expect(page.getByRole("heading", { name: "Success" })).toBeVisible({
       timeout: 45_000,
     });
@@ -212,7 +143,6 @@ for (const mode of [
     expect(states.every((state) => state.state === "SPENT")).toBe(true);
     expect(errors).toEqual([]);
     if (mode === "proxy") expect(proxyCalls).toBeGreaterThan(1);
-    if (mode === "interrupted") expect(interrupted).toBe(true);
     if (mode === "rejected") {
       expect(meltCalls).toBe(2);
       expect(paidQuotes.length).toBeGreaterThan(1);

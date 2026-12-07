@@ -49,18 +49,6 @@ describe("profile general status", () => {
 });
 
 describe("advertised proxy payment currencies", () => {
-  it("takes the listings document's list over the status, an empty one included", () => {
-    expect(
-      advertisedProxyPaymentCurrencies(
-        { proxyPaymentCurrencies: ["EUR", "CZK"] },
-        "CZK",
-      ),
-    ).toEqual(["CZK", "EUR"]);
-    expect(
-      advertisedProxyPaymentCurrencies({ proxyPaymentCurrencies: [] }, "CZK"),
-    ).toEqual([]);
-  });
-
   it("falls back on the status when the document names no list", () => {
     expect(advertisedProxyPaymentCurrencies({}, "Hi\nCZK")).toEqual(["CZK"]);
     expect(advertisedProxyPaymentCurrencies(null, "CZK, EUR")).toEqual([

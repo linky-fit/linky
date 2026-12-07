@@ -2,10 +2,8 @@ import { createIdFromString } from "@linky-fit/linksync";
 import {
   ClientId,
   EnqueueReceipt,
-  NoRelayReachable,
   OutboxJobId,
   OutboxRef,
-  PaymentNoticeDraft,
   PaymentNoticeReceipt,
   RelayUrl,
   RumorId,
@@ -268,35 +266,6 @@ describe("publishCashuMessagePayment", () => {
     });
   });
 
-  it("sends a NUT-18 payment payload to the recipient's extra relays", async () => {
-    const args = createArgs();
-    const payload = JSON.stringify({
-      id: "request-1",
-      mint: "https://mint.example",
-      unit: "sat",
-      proofs: [{ id: "00ad268c4d1f5826", amount: 100, secret: "s", C: "02" }],
-    });
-    const payeeRelay = RelayUrl.make("wss://payee.example");
-
-    const result = await publishCashuMessagePayment({
-      ...args,
-      batches: [{ ...args.batches[0], token: payload }],
-      recipientRelays: [payeeRelay],
-    });
-
-    const input = args.enqueueOutbox.mock.calls[0]?.[0];
-    const draft = input?.op._tag === "chat.token" ? input.op.draft : undefined;
-    expect(draft).toMatchObject({
-      to: contactPublicKey,
-      token: payload,
-      recipientRelays: [payeeRelay],
-    });
-    expect(args.appendLocalNostrMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ content: payload }),
-    );
-    expect(result.publishedTokenTexts).toEqual([payload]);
-  });
-
   it.each([
     [
       "LinkstrNotConfigured",
@@ -337,64 +306,4 @@ describe("publishCashuMessagePayment", () => {
       });
     },
   );
-
-  it("publishes a best-effort bank-offer payment notice after token success", async () => {
-    const args = createArgs();
-    args.sendPaymentNotice.mockImplementation((draft) =>
-      Promise.resolve(
-        Exit.fail(
-          new NoRelayReachable({
-            rumorId: RumorId.make("34".repeat(32)),
-            clientId: draft.clientId ?? ClientId.make("notice-client"),
-            sentAt,
-            selfCopy: delivery("cc".repeat(32)),
-            recipientCopy: new WrapDelivery({
-              wrapId: WrapId.make("cc".repeat(32)),
-              acceptedBy: [],
-              rejectedBy: [],
-            }),
-          }),
-        ),
-      ),
-    );
-
-    const result = await publishCashuMessagePayment({
-      ...args,
-      paymentNoticeContext: "bank_payment_offer",
-      paymentNoticeOfferId: "offer-1",
-    });
-
-    const draft = args.sendPaymentNotice.mock.calls[0]?.[0];
-    expect(draft).toBeInstanceOf(PaymentNoticeDraft);
-    expect(draft).toMatchObject({
-      to: contactPublicKey,
-      clientId: "notice-client",
-      context: "bank_payment_offer",
-      offerId: "offer-1",
-    });
-    expect(result).toMatchObject({
-      hasPendingMessages: false,
-      publishedTokenTexts: [tokenText],
-      unpublishedTokenTexts: [],
-    });
-    await vi.waitFor(() =>
-      expect(args.logPayStep).toHaveBeenCalledWith(
-        "payment-notice-publish",
-        expect.objectContaining({
-          anySuccess: false,
-          error: "NoRelayReachable",
-        }),
-      ),
-    );
-  });
-
-  it("returns without waiting for the payment notice to reach a relay", async () => {
-    const args = createArgs();
-    args.sendPaymentNotice.mockImplementation(() => new Promise(() => {}));
-
-    const result = await publishCashuMessagePayment(args);
-
-    expect(args.sendPaymentNotice).toHaveBeenCalledOnce();
-    expect(result).toMatchObject({ publishedTokenTexts: [tokenText] });
-  });
 });

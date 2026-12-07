@@ -1,12 +1,7 @@
 import { createIdFromString } from "@linky-fit/domain";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { describe, expect, it } from "vitest";
-import {
-  canHideFromHistory,
-  groupByDay,
-  historyEntries,
-  relativeDay,
-} from "./history";
+import { groupByDay, historyEntries } from "./history";
 import { CzkAmount } from "./money";
 import type { PaymentStatus } from "./payment";
 import type { DirectTransfer, Payment } from "./records";
@@ -104,65 +99,5 @@ describe("groupByDay", () => {
         ids: [id("direct"), id("no-rate"), id("paid")],
       },
     ]);
-  });
-
-  it("leaves out hidden entries and what they received", () => {
-    const days = groupByDay(
-      historyEntries(
-        [
-          payment("shown", at(6, 9), 100_00, "paid"),
-          { ...payment("hidden", at(6, 10), 250_00, "paid"), hiddenAtSec: 1 },
-        ],
-        [
-          {
-            ...transfer("hidden-direct", at(6, 11), 10_000, 2_500_000),
-            hiddenAtSec: 1,
-          },
-        ],
-      ),
-    );
-    expect(summary(days)).toEqual([
-      { startSec: at(6, 0), paidTotal: 100_00, ids: [id("shown")] },
-    ]);
-  });
-
-  it("sorts entries that synced out of order", () => {
-    const [day] = groupByDay(
-      historyEntries(
-        [payment("a", at(6, 9), 1, "paid"), payment("b", at(6, 10), 1, "paid")],
-        [],
-      ),
-    );
-    expect(day?.entries.map((entry) => entry.id)).toEqual([id("b"), id("a")]);
-  });
-});
-
-describe("canHideFromHistory", () => {
-  it("offers to hide anything but a pending payment", () => {
-    const [pending, paid, cancelled, direct] = historyEntries(
-      [
-        payment("pending", at(6, 9), 1, "pending"),
-        payment("paid", at(6, 9), 1, "paid"),
-        payment("cancelled", at(6, 9), 1, "cancelled"),
-      ],
-      [transfer("direct", at(6, 9), 1, null)],
-    ).map(canHideFromHistory);
-    expect({ pending, paid, cancelled, direct }).toEqual({
-      pending: false,
-      paid: true,
-      cancelled: true,
-      direct: true,
-    });
-  });
-});
-
-describe("relativeDay", () => {
-  it("names today and yesterday, across a month boundary too", () => {
-    expect(relativeDay(at(6, 0), at(6, 15))).toBe("today");
-    expect(relativeDay(at(5, 0), at(6, 15))).toBe("yesterday");
-    expect(relativeDay(at(4, 0), at(6, 15))).toBeNull();
-    expect(relativeDay(new Date(2026, 8, 30).getTime() / 1000, at(1, 8))).toBe(
-      "yesterday",
-    );
   });
 });

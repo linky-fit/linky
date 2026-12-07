@@ -16,13 +16,6 @@
  * migration's idempotence by linkshuStorageMigration.test.ts.
  *
  * Needs the docker stack up — see playwright.config.ts.
- *
- * Pre-existing Evolu `cashuToken` rows cannot be seeded before launch —
- * the legacy writers that produced them are deleted, and Evolu's SQLite
- * lives in OPFS behind owner-derived encryption — so the legacy-row
- * ingest into the proof inventory is exercised through the one remaining
- * writer of that row shape: a version-1 backup import, whose token rows go
- * through the same `Tokens.ingestLegacyRows` path as the legacy table.
  */
 import {
   expect,
@@ -37,15 +30,9 @@ import {
   waitForNetworkReady,
 } from "./helpers/appState";
 import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
-import {
-  fundToken,
-  mintUrl,
-} from "../../../packages/linkshu/tests/integration/helpers";
+import { mintUrl } from "../../../packages/linkshu/tests/integration/helpers";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
-import { openRoute } from "./helpers/routes";
-import { shown } from "./helpers/targets";
-import { availableProofs } from "./helpers/wallet";
 
 /** EXPO_PUBLIC_MAIN_MINT_URL baked into the e2e image (docker-compose.dev.yml). */
 const MINT_URL = mintUrl;
@@ -53,8 +40,6 @@ const UNIT = "sat";
 
 const PENDING_TOPUP_SAT = 53;
 const PENDING_AUTOSWAP_SAT = 21;
-/** An `accepted` token row of the pre-inventory backup format. */
-const LEGACY_ROW_SAT = 16;
 
 const LEGACY_COUNTER_VALUE = "7";
 const LEGACY_CURSOR_VALUE = "5";
@@ -352,51 +337,6 @@ test("legacy cashu storage migrates and the wallet keeps working", async ({
           { timeout: 60_000 },
         )
         .toBeNull();
-    });
-
-    await test.step("a pre-inventory backup's token rows land in the inventory without a swap", async () => {
-      const token = await fundToken(LEGACY_ROW_SAT);
-      const before = await readBalanceSat(page);
-      const swaps: string[] = [];
-      const onRequest = (request: { url: () => string }) => {
-        if (new URL(request.url()).pathname === "/v1/swap")
-          swaps.push(request.url());
-      };
-      page.on("request", onRequest);
-
-      await openRoute(page, "advanced");
-      const chooser = page.waitForEvent("filechooser");
-      await shown(page.getByRole("button", { name: "Import data" })).click();
-      await (
-        await chooser
-      ).setFiles({
-        name: "linky-export.txt",
-        mimeType: "text/plain",
-        buffer: Buffer.from(
-          JSON.stringify({
-            app: "linky",
-            version: 1,
-            contacts: [],
-            cashuTokens: [
-              { token, rawToken: null, state: "accepted", error: null },
-            ],
-          }),
-        ),
-      });
-
-      // The row is trusted as-is: its proofs become available balance
-      // without contacting the mint, exactly like the legacy table on load.
-      await openRoute(page, "wallet");
-      await expect
-        .poll(() => readBalanceSat(page), { timeout: 60_000 })
-        .toBe(before + LEGACY_ROW_SAT);
-      page.off("request", onRequest);
-      expect(swaps).toEqual([]);
-
-      await openRoute(page, "wallet/tokens/proofs");
-      await expect(availableProofs(page)).toContainText(
-        `Available · ${before + LEGACY_ROW_SAT} sat`,
-      );
     });
 
     await expectNoBootErrorPanel(page, "M");

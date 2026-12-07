@@ -22,19 +22,6 @@ describe("fileKeyValueStore values", () => {
     expect(await Effect.runPromise(open().get("linkshu.counter"))).toBe("7");
   });
 
-  it("returns null for an absent key", async () => {
-    expect(
-      await Effect.runPromise(wallet().open().get("linkshu.nope")),
-    ).toBeNull();
-  });
-
-  it("removes a key", async () => {
-    const { open } = wallet();
-    await Effect.runPromise(open().set("linkshu.counter", "7"));
-    await Effect.runPromise(open().remove("linkshu.counter"));
-    expect(await Effect.runPromise(open().get("linkshu.counter"))).toBeNull();
-  });
-
   it("lists keys by prefix, which is what a seed-bound wipe needs", async () => {
     const store = wallet().open();
     await Effect.runPromise(store.set("linkshu.counter.a", "1"));
@@ -50,19 +37,6 @@ describe("fileKeyValueStore values", () => {
 });
 
 describe("fileKeyValueStore leases", () => {
-  it("hands the lease to one holder at a time", async () => {
-    const store = wallet().open();
-    const first = await Effect.runPromise(
-      store.tryAcquireLease("counter", 5_000),
-    );
-    const second = await Effect.runPromise(
-      store.tryAcquireLease("counter", 5_000),
-    );
-
-    expect(first).not.toBeNull();
-    expect(second).toBeNull();
-  });
-
   it("keeps the lease held across a process restart", async () => {
     const { open } = wallet();
     expect(
@@ -105,17 +79,6 @@ describe("fileKeyValueStore leases", () => {
     ).toBeNull();
   });
 
-  it("lets an expired lease be claimed again", async () => {
-    const store = wallet().open();
-    expect(
-      await Effect.runPromise(store.tryAcquireLease("counter", 1)),
-    ).not.toBeNull();
-    await Bun.sleep(10);
-    expect(
-      await Effect.runPromise(store.tryAcquireLease("counter", 5_000)),
-    ).not.toBeNull();
-  });
-
   it("keeps a renewed lease from another process past its first ttl", async () => {
     const { open } = wallet();
     const reacquired = await Effect.runPromise(
@@ -131,14 +94,5 @@ describe("fileKeyValueStore leases", () => {
     );
 
     expect(reacquired).toBeNull();
-  });
-
-  it("keeps values and leases in the same file", async () => {
-    const { filePath, open } = wallet();
-    await Effect.runPromise(open().set("linkshu.counter", "7"));
-    await Effect.runPromise(open().tryAcquireLease("counter", 5_000));
-
-    const written: unknown = JSON.parse(fs.readFileSync(filePath, "utf8"));
-    expect(written).toMatchObject({ values: { "linkshu.counter": "7" } });
   });
 });

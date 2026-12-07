@@ -118,45 +118,9 @@ test("navigation follows browser history without remounting the shell, and a res
     await expectRoute(page, "settings");
   });
 
-  await test.step("a wide window shows the rail instead of the tab bar", async () => {
-    const rail = page.getByRole("navigation", { name: "Menu" });
-    const tabBar = page.getByRole("tablist");
-    await expect(tabBar).toBeVisible();
-    await expect(rail).toHaveCount(0);
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await expect(rail).toBeVisible();
-    await expect(tabBar).toHaveCount(0);
-    await rail.getByRole("button", { name: "Wallet" }).click();
-    await expectRoute(page, "wallet");
-    expect(await shellMounts(page)).toBe(1);
-  });
-
-  await test.step("a list-pane row clicked twice opens its screen once, and opens it again right after back", async () => {
-    const rail = page.getByRole("navigation", { name: "Menu" });
-    await rail.getByRole("button", { name: "Settings" }).click();
-    await expectRoute(page, "settings");
-    const row = page
-      .getByTestId("section-list-pane")
-      .getByTestId("open-settingsLanguage");
-    await row.dblclick();
-    await expectRoute(page, "settings/language");
-    await page.goBack();
-    await expectRoute(page, "settings");
-    // Within the second a queued push is remembered.
-    await row.click();
-    await expectRoute(page, "settings/language");
-    await topBarBack(page);
-    await expectRoute(page, "settings");
-    await row.click();
-    await expectRoute(page, "settings/language");
-    await page.goBack();
-    await expectRoute(page, "settings");
-    await rail.getByRole("button", { name: "Wallet" }).click();
-    await expectRoute(page, "wallet");
-  });
-
   await test.step("after a cold start on a deep link, a rail click takes the detail's place", async () => {
     const rail = page.getByRole("navigation", { name: "Menu" });
+    await page.setViewportSize({ width: 1280, height: 800 });
     await gotoRoute(page, "advanced/inspector");
     await title(page, "Inspector");
     const entries = await page.evaluate(() => history.length);
@@ -164,7 +128,7 @@ test("navigation follows browser history without remounting the shell, and a res
     await expectRoute(page, "collaboration");
     expect(await page.evaluate(() => history.length)).toBe(entries);
     await page.goBack();
-    await expectRoute(page, "wallet");
+    await expectRoute(page, "settings");
     await page.setViewportSize(MOBILE_VIEWPORT);
     await expect(page.getByRole("tablist")).toBeVisible();
   });

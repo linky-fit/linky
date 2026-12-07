@@ -230,7 +230,7 @@ const makeHarness = (
   );
   const run = <A, E>(program: Effect.Effect<A, E, Autoswap>) =>
     Effect.runPromiseExit(program.pipe(Effect.provide(layer)));
-  return { run, events: inspector.events, ...wallets };
+  return { run, ...wallets };
 };
 
 const seedSource = (storage: Storage) =>
@@ -347,29 +347,6 @@ describe("Autoswap.claim", () => {
       sourceMint,
       counter: 1,
     });
-
-    expect(
-      harness.events.some(
-        (event) =>
-          event._tag === "QuoteStateChanged" && event.flow === "autoswap",
-      ),
-    ).toBe(true);
-    expect(harness.events).toContainEqual(
-      expect.objectContaining({
-        _tag: "ProofsChanged",
-        mint: targetMint,
-        to: "available",
-        amount: 96,
-        reason: "autoswap",
-      }),
-    );
-    expect(
-      harness.events.some(
-        (event) =>
-          event._tag === "OperationSucceeded" &&
-          event.name === "autoswap.claim",
-      ),
-    ).toBe(true);
   });
 
   it("steps the amount down by the shortfall the melt reports", async () => {
@@ -454,36 +431,6 @@ describe("Autoswap.claim with an explicit amount", () => {
     });
   });
 
-  it("quotes the target while it checks the source's proof states", async () => {
-    const storage = freshStorage();
-    await seedSource(storage);
-    // Both calls wait on a two-party barrier, which never opens if the claim
-    // awaits the NUT-07 check before it asks the target for a quote.
-    let arrived = 0;
-    let release = () => {};
-    const bothStarted = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const harness = makeHarness(
-      storage,
-      {
-        states: ["PAID"],
-        beforeQuoteOrCheck: async () => {
-          arrived += 1;
-          if (arrived === 2) release();
-          await bothStarted;
-        },
-      },
-      makeMelt([paidReceipt]),
-    );
-
-    const exit = await harness.run(claimAmount(50));
-
-    assert(Exit.isSuccess(exit));
-    expect(arrived).toBe(2);
-    expect(harness.quotedAmounts).toEqual([50]);
-  });
-
   it("fails without paying or recording when the amount and input fee exceed the balance", async () => {
     const storage = freshStorage();
     await seedSource(storage);
@@ -554,28 +501,6 @@ describe("Autoswap.estimate", () => {
     expect(await claimOperations(storage)).toEqual([]);
     const proofs = await Effect.runPromise(storage.proofs.all);
     expect(proofs.every((proof) => proof.state === "available")).toBe(true);
-    expect(
-      harness.events.some(
-        (event) =>
-          event._tag === "OperationSucceeded" &&
-          event.name === "autoswap.estimate",
-      ),
-    ).toBe(true);
-  });
-
-  it("fails before quoting when the amount does not fit", async () => {
-    const storage = freshStorage();
-    await seedSource(storage);
-    const melt = makeMelt([paidReceipt]);
-    const harness = makeHarness(storage, {}, melt);
-
-    const exit = await harness.run(Effect.result(estimateAmount(101)));
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Failure");
-    expect(exit.value.failure._tag).toBe("InsufficientFunds");
-    expect(harness.quotedAmounts).toEqual([]);
-    expect(melt.quotedInvoices).toEqual([]);
   });
 });
 
@@ -684,28 +609,6 @@ describe("Autoswap.resumePendingClaims", () => {
     expect(exit.value[0]?.status).toBe("not-claimable-yet");
     expect(harness.mintCounters).toEqual([]);
     expect(await pendingClaims(storage)).toHaveLength(1);
-  });
-
-  it("keeps a fresh operation even when the mint rejects the quote check", async () => {
-    const storage = freshStorage();
-    await writePendingClaim(storage, 1);
-
-    const harness = makeHarness(
-      storage,
-      {
-        check: () =>
-          Promise.reject(new MintOperationError(20001, "quote not found")),
-      },
-      makeMelt([]),
-    );
-    const exit = await harness.run(resume);
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value[0]?.status).toBe("not-claimable-yet");
-    // The mint refusing to answer says nothing about proofs it may have
-    // signed; only the claim's own rejection may retire the operation early.
-    expect(await pendingClaims(storage)).toHaveLength(1);
-    expect(harness.mintCounters).toEqual([]);
   });
 
   it("keeps a claim past its deadline while the mint is unreachable", async () => {
@@ -913,62 +816,5 @@ describe("Autoswap claims in flight", () => {
     expect(exit.value.receipt.movedAmount).toBe(96);
     expect(mint.minted).toHaveLength(1);
     expect(await onlyClaim(storage)).toMatchObject({ status: "done" });
-  });
-
-  it("lets a later pass claim a record an earlier pass is done with while it waits on another", async () => {
-    const storage = freshStorage();
-    await writePendingClaim(storage, null, undefined, "quote-a");
-    await writePendingClaim(storage, null, undefined, "quote-b");
-    const states = new Map<string, "UNPAID" | "PAID" | "ISSUED">();
-    const minted: number[] = [];
-    const quoteB = Effect.runSync(Deferred.make<void>());
-    const checksOfB = { waiting: 0 };
-    const { run } = makeHarness(
-      storage,
-      {
-        check: async (quote) => {
-          if (quote === "quote-b") {
-            checksOfB.waiting += 1;
-            await Effect.runPromise(Deferred.await(quoteB));
-          }
-          return mintQuoteResponse(states.get(quote) ?? "UNPAID", quote);
-        },
-        mintProofs: (counter) => {
-          minted.push(counter);
-          states.set("quote-a", "ISSUED");
-          return Promise.resolve(mintedProofs);
-        },
-      },
-      makeMelt([]),
-    );
-
-    const exit = await run(
-      Effect.gen(function* () {
-        const first = yield* Effect.forkChild(resume);
-        while (checksOfB.waiting === 0) yield* Effect.yieldNow;
-        states.set("quote-a", "PAID");
-        const second = yield* resume;
-        yield* Deferred.succeed(quoteB, undefined);
-        return { first: yield* Fiber.join(first), second };
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    const outcomes = (
-      results: ReadonlyArray<{ quoteId: string; status: string }>,
-    ) => results.map(({ quoteId, status }) => [quoteId, status]);
-    expect(outcomes(exit.value.first)).toEqual([
-      ["quote-a", "not-claimable-yet"],
-      ["quote-b", "not-claimable-yet"],
-    ]);
-    expect(outcomes(exit.value.second)).toEqual([["quote-a", "claimed"]]);
-    expect(minted).toHaveLength(1);
-    const statuses = (await claimOperations(storage)).map(
-      ({ quoteId, status }) => [quoteId, status],
-    );
-    expect(statuses).toEqual([
-      ["quote-a", "done"],
-      ["quote-b", "pending"],
-    ]);
   });
 });

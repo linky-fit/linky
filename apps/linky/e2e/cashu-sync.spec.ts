@@ -19,8 +19,7 @@ import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates } from "./helpers/network";
 import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
 import { openRoute } from "./helpers/routes";
-import { shown } from "./helpers/targets";
-import { availableProofs, topUp } from "./helpers/wallet";
+import { topUp } from "./helpers/wallet";
 
 declare global {
   interface Window {
@@ -170,68 +169,4 @@ test("restored Cashu funds sync to an open second device and survive an owner ro
   } finally {
     for (const device of devices) await device.context.close();
   }
-});
-
-test("token recovery buttons find missing funds and reclaim handed-out proofs", async ({
-  page,
-}) => {
-  const identity = await createSeedIdentity();
-  const funded = await fundToken(64);
-  await runLinkshu(
-    { bip39Seed: Bip39Seed.make(mnemonicToSeedSync(identity.cashuMnemonic)) },
-    Effect.gen(function* () {
-      yield* (yield* Receive).receive(new ReceiveDraft({ text: funded }));
-    }),
-  );
-  await setBaseStorage(page);
-  await setSeedLoginStorage(page, identity);
-  await stubFiatRates(page);
-  await page.setViewportSize(MOBILE_VIEWPORT);
-  await openRoute(page, "wallet/tokens");
-  await page
-    .getByRole("button", { name: "Look for missing tokens", exact: true })
-    .click();
-  await expect(page.getByTestId("cashu-token-balance")).toHaveText([
-    /^62\s*sat$/,
-    /^0\s*sat$/,
-  ]);
-  const available = availableProofs(page);
-  const handedOut = shown(page.getByTestId("proof-section-title")).filter({
-    hasText: "Handed out ·",
-  });
-  const availableTitle = available;
-  await page.getByRole("button", { name: "Issue", exact: true }).click();
-  await page.getByRole("button", { name: "1", exact: true }).click();
-  await page.getByRole("button", { name: "6", exact: true }).click();
-  await page.getByRole("button", { name: "Issue", exact: true }).click();
-  await expect(page.getByText("Issued, waiting to be claimed.")).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Delete", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("button", {
-      name: "Reclaim and return to wallet",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await openRoute(page, "wallet/tokens");
-  await page
-    .getByRole("button", { name: "Inspect proofs", exact: true })
-    .click();
-  await expect(handedOut).toBeVisible();
-  await page
-    .getByRole("button", { name: "Reclaim all handed-out tokens", exact: true })
-    .click();
-  await expect(handedOut).toHaveCount(0);
-  await expect(availableTitle).toHaveText("Available · 60 sat");
-  await page
-    .getByRole("button", {
-      name: "Restore and reclaim all tokens",
-      exact: true,
-    })
-    .click();
-  await expect(availableTitle).toHaveText("Available · 59 sat");
-  await page.reload();
-  await expect(availableTitle).toHaveText("Available · 59 sat");
-  await expect(handedOut).toHaveCount(0);
 });

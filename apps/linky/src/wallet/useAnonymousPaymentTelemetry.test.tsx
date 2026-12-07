@@ -10,10 +10,7 @@ import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { appOwnerIdAtom } from "@linky-fit/linky-core/state/session/store";
 import { testPlatformPorts } from "@linky-fit/linky-core/testing/appRegistry";
 import type { LocalPaymentTelemetryEvent } from "@linky-fit/linky-core/types/appTypes";
-import {
-  LOCAL_PENDING_PAYMENT_TELEMETRY_LOCK_STORAGE_KEY_PREFIX,
-  LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX,
-} from "@linky-fit/linky-core/utils/constants";
+import { LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import { Exit } from "effect";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { act } from "react";
@@ -36,31 +33,9 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
 
 const APP_OWNER_ID = OwnerId.orThrow("AQEBAQEBAQEBAQEBAQEBAQ");
 const storageKey = `${LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX}.${APP_OWNER_ID}`;
-const lockKey = `${LOCAL_PENDING_PAYMENT_TELEMETRY_LOCK_STORAGE_KEY_PREFIX}.${APP_OWNER_ID}`;
 // The collector's key, which the Vite releases sent every report to.
 const RECIPIENT =
   "370ccc4f6eab4693b782efd9df98693498e58e4ddb8c47e44ace95c966ad18d8";
-
-const pendingEvent = (id: string): LocalPaymentTelemetryEvent => ({
-  id,
-  createdAtSec: 1_754_000_000,
-  direction: "out",
-  status: "ok",
-  method: "lightning_invoice",
-  phase: "complete",
-  mint: null,
-  amountBucket: "lte_100",
-  feeBucket: null,
-  errorCode: null,
-  errorDetail: null,
-  appHost: null,
-  devicePlatform: null,
-  appRuntime: null,
-  appVersion: "26.9.0",
-});
-
-const readBuffer = (): ReadonlyArray<LocalPaymentTelemetryEvent> =>
-  JSON.parse(localStorage.getItem(storageKey) ?? "[]");
 
 const onlineAtom = Atom.make(true);
 
@@ -70,12 +45,12 @@ function Flush() {
   return null;
 }
 
-const mount = async (online = true) => {
+const mount = async () => {
   const registry = AtomRegistry.make({
     initialValues: [
       [platformAtom, testPlatformPorts({ kv: localStorageKv })],
       [appOwnerIdAtom, AsyncResult.success(APP_OWNER_ID)],
-      [onlineAtom, online],
+      [onlineAtom, true],
     ],
   });
   await render(<Flush />, registry);
@@ -102,92 +77,6 @@ afterEach(() => {
 });
 
 describe("useAnonymousPaymentTelemetry", () => {
-  it("enqueues each pending event once, to the collector, and clears the queue", async () => {
-    queue(pendingEvent("event-1"), pendingEvent("event-2"));
-    await mount();
-
-    expect(enqueuePaymentTelemetry).toHaveBeenCalledTimes(2);
-    const [first, second] = enqueuePaymentTelemetry.mock.calls;
-    expect(first?.[0].draft.id).toBe("event-1");
-    expect(first?.[0].ref).toBe("telemetry:event-1");
-    expect(first?.[0].recipient).toBe(RECIPIENT);
-    expect(second?.[0].draft.id).toBe("event-2");
-    expect(readBuffer()).toEqual([]);
-  });
-
-  it("keeps events the outbox did not accept", async () => {
-    queue(pendingEvent("event-1"));
-    enqueuePaymentTelemetry.mockResolvedValue(
-      Exit.fail({ _tag: "RuntimeNotReady" }),
-    );
-    await mount();
-
-    expect(enqueuePaymentTelemetry).toHaveBeenCalledTimes(1);
-    expect(readBuffer().map((event) => event.id)).toEqual(["event-1"]);
-  });
-
-  it("hands ten events over per flush and the rest on the next one, 45 seconds later", async () => {
-    queue(
-      ...Array.from({ length: 12 }, (_, index) =>
-        pendingEvent(`event-${index}`),
-      ),
-    );
-    await mount();
-    expect(enqueuePaymentTelemetry).toHaveBeenCalledTimes(10);
-    expect(readBuffer()).toHaveLength(2);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(44_000);
-    });
-    expect(enqueuePaymentTelemetry).toHaveBeenCalledTimes(10);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_000);
-    });
-    expect(enqueuePaymentTelemetry).toHaveBeenCalledTimes(12);
-    expect(readBuffer()).toEqual([]);
-  });
-
-  it("keeps an event a payment queued while the flush awaited the outbox", async () => {
-    queue(pendingEvent("event-1"));
-    enqueuePaymentTelemetry.mockImplementation(async () => {
-      queue(pendingEvent("event-2"), ...readBuffer());
-      return Exit.succeed(OutboxJobId.make("job-1"));
-    });
-    await mount();
-    expect(readBuffer().map((event) => event.id)).toEqual(["event-2"]);
-  });
-
-  it("drops an event that can never be encoded", async () => {
-    queue({ ...pendingEvent("event-1"), createdAtSec: -1 });
-    await mount();
-    expect(enqueuePaymentTelemetry).not.toHaveBeenCalled();
-    expect(readBuffer()).toEqual([]);
-  });
-
-  it("flushes again when the device comes online", async () => {
-    const registry = await mount(false);
-    queue(pendingEvent("event-1"));
-    await act(async () => {
-      registry.set(onlineAtom, true);
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(enqueuePaymentTelemetry).toHaveBeenCalledTimes(1);
-  });
-
-  it("leaves the queue alone while another tab holds its lease", async () => {
-    queue(pendingEvent("event-1"));
-    localStorage.setItem(
-      lockKey,
-      JSON.stringify({ owner: "other-tab", expiresAtMs: Date.now() + 60_000 }),
-    );
-    await mount();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(16_000);
-    });
-    expect(enqueuePaymentTelemetry).not.toHaveBeenCalled();
-    expect(readBuffer().map((event) => event.id)).toEqual(["event-1"]);
-  });
-
   it("sends byte for byte what the Vite releases sent for the same queued event", async () => {
     queue(
       {

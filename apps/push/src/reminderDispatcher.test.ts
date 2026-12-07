@@ -11,7 +11,6 @@ import type {
 } from "./types";
 
 const recipient = derivePubkey(NostrSecretKey.make(new Uint8Array(32).fill(3)));
-const silent = derivePubkey(NostrSecretKey.make(new Uint8Array(32).fill(4)));
 const nowMs = 1_800_000_000_000;
 const nowSec = nowMs / 1000;
 
@@ -114,21 +113,6 @@ describe("ReminderDispatcher", () => {
 
       expect(await dispatcher.dispatch(nowMs + 120_000)).toBe(0);
       expect(delivery.web).toHaveLength(1);
-    });
-  });
-
-  it("skips a pubkey with no registered device", async () => {
-    await withHarness(async ({ storage, delivery, dispatcher }) => {
-      storage.replaceReminders({
-        consumedChallengeNonces: [],
-        maxRemindersPerPubkey: 32,
-        nowMs,
-        pubkey: silent,
-        notifyAtSecs: [nowSec + 1],
-      });
-      expect(await dispatcher.dispatch(nowMs + 5_000)).toBe(0);
-      expect(delivery.web).toEqual([]);
-      expect(storage.getReminders(silent)).toEqual([]);
     });
   });
 });

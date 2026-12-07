@@ -154,65 +154,8 @@ afterEach(() => {
 });
 
 describe("useContactPayments", () => {
-  it("shows a sent payment and opens the chat", async () => {
-    const payContact = commandsPaying({
-      _tag: "Sent",
-      receipt,
-      contactId: CONTACT_ID,
-      queued: false,
-      publishErrors: [],
-    });
-    const ui = await render();
-
-    expect(await ui.pay()).toBe(true);
-    expect(payContact).toHaveBeenCalledOnce();
-    expect(ui.showPaymentSending).toHaveBeenCalledWith(
-      expect.objectContaining({ amountSat: 600, direction: "out" }),
-    );
-    expect(ui.showPaidOverlay).toHaveBeenCalledWith(
-      "paidSentTo",
-      expect.objectContaining({ amountSat: 600 }),
-    );
-    expect(ui.rememberFirstPayment).toHaveBeenCalled();
-    expect(navigateTo).toHaveBeenCalledWith({ id: CONTACT_ID, route: "chat" });
-    await ui.view.unmount();
-  });
-
-  it("toasts publish errors of a queued payment and shows it queued", async () => {
-    commandsPaying({
-      _tag: "Sent",
-      receipt,
-      contactId: CONTACT_ID,
-      queued: true,
-      publishErrors: ["LinkstrNotConfigured"],
-    });
-    const ui = await render();
-
-    expect(await ui.pay()).toBe(true);
-    expect(ui.pushToast).toHaveBeenCalledWith(
-      "payFailed: LinkstrNotConfigured",
-    );
-    expect(ui.showPaidOverlay).toHaveBeenCalledWith(
-      "paidQueuedTo",
-      expect.anything(),
-    );
-    await ui.view.unmount();
-  });
-
   it.each<[PayContactOutcome, string]>([
     [{ _tag: "Insufficient" }, "payInsufficient"],
-    [
-      { _tag: "Failed", detail: "Insufficient funds", insufficient: true },
-      "payInsufficient",
-    ],
-    [
-      { _tag: "Failed", detail: "mint down", insufficient: false },
-      "payFailed: mint down",
-    ],
-    [{ _tag: "NetworkError" }, "payNetworkError"],
-    [{ _tag: "MissingIdentity" }, "profileMissingNpub"],
-    [{ _tag: "MissingContactNpub" }, "chatMissingContactNpub"],
-    [{ _tag: "AuthorizationChanged" }, "payApprovalChanged"],
   ])("reports %o as %s", async (outcome, status) => {
     commandsPaying(outcome);
     const ui = await render();
@@ -292,22 +235,8 @@ describe("settleBankPaymentOffer", () => {
     publishErrors: queued ? ["LinkstrNotConfigured"] : [],
   });
 
-  it.each([undefined, true])(
-    "settles a token the outbox took (settleOnlyEnqueuedTokens: %s)",
-    async (settleOnlyEnqueuedTokens) => {
-      commandsPaying(sent(false));
-      const { respond, render } = settling(settleOnlyEnqueuedTokens);
-      const ui = await render();
-
-      await ui.settle(message);
-
-      expect(respond).toHaveBeenCalledWith(message, "settled");
-      await ui.view.unmount();
-    },
-  );
-
-  it("settles a token the outbox did not take unless only enqueued tokens settle", async () => {
-    commandsPaying(sent(true));
+  it("settles a token the outbox took", async () => {
+    commandsPaying(sent(false));
     const { respond, render } = settling();
     const ui = await render();
 

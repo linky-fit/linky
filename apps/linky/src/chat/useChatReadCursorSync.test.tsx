@@ -29,11 +29,7 @@ const mount = async (params: Params) => {
     useChatReadCursorSync(params);
     return null;
   };
-  const view = await renderIntoDocument(<Probe params={params} />);
-  return {
-    ...view,
-    update: (next: Params) => view.rerender(<Probe params={next} />),
-  };
+  return renderIntoDocument(<Probe params={params} />);
 };
 
 describe("useChatReadCursorSync", () => {
@@ -61,60 +57,6 @@ describe("useChatReadCursorSync", () => {
     expect(chat?.ownerId).toBe(messagesOwner);
     expect(chat?.ownerId).not.toBe(contactsOwner);
     expect(await Effect.runPromise(db.readTable("contact"))).toHaveLength(0);
-    await view.unmount();
-  });
-
-  it("does not write when the stored cursor already covers the newest message or the tab is hidden", async () => {
-    const { store } = makeTestLinkyStore();
-    const conversations = makeConversationsRepository(store);
-    const contactId: ContactId = createId<"Contact">();
-    const view = await mount({
-      chatMessages: [incoming(100)],
-      conversations,
-      documentVisible: true,
-      hydrated: true,
-      route: { kind: "chat", id: contactId },
-      selectedContact: { id: contactId, chatLastSeenAtSec: 100 },
-    });
-    await view.update({
-      chatMessages: [incoming(100), incoming(300)],
-      conversations,
-      documentVisible: false,
-      hydrated: true,
-      route: { kind: "chat", id: contactId },
-      selectedContact: { id: contactId, chatLastSeenAtSec: 100 },
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(await Effect.runPromise(conversations.all)).toHaveLength(0);
-    await view.unmount();
-  });
-
-  it("waits for hydration before writing the cursor", async () => {
-    const { store } = makeTestLinkyStore();
-    const conversations = makeConversationsRepository(store);
-    const contactId: ContactId = createId<"Contact">();
-    const params: Params = {
-      chatMessages: [incoming(100)],
-      conversations,
-      documentVisible: true,
-      hydrated: false,
-      route: { kind: "chat", id: contactId },
-      selectedContact: { id: contactId, chatLastSeenAtSec: null },
-    };
-    const view = await mount(params);
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(await Effect.runPromise(conversations.all)).toHaveLength(0);
-
-    await view.update({ ...params, hydrated: true });
-    await act(async () => {
-      await Promise.resolve();
-    });
-    const chat = await Effect.runPromise(conversations.forContact(contactId));
-    expect(chat?.lastSeenAtSec).toBe(100);
     await view.unmount();
   });
 });

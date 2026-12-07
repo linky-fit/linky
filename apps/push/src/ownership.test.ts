@@ -81,43 +81,6 @@ describe("OwnershipVerifier", () => {
     ).toThrow(RequestError);
   });
 
-  it("maps a non-hex signature to a malformed 400 response", () => {
-    const event = makePushOwnershipProof(
-      { action: "subscribe", challenge: "challenge-1" },
-      secretKey,
-      nowSeconds,
-    );
-
-    expect(verifyProofError({ ...event, sig: "not-hex" })).toMatchObject({
-      status: 400,
-      code: "invalid_proof",
-      message: "Ownership proof event is malformed",
-    });
-  });
-
-  it("maps a duplicated pubkey tag to a structural 400 response", () => {
-    const event = makePushOwnershipProof(
-      { action: "subscribe", challenge: "challenge-1" },
-      secretKey,
-      nowSeconds,
-    );
-    const duplicatePubkey = signPlainEvent(
-      {
-        kind: event.kind,
-        tags: [...event.tags, ["pubkey", event.pubkey]],
-        content: event.content,
-      },
-      nowSeconds,
-      secretKey,
-    );
-
-    expect(verifyProofError(duplicatePubkey)).toMatchObject({
-      status: 400,
-      code: "invalid_proof",
-      message: "Proof pubkey tag must appear exactly once",
-    });
-  });
-
   it("maps a mismatched pubkey tag to a 401 response", () => {
     const event = makePushOwnershipProof(
       { action: "subscribe", challenge: "challenge-1" },

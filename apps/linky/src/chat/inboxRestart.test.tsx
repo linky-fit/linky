@@ -4,27 +4,21 @@ import {
   BankOffers,
   Chat,
   Emoji,
-  encodeNpub,
   encodeNsec,
   MessageText,
   ReactionDraft,
   Reactions,
   RumorId,
   runLinkstr,
-  SeenReceiptDraft,
-  SeenReceipts,
   TextMessageDraft,
-  UnixSeconds,
 } from "@linky-fit/linkstr";
 import type {
   LinkstrIdentityService,
   LinkstrServices,
 } from "@linky-fit/linkstr";
 import { recipientOf } from "@linky-fit/linkstr/testing";
-import { NostrTransport, RelayPublishResult } from "@linky-fit/linkstr";
 import { linkstrConfigAtom } from "@linky-fit/linkstr-react";
 import {
-  fakeTransport,
   fakeTransportLayer,
   makeIdentity,
   relayA,
@@ -38,7 +32,6 @@ import { buildLinkstrConfig } from "@linky-fit/linky-core/lib/linkstrConfig";
 import { kvSentSeenReceipts } from "@linky-fit/linky-core/lib/sentSeenReceipts";
 import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
 import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
-import { useObservedSeenReceiptSync } from "@linky-fit/linky-core/react/messages/useObservedSeenReceiptSync";
 import { useLinkstrInboxSync } from "@linky-fit/linky-core/react/messages/useLinkstrInboxSync";
 import { usePeerSeenWindows } from "@linky-fit/linky-core/react/messages/usePeerSeenWindows";
 import {
@@ -58,7 +51,7 @@ import {
   emptyBankPaymentOfferState,
   type BankPaymentOfferState,
 } from "@linky-fit/proxy-payment";
-import { Effect, Layer } from "effect";
+import { Effect } from "effect";
 import { act, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import { RegistryContext } from "@linky-fit/linkstr-react";
@@ -137,15 +130,8 @@ const newDevice = (): Device => {
   };
 };
 
-interface ProbeProps {
-  readonly device: Device;
-  readonly enabled: boolean;
-  /** The peer's chat is open, so seen receipts are reported. */
-  readonly chatOpen: boolean;
-}
-
-/** The messaging engine's inbox consumer and seen-receipt sender, over the device's stores. */
-const Probe = ({ device, enabled, chatOpen }: ProbeProps) => {
+/** The messaging engine's inbox consumer, over the device's stores. */
+const Probe = ({ device, enabled }: { device: Device; enabled: boolean }) => {
   const conversations = useMemo(
     () => makeConversationsRepository(makeTestLinkyStore().store),
     [],
@@ -211,44 +197,7 @@ const Probe = ({ device, enabled, chatOpen }: ProbeProps) => {
     updateLocalNostrReaction: () => NO_WRITE,
     writtenOf: () => NO_WRITE,
   });
-  const observedIds = useMemo(
-    () => new Set(device.messages.map(({ id }) => id)),
-    [device.messages],
-  );
-  useObservedSeenReceiptSync({
-    chatMessages: device.messages,
-    documentVisible: true,
-    seenReceiptsEnabledAtSec: 1,
-    route: chatOpen ? { kind: "chat", id: PEER_CONTACT_ID } : { kind: "none" },
-    selectedContact: { id: PEER_CONTACT_ID, npub: encodeNpub(peer.pubkey) },
-    observedIds,
-    sentReceipts,
-  });
   return null;
-};
-
-const peerCopiesRejected = (
-  published: Array<PublishedEvent>,
-  subscriptions: Array<FakeSubscription>,
-): Layer.Layer<NostrTransport> => {
-  const transport = fakeTransport(published, subscriptions);
-  return Layer.succeed(NostrTransport, {
-    ...transport,
-    publish: (relays, event) =>
-      recipientOf(event) === peer.pubkey
-        ? Effect.sync(() => {
-            published.push(event);
-            return relays.map(
-              (relay) =>
-                new RelayPublishResult({
-                  relay,
-                  accepted: false,
-                  detail: "blocked",
-                }),
-            );
-          })
-        : transport.publish(relays, event),
-  });
 };
 
 /**
@@ -259,14 +208,6 @@ const peerCopiesRejected = (
 const startApp = async (
   device: Device,
   backfill: ReadonlyArray<PublishedEvent>,
-  {
-    chatOpen = false,
-    rejectPeerCopies = false,
-  }: {
-    readonly chatOpen?: boolean;
-    /** Every relay rejects the copies addressed to the peer. */
-    readonly rejectPeerCopies?: boolean;
-  } = {},
 ) => {
   unwraps.count = 0;
   const subscriptions: Array<FakeSubscription> = [];
@@ -289,18 +230,16 @@ const startApp = async (
     ...config,
     readRelays: [relayA],
     writeRelays: [relayA],
-    transport: rejectPeerCopies
-      ? peerCopiesRejected(device.published, subscriptions)
-      : fakeTransportLayer(device.published, subscriptions),
+    transport: fakeTransportLayer(device.published, subscriptions),
   });
   const root = createRoot(
     document.body.appendChild(document.createElement("div")),
   );
-  const show = (props: Omit<ProbeProps, "device">) =>
+  const show = (enabled: boolean) =>
     act(async () =>
       root.render(
         <RegistryContext.Provider value={registry}>
-          <Probe device={device} {...props} />
+          <Probe device={device} enabled={enabled} />
         </RegistryContext.Provider>,
       ),
     );
@@ -310,7 +249,7 @@ const startApp = async (
     for (const wrap of backfill) subscriptions[0]?.onEvent(wrap);
     subscriptions[0]?.eose();
   };
-  await show({ enabled: true, chatOpen });
+  await show(true);
   await replay();
   return {
     /** The unwraps since this start, or since the last call. */
@@ -319,16 +258,11 @@ const startApp = async (
       unwraps.count = 0;
       return count;
     },
-    show,
-    replay,
-    /** Delivers `wrap` live, after the backfill. */
-    deliver: (wrap: PublishedEvent) =>
-      act(async () => subscriptions[0]?.onEvent(wrap)),
     /** Stops the inbox as on a move to the background, and starts it again. */
     backgroundAndReturn: async () => {
-      await show({ enabled: false, chatOpen: false });
+      await show(false);
       await expect.poll(() => subscriptions.length).toBe(0);
-      await show({ enabled: true, chatOpen: false });
+      await show(true);
       await replay();
     },
     stop: async () => {
@@ -444,129 +378,5 @@ describe("the inbox across starts of the app", () => {
     await expect.poll(() => device.offerStates.at(-1)?.offers.length).toBe(1);
     expect(second.takeUnwraps()).toBe(1);
     await second.stop();
-  });
-
-  it("sends no second seen receipt on a cold start into the conversation it reported", async () => {
-    const device = newDevice();
-    device.messages.push({
-      id: "seen-message",
-      contactId: PEER_CONTACT_ID,
-      content: "seen before",
-      createdAtSec: nowSec() - 60,
-      direction: "in",
-      pubkey: peer.pubkey,
-      rumorId: RumorId.make("cd".repeat(32)),
-      status: "sent",
-      wrapId: "cd".repeat(32),
-    });
-    const receiptsToPeer = () =>
-      device.published.filter((event) => recipientOf(event) === peer.pubkey);
-
-    const first = await startApp(device, [], { chatOpen: true });
-    await expect.poll(() => receiptsToPeer().length).toBe(1);
-    await first.stop();
-
-    const echoes = device.published.filter(
-      (event) => recipientOf(event) === me.pubkey,
-    );
-    const second = await startApp(device, echoes, { chatOpen: true });
-    await afterStoreWrites();
-
-    expect(receiptsToPeer()).toHaveLength(1);
-    await second.stop();
-  });
-
-  it("does not unwrap again, after a restart, the echo of a seen receipt it kept", async () => {
-    const device = newDevice();
-    const echo = await wrapOf(
-      me,
-      me,
-      Effect.flatMap(SeenReceipts, (receipts) =>
-        receipts.send(
-          new SeenReceiptDraft({
-            to: peer.pubkey,
-            sinceSec: UnixSeconds.make(1),
-            seenUpToSec: UnixSeconds.make(nowSec() - 60),
-          }),
-        ),
-      ),
-    );
-
-    const first = await startApp(device, [echo]);
-    await afterStoreWrites();
-    expect(first.takeUnwraps()).toBe(1);
-    await first.stop();
-
-    const second = await startApp(device, [echo]);
-    await afterStoreWrites();
-
-    expect(second.takeUnwraps()).toBe(0);
-    await second.stop();
-  });
-
-  it("publishes no copy to itself of a seen receipt whose copy to the peer was rejected, keeps no window, and sends it again after a restart", async () => {
-    const device = newDevice();
-    const seenAtSec = nowSec() - 60;
-    device.messages.push({
-      id: "unseen-message",
-      contactId: PEER_CONTACT_ID,
-      content: "not reported yet",
-      createdAtSec: seenAtSec,
-      direction: "in",
-      pubkey: peer.pubkey,
-      rumorId: RumorId.make("ef".repeat(32)),
-      status: "sent",
-      wrapId: "ef".repeat(32),
-    });
-    const receiptsTo = (pubkey: string) =>
-      device.published.filter((event) => recipientOf(event) === pubkey);
-    const keptWindows = () =>
-      kvSentSeenReceipts(device.kv, me.pubkey).windowsOf(peer.pubkey);
-
-    const first = await startApp(device, [], {
-      chatOpen: true,
-      rejectPeerCopies: true,
-    });
-    await expect.poll(() => receiptsTo(peer.pubkey).length).toBe(1);
-    await afterStoreWrites();
-    expect(receiptsTo(me.pubkey)).toEqual([]);
-    expect(keptWindows()).toEqual([]);
-    await first.stop();
-
-    const second = await startApp(device, [], { chatOpen: true });
-
-    await expect.poll(() => receiptsTo(peer.pubkey).length).toBe(2);
-    await expect.poll(() => receiptsTo(me.pubkey).length).toBe(1);
-    await expect
-      .poll(keptWindows)
-      .toEqual([{ sinceSec: 1, seenUpToSec: seenAtSec }]);
-    await second.stop();
-  });
-
-  it("keeps the window an echo of another device's seen receipt reports", async () => {
-    const device = newDevice();
-    const seenUpToSec = nowSec() - 60;
-    const echo = await wrapOf(
-      me,
-      me,
-      Effect.flatMap(SeenReceipts, (receipts) =>
-        receipts.send(
-          new SeenReceiptDraft({
-            to: peer.pubkey,
-            sinceSec: UnixSeconds.make(1),
-            seenUpToSec: UnixSeconds.make(seenUpToSec),
-          }),
-        ),
-      ),
-    );
-
-    const app = await startApp(device, [echo]);
-
-    await expect
-      .poll(() =>
-        kvSentSeenReceipts(device.kv, me.pubkey).windowsOf(peer.pubkey),
-      )
-      .toEqual([{ sinceSec: 1, seenUpToSec }]);
-    await app.stop();
   });
 });

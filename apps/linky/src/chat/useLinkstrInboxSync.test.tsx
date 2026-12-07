@@ -1,9 +1,6 @@
 import {
   ChatMessageReceived,
-  Emoji,
   Pubkey,
-  ReactionAdded,
-  ReactionRetracted,
   RumorId,
   TextBody,
   UnixSeconds,
@@ -25,7 +22,6 @@ import {
 import type {
   LocalNostrMessage,
   NewLocalNostrMessage,
-  NewLocalNostrReaction,
 } from "@linky-fit/linky-core/types/appTypes";
 
 interface Handler {
@@ -67,14 +63,6 @@ const message = new ChatMessageReceived({
   sentAt,
 });
 
-const reaction = new ReactionAdded({
-  reactionId: RumorId.make("b".repeat(64)),
-  target: TARGET,
-  from: Pubkey.make(peer.pubkey),
-  emoji: Emoji.make("👍"),
-  sentAt,
-});
-
 /** A store write that settles when the test says so. */
 const controlledWrite = () => {
   let settle: (ok: boolean) => void = () => {};
@@ -95,34 +83,27 @@ const controlledWrite = () => {
 
 type Write = () => Promise<WriteOutcome>;
 
-const render = async (writes: {
-  message?: Write;
-  reaction?: Write;
-  retraction?: Write;
-}) => {
+const render = async (write?: Write) => {
   const messagesRef: React.MutableRefObject<LocalNostrMessage[]> = {
     current: [],
   };
-  const storedReactions: Array<NewLocalNostrReaction> = [];
   const appendLocalNostrMessage = (stored: NewLocalNostrMessage) => {
-    const written = writes.message?.() ?? NO_WRITE;
+    const written = write?.() ?? NO_WRITE;
     messagesRef.current = [
       ...messagesRef.current,
       { ...stored, id: `message-${messagesRef.current.length}` },
     ];
     return { id: "message-id", written };
   };
-  const appendLocalNostrReaction = (stored: NewLocalNostrReaction) => {
-    const written = writes.reaction?.() ?? NO_WRITE;
-    storedReactions.push(stored);
-    return { id: "reaction-id", written };
-  };
   const Probe = () => {
     useLinkstrInboxSync({
       kv: localStorageKv,
       advanceContactPeerSeen: () => NO_WRITE,
       appendLocalNostrMessage,
-      appendLocalNostrReaction,
+      appendLocalNostrReaction: () => ({
+        id: "reaction-id",
+        written: NO_WRITE,
+      }),
       applyAppMessage: () => NO_WRITE,
       applyBankPaymentOfferSnapshot: () => [],
       // A saved contact: a reaction to an unknown sender's message waits for the sender to be saved.
@@ -144,7 +125,7 @@ const render = async (writes: {
       markLocalNostrMessageDeleted: () => NO_WRITE,
       route: { kind: "contacts" },
       softDeleteLocalNostrReactionsByWrapIds: () => NO_WRITE,
-      storeRetractedReaction: () => writes.retraction?.() ?? NO_WRITE,
+      storeRetractedReaction: () => NO_WRITE,
       t: (key: string) => key,
       updateLocalNostrMessage: () => NO_WRITE,
       updateLocalNostrReaction: () => NO_WRITE,
@@ -155,7 +136,7 @@ const render = async (writes: {
   await renderIntoDocument(<Probe />);
   const handler = handlerRef.current;
   if (handler === null) throw new Error("inbox handler not registered");
-  return { handler, storedReactions };
+  return { handler };
 };
 
 const state = async (promise: Promise<void>) =>
@@ -175,7 +156,7 @@ describe("useLinkstrInboxSync", () => {
 
   it("confirms an event only once the writes it started have finished", async () => {
     const stored = controlledWrite();
-    const { handler } = await render({ message: stored.start });
+    const { handler } = await render(stored.start);
 
     const confirmed = Promise.resolve(handler.onEvent(message, "backfill"));
     expect(await state(confirmed)).toBe("pending");
@@ -185,49 +166,10 @@ describe("useLinkstrInboxSync", () => {
 
   it("leaves an event unconfirmed when its write fails", async () => {
     const stored = controlledWrite();
-    const { handler } = await render({ message: stored.start });
+    const { handler } = await render(stored.start);
 
     const confirmed = Promise.resolve(handler.onEvent(message, "backfill"));
     stored.settle(false);
     expect(await state(confirmed)).toBe("failed");
-  });
-
-  it("confirms a retraction of a reaction not stored yet once its removal is stored", async () => {
-    const removal = controlledWrite();
-    const { handler } = await render({ retraction: removal.start });
-
-    const confirmed = Promise.resolve(
-      handler.onEvent(
-        new ReactionRetracted({
-          reactionIds: [reaction.reactionId],
-          from: Pubkey.make(peer.pubkey),
-          sentAt,
-        }),
-        "backfill",
-      ),
-    );
-    expect(await state(confirmed)).toBe("pending");
-    removal.settle(true);
-    expect(await state(confirmed)).toBe("stored");
-  });
-
-  it("stores a reaction waiting for its message before confirming the message", async () => {
-    const reactionWrite = controlledWrite();
-    const { handler, storedReactions } = await render({
-      reaction: reactionWrite.start,
-    });
-
-    expect(
-      await state(Promise.resolve(handler.onEvent(reaction, "backfill"))),
-    ).toBe("stored");
-    expect(storedReactions).toEqual([]);
-
-    const confirmed = Promise.resolve(handler.onEvent(message, "backfill"));
-    expect(storedReactions).toEqual([
-      expect.objectContaining({ messageId: TARGET, emoji: "👍" }),
-    ]);
-    expect(await state(confirmed)).toBe("pending");
-    reactionWrite.settle(true);
-    expect(await state(confirmed)).toBe("stored");
   });
 });

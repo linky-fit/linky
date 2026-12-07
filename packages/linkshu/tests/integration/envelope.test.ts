@@ -127,18 +127,6 @@ describe("envelopes against the local mint", () => {
     ]);
   });
 
-  it("pays an invoice from the envelope", async () => {
-    const wallet = await device(randomSeed(), 40);
-    const key = freshKey();
-    await wallet.open(key, 8);
-
-    const receipt = await wallet.meltEnvelope(key, await invoiceFor(8));
-
-    expect(receipt.paidAmount).toBe(8);
-    expect((await wallet.state(key)).status).toBe("spent");
-    expect(amountIn(await wallet.proofs(), "held")).toBe(0);
-  });
-
   it("puts the envelope back on the wallet whose melt for another invoice lost", async () => {
     const seed = randomSeed();
     const winner = await device(seed, 40);

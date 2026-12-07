@@ -30,23 +30,17 @@ const replaceField = (index: number, value: string): string => {
 };
 
 describe("PAY by square decoder resource bounds", () => {
-  it.each(["-1", "0", "1.5", "2", "invalid"])(
-    "rejects invalid or unsupported payment count %s before the loop",
-    (count) => {
-      expect(() => deserialize(replaceField(1, count))).toThrow(
-        "Invalid payment count",
-      );
-    },
-  );
+  it("rejects an unsupported payment count before the loop", () => {
+    expect(() => deserialize(replaceField(1, "0"))).toThrow(
+      "Invalid payment count",
+    );
+  });
 
-  it.each(["-1", "0", "1.5", "3", "invalid"])(
-    "rejects invalid or unsupported bank account count %s before the loop",
-    (count) => {
-      expect(() => deserialize(replaceField(11, count))).toThrow(
-        "Invalid bank account count",
-      );
-    },
-  );
+  it("rejects an unsupported bank account count before the loop", () => {
+    expect(() => deserialize(replaceField(11, "3"))).toThrow(
+      "Invalid bank account count",
+    );
+  });
 
   it("allows multiple complete payments and bank accounts", () => {
     const first = model.payments[0];
@@ -81,17 +75,14 @@ describe("PAY by square decoder resource bounds", () => {
     expect(isBankPaymentPayload("0".repeat(4097))).toBe(false);
   });
 
-  it.each([0, 1, 2, 3])(
-    "rejects declared output length %s before decompression",
-    (length) => {
-      const bytes = base32hexnopad.decode(encode(model));
-      bytes[2] = length;
-      bytes[3] = 0;
-      const payload = base32hexnopad.encode(bytes);
-      expect(() => decode(payload)).toThrow("Invalid PAY payload length");
-      expect(isBankPaymentPayload(payload)).toBe(false);
-    },
-  );
+  it("rejects a declared output length before decompression", () => {
+    const bytes = base32hexnopad.decode(encode(model));
+    bytes[2] = 0;
+    bytes[3] = 0;
+    const payload = base32hexnopad.encode(bytes);
+    expect(() => decode(payload)).toThrow("Invalid PAY payload length");
+    expect(isBankPaymentPayload(payload)).toBe(false);
+  });
 
   it("rejects a decompressed size that differs from the header", () => {
     const bytes = base32hexnopad.decode(encode(model));

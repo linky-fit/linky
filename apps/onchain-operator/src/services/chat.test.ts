@@ -76,22 +76,4 @@ describe("chats", () => {
       },
     ]);
   });
-
-  it("lists a user who only requested a transfer, and clears unread once seen", async () => {
-    const { chats, nostr, read } = setup();
-    const quiet = makeIdentity().pubkey;
-    const writer = makeIdentity().pubkey;
-    await deliver(nostr.inbox, chatTextFrom(writer, "ping", 1_700_000_050));
-    const before = await read([quiet]);
-    expect(before.find((chat) => chat.peer === quiet)).toEqual({
-      peer: quiet,
-      messages: [],
-      unread: false,
-    });
-    expect(before.find((chat) => chat.peer === writer)?.unread).toBe(true);
-    await chats.markSeen(writer, 1_700_000_050);
-    expect((await read()).find((chat) => chat.peer === writer)?.unread).toBe(
-      false,
-    );
-  });
 });

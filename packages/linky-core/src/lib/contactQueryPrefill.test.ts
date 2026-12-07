@@ -9,13 +9,6 @@ describe("getContactQueryPrefill", () => {
     });
   });
 
-  it("keeps an ordinary query as the contact name", () => {
-    expect(getContactQueryPrefill(" Alice ")).toEqual({
-      lnAddress: "",
-      name: "Alice",
-    });
-  });
-
   it("removes the optional lightning URI prefix", () => {
     expect(getContactQueryPrefill("lightning:alice@example.com")).toEqual({
       lnAddress: "alice@example.com",

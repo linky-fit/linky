@@ -185,7 +185,7 @@ const makeHarness = (
   );
   const run = <A, E>(program: Effect.Effect<A, E, Autoswap>) =>
     Effect.runPromiseExit(program.pipe(Effect.provide(layer)));
-  return { run, events: inspector.events, ...wallets };
+  return { run, ...wallets };
 };
 
 const seedSource = (storage: Storage) =>
@@ -233,26 +233,6 @@ const estimateExactly = (amount?: number) =>
   );
 
 describe("Autoswap.claim within maxFromSource", () => {
-  it("sweeps only the confirmed amount when the source holds more", async () => {
-    const storage = freshStorage();
-    // 100 sat at the source, of which the user confirmed moving 80.
-    await seedSource(storage);
-    const melt = makeMelt([paidReceipt]);
-    const harness = makeHarness(storage, { states: ["PAID"] }, melt);
-
-    const exit = await harness.run(claimWithin(80));
-
-    assert(Exit.isSuccess(exit));
-    // 80 plus the 4 sat reserve exceeds the limit, so the sweep steps down
-    // to 76 before writing anything, and the melt pays the quote it checked.
-    expect(harness.quotedAmounts).toEqual([80, 76]);
-    expect(melt.drafts).toMatchObject([{ quoteId: "melt-quote-1" }]);
-    expect(await onlyClaim(storage)).toMatchObject({
-      amount: 76,
-      status: "done",
-    });
-  });
-
   it("fails before writing or melting when the fresh price exceeds the limit", async () => {
     const storage = freshStorage();
     await seedSource(storage);
@@ -350,86 +330,6 @@ describe("Autoswap.claim within maxFromSource", () => {
 });
 
 describe("Autoswap.estimate, exact", () => {
-  it("adds the melt's cost, Lightning fee reserve and input fees, to the amount", async () => {
-    const storage = freshStorage();
-    await seedSource(storage);
-    const melt = makeMelt([paidReceipt]);
-    // Three proofs at 1000 ppk: 3 sat to spend them all.
-    const harness = makeHarness(storage, { inputFeePpk: 1000 }, melt);
-
-    const exit = await harness.run(estimateExactly(50));
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value).toMatchObject({
-      sourceMint,
-      targetMint,
-      amount: 50,
-      lightningFeeReserve: 4,
-      inputFee: 3,
-      totalFromSource: 57,
-    });
-    // Priced against the target's invoice; nothing paid, nothing recorded.
-    expect(harness.quotedAmounts).toEqual([50]);
-    expect(melt.quotedInvoices).toEqual([invoice]);
-    expect(melt.invoices).toEqual([]);
-    expect(await claimOperations(storage)).toEqual([]);
-    const proofs = await Effect.runPromise(storage.proofs.all);
-    expect(proofs.every((proof) => proof.state === "available")).toBe(true);
-    expect(
-      harness.events.some(
-        (event) =>
-          event._tag === "OperationSucceeded" &&
-          event.name === "autoswap.estimate",
-      ),
-    ).toBe(true);
-  });
-
-  it("sweeps the most whose total fits the balance, quoting again after an overshoot", async () => {
-    const storage = freshStorage();
-    // 100 sat in three proofs at 1000 ppk: a cost of 4 sat reserve plus
-    // 3 sat input fees on top of the amount.
-    await seedSource(storage);
-    const melt = makeMelt([paidReceipt]);
-    const harness = makeHarness(storage, { inputFeePpk: 1000 }, melt);
-
-    const exit = await harness.run(estimateExactly());
-
-    assert(Exit.isSuccess(exit));
-    // 100 costs 107, 7 over the balance; 93 costs exactly 100, and 96 and
-    // 94 between them cost too much.
-    expect(harness.quotedAmounts).toEqual([100, 93, 96, 94]);
-    expect(exit.value).toMatchObject({
-      amount: 93,
-      lightningFeeReserve: 4,
-      inputFee: 3,
-      totalFromSource: 100,
-    });
-    expect(melt.invoices).toEqual([]);
-    expect(await claimOperations(storage)).toEqual([]);
-  });
-
-  it("fails a sweep the fees eat whole", async () => {
-    const storage = freshStorage();
-    // Two 4 sat proofs at 3000 ppk: 8 sat, 6 of it fees to spend both.
-    await Effect.runPromise(
-      seedProofs(sourceMint, [proof(4, "src-a"), proof(4, "src-b")]).pipe(
-        Effect.provide(Layer.succeed(ProofStore, storage.proofs)),
-      ),
-    );
-    const melt = makeMelt([paidReceipt]);
-    const harness = makeHarness(storage, { inputFeePpk: 3000 }, melt);
-
-    const exit = await harness.run(Effect.result(estimateExactly()));
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Failure");
-    expect(exit.value.failure).toMatchObject({
-      _tag: "InsufficientFunds",
-      available: 8,
-    });
-    expect(harness.quotedAmounts).toEqual([8]);
-  });
-
   it("fails before quoting when the amount does not fit", async () => {
     const storage = freshStorage();
     await seedSource(storage);

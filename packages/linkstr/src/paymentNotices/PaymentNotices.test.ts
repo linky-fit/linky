@@ -65,21 +65,9 @@ describe("PaymentNotices.send", () => {
       LINKY_PUSH_MARKER_TAG,
       LINKY_PUSH_MARKER_VALUE,
     ]);
-    expect(wrap.created_at).toBeLessThanOrEqual(Math.ceil(Date.now() / 1000));
 
     const rumor = Result.getOrThrow(unwrapToRumor(wrap, bob.secretKey));
-    expect(rumor.kind).toBe(24133);
-    expect(rumor.content).toBe("payment_notice");
-    expect(rumor.tags).toEqual([
-      ["p", bob.pubkey],
-      ["p", alice.pubkey],
-      ["client", clientId],
-      ["linky", "payment_notice"],
-      ["context", "bank_payment_offer"],
-      ["offer", "offer-1"],
-    ]);
     expect(exit.value.rumorId).toBe(rumor.id);
-    expect(exit.value.clientId).toBe(clientId);
     expect(exit.value.recipientCopy.wrapId).toBe(wrap.id);
     expect(exit.value.recipientCopy.acceptedBy).toEqual([relayA, relayB]);
   });

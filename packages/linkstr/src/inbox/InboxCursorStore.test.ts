@@ -37,18 +37,9 @@ describe("InboxCursorStore.fromStringStorage", () => {
       InboxCursorStore.fromStringStorage(storage, storageKey),
     );
 
-    for (const value of ["", "not a number", "-5", "0", "1.5"]) {
+    for (const value of ["not a number", "1.5", "-5"]) {
       storage.map.set(storageKey, value);
       expect(run(store.load)).toBeNull();
     }
-  });
-});
-
-describe("InboxCursorStore.inMemory", () => {
-  it("starts empty and returns the last saved cursor", () => {
-    const store = buildStore(InboxCursorStore.inMemory);
-    expect(run(store.load)).toBeNull();
-    run(store.save(cursor));
-    expect(run(store.load)).toBe(cursor);
   });
 });

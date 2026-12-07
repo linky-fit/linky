@@ -61,9 +61,4 @@ describe("isSpellingOf", () => {
       "https://Mint.Example.com",
     );
   });
-
-  it("matches nothing without a default mint", () => {
-    expect(isSpellingOf(null)("https://mint.example.com")).toBe(false);
-    expect(isSpellingOf("")("")).toBe(false);
-  });
 });

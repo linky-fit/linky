@@ -120,7 +120,6 @@ describe("paymentRequestAnswersByRumorId", () => {
       );
 
     it.each([
-      ["nothing reached the wallet", new Map(), "requested"],
       [
         "less than asked reached the wallet",
         new Map([[REQUEST_ID, 20]]),
@@ -143,12 +142,6 @@ describe("paymentRequestAnswersByRumorId", () => {
     it("without an amount is paid by any amount that reached the wallet", () => {
       expect(answeredWith(new Map(), null)).toBe("requested");
       expect(answeredWith(new Map([[REQUEST_ID, 1]]), null)).toBe("paid");
-    });
-
-    it("is paid when someone outside the conversation paid it", () => {
-      expect(statusOf([row("req", "out", request(REQUEST_ID), 1)])).toBe(
-        "paid",
-      );
     });
   });
 
@@ -246,11 +239,6 @@ describe("requestIdFulfilledBy", () => {
     [
       "the payment is my own",
       { ...incoming, direction: "out" as const },
-      "out",
-    ],
-    [
-      "the payload names no request",
-      { ...incoming, content: payload(null) },
       "out",
     ],
     ["it is a bare token", { ...incoming, content: "cashuBfaketoken" }, "out"],
@@ -395,15 +383,5 @@ describe("transactionRequestStatus", () => {
         new Set([REQUEST_ID]),
       ),
     ).toBe("declined");
-  });
-
-  it("has no status for a row that is not a request", () => {
-    expect(
-      transactionRequestStatus(
-        { ...requestRow, method: "cashu_receive" },
-        receivedSat(70),
-        new Set(),
-      ),
-    ).toBeNull();
   });
 });

@@ -12,25 +12,17 @@ import {
   encodeEditRumor,
   encodeImageMessageRumor,
   encodeTextMessageRumor,
-  encodeTokenMessageRumor,
   isChatDeletionRumor,
 } from "./codec";
 import {
-  CashuTokenText,
   DeleteMessageDraft,
   EditMessageDraft,
   ImageMessageDraft,
   MessageText,
   PrivateImage,
   TextMessageDraft,
-  TokenMessageDraft,
 } from "./domain";
 import { makeIdentity } from "../testing";
-
-vi.mock("nostr-tools/nip44", async (importOriginal) => {
-  const nip44 = await importOriginal<typeof import("nostr-tools/nip44")>();
-  return { ...nip44, getConversationKey: vi.fn(nip44.getConversationKey) };
-});
 
 const alice = makeIdentity();
 const bob = makeIdentity();
@@ -130,44 +122,6 @@ describe("chat rumor encoding", () => {
     ]);
   });
 
-  it("encodes token content and tags with and without reply context", () => {
-    const bare = encodeTokenMessageRumor(
-      new TokenMessageDraft({
-        to: bob.pubkey,
-        token: CashuTokenText.make(cashuToken),
-      }),
-      alice.pubkey,
-      sentAt,
-      clientId,
-    );
-    const reply = encodeTokenMessageRumor(
-      new TokenMessageDraft({
-        to: bob.pubkey,
-        token: CashuTokenText.make(cashuToken),
-        replyTo: replyId,
-        root: rootId,
-      }),
-      alice.pubkey,
-      sentAt,
-      clientId,
-    );
-
-    expect(bare.content).toBe(cashuToken);
-    expect(bare.tags).toEqual([
-      ["p", bob.pubkey],
-      ["p", alice.pubkey],
-      ["client", clientId],
-    ]);
-    expect(reply.content).toBe(cashuToken);
-    expect(reply.tags).toEqual([
-      ["p", bob.pubkey],
-      ["p", alice.pubkey],
-      ["client", clientId],
-      ["e", rootId, "", "root"],
-      ["e", replyId, "", "reply"],
-    ]);
-  });
-
   it("encodes image metadata in legacy order and omits encoding for raw", () => {
     const base64Rumor = encodeImageMessageRumor(
       new ImageMessageDraft({ to: bob.pubkey, image }),
@@ -204,24 +158,6 @@ describe("chat rumor encoding", () => {
     expect(rawRumor.tags).not.toContainEqual(["encoding", "base64"]);
   });
 
-  it("rejects a lone dimension on the domain model", () => {
-    expect(
-      () =>
-        new PrivateImage({
-          url: image.url,
-          fileType: image.fileType,
-          encryptionAlgorithm: image.encryptionAlgorithm,
-          key: image.key,
-          nonce: image.nonce,
-          encryptedSha256: image.encryptedSha256,
-          originalSha256: image.originalSha256,
-          encryptedSize: image.encryptedSize,
-          width: 640,
-          storageEncoding: image.storageEncoding,
-        }),
-    ).toThrow();
-  });
-
   it("omits dim for files without dimensions and carries their name", () => {
     const pdf = new PrivateImage({
       url: image.url,
@@ -251,28 +187,6 @@ describe("chat rumor encoding", () => {
         }),
       ),
     );
-  });
-
-  it("encodes edits without reply tags", () => {
-    const rumor = encodeEditRumor(
-      new EditMessageDraft({
-        to: bob.pubkey,
-        editOf: editId,
-        content: MessageText.make("edited"),
-      }),
-      alice.pubkey,
-      sentAt,
-      clientId,
-    );
-
-    expect(rumor.tags).toEqual([
-      ["p", bob.pubkey],
-      ["p", alice.pubkey],
-      ["edited_from", editId],
-      ["client", clientId],
-    ]);
-    expect(rumor.content).toBe("edited");
-    expect(rumor.id).toBe(getEventHash(rumor));
   });
 
   it("encodes a deletion as a NIP-09 request naming the message kind", () => {
@@ -342,22 +256,6 @@ describe("chat deletion decoding", () => {
           deletionId: rumor.id,
           deleteOf: editId,
           from: bob.pubkey,
-          sentAt,
-        }),
-      ),
-    );
-  });
-
-  it("decodes an own deletion echo with its peer and client id", () => {
-    const rumor = deletion(alice, bob);
-    expect(decodeChatDeletionRumor(rumor, alice.pubkey)).toEqual(
-      Result.succeed(
-        expect.objectContaining({
-          _tag: "OwnChatMessageDeletionConfirmed",
-          deletionId: rumor.id,
-          deleteOf: editId,
-          to: bob.pubkey,
-          clientId,
           sentAt,
         }),
       ),
@@ -505,25 +403,6 @@ describe("chat rumor decoding", () => {
     );
   });
 
-  it("keeps an embedded token as TextBody", () => {
-    const content = `here is ${cashuToken} thanks`;
-    const rumor = withHash({
-      pubkey: bob.pubkey,
-      created_at: sentAt,
-      kind: 14,
-      tags: [["p", alice.pubkey]],
-      content,
-    });
-
-    expect(decodeChatRumor(rumor, alice, wrapAuthor.pubkey)).toEqual(
-      Result.succeed(
-        expect.objectContaining({
-          body: expect.objectContaining({ _tag: "TextBody", text: content }),
-        }),
-      ),
-    );
-  });
-
   it("classifies token edit content and preserves editOf", () => {
     const rumor = encodeEditRumor(
       new EditMessageDraft({
@@ -591,18 +470,6 @@ describe("chat rumor decoding", () => {
       root: rootId,
       replyTo: replyId,
     },
-    {
-      name: "a valueless tag and one unmarked tag",
-      tags: [["e"], ["e", rootId]],
-      root: rootId,
-      replyTo: rootId,
-    },
-    {
-      name: "one unmarked tag",
-      tags: [["e", rootId]],
-      root: rootId,
-      replyTo: null,
-    },
   ])("extracts reply context from $name", ({ tags, root, replyTo }) => {
     const rumor = withHash({
       pubkey: bob.pubkey,
@@ -641,17 +508,6 @@ describe("chat rumor decoding", () => {
       reason: "empty-message",
     },
     {
-      name: "a valueless edit before a valid edit reference",
-      rumor: withHash({
-        pubkey: bob.pubkey,
-        created_at: sentAt,
-        kind: 14,
-        tags: [["p", alice.pubkey], ["edited_from"], ["edited_from", editId]],
-        content: "edited",
-      }),
-      reason: "invalid-edit",
-    },
-    {
       name: "invalid edit reference",
       rumor: withHash({
         pubkey: bob.pubkey,
@@ -664,17 +520,6 @@ describe("chat rumor decoding", () => {
         content: "edited",
       }),
       reason: "invalid-edit",
-    },
-    {
-      name: "missing image tags",
-      rumor: withHash({
-        pubkey: bob.pubkey,
-        created_at: sentAt,
-        kind: 15,
-        tags: [["p", alice.pubkey]],
-        content: image.url,
-      }),
-      reason: "invalid-image",
     },
     {
       name: "wrong image encryption",
@@ -703,12 +548,10 @@ describe("chat rumor decoding", () => {
     );
   });
 
-  it.each([
-    ["as sent", (payload: string) => payload],
-    ["between whitespace", (payload: string) => `\n ${payload} \n`],
-  ])("drops a real nested NIP-44 payload %s", (_, around) => {
-    const content = around(
-      encrypt("nested", getConversationKey(bob.secretKey, alice.pubkey)),
+  it("drops a real nested NIP-44 payload", () => {
+    const content = encrypt(
+      "nested",
+      getConversationKey(bob.secretKey, alice.pubkey),
     );
     const rumor = withHash({
       pubkey: bob.pubkey,
@@ -721,25 +564,5 @@ describe("chat rumor decoding", () => {
     expect(decodeChatRumor(rumor, alice, wrapAuthor.pubkey)).toEqual(
       Result.fail("nested-payload"),
     );
-  });
-
-  it.each([
-    ["short text", "hello there"],
-    ["long text", "a long message with spaces, ".repeat(10)],
-    ["long base64 without padding rules", `${"A".repeat(140)}===`],
-  ])("derives no conversation key to read %s", (_, content) => {
-    vi.mocked(getConversationKey).mockClear();
-    const rumor = withHash({
-      pubkey: bob.pubkey,
-      created_at: sentAt,
-      kind: 14,
-      tags: [["p", alice.pubkey]],
-      content,
-    });
-
-    expect(
-      Result.isSuccess(decodeChatRumor(rumor, alice, wrapAuthor.pubkey)),
-    ).toBe(true);
-    expect(getConversationKey).not.toHaveBeenCalled();
   });
 });

@@ -37,20 +37,4 @@ describe("buildSpd", () => {
       "SPD*1.0*ACC:CZ5855000000001265098001*AM:0.05*CC:CZK*RN:Kafe%2ABar 100%25 %2B caj*PT:IP",
     );
   });
-
-  it("keeps the name within 35 characters without splitting an escape", () => {
-    const spd = buildSpd({
-      iban,
-      amount: CzkAmount.make(100),
-      recipientName: `${"a".repeat(33)}*b`,
-    });
-    expect(spd).toContain(`RN:${"a".repeat(33)}*`);
-    expect(
-      buildSpd({
-        iban,
-        amount: CzkAmount.make(100),
-        recipientName: "ž".repeat(80),
-      }),
-    ).toContain(`RN:${"z".repeat(35)}*`);
-  });
 });

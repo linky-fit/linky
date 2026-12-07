@@ -85,22 +85,6 @@ const draft = new NostrConnectClientDraft({
 });
 
 describe("NostrConnectClient", () => {
-  it("builds a link Linky's signer parses, with the permission and name it shows", () =>
-    runBoth(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const session = yield* (yield* NostrConnectClient).open(draft);
-          expect(parseNostrConnectUri(session.uri)).toMatchObject({
-            clientPubkey: session.clientPubkey,
-            relays: [relay],
-            perms: [DEVICE_AUTHORIZATION_PERMISSION],
-            name: "Platit prosím",
-            url: "https://platitprosim.cz",
-          });
-        }),
-      ),
-    ).then((exit) => expect(Exit.isSuccess(exit)).toBe(true)));
-
   it("gets a device authorization signed by the user's signer, end to end", async () => {
     const exit = await runBoth(
       Effect.scoped(

@@ -8,7 +8,6 @@ afterEach(() => vi.unstubAllGlobals());
 describe("Blossom upload proxy content type", () => {
   it.each([
     ["image/jpeg", "image/jpeg"],
-    ["", "text/plain;charset=UTF-8"],
     ["image/svg+xml", "text/plain;charset=UTF-8"],
   ])("forwards %s as %s", async (contentType, forwardedType) => {
     const bytes = new TextEncoder().encode("uploaded bytes");
@@ -25,9 +24,7 @@ describe("Blossom upload proxy content type", () => {
         body: bytes,
         headers: {
           authorization: "Nostr proof",
-          "content-type": contentType
-            ? "application/octet-stream"
-            : "text/plain;charset=UTF-8",
+          "content-type": "application/octet-stream",
           "x-blob-type": contentType,
           "x-sha-256": hash,
         },

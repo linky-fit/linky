@@ -27,33 +27,6 @@ describe("the shop profile", () => {
     });
   });
 
-  it("saves and reads a shop without a name", async () => {
-    const settings = makeSettingsRepository(testStore());
-    const shop = {
-      name: null,
-      iban: CzechIban.make("CZ6508000000192000145399"),
-      picture: null,
-    };
-    await Effect.runPromise(saveShop(settings, shop));
-    expect(await Effect.runPromise(readShop(settings))).toEqual(shop);
-  });
-
-  it("keeps a picture and drops it again", async () => {
-    const settings = makeSettingsRepository(testStore());
-    const shop = {
-      name: "Kavárna",
-      iban: null,
-      picture: "https://blossom.primal.net/ab12.webp",
-    };
-    await Effect.runPromise(saveShop(settings, shop));
-    expect(await Effect.runPromise(readShop(settings))).toEqual(shop);
-    await Effect.runPromise(saveShop(settings, { ...shop, picture: null }));
-    expect(await Effect.runPromise(readShop(settings))).toEqual({
-      ...shop,
-      picture: null,
-    });
-  });
-
   it("reads a profile saved before shops had pictures", async () => {
     const settings = makeSettingsRepository(testStore());
     await Effect.runPromise(

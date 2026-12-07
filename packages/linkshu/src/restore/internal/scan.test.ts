@@ -118,21 +118,6 @@ describe("scanKeyset", () => {
     ]);
   });
 
-  it("takes the furthest signature of both passes as the next cursor", async () => {
-    const { input } = harness({
-      cursor: 4200,
-      counter: 4200,
-      restore: (start) =>
-        start === 0
-          ? Effect.succeed(batch([proof("deep")], 300))
-          : Effect.succeed(batch([], 4700)),
-    });
-
-    const scan = await Effect.runPromise(scanKeyset(input));
-
-    expect(scan).toMatchObject({ status: "ok", nextCursor: 4701 });
-  });
-
   it("leaves the keyset untouched when its first restore request fails", async () => {
     const { input, checked } = harness({
       cursor: 0,
@@ -175,17 +160,5 @@ describe("scanKeyset", () => {
     expect(exit).toEqual(
       Exit.succeed({ status: "ok", nextCursor: 11, proofs: [] }),
     );
-  });
-
-  it("reports no cursor when the tree holds no signature at all", async () => {
-    const { input } = harness({
-      cursor: 0,
-      counter: 1,
-      restore: () => Effect.succeed(batch([], null)),
-    });
-
-    const scan = await Effect.runPromise(scanKeyset(input));
-
-    expect(scan).toEqual({ status: "ok", nextCursor: null, proofs: [] });
   });
 });

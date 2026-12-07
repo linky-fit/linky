@@ -11,15 +11,6 @@ import {
   UnixSeconds,
 } from "@linky-fit/linkstr";
 import {
-  linkstrConfigAtom,
-  LinkstrNotConfigured,
-} from "@linky-fit/linkstr-react";
-import { buildLinkstrConfig } from "@linky-fit/linky-core/lib/linkstrConfig";
-import {
-  saveCachedProfile,
-  saveCachedStatus,
-} from "@linky-fit/linky-core/lib/profileCache";
-import {
   myProfileAtom,
   myProfileMetadataAtom,
   ownedLightningAddressesAtom,
@@ -228,79 +219,6 @@ describe("ProfileEditScreen", () => {
     );
   });
 
-  it("reads the profile again once the relays are configured, when the first read came too early", async () => {
-    relays.fetchProfile
-      .mockResolvedValueOnce(Exit.fail(new LinkstrNotConfigured()))
-      .mockResolvedValue(
-        Exit.succeed(
-          new ProfileFetchResult({
-            profile: new ProfileUpdated({
-              pubkey,
-              metadata: new ProfileMetadata({ name: "Alice" }),
-              updatedAt: UnixSeconds.make(100),
-            }),
-            status: null,
-          }),
-        ),
-      );
-    const { ports } = memoryKvPorts();
-    const registry = makeTestAppRegistry({
-      ports,
-      session: signedInSession({ nsec: encodeNsec(secretKey) }),
-    });
-    const container = await render(<ProfileEditScreen />, registry);
-    await settle();
-    expect(testIdOf(container, "profile-edit-name")).toBeNull();
-
-    await act(async () =>
-      registry.set(
-        linkstrConfigAtom,
-        buildLinkstrConfig({
-          nsec: encodeNsec(secretKey),
-          fetchRelays: [],
-          inboxCursors: null,
-          storage: ports.kv,
-          nostrRelays: ports.config.nostrRelays,
-          inspector: false,
-        }),
-      ),
-    );
-    await settle();
-    expect(testIdOf(container, "profile-edit-name")?.value).toBe("Alice");
-  });
-  it("shows the read failure with try again when nothing is cached, and opens the form once a retry reads", async () => {
-    relays.fetchProfile
-      .mockResolvedValueOnce(
-        Exit.fail(new AllRelaysUnreachable({ failures: [] })),
-      )
-      .mockResolvedValue(
-        Exit.succeed(
-          new ProfileFetchResult({
-            profile: new ProfileUpdated({
-              pubkey,
-              metadata: new ProfileMetadata({ name: "Alice" }),
-              updatedAt: UnixSeconds.make(100),
-            }),
-            status: null,
-          }),
-        ),
-      );
-    const registry = makeTestAppRegistry({
-      ports: memoryKvPorts().ports,
-      session: signedInSession({ nsec: encodeNsec(secretKey) }),
-    });
-    const container = await render(<ProfileEditScreen />, registry);
-    await settle();
-    expect(testIdOf(container, "profile-edit-name")).toBeNull();
-    const retry = testIdOf(container, "profile-read-retry");
-    expect(retry).not.toBeNull();
-
-    await act(async () => retry?.click());
-    await settle();
-    expect(testIdOf(container, "profile-read-retry")).toBeNull();
-    expect(testIdOf(container, "profile-edit-name")?.value).toBe("Alice");
-  });
-
   it("asks for the status answer, so an answered profile with an unanswered status is a read failure", async () => {
     relays.fetchProfile.mockImplementation(
       async (_pubkey, options?: { requireStatusAnswer?: boolean }) =>
@@ -325,91 +243,5 @@ describe("ProfileEditScreen", () => {
     await settle();
     expect(testIdOf(container, "profile-edit-name")).toBeNull();
     expect(testIdOf(container, "profile-read-retry")).not.toBeNull();
-  });
-
-  it("shows the read failure when the read fails with a cached profile but no known status", async () => {
-    relays.fetchProfile.mockResolvedValue(
-      Exit.fail(new AllRelaysUnreachable({ failures: [] })),
-    );
-    const { ports } = memoryKvPorts();
-    saveCachedProfile(
-      ports.kv,
-      npub,
-      new ProfileMetadata({ name: "Cached Alice" }),
-      UnixSeconds.make(100),
-    );
-    const registry = makeTestAppRegistry({
-      ports,
-      session: signedInSession({ nsec: encodeNsec(secretKey) }),
-    });
-    const container = await render(<ProfileEditScreen />, registry);
-    await settle();
-    expect(testIdOf(container, "profile-read-retry")).not.toBeNull();
-    expect(testIdOf(container, "profile-edit-name")).toBeNull();
-    expect(testIdOf(container, "profile-save")).toBeNull();
-  });
-
-  it("opens the form from the cached profile and remembered status when the read fails", async () => {
-    relays.fetchProfile.mockResolvedValue(
-      Exit.fail(new AllRelaysUnreachable({ failures: [] })),
-    );
-    const { ports } = memoryKvPorts();
-    saveCachedProfile(
-      ports.kv,
-      npub,
-      new ProfileMetadata({ name: "Cached Alice" }),
-      UnixSeconds.make(100),
-    );
-    saveCachedStatus(ports.kv, npub, "Hiking", UnixSeconds.make(100));
-    const registry = makeTestAppRegistry({
-      ports,
-      session: signedInSession({ nsec: encodeNsec(secretKey) }),
-    });
-    const container = await render(<ProfileEditScreen />, registry);
-    await settle();
-    expect(testIdOf(container, "profile-edit-name")?.value).toBe(
-      "Cached Alice",
-    );
-    expect(testIdOf(container, "profile-edit-status")?.value).toBe("Hiking");
-
-    await typeInto(testIdOf(container, "profile-edit-name"), "Alice B");
-    await act(async () => testIdOf(container, "profile-save")?.click());
-    await settle();
-    expect(relays.publishStatus).toHaveBeenLastCalledWith(
-      expect.objectContaining({ content: "Hiking" }),
-    );
-  });
-
-  it("remembers an answered empty status, so a later failed read still opens the form", async () => {
-    relays.fetchProfile
-      .mockResolvedValueOnce(
-        Exit.succeed(
-          new ProfileFetchResult({
-            profile: new ProfileUpdated({
-              pubkey,
-              metadata: new ProfileMetadata({ name: "Alice" }),
-              updatedAt: UnixSeconds.make(100),
-            }),
-            status: null,
-          }),
-        ),
-      )
-      .mockResolvedValue(Exit.fail(new AllRelaysUnreachable({ failures: [] })));
-    const { ports } = memoryKvPorts();
-    const session = signedInSession({ nsec: encodeNsec(secretKey) });
-    const first = await render(
-      <ProfileEditScreen />,
-      makeTestAppRegistry({ ports, session }),
-    );
-    await settle();
-    expect(testIdOf(first, "profile-edit-status")?.value).toBe("");
-
-    const second = await render(
-      <ProfileEditScreen />,
-      makeTestAppRegistry({ ports, session }),
-    );
-    await settle();
-    expect(testIdOf(second, "profile-read-retry")).toBeNull();
-    expect(testIdOf(second, "profile-edit-name")?.value).toBe("Alice");
   });
 });

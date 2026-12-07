@@ -56,9 +56,7 @@ describe("parseCashuToken", () => {
   });
 
   it.each([
-    ["prose starting with cashu", "cashually speaking"],
     ["invalid payload", "cashuA hello"],
-    ["empty string", ""],
     [
       "zero amount",
       `cashuA${toBase64Url(

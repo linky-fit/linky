@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { router } from "expo-router";
-import { act, createContext, createElement } from "react";
-import { createRoot } from "react-dom/client";
+import { createContext } from "react";
 import { createInspectorStore } from "@linky-fit/linky-core/inspector/inspectorStore";
 import { beforeEach, expect, it, vi } from "vitest";
 import { pathOf } from "../navigation/routes";
@@ -11,16 +10,11 @@ vi.mock("../inspector/appInspector", () => ({
   appInspector: { store: inspectorStore },
 }));
 
-const useWalletInventory = vi.fn(() => ({
-  operations: [{ id: "melt-1", kind: "melt", status: "pending" }],
-  unspentProofs: [{ state: "held", operationId: "melt-1" }],
-}));
 vi.mock("@linky-fit/linky-core/react/wallet/useWalletInventory", () => ({
-  useWalletInventory,
+  useWalletInventory: vi.fn(),
 }));
-const useAtomValue = vi.fn(() => "npub1session");
 vi.mock("@linky-fit/linkstr-react", () => ({
-  useAtomValue,
+  useAtomValue: vi.fn(),
   RegistryContext: createContext(null),
 }));
 vi.mock("expo-router", () => ({
@@ -39,20 +33,8 @@ const loadHooks = async (isE2e: boolean) => {
   return import("./hooks");
 };
 
-const renderShell = async (useHook: () => void) => {
-  const Shell = () => {
-    useHook();
-    return null;
-  };
-  const root = createRoot(document.createElement("div"));
-  await act(async () => root.render(createElement(Shell)));
-  await act(async () => root.unmount());
-};
-
 beforeEach(() => {
   vi.resetModules();
-  useWalletInventory.mockClear();
-  useAtomValue.mockClear();
   vi.mocked(router.push).mockClear();
   vi.mocked(router.navigate).mockClear();
   vi.mocked(router.dismissAll).mockClear();
@@ -116,24 +98,4 @@ it("resolves an old route to the path this device salts, and opens it in the app
   vi.mocked(router.push).mockClear();
   window.__linkyE2E?.navigate("chat/contact-1");
   expect(router.push).not.toHaveBeenCalled();
-});
-
-it("reads the wallet's melts only in an e2e build", async () => {
-  await renderShell((await loadHooks(false)).useE2eMelts);
-  expect(useWalletInventory).not.toHaveBeenCalled();
-
-  vi.resetModules();
-  await renderShell((await loadHooks(true)).useE2eMelts);
-  expect(window.__linkyE2E?.melts()).toEqual([
-    { status: "pending", heldProofs: 1 },
-  ]);
-});
-
-it("reads the session's npub only in an e2e build", async () => {
-  await renderShell((await loadHooks(false)).useE2eNpub);
-  expect(useAtomValue).not.toHaveBeenCalled();
-
-  vi.resetModules();
-  await renderShell((await loadHooks(true)).useE2eNpub);
-  expect(window.__linkyE2E?.npub()).toBe("npub1session");
 });

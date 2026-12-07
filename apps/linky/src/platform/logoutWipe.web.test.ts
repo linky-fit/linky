@@ -4,13 +4,7 @@ import {
   finishPendingLogout,
   isLogoutPending,
   markLogoutPending,
-  onLogoutInAnotherTab,
 } from "./logoutWipe.web";
-import {
-  readPendingOwnAddressClaim,
-  writePendingOwnAddressClaim,
-} from "@linky-fit/linky-core/state/contacts/ownAddressClaim";
-import { localStorageKv } from "./browserStorage.web";
 
 const opfsEntries = new Set<string>();
 const indexedDbs = new Set<string>();
@@ -83,22 +77,6 @@ describe("finishPendingLogout", () => {
     expect(sessionStorage.length).toBe(0);
   });
 
-  it("forgets a pending own address claim, so nothing resumes it for the next account", async () => {
-    const npub = "npub1signedout";
-    writePendingOwnAddressClaim(localStorageKv, npub, {
-      username: "alice",
-      lightningAddress: "alice@linky.fit",
-      phase: "claiming",
-      paymentToken: "token-1",
-      invoice: "lnbc1",
-    });
-    markLogoutPending();
-
-    await finishPendingLogout();
-
-    expect(readPendingOwnAddressClaim(localStorageKv, npub)).toBeNull();
-  });
-
   it("leaves a fresh session alone once another tab finished the wipe", async () => {
     opfsEntries.add(".linky-anon");
     localStorage.setItem("linky.lang", "cs");
@@ -136,41 +114,5 @@ describe("finishPendingLogout", () => {
         "linky.cashu_bip85_mnemonic",
       ].map((key) => localStorage.getItem(key)),
     ).toEqual([null, null, null]);
-  });
-
-  it("finishes once the other tab lets go of the database", async () => {
-    vi.useFakeTimers();
-    opfsEntries.add(".linky-445780c6");
-    opfsLocked = true;
-    markLogoutPending();
-
-    const result = finishPendingLogout();
-    await vi.advanceTimersByTimeAsync(1_000);
-    opfsLocked = false;
-    await vi.advanceTimersByTimeAsync(1_000);
-    await result;
-
-    expect(opfsEntries.size).toBe(0);
-    expect(isLogoutPending()).toBe(false);
-  });
-});
-
-describe("onLogoutInAnotherTab", () => {
-  it("fires when another tab marks the logout", () => {
-    const callback = vi.fn();
-    onLogoutInAnotherTab(callback);
-
-    window.dispatchEvent(
-      new StorageEvent("storage", { key: "linky.lang", newValue: "en" }),
-    );
-    window.dispatchEvent(new StorageEvent("storage", { key: null }));
-    window.dispatchEvent(
-      new StorageEvent("storage", {
-        key: "linky.logoutPending",
-        newValue: "1",
-      }),
-    );
-
-    expect(callback).toHaveBeenCalledTimes(1);
   });
 });

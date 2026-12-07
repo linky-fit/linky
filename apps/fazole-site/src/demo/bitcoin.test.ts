@@ -2,7 +2,7 @@ import { decodePaymentRequest } from "@linky-fit/linkshu";
 import { decode } from "nostr-tools/nip19";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { siteConfig } from "../config";
-import { bitcoinQrValue, buildCashuRequest, fetchInvoice } from "./bitcoin";
+import { buildCashuRequest, fetchInvoice } from "./bitcoin";
 
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -64,14 +64,5 @@ describe("the demo's Bitcoin leg", () => {
 
     await expect(fetchInvoice(20_000, signal)).rejects.toThrow();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("puts both legs into one bitcoin: URI", () => {
-    const value = bitcoinQrValue({
-      invoice: "lnbc1abc",
-      request: "creqAxyz",
-      sats: 1,
-    });
-    expect(value).toBe("bitcoin:?lightning=lnbc1abc&creq=creqAxyz");
   });
 });

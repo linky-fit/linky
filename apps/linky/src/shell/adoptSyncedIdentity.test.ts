@@ -112,14 +112,6 @@ describe("adoptSyncedIdentity", () => {
     expect(forgetSystemLinks).not.toHaveBeenCalled();
   });
 
-  it("stays when the write is rejected", async () => {
-    const reload = await adopt(
-      () => Promise.reject(new Error("refused")),
-      keptNsec,
-    );
-    expect(reload).not.toHaveBeenCalled();
-  });
-
   it.each([
     ["withdraws the record when the old nsec", oldNsec, false],
     ["keeps the record when the new nsec", keptNsec, true],

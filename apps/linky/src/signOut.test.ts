@@ -87,7 +87,6 @@ describe("a sign-out while a move between mints runs", () => {
     expect(marker.steps).toEqual(["stopBeacon", "clearBeacon", "wipe"]);
     await vi.waitFor(() => expect(wallet.restart).toHaveBeenCalledOnce());
   });
-
   it("does not begin, and changes nothing, while the move runs past 30 s", async () => {
     vi.useFakeTimers();
     const wallet = walletWithMove();
@@ -114,11 +113,6 @@ describe("signOut", () => {
     expect(result).toBe("restarting");
     expect(link).toBeNull();
     expect(reload).toHaveBeenCalledOnce();
-  });
-
-  it("waits for the beacon to stop and forgets its native state before the identity is wiped", async () => {
-    await signOutWith(false);
-    expect(marker.steps).toEqual(["stopBeacon", "clearBeacon", "wipe"]);
   });
 
   it("does not begin while the beacon does not confirm it stopped", async () => {

@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FiatRates } from "../utils/displayAmounts";
-import { formatDisplayAmountParts } from "../utils/displayAmounts";
-import {
-  formatRecurringAmountParts,
-  recurringAmountFromInput,
-} from "./recurringAmount";
+import { recurringAmountFromInput } from "./recurringAmount";
 
 const rates: FiatRates = {
   brlPerBtc: 600_000,
@@ -55,79 +51,5 @@ describe("recurringAmountFromInput", () => {
         fiatRates: rates,
       }),
     ).toBeNull();
-  });
-});
-
-describe("formatRecurringAmountParts", () => {
-  const options = (displayCurrency: "sat" | "czk" | "eur") => ({
-    displayCurrency,
-    fiatRates: rates,
-    formatSat: (amountSat: number) =>
-      formatDisplayAmountParts(amountSat, {
-        displayCurrency,
-        fiatRates: rates,
-        lang: "en",
-      }),
-    lang: "en",
-  });
-
-  it("shows a fiat payment exactly in its own currency", () => {
-    expect(
-      formatRecurringAmountParts(
-        { amount: 15_050, unit: "czk" },
-        options("czk"),
-      ),
-    ).toEqual({ amountText: "150.5", approxPrefix: "", unitLabel: "CZK" });
-  });
-
-  it("fixes a BRL payment and shows it exactly as R$ in Portuguese", () => {
-    expect(
-      recurringAmountFromInput({
-        amountSat: "",
-        displayCurrency: "brl",
-        displayValue: "45,5",
-        fiatRates: rates,
-      }),
-    ).toEqual({ amount: 4_550, unit: "brl" });
-    expect(
-      formatRecurringAmountParts(
-        { amount: 4_550, unit: "brl" },
-        {
-          ...options("sat"),
-          displayCurrency: "brl",
-          lang: "pt",
-        },
-      ),
-    ).toEqual({ amountText: "45,5", approxPrefix: "", unitLabel: "R$" });
-  });
-
-  it("marks a fiat payment approximate in sats and in another fiat", () => {
-    expect(
-      formatRecurringAmountParts(
-        { amount: 15_000, unit: "czk" },
-        options("sat"),
-      ),
-    ).toMatchObject({ amountText: "7,500", approxPrefix: "~" });
-    expect(
-      formatRecurringAmountParts(
-        { amount: 15_000, unit: "czk" },
-        options("eur"),
-      ),
-    ).toMatchObject({ approxPrefix: "~", unitLabel: "EUR" });
-  });
-
-  it("shows a sat payment exactly in sats and approximately in fiat", () => {
-    expect(
-      formatRecurringAmountParts(
-        { amount: 7_500, unit: "sat" },
-        options("sat"),
-      ),
-    ).toEqual({ amountText: "7,500", approxPrefix: "", unitLabel: "sat" });
-    expect(
-      formatRecurringAmountParts(
-        { amount: 7_500, unit: "sat" },
-        options("czk"),
-      ),
-    ).toMatchObject({ approxPrefix: "~", unitLabel: "CZK" });
   });
 });

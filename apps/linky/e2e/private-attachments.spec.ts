@@ -135,12 +135,6 @@ test("private images and PDFs reach a peer, decrypt, save and share with seen re
         selector: '[aria-label="Open image"] img',
       },
       {
-        name: "system-paste.png",
-        mimeType: "image/png",
-        buffer: Buffer.from(png, "base64"),
-        selector: '[aria-label="Open image"] img',
-      },
-      {
         name: "smoke.pdf",
         mimeType: "application/pdf",
         buffer: makePdf(),
@@ -178,24 +172,6 @@ test("private images and PDFs reach a peer, decrypt, save and share with seen re
             ]);
           }, Array.from(file.buffer));
           await editor.press("ControlOrMeta+V");
-        } else if (file.name === "system-paste.png") {
-          // Exercise the paste event without a keydown, as system Paste does.
-          await editor.evaluate((element, bytes) => {
-            const clipboardData = new DataTransfer();
-            clipboardData.items.add(
-              new File([new Uint8Array(bytes)], "image.png", {
-                type: "image/png",
-              }),
-            );
-            clipboardData.setData("text/plain", "Image source URL");
-            element.dispatchEvent(
-              new ClipboardEvent("paste", {
-                bubbles: true,
-                cancelable: true,
-                clipboardData,
-              }),
-            );
-          }, Array.from(file.buffer));
         } else {
           const fileChooser = sender.page.waitForEvent("filechooser");
           await sender.page

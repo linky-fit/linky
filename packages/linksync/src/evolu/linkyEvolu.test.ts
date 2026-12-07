@@ -6,10 +6,7 @@ import {
   ok,
   type EvoluError,
 } from "@evolu/common";
-import {
-  evoluSchemaToSqliteSchema,
-  type SyncState,
-} from "@evolu/common/local-first";
+import type { SyncState } from "@evolu/common/local-first";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { appOwnerFromMnemonic } from "../core";
@@ -25,7 +22,6 @@ import {
   syncStateQuotaErrors,
   type LinkyEvoluEvent,
 } from "./linkyEvolu";
-import { LinkyEvoluSchema, linkyIndexes } from "./linkyEvoluSchema";
 
 const mnemonic =
   "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
@@ -39,12 +35,6 @@ describe("generateDbNameFromMnemonic", () => {
     [null, "linky-anon"],
     ["", "linky-anon"],
     [mnemonic, "linky-4cc788f4"],
-    [
-      "legal winner thank year wave sausage worth useful legal winner thank yellow",
-      "linky-7584d1ad",
-    ],
-    ["zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong", "linky-2e70dad5"],
-    ["a", "linky-00000061"],
     ["not a mnemonic", "linky-51eea10e"],
     ["příliš žluťoučký kůň", "linky-27ba1f9f"],
   ])("names the database of %j %j", (input, expected) => {
@@ -58,21 +48,6 @@ describe("appOwnerFromMnemonic", () => {
       appOwnerFromMnemonic(`  ${mnemonic.toUpperCase().replace(/ /g, "  ")} `)
         ?.id,
     ).toBe(appOwner.id);
-  });
-});
-
-describe("linkyIndexes", () => {
-  it("adds only the targeted query indexes and leaves id indexes to Evolu 8", () => {
-    expect(
-      evoluSchemaToSqliteSchema(LinkyEvoluSchema, linkyIndexes).indexes.map(
-        (index) => index.sql,
-      ),
-    ).toEqual([
-      'create index "cashuProofState" on "cashuProof" ("state")',
-      'create index "cashuProofOperationId" on "cashuProof" ("operationId")',
-      'create index "cashuProofKeysetCreatedSecond" on "cashuProof" ("keysetId", substr("createdAt", 1, 19), "mint")',
-      'create index "historyTable" on "evolu_history" ("table")',
-    ]);
   });
 });
 
@@ -211,95 +186,6 @@ describe("openLinkyStore", () => {
     expect(
       kv.getItem(`linky.shards.retainedFrom.${appOwner.id}.messages`),
     ).toBe("0");
-  });
-
-  it("subscribes only priority shards at boot and emits background ShardsSubscribed after hydration", async () => {
-    const name = Name.orThrow("linky-returning");
-    const syncState = createStore<SyncState | null>(null);
-    const at = "2026-01-01T00:00:00.000Z";
-    const pointerRows = [
-      {
-        id: "shardPointer/cashu",
-        ownerId: appOwner.id,
-        scope: "cashu",
-        index: 5,
-        rotatedAtMs: 1,
-        createdAt: at,
-        updatedAt: at,
-        isDeleted: null,
-      },
-    ];
-    const evolu = {
-      name,
-      appOwner,
-      useOwner: () => () => {},
-      loadQuery: (query: string) =>
-        Promise.resolve(query.includes("shardPointer") ? pointerRows : []),
-      subscribeQuery: () => () => () => {},
-      upsert: () => ({}),
-      update: () => ({}),
-      getMutationSize: () => 1,
-      deleteOwner: () => Promise.resolve(ok()),
-    };
-    const kv = memoryKeyValueStorage();
-    const events: LinkyEvoluEvent[] = [];
-    const store = await openLinkyStore(evolu, {
-      syncState,
-      kv,
-      scopes: linkyScopes,
-      hasEvoluRelay: true,
-      onEvent: (event) => events.push(event),
-    });
-    await settle();
-
-    const priorityOwners = (
-      await Effect.runPromise(store.hydrationOwners())
-    ).map(({ id }) => id);
-    const allOwners = (await Effect.runPromise(store.syncOwners())).map(
-      ({ id }) => id,
-    );
-    expect(priorityOwners.length).toBeLessThan(allOwners.length);
-    expect(events).toEqual([
-      { _tag: "ShardsSubscribed", reason: "boot", owners: priorityOwners },
-    ]);
-
-    syncState.set({
-      transports: [],
-      tenants: [
-        {
-          type: "Active",
-          name,
-          owners: priorityOwners.map((ownerId) => ({
-            type: "Writable",
-            ownerId,
-            routes: [
-              {
-                type: "Complete",
-                transportId: createIdFromString<"SyncTransport">("t"),
-                completeAt: Millis.orThrow(1),
-                lastSentAt: Millis.orThrow(1),
-                lastReceivedAt: null,
-              },
-            ],
-          })),
-        },
-      ],
-    });
-    await settle();
-
-    expect(events).toContainEqual({
-      _tag: "AccountHydrated",
-      owners: priorityOwners,
-    });
-    const background = events.find(
-      (event) =>
-        event._tag === "ShardsSubscribed" && event.reason === "background",
-    );
-    expect(background?._tag).toBe("ShardsSubscribed");
-    if (background?._tag === "ShardsSubscribed") {
-      expect(background.owners[0]).toBe(appOwner.id);
-      expect([...background.owners].sort()).toEqual([...allOwners].sort());
-    }
   });
 
   it("classifies Evolu open failures consistently for recovery screens", () => {

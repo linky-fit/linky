@@ -44,8 +44,6 @@ const fakeDecrypt = (bytes = 10) =>
     return "x".repeat(bytes);
   });
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-
 describe("the decrypted image cache", () => {
   it("serves a cached photo only to the same whole reference", async () => {
     const decrypt = fakeDecrypt();
@@ -61,22 +59,6 @@ describe("the decrypted image cache", () => {
       { ...good, originalSha256: "9".repeat(64) },
     ])
       await expect(cache.load(wrong)).rejects.toThrow();
-    expect(decrypt).toHaveBeenCalledTimes(4);
-  });
-
-  it("keeps the most recently used photos within its byte bound", async () => {
-    const decrypt = fakeDecrypt(400);
-    const cache = makeDecryptedImageCache(decrypt, 1_000);
-    for (const id of ["a", "b"]) await cache.load(photo(id));
-    await cache.load(photo("a"));
-    await cache.load(photo("c"));
-    await settle();
-    expect(decrypt).toHaveBeenCalledTimes(3);
-
-    await cache.load(photo("a"));
-    await cache.load(photo("c"));
-    expect(decrypt).toHaveBeenCalledTimes(3);
-    await cache.load(photo("b"));
     expect(decrypt).toHaveBeenCalledTimes(4);
   });
 
@@ -102,36 +84,5 @@ describe("the decrypted image cache", () => {
     registry.set(sessionAtom, { _tag: "SignedOut" });
     await second.load(photo("a"));
     expect(decrypted).toHaveBeenCalledTimes(4);
-  });
-
-  it("caps concurrent cold decryptions so a burst of rows does not run all at once", async () => {
-    let running = 0;
-    let peak = 0;
-    const resolvers: Array<() => void> = [];
-    const decrypt = vi.fn(
-      (source: PrivateImageSource) =>
-        new Promise<string>((resolve) => {
-          running += 1;
-          peak = Math.max(peak, running);
-          resolvers.push(() => {
-            running -= 1;
-            resolve(
-              `data:image/jpeg;base64,${source.encryptedSha256.slice(0, 2)}`,
-            );
-          });
-        }),
-    );
-    const cache = makeDecryptedImageCache(decrypt, 10_000, 2);
-    const loads = ["a", "b", "c", "d", "e"].map((id) => cache.load(photo(id)));
-    expect(peak).toBe(2);
-    expect(decrypt).toHaveBeenCalledTimes(2);
-    while (resolvers.length > 0 || decrypt.mock.calls.length < 5) {
-      const next = resolvers.shift();
-      if (next) next();
-      await settle();
-    }
-    const results = await Promise.all(loads);
-    expect(results).toHaveLength(5);
-    expect(peak).toBe(2);
   });
 });

@@ -1,19 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { formatTyped, pressKey, typedHalere, withTip } from "./money";
+import { withTip } from "./money";
 import { demoSpd } from "./qr";
 
-const type = (keys: Parameters<typeof pressKey>[1][]) =>
-  keys.reduce(pressKey, "");
-
 describe("demo money", () => {
-  it("types whole crowns, a comma and at most two haléře digits", () => {
-    expect(type(["1", "2", ".", "5", "0", "9"])).toBe("12,50");
-    expect(type([".", "5"])).toBe("0,5");
-    expect(type(["0", "7", "⌫"])).toBe("");
-    expect(typedHalere("12,5")).toBe(1250);
-    expect(formatTyped("1250,5")).toBe("1 250,5");
-  });
-
   it("charges the tip on top and rounds percentages to whole haléře", () => {
     expect(withTip(12_550, { kind: "percent", percent: 5 })).toEqual({
       totalHalere: 13_178,

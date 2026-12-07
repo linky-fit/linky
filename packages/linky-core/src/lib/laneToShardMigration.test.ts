@@ -15,7 +15,7 @@ import {
   NonEmptyString1000,
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type {
   CashuTokenRow,
   LegacyContactRow,
@@ -25,12 +25,7 @@ import type {
   OwnerMetaRow,
   TransactionRow,
 } from "./legacyLaneQueries";
-import { memoryKv } from "../testing/appRegistry";
 import {
-  clearLegacyLaneStorage,
-  isLaneGracePeriodActive,
-  LANE_MIGRATION_GRACE_PERIOD_MS,
-  LANE_MIGRATION_RELEASED_AT_MS,
   legacyPointerIndex,
   readLegacyLaneIndexes,
   runLaneToShardMigration,
@@ -230,12 +225,6 @@ const setup = (dbOptions: { readonly holdSync?: boolean } = {}) => {
   return { db, store, ingestLegacyTokens, run, rows };
 };
 
-let kv = memoryKv().kv;
-
-beforeEach(() => {
-  kv = memoryKv().kv;
-});
-
 describe("runLaneToShardMigration", () => {
   it("keeps the archive on the contact and moves the chat state to the conversation", async () => {
     const { run, store } = setup();
@@ -400,22 +389,6 @@ describe("runLaneToShardMigration", () => {
     });
   });
 
-  it("does not build a linkshu runtime when there are no token rows", async () => {
-    const { run, ingestLegacyTokens } = setup();
-    await run({});
-    expect(ingestLegacyTokens).not.toHaveBeenCalled();
-  });
-
-  it("carries the dismissed onboarding flag into settings", async () => {
-    const { run, store } = setup();
-    await run({
-      ownerMeta: [ownerMeta(appOwner, "onboardingTutorial", "dismissed")],
-    });
-    expect(
-      Effect.runSync(makeSettingsRepository(store).get("onboardingTutorial")),
-    ).toBe("dismissed");
-  });
-
   it("carries the default mint into settings", async () => {
     const { run, store } = setup();
     await run({
@@ -472,12 +445,6 @@ describe("runLaneToShardMigration", () => {
     ).toEqual(["Alice Edited"]);
   });
 
-  it("does not wait for hydration when the device holds no legacy rows", async () => {
-    const { run } = setup({ holdSync: true });
-    const report = await run({});
-    expect(report.counts.every((count) => count.ingested === 0)).toBe(true);
-  });
-
   it("leaves the account's rotated pointers alone when a fresh device runs before sync", async () => {
     const migrated = setup();
     for (let rotation = 0; rotation < 3; rotation += 1)
@@ -496,12 +463,6 @@ describe("runLaneToShardMigration", () => {
     await Effect.runPromise(migrated.db.mutate(written));
     expect(Effect.runSync(migrated.store.activeIndex("contacts"))).toBe(3);
     expect(written).toEqual([]);
-  });
-
-  it("starts the shards at index zero", async () => {
-    const { run, store } = setup();
-    await run({});
-    expect(Effect.runSync(store.activeIndex("cashu"))).toBe(0);
   });
 
   it("re-ingests a lane row updated after the first run and leaves shard edits alone", async () => {
@@ -573,22 +534,5 @@ describe("readLegacyLaneIndexes", () => {
     ).toBeNull();
     expect(legacyPointerIndex("{oops", "cashu")).toBeNull();
     expect(legacyPointerIndex(null, "cashu")).toBeNull();
-  });
-
-  it("clears the localStorage mirrors an older version wrote", () => {
-    kv.setItem("linky.evolu.messages_owner_index.v1", "3");
-    kv.setItem("linky.evolu.contacts_owner_index.v1", "1");
-    clearLegacyLaneStorage(kv);
-    expect(kv.getItem("linky.evolu.messages_owner_index.v1")).toBeNull();
-    expect(kv.getItem("linky.evolu.contacts_owner_index.v1")).toBeNull();
-  });
-});
-
-describe("isLaneGracePeriodActive", () => {
-  it("stays active for 180 days after the release", () => {
-    const end = LANE_MIGRATION_RELEASED_AT_MS + LANE_MIGRATION_GRACE_PERIOD_MS;
-    expect(isLaneGracePeriodActive(LANE_MIGRATION_RELEASED_AT_MS)).toBe(true);
-    expect(isLaneGracePeriodActive(end - 1)).toBe(true);
-    expect(isLaneGracePeriodActive(end)).toBe(false);
   });
 });

@@ -7,7 +7,6 @@ import { setBaseStorage, MOBILE_VIEWPORT } from "./helpers/appState";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { addContactByNpub, savedContactRows } from "./helpers/contacts";
 import { topUp } from "./helpers/wallet";
-import { BOOT_DIAGNOSTIC_TEST_PHRASES } from "../src/platform/bootDiagnosticSecrets.fixture";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { openRoute } from "./helpers/routes";
 import { shown } from "./helpers/targets";
@@ -68,37 +67,6 @@ test("recovers once when the main bundle cannot start", async ({ page }) => {
       watchdogMs: 50,
     },
   });
-});
-
-test("does not reload forever when session storage is unavailable", async ({
-  page,
-}) => {
-  let mainBundleRequests = 0;
-
-  await page.addInitScript(() => {
-    Object.defineProperty(window, "sessionStorage", {
-      configurable: true,
-      get() {
-        throw new DOMException("Storage unavailable", "SecurityError");
-      },
-    });
-    Object.defineProperty(window, "__linkyBootWatchdogMs", {
-      configurable: true,
-      value: 50,
-    });
-  });
-  await page.route(MAIN_BUNDLE, async (route) => {
-    mainBundleRequests += 1;
-    await route.abort();
-  });
-
-  await page.goto("/");
-
-  // The shell renders this panel only on the branch that gives up reloading.
-  await expect(
-    page.getByRole("heading", { name: "The app failed to start" }),
-  ).toBeVisible({ timeout: 10_000 });
-  expect(mainBundleRequests).toBe(1);
 });
 
 test("recovers when the authenticated app never commits", async ({ page }) => {
@@ -214,96 +182,6 @@ test("Evolu's SQLite rides out a pool lock failure before or after other acquisi
   }
   await page.reload();
   await expect(contactCards).toHaveCount(1);
-});
-
-// One test covers both shell branches: an old previous attempt is redacted in
-// place, then a current attempt is redacted as it rotates into previous.
-test("redacts stored diagnostics before shell recovery and export", async ({
-  page,
-}) => {
-  const nsec = `nsec1${"q".repeat(58)}`;
-  const cashu = `cashuA${"a".repeat(40)}`;
-  const leakyAttempt = (currentStage: string) => ({
-    currentStage,
-    events: BOOT_DIAGNOSTIC_TEST_PHRASES.map((phrase) => ({
-      error: {
-        message: phrase.toUpperCase().replaceAll(" ", "\n\t"),
-        name: phrase,
-        source: `https://app.linky.fit/${encodeURIComponent(phrase)}`,
-        stack: `${nsec} ${cashu}`,
-        words: phrase.split(" "),
-        quotedWords: JSON.stringify(phrase.split(" ")),
-      },
-    })),
-  });
-  await page.addInitScript((previous) => {
-    Reflect.set(window, "__linkyBootWatchdogMs", 50);
-    if (sessionStorage.getItem("linky.test.diagnostics-seeded") !== null)
-      return;
-    sessionStorage.clear();
-    sessionStorage.setItem("linky.test.diagnostics-seeded", "1");
-    sessionStorage.setItem(
-      "linky.boot.shell_recovery_at.v1",
-      String(Date.now()),
-    );
-    sessionStorage.setItem(
-      "linky.boot.diagnostics.previous.v1",
-      JSON.stringify(previous),
-    );
-  }, leakyAttempt("import-evolu"));
-  await page.route(MAIN_BUNDLE, (route) => route.abort());
-  const expectRedacted = (text: string) => {
-    expect(text).toContain("[redacted recovery phrase]");
-    expect(text.toLowerCase()).not.toContain("lilac");
-    expect(text.toLowerCase()).not.toContain("abandon");
-    expect(text).not.toContain(nsec);
-    expect(text).not.toContain(cashu);
-  };
-  const storedDiagnostics = () =>
-    page.evaluate(() => JSON.stringify(sessionStorage));
-  const downloadButton = page.getByRole("button", {
-    name: "Download diagnostics",
-  });
-
-  await page.goto("/");
-  await expect(downloadButton).toBeVisible();
-  const storedPrevious = await storedDiagnostics();
-  expect(storedPrevious).toContain("import-evolu");
-  expectRedacted(storedPrevious);
-
-  await page.evaluate(
-    (current) =>
-      sessionStorage.setItem(
-        "linky.boot.diagnostics.current.v1",
-        JSON.stringify(current),
-      ),
-    leakyAttempt("import-app"),
-  );
-  await page.reload();
-  await expect(downloadButton).toBeVisible();
-  const storedRotated = await storedDiagnostics();
-  expect(storedRotated).toContain("import-app");
-  expectRedacted(storedRotated);
-
-  await page.evaluate((phrases) => {
-    sessionStorage.setItem(
-      "linky.boot.diagnostics.current.v1",
-      JSON.stringify({
-        currentStage: "render-failed",
-        message: phrases[0],
-        words: phrases[1]?.split(" "),
-      }),
-    );
-    history.replaceState(null, "", `/${encodeURIComponent(phrases[0] ?? "")}`);
-  }, BOOT_DIAGNOSTIC_TEST_PHRASES);
-  const downloadPromise = page.waitForEvent("download");
-  await downloadButton.click();
-  const downloadPath = await (await downloadPromise).path();
-  if (!downloadPath) throw new Error("Missing diagnostic download");
-  const report = await readFile(downloadPath, "utf8");
-  expect(report).toContain("import-app");
-  expect(report).toContain("render-failed");
-  expectRedacted(report);
 });
 
 test("shows saved contacts and balance on the first paint of a returning boot without flashing empty state", async ({

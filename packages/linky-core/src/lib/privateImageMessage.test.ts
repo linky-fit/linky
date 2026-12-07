@@ -1,12 +1,8 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { describe, expect, it, vi } from "vitest";
 import {
-  decodeBase64UrlFast,
   decryptPrivateImageDataUri,
-  encodeBase64Fast,
-  isPrivatePdfPayload,
   parsePrivateImageMessage,
-  privateImagePreviewText,
   serializePrivateImageMessage,
   sha256Hex,
   type PrivateImageMessagePayload,
@@ -51,11 +47,6 @@ describe("privateImageMessage compact format", () => {
     const parsed = parsePrivateImageMessage(serializePrivateImageMessage(pdf));
 
     expect(parsed).toEqual(pdf);
-    expect(parsed && isPrivatePdfPayload(parsed)).toBe(true);
-    expect(privateImagePreviewText((key) => key, pdf)).toBe("chatPdfMessage");
-    expect(privateImagePreviewText((key) => key, base)).toBe(
-      "chatImageMessage",
-    );
   });
 
   it("rejects half-specified dimensions", () => {
@@ -139,32 +130,5 @@ describe("decryptPrivateImageDataUri", () => {
       }),
     ).rejects.toThrow("chat-image-hash-mismatch");
     vi.unstubAllGlobals();
-  });
-
-  it("uses native quick-base64 globals when installed and matches fallback byte-for-byte", () => {
-    const sample = new Uint8Array([0, 1, 2, 250, 251, 252, 253, 254, 255]);
-    const fallbackEncoded = encodeBase64Fast(sample);
-    const nativeEncode = vi.fn((buffer: ArrayBuffer) =>
-      Buffer.from(new Uint8Array(buffer)).toString("base64"),
-    );
-    const nativeDecode = vi.fn((encoded: string) => {
-      const buf = Buffer.from(encoded, "base64");
-      return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-    });
-    vi.stubGlobal("base64FromArrayBuffer", nativeEncode);
-    vi.stubGlobal("base64ToArrayBuffer", nativeDecode);
-    try {
-      expect(encodeBase64Fast(sample)).toBe(fallbackEncoded);
-      expect(nativeEncode).toHaveBeenCalledTimes(1);
-      const urlEncoded = fallbackEncoded
-        .replace(/\+/g, "-")
-        .replace(/\//g, "_")
-        .replace(/=+$/, "");
-      expect(decodeBase64UrlFast(urlEncoded)).toEqual(sample);
-      expect(nativeDecode).toHaveBeenCalledTimes(1);
-      expect(decodeBase64UrlFast("not valid!base64")).toBeNull();
-    } finally {
-      vi.unstubAllGlobals();
-    }
   });
 });

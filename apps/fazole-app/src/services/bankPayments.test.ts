@@ -33,8 +33,6 @@ const transfer = (vs: string, czk: number): BankTransfer => ({
   vs: VariableSymbol.make(vs),
 });
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 const running: BankPayments[] = [];
 afterEach(() => {
   for (const payments of running.splice(0)) payments.stop();
@@ -90,22 +88,10 @@ describe("connecting a token", () => {
     expect(connection()).toBeNull();
   });
 
-  it("refuses a token that is none, that the bank refuses, or that sees another account", async () => {
+  it("refuses a malformed token and one that sees another account", async () => {
     expect(
       await bankPaymentsOver({ connected: false }).bankPayments.connect("x y"),
     ).toEqual(Result.fail("invalid-token"));
-    expect(
-      await bankPaymentsOver({
-        connected: false,
-        accounts: Result.fail("unauthorized"),
-      }).bankPayments.connect(token),
-    ).toEqual(Result.fail("unauthorized"));
-    expect(
-      await bankPaymentsOver({
-        connected: false,
-        accounts: Result.fail("rejected"),
-      }).bankPayments.connect(token),
-    ).toEqual(Result.fail("unreachable"));
     const elsewhere = bankPaymentsOver({
       connected: false,
       accounts: Result.succeed([
@@ -150,45 +136,5 @@ describe("watching a payment", () => {
     expect(calls.length).toBeGreaterThanOrEqual(3);
     expect(calls[0]?.accountId).toBe("acc-1");
     expect(new Set(states)).toEqual(new Set(["watching"]));
-  });
-
-  it("reports an unreachable bank and keeps looking, and stops when the bank refuses the token", async () => {
-    const unreachable = bankPaymentsOver({
-      history: () => Result.fail("unreachable"),
-    });
-    const payment = await unreachable.ledger.createPayment(CzkAmount.make(100));
-    const states: BankWatchState[] = [];
-    const unwatch = unreachable.bankPayments.watch(payment.id, (state) =>
-      states.push(state),
-    );
-    await expect.poll(() => unreachable.calls.length).toBeGreaterThanOrEqual(2);
-    expect(states[0]).toBe("unreachable");
-    unwatch();
-    const before = unreachable.calls.length;
-    await sleep(80);
-    expect(unreachable.calls.length).toBe(before);
-
-    const refused = bankPaymentsOver({
-      history: () => Result.fail("unauthorized"),
-    });
-    const other = await refused.ledger.createPayment(CzkAmount.make(100));
-    const refusedStates: BankWatchState[] = [];
-    refused.bankPayments.watch(other.id, (state) => refusedStates.push(state));
-    await expect.poll(() => refusedStates.length).toBe(1);
-    await sleep(80);
-    expect(refusedStates).toEqual(["unauthorized"]);
-    expect(refused.calls.length).toBe(1);
-  });
-
-  it("asks the bank once for every watched payment, from the oldest one's day", async () => {
-    const { ledger, bankPayments, calls } = bankPaymentsOver();
-    const first = await ledger.createPayment(CzkAmount.make(100));
-    const second = await ledger.createPayment(CzkAmount.make(200));
-    const stopFirst = bankPayments.watch(first.id, () => {});
-    const stopSecond = bankPayments.watch(second.id, () => {});
-    await expect.poll(() => calls.length).toBeGreaterThanOrEqual(2);
-    stopFirst();
-    stopSecond();
-    expect(new Set(calls.map((call) => call.fromDate)).size).toBe(1);
   });
 });

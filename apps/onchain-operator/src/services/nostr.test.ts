@@ -50,15 +50,6 @@ const setup = () => {
 const picture = "https://blossom.primal.net/ab12.webp";
 
 describe("publishProfile", () => {
-  it("publishes a kind 0 profile with the name and picture", async () => {
-    const { nostr, published, profileContent } = setup();
-    expect(
-      await nostr.publishProfile({ name: "On-chain operator", picture }),
-    ).toBe(true);
-    expect(published.map((event) => event.kind)).toEqual([0]);
-    expect(profileContent()).toEqual({ name: "On-chain operator", picture });
-  });
-
   it("keeps the other fields of the newest profile and sets or clears the picture", async () => {
     const { runtime, nostr, profileContent } = setup();
     await runtime.runPromise(

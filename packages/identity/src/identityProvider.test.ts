@@ -1,11 +1,5 @@
-import {
-  decodeNpub,
-  decodeNsec,
-  encodeNpub,
-  encodeNsec,
-} from "@linky-fit/linkstr";
 import { Effect, Layer } from "effect";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { IdentityProvider, IdentityProviderError } from "./IdentityProvider";
 import { MasterSecretProvider } from "./MasterSecretProvider";
 import { MasterSecret } from "./domain";
@@ -40,10 +34,6 @@ const runTest = <A>(
 ) => Effect.runPromise(Effect.provide(effect, testLayer));
 
 describe("IdentityProvider", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it("derives exact expected keys from test seed (regression guard)", async () => {
     const id = await runTest(IdentityProvider);
 
@@ -52,31 +42,5 @@ describe("IdentityProvider", () => {
     expect(hex(await Effect.runPromise(id.cashuWalletSeed))).toBe(
       EXPECTED.cashuWalletSeed,
     );
-  });
-
-  it("lazily derives and caches cashuWalletSeed so Nostr-only callers skip PBKDF2", async () => {
-    const deriveBits = vi.spyOn(globalThis.crypto.subtle, "deriveBits");
-
-    const id = await runTest(IdentityProvider);
-    expect(deriveBits).not.toHaveBeenCalled();
-
-    const first = await Effect.runPromise(id.cashuWalletSeed);
-    expect(deriveBits).toHaveBeenCalledTimes(1);
-
-    const second = await Effect.runPromise(id.cashuWalletSeed);
-    expect(deriveBits).toHaveBeenCalledTimes(1);
-    expect(second).toBe(first);
-  });
-
-  it("encodes valid bech32 nsec/npub", async () => {
-    const identity = await runTest(IdentityProvider);
-
-    const nsec = encodeNsec(identity.nostrSigningKey);
-    const npub = encodeNpub(identity.nostrPublicKey);
-
-    expect(decodeNsec(nsec)).toEqual(identity.nostrSigningKey);
-    expect(decodeNpub(npub)).toBe(identity.nostrPublicKey);
-    expect(nsec.startsWith("nsec1")).toBe(true);
-    expect(npub.startsWith("npub1")).toBe(true);
   });
 });

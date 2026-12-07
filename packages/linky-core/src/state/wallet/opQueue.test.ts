@@ -1,10 +1,6 @@
-import { Effect, Option } from "effect";
-import { describe, expect, it, vi } from "vitest";
-import {
-  makeTestAppRegistry,
-  testPlatformPorts,
-} from "../../testing/appRegistry";
-import { makeWalletOps, walletOpRunningAtom, walletOpsAtom } from "./opQueue";
+import { Option } from "effect";
+import { describe, expect, it } from "vitest";
+import { makeWalletOps } from "./opQueue";
 
 const gate = <A>(value: A) => {
   let open = () => {};
@@ -15,21 +11,6 @@ const gate = <A>(value: A) => {
 };
 
 describe("wallet operation queue", () => {
-  it("drops an exclusive operation started while another runs", async () => {
-    const ops = makeWalletOps(() => {});
-    const first = gate("first");
-
-    const running = ops.runExclusiveTask(first.task);
-    const dropped = await ops.runExclusiveTask(async () => "second");
-    first.open();
-
-    expect(dropped).toEqual(Option.none());
-    expect(await running).toEqual(Option.some("first"));
-    expect(await ops.runExclusiveTask(async () => "third")).toEqual(
-      Option.some("third"),
-    );
-  });
-
   it("queues receives behind each other and drops payments meanwhile", async () => {
     const ops = makeWalletOps(() => {});
     const order: string[] = [];
@@ -50,20 +31,6 @@ describe("wallet operation queue", () => {
     expect(await Promise.all([first, second])).toEqual(["receive", "second"]);
     expect(order).toEqual(["first started", "second started"]);
     expect(payment).toEqual(Option.none());
-  });
-
-  it("lets a background pass wait its turn without blocking or showing busy", async () => {
-    const changes: boolean[] = [];
-    const ops = makeWalletOps((running) => changes.push(running));
-    const pass = gate("retried");
-
-    const retrying = ops.runQueuedTask(pass.task, { background: true });
-    const payment = await ops.runExclusiveTask(async () => "paid");
-    pass.open();
-
-    expect(payment).toEqual(Option.some("paid"));
-    expect(await retrying).toBe("retried");
-    expect(changes).toEqual([true, false]);
   });
 
   it("rejects with the task's error and frees the queue", async () => {
@@ -161,32 +128,5 @@ describe("wallet operation queue", () => {
     ).rejects.toThrow("wipe pending");
     expect(started).toEqual(["queued"]);
     expect(changes.at(-1)).toBe(false);
-  });
-
-  it("holds back an app update through the platform's lifecycle", async () => {
-    const deferUpdateWhile = vi.fn();
-    const ports = testPlatformPorts();
-    const registry = makeTestAppRegistry({
-      ports: { ...ports, lifecycle: { ...ports.lifecycle, deferUpdateWhile } },
-    });
-
-    await registry.get(walletOpsAtom).runQueuedTask(async () => "received");
-
-    expect(deferUpdateWhile).toHaveBeenCalledOnce();
-  });
-
-  it("reports a running operation through walletOpRunningAtom", async () => {
-    const registry = makeTestAppRegistry();
-    const ops = registry.get(walletOpsAtom);
-    const operation = gate("done");
-
-    const running = Effect.runPromise(
-      ops.runExclusive(Effect.promise(operation.task)),
-    );
-    expect(registry.get(walletOpRunningAtom)).toBe(true);
-    operation.open();
-    await running;
-
-    expect(registry.get(walletOpRunningAtom)).toBe(false);
   });
 });

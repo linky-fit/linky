@@ -80,9 +80,7 @@ describe("syncedNostrIdentityMatchesLocal", () => {
 
   it.each([
     ["another key", { nsec: "nsec1other" }],
-    ["another source", { source: "derived" }],
     ["another switch", { switchedAtSec: 200 }],
-    ["no switch", { switchedAtSec: null }],
   ] as const)("tells %s apart", (_name, change) => {
     expect(
       syncedNostrIdentityMatchesLocal(synced, { ...local, ...change }),

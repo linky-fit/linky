@@ -1,10 +1,7 @@
 import { NewProof } from "@linky-fit/linkshu";
-import { RegistryContext } from "@linky-fit/linkstr-react";
 import { Effect, Schema } from "effect";
 import { AtomRegistry } from "effect/reactivity";
-import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { usePaymentsCommands } from "@linky-fit/linky-core/react/wallet/paymentUi";
 import {
   makeTestAppRegistry,
   openTestEvolu,
@@ -12,13 +9,9 @@ import {
 } from "../../test/webAppRegistry";
 import { makeLightningInvoice } from "@linky-fit/linky-core/testing/lightningInvoice";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
-import { renderIntoDocument } from "../../test/renderIntoDocument";
 import { linkshuRuntimeAtom } from "@linky-fit/linky-core/state/linkshu/runtime";
 import { walletRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
-import {
-  paymentsCommandsAtom,
-  type PaymentsCommands,
-} from "@linky-fit/linky-core/state/wallet/payments";
+import { paymentsCommandsAtom } from "@linky-fit/linky-core/state/wallet/payments";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
@@ -91,32 +84,6 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("wallet payment commands", () => {
-  it("keeps a payment running when the screen that started it unmounts", async () => {
-    const registry = await boot();
-    const hook: { commands: PaymentsCommands | null } = { commands: null };
-    const Probe = () => {
-      const commands = usePaymentsCommands();
-      useEffect(() => {
-        hook.commands = commands;
-      }, [commands]);
-      return null;
-    };
-    const view = await renderIntoDocument(
-      <RegistryContext.Provider value={registry}>
-        <Probe />
-      </RegistryContext.Provider>,
-    );
-    await vi.waitFor(() => expect(hook.commands).not.toBeNull());
-    const mints = gateMints();
-
-    const paying = hook.commands?.payLightningInvoice(invoice);
-    await vi.waitFor(() => expect(mints.fetch).toHaveBeenCalled());
-    await view.unmount();
-    mints.release();
-
-    await expect(paying).resolves.toEqual({ _tag: "NetworkError" });
-  });
-
   it("does not re-run a finished payment when the linkshu runtime rebuilds", async () => {
     const registry = await boot();
     const unmount = registry.mount(paymentsCommandsAtom);

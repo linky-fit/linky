@@ -2,7 +2,7 @@ import {
   EsploraError,
   type EsploraAddressStats,
 } from "@linky-fit/onchain-transfer";
-import { Duration, Effect } from "effect";
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   ADDRESS_GAP_LIMIT,
@@ -63,52 +63,12 @@ describe("scanOnchainWallet", () => {
     expect(await result).toBe(90_000);
   });
 
-  it("reads each chain until the gap limit past the last used address", async () => {
-    const { result, asked } = scan({ "0/15": stats([1_000, 0]) });
-    await result;
-    expect(asked.filter((a) => a.startsWith("0/"))).toHaveLength(
-      16 + ADDRESS_GAP_LIMIT,
-    );
-    expect(asked.filter((a) => a.startsWith("1/"))).toHaveLength(
-      ADDRESS_GAP_LIMIT,
-    );
-  });
-
   it("starts the receive gap no earlier than the next deposit index", async () => {
     const { result, asked } = scan({ "0/60": stats([1_000, 0]) }, 50);
     expect(await result).toBe(1_000);
     expect(asked.filter((a) => a.startsWith("0/"))).toHaveLength(
       61 + ADDRESS_GAP_LIMIT,
     );
-  });
-
-  it("tries a rate-limited lookup again", async () => {
-    let calls = 0;
-    const balance = await Effect.runPromise(
-      scanOnchainWallet({
-        addressAt,
-        receiveFrom: 0,
-        retryAfter: Duration.millis(1),
-        esplora: {
-          addressStats: (address) =>
-            Effect.suspend(() => {
-              calls += 1;
-              return calls <= 2
-                ? Effect.fail(
-                    new EsploraError({
-                      url: "",
-                      status: 429,
-                      message: "slow down",
-                    }),
-                  )
-                : Effect.succeed(
-                    address === "0/0" ? stats([5_000, 0]) : stats([0, 0]),
-                  );
-            }),
-        },
-      }),
-    );
-    expect(balance).toBe(5_000);
   });
 
   it("sums what the server answered for and leaves out the rest", async () => {

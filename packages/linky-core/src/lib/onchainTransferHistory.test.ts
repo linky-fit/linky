@@ -29,25 +29,6 @@ const transaction = (
 });
 
 describe("withOnchainTransfers", () => {
-  it("leaves unfinished transfers out and places finished ones among the transactions by time", () => {
-    const running = onchainTransferViewFixture({
-      createdAtSec: 50,
-      phase: "sent",
-    });
-    const done = onchainTransferViewFixture({
-      createdAtSec: 20,
-      phase: "completed",
-    });
-    const newer = transaction("newer", 30);
-    const older = transaction("older", 10);
-
-    expect(withOnchainTransfers([newer, older], [running, done])).toEqual([
-      { kind: "transaction", item: newer },
-      { kind: "onchainTransfer", transfer: done },
-      { kind: "transaction", item: older },
-    ]);
-  });
-
   it("drops the ecash of a transfer, matched by the NUT-18 request id alone", () => {
     const transfer = onchainTransferViewFixture({
       createdAtSec: 10,

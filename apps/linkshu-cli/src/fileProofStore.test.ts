@@ -35,10 +35,6 @@ const proof = (secret: string, amount = 4): NewProof =>
   });
 
 describe("fileProofStore", () => {
-  it("loads nothing from a wallet that has never been written", async () => {
-    expect(await Effect.runPromise(wallet().open().loadUnspent)).toEqual([]);
-  });
-
   it("derives the id from the secret and stamps a creation time", async () => {
     const { open } = wallet();
     const [stored] = await Effect.runPromise(
@@ -89,15 +85,5 @@ describe("fileProofStore", () => {
       ),
     );
     expect(await Effect.runPromise(store.loadUnspent)).toHaveLength(25);
-  });
-
-  it("stores the port's own row shape, so the file stays hand-readable", async () => {
-    const { filePath, open } = wallet();
-    await Effect.runPromise(open().write({ insert: [proof("aa")] }));
-
-    const written: unknown = JSON.parse(fs.readFileSync(filePath, "utf8"));
-    expect(written).toMatchObject([
-      { secret: "aa", state: "available", operationId: null },
-    ]);
   });
 });

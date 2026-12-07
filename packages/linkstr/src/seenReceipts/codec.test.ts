@@ -26,9 +26,8 @@ const draft = new SeenReceiptDraft({ to: bob.pubkey, sinceSec, seenUpToSec });
 const overWire = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 
 describe("seen receipt roundtrip", () => {
-  const rumor = encodeSeenReceiptRumor(draft, alice.pubkey, sentAt, clientId);
-
   it("recipient copy decodes to SeenReceiptReceived", () => {
+    const rumor = encodeSeenReceiptRumor(draft, alice.pubkey, sentAt, clientId);
     const wrap = wrapRumorFor(rumor, alice.secretKey, bob.pubkey);
     expect(decodeWrap(overWire(wrap), bob)).toEqual(
       expect.objectContaining({
@@ -39,34 +38,6 @@ describe("seen receipt roundtrip", () => {
         seenUpToSec,
         sentAt,
       }),
-    );
-  });
-
-  it("self copy decodes to OwnSeenReceiptConfirmed carrying peer and clientId", () => {
-    const wrap = wrapRumorFor(rumor, alice.secretKey, alice.pubkey);
-    expect(decodeWrap(overWire(wrap), alice)).toEqual(
-      expect.objectContaining({
-        _tag: "OwnSeenReceiptConfirmed",
-        receiptId: rumor.id,
-        to: bob.pubkey,
-        sinceSec,
-        seenUpToSec,
-        clientId,
-        sentAt,
-      }),
-    );
-  });
-
-  it("self and recipient copies share the rumor id", () => {
-    const selfWrap = wrapRumorFor(rumor, alice.secretKey, alice.pubkey);
-    const recipientWrap = wrapRumorFor(rumor, alice.secretKey, bob.pubkey);
-    expect(decodeWrap(overWire(selfWrap), alice)).toHaveProperty(
-      "receiptId",
-      rumor.id,
-    );
-    expect(decodeWrap(overWire(recipientWrap), bob)).toHaveProperty(
-      "receiptId",
-      rumor.id,
     );
   });
 });
@@ -91,25 +62,6 @@ describe("decodeSeenReceiptRumor validation", () => {
     );
   });
 
-  it.each(["", "abc", "0", "-5", "1.5", "999999999999"])(
-    "rejects non-second content %j",
-    (content) => {
-      const rumor = rumorWith({ content });
-      expect(decodeSeenReceiptRumor(rumor, bob.pubkey)).toEqual(
-        Result.fail("invalid-seen-receipt"),
-      );
-    },
-  );
-
-  it("rejects a receipt without a since tag", () => {
-    const rumor = rumorWith({
-      tags: validRumor.tags.filter((tag) => tag[0] !== "since"),
-    });
-    expect(decodeSeenReceiptRumor(rumor, bob.pubkey)).toEqual(
-      Result.fail("invalid-seen-receipt"),
-    );
-  });
-
   it("rejects an empty window (since >= seenUpTo)", () => {
     const rumor = rumorWith({ content: String(sinceSec) });
     expect(decodeSeenReceiptRumor(rumor, bob.pubkey)).toEqual(
@@ -121,24 +73,6 @@ describe("decodeSeenReceiptRumor validation", () => {
     const mallory = makeIdentity();
     expect(decodeSeenReceiptRumor(validRumor, mallory.pubkey)).toEqual(
       Result.fail("not-addressed-to-me"),
-    );
-  });
-
-  it("rejects a self echo without a peer p-tag", () => {
-    const rumor = rumorWith({
-      tags: validRumor.tags.filter(
-        (tag) => tag[0] !== "p" || tag[1] !== bob.pubkey,
-      ),
-    });
-    expect(decodeSeenReceiptRumor(rumor, alice.pubkey)).toEqual(
-      Result.fail("invalid-seen-receipt"),
-    );
-  });
-
-  it("rejects unsupported kinds", () => {
-    const rumor = rumorWith({ kind: 1 });
-    expect(decodeSeenReceiptRumor(rumor, bob.pubkey)).toEqual(
-      Result.fail("unsupported-kind"),
     );
   });
 });

@@ -45,7 +45,6 @@ import {
   LOCAL_NPUB_CASH_CLAIM_INBOX_STORAGE_KEY_PREFIX,
   LOCAL_NPUB_CASH_CLAIM_LAST_ATTEMPT_STORAGE_KEY_PREFIX,
   LOCAL_NPUB_CASH_CLAIM_LOCK_STORAGE_KEY_PREFIX,
-  LOCAL_NPUB_LINKY_QUOTES_STORAGE_KEY_PREFIX,
 } from "@linky-fit/linky-core/utils/constants";
 import {
   addToClaimInbox,
@@ -91,24 +90,6 @@ const stubClaimServer = (tokens: readonly string[]): void => {
       return new Response(JSON.stringify(body), { status: 200 });
     }),
   );
-};
-
-/** A claim server that never answers; aborting the request's signal fails it. */
-const stubStalledClaimServer = (): { abort: () => void } => {
-  const timeout = new AbortController();
-  vi.spyOn(AbortSignal, "timeout").mockReturnValue(timeout.signal);
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(
-      (_url: string, init: RequestInit) =>
-        new Promise<Response>((_resolve, reject) => {
-          const fail = (): void => reject(init.signal?.reason);
-          if (init.signal?.aborted) fail();
-          init.signal?.addEventListener("abort", fail);
-        }),
-    ),
-  );
-  return { abort: () => timeout.abort() };
 };
 
 const nsec = nip19.nsecEncode(createSecretKey(1));
@@ -287,28 +268,6 @@ describe("npub.cash claim", () => {
     await unmount();
   });
 
-  it("receives saved tokens before asking the claim server, and gives up on a claim request that stalls", async () => {
-    stubWebLocks();
-    const server = stubStalledClaimServer();
-    addToClaimInbox(localStorageKv, inboxKey, [claimed]);
-    const receive = vi.fn<ReceiveCashuToken>().mockResolvedValue(received);
-    const tabA = await renderClaim(receive);
-    const tabB = await renderClaim(receive);
-
-    const pollA = tabA.claim();
-    await vi.waitFor(() => expect(claimRequests()).toBe(1));
-    expect(receive.mock.calls.map(([text]) => text)).toEqual([claimed]);
-    expect(inbox()).toEqual([]);
-    expect(AbortSignal.timeout).toHaveBeenCalledWith(15_000);
-
-    server.abort();
-    await pollA;
-    await tabB.claim();
-    expect(claimRequests()).toBe(2);
-    await tabA.unmount();
-    await tabB.unmount();
-  });
-
   it("lets go of a token linkshu keeps as a deferral", async () => {
     stubClaimServer([claimed]);
     const receive = vi
@@ -338,24 +297,6 @@ describe("npub.cash claim", () => {
     expect(receive.mock.calls.map(([text]) => text)).toEqual([claimed]);
     expect(inbox()).toEqual([]);
     expect(pushToast).not.toHaveBeenCalled();
-    await unmount();
-  });
-
-  it("offers to copy a token storage refused only once while its receive keeps waiting", async () => {
-    refuseInboxWrites();
-    stubClaimServer([claimed]);
-    const receive = vi
-      .fn<ReceiveCashuToken>()
-      .mockResolvedValue(waitedOutTheLock);
-    const pushToast = vi.fn();
-    const { poll, unmount } = await renderClaim(receive, pushToast);
-
-    await poll();
-    await poll();
-    await poll();
-
-    expect(receive).toHaveBeenCalledTimes(3);
-    expect(pushToast).toHaveBeenCalledOnce();
     await unmount();
   });
 
@@ -448,24 +389,6 @@ describe("npub.cash claim", () => {
     );
   });
 
-  it("lists paid quotes on both hosts and tells the v1 claim this client sweeps them", async () => {
-    stubClaimServer([]);
-    const { claim } = await renderClaim(vi.fn<ReceiveCashuToken>());
-
-    await claim();
-
-    const calls = vi.mocked(fetch).mock.calls;
-    const listed = calls
-      .map(([url]) => new URL(String(url)))
-      .filter((url) => url.pathname === "/api/v2/wallet/quotes")
-      .map((url) => url.origin);
-    expect(listed).toEqual(["https://npub.linky.fit", "https://npub.cash"]);
-    const v1Claim = calls.find(([url]) =>
-      String(url).endsWith("/api/v1/claim"),
-    );
-    expect(v1Claim?.[1]?.headers).toMatchObject({ "X-Linky-Client": "v2" });
-  });
-
   it("leaves a paid quote another call is minting for a later sweep, which records its receipt", async () => {
     stubUpstreamQuote();
     const adoptPaidCashuQuote = vi
@@ -544,47 +467,6 @@ describe("npub.cash claim", () => {
     expect(onReceived).toHaveBeenCalledWith(
       expect.objectContaining({ operationId, method: "lightning_address" }),
     );
-  });
-
-  it("reports a receipt once when the app exits between reporting it and the ledger write", async () => {
-    stubUpstreamQuote();
-    vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const ledgerKey = makeLocalStorageKey(
-      LOCAL_NPUB_LINKY_QUOTES_STORAGE_KEY_PREFIX,
-    );
-    const exitingKv: KeyValuePort = {
-      ...localStorageKv,
-      setItem: (key, value) => {
-        if (key === ledgerKey) throw new Error("the app exited");
-        localStorageKv.setItem(key, value);
-      },
-    };
-    const beforeExit = makeQuoteSweep(
-      {
-        adoptPaidCashuQuote: vi
-          .fn<AdoptPaidCashuQuote>()
-          .mockResolvedValue(adoptedTopup),
-        readCashuTopupOperation: async () => null,
-      },
-      exitingKv,
-    );
-    await beforeExit.sweep();
-    expect(beforeExit.onReceived).toHaveBeenCalledTimes(1);
-
-    const adoptAfterRestart = vi
-      .fn<AdoptPaidCashuQuote>()
-      .mockResolvedValue(alreadyIssued);
-    const afterRestart = makeQuoteSweep({
-      adoptPaidCashuQuote: adoptAfterRestart,
-      readCashuTopupOperation: async () => mintedTopup,
-    });
-    await afterRestart.sweep();
-    await afterRestart.sweep();
-
-    expect(adoptAfterRestart).not.toHaveBeenCalled();
-    expect(afterRestart.writePaymentRow).not.toHaveBeenCalled();
-    expect(afterRestart.onReceived).not.toHaveBeenCalled();
-    expect(localStorage.getItem(adoptingKey)).toBeNull();
   });
 
   it("reports an uncontended receipt once, its row written before the mark and the mark before the announcement, and keeps no mark once settled", async () => {

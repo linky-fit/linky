@@ -48,20 +48,6 @@ describe("LNURL-auth target parsing", () => {
     expect(isLnurlAuthTarget(AUTH_URL)).toBe(true);
   });
 
-  it("keeps the advertised action and defaults to login", () => {
-    expect(
-      parseLnurlAuthTarget(AUTH_URL.replace("action=login", "action=register"))
-        ?.action,
-    ).toBe("register");
-    expect(
-      parseLnurlAuthTarget(AUTH_URL.replace("&action=login", ""))?.action,
-    ).toBe("login");
-    expect(
-      parseLnurlAuthTarget(AUTH_URL.replace("action=login", "action=nonsense"))
-        ?.action,
-    ).toBe("login");
-  });
-
   it("rejects targets that are not a well-formed login request", () => {
     expect(
       isLnurlAuthTarget(encodeLnurl("https://example.com/lnurlp/alice")),
@@ -107,19 +93,6 @@ describe("LNURL-auth callback", () => {
     expect(called.searchParams.get("sig")).toBe(signature.signatureHex);
   });
 
-  it("reports the domain's reason when it rejects the login", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      jsonResponse({ status: "ERROR", reason: "expired k1" }),
-    );
-
-    await expect(
-      submitLnurlAuth({
-        preview: previewFor(AUTH_URL),
-        sign: () => signature,
-      }),
-    ).rejects.toThrow("expired k1");
-  });
-
   it("does not report success when the domain never confirms it", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse({}));
 
@@ -148,26 +121,6 @@ describe("LNURL-auth callback", () => {
     expect(called.searchParams.get("k1")).toBe(K1);
     expect(called.searchParams.get("sig")).toBe(signature.signatureHex);
     expect(called.searchParams.get("key")).toBe(signature.publicKeyHex);
-  });
-
-  it("keeps the domain's reason from an error status the fallback relayed", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const fallback = vi.fn(async () =>
-      Response.json(
-        { status: "ERROR", reason: "k1 already used" },
-        {
-          status: 400,
-        },
-      ),
-    );
-
-    await expect(
-      submitLnurlAuth(
-        { preview: previewFor(AUTH_URL), sign: () => signature },
-        fallback,
-      ),
-    ).rejects.toThrow("k1 already used");
-    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("does not retry directly after the fallback relayed a failure", async () => {

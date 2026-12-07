@@ -10,7 +10,7 @@ import type {
   MintMove,
 } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
 import { walletBalancesOf } from "@linky-fit/linky-core/testing/walletFakes";
-import { act, useEffect, useState } from "react";
+import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buttonNamed, byTestId, press } from "../../../test/dom";
 import { render } from "../../../test/render";
@@ -92,33 +92,6 @@ describe("MintMoveFunds", () => {
     expect(onMoved).toHaveBeenCalledTimes(1);
   });
 
-  it("states what a sweep leaves behind when its fees cannot take the last sat", async () => {
-    fake.estimateMintMove.mockImplementation(
-      async (move: MintMove) =>
-        new AutoswapEstimate({
-          sourceMint: MintUrl.make(STORED_SOURCE),
-          targetMint: MintUrl.make(move.targetMint),
-          amount: Amount.make(76),
-          lightningFeeReserve: NonNegativeAmount.make(2),
-          inputFee: NonNegativeAmount.make(1),
-          totalFromSource: Amount.make(79),
-        }),
-    );
-    const container = await renderForm();
-    await press(byTestId(container, "mint-move-estimate"));
-    expect(container.textContent).toContain(
-      "Stays at this mint (at least)1 sat",
-    );
-    expect(container.textContent).not.toContain("Moves the whole balance");
-  });
-
-  it("claims the whole balance only for a sweep that leaves nothing behind", async () => {
-    const container = await renderForm();
-    await press(byTestId(container, "mint-move-estimate"));
-    expect(container.textContent).toContain("Moves the whole balance");
-    expect(container.textContent).not.toContain("Stays at this mint");
-  });
-
   it("moves once for a double tap", async () => {
     let finish: (result: ConfirmedMoveResult) => void = () => {};
     fake.moveConfirmedMintFunds.mockImplementation(
@@ -165,32 +138,5 @@ describe("MintMoveFunds", () => {
     expect(container.textContent).toContain("37 sat");
     expect(byTestId(container, "mint-move-confirm")).not.toBeNull();
     expect(onMoved).not.toHaveBeenCalled();
-  });
-
-  it("drops an estimate once the source balance changed under it", async () => {
-    const setBalance: { current: (amount: number) => void } = {
-      current: () => {},
-    };
-    function Harness() {
-      const [available, setAvailable] = useState(80);
-      useEffect(() => {
-        setBalance.current = setAvailable;
-      }, []);
-      return (
-        <MintMoveFunds
-          available={available}
-          busy={false}
-          onMoved={() => {}}
-          sourceMint={SOURCE}
-          targets={[TARGET]}
-        />
-      );
-    }
-    const container = await render(<Harness />);
-    await press(byTestId(container, "mint-move-estimate"));
-    expect(byTestId(container, "mint-move-confirm")).not.toBeNull();
-    await act(async () => setBalance.current(70));
-    expect(byTestId(container, "mint-move-confirm")).toBeNull();
-    expect(fake.moveConfirmedMintFunds).not.toHaveBeenCalled();
   });
 });

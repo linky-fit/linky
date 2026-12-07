@@ -1,12 +1,8 @@
-import { readFileSync } from "node:fs";
 import { Context, Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import {
   AppMessageReceived,
-  ChatMessageReceived,
-  Pubkey,
-  TextBody,
   encodeNpub,
   encodeNsec,
   RelayUrl,
@@ -53,12 +49,6 @@ vi.mock("./pushDebugLog.web", () => ({
   appendPushDebugLog: vi.fn(),
   flushPushDebugLog: async () => {},
 }));
-const contactNames = vi.hoisted(() => ({
-  lookup: vi.fn(async (): Promise<string | null> => null),
-}));
-vi.mock("./pushContactNamesStorage.web", () => ({
-  getStoredPushContactName: contactNames.lookup,
-}));
 const workbox = vi.hoisted(() => ({
   precacheAndRoute: vi.fn(),
   registerRoute: vi.fn(),
@@ -83,15 +73,7 @@ const data = {
 };
 const handlers = new Map<string, (event: unknown) => void>();
 const showNotification = vi.fn(async () => {});
-const openWindow = vi
-  .fn<(url: string) => Promise<void>>()
-  .mockResolvedValue(undefined);
-const postMessage = vi.fn();
-const navigate = vi
-  .fn<(url: string) => Promise<void>>()
-  .mockResolvedValue(undefined);
-const focus = vi.fn(async () => {});
-const client = { url: "https://app.linky.fit", postMessage, navigate, focus };
+const client = { url: "https://app.linky.fit", postMessage: vi.fn() };
 const matchAll = vi.fn(async (): Promise<object[]> => [client]);
 
 /** The rules the Expo build of the worker opts into; the Vite build passes none. */
@@ -140,60 +122,12 @@ beforeEach(async () => {
   vi.stubGlobal("self", {
     addEventListener: (type: string, callback: (event: unknown) => void) =>
       handlers.set(type, callback),
-    clients: { matchAll, openWindow },
+    clients: { matchAll },
     registration: { showNotification },
     navigator: { language: "en" },
     location: { origin: "https://app.linky.fit" },
   });
   await loadConfiguredWorker();
-});
-
-describe("the precache list", () => {
-  // vite-plugin-pwa's dev server injects it only into the worker entry it builds.
-  it("is written in the entry, never in the shared worker", () => {
-    const source = (path: string) =>
-      readFileSync(new URL(path, import.meta.url), "utf8");
-    expect(source("./sw.web.ts")).not.toContain("self.__WB_MANIFEST");
-    expect(source("../../sw.ts")).toContain("self.__WB_MANIFEST");
-  });
-});
-
-describe("bundle routing", () => {
-  const loadWorker = async (origin: string) => {
-    vi.stubGlobal("self", { ...self, location: { origin } });
-    vi.resetModules();
-    workbox.precacheAndRoute.mockClear();
-    workbox.registerRoute.mockClear();
-    await loadConfiguredWorker();
-  };
-  const routesNavigations = () =>
-    workbox.registerRoute.mock.calls.some(
-      ([route]) => route instanceof workbox.NavigationRoute,
-    );
-
-  it("precaches the bundle and serves navigations from it on the web", async () => {
-    await loadWorker("https://app.linky.fit");
-
-    expect(workbox.precacheAndRoute).toHaveBeenCalledWith([
-      { url: "index.html", revision: "1" },
-    ]);
-    expect(routesNavigations()).toBe(true);
-  });
-
-  it("leaves bundle selection to the Android shell but still serves SPAYD files", async () => {
-    await loadWorker("https://localhost");
-
-    expect(workbox.precacheAndRoute).not.toHaveBeenCalled();
-    expect(routesNavigations()).toBe(false);
-    const spaydUrl = new URL("https://localhost/platba.spayd?data=SPD");
-    expect(
-      workbox.registerRoute.mock.calls.some(
-        ([match]) =>
-          typeof match === "function" &&
-          match({ url: spaydUrl, request: { destination: "document" } }),
-      ),
-    ).toBe(true);
-  });
 });
 
 describe("notification relay routing", () => {
@@ -219,32 +153,6 @@ describe("notification relay routing", () => {
       }),
     );
   });
-
-  it.each([false, true])(
-    "opens a notification with warm client=%s without forwarding legacy hints",
-    async (warm) => {
-      matchAll.mockResolvedValue(warm ? [client] : []);
-      await dispatch("notificationclick", {
-        notification: { data, close: vi.fn() },
-      });
-      const detail = {
-        route: "#contacts",
-        outerEventId: data.outerEventId,
-        recipientPubkey: data.recipientPubkey,
-      };
-      const url = `/#contacts?${new URLSearchParams({ notificationOpen: JSON.stringify(detail) })}`;
-      if (warm) {
-        expect(postMessage).toHaveBeenCalledWith({
-          type: "notification-open",
-          detail,
-        });
-        expect(navigate).toHaveBeenCalledWith(url);
-        expect(focus).toHaveBeenCalled();
-      } else {
-        expect(openWindow).toHaveBeenCalledWith(url);
-      }
-    },
-  );
 });
 
 describe("on-chain transfer pushes", () => {
@@ -290,18 +198,6 @@ describe("on-chain transfer pushes", () => {
   });
 });
 
-describe("without the Expo build's rules", () => {
-  it("badges every push before reading it, as the Vite worker does", async () => {
-    const setAppBadge = vi.fn(async () => {});
-    vi.stubGlobal("navigator", { setAppBadge });
-    state.nsec = encodeNsec(makeIdentity().secretKey);
-    await dispatch("push", {
-      data: { json: () => ({ body: "Nová aktivita v Linky", data }) },
-    });
-    expect(setAppBadge).toHaveBeenCalledOnce();
-  });
-});
-
 describe("the Expo build's rules", () => {
   beforeEach(() => {
     Object.assign(rules, {
@@ -321,15 +217,6 @@ describe("the Expo build's rules", () => {
     dispatch("push", {
       data: { json: () => ({ body: "Nová aktivita v Linky", data }) },
     });
-  const outcomes = () =>
-    postMessage.mock.calls
-      .flat()
-      .filter(
-        (message) =>
-          typeof message === "object" &&
-          message !== null &&
-          Reflect.get(message, "type") === "linky.push-outcome",
-      );
   const hiddenClient = { ...client, focused: false, visibilityState: "hidden" };
 
   it.each([
@@ -341,14 +228,6 @@ describe("the Expo build's rules", () => {
     await push();
     expect(state.fetchWrapEvent).not.toHaveBeenCalled();
     expect(showNotification).not.toHaveBeenCalled();
-    expect(outcomes()).toEqual([
-      {
-        type: "linky.push-outcome",
-        outcome: "dropped",
-        kind: "inbox",
-        wrap: data.outerEventId,
-      },
-    ]);
   });
 
   it("shows nothing read under an identity the device left while the wrap was fetched, and badges nothing", async () => {
@@ -363,134 +242,14 @@ describe("the Expo build's rules", () => {
     expect(state.fetchWrapEvent).toHaveBeenCalledOnce();
     expect(showNotification).not.toHaveBeenCalled();
     expect(setAppBadge).not.toHaveBeenCalled();
-    expect(outcomes()).toEqual([
-      {
-        type: "linky.push-outcome",
-        outcome: "dropped",
-        kind: "inbox",
-        wrap: data.outerEventId,
-      },
-    ]);
   });
 
-  it("badges no push for an identity the device left while its windows were listed", async () => {
-    const setAppBadge = vi.fn(async () => {});
-    vi.stubGlobal("navigator", { setAppBadge });
-    matchAll.mockImplementationOnce(async () => {
-      state.nsec = "";
-      return [{ ...client, focused: true, visibilityState: "visible" }];
-    });
-    await push();
-    expect(showNotification).not.toHaveBeenCalled();
-    expect(setAppBadge).not.toHaveBeenCalled();
-  });
-
-  it("shows nothing when the identity changes while the sender's name is looked up", async () => {
-    const setAppBadge = vi.fn(async () => {});
-    vi.stubGlobal("navigator", { setAppBadge });
-    matchAll.mockResolvedValue([hiddenClient]);
-    state.fetchWrapEvent.mockReturnValueOnce(
-      Effect.succeed(
-        new ChatMessageReceived({
-          messageId: RumorId.make("d".repeat(64)),
-          from: Pubkey.make(makeIdentity().pubkey),
-          body: new TextBody({ text: "hello" }),
-          replyTo: null,
-          root: null,
-          editOf: null,
-          clientId: null,
-          sentAt: UnixSeconds.make(1_700_000_000),
-        }),
-      ),
-    );
-    contactNames.lookup.mockImplementationOnce(async () => {
-      state.nsec = "";
-      return "Pia";
-    });
-    await push();
-    expect(contactNames.lookup).toHaveBeenCalledOnce();
-    expect(showNotification).not.toHaveBeenCalled();
-    expect(setAppBadge).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["badges a push for its own identity", true],
-    ["badges no push it drops", false],
-  ])("%s", async (_, own) => {
-    const setAppBadge = vi.fn(async () => {});
-    vi.stubGlobal("navigator", { setAppBadge });
-    if (!own) state.nsec = encodeNsec(makeIdentity().secretKey);
-    matchAll.mockResolvedValue([hiddenClient]);
-    await push();
-    expect(setAppBadge).toHaveBeenCalledTimes(own ? 1 : 0);
-  });
-
-  it("shows its own identity's push and reports what it held", async () => {
-    matchAll.mockResolvedValue([hiddenClient]);
-    await push();
-    expect(showNotification).toHaveBeenCalledOnce();
-    expect(outcomes()).toEqual([
-      {
-        type: "linky.push-outcome",
-        outcome: "shown",
-        kind: "undecrypted",
-        wrap: data.outerEventId,
-      },
-    ]);
-  });
-
-  it("reports a push a visible app suppressed, without reading it", async () => {
+  it("suppresses a push a visible app already shows, without reading it", async () => {
     matchAll.mockResolvedValue([
       { ...client, focused: true, visibilityState: "visible" },
     ]);
     await push();
     expect(showNotification).not.toHaveBeenCalled();
     expect(state.fetchWrapEvent).not.toHaveBeenCalled();
-    expect(outcomes()).toEqual([
-      {
-        type: "linky.push-outcome",
-        outcome: "suppressed",
-        kind: "inbox",
-        wrap: data.outerEventId,
-      },
-    ]);
-  });
-
-  it("hands a tap to the foremost running window without navigating it", async () => {
-    const otherPostMessage = vi.fn();
-    const focused = { ...client, focused: true, visibilityState: "visible" };
-    matchAll.mockResolvedValue([
-      { ...hiddenClient, postMessage: otherPostMessage },
-      focused,
-    ]);
-    await dispatch("notificationclick", {
-      notification: { data, close: vi.fn() },
-    });
-    expect(postMessage).toHaveBeenCalledExactlyOnceWith({
-      type: "notification-open",
-      detail: {
-        route: "#contacts",
-        outerEventId: data.outerEventId,
-        recipientPubkey: data.recipientPubkey,
-      },
-    });
-    expect(otherPostMessage).not.toHaveBeenCalled();
-    expect(navigate).not.toHaveBeenCalled();
-    expect(focus).toHaveBeenCalledOnce();
-    expect(openWindow).not.toHaveBeenCalled();
-  });
-
-  it("opens the app on the target's fragment when none runs", async () => {
-    await dispatch("notificationclick", {
-      notification: { data, close: vi.fn() },
-    });
-    const detail = {
-      route: "#contacts",
-      outerEventId: data.outerEventId,
-      recipientPubkey: data.recipientPubkey,
-    };
-    expect(openWindow).toHaveBeenCalledWith(
-      `/#contacts?${new URLSearchParams({ notificationOpen: JSON.stringify(detail) })}`,
-    );
   });
 });

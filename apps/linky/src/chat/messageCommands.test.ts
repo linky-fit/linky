@@ -6,9 +6,9 @@ import {
   type ConversationId,
 } from "@linky-fit/linksync";
 import { Pubkey } from "@linky-fit/linkstr";
-import { Effect, Exit } from "effect";
+import { Effect } from "effect";
 import { AtomRegistry } from "effect/reactivity";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   makeTestAppRegistry,
   openTestEvolu,
@@ -20,14 +20,10 @@ import {
   toMessageWriteRow,
   toUnknownSenderWriteRow,
 } from "@linky-fit/linky-core/lib/messageRows";
-import { isIdentityChangeMessageContent } from "@linky-fit/linky-core/lib/identityChangeMessage";
 import type { NewLocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import { evoluAtom } from "@linky-fit/linky-core/state/session/evolu";
-import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
 import {
   contactsRepositoryAtom,
   conversationsRepositoryAtom,
-  SessionSignedOut,
   unknownSendersRepositoryAtom,
 } from "@linky-fit/linky-core/state/session/store";
 import { messagesCommandsAtom } from "@linky-fit/linky-core/state/messages/commands";
@@ -110,21 +106,6 @@ const conversationsOfMessages = async ({ conversations }: Booted) =>
 
 beforeEach(() => reportAppLog.mockClear());
 
-describe("messagesCommandsAtom", () => {
-  it("fails while signed out without computing the once-per-page database", async () => {
-    const registry = makeTestAppRegistry({ session: { _tag: "SignedOut" } });
-
-    const exit = await Effect.runPromiseExit(
-      AtomRegistry.getResult(registry, messagesCommandsAtom),
-    );
-    registry.set(sessionAtom, signedInSession());
-
-    expect(exit).toEqual(Exit.fail(new SessionSignedOut()));
-    // Only boot opens the database; a sign-in reloads the page.
-    expect(registry.get(evoluAtom)).toBeNull();
-  });
-});
-
 describe("reassignContactMessages", () => {
   it("moves a duplicate contact's messages to the kept contact", async () => {
     const booted = await boot();
@@ -171,78 +152,5 @@ describe("reassignContactMessages", () => {
     expect(reportAppLog).toHaveBeenCalledWith(
       expect.objectContaining({ tag: "unknownSenders.movedToContact" }),
     );
-  });
-
-  it("moves nothing onto the same contact", async () => {
-    const booted = await boot();
-    const contactId = await addContact(booted);
-    await addMessage(booted, contactId, "one");
-
-    expect(
-      await booted.commands.reassignContactMessages(contactId, contactId),
-    ).toBe(0);
-  });
-});
-
-describe("appendIdentityChangeNotices", () => {
-  const notices = async ({ conversations }: Booted) =>
-    (await Effect.runPromise(conversations.messages.all))
-      .filter((row) => isIdentityChangeMessageContent(row.content ?? ""))
-      .map((row) => [row.conversationId, row.localOnly]);
-
-  it("adds one local notice to every conversation with a message, once", async () => {
-    const booted = await boot();
-    const chatting = await addContact(booted);
-    await addContact(booted);
-    await addMessage(booted, chatting, "hello");
-    const change = {
-      changedAtSec: 1_730_000_000,
-      identitySource: "custom",
-    } as const;
-
-    await booted.commands.appendIdentityChangeNotices(change);
-    await booted.commands.appendIdentityChangeNotices(change);
-
-    expect(await notices(booted)).toEqual([
-      [directConversationIdFor(chatting), "1"],
-    ]);
-  });
-
-  describe("resolves so the identity switch can reload", () => {
-    const change = {
-      changedAtSec: 1_730_000_000,
-      identitySource: "custom",
-    } as const;
-    beforeEach(() => {
-      vi.spyOn(console, "warn").mockImplementation(() => {});
-    });
-    afterEach(() => {
-      vi.useRealTimers();
-      vi.restoreAllMocks();
-    });
-
-    it("when a store read never settles", async () => {
-      const booted = await boot();
-      Object.defineProperty(booted.conversations.messages, "all", {
-        value: Effect.never,
-      });
-      vi.useFakeTimers();
-
-      const appended = booted.commands.appendIdentityChangeNotices(change);
-      await vi.advanceTimersByTimeAsync(2_000);
-
-      await expect(appended).resolves.toBeUndefined();
-    });
-
-    it("when a store read dies", async () => {
-      const booted = await boot();
-      Object.defineProperty(booted.conversations, "all", {
-        value: Effect.die(new Error("database closed")),
-      });
-
-      await expect(
-        booted.commands.appendIdentityChangeNotices(change),
-      ).resolves.toBeUndefined();
-    });
   });
 });

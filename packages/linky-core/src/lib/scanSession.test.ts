@@ -19,13 +19,6 @@ describe("a scan session", () => {
     expect(await session.receive("npub1third")).toEqual({ _tag: "Ignored" });
   });
 
-  it("ignores empty frames and every frame once closed", async () => {
-    const session = createScanSession();
-    expect(await session.receive("  ")).toEqual({ _tag: "Ignored" });
-    session.close();
-    expect(await session.receive("npub1late")).toEqual({ _tag: "Ignored" });
-  });
-
   it("collects an animation's frames into one payload", async () => {
     const frames = await createAnimatedQrFrames(token);
     const session = createScanSession();
@@ -39,18 +32,6 @@ describe("a scan session", () => {
     }
 
     expect(results).toEqual([token]);
-  });
-
-  it("hands on one payload when frames of a finished animation arrive together", async () => {
-    const frames = await createAnimatedQrFrames(token);
-    const session = createScanSession();
-    const all = Array.from({ length: frames.total * 4 }, () => frames.next());
-
-    const outcomes = await Promise.all(all.map(session.receive));
-
-    expect(outcomes.filter((outcome) => outcome._tag === "Payload")).toEqual([
-      { _tag: "Payload", payload: token },
-    ]);
   });
 
   it("reports a frame that belongs to no animation it can read", async () => {

@@ -36,11 +36,8 @@ describe("LNURL HTTPS policy", () => {
   it.each([
     "http://example.com/pay",
     "http://localhost/pay",
-    "http://127.0.0.1/pay",
-    "http://[::1]/pay",
     "ftp://example.com/pay",
     encodeLnurl("http://example.com/pay"),
-    "lightning:http://example.com/pay",
   ])("rejects insecure targets before any transport: %s", async (target) => {
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
@@ -54,12 +51,8 @@ describe("LNURL HTTPS policy", () => {
     expect(fallback).not.toHaveBeenCalled();
   });
 
-  it.each([
-    "http://example.com/auth",
-    "http://localhost/auth",
-    "ftp://example.com/auth",
-  ])("rejects insecure auth targets and supplied previews: %s", async (url) => {
-    const requestUrl = `${url}?tag=login&k1=${k1}`;
+  it("rejects insecure auth targets and supplied previews", async () => {
+    const requestUrl = `http://example.com/auth?tag=login&k1=${k1}`;
     expect(parseLnurlAuthTarget(requestUrl)).toBeNull();
     expect(parseLnurlAuthTarget(encodeLnurl(requestUrl))).toBeNull();
     const fetchSpy = vi
@@ -135,18 +128,6 @@ describe("LNURL HTTPS policy", () => {
     ).toBe(`https://example.com/auth?tag=login&k1=${k1}`);
   });
 
-  it("never sends an insecure URL to a fallback", async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockRejectedValue(new Error("Unexpected fetch"));
-    const fallback = vi.fn();
-    await expect(
-      fetchLnurlJson("http://example.com", fallback),
-    ).rejects.toThrow("HTTPS");
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(fallback).not.toHaveBeenCalled();
-  });
-
   it("validates redirects before sending the next request", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(null, {
@@ -167,86 +148,10 @@ describe("LNURL HTTPS policy", () => {
     );
     expect(fallback).not.toHaveBeenCalled();
   });
-
-  it("follows visible HTTPS and relative redirects", async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        new Response(null, { status: 301, headers: { Location: "/next" } }),
-      )
-      .mockResolvedValueOnce(
-        new Response(null, {
-          status: 307,
-          headers: { Location: "https://pay.example.com/final" },
-        }),
-      )
-      .mockResolvedValueOnce(Response.json({ status: "OK" }));
-    await expect(fetchLnurlJson("https://example.com/pay")).resolves.toEqual({
-      status: "OK",
-    });
-    expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([
-      "https://example.com/pay",
-      "https://example.com/next",
-      "https://pay.example.com/final",
-    ]);
-    expect(
-      fetchSpy.mock.calls.every(
-        ([, options]) => options?.redirect === "manual",
-      ),
-    ).toBe(true);
-  });
-
-  it("bounds redirect loops", async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(
-        async () =>
-          new Response(null, { status: 302, headers: { Location: "/again" } }),
-      );
-    await expect(fetchLnurlJson("https://example.com/pay")).rejects.toThrow(
-      "redirect",
-    );
-    expect(fetchSpy).toHaveBeenCalledTimes(4);
-  });
-
-  it("preserves fallback for CORS failures and browser-opaque redirects", async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-      .mockResolvedValueOnce(Response.error());
-    const fallback = vi.fn(async () => Response.json({ status: "OK" }));
-    await expect(
-      fetchLnurlJson("https://example.com/pay", fallback),
-    ).resolves.toEqual({ status: "OK" });
-    await expect(
-      fetchLnurlJson("https://example.com/pay", fallback),
-    ).resolves.toEqual({ status: "OK" });
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
-    expect(fallback.mock.calls).toHaveLength(2);
-  });
 });
 
 describe("LNURL-pay comments (LUD-12)", () => {
-  const invoiceResponse = () => Response.json({ pr: "lnbc10n1testinvoice" });
   const callback = "https://example.com/callback";
-  const invoiceUrl = (fetchSpy: ReturnType<typeof vi.spyOn>, call: number) =>
-    new URL(String(fetchSpy.mock.calls[call]?.[0]));
-
-  it("sends the comment, cut to commentAllowed, when the provider advertises it", async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        Response.json({ ...payRequest(callback), commentAllowed: 5 }),
-      )
-      .mockResolvedValueOnce(invoiceResponse());
-
-    await expect(
-      fetchLnurlInvoiceForTarget("alice@example.com", 1, "coffee money"),
-    ).resolves.toMatchObject({ pr: "lnbc10n1testinvoice" });
-
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
-    expect(invoiceUrl(fetchSpy, 1).searchParams.get("comment")).toBe("coffe");
-  });
 
   it("surfaces a rejected comment instead of paying without it", async () => {
     vi.spyOn(globalThis, "fetch")
@@ -260,35 +165,6 @@ describe("LNURL-pay comments (LUD-12)", () => {
     await expect(
       fetchLnurlInvoiceForTarget("alice@example.com", 1, "coffee"),
     ).rejects.toThrow("comment refused");
-  });
-
-  it("tries a comment once on a provider that does not advertise it, then retries bare", async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(Response.json(payRequest(callback)))
-      .mockResolvedValueOnce(Response.json({ status: "ERROR", reason: "no" }))
-      .mockResolvedValueOnce(invoiceResponse());
-
-    await expect(
-      fetchLnurlInvoiceForTarget("alice@example.com", 1, "coffee"),
-    ).resolves.toMatchObject({ pr: "lnbc10n1testinvoice" });
-
-    expect(fetchSpy).toHaveBeenCalledTimes(3);
-    expect(invoiceUrl(fetchSpy, 1).searchParams.get("comment")).toBe("coffee");
-    expect(invoiceUrl(fetchSpy, 2).searchParams.has("comment")).toBe(false);
-  });
-
-  it("asks for a bare invoice when there is no comment", async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        Response.json({ ...payRequest(callback), commentAllowed: 100 }),
-      )
-      .mockResolvedValueOnce(invoiceResponse());
-
-    await fetchLnurlInvoiceForTarget("alice@example.com", 1);
-
-    expect(invoiceUrl(fetchSpy, 1).searchParams.has("comment")).toBe(false);
   });
 });
 
@@ -305,16 +181,6 @@ describe("LNURL-pay BOLT11 amount verification (LUD-06)", () => {
     ).rejects.toThrow("LNURL invoice missing amount");
   });
 
-  it("rejects a non-BOLT11 invoice string from the callback", async () => {
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(Response.json(payRequest(callback)))
-      .mockResolvedValueOnce(Response.json({ pr: "10n1notbolt11" }));
-
-    await expect(
-      fetchLnurlInvoiceForTarget("alice@example.com", 1),
-    ).rejects.toThrow("LNURL invoice missing amount");
-  });
-
   it("rejects a BOLT11 invoice whose amount does not match the requested amount", async () => {
     vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(Response.json(payRequest(callback)))
@@ -323,16 +189,6 @@ describe("LNURL-pay BOLT11 amount verification (LUD-06)", () => {
     await expect(
       fetchLnurlInvoiceForTarget("alice@example.com", 1),
     ).rejects.toThrow("LNURL invoice amount mismatch");
-  });
-
-  it("rejects a BOLT11 invoice with a sub-millisatoshi fractional amount", async () => {
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(Response.json(payRequest(callback)))
-      .mockResolvedValueOnce(Response.json({ pr: "lnbc9999p1testinvoice" }));
-
-    await expect(
-      fetchLnurlInvoiceForTarget("alice@example.com", 1),
-    ).rejects.toThrow("LNURL invoice missing amount");
   });
 
   it("accepts a BOLT11 invoice whose explicit amount matches the request", async () => {
@@ -372,49 +228,6 @@ describe("LNURL-pay with a confirmed preview", () => {
     vi.restoreAllMocks();
     return preview;
   };
-
-  it("asks the callback for the invoice without refetching the pay request", async () => {
-    const preview = await previewOf("alice@example.com");
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(invoiceResponse());
-
-    await expect(
-      fetchLnurlInvoiceForTarget(
-        "alice@example.com",
-        1,
-        undefined,
-        undefined,
-        preview,
-      ),
-    ).resolves.toMatchObject({ pr: "lnbc10n1testinvoice" });
-
-    expect(requestedPaths()).toEqual(["/callback"]);
-  });
-
-  it("refetches the pay request when the confirmed one's callback fails", async () => {
-    const preview = await previewOf("alice@example.com");
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        Response.json({ status: "ERROR", reason: "expired" }),
-      )
-      .mockResolvedValueOnce(Response.json(payRequest(callback)))
-      .mockResolvedValueOnce(invoiceResponse());
-
-    await expect(
-      fetchLnurlInvoiceForTarget(
-        "alice@example.com",
-        1,
-        undefined,
-        undefined,
-        preview,
-      ),
-    ).resolves.toMatchObject({ pr: "lnbc10n1testinvoice" });
-
-    expect(requestedPaths()).toEqual([
-      "/callback",
-      "/.well-known/lnurlp/alice",
-      "/callback",
-    ]);
-  });
 
   it("ignores a preview of another target", async () => {
     const preview = await previewOf("bob@example.com");

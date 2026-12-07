@@ -7,8 +7,6 @@ import {
   bankPaymentOfferGroupResponses,
   bankPaymentOfferResponderSteps,
   hasPendingBankPaymentOfferResponderWork,
-  ownBankPaymentOfferExpiries,
-  recentBankPaymentOfferOutcomesByPeer,
 } from "./selectors";
 import {
   applyBankPaymentOfferSnapshot,
@@ -26,21 +24,6 @@ const book = (...events: ReturnType<typeof snapshot>[]) =>
   ).offers;
 
 describe("activeBankPaymentOffers", () => {
-  it("returns every peer currently participating in a proxy payment", () => {
-    const offers = book(
-      snapshot("offered", true),
-      snapshot("offered", true, { from: other }),
-      snapshot("declined", false, { from: other, sentAt: at(10) }),
-      snapshot("offered", true, {
-        offerId: BankOfferId.make("offer-2"),
-        sentAt: at(20),
-      }),
-    );
-    const active = activeBankPaymentOffers(offers, START + 30);
-    expect([...active.peers]).toEqual([payer]);
-    expect(active.nextExpiryAtSec).toBe(START + 300);
-  });
-
   it("removes an expired or globally completed proxy payment", () => {
     const offered = book(snapshot("offered", true));
     expect(activeBankPaymentOffers(offered, START + 300).peers.size).toBe(0);
@@ -135,18 +118,13 @@ describe("bankPaymentOfferDetailsRecipient", () => {
     return bankPaymentOfferDetailsRecipient(step, pin)?.peer ?? null;
   };
   // Both accepted in the same second; the tie-break by pubkey prefers `first`.
-  const [first, last] =
-    payer.localeCompare(other) < 0 ? [payer, other] : [other, payer];
+  const last = payer.localeCompare(other) < 0 ? other : payer;
   const bothAccepted = book(
     snapshot("offered", true),
     snapshot("offered", true, { from: other }),
     snapshot("accepted", false, { from: other, sentAt: at(2) }),
     snapshot("accepted", false, { sentAt: at(2) }),
   );
-
-  it("picks the candidate while nobody is pinned", () => {
-    expect(recipientOf(bothAccepted, null)).toBe(first);
-  });
 
   it("sends only to the pinned payer, even when another acceptance comes first", () => {
     expect(recipientOf(bothAccepted, { delivered: false, peer: last })).toBe(
@@ -155,20 +133,6 @@ describe("bankPaymentOfferDetailsRecipient", () => {
     expect(
       recipientOf(bothAccepted, { delivered: true, peer: last }),
     ).toBeNull();
-  });
-
-  it("resends to a pinned winner whose details were not delivered", () => {
-    const evidenced = book(
-      snapshot("offered", true),
-      snapshot("offered", true, { from: other }),
-      snapshot("accepted", false, { sentAt: at(2) }),
-      snapshot("accepted", false, { from: other, sentAt: at(2) }),
-      snapshot("bank_details_sent", true, { sentAt: at(3) }),
-    );
-    expect(recipientOf(evidenced, { delivered: false, peer: payer })).toBe(
-      payer,
-    );
-    expect(recipientOf(evidenced, { delivered: true, peer: payer })).toBeNull();
   });
 
   it("never picks anyone new once someone holds the details", () => {
@@ -201,19 +165,6 @@ describe("bankPaymentOfferDetailsRecipient", () => {
       snapshot("bank_paid", false, { sentAt: at(4) }),
     );
     expect(recipientOf(paid, { delivered: false, peer: payer })).toBeNull();
-  });
-});
-
-describe("ownBankPaymentOfferExpiries", () => {
-  it("uses the deadline of the most advanced phase across recipients", () => {
-    const offers = book(
-      snapshot("offered", true),
-      snapshot("offered", true, { from: other }),
-      snapshot("accepted", false, { sentAt: at(100) }),
-    );
-    expect(ownBankPaymentOfferExpiries(offers, me, START)).toEqual([
-      { expiresAtSec: START + 400, offers: expect.any(Array) },
-    ]);
   });
 });
 
@@ -257,92 +208,5 @@ describe("bankPaymentOfferGroupResponses", () => {
         "settled",
       ),
     ).toMatchObject({ alreadyDone: true });
-  });
-});
-
-describe("recentBankPaymentOfferOutcomesByPeer", () => {
-  type Step =
-    | "accepted"
-    | "accepted_by_other"
-    | "bank_details_sent"
-    | "bank_paid"
-    | "canceled"
-    | "declined"
-    | "settled";
-  const fromPayer = new Set<Step>(["accepted", "bank_paid", "declined"]);
-  const thread = (
-    offerId: string,
-    peer: typeof payer,
-    startedAt: number,
-    steps: readonly Step[],
-  ) => [
-    snapshot("offered", true, {
-      offerId: BankOfferId.make(offerId),
-      from: peer,
-      initiatedAtSec: at(startedAt),
-      sentAt: at(startedAt),
-    }),
-    ...steps.map((status, index) =>
-      snapshot(status, !fromPayer.has(status), {
-        offerId: BankOfferId.make(offerId),
-        from: peer,
-        initiatedAtSec: at(startedAt),
-        sentAt: at(startedAt + index + 1),
-      }),
-    ),
-  ];
-
-  it("reports the last ended offers per peer, oldest first, capped", () => {
-    const offers = book(
-      ...thread("offer-a", payer, 0, ["declined"]),
-      ...thread("offer-b", payer, 100, [
-        "accepted",
-        "bank_details_sent",
-        "bank_paid",
-        "settled",
-      ]),
-      ...thread("offer-c", payer, 200, [
-        "accepted",
-        "bank_details_sent",
-        "canceled",
-      ]),
-      ...thread("offer-d", payer, 300, ["accepted_by_other"]),
-      ...thread("offer-e", payer, 400, []),
-      ...thread("offer-f", other, 500, ["accepted", "accepted_by_other"]),
-      ...thread("offer-g", other, 600, ["accepted", "canceled"]),
-      ...thread("offer-h", other, 700, [
-        "accepted",
-        "bank_details_sent",
-        "bank_paid",
-        "canceled",
-      ]),
-    );
-    const outcomes = recentBankPaymentOfferOutcomesByPeer(
-      offers,
-      me,
-      START + 710,
-      3,
-    );
-    expect(outcomes.get(payer)).toEqual([
-      "canceled",
-      "unaccepted",
-      "unaccepted",
-    ]);
-    expect(outcomes.get(other)).toEqual(["canceled"]);
-    expect(
-      recentBankPaymentOfferOutcomesByPeer(offers, payer, START, 3).size,
-    ).toBe(0);
-  });
-
-  it("counts an expired offer as unaccepted and ignores a live one", () => {
-    const offers = book(...thread("offer-a", payer, 0, []));
-    expect(
-      recentBankPaymentOfferOutcomesByPeer(offers, me, START + 10, 3).size,
-    ).toBe(0);
-    expect(
-      recentBankPaymentOfferOutcomesByPeer(offers, me, START + 300, 3).get(
-        payer,
-      ),
-    ).toEqual(["unaccepted"]);
   });
 });

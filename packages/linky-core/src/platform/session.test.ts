@@ -35,16 +35,9 @@ const unavailable: SecretRead = { _tag: "Unavailable", cause: "bridge down" };
 
 afterEach(() => {
   vi.clearAllMocks();
-  vi.useRealTimers();
 });
 
 describe("loadSession", () => {
-  it("is signed out without an nsec anywhere", async () => {
-    await expect(loadSession(ports({}))).resolves.toEqual({
-      _tag: "SignedOut",
-    });
-  });
-
   it("prefers the secure store over a diverging localStorage copy", async () => {
     const session = await loadSession(
       ports(
@@ -112,29 +105,5 @@ describe("loadSession", () => {
         payload: { keys: [CASHU_MNEMONIC], unreadable: [CASHU_MNEMONIC] },
       }),
     );
-  });
-
-  it("reports the secrets unavailable when the secure store fails and nothing is stored locally", async () => {
-    const session = await loadSession(ports({ [NSEC]: unavailable }));
-    expect(session).toEqual({
-      _tag: "SecretsUnavailable",
-      cause: `${NSEC}: bridge down`,
-    });
-    expect(mocks.reportAppLog).toHaveBeenCalledWith(
-      expect.objectContaining({ tag: "session.secretsUnavailable" }),
-    );
-  });
-
-  it("stops waiting for a hung secure store after five seconds", async () => {
-    vi.useFakeTimers();
-    const loading = loadSession(
-      ports({ [NSEC]: new Promise<SecretRead>(() => {}) }, { [NSEC]: "nsec1" }),
-    );
-    await vi.advanceTimersByTimeAsync(5_000);
-    await expect(loading).resolves.toMatchObject({
-      _tag: "SignedIn",
-      degraded: true,
-      cause: `${NSEC}: timed out`,
-    });
   });
 });

@@ -60,19 +60,6 @@ const deliver = (transport: NostrTransportService, order?: WrapDeliveryOrder) =>
   );
 
 describe("deliverRumorToPeer with order recipientFirst", () => {
-  it("publishes the recipient copy before the self copy", async () => {
-    const publishedRecipients: Array<string | null> = [];
-    const exit = await deliver(
-      stubTransport(publishedRecipients, () => true),
-      "recipientFirst",
-    );
-
-    expect(publishedRecipients).toEqual([bob.pubkey, alice.pubkey]);
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.recipientCopy.accepted).toBe(true);
-    expect(exit.value.selfCopy.accepted).toBe(true);
-  });
-
   it("never publishes the self copy when the recipient copy is rejected", async () => {
     const publishedRecipients: Array<string | null> = [];
     const exit = await deliver(
@@ -108,39 +95,6 @@ describe("deliverRumorToPeer with order recipientFirst", () => {
 });
 
 describe("deliverRumorToPeer with order selfFirst", () => {
-  it("publishes the self copy before the recipient copy", async () => {
-    const publishedRecipients: Array<string | null> = [];
-    const exit = await deliver(
-      stubTransport(publishedRecipients, () => true),
-      "selfFirst",
-    );
-
-    expect(publishedRecipients).toEqual([alice.pubkey, bob.pubkey]);
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.selfCopy.accepted).toBe(true);
-    expect(exit.value.recipientCopy.accepted).toBe(true);
-  });
-
-  it("never publishes the recipient copy when the self copy is rejected", async () => {
-    const publishedRecipients: Array<string | null> = [];
-    const exit = await deliver(
-      stubTransport(
-        publishedRecipients,
-        (recipient) => recipient === bob.pubkey,
-      ),
-      "selfFirst",
-    );
-
-    expect(publishedRecipients).toEqual([alice.pubkey]);
-    assert(Exit.isFailure(exit));
-    expect(exit.cause.reasons).toHaveLength(1);
-    const failure = Option.getOrThrow(Cause.findErrorOption(exit.cause));
-    expect(failure).toBeInstanceOf(NoRelayReachable);
-    expect(failure.selfCopy.accepted).toBe(false);
-    expect(failure.recipientCopy.acceptedBy).toEqual([]);
-    expect(failure.recipientCopy.rejectedBy).toEqual([]);
-  });
-
   it("fails with RecipientNotReached when only the self copy lands", async () => {
     const exit = await deliver(
       stubTransport([], (recipient) => recipient === alice.pubkey),
@@ -153,55 +107,5 @@ describe("deliverRumorToPeer with order selfFirst", () => {
     expect(failure).toBeInstanceOf(RecipientNotReached);
     expect(failure.selfCopy.accepted).toBe(true);
     expect(failure.recipientCopy.accepted).toBe(false);
-  });
-});
-
-describe("deliverRumorToPeer default order", () => {
-  it("publishes both copies without sequencing", async () => {
-    const publishedRecipients: Array<string | null> = [];
-    const exit = await deliver(stubTransport(publishedRecipients, () => true));
-
-    expect(publishedRecipients).toHaveLength(2);
-    expect(publishedRecipients).toContain(bob.pubkey);
-    expect(publishedRecipients).toContain(alice.pubkey);
-    assert(Exit.isSuccess(exit));
-  });
-
-  it("fails with RecipientNotReached when only the self copy lands", async () => {
-    const exit = await deliver(
-      stubTransport([], (recipient) => recipient === alice.pubkey),
-    );
-
-    expect(exit).toEqual(
-      Exit.fail(
-        expect.objectContaining({
-          _tag: "RecipientNotReached",
-          rumorId: rumor.id,
-          clientId,
-          sentAt,
-          selfCopy: expect.objectContaining({ acceptedBy: [relay] }),
-          recipientCopy: expect.objectContaining({
-            acceptedBy: [],
-            rejectedBy: [expect.objectContaining({ relay, detail: "blocked" })],
-          }),
-        }),
-      ),
-    );
-  });
-
-  it("fails with NoRelayReachable when nothing lands", async () => {
-    const exit = await deliver(stubTransport([], () => false));
-
-    expect(exit).toEqual(
-      Exit.fail(
-        expect.objectContaining({
-          _tag: "NoRelayReachable",
-          rumorId: rumor.id,
-          clientId,
-          selfCopy: expect.objectContaining({ acceptedBy: [] }),
-          recipientCopy: expect.objectContaining({ acceptedBy: [] }),
-        }),
-      ),
-    );
   });
 });

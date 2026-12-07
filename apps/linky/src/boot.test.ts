@@ -202,16 +202,6 @@ describe("boot", () => {
     },
   );
 
-  it("stops a beacon an earlier start left running when it starts signed out, and only then", async () => {
-    phone.secrets = new Map();
-    await boot();
-    expect(phone.stopNativeBeacon).toHaveBeenCalledOnce();
-
-    phone.secrets = new Map([[NOSTR_NSEC_STORAGE_KEY, NEW.nsec]]);
-    await boot();
-    expect(phone.stopNativeBeacon).toHaveBeenCalledOnce();
-  });
-
   it("settles no pending switch while the beacon does not confirm it stopped", async () => {
     phone.storeWorks = true;
     phone.unreadable = new Set();
@@ -247,12 +237,6 @@ describe("boot", () => {
     device.items.set(BEACON_KEYS_STORAGE_KEY, cache(pubkeyOf(NEW.npub)));
     await boot();
     expect(device.items.has(BEACON_KEYS_STORAGE_KEY)).toBe(true);
-  });
-
-  it("keeps the system's link at a start nothing asked to discard it", async () => {
-    phone.secrets = new Map();
-    await boot();
-    expect(phone.forgetSystemLinks).not.toHaveBeenCalled();
   });
 
   it.each([

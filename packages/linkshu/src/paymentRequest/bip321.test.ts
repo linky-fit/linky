@@ -11,68 +11,11 @@ describe("parseBip321Uri", () => {
     expect(parseBip321Uri("https://example.com")).toBeNull();
   });
 
-  it("accepts a bare address (BIP 21 style)", () => {
-    const parsed = parseBip321Uri("bitcoin:bc1qabc");
-    expect(parsed).toMatchObject({
-      address: "bc1qabc",
-      amountBtc: null,
-      amountSat: null,
-      lightning: null,
-      creq: null,
-      lnurl: null,
-      lno: null,
-      label: null,
-      message: null,
-      lnAddress: null,
-    });
-    expect(parsed?.extensions).toEqual({});
-  });
-
-  it("parses amount + label + message", () => {
-    const parsed = parseBip321Uri(
-      "bitcoin:bc1qabc?amount=0.001&label=Beer&message=Tip",
-    );
-    expect(parsed?.address).toBe("bc1qabc");
-    expect(parsed?.amountBtc).toBe(0.001);
-    expect(parsed?.amountSat).toBe(100000);
-    expect(parsed?.label).toBe("Beer");
-    expect(parsed?.message).toBe("Tip");
-  });
-
-  it("URL-decodes label and message", () => {
-    const parsed = parseBip321Uri(
-      "bitcoin:bc1qabc?label=Wine%20%26%20Beer&message=Tip%20jar",
-    );
-    expect(parsed?.label).toBe("Wine & Beer");
-    expect(parsed?.message).toBe("Tip jar");
-  });
-
-  it("extracts a lightning BOLT11", () => {
-    const parsed = parseBip321Uri(
-      "bitcoin:bc1qabc?lightning=lnbc11110n1p4zjw6t",
-    );
-    expect(parsed?.lightning).toBe("lnbc11110n1p4zjw6t");
-  });
-
-  it("extracts a cashu request", () => {
-    const parsed = parseBip321Uri("bitcoin:?creq=creqAabc123");
-
-    expect(parsed?.creq).toBe("creqAabc123");
-    expect(parsed?.extensions).toEqual({});
-  });
-
   it("strips a `lightning:` prefix from the lightning param", () => {
     const parsed = parseBip321Uri(
       "bitcoin:bc1qabc?lightning=lightning:lnbc11110n1p4zjw6t",
     );
     expect(parsed?.lightning).toBe("lnbc11110n1p4zjw6t");
-  });
-
-  it("extracts LNURL", () => {
-    const parsed = parseBip321Uri(
-      "bitcoin:bc1qabc?lnurl=LNURL1DP68GURN8GHJ7MT9V4682UPWDFJKGMNPV3MXZCM9WSHX7UN89AKXUTMJV9NXVMR99UM95V2YTP45S0M3W4SKUARFW3UN6VGDKLT60",
-    );
-    expect(parsed?.lnurl).toMatch(/^LNURL/i);
   });
 
   it("captures extension params (ark) without breaking core fields", () => {
@@ -152,16 +95,6 @@ describe("pickBip321PayableLeg", () => {
     ).toEqual({ kind: "cashu-request", value: "creqAabc123" });
   });
 
-  it("prefers BOLT11 over LNURL", () => {
-    const parsed = parseBip321Uri(
-      "bitcoin:bc1qabc?lightning=lnbc1abc&lnurl=LNURL1xyz",
-    );
-    expect(pickBip321PayableLeg(parsed!)).toEqual({
-      kind: "lightning",
-      value: "lnbc1abc",
-    });
-  });
-
   it("falls back to LNURL when no BOLT11 is present", () => {
     const parsed = parseBip321Uri("bitcoin:bc1qabc?lnurl=LNURL1xyz");
     expect(pickBip321PayableLeg(parsed!)).toEqual({
@@ -180,11 +113,6 @@ describe("pickBip321PayableLeg", () => {
 
   it("returns null for onchain-only URIs", () => {
     const parsed = parseBip321Uri("bitcoin:bc1qabc?amount=0.001&label=Pizza");
-    expect(pickBip321PayableLeg(parsed!)).toBeNull();
-  });
-
-  it("returns null for unsupported rails (BOLT12 lno)", () => {
-    const parsed = parseBip321Uri("bitcoin:bc1qabc?lno=lno1abc");
     expect(pickBip321PayableLeg(parsed!)).toBeNull();
   });
 

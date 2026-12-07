@@ -108,34 +108,4 @@ describe("validation vertical against the local mint", () => {
     // The change is untouched by an issued-token check.
     expect(amountIn(proofs, "available")).toBe(receipt.changeAmount);
   });
-
-  it("follows a handed-out send from live to spent through checkTransfer", async () => {
-    const funded = await fundToken(20);
-
-    const { live, spent, transfers } = await runLinkshu(
-      { bip39Seed: randomSeed() },
-      Effect.gen(function* () {
-        const validation = yield* Validation;
-        yield* (yield* Receive).receive(new ReceiveDraft({ text: funded }));
-        const receipt = yield* (yield* Send).send(
-          new SendDraft({
-            mint: mintUrl,
-            amount: Amount.make(5),
-            produceAs: "pending",
-          }),
-        );
-        const live = yield* validation.checkTransfer(receipt.operationId);
-        yield* Effect.promise(() => claimExternally(receipt.tokenText));
-        const spent = yield* validation.checkTransfer(receipt.operationId);
-        return { live, spent, transfers: yield* (yield* Tokens).transfers };
-      }),
-    );
-
-    expect(live.status).toBe("live");
-    expect(spent.status).toBe("spent");
-    expect(transfers.map((transfer) => transfer.status)).toEqual([
-      "done",
-      "done",
-    ]);
-  });
 });

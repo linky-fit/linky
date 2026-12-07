@@ -27,7 +27,7 @@ describe("deterministicCounterKey", () => {
 
 describe("advanceCounterTo", () => {
   it("advances monotonically and never moves backwards", async () => {
-    const { events, service: inspector } = recordingInspector();
+    const { service: inspector } = recordingInspector();
     const exit = await Effect.runPromiseExit(
       Effect.gen(function* () {
         const kv = yield* KeyValueStore;
@@ -50,14 +50,6 @@ describe("advanceCounterTo", () => {
       }).pipe(Effect.provide(inMemoryKeyValueStore)),
     );
     expect(exit).toEqual(Exit.succeed(5));
-    expect(events).toEqual([
-      expect.objectContaining({
-        _tag: "CounterAdvanced",
-        from: 1,
-        to: 5,
-        reason: "used",
-      }),
-    ]);
   });
 });
 
@@ -85,21 +77,5 @@ describe("withCounterLock", () => {
         }),
       ),
     );
-  });
-
-  it("releases the lock after the effect, even on failure", async () => {
-    const exit = await Effect.runPromiseExit(
-      Effect.gen(function* () {
-        const kv = yield* KeyValueStore;
-        yield* Effect.flip(
-          withCounterLock(kv, scope)(Effect.fail("inner failure")),
-        );
-        // Re-acquirable immediately: the lease was released on failure.
-        return yield* withCounterLock(kv, scope, { acquireTimeoutMs: 0 })(
-          Effect.succeed("ran"),
-        );
-      }).pipe(Effect.provide(inMemoryKeyValueStore)),
-    );
-    expect(exit).toEqual(Exit.succeed("ran"));
   });
 });

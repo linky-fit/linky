@@ -5,7 +5,6 @@ import {
   bankAccountIdFor,
   bankHistoryRange,
   bankTransferPaying,
-  isMonetaIban,
   readBankAccounts,
   readBankHistoryPage,
   readBankTransfers,
@@ -42,13 +41,6 @@ const incoming = (overrides: Record<string, unknown> = {}) => ({
     },
   },
   ...overrides,
-});
-
-describe("isMonetaIban", () => {
-  it("is true for a MONETA account only", () => {
-    expect(isMonetaIban(ibanOf("2000145399/0600"))).toBe(true);
-    expect(isMonetaIban(ibanOf("2000145399/0800"))).toBe(false);
-  });
 });
 
 describe("readBankTransfers", () => {

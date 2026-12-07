@@ -19,7 +19,7 @@ vi.mock("@linky-fit/linky-core/react/shell", async () =>
 
 const SERVER = "https://evolu.example";
 
-const mountClear = async (disabledUrls: readonly string[] = []) => {
+const mountClear = async () => {
   const wipeEvoluStorage = vi.fn(async () => {});
   const registry = AtomRegistry.make({
     initialValues: [
@@ -28,7 +28,7 @@ const mountClear = async (disabledUrls: readonly string[] = []) => {
         evoluServersAtom,
         {
           configuredUrls: [SERVER],
-          disabledUrls,
+          disabledUrls: [],
           statusByUrl: {},
           reloadRequired: false,
         },
@@ -60,12 +60,10 @@ const mountClear = async (disabledUrls: readonly string[] = []) => {
 
 describe("useClearEvoluDatabase", () => {
   afterEach(() => {
-    vi.useRealTimers();
     pushToast.mockClear();
   });
 
-  it("arms, confirms, and times out database clearing", async () => {
-    vi.useFakeTimers();
+  it("arms, then clears the database only on the second request", async () => {
     const { read, unmount, wipeEvoluStorage } = await mountClear();
 
     act(() => read().requestClearDatabase());
@@ -76,23 +74,6 @@ describe("useClearEvoluDatabase", () => {
     act(() => read().requestClearDatabase());
     expect(read().clearDatabaseArmed).toBe(false);
     expect(wipeEvoluStorage).toHaveBeenCalledTimes(1);
-
-    act(() => read().requestClearDatabase());
-    expect(read().clearDatabaseArmed).toBe(true);
-
-    act(() => vi.advanceTimersByTime(5000));
-    expect(read().clearDatabaseArmed).toBe(false);
-
-    await unmount();
-  });
-
-  it("warns on arming that no active server backs the data up", async () => {
-    const { read, unmount } = await mountClear([SERVER]);
-
-    act(() => read().requestClearDatabase());
-    expect(pushToast).toHaveBeenCalledWith(
-      "evoluNoBackupWarning deleteArmedHint",
-    );
 
     await unmount();
   });

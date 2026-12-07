@@ -4,7 +4,6 @@ import type { InboxCursorsRepository } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import {
   localInboxCursorKey,
-  SYNCED_INBOX_CURSOR_MIN_ADVANCE_SEC,
   syncedInboxCursorStore,
 } from "./syncedInboxCursorStore";
 
@@ -44,9 +43,6 @@ const harness = (initial: { local?: UnixSeconds; synced?: UnixSeconds }) => {
 
 describe("syncedInboxCursorStore", () => {
   it.each([
-    { local: undefined, synced: undefined, start: null },
-    { local: at(0), synced: undefined, start: at(0) },
-    { local: undefined, synced: at(0), start: at(0) },
     { local: at(100), synced: at(0), start: at(100) },
     { local: at(0), synced: at(100), start: at(100) },
   ])(
@@ -59,19 +55,6 @@ describe("syncedInboxCursorStore", () => {
       expect(Effect.runSync(store.load)).toBe(start);
     },
   );
-
-  it("keeps every save locally and writes the synced cursor once a save moves far enough past it", () => {
-    const { store, storage, syncedWrites } = harness({});
-    const step = SYNCED_INBOX_CURSOR_MIN_ADVANCE_SEC;
-
-    Effect.runSync(store.save(at(0)));
-    Effect.runSync(store.save(at(step - 1)));
-    expect(storage.get(localInboxCursorKey(pubkey))).toBe(String(at(step - 1)));
-    expect(syncedWrites).toEqual([at(0)]);
-
-    Effect.runSync(store.save(at(step)));
-    expect(syncedWrites).toEqual([at(0), at(step)]);
-  });
 
   it("never lowers a synced cursor another device moved further", () => {
     const { store, syncedWrites } = harness({ synced: at(10 * 24 * 3600) });

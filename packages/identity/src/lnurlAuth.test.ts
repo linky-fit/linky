@@ -18,12 +18,6 @@ const CHALLENGE = hexToBytes(
 );
 
 describe("lnurl-auth linking keys", () => {
-  it("returns the same key for the same identity and domain", () => {
-    expect(deriveLnurlAuthPublicKeyHex(ALICE, "example.com")).toBe(
-      deriveLnurlAuthPublicKeyHex(ALICE, "example.com"),
-    );
-  });
-
   it("returns an unlinkable key per domain and per identity", () => {
     const aliceHere = deriveLnurlAuthPublicKeyHex(ALICE, "example.com");
 

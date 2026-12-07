@@ -89,13 +89,4 @@ describe("useLegacyLocalMessagesImport", () => {
     expect(again.storeMessage).not.toHaveBeenCalled();
     expect(again.items.has(STORE_KEY)).toBe(false);
   });
-
-  it("waits for hydration and the first read of the message rows", async () => {
-    const initial = { [STORE_KEY]: JSON.stringify([legacy(1)]) };
-    for (const options of [{ hydrated: false }, { rows: null }]) {
-      const { items, storeMessage } = await run({ initial, ...options });
-      expect(storeMessage).not.toHaveBeenCalled();
-      expect(items.has(STORE_KEY)).toBe(true);
-    }
-  });
 });

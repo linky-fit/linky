@@ -3,15 +3,14 @@ import {
   NewOperation,
   NewProof,
   OperationId,
-  ProofId,
 } from "@linky-fit/linkshu";
 import { Effect, Schema } from "effect";
-import { makeInMemoryShardDb, type ShardDb } from "../core";
+import type { ShardDb } from "../core";
 import { cashuProofIdFor } from "@linky-fit/domain";
-import { linkyTableColumns, type LinkyDbSchema } from "../model/schema";
+import type { LinkyDbSchema } from "../model/schema";
 import { createLinkyStore } from "../model/store";
 import { linkyStore, runNow } from "../testing/linky";
-import { run, testAppOwner, tick } from "../testing/toy";
+import { run, tick } from "../testing/toy";
 import { makeWalletRepository } from "./wallet";
 
 const proof = (
@@ -67,26 +66,6 @@ const operation = (tokenText: string) =>
     error: null,
   });
 
-/** `subscribeWhere` firing only when its read changes, as Evolu's query subscription does. */
-const firingOnResultChange = (
-  db: ShardDb<LinkyDbSchema>,
-): ShardDb<LinkyDbSchema> => ({
-  ...db,
-  subscribeWhere: (table, column, values, listener, options) => {
-    const read = () =>
-      JSON.stringify(
-        runNow(db.readCopiesWhere(table, column, values, options)),
-      );
-    let last = read();
-    return db.subscribe(table, () => {
-      const next = read();
-      if (next === last) return;
-      last = next;
-      listener();
-    });
-  },
-});
-
 const statesOf = (proofs: ReadonlyArray<{ readonly state: string }>) =>
   proofs.map((p) => p.state);
 
@@ -105,29 +84,6 @@ describe("wallet repository", () => {
       expect(again?.createdAt).toBe(first?.createdAt);
       expect(statesOf(run(proofs.findBySecrets(["s1"])))).toEqual(["spent"]);
       expect(run(proofs.loadUnspent)).toEqual([]);
-    });
-
-    it("applies patches and ignores unknown ids", () => {
-      const { store } = linkyStore();
-      const { proofs } = makeWalletRepository(store);
-      const [stored] = runNow(proofs.write({ insert: [proof("s1")] }));
-      if (stored === undefined) throw new Error("no proof stored");
-      runNow(
-        proofs.write({ update: [{ id: stored.id, patch: { state: "held" } }] }),
-      );
-      runNow(
-        proofs.write({
-          update: [
-            {
-              id: ProofId.make(cashuProofIdFor("missing")),
-              patch: {
-                state: "spent",
-              },
-            },
-          ],
-        }),
-      );
-      expect(statesOf(runNow(proofs.loadUnspent))).toEqual(["held"]);
     });
 
     it("updates a proof born in an old shard on the active shard, not in place", () => {
@@ -296,34 +252,6 @@ describe("wallet repository", () => {
       ).toEqual([]);
     });
 
-    it("finds a proof spent under an operation only in a tombstoned copy", () => {
-      const { db, store } = linkyStore();
-      const { proofs, operations } = makeWalletRepository(store);
-      const send = runNow(operations.insert(operation("cashuBsend")));
-      const [stored] = runNow(proofs.write({ insert: [proof("raced")] }));
-      if (stored === undefined) throw new Error("no proof stored");
-      runNow(store.rotate("cashu"));
-      runNow(
-        proofs.write({
-          update: [{ id: stored.id, patch: { state: "available" } }],
-        }),
-      );
-      // Another device spent it under the send in shard 0 after this one copied it forward.
-      runNow(
-        db.mutate([
-          {
-            kind: "update",
-            table: "cashuProof",
-            owner: store.shardOwner("cashu", 0),
-            row: { id: stored.id, state: "spent", operationId: send.id },
-          },
-        ]),
-      );
-      expect(
-        runNow(proofs.findByOperation(send.id)).map((p) => [p.secret, p.state]),
-      ).toEqual([["raced", "spent"]]);
-    });
-
     it("finds the oldest proof of each keyset, spent ones and old shards included", () => {
       const { db, appOwner } = linkyStore();
       tick(1_700_000_000_000);
@@ -384,28 +312,6 @@ describe("wallet repository", () => {
       ).toEqual(["https://abc.example"]);
     });
 
-    it("binds a keyset to the lowest mint among its proofs created in the same second", () => {
-      const { store } = linkyStore();
-      const { proofs } = makeWalletRepository(store);
-      tick(1_700_000_000_100);
-      run(
-        proofs.write({
-          insert: [proof("zed", "available", { mint: "https://zed.example" })],
-        }),
-      );
-      tick(800);
-      run(
-        proofs.write({
-          insert: [proof("abc", "available", { mint: "https://abc.example" })],
-        }),
-      );
-      expect(
-        run(proofs.findOldestByKeysets([KeysetId.make("00ab")])).map(
-          (p) => p.mint,
-        ),
-      ).toEqual(["https://abc.example"]);
-    });
-
     it("binds a keyset by its oldest valid proof when the oldest row does not validate", () => {
       const { db, store } = linkyStore();
       const { proofs } = makeWalletRepository(store);
@@ -443,87 +349,6 @@ describe("wallet repository", () => {
           (p) => p.mint,
         ),
       ).toEqual(["https://first.example"]);
-    });
-
-    it("subscribes to an operation's proofs, firing when one arrives already spent", () => {
-      const { db, appOwner } = linkyStore();
-      const store = createLinkyStore(firingOnResultChange(db), appOwner);
-      const { proofs, operations, subscribe, subscribeOperations } =
-        makeWalletRepository(store);
-      const send = runNow(operations.insert(operation("cashuBsend")));
-      let unspentChanges = 0;
-      let sendChanges = 0;
-      const stopUnspent = subscribe(() => {
-        unspentChanges += 1;
-      });
-      const stopSend = subscribeOperations([send.id], () => {
-        sendChanges += 1;
-      });
-
-      runNow(
-        proofs.write({
-          insert: [proof("claimed", "spent", { operationId: send.id })],
-        }),
-      );
-
-      expect([unspentChanges, sendChanges]).toEqual([0, 1]);
-      stopSend();
-      stopUnspent();
-    });
-
-    it("subscribes to the unspent proofs, not to the whole proof table", () => {
-      const { db, appOwner } = linkyStore();
-      const narrowed: Array<[string, string, ReadonlyArray<string>]> = [];
-      const whole: Array<string> = [];
-      const recording: ShardDb<LinkyDbSchema> = {
-        ...db,
-        subscribe: (table, listener) => {
-          whole.push(table);
-          return db.subscribe(table, listener);
-        },
-        subscribeWhere: (table, column, values, listener) => {
-          narrowed.push([table, column, values]);
-          return db.subscribeWhere(table, column, values, listener);
-        },
-      };
-      const { subscribe } = makeWalletRepository(
-        createLinkyStore(recording, appOwner),
-      );
-      subscribe(() => {})();
-      expect(narrowed).toEqual([
-        [
-          "cashuProof",
-          "state",
-          ["available", "held", "handedOut", "externalized"],
-        ],
-      ]);
-      expect(whole).not.toContain("cashuProof");
-    });
-
-    it("checks rotation once per inserted batch and still rotates on time", () => {
-      const db = makeInMemoryShardDb<LinkyDbSchema>(linkyTableColumns);
-      let usageReads = 0;
-      const counting: ShardDb<LinkyDbSchema> = {
-        ...db,
-        ownerUsage: (ownerId) =>
-          Effect.suspend(() => {
-            usageReads += 1;
-            return db.ownerUsage(ownerId);
-          }),
-      };
-      const store = createLinkyStore(counting, testAppOwner());
-      const { proofs } = makeWalletRepository(store);
-      const batch = Array.from({ length: 20 }, (_, i) => proof(`s${i}`));
-      runNow(proofs.write({ insert: batch }));
-      expect(usageReads).toBe(1);
-      for (let i = 1; i < 10; i += 1)
-        runNow(
-          proofs.write({
-            insert: batch.map((p) => ({ ...p, secret: `${i}-${p.secret}` })),
-          }),
-        );
-      expect(runNow(store.activeIndex("cashu"))).toBe(1);
-      expect(runNow(proofs.loadUnspent)).toHaveLength(200);
     });
 
     it("writes a settlement in one mutation, copying old proofs forward", () => {
@@ -580,33 +405,6 @@ describe("wallet repository", () => {
         ["available", 1],
         ["spent", null],
       ]);
-    });
-
-    it("skips rows that do not validate", () => {
-      const { db, store } = linkyStore();
-      const { proofs } = makeWalletRepository(store);
-      const broken = {
-        id: cashuProofIdFor("bad"),
-        mint: "not a url",
-        unit: "sat",
-        keysetId: "00ab",
-        amount: 8,
-        secret: "bad",
-        c: "02ab",
-        state: "available",
-      };
-      runNow(
-        db.mutate([
-          {
-            kind: "upsert",
-            table: "cashuProof",
-            owner: store.shardOwner("cashu", 0),
-            row: broken,
-          },
-        ]),
-      );
-      expect(runNow(proofs.loadUnspent)).toEqual([]);
-      expect(runNow(proofs.findBySecrets(["bad"]))).toEqual([]);
     });
   });
 

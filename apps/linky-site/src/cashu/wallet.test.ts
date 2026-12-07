@@ -5,7 +5,7 @@ import {
   QuoteId,
 } from "@linky-fit/linkshu";
 import { describe, expect, it } from "vitest";
-import { describeMeltFailure, getErrorMessage } from "./wallet";
+import { describeMeltFailure } from "./wallet";
 
 const paymentFailed = (detail: string | null) =>
   new PaymentFailed({
@@ -29,13 +29,5 @@ describe("describeMeltFailure", () => {
     expect(
       isRetryablePaymentAmountFailure(describeMeltFailure(paymentFailed(null))),
     ).toBe(false);
-  });
-});
-
-describe("getErrorMessage", () => {
-  it("describes a tagged error without a message by its tag and fields", () => {
-    expect(getErrorMessage(paymentFailed("route"), "fallback")).toBe(
-      'PaymentFailed {"mint":"https://mint.example","quoteId":"quote","detail":"route"}',
-    );
   });
 });

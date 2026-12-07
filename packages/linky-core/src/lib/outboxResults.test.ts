@@ -1,7 +1,6 @@
 import {
   ChatMessageReceipt,
   ClientId,
-  MessageEditReceipt,
   OutboxJobFailed,
   OutboxJobId,
   OutboxJobSucceeded,
@@ -51,45 +50,15 @@ const apply = (result: OutboxResult) => {
 };
 
 describe("applyOutboxResult", () => {
-  it("marks the reaction row sent from a ReactionReceipt", () => {
+  it("marks the message row sent from a ChatMessageReceipt", () => {
     const targets = apply(
-      succeeded("reaction:row-1", new ReactionReceipt(copies)),
+      succeeded("message:row-2", new ChatMessageReceipt(copies)),
     );
-    expect(targets.updateLocalNostrReaction).toHaveBeenCalledWith("row-1", {
+    expect(targets.updateLocalNostrMessage).toHaveBeenCalledWith("row-2", {
+      rumorId,
       status: "sent",
-      wrapId: rumorId,
+      wrapId: selfWrapId,
     });
-    expect(targets.updateLocalNostrMessage).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["ChatMessageReceipt", new ChatMessageReceipt(copies), rumorId],
-    [
-      "MessageEditReceipt",
-      new MessageEditReceipt({
-        ...copies,
-        editOf: RumorId.make("12".repeat(32)),
-      }),
-      RumorId.make("12".repeat(32)),
-    ],
-  ])(
-    "marks the message row sent from a %s",
-    (_name, receipt, expectedRumorId) => {
-      const targets = apply(succeeded("message:row-2", receipt));
-      expect(targets.updateLocalNostrMessage).toHaveBeenCalledWith("row-2", {
-        rumorId: expectedRumorId,
-        status: "sent",
-        wrapId: selfWrapId,
-      });
-      expect(targets.updateLocalNostrReaction).not.toHaveBeenCalled();
-    },
-  );
-
-  it("ignores a receipt whose kind does not match the ref", () => {
-    const targets = apply(
-      succeeded("message:row-3", new ReactionReceipt(copies)),
-    );
-    expect(targets.updateLocalNostrMessage).not.toHaveBeenCalled();
     expect(targets.updateLocalNostrReaction).not.toHaveBeenCalled();
   });
 

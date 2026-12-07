@@ -42,12 +42,6 @@ const openAccount = (
 };
 
 describe("createAccountStore", () => {
-  it("writes at once on a device without the marker, as one upgraded or a new account", async () => {
-    const account = openAccount(memoryKeyValueStorage());
-    await settle();
-    expect(account.written()).toBe(true);
-  });
-
   it("holds writes of a restored account until it hydrates, which ends the wait", async () => {
     const kv = memoryKeyValueStorage();
     markAwaitingFirstHydration(kv, mnemonic);
@@ -121,23 +115,6 @@ describe("createAccountStore", () => {
       db.finishSync(owner.id);
     await settle();
     expect(written).toBe(true);
-    expect(kv.items.size).toBe(0);
-  });
-
-  it("writes immediately in a memory-only session with no Evolu relay without mutating kv", async () => {
-    const kv = memoryKeyValueStorage();
-    const db = makeInMemoryShardDb<LinkyDbSchema>(linkyTableColumns, {
-      holdSync: true,
-    });
-    const store = createAccountStore(db, appOwner, {
-      kv,
-      hasEvoluRelay: false,
-      memoryOnly: true,
-    });
-    Effect.runSync(store.reconcileSync());
-    await Effect.runPromise(
-      makeSettingsRepository(store).set("allowTestMints", true),
-    );
     expect(kv.items.size).toBe(0);
   });
 

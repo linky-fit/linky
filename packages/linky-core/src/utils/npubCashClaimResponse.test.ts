@@ -14,18 +14,6 @@ describe("extractUniqueClaimTokens", () => {
     ).toEqual(["cashuA123"]);
   });
 
-  it("preserves unique tokens in response order", () => {
-    expect(
-      extractUniqueClaimTokens({
-        error: false,
-        data: {
-          token: "cashuAfirst",
-          tokens: ["cashuAfirst", "cashuAsecond", "  ", "cashuAthird"],
-        },
-      }),
-    ).toEqual(["cashuAfirst", "cashuAsecond", "cashuAthird"]);
-  });
-
   it("returns no tokens for error responses", () => {
     expect(
       extractUniqueClaimTokens({

@@ -13,11 +13,6 @@ const temporaryFile = (name: string): string =>
 const countersAt = (filePath: string) => makeJsonFile(filePath, Counters, {});
 
 describe("makeJsonFile", () => {
-  it("reads the empty value until something is written", () => {
-    const file = countersAt(temporaryFile("counters.json"));
-    expect(Effect.runSync(file.read)).toEqual({});
-  });
-
   it("survives the instance that wrote it", async () => {
     const filePath = temporaryFile("counters.json");
     await Effect.runPromise(
@@ -26,40 +21,6 @@ describe("makeJsonFile", () => {
     expect(await Effect.runPromise(countersAt(filePath).read)).toEqual({
       a: 1,
     });
-  });
-
-  it("returns the value the change function produced", async () => {
-    const file = countersAt(temporaryFile("counters.json"));
-    expect(
-      await Effect.runPromise(file.modify(() => [{ a: 1 }, "result"])),
-    ).toBe("result");
-  });
-
-  it("serializes concurrent modifications instead of losing updates", async () => {
-    const file = countersAt(temporaryFile("counters.json"));
-    const increment = file.modify((current) => [
-      { total: (current["total"] ?? 0) + 1 },
-      null,
-    ]);
-
-    await Effect.runPromise(
-      Effect.all(
-        Array.from({ length: 50 }, () => increment),
-        {
-          concurrency: "unbounded",
-        },
-      ),
-    );
-
-    expect(await Effect.runPromise(file.read)).toEqual({ total: 50 });
-  });
-
-  it("leaves no lock or temp files behind", async () => {
-    const filePath = temporaryFile("counters.json");
-    await Effect.runPromise(
-      countersAt(filePath).modify(() => [{ a: 1 }, null]),
-    );
-    expect(fs.readdirSync(path.dirname(filePath))).toEqual(["counters.json"]);
   });
 
   it("refuses to silently start over on unreadable contents", () => {

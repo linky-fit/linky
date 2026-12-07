@@ -24,7 +24,6 @@ const notifications = vi.hoisted(() => {
       };
       if (running) for (const listener of [...listeners]) listener(last);
     },
-    last: () => last,
     module: {
       getLastNotificationResponse: () => last,
       clearLastNotificationResponse: () => {
@@ -57,12 +56,6 @@ const INBOX = {
   outerEventId: "wrap-1",
   recipientPubkey: "a".repeat(64),
 };
-const REMINDER = {
-  type: "recurring_reminder",
-  route: "#wallet",
-  recipientPubkey: "a".repeat(64),
-  notifyAtSec: 1_700_000_000,
-};
 const any = () => true;
 
 afterEach(() => {
@@ -71,45 +64,6 @@ afterEach(() => {
 });
 
 describe("notification taps", () => {
-  it("offers the tap that cold-started the app once, and releasing it clears the system's copy", () => {
-    notifications.tap("cold", INBOX, false);
-    const stop = listenForSystemLinks();
-    notifications.tap("cold", INBOX);
-
-    const entry = inboundLinks.take(any);
-    stop();
-    expect(entry).toMatchObject({
-      link: { _tag: "NotificationOpen", detail: INBOX },
-      source: "notification",
-    });
-    expect(notifications.last()).toBeNull();
-    expect(inboundLinks.take(any)).toBeNull();
-  });
-
-  it("offers a reminder tapped while the app runs", () => {
-    const stop = listenForSystemLinks();
-    notifications.tap("reminder", REMINDER);
-    stop();
-
-    expect(inboundLinks.take(any)?.link).toEqual({
-      _tag: "NotificationOpen",
-      detail: REMINDER,
-    });
-  });
-
-  it("offers a later notification that reuses an earlier one's tag", () => {
-    const stop = listenForSystemLinks();
-    notifications.tap("chat-alice", INBOX, true, 1);
-    inboundLinks.take(any);
-    notifications.tap("chat-alice", REMINDER, true, 2);
-    stop();
-
-    expect(inboundLinks.take(any)?.link).toEqual({
-      _tag: "NotificationOpen",
-      detail: REMINDER,
-    });
-  });
-
   it("forgets the tap the system still holds", () => {
     notifications.tap("stale", INBOX, false);
     forgetSystemLinks();

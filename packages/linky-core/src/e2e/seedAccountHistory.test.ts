@@ -107,30 +107,6 @@ describe("parseSeedArgs", () => {
       proofs: 7,
     });
   });
-
-  it("clamps contactShards to contacts and returns help when requested", () => {
-    expect(
-      parseSeedArgs(["--contacts", "2", "--contact-shards", "10"]).counts,
-    ).toMatchObject({ contacts: 2, contactShards: 2 });
-    expect(parseSeedArgs(["--contacts", "0"]).counts).toMatchObject({
-      contacts: 0,
-      contactShards: 0,
-    });
-    expect(
-      parseSeedArgs(["--messages", "10", "--chat-messages", "50"]).counts,
-    ).toMatchObject({ messages: 10, chatMessages: 10 });
-    expect(parseSeedArgs(["--help"]).help).toBe(true);
-  });
-
-  it("rejects unknown flags and invalid numbers", () => {
-    expect(() => parseSeedArgs(["--bogus"])).toThrow("unknown option");
-    expect(() => parseSeedArgs(["--messages", "-5"])).toThrow(
-      "non-negative integer",
-    );
-    expect(() => parseSeedArgs(["--scale", "abc"])).toThrow(
-      "finite non-negative number",
-    );
-  });
 });
 
 describe("seedAccountHistory", () => {

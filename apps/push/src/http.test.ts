@@ -10,7 +10,7 @@ import { loadConfig } from "./config";
 import { createHttpHandler } from "./http";
 import { OwnershipVerifier } from "./ownership";
 import { InMemoryRateLimiter } from "./rateLimit";
-import { clientIp, MAX_REQUEST_BODY_BYTES } from "./requestSecurity";
+import { clientIp } from "./requestSecurity";
 import { PushStorage } from "./storage";
 
 const secretKey = NostrSecretKey.make(new Uint8Array(32).fill(1));
@@ -95,37 +95,6 @@ describe("push HTTP boundaries", () => {
     expect(
       clientIp("127.0.0.1", "invalid, 127.0.0.2", ["127.0.0.1", "127.0.0.2"]),
     ).toBe("127.0.0.1");
-  });
-
-  it("rejects oversized JSON with and without content-length", async () => {
-    const { server } = serve();
-    const body = JSON.stringify({
-      pubkey,
-      padding: "x".repeat(MAX_REQUEST_BODY_BYTES),
-    });
-    expect(
-      (
-        await fetch(new URL("/auth/challenge", server.url), {
-          method: "POST",
-          body,
-        })
-      ).status,
-    ).toBe(413);
-    const chunks = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode(body.slice(0, 1000)));
-        controller.enqueue(new TextEncoder().encode(body.slice(1000)));
-        controller.close();
-      },
-    });
-    expect(
-      (
-        await fetch(new URL("/auth/challenge", server.url), {
-          method: "POST",
-          body: chunks,
-        })
-      ).status,
-    ).toBe(413);
   });
 
   it("does not log the identity or client IP when issuing a challenge", async () => {

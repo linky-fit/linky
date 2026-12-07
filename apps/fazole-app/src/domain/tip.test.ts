@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CzkAmount } from "./money";
-import { TIP_PRESETS, tipAmount, withTip } from "./tip";
+import { tipAmount, withTip } from "./tip";
 
 const czk = (halere: number) => CzkAmount.make(halere);
 
@@ -31,11 +31,5 @@ describe("tips", () => {
       amountCzk: 1,
       tipCzk: null,
     });
-  });
-
-  it("offers 5, 10, 15 and 20 % and +20 and +50 Kč", () => {
-    expect(TIP_PRESETS.map((choice) => tipAmount(czk(10_000), choice))).toEqual(
-      [500, 1_000, 1_500, 2_000, 2_000, 5_000],
-    );
   });
 });

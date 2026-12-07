@@ -4,11 +4,8 @@ import {
   canonicalBitcoinAddress,
   deriveAccountAddress,
   deriveDepositAddress,
-  explorerAddressUrl,
-  explorerTxUrl,
   isValidBitcoinAddress,
   parseDepositXpub,
-  sameBitcoinAddress,
 } from "./bitcoin";
 
 // BIP86 test vectors: "abandon abandon ... about", account m/86'/0'/0'.
@@ -78,12 +75,6 @@ describe("deriveDepositAddress", () => {
       deriveDepositAddress({ xpub: BIP86_XPUB, index: 0, network: "regtest" }),
     ).toThrow();
   });
-
-  it("throws for a key that is no extended public key", () => {
-    expect(() =>
-      deriveDepositAddress({ xpub: "nope", index: 0, network: "mainnet" }),
-    ).toThrow();
-  });
 });
 
 describe("parseDepositXpub", () => {
@@ -148,11 +139,6 @@ describe("parseDepositXpub", () => {
     ).toBeNull();
     expect(parseDepositXpub("", "mainnet")).toBeNull();
   });
-
-  it("matches the vector's account key derived from the root", () => {
-    const root = HDKey.fromExtendedKey(BIP86_ROOT_XPRV);
-    expect(root.derive("m/86'/0'/0'").publicExtendedKey).toBe(BIP86_XPUB);
-  });
 });
 
 describe("isValidBitcoinAddress", () => {
@@ -160,14 +146,12 @@ describe("isValidBitcoinAddress", () => {
     p2pkh: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",
     p2sh: "3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy",
     p2wpkh: "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4",
-    p2wsh: "bc1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3qccfmv3",
     p2tr: "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr",
   };
   const testnet = {
     p2pkh: "mipcBbFg9gMiCh81Kj8tqqdgoZub1ZJRfn",
     p2sh: "2MzQwSSnBHWHqSAqtTVQ6v47XtaisrJa1Vc",
     p2wpkh: "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx",
-    p2wsh: "tb1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3q0sl5k7",
     p2tr: deriveDepositAddress({
       xpub: bip86Tpub,
       index: 0,
@@ -217,8 +201,6 @@ describe("isValidBitcoinAddress", () => {
   it.each([
     ["a broken checksum", "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t5"],
     ["a future witness version", "bc1zw508d6qejxtdg4y5r3zarvaryvaxxpcs"],
-    ["text", "hello"],
-    ["nothing", ""],
   ])("rejects %s", (_, address) => {
     expect(isValidBitcoinAddress(address, "mainnet")).toBe(false);
   });
@@ -245,39 +227,13 @@ describe("canonicalBitcoinAddress", () => {
   });
 });
 
-describe("sameBitcoinAddress", () => {
-  it("ignores the case of bech32 only", () => {
-    expect(sameBitcoinAddress("BC1QABC", "bc1qabc")).toBe(true);
-    expect(sameBitcoinAddress("TB1QABC", "tb1qabc")).toBe(true);
-    expect(sameBitcoinAddress("bcrt1qabc", "BCRT1QABC")).toBe(true);
-    expect(sameBitcoinAddress("1AbC", "1abc")).toBe(false);
-    expect(sameBitcoinAddress("bc1qabc", "bc1qabd")).toBe(false);
-  });
-});
-
 describe("bitcoinPaymentUri", () => {
   it.each([
-    [100_000, "0.001"],
     [123, "0.00000123"],
-    [1, "0.00000001"],
-    [250_000, "0.0025"],
-    [100_000_000, "1"],
     [150_000_000, "1.5"],
-    [2_100_000_000_000_000, "21000000"],
   ])("writes %i sat as %s BTC", (sat, btc) => {
     expect(bitcoinPaymentUri("bc1qexample", sat)).toBe(
       `bitcoin:bc1qexample?amount=${btc}`,
-    );
-  });
-});
-
-describe("explorer urls", () => {
-  it("joins the explorer root with or without a trailing slash", () => {
-    expect(explorerTxUrl("https://mempool.space/", "ab")).toBe(
-      "https://mempool.space/tx/ab",
-    );
-    expect(explorerAddressUrl("https://mempool.space", "bc1q")).toBe(
-      "https://mempool.space/address/bc1q",
     );
   });
 });

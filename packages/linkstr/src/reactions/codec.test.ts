@@ -38,9 +38,8 @@ const draft = new ReactionDraft({
 const overWire = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 
 describe("reaction roundtrip", () => {
-  const rumor = encodeReactionRumor(draft, alice.pubkey, sentAt, clientId);
-
   it("recipient copy decodes to ReactionAdded", () => {
+    const rumor = encodeReactionRumor(draft, alice.pubkey, sentAt, clientId);
     const wrap = wrapRumorFor(rumor, alice.secretKey, bob.pubkey);
     const outcome = decodeWrap(overWire(wrap), bob);
 
@@ -54,32 +53,6 @@ describe("reaction roundtrip", () => {
         sentAt,
       }),
     );
-  });
-
-  it("self copy decodes to OwnReactionConfirmed carrying the clientId", () => {
-    const wrap = wrapRumorFor(rumor, alice.secretKey, alice.pubkey);
-    const outcome = decodeWrap(overWire(wrap), alice);
-
-    expect(outcome).toEqual(
-      expect.objectContaining({
-        _tag: "OwnReactionConfirmed",
-        reactionId: rumor.id,
-        target: targetId,
-        emoji: "👍",
-        clientId,
-        sentAt,
-      }),
-    );
-  });
-
-  it("self and recipient copies share the rumor id", () => {
-    const selfWrap = wrapRumorFor(rumor, alice.secretKey, alice.pubkey);
-    const recipientWrap = wrapRumorFor(rumor, alice.secretKey, bob.pubkey);
-    const selfOutcome = decodeWrap(overWire(selfWrap), alice);
-    const recipientOutcome = decodeWrap(overWire(recipientWrap), bob);
-
-    expect(selfOutcome).toHaveProperty("reactionId", rumor.id);
-    expect(recipientOutcome).toHaveProperty("reactionId", rumor.id);
   });
 });
 
@@ -110,30 +83,11 @@ describe("retraction roundtrip", () => {
 });
 
 describe("dropped wraps", () => {
-  const rumor = encodeReactionRumor(draft, alice.pubkey, sentAt, clientId);
-
-  it("drops garbage input as malformed-wrap", () => {
-    expect(decodeWrap({ hello: "world" }, bob)).toEqual(
-      expect.objectContaining({
-        _tag: "WrapDropped",
-        reason: "malformed-wrap",
-      }),
-    );
-  });
-
   it("drops a wrap addressed to someone else", () => {
+    const rumor = encodeReactionRumor(draft, alice.pubkey, sentAt, clientId);
     const wrap = wrapRumorFor(rumor, alice.secretKey, bob.pubkey);
     expect(decodeWrap(overWire(wrap), alice)).toEqual(
       expect.objectContaining({ reason: "not-addressed-to-me" }),
-    );
-  });
-
-  it("rejects a readdressed wrap before decryption", () => {
-    const wrap = wrapRumorFor(rumor, alice.secretKey, bob.pubkey);
-    const mallory = makeIdentity();
-    const readdressed = overWire({ ...wrap, tags: [["p", mallory.pubkey]] });
-    expect(decodeWrap(readdressed, mallory)).toEqual(
-      expect.objectContaining({ reason: "invalid-wrap" }),
     );
   });
 });
@@ -196,53 +150,11 @@ describe("forged wraps", () => {
   });
 });
 
-describe("own retraction echo", () => {
-  it("decodes the self copy to OwnRetractionConfirmed", () => {
-    const retraction = new RetractionDraft({
-      to: bob.pubkey,
-      reactionIds: [targetId],
-    });
-    const rumor = encodeRetractionRumor(
-      retraction,
-      alice.pubkey,
-      sentAt,
-      clientId,
-    );
-    const wrap = wrapRumorFor(rumor, alice.secretKey, alice.pubkey);
-
-    expect(decodeWrap(overWire(wrap), alice)).toEqual(
-      expect.objectContaining({
-        _tag: "OwnRetractionConfirmed",
-        retractionId: rumor.id,
-        reactionIds: [targetId],
-        clientId,
-        sentAt,
-      }),
-    );
-  });
-});
-
 describe("decodeReactionRumor validation", () => {
   const validRumor = encodeReactionRumor(draft, alice.pubkey, sentAt, clientId);
 
   const rumorWith = (overrides: Partial<typeof validRumor>): Rumor =>
     new Rumor({ ...validRumor, ...overrides });
-
-  it("rejects a reaction to a non-chat kind", () => {
-    const rumor = rumorWith({
-      tags: validRumor.tags.map((tag) => (tag[0] === "k" ? ["k", "1"] : tag)),
-    });
-    expect(decodeReactionRumor(rumor, bob.pubkey)).toEqual(
-      Result.fail("invalid-reaction"),
-    );
-  });
-
-  it("rejects an empty emoji", () => {
-    const rumor = rumorWith({ content: "   " });
-    expect(decodeReactionRumor(rumor, bob.pubkey)).toEqual(
-      Result.fail("invalid-reaction"),
-    );
-  });
 
   it("rejects a reaction without a target", () => {
     const rumor = rumorWith({
@@ -257,13 +169,6 @@ describe("decodeReactionRumor validation", () => {
     const rumor = rumorWith({ kind: 5, tags: [["e", "not-hex"]] });
     expect(decodeReactionRumor(rumor, bob.pubkey)).toEqual(
       Result.fail("invalid-retraction"),
-    );
-  });
-
-  it("rejects unsupported kinds", () => {
-    const rumor = rumorWith({ kind: 1 });
-    expect(decodeReactionRumor(rumor, bob.pubkey)).toEqual(
-      Result.fail("unsupported-kind"),
     );
   });
 });

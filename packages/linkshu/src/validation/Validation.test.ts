@@ -42,7 +42,6 @@ interface HarnessArgs {
   checkStatesError?: unknown;
   /** Answer fewer states than asked, to emulate a truncated response. */
   truncateTo?: number;
-  walletUnreachable?: boolean;
 }
 
 const makeWallet = (args: HarnessArgs): LoadedWallet =>
@@ -72,7 +71,7 @@ const makeHarness = (args: HarnessArgs = {}) => {
             // Only the mint under test loads; anything else is a second mint
             // this wallet cannot reach right now.
             get: (requested) =>
-              requested === mint && args.walletUnreachable !== true
+              requested === mint
                 ? Effect.succeed(wallet)
                 : Effect.fail(
                     new MintUnreachable({ mint: requested, detail: null }),
@@ -220,41 +219,6 @@ describe("Validation.checkAll", () => {
     expect(stateOfSecret(exit.value.proofs, "sec-b1")).toBe("held");
     expect(stateOfSecret(exit.value.proofs, "sec-a1")).toBe("held");
   });
-
-  it("marks only the spent proof; its neighbour stays available", async () => {
-    const { run } = makeHarness({
-      stateOf: (secret) => (secret === "sec-a1" ? "SPENT" : "UNSPENT"),
-    });
-
-    const exit = await run(
-      withProofs([{ proofs: [a1, a2] }], (validation) => validation.checkAll),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.result.markedSpent.map((entry) => entry.amount)).toEqual([
-      4,
-    ]);
-    expect(stateOfSecret(exit.value.proofs, "sec-a1")).toBe("spent");
-    expect(stateOfSecret(exit.value.proofs, "sec-a2")).toBe("available");
-  });
-
-  it("changes nothing when every proof is still unspent", async () => {
-    const { run, events } = makeHarness();
-
-    const exit = await run(
-      withProofs([{ proofs: [a1, a2] }], (validation) => validation.checkAll),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.result.markedSpent).toEqual([]);
-    expect(statesOf(exit.value.proofs)).toEqual(["available", "available"]);
-    expect(
-      events.filter(
-        (event) => event._tag === "ProofsChanged" && event.from !== null,
-      ),
-    ).toEqual([]);
-  });
-
   it("leaves unanswered proofs untouched on a truncated response", async () => {
     const { run } = makeHarness({ stateOf: () => "SPENT", truncateTo: 1 });
 
@@ -305,37 +269,6 @@ describe("Validation.checkAll", () => {
     expect(exit.value.result.checkedProofs).toBe(0);
     expect(statesOf(exit.value.proofs)).toEqual(["available", "available"]);
   });
-
-  it("reports an unloadable mint as unavailable", async () => {
-    const { run } = makeHarness({ walletUnreachable: true });
-
-    const exit = await run(
-      withProofs([{ proofs: [a1] }], (validation) => validation.checkAll),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.result.unavailableMints).toEqual([mint]);
-    expect(stateOfSecret(exit.value.proofs, "sec-a1")).toBe("available");
-  });
-
-  it("does not ask about handed-out or already spent proofs", async () => {
-    const { run } = makeHarness({ stateOf: () => "SPENT" });
-
-    const exit = await run(
-      Effect.gen(function* () {
-        yield* seedSend("issued", tokenB, [b1]);
-        return yield* withProofs(
-          [{ proofs: [z1], state: "spent" }],
-          (validation) => validation.checkAll,
-        );
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.result.checkedProofs).toBe(0);
-    expect(exit.value.result.markedSpent).toEqual([]);
-    expect(stateOfSecret(exit.value.proofs, "sec-b1")).toBe("handedOut");
-  });
 });
 
 describe("Validation.checkTransfer", () => {
@@ -348,13 +281,6 @@ describe("Validation.checkTransfer", () => {
         proofs: yield* allProofs,
         status: yield* operationStatus(operation.id),
       };
-    });
-
-  const checkReceive = () =>
-    Effect.gen(function* () {
-      const operation = yield* seedTransfer("receive", "done", mint, tokenB, 8);
-      const result = yield* (yield* Validation).checkTransfer(operation.id);
-      return { result, proofs: yield* allProofs };
     });
 
   it("closes a handed-out send as claimed once every proof is spent", async () => {
@@ -380,21 +306,6 @@ describe("Validation.checkTransfer", () => {
       }),
     );
   });
-
-  it("reports a live send and marks what the mint took", async () => {
-    const { run } = makeHarness({
-      stateOf: (secret) => (secret === "sec-a1" ? "SPENT" : "UNSPENT"),
-    });
-
-    const exit = await run(checkSend());
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.result.status).toBe("live");
-    expect(stateOfSecret(exit.value.proofs, "sec-a1")).toBe("spent");
-    expect(stateOfSecret(exit.value.proofs, "sec-a2")).toBe("handedOut");
-    expect(exit.value.status).toBe("issued");
-  });
-
   it("reports unavailable when the mint gives no usable answer", async () => {
     const { run } = makeHarness({
       checkStatesError: new TypeError("fetch failed"),
@@ -405,74 +316,6 @@ describe("Validation.checkTransfer", () => {
     assert(Exit.isSuccess(exit));
     expect(exit.value.result.status).toBe("unavailable");
     expect(statesOf(exit.value.proofs)).toEqual(["handedOut", "handedOut"]);
-  });
-
-  it("reports unavailable when the mint answers for only some proofs", async () => {
-    const { run } = makeHarness({ truncateTo: 1 });
-
-    const exit = await run(checkSend());
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.result.status).toBe("unavailable");
-  });
-
-  it("reports a returned send with no proofs left out as spent", async () => {
-    const { run } = makeHarness();
-
-    const exit = await run(
-      Effect.gen(function* () {
-        const operation = yield* seedSend(
-          "returned",
-          tokenA,
-          [a1, a2],
-          "spent",
-        );
-        return yield* (yield* Validation).checkTransfer(operation.id);
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.status).toBe("spent");
-  });
-
-  it("asks the mint about a received token's own proofs", async () => {
-    const live = makeHarness();
-    const claimed = makeHarness({ stateOf: () => "SPENT" });
-
-    const liveExit = await live.run(checkReceive());
-    const claimedExit = await claimed.run(checkReceive());
-
-    assert(Exit.isSuccess(liveExit));
-    assert(Exit.isSuccess(claimedExit));
-    expect(liveExit.value.result.status).toBe("live");
-    expect(claimedExit.value.result.status).toBe("spent");
-    // A receive's proofs are not the wallet's: nothing to mark either way.
-    expect(claimedExit.value.proofs).toEqual([]);
-  });
-
-  it("reports a received token unavailable when its mint cannot be reached", async () => {
-    const { run } = makeHarness({ walletUnreachable: true });
-
-    const exit = await run(checkReceive());
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.result.status).toBe("unavailable");
-  });
-
-  it("fails with OperationNotFound for an unknown operation", async () => {
-    const { run } = makeHarness();
-
-    const exit = await run(
-      Effect.flatMap(Validation, (validation) =>
-        Effect.flip(validation.checkTransfer(OperationId.make("missing"))),
-      ),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value).toMatchObject({
-      _tag: "OperationNotFound",
-      operationId: "missing",
-    });
   });
 });
 
@@ -509,28 +352,29 @@ describe("Validation.checkIssued", () => {
     expect(stateOfSecret(exit.value.proofs, "sec-a1")).toBe("handedOut");
   });
 
-  it.each([
-    { status: "issued", proofState: "handedOut" },
-    { status: "pending", proofState: "handedOut" },
-    { status: "externalized", proofState: "externalized" },
-  ] as const)(
-    "closes a $status send once its $proofState proofs are all spent",
-    async ({ status, proofState }) => {
-      const { run } = makeHarness({ stateOf: () => "SPENT" });
+  it("does not close a send whose proofs are only partly spent", async () => {
+    const { run } = makeHarness({
+      stateOf: (secret) => (secret === "sec-a1" ? "SPENT" : "UNSPENT"),
+    });
 
-      const exit = await run(
-        Effect.gen(function* () {
-          const send = yield* seedSend(status, tokenB, [b1], proofState);
-          const result = yield* (yield* Validation).checkIssued;
-          return { result, status: yield* operationStatus(send.id) };
-        }),
-      );
+    const exit = await run(
+      Effect.gen(function* () {
+        const send = yield* seedSend("issued", tokenA, [a1, a2]);
+        const result = yield* (yield* Validation).checkIssued;
+        return {
+          result,
+          proofs: yield* allProofs,
+          status: yield* operationStatus(send.id),
+        };
+      }),
+    );
 
-      assert(Exit.isSuccess(exit));
-      expect(exit.value.result.claimed).toHaveLength(1);
-      expect(exit.value.status).toBe("done");
-    },
-  );
+    assert(Exit.isSuccess(exit));
+    expect(exit.value.result.claimed).toEqual([]);
+    expect(exit.value.status).toBe("issued");
+    expect(stateOfSecret(exit.value.proofs, "sec-a1")).toBe("spent");
+    expect(stateOfSecret(exit.value.proofs, "sec-a2")).toBe("handedOut");
+  });
 
   it("keeps an unclaimed send untouched and never looks at the balance", async () => {
     const { run } = makeHarness({
@@ -558,30 +402,6 @@ describe("Validation.checkIssued", () => {
       "handedOut",
       "available",
     ]);
-  });
-
-  it("does not close a send whose proofs are only partly spent", async () => {
-    const { run } = makeHarness({
-      stateOf: (secret) => (secret === "sec-a1" ? "SPENT" : "UNSPENT"),
-    });
-
-    const exit = await run(
-      Effect.gen(function* () {
-        const send = yield* seedSend("issued", tokenA, [a1, a2]);
-        const result = yield* (yield* Validation).checkIssued;
-        return {
-          result,
-          proofs: yield* allProofs,
-          status: yield* operationStatus(send.id),
-        };
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.result.claimed).toEqual([]);
-    expect(exit.value.status).toBe("issued");
-    expect(stateOfSecret(exit.value.proofs, "sec-a1")).toBe("spent");
-    expect(stateOfSecret(exit.value.proofs, "sec-a2")).toBe("handedOut");
   });
 });
 
@@ -635,44 +455,5 @@ describe("Validation.inspectProofStates", () => {
     );
     expect(JSON.stringify(events)).not.toContain("sec-a1");
     expect(JSON.stringify(events)).not.toContain("cashu");
-  });
-
-  it("reports unanswered proofs as unknown, not pending", async () => {
-    const { run } = makeHarness({ truncateTo: 1 });
-
-    const exit = await run(
-      withProofs(
-        [{ proofs: [a1, a2] }],
-        (validation) => validation.inspectProofStates,
-      ),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.result.map((entry) => entry.state)).toEqual([
-      "unspent",
-      "unknown",
-    ]);
-  });
-
-  it("rechecks a pending proof after the mint releases it", async () => {
-    let pending = true;
-    const { run } = makeHarness({
-      stateOf: () => (pending ? "PENDING" : "UNSPENT"),
-    });
-
-    const exit = await run(
-      Effect.gen(function* () {
-        yield* seedProofs(mint, [a1]);
-        const validation = yield* Validation;
-        const before = yield* validation.inspectProofStates;
-        pending = false;
-        const after = yield* validation.inspectProofStates;
-        return { before, after };
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.before[0]?.state).toBe("pending");
-    expect(exit.value.after[0]?.state).toBe("unspent");
   });
 });

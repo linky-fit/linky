@@ -8,7 +8,6 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   contactIdByConversationId,
-  localMessageFrom,
   normalizeLegacyLocalMessage,
   toLocalNostrMessage,
   toMessagePatch,
@@ -88,15 +87,6 @@ describe("toLocalNostrMessage", () => {
       localOnly: false,
     });
     expect(toLocalNostrMessage(row, undefined)).toBeNull();
-  });
-
-  it("leaves the status unknown while its column has not synced", () => {
-    const message = toLocalNostrMessage(
-      messageRow({ status: null }),
-      contactId,
-    );
-    expect(message).not.toBeNull();
-    expect(message).not.toHaveProperty("status");
   });
 });
 
@@ -191,35 +181,6 @@ describe("write rows", () => {
       ),
     ).toBeNull();
   });
-
-  it("builds a reaction row", () => {
-    const id = createId<"Reaction">();
-    expect(
-      toReactionWriteRow(
-        id,
-        conversationId,
-        {
-          messageId: "rumor-1",
-          reactorPubkey: "pk",
-          emoji: "👍",
-          wrapId: "wrap-r",
-          createdAtSec: 5,
-          clientId: "c",
-        },
-        "wrap-r",
-      ),
-    ).toEqual({
-      id,
-      conversationId,
-      messageId: "rumor-1",
-      reactorPubkey: "pk",
-      emoji: "👍",
-      wrapId: "wrap-r",
-      createdAtSec: 5,
-      status: "sent",
-      clientId: "c",
-    });
-  });
 });
 
 describe("patches", () => {
@@ -294,23 +255,6 @@ describe("patches", () => {
 });
 
 describe("local messages", () => {
-  it("keeps the id and wrap a row got", () => {
-    const local = localMessageFrom(
-      {
-        contactId,
-        direction: "in",
-        content: "x",
-        wrapId: "",
-        rumorId: null,
-        pubkey: "",
-        createdAtSec: 3,
-      },
-      "id-1",
-      "pending:1",
-    );
-    expect(local).toMatchObject({ id: "id-1", wrapId: "pending:1" });
-  });
-
   it("normalizes a legacy localStorage record and invents a wrap for one without", () => {
     const legacy = normalizeLegacyLocalMessage({
       contactId,

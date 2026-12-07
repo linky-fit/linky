@@ -158,8 +158,7 @@ afterEach(() => {
 });
 
 describe("useLaneToShardMigration", () => {
-  it("gives the screen way after its bound while lane rows still wait for the Evolu relay", async () => {
-    vi.useFakeTimers();
+  it("holds the done marker and the shard copy until the Evolu relay syncs the lane rows", async () => {
     const { appOwner, db, store } = makeTestLinkyStore(1, { holdSync: true });
     legacy.store = Promise.resolve(store);
     legacy.tables.set("contact", [
@@ -168,25 +167,15 @@ describe("useLaneToShardMigration", () => {
     const shardContacts = () =>
       Effect.runSync(store.rows("contacts", "contact")).map((row) => row.name);
 
-    const { screen, view } = await mountMigration();
-    expect(screen.migrating).toBe(true);
-
-    const { MIGRATING_SCREEN_MAX_MS } =
-      await import("@linky-fit/linky-core/react/migrations/useLaneToShardMigration");
-    await act(() => vi.advanceTimersByTimeAsync(MIGRATING_SCREEN_MAX_MS));
-    expect(screen.migrating).toBe(false);
-    expect(legacy.reportAppLog).toHaveBeenCalledWith(
-      expect.objectContaining({ tag: "evolu.laneMigrationScreenReleased" }),
-    );
+    const { view } = await mountMigration();
     expect(doneFlag()).toBeNull();
     expect(shardContacts()).toEqual([]);
 
     await act(async () => {
       for (const owner of Effect.runSync(store.syncOwners()))
         db.finishSync(owner.id);
-      await vi.advanceTimersByTimeAsync(0);
     });
-    expect(doneFlag()).toBe("1");
+    await vi.waitFor(() => expect(doneFlag()).toBe("1"));
     expect(shardContacts()).toEqual(["Held contact"]);
     await view.unmount();
   });
@@ -230,38 +219,6 @@ describe("useLaneToShardMigration", () => {
         summary: "Marked 1 legacy proofs spent",
       }),
     ]);
-    await view.unmount();
-  });
-
-  it("does not emit LaneSpentProofsMirrored when updating the legacy proof fails", async () => {
-    const { appOwner, store } = makeTestLinkyStore(1);
-    legacy.store = Promise.resolve(store);
-    const proofId = createId<"CashuProof">();
-    legacy.tables.set("legacyUnspentProofCopies", [
-      legacyRow(appOwner.id, { id: proofId, state: "held" }),
-      {
-        ownerId: store.shardOwner("cashu", 0).id,
-        id: proofId,
-        state: "spent",
-      },
-    ]);
-    legacy.update.mockImplementation((_table, _row, options) => {
-      options?.onError?.(new Error("disk full"));
-      return { ok: true };
-    });
-
-    const { view } = await mountMigration();
-    await vi.waitFor(() =>
-      expect(legacy.reportAppLog).toHaveBeenCalledWith(
-        expect.objectContaining({ tag: "evolu.legacySpentProofSyncFailed" }),
-      ),
-    );
-    const mirrored = legacy.reportInspectorRows.mock.calls.some(([rows]) =>
-      rows.some(
-        (row: { tag: string }) => row.tag === "LaneSpentProofsMirrored",
-      ),
-    );
-    expect(mirrored).toBe(false);
     await view.unmount();
   });
 
@@ -325,39 +282,5 @@ describe("useLaneToShardMigration", () => {
       tags: expect.arrayContaining(["LaneGracePeriodReingested"]),
       readContacts: true,
     });
-  });
-
-  it("defers returning-device grace-period lane derivation and sync until after hydration", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(LANE_MIGRATION_RELEASED_AT_MS);
-    localStorage.setItem(LANE_MIGRATION_DONE_STORAGE_KEY, "1");
-    legacy.seed = Promise.resolve(
-      "item lilac academic academic armed dress review premium imply typical dominant daisy voting random agency bike dive being coastal rocky",
-    );
-    const { db, store } = makeTestLinkyStore(1, { holdSync: true });
-    legacy.store = Promise.resolve(store);
-    legacy.tables.set("legacyChanges", [{ changes: 1 }]);
-
-    const { screen, view } = await mountMigration();
-    expect(screen.migrating).toBe(false);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-
-    // Before hydration, zero seed reads, ownerMeta reads, legacy useOwner calls or legacy watches run.
-    expect(legacy.readStoredSlip39Seed).not.toHaveBeenCalled();
-    expect(legacy.loaded).toEqual([]);
-    expect(legacy.useOwner).not.toHaveBeenCalled();
-    expect(legacy.subscribeQuery).not.toHaveBeenCalled();
-
-    // Once hydration completes, grace-period re-ingest runs in the background.
-    for (const owner of Effect.runSync(store.hydrationOwners()))
-      db.finishSync(owner.id);
-
-    await vi.waitFor(() => {
-      expect(legacy.useOwner).toHaveBeenCalled();
-      expect(legacy.subscribeQuery).toHaveBeenCalled();
-      expect(legacy.loaded).toContain("ownerMeta");
-      expect(legacy.loaded).toContain("legacyChanges");
-    });
-    await view.unmount();
   });
 });

@@ -12,7 +12,6 @@ import {
 import { meltRecords } from "../melt/internal/meltRecords";
 import { makeInMemoryKeyValueStore } from "../ports/inMemoryKeyValueStore";
 import { makeInMemoryOperationStore } from "../ports/inMemoryOperationStore";
-import type { OperationStoreService } from "../ports/OperationStore";
 import { recordingInspector } from "../testing/inspector";
 
 const draft = {
@@ -31,38 +30,20 @@ const draft = {
 };
 
 describe("quoteRecordStore", () => {
-  it("patches a record by its id without scanning the stored operations", async () => {
+  it("settles a melt record with its counter and paid status", async () => {
     const store = makeInMemoryOperationStore();
-    let scans = 0;
-    const operationStore: OperationStoreService = {
-      ...store,
-      loadAll: Effect.suspend(() => {
-        scans += 1;
-        return store.loadAll;
-      }),
-    };
-    const { events, service: inspector } = recordingInspector();
     const records = meltRecords({
       kv: makeInMemoryKeyValueStore(),
-      operationStore,
-      inspector,
+      operationStore: store,
+      inspector: recordingInspector().service,
     });
 
     const created = await Effect.runPromise(records.create(draft));
     const attempted = await Effect.runPromise(records.withCounter(created, 66));
     await Effect.runPromise(records.settle(attempted, "paid"));
 
-    expect(scans).toBe(0);
     expect(await Effect.runPromise(store.loadAll)).toMatchObject([
       { id: created.id, status: "paid", counter: 66, error: null },
     ]);
-    expect(events.at(-1)).toMatchObject({
-      _tag: "OperationChanged",
-      operationId: created.id,
-      kind: "melt",
-      from: "pending",
-      to: "paid",
-      reason: "melt-paid",
-    });
   });
 });

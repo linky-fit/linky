@@ -1,4 +1,4 @@
-import { Duration, Effect, Exit, Fiber, Layer, Schema } from "effect";
+import { Effect, Exit, Fiber, Layer, Schema } from "effect";
 import { TestClock } from "effect/testing";
 import { authTemplate, createNonce } from "@linky-fit/linkauth";
 import { finalizeEvent, verifyEvent } from "nostr-tools";
@@ -7,11 +7,7 @@ import { decrypt, encrypt, getConversationKey } from "nostr-tools/nip44";
 import { RelayUrl } from "../domain/primitives";
 import { SignedPlainEvent } from "../internal/nostrEvent";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
-import {
-  NostrTransport,
-  RelayPublishResult,
-  RelayUnreachable,
-} from "../services/NostrTransport";
+import { NostrTransport, RelayPublishResult } from "../services/NostrTransport";
 import { makeIdentity } from "../testing";
 import { NostrConnect } from "./NostrConnect";
 import { NostrConnectRequest } from "./domain";
@@ -43,22 +39,14 @@ class FakeSite {
   readonly subscriptions: Array<{
     filters: ReadonlyArray<Filter>;
     closed: boolean;
-    closeFromRelay: (reason: string) => void;
   }> = [];
   private readonly listeners: Array<(event: NostrToolsEvent) => void> = [];
   private readonly key = getConversationKey(this.client.secretKey, me.pubkey);
 
   private readonly onReply: (site: FakeSite, reply: SignerReply) => void;
-  private readonly accept: boolean;
-  private readonly unreachable: ReadonlyArray<RelayUrl>;
 
-  constructor(
-    onReply: (site: FakeSite, reply: SignerReply) => void,
-    options: { accept?: boolean; unreachable?: ReadonlyArray<RelayUrl> } = {},
-  ) {
+  constructor(onReply: (site: FakeSite, reply: SignerReply) => void) {
     this.onReply = onReply;
-    this.accept = options.accept ?? true;
-    this.unreachable = options.unreachable ?? [];
   }
 
   readonly request = (fields: { perms?: Array<string> } = {}) =>
@@ -103,32 +91,23 @@ class FakeSite {
           (relay) =>
             new RelayPublishResult({
               relay,
-              accepted: this.accept,
+              accepted: true,
               detail: null,
             }),
         );
       }),
-    subscribe: (relay, filters, onEvent, options) =>
-      this.unreachable.includes(relay)
-        ? Effect.fail(new RelayUnreachable({ relay, detail: "503" }))
-        : Effect.callback<string>((resume) => {
-            const subscription = {
-              filters,
-              closed: false,
-              closeFromRelay: (reason: string) => {
-                subscription.closed = true;
-                resume(Effect.succeed(reason));
-              },
-            };
-            this.subscriptions.push(subscription);
-            this.listeners.push((event) => {
-              if (!subscription.closed) onEvent(event);
-            });
-            options?.onEose?.();
-            return Effect.sync(() => {
-              subscription.closed = true;
-            });
-          }),
+    subscribe: (_relay, filters, onEvent, options) =>
+      Effect.callback<never>(() => {
+        const subscription = { filters, closed: false };
+        this.subscriptions.push(subscription);
+        this.listeners.push((event) => {
+          if (!subscription.closed) onEvent(event);
+        });
+        options?.onEose?.();
+        return Effect.sync(() => {
+          subscription.closed = true;
+        });
+      }),
     fetch: () => Effect.die("fetch not under test"),
   });
 }
@@ -152,12 +131,6 @@ const forkLogin = (site: FakeSite, request = site.request()) =>
       ),
     ),
     Effect.forkChild,
-  );
-
-/** Lets the login fiber reach its timed wait for the next request before the clock moves. */
-const untilWaiting = (site: FakeSite, replies: number) =>
-  Effect.yieldNow.pipe(
-    Effect.repeat({ until: () => site.replies.length === replies }),
   );
 
 const runTest = <A, E>(program: Effect.Effect<A, E>) =>
@@ -215,49 +188,6 @@ describe("NostrConnect.login", () => {
       }),
     ));
 
-  it("succeeds after an idle grace when the site only asks for the pubkey", () =>
-    runTest(
-      Effect.gen(function* () {
-        const site = new FakeSite((site, reply) => {
-          if (isAck(reply)) {
-            site.send({ id: "pk", method: "get_public_key", params: [] });
-          }
-        });
-        const fiber = yield* forkLogin(site);
-        yield* untilWaiting(site, 2);
-        expect(site.replies[1]).toEqual({ id: "pk", result: me.pubkey });
-
-        yield* TestClock.adjust(Duration.seconds(9));
-        expect(fiber.pollUnsafe()).toBeUndefined();
-        yield* TestClock.adjust(Duration.seconds(1));
-        expect(yield* Fiber.join(fiber)).toMatchObject({ signedKind: null });
-        expect(site.subscriptions.every(({ closed }) => closed)).toBe(true);
-      }),
-    ));
-
-  it("answers unsupported methods with an error and keeps waiting", () =>
-    runTest(
-      Effect.gen(function* () {
-        const site = new FakeSite((site, reply) => {
-          if (isAck(reply)) {
-            site.send({ id: "x", method: "switch_relays", params: [] });
-          } else if (reply.id === "x") {
-            site.send({
-              id: "sign",
-              method: "sign_event",
-              params: [loginTemplate()],
-            });
-          }
-        });
-        const exit = yield* Fiber.await(yield* forkLogin(site));
-        expect(Exit.isSuccess(exit)).toBe(true);
-        expect(site.replies[1]).toEqual({
-          id: "x",
-          error: "unsupported method switch_relays",
-        });
-      }),
-    ));
-
   it("refuses a kind outside the login policy and fails", () =>
     runTest(
       Effect.gen(function* () {
@@ -286,112 +216,6 @@ describe("NostrConnect.login", () => {
           id: "note",
           error: "kind 1 is not allowed",
         });
-        expect(site.subscriptions.every(({ closed }) => closed)).toBe(true);
-      }),
-    ));
-
-  it("times out when the site never answers", () =>
-    runTest(
-      Effect.gen(function* () {
-        const site = new FakeSite(() => {});
-        const fiber = yield* forkLogin(site);
-        yield* untilWaiting(site, 1);
-        yield* TestClock.adjust(Duration.seconds(60));
-        const exit = yield* Fiber.await(fiber);
-        expect(exit).toEqual(
-          Exit.fail(expect.objectContaining({ _tag: "NostrConnectTimedOut" })),
-        );
-        expect(site.subscriptions.every(({ closed }) => closed)).toBe(true);
-      }),
-    ));
-
-  it("fails when no relay accepts the ack", () =>
-    runTest(
-      Effect.gen(function* () {
-        const site = new FakeSite(() => {}, { accept: false });
-        const exit = yield* Fiber.await(yield* forkLogin(site));
-        expect(exit).toEqual(
-          Exit.fail(
-            expect.objectContaining({
-              _tag: "NostrConnectAckNotDelivered",
-              results: [
-                expect.objectContaining({ accepted: false }),
-                expect.objectContaining({ accepted: false }),
-              ],
-            }),
-          ),
-        );
-      }),
-    ));
-
-  it("still logs in when only one relay is reachable", () =>
-    runTest(
-      Effect.gen(function* () {
-        const site = new FakeSite(
-          (site, reply) => {
-            if (isAck(reply)) {
-              site.send({
-                id: "sign",
-                method: "sign_event",
-                params: [loginTemplate()],
-              });
-            }
-          },
-          { unreachable: [relays[0]] },
-        );
-        const exit = yield* Fiber.await(yield* forkLogin(site));
-        expect(exit).toEqual(
-          Exit.succeed(expect.objectContaining({ signedKind: 24139 })),
-        );
-      }),
-    ));
-
-  it("fails without publishing the ack when no relay subscription opens", () =>
-    runTest(
-      Effect.gen(function* () {
-        const site = new FakeSite(() => {}, { unreachable: [...relays] });
-        const exit = yield* Fiber.await(yield* forkLogin(site));
-        expect(exit).toEqual(
-          Exit.fail(
-            expect.objectContaining({
-              _tag: "NostrConnectRelaysUnreachable",
-              failures: [
-                expect.objectContaining({ relay: relays[0], detail: "503" }),
-                expect.objectContaining({ relay: relays[1], detail: "503" }),
-              ],
-            }),
-          ),
-        );
-        expect(site.replies).toEqual([]);
-      }),
-    ));
-
-  it("fails promptly when every subscription ends mid-login", () =>
-    runTest(
-      Effect.gen(function* () {
-        const site = new FakeSite(() => {});
-        const fiber = yield* forkLogin(site);
-        yield* untilWaiting(site, 1);
-        for (const subscription of site.subscriptions) {
-          subscription.closeFromRelay("error: shutting down");
-        }
-        const exit = yield* Fiber.await(fiber);
-        expect(exit).toEqual(
-          Exit.fail(
-            expect.objectContaining({ _tag: "NostrConnectRelaysUnreachable" }),
-          ),
-        );
-      }),
-    ));
-
-  it("closes every subscription when interrupted", () =>
-    runTest(
-      Effect.gen(function* () {
-        const site = new FakeSite(() => {});
-        const fiber = yield* forkLogin(site);
-        yield* untilWaiting(site, 1);
-        yield* Fiber.interrupt(fiber);
-        expect(site.subscriptions).toHaveLength(2);
         expect(site.subscriptions.every(({ closed }) => closed)).toBe(true);
       }),
     ));

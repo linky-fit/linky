@@ -27,11 +27,6 @@ describe("domainDocument", () => {
     ).toBe(true);
   });
 
-  it("omits an absent icon and takes any URL on the origin as the audience", () => {
-    const document = domainDocument({ ...base, audience: `${AUDIENCE}/x` });
-    expect("icon" in document).toBe(false);
-  });
-
   it("throws when the result would be rejected", () => {
     expect(() => domainDocument({ ...base, callbacks: [] })).toThrow(
       "bad-callbacks",

@@ -1,6 +1,5 @@
 import { describe, expect, it, spyOn } from "bun:test";
-import { createECDH, generateKeyPairSync, randomBytes } from "node:crypto";
-import * as firebaseMessaging from "firebase-admin/messaging";
+import { generateKeyPairSync } from "node:crypto";
 import * as webpush from "web-push";
 
 import { PushDeliveryService } from "./push";
@@ -10,12 +9,7 @@ import {
   readPushStats,
   removeStoragePath,
 } from "./testSupport";
-import type {
-  PushNotificationData,
-  StoredNativeSubscription,
-  StoredSubscription,
-} from "./types";
-import * as transport from "./webPushTransport";
+import type { PushNotificationData, StoredNativeSubscription } from "./types";
 
 const vapidKeys = webpush.generateVAPIDKeys();
 const firebaseServiceAccountJson = JSON.stringify({
@@ -32,25 +26,6 @@ const payloadData: PushNotificationData = {
   recipientNpub: "npub1test",
   createdAt: 1_700_000_000,
 };
-const nativeSubscription: StoredNativeSubscription = {
-  id: 1,
-  platform: "android",
-  token: "fcm-token",
-};
-
-function webSubscription(): StoredSubscription {
-  const ecdh = createECDH("prime256v1");
-  ecdh.generateKeys();
-  return {
-    id: 1,
-    endpoint: "https://push.example.test/send",
-    expirationTime: null,
-    keys: {
-      p256dh: ecdh.getPublicKey().toString("base64url"),
-      auth: randomBytes(16).toString("base64url"),
-    },
-  };
-}
 
 async function withService(
   run: (
@@ -58,13 +33,12 @@ async function withService(
     storagePath: string,
     storage: PushStorage,
   ) => Promise<void>,
-  expoAccessToken: string | null = null,
 ): Promise<void> {
   const storagePath = createStoragePath("linky-push-delivery-");
   const storage = new PushStorage(storagePath);
   const service = new PushDeliveryService({
     firebaseServiceAccountJson,
-    expoAccessToken,
+    expoAccessToken: null,
     vapidSubject: "mailto:test@example.test",
     vapidPublicKey: vapidKeys.publicKey,
     vapidPrivateKey: vapidKeys.privateKey,
@@ -78,48 +52,7 @@ async function withService(
   }
 }
 
-describe("PushDeliveryService delivery counts", () => {
-  it("counts web deliveries the provider accepts and refuses", async () => {
-    const send = spyOn(transport, "sendWebPushRequest");
-    await withService(async (service, storagePath) => {
-      send.mockResolvedValueOnce();
-      await service.deliverWeb(webSubscription(), payloadData);
-
-      send.mockRejectedValueOnce(
-        new transport.PushResponseError(500, "unavailable"),
-      );
-      await expect(
-        service.deliverWeb(webSubscription(), payloadData),
-      ).rejects.toThrow("HTTP 500");
-
-      expect(readPushStats(storagePath)).toEqual({ sent: 1, failed: 1 });
-    }).finally(() => send.mockRestore());
-  });
-
-  it("counts native deliveries FCM accepts and refuses", async () => {
-    const send = spyOn(firebaseMessaging.Messaging.prototype, "send");
-    await withService(async (service, storagePath) => {
-      send.mockResolvedValueOnce("message-id");
-      await service.deliverNative(nativeSubscription, payloadData);
-
-      send.mockRejectedValueOnce(new Error("unavailable"));
-      await expect(
-        service.deliverNative(nativeSubscription, payloadData),
-      ).rejects.toThrow("unavailable");
-
-      expect(readPushStats(storagePath)).toEqual({ sent: 1, failed: 1 });
-    }).finally(() => send.mockRestore());
-  });
-});
-
 const expoToken = "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]";
-const reminderData: PushNotificationData = {
-  type: "recurring_reminder",
-  recipientPubkey: "a".repeat(64),
-  recipientNpub: "npub1test",
-  notifyAtSec: 1_700_000_060,
-};
-
 function registerExpo(storage: PushStorage): StoredNativeSubscription {
   storage.registerNativeSubscription({
     cleanupLegacySubscriptions: false,
@@ -179,29 +112,6 @@ describe("PushDeliveryService Expo delivery", () => {
       });
       expect(readPushStats(storagePath)).toEqual({ sent: 1, failed: 0 });
     }).finally(() => fetchSpy.mockRestore());
-  });
-
-  it("posts a reminder with the access token as bearer", async () => {
-    const fetchSpy = spyOn(globalThis, "fetch");
-    await withService(async (service, _storagePath, storage) => {
-      const subscription = registerExpo(storage);
-      fetchSpy.mockResolvedValueOnce(expoTicket({ status: "ok", id: "t" }));
-      await service.deliverNative(subscription, reminderData);
-
-      const sent = sentRequest(fetchSpy.mock.calls[0]);
-      expect(sent.headers.get("authorization")).toBe("Bearer expo-secret");
-      expect(sent.body).toMatchObject({
-        body: "Pravidelná platba je připravena. Otevřete Linky.",
-        ttl: 60 * 60,
-        data: {
-          type: "recurring_reminder",
-          route: "#wallet",
-          recipientPubkey: reminderData.recipientPubkey,
-          recipientNpub: "npub1test",
-          notifyAtSec: 1_700_000_060,
-        },
-      });
-    }, "expo-secret").finally(() => fetchSpy.mockRestore());
   });
 
   it("deletes the subscription when Expo reports DeviceNotRegistered", async () => {

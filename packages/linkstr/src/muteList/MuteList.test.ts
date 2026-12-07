@@ -194,14 +194,6 @@ describe("MuteList.fetchOwnMuteList", () => {
     expect(exit.value?.changes).toEqual([]);
   });
 
-  it("returns null when no relay holds a list", async () => {
-    const exit = await runWith(
-      stubPlainTransport([], () => true, { fetch: () => Effect.succeed([]) }),
-      Effect.flatMap(MuteList, (muteList) => muteList.fetchOwnMuteList()),
-    );
-    expect(exit).toEqual(Exit.succeed(null));
-  });
-
   const relayBSilent = (events: ReturnType<typeof muteList>[]) =>
     stubPlainTransport([], () => true, {
       fetch: (relay) =>

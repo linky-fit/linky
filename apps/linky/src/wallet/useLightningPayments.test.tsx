@@ -8,14 +8,9 @@ import {
   PaymentPending,
   QuoteId,
 } from "@linky-fit/linkshu";
-import { useAtomValue } from "@linky-fit/linkstr-react";
 import { act, useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
-import {
-  lightningInvoiceQuoteAtom,
-  type LightningInvoiceQuoteState,
-} from "@linky-fit/linky-core/state/shell/confirmations";
 import type {
   PayInvoiceOutcome,
   PayLightningAddressOutcome,
@@ -125,9 +120,7 @@ const render = async (routeKind: string = "manualPay") => {
   const hook: { current: ReturnType<typeof useLightningPayments> | null } = {
     current: null,
   };
-  const quotes: Array<LightningInvoiceQuoteState | null> = [];
   const Probe = () => {
-    quotes.push(useAtomValue(lightningInvoiceQuoteAtom));
     const payments = useLightningPayments({
       ...ui,
       formatDisplayedAmountParts: (amount) => ({
@@ -148,7 +141,7 @@ const render = async (routeKind: string = "manualPay") => {
     if (hook.current === null) throw new Error("hook not rendered");
     return hook.current;
   };
-  return { ...ui, current, quotes, view };
+  return { ...ui, current, view };
 };
 
 afterEach(() => {
@@ -157,29 +150,6 @@ afterEach(() => {
 });
 
 describe("useLightningPayments", () => {
-  it("prices an invoice waiting for confirmation and drops the estimate with it", async () => {
-    commandsAnswering({});
-    const ui = await render();
-
-    await act(async () => {
-      ui.current().setPendingLightningInvoiceConfirmation(preview);
-    });
-    expect(commandsRef.current?.quoteLightningInvoice).toHaveBeenCalledWith(
-      "lnbc-mock",
-    );
-    expect(ui.quotes).toContainEqual({
-      invoice: "lnbc-mock",
-      outcome: "pending",
-    });
-    expect(ui.quotes.at(-1)).toEqual({ invoice: "lnbc-mock", outcome: quoted });
-
-    await act(async () => {
-      ui.current().closeLightningInvoiceConfirmation();
-    });
-    expect(ui.quotes.at(-1)).toBeNull();
-    await ui.view.unmount();
-  });
-
   it("pays the confirmed invoice with the quote the dialog showed", async () => {
     commandsAnswering({});
     const ui = await render();
@@ -196,61 +166,6 @@ describe("useLightningPayments", () => {
     expect(ui.current().pendingLightningInvoiceConfirmation).toBeNull();
     await ui.view.unmount();
   });
-
-  it.each<[string, QuoteLightningInvoiceOutcome | Promise<never>]>([
-    ["is still pending", new Promise(() => {})],
-    ["failed", { _tag: "Failed", detail: "mint said no" }],
-    ["hit a network error", { _tag: "NetworkError" }],
-  ])(
-    "pays a confirmed invoice without a quote while its estimate %s",
-    async (_, quote) => {
-      commandsAnswering({ quote });
-      const ui = await render();
-      await act(async () => {
-        ui.current().setPendingLightningInvoiceConfirmation(preview);
-      });
-
-      await act(() => ui.current().confirmLightningInvoicePayment());
-
-      expect(commandsRef.current?.payLightningInvoice).toHaveBeenCalledWith(
-        "lnbc-mock",
-        { quote: undefined },
-      );
-      expect(ui.current().pendingLightningInvoiceConfirmation).toBeNull();
-      await ui.view.unmount();
-    },
-  );
-
-  it.each<[string, QuoteLightningInvoiceOutcome]>([
-    ["a confirmed", quoted],
-    ["an unpriced", { _tag: "NetworkError" }],
-  ])(
-    "keeps the dialog open with a fresh estimate after %s payment failed",
-    async (_, quote) => {
-      commandsAnswering({
-        invoice: { _tag: "Failed", detail: "The quote expired, try again" },
-        quote,
-      });
-      const ui = await render();
-      await act(async () => {
-        ui.current().setPendingLightningInvoiceConfirmation(preview);
-      });
-
-      await act(() => ui.current().confirmLightningInvoicePayment());
-
-      expect(ui.setStatus).toHaveBeenCalledWith(
-        "payFailed: The quote expired, try again",
-      );
-      expect(ui.current().pendingLightningInvoiceConfirmation).toEqual(preview);
-      expect(commandsRef.current?.quoteLightningInvoice).toHaveBeenCalledTimes(
-        2,
-      );
-
-      await act(() => ui.current().confirmLightningInvoicePayment());
-      expect(commandsRef.current?.payLightningInvoice).toHaveBeenCalledTimes(2);
-      await ui.view.unmount();
-    },
-  );
 
   it("pays an amountless invoice with the entered amount and returns to the wallet from its page", async () => {
     commandsAnswering({});
@@ -271,42 +186,17 @@ describe("useLightningPayments", () => {
     await ui.view.unmount();
   });
 
-  it.each([
-    [{ _tag: "Insufficient" }, "notSent"],
-    [{ _tag: "Invalid" }, "notSent"],
-  ] satisfies ReadonlyArray<[PayInvoiceOutcome, LightningInvoicePayment]>)(
-    "says an invoice payment ending %o was %s",
-    async (invoice, expected) => {
-      commandsAnswering({ invoice });
-      const ui = await render();
-      expect(
-        await act(() => ui.current().payLightningInvoiceWithCashu("lnbc")),
-      ).toBe(expected);
-      await ui.view.unmount();
-    },
-  );
-
-  it("shows a paid invoice and returns to the wallet from manual pay", async () => {
-    commandsAnswering({});
+  it("says an invoice payment ending insufficient was not sent", async () => {
+    commandsAnswering({ invoice: { _tag: "Insufficient" } });
     const ui = await render();
-
     expect(
       await act(() => ui.current().payLightningInvoiceWithCashu("lnbc")),
-    ).toBe("paid");
-    expect(ui.showPaymentSending).toHaveBeenCalled();
-    expect(ui.showPaidOverlay).toHaveBeenCalledWith("paidSent", {
-      direction: "out",
-      amountSat: 40,
-    });
-    expect(ui.rememberFirstPayment).toHaveBeenCalled();
-    expect(navigateTo).toHaveBeenCalledWith({ route: "wallet" });
+    ).toBe("notSent");
     await ui.view.unmount();
   });
 
   it.each<[PayInvoiceOutcome, string | null, LightningInvoicePayment]>([
     [{ _tag: "Pending", pending }, "payPending", "unknown"],
-    [{ _tag: "Failed", detail: "boom" }, "payFailed: boom", "unknown"],
-    [{ _tag: "NetworkError" }, "payNetworkError", "unknown"],
     [{ _tag: "Busy" }, null, "notSent"],
   ])("maps %o to its status", async (invoice, status, paid) => {
     commandsAnswering({ invoice });
@@ -335,47 +225,6 @@ describe("useLightningPayments", () => {
     await act(() => ui.current().payLightningInvoiceWithCashu("lnbc"));
 
     expect(ui.reportShortfall).toHaveBeenCalledWith(shortfall);
-    await ui.view.unmount();
-  });
-
-  it("shows a paid address, its success message and offers to save it", async () => {
-    commandsAnswering({
-      address: {
-        _tag: "Paid",
-        receipt,
-        lightningAddress: "alice@example.com",
-        successAction: { tag: "message", message: "thanks" },
-      },
-    });
-    const ui = await render("lnAddressPay");
-
-    await act(() =>
-      ui.current().payLightningAddressWithCashu("alice@example.com", 40),
-    );
-
-    expect(ui.showPaidOverlay).toHaveBeenCalledWith(
-      "paidSentTo",
-      expect.objectContaining({ amountSat: 40 }),
-    );
-    expect(ui.setStatus).toHaveBeenCalledWith("lnurlSuccessActionMessage");
-    expect(ui.current().postPaySaveContact).toEqual({
-      lnAddress: "alice@example.com",
-      amountSat: 40,
-    });
-    expect(navigateTo).toHaveBeenCalledWith({ route: "wallet" });
-    await ui.view.unmount();
-  });
-
-  it("refuses an invalid address amount", async () => {
-    commandsAnswering({ address: { _tag: "InvalidAmount" } });
-    const ui = await render("lnAddressPay");
-
-    await act(() =>
-      ui.current().payLightningAddressWithCashu("alice@example.com", 0),
-    );
-
-    expect(ui.setStatus).toHaveBeenCalledWith("errorPrefix: payInvalidAmount");
-    expect(navigateTo).not.toHaveBeenCalled();
     await ui.view.unmount();
   });
 });

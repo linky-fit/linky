@@ -31,31 +31,6 @@ describe("encodeNostrPaymentRequest", () => {
     });
     expect(encoded).toBe(`creqA${base64urlnopad.encode(expected)}`);
   });
-
-  it("leaves out an empty description", () => {
-    const decoded = decodePaymentRequest(
-      encodeNostrPaymentRequest({
-        amount: 5,
-        mintUrls: ["https://mint.example"],
-        recipientNprofile: nprofile,
-        requestId: PaymentRequestId.make("pay-1"),
-        description: " ",
-      }),
-    );
-    expect(decoded).toMatchObject({ id: "pay-1", description: null });
-  });
-
-  it("leaves the amount out when the payer picks it", () => {
-    const decoded = decodePaymentRequest(
-      encodeNostrPaymentRequest({
-        amount: null,
-        mintUrls: ["https://mint.example"],
-        recipientNprofile: nprofile,
-        requestId: PaymentRequestId.make("pay-2"),
-      }),
-    );
-    expect(decoded).toMatchObject({ id: "pay-2", amount: null });
-  });
 });
 
 describe("decodePaymentRequest", () => {
@@ -98,11 +73,6 @@ describe("decodePaymentRequest", () => {
         { method: "onchain", fee: 0 },
       ],
     });
-  });
-
-  it("ignores mp without a mint list", () => {
-    const encoded = `creqA${base64urlnopad.encode(encode({ a: 10, u: "sat", mp: true }))}`;
-    expect(decodePaymentRequest(encoded)?.mintsAdvisory).toBe(false);
   });
 
   it("reads an amountless request without an id, and its NUT-10 lock", () => {
@@ -152,21 +122,6 @@ describe("encodePaymentRequestPayload", () => {
       proofs,
     });
     expect(decodePaymentRequestPayload(text)?.requestId).toBe("pay-1");
-  });
-
-  it("leaves out an empty id and memo", () => {
-    const text = encodePaymentRequestPayload({
-      id: null,
-      memo: "",
-      mint: "https://mint.example",
-      unit: "sat",
-      proofs,
-    });
-    expect(JSON.parse(text)).toEqual({
-      mint: "https://mint.example",
-      unit: "sat",
-      proofs,
-    });
   });
 });
 

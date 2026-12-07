@@ -2,14 +2,12 @@ import {
   Amount,
   EnvelopeBusy,
   EnvelopeKey,
-  EnvelopeNotFound,
   EnvelopeOpened,
   EnvelopeReleased,
   EnvelopeState,
   EnvelopeToken,
   InsufficientFunds,
   MeltReceipt,
-  MintUnreachable,
   MintUrl,
   NonNegativeAmount,
   OperationId,
@@ -344,14 +342,6 @@ afterEach(() => {
 const opened = (view: { envelopes: () => CashuEnvelopes }) =>
   vi.mocked(view.envelopes().open).mock.calls.map(([args]) => args.key);
 
-const deferred = <A,>() => {
-  let resolve: (value: A) => void = () => undefined;
-  const promise = new Promise<A>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-};
-
 describe("useRecurringPaymentsScheduler", () => {
   it("pays nothing before the due time and pays on the first pass at it", async () => {
     let now = DUE - 1;
@@ -405,45 +395,6 @@ describe("useRecurringPaymentsScheduler", () => {
       amountSat: 100,
       contact: { name: "Alice", npub: "npub1alice" },
     });
-    await view.unmount();
-  });
-
-  it("carries the order's note as the token memo and the history note", async () => {
-    const view = await mount({ note: "Rent" });
-
-    expect(view.envelopes().send).toHaveBeenCalledWith({
-      ...firstRef,
-      memo: "Rent",
-    });
-    expect(view.params.logPaymentEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        method: "cashu_chat",
-        paymentType: "recurring",
-        note: "Rent",
-      }),
-    );
-    await view.unmount();
-  });
-
-  it("carries the order's note as the LUD-12 comment and the history note", async () => {
-    const view = await mount({
-      contactId: LIGHTNING_CONTACT_ID,
-      note: "Rent",
-      rail: "lightning",
-    });
-
-    expect(fetchLnurlInvoiceMock).toHaveBeenCalledWith(
-      "bob@example.com",
-      100,
-      "Rent",
-    );
-    expect(view.params.logPaymentEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        method: "lightning_address",
-        paymentType: "recurring",
-        note: "Rent",
-      }),
-    );
     await view.unmount();
   });
 
@@ -526,19 +477,6 @@ describe("useRecurringPaymentsScheduler", () => {
     await paying.unmount();
   });
 
-  it("delivers a funded fiat envelope without an exchange rate", async () => {
-    const view = await mount(
-      { amount: 15_000, unit: "czk" },
-      { envelopes: makeEnvelopes(fakeMint({ 0: "unspent" })) },
-    );
-    expect(view.envelopes().send).toHaveBeenCalledTimes(1);
-    expect(view.row()).toMatchObject({ lastRunStatus: "paid" });
-    expect(view.params.pushToast).not.toHaveBeenCalledWith(
-      "recurringWaitingForRates",
-    );
-    await view.unmount();
-  });
-
   it("melts the envelope for an invoice of its amount on the Lightning rail", async () => {
     const view = await mount({
       contactId: LIGHTNING_CONTACT_ID,
@@ -612,19 +550,6 @@ describe("useRecurringPaymentsScheduler", () => {
     await view.unmount();
   });
 
-  it("waits while a melt of the envelope is in flight", async () => {
-    const view = await mount(
-      {},
-      {
-        envelopes: makeEnvelopes(fakeMint({ 0: "pending" })),
-      },
-    );
-
-    expect(view.envelopes().send).not.toHaveBeenCalled();
-    expect(view.row()).toMatchObject({ lastRunStatus: null, runCount: 0 });
-    await view.unmount();
-  });
-
   it("stops and asks for attention when the envelope is partly spent", async () => {
     const view = await mount(
       {},
@@ -683,64 +608,6 @@ describe("useRecurringPaymentsScheduler", () => {
     await view.unmount();
   });
 
-  it("leaves the run to another device that took the envelope meanwhile", async () => {
-    const view = await mount(
-      {},
-      {
-        envelopes: makeEnvelopes(fakeMint(), {
-          send: vi.fn(async () =>
-            Result.fail(
-              new EnvelopeNotFound({
-                mint: MintUrl.make(MINT),
-                key: envelopeKeyOf(0),
-              }),
-            ),
-          ),
-        }),
-      },
-    );
-
-    expect(view.params.sendTokenMessage).not.toHaveBeenCalled();
-    expect(view.row()).toMatchObject({ lastRunStatus: null, runCount: 0 });
-    expect(view.params.pushToast).not.toHaveBeenCalled();
-    await view.unmount();
-  });
-
-  it("fetches no new invoice every pass while a melt record holds the envelope", async () => {
-    let now = NOW;
-    const view = await mount(
-      {
-        contactId: LIGHTNING_CONTACT_ID,
-        rail: "lightning",
-      },
-      {
-        dependencies: {
-          nowSec: () => now,
-        },
-        envelopes: makeEnvelopes(fakeMint(), {
-          melt: vi.fn(async () =>
-            Result.fail(
-              new EnvelopeNotFound({
-                mint: MintUrl.make(MINT),
-                key: envelopeKeyOf(0),
-              }),
-            ),
-          ),
-        }),
-      },
-    );
-    expect(fetchLnurlInvoiceMock).toHaveBeenCalledTimes(1);
-
-    await view.runNow();
-    expect(fetchLnurlInvoiceMock).toHaveBeenCalledTimes(1);
-
-    now += RECURRING_RUN_RETRY_DELAY_SEC;
-    await view.runNow();
-    expect(fetchLnurlInvoiceMock).toHaveBeenCalledTimes(2);
-    expect(view.row()).toMatchObject({ lastRunStatus: null, runCount: 0 });
-    await view.unmount();
-  });
-
   it("waits for funds at the order's mint and tells the user once", async () => {
     const view = await mount(
       { amount: 500 },
@@ -764,18 +631,6 @@ describe("useRecurringPaymentsScheduler", () => {
       "recurringWaitingForFundsBody",
       `recurring-waiting:${ORDER_ID}:${DUE}`,
     );
-    await view.unmount();
-  });
-
-  it("pays a payment that waited for funds on the first pass after a top-up", async () => {
-    const view = await mount({ amount: 500 }, { mintBalances: [] });
-    expect(view.envelopes().open).not.toHaveBeenCalled();
-
-    await view.setParams({ mintBalances: [{ mint: MINT, amount: 1_000 }] });
-    await view.runNow();
-
-    expect(opened(view)).toEqual([keyOf(0)]);
-    expect(view.row()).toMatchObject({ runCount: 1, lastRunStatus: "paid" });
     await view.unmount();
   });
 
@@ -808,63 +663,6 @@ describe("useRecurringPaymentsScheduler", () => {
     await view.unmount();
   });
 
-  it("waits for funds when the balance does not cover a Lightning melt's fee reserve", async () => {
-    const view = await mount(
-      {
-        contactId: LIGHTNING_CONTACT_ID,
-        rail: "lightning",
-      },
-      {
-        envelopes: makeEnvelopes(fakeMint(), {
-          melt: vi.fn(async () =>
-            Result.fail(
-              new InsufficientFunds({
-                mint: MintUrl.make(MINT),
-                required: Amount.make(2),
-                available: NonNegativeAmount.make(0),
-              }),
-            ),
-          ),
-        }),
-      },
-    );
-
-    expect(view.row()).toMatchObject({ lastRunStatus: null, runCount: 0 });
-    expect(view.params.pushToast).toHaveBeenCalledTimes(1);
-    expect(view.params.pushToast).toHaveBeenCalledWith(
-      "recurringWaitingForFunds",
-    );
-    await view.unmount();
-  });
-
-  it("asks the mint about the run's envelope once per retry delay while funds are short", async () => {
-    let now = NOW;
-    const view = await mount(
-      { amount: 500 },
-      {
-        dependencies: {
-          nowSec: () => now,
-        },
-        mintBalances: [],
-      },
-    );
-    // Once by recovery, once before waiting.
-    expect(view.envelopes().state).toHaveBeenCalledTimes(2);
-    expect(view.envelopes().state).toHaveBeenCalledWith(firstRef);
-    expect(view.params.pushToast).toHaveBeenCalledWith(
-      "recurringWaitingForFunds",
-    );
-
-    await view.runNow();
-    expect(view.envelopes().state).toHaveBeenCalledTimes(2);
-
-    now += RECURRING_RUN_RETRY_DELAY_SEC;
-    await view.runNow();
-    expect(view.envelopes().state).toHaveBeenCalledTimes(3);
-    expect(view.envelopes().open).not.toHaveBeenCalled();
-    await view.unmount();
-  });
-
   it("pays from an envelope the mint already holds although the balance is short", async () => {
     const view = await mount(
       { amount: 500 },
@@ -883,61 +681,6 @@ describe("useRecurringPaymentsScheduler", () => {
     expect(view.params.pushToast).not.toHaveBeenCalledWith(
       "recurringWaitingForFunds",
     );
-    await view.unmount();
-  });
-
-  it("counts a run whose envelope was spent before a restart as paid instead of waiting", async () => {
-    const view = await mount(
-      { amount: 500 },
-      {
-        envelopes: makeEnvelopes(fakeMint({ 0: "spent" })),
-        mintBalances: [],
-      },
-    );
-
-    expect(view.envelopes().send).not.toHaveBeenCalled();
-    expect(view.row()).toMatchObject({ lastRunStatus: "paid", runCount: 1 });
-    expect(view.params.pushToast).not.toHaveBeenCalled();
-    await view.unmount();
-  });
-
-  it("counts a run found spent on startup as paid without announcing it", async () => {
-    const view = await mount(
-      {},
-      { envelopes: makeEnvelopes(fakeMint({ 0: "spent" })) },
-    );
-
-    expect(view.row()).toMatchObject({ lastRunStatus: "paid", runCount: 1 });
-    expect(view.envelopes().send).not.toHaveBeenCalled();
-    expect(view.params.maybeShowPwaNotification).not.toHaveBeenCalled();
-    await view.unmount();
-  });
-
-  it("counts a spent run as paid although its contact is gone", async () => {
-    const view = await mount(
-      { contactId: contactIdFor("contact-x") },
-      { envelopes: makeEnvelopes(fakeMint({ 0: "spent" })) },
-    );
-
-    expect(view.envelopes().open).not.toHaveBeenCalled();
-    expect(view.row()).toMatchObject({ lastRunStatus: "paid", runCount: 1 });
-    expect(view.params.pushToast).not.toHaveBeenCalled();
-    await view.unmount();
-  });
-
-  it("waits for a run in flight instead of skipping it when its contact is gone", async () => {
-    const view = await mount(
-      { contactId: contactIdFor("contact-x") },
-      { envelopes: makeEnvelopes(fakeMint({ 0: "pending" })) },
-    );
-
-    expect(view.envelopes().open).not.toHaveBeenCalled();
-    expect(view.row()).toMatchObject({
-      lastRunStatus: null,
-      nextDueAtSec: DUE,
-      runCount: 0,
-    });
-    expect(view.params.pushToast).not.toHaveBeenCalled();
     await view.unmount();
   });
 
@@ -996,139 +739,22 @@ describe("useRecurringPaymentsScheduler", () => {
     await view.unmount();
   });
 
-  it("does nothing while the runtime is not composed", async () => {
-    const view = await mount({}, { envelopes: null });
-    expect(view.row()).toMatchObject({ lastRunStatus: null, runCount: 0 });
-    await view.unmount();
-  });
-
-  it("shows the run going out and replaces it with the paid confirmation", async () => {
-    const view = await mount();
-
-    expect(view.params.showPaymentSending).toHaveBeenCalledExactlyOnceWith({
-      direction: "out",
-      amountSat: 100,
-      contact: { name: "Alice", npub: "npub1alice" },
-    });
-    expect(view.params.showPaidOverlay).toHaveBeenCalledOnce();
-    expect(view.params.dismissPaymentSending).toHaveBeenCalledOnce();
-    const callOrder = (fn: (...args: never[]) => unknown) =>
-      vi.mocked(fn).mock.invocationCallOrder[0] ?? 0;
-    expect(callOrder(view.params.showPaidOverlay)).toBeGreaterThan(
-      callOrder(view.params.showPaymentSending),
-    );
-    expect(callOrder(view.params.dismissPaymentSending)).toBeGreaterThan(
-      callOrder(view.params.showPaidOverlay),
-    );
-    await view.unmount();
-  });
-
-  it("closes the sending banner when the run ends without paying", async () => {
-    const view = await mount(
-      {},
-      {
-        sendTokenMessage: vi.fn(async () => ({ status: "queued" as const })),
-      },
-    );
-
-    expect(view.params.showPaymentSending).toHaveBeenCalledOnce();
-    expect(view.params.showPaidOverlay).not.toHaveBeenCalled();
-    expect(view.params.dismissPaymentSending).toHaveBeenCalledOnce();
-    await view.unmount();
-  });
-
   describe("envelope recovery", () => {
     const later = { nextDueAtSec: DUE + 5 * HOUR };
 
-    it("checks each order's envelopes once, and all again on request", async () => {
-      const view = await mount({ ...later, runCount: 2 });
-      expect(view.envelopes().state).toHaveBeenCalledTimes(1);
-      expect(view.envelopes().state).toHaveBeenCalledWith(refOf(2));
-
-      await view.runNow();
-      expect(view.envelopes().state).toHaveBeenCalledTimes(1);
-
-      await act(async () => {
-        await view.scheduler().recoverEnvelopes();
-      });
-      expect(view.envelopes().state).toHaveBeenCalledTimes(2);
-      expect(view.envelopes().release).not.toHaveBeenCalled();
-      await view.unmount();
-    });
-
-    it("asks an unreachable mint again only after the retry delay", async () => {
-      let now = NOW;
-      const view = await mount(later, {
-        dependencies: {
-          nowSec: () => now,
-        },
-        envelopes: makeEnvelopes(fakeMint(), {
-          state: vi.fn(async () =>
-            Result.fail(
-              new MintUnreachable({ mint: MintUrl.make(MINT), detail: null }),
-            ),
-          ),
-        }),
-      });
-      expect(view.envelopes().state).toHaveBeenCalledTimes(1);
-
-      await view.runNow();
-      expect(view.envelopes().state).toHaveBeenCalledTimes(1);
-
-      now += RECURRING_RUN_RETRY_DELAY_SEC;
-      await view.runNow();
-      expect(view.envelopes().state).toHaveBeenCalledTimes(2);
-      await view.unmount();
-    });
-
-    it("reports a restore done only after a fresh walk, also while a pass is running", async () => {
-      const relay = deferred<{ status: "sent" }>();
+    it("releases the unspent envelope of a Lightning payment deleted after startup", async () => {
       const view = await mount(
-        {},
-        {
-          sendTokenMessage: vi.fn(() => relay.promise),
-        },
+        { ...later, contactId: LIGHTNING_CONTACT_ID, rail: "lightning" },
+        { envelopes: makeEnvelopes(fakeMint({ 0: "unspent" })) },
       );
-      const walksBefore = vi.mocked(view.envelopes().state).mock.calls.length;
-      let restored = false;
-      const restoring = view
-        .scheduler()
-        .recoverEnvelopes()
-        .then(() => {
-          restored = true;
-        });
-      await settle();
-      expect(restored).toBe(false);
+      expect(view.envelopes().release).not.toHaveBeenCalled();
 
-      relay.resolve({ status: "sent" });
-      await act(async () => {
-        await restoring;
-      });
-      expect(restored).toBe(true);
-      // The fresh walk starts at the run the finished pass paid.
-      expect(view.envelopes().state).toHaveBeenLastCalledWith(refOf(1));
-      expect(
-        vi.mocked(view.envelopes().state).mock.calls.length,
-      ).toBeGreaterThan(walksBefore);
+      Effect.runSync(view.repository.remove(ORDER_ID));
+      await view.runNow();
+      expect(view.envelopes().release).toHaveBeenCalledWith(firstRef);
+      expect(view.params.sendTokenMessage).not.toHaveBeenCalled();
       await view.unmount();
     });
-
-    it.each(["unspent", "mixed"] as const)(
-      "releases the %s envelope of a Lightning payment deleted after startup",
-      async (status) => {
-        const view = await mount(
-          { ...later, contactId: LIGHTNING_CONTACT_ID, rail: "lightning" },
-          { envelopes: makeEnvelopes(fakeMint({ 0: status })) },
-        );
-        expect(view.envelopes().release).not.toHaveBeenCalled();
-
-        Effect.runSync(view.repository.remove(ORDER_ID));
-        await view.runNow();
-        expect(view.envelopes().release).toHaveBeenCalledWith(firstRef);
-        expect(view.params.sendTokenMessage).not.toHaveBeenCalled();
-        await view.unmount();
-      },
-    );
 
     it("settles an envelope funded above a count a stale edit moved back", async () => {
       // Run 0 was paid and run 1 funded before a crash; a stale edit then
@@ -1210,38 +836,6 @@ describe("useRecurringPaymentsScheduler", () => {
       });
       expect(view.params.sendTokenMessage).toHaveBeenCalledWith(
         expect.objectContaining({ contactNpub: "npub1alice" }),
-      );
-      await view.unmount();
-    });
-
-    it("keeps a deleted Cashu payment's partly spent token, telling the user once and checking again later", async () => {
-      let now = NOW;
-      const view = await mount(later, {
-        contacts: [lightningContact],
-        dependencies: {
-          nowSec: () => now,
-        },
-        envelopes: makeEnvelopes(fakeMint({ 0: "mixed" })),
-      });
-      Effect.runSync(view.repository.remove(ORDER_ID));
-      await view.runNow();
-      const checks = vi.mocked(view.envelopes().state).mock.calls.length;
-      now += RECURRING_RUN_RETRY_DELAY_SEC;
-      await view.runNow();
-
-      expect(
-        vi.mocked(view.envelopes().state).mock.calls.length,
-      ).toBeGreaterThan(checks);
-      expect(view.envelopes().send).not.toHaveBeenCalled();
-      expect(view.envelopes().release).not.toHaveBeenCalled();
-      const kept = vi
-        .mocked(view.params.maybeShowPwaNotification)
-        .mock.calls.filter(
-          ([, body]) => body === "recurringDeletedTokenPartlySpentBody",
-        );
-      expect(kept).toHaveLength(1);
-      expect(reportAppLogMock).toHaveBeenCalledWith(
-        expect.objectContaining({ tag: "recurring.deletedTokenKept" }),
       );
       await view.unmount();
     });

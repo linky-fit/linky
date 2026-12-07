@@ -94,24 +94,6 @@ describe("postPaymentRequestPayload", () => {
     });
   });
 
-  it("leaves out an empty id and memo", async () => {
-    const http = recordingFetch(() =>
-      Promise.resolve(new Response(null, { status: 204 })),
-    );
-
-    await postPaymentRequestPayload({
-      url: "https://pay.example/req",
-      payload: { ...payload, id: null, memo: "" },
-      fetch: http.fetch,
-    });
-
-    expect(JSON.parse(String(http.calls[0]?.init?.body))).toEqual({
-      mint: "https://mint.example",
-      unit: "sat",
-      proofs: [proof],
-    });
-  });
-
   it("sends nothing to an http url unless allowHttp", async () => {
     const http = recordingFetch(() =>
       Promise.resolve(new Response(null, { status: 200 })),

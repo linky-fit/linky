@@ -21,13 +21,10 @@ const base = 1_754_000_000;
 
 const stubTransport = (
   published: Array<SignedPlainEvent>,
-  options?: {
-    accept?: (event: SignedPlainEvent) => boolean;
-    stored?: ReadonlyArray<NostrToolsEvent>;
-  },
+  stored: ReadonlyArray<NostrToolsEvent> = [],
 ): Layer.Layer<NostrTransport> =>
-  stubPlainTransport(published, options?.accept ?? (() => true), {
-    fetch: () => Effect.succeed(options?.stored ?? []),
+  stubPlainTransport(published, () => true, {
+    fetch: () => Effect.succeed(stored),
   });
 
 const runWith = <A, E>(
@@ -88,24 +85,6 @@ describe("RelayLists.publishRelayLists", () => {
     expect(exit.value.dmRelayList.eventId).toBe(dmRelayList?.id);
     expect(exit.value.dmRelayList.kind).toBe(10050);
   });
-
-  it("fails with NoRelayAcceptedEvent naming the rejected kind", async () => {
-    const exit = await runWith(
-      stubTransport([], { accept: (event) => event.kind !== 10050 }),
-      Effect.flatMap(RelayLists, (relayLists) =>
-        relayLists.publishRelayLists(draft),
-      ),
-    );
-
-    expect(exit).toEqual(
-      Exit.fail(
-        expect.objectContaining({
-          _tag: "NoRelayAcceptedEvent",
-          kind: 10050,
-        }),
-      ),
-    );
-  });
 });
 
 describe("RelayLists.fetchOwnRelayLists", () => {
@@ -150,7 +129,7 @@ describe("RelayLists.fetchOwnRelayLists", () => {
     ];
 
     const exit = await runWith(
-      stubTransport([], { stored }),
+      stubTransport([], stored),
       Effect.flatMap(RelayLists, (relayLists) =>
         relayLists.fetchOwnRelayLists(),
       ),
@@ -166,24 +145,5 @@ describe("RelayLists.fetchOwnRelayLists", () => {
     expect(exit.value.relaysUpdatedAt).toBe(base + 10);
     expect(exit.value.dmRelays).toEqual([relayDm]);
     expect(exit.value.dmRelaysUpdatedAt).toBe(base + 7);
-  });
-
-  it("returns nulls for kinds with no stored event", async () => {
-    const exit = await runWith(
-      stubTransport([], { stored: [] }),
-      Effect.flatMap(RelayLists, (relayLists) =>
-        relayLists.fetchOwnRelayLists(),
-      ),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value).toEqual(
-      expect.objectContaining({
-        relays: null,
-        relaysUpdatedAt: null,
-        dmRelays: null,
-        dmRelaysUpdatedAt: null,
-      }),
-    );
   });
 });

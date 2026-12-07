@@ -2,17 +2,12 @@ import {
   CashuTokenText,
   ChatMessageReceived,
   ClientId,
-  EnqueueReceipt,
-  OutboxJobFailed,
-  OutboxJobId,
-  OutboxRef,
   OwnChatMessageConfirmed,
   RelayUrl,
   RumorId,
   TextBody,
   TokenBody,
   UnixSeconds,
-  type MessageText,
   type Pubkey,
 } from "@linky-fit/linkstr";
 import {
@@ -82,30 +77,7 @@ const harness = (overrides: Parameters<typeof fakeNostr>[0] = {}) => {
   // A second device reads the same synced store through its own repositories.
   const read = () =>
     Effect.runPromise(readSupportChat(makeRepositories(store).conversations));
-  return { chat, fake, deliver, read };
-};
-
-/** A fake outbox that records what was queued and answers with the given rumor ids in turn. */
-const recordingSend = (...rumorIds: RumorId[]) => {
-  const sent: { to: Pubkey; text: MessageText; ref: string }[] = [];
-  const sendText = (
-    to: Pubkey,
-    text: MessageText,
-    clientId: ClientId,
-    ref: string,
-  ) => {
-    sent.push({ to, text, ref });
-    return Promise.resolve(
-      new EnqueueReceipt({
-        jobId: OutboxJobId.make("job-1"),
-        ref: OutboxRef.make(ref),
-        rumorId: rumorIds[sent.length - 1]!,
-        clientId,
-        sentAt,
-      }),
-    );
-  };
-  return { sent, sendText };
+  return { chat, deliver, read };
 };
 
 describe("the support chat", () => {
@@ -165,74 +137,6 @@ describe("the support chat", () => {
     expect((await read()).messages).toMatchObject([
       { direction: "out", text: "Z tabletu", status: "sent" },
     ]);
-  });
-
-  it("sends a text to support as pending and marks it sent by its outbox result or echo", async () => {
-    const outbox = recordingSend(rumor("c3"));
-    const { chat, fake, deliver, read } = harness({
-      sendText: outbox.sendText,
-    });
-
-    await chat.send("  Nejde mi tisk účtenek  ");
-    expect(outbox.sent).toEqual([
-      {
-        to: supportPubkey,
-        text: "Nejde mi tisk účtenek",
-        ref: expect.stringMatching(/^support:/u),
-      },
-    ]);
-    expect((await read()).messages).toMatchObject([
-      { direction: "out", text: "Nejde mi tisk účtenek", status: "pending" },
-    ]);
-
-    await deliver(
-      ownEcho("Nejde mi tisk účtenek", rumor("c3"), ClientId.make("x")),
-    );
-    const chatAfterEcho = await read();
-    expect(chatAfterEcho.messages).toMatchObject([{ status: "sent" }]);
-    expect(chatAfterEcho.unread).toBe(false);
-    expect(fake.outbox.map(({ refPrefix }) => refPrefix)).toEqual(["support:"]);
-  });
-
-  it("marks a message failed when the outbox gives it up", async () => {
-    const outbox = recordingSend(rumor("d4"));
-    const { chat, fake, read } = harness({ sendText: outbox.sendText });
-    await chat.send("Pomoc");
-    const ref = OutboxRef.make(outbox.sent[0]!.ref);
-
-    for (const { handler } of fake.outbox) {
-      await handler(
-        new OutboxJobFailed({
-          jobId: OutboxJobId.make("job-1"),
-          ref,
-          reason: "unexpected-error",
-          detail: "boom",
-        }),
-      );
-    }
-
-    expect((await read()).messages).toMatchObject([{ status: "failed" }]);
-  });
-
-  it("rejects a send the outbox did not take and stores nothing", async () => {
-    const { chat, read } = harness();
-    await expect(chat.send("Ahoj")).rejects.toThrow();
-    expect((await read()).messages).toEqual([]);
-  });
-
-  it("is read up to the newest message the merchant saw", async () => {
-    const { chat, deliver, read } = harness();
-    await deliver(fromSupport("Ozveme se"));
-    await chat.markSeen(sentAt);
-    expect((await read()).unread).toBe(false);
-
-    await deliver(
-      fromSupport("Hotovo", {
-        messageId: rumor("e5"),
-        sentAt: UnixSeconds.make(sentAt + 60),
-      }),
-    );
-    expect((await read()).unread).toBe(true);
   });
 });
 

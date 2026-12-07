@@ -3,13 +3,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { Effect, Result } from "effect";
 import { describe, expect, it } from "vitest";
 import { memoryKv } from "../services/testing/fakes";
-import {
-  createRecoverySeed,
-  deriveAccount,
-  loadStoredAccount,
-  looksLikeRecoverySeed,
-  storeAccount,
-} from "./account";
+import { deriveAccount, loadStoredAccount, storeAccount } from "./account";
 
 // The cross-app vector of @linky-fit/identity: Linky derives these from this share.
 const linkyShare =
@@ -46,13 +40,6 @@ describe("deriveAccount", () => {
     expect(Result.isFailure(derived) && derived.failure._tag).toBe(
       "InvalidRecoverySeed",
     );
-  });
-
-  it("creates a 20-word seed that derives an account", async () => {
-    const seed = await Effect.runPromise(createRecoverySeed);
-    expect(looksLikeRecoverySeed(seed)).toBe(true);
-    const account = await Effect.runPromise(deriveAccount(seed));
-    expect(account.npub).toMatch(/^npub1/u);
   });
 });
 

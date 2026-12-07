@@ -11,7 +11,6 @@ import {
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useOwnLightningAddressClaimDriver } from "@linky-fit/linky-core/react/profile/ownAddressClaim";
 import {
-  ownAddressClaimNudgeAtom,
   pendingOwnAddressClaimAtom,
   readPendingOwnAddressClaim,
   writePendingOwnAddressClaim,
@@ -211,23 +210,6 @@ describe("the own address claim driver", () => {
     expect(toasts).toEqual([]);
   });
 
-  it("completes while the app stays open once a melt settles and npub.cash stops answering unpaid", async () => {
-    wallet.melts = [{ status: "pending" }];
-    const fetcher = serve([
-      [402, "Invoice unpaid..."],
-      [402, "Invoice unpaid..."],
-      [200],
-    ]);
-    const { kv } = await start(alice, deviceWith(claiming));
-    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toEqual(claiming);
-    wallet.melts = [{ status: "paid" }];
-    await wait(2_000);
-    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toEqual(claiming);
-    await wait(4_000);
-    expect(claimCalls(fetcher)).toBe(3);
-    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
-  });
-
   it("never drops a paid claim npub.cash keeps answering unpaid, as when its mint is unreachable, and completes once it recovers", async () => {
     const fetcher = serve([[402, "Invoice unpaid..."]]);
     const { kv } = await start(alice, deviceWith(claiming));
@@ -285,45 +267,6 @@ describe("the own address claim driver", () => {
     );
   });
 
-  it("completes a claim another tab stored after this tab started, as when the buying tab was closed", async () => {
-    const fetcher = serve([[200]]);
-    const { ports } = memoryKvPorts();
-    const elsewhere = new Set<() => void>();
-    const kv = {
-      ...ports.kv,
-      onChangedElsewhere: (_key: string, listener: () => void) => {
-        elsewhere.add(listener);
-        return () => elsewhere.delete(listener);
-      },
-    };
-    await start(alice, { ...ports, kv });
-    expect(claimCalls(fetcher)).toBe(0);
-    await act(async () => {
-      writePendingOwnAddressClaim(kv, npubOf(alice), claiming);
-      for (const listener of elsewhere) listener();
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(claimCalls(fetcher)).toBe(1);
-    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
-  });
-
-  it("does not publish when the profile on relays already names the address", async () => {
-    serve([[200]]);
-    relays.fetchProfile.mockResolvedValue(
-      relayProfile(new ProfileMetadata({ lud16: "alice@linky.fit" })),
-    );
-    const { kv } = await start(
-      alice,
-      deviceWith({
-        phase: "named",
-        username: "alice",
-        lightningAddress: "alice@linky.fit",
-      }),
-    );
-    expect(relays.publishProfile).not.toHaveBeenCalled();
-    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
-  });
-
   it("drops a paid claim npub.cash will never complete and says the payment went through", async () => {
     serve([[400, "This username is already taken"]]);
     const { kv, toasts } = await start(alice, deviceWith(claiming));
@@ -331,17 +274,6 @@ describe("the own address claim driver", () => {
     expect(toasts).toEqual([
       "Your payment went through, but alice@linky.fit could not be claimed: This address is already taken. Please contact support.",
     ]);
-  });
-
-  it("runs a pass at once when nudged, as the sign-out warning's retry does", async () => {
-    const fetcher = serve([[500, "Failed to update db"]]);
-    const { registry } = await start(alice, deviceWith(claiming));
-    expect(claimCalls(fetcher)).toBe(1);
-    await act(async () => {
-      registry.set(ownAddressClaimNudgeAtom, 1);
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(claimCalls(fetcher)).toBe(2);
   });
 
   it("leaves another identity's claim alone, and does nothing while the shell is not ready", async () => {

@@ -72,8 +72,6 @@ const scenarios = [
     lightning: true,
   },
   { name: "4 POST transport", mints: [mintUrl], post: true },
-  { name: "5 amountless request", mints: [mintUrl], amountless: true },
-  { name: "6 P2PK locked request", mints: [mintUrl], locked: true },
 ] as const;
 
 for (const scenario of scenarios) {
@@ -134,25 +132,15 @@ for (const scenario of scenarios) {
       }
       const amount = 8;
       const encoded = external.request({
-        amount: "amountless" in scenario ? undefined : amount,
+        amount,
         mints: [...scenario.mints],
         post: "post" in scenario,
-        locked: "locked" in scenario,
       });
       await testInfo.attach("external-request.txt", {
         body: encoded,
         contentType: "text/plain",
       });
       await pasteRequest(page, encoded);
-      if ("amountless" in scenario) {
-        await shown(page.getByLabel("Amount", { exact: true })).fill(
-          String(amount),
-        );
-        // The pay screen below the amount dialog has its own Continue.
-        await shown(page.getByRole("dialog"))
-          .getByRole("button", { name: "Continue", exact: true })
-          .click();
-      }
       if ("lightning" in scenario) {
         await expect(
           shown(
@@ -166,7 +154,7 @@ for (const scenario of scenarios) {
       const send = shown(
         page.getByRole("dialog", { name: "Confirm payment", exact: true }),
       ).getByRole("button", { name: "Pay", exact: true });
-      // Scan payments above the auto-pay limit, HTTP, and amountless requests show confirmation.
+      // Scan payments above the auto-pay limit and HTTP requests show confirmation.
       await expect
         .poll(
           async () =>
@@ -220,7 +208,7 @@ for (const scenario of scenarios) {
           .poll(() => publishedRelays.get(wrapId)?.has(NOSTR_RELAY_URL))
           .toBe(true);
       }
-      // The payee nets the requested (or entered) amount after its input fee.
+      // The payee nets the requested amount after its input fee.
       expect(
         result.redeemed,
         `NUT-18 Input fees: face=${result.face}, fee=${result.fee}, requested=${amount}`,

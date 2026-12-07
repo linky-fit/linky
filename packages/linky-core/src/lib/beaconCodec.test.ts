@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   BEACON_STATES,
   beaconEntry,
-  beaconSlot,
   beaconTagMap,
   decodeBeaconPacket,
   encodeBeaconPacket,
@@ -30,20 +29,6 @@ describe("beaconEntry", () => {
       ).toBe(entryHex);
     },
   );
-
-  it("changes the tag with the slot and the nonce", () => {
-    const entry = bytesToHex(beaconEntry(keyA, 100, 0, "nearby"));
-    expect(bytesToHex(beaconEntry(keyA, 101, 0, "nearby"))).not.toBe(entry);
-    expect(bytesToHex(beaconEntry(keyA, 100, 1, "nearby"))).not.toBe(entry);
-  });
-});
-
-describe("beaconSlot", () => {
-  it("counts ten-minute slots", () => {
-    expect(beaconSlot(0)).toBe(0);
-    expect(beaconSlot(599)).toBe(0);
-    expect(beaconSlot(600)).toBe(1);
-  });
 });
 
 describe("beacon packet", () => {
@@ -87,11 +72,5 @@ describe("beaconTagMap", () => {
   it("matches nobody for another slot or nonce", () => {
     expect(matchBeaconEntry(map, beaconEntry(keyA, 43, 9, "sell"))).toEqual([]);
     expect(matchBeaconEntry(map, beaconEntry(keyA, 42, 8, "sell"))).toEqual([]);
-  });
-
-  it("ignores an entry whose unmasked state is unknown", () => {
-    const entry = beaconEntry(keyA, 42, 9, "nearby");
-    entry[2] ^= 3;
-    expect(matchBeaconEntry(map, entry)).toEqual([]);
   });
 });

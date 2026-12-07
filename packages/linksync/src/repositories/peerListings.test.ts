@@ -1,6 +1,5 @@
 import { Pubkey } from "@linky-fit/linkstr";
 import { linkyStore, runNow } from "../testing/linky";
-import { peerListingsIdFor } from "../model/ids";
 import { makePeerListingsRepository } from "./peerListings";
 
 const ME = Pubkey.make(
@@ -37,18 +36,6 @@ describe("peer listings repository", () => {
     expect(runNow(repository.ofReader(ME))).toEqual([
       record('{"cash":null}', 120),
     ]);
-  });
-
-  it("moves only the time of an unchanged document", () => {
-    const { store } = linkyStore();
-    const repository = makePeerListingsRepository(store);
-    runNow(repository.record(record('{"cash":"offer"}', 100)));
-    expect(runNow(repository.record(record('{"cash":"offer"}', 200)))).toBe(
-      true,
-    );
-    const row = runNow(repository.byId(peerListingsIdFor(ME, ALICE)));
-    expect(row?.publishedAtSec).toBe(200);
-    expect(row?.document).toBe('{"cash":"offer"}');
   });
 
   it("keeps each identity's reading apart", () => {

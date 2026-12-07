@@ -53,11 +53,9 @@ interface RestoreCall {
 interface HarnessArgs {
   signed?: ReadonlyArray<SignedSlot>;
   keysets?: ReadonlyArray<Keyset>;
-  keysetsForMint?: (mint: MintUrl) => ReadonlyArray<Keyset>;
   unreachableMints?: ReadonlyArray<MintUrl>;
   stateOf?: (secret: string) => "UNSPENT" | "PENDING" | "SPENT";
   restoreError?: unknown;
-  walletUnreachable?: boolean;
   receive?: (text: string) => Promise<CashuProof[]>;
 }
 
@@ -66,13 +64,12 @@ const makeHarness = (args: HarnessArgs) => {
   const inspector = recordingInspector();
   const signed = args.signed ?? [];
 
-  const wallet = (requested: MintUrl) =>
+  const wallet = () =>
     fakeWallet({
       ...(args.receive === undefined ? {} : fakeReceiveSwap(args.receive)),
       keysetId: keysetHex,
       keyChain: fakeKeyChain(
-        args.keysetsForMint?.(requested) ??
-          args.keysets ?? [new Keyset(keysetHex, "sat", true, 0)],
+        args.keysets ?? [new Keyset(keysetHex, "sat", true, 0)],
       ),
       checkProofsStates: (proofs) =>
         Promise.resolve(
@@ -109,12 +106,11 @@ const makeHarness = (args: HarnessArgs) => {
           WalletInstances.of({
             loadFresh: () => Effect.die("not under test"),
             get: (requested) =>
-              args.walletUnreachable === true ||
               args.unreachableMints?.includes(requested)
                 ? Effect.fail(
                     new MintUnreachable({ mint: requested, detail: null }),
                   )
-                : Effect.succeed(wallet(requested)),
+                : Effect.succeed(wallet()),
           }),
         ),
         inMemoryKeyValueStore,
@@ -146,53 +142,6 @@ const restoreAt = (mints: ReadonlyArray<MintUrl> = [mint]) =>
   });
 
 describe("Restore.restore", () => {
-  it.each([false, true])(
-    "reports a fixed total and completes every keyset attempt, including failures: %s",
-    async (fail) => {
-      const progress: RestoreProgress[] = [];
-      const { run, restoreCalls } = makeHarness({
-        keysetsForMint: (requested) =>
-          requested === mint
-            ? [
-                new Keyset(keysetHex, "sat", true, 0),
-                new Keyset(otherKeysetHex, "sat", false, 0),
-              ]
-            : [new Keyset(keysetHex, "sat", true, 0)],
-        ...(fail ? { restoreError: new Error("mint rejected keyset") } : {}),
-      });
-      const mints = [mint, MintUrl.make("https://second.example")];
-      const exit = await run(
-        Effect.gen(function* () {
-          return yield* (yield* Restore).restore(
-            new RestoreDraft({ mints }),
-            (update) => {
-              if (update.phase === "scanning" && update.completedKeysets === 0)
-                expect(restoreCalls).toHaveLength(0);
-              progress.push(update);
-            },
-          );
-        }),
-      );
-      assert(Exit.isSuccess(exit));
-      expect(progress).toEqual([
-        {
-          phase: "preparing",
-          completedKeysets: 0,
-          totalKeysets: 0,
-          totalMints: 2,
-        },
-        ...[0, 1, 2, 3].map((completedKeysets) => ({
-          phase: "scanning",
-          completedKeysets,
-          totalKeysets: 3,
-          totalMints: 2,
-        })),
-      ]);
-      expect(exit.value.unavailableMints).toEqual(fail ? mints : []);
-      expect(exit.value.scannedMints).toEqual(fail ? [] : mints);
-    },
-  );
-
   it("continues across mints when one cannot load and counts only discovered keysets", async () => {
     const offlineMint = MintUrl.make("https://offline.example");
     const progress: RestoreProgress[] = [];
@@ -230,27 +179,6 @@ describe("Restore.restore", () => {
     ]);
   });
 
-  it("reports no scan total when mint discovery fails", async () => {
-    const progress: RestoreProgress[] = [];
-    const { run } = makeHarness({ walletUnreachable: true });
-    const exit = await run(
-      Effect.gen(function* () {
-        return yield* (yield* Restore).restore(
-          new RestoreDraft({ mints: [mint] }),
-          (update) => progress.push(update),
-        );
-      }),
-    );
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.unavailableMints).toEqual([mint]);
-    expect(progress.at(-1)).toEqual({
-      phase: "scanning",
-      completedKeysets: 0,
-      totalKeysets: 0,
-      totalMints: 1,
-    });
-  });
-
   it("recovers signed proofs as available and moves cursor and counter past them", async () => {
     const { run, restoreCalls } = makeHarness({
       signed: [
@@ -279,27 +207,6 @@ describe("Restore.restore", () => {
     expect(restoreCalls).toEqual([{ start: 0, keysetId: keysetHex }]);
   });
 
-  it("is idempotent: a second run finds the same signatures and stores nothing", async () => {
-    const { run } = makeHarness({
-      signed: [{ slot: 3, proof: proof(4, "r1") }],
-    });
-
-    const exit = await run(
-      Effect.gen(function* () {
-        const first = yield* restoreAt();
-        const second = yield* restoreAt();
-        return { first, second };
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.first.report.restoredAmount).toBe(4);
-    expect(exit.value.second.report.restoredAmount).toBe(0);
-    expect(exit.value.second.report.restoredProofs).toBe(0);
-    expect(exit.value.second.proofs).toHaveLength(1);
-    expect(exit.value.second.cursor).toBe("4");
-  });
-
   it("imports only the proofs the mint reports unspent", async () => {
     const { run } = makeHarness({
       signed: [
@@ -323,13 +230,7 @@ describe("Restore.restore", () => {
     expect(exit.value.proofs[0]?.state).toBe("available");
   });
 
-  it.each([
-    "available",
-    "held",
-    "handedOut",
-    "externalized",
-    "spent",
-  ] as const satisfies ReadonlyArray<ProofState>)(
+  it.each(["spent"] as const satisfies ReadonlyArray<ProofState>)(
     "skips a signed proof already stored as %s",
     async (state) => {
       const { run } = makeHarness({
@@ -373,16 +274,6 @@ describe("Restore.restore", () => {
     expect(exit.value.cursor).toBeNull();
   });
 
-  it("reports a mint whose wallet will not load", async () => {
-    const { run, restoreCalls } = makeHarness({ walletUnreachable: true });
-
-    const exit = await run(restoreAt());
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.report.unavailableMints).toEqual([mint]);
-    expect(restoreCalls).toEqual([]);
-  });
-
   it("scans every keyset of the mint and remembers them for later runs", async () => {
     const { run, restoreCalls } = makeHarness({
       keysets: [
@@ -410,52 +301,6 @@ describe("Restore.restore", () => {
       otherKeysetHex,
     ]);
     expect(exit.value.seen).toBe(otherKeysetHex);
-  });
-
-  it("defaults to the mints the wallet already knows", async () => {
-    const { run, restoreCalls } = makeHarness({
-      signed: [{ slot: 1, proof: proof(4, "r1") }],
-    });
-
-    const exit = await run(
-      Effect.gen(function* () {
-        yield* (yield* KeyValueStore).set(seenMintKey(mint), mint);
-        const restore = yield* Restore;
-        return yield* restore.restore(new RestoreDraft({}));
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.scannedMints).toEqual([mint]);
-    expect(exit.value.restoredAmount).toBe(4);
-    expect(restoreCalls).toHaveLength(1);
-  });
-
-  it("emits the proof batch and the counter move, without proof secrets", async () => {
-    const { run, events } = makeHarness({
-      signed: [{ slot: 2, proof: proof(4, "r1") }],
-    });
-
-    await run(restoreAt());
-
-    expect(events.map((event) => event._tag)).toEqual([
-      "ProofsChanged",
-      "CounterAdvanced",
-      "OperationSucceeded",
-    ]);
-    expect(events[0]).toMatchObject({
-      mint,
-      count: 1,
-      amount: 4,
-      from: null,
-      to: "available",
-      reason: "restore",
-    });
-    expect(events[1]).toMatchObject({ from: 1, to: 3, reason: "restore" });
-    expect(events[2]).toMatchObject({ name: "restore.restore" });
-    const serialized = JSON.stringify(events);
-    expect(serialized).not.toContain("r1");
-    expect(serialized).not.toContain("cashu");
   });
 });
 

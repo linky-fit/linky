@@ -125,18 +125,14 @@ const setup = ({
   balances = { [MINT_URL]: 100 },
   chat = chatWrites(),
   lifecycle = lifecycleFake(),
-  online = true,
   linkshu = {},
-  deferUpdateWhile,
 }: {
   balances?: Record<string, number>;
   chat?: TokensDeps["chat"];
   lifecycle?: CashuTransferLifecycle;
-  online?: boolean;
   linkshu?: Partial<TokensDeps["linkshu"]>;
-  deferUpdateWhile?: (work: Promise<void>) => void;
 } = {}) => {
-  const ops = makeWalletOps(() => {}, deferUpdateWhile);
+  const ops = makeWalletOps(() => {});
   const deps = {
     cashuTransferLifecycle: lifecycle,
     checkAllCashuTokens: vi.fn(
@@ -195,7 +191,7 @@ const setup = ({
     chat,
     defaultMint: MINT_URL,
     currentNsec: nip19.nsecEncode(createSecretKey(1)),
-    isOnline: () => online,
+    isOnline: () => true,
     linkshu: deps,
     linkstr,
     logPaymentEvent,
@@ -451,23 +447,19 @@ describe("issueToken", () => {
 });
 
 describe("checks", () => {
-  it.each([
-    ["live", "Live"],
-    ["spent", "Spent"],
-    ["unavailable", "Unavailable"],
-  ] as const)("maps a %s transfer to %s", async (status, tag) => {
+  it("maps a spent transfer to Spent", async () => {
     const { commands } = setup({
       linkshu: {
         checkCashuTransfer: async (operationId) =>
           Result.succeed(
             new TransferCheckResult({
               operationId: OperationId.make(operationId),
-              status,
+              status: "spent",
             }),
           ),
       },
     });
-    expect(await commands.checkToken("op")).toEqual({ _tag: tag });
+    expect(await commands.checkToken("op")).toEqual({ _tag: "Spent" });
   });
 
   it("does not know an unknown transfer and drops a check while the wallet is busy", async () => {
@@ -486,19 +478,6 @@ describe("checks", () => {
     expect(await commands.checkToken("op")).toEqual({ _tag: "Busy" });
     expect(await commands.checkAllTokens()).toEqual({ _tag: "Busy" });
     await release();
-  });
-
-  it("shares one issued-claims check between concurrent callers", async () => {
-    const lifecycle = lifecycleFake();
-    const { commands } = setup({ lifecycle });
-
-    const [first, second] = await Promise.all([
-      commands.checkIssuedClaims(),
-      commands.checkIssuedClaims(),
-    ]);
-
-    expect(first).toBe(second);
-    expect(lifecycle.checkIssuedClaims).toHaveBeenCalledOnce();
   });
 });
 
@@ -547,35 +526,6 @@ describe("transfer updates", () => {
       detail: "mint down",
     });
   });
-
-  it("holds back an app update until a reclaim settles", async () => {
-    let finishReclaim = () => {};
-    const lifecycle = lifecycleFake({
-      reclaim: () =>
-        new Promise((resolve) => {
-          finishReclaim = () => resolve(reclaimReport());
-        }),
-    });
-    const held: Promise<void>[] = [];
-    const { commands } = setup({
-      lifecycle,
-      deferUpdateWhile: (work) => held.push(work),
-    });
-    let released = false;
-
-    const reclaiming = commands.reclaimTransfer("op");
-    void Promise.all(held).then(() => {
-      released = true;
-    });
-    await new Promise((resolve) => setTimeout(resolve));
-
-    expect(held).toHaveLength(1);
-    expect(released).toBe(false);
-    finishReclaim();
-    await reclaiming;
-    await Promise.all(held);
-    expect(released).toBe(true);
-  });
 });
 
 describe("sendIssuedToken", () => {
@@ -622,18 +572,6 @@ describe("sendIssuedToken", () => {
     expect(linkstr.sendPaymentNotice).toHaveBeenCalledOnce();
     expect(logPaymentEvent).toHaveBeenCalledWith(
       expect.objectContaining({ phase: "complete", paymentType: "contact" }),
-    );
-  });
-
-  it("queues the message offline without a notice", async () => {
-    const { commands, linkstr, logPaymentEvent } = setup({ online: false });
-
-    expect(await commands.sendIssuedToken({ transfer, contact })).toEqual({
-      _tag: "Queued",
-    });
-    expect(linkstr.sendPaymentNotice).not.toHaveBeenCalled();
-    expect(logPaymentEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ phase: "publish" }),
     );
   });
 

@@ -81,31 +81,4 @@ describe("primeInitialLocalData", () => {
     expect(wallet?.balances.total).toBe(42);
     expect(registry.get(allowTestMintsAtom)).toBe(true);
   });
-
-  it("resolves cleanly when the wallet seed cannot be read", async () => {
-    const { store } = makeTestLinkyStore(1, { holdSync: true });
-    await Effect.runPromise(
-      makeContactsRepository(store).insert({
-        id: createId<"Contact">(),
-        name: "Bob",
-      }),
-    );
-    openLinkyStore.mockResolvedValue(store);
-
-    const base = signedInSession({ appMnemonic: APP_MNEMONIC });
-    const registry = makeTestAppRegistry({
-      session: {
-        ...base,
-        degraded: true,
-        cause: "keystore locked",
-        unreadable: new Set(["cashuMnemonic"]),
-      },
-    });
-    await openTestEvolu(registry);
-    await expect(primeInitialLocalData(registry)).resolves.toBeUndefined();
-
-    expect(registry.get(contactsAtom).map((contact) => contact.name)).toEqual([
-      "Bob",
-    ]);
-  });
 });

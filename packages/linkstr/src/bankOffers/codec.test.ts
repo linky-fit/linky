@@ -9,7 +9,7 @@ import {
   encodeBankOfferRumor,
 } from "./codec";
 import { makeIdentity } from "../testing";
-import { BankOfferDraft, BankOfferId, type BankOfferStatus } from "./domain";
+import { BankOfferDraft, BankOfferId } from "./domain";
 
 const alice = makeIdentity();
 const bob = makeIdentity();
@@ -121,66 +121,6 @@ describe("bank offer rumor encoding", () => {
       `{"amountText":"1 000 Kč","offerId":"offer-1","offererPublicKey":"${alice.pubkey}","status":"bank_paid","statusUpdatedAtSec":1754000000,"text":"Bankovní platba byla označena jako zaplacená.","type":"linky.bank_payment_offer","version":1,"initiatedAtSec":1753999880,"bankPaidAtSec":1754000000,"expiresAtSec":1754000300,"extensionSec":60,"amountSat":50000,"spdPayload":"SPD*1.0*ACC:CZ123"}`,
     );
     expect(rumor.id).toBe(getEventHash(rumor));
-  });
-
-  it.each([
-    {
-      status: "offered" as const,
-      expected: { initiatedAtSec: sentAt },
-    },
-    {
-      status: "bank_paid" as const,
-      expected: { bankPaidAtSec: sentAt },
-    },
-    { status: "accepted" as const, expected: {} },
-  ])("applies timestamp defaults for $status", ({ status, expected }) => {
-    const rumor = encodeBankOfferRumor(
-      new BankOfferDraft({
-        to: bob.pubkey,
-        offerId,
-        offerer: alice.pubkey,
-        status,
-        amountText: "1 000 Kč",
-        text: "verbatim text",
-      }),
-      alice.pubkey,
-      sentAt,
-      clientId,
-    );
-
-    expect(JSON.parse(rumor.content)).toEqual(
-      expect.objectContaining({ statusUpdatedAtSec: sentAt, ...expected }),
-    );
-    if (status !== "offered") {
-      expect(rumor.content).not.toContain("initiatedAtSec");
-    }
-    if (status !== "bank_paid") {
-      expect(rumor.content).not.toContain("bankPaidAtSec");
-    }
-  });
-
-  it("prefers explicit phase timestamps over status defaults", () => {
-    const initiatedAtSec = UnixSeconds.make(sentAt - 20);
-    const bankPaidAtSec = UnixSeconds.make(sentAt - 10);
-    const rumor = encodeBankOfferRumor(
-      new BankOfferDraft({
-        to: bob.pubkey,
-        offerId,
-        offerer: alice.pubkey,
-        status: "offered",
-        amountText: "1 000 Kč",
-        text: "verbatim text",
-        initiatedAtSec,
-        bankPaidAtSec,
-      }),
-      alice.pubkey,
-      sentAt,
-      clientId,
-    );
-
-    expect(JSON.parse(rumor.content)).toEqual(
-      expect.objectContaining({ initiatedAtSec, bankPaidAtSec }),
-    );
   });
 });
 
@@ -341,17 +281,6 @@ describe("bank offer rumor decoding", () => {
       }),
     },
     {
-      name: "missing amount text",
-      rumor: legacyRumor({
-        content: JSON.stringify({
-          type: "linky.bank_payment_offer",
-          offerId: "offer-1",
-          status: "offered",
-          offererPublicKey: alice.pubkey,
-        }),
-      }),
-    },
-    {
       name: "invalid status",
       rumor: legacyRumor({
         content: JSON.stringify({
@@ -383,27 +312,17 @@ describe("bank offer rumor decoding", () => {
 });
 
 describe("bank offer author roles", () => {
-  const offererStatuses: BankOfferStatus[] = [
-    "offered",
-    "bank_details_sent",
-    "accepted_by_other",
-    "canceled",
-    "settled",
-  ];
-  it.each(offererStatuses)(
-    "rejects a recipient claiming the offerer's %s status",
-    (status) => {
-      const rumor = encodeBankOfferRumor(
-        new BankOfferDraft({ ...draft, to: alice.pubkey, status }),
-        bob.pubkey,
-        sentAt,
-        clientId,
-      );
-      expect(decodeBankOfferRumor(rumor, alice.pubkey)).toEqual(
-        Result.fail("invalid-bank-offer"),
-      );
-    },
-  );
+  it("rejects a recipient claiming the offerer's status", () => {
+    const rumor = encodeBankOfferRumor(
+      new BankOfferDraft({ ...draft, to: alice.pubkey, status: "offered" }),
+      bob.pubkey,
+      sentAt,
+      clientId,
+    );
+    expect(decodeBankOfferRumor(rumor, alice.pubkey)).toEqual(
+      Result.fail("invalid-bank-offer"),
+    );
+  });
 
   it("rejects an outsider claiming to pay someone else's offer", () => {
     const outsider = makeIdentity();

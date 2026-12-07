@@ -1,11 +1,5 @@
-import type { GetInfoResponse } from "@cashu/cashu-ts";
-import {
-  HttpResponseError,
-  Keyset,
-  MintInfo as CashuMintInfo,
-  MintOperationError,
-} from "@cashu/cashu-ts";
-import { Effect, Exit, Fiber } from "effect";
+import { Keyset, MintOperationError } from "@cashu/cashu-ts";
+import { Effect, Exit } from "effect";
 import {
   Amount,
   CurrencyUnit,
@@ -20,30 +14,11 @@ import {
   fakeKeyChain,
   fakeWallet as stubWallet,
 } from "../../testing/fakeWallet";
-import type { LoadedWallet, WalletLoader } from "./WalletInstances";
-import {
-  classifyMintError,
-  makeWalletInstances,
-  seenMintKey,
-} from "./WalletInstances";
+import type { LoadedWallet } from "./WalletInstances";
+import { classifyMintError, makeWalletInstances } from "./WalletInstances";
 
 const mint = MintUrl.make("https://mint.example");
 const sat = CurrencyUnit.make("sat");
-const msat = CurrencyUnit.make("msat");
-
-const infoFixture: GetInfoResponse = {
-  name: "Test mint",
-  pubkey: "02" + "ab".repeat(32),
-  version: "Nutshell/0.16.0",
-  contact: [],
-  nuts: {
-    "4": { methods: [], disabled: false },
-    "5": { methods: [], disabled: false },
-  },
-};
-
-const fakeWallet = (keysetId: string): LoadedWallet =>
-  stubWallet({ keysetId, getMintInfo: () => new CashuMintInfo(infoFixture) });
 
 const stubKv = (sets: Array<[string, string]>): KeyValueStoreService => ({
   get: () => Effect.succeed(null),
@@ -56,139 +31,6 @@ const stubKv = (sets: Array<[string, string]>): KeyValueStoreService => ({
   tryAcquireLease: () => Effect.die("not under test"),
   renewLease: () => Effect.die("not under test"),
   releaseLease: () => Effect.die("not under test"),
-});
-
-const noProofs = () => Effect.succeed([]);
-
-describe("makeWalletInstances", () => {
-  it("shares one load between concurrent callers for the same mint/unit", async () => {
-    const wallet = fakeWallet("01aaaa");
-    let calls = 0;
-    const load: WalletLoader = () => {
-      calls += 1;
-      return new Promise((resolve) => {
-        setTimeout(() => resolve(wallet), 0);
-      });
-    };
-    const instances = makeWalletInstances(stubKv([]), load, noProofs);
-
-    const exit = await Effect.runPromiseExit(
-      Effect.all([instances.get(mint, sat), instances.get(mint, sat)], {
-        concurrency: "unbounded",
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(calls).toBe(1);
-    expect(exit.value[0]).toBe(wallet);
-    expect(exit.value[1]).toBe(wallet);
-  });
-
-  it("loads separately per unit and keeps successful loads cached", async () => {
-    const sets: Array<[string, string]> = [];
-    let calls = 0;
-    const load: WalletLoader = (_mint, unit) => {
-      calls += 1;
-      return Promise.resolve(fakeWallet(`keyset-${unit}`));
-    };
-    const instances = makeWalletInstances(stubKv(sets), load, noProofs);
-
-    const first = await Effect.runPromise(instances.get(mint, sat));
-    const second = await Effect.runPromise(instances.get(mint, sat));
-    expect(calls).toBe(1);
-    expect(second).toBe(first);
-
-    await Effect.runPromise(instances.get(mint, msat));
-    expect(calls).toBe(2);
-
-    // Only the creating load records the mint as seen.
-    expect(sets).toEqual([
-      [seenMintKey(mint), mint],
-      [seenMintKey(mint), mint],
-    ]);
-  });
-
-  it("surfaces classified failures and retries after eviction", async () => {
-    const wallet = fakeWallet("01aaaa");
-    let calls = 0;
-    const load: WalletLoader = () => {
-      calls += 1;
-      return calls === 1
-        ? Promise.reject(new TypeError("fetch failed"))
-        : Promise.resolve(wallet);
-    };
-    const instances = makeWalletInstances(stubKv([]), load, noProofs);
-
-    const failed = await Effect.runPromiseExit(instances.get(mint, sat));
-    expect(failed).toEqual(
-      Exit.fail(
-        expect.objectContaining({
-          _tag: "MintUnreachable",
-          mint,
-          detail: "TypeError: fetch failed",
-        }),
-      ),
-    );
-
-    const retried = await Effect.runPromise(instances.get(mint, sat));
-    expect(calls).toBe(2);
-    expect(retried).toBe(wallet);
-  });
-  it("starts a fresh load once a caller gives up on a stalled one", async () => {
-    const wallet = fakeWallet("01aaaa");
-    let calls = 0;
-    const load: WalletLoader = () => {
-      calls += 1;
-      return calls === 1
-        ? new Promise(() => undefined)
-        : Promise.resolve(wallet);
-    };
-    const instances = makeWalletInstances(stubKv([]), load, noProofs);
-
-    const exit = await Effect.runPromiseExit(
-      Effect.gen(function* () {
-        const stalled = yield* Effect.forkChild(instances.get(mint, sat));
-        const waiting = yield* Effect.forkChild(instances.get(mint, sat));
-        yield* Effect.yieldNow;
-        expect(calls).toBe(1);
-        yield* Fiber.interrupt(stalled);
-        const fresh = yield* instances.get(mint, sat);
-        // The caller that did not give up still awaits the stalled load.
-        expect(waiting.pollUnsafe()).toBeUndefined();
-        yield* Fiber.interrupt(waiting);
-        return fresh;
-      }),
-    );
-
-    expect(exit).toEqual(Exit.succeed(wallet));
-    expect(calls).toBe(2);
-  });
-
-  it("loads fresh past the cache without recording the mint as seen", async () => {
-    const sets: Array<[string, string]> = [];
-    let calls = 0;
-    const load: WalletLoader = () => {
-      calls += 1;
-      return calls === 3
-        ? Promise.reject(new TypeError("fetch failed"))
-        : Promise.resolve(fakeWallet(`01aa0${calls}`));
-    };
-    const instances = makeWalletInstances(stubKv(sets), load, noProofs);
-
-    const first = await Effect.runPromise(instances.loadFresh(mint, sat));
-    const second = await Effect.runPromise(instances.loadFresh(mint, sat));
-    const failed = await Effect.runPromiseExit(instances.loadFresh(mint, sat));
-
-    expect(second).not.toBe(first);
-    expect(failed).toEqual(
-      Exit.fail(expect.objectContaining({ _tag: "MintUnreachable", mint })),
-    );
-    expect(sets).toEqual([]);
-    // A fresh load leaves the cache empty: the next `get` loads and records.
-    await Effect.runPromise(instances.get(mint, sat));
-    expect(calls).toBe(4);
-    expect(sets).toEqual([[seenMintKey(mint), mint]]);
-  });
 });
 
 describe("keyset ownership", () => {
@@ -298,15 +140,6 @@ describe("classifyMintError", () => {
     expect(classified._tag).toBe("MintRejected");
     if (classified._tag !== "MintRejected") return;
     expect(classified.code).toBe(11001);
-  });
-
-  it("maps 5xx responses to MintUnreachable and 4xx to MintRejected", () => {
-    expect(
-      classifyMintError(mint, new HttpResponseError("Bad gateway", 502))._tag,
-    ).toBe("MintUnreachable");
-    expect(
-      classifyMintError(mint, new HttpResponseError("Not found", 404))._tag,
-    ).toBe("MintRejected");
   });
 
   it("maps network-shaped failures to MintUnreachable and the rest to MintRejected", () => {

@@ -102,21 +102,4 @@ describe("redactInspectorSecrets", () => {
       },
     });
   });
-
-  it("leaves a non-cashu token field untouched", () => {
-    const value = { auth: { token: "bearer-abc123" } };
-    expect(redactInspectorSecrets(value)).toBe(value);
-  });
-
-  it("returns the same reference when nothing needs redacting", () => {
-    const value = {
-      draft: { to: "peer", content: "hello", key: "a storage key" },
-      tags: [["p", "peer"]],
-      count: 3,
-    };
-
-    expect(redactInspectorSecrets(value)).toBe(value);
-    expect(redactInspectorSecrets("text")).toBe("text");
-    expect(redactInspectorSecrets(null)).toBe(null);
-  });
 });

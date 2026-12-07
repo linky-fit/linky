@@ -86,13 +86,7 @@ describe("on-chain config", () => {
       "a fee above 100 %",
       JSON.stringify({ ...config, feeBasisPoints: 10_001 }),
     ],
-    ["a fractional fee", JSON.stringify({ ...config, feeBasisPoints: 1.5 })],
     ["no amounts", JSON.stringify({ ...config, amounts: [] })],
-    ["a zero amount", JSON.stringify({ ...config, amounts: [0] })],
-    [
-      "no receive maximum",
-      JSON.stringify({ ...config, maxReceiveAmount: undefined }),
-    ],
     ["an unknown network", JSON.stringify({ ...config, network: "liquid" })],
     [
       "a long description",

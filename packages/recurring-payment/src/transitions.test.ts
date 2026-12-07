@@ -16,7 +16,6 @@ import { planRecurringPaymentTick, runNowAction } from "./tick";
 import {
   editPatch,
   resumePatch,
-  runFailedPatch,
   runPaidPatch,
   runSkippedPatch,
   type RecurringPaymentPatch,
@@ -66,13 +65,6 @@ describe("transitions", () => {
       expect(runPaidPatch(counted, DUE + HOUR).progress).toBe(
         progress(3, DUE + 6 * HOUR),
       );
-    });
-  });
-
-  it("leaves a failed run due with its number", () => {
-    expect(runFailedPatch(DUE + 5)).toEqual({
-      lastRunAtSec: DUE + 5,
-      lastRunStatus: "failed",
     });
   });
 

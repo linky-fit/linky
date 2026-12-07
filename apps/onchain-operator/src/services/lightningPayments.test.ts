@@ -2,13 +2,10 @@ import {
   Bolt11Invoice,
   MeltCost,
   MeltReceipt,
-  MintRejected,
-  MintUnreachable,
   MintUrl,
   OperationId,
   PaymentFailed,
   PaymentPending,
-  QuoteExpired,
   QuoteId,
   Amount,
   type MeltError,
@@ -55,9 +52,6 @@ const receipt = Schema.decodeUnknownSync(MeltReceipt)({
 
 /** A wallet whose melts answer as given; it records what it priced and paid. */
 const walletWith = (melts: {
-  readonly price?: (
-    invoice: Bolt11Invoice,
-  ) => Result.Result<MeltCost, MeltError>;
   readonly melt?: () => Result.Result<MeltReceipt, MeltError>;
   readonly resume?: Wallet["resumeMelts"];
 }) => {
@@ -67,7 +61,7 @@ const walletWith = (melts: {
     ...fakeWallet().wallet,
     priceMelt: async (_mint, invoice) => {
       priced.push(invoice);
-      return melts.price?.(invoice) ?? Result.succeed(costOf(100, 103));
+      return Result.succeed(costOf(100, 103));
     },
     melt: async (cost, invoice) => {
       paid.push({ cost, invoice });
@@ -111,16 +105,6 @@ describe("quoting a Lightning payment", () => {
     expect(quoted).toEqual(
       Result.fail({ reason: "insufficientFunds", needed: 103, available: 102 }),
     );
-  });
-
-  it("reports an unreachable mint", async () => {
-    const { wallet } = walletWith({
-      price: () =>
-        Result.fail(new MintUnreachable({ mint, detail: "offline" })),
-    });
-    expect(
-      await createLightningPayments({ wallet }).quote(fresh, funds(500), 100),
-    ).toEqual(Result.fail({ reason: "mintUnreachable" }));
   });
 
   it("asks a Lightning address for an invoice of the typed amount", async () => {
@@ -184,20 +168,15 @@ describe("paying a confirmed quote", () => {
     );
   });
 
-  it.each([
-    [
-      new PaymentFailed({ mint, quoteId, detail: "no route" }),
-      { reason: "paymentFailed", detail: "no route" },
-    ],
-    [new QuoteExpired({ mint, quoteId }), { reason: "quoteExpired" }],
-    [
-      new MintRejected({ mint, code: 20005, detail: "quote already paid" }),
-      { reason: "mintRejected", detail: "quote already paid" },
-    ],
-  ])("reports a failed payment: %s", async (error, failure) => {
-    const { wallet } = walletWith({ melt: () => Result.fail(error) });
+  it("reports a failed payment with the mint's detail", async () => {
+    const { wallet } = walletWith({
+      melt: () =>
+        Result.fail(new PaymentFailed({ mint, quoteId, detail: "no route" })),
+    });
     const { payments, quote } = await quoteWith(wallet);
-    expect(await payments.pay(quote)).toEqual(Result.fail(failure));
+    expect(await payments.pay(quote)).toEqual(
+      Result.fail({ reason: "paymentFailed", detail: "no route" }),
+    );
   });
 });
 

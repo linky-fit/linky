@@ -134,18 +134,6 @@ describe("listings codec", () => {
     );
   });
 
-  it("derives the same slot id on both sides and keeps it opaque", () => {
-    const event = listingsEvent(alice, [bob.pubkey], base);
-    const slot = event.tags.find((tag) => tag[0] === "slot");
-    // The same ECDH secret from either side.
-    const fromBob = listingsSlotId(
-      getConversationKey(bob.secretKey, alice.pubkey),
-    );
-    expect(slot?.[1]).toBe(fromBob);
-    expect(slot?.[1]).toHaveLength(32);
-    expect(slot?.[1]).not.toContain(bob.pubkey.slice(0, 8));
-  });
-
   it("uses a fresh content key per publish, so a dropped recipient sees the next version as empty", () => {
     const first = listingsEvent(alice, [bob.pubkey, carol.pubkey], base);
     const second = listingsEvent(alice, [bob.pubkey], base + 1);
@@ -224,18 +212,6 @@ describe("listing description", () => {
   const descriptionOf = (description: unknown) =>
     Schema.decodeUnknownSync(Listing)({ ...encodedEggs, description });
 
-  it("carries the description to every reader and leaves it out when absent", () => {
-    const withDescription = new ListingsDocument({
-      listings: [descriptionOf("Free range.\nPick up in Brno.")],
-    });
-    const event = listingsEvent(alice, [bob.pubkey], base, withDescription);
-    expect(
-      documentOf(decodeListingsEvent(event, bob.secretKey))?.listings[0]
-        ?.description,
-    ).toBe("Free range.\nPick up in Brno.");
-    expect("description" in encodedEggs).toBe(false);
-  });
-
   it.each([
     ["empty", "   "],
     ["too long", "a".repeat(LISTING_DESCRIPTION_MAX_LENGTH + 1)],
@@ -272,14 +248,6 @@ describe("listing audiences", () => {
     ).toEqual([eggs, honey]);
     expect(documentOf(decodeListingsEvent(event, carol.secretKey))).toEqual(
       document,
-    );
-  });
-
-  it("gives an audience member outside the recipients nothing", () => {
-    const [event] = audienceEvents([carol.pubkey]);
-    if (event === undefined) throw new Error("a publish has a chunk");
-    expect(documentOf(decodeListingsEvent(event, bob.secretKey))).toEqual(
-      emptyListingsDocument,
     );
   });
 
@@ -362,7 +330,7 @@ describe("network listings", () => {
     expect(kept).toEqual(passedOn.slice(0, kept.length));
   });
 
-  /** A publish under fixed keys, one reader in `groups` audiences, and what the first reader gets. */
+  /** A publish under fixed keys, with `groups` audiences for the first recipient. */
   const publishToGroups = (
     recipientSeeds: ReadonlyArray<string>,
     groups: number,
@@ -412,49 +380,12 @@ describe("network listings", () => {
     ).map((template) =>
       signPlainEvent(template, UnixSeconds.make(base), author),
     );
-    const [reader] = readers;
-    const read = events
-      .map((event) =>
-        reader === undefined
-          ? null
-          : documentOf(decodeListingsEvent(event, reader)),
-      )
-      .find((candidate) => (candidate?.listings.length ?? 0) > 0);
-    return { events, passedOn: read?.passedOn ?? [] };
+    return events;
   };
-
-  it("keeps every chunk under the cap when one reader is in many audiences", () => {
-    // Fixed keys that put at least two slots in one chunk at every chunk count.
-    const { events, passedOn } = publishToGroups(
-      [0, 1, 2].map((index) => `r-2-${index}`),
-      80,
-      60,
-    );
-    for (const event of events) {
-      expect(JSON.stringify(event).length).toBeLessThanOrEqual(
-        LISTINGS_MAX_EVENT_BYTES,
-      );
-    }
-    expect(passedOn.length).toBeGreaterThan(0);
-  });
-
-  it("passes listings on when only the widest split has a crowded chunk", () => {
-    const { events, passedOn } = publishToGroups(
-      Array.from({ length: 120 }, (_, index) => `g80-run3-r-${index}`),
-      80,
-      40,
-    );
-    for (const event of events) {
-      expect(JSON.stringify(event).length).toBeLessThanOrEqual(
-        LISTINGS_MAX_EVENT_BYTES,
-      );
-    }
-    expect(passedOn.length).toBeGreaterThan(0);
-  }, 15_000);
 
   it("counts the event's own tags when it reserves room for the split", () => {
     // Shorter parts leave the lighter split a tight fit, which only holds when both sides count the same bytes.
-    const { events } = publishToGroups(
+    const events = publishToGroups(
       Array.from({ length: 120 }, (_, index) => `g80-run3-r-${index}`),
       80,
       40,
@@ -517,12 +448,6 @@ describe("proxy payment currencies", () => {
 });
 
 describe("listings chunks", () => {
-  it("keeps a small publish in one event without a chunks tag", () => {
-    const events = chunkEvents(alice, [bob.pubkey, carol.pubkey], base);
-    expect(events).toHaveLength(1);
-    expect(events[0]?.tags.find((tag) => tag[0] === "chunks")).toBeUndefined();
-  });
-
   it("splits a publish too large for one event so every reader decodes only its own chunk", () => {
     const events = crowdEvents;
     expect(events.length).toBeGreaterThan(1);

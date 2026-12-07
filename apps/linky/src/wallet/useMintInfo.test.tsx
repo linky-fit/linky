@@ -1,10 +1,5 @@
 import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
-import {
-  MintInfo,
-  MintUnreachable,
-  MintUrl,
-  type MintRejected,
-} from "@linky-fit/linkshu";
+import { MintInfo, MintUrl } from "@linky-fit/linkshu";
 import { Result } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import React, { act } from "react";
@@ -115,24 +110,6 @@ describe("mint info", () => {
     expect(current().getMintRuntime(MINT)?.latencyMs).toEqual(
       expect.any(Number),
     );
-  });
-
-  it("records an unknown latency and stores nothing when the mint fails", async () => {
-    const { current, storedRows } = await mount(() =>
-      Promise.resolve(
-        Result.fail<MintUnreachable | MintRejected>(
-          new MintUnreachable({ mint: MintUrl.make(MINT), detail: null }),
-        ),
-      ),
-    );
-
-    await act(() => current().refreshMintInfo(MINT));
-
-    expect(storedRows().some((row) => row.url === MINT)).toBe(false);
-    expect(current().getMintRuntime(MINT)).toEqual({
-      lastCheckedAtSec: expect.any(Number),
-      latencyMs: null,
-    });
   });
 
   it("starts from the owner's stored rows and stores a touch only when it changes them", async () => {

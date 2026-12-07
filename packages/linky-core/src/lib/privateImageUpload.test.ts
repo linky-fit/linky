@@ -1,41 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  chatAttachmentErrorKey,
-  decryptPrivateImageMessage,
-  sha256Hex,
-} from "./privateImageMessage";
-import {
-  getChatAttachmentRejection,
-  makePrivateFileUpload,
-} from "./privateImageUpload";
-
-describe("chat attachment size checks", () => {
-  const fileOfSize = (bytes: number, name: string, type: string) =>
-    new File([new Uint8Array(bytes)], name, { type });
-
-  it("accepts a PDF up to 2 MB and rejects a larger one", () => {
-    expect(
-      getChatAttachmentRejection(
-        fileOfSize(2 * 1024 * 1024, "a.pdf", "application/pdf"),
-      ),
-    ).toBeNull();
-    expect(
-      getChatAttachmentRejection(
-        fileOfSize(2 * 1024 * 1024 + 1, "a.pdf", "application/pdf"),
-      ),
-    ).toBe("chatPdfTooLarge");
-    expect(
-      getChatAttachmentRejection(fileOfSize(1, "a.txt", "text/plain")),
-    ).toBe("chatAttachmentUnsupported");
-  });
-
-  it("maps pipeline size errors to i18n keys", () => {
-    expect(chatAttachmentErrorKey(new Error("chat-image-too-large"))).toBe(
-      "chatImageTooLarge",
-    );
-    expect(chatAttachmentErrorKey(new Error("upload-failed:413"))).toBeNull();
-  });
-});
+import { decryptPrivateImageMessage, sha256Hex } from "./privateImageMessage";
+import { makePrivateFileUpload } from "./privateImageUpload";
 
 describe("the private file upload", () => {
   const secretKey = new Uint8Array(32).fill(7);
@@ -97,47 +62,5 @@ describe("the private file upload", () => {
     const uploaded = stored.get(image.url);
     expect(uploaded && sha256Hex(uploaded)).toBe(image.encryptedSha256);
     expect(uploaded?.includes(251)).toBe(false);
-  });
-
-  it("sends a PDF as it is, with its name, and never decodes it as an image", async () => {
-    const stored = new Map<string, Uint8Array>();
-    blossom(stored);
-    const decodeImage = vi.fn();
-    const pdf = new TextEncoder().encode("%PDF-1.4 smoke");
-    const image = await makePrivateFileUpload({
-      decodeImage,
-      blossom: { url: "https://blossom.test", proxyUrl: () => null },
-    })(picked(pdf, "invoice.pdf", "application/pdf"), {
-      privateKey: secretKey,
-    });
-
-    expect(decodeImage).not.toHaveBeenCalled();
-    expect(image).toMatchObject({
-      fileType: "application/pdf",
-      fileName: "invoice.pdf",
-    });
-    const decrypted = await decryptPrivateImageMessage(image);
-    expect(new Uint8Array(await decrypted.arrayBuffer())).toEqual(pdf);
-  });
-
-  it("refuses an image whose JPEG never fits", async () => {
-    blossom(new Map());
-    const huge = new Uint8Array(3 * 1024 * 1024);
-    const upload = makePrivateFileUpload({
-      decodeImage: async () => ({
-        width: 4000,
-        height: 3000,
-        toJpeg: async () => ({
-          size: huge.byteLength,
-          bytes: async () => huge,
-        }),
-      }),
-      blossom: { url: "https://blossom.test", proxyUrl: () => null },
-    });
-    await expect(
-      upload(picked(new Uint8Array(1), "a.png", "image/png"), {
-        privateKey: secretKey,
-      }),
-    ).rejects.toThrow("chat-image-too-large");
   });
 });
