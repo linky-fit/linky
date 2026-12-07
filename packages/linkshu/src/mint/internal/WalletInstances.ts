@@ -131,6 +131,15 @@ export interface LoadedWallet {
     count: number,
     config?: RestoreConfig,
   ): Promise<{ proofs: Proof[]; lastCounterWithSignature?: number }>;
+  /**
+   * NUT-09 probe for collision recovery: returns the highest signed counter in
+   * `[start, start + count)` without unblinding any proofs.
+   */
+  probeLastSignedCounter?(
+    start: number,
+    count: number,
+    keysetId: string,
+  ): Promise<number | null>;
   /** `restore` in `batchSize` steps until `gapLimit` positions come back empty. */
   batchRestore(
     gapLimit?: number,
