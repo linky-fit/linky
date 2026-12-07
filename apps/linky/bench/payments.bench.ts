@@ -1,7 +1,5 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { OutputData, type Proof } from "@cashu/cashu-ts";
-import { cashuProofIdFor } from "@linky-fit/linksync";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { Schema } from "effect";
 import {
@@ -13,8 +11,11 @@ import type { SeededAccountSummary } from "@linky-fit/linky-core/e2e/seedAccount
 import { readBalanceSat, relaunchApp } from "../e2e/helpers/appState";
 import { addContactByNpub } from "../e2e/helpers/contacts";
 import {
+  mintProofs,
   readSlowWritesSince,
+  readStallsSince,
   seedHeavyAccount,
+  type ProofFixture,
   type SlowWriteEvent,
 } from "../e2e/helpers/heavyAccount";
 import { createSeedIdentity } from "../e2e/helpers/identity";
@@ -184,42 +185,6 @@ const ProofRow = Schema.Struct({
   state: Schema.String,
   operationId: Schema.NullOr(Schema.String),
 });
-type ProofRow = typeof ProofRow.Type;
-type Fixture = Omit<ProofRow, "ownerId" | "state" | "operationId">;
-
-const fixtureOf = (proof: Proof): Fixture => ({
-  id: cashuProofIdFor(proof.secret),
-  mint: mintUrl,
-  unit: "sat",
-  keysetId: proof.id,
-  amount: proof.amount.toNumber(),
-  secret: proof.secret,
-  c: proof.C,
-  dleq: proof.dleq === undefined ? null : JSON.stringify(proof.dleq),
-});
-
-/** Real proofs of the stack's main mint with exactly these amounts. */
-const mintProofs = async (amounts: ReadonlyArray<number>) => {
-  const wallet = await loadMintWallet(mintUrl);
-  const proofs: Fixture[] = [];
-  for (let i = 0; i < amounts.length; i += 96) {
-    const batch = amounts.slice(i, i + 96);
-    const total = batch.reduce((sum, amount) => sum + amount, 0);
-    const quote = await wallet.createMintQuoteBolt11(total);
-    const data = OutputData.createRandomData(
-      total,
-      wallet.keyChain.getKeyset(),
-      batch,
-    );
-    const minted = await wallet.mintProofsBolt11(total, quote, undefined, {
-      type: "custom",
-      data,
-    });
-    proofs.push(...minted.map(fixtureOf));
-  }
-  return proofs;
-};
-
 const cashuProofs = async (page: Page) =>
   Schema.decodeUnknownSync(Schema.Array(ProofRow))(
     await shardRows(page, "cashu", "cashuProof"),
@@ -232,7 +197,7 @@ const cashuProofs = async (page: Page) =>
  */
 const setAvailableProofs = async (
   page: Page,
-  wanted: ReadonlyArray<Fixture>,
+  wanted: ReadonlyArray<ProofFixture>,
 ) => {
   const active = Number((await shardIndexes(page)).cashu ?? 0);
   // Registers every cashu shard owner with the hooks' upsert.
@@ -313,6 +278,8 @@ interface Sample {
   slowWrites: number;
   maxWriteMs: number;
   slowWriteEvents: ReadonlyArray<SlowWriteEvent>;
+  jsStalls: number;
+  slowReads: number;
   paths: string[];
 }
 
@@ -369,14 +336,17 @@ for (const account of ACCOUNTS) {
         0,
       );
       const filler = await mintProofs(
+        mintUrl,
         Array<number>(proofs - 1 + spares).fill(FILLER_SAT),
       );
-      const spends = new Map<Flow, Fixture[]>();
+      const spends = new Map<Flow, ProofFixture[]>();
       for (const flow of FLOW_NAMES)
-        spends.set(
-          flow,
-          await mintProofs(Array<number>(payments).fill(FLOWS[flow].spend)),
-        );
+        spends.set(flow, [
+          ...(await mintProofs(
+            mintUrl,
+            Array<number>(payments).fill(FLOWS[flow].spend),
+          )),
+        ]);
 
       const spent = new Set<string>();
       const pay = async (flow: Flow, latencyMs: number) => {
@@ -396,10 +366,10 @@ for (const account of ACCOUNTS) {
         mints.delayMs = latencyMs;
         const button = await openFlow(page, flow, contactId);
         const { tapAt, sentAt } = await timeTap(page, button);
-        const slowWriteEvents = await readSlowWritesSince(
-          page,
-          Math.floor(tapAt),
-        );
+        const [slowWriteEvents, stalls] = await Promise.all([
+          readSlowWritesSince(page, Math.floor(tapAt)),
+          readStallsSince(page, Math.floor(tapAt)),
+        ]);
         const maxWriteMs = slowWriteEvents.reduce(
           (max, event) => Math.max(max, event.durationMs),
           0,
@@ -414,6 +384,7 @@ for (const account of ACCOUNTS) {
           slowWrites: slowWriteEvents.length,
           maxWriteMs,
           slowWriteEvents,
+          ...stalls,
         };
       };
 
@@ -467,6 +438,8 @@ test.afterAll(async () => {
               (max, { maxWriteMs }) => Math.max(max, maxWriteMs),
               0,
             ),
+            jsStalls: cell.reduce((sum, { jsStalls }) => sum + jsStalls, 0),
+            slowReads: cell.reduce((sum, { slowReads }) => sum + slowReads, 0),
           };
         }),
       ),
@@ -486,11 +459,11 @@ test.afterAll(async () => {
   const table = [
     ...headerLines,
     "",
-    "| Account | Flow | Proofs | Added latency (ms) | Runs | Tap to Sent (ms) | Mint requests | Time in mint requests (ms) | Slow writes | Max slow write (ms) |",
-    "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    "| Account | Flow | Proofs | Added latency (ms) | Runs | Tap to Sent (ms) | Mint requests | Time in mint requests (ms) | Slow writes | Max slow write (ms) | JS stalls | Slow reads |",
+    "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ...rows.map(
       (row) =>
-        `| ${row.account} | ${row.flow} | ${row.proofs} | ${row.latencyMs} | ${row.runs} | ${row.ms} | ${row.mintRequests} | ${row.mintMs} | ${row.slowWrites} | ${row.maxWriteMs} |`,
+        `| ${row.account} | ${row.flow} | ${row.proofs} | ${row.latencyMs} | ${row.runs} | ${row.ms} | ${row.mintRequests} | ${row.mintMs} | ${row.slowWrites} | ${row.maxWriteMs} | ${row.jsStalls} | ${row.slowReads} |`,
     ),
   ].join("\n");
   console.log(`\n${table}\n`);
