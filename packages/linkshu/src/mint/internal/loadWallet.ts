@@ -1,4 +1,8 @@
 import type { Mint, RequestFn, Wallet } from "@cashu/cashu-ts";
+import {
+  createFastDeterministicOutput,
+  makeFastOutputDataCreator,
+} from "../../internal/fastBlind";
 
 const WALLET_LOAD_TIMEOUT_MS = 15_000;
 
@@ -32,13 +36,52 @@ const abortableRequestFor = (
     Reflect.apply(defaultRequest, mint, [{ ...options, signal }]);
 };
 
-export const loadWallet = async (args: LoadWalletArgs): Promise<Wallet> => {
+export type WalletWithProbe = Wallet & {
+  probeLastSignedCounter?: (
+    start: number,
+    count: number,
+    keysetId: string,
+  ) => Promise<number | null>;
+};
+
+export const loadWallet = async (
+  args: LoadWalletArgs,
+): Promise<WalletWithProbe> => {
   const options: NonNullable<ConstructorParameters<typeof Wallet>[1]> = {};
   const unit = args.unit?.trim();
   if (unit) options.unit = unit;
   if (args.bip39seed !== undefined) options.bip39seed = args.bip39seed;
+  const fastCreator = makeFastOutputDataCreator();
+  if (fastCreator !== undefined) options.outputDataCreator = fastCreator;
   const mint = new args.Mint(args.mintUrl);
-  const wallet = new args.Wallet(mint, options);
+  const baseWallet = new args.Wallet(mint, options);
+  const probeLastSignedCounter =
+    args.bip39seed !== undefined && typeof mint.restore === "function"
+      ? async (start: number, count: number, keysetId: string) => {
+          const seed = args.bip39seed;
+          if (seed === undefined) return null;
+          const outputs = Array.from(
+            { length: count },
+            (_, offset) =>
+              createFastDeterministicOutput(0, seed, start + offset, keysetId)
+                .blindedMessage,
+          );
+          const { outputs: signed } = await mint.restore({ outputs });
+          if (signed.length === 0) return null;
+          const signedSet = new Set(signed.map((item) => item.B_));
+          for (let offset = count - 1; offset >= 0; offset -= 1) {
+            const candidate = outputs[offset];
+            if (candidate !== undefined && signedSet.has(candidate.B_)) {
+              return start + offset;
+            }
+          }
+          return null;
+        }
+      : undefined;
+  const wallet: WalletWithProbe =
+    probeLastSignedCounter === undefined
+      ? baseWallet
+      : Object.assign(baseWallet, { probeLastSignedCounter });
 
   const timeoutMs = args.timeoutMs ?? WALLET_LOAD_TIMEOUT_MS;
   const controller = new AbortController();

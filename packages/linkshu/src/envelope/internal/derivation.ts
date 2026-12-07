@@ -1,12 +1,9 @@
-import {
-  Amount as CashuAmount,
-  blindMessage,
-  OutputData,
-} from "@cashu/cashu-ts";
+import { Amount as CashuAmount, OutputData } from "@cashu/cashu-ts";
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import type { EnvelopeKey } from "../../domain/primitives";
+import { fastBlindMessage } from "../../internal/fastBlind";
 
 // Envelope outputs derive from the seed and the caller's key alone, never
 // from a counter, keyset or amount: every context holding the seed builds
@@ -47,7 +44,7 @@ const outputOf = (
   keysetId: string,
 ): OutputData => {
   const secret = utf8ToBytes(slot.secret);
-  const { B_ } = blindMessage(secret, slot.blindingFactor);
+  const { B_ } = fastBlindMessage(secret, slot.blindingFactor);
   return new OutputData(
     { amount: CashuAmount.from(amount), B_: B_.toHex(true), id: keysetId },
     slot.blindingFactor,
