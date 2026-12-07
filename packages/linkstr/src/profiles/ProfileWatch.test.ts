@@ -349,6 +349,7 @@ describe("ProfileWatch", () => {
           updatedAt: base + 11,
         }),
       );
+      yield* eventually(() => droppedWith(inspected).length === 1);
       expect(droppedWith(inspected).map((drop) => drop.reason)).toEqual([
         "stale",
       ]);
