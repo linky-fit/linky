@@ -45,7 +45,10 @@ function OtaUpdateBanner() {
       links: pendingUpdateId ? { otaUpdate: pendingUpdateId } : {},
       payload: { channel: Updates.channel },
     });
-    lifecycle.reload();
+    // Running work may still take leases a pending reload refuses, so the reload waits until it settles.
+    void (lifecycle.walletWorkSettled?.() ?? Promise.resolve()).then(() =>
+      lifecycle.reload(),
+    );
   };
   return (
     <Stack flexShrink={0} gap="$none" paddingTop={top}>
