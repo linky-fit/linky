@@ -60,6 +60,72 @@ export const hexToBytesOrNull = (hex: string): Uint8Array | null => {
 export const sha256Hex = (bytes: Uint8Array): string =>
   bytesToHex(sha256(bytes));
 
+const sha256HexAsync = async (bytes: Uint8Array): Promise<string> => {
+  const subtle = globalThis.crypto?.subtle;
+  if (typeof subtle?.digest === "function") {
+    const digest = await subtle.digest("SHA-256", copyToArrayBuffer(bytes));
+    return bytesToHex(new Uint8Array(digest));
+  }
+  return sha256Hex(bytes);
+};
+
+type NativeBase64FromArrayBuffer = (
+  buffer: ArrayBuffer,
+  urlSafe?: boolean,
+) => string;
+type NativeBase64ToArrayBuffer = (
+  encoded: string,
+  removeLinebreaks?: boolean,
+) => ArrayBuffer;
+
+const isNativeBase64FromArrayBuffer = (
+  value: unknown,
+): value is NativeBase64FromArrayBuffer => typeof value === "function";
+
+const isNativeBase64ToArrayBuffer = (
+  value: unknown,
+): value is NativeBase64ToArrayBuffer => typeof value === "function";
+
+const nativeBase64FromArrayBuffer = (): NativeBase64FromArrayBuffer | null => {
+  const fn: unknown = Reflect.get(globalThis, "base64FromArrayBuffer");
+  return isNativeBase64FromArrayBuffer(fn) ? fn : null;
+};
+
+const nativeBase64ToArrayBuffer = (): NativeBase64ToArrayBuffer | null => {
+  const fn: unknown = Reflect.get(globalThis, "base64ToArrayBuffer");
+  return isNativeBase64ToArrayBuffer(fn) ? fn : null;
+};
+
+// Hermes pure-JS @scure/base stalls for seconds on multi-MB attachments; use
+// react-native-quick-base64's JSI global when react-native-quick-crypto installed it.
+export const encodeBase64Fast = (bytes: Uint8Array): string => {
+  const nativeEncode = nativeBase64FromArrayBuffer();
+  if (nativeEncode !== null) {
+    return nativeEncode(copyToArrayBuffer(bytes), false);
+  }
+  return base64.encode(bytes);
+};
+
+const BASE64_URL_CHARS = /^[A-Za-z0-9+/_-]*={0,2}$/;
+
+export const decodeBase64UrlFast = (value: string): Uint8Array | null => {
+  const nativeDecode = nativeBase64ToArrayBuffer();
+  if (nativeDecode !== null) {
+    const trimmed = value.trim();
+    if (!BASE64_URL_CHARS.test(trimmed)) return null;
+    const standard = trimmed.replace(/-/g, "+").replace(/_/g, "/");
+    const pad = standard.length % 4;
+    if (pad === 1) return null;
+    const padded = pad === 0 ? standard : standard + "=".repeat(4 - pad);
+    try {
+      return new Uint8Array(nativeDecode(padded, false));
+    } catch {
+      return null;
+    }
+  }
+  return decodeBase64Url(value);
+};
+
 const base64UrlToText = (value: string): string | null => {
   const bytes = decodeBase64Url(value);
   return bytes ? textDecoder.decode(bytes) : null;
@@ -286,12 +352,12 @@ const decryptPrivateImageBytes = async (
 
   const storedBytes = await readBodyExactly(response, payload.encryptedSize);
   if (!storedBytes) throw new Error("chat-image-size-mismatch");
-  if (sha256Hex(storedBytes) !== payload.encryptedSha256) {
+  if ((await sha256HexAsync(storedBytes)) !== payload.encryptedSha256) {
     throw new Error("chat-image-hash-mismatch");
   }
   const encryptedBytes =
     payload.storageEncoding === "base64"
-      ? decodeBase64Url(textDecoder.decode(storedBytes))
+      ? decodeBase64UrlFast(textDecoder.decode(storedBytes))
       : storedBytes;
   if (!encryptedBytes) throw new Error("chat-image-invalid-encoding");
 
@@ -313,7 +379,7 @@ const decryptPrivateImageBytes = async (
   );
   const decryptedBytes = new Uint8Array(decryptedBuffer);
 
-  if (sha256Hex(decryptedBytes) !== payload.originalSha256) {
+  if ((await sha256HexAsync(decryptedBytes)) !== payload.originalSha256) {
     throw new Error("chat-image-original-hash-mismatch");
   }
   if (isPdfFileType(payload.fileType) && !hasPdfMagic(decryptedBytes)) {
@@ -333,7 +399,7 @@ export const decryptPrivateImageMessage = async (
 export const decryptPrivateImageDataUri = async (
   payload: PrivateImageSource,
 ): Promise<string> =>
-  `data:${payload.fileType};base64,${base64.encode(await decryptPrivateImageBytes(payload))}`;
+  `data:${payload.fileType};base64,${encodeBase64Fast(await decryptPrivateImageBytes(payload))}`;
 
 export const privateImagePreviewText = (
   t: Translate,

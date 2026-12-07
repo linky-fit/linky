@@ -158,7 +158,10 @@ export const readLegacyLaneIndexes = (
   return indexes;
 };
 
-const LANE_OWNER_DERIVATION_CHUNK = 8;
+const yieldMacrotask = (): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
 
 /** The identity owner and every lane 0..index of every rotating scope. */
 export const deriveLegacyLaneOwners = async (
@@ -174,24 +177,18 @@ export const deriveLegacyLaneOwners = async (
       })),
     ),
   ];
-  const mnemonics = await deriveEvoluOwnerMnemonicsFromSlip39(
-    slip39Seed,
-    requests,
-  );
-  if (mnemonics === null) return [];
   const owners: Owner[] = [];
-  for (let i = 0; i < mnemonics.length; i += 1) {
-    const owner = laneOwnerFromMnemonic(mnemonics[i]!);
+  for (let i = 0; i < requests.length; i += 1) {
+    // Derive one legacy lane per turn: on Hermes each BIP-85 + PBKDF2 lane
+    // takes ~200 ms, so batching all 5 freezes boot for over a second.
+    if (i > 0) await yieldMacrotask();
+    const mnemonics = await deriveEvoluOwnerMnemonicsFromSlip39(slip39Seed, [
+      requests[i]!,
+    ]);
+    const mnemonic = mnemonics?.[0];
+    if (mnemonic === undefined) return [];
+    const owner = laneOwnerFromMnemonic(mnemonic);
     if (owner !== null) owners.push(owner);
-    // Yield between chunks of synchronous PBKDF2 derivations so the UI stays responsive.
-    if (
-      (i + 1) % LANE_OWNER_DERIVATION_CHUNK === 0 &&
-      i + 1 < mnemonics.length
-    ) {
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 0);
-      });
-    }
   }
   return owners;
 };
