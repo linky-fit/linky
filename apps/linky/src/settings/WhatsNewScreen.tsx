@@ -10,7 +10,7 @@ import { Pill, Row, Section, Stack, Text } from "@linky-fit/ui";
 import Constants from "expo-constants";
 import { useMemo } from "react";
 import { AppScreen } from "../navigation/AppScreen";
-import { onNightlyHost } from "../platform/buildInfo";
+import { isNightlyBuild } from "../platform/buildInfo";
 
 const changelog = Constants.expoConfig?.extra?.changelog;
 const RELEASES = parseChangelog(typeof changelog === "string" ? changelog : "");
@@ -19,7 +19,7 @@ const RELEASES = parseChangelog(typeof changelog === "string" ? changelog : "");
 export function WhatsNewScreen() {
   const { lang, t } = useTranslation();
   const { config } = useAtomValue(platformAtom);
-  const showUnreleased = config.isDev || onNightlyHost();
+  const showUnreleased = config.isDev || isNightlyBuild();
   const dateFormatter = useMemo(
     () => new Intl.DateTimeFormat(normalizeLocale(lang), { dateStyle: "long" }),
     [lang],

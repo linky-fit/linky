@@ -330,6 +330,16 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "Web boot: the browser still holds an Evolu 7 database, which Evolu moves into the new storage before the app starts. The boot's watchdogs wait meanwhile, since a reload would roll the move back.",
   "boot.evolu7Moved":
     "Web boot: Evolu finished moving the Evolu 7 database and the database answers.",
+  "otaUpdate.checked":
+    "The phone app asked the EAS update server for a newer over-the-air update on its channel (when it comes back to the foreground, at most every 15 minutes; launch checks are expo-updates' own and not logged). A newer update or a rollback is downloaded next.",
+  "otaUpdate.downloaded":
+    "The phone app downloaded and verified an over-the-air update. It applies on the next reload: from the update banner, or the next launch.",
+  "otaUpdate.pending":
+    "A downloaded over-the-air update waits, and the update banner offers it.",
+  "otaUpdate.reloadRequested":
+    "The user took the downloaded over-the-air update. The app reloads into it once no wallet work runs, and starts no new wallet work meanwhile.",
+  "otaUpdate.failed":
+    "Checking for, downloading or reloading into an over-the-air update failed (network, signature, storage). The payload's stage says which. A failed reload falls back to reloading the running bundle; the app keeps its current bundle and checks again later.",
   "pwa.updateWaitsForWalletWork":
     "Applying an app update waits until no other tab runs wallet work (payments, receives, moves); the update applies once they finish.",
   "evolu.serversChanged":
