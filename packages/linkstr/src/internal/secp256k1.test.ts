@@ -1,11 +1,18 @@
 import { createECDH } from "node:crypto";
-import { generateSecretKey, getPublicKey } from "nostr-tools";
-import { getConversationKey } from "nostr-tools/nip44";
-import { describe, expect, it } from "vitest";
 import {
+  finalizeEvent,
+  generateSecretKey,
+  getPublicKey,
+  verifyEvent,
+} from "nostr-tools";
+import { getConversationKey } from "nostr-tools/nip44";
+import { describe, expect, it, vi } from "vitest";
+import {
+  clearVerifiedEventCache,
   isValidSecp256k1SecretKey,
   nip44ConversationKey,
   secp256k1PublicKey,
+  verifyNostrEvent,
 } from "./secp256k1";
 
 describe("secp256k1 helpers", () => {
@@ -46,5 +53,43 @@ describe("secp256k1 helpers", () => {
       expect(nip44ConversationKey(a, pubB, createECDH)).toEqual(expectedAB);
       expect(nip44ConversationKey(b, pubA, createECDH)).toEqual(expectedBA);
     }
+  });
+
+  it("caches verified Nostr signatures across fresh clones while rejecting tampered payloads", () => {
+    clearVerifiedEventCache();
+    const sk = generateSecretKey();
+    const signed = finalizeEvent(
+      { kind: 0, created_at: 1_700_000_000, tags: [], content: '{"name":"a"}' },
+      sk,
+    );
+    const clone = () => ({
+      id: signed.id,
+      pubkey: signed.pubkey,
+      created_at: signed.created_at,
+      kind: signed.kind,
+      tags: signed.tags.map((tag) => [...tag]),
+      content: signed.content,
+      sig: signed.sig,
+    });
+    const spy = vi.fn(verifyEvent);
+
+    expect(verifyNostrEvent(clone(), spy)).toBe(true);
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    // A fresh object from another relay or resume hits the cache without re-running Schnorr.
+    expect(verifyNostrEvent(clone(), spy)).toBe(true);
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    // Tampering with content while keeping id/pubkey/sig fails getEventHash immediately.
+    expect(
+      verifyNostrEvent({ ...clone(), content: '{"name":"evil"}' }, spy),
+    ).toBe(false);
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    // Tampering with sig misses the cache and fails full verification.
+    const badSig =
+      (signed.sig.startsWith("0") ? "1" : "0") + signed.sig.slice(1);
+    expect(verifyNostrEvent({ ...clone(), sig: badSig }, spy)).toBe(false);
+    expect(spy).toHaveBeenCalledTimes(2);
   });
 });

@@ -1,14 +1,9 @@
 import { Effect, Result, Schema } from "effect";
-import {
-  finalizeEvent,
-  generateSecretKey,
-  getEventHash,
-  verifyEvent,
-} from "nostr-tools";
+import { finalizeEvent, generateSecretKey, getEventHash } from "nostr-tools";
 import { decrypt, encrypt } from "nostr-tools/nip44";
 import type { NostrSecretKey, Pubkey } from "../domain/primitives";
 import { Rumor, SignedSealEvent, SignedWrapEvent } from "./nostrEvent";
-import { nip44ConversationKey } from "./secp256k1";
+import { nip44ConversationKey, verifyNostrEvent } from "./secp256k1";
 import { nowSeconds } from "./time";
 
 export type UnwrapFailure =
@@ -134,7 +129,7 @@ export const unwrapToRumor = (
     nip44ConversationKey(recipientSecretKey, sender),
 ): Result.Result<Rumor, UnwrapFailure> =>
   Result.gen(function* () {
-    if (!verifyEvent(wrap)) {
+    if (!verifyNostrEvent(wrap)) {
       return yield* Result.fail<UnwrapFailure>("invalid-wrap");
     }
     const sealJson = yield* decryptJson(wrap.content, () =>
@@ -143,7 +138,7 @@ export const unwrapToRumor = (
     const seal = yield* decodeSealResult(sealJson).pipe(
       Result.mapError((): UnwrapFailure => "invalid-seal"),
     );
-    if (!verifyEvent(seal)) {
+    if (!verifyNostrEvent(seal)) {
       return yield* Result.fail<UnwrapFailure>("invalid-seal");
     }
 

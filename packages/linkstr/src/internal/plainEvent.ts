@@ -1,8 +1,9 @@
 import { Result, Schema } from "effect";
-import { finalizeEvent, verifyEvent } from "nostr-tools";
+import { finalizeEvent } from "nostr-tools";
 import type { NostrSecretKey, UnixSeconds } from "../domain/primitives";
 import { SignedPlainEvent } from "./nostrEvent";
 import type { NostrTags } from "./nostrEvent";
+import { verifyNostrEvent } from "./secp256k1";
 
 export interface PlainEventTemplate {
   readonly kind: number;
@@ -43,7 +44,7 @@ export const decodeVerifiedPlainEvent = (
     const event = yield* decodeSignedResult(raw).pipe(
       Result.mapError((): PlainEventFailure => "malformed-event"),
     );
-    if (!verifyEvent(event)) {
+    if (!verifyNostrEvent(event)) {
       return yield* Result.fail<PlainEventFailure>("invalid-signature");
     }
     return event;
