@@ -34,10 +34,19 @@ import {
   Row,
   Stack,
   Text,
+  type MessageContextMenuAnchor,
 } from "@linky-fit/ui";
-import { memo, useMemo, useState, type ReactNode } from "react";
-import { Platform } from "react-native";
+import {
+  memo,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from "react";
+import { Keyboard, Platform, StyleSheet, View } from "react-native";
 import { PrivateFileBubble } from "../files/PrivateFileBubble";
+import { liftHaptic } from "../platform/haptics";
 import { PrivateImageBubble } from "../files/PrivateImageBubble";
 import { SharedListingCard } from "../collaboration/SharedListingCard";
 import { LinkPreviewCard } from "./LinkPreviewCard";
@@ -76,7 +85,11 @@ const dayKeyOf = (sec: number): string => {
 };
 
 export interface ChatRowActions {
-  onOpenActions: (message: LocalNostrMessage) => void;
+  /** `anchor` is where a long press found the message on screen; the web's menus give none. */
+  onOpenActions: (
+    message: LocalNostrMessage,
+    anchor?: MessageContextMenuAnchor,
+  ) => void;
   onReact: (message: LocalNostrMessage, emoji: string) => void;
   onReply: (message: LocalNostrMessage) => void;
   onOpenNpubContact: (npub: string) => void;
@@ -121,6 +134,10 @@ export interface ChatMessageRowProps {
   readonly contactsGroupAssignment: MessageContactsGroupAssignment | null;
   /** Whether the message has been on screen, after which its attachment and link preview load. */
   readonly shown: boolean;
+  /** Its long-press menu shows it lifted, so it leaves its own place empty. */
+  readonly lifted?: boolean | undefined;
+  /** Drawn alone as that lifted copy: no day or unread line, no gestures. */
+  readonly preview?: boolean | undefined;
 }
 
 /** One message of a conversation, with the day it starts and its reactions. */
@@ -140,8 +157,11 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   actions,
   contactsGroupAssignment,
   shown,
+  lifted = false,
+  preview = false,
 }: ChatMessageRowProps) {
   const [hovered, setHovered] = useState(false);
+  const bubble = useRef<ComponentRef<typeof View>>(null);
   const { message, previousMessage, nextMessage, sharedListing } = viewModel;
   const isOut = message.direction === "out";
   const isPending = isOut && (message.status ?? "sent") === "pending";
@@ -427,7 +447,23 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   };
 
   // An offer row is the offer's state, not a message to reply to or delete.
-  const hasActions = !isDeleted && !viewModel.bankPaymentOfferInfo;
+  const hasActions = !isDeleted && !viewModel.bankPaymentOfferInfo && !preview;
+  const openLifted = () => {
+    const node = bubble.current;
+    if (Platform.OS === "web" || !node) return actions.onOpenActions(message);
+    liftHaptic();
+    const open = () =>
+      node.measureInWindow((x, y, width, height) =>
+        actions.onOpenActions(message, { x, y, width, height }),
+      );
+    if (!Keyboard.isVisible()) return open();
+    // The conversation moves down as the keyboard leaves, so the message is measured where it lands.
+    const hidden = Keyboard.addListener("keyboardDidHide", () => {
+      hidden.remove();
+      open();
+    });
+    Keyboard.dismiss();
+  };
   const hoverProps =
     hasActions && Platform.OS === "web"
       ? {
@@ -442,10 +478,10 @@ export const ChatMessageRow = memo(function ChatMessageRow({
 
   return (
     <Stack>
-      {showDaySeparator ? (
+      {showDaySeparator && !preview ? (
         <DaySeparator label={formatChatDayLabel(createdAtSec * 1000)} />
       ) : null}
-      {firstUnread ? (
+      {firstUnread && !preview ? (
         <Row testID="chat-unread-divider" gap="$sm" alignItems="center">
           <Stack flex={1} height={border.hairline} backgroundColor="$accent" />
           <Text variant="caption" bold color="$accentText">
@@ -457,119 +493,125 @@ export const ChatMessageRow = memo(function ChatMessageRow({
       {isIdentityChange ? (
         <DaySeparator label={t("chatIdentityChangedNotice")} />
       ) : (
-        <MessageBubble
-          testID="chat-bubble"
-          data-testid="chat-message"
-          data-direction={isOut ? "out" : "in"}
-          data-seen={viewModel.isSeen ? "true" : undefined}
-          data-pending={isPending ? "true" : undefined}
-          data-message-id={message.id || undefined}
-          data-rumor-id={message.rumorId ?? undefined}
-          data-deleted={isDeleted ? "true" : undefined}
-          direction={isOut ? "outgoing" : "incoming"}
-          groupPosition={groupPosition}
-          pending={isPending}
-          timeBelow={Boolean(
-            viewModel.paymentRequestInfo || viewModel.bankPaymentOfferInfo,
-          )}
-          onLongPress={
-            hasActions ? () => actions.onOpenActions(message) : undefined
-          }
-          onSwipeReply={
-            hasActions && viewModel.canReplyOrReact
-              ? () => actions.onReply(message)
-              : undefined
-          }
-          {...hoverProps}
-          accessory={
-            !hasActions || Platform.OS !== "web" ? null : (
-              <Stack opacity={hovered ? 1 : 0}>
-                <IconButton
-                  icon="Ellipsis"
-                  size="sm"
-                  accessibilityLabel={t("chatMessageActions")}
-                  onPress={() => actions.onOpenActions(message)}
-                />
-              </Stack>
-            )
-          }
-          time={
-            showTime || viewModel.isSeen ? (
-              <Row gap="$xxs" flexShrink={0}>
-                {showTime ? (
-                  <Text
-                    variant="caption"
-                    color={isPending ? "$warningText" : "$colorMuted"}
-                  >
-                    {formatTime(locale, new Date(createdAtSec * 1000))}
-                    {message.isEdited ? ` · ${t("chatEdited")}` : ""}
-                    {isPending ? ` · ${t("chatPendingShort")}` : ""}
-                  </Text>
-                ) : null}
-                {viewModel.isSeen ? (
-                  <Stack role="img" aria-label={t("chatSeenShort")}>
-                    <Icon name="CheckCheck" size="sm" color="$colorMuted" />
-                  </Stack>
-                ) : null}
-              </Row>
-            ) : undefined
-          }
-          footer={
-            viewModel.reactions.length > 0 && !isDeleted ? (
-              <Row testID="message-reactions" gap="$xs" flexWrap="wrap">
-                {viewModel.reactions.map((reaction) => (
-                  <Chip
-                    key={reaction.emoji}
-                    label={
-                      reaction.count > 1
-                        ? `${reaction.emoji} ${reaction.count}`
-                        : reaction.emoji
-                    }
-                    selected={reaction.reactedByMe}
-                    onPress={() => actions.onReact(message, reaction.emoji)}
+        <View ref={bubble} style={lifted ? styles.lifted : undefined}>
+          <MessageBubble
+            testID="chat-bubble"
+            data-testid="chat-message"
+            data-direction={isOut ? "out" : "in"}
+            data-seen={viewModel.isSeen ? "true" : undefined}
+            data-pending={isPending ? "true" : undefined}
+            data-message-id={message.id || undefined}
+            data-rumor-id={message.rumorId ?? undefined}
+            data-deleted={isDeleted ? "true" : undefined}
+            direction={isOut ? "outgoing" : "incoming"}
+            groupPosition={groupPosition}
+            pending={isPending}
+            timeBelow={Boolean(
+              viewModel.paymentRequestInfo || viewModel.bankPaymentOfferInfo,
+            )}
+            onLongPress={hasActions ? openLifted : undefined}
+            onSwipeReply={
+              hasActions && viewModel.canReplyOrReact
+                ? () => actions.onReply(message)
+                : undefined
+            }
+            {...hoverProps}
+            accessory={
+              !hasActions || Platform.OS !== "web" ? null : (
+                <Stack opacity={hovered ? 1 : 0}>
+                  <IconButton
+                    icon="Ellipsis"
+                    size="sm"
+                    accessibilityLabel={t("chatMessageActions")}
+                    onPress={() => actions.onOpenActions(message)}
                   />
-                ))}
-              </Row>
-            ) : null
-          }
-        >
-          {viewModel.replyQuoteText && !isDeleted ? (
-            <Stack
-              testID="chat-reply-quote"
-              borderLeftWidth={border.emphasis}
-              borderColor="$info"
-              paddingLeft="$sm"
-            >
-              <Text variant="caption" color="$colorSubtle" numberOfLines={2}>
-                {viewModel.replyQuoteText}
-              </Text>
-            </Stack>
-          ) : null}
-          {body()}
-          {unsavedNpubs.length > 1 ? (
-            <Button
-              size="sm"
-              variant="accent"
-              icon="Plus"
-              alignSelf="flex-start"
-              testID="chat-add-all-contacts"
-              onPress={() =>
-                actions.onAddNpubContacts(unsavedNpubs, message.id)
-              }
-            >
-              {t("addAllContacts")}
-            </Button>
-          ) : contactsGroupAssignment?.messageId === message.id ? (
-            <MessageContactsGroupPicker
-              assignment={contactsGroupAssignment}
-              t={t}
-            />
-          ) : null}
-          {previewUrl ? (
-            <LinkPreviewCard key={previewUrl} url={previewUrl} shown={shown} />
-          ) : null}
-        </MessageBubble>
+                </Stack>
+              )
+            }
+            time={
+              showTime || viewModel.isSeen ? (
+                <Row gap="$xxs" flexShrink={0}>
+                  {showTime ? (
+                    <Text
+                      variant="caption"
+                      color={isPending ? "$warningText" : "$colorMuted"}
+                    >
+                      {formatTime(locale, new Date(createdAtSec * 1000))}
+                      {message.isEdited ? ` · ${t("chatEdited")}` : ""}
+                      {isPending ? ` · ${t("chatPendingShort")}` : ""}
+                    </Text>
+                  ) : null}
+                  {viewModel.isSeen ? (
+                    <Stack role="img" aria-label={t("chatSeenShort")}>
+                      <Icon name="CheckCheck" size="sm" color="$colorMuted" />
+                    </Stack>
+                  ) : null}
+                </Row>
+              ) : undefined
+            }
+            footer={
+              viewModel.reactions.length > 0 && !isDeleted ? (
+                <Row testID="message-reactions" gap="$xs" flexWrap="wrap">
+                  {viewModel.reactions.map((reaction) => (
+                    <Chip
+                      key={reaction.emoji}
+                      label={
+                        reaction.count > 1
+                          ? `${reaction.emoji} ${reaction.count}`
+                          : reaction.emoji
+                      }
+                      selected={reaction.reactedByMe}
+                      onPress={() => actions.onReact(message, reaction.emoji)}
+                    />
+                  ))}
+                </Row>
+              ) : null
+            }
+          >
+            {viewModel.replyQuoteText && !isDeleted ? (
+              <Stack
+                testID="chat-reply-quote"
+                borderLeftWidth={border.emphasis}
+                borderColor="$info"
+                paddingLeft="$sm"
+              >
+                <Text variant="caption" color="$colorSubtle" numberOfLines={2}>
+                  {viewModel.replyQuoteText}
+                </Text>
+              </Stack>
+            ) : null}
+            {body()}
+            {unsavedNpubs.length > 1 ? (
+              <Button
+                size="sm"
+                variant="accent"
+                icon="Plus"
+                alignSelf="flex-start"
+                testID="chat-add-all-contacts"
+                onPress={() =>
+                  actions.onAddNpubContacts(unsavedNpubs, message.id)
+                }
+              >
+                {t("addAllContacts")}
+              </Button>
+            ) : contactsGroupAssignment?.messageId === message.id ? (
+              <MessageContactsGroupPicker
+                assignment={contactsGroupAssignment}
+                t={t}
+              />
+            ) : null}
+            {previewUrl ? (
+              <LinkPreviewCard
+                key={previewUrl}
+                url={previewUrl}
+                shown={shown}
+              />
+            ) : null}
+          </MessageBubble>
+        </View>
       )}
     </Stack>
   );
 });
+
+const styles = StyleSheet.create({ lifted: { opacity: 0 } });

@@ -201,6 +201,13 @@ export type {
   MessageComposerMenu,
   ReplyPreviewProps,
 } from "./messaging";
+export { MessageContextMenu } from "./message-context-menu";
+export type {
+  MessageContextMenuAction,
+  MessageContextMenuProps,
+  MessageContextMenuReactions,
+} from "./message-context-menu";
+export type { MessageContextMenuAnchor } from "./message-context-menu-placement";
 export {
   DeviceFrame,
   DocumentPages,

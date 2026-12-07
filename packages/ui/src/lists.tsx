@@ -344,6 +344,8 @@ export interface VirtualListProps<T> {
    * life or never.
    */
   onViewableKeysChange?: ((keys: ReadonlyArray<string>) => void) | undefined;
+  /** Draws the list's scroll view, e.g. one that moves its rows with the on-screen keyboard. */
+  renderScrollComponent?: FlatListProps<T>["renderScrollComponent"] | undefined;
   /** Space between rows. */
   gap?: "none" | "xxs" | "xs" | undefined;
   /** The side gutter. */
@@ -381,6 +383,7 @@ export function VirtualList<T>({
   onEndReached,
   onAwayFromStartChange,
   onViewableKeysChange,
+  renderScrollComponent,
   gap = "xs",
   gutter = "xl",
   ref,
@@ -523,6 +526,7 @@ export function VirtualList<T>({
       ListEmptyComponent={emptyComponent}
       ListFooterComponent={footer}
       inverted={inverted}
+      renderScrollComponent={renderScrollComponent}
       onEndReached={onEndReached}
       onEndReachedThreshold={1}
       onScroll={onScroll}

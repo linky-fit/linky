@@ -9,11 +9,11 @@ import {
   useMedia,
 } from "@linky-fit/ui";
 import { useIsFocused } from "expo-router";
-import { useEffect, useState, type ReactNode } from "react";
-import { Keyboard, KeyboardAvoidingView, Platform } from "react-native";
+import type { ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EvoluWaitBanner } from "../shell/EvoluWaitBanner";
 import { useBackFallback } from "./backFallback";
+import { KeyboardAvoiding } from "./keyboard";
 import { goBack } from "./navigate";
 import { isTab, titleOf, type Route } from "./routes";
 
@@ -30,25 +30,12 @@ export interface AppScreenProps {
   readonly onBack?: (() => void) | undefined;
   /** The screen lays out and scrolls its own content, like a conversation. */
   readonly fill?: boolean;
+  /** The screen keeps itself clear of the on-screen keyboard, like a conversation whose composer rides on it. */
+  readonly ownsKeyboard?: boolean;
   /** Actions pinned below the body, e.g. a form's save, kept above the on-screen keyboard. */
   readonly footer?: ReactNode;
   readonly children: ReactNode;
 }
-
-/** Whether the on-screen keyboard is up; it covers the bottom safe area while it is. */
-const useKeyboardShown = (): boolean => {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    const show = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
-    const hide = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
-    const subscriptions = [
-      Keyboard.addListener(show, () => setShown(true)),
-      Keyboard.addListener(hide, () => setShown(false)),
-    ];
-    return () => subscriptions.forEach((subscription) => subscription.remove());
-  }, []);
-  return shown;
-};
 
 /** A screen's frame: its top bar with back, the safe-area edges, a scrolling body and its footer, all clear of the on-screen keyboard. */
 export function AppScreen({
@@ -58,6 +45,7 @@ export function AppScreen({
   leading,
   trailing,
   fill = false,
+  ownsKeyboard = false,
   footer,
   onBack,
   children,
@@ -66,74 +54,74 @@ export function AppScreen({
   const insets = useSafeAreaInsets();
   const { wide } = useMedia();
   const tab = isTab(route.kind);
-  const keyboardShown = useKeyboardShown();
   useBackFallback(route, onBack);
   const focused = useIsFocused();
+  const frame = (
+    <Stack
+      flex={1}
+      gap="$none"
+      width="100%"
+      maxWidth="$readable"
+      alignSelf="center"
+    >
+      <TopBar
+        title={title ?? t(titleOf(route.kind))}
+        content={content}
+        large={tab}
+        leading={
+          tab ? (
+            leading
+          ) : (
+            <IconButton
+              icon="ChevronLeft"
+              size="sm"
+              variant="ghost"
+              accessibilityLabel={t("back")}
+              testID="topbar-back"
+              onPress={onBack ?? (() => goBack(route))}
+            />
+          )
+        }
+        trailing={trailing}
+      />
+      <EvoluWaitBanner inset={wide} />
+      <Stack flex={1} gap="$none" testID="page-frame">
+        {fill ? (
+          children
+        ) : (
+          <ScrollView flex={1} keyboardShouldPersistTaps="handled">
+            <Screen>{children}</Screen>
+          </ScrollView>
+        )}
+      </Stack>
+      {footer ? (
+        <Stack
+          gap="$sm"
+          paddingHorizontal="$xl"
+          paddingTop="$xs"
+          paddingBottom="$lg"
+          width="100%"
+          maxWidth="$sheetWidth"
+          alignSelf="center"
+        >
+          {footer}
+        </Stack>
+      ) : null}
+    </Stack>
+  );
   return (
     <TourTargetScope active={focused}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-        <Stack
-          flex={1}
-          gap="$none"
-          backgroundColor="$background"
-          testID="app-screen"
-          paddingTop={insets.top}
-          // The tab bar keeps the bottom edge of a tab root on phones.
-          paddingBottom={(tab && !wide) || keyboardShown ? 0 : insets.bottom}
-        >
-          <Stack
-            flex={1}
-            gap="$none"
-            width="100%"
-            maxWidth="$readable"
-            alignSelf="center"
-          >
-            <TopBar
-              title={title ?? t(titleOf(route.kind))}
-              content={content}
-              large={tab}
-              leading={
-                tab ? (
-                  leading
-                ) : (
-                  <IconButton
-                    icon="ChevronLeft"
-                    size="sm"
-                    variant="ghost"
-                    accessibilityLabel={t("back")}
-                    testID="topbar-back"
-                    onPress={onBack ?? (() => goBack(route))}
-                  />
-                )
-              }
-              trailing={trailing}
-            />
-            <EvoluWaitBanner inset={wide} />
-            <Stack flex={1} gap="$none" testID="page-frame">
-              {fill ? (
-                children
-              ) : (
-                <ScrollView flex={1} keyboardShouldPersistTaps="handled">
-                  <Screen>{children}</Screen>
-                </ScrollView>
-              )}
-            </Stack>
-            {footer ? (
-              <Stack
-                gap="$sm"
-                paddingHorizontal="$xl"
-                paddingTop="$xs"
-                paddingBottom="$lg"
-                width="100%"
-                maxWidth="$sheetWidth"
-                alignSelf="center"
-              >
-                {footer}
-              </Stack>
-            ) : null}
-          </Stack>
-        </Stack>
-      </KeyboardAvoidingView>
+      <Stack
+        flex={1}
+        gap="$none"
+        backgroundColor="$background"
+        testID="app-screen"
+        paddingTop={insets.top}
+        // The tab bar keeps the bottom edge of a tab root on phones.
+        paddingBottom={tab && !wide ? 0 : insets.bottom}
+      >
+        {ownsKeyboard ? frame : <KeyboardAvoiding>{frame}</KeyboardAvoiding>}
+      </Stack>
     </TourTargetScope>
   );
 }
