@@ -1021,29 +1021,21 @@ export const createShardStore = <
 
   const applyUsedOwners = (
     wanted: ReadonlyArray<Owner>,
-    stagger = false,
+    immediate: ReadonlyArray<Owner>,
   ): void => {
     const wantedIds = new Set(wanted.map((owner) => owner.id));
-    for (const id of [...pendingBackgroundOwners.keys()]) {
+    const immediateIds = new Set(immediate.map((owner) => owner.id));
+    const batch = options.backgroundSubscribe;
+    for (const id of [...pendingBackgroundOwners.keys()])
       if (!wantedIds.has(id)) pendingBackgroundOwners.delete(id);
-    }
-    const batch = stagger ? options.backgroundSubscribe : undefined;
-    if (batch !== undefined) {
-      for (const owner of wanted) {
-        if (!usedOwners.has(owner.id))
-          pendingBackgroundOwners.set(owner.id, owner);
+    for (const owner of wanted) {
+      if (usedOwners.has(owner.id)) continue;
+      if (batch !== undefined && !immediateIds.has(owner.id)) {
+        pendingBackgroundOwners.set(owner.id, owner);
+        continue;
       }
-      if (pendingBackgroundOwners.size > 0 && backgroundTimer === null) {
-        backgroundTimer = setTimeout(drainBackgroundOwners, batch.delayMs);
-      }
-    } else {
-      for (const owner of wanted) {
-        // Leave already-queued retired shards on their batch timer so a follow-up
-        // `reconcileSync` does not flush them in one synchronous burst.
-        if (pendingBackgroundOwners.has(owner.id)) continue;
-        if (!usedOwners.has(owner.id))
-          usedOwners.set(owner.id, db.useOwner(owner));
-      }
+      pendingBackgroundOwners.delete(owner.id);
+      usedOwners.set(owner.id, db.useOwner(owner));
     }
     for (const [id, unuse] of usedOwners)
       if (!wantedIds.has(id)) {
@@ -1051,6 +1043,8 @@ export const createShardStore = <
         usedOwners.delete(id);
       }
     if (pendingBackgroundOwners.size === 0) clearBackgroundTimer();
+    else if (batch !== undefined && backgroundTimer === null)
+      backgroundTimer = setTimeout(drainBackgroundOwners, batch.delayMs);
   };
 
   let isHydrated = false;
@@ -1060,17 +1054,12 @@ export const createShardStore = <
   const reconcileSync = (): Effect.Effect<void> =>
     Effect.map(visibleShardsByScope(), (perScope) => {
       syncActive = true;
-      if (isHydrated) {
-        applyUsedOwners(currentSyncOwners(perScope));
-        return;
-      }
       const priority = blockingOwners(perScope);
-      if (priority.every((owner) => db.isOwnerSynced(owner.id))) {
-        applyUsedOwners(priority);
-        applyUsedOwners(currentSyncOwners(perScope), true);
+      if (isHydrated || priority.every((owner) => db.isOwnerSynced(owner.id))) {
+        applyUsedOwners(currentSyncOwners(perScope), priority);
         return;
       }
-      applyUsedOwners(priority);
+      applyUsedOwners(priority, priority);
       watchHydration();
     });
 
@@ -1090,7 +1079,7 @@ export const createShardStore = <
     }
     for (const listener of hydrationListeners) listener();
     hydrationListeners.clear();
-    if (syncActive) applyUsedOwners(currentSyncOwners(perScope), true);
+    if (syncActive) applyUsedOwners(currentSyncOwners(perScope), required);
     return true;
   });
 
