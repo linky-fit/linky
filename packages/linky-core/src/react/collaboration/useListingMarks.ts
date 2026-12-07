@@ -18,7 +18,7 @@ import {
 import {
   hiddenListingRecordsAtom,
   pinnedListingRecordsAtom,
-} from "../../state/wallet/history";
+} from "../../state/contacts/listingRows";
 import { useListingsRepository } from "../useLinksync";
 
 const useHiddenListingsRepository = (): HiddenListingsRepository =>
