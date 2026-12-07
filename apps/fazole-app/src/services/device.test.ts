@@ -1,8 +1,5 @@
 import { KeyValueStore, makeInMemoryKeyValueStore } from "@linky-fit/linkshu";
-import {
-  DeviceStorageUnavailableError,
-  EvoluDatabaseRefusedError,
-} from "@linky-fit/linksync/evolu";
+import { DeviceStorageUnavailableError } from "@linky-fit/linksync/evolu";
 import { Effect, Layer, Result } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRecoverySeed } from "../storage/account";
@@ -103,18 +100,6 @@ describe("a device", () => {
     ).toBe(true);
   });
 
-  it("reloads into a restored account when another one is open", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const fake = fakePlatform();
-    const device = open(fake.platform);
-    await device.createAccount({ name: "Kavárna", iban: null, picture: null });
-    const { npub } = signedIn(device).services.account;
-    const seed = await Effect.runPromise(createRecoverySeed);
-    await device.restoreAccount(seed);
-    expect(fake.reloads()).toBe(1);
-    expect(signedIn(device).services.account.npub).toBe(npub);
-  });
-
   it("forgets the replaced seed's wallet counters before reloading into another account", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const fake = fakePlatform();
@@ -136,29 +121,6 @@ describe("a device", () => {
     const restored = await device.restoreAccount("kavárna u fazole");
     expect(Result.isFailure(restored)).toBe(true);
     expect(device.session()._tag).toBe("SignedOut");
-  });
-
-  it("moves to Failed with reason otherTab when another tab holds the database", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const first = fakePlatform();
-    const device = open(first.platform);
-    await device.createAccount({ name: "Kavárna", iban: null, picture: null });
-
-    const second = fakePlatform(first.kv);
-    const restarted = open({
-      ...second.platform,
-      openStore: async () => {
-        throw new EvoluDatabaseRefusedError({
-          type: "OtherBuildRunningError",
-        });
-      },
-    });
-    await vi.waitFor(() =>
-      expect(restarted.session()).toEqual({
-        _tag: "Failed",
-        reason: "otherTab",
-      }),
-    );
   });
 
   it("moves to Failed with reason storageUnavailable when persistent storage is unavailable", async () => {

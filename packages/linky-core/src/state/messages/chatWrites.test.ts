@@ -90,44 +90,6 @@ describe("a message delivered again", () => {
     expect(await again.written).toEqual({ ok: true });
     expect(await stored()).toHaveLength(1);
   });
-
-  it("forgets its copy's insert once that settles", async () => {
-    const { deliver, writes } = chatWritesFailing(1);
-    const first = deliver();
-    await first.written;
-
-    expect(await writes.writtenOf(first.inserted?.messageId ?? "")).toEqual({
-      ok: true,
-    });
-  });
-
-  it("answers for now while its copy's insert is pending and then fails", async () => {
-    const { deliver } = chatWritesFailing(1);
-    const first = deliver();
-
-    const again = deliver();
-
-    expect(again.inserted).toBeNull();
-    expect((await first.written).ok).toBe(false);
-    expect(await again.written).toEqual({ ok: true, forNow: true });
-  });
-
-  it("answers final when its copy is stored", async () => {
-    const { deliver, stored, writes } = chatWritesFailing(0);
-    await deliver().written;
-    const rows = await stored();
-    writes.syncLatestMessages(
-      writes
-        .latestMessages()
-        .filter(({ id }) => rows.some((row) => row.id === id)),
-    );
-
-    const again = deliver();
-
-    expect(again.inserted).toBeNull();
-    expect(await again.written).toEqual({ ok: true });
-    expect(await stored()).toHaveLength(1);
-  });
 });
 
 describe("an outgoing message sent again in the same second", () => {

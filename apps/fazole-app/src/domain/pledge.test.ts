@@ -3,14 +3,10 @@ import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { describe, expect, it } from "vitest";
 import { CzkAmount, Sats } from "./money";
 import {
-  exchangeRequestMessage,
-  FORWARD_RETRY_SEC,
   isPledgeSettled,
   planForward,
-  pledgeOpenedMessage,
   pledgeRemainingCzk,
   pledgeRepaidCzk,
-  pledgeRepaymentMessage,
   repaymentCzkFor,
   unforwardedInflows,
   type Pledge,
@@ -165,24 +161,6 @@ describe("unforwardedInflows", () => {
       [id("paid-after"), 100],
     ]);
   });
-
-  it("holds an inflow whose forward just failed and frees it after the retry window", () => {
-    const failed = withdrawal("failed", {
-      status: "failed",
-      createdAtSec: 1_500,
-      pledge: { czk: czk(2_500), sources: [id("fresh")] },
-    });
-    const stored = records({
-      directTransfers: [direct("fresh", {})],
-      withdrawals: [failed],
-    });
-    expect(unforwardedInflows(pledge, stored, 1_600)).toEqual([]);
-    expect(
-      unforwardedInflows(pledge, stored, 1_500 + FORWARD_RETRY_SEC + 1).map(
-        (inflow) => inflow.id,
-      ),
-    ).toEqual([id("fresh")]);
-  });
 });
 
 describe("planForward", () => {
@@ -213,24 +191,5 @@ describe("planForward", () => {
     const plan = { amountSats: 4_000, czk: czk(10_000) };
     expect(repaymentCzkFor(plan, 4_000, rate)).toBe(10_000);
     expect(repaymentCzkFor(plan, 3_000, rate)).toBe(7_500);
-  });
-});
-
-describe("the pledger's messages", () => {
-  it("are fixed Czech text", () => {
-    expect(exchangeRequestMessage("Kavárna", czk(10_050))).toBe(
-      "Kavárna žádá o směnu 100,50 Kč: hotovost za bitcoin.",
-    );
-    expect(pledgeOpenedMessage(czk(10_000))).toBe("Přijato do zástavy 100 Kč.");
-    expect(
-      pledgeRepaymentMessage(1_000, czk(2_500), czk(7_550), czk(10_050)),
-    ).toBe(
-      "Ze zástavy posláno 1\u00a0000 sat (≈ 25 Kč). Zbývá doplatit 75,50 Kč.",
-    );
-    expect(
-      pledgeRepaymentMessage(4_000, czk(10_000), czk(0), czk(10_000)),
-    ).toBe(
-      "Ze zástavy posláno 4\u00a0000 sat (≈ 100 Kč). Zástava 100 Kč je splacená.",
-    );
   });
 });

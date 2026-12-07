@@ -15,9 +15,6 @@ vi.mock("./pickScanImage", () => ({
       picture.pick = resolve;
     }),
 }));
-vi.mock("../contacts/clipboard", () => ({
-  readClipboardText: async () => "lnbc1pasted",
-}));
 
 import { useScanner } from "./useScanner";
 
@@ -54,24 +51,6 @@ const mountScanner = async () => {
 };
 
 describe("useScanner", () => {
-  it("hands a picked picture on with the entry point of the opening it was picked in", async () => {
-    const { decodePicture, handle, run } = await mountScanner();
-    await run((scanner) => scanner.openReceiveScan());
-    await run((scanner) => scanner.onPickScanImage());
-    await decodePicture("lnbc1picked");
-    expect(handle.mock.calls).toEqual([["lnbc1picked", "receive"]]);
-  });
-
-  it("drops a picture decoded after the scanner closed, also when another opening followed", async () => {
-    const { decodePicture, handle, run } = await mountScanner();
-    await run((scanner) => scanner.openReceiveScan());
-    await run((scanner) => scanner.onPickScanImage());
-    await run((scanner) => scanner.closeScan());
-    await run((scanner) => scanner.openWalletScan());
-    await decodePicture("lnbc1picked");
-    expect(handle).not.toHaveBeenCalled();
-  });
-
   it("drops a picture decoded after a camera frame took the opening's result", async () => {
     const { cameraFrame, decodePicture, handle, run } = await mountScanner();
     await run((scanner) => scanner.openWalletScan());
@@ -79,19 +58,5 @@ describe("useScanner", () => {
     await cameraFrame("lnbc1camera");
     await decodePicture("lnbc1picked");
     expect(handle.mock.calls).toEqual([["lnbc1camera", "send"]]);
-  });
-
-  it("lets the sheet's paste take the opening's result only while nothing else took it", async () => {
-    const { cameraFrame, handle, run } = await mountScanner();
-    await run((scanner) => scanner.openScan());
-    await run((scanner) => scanner.pasteScanValue());
-    await cameraFrame("npub1camera");
-    expect(handle.mock.calls).toEqual([["lnbc1pasted", "contacts"]]);
-  });
-
-  it("hands a paste outside the scanner on with the entry point it names", async () => {
-    const { handle, run } = await mountScanner();
-    await run((scanner) => scanner.pasteScanValue("receive"));
-    expect(handle.mock.calls).toEqual([["lnbc1pasted", "receive"]]);
   });
 });

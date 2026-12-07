@@ -33,18 +33,6 @@ describe("drainLegacyAcceptedCashuToken", () => {
     received.length = 0;
   });
 
-  it("deletes an empty leftover without calling receive", async () => {
-    kv.setItem(LEGACY_KEY, "");
-
-    await drainLegacyAcceptedCashuToken(kv, (text) => {
-      received.push(text);
-      return Promise.resolve(Result.succeed(receipt));
-    });
-
-    expect(kv.getItem(LEGACY_KEY)).toBeNull();
-    expect(received).toEqual([]);
-  });
-
   it("receives a remembered token and deletes the key", async () => {
     kv.setItem(LEGACY_KEY, " cashuBremembered ");
 

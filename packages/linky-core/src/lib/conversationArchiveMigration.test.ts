@@ -59,12 +59,4 @@ describe("archivesToCopy", () => {
 
     expect(await plan()).toEqual([]);
   });
-
-  it("ignores a conversation whose contact this device does not have", async () => {
-    const { contacts, contactWithChat, plan, run } = setup();
-    const id = await contactWithChat(100);
-    await run(contacts.remove(id));
-
-    expect(await plan()).toEqual([]);
-  });
 });

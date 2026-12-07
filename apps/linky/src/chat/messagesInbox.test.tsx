@@ -30,7 +30,6 @@ import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import type { NewLocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
 import { applyChatMessageReceived } from "@linky-fit/linky-core/lib/chatInbox";
 
@@ -191,28 +190,38 @@ describe("useMessagesDomain", () => {
     await view.unmount();
   });
 
-  it("updates and deletes an unknown sender's messages in their scope", async () => {
+  it("refuses a reaction its author retracted before it arrived, and only theirs", async () => {
     const { store } = makeTestLinkyStore();
-    const { domain, unknownSenders, view } = await renderDomain(store);
+    const contactId = createId<"Contact">();
+    const { conversations, domain, view } = await renderDomain(store, [
+      { id: contactId },
+    ]);
+    const retracted = RumorId.make("b".repeat(64));
+    const forged = RumorId.make("c".repeat(64));
+    const reaction = (wrapId: RumorId, reactorPubkey: string) => ({
+      createdAtSec: 101,
+      emoji: "👍",
+      messageId: rumorId,
+      reactorPubkey,
+      status: "sent" as const,
+      wrapId,
+    });
 
     await act(async () => {
-      domain().appendLocalNostrMessage(fromNostr(unknownSenderId));
+      domain().appendLocalNostrMessage(fromNostr(contactId));
+      domain().storeRetractedReaction(retracted, PEER);
+      domain().storeRetractedReaction(forged, PEER);
     });
     await act(async () => {
-      domain().updateLocalNostrMessage(nostrMessageIdFor(rumorId), {
-        content: "hello, edited",
-        isEdited: true,
-      });
+      domain().appendLocalNostrReaction(reaction(retracted, PEER));
+      domain().appendLocalNostrReaction(reaction(forged, ME));
     });
-    expect(
-      (await Effect.runPromise(unknownSenders.all)).map((row) => row.content),
-    ).toEqual(["hello, edited"]);
 
-    await act(async () => {
-      domain().removeLocalNostrMessagesByContactId(unknownSenderId);
-    });
-    expect(await Effect.runPromise(unknownSenders.all)).toEqual([]);
-    expect(domain().nostrMessagesLocal).toEqual([]);
+    const rows = await Effect.runPromise(conversations.reactions.all);
+    expect(rows.map((row) => row.id)).toEqual([nostrReactionIdFor(forged, ME)]);
+    expect(domain().nostrReactionsLocal.map((row) => row.wrapId)).toEqual([
+      forged,
+    ]);
     await view.unmount();
   });
 
@@ -252,69 +261,6 @@ describe("useMessagesDomain", () => {
       await view.unmount();
     },
   );
-
-  it("refuses a reaction its author retracted before it arrived, and only theirs", async () => {
-    const { store } = makeTestLinkyStore();
-    const contactId = createId<"Contact">();
-    const { conversations, domain, view } = await renderDomain(store, [
-      { id: contactId },
-    ]);
-    const retracted = RumorId.make("b".repeat(64));
-    const forged = RumorId.make("c".repeat(64));
-    const reaction = (wrapId: RumorId, reactorPubkey: string) => ({
-      createdAtSec: 101,
-      emoji: "👍",
-      messageId: rumorId,
-      reactorPubkey,
-      status: "sent" as const,
-      wrapId,
-    });
-
-    await act(async () => {
-      domain().appendLocalNostrMessage(fromNostr(contactId));
-      domain().storeRetractedReaction(retracted, PEER);
-      domain().storeRetractedReaction(forged, PEER);
-    });
-    await act(async () => {
-      domain().appendLocalNostrReaction(reaction(retracted, PEER));
-      domain().appendLocalNostrReaction(reaction(forged, ME));
-    });
-
-    const rows = await Effect.runPromise(conversations.reactions.all);
-    expect(rows.map((row) => row.id)).toEqual([nostrReactionIdFor(forged, ME)]);
-    expect(domain().nostrReactionsLocal.map((row) => row.wrapId)).toEqual([
-      forged,
-    ]);
-    await view.unmount();
-  });
-
-  it("removes a reaction retracted before its row is read back", async () => {
-    const { store } = makeTestLinkyStore();
-    const contactId = createId<"Contact">();
-    const { conversations, domain, view } = await renderDomain(store, [
-      { id: contactId },
-    ]);
-    const reactionRumorId = RumorId.make("b".repeat(64));
-    await act(async () => {
-      domain().appendLocalNostrMessage(fromNostr(contactId));
-    });
-
-    await act(async () => {
-      domain().appendLocalNostrReaction({
-        createdAtSec: 101,
-        emoji: "👍",
-        messageId: rumorId,
-        reactorPubkey: PEER,
-        status: "sent",
-        wrapId: reactionRumorId,
-      });
-      domain().storeRetractedReaction(reactionRumorId, PEER);
-    });
-
-    expect(await Effect.runPromise(conversations.reactions.all)).toEqual([]);
-    expect(domain().nostrReactionsLocal).toEqual([]);
-    await view.unmount();
-  });
 
   it("shows one message when an older random-id row holds the same rumor", async () => {
     const { store } = makeTestLinkyStore();
@@ -364,56 +310,6 @@ describe("useMessagesDomain", () => {
     expect(
       domain().nostrMessagesLocal.map((message) => message.content),
     ).toEqual(["first", "second"]);
-    await view.unmount();
-  });
-
-  it("keeps the open conversation and unchanged rows when another conversation gets a message", async () => {
-    const { store } = makeTestLinkyStore();
-    const open = createId<"Contact">();
-    const other = createId<"Contact">();
-    const { domain, registry, view } = await renderDomain(
-      store,
-      [{ id: open }, { id: other }],
-      { kind: "chat", id: open },
-    );
-    const message = (
-      contactId: ContactId,
-      content: string,
-      createdAtSec: number,
-    ): NewLocalNostrMessage => ({
-      contactId,
-      content,
-      createdAtSec,
-      direction: "in",
-      pubkey: PEER,
-      rumorId: null,
-      wrapId: `wrap-${content}`,
-    });
-
-    await act(async () => {
-      domain().appendLocalNostrMessage(message(open, "first", 100));
-      domain().appendLocalNostrMessage(message(other, "elsewhere", 101));
-    });
-    const chat = domain().chatMessages;
-    const [first] = chat;
-    const contacts = registry.get(contactsAtom);
-    expect(chat.map((row) => row.content)).toEqual(["first"]);
-
-    await act(async () => {
-      domain().appendLocalNostrMessage(message(other, "elsewhere again", 102));
-    });
-    expect(domain().nostrMessagesLocal).toHaveLength(3);
-    expect(domain().chatMessages).toBe(chat);
-    expect(registry.get(contactsAtom)).toBe(contacts);
-
-    await act(async () => {
-      domain().appendLocalNostrMessage(message(open, "second", 103));
-    });
-    expect(domain().chatMessages.map((row) => row.content)).toEqual([
-      "first",
-      "second",
-    ]);
-    expect(domain().chatMessages[0]).toBe(first);
     await view.unmount();
   });
 

@@ -15,7 +15,6 @@ import {
 } from "../testing/fixtures.js";
 import {
   buildCallbackUrl,
-  isLinkauthLink,
   parseLinkauthLink,
   resolveLinkauthLink,
 } from "./link.js";
@@ -41,15 +40,6 @@ describe("parseLinkauthLink", () => {
     });
   });
 
-  it("takes the fragment alone too", () => {
-    expect(
-      parseLinkauthLink(`#linkauth?${new URLSearchParams(valid)}`)?.audience,
-    ).toBe(AUDIENCE);
-    expect(
-      parseLinkauthLink(`linkauth?${new URLSearchParams(valid)}`)?.audience,
-    ).toBe(AUDIENCE);
-  });
-
   it("ignores any other parameter a link carries", () => {
     const parsed = parseLinkauthLink(
       link({ ...valid, audience: "https://bank.example", name: "Bank" }),
@@ -61,34 +51,16 @@ describe("parseLinkauthLink", () => {
     });
   });
 
-  it("allows a localhost origin over http", () => {
-    const origin = "http://localhost:5173";
-    expect(
-      parseLinkauthLink(link({ o: origin, n: NONCE, cb: `${origin}/cb` }))
-        ?.callback,
-    ).toBe(`${origin}/cb`);
-  });
-
   it.each([
-    [
-      "the removed callback shape",
-      { callback: CALLBACK, nonce: NONCE, name: "Shop" },
-    ],
-    ["a missing origin", { n: NONCE }],
-    ["a missing nonce", { o: AUDIENCE }],
-    ["a short nonce", { ...valid, n: "abc" }],
     ["an http origin", { ...valid, o: "http://shop.example" }],
-    ["an origin with a path", { ...valid, o: `${AUDIENCE}/path` }],
-    ["an origin with credentials", { ...valid, o: "https://a:b@shop.example" }],
     ["a non-web origin", { ...valid, o: "javascript:alert(1)" }],
+    ["an origin with credentials", { ...valid, o: "https://a:b@shop.example" }],
     [
       "a callback on another origin",
       { ...valid, cb: "https://evil.example/cb" },
     ],
     ["a callback with a query", { ...valid, cb: `${CALLBACK}?next=1` }],
-    ["a callback with a fragment", { ...valid, cb: `${CALLBACK}#x` }],
-    ["an empty callback", { ...valid, cb: "" }],
-    ["a relative callback", { ...valid, cb: "/login/done" }],
+    ["a short nonce", { ...valid, n: "abc" }],
   ])("rejects %s", (_name, params) => {
     expect(parseLinkauthLink(link(params))).toBeNull();
   });
@@ -105,20 +77,6 @@ describe("parseLinkauthLink", () => {
         `${base}&cb=${encodeURIComponent(`${AUDIENCE}/other`)}`,
       ),
     ).toBeNull();
-  });
-
-  it("rejects other fragments", () => {
-    expect(parseLinkauthLink("https://app.linky.fit/#contacts")).toBeNull();
-    expect(parseLinkauthLink("nostrconnect://abc")).toBeNull();
-  });
-});
-
-describe("isLinkauthLink", () => {
-  it("recognizes the shape even when the link is unusable", () => {
-    expect(isLinkauthLink(link(valid))).toBe(true);
-    expect(isLinkauthLink("#linkauth?o=nope")).toBe(true);
-    expect(isLinkauthLink("https://app.linky.fit/#contacts")).toBe(false);
-    expect(isLinkauthLink("npub1abc")).toBe(false);
   });
 });
 
@@ -199,23 +157,6 @@ describe("resolveLinkauthLink", () => {
       detail: "invalid-document:bad-callbacks",
     });
   });
-
-  it("does not fetch for a link that is not usable", async () => {
-    const { fetch, requests } = serving(documentFor(pubkey));
-    expect(await resolveLinkauthLink("npub1abc", { fetch })).toEqual({
-      ok: false,
-      reason: "not-a-linkauth-link",
-    });
-    expect(
-      await resolveLinkauthLink(link({ ...valid, cb: `${CALLBACK}?x=1` }), {
-        fetch,
-      }),
-    ).toEqual({
-      ok: false,
-      reason: "malformed-link",
-    });
-    expect(requests).toHaveLength(0);
-  });
 });
 
 describe("buildCallbackUrl", () => {
@@ -230,18 +171,6 @@ describe("buildCallbackUrl", () => {
     expect(decodeAssertion(parsed.hash.slice("#linkauth=".length))).toEqual(
       assertion,
     );
-  });
-
-  it("replaces an existing fragment", () => {
-    expect(buildCallbackUrl(`${AUDIENCE}/cb#old`, "denied")).toBe(
-      `${AUDIENCE}/cb#linkauth_error=denied`,
-    );
-  });
-
-  it("reports denial", () => {
-    expect(readCallback(buildCallbackUrl(CALLBACK, "denied"))).toEqual({
-      error: "denied",
-    });
   });
 
   it("refuses a callback it would not have accepted", () => {

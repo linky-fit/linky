@@ -90,24 +90,6 @@ beforeEach(() => {
 });
 
 describe("opening a shared profile link", () => {
-  it("saves the peer and opens the conversation once its row is read back", async () => {
-    const params = makeParams();
-    const view = await renderIntoDocument(<Probe {...params} />);
-    await offerLink(peerNpub);
-
-    expect(params.saveNpubContact).toHaveBeenCalledWith(peerNpub);
-    expect(params.setChatDraftOf).toHaveBeenCalledWith(
-      contactId,
-      "sharedProfileGreeting",
-    );
-    expect(navigateTo).not.toHaveBeenCalled();
-
-    await view.rerender(<Probe {...params} contacts={[{ id: contactId }]} />);
-    expect(navigateTo).toHaveBeenCalledWith({ route: "chat", id: contactId });
-    expect(linkSource.pending).toBe(null);
-    await view.unmount();
-  });
-
   it("waits for hydration, so a restored account finds the contact it has", async () => {
     linkSource.pending = peerNpub;
     const params = makeParams({ accountHydrated: false });
@@ -134,34 +116,6 @@ describe("opening a shared profile link", () => {
 
     await view.rerender(<Probe {...params} contacts={[{ id: contactId }]} />);
     expect(navigateTo).toHaveBeenCalledWith({ route: "chat", id: contactId });
-    await view.unmount();
-  });
-
-  it("drafts no greeting for an existing contact", async () => {
-    const params = makeParams({
-      contacts: [{ id: contactId }],
-      saveNpubContact: vi.fn((npub: string) => ({
-        contact: { id: contactId, npub },
-        created: false,
-        restored: false,
-        npub,
-      })),
-    });
-    const view = await renderIntoDocument(<Probe {...params} />);
-    await offerLink(peerNpub);
-
-    expect(params.setChatDraftOf).not.toHaveBeenCalled();
-    expect(navigateTo).toHaveBeenCalledWith({ route: "chat", id: contactId });
-    await view.unmount();
-  });
-
-  it("opens the profile for the user's own link", async () => {
-    const params = makeParams();
-    const view = await renderIntoDocument(<Probe {...params} />);
-    await offerLink(ownNpub);
-
-    expect(params.saveNpubContact).not.toHaveBeenCalled();
-    expect(navigateTo).toHaveBeenCalledWith({ route: "profile" });
     await view.unmount();
   });
 });

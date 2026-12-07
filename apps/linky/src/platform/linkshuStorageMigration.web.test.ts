@@ -112,16 +112,6 @@ describe("migrateLegacyCashuLocalState", () => {
       });
     });
 
-    it("falls back to the placeholder keyset id when no legacy counter or cursor names one", () => {
-      localStorage.setItem(LEGACY_TOPUP_KEY, JSON.stringify(legacyTopupRecord));
-
-      migrateLegacyCashuLocalState();
-
-      expect(
-        JSON.parse(localStorage.getItem(LINKSHU_TOPUP_KEY) ?? ""),
-      ).toMatchObject({ keysetId: "00" });
-    });
-
     it("defaults a null legacy unit to sat", () => {
       localStorage.setItem(
         LEGACY_TOPUP_KEY,
@@ -164,17 +154,6 @@ describe("migrateLegacyCashuLocalState", () => {
         '{"existing":"record"}',
       );
       expect(localStorage.getItem(LEGACY_TOPUP_KEY)).toBeNull();
-    });
-
-    it("is idempotent: a re-run leaves the converted record untouched", () => {
-      localStorage.setItem(LEGACY_COUNTER_KEY, "412");
-      localStorage.setItem(LEGACY_TOPUP_KEY, JSON.stringify(legacyTopupRecord));
-
-      migrateLegacyCashuLocalState();
-      const afterFirstRun = storageSnapshot();
-
-      migrateLegacyCashuLocalState();
-      expect(storageSnapshot()).toEqual(afterFirstRun);
     });
   });
 

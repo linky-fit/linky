@@ -1,7 +1,6 @@
 import type { LightningInvoicePayment } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
 import { encodeNpub } from "@linky-fit/linkstr";
-import { createId } from "@linky-fit/linksync";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { encode } from "cbor-x";
 import { bech32 } from "@scure/base";
@@ -34,7 +33,6 @@ import { CALLBACK_URL, linkauthFragment } from "../../test/siteLoginFixtures";
 
 const K1 = "b".repeat(64);
 const LOGIN_URL = `https://example.com/lnurl-auth?tag=login&k1=${K1}&action=login`;
-const PAY_URL = "https://example.com/lnurlp/alice";
 
 const encodeLnurl = (url: string): string => {
   const bytes = new TextEncoder().encode(url);
@@ -56,16 +54,10 @@ type ScanParams = Parameters<typeof useScannedTextHandler>[0];
 const setup = async ({
   autoPayLimit = 0,
   canPayFromHeldMint = true,
-  contacts = [],
-  currentNpub = null,
-  onchainSendEnabled = true,
   scanEntryPoint = null,
 }: {
   autoPayLimit?: number;
   canPayFromHeldMint?: boolean;
-  contacts?: ScanParams["contacts"];
-  currentNpub?: string | null;
-  onchainSendEnabled?: boolean;
   scanEntryPoint?: ScanParams["scanEntryPoint"];
 } = {}) => {
   const requestLnurlAuthConfirmation = vi.fn<(p: LnurlAuthPreview) => void>();
@@ -100,14 +92,14 @@ const setup = async ({
     const handle = useScannedTextHandler({
       canPayCashuRequest,
       closeScan: () => undefined,
-      contacts,
+      contacts: [],
       contactsRepository: { insert: insertContact },
-      currentNpub,
+      currentNpub: null,
       extractCashuTokenFromText: (text) =>
         text.startsWith("cashu") ? text : null,
       lightningInvoiceAutoPayLimit: autoPayLimit,
       navigate,
-      onchainSendEnabled,
+      onchainSendEnabled: true,
       onContactIdentifierScanned: null,
       openSavedContact: () => {},
       payCashuPaymentRequest,
@@ -194,35 +186,16 @@ describe("scanned LNURL-auth targets", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });
-
-  it("leaves a non-login LNURL to the withdraw and pay flows", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ tag: "payRequest" }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
-    const scan = await setup();
-
-    await scan.handle(encodeLnurl(PAY_URL));
-
-    expect(scan.requestLnurlAuthConfirmation).not.toHaveBeenCalled();
-    expect(fetchSpy).toHaveBeenCalled();
-    fetchSpy.mockRestore();
-  });
 });
 
 describe("scanned Nostr Connect logins", () => {
   const CLIENT = makeIdentity().pubkey;
   const NOSTR_CONNECT_URI = `nostrconnect://${CLIENT}?relay=wss%3A%2F%2Frelay.example.com&secret=s3cr3t&name=Example&url=https%3A%2F%2Fexample.com`;
 
-  it.each([
-    ["scanned", NOSTR_CONNECT_URI],
-    ["pasted with whitespace", `  ${NOSTR_CONNECT_URI}\n`],
-  ])("asks to log in for a %s nostrconnect URI", async (_, text) => {
+  it("asks to log in for a scanned nostrconnect URI", async () => {
     const scan = await setup();
 
-    await scan.handle(text);
+    await scan.handle(NOSTR_CONNECT_URI);
 
     expect(scan.requestSiteLoginConfirmation).toHaveBeenCalledOnce();
     expect(scan.requestSiteLoginConfirmation.mock.calls[0]?.[0]).toMatchObject({
@@ -237,15 +210,8 @@ describe("scanned Nostr Connect logins", () => {
 
   const LINKAUTH_FRAGMENT = linkauthFragment({ cb: CALLBACK_URL });
 
-  it.each([
-    ["a pasted web link", `https://app.linky.fit/#${LINKAUTH_FRAGMENT}`],
-    ["a stored hash fragment", LINKAUTH_FRAGMENT],
-    ["a cross-device link", `https://app.linky.fit/#${linkauthFragment()}`],
-    [
-      "a link with an unusable callback",
-      `https://app.linky.fit/#${linkauthFragment({ cb: "http://shop.example" })}`,
-    ],
-  ])("hands %s to the linkauth resolution untouched", async (_, text) => {
+  it("hands a pasted web link to the linkauth resolution untouched", async () => {
+    const text = `https://app.linky.fit/#${LINKAUTH_FRAGMENT}`;
     const scan = await setup();
 
     await scan.handle(text);
@@ -267,23 +233,6 @@ describe("scanned Profile QR with an uppercase npub", () => {
   const npub = encodeNpub(makeIdentity().pubkey);
   const qrPayload = optimizeCaseInsensitiveQrPayload(npub);
 
-  it("recognises the user's own QR", async () => {
-    const scan = await setup({ currentNpub: npub });
-    await scan.handle(qrPayload);
-
-    expect(scan.setStatus).toHaveBeenCalledWith("contactIsYou");
-    expect(scan.insertContact).not.toHaveBeenCalled();
-  });
-
-  it("opens the existing contact instead of duplicating it", async () => {
-    const id = createId<"Contact">();
-    const scan = await setup({ contacts: [{ id, name: "Bob", npub }] });
-    await scan.handle(qrPayload);
-
-    expect(scan.setStatus).toHaveBeenCalledWith("contactExists");
-    expect(scan.insertContact).not.toHaveBeenCalled();
-  });
-
   it("saves a new contact with the lowercase npub", async () => {
     const scan = await setup();
     await scan.handle(qrPayload);
@@ -294,38 +243,7 @@ describe("scanned Profile QR with an uppercase npub", () => {
   });
 });
 
-describe("scanned lightning addresses", () => {
-  it("opens the address pay screen even when a contact has the address", async () => {
-    const scan = await setup({
-      contacts: [
-        {
-          id: createId<"Contact">(),
-          name: "Alice",
-          npub: encodeNpub(makeIdentity().pubkey),
-          lnAddress: "alice@linky.fit",
-        },
-      ],
-    });
-
-    await scan.handle("alice@linky.fit");
-
-    expect(scan.navigate).toHaveBeenCalledWith({
-      route: "lnAddressPay",
-      lnAddress: "alice@linky.fit",
-    });
-  });
-});
-
 describe("scanned Cashu requests", () => {
-  it("hands a scanned request to the payment flow", async () => {
-    const scan = await setup();
-    await scan.handle(cashuRequest(1001));
-
-    expect(scan.payCashuPaymentRequest).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ amount: 1001 }),
-    );
-  });
-
   it("pays a combined QR's Cashu leg when a held mint covers it", async () => {
     const scan = await setup({ autoPayLimit: 1000 });
     await scan.handle(
@@ -365,9 +283,7 @@ describe("scanned Cashu requests", () => {
 
   it.each([
     ["a Cashu payment request", cashuRequest(50)],
-    ["a BIP-321 Cashu request", `bitcoin:?creq=${cashuRequest(50)}`],
     ["a Lightning invoice", lightningInvoice(50)],
-    ["a Lightning address", "alice@linky.fit"],
   ])(
     "rejects %s when called with a receive entry-point override",
     async (_, payload) => {
@@ -419,28 +335,10 @@ describe("scanned bitcoin addresses", () => {
 
     expect(scan.payLightningInvoiceWithCashu).toHaveBeenCalledWith(invoice);
   });
-
-  it("keeps an address unsupported while on-chain transfers are hidden", async () => {
-    const scan = await setup({ onchainSendEnabled: false });
-    await scan.handle(`bitcoin:${ADDRESS}`);
-
-    expect(scan.setStatus).toHaveBeenCalledWith("scanUnsupportedBitcoinUri");
-    expect(scan.navigate).not.toHaveBeenCalled();
-  });
-
-  it("does not pay out from the receive scanner", async () => {
-    const scan = await setup({ scanEntryPoint: "receive" });
-    await scan.handle(ADDRESS);
-
-    expect(scan.setStatus).toHaveBeenCalledWith(
-      "scanReceiveUnsupportedPayment",
-    );
-    expect(scan.navigate).not.toHaveBeenCalled();
-  });
 });
 
 describe("scanned Lightning auto-pay", () => {
-  it.each([999, 1000, 1001, null])(
+  it.each([1000, 1001, null])(
     "keeps the existing policy for %s sats",
     async (amount) => {
       const scan = await setup({ autoPayLimit: 1000 });

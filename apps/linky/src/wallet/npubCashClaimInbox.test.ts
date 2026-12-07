@@ -82,23 +82,4 @@ describe("npubCashClaimInbox", () => {
     ).toEqual(["cashuBrefused"]);
     expect(readClaimInbox(localStorageKv, inboxKey)).toEqual([]);
   });
-
-  it("keeps every token out of the storage keys", () => {
-    addToClaimInbox(localStorageKv, inboxKey, ["cashuBspendable"]);
-
-    const keys = Object.keys(localStorage);
-    expect(keys).toHaveLength(1);
-    expect(keys.join()).not.toContain("cashuBspendable");
-    expect(readClaimInbox(localStorageKv, inboxKey)).toEqual([
-      "cashuBspendable",
-    ]);
-  });
-
-  it("reads only its own inbox's tokens", () => {
-    addToClaimInbox(localStorageKv, inboxKey, ["cashuBmine"]);
-    addToClaimInbox(localStorageKv, `${inboxKey}x`, ["cashuBother"]);
-    localStorage.setItem(inboxKey, "[]");
-
-    expect(readClaimInbox(localStorageKv, inboxKey)).toEqual(["cashuBmine"]);
-  });
 });

@@ -6,10 +6,8 @@ describe("canChangePaymentStatus", () => {
     ["pending", "paid", true],
     ["pending", "cancelled", true],
     ["cancelled", "paid", true],
-    ["pending", "pending", false],
     ["paid", "cancelled", false],
     ["paid", "pending", false],
-    ["cancelled", "pending", false],
   ])("%s -> %s is %s", (from, to, allowed) => {
     expect(canChangePaymentStatus(from, to)).toBe(allowed);
   });

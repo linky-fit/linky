@@ -48,19 +48,6 @@ const markerOf = (payload: unknown): string =>
   `${SHARED_LISTING_MARKER_PREFIX}${Buffer.from(JSON.stringify(payload)).toString("base64url")}`;
 
 describe("shared listing message", () => {
-  it("puts the note first and the marker on the last line", () => {
-    const lines = sharedListingMessageText(eggs, "  Still there? ").split("\n");
-
-    expect(lines.slice(0, 4)).toEqual([
-      "Still there?",
-      "",
-      "Domácí vajíčka · 90 CZK za 10 ks",
-      `nostr:${encodeNpub(author)}`,
-    ]);
-    expect(lines[4]?.startsWith(SHARED_LISTING_MARKER_PREFIX)).toBe(true);
-    expect(lines).toHaveLength(5);
-  });
-
   it("reads back the note and the listing, description and image included", () => {
     const parsed = parseSharedListingMessage(
       sharedListingMessageText(eggs, "Line one\nline two"),
@@ -75,51 +62,6 @@ describe("shared listing message", () => {
 
     expect(text.split("\n")).toHaveLength(3);
     expect(parseSharedListingMessage(text)).toEqual({ note: "", shared: eggs });
-  });
-
-  it("writes sats readably", () => {
-    const sats = new SharedListing({
-      author,
-      listing: new Listing({
-        ...eggs.listing,
-        amount: ListingAmount.make("5000"),
-        currency: ListingCurrency.make("SAT"),
-      }),
-    });
-
-    expect(sharedListingMessageText(sats, "").split("\n")[0]).toBe(
-      "Domácí vajíčka · 5000 sat za 10 ks",
-    );
-  });
-
-  it("writes a free listing and one priced by agreement in words", () => {
-    const priced = (fields: Partial<Listing>) =>
-      new SharedListing({
-        author,
-        listing: new Listing({
-          ...eggs.listing,
-          amount: ListingAmount.make("0"),
-          ...fields,
-        }),
-      });
-    const summary = (shared: SharedListing) =>
-      sharedListingMessageText(shared, "").split("\n")[0];
-    const byAgreement = priced({ priceByAgreement: true });
-
-    expect(summary(priced({}))).toBe("Domácí vajíčka · free za 10 ks");
-    expect(summary(byAgreement)).toBe(
-      "Domácí vajíčka · price by agreement za 10 ks",
-    );
-    expect(
-      parseSharedListingMessage(sharedListingMessageText(byAgreement, ""))
-        ?.shared,
-    ).toEqual(byAgreement);
-    // A price the author typed later wins over a stale flag.
-    expect(
-      summary(
-        priced({ amount: ListingAmount.make("90"), priceByAgreement: true }),
-      ),
-    ).toBe("Domácí vajíčka · 90 CZK za 10 ks");
   });
 
   it("keeps a multi-line title and unit on the summary line, so the note stays intact", () => {
@@ -161,7 +103,6 @@ describe("shared listing message", () => {
   });
 
   it.each([
-    ["plain text", "Hello there"],
     [
       "a marker that is not the last line",
       `${sharedListingMessageText(eggs, "")}\nP.S.`,

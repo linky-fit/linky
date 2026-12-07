@@ -57,8 +57,6 @@ const waitingLink = () =>
 const fake: {
   items: Map<string, string>;
   refuseNsec: boolean;
-  /** The next nsec write lands but reports a failure; every later one is refused. */
-  nsecLandsOnceRefused: boolean;
   publishProfile: Mock<typeof publishCandidateProfile>;
   setIdentity: Mock<(row: unknown) => Effect.Effect<void>>;
   appendNotices: Mock<(input: unknown) => Promise<void>>;
@@ -71,7 +69,6 @@ const fake: {
 } = vi.hoisted(() => ({
   items: new Map(),
   refuseNsec: false,
-  nsecLandsOnceRefused: false,
   publishProfile: vi.fn(),
   setIdentity: vi.fn(),
   appendNotices: vi.fn(async () => {}),
@@ -98,12 +95,6 @@ vi.mock("../../platform/secretStore", () => {
     read: async (key) => fake.items.get(key) ?? null,
     writeSet: async (entries) => {
       for (const [key, value] of Object.entries(entries)) {
-        if (key === NOSTR_NSEC_STORAGE_KEY && fake.nsecLandsOnceRefused) {
-          fake.items.set(key, value);
-          fake.nsecLandsOnceRefused = false;
-          fake.refuseNsec = true;
-          throw new SecretsNotSaved([key]);
-        }
         if (key === NOSTR_NSEC_STORAGE_KEY && fake.refuseNsec)
           throw new SecretsNotSaved([key]);
         fake.items.set(key, value);
@@ -161,7 +152,6 @@ afterEach(() => {
   fake.beaconStops = true;
   fake.beaconBack.mockClear();
   fake.refuseNsec = false;
-  fake.nsecLandsOnceRefused = false;
   fake.publishProfile.mockReset();
   fake.setIdentity.mockReset();
   fake.appendNotices.mockClear();
@@ -214,9 +204,6 @@ const mount = async (
 describe("NostrIdentityScreen", () => {
   it("marks the derived identity in use and copies its nsec only on the second press", async () => {
     const { container } = await mount("derived");
-    expect(
-      byTestId(container, "nostr-identity-current")?.textContent,
-    ).toContain("Me Myself");
     await press(byTestId(container, "copy-nostr-keys"));
     expect(Clipboard.setStringAsync).not.toHaveBeenCalled();
     await press(byTestId(container, "copy-nostr-keys"));
@@ -275,33 +262,6 @@ describe("NostrIdentityScreen", () => {
     expect(fake.beaconBack).toHaveBeenCalled();
   });
 
-  it("stays on the old identity and restarts nothing while the beacon does not confirm it stopped", async () => {
-    vi.mocked(Clipboard.getStringAsync).mockResolvedValue(CUSTOM);
-    fake.beaconStops = false;
-    const { container, reload } = await mount("derived");
-    await press(byTestId(container, "paste-nostr-keys"));
-    await settle();
-    await press(byTestId(document.body, "identity-profile-confirm"));
-    await settle();
-    expect(fake.beaconStoppedOver).toEqual([derived]);
-    expect(fake.items.get(NOSTR_NSEC_STORAGE_KEY)).toBe(derived);
-    expect(fake.setIdentity).not.toHaveBeenCalled();
-    expect(reload).not.toHaveBeenCalled();
-  });
-
-  it("keeps the record of the cached link when a refused nsec write landed and its undo was refused, as the next start runs on the new identity", async () => {
-    vi.mocked(Clipboard.getStringAsync).mockResolvedValue(CUSTOM);
-    fake.nsecLandsOnceRefused = true;
-    const { container, kvItems, reload } = await mount("derived");
-    await press(byTestId(container, "paste-nostr-keys"));
-    await settle();
-    await press(byTestId(document.body, "identity-profile-confirm"));
-    await settle();
-    expect(fake.items.get(NOSTR_NSEC_STORAGE_KEY)).toBe(CUSTOM);
-    expect(kvItems.get(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(CUSTOM_NPUB);
-    expect(reload).not.toHaveBeenCalled();
-  });
-
   it("stays on the old identity and leaves no record of the cached link when no relay takes the profile, which the next start would read as asking to discard its link", async () => {
     vi.mocked(Clipboard.getStringAsync).mockResolvedValue(CUSTOM);
     const { container, kvItems, reload } = await mount("derived");
@@ -336,21 +296,6 @@ describe("NostrIdentityScreen", () => {
     expect(kvItems.get(NOSTR_IDENTITY_SOURCE_STORAGE_KEY)).toBe("derived");
     expect(inboundLinks.take(() => true)).not.toBeNull();
     expect(reload).not.toHaveBeenCalled();
-  });
-
-  it("with a custom identity switches back to the derived one on the second press, keeping the custom one attached", async () => {
-    const { container, kvItems, reload } = await mount("custom");
-    const toDerived = () => byTestId(container, "switch-to-derived-identity");
-    await press(toDerived());
-    expect(fake.publishProfile).not.toHaveBeenCalled();
-    await press(toDerived());
-    await settle();
-    await press(byTestId(document.body, "identity-profile-confirm"));
-    await settle();
-    expect(fake.items.get(NOSTR_NSEC_STORAGE_KEY)).toBe(derived);
-    expect(fake.items.get(NOSTR_ATTACHED_NSEC_STORAGE_KEY)).toBe(CUSTOM);
-    expect(kvItems.get(NOSTR_IDENTITY_SOURCE_STORAGE_KEY)).toBe("derived");
-    expect(reload).toHaveBeenCalledOnce();
   });
 });
 

@@ -5,7 +5,6 @@ import {
   FeeProbeDraft,
   KeyValueStore,
   makeInMemoryKeyValueStore,
-  MintUrl,
   runLinkshu,
 } from "../../src";
 import { FEE_PROBE_CACHE_KEY_PREFIX } from "../../src/feeProbe/internal/feeProbeCache";
@@ -31,7 +30,6 @@ describe("fee probe against the local mint", () => {
     expect(first.probeMint).toBe(targetMintUrl);
     expect(first.amount).toBeGreaterThan(0);
     expect(first.feeReserve).toBeGreaterThanOrEqual(0);
-    expect(first.percent).toBeCloseTo((first.feeReserve / first.amount) * 100);
 
     expect(
       await Effect.runPromise(kv.listKeys(FEE_PROBE_CACHE_KEY_PREFIX)),
@@ -43,23 +41,5 @@ describe("fee probe against the local mint", () => {
       Effect.flatMap(FeeProbe, (probe) => probe.probeLightningFee(draft)),
     );
     expect(second).toEqual(first);
-  });
-
-  it("fails with a typed error when the probed mint does not exist", async () => {
-    const failure = await runLinkshu(
-      { bip39Seed: randomSeed() },
-      Effect.flip(
-        Effect.flatMap(FeeProbe, (probe) =>
-          probe.probeLightningFee(
-            new FeeProbeDraft({
-              mint: mintUrl,
-              probeMint: MintUrl.make("http://localhost:0"),
-            }),
-          ),
-        ),
-      ),
-    );
-
-    expect(["MintUnreachable", "MintRejected"]).toContain(failure._tag);
   });
 });

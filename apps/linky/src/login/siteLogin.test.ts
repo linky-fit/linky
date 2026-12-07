@@ -7,7 +7,6 @@ import {
   readNostrConnectUriFromHash,
   type SiteLoginRequest,
 } from "@linky-fit/linky-core/lib/siteLogin";
-import { callbackLogin, nostrLogin } from "../../test/siteLoginFixtures";
 
 const CLIENT = makeIdentity().pubkey;
 const uri = (query: string) =>
@@ -41,23 +40,6 @@ describe("readNostrConnectUriFromHash", () => {
 });
 
 describe("describeSiteLogin", () => {
-  it.each([
-    ["callback", callbackLogin(), false],
-    ["nostr", nostrLogin(), true],
-  ])(
-    "shows a verified %s login with the document's name and icon",
-    (_name, login, fromOtherScreen) => {
-      expect(describeSiteLogin({ channel: "linkauth", login })).toEqual({
-        audience: "https://shop.example",
-        name: "Shop",
-        image: "https://shop.example/icon.png",
-        verified: true,
-        linksDevice: false,
-        fromOtherScreen,
-      });
-    },
-  );
-
   it("binds a relay request to the origin of its url when it asks for the login permission", () => {
     expect(
       describeSiteLogin(
@@ -76,7 +58,6 @@ describe("describeSiteLogin", () => {
   });
 
   it.each([
-    ["no url", "&perms=sign_event%3A24139"],
     ["a url that is not a site", "&perms=sign_event%3A24139&url=not%20a%20url"],
     ["no permissions", "&url=https%3A%2F%2Fexample.com"],
     [

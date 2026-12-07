@@ -96,8 +96,6 @@ const selfSignedLocalhostTls = (): { key: Buffer; cert: Buffer } => {
 export class ExternalWallet {
   readonly secretKey = generateSecretKey();
   readonly pubkey = getPublicKey(this.secretKey);
-  readonly lockKey = generateSecretKey();
-  readonly lockPubkey = `02${getPublicKey(this.lockKey)}`;
   readonly inbox: Array<{
     content: string;
     author: string;
@@ -196,10 +194,9 @@ export class ExternalWallet {
   }
 
   request(options: {
-    amount?: number;
+    amount: number;
     mints: string[];
     post?: boolean;
-    locked?: boolean;
   }): string {
     return new PaymentRequest(
       [
@@ -222,9 +219,6 @@ export class ExternalWallet {
       options.mints,
       "External wallet interoperability",
       true,
-      options.locked
-        ? { kind: "P2PK", data: this.lockPubkey, tags: [] }
-        : undefined,
     ).toEncodedCreqA();
   }
 
@@ -294,20 +288,6 @@ export class ExternalWallet {
         typeof proof.C === "string" && /^(02|03)[0-9a-f]{64}$/i.test(proof.C),
       );
       assert(typeof proof.secret === "string" && proof.secret.length > 0);
-      if (request.nut10) {
-        const secret: unknown = JSON.parse(proof.secret);
-        assert(Array.isArray(secret) && secret.length === 2);
-        assert.equal(secret[0], "P2PK");
-        const condition = record(secret[1]);
-        assert.equal(condition.data, request.nut10.data);
-        assert(
-          typeof condition.nonce === "string" && condition.nonce.length > 0,
-        );
-        assert(
-          !condition.tags || JSON.stringify(condition.tags) === "[]",
-          "no unrequested refund key or timelock",
-        );
-      }
       return {
         id: proof.id,
         C: proof.C,
@@ -318,19 +298,9 @@ export class ExternalWallet {
     assert(proofTotal(proofs) >= amount, "proof face amount covers request");
     const wallet = await mintWallet(mint);
     const fee = Number(wallet.getFeesForProofs(proofs));
-    if (request.nut10) {
-      await assert.rejects(
-        () => wallet.receive(proofs, undefined, { type: "random" }),
-        "locked proofs cannot be redeemed without signing",
-      );
-    }
-    const redeemed = await wallet.receive(
-      proofs,
-      request.nut10
-        ? { privkey: Buffer.from(this.lockKey).toString("hex") }
-        : undefined,
-      { type: "random" },
-    );
+    const redeemed = await wallet.receive(proofs, undefined, {
+      type: "random",
+    });
     assert.equal(proofTotal(redeemed), proofTotal(proofs) - fee);
     return {
       payload,

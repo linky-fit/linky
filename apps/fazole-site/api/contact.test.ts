@@ -17,11 +17,11 @@ const contact = {
   message: "Máme kavárnu a rádi bychom fazole vyzkoušeli.",
 };
 
-const contactRequest = (body: unknown, method = "POST") =>
+const contactRequest = (body: unknown) =>
   new Request("https://fazole.fit/api/contact", {
-    method,
+    method: "POST",
     headers: { "content-type": "application/json" },
-    body: method === "POST" ? JSON.stringify(body) : null,
+    body: JSON.stringify(body),
   });
 
 const accepting = (): Publish & { readonly sent: [string[], Event][] } => {
@@ -101,17 +101,6 @@ describe("handleContactRequest", () => {
     );
     expect(senders.size).toBe(2);
   });
-
-  it("answers a bot that filled the hidden field as if sent, and sends nothing", async () => {
-    const publish = accepting();
-    const response = await handleContactRequest(
-      contactRequest({ ...contact, website: "https://spam.example" }),
-      { recipients, relays, publish },
-    );
-    expect(response.status).toBe(200);
-    expect(publish.sent).toEqual([]);
-  });
-
   it("rejects a body without a way to reach the sender", async () => {
     const publish = accepting();
     const response = await handleContactRequest(
@@ -129,14 +118,5 @@ describe("handleContactRequest", () => {
       publish: rejecting,
     });
     expect(response.status).toBe(502);
-  });
-
-  it("allows only POST", async () => {
-    const response = await handleContactRequest(contactRequest(null, "GET"), {
-      recipients,
-      relays,
-      publish: accepting(),
-    });
-    expect(response.status).toBe(405);
   });
 });

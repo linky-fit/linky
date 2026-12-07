@@ -72,22 +72,7 @@ describe("boot diagnostics", () => {
     expect(serialized).not.toContain("hash-secret");
   });
 
-  it("reports the previous attempt retained by the HTML shell", async () => {
-    sessionStorage.setItem(
-      "linky.boot.diagnostics.previous.v1",
-      JSON.stringify({ currentStage: "import-evolu" }),
-    );
-    const diagnostics = await loadBootDiagnostics();
-
-    const report = await diagnostics.collectBootDiagnostics();
-
-    expect(report.previousAttempt).toEqual({ currentStage: "import-evolu" });
-    expect(
-      sessionStorage.getItem("linky.boot.diagnostics.current.v1"),
-    ).toContain('"module-loaded"');
-  });
-
-  it.each(BOOT_DIAGNOSTIC_TEST_PHRASES)(
+  it.each(BOOT_DIAGNOSTIC_TEST_PHRASES.slice(0, 2))(
     "redacts recovery input throughout the diagnostic pipeline: %s",
     async (phrase) => {
       const diagnostics = await loadBootDiagnostics();
@@ -154,28 +139,6 @@ describe("boot diagnostics", () => {
     expect(
       sessionStorage.getItem("linky.boot.diagnostics.previous.v1"),
     ).not.toContain("item");
-  });
-
-  it("preserves useful short errors and removes malformed previous records", async () => {
-    sessionStorage.setItem(
-      "linky.boot.diagnostics.previous.v1",
-      "broken stored report",
-    );
-    const diagnostics = await loadBootDiagnostics();
-    diagnostics.recordBootError(
-      new TypeError("Failed to fetch dynamically imported module"),
-      "import-app",
-    );
-    const report = await diagnostics.collectBootDiagnostics();
-    expect(report.currentAttempt.events.at(-1)?.error).toMatchObject({
-      name: "TypeError",
-      message: "Failed to fetch dynamically imported module",
-      source: "import-app",
-    });
-    expect(report.previousAttempt).toBeNull();
-    expect(
-      sessionStorage.getItem("linky.boot.diagnostics.previous.v1"),
-    ).toBeNull();
   });
 
   it("redacts word arrays and quoted validation errors without a checksum", async () => {

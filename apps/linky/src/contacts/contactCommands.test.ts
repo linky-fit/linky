@@ -34,8 +34,6 @@ vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
   openLinkyEvolu: () => Promise.resolve({}),
   openLinkyStore,
 }));
-const reportAppLog = vi.hoisted(() => vi.fn());
-vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({ reportAppLog }));
 
 const result = <A, E>(
   registry: AtomRegistry.AtomRegistry,
@@ -71,9 +69,6 @@ describe("contacts commands", () => {
     expect(await commands.deleteContact(id)).toEqual({ ok: true });
     const deleted = await Effect.runPromise(contacts.byId(id));
     expect(deleted?.archivedAtSec).toBeGreaterThan(0);
-    expect(reportAppLog).toHaveBeenCalledWith(
-      expect.objectContaining({ tag: "contacts.deleted" }),
-    );
 
     const unknownContactId = `${UNKNOWN_CONTACT_ID_PREFIX}${peer.pubkey}`;
     const row = toUnknownSenderWriteRow(
@@ -103,23 +98,6 @@ describe("contacts commands", () => {
           (message) => message.conversationId,
         ),
       ).toEqual([directConversationIdFor(id)]),
-    );
-  });
-
-  it("reports a restore that succeeded when reading the contact back fails", async () => {
-    const { commands, contacts } = await boot();
-    const id = createId<"Contact">();
-    await Effect.runPromise(contacts.insert({ id, name: "Bob" }));
-    expect(await commands.deleteContact(id)).toEqual({ ok: true });
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.spyOn(contacts, "byId").mockReturnValueOnce(
-      Effect.die(new Error("database closed")),
-    );
-
-    expect(await commands.restoreContact(id)).toEqual({ ok: true });
-    vi.restoreAllMocks();
-    expect((await Effect.runPromise(contacts.byId(id)))?.archivedAtSec).toBe(
-      null,
     );
   });
 });

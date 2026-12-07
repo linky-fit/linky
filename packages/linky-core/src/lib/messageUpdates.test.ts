@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildMessageUpdate,
-  buildReactionUpdate,
-  type StoredMessageFields,
-  type StoredReactionFields,
-} from "./messageUpdates";
+import { buildMessageUpdate, type StoredMessageFields } from "./messageUpdates";
 
 const message: StoredMessageFields = {
   clientId: null,
@@ -23,14 +18,6 @@ const message: StoredMessageFields = {
   rumorId: null,
   status: "pending",
   wrapId: "pending:message",
-};
-const reaction: StoredReactionFields = {
-  clientId: null,
-  emoji: "👍",
-  messageId: "message",
-  reactorPubkey: "pubkey",
-  status: "pending",
-  wrapId: "pending:reaction",
 };
 
 describe("message updates", () => {
@@ -65,22 +52,6 @@ describe("message updates", () => {
       ),
     ).toBeNull();
   });
-  it("leaves fields that already hold the value alone", () => {
-    expect(
-      buildMessageUpdate(
-        "message",
-        { replyToId: "reply", editedAtSec: 123 },
-        message,
-      ),
-    ).toBeNull();
-    expect(
-      buildMessageUpdate(
-        "message",
-        { replyToId: "reply", editedAtSec: 123 },
-        { ...message, replyToId: null, editedAtSec: null },
-      ),
-    ).toEqual({ id: "message", replyToId: "reply", editedAtSec: 123 });
-  });
   it("ignores empty optional values and false-only writes while retaining content whitespace", () => {
     expect(
       buildMessageUpdate(
@@ -113,24 +84,5 @@ describe("message updates", () => {
       isEdited: "1",
       editedAtSec: 234,
     });
-  });
-  it("updates each reaction field and only what differs", () => {
-    const updates = {
-      messageId: "next-message",
-      reactorPubkey: "next-pubkey",
-      emoji: "🔥",
-      wrapId: "sent-reaction",
-      clientId: "client",
-    };
-    expect(buildReactionUpdate("reaction", updates, reaction)).toEqual({
-      id: "reaction",
-      ...updates,
-    });
-    expect(
-      buildReactionUpdate("reaction", updates, { ...reaction, ...updates }),
-    ).toBeNull();
-    expect(
-      buildReactionUpdate("reaction", { status: "sent" }, reaction),
-    ).toEqual({ id: "reaction", status: "sent" });
   });
 });

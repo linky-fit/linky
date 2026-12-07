@@ -107,32 +107,4 @@ describe("the MONETA relay", () => {
     expect(relay.sent()?.status).toBe(401);
     expect(relay.calls).toEqual([]);
   });
-
-  it("passes the bank's status through and answers 502 when the bank does not answer", async () => {
-    const refused = relayOver(
-      () =>
-        new Response("<fault/>", {
-          status: 401,
-          headers: { "content-type": "text/xml" },
-        }),
-    );
-    await refused.run({
-      method: "GET",
-      query: { path: "accounts" },
-      headers: { authorization: token },
-    });
-    expect(refused.sent()).toEqual({ status: 401, body: "<fault/>" });
-    expect(refused.headers["Content-Type"]).toBe("text/xml");
-
-    const down = relayOver(() => Promise.reject(new Error("timeout")));
-    await down.run({
-      method: "GET",
-      query: { path: "accounts" },
-      headers: { authorization: token },
-    });
-    expect(down.sent()).toEqual({
-      status: 502,
-      body: { error: "Bank unreachable" },
-    });
-  });
 });

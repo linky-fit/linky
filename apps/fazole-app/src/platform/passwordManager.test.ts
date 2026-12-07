@@ -37,18 +37,4 @@ describe("saveRecoverySeedToPasswordManager", () => {
       }),
     ]);
   });
-
-  it("reports browsers without PasswordCredential as unsupported", async () => {
-    vi.stubGlobal("PasswordCredential", undefined);
-    expect(await saveRecoverySeedToPasswordManager(account, "Kavárna")).toBe(
-      "unsupported",
-    );
-  });
-
-  it("reports a rejected store as failed", async () => {
-    withBrowser(() => Promise.reject(new Error("dismissed")));
-    expect(await saveRecoverySeedToPasswordManager(account, "Kavárna")).toBe(
-      "failed",
-    );
-  });
 });

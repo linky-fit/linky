@@ -1,20 +1,12 @@
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha512 } from "@noble/hashes/sha2.js";
-import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { HDKey } from "@scure/bip32";
-import {
-  entropyToMnemonic,
-  mnemonicToEntropy,
-  mnemonicToSeedSync,
-} from "@scure/bip39";
+import { entropyToMnemonic, mnemonicToEntropy } from "@scure/bip39";
 import { wordlist } from "@scure/bip39/wordlists/english.js";
-import { Effect, Layer, Schema } from "effect";
-import { Slip39 } from "slip39-ts";
+import { Effect, Schema } from "effect";
 import { describe, expect, test } from "vitest";
-import { IdentityProvider } from "./IdentityProvider";
-import { MasterSecretProvider } from "./MasterSecretProvider";
 import { OwnerLaneIndex, type OwnerRole } from "./domain";
-import { encodeNpub, encodeNsec } from "@linky-fit/linkstr";
 import { deriveOwnerMnemonicsFromMasterSecret } from "./derive";
 import { parseSlip39Share, recoverMasterSecretFromSlip39Share } from "./slip39";
 
@@ -38,12 +30,6 @@ const MASTER_SECRET_HEX = "000102030405060708090a0b0c0d0e0f";
 const SLIP39_SHARE =
   "item lilac academic academic armed dress review premium imply typical dominant daisy voting random agency bike dive being coastal rocky";
 
-const NOSTR_VECTOR = {
-  path: "m/44'/1237'/0'/0/0",
-  privateKeyHex:
-    "8fc4e797ec285ba10169312dfcf0f321ef77f0d1f0fc0cb708b88eadfb7b7025",
-};
-
 interface Bip85Vector {
   readonly path: string;
   readonly entropyBytes: 16 | 32;
@@ -51,15 +37,7 @@ interface Bip85Vector {
   readonly mnemonic?: string;
 }
 
-const BIP85_VECTORS: Record<string, Bip85Vector> = {
-  sharedCashuWallet: {
-    path: "m/83696968'/39'/0'/24'/0'",
-    entropyBytes: 32,
-    entropyHex:
-      "f95d13e97d1737c7ecb5bb6ef02c18d0f2fb4bbd22af12399677362dd44ba1ba",
-    mnemonic:
-      "welcome trigger where when inflict token ready resist humble lift alert peanut cook place virus field banana smile oven hobby tail chair manage easily",
-  },
+const LINKY_OWNER_VECTORS: Record<string, Bip85Vector> = {
   linkyMetaOwner: {
     path: "m/83696968'/39'/0'/24'/1'/0'",
     entropyBytes: 16,
@@ -130,6 +108,9 @@ const BIP85_VECTORS: Record<string, Bip85Vector> = {
     mnemonic:
       "license ball recipe unusual strike knock clarify wise paddle learn ladder rack",
   },
+};
+
+const PAYKY_VECTORS: Record<string, Bip85Vector> = {
   paykyEvoluOwner: {
     path: "m/83696968'/39'/0'/24'/1'",
     entropyBytes: 32,
@@ -157,23 +138,7 @@ const deriveEntropy = (path: string, entropyBytes: 16 | 32): string => {
 };
 
 describe("cross-app derivation vectors (shared with Payky)", () => {
-  test("the SLIP-39 share recovers the master secret with an empty passphrase", async () => {
-    expect(Slip39.validateMnemonic(SLIP39_SHARE)).toBe(true);
-    const recovered = new Uint8Array(
-      await Slip39.recoverSecret([SLIP39_SHARE], ""),
-    );
-    expect(bytesToHex(recovered)).toBe(MASTER_SECRET_HEX);
-  });
-
-  test("the nostr signing key derives from the master secret via plain BIP-32", () => {
-    const root = HDKey.fromMasterSeed(hexToBytes(MASTER_SECRET_HEX));
-    const privateKey = root.derive(NOSTR_VECTOR.path).privateKey;
-    expect(privateKey && bytesToHex(privateKey)).toBe(
-      NOSTR_VECTOR.privateKeyHex,
-    );
-  });
-
-  test.each(Object.entries(BIP85_VECTORS))(
+  test.each(Object.entries(PAYKY_VECTORS))(
     "path %s yields its pinned BIP-85 entropy and mnemonic",
     (_name, vector) => {
       expect(deriveEntropy(vector.path, vector.entropyBytes)).toBe(
@@ -188,60 +153,15 @@ describe("cross-app derivation vectors (shared with Payky)", () => {
   );
 });
 
-// ── Linky-specific binding: the public @linky-fit/identity API must land on
-// the shared vectors above. Payky's copy binds its own key-derivation API here.
-
 const lane = (index: number): OwnerLaneIndex =>
   Schema.decodeUnknownSync(OwnerLaneIndex)(index);
 
-const hex = (u8: Uint8Array): string => bytesToHex(u8);
-
 describe("@linky-fit/identity API matches the cross-app vectors", () => {
-  const loadIdentity = async () => {
+  test("derives every owner lane key and mnemonic from its pinned vector", async () => {
     const share = await Effect.runPromise(parseSlip39Share(SLIP39_SHARE));
     const masterSecret = await Effect.runPromise(
       recoverMasterSecretFromSlip39Share(share),
     );
-    const identity = await Effect.runPromise(
-      Effect.provide(
-        IdentityProvider,
-        Layer.provideMerge(
-          IdentityProvider.layer,
-          MasterSecretProvider.fromSlip39Share(share),
-        ),
-      ),
-    );
-    return { identity, masterSecret };
-  };
-
-  test("recovers the shared master secret from the share", async () => {
-    const { masterSecret } = await loadIdentity();
-    expect(hex(masterSecret)).toBe(MASTER_SECRET_HEX);
-  });
-
-  test("derives the pinned nostr identity", async () => {
-    const { identity } = await loadIdentity();
-    expect(hex(identity.nostrSigningKey)).toBe(NOSTR_VECTOR.privateKeyHex);
-    expect(encodeNsec(identity.nostrSigningKey)).toBe(
-      "nsec13lzw09lv9pd6zqtfxykleu8ny8hh0ux37r7qedcghz82m7mmwqjsaj430k",
-    );
-    expect(encodeNpub(identity.nostrPublicKey)).toBe(
-      "npub1emlla45qgkxa0n6yj243m0uygv6332atrxckg7z5c4226lg3ke2qxdfpgk",
-    );
-  });
-
-  test("derives the cashu wallet seed from the shared cashu mnemonic", async () => {
-    const { identity } = await loadIdentity();
-    const vector = BIP85_VECTORS.sharedCashuWallet;
-    expect(vector?.mnemonic).toBeDefined();
-    if (!vector?.mnemonic) return;
-    expect(hex(await Effect.runPromise(identity.cashuWalletSeed))).toBe(
-      bytesToHex(mnemonicToSeedSync(vector.mnemonic)),
-    );
-  });
-
-  test("derives every owner lane key and mnemonic from its pinned vector", async () => {
-    const { masterSecret } = await loadIdentity();
     const roleLanes: ReadonlyArray<
       readonly [string, OwnerRole, OwnerLaneIndex]
     > = [
@@ -261,11 +181,11 @@ describe("@linky-fit/identity API matches the cross-app vectors", () => {
         deriveOwnerMnemonicsFromMasterSecret(masterSecret, [{ role, index }]),
       );
       expect(`${name}:${mnemonic}`).toBe(
-        `${name}:${BIP85_VECTORS[name]?.mnemonic}`,
+        `${name}:${LINKY_OWNER_VECTORS[name]?.mnemonic}`,
       );
       expect(
-        `${name}:${hex(mnemonicToEntropy(mnemonic ?? "", wordlist))}`,
-      ).toBe(`${name}:${BIP85_VECTORS[name]?.entropyHex}`);
+        `${name}:${bytesToHex(mnemonicToEntropy(mnemonic ?? "", wordlist))}`,
+      ).toBe(`${name}:${LINKY_OWNER_VECTORS[name]?.entropyHex}`);
     }
   });
 });

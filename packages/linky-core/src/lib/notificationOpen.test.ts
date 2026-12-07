@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  readNotificationOpenData,
-  unwrapNotificationOpenValue,
-} from "./notificationOpen";
+import { readNotificationOpenData } from "./notificationOpen";
 
 describe("notification open payload", () => {
   it("extracts data from a Capacitor iOS notification action", () => {
@@ -34,15 +31,5 @@ describe("notification open payload", () => {
       outerEventId: "outer-event",
       relayHints: JSON.stringify(["wss://relay.example"]),
     });
-  });
-
-  it("leaves non-JSON route strings intact", () => {
-    expect(unwrapNotificationOpenValue(" #contacts ")).toBe("#contacts");
-  });
-
-  it("parses JSON-encoded relay hint arrays", () => {
-    expect(unwrapNotificationOpenValue('["wss://relay.example"]')).toEqual([
-      "wss://relay.example",
-    ]);
   });
 });

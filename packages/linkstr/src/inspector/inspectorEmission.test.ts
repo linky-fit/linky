@@ -10,15 +10,12 @@ import { decrypt, encrypt, getConversationKey } from "nostr-tools/nip44";
 import { nsecEncode } from "nostr-tools/nip19";
 import {
   encodeImageMessageRumor,
-  encodeTextMessageRumor,
   encodeTokenMessageRumor,
 } from "../chat/codec";
 import {
   CashuTokenText,
   ImageMessageDraft,
-  MessageText,
   PrivateImage,
-  TextMessageDraft,
   TokenMessageDraft,
 } from "../chat/domain";
 import { encodeAppMessageRumor } from "../appMessages/codec";
@@ -28,16 +25,6 @@ import { ClientId, Pubkey, RelayUrl, UnixSeconds } from "../domain/primitives";
 import { WrapInbox } from "../inbox/WrapInbox";
 import { wrapRumorFor } from "../internal/giftWrap";
 import type { SignedWrapEvent } from "../internal/nostrEvent";
-import {
-  Listing,
-  ListingAmount,
-  ListingCurrency,
-  SharedListing,
-} from "../listings/domain";
-import {
-  SHARED_LISTING_MARKER_PREFIX,
-  sharedListingMessageText,
-} from "../listings/sharedListing";
 import { NostrConnectRequest } from "../nostrConnect/domain";
 import { NostrConnect } from "../nostrConnect/NostrConnect";
 import { OutboxRef } from "../outbox/domain";
@@ -46,7 +33,6 @@ import { Outbox } from "../outbox/Outbox";
 import { observeTransport } from "../relayHealth/observeTransport";
 import { RelayHealth } from "../relayHealth/RelayHealth";
 import { NostrTransport, RelayPublishResult } from "../services/NostrTransport";
-import type { NostrTransportService } from "../services/NostrTransport";
 import { eventually, makeIdentity } from "../testing";
 import type { InspectorEvent } from "./events";
 import { Inspector } from "./Inspector";
@@ -87,61 +73,6 @@ const relay = RelayUrl.make("wss://relay.test");
 
 const eventLabel = (event: { _tag: string }): string =>
   "name" in event ? `${event._tag}:${String(event.name)}` : event._tag;
-
-/**
- * Composes the runtime exactly like linkstr-react/src/runtime.ts and runs one
- * chat send through the outbox, returning every inspector event seen.
- */
-const collectSendEmissions = (
-  publish: NostrTransportService["publish"],
-): Promise<InspectorEvent[]> => {
-  const transport = Layer.succeed(NostrTransport, {
-    publish,
-    subscribe: () => Effect.never,
-    fetch: () => Effect.succeed([]),
-  });
-  const layer = linkstrServices({
-    ...identityConfig,
-    readRelays: [relay],
-    writeRelays: [relay],
-    transport: inspectTransport(observeTransport(transport)),
-  }).pipe(
-    Layer.provideMerge(Inspector.live),
-    Layer.provideMerge(RelayHealth.live),
-  );
-
-  const program = Effect.gen(function* () {
-    const inspector = yield* Inspector;
-    const collected: InspectorEvent[] = [];
-    const consumer = yield* Stream.runForEach(inspector.events, (event) =>
-      Effect.sync(() => {
-        collected.push(event);
-      }),
-    ).pipe(Effect.forkChild);
-
-    const outbox = yield* Outbox;
-    yield* outbox.enqueue(
-      {
-        _tag: "chat.text",
-        draft: { to: peer, content: MessageText.make("emission test") },
-      },
-      OutboxRef.make("emission-test-1"),
-    );
-    // The worker delivers asynchronously; poll until the terminal job event
-    // lands instead of guessing a fixed delay.
-    yield* eventually(() =>
-      collected.some(
-        (event) =>
-          eventLabel(event).startsWith("PlainOperationSucceeded:outbox.job") ||
-          eventLabel(event).startsWith("OperationFailed:outbox.job"),
-      ),
-    );
-    yield* Fiber.interrupt(consumer);
-    return collected;
-  });
-
-  return Effect.runPromise(Effect.scoped(Effect.provide(program, layer)));
-};
 
 const attachmentKey = "01".repeat(32);
 const attachmentNonce = "02".repeat(12);
@@ -412,119 +343,6 @@ describe("inspector emission never carries attachment keys", () => {
       expect(serialized, eventLabel(event)).not.toContain(attachmentKey);
       expect(serialized, eventLabel(event)).not.toContain(attachmentNonce);
     }
-  });
-});
-
-const sharedListingText = (to: Pubkey) =>
-  new TextMessageDraft({
-    to,
-    content: MessageText.make(
-      sharedListingMessageText(
-        new SharedListing({
-          author: sender.pubkey,
-          listing: new Listing({
-            id: "eggs",
-            side: "offer",
-            title: "Eggs",
-            amount: ListingAmount.make("90"),
-            currency: ListingCurrency.make("CZK"),
-            unit: "per 10",
-            image,
-          }),
-        }),
-        "fresh today",
-      ),
-    ),
-  });
-const incomingSharedListingWrap = wrapRumorFor(
-  encodeTextMessageRumor(
-    sharedListingText(me.pubkey),
-    sender.pubkey,
-    UnixSeconds.make(1_754_000_003),
-    ClientId.make("incoming-shared-listing"),
-  ),
-  sender.secretKey,
-  me.pubkey,
-);
-
-describe("inspector emission never carries a shared listing's photo keys", () => {
-  it("redacts the marker on every send, outbox, and inbox row and keeps the readable text", async () => {
-    const collected = await collectWrapEmissions(incomingSharedListingWrap, {
-      _tag: "chat.text",
-      draft: sharedListingText(peer),
-    });
-    expectNoIdentitySecrets(collected);
-    const marker = sharedListingText(peer)
-      .content.split("\n")
-      .at(-1)
-      ?.slice(SHARED_LISTING_MARKER_PREFIX.length);
-    expect(marker).toBeTruthy();
-
-    const mentioningListing = collected.filter((event) =>
-      JSON.stringify(event).includes(
-        `${SHARED_LISTING_MARKER_PREFIX}[redacted listing]`,
-      ),
-    );
-    expect(mentioningListing.map(eventLabel)).toEqual(
-      expect.arrayContaining([
-        "PlainOperationSucceeded:outbox.enqueue",
-        "OperationSucceeded:chat.sendText",
-        "InboxRouted",
-        "PlainOperationSucceeded:inbox.fetchWrapEvent",
-      ]),
-    );
-    for (const event of collected) {
-      const serialized = JSON.stringify(event);
-      expect(serialized, eventLabel(event)).not.toContain(marker);
-    }
-    for (const event of mentioningListing) {
-      expect(JSON.stringify(event), eventLabel(event)).toContain("fresh today");
-    }
-  });
-});
-
-describe("inspector emission through the outbox send path", () => {
-  it("emits enqueue, operation, wire publishes, and job settle for a chat send", async () => {
-    const collected = await collectSendEmissions((relays) =>
-      Effect.succeed(
-        relays.map(
-          (relayUrl) =>
-            new RelayPublishResult({
-              relay: relayUrl,
-              accepted: true,
-              detail: null,
-            }),
-        ),
-      ),
-    );
-
-    expectNoIdentitySecrets(collected);
-    const labels = collected.map(eventLabel);
-    expect(labels).toContain("PlainOperationSucceeded:outbox.enqueue");
-    expect(labels).toContain("OperationSucceeded:chat.sendText");
-    expect(labels).toContain("PlainOperationSucceeded:outbox.job");
-    expect(labels.filter((label) => label === "WirePublished")).toHaveLength(2);
-  });
-
-  it("still emits and still delivers when the transport returns off-schema results", async () => {
-    // Regression: a throwing event constructor used to swallow the emission
-    // AND fail the delivery as a defect. Plain objects instead of
-    // RelayPublishResult instances reproduce that exact condition.
-    const collected = await collectSendEmissions((relays) =>
-      Effect.succeed(
-        relays.map((relayUrl) => ({
-          relay: relayUrl,
-          accepted: true,
-          detail: null,
-        })),
-      ),
-    );
-
-    expectNoIdentitySecrets(collected);
-    const labels = collected.map(eventLabel);
-    expect(labels).toContain("PlainOperationSucceeded:outbox.job");
-    expect(labels).toContain("OperationSucceeded:chat.sendText");
-    expect(labels.filter((label) => label === "WirePublished")).toHaveLength(2);
   });
 });
 

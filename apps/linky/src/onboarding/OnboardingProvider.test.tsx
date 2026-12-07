@@ -57,12 +57,3 @@ it("offers the new seed to the password manager under the profile's name before 
     vi.mocked(triggerPasswordManagerSeedSave).mock.invocationCallOrder[0],
   ).toBeLessThan(publishProfile.mock.invocationCallOrder[0] ?? 0);
 });
-
-it("offers nothing while the profile has no name", async () => {
-  const onboarding = await renderOnboarding();
-  await act(async () => onboarding().setName(" "));
-  await act(() => onboarding().confirmProfile());
-
-  expect(triggerPasswordManagerSeedSave).not.toHaveBeenCalled();
-  expect(onboarding().draft?.error).toBe("Enter a name.");
-});

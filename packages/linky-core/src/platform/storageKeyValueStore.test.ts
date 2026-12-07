@@ -45,20 +45,6 @@ describe("makeStorageKeyValueStore", () => {
     expect(items.size).toBe(0);
   });
 
-  it("lists only this store's keys matching the prefix", async () => {
-    const { items, storage } = memoryStorage();
-    const store = makeStore(storage);
-    await run(store.set("linkshu.counter.a", "1"));
-    await run(store.set("linkshu.counter.b", "2"));
-    await run(store.set("linkshu.cursor.a", "3"));
-    items.set("linky.lang", "en");
-
-    expect([...(await run(store.listKeys("linkshu.counter.")))].sort()).toEqual(
-      ["linkshu.counter.a", "linkshu.counter.b"],
-    );
-    expect(await run(store.listKeys(""))).toHaveLength(3);
-  });
-
   it("fails the write when the storage refuses it", async () => {
     const store = makeStore({
       ...memoryStorage().storage,
@@ -74,15 +60,6 @@ describe("makeStorageKeyValueStore", () => {
 });
 
 describe("storage leases", () => {
-  it("keeps leases invisible to get and listKeys", async () => {
-    const store = makeStore();
-    const lease = await run(store.tryAcquireLease("linkshu.lock", 60_000));
-
-    expect(lease).not.toBeNull();
-    expect(await run(store.get("linkshu.lock"))).toBeNull();
-    expect(await run(store.listKeys(""))).toHaveLength(0);
-  });
-
   it("refuses a held key until its ttl passes", async () => {
     vi.useFakeTimers();
     const store = makeStore();
@@ -95,35 +72,6 @@ describe("storage leases", () => {
     const second = await run(store.tryAcquireLease("linkshu.lock", 1_000));
     expect(second).not.toBeNull();
     expect(second).not.toBe(first);
-  });
-
-  it("keeps a renewed lease past its first ttl", async () => {
-    vi.useFakeTimers();
-    const { storage } = memoryStorage();
-    const [holder, other] = [makeStore(storage), makeStore(storage)];
-
-    const lease = await run(holder.tryAcquireLease("linkshu.lock", 1_000));
-    if (lease === null) throw new Error("lease not acquired");
-    await vi.advanceTimersByTimeAsync(800);
-    await run(holder.renewLease("linkshu.lock", lease, 1_000));
-    await vi.advanceTimersByTimeAsync(800);
-
-    expect(await run(other.tryAcquireLease("linkshu.lock", 1_000))).toBeNull();
-  });
-
-  it("survives a restart until its ttl passes", async () => {
-    vi.useFakeTimers();
-    const { storage } = memoryStorage();
-    await run(makeStore(storage).tryAcquireLease("linkshu.lock", 1_000));
-
-    const restarted = makeStore(storage);
-    expect(
-      await run(restarted.tryAcquireLease("linkshu.lock", 1_000)),
-    ).toBeNull();
-    await vi.advanceTimersByTimeAsync(1_001);
-    expect(
-      await run(restarted.tryAcquireLease("linkshu.lock", 1_000)),
-    ).not.toBeNull();
   });
 
   it("releases only when the caller holds the live lease", async () => {

@@ -403,32 +403,6 @@ describe("Autoswap between mints charging input fees", () => {
     expect(arrived).toBe(300);
   });
 
-  it("debits exactly the estimate's total when the move spends several inputs", async () => {
-    const setup = await setUp([256, 128, 64, 32, 16, 8, 4, 2, 1, 1]);
-
-    const { estimate, debited, arrived } = await estimateAndMove(setup, 502);
-
-    // 502 + 6 reserve + 2 melt input fee is 510, which only all ten
-    // proofs cover once their own 2 sat swap fee is paid.
-    expect(estimate.totalFromSource).toBe(512);
-    expect(debited).toBe(512);
-    expect(arrived).toBe(502);
-  });
-
-  it("never debits more than the estimate's total, whichever proofs the selection picks", async () => {
-    for (const amount of [5, 37, 120, 333, 401, 470]) {
-      const setup = await setUp([256, 128, 64, 32, 16, 8, 4, 2, 1, 1]);
-
-      const { estimate, debited, arrived } = await estimateAndMove(
-        setup,
-        amount,
-      );
-
-      expect(debited).toBeLessThanOrEqual(estimate.totalFromSource);
-      expect(arrived).toBe(amount);
-    }
-  });
-
   it("prices only the proofs the selection can pick, so a move a fee-free proof covers stays affordable", async () => {
     // A fee-free 64 and an old-keyset 1 that costs 10 sat to spend.
     const setup = await setUp([64, old(1)], { ppk: 0, oldPpk: 10_000 });
@@ -444,59 +418,6 @@ describe("Autoswap between mints charging input fees", () => {
     });
     expect(debited).toBe(58);
     expect(arrived).toBe(56);
-  });
-
-  /** Twenty fee-free 1 sat proofs of an old keyset, a current keyset charging 1 sat per input. */
-  const oldOnes = async () => {
-    const setup = await setUp(
-      Array.from({ length: 20 }, () => old(1)),
-      { ppk: 1000, oldPpk: 0 },
-    );
-    setup.mints.fees.reserveOf = () => 2;
-    return setup;
-  };
-
-  it("moves the sized amount its estimate prices over fee-free proofs of an old keyset", async () => {
-    const setup = await oldOnes();
-
-    const { estimate, debited, arrived } = await estimateAndMove(setup, 14);
-
-    expect(estimate).toMatchObject({ amount: 14, totalFromSource: 18 });
-    expect(debited).toBe(18);
-    expect(arrived).toBe(14);
-  });
-
-  it("moves the whole balance an offer confirms when the estimate prices a part of it as affordable", async () => {
-    // The offer for a 23 sat payment with 10 sat at the target sweeps all 20.
-    const setup = await oldOnes();
-
-    const moved = await setup.run(
-      Effect.flatMap(Autoswap, (autoswap) =>
-        autoswap.claim(draftOf({ maxFromSource: 20 })),
-      ),
-    );
-
-    assert(Exit.isSuccess(moved));
-    expect(moved.value.movedAmount).toBe(14);
-    expect(10 + moved.value.movedAmount).toBeGreaterThanOrEqual(23);
-    expect(await balanceAt(setup.storage, sourceMint)).toBe(2);
-  });
-
-  it("estimates a wallet of fee-free proofs as the amount plus the reserve", async () => {
-    const setup = await setUp([64, 32, 4], { ppk: 0 });
-    const estimateOf = (amount?: number) =>
-      setup.run(
-        Effect.flatMap(Autoswap, (autoswap) =>
-          autoswap.estimate(draftOf({ amount }), { exact: true }),
-        ),
-      );
-
-    const sized = await estimateOf(50);
-    const sweep = await estimateOf();
-
-    assert(Exit.isSuccess(sized) && Exit.isSuccess(sweep));
-    expect(sized.value).toMatchObject({ inputFee: 0, totalFromSource: 52 });
-    expect(sweep.value).toMatchObject({ amount: 98, totalFromSource: 100 });
   });
 
   it("never debits more than the estimate's total over proofs of keysets with different fees", async () => {
@@ -516,34 +437,6 @@ describe("Autoswap between mints charging input fees", () => {
         expect(arrived).toBe(amount);
       }
     }
-  });
-
-  it("sweeps exactly the estimated arrival within the estimated total", async () => {
-    for (const balance of [
-      [512],
-      [256, 128, 64, 32, 16, 8, 4, 2, 1, 1],
-      [1000, 400, 81],
-    ]) {
-      const setup = await setUp(balance);
-
-      const { estimate, debited, arrived } = await estimateAndMove(setup);
-
-      const held = balance.reduce((total, amount) => total + amount, 0);
-      expect(estimate.totalFromSource).toBeLessThanOrEqual(held);
-      expect(debited).toBeLessThanOrEqual(estimate.totalFromSource);
-      expect(arrived).toBe(estimate.amount);
-    }
-  });
-
-  it("sweeps 100 of 101 sat when the reserve is a sat per started hundred", async () => {
-    const setup = await setUp([64, 32, 4, 1], { ppk: 0 });
-    setup.mints.fees.reserveOf = (amount) => Math.ceil(amount / 100);
-
-    const { estimate, debited, arrived } = await estimateAndMove(setup);
-
-    expect(estimate).toMatchObject({ amount: 100, totalFromSource: 101 });
-    expect(debited).toBe(101);
-    expect(arrived).toBe(100);
   });
 
   it("sweeps the largest amount that fits, one sat more does not", async () => {

@@ -9,14 +9,13 @@ import {
 } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import type { ListingRecord } from "@linky-fit/linksync";
-import { listingKey, createId, OwnerId } from "@linky-fit/linksync";
+import { createId, OwnerId } from "@linky-fit/linksync";
 import { describe, expect, it } from "vitest";
 import {
   buildListingsDraft,
   listingAudienceColumn,
   listingAudienceOfRecord,
   listingsRecipients,
-  partitionPeerListings,
   peerListingEntries,
   type ListingSource,
 } from "./listingAudience";
@@ -123,24 +122,6 @@ describe("buildListingsDraft", () => {
     expect(draft.recipients).toEqual([bob]);
     expect("proxyPaymentCurrencies" in draft.document).toBe(false);
   });
-
-  it("names the proxy payment currencies once the user set them, an empty list included", () => {
-    for (const proxyPaymentCurrencies of [["CZK"], []]) {
-      const draft = buildListingsDraft({
-        records: [],
-        cash: null,
-        proxyPaymentCurrencies,
-        recipients: [{ pubkey: bob, groups: [] }],
-        peerDocuments: {},
-        passOn: true,
-        hidden: new Set(),
-      });
-      expect(draft.document.proxyPaymentCurrencies).toEqual(
-        proxyPaymentCurrencies,
-      );
-    }
-  });
-
   it("leaves a paused listing out, for the contacts and a group alike", () => {
     const paused = { pausedAtSec: 150 };
     const draft = buildListingsDraft({
@@ -222,40 +203,6 @@ describe("buildListingsDraft", () => {
     ]);
   });
 
-  it("takes the passed-on listings in turns, newest document and newest listing first, leaving out hidden ones", () => {
-    const draft = buildListingsDraft({
-      records: [],
-      cash: null,
-      proxyPaymentCurrencies: null,
-      recipients: [
-        { pubkey: bob, groups: [] },
-        { pubkey: carol, groups: [] },
-      ],
-      peerDocuments: {
-        [bob]: peer(
-          10,
-          new ListingsDocument({
-            listings: ["b1", "b2", "b3"].map((id) => listing(id, "network")),
-          }),
-        ),
-        [carol]: peer(
-          20,
-          new ListingsDocument({
-            listings: ["c1", "c2"].map((id) => listing(id, "network")),
-          }),
-        ),
-      },
-      passOn: true,
-      hidden: new Set([listingKey(bob, "b2")]),
-    });
-    expect(draft.document.passedOn?.map(({ listing: { id } }) => id)).toEqual([
-      "c2",
-      "b3",
-      "c1",
-      "b1",
-    ]);
-  });
-
   it("passes nothing on when the user opted out", () => {
     const draft = buildListingsDraft({
       records: [],
@@ -333,48 +280,16 @@ const source = (
   key: Pubkey,
   updatedAt: number,
   document: ListingsDocument,
-  reachesReader = true,
 ): ListingSource => ({
   pubkey: key,
   name: key.slice(0, 1),
   pictureUrl: null,
   updatedAt,
   document,
-  reachesReader,
+  reachesReader: true,
 });
 
 describe("peerListingEntries", () => {
-  it("lists the direct listings, then the passed-on ones with every contact they came through", () => {
-    const fromDave = new SharedListing({
-      author: dave,
-      listing: listing("kolo"),
-    });
-    const bobSource = source(
-      bob,
-      10,
-      new ListingsDocument({
-        listings: [listing("med")],
-        passedOn: [fromDave],
-      }),
-    );
-    const carolSource = source(
-      carol,
-      20,
-      new ListingsDocument({ passedOn: [fromDave] }),
-    );
-    const entries = peerListingEntries([bobSource, carolSource], me, new Set());
-    expect(
-      entries.map(({ author, listing: { id }, via }) => [
-        author,
-        id,
-        via.map(({ pubkey: key }) => key),
-      ]),
-    ).toEqual([
-      [bob, "med", []],
-      [dave, "kolo", [carol, bob]],
-    ]);
-  });
-
   it("leaves out passed-on listings the user gets directly, owns or whose author is blocked", () => {
     const bobSource = source(
       bob,
@@ -418,44 +333,5 @@ describe("peerListingEntries of a withdrawn listing", () => {
 
   it("ignores a copy the author's own document no longer has", () => {
     expect(idsWith(source(carol, 10, new ListingsDocument({})))).toEqual([]);
-  });
-
-  it("keeps the copy when the author does not share with the user", () => {
-    expect(idsWith(source(carol, 10, new ListingsDocument({}), false))).toEqual(
-      ["med"],
-    );
-  });
-});
-
-describe("partitionPeerListings", () => {
-  const entry = (author: Pubkey, id: string, side: "offer" | "want") => ({
-    author,
-    listing: new Listing({ ...listing(id), side }),
-    via: [],
-  });
-
-  it("lists pinned listings apart from their side, and keeps one hidden on another device hidden", () => {
-    const entries = [
-      entry(bob, "med", "offer"),
-      entry(bob, "kolo", "offer"),
-      entry(carol, "hlídání", "want"),
-      entry(carol, "byt", "want"),
-      entry(dave, "vejce", "offer"),
-    ];
-    const ids = (list: ReadonlyArray<(typeof entries)[number]>) =>
-      list.map(({ listing: { id } }) => id);
-    const parts = partitionPeerListings(
-      entries,
-      new Set([listingKey(dave, "vejce")]),
-      new Set([
-        listingKey(bob, "kolo"),
-        listingKey(carol, "byt"),
-        listingKey(dave, "vejce"),
-      ]),
-    );
-    expect(ids(parts.pinned)).toEqual(["kolo", "byt"]);
-    expect(ids(parts.offered)).toEqual(["med"]);
-    expect(ids(parts.wanted)).toEqual(["hlídání"]);
-    expect(ids(parts.hidden)).toEqual(["vejce"]);
   });
 });

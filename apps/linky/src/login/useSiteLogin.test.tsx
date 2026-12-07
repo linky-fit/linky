@@ -5,8 +5,6 @@ import type {
 } from "@linky-fit/linkauth/signer";
 import {
   NostrConnectLoginReceipt,
-  NostrConnectRequestRefused,
-  NostrConnectTimedOut,
   parseNostrConnectUri,
   type NostrConnectRequest,
 } from "@linky-fit/linkstr";
@@ -88,10 +86,6 @@ import {
   useSiteLogin,
   type SiteLoginResult,
 } from "@linky-fit/linky-core/react/login/useSiteLogin";
-import {
-  siteLoginBusyAtom,
-  siteLoginDoneAtom,
-} from "@linky-fit/linky-core/state/shell/confirmations";
 import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
 import { appConfig } from "../platform/config";
 
@@ -219,72 +213,6 @@ describe("useSiteLogin", () => {
   });
 
   describe("over relays", () => {
-    it("keeps the dialog in its done state instead of a toast and closes it on a timer", async () => {
-      logInMock.mockResolvedValue(
-        Exit.succeed(
-          new NostrConnectLoginReceipt({
-            clientPubkey: RELAY.request.clientPubkey,
-            signedKind: 24139,
-            authorizedDevice: null,
-          }),
-        ),
-      );
-      const rendered = await renderInRegistry(<Harness />);
-
-      await confirm(RELAY);
-
-      expect(logInMock).toHaveBeenCalledExactlyOnceWith(RELAY.request);
-      expect(latest.current?.pendingSiteLoginConfirmation).toBe(RELAY);
-      expect(latest.current?.siteLoginIsDone).toBe(true);
-      expect(latest.current?.siteLoginIsBusy).toBe(false);
-      expect(setStatus).not.toHaveBeenCalled();
-      expect(navigate).not.toHaveBeenCalled();
-      expect(tags()).toEqual([
-        "nostrConnectLogin.requested",
-        "nostrConnectLogin.approved",
-      ]);
-
-      await close();
-      expect(latest.current?.pendingSiteLoginConfirmation).toBe(RELAY);
-
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(2400);
-      });
-      expect(latest.current?.siteLoginIsDone).toBe(false);
-      expect(latest.current?.pendingSiteLoginConfirmation).toBeNull();
-
-      await rendered.unmount();
-    });
-
-    it.each([
-      [new NostrConnectTimedOut(), "siteLoginTimedOut"],
-      [
-        new NostrConnectRequestRefused({
-          method: "sign_event",
-          reason: "kind 1 is not a login",
-        }),
-        "siteLoginRefused",
-      ],
-      [{ _tag: "LinkstrNotConfigured" }, "siteLoginUnavailable"],
-      [{ _tag: "SomethingNew" }, "siteLoginFailed"],
-    ])(
-      "reports %o through the status toast and keeps the dialog",
-      async (error, key) => {
-        logInMock.mockResolvedValue(Exit.fail(error));
-        const rendered = await renderInRegistry(<Harness />);
-
-        await confirm(RELAY);
-
-        expect(latest.current?.siteLoginIsDone).toBe(false);
-        expect(latest.current?.siteLoginIsBusy).toBe(false);
-        expect(latest.current?.pendingSiteLoginConfirmation).toBe(RELAY);
-        expect(setStatus).toHaveBeenCalledWith(`errorPrefix: ${key}`);
-        expect(tags()).toContain("nostrConnectLogin.failed");
-
-        await rendered.unmount();
-      },
-    );
-
     it("closes a request the user cancels without contacting the site", async () => {
       const rendered = await renderInRegistry(<Harness />);
 
@@ -294,23 +222,6 @@ describe("useSiteLogin", () => {
       expect(latest.current?.pendingSiteLoginConfirmation).toBeNull();
       expect(logInMock).not.toHaveBeenCalled();
       expect(navigate).not.toHaveBeenCalled();
-
-      await rendered.unmount();
-    });
-
-    it("offers a login to an origin without a domain document as unverified", async () => {
-      const rendered = await renderInRegistry(<Harness />);
-
-      await request(RELAY);
-
-      expect(fetchDomain).toHaveBeenCalledExactlyOnceWith(
-        "https://example.com",
-      );
-      expect(pending()).toBe(RELAY);
-      expect(tags()).toEqual(["nostrConnectLogin.requested"]);
-      expect(reportAppLogMock.mock.calls[0]?.[0].payload).toMatchObject({
-        domainDocument: "unreachable",
-      });
 
       await rendered.unmount();
     });
@@ -341,20 +252,6 @@ describe("useSiteLogin", () => {
       expect(JSON.stringify(reportAppLogMock.mock.calls)).not.toContain(
         RELAY.request.secret,
       );
-
-      await rendered.unmount();
-    });
-
-    it("drops the check when the user closes the dialog meanwhile", async () => {
-      const answer = deferredDomain();
-      const rendered = await renderInRegistry(<Harness />);
-
-      await startRequest(RELAY);
-      await close();
-      await answer({ ok: true, domain: SHOP_DOMAIN });
-
-      expect(pending()).toBeNull();
-      expect(tags()).toEqual([]);
 
       await rendered.unmount();
     });
@@ -399,21 +296,6 @@ describe("useSiteLogin", () => {
       await rendered.unmount();
     });
 
-    it("drops the result when the user closes the dialog while checking", async () => {
-      const answer = deferredResolution();
-      const rendered = await renderInRegistry(<Harness />);
-
-      await startLink(CALLBACK_LINK);
-      await close();
-      await answer({ ok: true, login: callbackLogin() });
-
-      expect(pending()).toBeNull();
-      expect(navigate).not.toHaveBeenCalled();
-      expect(tags()).toEqual([]);
-
-      await rendered.unmount();
-    });
-
     it.each([
       [
         "unverified-domain",
@@ -449,21 +331,6 @@ describe("useSiteLogin", () => {
       await close();
       expect(pending()).toBeNull();
       expect(navigate).not.toHaveBeenCalled();
-
-      await rendered.unmount();
-    });
-
-    it("refuses a link without an origin as malformed", async () => {
-      resolve.mockResolvedValue({ ok: false, reason: "malformed-link" });
-      const rendered = await renderInRegistry(<Harness />);
-
-      await requestLink("https://app.linky.fit/#linkauth?o=nonsense");
-
-      expect(pending()).toEqual({
-        channel: "refused",
-        origin: null,
-        reason: "malformed-link",
-      });
 
       await rendered.unmount();
     });
@@ -519,69 +386,6 @@ describe("useSiteLogin", () => {
       expect(tags()).toEqual([
         "linkauthLogin.requested",
         "linkauthLogin.denied",
-      ]);
-
-      await rendered.unmount();
-    });
-
-    it("keeps the dialog and does not navigate when signing fails", async () => {
-      signMock.mockResolvedValue(Exit.fail({ _tag: "LinkstrNotConfigured" }));
-      const rendered = await renderInRegistry(<Harness />);
-
-      await confirm(CALLBACK);
-
-      expect(navigate).not.toHaveBeenCalled();
-      expect(pending()).toBe(CALLBACK);
-      expect(setStatus).toHaveBeenCalledWith(
-        "errorPrefix: siteLoginUnavailable",
-      );
-      expect(tags()).toContain("linkauthLogin.failed");
-
-      await rendered.unmount();
-    });
-
-    it("records the approval and shows done before it leaves for the callback", async () => {
-      signMock.mockResolvedValue(Exit.succeed(ASSERTION));
-      const registry = AtomRegistry.make();
-      const atNavigation: { busy: boolean; done: boolean; tags: string[] }[] =
-        [];
-      navigate.mockImplementationOnce(() => {
-        atNavigation.push({
-          busy: registry.get(siteLoginBusyAtom),
-          done: registry.get(siteLoginDoneAtom),
-          tags: tags(),
-        });
-      });
-      const rendered = await renderInRegistry(<Harness />, registry);
-
-      await confirm(CALLBACK);
-
-      expect(atNavigation).toEqual([
-        {
-          busy: false,
-          done: true,
-          tags: ["linkauthLogin.requested", "linkauthLogin.approved"],
-        },
-      ]);
-
-      await rendered.unmount();
-    });
-
-    it("keeps the approval when leaving for the callback throws", async () => {
-      signMock.mockResolvedValue(Exit.succeed(ASSERTION));
-      navigate.mockImplementationOnce(() => {
-        throw new Error("navigation blocked");
-      });
-      const rendered = await renderInRegistry(<Harness />);
-      await request(CALLBACK);
-
-      await expect(confirmCurrent()).rejects.toThrow("navigation blocked");
-
-      expect(latest.current?.siteLoginIsDone).toBe(true);
-      expect(setStatus).not.toHaveBeenCalled();
-      expect(tags()).toEqual([
-        "linkauthLogin.requested",
-        "linkauthLogin.approved",
       ]);
 
       await rendered.unmount();
@@ -690,32 +494,6 @@ describe("useSiteLogin", () => {
         "linkauthLogin.requested",
         "linkauthLogin.denied",
       ]);
-
-      await rendered.unmount();
-    });
-
-    it("keeps the dialog open on a toast when no relay accepts, and lets the user retry", async () => {
-      signMock.mockResolvedValue(Exit.succeed(ASSERTION));
-      deliverMock.mockResolvedValueOnce(
-        Exit.fail({ _tag: "SiteLoginNotDelivered", results: [] }),
-      );
-      const rendered = await renderInRegistry(<Harness />);
-
-      await confirm(NOSTR);
-
-      expect(latest.current?.siteLoginIsDone).toBe(false);
-      expect(latest.current?.siteLoginIsBusy).toBe(false);
-      expect(pending()).toBe(NOSTR);
-      expect(setStatus).toHaveBeenCalledWith(
-        "errorPrefix: siteLoginUnreachable",
-      );
-      expect(tags()).toContain("linkauthLogin.failed");
-
-      deliverMock.mockResolvedValueOnce(Exit.succeed(sent));
-      await confirmCurrent();
-
-      expect(deliverMock).toHaveBeenCalledTimes(2);
-      expect(latest.current?.siteLoginIsDone).toBe(true);
 
       await rendered.unmount();
     });

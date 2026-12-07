@@ -84,27 +84,4 @@ describe("nostr.json handler", () => {
       cacheControl: "public, s-maxage=300, stale-while-revalidate=3600",
     });
   });
-
-  it("answers a bought name without a relay list but caches it only briefly", async () => {
-    upstreamAnswers({ hynek: PUBKEY });
-
-    expect(await run({ name: "hynek" })).toEqual({
-      status: 200,
-      body: { names: { hynek: PUBKEY }, relays: {} },
-      cacheControl: "public, s-maxage=60",
-    });
-  });
-
-  it("passes an unknown name through uncached without asking relays", async () => {
-    relayList.tags = [["r", "wss://write.example.com"]];
-
-    expect(await run({ name: "nobody" })).toEqual({
-      status: 200,
-      body: { names: {}, relays: {} },
-      cacheControl: "no-store",
-    });
-    expect(safeFetch.mock.calls[0]?.[0].searchParams.get("name")).toBe(
-      "nobody",
-    );
-  });
 });

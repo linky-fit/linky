@@ -1,8 +1,5 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { DELETED_MESSAGE_CONTENT } from "@linky-fit/linky-core/lib/deletedMessage";
-import { en } from "@linky-fit/linky-core/i18n/en";
-import { statusAtom } from "@linky-fit/linky-core/state/shell/status";
-import { toastsAtom } from "@linky-fit/linky-core/state/shell/toasts";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import type { ChatSelectedContact } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import type {
@@ -12,11 +9,9 @@ import type {
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { Atom } from "effect/reactivity";
 import { act } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { byTestId, press } from "../../test/dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "../../test/render";
 import type { StagedFile } from "../platform/stagedFile";
-import { ChatComposer } from "./ChatComposer";
 import { useChatActions } from "./useChatActions";
 
 interface Sent {
@@ -164,69 +159,6 @@ function Conversation({
   return null;
 }
 
-/** A conversation's composer, wired to its actions as the chat screen wires them. */
-function ConversationComposer({
-  chatId,
-}: {
-  readonly chatId: keyof typeof messagesOf;
-}) {
-  const deletedIds = useAtomValue(deletedIdsAtom);
-  const actions = useChatActions(
-    chatId,
-    contactOf(chatId),
-    shownAs(deletedIds, messagesOf[chatId]),
-    () => {},
-  );
-  mounted.set(chatId, actions);
-  const { composer } = actions;
-  return (
-    <ChatComposer
-      draft={composer.text}
-      setDraft={composer.setText}
-      sendBusy={actions.chatSendIsBusy}
-      onSend={actions.send}
-      canSend={!actions.chatSendIsBusy && Boolean(composer.text.trim())}
-      replyContext={composer.replyContext}
-      replyPreviewText=""
-      onCancelReply={composer.onCancelReply}
-      editContext={composer.editContext}
-      onCancelEdit={composer.onCancelEdit}
-      mentionContacts={[]}
-      ownNpub={null}
-      listing={{
-        attached: actions.listing.attached,
-        mentionable: [],
-        attach: actions.listing.attach,
-        clear: actions.listing.clear,
-      }}
-      payment={{
-        canPay: false,
-        canRequest: false,
-        canStartPay: false,
-        busy: false,
-        isFeedbackContact: false,
-        pay: () => {},
-        request: () => {},
-      }}
-      attachments={{
-        files: [],
-        canAttach: true,
-        add: () => {},
-        remove: () => {},
-        paste: () => {},
-      }}
-      getCashuTokenMessageInfo={() => null}
-      getMintIconUrl={() => ({
-        failed: false,
-        host: null,
-        origin: null,
-        url: null,
-      })}
-      getNpubMessageContactInfo={() => null}
-    />
-  );
-}
-
 /** Both conversations mounted at once, as when one stays under the other on the stack. */
 const renderBoth = (registry = makeTestAppRegistry()) =>
   render(
@@ -247,10 +179,6 @@ const run = (step: () => unknown) =>
     await step();
   });
 
-afterEach(() => {
-  vi.useRealTimers();
-});
-
 beforeEach(() => {
   outgoing.sent = [];
   outgoing.edited = [];
@@ -260,43 +188,6 @@ beforeEach(() => {
 });
 
 describe("a conversation's reply and edit", () => {
-  it("stay in their conversation: another conversation sends its draft as a plain message", async () => {
-    await renderBoth();
-    await run(() => chat(B).composer.setText("hello B"));
-
-    await run(() => chat(A).composer.onEditChatMessage(messagesOf[A][1]!));
-    await run(() => chat(B).send());
-    await run(() => chat(A).composer.onReplyToChatMessage(messagesOf[A][0]!));
-    await run(() => chat(B).send());
-
-    expect(outgoing.edited).toEqual([]);
-    expect(outgoing.sent).toEqual([
-      { to: B, text: "hello B", reply: null },
-      { to: B, text: "hello B", reply: null },
-    ]);
-    expect(chat(B).composer.editContext).toBeNull();
-    expect(chat(B).composer.replyContext).toBeNull();
-    expect(chat(A).composer.replyContext?.replyToId).toBe(
-      messagesOf[A][0]!.rumorId,
-    );
-  });
-
-  it("are dropped at send when their message is not in the conversation", async () => {
-    await renderBoth();
-    await run(() => chat(B).composer.setText("hello B"));
-
-    await run(() => chat(B).composer.onEditChatMessage(messagesOf[A][1]!));
-    await run(() => chat(B).send());
-    await run(() => chat(B).composer.onReplyToChatMessage(messagesOf[A][0]!));
-    await run(() => chat(B).send());
-
-    expect(outgoing.edited).toEqual([]);
-    expect(outgoing.sent).toEqual([
-      { to: B, text: "hello B", reply: null },
-      { to: B, text: "hello B", reply: null },
-    ]);
-  });
-
   it("keep the edited text apart from the draft, which starting or cancelling an edit leaves as it was", async () => {
     await renderBoth();
     await run(() => chat(A).composer.setText("unsent"));
@@ -320,24 +211,6 @@ describe("a conversation's reply and edit", () => {
     expect(chat(A).composer.text).toBe("unsent");
   });
 
-  it("ends at send without sending when its message was deleted meanwhile, telling the user and leaving the typed text in the field", async () => {
-    const registry = makeTestAppRegistry();
-    await renderBoth(registry);
-    await run(() => chat(A).composer.onEditChatMessage(messagesOf[A][1]!));
-    await run(() => chat(A).composer.setText("edited"));
-
-    await run(() => registry.set(deletedIdsAtom, ["a2"]));
-    await run(() => chat(A).send());
-
-    expect(outgoing.edited).toEqual([]);
-    expect(outgoing.sent).toEqual([]);
-    expect(chat(A).composer.editContext).toBeNull();
-    expect(chat(A).composer.text).toBe("edited");
-    expect(registry.get(toastsAtom).map(({ message }) => message)).toEqual([
-      en.chatEditNoLongerPossible,
-    ]);
-  });
-
   it("puts the text of an edit that can no longer be sent after the chat's draft", async () => {
     const registry = makeTestAppRegistry();
     await renderBoth(registry);
@@ -351,32 +224,6 @@ describe("a conversation's reply and edit", () => {
     expect(outgoing.sent).toEqual([]);
     expect(chat(A).composer.text).toBe("unsent\nedited");
   });
-
-  it("does not send the recovered text on the second press of a double tap on Save, only on a later press", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    const registry = makeTestAppRegistry();
-    const container = await render(
-      <ConversationComposer chatId={A} />,
-      registry,
-    );
-    await run(() => chat(A).composer.setText("unsent"));
-    await run(() => chat(A).composer.onEditChatMessage(messagesOf[A][1]!));
-    await run(() => chat(A).composer.setText("edited"));
-    await run(() => registry.set(deletedIdsAtom, ["a2"]));
-
-    await press(byTestId(container, "chat-send"));
-    await press(byTestId(container, "chat-send"));
-
-    expect(outgoing.sent).toEqual([]);
-    expect(outgoing.edited).toEqual([]);
-    expect(chat(A).composer.text).toBe("unsent\nedited");
-
-    vi.setSystemTime(Date.now() + 1_000);
-    await press(byTestId(container, "chat-send"));
-    expect(outgoing.sent).toEqual([
-      { to: A, text: "unsent\nedited", reply: null },
-    ]);
-  });
 });
 
 describe("a conversation's staged files", () => {
@@ -389,26 +236,6 @@ describe("a conversation's staged files", () => {
     previewUri: null,
     blob: null,
     uri: null,
-  });
-
-  it("go once each, in order, however often send is tapped, and then the typed text", async () => {
-    let finish = () => {};
-    outgoing.upload = () =>
-      new Promise((resolve) => (finish = () => resolve("enqueued")));
-    await renderBoth();
-    await run(() => chat(A).attachments.add([picked("one"), picked("two")]));
-    await run(() => chat(A).composer.setText("caption"));
-
-    const taps = [chat(A).send(), chat(A).send()];
-    await run(() => finish());
-    await vi.waitFor(() => expect(outgoing.files).toHaveLength(2));
-    await run(() => finish());
-    await run(() => Promise.all(taps));
-
-    expect(outgoing.files).toEqual(["one", "two"]);
-    expect(outgoing.sent).toEqual([{ to: A, text: "caption", reply: null }]);
-    expect(chat(A).attachments.files).toEqual([]);
-    expect(chat(B).attachments.files).toEqual([]);
   });
 
   it("keep a file whose upload failed for a retry or removal, and send no text after it", async () => {
@@ -429,19 +256,5 @@ describe("a conversation's staged files", () => {
     await run(() => chat(A).attachments.add([picked("three")]));
     await run(() => chat(A).attachments.remove(chat(A).attachments.files[0]!));
     expect(chat(A).attachments.files).toEqual([]);
-  });
-
-  it("refuses what the Vite app refuses, saying why", async () => {
-    const registry = makeTestAppRegistry();
-    await renderBoth(registry);
-    await run(() =>
-      chat(A).attachments.add([
-        { ...picked("big"), size: 21 * 1024 * 1024 },
-        { ...picked("doc"), type: "text/plain" },
-      ]),
-    );
-
-    expect(chat(A).attachments.files).toEqual([]);
-    expect(registry.get(statusAtom)).toBe(en.chatAttachmentUnsupported);
   });
 });

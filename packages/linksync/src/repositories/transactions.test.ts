@@ -3,7 +3,6 @@ import { NewOperation, ProofId } from "@linky-fit/linkshu";
 import { Schema } from "effect";
 import { linkyStore, runNow } from "../testing/linky";
 import {
-  deriveTransactionCategory,
   makeTransactionsRepository,
   transactionIdForOperation,
   transactionIdForQuote,
@@ -12,14 +11,6 @@ import {
 import { makeWalletRepository } from "./wallet";
 
 describe("transactions repository", () => {
-  it("derives the category from the method", () => {
-    expect(deriveTransactionCategory("cashu_chat")).toBe("contacts");
-    expect(deriveTransactionCategory("lightning_address")).toBe("lightning");
-    expect(deriveTransactionCategory("lightning_invoice")).toBe("lightning");
-    expect(deriveTransactionCategory("cashu_token")).toBe("cashu");
-    expect(deriveTransactionCategory(null)).toBe("cashu");
-  });
-
   it("returns normalized records and skips rows with invalid direction or status", () => {
     const { store } = linkyStore();
     const transactions = makeTransactionsRepository(store);

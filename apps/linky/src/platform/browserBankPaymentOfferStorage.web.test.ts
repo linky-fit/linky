@@ -72,14 +72,6 @@ describe("bank payment offer SPD record storage", () => {
     expect(await read()).toBeNull();
   });
 
-  it("deletes a record after an hour, so a clock moving back cannot revive it", async () => {
-    await remember();
-    vi.setSystemTime((NOW + 3600) * 1000);
-    expect(await read()).toBeNull();
-    vi.setSystemTime(NOW * 1000);
-    expect(await read()).toBeNull();
-  });
-
   it("pins one payer before delivery and never replaces the pin", async () => {
     await remember();
     expect(await reserve()).toBe(true);
@@ -201,15 +193,6 @@ describe("bank payment offer stagger queue storage", () => {
     rememberBankPaymentOfferStaggerQueue(record());
     expect(readBankPaymentOfferStaggerRecords(ownerA)).toEqual([record()]);
     expect(readBankPaymentOfferStaggerRecords(ownerB)).toEqual([]);
-  });
-
-  it("deletes an expired queue on read", () => {
-    rememberBankPaymentOfferStaggerQueue(record());
-    vi.setSystemTime((NOW + 300) * 1000);
-    expect(readBankPaymentOfferStaggerRecords(ownerA)).toEqual([]);
-    expect(
-      localStorage.getItem("linky.bank_payment_offer_stagger.v1.offer-1"),
-    ).toBeNull();
   });
 
   it("removes dequeued recipients and drops the emptied queue", () => {

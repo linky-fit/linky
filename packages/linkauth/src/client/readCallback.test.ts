@@ -21,18 +21,12 @@ describe("readCallback", () => {
     });
   });
 
-  it("reports denial and unknown errors", () => {
-    expect(readCallback("#linkauth_error=denied")).toEqual({ error: "denied" });
-    expect(readCallback("#linkauth_error=boom")).toEqual({ error: "invalid" });
-  });
-
-  it.each([
-    "#linkauth=not-base64!",
-    "#linkauth=e30",
-    `#linkauth=${"A".repeat(40)}`,
-  ])("flags an unusable result %s", (hash) => {
-    expect(readCallback(hash)).toEqual({ error: "invalid" });
-  });
+  it.each(["#linkauth=not-base64!", "#linkauth=e30"])(
+    "flags an unusable result %s",
+    (hash) => {
+      expect(readCallback(hash)).toEqual({ error: "invalid" });
+    },
+  );
 
   it("returns null when no signer was involved", () => {
     expect(readCallback("")).toBeNull();

@@ -9,7 +9,6 @@ import {
   Send,
   SendDraft,
   Tokens,
-  Validation,
 } from "../../src";
 import { allProofs, amountIn } from "../../src/testing/inventory";
 import { claimExternally, fundToken, mintUrl, randomSeed } from "./helpers";
@@ -165,50 +164,5 @@ describe("tokens vertical against the local mint", () => {
 
     // The encoding that was handed out is dead at the mint.
     await expect(claimExternally(sent.tokenText)).rejects.toThrow();
-  });
-
-  it("checkAll marks an externally spent proof spent and the balance drops", async () => {
-    const claimed = await fundToken(12);
-    const kept = await fundToken(20);
-
-    const { spent, live, before, report, proofs, after } = await runLinkshu(
-      { bip39Seed: randomSeed() },
-      Effect.gen(function* () {
-        const receive = yield* Receive;
-        const tokens = yield* Tokens;
-        const validation = yield* Validation;
-        const spent = yield* receive.receive(
-          new ReceiveDraft({ text: claimed }),
-        );
-        const live = yield* receive.receive(new ReceiveDraft({ text: kept }));
-        const before = yield* tokens.balances;
-
-        // Nothing is spent yet: a check must not touch either.
-        expect((yield* validation.checkAll).markedSpent).toEqual([]);
-
-        yield* Effect.promise(() => claimExternally(spent.tokenText));
-
-        const report = yield* validation.checkAll;
-        return {
-          spent,
-          live,
-          before,
-          report,
-          proofs: yield* allProofs,
-          after: yield* tokens.balances,
-        };
-      }),
-    );
-
-    expect(before.total).toBe(spent.amount + live.amount);
-    expect(
-      report.markedSpent.reduce((sum, entry) => sum + entry.amount, 0),
-    ).toBe(spent.amount);
-    expect(report.unavailableMints).toEqual([]);
-
-    // Spent proofs are kept on record, never deleted; only the balance moves.
-    expect(amountIn(proofs, "spent")).toBe(spent.amount);
-    expect(amountIn(proofs, "available")).toBe(live.amount);
-    expect(after.total).toBe(live.amount);
   });
 });

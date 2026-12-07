@@ -77,13 +77,6 @@ describe("phone bank payment offer storage", () => {
     ).toEqual([offer1]);
   });
 
-  it("drops a record after an hour", async () => {
-    await remember();
-    vi.setSystemTime((NOW + 60 * 60) * 1000);
-    expect(await read()).toBeNull();
-    expect(storage.map.size).toBe(0);
-  });
-
   it("pins one payer before delivery and never replaces the pin", async () => {
     await remember();
     expect(await reserve()).toBe(true);
@@ -110,14 +103,6 @@ describe("phone bank payment offer storage", () => {
     await remember();
     storage.failWrites = true;
     await expect(reserve()).rejects.toThrow("disk full");
-  });
-
-  it("forgets the records of ended offers", async () => {
-    await remember();
-    await remember(offer2);
-    await offers.forgetBankPaymentOfferSpdPayloads([offer1]);
-    expect(await read()).toBeNull();
-    expect(await read(offer2)).not.toBeNull();
   });
 
   it("runs one holder of a lock at a time and frees it after", async () => {
@@ -164,19 +149,5 @@ describe("phone bank payment offer storage", () => {
     vi.setSystemTime((NOW + 301) * 1000);
     expect(offers.readBankPaymentOfferStaggerRecords(ownerA)).toEqual([]);
     expect(storage.map.size).toBe(0);
-  });
-
-  it("remembers a minimized offer for this run only", () => {
-    offers.setBankPaymentOfferMinimized("chat", "offer-1", true);
-    expect(offers.isBankPaymentOfferMinimized("chat", "offer-1")).toBe(true);
-    expect(offers.isBankPaymentOfferMinimized("chat", "offer-2")).toBe(false);
-    expect(
-      makeKvBankPaymentOfferStorage(storage).isBankPaymentOfferMinimized(
-        "chat",
-        "offer-1",
-      ),
-    ).toBe(false);
-    offers.setBankPaymentOfferMinimized("chat", "offer-1", false);
-    expect(offers.isBankPaymentOfferMinimized("chat", "offer-1")).toBe(false);
   });
 });

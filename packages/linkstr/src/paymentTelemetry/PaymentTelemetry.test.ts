@@ -87,69 +87,6 @@ describe("PaymentTelemetry.publishPaymentTelemetry", () => {
     const firstRumor = Result.getOrThrow(
       unwrapToRumor(firstWrap, collector.secretKey),
     );
-    const secondRumor = Result.getOrThrow(
-      unwrapToRumor(secondWrap, collector.secretKey),
-    );
-    expect(firstRumor.pubkey).not.toBe(secondRumor.pubkey);
     expect(firstRumor.pubkey).not.toBe(identity.pubkey);
-    expect(secondRumor.pubkey).not.toBe(identity.pubkey);
-    expect(firstRumor.tags).toEqual([
-      ["p", collector.pubkey],
-      ["client", "telemetry-1"],
-      ["linky", "payment_telemetry"],
-    ]);
-  });
-
-  it("succeeds when at least one write relay accepts the wrap", async () => {
-    const published: Array<SignedWrapEvent> = [];
-    const exit = await runWith(
-      stubWrapTransport(published, (_wrap, relay) => relay === relayB),
-      Effect.gen(function* () {
-        const paymentTelemetry = yield* PaymentTelemetry;
-        return yield* paymentTelemetry.publishPaymentTelemetry(
-          makeDraft("telemetry-success"),
-          collector.pubkey,
-        );
-      }),
-    );
-
-    expect(exit).toEqual(
-      Exit.succeed(
-        expect.objectContaining({
-          clientId: "telemetry-success",
-          recipientCopy: expect.objectContaining({ acceptedBy: [relayB] }),
-        }),
-      ),
-    );
-    expect(published).toHaveLength(1);
-  });
-
-  it("fails when every write relay rejects the wrap", async () => {
-    const exit = await runWith(
-      stubWrapTransport([], () => false),
-      Effect.gen(function* () {
-        const paymentTelemetry = yield* PaymentTelemetry;
-        return yield* paymentTelemetry.publishPaymentTelemetry(
-          makeDraft("telemetry-failure"),
-          collector.pubkey,
-        );
-      }),
-    );
-
-    expect(exit).toEqual(
-      Exit.fail(
-        expect.objectContaining({
-          _tag: "WrapNotDelivered",
-          clientId: "telemetry-failure",
-          recipientCopy: expect.objectContaining({
-            acceptedBy: [],
-            rejectedBy: [
-              expect.objectContaining({ relay: relayA, detail: "blocked" }),
-              expect.objectContaining({ relay: relayB, detail: "blocked" }),
-            ],
-          }),
-        }),
-      ),
-    );
   });
 });

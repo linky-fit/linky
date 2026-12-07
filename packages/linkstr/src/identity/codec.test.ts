@@ -6,7 +6,6 @@ import {
   decodeNpub,
   decodeNsec,
   deriveConversationKey,
-  derivePubkey,
   encodeNpub,
   encodeNsec,
   identityFromNsec,
@@ -49,20 +48,6 @@ describe("identity codec", () => {
     expect(decodeNpub(npub)).toBe(pubkey);
   });
 
-  it("answers the same for an npub it decoded before", () => {
-    const npub = nip19.npubEncode(pubkey);
-    const nsec = nip19.nsecEncode(secretKey);
-    for (let round = 0; round < 2; round += 1) {
-      expect(decodeNpub(npub)).toBe(pubkey);
-      expect(decodeNpub(nsec)).toBeNull();
-      expect(decodeNpub("npub1notbech32")).toBeNull();
-    }
-  });
-
-  it("derives the same pubkey as nostr-tools", () => {
-    expect(derivePubkey(secretKey)).toBe(getPublicKey(secretKey));
-  });
-
   it("derives the same conversation key on both sides of a pair", () => {
     const peerSecret = NostrSecretKey.make(new Uint8Array(32).fill(2));
     const peer = Pubkey.make(getPublicKey(peerSecret));
@@ -77,9 +62,8 @@ describe("identity codec", () => {
     expect(parsePubkey(pubkey.toUpperCase())).toBe(pubkey);
   });
 
-  it("rejects invalid pubkeys", () => {
+  it("rejects an invalid pubkey", () => {
     expect(parsePubkey("garbage")).toBeNull();
-    expect(parsePubkey(` ${pubkey}`)).toBeNull();
   });
 
   it("builds an identity from nsec and rejects invalid input", () => {

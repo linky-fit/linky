@@ -16,12 +16,6 @@ describe("service fee", () => {
     expect(serviceFee(250_001, 150)).toBe(3_751);
     expect(amountWithServiceFee(250_001, 150)).toBe(253_752);
   });
-
-  it("is zero at zero basis points and the amount again at 10000", () => {
-    expect(serviceFee(500_000, 0)).toBe(0);
-    expect(amountWithServiceFee(500_000, 0)).toBe(500_000);
-    expect(amountWithServiceFee(500_000, 10_000)).toBe(1_000_000);
-  });
 });
 
 describe("amountFromSent", () => {

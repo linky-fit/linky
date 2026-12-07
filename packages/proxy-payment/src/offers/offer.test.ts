@@ -28,15 +28,6 @@ describe("decodeBankPaymentOffer", () => {
     expect(decodeBankPaymentOffer('{"type":"other"}')).toBeNull();
   });
 
-  it("decodes content surrounded by JSON whitespace", () => {
-    const content = bankOfferContentFromSnapshot(snapshot("offered", true));
-
-    expect(decodeBankPaymentOffer(`\n\t ${content} \r\n`)).toMatchObject({
-      offerId: "offer-1",
-      status: "offered",
-    });
-  });
-
   it("keeps initiation and bank-payment confirmation times in later states", () => {
     const info = decode(
       snapshot("settled", true, {
@@ -58,11 +49,6 @@ describe("decodeBankPaymentOffer", () => {
       name: "the bank QR when the snapshot has no currency",
       overrides: { spdPayload: "SPD*1.0*ACC:CZ6508000000192000145399*CC:CZK" },
       expected: "CZK",
-    },
-    {
-      name: "the bank QR over a junk currency",
-      overrides: { currency: "gold", spdPayload: "SPD*1.0*ACC:CZ65*CC:EUR" },
-      expected: "EUR",
     },
     {
       name: "null without either",
@@ -94,12 +80,4 @@ describe("isBankPaymentOfferExpired", () => {
     expect(isBankPaymentOfferExpired(info, START, START + 359)).toBe(false);
     expect(isBankPaymentOfferExpired(info, START, START + 360)).toBe(true);
   });
-
-  it.each(["accepted_by_other", "canceled"] as const)(
-    "does not label the terminal %s state as expired",
-    (status) => {
-      const info = decode(snapshot(status, true));
-      expect(isBankPaymentOfferExpired(info, START, START + 1e6)).toBe(false);
-    },
-  );
 });

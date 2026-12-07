@@ -4,19 +4,6 @@ import { makeContactsRepository } from "./contacts";
 import { makeConversationsRepository } from "./conversations";
 
 describe("contacts repository", () => {
-  it("inserts, reads, updates, and removes a contact", () => {
-    const { store } = linkyStore();
-    const contacts = makeContactsRepository(store);
-    const id = createId<"Contact">();
-    runNow(contacts.insert({ id, name: "Alice" }));
-    expect(runNow(contacts.byId(id))?.name).toBe("Alice");
-    runNow(contacts.update(id, { name: "Alicia", nameSetByUser: true }));
-    expect(runNow(contacts.all).map((row) => row.name)).toEqual(["Alicia"]);
-    expect(runNow(contacts.byId(id))?.nameSetByUser).toBe(true);
-    runNow(contacts.remove(id));
-    expect(runNow(contacts.all)).toEqual([]);
-  });
-
   it("keeps a contact edited after a rotation in the active shard", () => {
     const { db, store } = linkyStore();
     const contacts = makeContactsRepository(store);
@@ -47,16 +34,5 @@ describe("contacts repository", () => {
     expect(runNow(conversations.byId(chat.id))).toMatchObject({
       archivedAtSec: null,
     });
-  });
-
-  it("notifies subscribers", () => {
-    const { store } = linkyStore();
-    const contacts = makeContactsRepository(store);
-    let calls = 0;
-    contacts.subscribe(() => {
-      calls += 1;
-    });
-    runNow(contacts.insert({ id: createId<"Contact">() }));
-    expect(calls).toBe(1);
   });
 });

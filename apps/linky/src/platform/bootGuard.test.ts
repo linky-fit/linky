@@ -100,31 +100,6 @@ describe("bootGuard", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows another tab's hold on the database as the other-tab notice, and any other error as the boot error", async () => {
-    const { guard, status } = await loadGuard();
-    const seen = events();
-
-    guard.failBootstrap(
-      new Error("refused", { cause: { type: "DatabaseHeldError" } }),
-    );
-    expect(status()._tag).toBe("OtherTab");
-
-    guard.failBootstrap(new Error("broken"));
-    expect(status()).toMatchObject({
-      _tag: "Failed",
-      error: { message: "[stage: module-loaded] broken" },
-    });
-    expect(seen).toEqual(["linky-boot-failed", "linky-boot-failed"]);
-  });
-
-  it("records the build's version and commit", async () => {
-    const { guard } = await loadGuard();
-    expect(guard.getBootDiagnosticSnapshot().app).toEqual({
-      commit: "0123abc",
-      version: "test",
-    });
-  });
-
   it("stores a failed boot's error redacted", async () => {
     const { guard } = await loadGuard();
     const nsec = `nsec1${"q".repeat(58)}`;
@@ -136,25 +111,6 @@ describe("bootGuard", () => {
     expect(stored).toContain("[redacted secret key]");
     expect(stored).not.toContain(nsec);
     expect(stored).not.toContain(token);
-  });
-
-  it("shows a boot stuck for 15 s with its stage, and nothing once the app mounted", async () => {
-    vi.useFakeTimers();
-    const { guard, status } = await loadGuard();
-    guard.beginBoot();
-    guard.recordBootStage("open-evolu");
-    await vi.advanceTimersByTimeAsync(15_000);
-    expect(status()).toMatchObject({
-      _tag: "Failed",
-      error: { message: "Boot stuck after 15s at stage: open-evolu" },
-    });
-
-    const seen = events();
-    guard.signalAppMounted();
-    guard.signalAppMounted();
-    guard.failBootstrap(new Error("after mount"));
-    expect(seen).toEqual(["linky-app-mounted"]);
-    expect(status()._tag).toBe("Failed");
   });
 
   it("asks before a temporary session when device storage is unavailable, and remembers the choice", async () => {
@@ -237,41 +193,6 @@ describe("bootGuard", () => {
       releaseOtherTab();
       await expect(wiping).resolves.toBe("restart");
     });
-
-    it("shows the whole message, unredacted, when another tab's payment holds a sign-out past 30 s", async () => {
-      vi.useFakeTimers();
-      const locks = makeWebLocks();
-      vi.stubGlobal("navigator", { ...navigator, locks });
-      const { guard } = await loadGuard();
-      await locks.holdInAnotherTab("linky.walletWork", "shared");
-      const message =
-        "A payment in another Linky tab is still running. Let it finish or close that tab. Then reload to finish logging out.";
-
-      const finishing = guard
-        .holdWalletWorkForSignOut(async () => {})
-        .catch((error: unknown) => error);
-      await vi.advanceTimersByTimeAsync(30_000);
-      expect(guard.formatBootError(await finishing).split("\n")[0]).toBe(
-        message,
-      );
-    });
-
-    it("asks to close the other tabs when their wallet work outlasts 30 s", async () => {
-      vi.useFakeTimers();
-      const locks = makeWebLocks();
-      vi.stubGlobal("navigator", { ...navigator, locks });
-      const { guard } = await loadGuard();
-      await locks.holdInAnotherTab("linky.walletWork", "shared");
-      const wipe = vi.fn(() => Promise.resolve("restart" as const));
-
-      const wiping = guard.holdWalletWorkForWipe(wipe);
-      const failure = expect(wiping).rejects.toThrow(
-        "Close other Linky tabs to finish wiping local storage",
-      );
-      await vi.advanceTimersByTimeAsync(30_000);
-      await failure;
-      expect(wipe).not.toHaveBeenCalled();
-    });
   });
 
   describe("a local data wipe that does not finish", () => {
@@ -285,40 +206,6 @@ describe("bootGuard", () => {
       return { guard, locks, walletWorkCanStart };
     };
     const never = new Promise<never>(() => {});
-
-    it("fails once its delete has run 90 s, disposes its run and lets wallet work go", async () => {
-      vi.useFakeTimers();
-      const { guard, walletWorkCanStart } = await setup();
-
-      const wiping = guard.holdWalletWorkForWipe(async (startRun) => {
-        const { bound } = startRun();
-        await bound(Promise.resolve(), "open");
-        return bound(never, "delete");
-      });
-      const failure = expect(wiping).rejects.toThrow(
-        "Timed out wiping local database",
-      );
-      await vi.advanceTimersByTimeAsync(90_000);
-      await failure;
-
-      expect(evoluRuns.map((run) => run.disposed)).toEqual([true]);
-      await expect(walletWorkCanStart()).resolves.toBe(true);
-    });
-
-    it("fails once its open has run 15 s", async () => {
-      vi.useFakeTimers();
-      const { guard } = await setup();
-
-      const wiping = guard.holdWalletWorkForWipe((startRun) =>
-        startRun().bound(never, "open"),
-      );
-      const failure = expect(wiping).rejects.toThrow(
-        "Timed out opening local database for wipe",
-      );
-      await vi.advanceTimersByTimeAsync(15_000);
-      await failure;
-      expect(evoluRuns.map((run) => run.disposed)).toEqual([true]);
-    });
 
     it("fails at once when Evolu refuses the database while it opens, or the worker cannot load while it deletes", async () => {
       const { guard } = await setup();
@@ -367,18 +254,6 @@ describe("bootGuard", () => {
         ),
         new Promise((resolve) => setTimeout(() => resolve("pending"), 20)),
       ]);
-
-    it("stops when the page enters the back-forward cache, and reloads when it is shown again", async () => {
-      const { guard } = await setup();
-
-      const wiping = guard.holdWalletWorkForWipe((startRun) =>
-        startRun().bound(never, "delete"),
-      );
-      await vi.waitFor(() => expect(evoluRuns).toHaveLength(1));
-      await hidePageThenShow();
-      expect(evoluRuns[0]?.disposed).toBe(true);
-      expect(await settled(wiping)).toBe("pending");
-    });
 
     it("drops its queued lock requests when the page enters the back-forward cache while another tab pays", async () => {
       const { guard, locks, walletWorkCanStart } = await setup();

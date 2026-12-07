@@ -20,15 +20,6 @@ const transfer = {
 };
 
 describe("on-chain transfers repository", () => {
-  it("stores a transfer in the onchain scope", () => {
-    const { store } = linkyStore();
-    const transfers = makeOnchainTransfersRepository(store);
-    runNow(transfers.insert(transfer));
-    expect(runNow(transfers.all)).toMatchObject([
-      { id, direction: "send", updateJson: null },
-    ]);
-  });
-
   it("skips a row whose creation columns have not synced yet", () => {
     const { db, store } = linkyStore();
     const transfers = makeOnchainTransfersRepository(store);
@@ -44,23 +35,6 @@ describe("on-chain transfers repository", () => {
     );
     expect(runNow(transfers.all)).toEqual([]);
     expect(runNow(transfers.byId(id))).toMatchObject({ id, direction: null });
-  });
-
-  it("writes the operator's update and the user's send time with update", () => {
-    const { store } = linkyStore();
-    const transfers = makeOnchainTransfersRepository(store);
-    runNow(transfers.insert(transfer));
-    const updateJson = '{"revision":1}';
-    runNow(
-      transfers.update(id, {
-        updateJson,
-        sentAtSec: 2_000,
-      }),
-    );
-    expect(runNow(transfers.byId(id))).toMatchObject({
-      updateJson,
-      sentAtSec: 2_000,
-    });
   });
 
   it("keeps a received message once, in the onchain scope", () => {

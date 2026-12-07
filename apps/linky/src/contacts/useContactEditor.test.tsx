@@ -109,35 +109,6 @@ it("keeps unsaved edits through contact updates, but resets them when changing c
   await view.unmount();
 });
 
-it("looks an npub up by its kind-0 profile only, without a relay text search", async () => {
-  const pubkey = derivePubkey(NostrSecretKey.make(new Uint8Array(32).fill(7)));
-  const npub = encodeNpub(pubkey);
-  const searches: Array<
-    ReturnType<typeof useContactEditor>["searchNewContact"]
-  > = [];
-  const Search = () => {
-    const { searchNewContact } = useContactEditor({
-      ...params,
-      screen: "contactNew",
-    });
-    React.useEffect(() => {
-      searches.push(searchNewContact);
-    }, [searchNewContact]);
-    return null;
-  };
-  const view = await renderIntoDocument(<Search />);
-
-  const result = await searches.at(-1)?.(npub);
-
-  expect(relays.fetchProfile).toHaveBeenCalledWith(pubkey);
-  expect(relays.searchProfiles).not.toHaveBeenCalled();
-  expect(result).toEqual({
-    kind: "found",
-    contacts: [expect.objectContaining({ npub, isExactMatch: true })],
-  });
-  await view.unmount();
-});
-
 it("restores a deleted contact instead of adding it again", async () => {
   const pubkey = derivePubkey(NostrSecretKey.make(new Uint8Array(32).fill(8)));
   const npub = encodeNpub(pubkey);

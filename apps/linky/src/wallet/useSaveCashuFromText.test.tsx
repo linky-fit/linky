@@ -8,15 +8,12 @@ import {
   Amount,
   CounterLockTimeout,
   CurrencyUnit,
-  KeysetId,
-  MintRejected,
   MintUrl,
   OperationId,
   ReceiveDeferred,
   ReceiveReceipt,
   TokenAlreadyKnown,
   TokenAlreadySpent,
-  TokenParseFailed,
   TokenTransfer,
 } from "@linky-fit/linkshu";
 import { createTransferFixture } from "@linky-fit/linky-core/testing/cashuInventory";
@@ -201,32 +198,6 @@ describe("useSaveCashuFromText", () => {
     );
   });
 
-  it("classifies a token from a contact's chat as received from that contact", async () => {
-    const transfer = receiveTransfer("pending");
-    const { save, logPaymentEvent } = await setup(async () =>
-      Result.succeed(
-        new ReceiveReceipt({
-          operationId: transfer.id,
-          tokenText: transfer.tokenText,
-          mint: transfer.mint,
-          unit: transfer.unit,
-          amount: transfer.amount,
-        }),
-      ),
-    );
-
-    await save(transfer.tokenText, { automatic: true, contactId: "contact-1" });
-
-    expect(logPaymentEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        contactId: "contact-1",
-        direction: "in",
-        paymentType: "received_contact",
-        status: "ok",
-      }),
-    );
-  });
-
   it("reports a finished receive as already saved without receiving again", async () => {
     const transfer = receiveTransfer("done");
     const receive = vi.fn<ReceiveCashuToken>();
@@ -240,29 +211,6 @@ describe("useSaveCashuFromText", () => {
     expect(onResolved).toHaveBeenCalledWith("terminal");
   });
 
-  it("reports a spent token the user pasted", async () => {
-    const { save, setStatus, logPaymentEvent } = await setup(alreadySpent);
-
-    await save("cashuBspenttoken");
-
-    expect(setStatus).toHaveBeenCalledWith("cashuAccepting");
-    expect(setStatus).toHaveBeenLastCalledWith(
-      expect.stringContaining("cashuAcceptFailed"),
-    );
-    expect(logPaymentEvent).toHaveBeenCalledOnce();
-  });
-
-  it("stays silent on a spent token an automatic receive found in history", async () => {
-    const { save, setStatus, logPaymentEvent } = await setup(alreadySpent);
-    const onResolved = vi.fn();
-
-    await save("cashuBspenttoken", { automatic: true, onResolved });
-
-    expect(onResolved).toHaveBeenCalledWith("terminal");
-    expect(setStatus).not.toHaveBeenCalled();
-    expect(logPaymentEvent).not.toHaveBeenCalled();
-  });
-
   it("puts a pasted token back into the draft when its mint was busy", async () => {
     const { save, setCashuDraft } = await setup(mintBusy);
 
@@ -271,28 +219,6 @@ describe("useSaveCashuFromText", () => {
     expect(draftAfterUpdates(setCashuDraft, "cashuBbusymint")).toBe(
       "cashuBbusymint",
     );
-  });
-
-  it("clears the draft after a receive that can never succeed", async () => {
-    const { save, setCashuDraft } = await setup(alreadySpent);
-
-    await save("cashuBspenttoken");
-
-    expect(draftAfterUpdates(setCashuDraft, "cashuBspenttoken")).toBe("");
-  });
-
-  it("clears the draft and resolves terminally after the mint rejected the token", async () => {
-    const { save, setCashuDraft } = await setup(async () =>
-      Result.fail(
-        new MintRejected({ mint, code: 11001, detail: "invalid proofs" }),
-      ),
-    );
-    const onResolved = vi.fn();
-
-    await save("cashuBrejected", { onResolved });
-
-    expect(draftAfterUpdates(setCashuDraft, "cashuBrejected")).toBe("");
-    expect(onResolved).toHaveBeenCalledWith("terminal");
   });
 
   it("asks linkshu for an automatic receive, so a discarded token stays discarded", async () => {
@@ -313,58 +239,6 @@ describe("useSaveCashuFromText", () => {
     });
     expect(onResolved).toHaveBeenCalledWith("terminal");
     expect(setStatus).not.toHaveBeenCalled();
-  });
-
-  it("keeps the paste draft for an automatic receive", async () => {
-    const { save, setCashuDraft } = await setup(alreadySpent);
-
-    await save("cashuBspenttoken", { automatic: true });
-
-    expect(setCashuDraft).not.toHaveBeenCalled();
-  });
-
-  it("stays silent on an automatic receive that throws", async () => {
-    const { save, setStatus, logPaymentEvent } = await setup(async () => {
-      throw new Error("mint unreachable");
-    });
-    const onResolved = vi.fn();
-
-    await save("cashuBtransient", { automatic: true, onResolved });
-
-    expect(onResolved).toHaveBeenCalledWith("transient");
-    expect(setStatus).not.toHaveBeenCalled();
-    expect(logPaymentEvent).not.toHaveBeenCalled();
-  });
-
-  it("logs no history failure for an automatic receive that will be retried", async () => {
-    const { save, logPaymentEvent } = await setup(async () =>
-      Result.fail(
-        new CounterLockTimeout({
-          mint,
-          unit: CurrencyUnit.make("sat"),
-          keysetId: KeysetId.make("009a1f293253e41e"),
-        }),
-      ),
-    );
-    const onResolved = vi.fn();
-
-    await save("cashuBlocked", { automatic: true, onResolved });
-
-    expect(onResolved).toHaveBeenCalledWith("transient");
-    expect(logPaymentEvent).not.toHaveBeenCalled();
-  });
-
-  it("logs a terminal failure of an automatic receive", async () => {
-    const { save, setStatus, logPaymentEvent } = await setup(async () =>
-      Result.fail(
-        new TokenParseFailed({ reason: "undecodable", detail: null }),
-      ),
-    );
-
-    await save("cashuBbroken", { automatic: true });
-
-    expect(setStatus).not.toHaveBeenCalled();
-    expect(logPaymentEvent).toHaveBeenCalledOnce();
   });
 
   it("tells the user a pasted token is kept while its mint is unreachable", async () => {

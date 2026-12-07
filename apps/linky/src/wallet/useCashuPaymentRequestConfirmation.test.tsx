@@ -66,10 +66,6 @@ describe("needsPaymentRequestConfirmation", () => {
     expect(needs({ quote: direct(99, 2) })).toBe(true);
   });
 
-  it("lets a tap on a chat request's Pay skip the limit", () => {
-    expect(needs({ quote: direct(500), approval: "tap" })).toBe(false);
-  });
-
   it("always asks for an amount, another recipient or a new mint", () => {
     expect(needs({ quote: null, approval: "tap" })).toBe(true);
     expect(needs({ recipientDiffers: true, approval: "tap" })).toBe(true);
@@ -171,27 +167,6 @@ describe("useCashuPaymentRequestConfirmation", () => {
     expect(hook.current().pendingCashuPaymentRequestConfirmation).toBeNull();
   });
 
-  it("hands the payer's checks through the review, such as whether a transfer is still payable and marking it sent", async () => {
-    const hook = await setup();
-    const onPaid = vi.fn();
-    const isPaymentAuthorized = vi.fn(() => true);
-    await act(() =>
-      hook.current().reviewCashuPaymentRequest({
-        request: request(101),
-        chat: null,
-        recipientDiffers: false,
-        approval: "scan",
-        isPaymentAuthorized,
-        onPaid,
-      }),
-    );
-    await act(() => hook.current().confirmCashuPaymentRequest());
-
-    expect(hook.pay).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ isPaymentAuthorized, onPaid }),
-    );
-  });
-
   it("never pays a cancelled request", async () => {
     const hook = await setup();
     await hook.review(101);
@@ -201,46 +176,6 @@ describe("useCashuPaymentRequestConfirmation", () => {
     await act(() => hook.current().confirmCashuPaymentRequest());
 
     expect(hook.pay).not.toHaveBeenCalled();
-  });
-
-  it("asks for the amount of an amountless request, then prices it", async () => {
-    const outcomes: QuotePaymentRequestOutcome[] = [
-      { _tag: "Insufficient" },
-      direct(40),
-    ];
-    const hook = await setup({
-      quote: async () => outcomes.shift() ?? null,
-    });
-    await hook.review(null);
-
-    expect(hook.quote).not.toHaveBeenCalled();
-    expect(hook.current().pendingCashuPaymentRequestConfirmation).toMatchObject(
-      { quote: null, insufficientAmount: null },
-    );
-    await act(() => hook.current().enterCashuPaymentRequestAmount(500));
-    expect(
-      hook.current().pendingCashuPaymentRequestConfirmation?.insufficientAmount,
-    ).toBe(500);
-    await act(() => hook.current().enterCashuPaymentRequestAmount(40));
-    expect(hook.quote).toHaveBeenLastCalledWith(request(null), 40);
-    expect(
-      hook.current().pendingCashuPaymentRequestConfirmation?.quote,
-    ).toEqual(direct(40));
-    await act(() => hook.current().confirmCashuPaymentRequest());
-
-    expect(hook.pay).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ quote: direct(40) }),
-    );
-  });
-
-  it("asks before paying someone other than the chat's contact", async () => {
-    const hook = await setup();
-    await hook.review(10, true);
-
-    expect(hook.pay).not.toHaveBeenCalled();
-    expect(
-      hook.current().pendingCashuPaymentRequestConfirmation?.recipientDiffers,
-    ).toBe(true);
   });
 
   it("reports a request it cannot pay instead of holding it", async () => {

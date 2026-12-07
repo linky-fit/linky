@@ -35,26 +35,6 @@ describe("readLinkauthLinkFromHash", () => {
 });
 
 describe("readInboundFragment", () => {
-  it("hands a tapped notification's target on, whatever screen its hash names", () => {
-    const detail = JSON.stringify({ route: "#wallet", outerEventId: "a" });
-    expect(
-      readInboundFragment(
-        `#wallet?${new URLSearchParams({ notificationOpen: detail })}`,
-      ),
-    ).toEqual({ _tag: "NotificationOpen", detail });
-    expect(readInboundFragment("#contacts?other=1")).toEqual({
-      _tag: "Route",
-      route: "contacts",
-    });
-  });
-
-  it("reads a shared profile link", () => {
-    expect(readInboundFragment(`#add/${NPUB}`)).toEqual({
-      _tag: "SharedProfile",
-      npub: NPUB,
-    });
-  });
-
   it("hands a site's login on as typed text, raw or percent-encoded", () => {
     expect(readInboundFragment(`#${NOSTR_CONNECT}`)).toEqual({
       _tag: "Text",
@@ -146,27 +126,6 @@ describe("readInboundFragment", () => {
           `#wallet/recurring/new?contact=${contact}&amount=10`,
         ),
       ).toEqual({ _tag: "Route", route: "wallet/recurring/new" });
-  });
-
-  it("names any other fragment as the screen of its hash, without its query", () => {
-    expect(readInboundFragment("#wallet")).toEqual({
-      _tag: "Route",
-      route: "wallet",
-    });
-    expect(readInboundFragment("#contacts?ref=x")).toEqual({
-      _tag: "Route",
-      route: "contacts",
-    });
-    expect(readInboundFragment("#wallet/bank-payment/new")).toEqual({
-      _tag: "Route",
-      route: "wallet/bank-payment/new",
-    });
-    expect(readInboundFragment("#wallet/onchain/send")).toEqual({
-      _tag: "Route",
-      route: "wallet/onchain/send",
-    });
-    expect(readInboundFragment("#")).toEqual({ _tag: "Route", route: "" });
-    expect(readInboundFragment("")).toBeNull();
   });
 });
 

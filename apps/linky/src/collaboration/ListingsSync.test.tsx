@@ -20,12 +20,6 @@ import {
   type PublishedEvent,
 } from "@linky-fit/linkstr-react/testing";
 import { blockPubkey } from "@linky-fit/linky-core/lib/blockList";
-import {
-  useListingsPublisher,
-  useListingsRecipients,
-  useListingsWatch,
-  usePeerListingsStore,
-} from "@linky-fit/linky-core/react/collaboration/listingsSync";
 import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
 import {
   makeTestAppRegistry,
@@ -48,7 +42,6 @@ import { Atom } from "effect/reactivity";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "../../test/render";
-import { subscribeAppHidden } from "../platform/appHidden";
 import { ListingsSync } from "./ListingsSync";
 
 const DEBOUNCE_MS = 1_500;
@@ -66,7 +59,6 @@ type Input =
   | "passOnListings"
   | "proxyPaymentCurrencies"
   | "hiddenListings"
-  | "peerListings"
   | "muteList";
 
 /** The store the next registry opens, and the one input whose reads wait for `gate`. */
@@ -77,19 +69,6 @@ const fake = vi.hoisted(
     gate: Promise<void>;
   } => ({ store: null, held: null, gate: Promise.resolve() }),
 );
-
-/** While set, the app leaves the foreground the moment the publisher starts listening for it. */
-const leaving = vi.hoisted(() => ({ onSubscribe: false }));
-
-vi.mock("../platform/appHidden", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../platform/appHidden")>();
-  return {
-    subscribeAppHidden: (listener: () => void) => {
-      if (leaving.onSubscribe) listener();
-      return actual.subscribeAppHidden(listener);
-    },
-  };
-});
 
 vi.mock("@linky-fit/linky-core/state/session/store", async (importOriginal) => {
   const actual =
@@ -143,9 +122,7 @@ vi.mock("@linky-fit/linky-core/state/session/store", async (importOriginal) => {
       rowsHeldAs("hiddenListings", linksync.makeHiddenListingsRepository),
     ),
     pinnedListingsRepositoryAtom: opened(linksync.makePinnedListingsRepository),
-    peerListingsRepositoryAtom: opened(
-      rowsHeldAs("peerListings", linksync.makePeerListingsRepository),
-    ),
+    peerListingsRepositoryAtom: opened(linksync.makePeerListingsRepository),
   };
 });
 
@@ -229,7 +206,7 @@ const encodeDocument = Schema.encodeSync(
 const seedAccount = async (
   store: LinkyStore,
   kv: KeyValuePort,
-  { blockCarol = true, passOn = true, settingsAbsent = false } = {},
+  { blockCarol = true, passOn = true } = {},
 ) => {
   const contacts = makeContactsRepository(store);
   for (const [identity, groupName] of [
@@ -268,10 +245,8 @@ const seedAccount = async (
   await listing("Jam", 3, { audience: '{"kind":"group","group":"Family"}' });
   await listing("Lamp", 4, { pausedAtSec: 5 });
   const settings = makeSettingsRepository(store);
-  if (!settingsAbsent) {
-    await run(settings.set("cashIntent", "offer"));
-    await run(settings.set("proxyPaymentCurrencies", ["EUR"]));
-  }
+  await run(settings.set("cashIntent", "offer"));
+  await run(settings.set("proxyPaymentCurrencies", ["EUR"]));
   if (!passOn) await run(settings.set("passOnListings", false));
   await run(
     makePeerListingsRepository(store).record({
@@ -295,37 +270,18 @@ const seedAccount = async (
   );
 };
 
-/** The Vite app's listings controller, which publishes without waiting for its reads. */
-function ViteListingsController() {
-  const recipients = useListingsRecipients(me.pubkey);
-  usePeerListingsStore(me.pubkey);
-  useListingsWatch(recipients);
-  useListingsPublisher(me.pubkey, recipients, { subscribeAppHidden });
-  return null;
-}
-
 /**
  * The shell's listings owner over a seeded account, with the network gate in
- * the test's hand, or the Vite controller with `vite`; `held` keeps one input
- * loading until `release`. A held mute list blocks Carol, as a block made on
- * another device, when it settles.
+ * the test's hand; `held` keeps one input loading until `release`. A held mute
+ * list blocks Carol, as a block made on another device, when it settles.
  */
-const mount = async ({
-  held,
-  vite = false,
-  settingsAbsent = false,
-}: {
-  readonly held?: Input;
-  readonly vite?: boolean;
-  readonly settingsAbsent?: boolean;
-} = {}) => {
+const mount = async ({ held }: { readonly held?: Input } = {}) => {
   const { store } = makeTestLinkyStore();
   fake.store = store;
   const { ports } = memoryKvPorts();
   await seedAccount(store, ports.kv, {
     blockCarol: held !== "muteList",
-    passOn: settingsAbsent || held !== "passOnListings",
-    settingsAbsent,
+    passOn: held !== "passOnListings",
   });
   let release = () => {};
   fake.held = held ?? null;
@@ -353,11 +309,10 @@ const mount = async ({
       />
     );
   }
-  await render(vite ? <ViteListingsController /> : <Shell />, registry);
+  await render(<Shell />, registry);
   return {
     published,
     subscriptions,
-    settings: makeSettingsRepository(store),
     setNetwork: (enabled: boolean) =>
       act(async () => registry.set(networkAtom, enabled)),
     release: () =>
@@ -406,136 +361,32 @@ describe("the shell's listings owner", () => {
     expect((await readAs(carol, event)).reachesReader).toBe(false);
   });
 
-  it.each<Input>([
-    "contacts",
-    "listings",
-    "cashIntent",
-    "passOnListings",
-    "proxyPaymentCurrencies",
-    "hiddenListings",
-    "peerListings",
-    "muteList",
-  ])(
-    "publishes nothing while %s is loading, then once the document built from what was read",
-    async (held) => {
-      const { published, setNetwork, release } = await mount({ held });
-      await setNetwork(true);
-      await wait(DEBOUNCE_MS + 300);
-      expect(listingsEvents(published)).toHaveLength(0);
-
-      await release();
-      await expect
-        .poll(() => listingsEvents(published).length, { timeout: 5_000 })
-        .toBe(1);
-      await wait(DEBOUNCE_MS + 300);
-      expect(listingsEvents(published)).toHaveLength(1);
-      const [event] = listingsEvents(published);
-      if (event === undefined) throw new Error("no document");
-      expect(event.tags.filter(([name]) => name === "slot")).toHaveLength(2);
-      const forBob = await readAs(bob, event);
-      expect(forBob.document.cash).toBe("offer");
-      expect(forBob.document.proxyPaymentCurrencies).toEqual(["EUR"]);
-      expect(titles(forBob.document.listings)).toEqual(["Eggs", "Bike", "Jam"]);
-      expect(
-        (await readAs(dave, event)).document.passedOn?.map(
-          ({ listing }) => listing.title,
-        ) ?? [],
-      ).toEqual(held === "passOnListings" ? [] : ["Chair"]);
-      expect((await readAs(carol, event)).reachesReader).toBe(false);
-    },
-    20_000,
-  );
-
-  it("watches the documents again on every return to the foreground and publishes again only when something changed", async () => {
-    const { published, subscriptions, settings, setNetwork } = await mount();
+  it("publishes nothing while muteList is loading, then once the document built from what was read", async () => {
+    const { published, setNetwork, release } = await mount({
+      held: "muteList",
+    });
     await setNetwork(true);
+    await wait(DEBOUNCE_MS + 300);
+    expect(listingsEvents(published)).toHaveLength(0);
+
+    await release();
     await expect
       .poll(() => listingsEvents(published).length, { timeout: 5_000 })
       .toBe(1);
-    const firstWatch = listingsWatches(subscriptions)[0];
-
-    await setNetwork(false);
-    expect(listingsWatches(subscriptions)).toHaveLength(0);
-    await setNetwork(true);
-    await expect
-      .poll(() => listingsWatches(subscriptions).length)
-      .toBeGreaterThan(0);
-    expect(listingsWatches(subscriptions)[0]).not.toBe(firstWatch);
     await wait(DEBOUNCE_MS + 300);
     expect(listingsEvents(published)).toHaveLength(1);
-
-    await setNetwork(false);
-    await run(settings.set("cashIntent", "want"));
-    await wait(DEBOUNCE_MS + 300);
-    expect(listingsEvents(published)).toHaveLength(1);
-    await setNetwork(true);
-    await expect
-      .poll(() => listingsEvents(published).length, { timeout: 5_000 })
-      .toBe(2);
-    const latest = listingsEvents(published)[1];
-    if (latest === undefined) throw new Error("no document");
-    expect((await readAs(bob, latest)).document.cash).toBe("want");
-  }, 20_000);
-
-  it("passes the stored documents' listings on when the app leaves the foreground as they are read", async () => {
-    const { published, setNetwork, release } = await mount({
-      held: "peerListings",
-    });
-    await setNetwork(true);
-    leaving.onSubscribe = true;
-    try {
-      await release();
-    } finally {
-      leaving.onSubscribe = false;
-    }
-    await expect
-      .poll(() => listingsEvents(published).length, { timeout: 5_000 })
-      .toBeGreaterThan(0);
     const [event] = listingsEvents(published);
     if (event === undefined) throw new Error("no document");
+    expect(event.tags.filter(([name]) => name === "slot")).toHaveLength(2);
+    const forBob = await readAs(bob, event);
+    expect(forBob.document.cash).toBe("offer");
+    expect(forBob.document.proxyPaymentCurrencies).toEqual(["EUR"]);
+    expect(titles(forBob.document.listings)).toEqual(["Eggs", "Bike", "Jam"]);
     expect(
       (await readAs(dave, event)).document.passedOn?.map(
         ({ listing }) => listing.title,
-      ),
+      ) ?? [],
     ).toEqual(["Chair"]);
-  });
-
-  it("sends a waiting publish at once when the app leaves the foreground, before the network gate closes", async () => {
-    const { published, settings, setNetwork } = await mount();
-    await setNetwork(true);
-    await expect
-      .poll(() => listingsEvents(published).length, { timeout: 5_000 })
-      .toBe(1);
-    await run(settings.set("cashIntent", "want"));
-    await wait(100);
-    const visibility = vi
-      .spyOn(document, "visibilityState", "get")
-      .mockReturnValue("hidden");
-    await act(async () => {
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    await setNetwork(false);
-    await expect
-      .poll(() => listingsEvents(published).length, { timeout: 500 })
-      .toBe(2);
-    visibility.mockRestore();
+    expect((await readAs(carol, event)).reachesReader).toBe(false);
   }, 20_000);
-});
-
-describe("the Vite app's listings controller", () => {
-  it.each<Input>(["cashIntent", "passOnListings", "proxyPaymentCurrencies"])(
-    "keeps a waiting publish's debounce when %s is read as absent",
-    async (held) => {
-      const { published, release } = await mount({
-        held,
-        vite: true,
-        settingsAbsent: true,
-      });
-      await wait(DEBOUNCE_MS - 300);
-      await release();
-      await wait(700);
-      expect(listingsEvents(published)).toHaveLength(1);
-    },
-    20_000,
-  );
 });

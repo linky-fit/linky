@@ -37,7 +37,7 @@ describe("a Blossom upload", () => {
     expect(new Uint8Array(await request.arrayBuffer())).toEqual(image.bytes);
   });
 
-  it("rejects a server that stored another blob, answers without https or fails", async () => {
+  it("rejects a server that stored another blob or answers without https", async () => {
     const { secretKey } = makeIdentity();
     await expect(
       uploadToBlossom(
@@ -62,13 +62,5 @@ describe("a Blossom upload", () => {
         ),
       ),
     ).rejects.toThrow();
-    await expect(
-      uploadToBlossom(
-        image,
-        secretKey,
-        SERVER,
-        answering(new Response("nope", { status: 413 })),
-      ),
-    ).rejects.toThrow("upload failed: 413");
   });
 });

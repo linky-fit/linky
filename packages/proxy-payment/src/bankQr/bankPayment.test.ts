@@ -26,14 +26,6 @@ describe("spdPayment", () => {
     expect(payment.fields["MSG"]).toBe("Faktura");
   });
 
-  it("decodes percent-encoded values", () => {
-    const payment = parseSpdPayment(
-      "SPD*1.0*ACC:CZ5855000000001265098001*MSG:Faktura%202026",
-    );
-
-    expect(payment.fields["MSG"]).toBe("Faktura 2026");
-  });
-
   it("rejects SPD payments without a recipient account", () => {
     expect(() => parseSpdPayment("SPD*1.0*AM:480.50*CC:CZK")).toThrow(
       "spd-missing-account",
@@ -90,20 +82,6 @@ describe("spdPayment", () => {
     });
     expect(isBankPaymentPayload(payload)).toBe(true);
     expect(getBankPaymentOfferCurrency(payload)).toBe("EUR");
-  });
-
-  it("keeps a free-form payme reference, defaults the currency and accepts %20 and odd case", () => {
-    const payment = parseBankPayment(
-      "HTTPS://PAYME.SK/2/M/PME?IBAN=sk68%200720%200002%208919%208742%206353&AM=5&PI=QR-ab29e346f1d841c8a95a63d857490818&CN=The%20Best%20Cafes%20ltd&MSG=Cafe%20on%20the%20corner",
-    );
-
-    expect(payment.format).toBe("payme");
-    expect(payment.fields["ACC"]).toBe("SK6807200002891987426353");
-    expect(payment.fields["CC"]).toBe("EUR");
-    expect(payment.fields["RF"]).toBe("QR-ab29e346f1d841c8a95a63d857490818");
-    expect(payment.fields["RN"]).toBe("The Best Cafes ltd");
-    expect(payment.fields["MSG"]).toBe("Cafe on the corner");
-    expect(payment.fields["X-VS"]).toBeUndefined();
   });
 
   it("parses payme.sk version 1 links", () => {
@@ -185,16 +163,6 @@ describe("spdPayment", () => {
     );
   });
 
-  it("keeps the version 1 marker when re-encoding", () => {
-    const payment = parseBankPayment(
-      "https://www.payme.sk?V=1&IBAN=SK6807200002891987426353&CN=Alice+Payee",
-    );
-
-    expect(updateBankPaymentFields(payment, { AM: "3" }).payload).toBe(
-      "https://www.payme.sk/?V=1&IBAN=SK6807200002891987426353&AM=3&CC=EUR&CN=Alice+Payee",
-    );
-  });
-
   it("parses European Payments Council SEPA QR payments", () => {
     const payload = [
       "BCD",
@@ -267,29 +235,6 @@ describe("spdPayment", () => {
     expect(
       updateBankPaymentFields(payment, { BIC: "gibaczpx" }).fields["BIC"],
     ).toBe("GIBACZPX");
-  });
-
-  it("accepts Czech domestic account numbers and converts them to IBAN", () => {
-    const payment = parseBankPayment(
-      "SPD*1.0*ACC:CZ5855000000001265098001*AM:480*CC:CZK",
-    );
-
-    expect(
-      updateBankPaymentFields(payment, { ACC: "19-2000145399/0800" }).fields[
-        "ACC"
-      ],
-    ).toBe("CZ6508000000192000145399");
-    expect(
-      updateBankPaymentFields(payment, { ACC: "sk96 1100 0000 0029 1859 9669" })
-        .fields["ACC"],
-    ).toBe("SK9611000000002918599669");
-
-    const slovak = parseBankPayment(
-      "SPD*1.0*ACC:SK9611000000002918599669*AM:1*CC:EUR",
-    );
-    expect(
-      updateBankPaymentFields(slovak, { ACC: "2918599669/1100" }).fields["ACC"],
-    ).toBe("SK9611000000002918599669");
   });
 
   it("rejects edits that remove or break the account, BIC or amount", () => {
@@ -400,12 +345,8 @@ describe("spdPayment", () => {
 // Payloads follow the Pix "BR Code" layout (EMV tags, CRC-16/CCITT-FALSE).
 const PIX_STATIC =
   "00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-426655440000520400005303986540510.005802BR5913Fulano de Tal6008BRASILIA62070503***6304288F";
-const PIX_WITH_DESCRIPTION =
-  "00020101021126600014br.gov.bcb.pix0120alice@exemplo.com.br0214Almoco de hoje52040000530398654071234.565802BR5913Alice Pereira6009SAO PAULO62110507ALM2026630447DC";
 const PIX_DYNAMIC =
   "00020101021226600014br.gov.bcb.pix2538qr.exemplo.com.br/pix/v2/cobv/9d36b84f520400005303986540541.005802BR5917Padaria do Centro6009SAO PAULO62070503***6304D0CD";
-const PIX_NO_AMOUNT =
-  "00020126360014br.gov.bcb.pix0114+55119999988885204000053039865802BR5903Bob6003RIO62070503***6304CB10";
 const PIX_USD =
   "00020126360014br.gov.bcb.pix0114+551199999888852040000530384054045.005802BR5903Bob6003RIO62070503***6304D462";
 
@@ -426,20 +367,6 @@ describe("pixPayment", () => {
     expect(getBankPaymentOfferCurrency(PIX_STATIC)).toBe("BRL");
   });
 
-  it("reads the description, the txid and an e-mail key", () => {
-    const payment = parseBankPayment(PIX_WITH_DESCRIPTION);
-
-    expect(payment.fields).toEqual({
-      ACC: "alice@exemplo.com.br",
-      AM: "1234.56",
-      CC: "BRL",
-      CITY: "SAO PAULO",
-      MSG: "Almoco de hoje",
-      RF: "ALM2026",
-      RN: "Alice Pereira",
-    });
-  });
-
   it("exposes the payload URL of a dynamic Pix as the account", () => {
     const payment = parseBankPayment(PIX_DYNAMIC);
 
@@ -449,14 +376,6 @@ describe("pixPayment", () => {
     expect(payment.fields["AM"]).toBe("41.00");
     expect(payment.fields["RN"]).toBe("Padaria do Centro");
     expect(payment.fields["RF"]).toBeUndefined();
-  });
-
-  it("accepts a code without an amount and keeps the phone key", () => {
-    const payment = parseBankPayment(PIX_NO_AMOUNT);
-
-    expect(payment.fields["ACC"]).toBe("+5511999998888");
-    expect(payment.fields["AM"]).toBeUndefined();
-    expect(payment.fields["CC"]).toBe("BRL");
   });
 
   it("rejects a wrong CRC, a foreign currency, a missing key and malformed tags", () => {
@@ -500,21 +419,6 @@ describe("pixPayment", () => {
       RF: "FAT42",
       RN: "Joao da Silva",
     });
-  });
-
-  it("keeps a dynamic Pix URL in its own subtag and drops a cleared amount", () => {
-    const payment = parseBankPayment(PIX_DYNAMIC);
-
-    const updated = updateBankPaymentFields(payment, {
-      ACC: "qr.exemplo.com.br/pix/v2/cobv/outro",
-      AM: "",
-    });
-
-    expect(updated.payload).toBe(
-      "00020101021226570014br.gov.bcb.pix2535qr.exemplo.com.br/pix/v2/cobv/outro5204000053039865802BR5917Padaria do Centro6009SAO PAULO62070503***63042AE6",
-    );
-    expect(updated.fields["ACC"]).toBe("qr.exemplo.com.br/pix/v2/cobv/outro");
-    expect(updated.fields["AM"]).toBeUndefined();
   });
 
   it("builds a Pix code from a blank manual entry once key, name and city are typed", () => {

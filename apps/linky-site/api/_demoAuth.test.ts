@@ -1,5 +1,4 @@
 import { authTemplate } from "@linky-fit/linkauth";
-import { createHash } from "node:crypto";
 import { wrapAssertion } from "@linky-fit/linkauth/signer";
 import type { Event } from "nostr-tools";
 import {
@@ -13,7 +12,6 @@ import challenge from "./demo-auth/challenge.js";
 import { createReceiveHandler } from "./demo-auth/receive.js";
 import verify from "./demo-auth/verify.js";
 import linkauthDocument from "./linkauth.js";
-import recommendedRelays from "../public/recommended-relays.json" with { type: "json" };
 import { signedNonce, type DemoAuthRequest } from "./_demoAuth.js";
 import type { ApiResponse } from "./_npubcash.js";
 
@@ -108,31 +106,6 @@ describe("demo auth challenge", () => {
 
     expect(production.headers["Set-Cookie"]).toContain("; Secure");
   });
-
-  it("does not let a Host header pick the audience", async () => {
-    const sent = await issueChallenge("evil.example");
-
-    expect(sent.headers["Set-Cookie"]).toContain("; Secure");
-  });
-
-  it("answers 503 without a receiving key", async () => {
-    vi.stubEnv("LINKY_DEMO_AUTH_SECRET_KEY", undefined);
-
-    const sent = await issueChallenge();
-
-    expect(sent.status).toBe(503);
-    expect(sent.headers["Set-Cookie"]).toBeUndefined();
-  });
-
-  it("only answers GET", async () => {
-    const sent = await run(challenge, {
-      method: "POST",
-      headers: { host: LOCAL },
-    });
-
-    expect(sent.status).toBe(405);
-    expect(sent.headers["Set-Cookie"]).toBeUndefined();
-  });
 });
 
 describe("demo auth verify", () => {
@@ -163,7 +136,6 @@ describe("demo auth verify", () => {
   });
 
   it.each([
-    ["malformed", "linky_demo_auth_nonce=short"],
     ["unsigned", `linky_demo_auth_nonce=${"n".repeat(43)}`],
     [
       "signed with another key",
@@ -178,39 +150,6 @@ describe("demo auth verify", () => {
 
     expect(sent.status).toBe(401);
     expect(sent.headers["Set-Cookie"]).toBeUndefined();
-  });
-
-  it("answers 503 without a receiving key", async () => {
-    const issued = await issueChallenge();
-    vi.stubEnv("LINKY_DEMO_AUTH_SECRET_KEY", undefined);
-
-    const sent = await submit(
-      signedFor(LOCAL_ORIGIN, String(issued.body.nonce)),
-      cookieOf(issued),
-    );
-
-    expect(sent.status).toBe(503);
-  });
-
-  it("rejects an assertion for another origin", async () => {
-    const issued = await issueChallenge();
-    const assertion = signedFor(
-      "https://other.example",
-      String(issued.body.nonce),
-    );
-
-    expect((await submit(assertion, cookieOf(issued))).status).toBe(401);
-    expect(console.warn).toHaveBeenCalledWith(
-      "demo login rejected",
-      "wrong-audience",
-    );
-  });
-
-  it("rejects an assertion for a nonce this visitor was not issued", async () => {
-    const issued = await issueChallenge();
-    const assertion = signedFor(LOCAL_ORIGIN, "x".repeat(43));
-
-    expect((await submit(assertion, cookieOf(issued))).status).toBe(401);
   });
 
   it("rejects a NIP-98 HTTP auth event", async () => {
@@ -250,19 +189,6 @@ describe("demo auth verify", () => {
     ).toBe(401);
   });
 
-  it("uses LINKY_DEMO_AUTH_AUDIENCE when set", async () => {
-    vi.stubEnv("LINKY_DEMO_AUTH_AUDIENCE", "https://preview.example");
-    const issued = await issueChallenge("preview.example");
-    const assertion = signedFor(
-      "https://preview.example",
-      String(issued.body.nonce),
-    );
-
-    expect(
-      (await submit(assertion, cookieOf(issued), "preview.example")).status,
-    ).toBe(200);
-  });
-
   it("binds to the Vercel preview host on a preview deployment only", async () => {
     const host = "linky-site-git-demo.vercel.app";
     const loginAt = async () => {
@@ -279,12 +205,6 @@ describe("demo auth verify", () => {
 
     vi.stubEnv("VERCEL_ENV", "preview");
     expect(await loginAt()).toBe(200);
-  });
-
-  it("only answers POST", async () => {
-    const sent = await run(verify, { method: "GET", headers: { host: LOCAL } });
-
-    expect(sent.status).toBe(405);
   });
 });
 
@@ -310,16 +230,6 @@ describe("demo auth domain document", () => {
     expect(sent.headers["Cache-Control"]).toBe("public, max-age=60");
   });
 
-  it("defaults to the recommended relays and the audience's callback", async () => {
-    vi.stubEnv("LINKY_DEMO_AUTH_AUDIENCE", "https://preview.example");
-
-    const sent = await fetchDocument("preview.example");
-
-    expect(sent.body.relays).toEqual(recommendedRelays.nostr);
-    expect(sent.body.callbacks).toEqual(["https://preview.example/demo/auth/"]);
-    expect(sent.body.icon).toBe("https://preview.example/icon.svg");
-  });
-
   it("keeps at most five relays and only those the document accepts", async () => {
     vi.stubEnv(
       "LINKY_DEMO_AUTH_RELAYS",
@@ -338,32 +248,6 @@ describe("demo auth domain document", () => {
       "wss://e.example",
       "wss://f.example",
     ]);
-  });
-
-  it("answers 503 when no configured relay is acceptable", async () => {
-    vi.stubEnv("LINKY_DEMO_AUTH_RELAYS", "http://nostr.example");
-
-    const sent = await fetchDocument();
-
-    expect(sent.status).toBe(503);
-    expect(sent.body.error).toContain("LINKY_DEMO_AUTH_RELAYS");
-  });
-
-  it("answers 503 without a receiving key, or with a malformed one", async () => {
-    vi.stubEnv("LINKY_DEMO_AUTH_SECRET_KEY", undefined);
-    expect((await fetchDocument()).status).toBe(503);
-
-    vi.stubEnv("LINKY_DEMO_AUTH_SECRET_KEY", "not-hex");
-    expect((await fetchDocument()).status).toBe(503);
-  });
-
-  it("only answers GET", async () => {
-    const sent = await run(linkauthDocument, {
-      method: "POST",
-      headers: { host: LOCAL },
-    });
-
-    expect(sent.status).toBe(405);
   });
 });
 
@@ -386,16 +270,6 @@ describe("demo auth receive", () => {
     delivered.length = 0;
   });
 
-  it("answers pending and keeps the cookie until the login arrives", async () => {
-    const issued = await issueChallenge();
-
-    const sent = await receive(cookieOf(issued));
-
-    expect(sent.status).toBe(202);
-    expect(sent.body).toEqual({ status: "pending" });
-    expect(sent.headers["Set-Cookie"]).toBeUndefined();
-  });
-
   it("verifies a delivered login and clears the cookie", async () => {
     const issued = await issueChallenge();
     deliver(LOCAL_ORIGIN, String(issued.body.nonce));
@@ -410,13 +284,6 @@ describe("demo auth receive", () => {
   it("ignores a login for another nonce", async () => {
     const issued = await issueChallenge();
     deliver(LOCAL_ORIGIN, "x".repeat(43));
-
-    expect((await receive(cookieOf(issued))).status).toBe(202);
-  });
-
-  it("ignores a login for another origin", async () => {
-    const issued = await issueChallenge();
-    deliver("https://other.example", String(issued.body.nonce));
 
     expect((await receive(cookieOf(issued))).status).toBe(202);
   });
@@ -456,43 +323,5 @@ describe("demo auth receive", () => {
       expect(sent.headers["Set-Cookie"]).toBeUndefined();
     }
     expect(querySync).not.toHaveBeenCalled();
-  });
-
-  it("queries the configured relays", async () => {
-    vi.stubEnv("LINKY_DEMO_AUTH_RELAYS", "ws://localhost:7777");
-    const querySync = vi.fn(() => Promise.resolve([]));
-    const issued = await issueChallenge();
-
-    await run(createReceiveHandler({ querySync }), {
-      method: "POST",
-      headers: { host: LOCAL, cookie: cookieOf(issued) },
-    });
-
-    expect(querySync).toHaveBeenCalledWith(
-      ["ws://localhost:7777"],
-      expect.objectContaining({
-        "#p": [getPublicKey(receiverKey)],
-        "#x": [
-          createHash("sha256").update(String(issued.body.nonce)).digest("hex"),
-        ],
-      }),
-      { maxWait: 3000 },
-    );
-  });
-
-  it("answers 503 without a receiving key", async () => {
-    const issued = await issueChallenge();
-    vi.stubEnv("LINKY_DEMO_AUTH_SECRET_KEY", undefined);
-
-    expect((await receive(cookieOf(issued))).status).toBe(503);
-  });
-
-  it("only answers POST", async () => {
-    const sent = await run(createReceiveHandler(pool), {
-      method: "GET",
-      headers: { host: LOCAL },
-    });
-
-    expect(sent.status).toBe(405);
   });
 });

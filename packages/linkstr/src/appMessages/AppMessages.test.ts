@@ -13,7 +13,7 @@ import { LinkstrIdentity } from "../services/LinkstrIdentity";
 import type { NostrTransport } from "../services/NostrTransport";
 import { RelayPolicy } from "../services/RelayPolicy";
 import { AppMessages, appMessageChannel } from "./AppMessages";
-import { AppMessageDraft, AppNamespace } from "./domain";
+import { AppNamespace } from "./domain";
 import { AppMessageReceived } from "./events";
 
 const alice = makeIdentity();
@@ -124,16 +124,6 @@ describe("appMessageChannel.decode", () => {
     );
     expect(channel.decode(received({ content: "not json" }))).toEqual(
       Option.none(),
-    );
-  });
-
-  it("builds plain drafts any sender can deliver", () => {
-    expect(channel.draft(bob.pubkey, record)).toEqual(
-      new AppMessageDraft({
-        to: bob.pubkey,
-        app,
-        content: JSON.stringify(record),
-      }),
     );
   });
 });

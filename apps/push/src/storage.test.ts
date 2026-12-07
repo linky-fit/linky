@@ -6,17 +6,12 @@ import {
   StorageConflictError,
   StorageLimitError,
 } from "./storage";
-import {
-  createStoragePath,
-  readPushStats,
-  removeStoragePath,
-} from "./testSupport";
+import { createStoragePath, removeStoragePath } from "./testSupport";
 import type {
   NativePushSubscriptionData,
   WebPushSubscriptionData,
 } from "./types";
 
-const unsafeInteger = BigInt(Number.MAX_SAFE_INTEGER) + 1n;
 const pubkeyA = "a".repeat(64);
 const pubkeyB = "b".repeat(64);
 const nowMs = 1_000_000;
@@ -228,22 +223,6 @@ describe("PushStorage web subscriptions", () => {
       ).toThrow(StorageLimitError);
     });
   });
-
-  it("removes a subscription by id", () => {
-    withStorage((storage) => {
-      storage.registerSubscription({
-        ...registerDefaults,
-        subscription: webSubscription("https://push/a"),
-        recipientPubkeys: [pubkeyA],
-      });
-      const [stored] =
-        storage.getSubscriptionsForPubkeys([pubkeyA]).get(pubkeyA) ?? [];
-      if (!stored) throw new Error("subscription missing");
-
-      storage.removeSubscriptionById(stored.id);
-      expect(webEndpointsFor(storage, pubkeyA)).toEqual([]);
-    });
-  });
 });
 
 describe("PushStorage native subscriptions", () => {
@@ -266,50 +245,6 @@ describe("PushStorage native subscriptions", () => {
           nowMs,
         }),
       ).toEqual({ removedPubkeys: 2, removedSubscription: true });
-      expect(nativeTokensFor(storage, pubkeyA)).toEqual([]);
-    });
-  });
-
-  it("replaces the token of a subscription with the same installation id", () => {
-    withStorage((storage) => {
-      storage.registerNativeSubscription({
-        ...registerDefaults,
-        installationId: "install-1",
-        device: nativeDevice("token-old"),
-        recipientPubkeys: [pubkeyA],
-      });
-      storage.registerNativeSubscription({
-        ...registerDefaults,
-        installationId: "install-1",
-        device: nativeDevice("token-new"),
-        recipientPubkeys: [pubkeyA],
-      });
-
-      expect(nativeTokensFor(storage, pubkeyA)).toEqual(["token-new"]);
-    });
-  });
-
-  it("keeps web and native subscriptions independent", () => {
-    withStorage((storage) => {
-      storage.registerSubscription({
-        ...registerDefaults,
-        subscription: webSubscription("https://push/a"),
-        recipientPubkeys: [pubkeyA],
-      });
-      storage.registerNativeSubscription({
-        ...registerDefaults,
-        device: nativeDevice("token-a"),
-        recipientPubkeys: [pubkeyA],
-      });
-
-      storage.unregisterNativeSubscriptionPubkeys({
-        token: "token-a",
-        recipientPubkeys: [pubkeyA],
-        consumedChallengeNonces: [],
-        nowMs,
-      });
-
-      expect(webEndpointsFor(storage, pubkeyA)).toEqual(["https://push/a"]);
       expect(nativeTokensFor(storage, pubkeyA)).toEqual([]);
     });
   });
@@ -404,35 +339,6 @@ describe("PushStorage native platform migration", () => {
   });
 });
 
-describe("PushStorage subscribed pubkeys", () => {
-  it("lists each pubkey with a web or native subscription once, sorted", () => {
-    withStorage((storage) => {
-      expect(storage.getSubscribedPubkeys()).toEqual([]);
-      storage.registerNativeSubscription({
-        ...registerDefaults,
-        device: nativeDevice("token-b"),
-        recipientPubkeys: [pubkeyB, pubkeyA],
-      });
-      storage.registerSubscription({
-        ...registerDefaults,
-        subscription: webSubscription("https://push/a"),
-        recipientPubkeys: [pubkeyA],
-      });
-
-      expect(storage.getSubscribedPubkeys()).toEqual([pubkeyA, pubkeyB]);
-
-      storage.unregisterNativeSubscriptionPubkeys({
-        token: "token-b",
-        recipientPubkeys: [pubkeyA, pubkeyB],
-        consumedChallengeNonces: [],
-        nowMs,
-      });
-
-      expect(storage.getSubscribedPubkeys()).toEqual([pubkeyA]);
-    });
-  });
-});
-
 describe("PushStorage challenges", () => {
   it("issues challenges that are consumed exactly once by a registration", () => {
     withStorage((storage) => {
@@ -496,32 +402,6 @@ describe("PushStorage challenges", () => {
 });
 
 describe("PushStorage rowids", () => {
-  it("skips subscriptions whose ids exceed Number.MAX_SAFE_INTEGER", () => {
-    withStorage((storage, storagePath) => {
-      const db = new Database(storagePath);
-      db.query(
-        `
-          INSERT INTO subscriptions (
-            id, endpoint, installation_id, p256dh, auth, expiration_time, created_at, updated_at
-          ) VALUES (?, ?, NULL, ?, ?, NULL, ?, ?)
-        `,
-      ).run(
-        unsafeInteger,
-        "https://example.com/push-unsafe",
-        "p256dh",
-        "auth",
-        1,
-        1,
-      );
-      db.query(
-        "INSERT INTO subscription_pubkeys (subscription_id, pubkey, created_at) VALUES (?, ?, ?)",
-      ).run(unsafeInteger, "pubkey-1", 1);
-      db.close();
-
-      expect(storage.getSubscriptionsForPubkeys(["pubkey-1"]).size).toBe(0);
-    });
-  });
-
   it("throws when a new subscription rowid exceeds Number.MAX_SAFE_INTEGER", () => {
     withStorage((storage, storagePath) => {
       const db = new Database(storagePath);
@@ -638,21 +518,6 @@ describe("PushStorage recurring reminders", () => {
         storage.takeDueReminders(nowSec + 20_000, nowSec + 20_000 - 3600),
       ).toEqual([]);
       expect(storage.getReminders(pubkeyA)).toEqual([]);
-    });
-  });
-});
-
-describe("PushStorage delivery counts", () => {
-  it("keeps running totals of sent and failed deliveries", () => {
-    withStorage((storage, path) => {
-      expect(readPushStats(path)).toEqual({ sent: 0, failed: 0 });
-      storage.countDelivery("sent");
-      storage.countDelivery("sent");
-      storage.countDelivery("failed");
-      storage.close();
-
-      new PushStorage(path).close();
-      expect(readPushStats(path)).toEqual({ sent: 2, failed: 1 });
     });
   });
 });

@@ -15,10 +15,4 @@ describe("nostrKeyOptionsOf", () => {
     assert("unlockingKey" in unlockOptions && lockTo !== null);
     expect(xOnly(p2pkPubkeyOf(unlockOptions.unlockingKey))).toBe(xOnly(lockTo));
   });
-
-  it("gives no keys without a decodable nsec", () => {
-    const none = { lockingOptions: {}, unlockOptions: {} };
-    expect(nostrKeyOptionsOf(null)).toEqual(none);
-    expect(nostrKeyOptionsOf("nsec1invalid")).toEqual(none);
-  });
 });

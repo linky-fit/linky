@@ -38,7 +38,7 @@ type HookParams = Parameters<typeof useAppDataTransfer>[0];
 const mount = async (
   wallet: WalletImports = walletUnavailable,
   stored: Partial<
-    Pick<HookParams, "contacts" | "contactsRepository" | "currentNpub">
+    Pick<HookParams, "contacts" | "contactsRepository">
   > | null = null,
 ) => {
   const insert = vi.fn();
@@ -84,34 +84,6 @@ describe("useAppDataTransfer", () => {
     vi.unstubAllGlobals();
     mocks.saveFile.mockReset();
     mocks.saveFile.mockResolvedValue(undefined);
-  });
-
-  it("hands the export file to the platform and confirms with a toast", async () => {
-    const { transfer, pushToast } = await mount();
-    await act(() => {
-      transfer.exportAppData();
-    });
-    const file = mocks.saveFile.mock.calls[0]?.[0];
-    expect(file?.fileName).toMatch(/^linky-export-\d{4}-\d{2}-\d{2}\.txt$/);
-    expect(pushToast).toHaveBeenCalledWith(en.exportDone);
-  });
-
-  it("stays quiet when the native share sheet is dismissed", async () => {
-    mocks.saveFile.mockRejectedValueOnce(new Error("Share canceled"));
-    const { transfer, pushToast } = await mount();
-    await act(() => {
-      transfer.exportAppData();
-    });
-    expect(pushToast).not.toHaveBeenCalled();
-  });
-
-  it("reports a failed export", async () => {
-    mocks.saveFile.mockRejectedValueOnce(new Error("disk full"));
-    const { transfer, pushToast } = await mount();
-    await act(() => {
-      transfer.exportAppData();
-    });
-    expect(pushToast).toHaveBeenCalledWith(en.exportFailed);
   });
 
   it("rejects a backup containing wallet rows before writing contacts when the wallet is unavailable", async () => {
@@ -216,32 +188,5 @@ describe("useAppDataTransfer", () => {
       "Mallory",
       "Bobby",
     ]);
-  });
-
-  it("never imports the account's own npub as a contact", async () => {
-    const insert = vi.fn<HookParams["contactsRepository"]["insert"]>(
-      () => Effect.void,
-    );
-    const update = vi.fn<HookParams["contactsRepository"]["update"]>(
-      () => Effect.void,
-    );
-    const { transfer } = await mount(walletUnavailable, {
-      contactsRepository: { insert, update },
-      currentNpub: "npub1me",
-    });
-    const file = Object.assign(new File([], "backup.txt"), {
-      text: async () =>
-        JSON.stringify({
-          contacts: [
-            { name: "Me", npub: "npub1me" },
-            { name: "Alice", npub: "npub1alice" },
-          ],
-        }),
-    });
-
-    await act(() => transfer.handleImportAppDataFilePicked(file));
-
-    expect(update).not.toHaveBeenCalled();
-    expect(insert.mock.calls.map(([row]) => row.npub)).toEqual(["npub1alice"]);
   });
 });

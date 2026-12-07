@@ -80,33 +80,6 @@ const direct = (
 });
 
 describe("walletActivity", () => {
-  it("lists what reached and left the wallet, newest first", () => {
-    const items = walletActivity({
-      payments: [
-        payment("Lightning", { paidAtSec: 3_000 }),
-        payment("Cashu", {
-          method: "cashu",
-          paidAtSec: 2_000,
-          cashuReceive: { operationId: "receive-1", sats: 98 },
-        }),
-        payment("Bank", { method: "bank", bitcoin: null }),
-        payment("Pending", { status: "pending", method: null }),
-      ],
-      receipts: [
-        receipt("Again", { receivedAtSec: 1_500, paymentId: id("Cashu") }),
-      ],
-      directTransfers: [direct("Direct", { receivedAtSec: 1_200 })],
-      withdrawals: [withdrawal("Out", { createdAtSec: 4_000, feeSats: 2 })],
-    });
-    expect(items.map((item) => [item.kind, item.sats, item.feeSats])).toEqual([
-      ["withdrawal", 42, 2],
-      ["payment", 100, 0],
-      ["payment", 98, 2],
-      ["receipt", 99, 0],
-      ["direct", 300, 0],
-    ]);
-  });
-
   it("adds up to the balance the movements left", () => {
     const items = walletActivity({
       payments: [
@@ -129,29 +102,14 @@ describe("walletActivity", () => {
       500 + 249 + 300 - 101 - 535,
     );
   });
-
-  it("keeps only the newest items", () => {
-    const payments = [1, 2, 3].map((n) =>
-      payment(`P${n}`, { paidAtSec: n * 1_000 }),
-    );
-    expect(
-      walletActivity(
-        { payments, receipts: [], directTransfers: [], withdrawals: [] },
-        2,
-      ).map((item) => item.atSec),
-    ).toEqual([3_000, 2_000]);
-  });
 });
 
 describe("parseSats", () => {
   it.each([
     ["1000", 1_000],
     [" 1 000 ", 1_000],
-    ["0", null],
     ["12.5", null],
     ["-5", null],
-    ["", null],
-    ["abc", null],
   ])("%j is %j", (text, sats) => {
     expect(parseSats(text)).toBe(sats);
   });

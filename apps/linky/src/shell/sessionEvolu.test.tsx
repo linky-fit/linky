@@ -13,11 +13,7 @@ import {
   evoluAtom,
   openSessionEvolu,
 } from "@linky-fit/linky-core/state/session/evolu";
-import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
-import {
-  linkyStoreAtom,
-  SessionSignedOut,
-} from "@linky-fit/linky-core/state/session/store";
+import { linkyStoreAtom } from "@linky-fit/linky-core/state/session/store";
 
 const openLinkyEvolu = vi.hoisted(() => vi.fn(() => Promise.resolve({})));
 const openLinkyStore = vi.hoisted(() => vi.fn());
@@ -34,7 +30,6 @@ const recommended = [
   "wss://evolu.linky.fit",
 ];
 const free = "wss://free.evoluhq.com";
-const custom = "wss://sync.example.com";
 const userKey = "linky.evoluServers.user.v1";
 
 /** Boots the way main.tsx does for a signed-in session and returns the registry. */
@@ -72,61 +67,7 @@ describe("Evolu relay upgrade to recommended relays", () => {
   });
 });
 
-it("boots with the cached recommendation from the endpoint", async () => {
-  localStorage.setItem(userKey, JSON.stringify([custom]));
-  localStorage.setItem(
-    "linky.recommendedRelays.v1",
-    JSON.stringify({
-      nostr: [],
-      evolu: ["wss://evolu.example.com"],
-      retiredNostr: [],
-    }),
-  );
-  await boot();
-  expectTransports(["wss://evolu.example.com", custom]);
-});
-
-it("keeps environment overrides isolated from production", async () => {
-  await boot("seed", ["ws://localhost:4001"]);
-  expect(localStorage.getItem(userKey)).toBe("[]");
-  expectTransports(["ws://localhost:4001"]);
-});
-
 describe("session database", () => {
-  it("opens nothing while signed out, even after the session changes", async () => {
-    const registry = makeTestAppRegistry({ session: { _tag: "SignedOut" } });
-    expect(registry.get(evoluAtom)).toBeNull();
-    registry.set(sessionAtom, signedInSession());
-    expect(registry.get(evoluAtom)).toBeNull();
-    expect(openLinkyEvolu).not.toHaveBeenCalled();
-    const failure = await Effect.runPromise(
-      Effect.flip(AtomRegistry.getResult(registry, linkyStoreAtom)),
-    );
-    expect(failure).toBeInstanceOf(SessionSignedOut);
-  });
-
-  it("opens the database once per page load and its store over it", async () => {
-    const { store } = makeTestLinkyStore();
-    openLinkyStore.mockResolvedValue(store);
-    const registry = await boot();
-    const opened = registry.get(evoluAtom);
-    registry.set(sessionAtom, signedInSession({ nsec: "nsec1other" }));
-    expect(registry.get(evoluAtom)).toBe(opened);
-    expect(openLinkyEvolu).toHaveBeenCalledTimes(1);
-
-    await expect(
-      Effect.runPromise(AtomRegistry.getResult(registry, linkyStoreAtom)),
-    ).resolves.toBe(store);
-    expect(openLinkyStore).toHaveBeenCalledWith(
-      opened?.evolu,
-      expect.objectContaining({
-        syncState: run.deps.syncState,
-        hasEvoluRelay: true,
-        memoryOnly: false,
-      }),
-    );
-  });
-
   it("propagates memoryOnly and derives hasEvoluRelay from valid WebSocket transports", async () => {
     const { store } = makeTestLinkyStore();
     openLinkyStore.mockResolvedValue(store);

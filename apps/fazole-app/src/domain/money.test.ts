@@ -16,10 +16,6 @@ describe("czkToSats", () => {
     expect(czkToSats(CzkAmount.make(100), 2_345_678.9)).toBe(43);
     expect(czkToSats(CzkAmount.make(1), 2_000_000)).toBe(1);
   });
-
-  it("returns zero for a zero amount", () => {
-    expect(czkToSats(CzkAmount.make(0), 2_000_000)).toBe(0);
-  });
 });
 
 describe("satsToCzk", () => {

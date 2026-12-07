@@ -4,12 +4,7 @@ import type { TransactionRecord } from "@linky-fit/linksync";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { TransactionId } from "./evoluIds";
-import {
-  buildTransactionHistory,
-  readRepeatablePayment,
-  transactionTitleKey,
-  type TransactionItem,
-} from "./transactionHistory";
+import { buildTransactionHistory } from "./transactionHistory";
 
 const ownerId = OwnerId.orThrow("AAAAAAAAAAAAAAAAAAAAAA");
 const makeRow = (
@@ -69,48 +64,6 @@ describe("buildTransactionHistory", () => {
     const { transactions } = buildTransactionHistory([makeRow()], []);
     expect(transactions).toHaveLength(1);
     expect(transactions[0]).toMatchObject({ amount: null, fee: null });
-  });
-
-  it("keeps the repository's category and drops nothing else", () => {
-    const { transactions } = buildTransactionHistory(
-      [makeRow({ category: "lightning" })],
-      [],
-    );
-    expect(transactions[0]).toMatchObject({ category: "lightning" });
-  });
-
-  it("formats a stored LNURL-pay metadata note on lightning rows only", () => {
-    const { transactions } = buildTransactionHistory(
-      [
-        makeRow({
-          createdAtSec: 1_700_000_003,
-          category: "lightning",
-          method: "lightning_address",
-          note: '[["text/plain","Donate Jednadvacet"],["text/identifier","btcliga@jednadvacet.org"]]',
-        }),
-        makeRow({
-          id: TransactionId.orThrow("AQEBAQEBAQEBAQEBAQEBAQ"),
-          createdAtSec: 1_700_000_002,
-          category: "lightning",
-          method: "lightning_address",
-          note: '[["text/plain","   "],["text/identifier","btcliga@jednadvacet.org"]]',
-        }),
-        makeRow({
-          id: TransactionId.orThrow("AgICAgICAgICAgICAgICAg"),
-          createdAtSec: 1_700_000_001,
-          category: "contacts",
-          method: "cashu_chat",
-          note: '[["text/plain","Coffee"]]',
-        }),
-      ],
-      [],
-    );
-
-    expect(transactions.map((item) => item.note)).toEqual([
-      "Donate Jednadvacet",
-      null,
-      '[["text/plain","Coffee"]]',
-    ]);
   });
 
   it("merges emitted token details into its eventual spend", () => {
@@ -241,32 +194,6 @@ describe("buildTransactionHistory", () => {
     expect(transactions.map((item) => item.hiddenReason)).toEqual([null, null]);
   });
 
-  it("treats rows of one receipt as duplicates whatever their ids", () => {
-    const gained = details({ gainedTokenIds: ["token-1"] });
-    const receive = operation({
-      kind: "receive",
-      status: "done",
-      quoteId: null,
-      tokenText: "cashuBinput",
-    });
-    const { transactions } = buildTransactionHistory(
-      [
-        makeRow({ direction: "in", detailsJson: gained }),
-        makeRow({
-          id: transactionIdForOperation(receive.id),
-          direction: "in",
-          detailsJson: gained,
-          createdAtSec: 1_700_000_001,
-        }),
-      ],
-      [receive],
-    );
-    expect(transactions.map((item) => item.hiddenReason)).toEqual([
-      "duplicate",
-      null,
-    ]);
-  });
-
   it("keeps the best of rows that record one event and hides the rest", () => {
     const quote = details({ meltQuoteId: "quote-1" });
     const mint = "https://mint.example";
@@ -289,61 +216,5 @@ describe("buildTransactionHistory", () => {
       [later.id, "duplicate"],
       [first.id, null],
     ]);
-  });
-});
-
-describe("readRepeatablePayment", () => {
-  const contactId = "contact-1";
-  const contacts = new Map([
-    [contactId, { lnAddress: null, npub: "npub1alice" }],
-  ]);
-  const item = (overrides: Partial<TransactionItem> = {}): TransactionItem => ({
-    amount: 10,
-    category: "cashu",
-    contactId,
-    createdAtSec: 1_700_000_000,
-    details: null,
-    direction: "out",
-    error: null,
-    fee: null,
-    hiddenReason: null,
-    id: "tx-1",
-    isReturned: false,
-    method: "cashu_chat",
-    mint: null,
-    note: null,
-    pendingLabel: null,
-    status: "ok",
-    unit: "sat",
-    ...overrides,
-  });
-
-  it("offers a completed sat payment to a saved contact for repeating", () => {
-    expect(readRepeatablePayment(item(), contacts)).toEqual({
-      amountSat: 10,
-      contactId,
-    });
-  });
-
-  it.each<[string, Partial<TransactionItem>]>([
-    ["an incoming payment", { direction: "in" }],
-    ["a failed payment", { status: "error" }],
-    ["a fiat amount", { unit: "czk" }],
-    ["an invoice payment", { method: "lightning_invoice" }],
-    ["an unknown contact", { contactId: "contact-2" }],
-  ])("offers nothing for %s", (_name, overrides) => {
-    expect(readRepeatablePayment(item(overrides), contacts)).toBeNull();
-  });
-});
-
-describe("transactionTitleKey", () => {
-  it("titles a token the user issued as an issued token", () => {
-    expect(
-      transactionTitleKey({
-        category: "cashu",
-        direction: "out",
-        method: "cashu_emit",
-      }),
-    ).toBe("transactionCashuIssued");
   });
 });

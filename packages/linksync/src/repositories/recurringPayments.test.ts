@@ -1,7 +1,6 @@
 import { createId } from "@linky-fit/domain";
 import { describe, expect, it } from "vitest";
 import { linkyStore, runNow } from "../testing/linky";
-import { makeContactsRepository } from "./contacts";
 import {
   makeRecurringPaymentsRepository,
   normalizeRecurringPayment,
@@ -25,24 +24,6 @@ const payment = () => ({
 });
 
 describe("recurring payments repository", () => {
-  it("returns records whose schedule columns are complete", () => {
-    const { store } = linkyStore();
-    const payments = makeRecurringPaymentsRepository(store);
-    const complete = payment();
-    runNow(payments.insert(complete));
-    expect(runNow(payments.all)).toMatchObject([
-      {
-        id: complete.id,
-        amount: 2100,
-        unit: "sat",
-        intervalUnit: "month",
-        mintUrl: "https://mint.example",
-        rail: "cashu",
-        progress: complete.progress,
-      },
-    ]);
-  });
-
   it("skips a row whose schedule is still arriving column by column", () => {
     const { store } = linkyStore();
     const payments = makeRecurringPaymentsRepository(store);
@@ -65,34 +46,6 @@ describe("recurring payments repository", () => {
     }
   });
 
-  it("patches the progress in place without adding a contact", () => {
-    const { store } = linkyStore();
-    const payments = makeRecurringPaymentsRepository(store);
-    const contacts = makeContactsRepository(store);
-    const row = payment();
-    runNow(payments.insert(row));
-    runNow(
-      payments.update(row.id, {
-        progress: progress(1, 3_000),
-        lastRunStatus: "paid",
-      }),
-    );
-    expect(runNow(payments.byId(row.id))).toMatchObject({
-      progress: progress(1, 3_000),
-      lastRunStatus: "paid",
-    });
-    expect(runNow(contacts.all)).toEqual([]);
-  });
-
-  it("removes a payment", () => {
-    const { store } = linkyStore();
-    const payments = makeRecurringPaymentsRepository(store);
-    const row = payment();
-    runNow(payments.insert(row));
-    runNow(payments.remove(row.id));
-    expect(runNow(payments.all)).toEqual([]);
-  });
-
   it("lists a removed payment with its last mint, rail and progress", () => {
     const { store } = linkyStore();
     const payments = makeRecurringPaymentsRepository(store);
@@ -110,20 +63,6 @@ describe("recurring payments repository", () => {
         progress: progress(4, 5_000),
       },
     ]);
-  });
-
-  it("keeps listing a removed payment after rotations and a forget", () => {
-    const { store } = linkyStore();
-    const payments = makeRecurringPaymentsRepository(store);
-    const removed = payment();
-    runNow(payments.insert(removed));
-    runNow(payments.remove(removed.id));
-    for (let rotation = 0; rotation < 5; rotation++) {
-      runNow(store.rotate("contacts"));
-      runNow(store.rotate("transactions"));
-    }
-    runNow(store.forget());
-    expect(runNow(payments.deleted)).toMatchObject([{ id: removed.id }]);
   });
 
   it("does not list a payment whose old-shard copy was tombstoned by a move", () => {

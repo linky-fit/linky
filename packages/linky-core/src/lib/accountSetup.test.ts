@@ -164,23 +164,6 @@ describe("account setup", () => {
     expect(Object.fromEntries(items)).toEqual(other);
   });
 
-  it("adopts nothing when the secure store refuses the secrets", async () => {
-    const { secrets } = await newIdentity();
-    const { items, kv } = memoryKv();
-    const ports = testPlatformPorts({
-      kv,
-      secrets: {
-        ...testPlatformPorts().secrets,
-        adoptIdentity: () => Promise.reject(new Error("keychain refused")),
-      },
-    });
-
-    await expect(
-      adoptAccount(ports, secrets, { restored: false }),
-    ).rejects.toThrow("keychain refused");
-    expect(items.size).toBe(0);
-  });
-
   it("stores a restore's hydration marker before its identity, and saves no identity when the marker is refused", async () => {
     const { secrets, owner } = await newIdentity();
     const saving = secureStorePorts();

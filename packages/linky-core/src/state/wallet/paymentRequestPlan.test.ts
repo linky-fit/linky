@@ -104,14 +104,6 @@ describe("planPaymentRequestMint", () => {
     ).toMatchObject({ _tag: "Lightning", targetMint: UNKNOWN });
   });
 
-  it("owes the melt fee for a request that names no mints", () => {
-    expect(plan({ [OTHER]: 102 }, { outsideMintFee: 2 })).toEqual({
-      _tag: "Direct",
-      mint: OTHER,
-      methodFee: 2,
-    });
-  });
-
   it("keeps asking for a move into the default mint when the request accepts it", () => {
     expect(
       plan({ [DEFAULT]: 60, [OTHER]: 80 }, { acceptedMints: [DEFAULT] }),

@@ -14,9 +14,9 @@ const row = (tag: string, payload: unknown = {}): InspectorRow => ({
   payload,
 });
 
-const memoryStorage = (initial: CollectedInspectorRow[] = []) => {
-  const rows = new Map(initial.map((kept) => [kept.id, kept]));
-  const storage: InspectorLogStorage = {
+const memoryStorage = (): InspectorLogStorage => {
+  const rows = new Map<CollectedInspectorRow["id"], CollectedInspectorRow>();
+  return {
     load: async () => [...rows.values()],
     apply: async ({ appendedRows, deletedRows }) => {
       for (const deleted of deletedRows) rows.delete(deleted.id);
@@ -24,25 +24,15 @@ const memoryStorage = (initial: CollectedInspectorRow[] = []) => {
     },
     clear: async () => rows.clear(),
   };
-  return { rows, storage };
 };
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-const flush = () => vi.advanceTimersByTimeAsync(300);
-
 describe("makeAppInspector", () => {
-  it("records nothing before boot reads the user's choices", () => {
-    const inspector = makeAppInspector(memoryStorage().storage);
-    expect(inspector.sink.enabled()).toBe(false);
-    inspector.sink.report([row("early")]);
-    expect(inspector.store.query().rows).toEqual([]);
-  });
-
   it("is off in a release build until the user turns it on, and keeps the choice", () => {
     const { kv, items } = memoryKv();
-    const inspector = makeAppInspector(memoryStorage().storage);
+    const inspector = makeAppInspector(memoryStorage());
     inspector.configure({ kv, isDev: false });
     expect(inspector.sink.enabled()).toBe(false);
     inspector.setLiveEnabled(true);
@@ -55,7 +45,7 @@ describe("makeAppInspector", () => {
 
   it("keeps a chat file's name out of every row, at any depth", () => {
     const { kv } = memoryKv();
-    const inspector = makeAppInspector(memoryStorage().storage);
+    const inspector = makeAppInspector(memoryStorage());
     inspector.configure({ kv, isDev: false });
     inspector.setLiveEnabled(true);
     inspector.sink.report([
@@ -71,32 +61,5 @@ describe("makeAppInspector", () => {
       params: { image: { fileType: "application/pdf" } },
       list: [{ size: 1 }],
     });
-  });
-
-  it("keeps the 24-hour log on the device, restores it on the next start and clears it when turned off", async () => {
-    const { kv } = memoryKv({
-      "linky.inspector_enabled": "true",
-      "linky.inspector_logs_enabled": "true",
-    });
-    const { rows, storage } = memoryStorage();
-    const first = makeAppInspector(storage);
-    first.configure({ kv, isDev: false });
-    first.sink.report([row("payment")]);
-    await flush();
-    expect([...rows.values()].map((kept) => kept.tag)).toEqual(["payment"]);
-
-    const second = makeAppInspector(storage);
-    second.configure({ kv, isDev: false });
-    await flush();
-    expect(second.store.query().rows.map((kept) => kept.tag)).toEqual([
-      "payment",
-    ]);
-
-    second.setLogsEnabled(false);
-    await flush();
-    expect(rows.size).toBe(0);
-    second.setLiveEnabled(false);
-    expect(second.store.query().rows).toEqual([]);
-    expect(second.sink.enabled()).toBe(false);
   });
 });

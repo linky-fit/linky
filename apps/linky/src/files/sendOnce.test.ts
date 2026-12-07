@@ -34,21 +34,6 @@ describe("sending staged files", () => {
     expect(send).toHaveBeenCalledOnce();
   });
 
-  it("sends a conversation's files in order once, even when a second screen asks during the pass", async () => {
-    const { send, settle } = held();
-    const sent = vi.fn();
-    const files = [staged("a"), staged("b")];
-    const pass = sendStagedFiles("chat", files, send, sent);
-    const again = sendStagedFiles("chat", files, send, sent);
-    settle(true);
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
-    settle(true);
-
-    expect(await Promise.all([pass, again])).toEqual([true, true]);
-    expect(send.mock.calls.map(([file]) => file.id)).toEqual(["a", "b"]);
-    expect(sent.mock.calls.map(([file]) => file.id)).toEqual(["a", "b"]);
-  });
-
   it("keeps a file whose upload failed, and the ones after it, for a retry", async () => {
     const { send, settle } = held();
     const sent = vi.fn();

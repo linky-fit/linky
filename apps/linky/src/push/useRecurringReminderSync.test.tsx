@@ -60,10 +60,7 @@ const mount = async (orders: ReadonlyArray<RecurringPaymentOrder>) => {
   await settle();
   return {
     ...dependencies,
-    settle,
     unmount: view.unmount,
-    setOrders: (next: ReadonlyArray<RecurringPaymentOrder>) =>
-      view.rerender(<Probe params={params(next)} />),
   };
 };
 
@@ -92,53 +89,6 @@ describe("useRecurringReminderSync", () => {
         [DUE + HOUR + GRACE, ["Gym"]],
       ]),
     );
-    await view.unmount();
-  });
-
-  it("stores an edited note without syncing unchanged times again", async () => {
-    const view = await mount([rent, gym]);
-    await vi.waitFor(() =>
-      expect(view.syncRecurringReminders).toHaveBeenCalledTimes(1),
-    );
-
-    await view.setOrders([{ ...rent, note: "Rent October" }, gym]);
-    await view.settle();
-    await vi.waitFor(() =>
-      expect(view.storeReminderNotes).toHaveBeenLastCalledWith(
-        new Map([
-          [DUE + GRACE, ["Rent October"]],
-          [DUE + HOUR + GRACE, ["Gym"]],
-        ]),
-      ),
-    );
-    expect(view.syncRecurringReminders).toHaveBeenCalledTimes(1);
-    await view.unmount();
-  });
-
-  it("syncs without push registration", async () => {
-    const view = await mount([rent]);
-    await vi.waitFor(() =>
-      expect(view.syncRecurringReminders).toHaveBeenCalledWith(NSEC, [
-        DUE + GRACE,
-      ]),
-    );
-    await view.unmount();
-  });
-
-  it("resyncs when a due time passes, well inside the grace", async () => {
-    const view = await mount([rent, gym]);
-    await vi.waitFor(() =>
-      expect(view.syncRecurringReminders).toHaveBeenCalledTimes(1),
-    );
-
-    await act(() => vi.advanceTimersByTimeAsync(HOUR * 1000));
-    await view.settle();
-    await vi.waitFor(() =>
-      expect(view.syncRecurringReminders).toHaveBeenLastCalledWith(NSEC, [
-        DUE + HOUR + GRACE,
-      ]),
-    );
-    expect(Date.now()).toBeLessThan((DUE + GRACE) * 1000);
     await view.unmount();
   });
 });

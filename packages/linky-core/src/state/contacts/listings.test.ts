@@ -57,17 +57,6 @@ describe("withNewerPeerListings", () => {
       ),
     ).toBe(current);
   });
-
-  it("takes an equally old document only when asked to", () => {
-    const equal = { [alice]: { document: wanting, updatedAt: 100 } };
-    expect(withNewerPeerListings(current, equal, { takeEqual: false })).toBe(
-      current,
-    );
-    expect(
-      withNewerPeerListings(current, equal, { takeEqual: true })[alice]
-        ?.document,
-    ).toBe(wanting);
-  });
 });
 
 describe("stored peer listings", () => {

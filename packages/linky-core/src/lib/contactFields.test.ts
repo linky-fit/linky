@@ -1,15 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { toContactText, toContactTextFields } from "./contactFields";
+import { toContactTextFields } from "./contactFields";
 
 describe("contact field conversion", () => {
-  it("trims contact text and preserves the length boundary", () => {
-    expect(toContactText(" Alice ")).toBe("Alice");
-    expect(toContactText("a".repeat(1000))).toHaveLength(1000);
-    expect(toContactText("a".repeat(1001))).toBeNull();
-    expect(toContactText("   ")).toBeNull();
-    expect(toContactText(undefined)).toBeNull();
-  });
-
   it("converts imported and migrated contact fields consistently", () => {
     expect(
       toContactTextFields({

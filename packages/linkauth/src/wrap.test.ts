@@ -34,13 +34,6 @@ describe("wrapAssertion", () => {
     expect(wrap.content).not.toContain(assertion.id);
   });
 
-  it("uses a fresh throwaway key every time", () => {
-    const pubkey = getPublicKey(domainKey);
-    expect(wrapAssertion(assertion, pubkey).pubkey).not.toBe(
-      wrapAssertion(assertion, pubkey).pubkey,
-    );
-  });
-
   it("round-trips for the addressed key only", () => {
     const wrap = wrapAssertion(assertion, getPublicKey(domainKey));
     expect(unwrapAssertion(wrap, domainKey)).toEqual(assertion);

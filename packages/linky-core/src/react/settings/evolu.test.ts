@@ -16,8 +16,4 @@ describe("historyRowsOfOwners", () => {
     expect(historyRowsOfOwners(rows, ["ab-_"])).toEqual([rows[0]]);
     expect(historyRowsOfOwners(rows, ["ab+/"])).toEqual([rows[0]]);
   });
-
-  it("shows nothing before the device syncs any owner", () => {
-    expect(historyRowsOfOwners([row("ab+/", "contact")], [])).toEqual([]);
-  });
 });

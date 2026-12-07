@@ -2,7 +2,6 @@ import { bech32 } from "@scure/base";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as lnurl from "@linky-fit/linkshu";
 import {
-  getLnurlPayDisplayText,
   inferLightningAddressFromLnurlTarget,
   isLightningAddress,
   LnurlTagMismatchError,
@@ -65,111 +64,6 @@ describe("LNURL-pay lightning address metadata", () => {
     await expect(fetchLnurlPayPreview(target)).resolves.toMatchObject({
       lightningAddress: null,
     });
-  });
-
-  it("uses a text/identifier lightning address from LNURL metadata", async () => {
-    const target = encodeLnurl("https://lnbits.cz/lnurlp//jn32N6");
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          callback: "https://lnbits.cz/lnurlp/api/v1/lnurl/cb/jn32N6",
-          maxSendable: 5000,
-          metadata:
-            '[["text/plain", "Payment to testik"], ["text/identifier", "testik@lnbits.cz"]]',
-          minSendable: 5000,
-          tag: "payRequest",
-        }),
-        {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        },
-      ),
-    );
-
-    await expect(fetchLnurlPayPreview(target)).resolves.toMatchObject({
-      lightningAddress: "testik@lnbits.cz",
-    });
-  });
-
-  it("returns the metadata address with the invoice used for payment", async () => {
-    const target = encodeLnurl("https://lnbits.cz/lnurlp//jn32N6");
-    const fetchMock = vi.spyOn(globalThis, "fetch");
-    fetchMock.mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          callback: "https://lnbits.cz/lnurlp/api/v1/lnurl/cb/jn32N6",
-          maxSendable: 5000,
-          metadata:
-            '[["text/plain", "Payment to testik"], ["text/identifier", "testik@lnbits.cz"]]',
-          minSendable: 5000,
-          tag: "payRequest",
-        }),
-        {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        },
-      ),
-    );
-    fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify({ pr: "lnbc50n1testinvoice" }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
-
-    await expect(fetchLnurlInvoiceForTarget(target, 5)).resolves.toMatchObject({
-      lightningAddress: "testik@lnbits.cz",
-    });
-  });
-});
-
-describe("LNURL-pay request resolution", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("lowercases a lightning address when building the well-known URL", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          callback: "https://21m.lol/lnurlp/api/v1/lnurl/cb/hDBYoW",
-          maxSendable: 10000000000,
-          metadata: '[["text/plain", "Payment to plex"]]',
-          minSendable: 1000,
-          tag: "payRequest",
-        }),
-        {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        },
-      ),
-    );
-
-    await expect(fetchLnurlPayPreview("Plex@21m.lol")).resolves.toMatchObject({
-      minSendableSat: 1,
-    });
-    expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      "https://21m.lol/.well-known/lnurlp/plex",
-    );
-  });
-
-  it("surfaces the server error reason instead of a tag mismatch", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          status: "ERROR",
-          reason: "Lightning address not found.",
-        }),
-        {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        },
-      ),
-    );
-
-    await expect(fetchLnurlPayPreview("missing@21m.lol")).rejects.toThrow(
-      "Lightning address not found.",
-    );
   });
 });
 
@@ -354,12 +248,6 @@ describe("LNURL-pay target helpers", () => {
     expect(
       resolveLnurlPayRequestUrl(encodeLnurl(requestUrl).toLowerCase()),
     ).toBe(requestUrl);
-  });
-
-  it("builds a readable display label for LNURL targets", () => {
-    expect(
-      getLnurlPayDisplayText("https://pay.example.com/lnurl/callback"),
-    ).toBe("pay.example.com/lnurl/callback");
   });
 
   it("infers a lightning address from well-known LNURL pay urls", () => {

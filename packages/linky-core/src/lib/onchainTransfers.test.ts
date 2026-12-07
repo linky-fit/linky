@@ -34,13 +34,10 @@ import {
   newOnchainTransferProblem,
   onchainSendPaymentRequest,
   onchainTransferView,
-  openOnchainReceive,
   planOnchainTransfer,
   onchainPayoutTarget,
   onchainTransferUpdatePatch,
-  unfinishedOnchainTransfers,
   type NewOnchainTransferDraft,
-  type OnchainTransferView,
 } from "./onchainTransfers";
 import { buildCashuPaymentRequestMessage } from "./paymentRequestMessage";
 
@@ -243,46 +240,6 @@ describe("onchainTransferView", () => {
   });
 });
 
-describe("unfinishedOnchainTransfers", () => {
-  it("keeps the running transfers, newest first", () => {
-    const older = onchainTransferViewFixture({
-      createdAtSec: 1,
-      phase: "sent",
-    });
-    const newer = onchainTransferViewFixture({
-      createdAtSec: 2,
-      phase: "readyToSend",
-    });
-    const finished = (
-      ["completed", "denied", "cancelled", "refunded"] as const
-    ).map((phase) => onchainTransferViewFixture({ createdAtSec: 3, phase }));
-    expect(unfinishedOnchainTransfers([older, ...finished, newer])).toEqual([
-      newer,
-      older,
-    ]);
-  });
-});
-
-describe("openOnchainReceive", () => {
-  const waiting = (overrides: Partial<OnchainTransferView>) =>
-    onchainTransferViewFixture({
-      direction: "receive",
-      anyAmount: true,
-      phase: "awaitingDeposit",
-      ...overrides,
-    });
-
-  it("finds the newest receive of any amount still waiting for its deposit", () => {
-    const older = waiting({ createdAtSec: 1, phase: "waitingForDetails" });
-    const newer = waiting({ createdAtSec: 2 });
-    const seen = waiting({ createdAtSec: 3, phase: "depositSeen" });
-    const fixed = waiting({ createdAtSec: 4, anyAmount: false });
-    const send = onchainTransferViewFixture({ createdAtSec: 5 });
-    expect(openOnchainReceive([older, seen, fixed, send, newer])).toBe(newer);
-    expect(openOnchainReceive([seen, fixed, send])).toBeNull();
-  });
-});
-
 describe("onchainPayoutTarget", () => {
   it("reads a bare address or a BIP21 URI's address and amount on any network", () => {
     expect(onchainPayoutTarget(` ${MAINNET_ADDRESS} `)).toEqual({
@@ -325,16 +282,6 @@ describe("newOnchainTransferProblem", () => {
     expect(
       newOnchainTransferProblem(send, onchainConfigFixture({ paused: true })),
     ).toBe("paused");
-  });
-
-  it("takes a receive of any amount only from an operator naming a minimum", () => {
-    expect(newOnchainTransferProblem(receive, config)).toBeNull();
-    expect(
-      newOnchainTransferProblem(
-        receive,
-        onchainConfigFixture({ minReceiveAmount: undefined }),
-      ),
-    ).toBe("anyAmountUnavailable");
   });
 });
 

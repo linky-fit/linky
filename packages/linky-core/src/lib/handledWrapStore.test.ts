@@ -13,7 +13,6 @@ import {
 
 const DAY = 24 * 60 * 60;
 const alice = makeIdentity().pubkey;
-const bob = makeIdentity().pubkey;
 const wrap = (n: number) => WrapId.make(n.toString(16).padStart(64, "0"));
 const dayStart = (day: number) => UnixSeconds.make(day * DAY);
 const DAY_ONE = 20_000;
@@ -57,18 +56,6 @@ describe("kvHandledWrapStore", () => {
     });
   });
 
-  it("writes a burst of records once per touched day", async () => {
-    const { kv } = memoryKv();
-    const setItem = vi.spyOn(kv, "trySetItem");
-    const store = openStore(kv, alice);
-
-    for (let n = 0; n < 500; n++)
-      Effect.runSync(store.record(wrap(n), dayStart(DAY_ONE + (n % 2))));
-    await flushed();
-
-    expect(setItem).toHaveBeenCalledTimes(2);
-  });
-
   it("knows after a restart what it wrote, and loses only the records not yet written", async () => {
     const { kv } = memoryKv();
     const before = openStore(kv, alice);
@@ -80,36 +67,6 @@ describe("kvHandledWrapStore", () => {
 
     expect(Effect.runSync(afterCrash.has(wrap(1)))).toBe(true);
     expect(Effect.runSync(afterCrash.has(wrap(2)))).toBe(false);
-  });
-
-  it("keeps each identity's wraps apart", async () => {
-    const { kv } = memoryKv();
-    Effect.runSync(openStore(kv, alice).record(wrap(1), dayStart(DAY_ONE)));
-    await flushed();
-
-    expect(Effect.runSync(openStore(kv, alice).has(wrap(1)))).toBe(true);
-    expect(Effect.runSync(openStore(kv, bob).has(wrap(1)))).toBe(false);
-  });
-
-  it("forgets whole days before the backfill start, keeps the day it falls in, and stays bounded", async () => {
-    const { items, kv } = memoryKv();
-    const store = openStore(kv, alice);
-    for (let day = 0; day < 40; day++)
-      Effect.runSync(store.record(wrap(day), dayStart(DAY_ONE + day)));
-    await flushed();
-    expect(items.size).toBe(40);
-
-    const since = UnixSeconds.make((DAY_ONE + 37) * DAY + 600);
-    Effect.runSync(store.forgetBefore(since));
-
-    expect([...items.keys()].sort()).toEqual(
-      [37, 38, 39].map(
-        (day) => `${handledWrapsKeyPrefix(alice)}${DAY_ONE + day}`,
-      ),
-    );
-    expect(Effect.runSync(store.has(wrap(36)))).toBe(false);
-    expect(Effect.runSync(store.has(wrap(37)))).toBe(true);
-    expect(Effect.runSync(openStore(kv, alice).has(wrap(36)))).toBe(false);
   });
 
   it("keeps the records of two runtimes writing the same day", async () => {

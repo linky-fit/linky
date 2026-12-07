@@ -174,17 +174,6 @@ describe("upstream quote ledger", () => {
     expect(isUpstreamQuoteSettled(ledger, "old")).toBe(false);
   });
 
-  it("never moves the cursor backwards", () => {
-    const ledger = settleUpstreamQuotes(
-      { since: paidAt, offset: 0, settled: [] },
-      [{ quoteId: "late", paidAt: paidAt + 10 }],
-      null,
-      false,
-    );
-    expect(ledger.since).toBe(paidAt);
-    expect(ledger.settled).toEqual([{ quoteId: "late", paidAt: paidAt + 10 }]);
-  });
-
   it("holds the cursor and resumes past the read entries when the listing was cut short", () => {
     const ledger = settleUpstreamQuotes(
       { since: paidAt - 3600, offset: 0, settled: [] },

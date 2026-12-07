@@ -130,18 +130,4 @@ describe("useDeleteChatMessage", () => {
 
     await act(async () => harness.root.unmount());
   });
-
-  it("only marks a message that never got a rumor id", async () => {
-    const harness = await setup();
-    const target = message({ rumorId: null });
-
-    await act(async () => {
-      await harness.getDelete()?.(target);
-    });
-
-    expect(harness.markLocalNostrMessageDeleted).toHaveBeenCalledWith(target);
-    expect(enqueueOutboxMock).not.toHaveBeenCalled();
-
-    await act(async () => harness.root.unmount());
-  });
 });

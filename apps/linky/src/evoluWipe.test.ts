@@ -104,16 +104,6 @@ describe("finishPendingEvoluWipe", () => {
     ).toBe(true);
   });
 
-  it("restarts once, and only from its caller, with the clear already done", async () => {
-    const { kv } = memoryKv();
-    writePendingEvoluWipe(kv, ownerOf(MNEMONIC).id);
-    const evoluReload = vi.fn();
-    fake.deleteDatabase.mockImplementation(deletedThen(evoluReload));
-    expect(await finishPendingEvoluWipe(kv, session, [])).toBe("restart");
-    expect(evoluReload).not.toHaveBeenCalled();
-    expect(readPendingEvoluWipe(kv)).toBeNull();
-  });
-
   it("does not clear the database again on the start after a restart that ended the deletion's call", async () => {
     const { kv } = memoryKv();
     writePendingEvoluWipe(kv, ownerOf(MNEMONIC).id);

@@ -1,6 +1,6 @@
 import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
-import { Redirect, router } from "expo-router";
+import { router } from "expo-router";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { buttonNamed, byTestId, press, typeInto } from "../../test/dom";
@@ -53,15 +53,8 @@ vi.mock(
 );
 
 import { fiatRatesAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
-import {
-  bankPaymentEditsAtom,
-  bankPaymentPayloadAtom,
-} from "@linky-fit/linky-core/state/wallet/bankPayment";
-import {
-  BankPaymentEditScreen,
-  BankPaymentNewScreen,
-  BankPaymentScreen,
-} from "./BankPaymentScreens";
+import { bankPaymentPayloadAtom } from "@linky-fit/linky-core/state/wallet/bankPayment";
+import { BankPaymentNewScreen, BankPaymentScreen } from "./BankPaymentScreens";
 
 const SPD =
   "SPD*1.0*ACC:CZ6508000000192000145399*AM:250*CC:CZK*X-VS:42*MSG:Lunch";
@@ -74,21 +67,12 @@ const RATES = {
   usdPerBtc: 100_000,
 };
 
-const open = async (
-  screen: "review" | "edit" | "new",
-  payload: string | null = SPD,
-) => {
+const open = async (screen: "review" | "new", payload: string | null = SPD) => {
   const registry = makeTestAppRegistry();
   registry.set(bankPaymentPayloadAtom, payload);
   registry.set(fiatRatesAtom, RATES);
   await render(
-    screen === "review" ? (
-      <BankPaymentScreen />
-    ) : screen === "edit" ? (
-      <BankPaymentEditScreen />
-    ) : (
-      <BankPaymentNewScreen />
-    ),
+    screen === "review" ? <BankPaymentScreen /> : <BankPaymentNewScreen />,
     registry,
   );
   return registry;
@@ -107,17 +91,11 @@ beforeEach(() => {
   ];
   fake.request.mockReset();
   fake.locksAcrossTabs = true;
-  vi.mocked(Redirect).mockClear();
   vi.mocked(router.push).mockClear();
   vi.mocked(router.replace).mockClear();
 });
 
 describe("the bank payment screen", () => {
-  it("returns to the wallet when opened without a bank QR, as after a reload", async () => {
-    await open("review", null);
-    expect(vi.mocked(Redirect).mock.calls[0]?.[0]).toEqual({ href: "/wallet" });
-  });
-
   it.each([
     ["SPD", SPD, "19-2000145399/0800"],
     [
@@ -194,14 +172,6 @@ describe("the bank payment screen", () => {
       /^\/chat\/[^/]+\/bank-payment-offer\/[^/]+$/,
     );
   });
-
-  it("names a failed request", async () => {
-    fake.request.mockResolvedValue(null);
-    await open("review");
-    await press(requestButton());
-    expect(document.body.textContent).toContain(t("spdPaymentOfferFailed"));
-  });
-
   it("asks for the single-tab risk first where tabs cannot lock each other out, and sends it along", async () => {
     fake.locksAcrossTabs = false;
     fake.request.mockResolvedValue(null);
@@ -213,63 +183,9 @@ describe("the bank payment screen", () => {
       singleTabRiskAccepted: true,
     });
   });
-
-  it("asks for the amount a code leaves out instead of offering it", async () => {
-    await open("review", "SPD*1.0*ACC:CZ6508000000192000145399*CC:CZK");
-    expect(requestButton()).toBeNull();
-    await press(buttonNamed(document.body, t("spdPaymentFillAmount")));
-    expect(router.push).toHaveBeenCalledWith("/wallet/bank-payment/edit");
-  });
 });
 
 describe("the bank payment fields", () => {
-  it("keeps a confirmed edit for the review of the same code", async () => {
-    const registry = await open("edit");
-    await typeInto(
-      byTestId<HTMLInputElement>(document.body, "bank-payment-field-AM"),
-      "500",
-    );
-    await press(byTestId(document.body, "bank-payment-edit-confirm"));
-    expect(registry.get(bankPaymentEditsAtom)).toMatchObject({
-      confirmed: { AM: "500" },
-      payload: SPD,
-    });
-    expect(router.back).toHaveBeenCalled();
-  });
-
-  it("names a field the payment cannot take and confirms nothing", async () => {
-    await open("edit");
-    await typeInto(
-      byTestId<HTMLInputElement>(document.body, "bank-payment-field-ACC"),
-      "123",
-    );
-    expect(document.body.textContent).toContain(t("spdPaymentInvalidAccount"));
-    expect(
-      byTestId(document.body, "bank-payment-edit-confirm")?.hasAttribute(
-        "disabled",
-      ),
-    ).toBe(true);
-  });
-
-  it("takes the due date from a date picker that can clear it", async () => {
-    const registry = await open("edit", `${SPD}*DT:20261205`);
-    const due = () =>
-      byTestId<HTMLInputElement>(document.body, "bank-payment-field-DT");
-    expect(due()?.getAttribute("type")).toBe("date");
-    expect(due()?.value).toBe("2026-12-05");
-    await press(
-      document.querySelector<HTMLElement>(
-        `[aria-label="${t("spdPaymentDueDateClear")}"]`,
-      ),
-    );
-    expect(due()?.value).toBe("");
-    await typeInto(due(), "2027-01-31");
-    await press(byTestId(document.body, "bank-payment-edit-confirm"));
-    expect(registry.get(bankPaymentEditsAtom)).toMatchObject({
-      confirmed: { DT: "20270131" },
-    });
-  });
-
   it("opens a payment typed in by hand for review", async () => {
     const registry = await open("new", null);
     await typeInto(

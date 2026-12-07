@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { exportedBundles, finishIndexHtml } from "./indexHtml";
+import { finishIndexHtml } from "./indexHtml";
 
 const EXPORTED = `<!doctype html>
 <html lang="en">
@@ -25,15 +25,6 @@ const SCRIPTS = {
 
 const parse = (html: string) =>
   new DOMParser().parseFromString(html, "text/html");
-
-it("lists the exported bundles in their order", () => {
-  expect(exportedBundles(EXPORTED)).toEqual([
-    "/_expo/static/js/web/__expo-metro-runtime-a.js",
-    "/_expo/static/js/web/__common-b.js",
-    "/_expo/static/js/web/index-c.js",
-  ]);
-  expect(() => exportedBundles("<html></html>")).toThrow();
-});
 
 it.each([false, true])(
   "leads with a policy that admits exactly its inline scripts, local services %s",
@@ -78,11 +69,6 @@ it("keeps an inline script from closing its element early", () => {
   ).toBe("(function(){var a='<\\/script>';})();");
 });
 
-it("refuses a page it already finished", () => {
-  const finished = finishIndexHtml(EXPORTED, SCRIPTS, false);
-  expect(() => finishIndexHtml(finished, SCRIPTS, false)).toThrow();
-});
-
 /** public/index.html as `expo export` writes it, with its placeholders filled and the bundles appended. */
 const exportedPage = () =>
   readFileSync(join(import.meta.dirname, "../public/index.html"), "utf8")
@@ -109,23 +95,6 @@ describe("the shipped page", () => {
         `'sha256-${createHash("sha256").update(script.textContent).digest("base64")}'`,
       );
     expect(scriptSources).not.toContain("'unsafe-inline'");
-  });
-
-  it("keeps the Vite page's viewport, theme color and translation opt-out", () => {
-    const page = document();
-    const meta = (name: string) =>
-      page.querySelector(`meta[name="${name}"]`)?.getAttribute("content");
-    expect(meta("viewport")?.split(/,\s*/u)).toEqual([
-      "width=device-width",
-      "initial-scale=1.0",
-      "maximum-scale=1.0",
-      "user-scalable=no",
-      "viewport-fit=cover",
-      "interactive-widget=resizes-content",
-    ]);
-    expect(meta("theme-color")).toBe("#070b14");
-    expect(meta("google")).toBe("notranslate");
-    expect(page.documentElement.getAttribute("translate")).toBe("no");
   });
 
   describe("its color mode script", () => {

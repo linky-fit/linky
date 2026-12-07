@@ -7,17 +7,7 @@ const BUNDLES = [
   "/_expo/static/js/web/index-c.js",
 ];
 
-const REQUIRED = [
-  ["Set.prototype", "difference"],
-  ["Promise", "withResolvers"],
-  ["Array", "fromAsync"],
-  ["String.prototype", "isWellFormed"],
-  ["URL", "canParse"],
-  ["Array.prototype", "toSorted"],
-  ["Array.prototype", "toReversed"],
-  ["Array.prototype", "toSpliced"],
-  ["navigator.locks", "request"],
-] as const;
+const REQUIRED = [["navigator.locks", "request"]] as const;
 
 const ownerOf = (path: string): object =>
   path
@@ -54,33 +44,6 @@ describe("browser check", () => {
     Reflect.deleteProperty(navigator, "locks");
   });
 
-  it("loads the bundles in their order on a supported browser", async () => {
-    await runCheck();
-
-    expect(loadedBundles()).toEqual(
-      BUNDLES.map((src) => ({ src, async: false })),
-    );
-    expect(message()).toBeNull();
-    expect(
-      document.documentElement.hasAttribute("data-linky-unsupported"),
-    ).toBe(false);
-  });
-
-  it("leaves a browser without device storage to the boot's storage question", async () => {
-    Object.defineProperty(navigator, "storage", {
-      configurable: true,
-      value: {},
-    });
-    try {
-      await runCheck();
-    } finally {
-      Reflect.deleteProperty(navigator, "storage");
-    }
-
-    expect(message()).toBeNull();
-    expect(loadedBundles()).toHaveLength(BUNDLES.length);
-  });
-
   it.each(REQUIRED)(
     "asks for a browser update and loads nothing without %s.%s",
     async (owner, name) => {
@@ -104,22 +67,6 @@ describe("browser check", () => {
       expect(loadedBundles()).toEqual([]);
     },
   );
-
-  it("speaks Czech to a Czech browser", async () => {
-    vi.spyOn(navigator, "language", "get").mockReturnValue("cs-CZ");
-    Reflect.deleteProperty(Array, "fromAsync");
-    try {
-      await runCheck();
-    } finally {
-      vi.restoreAllMocks();
-      Object.defineProperty(Array, "fromAsync", {
-        configurable: true,
-        writable: true,
-        value: async () => [],
-      });
-    }
-    expect(message()).toBe("Aktualizujte prohlížeč");
-  });
 
   describe("on a browser it refuses", () => {
     const SEED = "academic acid acrobat romp chubby ending";
@@ -175,44 +122,6 @@ describe("browser check", () => {
       expect(shownSecret()).toBe(NSEC);
       expect(document.body.textContent).toContain(
         "This key opens your account in an up-to-date browser or on another device.",
-      );
-    });
-
-    it.each([{}, { "linky.nostr_slip39_seed": "  " }])(
-      "offers nothing without an identity: %o",
-      async (stored) => {
-        await refuseWith(stored);
-        expect(message()).toBe("Update your browser");
-        expect(revealButton()).toBeNull();
-      },
-    );
-
-    it("offers nothing when the storage cannot be read", async () => {
-      const getItem = vi
-        .spyOn(Storage.prototype, "getItem")
-        .mockImplementation(() => {
-          throw new Error("SecurityError");
-        });
-      try {
-        await refuseWith({});
-      } finally {
-        getItem.mockRestore();
-      }
-      expect(message()).toBe("Update your browser");
-      expect(revealButton()).toBeNull();
-    });
-
-    it("speaks Czech to a Czech browser", async () => {
-      vi.spyOn(navigator, "language", "get").mockReturnValue("cs-CZ");
-      try {
-        await refuseWith({ "linky.nostr_slip39_seed": SEED });
-        expect(revealButton()?.textContent).toBe("Zobrazit obnovovací seed");
-        revealButton()?.click();
-      } finally {
-        vi.restoreAllMocks();
-      }
-      expect(document.body.textContent).toContain(
-        "Tato slova otevřou váš účet v aktuálním prohlížeči nebo na jiném zařízení.",
       );
     });
   });

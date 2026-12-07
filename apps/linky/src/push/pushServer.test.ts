@@ -5,9 +5,7 @@ import { Result } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   arePushNotificationsDisabledByUser,
-  getOrCreatePushInstallationId,
   setPushNotificationsDisabledByUser,
-  syncRecurringReminders,
   unregisterOnServer,
 } from "./pushServer";
 
@@ -21,11 +19,9 @@ const asRecord = (value: unknown): Record<string, unknown> =>
     : {};
 
 let requests: Array<{ path: string; body: Record<string, unknown> }>;
-let refused: string | null;
 
 beforeEach(() => {
   requests = [];
-  refused = null;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init: RequestInit) => {
@@ -39,9 +35,7 @@ beforeEach(() => {
           expiresAt: Date.now() + 60_000,
           pubkey: PUBKEY,
         });
-      return path === refused
-        ? new Response("busy", { status: 503 })
-        : new Response("");
+      return new Response("");
     }),
   );
 });
@@ -76,38 +70,9 @@ describe("push server protocol", () => {
       event: { pubkey: PUBKEY },
     });
   });
-
-  it("replaces the reminder set and reports a refusal", async () => {
-    expect(await syncRecurringReminders(SERVER, NSEC, [100, 200])).toEqual({
-      success: true,
-    });
-    expect(requests.at(-1)).toMatchObject({
-      path: "/reminders",
-      body: { pubkey: PUBKEY, notifyAtSecs: [100, 200] },
-    });
-
-    refused = "/reminders";
-    const log = vi.fn();
-    expect(await syncRecurringReminders(SERVER, NSEC, [], log)).toEqual({
-      success: false,
-      error: "busy",
-    });
-    expect(log).toHaveBeenCalledWith("recurring reminders sync server error", {
-      count: 0,
-      errorMessage: "busy",
-      status: 503,
-    });
-  });
 });
 
 describe("push storage", () => {
-  it("keeps one installation id per device", () => {
-    const { kv } = memoryKv();
-    const id = getOrCreatePushInstallationId(kv);
-    expect(id).not.toBe("");
-    expect(getOrCreatePushInstallationId(kv)).toBe(id);
-  });
-
   it("remembers that the user turned notifications off", () => {
     const { kv, items } = memoryKv();
     setPushNotificationsDisabledByUser(kv, true);

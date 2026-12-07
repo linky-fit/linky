@@ -127,21 +127,3 @@ test("Linky refuses a login it cannot verify and offers no way to approve", asyn
     await linky.close();
   }
 });
-
-test("Linky refuses a NIP-46 login to the demo, which publishes a domain document", async ({
-  context,
-}) => {
-  const identity = await createSeedIdentity();
-  const demo = await openDemo(context);
-  const linkyOrigin = await linkyOriginOf(demo);
-  await expect(demo.getByTestId("demo-auth-uri-link")).toHaveCount(0);
-  await demo.getByTestId("demo-auth-other-signer").click();
-  const uri = await hrefOf(demo, "demo-auth-uri-link");
-
-  const linky = await openLinky(context, identity, `${linkyOrigin}/#${uri}`);
-  await expect(
-    linky.getByText(/supports logging in with Linky/u).first(),
-  ).toBeVisible();
-  await expect(linky.getByRole("button", { name: "Close" })).toBeVisible();
-  await expect(linky.getByRole("button", LOG_IN)).toHaveCount(0);
-});

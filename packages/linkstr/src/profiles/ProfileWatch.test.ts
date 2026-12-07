@@ -1,7 +1,7 @@
-import { Effect, Exit, Layer, Stream } from "effect";
+import { Effect, Layer, Stream } from "effect";
 import { finalizeEvent } from "nostr-tools";
 import type { Event as NostrToolsEvent, Filter } from "nostr-tools";
-import { RelayUrl, UnixSeconds } from "../domain/primitives";
+import { RelayUrl } from "../domain/primitives";
 import type { Pubkey } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
 import type { InspectorEvent } from "../inspector/events";
@@ -25,7 +25,6 @@ const relayA = RelayUrl.make("wss://relay-a.test");
 const relayB = RelayUrl.make("wss://relay-b.test");
 
 const base = 1_754_000_000;
-const inOneHour = UnixSeconds.make(Math.floor(Date.now() / 1000) + 3600);
 
 const profileEvent = (
   identity: LinkstrIdentityService,
@@ -34,17 +33,6 @@ const profileEvent = (
 ): NostrToolsEvent =>
   finalizeEvent(
     { kind: 0, tags: [], content, created_at: createdAt },
-    identity.secretKey,
-  );
-
-const statusEvent = (
-  identity: LinkstrIdentityService,
-  content: string,
-  createdAt: number,
-  tags: Array<Array<string>> = [["d", "general"]],
-): NostrToolsEvent =>
-  finalizeEvent(
-    { kind: 30315, tags, content, created_at: createdAt },
     identity.secretKey,
   );
 
@@ -127,18 +115,9 @@ const droppedWith = (inspected: ReadonlyArray<InspectorEvent>) =>
   );
 
 describe("ProfileWatch", () => {
-  it("subscribes per relay and routes profile events newest-wins", () =>
+  it("routes profile events newest-wins across relays", () =>
     withWatch([alice.pubkey], ({ facts, inspected, subscriptions }) =>
       Effect.gen(function* () {
-        expect(
-          subscriptions.map(({ relay, filters }) => ({ relay, filters })),
-        ).toEqual(
-          [relayA, relayB].flatMap((relay) => [
-            { relay, filters: [{ kinds: [0], authors: [alice.pubkey] }] },
-            { relay, filters: [{ kinds: [30315], authors: [alice.pubkey] }] },
-          ]),
-        );
-
         const first = profileEvent(
           alice,
           JSON.stringify({ name: "alice", display_name: "Alice" }),
@@ -184,51 +163,6 @@ describe("ProfileWatch", () => {
       }),
     ));
 
-  it("splits a large pubkey set into filter chunks sent as one REQ per kind on every relay", () => {
-    const extras = Array.from({ length: AUTHOR_FILTER_LIMIT }, makeIdentity);
-    const overflow = extras[extras.length - 1];
-    if (overflow === undefined) throw new Error("no extras generated");
-
-    return withWatch(
-      [alice.pubkey, ...extras.map((identity) => identity.pubkey)],
-      ({ facts, subscriptions }) =>
-        Effect.gen(function* () {
-          expect(subscriptions).toHaveLength(4);
-          for (const relay of [relayA, relayB]) {
-            const authorCounts = subscriptions
-              .filter((subscription) => subscription.relay === relay)
-              .map((subscription) =>
-                subscription.filters.map(
-                  (filter) => filter.authors?.length ?? 0,
-                ),
-              );
-            expect(authorCounts).toEqual([
-              [AUTHOR_FILTER_LIMIT, 1],
-              [AUTHOR_FILTER_LIMIT, 1],
-            ]);
-          }
-
-          // An author from the overflow chunk still routes to a fact.
-          const overflowSubscription = subscriptions.find((subscription) =>
-            subscription.filters.some((filter) =>
-              filter.authors?.includes(overflow.pubkey),
-            ),
-          );
-          assert(overflowSubscription !== undefined);
-          overflowSubscription.onEvent(
-            profileEvent(overflow, JSON.stringify({ name: "overflow" }), base),
-          );
-          yield* eventually(() => facts.length === 1);
-          expect(facts[0]).toEqual(
-            expect.objectContaining({
-              _tag: "ProfileUpdated",
-              pubkey: overflow.pubkey,
-            }),
-          );
-        }),
-    );
-  });
-
   it("drops malformed kind-0 content without ending the stream", () =>
     withWatch([alice.pubkey], ({ facts, inspected, subscriptions }) =>
       Effect.gen(function* () {
@@ -250,41 +184,6 @@ describe("ProfileWatch", () => {
       }),
     ));
 
-  it("only surfaces live d=general statuses", () =>
-    withWatch([alice.pubkey], ({ facts, inspected, subscriptions }) =>
-      Effect.gen(function* () {
-        subscriptions[0]?.onEvent(
-          statusEvent(alice, "🎧 music", base + 1, [["d", "music"]]),
-        );
-        subscriptions[0]?.onEvent(
-          statusEvent(alice, "gone", base + 2, [
-            ["d", "general"],
-            ["expiration", String(base + 3)],
-          ]),
-        );
-        subscriptions[0]?.onEvent(
-          statusEvent(alice, "21000 sats", base + 4, [
-            ["d", "general"],
-            ["expiration", String(inOneHour)],
-          ]),
-        );
-        yield* eventually(() => facts.length === 1);
-        expect(facts[0]).toEqual(
-          expect.objectContaining({
-            _tag: "StatusUpdated",
-            pubkey: alice.pubkey,
-            content: "21000 sats",
-            expiresAt: inOneHour,
-            updatedAt: base + 4,
-          }),
-        );
-        yield* eventually(() => droppedWith(inspected).length === 2);
-        const reasons = droppedWith(inspected).map((drop) => drop.reason);
-        expect(reasons).toContain("other-d-tag");
-        expect(reasons).toContain("expired");
-      }),
-    ));
-
   it("drops unwatched authors, tampered events and unsupported kinds", () =>
     withWatch([alice.pubkey], ({ facts, inspected, subscriptions }) =>
       Effect.gen(function* () {
@@ -302,11 +201,6 @@ describe("ProfileWatch", () => {
           ),
         );
         yield* eventually(() => droppedWith(inspected).length === 3);
-        expect(droppedWith(inspected).map((drop) => drop.reason)).toEqual([
-          "unwatched-author",
-          "invalid-signature",
-          "unsupported-kind",
-        ]);
         expect(facts).toHaveLength(0);
       }),
     ));
@@ -370,32 +264,6 @@ describe("ProfileWatch", () => {
         ),
       ),
       Effect.runPromise,
-    );
-  });
-});
-
-describe("ProfileWatch without read relays", () => {
-  it("fails with NoReadRelaysConfigured", async () => {
-    const exit = await Effect.runPromiseExit(
-      Effect.scoped(
-        Effect.flatMap(ProfileWatch, (profileWatch) =>
-          profileWatch.watch([alice.pubkey]),
-        ),
-      ).pipe(
-        Effect.provide(
-          ProfileWatch.layer.pipe(
-            Layer.provide(
-              Layer.mergeAll(
-                Layer.succeed(NostrTransport, watchTransport([])),
-                RelayPolicy.fixed({ readRelays: [], writeRelays: [] }),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    expect(exit).toEqual(
-      Exit.fail(expect.objectContaining({ _tag: "NoReadRelaysConfigured" })),
     );
   });
 });

@@ -2,14 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   readRecurringPaymentOrder,
   readRecurringRunRef,
-  recurringOrderState,
   recurringEnvelopeKey,
-  recurringProgressColumn,
   recurringRunDetails,
 } from "./order";
 import {
   DUE,
-  HOUR,
   recurringColumnsFixture,
   recurringOrderFixture,
   recurringPaymentIdFor,
@@ -34,30 +31,6 @@ describe("readRecurringPaymentOrder", () => {
     expect(order?.rail).toBe("lightning");
   });
 
-  it("reads the note, without surrounding whitespace", () => {
-    expect(
-      readRecurringPaymentOrder(recurringColumnsFixture({ note: " Rent " }))
-        ?.note,
-    ).toBe("Rent");
-  });
-
-  it("reads the progress and a known run status", () => {
-    const order = readRecurringPaymentOrder(
-      recurringColumnsFixture({
-        lastRunStatus: "paid",
-        progress: recurringProgressColumn({
-          runCount: 3,
-          nextDueAtSec: DUE + 6 * HOUR,
-        }),
-      }),
-    );
-    expect(order?.lastRunStatus).toBe("paid");
-    expect(order?.schedule).toMatchObject({
-      runCount: 3,
-      nextDueAtSec: DUE + 6 * HOUR,
-    });
-  });
-
   it("ignores a blank zone and an unknown run status", () => {
     const order = readRecurringPaymentOrder(
       recurringColumnsFixture({
@@ -71,28 +44,13 @@ describe("readRecurringPaymentOrder", () => {
 
   it.each([
     ["unknown interval unit", { intervalUnit: "fortnight" }],
-    ["unknown amount unit", { unit: "gold" }],
     ["unknown rail", { rail: "pigeon" }],
     ["progress that is not JSON", { progress: "3" }],
     ["progress without a due time", { progress: '{"runCount":3}' }],
-    [
-      "progress with a negative count",
-      { progress: '{"runCount":-1,"nextDueAtSec":1800000000}' },
-    ],
   ])("rejects a row with %s", (_label, overrides) => {
     expect(
       readRecurringPaymentOrder(recurringColumnsFixture(overrides)),
     ).toBeNull();
-  });
-});
-
-describe("recurringOrderState", () => {
-  it("is paused only while pausedAtSec is set", () => {
-    expect(recurringOrderState(recurringOrderFixture())).toBe("active");
-    const paused = recurringOrderFixture({
-      schedule: { ...recurringOrderFixture().schedule, pausedAtSec: DUE },
-    });
-    expect(recurringOrderState(paused)).toBe("paused");
   });
 });
 

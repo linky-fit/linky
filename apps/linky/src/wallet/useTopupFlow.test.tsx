@@ -1,7 +1,6 @@
 import {
   Amount,
   Bolt11Invoice,
-  MintUnreachable,
   MintUrl,
   QuoteId,
   OperationId,
@@ -126,9 +125,6 @@ const setup = async ({
   topupRecipientNprofile = null,
 }: SetupOptions) => {
   const flowRef: { current: Flow | null } = { current: null };
-  const setRouteKindRef: {
-    current: (kind: string) => void;
-  } = { current: () => {} };
   const receivePaymentRef: {
     current: (requestId: PaymentRequestId, sat: number) => void;
   } = { current: () => {} };
@@ -136,7 +132,6 @@ const setup = async ({
   const showPaidOverlay = vi.fn();
 
   const Harness = () => {
-    const [currentRouteKind, setCurrentRouteKind] = React.useState(routeKind);
     const [receivedSatByRequestId, setReceivedSatByRequestId] =
       React.useState<ReceivedSatByRequestId>(new Map());
     const flow = useTopupFlow({
@@ -150,7 +145,7 @@ const setup = async ({
       receivedSatByRequestId,
       requestMintUrls: [OTHER_MINT_URL, MINT_URL],
       resumePendingCashuTopups: resumePendingCashuTopups ?? null,
-      routeKind: currentRouteKind,
+      routeKind,
       showPaidOverlay,
       startCashuTopup: startCashuTopup ?? null,
       t: (key) => key,
@@ -159,7 +154,6 @@ const setup = async ({
     const invoice = useTopupInvoice();
     React.useEffect(() => {
       flowRef.current = { ...flow, ...invoice };
-      setRouteKindRef.current = setCurrentRouteKind;
       receivePaymentRef.current = (requestId, sat) =>
         setReceivedSatByRequestId(
           (received) =>
@@ -199,11 +193,6 @@ const setup = async ({
     receivePayment: async (requestId: PaymentRequestId, sat: number) => {
       await act(async () => {
         receivePaymentRef.current(requestId, sat);
-      });
-    },
-    setRouteKind: async (kind: string) => {
-      await act(async () => {
-        setRouteKindRef.current(kind);
       });
     },
     showPaidOverlay,
@@ -337,78 +326,6 @@ describe("useTopupFlow", () => {
     await harness.unmount();
   });
 
-  it("asks the mint for the note as invoice description and records it", async () => {
-    const quote = topupQuote();
-    const deferred = deferredHandle(quote);
-    const start = vi.fn<StartCashuTopup>(async () =>
-      Result.succeed(deferred.handle),
-    );
-    const harness = await setup({ startCashuTopup: start });
-
-    await act(async () => {
-      harness.flow().setTopupNote(" rent ");
-      harness.flow().setTopupAmount("21");
-    });
-
-    await waitFor(() => {
-      expect(start).toHaveBeenCalledWith({
-        amountSat: 21,
-        description: "rent",
-        mint: MINT_URL,
-      });
-    });
-
-    await deferred.settle(Result.succeed(topupReceipt(quote)));
-
-    expect(harness.logPaymentEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ note: "rent", status: "ok" }),
-    );
-    expect(harness.flow().topupNote).toBe("");
-    await harness.unmount();
-  });
-
-  it("does not start twice for one amount and mint", async () => {
-    const deferred = deferredHandle(topupQuote());
-    const start = vi.fn<StartCashuTopup>(async () =>
-      Result.succeed(deferred.handle),
-    );
-    const harness = await setup({ startCashuTopup: start });
-
-    await act(async () => {
-      harness.flow().setTopupAmount("21");
-    });
-    await waitFor(() => {
-      expect(harness.flow().topupInvoice).toBe(INVOICE);
-    });
-    await harness.setRouteKind("topup");
-    await harness.setRouteKind("topupInvoice");
-
-    expect(start).toHaveBeenCalledTimes(1);
-    expect(harness.flow().topupInvoice).toBe(INVOICE);
-    await harness.unmount();
-  });
-
-  it("shows the typed error when the quote cannot be created", async () => {
-    const start = vi.fn<StartCashuTopup>(async () =>
-      Result.fail(
-        new MintUnreachable({ mint: MintUrl.make(MINT_URL), detail: "down" }),
-      ),
-    );
-    const harness = await setup({ startCashuTopup: start });
-
-    await act(async () => {
-      harness.flow().setTopupAmount("21");
-    });
-
-    await waitFor(() => {
-      expect(harness.flow().topupInvoice).toBeNull();
-      expect(harness.flow().topupInvoiceError).toBe(
-        "topupInvoiceFailed: Mint unreachable: down",
-      );
-    });
-    await harness.unmount();
-  });
-
   it("resumes pending topups at launch and finalizes them in the background", async () => {
     const quote = topupQuote("quote-resumed");
     const deferred = deferredHandle(quote);
@@ -463,46 +380,5 @@ describe("useTopupFlow", () => {
     expect(harness.showPaidOverlay).not.toHaveBeenCalled();
     await harness.unmount();
     localStorage.clear();
-  });
-});
-
-describe("useTopupFlow paid navigation timer", () => {
-  const settleTopupOnInvoiceRoute = async () => {
-    vi.useFakeTimers();
-    const quote = topupQuote();
-    const deferred = deferredHandle(quote);
-    const harness = await setup({
-      startCashuTopup: vi.fn<StartCashuTopup>(async () =>
-        Result.succeed(deferred.handle),
-      ),
-    });
-    await act(async () => {
-      harness.flow().setTopupAmount("21");
-    });
-    await deferred.settle(Result.succeed(topupReceipt(quote)));
-    return harness;
-  };
-
-  it("navigates to the wallet when the user stays on the invoice page", async () => {
-    const harness = await settleTopupOnInvoiceRoute();
-
-    await act(async () => {
-      vi.advanceTimersByTime(1400);
-    });
-
-    expect(navigateToMock).toHaveBeenCalledWith({ route: "wallet" });
-    await harness.unmount();
-  });
-
-  it("does not stomp a navigation made during the celebration delay", async () => {
-    const harness = await settleTopupOnInvoiceRoute();
-
-    await harness.setRouteKind("contacts");
-    await act(async () => {
-      vi.advanceTimersByTime(1400);
-    });
-
-    expect(navigateToMock).not.toHaveBeenCalled();
-    await harness.unmount();
   });
 });

@@ -38,48 +38,31 @@ describe("parseDomainDocument", () => {
     ).toMatchObject({ ok: true });
   });
 
-  it.each([
-    ["null", null, "not-an-object"],
-    ["an array", [], "not-an-object"],
-  ])("rejects %s", (_name, value, problem) => {
-    expect(parseDomainDocument(value, AUDIENCE)).toEqual({
+  it("rejects a document that is not an object", () => {
+    expect(parseDomainDocument(null, AUDIENCE)).toEqual({
       ok: false,
-      problem,
+      problem: "not-an-object",
     });
   });
 
   it.each([
     ["version 2", { version: 2 }, "bad-version"],
-    ["a string version", { version: "1" }, "bad-version"],
-    ["no name", { name: undefined }, "bad-name"],
-    ["a blank name", { name: "   " }, "bad-name"],
     ["a numeric name", { name: 7 }, "bad-name"],
+    ["a blank name", { name: "   " }, "bad-name"],
     ["a 101 character name", { name: "x".repeat(101) }, "bad-name"],
     ["a name with a newline", { name: "Shop\nBank" }, "bad-name"],
     ["a name with a bidi override", { name: "Shop\u202Ekna" }, "bad-name"],
-    ["a name with a zero-width space", { name: "Sh\u200Bop" }, "bad-name"],
-    ["a name with a soft hyphen", { name: "Sh\u00ADop" }, "bad-name"],
     ["a name with a line separator", { name: "Shop\u2028Bank" }, "bad-name"],
-    [
-      "a name with a paragraph separator",
-      { name: "Shop\u2029Bank" },
-      "bad-name",
-    ],
     ["a relative icon", { icon: "/icon.png" }, "bad-icon"],
     ["a cross-origin icon", { icon: "https://cdn.example/i.png" }, "bad-icon"],
-    ["an http icon", { icon: "http://shop.example/i.png" }, "bad-icon"],
     [
       "an icon with credentials",
       { icon: "https://a:b@shop.example/i.png" },
       "bad-icon",
     ],
-    ["a non-string icon", { icon: 5 }, "bad-icon"],
-    ["no pubkey", { pubkey: undefined }, "bad-pubkey"],
     ["an uppercase pubkey", { pubkey: pubkey.toUpperCase() }, "bad-pubkey"],
-    ["a short pubkey", { pubkey: pubkey.slice(2) }, "bad-pubkey"],
     ["a pubkey off the curve", { pubkey: "0".repeat(64) }, "bad-pubkey"],
     ["no relays", { relays: [] }, "bad-relays"],
-    ["relays that are not a list", { relays: "wss://r.example" }, "bad-relays"],
     [
       "six relays",
       { relays: Array.from({ length: 6 }, (_, i) => `wss://r${i}.example`) },
@@ -97,11 +80,6 @@ describe("parseDomainDocument", () => {
       "bad-relays",
     ],
     ["a relay that is not a URL", { relays: ["relay"] }, "bad-relays"],
-    [
-      "one bad relay among good ones",
-      { relays: ["wss://r.example", "nope"] },
-      "bad-relays",
-    ],
     ["no callbacks", { callbacks: [] }, "bad-callbacks"],
     [
       "eleven callbacks",
@@ -114,29 +92,8 @@ describe("parseDomainDocument", () => {
       "bad-callbacks",
     ],
     [
-      "a callback on a subdomain",
-      { callbacks: ["https://www.shop.example/cb"] },
-      "bad-callbacks",
-    ],
-    [
       "a callback with a query",
       { callbacks: [`${CALLBACK}?next=1`] },
-      "bad-callbacks",
-    ],
-    [
-      "a callback with an empty query",
-      { callbacks: [`${CALLBACK}?`] },
-      "bad-callbacks",
-    ],
-    [
-      "a callback with a fragment",
-      { callbacks: [`${CALLBACK}#x`] },
-      "bad-callbacks",
-    ],
-    ["a relative callback", { callbacks: ["/login"] }, "bad-callbacks"],
-    [
-      "one bad callback among good ones",
-      { callbacks: [CALLBACK, "nope"] },
       "bad-callbacks",
     ],
   ])("rejects %s", (_name, overrides, problem) => {

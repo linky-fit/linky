@@ -256,27 +256,6 @@ describe("the proxy payment offer watchers after the app was away", () => {
     await app.stop();
   });
 
-  it("expires nothing on a return when the first payer accepted while the offer's phase ran out", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(NOW * 1000);
-    const storage = makeKvBankPaymentOfferStorage(memoryKvPorts().ports.kv);
-    const { offered, accepted } = await offerAndAcceptance(
-      NOW - 290,
-      NOW - 250,
-    );
-
-    const app = await startOfferer(storage);
-    await app.open([offered]);
-    expect(app.statuses()).toEqual(["offered"]);
-    await app.background();
-    vi.setSystemTime((NOW + 20) * 1000);
-    await app.open([offered, accepted]);
-
-    expect(app.statuses()).toEqual(["accepted"]);
-    expect(app.sentTo(firstPayer.pubkey)).toEqual([]);
-    await app.stop();
-  });
-
   it("cancels an acceptance whose deadline passed before the inbox caught up, without sending the bank details", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW * 1000);

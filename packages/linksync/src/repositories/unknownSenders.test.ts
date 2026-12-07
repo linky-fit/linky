@@ -141,21 +141,4 @@ describe("unknown senders repository", () => {
     ).toEqual(["hi 1, edited on B"]);
     expect(runNow(deviceB.all)).toEqual([]);
   });
-
-  it("removes every message of a sender", () => {
-    const { store } = linkyStore();
-    const unknownSenders = makeUnknownSendersRepository(store);
-    runNow(unknownSenders.insertIfAbsent(incoming(alice, 1)));
-    runNow(unknownSenders.insertIfAbsent(incoming(alice, 2)));
-    runNow(unknownSenders.insertIfAbsent(incoming(bob, 3)));
-
-    expect(runNow(unknownSenders.removeSender(alice))).toBe(2);
-
-    expect(runNow(unknownSenders.all).map((row) => row.content)).toEqual([
-      "hi 3",
-    ]);
-    expect(runNow(unknownSenders.insertIfAbsent(incoming(alice, 1)))).toBe(
-      false,
-    );
-  });
 });

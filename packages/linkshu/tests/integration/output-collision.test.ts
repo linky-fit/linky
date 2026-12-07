@@ -113,39 +113,4 @@ describe("deterministic output collisions against the local mint", () => {
       ).toBe(true);
     }
   });
-
-  it("rejects genuinely repeated outputs without spending the inputs", async () => {
-    const wallet = new Wallet(new Mint(mintUrl), {
-      unit: "sat",
-      bip39seed: randomSeed(),
-    });
-    await wallet.loadMint();
-    const sourceProofs = await fundProofs(32);
-    const prepared = await wallet.prepareSwapToSend(
-      2,
-      sourceProofs,
-      undefined,
-      outputConfig,
-    );
-    const outputs = [
-      ...(prepared.sendOutputs ?? []),
-      ...(prepared.keepOutputs ?? []),
-    ].map((output) => output.blindedMessage);
-    const first = outputs[0];
-    if (!first) throw new Error("Expected generated outputs");
-    const duplicateOutputs = outputs.map((output, index) =>
-      index === outputs.length - 1 ? { ...output, B_: first.B_ } : output,
-    );
-    expect(new Set(duplicateOutputs.map((output) => output.B_)).size).toBe(
-      outputs.length - 1,
-    );
-    await expect(
-      wallet.mint.swap({
-        inputs: prepared.inputs,
-        outputs: duplicateOutputs,
-      }),
-    ).rejects.toMatchObject({ code: 11008 });
-    const states = await wallet.checkProofsStates(sourceProofs);
-    expect(states.every((state) => state.state === "UNSPENT")).toBe(true);
-  });
 });

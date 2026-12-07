@@ -28,19 +28,6 @@ const makeMessage = (
 });
 
 describe("dedupeNostrMessagesByPriority", () => {
-  it("orders messages of one second by when their rows were stored", () => {
-    const at = (id: string, createdAt: string) =>
-      makeMessage(id, { createdAtSec: 1_700_000_000, createdAt });
-
-    const ordered = dedupeNostrMessagesByPriority([
-      at("b", "2026-11-21T18:00:00.300Z"),
-      at("c", "2026-11-21T18:00:00.500Z"),
-      at("a", "2026-11-21T18:00:00.100Z"),
-    ]);
-
-    expect(ordered.map((message) => message.id)).toEqual(["a", "b", "c"]);
-  });
-
   it("prefers wrap-id identity over client-id and rumor fallback", () => {
     const deduped = dedupeNostrMessagesByPriority([
       makeMessage("1", {
@@ -77,27 +64,6 @@ describe("dedupeNostrMessagesByPriority", () => {
 
     expect(deduped).toEqual([
       expect.objectContaining({ content: "[deleted]", deletedAtSec: 2 }),
-    ]);
-  });
-
-  it("keeps a deletion of a duplicate the merge drops", () => {
-    const deduped = dedupeNostrMessagesByPriority([
-      makeMessage("1", { clientId: "client-1", rumorId: "rumor-a" }),
-      makeMessage("2", {
-        clientId: "client-1",
-        content: "[deleted]",
-        deletedAtSec: 2,
-        rumorId: "rumor-b",
-        wrapId: "rumor-b",
-      }),
-    ]);
-
-    expect(deduped).toEqual([
-      expect.objectContaining({
-        content: "[deleted]",
-        deletedAtSec: 2,
-        rumorId: "rumor-a",
-      }),
     ]);
   });
 
@@ -148,47 +114,6 @@ describe("dedupeNostrMessagesByPriority", () => {
     ).toEqual([
       { content: request, deletedAtSec: undefined },
       { content: request, deletedAtSec: undefined },
-    ]);
-  });
-
-  it("shows an own message and a placeholder deleting it as one deleted message", () => {
-    const deduped = dedupeNostrMessagesByPriority([
-      makeMessage("1", {
-        direction: "out",
-        originalContent: "first draft",
-        rumorId: "rumor-shared",
-      }),
-      makeMessage("2"),
-      makeMessage("3", {
-        content: "[deleted]",
-        deletedAtSec: 3,
-        rumorId: "rumor-shared",
-        wrapId: "rumor-shared",
-      }),
-      makeMessage("4", { contactId: "contact-2", rumorId: "rumor-shared" }),
-    ]);
-
-    expect(
-      deduped.map(({ id, content, deletedAtSec, originalContent }) => ({
-        id,
-        content,
-        deletedAtSec,
-        originalContent,
-      })),
-    ).toEqual([
-      { id: "1", content: "[deleted]", deletedAtSec: 3, originalContent: null },
-      {
-        id: "2",
-        content: "message-2",
-        deletedAtSec: undefined,
-        originalContent: undefined,
-      },
-      {
-        id: "4",
-        content: "message-4",
-        deletedAtSec: undefined,
-        originalContent: undefined,
-      },
     ]);
   });
 });

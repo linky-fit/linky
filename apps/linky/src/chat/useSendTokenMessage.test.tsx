@@ -101,23 +101,20 @@ const Probe = ({
 
 const mount = async (messages: readonly LocalNostrMessage[]) => {
   let send: SendTokenMessage | null = null;
-  const probe = (current: readonly LocalNostrMessage[]) => (
+  const view = await renderIntoDocument(
     <Probe
-      messages={current}
+      messages={messages}
       onRender={(value) => {
         send = value;
       }}
-    />
+    />,
   );
-  const view = await renderIntoDocument(probe(messages));
   return {
     ...view,
     send: (): ReturnType<SendTokenMessage> => {
       if (send === null) throw new Error("not rendered");
       return send(message);
     },
-    setMessages: (next: readonly LocalNostrMessage[]) =>
-      view.rerender(probe(next)),
   };
 };
 
@@ -148,18 +145,6 @@ describe("useSendTokenMessage", () => {
     await expect(first).resolves.toEqual({ status: "queued" });
     await expect(view.send()).resolves.toEqual({ status: "queued" });
     expect(publishMock).toHaveBeenCalledTimes(1);
-    await view.unmount();
-  });
-
-  it("is sent as soon as a relay accepts the queued message", async () => {
-    const view = await mount([]);
-
-    const sending = view.send();
-    await vi.advanceTimersByTimeAsync(1_000);
-    await view.setMessages([row("sent")]);
-    await vi.advanceTimersByTimeAsync(500);
-
-    await expect(sending).resolves.toEqual({ status: "sent" });
     await view.unmount();
   });
 

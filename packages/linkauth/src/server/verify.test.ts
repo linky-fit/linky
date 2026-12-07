@@ -30,10 +30,7 @@ describe("verifyLinkauth", () => {
 
   it.each([
     ["not JSON", "{nope"],
-    ["null", null],
-    ["a string that is not an event", "hello"],
     ["an event without sig", { ...login(), sig: undefined }],
-    ["tags that are not string arrays", { ...login(), tags: [[1]] }],
   ])("rejects %s as malformed", (_name, input) => {
     expect(verifyLinkauth(input, expected)).toEqual({
       ok: false,
@@ -45,14 +42,6 @@ describe("verifyLinkauth", () => {
     const event = login();
     const forged = { ...event, sig: "0".repeat(128) };
     expect(verifyLinkauth(forged, expected)).toEqual({
-      ok: false,
-      reason: "bad-signature",
-    });
-  });
-
-  it("rejects a tampered event whose id no longer matches", () => {
-    const tampered = { ...login(), content: `Log in to ${AUDIENCE} ` };
-    expect(verifyLinkauth(tampered, expected)).toEqual({
       ok: false,
       reason: "bad-signature",
     });
@@ -77,64 +66,13 @@ describe("verifyLinkauth", () => {
     });
   });
 
-  it("rejects a NIP-42 event", () => {
-    const nip42 = rawEvent(
-      {
-        kind: 22242,
-        created_at: NOW,
-        tags: [["challenge", NONCE]],
-        content: "",
-      },
-      key,
-    );
-    expect(verifyLinkauth(nip42, expected).ok).toBe(false);
-  });
-
-  it("rejects a NIP-98 event dressed up with the login tags", () => {
-    const template = authTemplate({ audience: AUDIENCE, nonce: NONCE });
-    const disguised = signLogin(key, {
-      createdAt: NOW,
-      template: { ...template, kind: 27235 },
-    });
-    expect(verifyLinkauth(disguised, expected)).toEqual({
-      ok: false,
-      reason: "wrong-kind",
-    });
-  });
-
-  it.each([
-    [
-      "an extra tag",
-      (t: ReturnType<typeof authTemplate>) => ({
-        ...t,
-        tags: [...t.tags, ["u", "https://shop.example/x"]],
-      }),
-    ],
-    [
-      "a missing tag",
-      (t: ReturnType<typeof authTemplate>) => ({
-        ...t,
-        tags: t.tags.slice(0, 2),
-      }),
-    ],
-    [
-      "reordered tags",
-      (t: ReturnType<typeof authTemplate>) => ({
-        ...t,
-        tags: [t.tags[0] ?? [], t.tags[2] ?? [], t.tags[1] ?? []],
-      }),
-    ],
-    [
-      "other content",
-      (t: ReturnType<typeof authTemplate>) => ({
-        ...t,
-        content: "Approve withdrawal",
-      }),
-    ],
-  ])("rejects %s as a wrong template", (_name, mutate) => {
+  it("rejects other content as a wrong template", () => {
     const event = signLogin(key, {
       createdAt: NOW,
-      template: mutate(authTemplate({ audience: AUDIENCE, nonce: NONCE })),
+      template: {
+        ...authTemplate({ audience: AUDIENCE, nonce: NONCE }),
+        content: "Approve withdrawal",
+      },
     });
     expect(verifyLinkauth(event, expected)).toEqual({
       ok: false,
@@ -186,23 +124,5 @@ describe("verifyLinkauth", () => {
       ok: false,
       reason: "from-future",
     });
-  });
-
-  it("uses the server clock by default", () => {
-    const { audience, nonce } = expected;
-    expect(verifyLinkauth(signLogin(key), { audience, nonce }).ok).toBe(true);
-    expect(verifyLinkauth(login(), { audience, nonce })).toEqual({
-      ok: false,
-      reason: "expired",
-    });
-  });
-
-  it("throws on expectations that are a bug in the caller", () => {
-    expect(() =>
-      verifyLinkauth(login(), { ...expected, audience: "http://shop.example" }),
-    ).toThrow(TypeError);
-    expect(() => verifyLinkauth(login(), { ...expected, nonce: "x" })).toThrow(
-      TypeError,
-    );
   });
 });

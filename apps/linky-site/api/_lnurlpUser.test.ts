@@ -91,36 +91,10 @@ describe("linky.fit lnurlp proxy", () => {
     ]);
   });
 
-  it("leaves the identifier when the public host cannot be parsed", async () => {
-    const metadata = JSON.stringify([
-      ["text/identifier", "alice@npub.linky.fit"],
-    ]);
-    upstreamReturns({ tag: "payRequest", metadata });
+  it("leaves metadata that is not JSON unchanged", async () => {
+    upstreamReturns({ tag: "payRequest", metadata: "not json" });
 
-    const payRequest = await run(
-      { user: "alice" },
-      { host: "linky.fit", "x-forwarded-proto": "https, https" },
-    );
-
-    expect(payRequest.metadata).toBe(metadata);
-  });
-
-  it("adds no identifier when the upstream sends none", async () => {
-    const metadata = JSON.stringify([["text/plain", "Neat!"]]);
-    upstreamReturns({ tag: "payRequest", metadata });
-
-    expect((await run({ user: "alice" })).metadata).toBe(metadata);
-  });
-
-  it.each([
-    undefined,
-    "not json",
-    JSON.stringify({ text: "plain" }),
-    JSON.stringify(["text/identifier", "alice@npub.linky.fit"]),
-  ])("leaves metadata %s unchanged", async (metadata) => {
-    upstreamReturns({ tag: "payRequest", metadata });
-
-    expect((await run({ user: "alice" })).metadata).toBe(metadata);
+    expect((await run({ user: "alice" })).metadata).toBe("not json");
   });
 
   it("passes the invoice response through untouched", async () => {

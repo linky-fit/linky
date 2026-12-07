@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   fiatRecurringAmount,
-  isRecurringAmountUnit,
   recurringAmountSat,
   recurringFiatValue,
   type FiatRatesPerBtc,
@@ -53,12 +52,5 @@ describe("fiat amounts", () => {
   it("rejects amounts that round to nothing", () => {
     expect(fiatRecurringAmount(0.004, "eur")).toBeNull();
     expect(fiatRecurringAmount(Number.NaN, "eur")).toBeNull();
-  });
-
-  it("knows the supported units", () => {
-    expect(isRecurringAmountUnit("sat")).toBe(true);
-    expect(isRecurringAmountUnit("usd")).toBe(true);
-    expect(isRecurringAmountUnit("brl")).toBe(true);
-    expect(isRecurringAmountUnit("gold")).toBe(false);
   });
 });

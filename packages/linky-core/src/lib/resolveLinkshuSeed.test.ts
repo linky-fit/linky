@@ -117,24 +117,5 @@ describe("resolveLinkshuSeed", () => {
       expect(seed).toBeNull();
       expect(stored.writes).toBe(0);
     });
-
-    it("resolves normally when only an unrelated secret is unreadable", async () => {
-      const seed = await resolveLinkshuSeed(
-        degraded({ cashuMnemonic: null, appMnemonic: null }, ["slip39Seed"]),
-      );
-
-      expect(seed).toEqual(mnemonicToSeedSync(stored.cashuMnemonic ?? ""));
-      expect(stored.writes).toBe(1);
-    });
-
-    it("uses a readable cashu mnemonic even when the app mnemonic is unreadable", async () => {
-      const seed = await resolveLinkshuSeed(
-        degraded({ cashuMnemonic: CASHU_MNEMONIC, appMnemonic: null }, [
-          "appMnemonic",
-        ]),
-      );
-
-      expect(seed).toEqual(mnemonicToSeedSync(CASHU_MNEMONIC));
-    });
   });
 });

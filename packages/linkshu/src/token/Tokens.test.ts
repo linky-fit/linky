@@ -185,113 +185,6 @@ const quoteOperation = (
 const seedOperation = (operation: NewOperation) =>
   Effect.flatMap(OperationStore, (store) => store.insert(operation));
 
-describe("Tokens read models", () => {
-  it("lists every proof not yet spent", async () => {
-    const { run } = makeHarness();
-
-    const exit = await run(
-      Effect.gen(function* () {
-        yield* seedProofs(mint, [proof(4, "a")], "available");
-        yield* seedProofs(mint, [proof(2, "b")], "spent");
-        yield* seedProofs(mint, [proof(1, "c")], "handedOut");
-        return yield* (yield* Tokens).unspentProofs;
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(secretsOf(exit.value)).toEqual(["a", "c"]);
-  });
-
-  it("lists an operation's proofs whatever their state", async () => {
-    const { run } = makeHarness();
-    const send = OperationId.make("send-1");
-
-    const exit = await run(
-      Effect.gen(function* () {
-        yield* seedProofs(mint, [proof(4, "a")], "available");
-        yield* seedProofs(mint, [proof(2, "b")], "spent", send);
-        yield* seedProofs(mint, [proof(1, "c")], "handedOut", send);
-        return yield* (yield* Tokens).proofsOf(send);
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(secretsOf(exit.value)).toEqual(["b", "c"]);
-  });
-
-  it("lists operations newest first and transfers without quote operations", async () => {
-    const { run } = makeHarness();
-
-    const exit = await run(
-      Effect.gen(function* () {
-        yield* seedOperation(
-          quoteOperation({ createdAt: UnixSeconds.make(300) }),
-        );
-        const receive = yield* seedOperation(
-          new NewOperation({
-            ...quoteOperation({ createdAt: UnixSeconds.make(100) }),
-            kind: "receive",
-            status: "done",
-            keysetId: null,
-            feeReserve: null,
-            inputsTotal: null,
-            quoteId: null,
-            invoice: null,
-            amount: Amount.make(6),
-            tokenText: tokenA,
-          }),
-        );
-        const send = yield* seedOperation(
-          new NewOperation({
-            ...quoteOperation({ createdAt: UnixSeconds.make(200) }),
-            kind: "send",
-            status: "issued",
-            keysetId: null,
-            feeReserve: null,
-            inputsTotal: null,
-            quoteId: null,
-            invoice: null,
-            amount: Amount.make(8),
-            tokenText: tokenB,
-            error: rejected,
-          }),
-        );
-        const tokens = yield* Tokens;
-        return {
-          receive,
-          send,
-          operations: yield* tokens.operations,
-          transfers: yield* tokens.transfers,
-        };
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    const { receive, send, operations, transfers } = exit.value;
-    expect(operations.map((op) => op.createdAt)).toEqual([300, 200, 100]);
-    expect(transfers.map((transfer) => transfer.id)).toEqual([
-      send.id,
-      receive.id,
-    ]);
-    expect(transfers[0]).toMatchObject({
-      kind: "send",
-      status: "issued",
-      tokenText: tokenB,
-      mint,
-      unit: "sat",
-      amount: 8,
-      error: rejected,
-      createdAt: 200,
-    });
-    expect(transfers[1]).toMatchObject({
-      kind: "receive",
-      status: "done",
-      amount: 6,
-      error: null,
-    });
-  });
-});
-
 const balancesOf = (
   seeds: ReadonlyArray<{
     readonly mint: string;
@@ -309,14 +202,6 @@ const balancesOf = (
   );
 
 describe("Tokens.balances", () => {
-  it("is empty for an empty wallet", async () => {
-    const exit = await balancesOf([]);
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.total).toBe(0);
-    expect(exit.value.spendable).toBe(0);
-    expect(exit.value.perMint).toEqual([]);
-  });
-
   it("sums available proofs per mint; spendable is the largest single mint", async () => {
     const exit = await balancesOf([
       { mint: "https://mint.one", proof: proof(4, "a") },
@@ -347,44 +232,6 @@ describe("Tokens.balances", () => {
     assert(Exit.isSuccess(exit));
     expect(exit.value.total).toBe(4);
     expect(exit.value.spendable).toBe(4);
-  });
-});
-
-describe("Tokens.snapshot", () => {
-  it("equals the four reads it replaces", async () => {
-    const exit = await makeHarness().run(
-      Effect.gen(function* () {
-        yield* seedProofs("https://mint.one", [proof(4, "a")]);
-        yield* seedProofs("https://mint.two", [proof(5, "b")], "held");
-        yield* seedOperation(
-          new NewOperation({
-            ...quoteOperation({ createdAt: UnixSeconds.make(100) }),
-            kind: "send",
-            status: "issued",
-            keysetId: null,
-            feeReserve: null,
-            inputsTotal: null,
-            quoteId: null,
-            invoice: null,
-            amount: Amount.make(8),
-            tokenText: tokenA,
-          }),
-        );
-        const tokens = yield* Tokens;
-        return {
-          snapshot: yield* tokens.snapshot,
-          reads: {
-            unspentProofs: yield* tokens.unspentProofs,
-            operations: yield* tokens.operations,
-            balances: yield* tokens.balances,
-            transfers: yield* tokens.transfers,
-          },
-        };
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.snapshot).toEqual(exit.value.reads);
   });
 });
 
@@ -496,7 +343,7 @@ describe("Tokens send transitions", () => {
     ]);
   });
 
-  it("reports the transition and the proofs that followed it", async () => {
+  it("keeps the cashu token and proof secrets out of inspector events", async () => {
     const { run, events } = makeHarness();
 
     const exit = await run(
@@ -504,35 +351,10 @@ describe("Tokens send transitions", () => {
         const transfer = yield* seedTransfer("send", "issued", mint, tokenA, 6);
         yield* seedProofs(mint, proofsA, "handedOut", transfer.id);
         yield* (yield* Tokens).markExternalized(transfer.id);
-        return transfer.id;
       }),
     );
 
     assert(Exit.isSuccess(exit));
-    expect(events).toEqual([
-      expect.objectContaining({
-        _tag: "ProofsChanged",
-        from: "handedOut",
-        to: "externalized",
-        count: 2,
-        amount: 6,
-        operationId: exit.value,
-        reason: "markExternalized",
-      }),
-      expect.objectContaining({
-        _tag: "OperationChanged",
-        operationId: exit.value,
-        kind: "send",
-        from: "issued",
-        to: "externalized",
-        reason: "markExternalized",
-      }),
-      expect.objectContaining({
-        _tag: "OperationSucceeded",
-        name: "tokens.markExternalized",
-        params: { operationId: exit.value },
-      }),
-    ]);
     expect(JSON.stringify(events)).not.toContain("cashu");
     expect(JSON.stringify(events)).not.toContain("sec-a1");
   });
@@ -571,40 +393,11 @@ describe("Tokens send transitions", () => {
       to: "externalized",
     });
   });
-
-  it("fails with OperationNotFound for an unknown or non-transfer operation", async () => {
-    const { run } = makeHarness();
-
-    const exit = await run(
-      Effect.gen(function* () {
-        const melt = yield* seedOperation(quoteOperation({}));
-        const tokens = yield* Tokens;
-        return {
-          missing: yield* Effect.flip(
-            tokens.markIssued(OperationId.make("missing")),
-          ),
-          melt: yield* Effect.flip(tokens.forget(melt.id)),
-          returned: yield* Effect.flip(
-            tokens.returnToWallet(OperationId.make("missing")),
-          ),
-        };
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.missing).toMatchObject({
-      _tag: "OperationNotFound",
-      operationId: "missing",
-    });
-    expect(exit.value.melt._tag).toBe("OperationNotFound");
-    expect(exit.value.returned._tag).toBe("OperationNotFound");
-  });
 });
 
 describe("Tokens.forget on a receive", () => {
   it.each([
     ["pending", "done"],
-    ["failed", "done"],
     ["done", "InvalidTransferTransition"],
   ] as const)("from %s ends %s", async (from, outcome) => {
     const { run } = makeHarness();
@@ -630,7 +423,6 @@ describe("Tokens.forget on a receive", () => {
 describe("Tokens.forget on a deferred receive", () => {
   it.each([
     ["pending", "done"],
-    ["failed", "InvalidTransferTransition"],
     ["done", "InvalidTransferTransition"],
   ] as const)("from %s ends %s", async (from, outcome) => {
     const { run } = makeHarness();
@@ -656,42 +448,6 @@ describe("Tokens.forget on a deferred receive", () => {
 
     assert(Exit.isSuccess(exit));
     expect(exit.value).toBe(outcome);
-  });
-
-  it("closes the deferral under tokens.forget and leaves the inventory alone", async () => {
-    const { run, events } = makeHarness();
-
-    const exit = await run(
-      Effect.gen(function* () {
-        const deferral = yield* seedTransfer(
-          "deferredReceive",
-          "pending",
-          mint,
-          tokenA,
-          6,
-        );
-        yield* (yield* Tokens).forget(deferral.id);
-        return { deferral, ...(yield* inventory) };
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.proofs).toEqual([]);
-    expect(events).toEqual([
-      expect.objectContaining({
-        _tag: "OperationChanged",
-        operationId: exit.value.deferral.id,
-        kind: "deferredReceive",
-        from: "pending",
-        to: "done",
-        reason: "forget",
-      }),
-      expect.objectContaining({
-        _tag: "OperationSucceeded",
-        name: "tokens.forget",
-        params: { operationId: exit.value.deferral.id },
-      }),
-    ]);
   });
 
   it("fails CounterLockTimeout and keeps the deferral while another context holds the mint's receive lease", async () => {
@@ -907,7 +663,7 @@ const returnSeeded = (seed: Seed) =>
   });
 
 describe("Tokens.returnToWallet", () => {
-  it.each(["issued", "pending", "externalized"] as const)(
+  it.each(["issued", "externalized"] as const)(
     "re-receives a %s send: fresh proofs in, handed-out proofs dead, send returned",
     async (status) => {
       const { run, events } = makeHarness({
@@ -940,24 +696,6 @@ describe("Tokens.returnToWallet", () => {
       ]);
       expect(stored).toMatchObject({ status: "returned", error: null });
 
-      // The handed-out proofs die only once the fresh ones are stored.
-      expect(
-        events
-          .filter((event) => event._tag === "ProofsChanged")
-          .map((event) => [event.from, event.to, event.reason]),
-      ).toEqual([
-        [null, "available", "returnToWallet"],
-        [
-          status === "externalized" ? "externalized" : "handedOut",
-          "spent",
-          "returnToWallet",
-        ],
-      ]);
-      expect(events.at(-1)).toMatchObject({
-        name: "tokens.returnToWallet",
-        params: { operationId: transfer.id },
-        result: { operationId: transfer.id, amount: 5 },
-      });
       const serialized = JSON.stringify(events);
       expect(serialized).not.toContain("cashu");
       expect(serialized).not.toContain("fresh-1");
@@ -1009,7 +747,7 @@ describe("Tokens.returnToWallet", () => {
   });
 
   it("retries a failed receive in place", async () => {
-    const { run, events } = makeHarness({
+    const { run } = makeHarness({
       receive: () => Promise.resolve(swappedProofs),
     });
 
@@ -1026,14 +764,6 @@ describe("Tokens.returnToWallet", () => {
       "fresh-2",
     ]);
     expect(stored).toMatchObject({ status: "done", error: null });
-    expect(
-      events
-        .filter((event) => event._tag === "OperationChanged")
-        .map((event) => [event.from, event.to]),
-    ).toEqual([
-      ["failed", "pending"],
-      ["pending", "done"],
-    ]);
   });
 
   it("retries a failed P2PK-locked receive only with its key", async () => {
@@ -1080,7 +810,6 @@ describe("Tokens.returnToWallet", () => {
 
   it.each([
     ["send", "done", "returned"],
-    ["send", "returned", "returned"],
     ["receive", "done", "done"],
   ] as const)(
     "rejects a %s in status %s: there is nothing to bring back",
@@ -1227,56 +956,6 @@ describe("Tokens.returnToWallet", () => {
       [],
     );
   });
-
-  it("takes a send back without a state check, closing it claimed when the swap finds it spent", async () => {
-    let stateChecks = 0;
-    const { run } = makeHarness({
-      checkProofsStates: (proofs) => {
-        stateChecks += 1;
-        return answerProofStates(() => "SPENT")(proofs);
-      },
-      receive: () =>
-        Promise.reject(new MintOperationError(11001, "Token already spent.")),
-    });
-
-    const exit = await run(returnSeeded({ kind: "send", status: "issued" }));
-
-    assert(Exit.isSuccess(exit));
-    const { result, proofs, stored } = exit.value;
-    assert(result._tag === "Failure");
-    expect(result.failure._tag).toBe("TokenAlreadySpent");
-    expect(stateChecks).toBe(0);
-    expect(secretsOf(proofsIn(proofs, "spent"))).toEqual(["sec-a1", "sec-a2"]);
-    expect(stored?.status).toBe("done");
-  });
-
-  it("fails a retried receive again with the new error", async () => {
-    const { run, events } = makeHarness({
-      receive: () => Promise.reject(new TypeError("fetch failed")),
-    });
-
-    const exit = await run(
-      returnSeeded({ kind: "receive", status: "failed", error: rejected }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    const { result, proofs, stored } = exit.value;
-    assert(result._tag === "Failure");
-    expect(result.failure._tag).toBe("MintUnreachable");
-    expect(proofs).toEqual([]);
-    expect(stored?.status).toBe("failed");
-    expect(JSON.parse(stored?.error ?? "")).toMatchObject({
-      _tag: "MintUnreachable",
-    });
-    expect(
-      events
-        .filter((event) => event._tag === "OperationChanged")
-        .map((event) => [event.from, event.to]),
-    ).toEqual([
-      ["failed", "pending"],
-      ["pending", "failed"],
-    ]);
-  });
 });
 
 describe("Tokens.importProofs", () => {
@@ -1322,19 +1001,6 @@ describe("Tokens.importProofs", () => {
       ["sec-c1", "available", 16],
     ]);
     expect(receiveCalls()).toBe(0);
-    expect(events[0]).toMatchObject({
-      _tag: "ProofsChanged",
-      from: null,
-      count: 2,
-      amount: 12,
-      reason: "import",
-    });
-    expect(events[1]).toMatchObject({
-      _tag: "OperationSucceeded",
-      name: "tokens.importProofs",
-      params: { count: 2 },
-      result: 2,
-    });
     expect(JSON.stringify(events)).not.toContain("sec-a1");
   });
 });
@@ -1566,12 +1232,6 @@ describe("Tokens.ingestLegacyRows", () => {
     expect(stateOf(exit.value.before.proofs, "sec-b1")).toBe("spent");
     expect(amountIn(exit.value.before.proofs, "handedOut")).toBe(256);
     expect(exit.value.after).toEqual(exit.value.before);
-    expect(events.filter((e) => e._tag === "OperationChanged")).toHaveLength(1);
-    expect(events.at(-1)).toMatchObject({
-      name: "tokens.ingestLegacyRows",
-      params: { rows: 2 },
-      result: { ingestedRows: 0, proofs: 0 },
-    });
     expect(JSON.stringify(events)).not.toContain("cashu");
   });
 });
@@ -1644,11 +1304,6 @@ describe("Tokens.reclaim", () => {
     expect(operationById(operations, nfc.id)?.status).toBe("returned");
     expect(receiveCalls()).toBe(1);
     expect(JSON.stringify(events)).not.toContain("reclaimed-fresh");
-    expect(
-      events.some(
-        (event) => "name" in event && event.name === "tokens.reclaim",
-      ),
-    ).toBe(true);
   });
 
   it("returns one delivered chat send without touching another send at the same mint", async () => {

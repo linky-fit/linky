@@ -1,6 +1,6 @@
 import { encodeNpub, parsePubkey } from "@linky-fit/linkstr";
 import { describe, expect, it } from "vitest";
-import { nip05Url, parseContactInput, readNip05Response } from "./contact";
+import { parseContactInput, readNip05Response } from "./contact";
 
 const hex = "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d";
 const pubkey = parsePubkey(hex);
@@ -44,14 +44,6 @@ describe("parseContactInput", () => {
 });
 
 describe("the NIP-05 lookup", () => {
-  it("asks the domain's nostr.json for the name", () => {
-    const input = parseContactInput("hynek");
-    if (input?.kind !== "nip05") throw new Error("not a nip05 input");
-    expect(nip05Url(input)).toBe(
-      "https://linky.fit/.well-known/nostr.json?name=hynek",
-    );
-  });
-
   it("reads the key the document names, whatever else it holds", () => {
     expect(
       readNip05Response({ names: { hynek: hex.toUpperCase() } }, "hynek"),

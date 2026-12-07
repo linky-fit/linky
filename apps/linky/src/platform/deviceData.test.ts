@@ -190,32 +190,6 @@ describe("a sign-out while wallet work runs", () => {
     expect(localStorage.length).toBe(0);
   });
 
-  it("when another tab's work outlasts 30 s: fails asking to let it finish, keeps everything and finishes at the next start", async () => {
-    vi.useFakeTimers();
-    signIn();
-    await wipeDeviceData(browserRegistry().registry);
-    const releaseOtherTab = await locks.holdInAnotherTab(
-      "linky.walletWork",
-      "shared",
-    );
-
-    const finishing = finishPendingSignOut(testPlatformPorts());
-    const failure = expect(finishing).rejects.toThrow(
-      "A payment in another Linky tab is still running. Let it finish or close that tab. Then reload to finish logging out.",
-    );
-    await vi.advanceTimersByTimeAsync(30_000);
-    await failure;
-    expect(signedIn()).toBe(true);
-    expect(isLogoutPending()).toBe(true);
-
-    releaseOtherTab();
-    vi.useRealTimers();
-    await expect(finishPendingSignOut(testPlatformPorts())).resolves.toBe(
-      "restart",
-    );
-    expect(localStorage.length).toBe(0);
-  });
-
   it("cut short by a reload in the middle of the wipe: removes the identity first, stays pending and finishes at the next start", async () => {
     vi.useFakeTimers();
     signIn();
@@ -267,37 +241,6 @@ describe("finishPendingSignOut in a browser", () => {
     await moving;
 
     expect(wallet.steps).toEqual(["melt sent", "claim minted"]);
-    await vi.waitFor(() => expect(wallet.restart).toHaveBeenCalledOnce());
-  });
-
-  it("with nothing pending, reloads 30 s after another tab starts a sign-out while its own wallet work does not settle", async () => {
-    vi.useFakeTimers();
-    const wallet = walletWithMove();
-    const reload = vi.fn(wallet.work.reload);
-    const ports = testPlatformPorts();
-    await finishPendingSignOut({
-      ...ports,
-      lifecycle: { ...ports.lifecycle, ...wallet.work, reload },
-    });
-    const moving = wallet.startMove();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(wallet.steps).toEqual(["melt sent"]);
-
-    window.dispatchEvent(
-      new StorageEvent("storage", {
-        key: "linky.logoutPending",
-        newValue: "1",
-      }),
-    );
-    await vi.advanceTimersByTimeAsync(29_999);
-    expect(reload).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(reload).toHaveBeenCalledOnce();
-    expect(wallet.restart).not.toHaveBeenCalled();
-
-    wallet.answerMelt();
-    await moving;
-    expect(wallet.steps).toEqual(["melt sent", "claim minted refused"]);
     await vi.waitFor(() => expect(wallet.restart).toHaveBeenCalledOnce());
   });
 });

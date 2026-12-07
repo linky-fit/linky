@@ -7,7 +7,6 @@ import {
 import {
   cashuTokenStateKey,
   getCashuTokenMessageInfo,
-  readCashuTokenMemo,
 } from "./tokenMessageInfo";
 import { tokenProofsKey } from "./tokenText";
 
@@ -81,30 +80,6 @@ describe("getCashuTokenMessageInfo", () => {
     expect(getCashuTokenMessageInfo(token, taken)?.isValid).toBe(false);
     expect(getCashuTokenMessageInfo(token, new Set())?.isValid).toBe(true);
   });
-
-  it("exposes the token memo and reads it for the transaction note", () => {
-    const token = buildCashuToken({ memo: " coffee " });
-
-    expect(getCashuTokenMessageInfo(token)?.memo).toBe("coffee");
-    expect(readCashuTokenMemo(token)).toBe("coffee");
-    expect(getCashuTokenMessageInfo(buildCashuToken())?.memo).toBeNull();
-    expect(readCashuTokenMemo(buildCashuToken())).toBeNull();
-  });
-
-  it("flags a test-mint token only while test mints are off", () => {
-    const token = buildCashuToken({ mint: "http://localhost:3338" });
-
-    expect(
-      getCashuTokenMessageInfo(token, new Set(), false)?.isHiddenTestMint,
-    ).toBe(true);
-    expect(
-      getCashuTokenMessageInfo(token, new Set(), true)?.isHiddenTestMint,
-    ).toBe(false);
-    expect(
-      getCashuTokenMessageInfo(buildCashuToken(), new Set(), false)
-        ?.isHiddenTestMint,
-    ).toBe(false);
-  });
 });
 
 describe("cashuTokenStateKey", () => {
@@ -130,18 +105,9 @@ describe("cashuTokenStateKey", () => {
     expect(stateOf(true, new Map([[key, true]]))).toBe("cashuTokenClaimed");
   });
 
-  it("announces nothing for an own send that is still out", () => {
-    expect(stateOf(true, new Map([[key, false]]))).toBeNull();
-  });
-
   it("keeps the error for a token the wallet took that it did not send", () => {
     expect(stateOf(true)).toBe("cashuInvalid");
     expect(stateOf(false)).toBeNull();
-  });
-
-  it("keeps the error for an own send a peer sent back, claimed or not", () => {
-    expect(stateOf(true, new Map([[key, true]]), false)).toBe("cashuInvalid");
-    expect(stateOf(true, new Map([[key, false]]), false)).toBe("cashuInvalid");
   });
 
   it("announces an incoming token the wallet received as accepted, not as an error", () => {

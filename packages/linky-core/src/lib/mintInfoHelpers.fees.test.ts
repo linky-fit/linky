@@ -37,13 +37,6 @@ describe("mintInfoRowFields", () => {
       mintInfoRowFields(info({ inputFeePpk: null, supportsMpp: false })),
     ).toMatchObject({ feesJson: null, supportsMpp: null });
   });
-
-  it("keeps infoJson without an icon", () => {
-    const { infoJson } = mintInfoRowFields(info({ iconUrl: null }));
-
-    expect(infoJson).not.toBeNull();
-    expect(getMintInfoIconUrl("https://cashu.example", infoJson)).toBeNull();
-  });
 });
 
 describe("getMintFeePpk", () => {

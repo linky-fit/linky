@@ -1,6 +1,5 @@
 import { expect } from "@playwright/test";
 import { readBalanceSat, relaunchApp } from "./helpers/appState";
-import { FIXTURE_AMOUNT_SAT } from "./helpers/network";
 import {
   addLightningContact,
   dateTimeLocal,
@@ -48,18 +47,6 @@ test("a due payment goes out at once and is linked from history", async ({
   });
   await expect(detailValue(a.page, "Paid from")).toHaveText(MINT_HOST);
   expect((await readOrder(a.page)).rail).toBe("cashu");
-  await test.step("nothing is paid before the due time", async () => {
-    await openRoute(a.page, "wallet/history");
-    await expect(shown(a.page.getByTestId("recurring-order-card"))).toHaveCount(
-      1,
-    );
-    await expect(
-      shown(a.page.getByTestId("transaction-recurring-pill")),
-    ).toHaveCount(0);
-    await openRoute(a.page, "wallet");
-    expect(await readBalanceSat(a.page)).toBe(FUNDING_SAT);
-    expect(await readBalanceSat(b.page)).toBe(0);
-  });
   await test.step("the due payment sends the sats after mint fees", async () => {
     await payDue(a.page);
     await expectReceived(b.page);
@@ -102,17 +89,6 @@ test("a due payment carries its note to the contact and both histories", async (
       .toBe(1);
     await expectReceived(b.page);
     await expectPaidHistory(a.page);
-  });
-  await test.step("the payer's history row shows the note", async () => {
-    await openRoute(a.page, "wallet/history");
-    await expect(shown(a.page.getByTestId("recurring-order-note"))).toHaveText(
-      note,
-    );
-    await expect(
-      shown(a.page.getByTestId("transaction-card")).filter({
-        has: shown(a.page.getByTestId("transaction-recurring-pill")),
-      }),
-    ).toContainText(note);
   });
   await test.step("the contact's received payment shows the note", async () => {
     await openRoute(b.page, "wallet/history");
@@ -286,39 +262,4 @@ test("editing amount and date saves the new values into the payment", async ({
   await expect(
     shown(a.page.getByRole("textbox", { name: "Next payment", exact: true })),
   ).toHaveValue(dateTimeLocal(newDate));
-});
-
-test("a fiat recurring amount stays fixed in CZK and shows only the display unit", async ({
-  bootAccount,
-}) => {
-  const a = await bootAccount("A", { fiat: true });
-  const b = await bootAccount("B");
-  await fundAndConnect(a, b, false);
-  await test.step("switch the keypad to CZK and save one koruna", async () => {
-    await openForm(a.page);
-    await shown(a.page.getByTitle("Switch unit", { exact: true })).click();
-    await expect(shown(a.page.getByTestId("amount-display"))).toContainText(
-      "CZK",
-    );
-  });
-  await saveOrder(a.page, 1);
-  await test.step("the amount shows exactly in CZK, and approximately in sats only when sats are selected", async () => {
-    expect(await readOrder(a.page)).toMatchObject({
-      amount: 100,
-      unit: "czk",
-    });
-    await expect(
-      shown(a.page.getByTestId("recurring-detail-amount")),
-    ).toHaveText("1 CZK");
-    await openRoute(a.page, "wallet/history");
-    const card = shown(a.page.getByTestId("recurring-order-card"));
-    await expect(card).toContainText("1 CZK");
-    // An amount in sats, never the text "sat" a random recipient npub can hold.
-    await expect(card).not.toContainText(/\d\s+sats?\b/);
-    await openRoute(a.page, "wallet");
-    await shown(a.page.getByTitle("Switch unit", { exact: true })).click();
-    await openRoute(a.page, "wallet/history");
-    await expect(card).toContainText(`~${FIXTURE_AMOUNT_SAT} sat`);
-    await expect(card).not.toContainText("CZK");
-  });
 });

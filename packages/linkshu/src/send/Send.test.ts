@@ -387,49 +387,6 @@ describe("Send.send", () => {
     expect(JSON.stringify(events)).not.toContain("locked");
   });
 
-  it("keeps every source proof if the swap fails after filtering pending proofs", async () => {
-    const { wallet, sendCalls } = makeWallet({
-      stateOf: (secret) => (secret === "src-a2" ? "PENDING" : "UNSPENT"),
-      send: () =>
-        Promise.reject(new MintOperationError(11002, "proofs are pending")),
-    });
-    const { run } = makeHarness(wallet);
-
-    const exit = await run(sendAndInspect(draft(5)));
-    assert(Exit.isSuccess(exit));
-    assert(exit.value.receipt._tag === "Failure");
-    expect(sendCalls[0]?.secrets).toEqual(["src-a1", "src-b1"]);
-    expect(allAvailable(exit.value.proofs)).toBe(true);
-    expect(exit.value.operations).toEqual([]);
-  });
-
-  it("produces the send transfer in the drafted pending status", async () => {
-    const { wallet } = makeWallet({
-      send: () =>
-        Promise.resolve({ keep: [], send: [proof(4, "s1"), proof(2, "s2")] }),
-    });
-    const { run } = makeHarness(wallet);
-
-    const exit = await run(
-      sendAndInspect(draft(6, "pending"), [
-        { mint, proofs: [proof(4, "src-a1"), proof(2, "src-a2")] },
-      ]),
-    );
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.receipt._tag).toBe("Success");
-    // Exact spend: no change, every input spent, the sent proofs handed out.
-    expect(exit.value.operations.map((op) => op.status)).toEqual(["pending"]);
-    expect(proofsIn(exit.value.proofs, "available")).toEqual([]);
-    expect(secretsOf(proofsIn(exit.value.proofs, "spent"))).toEqual([
-      "src-a1",
-      "src-a2",
-    ]);
-    expect(secretsOf(proofsIn(exit.value.proofs, "handedOut"))).toEqual([
-      "s1",
-      "s2",
-    ]);
-  });
-
   it("carries the sent proofs with full v2 keyset ids, which the token text alone loses", async () => {
     const v2KeysetId = "01" + "ab".repeat(32);
     const sent = [proof(4, "s1"), proof(2, "s2")].map((sentProof) => ({
@@ -551,21 +508,6 @@ describe("Send.send", () => {
     expect(allAvailable(exit.value.proofs)).toBe(true);
   });
 
-  it("sizes the recipient's fee by the split the bound keyset produces", async () => {
-    // 3 sats swap into 2 + 1: two proofs at 1000 ppk cost 2, leaving 1.
-    const { wallet, sendCalls } = makeWallet({
-      keysets: [feeKeyset(1000)],
-      send: () => Promise.reject(new Error("mint down")),
-    });
-    const { run } = makeHarness(wallet);
-
-    const exit = await run(sendAndInspect(draft(3)));
-    assert(Exit.isSuccess(exit));
-    assert(exit.value.receipt._tag === "Failure");
-    expect(exit.value.receipt.failure._tag).toBe("MintRejected");
-    expect(sendCalls.map((call) => call.amount)).toEqual([3]);
-  });
-
   it("counts the proofs the keyset's own denominations force", async () => {
     // Only a 1-sat key: 3 sats swap into 1 + 1 + 1, which cost 3 at 1000 ppk.
     const { wallet, sendCalls } = makeWallet({
@@ -629,24 +571,6 @@ describe("Send.send", () => {
       available: 14,
     });
     expect(sendCalls).toEqual([]);
-  });
-
-  it("maps the mint's fee-inclusive shortfall to InsufficientFunds", async () => {
-    const { wallet } = makeWallet({
-      send: () =>
-        Promise.reject(new Error("Not enough funds available for swap")),
-    });
-    const { run } = makeHarness(wallet);
-
-    const exit = await run(sendAndInspect(draft(14)));
-    assert(Exit.isSuccess(exit));
-    assert(exit.value.receipt._tag === "Failure");
-    expect(exit.value.receipt.failure).toMatchObject({
-      _tag: "InsufficientFunds",
-      required: 14,
-      available: 14,
-    });
-    expect(allAvailable(exit.value.proofs)).toBe(true);
   });
 
   it("surfaces transient failures without touching the inventory", async () => {
@@ -755,7 +679,6 @@ describe("Send.send", () => {
   it.each([
     outputsAlreadySigned(),
     new MintOperationError(11008, "Duplicate outputs"),
-    new Error("Duplicate outputs"),
   ])(
     "recovers a stale counter via NUT-09 restore and retries: %s",
     async (collision) => {

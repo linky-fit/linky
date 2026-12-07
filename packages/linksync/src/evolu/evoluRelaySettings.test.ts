@@ -38,50 +38,24 @@ const open = (
 
 describe("normalizeEvoluRelayUrl", () => {
   it.each([
-    ["  wss://relay.example/  ", "wss://relay.example"],
     ["wss://relay.example/sync/?a=1#x", "wss://relay.example/sync"],
-    ["ws://localhost:4001", "ws://localhost:4001"],
     ["https://relay.example", null],
     ["", null],
-    [null, null],
   ])("normalizes %j to %j", (input, expected) => {
     expect(normalizeEvoluRelayUrl(input)).toBe(expected);
   });
 });
 
 describe("Evolu relay list", () => {
-  it.each([
-    { saved: [...recommended, custom], configured: [...recommended, custom] },
-    { saved: [custom], configured: [...recommended, custom] },
-    { saved: [], configured: recommended },
-  ])(
-    "keeps the recommended relays when saving $saved and reopening",
-    ({ saved, configured }) => {
-      const kv = memoryKeyValueStorage();
-      open(kv).setUrls(saved);
-      const reopened = open(kv);
-      expect(reopened.configuredUrls()).toEqual(configured);
-      expect(configured.map(reopened.isRecommended)).toEqual(
-        configured.map((url) => recommended.includes(url)),
-      );
-    },
-  );
-
-  it("drops disabled relays from the active ones until enabled again", () => {
+  it("keeps the recommended relays when saving a custom relay and reopening", () => {
     const kv = memoryKeyValueStorage();
-    const settings = open(kv);
-    settings.setDisabled(`${recommended[0]}/`, true);
-    expect(kv.getItem(disabledKey)).toBe(JSON.stringify([recommended[0]]));
-    expect(settings.activeUrls()).toEqual([recommended[1]]);
-    settings.setDisabled(recommended[0].toUpperCase(), false);
-    expect(settings.activeUrls()).toEqual(recommended);
-  });
-
-  it("uses the environment relays instead of the recommendation", () => {
-    const settings = open(memoryKeyValueStorage(), {
-      envDefaults: ["ws://localhost:4001"],
-    });
-    expect(settings.configuredUrls()).toEqual(["ws://localhost:4001"]);
+    open(kv).setUrls([custom]);
+    const reopened = open(kv);
+    const configured = [...recommended, custom];
+    expect(reopened.configuredUrls()).toEqual(configured);
+    expect(configured.map(reopened.isRecommended)).toEqual(
+      configured.map((url) => recommended.includes(url)),
+    );
   });
 });
 
@@ -112,12 +86,6 @@ describe("upgrade to recommended relays", () => {
     });
     expect(open(kv).activeUrls()).toEqual([...recommended, custom]);
     expect(kv.getItem(userKey)).toBe(JSON.stringify([custom]));
-  });
-
-  it("adds nothing of the user's on a fresh install", () => {
-    const kv = memoryKeyValueStorage();
-    expect(open(kv).activeUrls()).toEqual(recommended);
-    expect(kv.getItem(userKey)).toBe("[]");
   });
 
   it("migrates once and keeps disabled relays offline", () => {

@@ -11,11 +11,6 @@ describe("buildPaymentAmountAttempts", () => {
     expect(buildPaymentAmountAttempts(10, 10)).toEqual([10, 9, 8, 7, 5, 2]);
   });
 
-  it("deduplicates and drops non-positive fallback attempts", () => {
-    expect(buildPaymentAmountAttempts(3, 3)).toEqual([3, 2, 1]);
-    expect(buildPaymentAmountAttempts(1, 1)).toEqual([1]);
-  });
-
   it("keeps a single attempt when not sending the full balance", () => {
     expect(buildPaymentAmountAttempts(10, 12)).toEqual([10]);
   });

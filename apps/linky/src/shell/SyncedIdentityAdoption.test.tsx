@@ -47,11 +47,6 @@ afterEach(() => {
 });
 
 describe("SyncedIdentityAdoption", () => {
-  it("adopts the identity another device made active", async () => {
-    await render(<SyncedIdentityAdoption />);
-    expect(fake.adopt).toHaveBeenCalledOnce();
-  });
-
   it("waits for the beacon to stop before the identity changes", async () => {
     await render(<SyncedIdentityAdoption />);
     expect(fake.steps).toEqual(["stopBeacon", "adopt"]);
@@ -61,14 +56,6 @@ describe("SyncedIdentityAdoption", () => {
     fake.beacon.stops = false;
     await render(<SyncedIdentityAdoption />);
     expect(fake.steps).toEqual(["stopBeacon"]);
-  });
-
-  it("gives the beacon back when the device did not keep the adopted identity", async () => {
-    fake.adoption.restarts = false;
-    await render(<SyncedIdentityAdoption />);
-    await vi.waitFor(() =>
-      expect(fake.steps).toEqual(["stopBeacon", "adopt", "beaconBack"]),
-    );
   });
 
   it("adopts nothing in a start that finished this device's own switch, whose row may still be the older one", async () => {

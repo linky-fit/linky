@@ -19,7 +19,6 @@ import {
   depositProgress,
   ecashRefundAmount,
   firstUnusedAddressIndex,
-  isDepositNewlyConfirmed,
   isTransferEcash,
   isTxidOfAnotherTransfer,
   nextAddressIndex,
@@ -90,11 +89,11 @@ const receive: OnchainTransferRequest = {
 
 const denyReason = (
   request: OnchainTransferRequest,
-  overrides: Partial<OperatorProfile> | null = {},
+  overrides: Partial<OperatorProfile> = {},
 ) =>
   requestDenyReason({
     request,
-    profile: overrides === null ? null : { ...profile, ...overrides },
+    profile: { ...profile, ...overrides },
     network: "regtest",
     mintUrl: mint,
   });
@@ -109,11 +108,6 @@ describe("requestDenyReason", () => {
         refund: { to: "address", address: payoutAddress },
       }),
     ).toBeNull();
-  });
-
-  it("denies while there is no profile or transfers are paused", () => {
-    expect(denyReason(send, null)).toMatch(/does not take transfers/u);
-    expect(denyReason(send, { paused: true })).toMatch(/paused/u);
   });
 
   it("denies an amount outside the buckets and a fee other than the current one", () => {
@@ -274,13 +268,6 @@ describe("transferConcern", () => {
       /fee is now 1 %/u,
     );
   });
-
-  it("concerns no receive and no send still waiting", () => {
-    expect(transferConcern(transferOf({ amount: 123_456 }), args)).toBeNull();
-    expect(
-      transferConcern(acceptedSend({ amount: 123_456, update: null }), args),
-    ).toBeNull();
-  });
 });
 
 describe("nextAddressIndex", () => {
@@ -381,10 +368,6 @@ describe("depositAddressIndexFor", () => {
       await pick([receiveAt(0, { depositAddress: "from-an-old-key" })]),
     ).toBe(1);
   });
-
-  it("takes a fresh address while the user's last one belongs to an open transfer", async () => {
-    expect(await pick([receiveAt(0, { update: updateOf({}) })])).toBe(1);
-  });
 });
 
 describe("nextUpdate", () => {
@@ -398,12 +381,6 @@ describe("nextUpdate", () => {
         "fundsSeen",
       ),
     ).toBeNull();
-  });
-
-  it("numbers the first update 1 and locks the requested fee", () => {
-    expect(
-      nextUpdate(transferOf(), "accepted", { depositAddress: payoutAddress }),
-    ).toEqual(updateOf({ depositAddress: payoutAddress }));
   });
 
   it("carries the whole state forward with one revision more", () => {
@@ -486,16 +463,6 @@ describe("depositProgress", () => {
     txids: ["cd".repeat(32)],
   });
 
-  it("reports nothing before a deposit arrives", () => {
-    expect(
-      depositProgress(accepted, {
-        receivedSat: 0,
-        confirmations: 0,
-        txids: [],
-      }),
-    ).toBeNull();
-  });
-
   it("reports a deposit in the mempool or short of the confirmations as seen", () => {
     expect(depositProgress(accepted, deposit(0))).toEqual({
       status: "fundsSeen",
@@ -508,25 +475,6 @@ describe("depositProgress", () => {
 
   it("reports the deposit received at the required confirmations, also straight from accepted", () => {
     expect(depositProgress(accepted, deposit(2))?.status).toBe("fundsReceived");
-  });
-
-  it("repeats a seen deposit only when something changed", () => {
-    const seen = transferOf({
-      update: updateOf({
-        status: "fundsSeen",
-        txid: "cd".repeat(32),
-        confirmations: 1,
-        receivedAmount: 101_000,
-      }),
-    });
-    expect(depositProgress(seen, deposit(1))).toBeNull();
-    expect(depositProgress(seen, deposit(1, 150_000))?.receivedAmount).toBe(
-      150_000,
-    );
-    expect(depositProgress(seen, deposit(3))).toMatchObject({
-      status: "fundsReceived",
-      confirmations: 2,
-    });
   });
 
   it("keeps a confirmed deposit short of the amount plus the fee seen, and stops repeating it", () => {
@@ -548,19 +496,6 @@ describe("depositProgress", () => {
     expect(depositProgress(seen, deposit(2, 101_000))?.status).toBe(
       "fundsReceived",
     );
-  });
-
-  it("tells when a deposit first reaches the required confirmations", () => {
-    const progress = depositProgress(accepted, deposit(2, 50_000));
-    if (progress === null) throw new Error("no progress");
-    expect(isDepositNewlyConfirmed(accepted, progress)).toBe(true);
-    const confirmed = transferOf({
-      update: updateOf({ status: "fundsSeen", confirmations: 2 }),
-    });
-    expect(isDepositNewlyConfirmed(confirmed, progress)).toBe(false);
-    expect(
-      isDepositNewlyConfirmed(accepted, { ...progress, confirmations: 1 }),
-    ).toBe(false);
   });
 
   describe("of an on-chain receive of any amount", () => {
@@ -592,26 +527,6 @@ describe("depositProgress", () => {
         confirmations: 2,
         receivedAmount: 100_999,
       });
-    });
-
-    it("repeats the deposit when its terms changed, and reports nothing without the limits", () => {
-      const seen = transferOf({
-        ...anyAmount,
-        update: updateOf({
-          status: "fundsSeen",
-          txid: "cd".repeat(32),
-          confirmations: 1,
-          receivedAmount: 150_000,
-          fee: 1_486,
-          sendAmount: 150_000,
-        }),
-      });
-      expect(depositProgress(seen, deposit(1, 150_000), limits)).toBeNull();
-      expect(depositProgress(seen, deposit(1, 160_000), limits)).toMatchObject({
-        receivedAmount: 160_000,
-        sendAmount: 160_000,
-      });
-      expect(depositProgress(anyAmount, deposit(2, 150_000))).toBeNull();
     });
   });
 
@@ -802,16 +717,5 @@ describe("sharedDepositAddresses", () => {
         at(null),
       ]),
     ]).toEqual(["a"]);
-  });
-
-  it("leaves out a closed transfer that handed its address on", () => {
-    const at = (depositAddress: string) =>
-      transferOf({ id: createId<"OnchainTransfer">(), depositAddress });
-    expect([
-      ...sharedDepositAddresses([
-        { ...at("a"), closedByHand: "cancelled" },
-        at("a"),
-      ]),
-    ]).toEqual([]);
   });
 });

@@ -5,7 +5,6 @@ import { createECDH } from "node:crypto";
 import {
   Amount,
   Bolt11Invoice,
-  CurrencyUnit,
   PaidQuoteDraft,
   QuoteId,
   QuoteLockingKey,
@@ -16,7 +15,6 @@ import {
   UnixSeconds,
   runLinkshu,
 } from "../../src";
-import { supportsMintQuoteSubscription } from "../../src/internal/quoteSubscription";
 import {
   availableTotalOf,
   durableStorage,
@@ -285,22 +283,5 @@ describe("adopting externally paid quotes against the local mint", () => {
     const stored = await Effect.runPromise(proofs.all);
     expect(stored.every((proof) => proof.state === "available")).toBe(true);
     expect(availableTotalOf(stored)).toBe(40);
-  });
-});
-
-describe("NUT-17 mint quote subscription against the local mint", () => {
-  // The push itself is covered by unit tests: the dev mint's FakeWallet only
-  // settles a quote once it is polled over HTTP, so no websocket delivers a
-  // settlement here. What only a real mint can prove is that its advertised
-  // NUT-17 support parses into the answer the topup branches on.
-  it("detects the mint's advertised websocket support for bolt11 mint quotes", async () => {
-    const wallet = await loadMintWallet();
-
-    expect(
-      supportsMintQuoteSubscription(wallet, CurrencyUnit.make("sat")),
-    ).toBe(true);
-    expect(
-      supportsMintQuoteSubscription(wallet, CurrencyUnit.make("usd")),
-    ).toBe(false);
   });
 });

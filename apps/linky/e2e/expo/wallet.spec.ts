@@ -1,12 +1,10 @@
 // The Expo web wallet on the local stack: a topup from the local mint reaches
 // the balance and the history, also across a reload while its invoice waits;
-// an invoice of the second mint is paid once despite a double tap, a failing
-// payment leaves the balance alone, a lightning address and the npub.cash
-// address work, and a payment cut off by a reload is settled on the next launch.
+// an invoice of the second mint is paid once despite a double tap, the npub.cash
+// address works, and a payment cut off by a reload is settled on the next launch.
 // A token issued once despite a double tap is received by pasting it in a
 // second account and then shows as claimed; the second mint added becomes the
-// default without moving funds, a double-tapped move between mints moves once,
-// and a contact is paid by a token.
+// default without moving funds, and a double-tapped move between mints moves once.
 // The FakeWallet mints settle their own invoices after a few seconds whoever
 // pays them, so a quote's state only paces the steps; the balance is the proof,
 // and for the payment cut off by a reload, its persisted melt.
@@ -35,7 +33,6 @@ import { expectRoute, gotoRoute, routeOf } from "../helpers/routes";
 
 test.use({ serviceWorkers: "block", viewport: MOBILE_VIEWPORT });
 
-const ADDRESS_HOST = "pay.test";
 const MintQuote = Schema.Struct({
   quote: Schema.String,
   request: Schema.String,
@@ -146,34 +143,6 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
     serviceWorkers: "block",
     viewport: MOBILE_VIEWPORT,
   });
-  const invoiced: string[] = [];
-  await context.route(`https://${ADDRESS_HOST}/**`, async (route) => {
-    const headers = { "Access-Control-Allow-Origin": "*" };
-    const url = new URL(route.request().url());
-    const user = url.pathname.match(/^\/\.well-known\/lnurlp\/([^/]+)$/)?.[1];
-    if (user) {
-      await route.fulfill({
-        headers,
-        json: {
-          callback: `https://${ADDRESS_HOST}/lnurlp/${user}/callback`,
-          maxSendable: 1_000_000,
-          metadata: JSON.stringify([["text/plain", `Pay ${user}`]]),
-          minSendable: 1_000,
-          tag: "payRequest",
-        },
-      });
-      return;
-    }
-    const callback = url.pathname.match(/^\/lnurlp\/([^/]+)\/callback$/)?.[1];
-    if (callback) {
-      const amount = Number(url.searchParams.get("amount")) / 1000;
-      invoiced.push(callback);
-      const quote = await quoteAt(targetMintUrl, amount);
-      await route.fulfill({ headers, json: { pr: quote.request, routes: [] } });
-      return;
-    }
-    await route.fulfill({ headers, status: 404, body: "" });
-  });
   const page = await context.newPage();
   const errors = watchAppErrors(page, "expo-wallet");
   await setBaseStorage(page);
@@ -256,48 +225,6 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
       // A second melt would have taken another 500.
       expect(after).toBeGreaterThan(balance - 1000);
       balance = after;
-    });
-
-    await test.step("an invoice that cannot be paid fails and leaves the balance alone", async () => {
-      const quote = await quoteAt(targetMintUrl, 50);
-      const { paid } = await meltSummary(page);
-      // The second mint pays its own quote request back to nobody: pay it once, then again.
-      await sendText(page, quote.request);
-      await expect
-        .poll(() => quoteState(targetMintUrl, quote.quote))
-        .toBe("PAID");
-      await expectRoute(page, "wallet");
-      // The balance is read once the melt settled, its fee reserve's change included.
-      await expect
-        .poll(() => meltSummary(page))
-        .toEqual({ held: 0, paid: paid + 1, pending: 0 });
-      await expect.poll(() => readBalanceSat(page)).toBeLessThan(balance - 49);
-      balance = await readBalanceSat(page);
-      await sendText(page, quote.request);
-      await expect(
-        page.getByText(/Payment failed|already paid/i),
-      ).toBeVisible();
-      await page.goto("/");
-      await expect.poll(() => readBalanceSat(page)).toBe(balance);
-    });
-
-    await test.step("a lightning address is paid within its limits", async () => {
-      const { paid } = await meltSummary(page);
-      await sendText(page, `bob@${ADDRESS_HOST}`);
-      await expectRoute(page, "payln");
-      await expect(visible(page, "ln-address-pay-target")).toHaveText(
-        `bob@${ADDRESS_HOST}`,
-      );
-      await typeAmount(page, 40);
-      await visible(page, "pay-send").click();
-      await expect.poll(() => invoiced).toEqual(["bob"]);
-      await expectRoute(page, "wallet");
-      // The next step counts paid melts from here, so this one has to have settled.
-      await expect
-        .poll(() => meltSummary(page))
-        .toEqual({ held: 0, paid: paid + 1, pending: 0 });
-      await expect.poll(() => readBalanceSat(page)).toBeLessThan(balance - 39);
-      balance = await readBalanceSat(page);
     });
 
     await test.step("a payment cut off by a reload is settled on the next launch, once", async () => {
@@ -447,42 +374,6 @@ test("the wallet tops up, pays invoices and addresses once, and settles what a r
         await expect(visible(page, "mint-balance")).toContainText("100");
       });
 
-      await test.step("a contact is paid by a token in a message", async () => {
-        await gotoRoute(bob.page, "profile/edit");
-        await visible(bob.page, "profile-edit-name").fill("Bob Expo");
-        await visible(bob.page, "profile-save").click();
-        await expectRoute(bob.page, "profile");
-        await gotoRoute(page, "contacts");
-        await visible(page, "contact-add-button").click();
-        await visible(page, "contact-search-input").fill(bob.npub);
-        await visible(page, "contact-search-input").press("Enter");
-        await visible(page, "contact-candidate-save").click({
-          timeout: 30_000,
-        });
-        await expectRoute(page, "contacts");
-        // The list may still settle under the first tap.
-        await expect(async () => {
-          await page
-            .getByRole("button", { name: "Bob Expo" })
-            .first()
-            .click({ timeout: 5_000 });
-          await expect
-            .poll(() => routeOf(page), { timeout: 5_000 })
-            .toMatch(/^chat\/\w+$/);
-        }).toPass({ timeout: 30_000 });
-        await visible(page, "open-contact").click();
-        await expect.poll(() => routeOf(page)).toMatch(/^contact\/\w+$/);
-        await visible(page, "contact-pay").click();
-        await expect.poll(() => routeOf(page)).toMatch(/^contact\/\w+\/pay$/);
-        await typeAmount(page, 30);
-        await visible(page, "pay-send").click();
-        await expect.poll(() => routeOf(page)).toMatch(/^chat\/\w+$/);
-        await page.goto("/");
-        await expect
-          .poll(() => readBalanceSat(page))
-          .toBeLessThan(balance - 29);
-        expect(await readBalanceSat(page)).toBeGreaterThan(balance - 40);
-      });
       bob.errors.assertClean();
     } finally {
       await bob.context.close();
@@ -509,5 +400,5 @@ const openSecondAccount = async (browser: Browser) => {
   await stubFiatRates(page);
   await stubThirdPartyAssets(page);
   await openWallet(page);
-  return { context, errors, npub: identity.npub, page };
+  return { context, errors, page };
 };

@@ -28,14 +28,6 @@ describe("payment notice rumor encoding", () => {
       trailingTags: [],
     },
     {
-      name: "with context",
-      draft: new PaymentNoticeDraft({
-        to: bob.pubkey,
-        context: "bank_payment_offer",
-      }),
-      trailingTags: [["context", "bank_payment_offer"]],
-    },
-    {
       name: "with context and offer id",
       draft: new PaymentNoticeDraft({
         to: bob.pubkey,

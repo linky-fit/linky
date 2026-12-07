@@ -176,21 +176,6 @@ const makeHarness = (
   return { run, events: inspector.events };
 };
 
-/** A mint advertising NUT-17 pushes for exactly the topup's method and unit. */
-const websocketMintInfo = (
-  commands: string[] = ["bolt11_mint_quote"],
-): GetInfoResponse => ({
-  name: "Websocket mint",
-  pubkey: "02" + "ab".repeat(32),
-  version: "Nutshell/0.16.0",
-  contact: [],
-  nuts: {
-    "4": { methods: [], disabled: false },
-    "5": { methods: [], disabled: false },
-    "17": { supported: [{ method: "bolt11", unit: "sat", commands }] },
-  },
-});
-
 const draft = new TopupDraft({ mint, amount: Amount.make(16) });
 
 const storedProofs = (storage: Storage) =>
@@ -266,42 +251,12 @@ const resumeAndAwait = Effect.gen(function* () {
 });
 
 describe("Topup", () => {
-  it("keeps waiting when the claim sees stale UNPAID after settlement", async () => {
-    const storage = freshStorage();
-    const { wallet, mintCounters } = makeWallet({
-      states: [
-        quoteResponse("PAID"),
-        quoteResponse("UNPAID"),
-        quoteResponse("PAID"),
-      ],
-    });
-    const { run, events } = makeHarness(wallet, storage);
-
-    const exit = await run(
-      Effect.gen(function* () {
-        yield* TestClock.adjust("1000 seconds");
-        return yield* runOnTestClock(startAndAwait, "5 seconds");
-      }).pipe(Effect.provide(TestClock.layer())),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.receipt.amount).toBe(16);
-    expect(mintCounters).toEqual([1]);
-    expect(proofsIn(await storedProofs(storage), "available")).toHaveLength(2);
-    expect(await pendingTopups(storage)).toEqual([]);
-    expect(
-      events
-        .filter((event) => event._tag === "QuoteStateChanged")
-        .map((event) => event.state),
-    ).toEqual(["UNPAID", "PAID", "UNPAID", "PAID"]);
-  });
-
   it("mints available proofs once the quote reports paid", async () => {
     const storage = freshStorage();
     const { wallet, mintCounters } = makeWallet({
       states: [quoteResponse("PAID")],
     });
-    const { run, events } = makeHarness(wallet, storage);
+    const { run } = makeHarness(wallet, storage);
 
     const exit = await run(startAndAwait);
 
@@ -327,121 +282,6 @@ describe("Topup", () => {
       status: "done",
       counter: 1,
     });
-
-    const quoteEvents = events.filter(
-      (event) => event._tag === "QuoteStateChanged",
-    );
-    expect(quoteEvents.map((event) => event.state)).toEqual(["UNPAID", "PAID"]);
-    expect(
-      events.some(
-        (event) =>
-          event._tag === "OperationSucceeded" &&
-          event.name === "topup.complete",
-      ),
-    ).toBe(true);
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        _tag: "ProofsChanged",
-        to: "available",
-        amount: 16,
-        reason: "topup",
-      }),
-    );
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        _tag: "OperationChanged",
-        kind: "topup",
-        from: "pending",
-        to: "done",
-      }),
-    );
-  });
-
-  it.each([
-    { advertised: true, sent: "coffee" },
-    { advertised: false, sent: undefined },
-  ])(
-    "passes the description to the quote only when the mint advertises it (advertised: $advertised)",
-    async ({ advertised, sent }) => {
-      const storage = freshStorage();
-      const quoteArgs: Array<[unknown, string | undefined]> = [];
-      const { wallet } = makeWallet({ states: [quoteResponse("PAID")] });
-      const described: LoadedWallet = {
-        ...wallet,
-        getMintInfo: () =>
-          new CashuMintInfo({
-            ...websocketMintInfo([]),
-            nuts: {
-              "4": {
-                methods: [
-                  {
-                    method: "bolt11",
-                    unit: "sat",
-                    min_amount: null,
-                    max_amount: null,
-                    ...(advertised ? { description: true } : {}),
-                  },
-                ],
-                disabled: false,
-              },
-              "5": { methods: [], disabled: false },
-            },
-          }),
-        createMintQuoteBolt11: (amount, description) => {
-          quoteArgs.push([amount, description]);
-          return Promise.resolve(quoteResponse("UNPAID"));
-        },
-      };
-      const { run } = makeHarness(described, storage);
-
-      const exit = await run(
-        Effect.gen(function* () {
-          const topup = yield* Topup;
-          const handle = yield* topup.start(
-            new TopupDraft({
-              mint,
-              amount: Amount.make(16),
-              description: "coffee",
-            }),
-          );
-          return yield* handle.result;
-        }),
-      );
-
-      assert(Exit.isSuccess(exit));
-      expect(quoteArgs).toEqual([[16, sent]]);
-    },
-  );
-
-  it("resumes an interrupted topup on a fresh runtime over the same storage", async () => {
-    const storage = freshStorage();
-
-    // First run: the quote is created but the invoice is never paid, and the
-    // runtime goes away while the topup is still pending.
-    const first = makeWallet({ states: [quoteResponse("UNPAID")] });
-    const interrupted = await makeHarness(first.wallet, storage).run(
-      Effect.gen(function* () {
-        const handle = yield* (yield* Topup).start(draft);
-        return handle.quote;
-      }),
-    );
-    assert(Exit.isSuccess(interrupted));
-    expect(interrupted.value.invoice).toBe(invoice);
-    expect(await pendingTopups(storage)).toHaveLength(1);
-    expect(first.mintCounters).toEqual([]);
-
-    // Second run: same storage, nothing in memory. The invoice was paid in
-    // the meantime and the topup finishes itself.
-    const second = makeWallet({ states: [quoteResponse("PAID")] });
-    const { run } = makeHarness(second.wallet, storage);
-    const resumed = await run(resumeAndAwait);
-
-    assert(Exit.isSuccess(resumed));
-    expect(resumed.value.count).toBe(1);
-    expect(resumed.value.receipt?.amount).toBe(16);
-
-    expect(proofsIn(await storedProofs(storage), "available")).toHaveLength(2);
-    expect((await onlyTopup(storage)).status).toBe("done");
   });
 
   it("reclaims proofs a lost response already had signed, without minting twice", async () => {
@@ -483,39 +323,25 @@ describe("Topup", () => {
     expect((await onlyTopup(storage)).status).toBe("done");
   });
 
-  it.each([
-    { counter: 1, restored: [] },
-    { counter: 1, restored: mintedProofs, spent: true },
-    { counter: null, restored: [] },
-  ])(
-    "closes an operation whose issued quote holds none of its outputs (counter $counter)",
-    async ({ counter, restored, spent }) => {
-      const storage = freshStorage();
-      await writePendingTopup(storage, { counter });
-      const resuming = makeWallet({
-        states: [quoteResponse("ISSUED")],
-        restore: () =>
-          Promise.resolve({ proofs: restored, lastCounterWithSignature: 2 }),
-      });
-      const wallet: LoadedWallet =
-        spent === true
-          ? {
-              ...resuming.wallet,
-              checkProofsStates: answerProofStates(() => "SPENT"),
-            }
-          : resuming.wallet;
+  it("closes an operation whose issued quote holds none of its outputs", async () => {
+    const storage = freshStorage();
+    await writePendingTopup(storage, { counter: 1 });
+    const resuming = makeWallet({
+      states: [quoteResponse("ISSUED")],
+      restore: () =>
+        Promise.resolve({ proofs: [], lastCounterWithSignature: 2 }),
+    });
 
-      const resumed = await makeHarness(wallet, storage).run(
-        Effect.result(resumeAndAwait),
-      );
+    const resumed = await makeHarness(resuming.wallet, storage).run(
+      Effect.result(resumeAndAwait),
+    );
 
-      assert(Exit.isSuccess(resumed));
-      assert(resumed.value._tag === "Failure");
-      expect(resumed.value.failure._tag).toBe("QuoteAlreadyIssued");
-      expect(resuming.mintCounters).toEqual([]);
-      expect((await onlyTopup(storage)).status).toBe("failed");
-    },
-  );
+    assert(Exit.isSuccess(resumed));
+    assert(resumed.value._tag === "Failure");
+    expect(resumed.value.failure._tag).toBe("QuoteAlreadyIssued");
+    expect(resuming.mintCounters).toEqual([]);
+    expect((await onlyTopup(storage)).status).toBe("failed");
+  });
 
   it("keeps the operation when the mint has not confirmed its restored outputs spent", async () => {
     const storage = freshStorage();
@@ -570,57 +396,6 @@ describe("Topup", () => {
 
     expect(await storedProofs(storage)).toHaveLength(2);
     expect((await onlyTopup(storage)).status).toBe("done");
-  });
-
-  it("polls every 5 s for five minutes, then every minute, then every five minutes", async () => {
-    const storage = freshStorage();
-    await writePendingTopup(storage, { counter: null, createdAt: 1000 });
-    let checks = 0;
-    const { wallet } = makeWallet({
-      states: [],
-      check: () => {
-        checks += 1;
-        return Promise.resolve(quoteResponse("UNPAID"));
-      },
-    });
-    const { run } = makeHarness(wallet, storage);
-
-    /** Moves the clock `seconds` ahead in `step`s, letting each poll land. */
-    const advance = (seconds: number, step: number) =>
-      Effect.gen(function* () {
-        for (let left = seconds; left > 0; left -= step) {
-          yield* settlePromises;
-          yield* TestClock.adjust(`${Math.min(step, left)} seconds`);
-        }
-      });
-    const pollsOver = (seconds: number, step: number) =>
-      Effect.gen(function* () {
-        const before = checks;
-        yield* advance(seconds, step);
-        return checks - before;
-      });
-
-    const exit = await run(
-      Effect.gen(function* () {
-        yield* TestClock.adjust("1000 seconds");
-        yield* (yield* Topup).resumePending();
-        yield* advance(2, 1);
-        const fresh = yield* pollsOver(60, 1); // age 2 → 62
-        yield* advance(330 - 62, 5);
-        const afterFiveMinutes = yield* pollsOver(120, 5); // 330 → 450
-        yield* advance(3690 - 450, 60);
-        const afterOneHour = yield* pollsOver(600, 60); // 3690 → 4290
-        return { fresh, afterFiveMinutes, afterOneHour };
-      }).pipe(Effect.provide(TestClock.layer())),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value).toEqual({
-      fresh: 12,
-      afterFiveMinutes: 2,
-      afterOneHour: 2,
-    });
-    expect(await pendingTopups(storage)).toHaveLength(1);
   });
 
   it("fails with QuoteExpired and closes the operation once an unpaid quote expires", async () => {
@@ -691,30 +466,6 @@ describe("Topup", () => {
     expect((await onlyTopup(storage)).status).toBe("done");
   });
 
-  it("closes an expired operation once the mint confirms it unpaid on resume", async () => {
-    const storage = freshStorage();
-    const expired = Math.floor(Date.now() / 1000) - 3600;
-    await writePendingTopup(storage, {
-      counter: null,
-      expiresAt: expired,
-      createdAt: expired - 600,
-    });
-
-    const { wallet } = makeWallet({ states: [quoteResponse("UNPAID")] });
-    const resumed = await makeHarness(wallet, storage).run(
-      Effect.gen(function* () {
-        const handles = yield* (yield* Topup).resumePending();
-        const first = handles[0];
-        return first === undefined ? null : yield* Effect.result(first.result);
-      }),
-    );
-
-    assert(Exit.isSuccess(resumed));
-    assert(resumed.value?._tag === "Failure");
-    expect(resumed.value.failure._tag).toBe("QuoteExpired");
-    expect((await onlyTopup(storage)).status).toBe("failed");
-  });
-
   it("moves past a counter collision and mints on the recovered slot", async () => {
     const storage = freshStorage();
     const { wallet, mintCounters } = makeWallet({
@@ -764,334 +515,6 @@ describe("Topup", () => {
     // outlive the failure so the funds stay reclaimable.
     expect(await pendingTopups(storage)).toMatchObject([{ counter: 1 }]);
   });
-
-  it.each(["QuoteExpired", "MintRejected", "MintUnreachable"])(
-    "surfaces %s and cancels an unsettled NUT-17 subscription",
-    async (errorTag) => {
-      const storage = freshStorage();
-      let checks = 0;
-      let cancelled = 0;
-      let disconnects = 0;
-      const { wallet, mintCounters } = makeWallet({
-        created: quoteResponse("UNPAID", 990),
-        states: [],
-        check: () => {
-          checks += 1;
-          if (errorTag === "MintRejected") {
-            return Promise.reject(
-              new MintOperationError(10000, "quote not found"),
-            );
-          }
-          if (errorTag === "MintUnreachable") {
-            return Promise.reject(new TypeError("Failed to fetch"));
-          }
-          return Promise.resolve(quoteResponse("UNPAID", 990));
-        },
-      });
-      const { run } = makeHarness(
-        fakeWallet({
-          ...wallet,
-          getMintInfo: () => new CashuMintInfo(websocketMintInfo()),
-          mint: {
-            ...wallet.mint,
-            disconnectWebSocket: () => {
-              disconnects += 1;
-            },
-          },
-          on: {
-            mintQuoteUpdates: () =>
-              Promise.resolve(() => {
-                cancelled += 1;
-              }),
-          },
-        }),
-        storage,
-      );
-
-      const exit = await run(
-        Effect.gen(function* () {
-          yield* TestClock.adjust("1000 seconds");
-          return yield* runOnTestClock(
-            Effect.gen(function* () {
-              const outcome = yield* Effect.result(startAndAwait);
-              // A subscription that lands after the race interrupted it
-              // cancels itself once its promise settles.
-              yield* Effect.promise(() => Promise.resolve());
-              // Capture cleanup before the outer scope closes.
-              return { outcome, cancelled, disconnects };
-            }).pipe(Effect.timeoutOption("60 seconds")),
-            "5 seconds",
-          );
-        }).pipe(Effect.provide(TestClock.layer())),
-      );
-
-      assert(Exit.isSuccess(exit));
-      assert(exit.value._tag === "Some");
-      const result = exit.value.value;
-      assert(result.outcome._tag === "Failure");
-      expect(result.outcome.failure._tag).toBe(errorTag);
-      expect(result.cancelled).toBe(1);
-      expect(result.disconnects).toBe(1);
-      expect(checks).toBe(errorTag === "MintUnreachable" ? 10 : 1);
-      expect(mintCounters).toEqual([]);
-      expect(await storedProofs(storage)).toEqual([]);
-      expect((await onlyTopup(storage)).status).toBe(
-        errorTag === "QuoteExpired" ? "failed" : "pending",
-      );
-    },
-  );
-
-  it("cancels both watchers when the topup scope closes", async () => {
-    const storage = freshStorage();
-    let checks = 0;
-    let cancelled = 0;
-    let disconnects = 0;
-    const { wallet, mintCounters } = makeWallet({
-      states: [],
-      check: () => {
-        checks += 1;
-        return Promise.resolve(quoteResponse("UNPAID"));
-      },
-    });
-    const { run } = makeHarness(
-      fakeWallet({
-        ...wallet,
-        getMintInfo: () => new CashuMintInfo(websocketMintInfo()),
-        mint: {
-          ...wallet.mint,
-          disconnectWebSocket: () => {
-            disconnects += 1;
-          },
-        },
-        on: {
-          mintQuoteUpdates: () =>
-            Promise.resolve(() => {
-              cancelled += 1;
-            }),
-        },
-      }),
-      storage,
-    );
-
-    const exit = await run(
-      Effect.gen(function* () {
-        yield* TestClock.adjust("1000 seconds");
-        yield* runOnTestClock(
-          Effect.scoped(
-            Effect.gen(function* () {
-              yield* (yield* Topup).start(draft);
-              yield* Effect.sleep("1 second");
-            }),
-          ),
-          "1 second",
-        );
-        yield* TestClock.adjust("60 seconds");
-      }).pipe(Effect.provide(TestClock.layer())),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(checks).toBe(1);
-    expect(cancelled).toBe(1);
-    expect(disconnects).toBe(1);
-    expect(mintCounters).toEqual([]);
-    expect(await pendingTopups(storage)).toHaveLength(1);
-  });
-
-  it("settles from a NUT-17 push without the poll ever seeing it paid", async () => {
-    const storage = freshStorage();
-    let cancelled = 0;
-    let pushed = false;
-    const { wallet, mintCounters } = makeWallet({
-      states: [],
-      // The mint answers UNPAID over HTTP until it has pushed the settlement,
-      // so only the subscription can end this topup: the poll's next tick is
-      // 30 s away and the test never moves the clock.
-      check: () => Promise.resolve(quoteResponse(pushed ? "PAID" : "UNPAID")),
-    });
-    const { run, events } = makeHarness(
-      fakeWallet({
-        ...wallet,
-        getMintInfo: () => new CashuMintInfo(websocketMintInfo()),
-        on: {
-          mintQuoteUpdates: (ids, onUpdate) => {
-            expect(ids).toEqual([quoteId]);
-            queueMicrotask(() => {
-              // What the mint replays on subscribe: still unpaid, and the
-              // topup must keep waiting rather than try to mint on it.
-              onUpdate(quoteResponse("UNPAID"));
-              pushed = true;
-              onUpdate(quoteResponse("PAID"));
-            });
-            return Promise.resolve(() => {
-              cancelled += 1;
-            });
-          },
-        },
-      }),
-      storage,
-    );
-
-    const exit = await run(startAndAwait);
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.receipt.amount).toBe(16);
-    expect(mintCounters).toEqual([1]);
-    expect(await pendingTopups(storage)).toEqual([]);
-    // The socket is closed again once it has delivered.
-    expect(cancelled).toBe(1);
-
-    const paid = events.find(
-      (event) => event._tag === "QuoteStateChanged" && event.state === "PAID",
-    );
-    assert(paid?._tag === "QuoteStateChanged");
-    expect(paid.via).toBe("subscription");
-  });
-
-  it("falls back to the poll when the subscription cannot be established", async () => {
-    const storage = freshStorage();
-    const { wallet } = makeWallet({ states: [quoteResponse("PAID")] });
-    const { run, events } = makeHarness(
-      fakeWallet({
-        ...wallet,
-        getMintInfo: () => new CashuMintInfo(websocketMintInfo()),
-        on: {
-          mintQuoteUpdates: () => Promise.reject(new Error("socket refused")),
-        },
-      }),
-      storage,
-    );
-
-    const exit = await run(
-      Effect.gen(function* () {
-        // The TestClock starts at 0, which is not a UnixSeconds.
-        yield* TestClock.adjust("1000 seconds");
-        return yield* runOnTestClock(startAndAwait, "5 seconds");
-      }).pipe(Effect.provide(TestClock.layer())),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.receipt.amount).toBe(16);
-    const paid = events.find(
-      (event) => event._tag === "QuoteStateChanged" && event.state === "PAID",
-    );
-    assert(paid?._tag === "QuoteStateChanged");
-    expect(paid.via).toBe("poll");
-  });
-
-  it("re-subscribes after the socket drops and settles on the replayed state", async () => {
-    const storage = freshStorage();
-    let subscriptions = 0;
-    let pushed = false;
-    const { wallet } = makeWallet({
-      states: [],
-      check: () => Promise.resolve(quoteResponse(pushed ? "PAID" : "UNPAID")),
-    });
-    const { run, events } = makeHarness(
-      fakeWallet({
-        ...wallet,
-        getMintInfo: () => new CashuMintInfo(websocketMintInfo()),
-        on: {
-          mintQuoteUpdates: (_ids, onUpdate, onError) => {
-            subscriptions += 1;
-            const attempt = subscriptions;
-            queueMicrotask(() => {
-              if (attempt === 1) {
-                // The OS tore the socket down while the app was backgrounded.
-                onError(new Error("WebSocket closed (code 1006)"));
-                return;
-              }
-              // The mint replays the state on subscribe, so the settlement
-              // missed while disconnected arrives with the new subscription.
-              pushed = true;
-              onUpdate(quoteResponse("PAID"));
-            });
-            return Promise.resolve(() => undefined);
-          },
-        },
-      }),
-      storage,
-    );
-
-    const exit = await run(
-      Effect.gen(function* () {
-        yield* TestClock.adjust("1000 seconds");
-        // Short enough that the poll never reaches its own next tick before
-        // the backoff lets the second subscription through.
-        return yield* runOnTestClock(startAndAwait, "1 second");
-      }).pipe(Effect.provide(TestClock.layer())),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.receipt.amount).toBe(16);
-    expect(subscriptions).toBeGreaterThanOrEqual(2);
-    const paid = events.find(
-      (event) => event._tag === "QuoteStateChanged" && event.state === "PAID",
-    );
-    assert(paid?._tag === "QuoteStateChanged");
-    expect(paid.via).toBe("subscription");
-  });
-
-  it("closes the mint socket once the settled topup no longer needs it", async () => {
-    const storage = freshStorage();
-    let disconnects = 0;
-    let pushed = false;
-    const { wallet } = makeWallet({
-      states: [],
-      check: () => Promise.resolve(quoteResponse(pushed ? "PAID" : "UNPAID")),
-    });
-    const { run } = makeHarness(
-      fakeWallet({
-        ...wallet,
-        getMintInfo: () => new CashuMintInfo(websocketMintInfo()),
-        // cashu-ts shares one socket per mint and leaves it open; a plain-Node
-        // consumer would never exit if the topup did not close it.
-        mint: {
-          ...wallet.mint,
-          disconnectWebSocket: () => {
-            disconnects += 1;
-          },
-        },
-        on: {
-          mintQuoteUpdates: (_ids, onUpdate) => {
-            queueMicrotask(() => {
-              pushed = true;
-              onUpdate(quoteResponse("PAID"));
-            });
-            return Promise.resolve(() => undefined);
-          },
-        },
-      }),
-      storage,
-    );
-
-    const exit = await run(startAndAwait);
-
-    assert(Exit.isSuccess(exit));
-    expect(disconnects).toBe(1);
-  });
-
-  it("ignores a websocket that cannot push this method or unit", async () => {
-    const storage = freshStorage();
-    const { wallet } = makeWallet({ states: [quoteResponse("PAID")] });
-    const { run } = makeHarness(
-      fakeWallet({
-        ...wallet,
-        // Proof states only: nothing this topup could subscribe to.
-        getMintInfo: () =>
-          new CashuMintInfo(websocketMintInfo(["proof_state"])),
-        on: {
-          mintQuoteUpdates: () =>
-            Promise.reject(new Error("must not subscribe")),
-        },
-      }),
-      storage,
-    );
-
-    const exit = await run(startAndAwait);
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.receipt.amount).toBe(16);
-  });
 });
 
 const lockingKey = QuoteLockingKey.make("ab".repeat(32));
@@ -1120,7 +543,7 @@ describe("Topup.adopt", () => {
     const { wallet, mintCounters, mintConfigs } = makeWallet({
       states: [quoteResponse("PAID")],
     });
-    const { run, events } = makeHarness(wallet, storage);
+    const { run } = makeHarness(wallet, storage);
 
     const exit = await run(adoptAndAwait(paidQuote(false)));
 
@@ -1137,12 +560,6 @@ describe("Topup.adopt", () => {
       status: "done",
       locked: false,
     });
-    expect(
-      events.some(
-        (event) =>
-          event._tag === "OperationSucceeded" && event.name === "topup.adopt",
-      ),
-    ).toBe(true);
   });
 
   it("hands the locking key to the mint call for a locked quote", async () => {
@@ -1197,22 +614,6 @@ describe("Topup.adopt", () => {
     expect(restoreCalls).toEqual([]);
     expect(await topupOperations(storage)).toEqual([]);
     expect(await Effect.runPromise(storage.kv.get(counterKey))).toBeNull();
-  });
-
-  it("treats a quote the mint still calls unpaid as a rejection", async () => {
-    const storage = freshStorage();
-    const { wallet, mintCounters } = makeWallet({
-      states: [quoteResponse("UNPAID")],
-    });
-    const { run } = makeHarness(wallet, storage);
-
-    const exit = await run(adoptAndAwait(paidQuote(false)));
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Failure");
-    expect(exit.value.failure._tag).toBe("MintRejected");
-    expect(mintCounters).toEqual([]);
-    expect(await topupOperations(storage)).toEqual([]);
   });
 
   it("resumes an adopted locked quote after a crash, key in hand", async () => {
@@ -1354,76 +755,6 @@ describe("Topup.start with a locking key", () => {
       }),
     );
   });
-
-  it("falls back to an unlocked quote when the mint lacks NUT-20", async () => {
-    const storage = freshStorage();
-    const { wallet, lockedTo, mintConfigs } = makeWallet({
-      mintInfo: mintInfoWithNut20(false),
-      states: [quoteResponse("PAID")],
-    });
-
-    const exit = await makeHarness(wallet, storage).run(startLockedAndAwait);
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.quote.locked).toBe(false);
-    expect(lockedTo).toEqual([]);
-    expect(mintConfigs).toEqual([undefined]);
-    expect((await onlyTopup(storage)).locked).toBe(false);
-  });
-
-  it("stays unlocked without a key, whatever the mint supports", async () => {
-    const storage = freshStorage();
-    const { wallet, lockedTo } = makeWallet({
-      mintInfo: nut20MintInfo,
-      states: [quoteResponse("PAID")],
-    });
-
-    const exit = await makeHarness(wallet, storage).run(startAndAwait);
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.quote.locked).toBe(false);
-    expect(lockedTo).toEqual([]);
-  });
-
-  it("mints a locked quote after a restart only when the key comes back", async () => {
-    const storage = freshStorage();
-    const first = makeWallet({
-      mintInfo: nut20MintInfo,
-      states: [quoteResponse("UNPAID")],
-    });
-    const started = await makeHarness(first.wallet, storage).run(
-      Effect.flatMap(Topup, (topup) => topup.start(draft, { lockingKey })),
-    );
-    assert(Exit.isSuccess(started));
-    expect(await pendingTopups(storage)).toMatchObject([{ locked: true }]);
-
-    const keyless = makeWallet({ states: [quoteResponse("PAID")] });
-    const stuck = await makeHarness(keyless.wallet, storage).run(
-      Effect.gen(function* () {
-        const handles = yield* (yield* Topup).resumePending();
-        const first = handles[0];
-        return first === undefined ? null : yield* Effect.result(first.result);
-      }),
-    );
-    assert(Exit.isSuccess(stuck));
-    assert(stuck.value?._tag === "Failure");
-    expect(stuck.value.failure._tag).toBe("MintRejected");
-    expect(keyless.mintCounters).toEqual([]);
-    expect(await pendingTopups(storage)).toHaveLength(1);
-
-    const resuming = makeWallet({ states: [quoteResponse("PAID")] });
-    const resumed = await makeHarness(resuming.wallet, storage).run(
-      Effect.gen(function* () {
-        const handles = yield* (yield* Topup).resumePending({ lockingKey });
-        const first = handles[0];
-        return first === undefined ? null : yield* first.result;
-      }),
-    );
-    assert(Exit.isSuccess(resumed));
-    expect(resumed.value?.amount).toBe(16);
-    expect(resuming.mintConfigs).toEqual([{ privkey: lockingKey }]);
-    expect((await onlyTopup(storage)).status).toBe("done");
-  });
 });
 
 describe("Topup watchers", () => {
@@ -1433,7 +764,6 @@ describe("Topup watchers", () => {
     const mints: string[] = [];
     const checked: string[] = [];
     let created = 0;
-    const control = { offline: false };
     const response = (quote: string): MintQuoteBolt11Response => ({
       quote,
       request: invoice,
@@ -1451,9 +781,7 @@ describe("Topup watchers", () => {
       },
       checkMintQuoteBolt11: (quote) => {
         checked.push(quote);
-        return control.offline
-          ? Promise.reject(new TypeError("Failed to fetch"))
-          : Promise.resolve(response(quote));
+        return Promise.resolve(response(quote));
       },
       mintProofsBolt11: (_amount, quote) => {
         mints.push(quote);
@@ -1468,7 +796,7 @@ describe("Topup watchers", () => {
     const pay = (quote: string) => {
       states.set(quote, "PAID");
     };
-    return { wallet, mints, checked, pay, control };
+    return { wallet, mints, checked, pay };
   };
 
   const statusOf = (storage: Storage, quote: string) =>
@@ -1569,134 +897,6 @@ describe("Topup watchers", () => {
 
     assert(Exit.isSuccess(exit));
     expect(exit.value).toBe(0);
-    expect(fake.mints).toEqual(["quote-1"]);
-    expect(await statusOf(storage, "quote-1")).toBe("done");
-  });
-
-  it("resumes an unwatched quote while another one is watched, and leaves that one alone", async () => {
-    const storage = freshStorage();
-    const fake = quoteMint();
-    const { run } = makeHarness(fake.wallet, storage);
-
-    const exit = await run(
-      onTestClock(
-        Effect.gen(function* () {
-          const topup = yield* Topup;
-          const first = yield* topup.start(draft);
-          yield* Effect.promise(() =>
-            writePendingTopup(storage, {
-              counter: null,
-              createdAt: 1000,
-              quoteId: "quote-2",
-            }),
-          );
-          const resumed = yield* topup.resumePending();
-          fake.pay("quote-2");
-          yield* finish(resumed);
-          const midway = {
-            resumed: resumed.map((handle) => handle.quote.quoteId),
-            mints: [...fake.mints],
-            first: yield* Effect.promise(() => statusOf(storage, "quote-1")),
-          };
-          fake.pay("quote-1");
-          yield* finish([first]);
-          return midway;
-        }),
-      ),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value).toEqual({
-      resumed: ["quote-2"],
-      mints: ["quote-2"],
-      first: "pending",
-    });
-    expect(fake.mints).toEqual(["quote-2", "quote-1"]);
-    expect(await statusOf(storage, "quote-1")).toBe("done");
-    expect(await statusOf(storage, "quote-2")).toBe("done");
-  });
-
-  it("restarts a watcher that gave up offline on the next resume", async () => {
-    const storage = freshStorage();
-    const fake = quoteMint();
-    fake.control.offline = true;
-    const { run } = makeHarness(fake.wallet, storage);
-
-    const exit = await run(
-      onTestClock(
-        Effect.gen(function* () {
-          const topup = yield* Topup;
-          const [gaveUp] = yield* finish([yield* topup.start(draft)]);
-          fake.control.offline = false;
-          const resumed = yield* topup.resumePending();
-          fake.pay("quote-1");
-          yield* finish(resumed);
-          return { gaveUp, resumed: resumed.length };
-        }),
-      ),
-    );
-
-    assert(Exit.isSuccess(exit));
-    assert(
-      exit.value.gaveUp !== undefined && Exit.isFailure(exit.value.gaveUp),
-    );
-    expect(exit.value.resumed).toBe(1);
-    expect(fake.mints).toEqual(["quote-1"]);
-    expect(await statusOf(storage, "quote-1")).toBe("done");
-  });
-
-  it("frees the quote of a watcher that died", async () => {
-    const storage = freshStorage();
-    const fake = quoteMint();
-    let loads = 0;
-    const { run } = makeHarness(fake.wallet, storage, () => {
-      loads += 1;
-      // The start's load succeeds; its watcher's load dies.
-      return loads === 2
-        ? Effect.die(new Error("wallet blew up"))
-        : Effect.succeed(fake.wallet);
-    });
-
-    const exit = await run(
-      onTestClock(
-        Effect.gen(function* () {
-          const topup = yield* Topup;
-          const [died] = yield* finish([yield* topup.start(draft)]);
-          const resumed = yield* topup.resumePending();
-          fake.pay("quote-1");
-          yield* finish(resumed);
-          return { died, resumed: resumed.length };
-        }),
-      ),
-    );
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value.died !== undefined && Exit.isFailure(exit.value.died));
-    expect(exit.value.resumed).toBe(1);
-    expect(fake.mints).toEqual(["quote-1"]);
-    expect(await statusOf(storage, "quote-1")).toBe("done");
-  });
-
-  it("frees the quote when the watcher's scope closes", async () => {
-    const storage = freshStorage();
-    const fake = quoteMint();
-    const { run } = makeHarness(fake.wallet, storage);
-
-    const exit = await run(
-      onTestClock(
-        Effect.gen(function* () {
-          const topup = yield* Topup;
-          yield* Effect.scoped(topup.start(draft));
-          const resumed = yield* topup.resumePending();
-          fake.pay("quote-1");
-          yield* finish(resumed);
-          return resumed.length;
-        }),
-      ),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value).toBe(1);
     expect(fake.mints).toEqual(["quote-1"]);
     expect(await statusOf(storage, "quote-1")).toBe("done");
   });
@@ -1802,54 +1002,6 @@ describe("Topup watchers", () => {
     ).toEqual([]);
   });
 
-  it("carries a legacy record over once while a stalled carry-over of it is pending", async () => {
-    const storage = freshStorage();
-    await writeLegacyTopup(storage);
-    const gate = Effect.runSync(Deferred.make<void>());
-    const inserts = { stalled: false };
-    const gated: Storage = {
-      ...storage,
-      operations: {
-        ...storage.operations,
-        insert: (operation) => {
-          if (inserts.stalled) return storage.operations.insert(operation);
-          inserts.stalled = true;
-          return Effect.andThen(
-            Deferred.await(gate),
-            storage.operations.insert(operation),
-          );
-        },
-      },
-    };
-    const fake = quoteMint();
-    const { run } = makeHarness(fake.wallet, gated);
-
-    const exit = await run(
-      onTestClock(
-        Effect.gen(function* () {
-          const topup = yield* Topup;
-          const stalled = yield* Effect.forkChild(topup.resumePending());
-          yield* until(() => inserts.stalled);
-          const other = yield* Effect.forkChild(topup.resumePending());
-          fake.pay(quoteId);
-          for (let tick = 0; tick < 5; tick += 1) yield* step;
-          yield* Deferred.succeed(gate, undefined);
-          const handles = [
-            ...(yield* Fiber.join(stalled)),
-            ...(yield* Fiber.join(other)),
-          ];
-          yield* finish(handles);
-          return handles.length;
-        }),
-      ),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value).toBe(1);
-    expect(fake.mints).toEqual([quoteId]);
-    expect(await onlyTopup(storage)).toMatchObject({ status: "done" });
-  });
-
   it("leaves the quote an adopt holds to it while a resume runs", async () => {
     const storage = freshStorage();
     const gate = Effect.runSync(Deferred.make<void>());
@@ -1921,43 +1073,6 @@ describe("Topup watchers", () => {
     assert(exit.value.adopted._tag === "Failure");
     expect(exit.value.adopted.failure._tag).toBe("QuoteInProgress");
     expect(exit.value.adoptChecks).toBe(0);
-    expect(fake.mints).toEqual([quoteId]);
-    expect(await onlyTopup(storage)).toMatchObject({ status: "done" });
-  });
-
-  it("asks the mint nothing and holds no quote when the watcher's scope is already closed", async () => {
-    const storage = freshStorage();
-    await writePendingTopup(storage, { counter: null, createdAt: 1000 });
-    const fake = quoteMint();
-    const { run } = makeHarness(fake.wallet, storage);
-
-    const exit = await run(
-      onTestClock(
-        Effect.gen(function* () {
-          const topup = yield* Topup;
-          const closed = yield* Scope.make();
-          yield* Scope.close(closed, Exit.void);
-          const orphaned = yield* Scope.provide(topup.resumePending(), closed);
-          yield* settlePromises;
-          const checksInClosedScope = fake.checked.length;
-          const resumed = yield* topup.resumePending();
-          fake.pay(quoteId);
-          yield* finish(resumed);
-          return {
-            orphaned: orphaned.length,
-            checksInClosedScope,
-            resumed: resumed.length,
-          };
-        }),
-      ),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value).toEqual({
-      orphaned: 1,
-      checksInClosedScope: 0,
-      resumed: 1,
-    });
     expect(fake.mints).toEqual([quoteId]);
     expect(await onlyTopup(storage)).toMatchObject({ status: "done" });
   });

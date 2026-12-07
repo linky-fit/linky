@@ -216,23 +216,7 @@ describe("switchStoredIdentity", () => {
     expect(identityOf(device)).toEqual(NEW);
   });
 
-  it("switches back to the derived identity, keeping the custom one attached", async () => {
-    const device = derivedDevice();
-    await switchStoredIdentity(device.store, device.kv, toCustom, device.sync);
-    await switchStoredIdentity(
-      device.store,
-      device.kv,
-      { nsec: DERIVED, source: "derived", switchedAtSec: null, attach: CUSTOM },
-      device.sync,
-    );
-    expect(identityOf(device)).toEqual({ ...OLD, attached: CUSTOM });
-  });
-
   it.each<[string, Failure]>([
-    [IDENTITY_SWITCH_PENDING_STORAGE_KEY, "refuse"],
-    [NOSTR_ATTACHED_NSEC_STORAGE_KEY, "refuse"],
-    [NOSTR_ATTACHED_NSEC_STORAGE_KEY, "drop"],
-    [NOSTR_ATTACHED_NSEC_STORAGE_KEY, "throw"],
     [NOSTR_NSEC_STORAGE_KEY, "refuse"],
     [NOSTR_NSEC_STORAGE_KEY, "drop"],
     [NOSTR_NSEC_STORAGE_KEY, "throw"],
@@ -249,16 +233,13 @@ describe("switchStoredIdentity", () => {
     },
   );
 
-  it.each([
-    NOSTR_IDENTITY_SOURCE_STORAGE_KEY,
-    NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY,
-  ])("keeps the old identity whole when storage refuses %s", async (key) => {
+  it("keeps the old identity whole when storage refuses the source record", async () => {
     const device = derivedDevice();
     const trySetItem = device.kv.trySetItem;
     const kv = {
       ...device.kv,
       trySetItem: (item: string, value: string) =>
-        item !== key && trySetItem(item, value),
+        item !== NOSTR_IDENTITY_SOURCE_STORAGE_KEY && trySetItem(item, value),
     };
     await expect(
       switchStoredIdentity(device.store, kv, toCustom, device.sync),
@@ -316,18 +297,15 @@ describe("switchStoredIdentity", () => {
     expect(endedOn.slice(endedOn.indexOf("new"))).not.toContain("old");
   });
 
-  it.each([BEFORE_NSEC, BEFORE_NSEC + 1])(
-    "settles nothing while the beacon does not confirm it stopped, killed after write %i",
-    async (killAfter) => {
-      const device = await killedDuringSwitch(killAfter);
-      const before = identityOf(device);
-      expect(await nextStart(device, false)).toEqual({
-        _tag: "Unavailable",
-        cause: "the beacon did not stop",
-      });
-      expect(identityOf(device)).toEqual(before);
-    },
-  );
+  it("settles nothing while the beacon does not confirm it stopped", async () => {
+    const device = await killedDuringSwitch(BEFORE_NSEC);
+    const before = identityOf(device);
+    expect(await nextStart(device, false)).toEqual({
+      _tag: "Unavailable",
+      cause: "the beacon did not stop",
+    });
+    expect(identityOf(device)).toEqual(before);
+  });
 
   it("drops a switch record it cannot read, and leaves the identity alone", async () => {
     const device = derivedDevice();

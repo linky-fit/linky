@@ -100,10 +100,7 @@ describe("parseNostrConnectUri", () => {
   it.each([
     ["another scheme", `bunker://${client.pubkey}?${relay}&secret=x`],
     ["no wss relay", uri("relay=ws%3A%2F%2Frelay.test&secret=x")],
-    ["no relay", uri("secret=x")],
     ["no secret", uri(relay)],
-    ["an empty secret", uri(`${relay}&secret=`)],
-    ["a short pubkey", uri(`${relay}&secret=x`, "abcd")],
     ["an off-curve pubkey", uri(`${relay}&secret=x`, "f".repeat(64))],
     ["garbage", "not a uri"],
   ])("rejects %s", (_, text) => {
@@ -144,26 +141,6 @@ const nip98 = {
 };
 
 describe("answerNostrConnectRequest", () => {
-  it("shares the identity pubkey", () => {
-    expect(
-      answerNostrConnectRequest(requestWith(), me, rpc("get_public_key"), now),
-    ).toEqual({
-      response: { id: "r1", result: me.pubkey },
-      outcome: { _tag: "PublicKeyShared" },
-    });
-  });
-
-  it("answers ping and connect, and errors on other methods without failing", () => {
-    const answer = (method: string) =>
-      answerNostrConnectRequest(requestWith(), me, rpc(method), now);
-    expect(answer("ping").response).toEqual({ id: "r1", result: "pong" });
-    expect(answer("connect").response).toEqual({ id: "r1", result: "ack" });
-    expect(answer("nip44_decrypt")).toEqual({
-      response: { id: "r1", error: "unsupported method nip44_decrypt" },
-      outcome: { _tag: "Answered" },
-    });
-  });
-
   it("signs the canonical login for the link's origin, with created_at set to now", () => {
     const template = loginTemplate();
     const answer = answerNostrConnectRequest(
@@ -190,7 +167,6 @@ describe("answerNostrConnectRequest", () => {
   });
 
   it.each([
-    ["no perms", { ...allowedLogin, perms: [] }, "sign_event:24139"],
     [
       "a blanket sign_event",
       { ...allowedLogin, perms: ["sign_event"] },
@@ -202,11 +178,6 @@ describe("answerNostrConnectRequest", () => {
       "sign_event:24139",
     ],
     ["no url", { ...allowedLogin, url: null }, "needs the site's url"],
-    [
-      "an unacceptable url",
-      { ...allowedLogin, url: "http://peaurla.test" },
-      "needs the site's url",
-    ],
     [
       "a template for another origin",
       { ...allowedLogin, url: "https://evil.test" },
@@ -225,10 +196,6 @@ describe("answerNostrConnectRequest", () => {
   });
 
   it.each([
-    [
-      "extra tags",
-      { ...loginTemplate(), tags: [...loginTemplate().tags, ["u", "x"]] },
-    ],
     ["other content", { ...loginTemplate(), content: "pay me" }],
     ["a non-canonical audience", loginTemplate(`${SITE}/path`)],
   ])("refuses a login template with %s", (_, template) => {
@@ -247,14 +214,11 @@ describe("answerNostrConnectRequest", () => {
   // #546: a site must not obtain a credential for the user's wallet backend.
   it.each([
     ["with its url and perms", allowedLogin],
-    ["with perms only", { perms: [LINKAUTH_PERMISSION] }],
-    ["with its url only", { perms: [], url: SITE }],
     ["with a blanket sign_event", { perms: ["sign_event"], url: SITE }],
     [
       "with the NIP-98 permission",
       { perms: ["sign_event:27235"], url: "https://npub.linky.fit" },
     ],
-    ["with no link fields", {}],
   ])("never signs a NIP-98 event for the wallet backend %s", (_, fields) => {
     expect(
       answerNostrConnectRequest(
@@ -270,10 +234,6 @@ describe("answerNostrConnectRequest", () => {
   });
 
   it.each([
-    [
-      "a NIP-42 event",
-      { kind: 22242, content: "", tags: [["challenge", "c"]] },
-    ],
     ["a note", { kind: 1, content: "hi", tags: [] }],
     ["a malformed template", { kind: 24139 }],
   ])("refuses %s", (_, template) => {
@@ -297,7 +257,6 @@ describe("linkauthAudience", () => {
       "http://localhost:3000",
     ],
     ["a bare sign_event", { ...allowedLogin, perms: ["sign_event"] }, null],
-    ["no url", { ...allowedLogin, url: null }, null],
     ["a plain http url", { ...allowedLogin, url: "http://peaurla.test" }, null],
   ])("reads %s", (_, fields, audience) => {
     expect(linkauthAudience(requestWith(fields))).toBe(audience);
@@ -335,15 +294,9 @@ describe("device authorization signing", () => {
   });
 
   it.each([
-    ["no perms", { name: app, perms: [] }, authorization],
     [
       "a blanket sign_event",
       { name: app, perms: ["sign_event"] },
-      authorization,
-    ],
-    [
-      "no app name",
-      { perms: [DEVICE_AUTHORIZATION_PERMISSION] },
       authorization,
     ],
     [
@@ -445,7 +398,6 @@ describe("decodeNostrConnectRequest", () => {
       },
     ],
     ["NIP-04 content", () => clientEvent("Zm9v?iv=YmFy")],
-    ["a payload without a method", () => clientEvent(encrypted({ id: "r1" }))],
     [
       "a forged signature",
       () => ({

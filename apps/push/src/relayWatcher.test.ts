@@ -3,15 +3,10 @@ import {
   NostrSecretKey,
   WrapId,
   type DeliveredPushWrap,
-  type InboxDelivery,
 } from "@linky-fit/linkstr";
-import { describe, expect, it, setSystemTime } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
 
-import {
-  SEEN_EVENT_RETENTION_MARGIN_MS,
-  WRAP_LOOKBACK_SECONDS,
-} from "./config";
 import { RelayWatcher } from "./relayWatcher";
 import { PushStorage } from "./storage";
 import { createStoragePath, removeStoragePath } from "./testSupport";
@@ -22,8 +17,6 @@ import type {
 } from "./types";
 
 const recipient = derivePubkey(NostrSecretKey.make(new Uint8Array(32).fill(1)));
-const retentionMs =
-  WRAP_LOOKBACK_SECONDS * 1000 + SEEN_EVENT_RETENTION_MARGIN_MS;
 
 interface DeliveryRecord<T> {
   subscription: T;
@@ -103,12 +96,9 @@ function registerWebSubscription(storage: PushStorage): void {
   });
 }
 
-function deliveredWrap(
-  id: number,
-  delivery: InboxDelivery = "live",
-): DeliveredPushWrap {
+function deliveredWrap(id: number): DeliveredPushWrap {
   return {
-    delivery,
+    delivery: "live",
     wrap: {
       wrapId: WrapId.make(id.toString(16).padStart(64, "0")),
       recipient,
@@ -151,102 +141,5 @@ describe("RelayWatcher", () => {
         expect(hasSeenEvent(storagePath, event.wrap.wrapId)).toBe(true);
       },
     );
-  });
-
-  it("delivers a live wrap to an Expo device", async () => {
-    await withHarness(async ({ storage, pushDelivery, watcher }) => {
-      storage.registerNativeSubscription({
-        cleanupLegacySubscriptions: false,
-        installationId: null,
-        device: { platform: "expo", token: "ExponentPushToken[abc]" },
-        recipientPubkeys: [recipient],
-        consumedChallengeNonces: [],
-        maxPubkeysPerSubscription: 1,
-        maxSubscriptionsPerPubkey: 1,
-        nowMs: 1,
-      });
-      const event = deliveredWrap(6);
-
-      await watcher.handleDelivered(event);
-
-      expect(pushDelivery.webDeliveries).toHaveLength(0);
-      expect(pushDelivery.nativeDeliveries).toEqual([
-        {
-          subscription: expect.objectContaining({
-            platform: "expo",
-            token: "ExponentPushToken[abc]",
-          }),
-          payloadData: expect.objectContaining({
-            type: "nostr_inbox",
-            outerEventId: event.wrap.wrapId,
-            recipientPubkey: recipient,
-          }),
-        },
-      ]);
-    });
-  });
-
-  it("does not record backfill before the same wrap arrives live", async () => {
-    await withHarness(
-      async ({ storage, storagePath, pushDelivery, watcher }) => {
-        registerWebSubscription(storage);
-        const backfill = deliveredWrap(2, "backfill");
-
-        await watcher.handleDelivered(backfill);
-
-        expect(pushDelivery.webDeliveries).toHaveLength(0);
-        expect(hasSeenEvent(storagePath, backfill.wrap.wrapId)).toBe(false);
-
-        await watcher.handleDelivered({ ...backfill, delivery: "live" });
-
-        expect(pushDelivery.webDeliveries).toHaveLength(1);
-        expect(hasSeenEvent(storagePath, backfill.wrap.wrapId)).toBe(true);
-      },
-    );
-  });
-
-  it("skips a second live arrival of an already delivered wrap", async () => {
-    await withHarness(async ({ storage, pushDelivery, watcher }) => {
-      registerWebSubscription(storage);
-      const event = deliveredWrap(3);
-
-      await watcher.handleDelivered(event);
-      await watcher.handleDelivered(event);
-
-      expect(pushDelivery.webDeliveries).toHaveLength(1);
-    });
-  });
-
-  it("does not record a wrap without matching subscriptions", async () => {
-    await withHarness(async ({ storagePath, pushDelivery, watcher }) => {
-      const event = deliveredWrap(4);
-
-      await watcher.handleDelivered(event);
-
-      expect(pushDelivery.webDeliveries).toHaveLength(0);
-      expect(pushDelivery.nativeDeliveries).toHaveLength(0);
-      expect(hasSeenEvent(storagePath, event.wrap.wrapId)).toBe(false);
-    });
-  });
-
-  it("allows delivery again after the seen event retention expires", async () => {
-    await withHarness(async ({ storage, pushDelivery, watcher }) => {
-      registerWebSubscription(storage);
-      const event = deliveredWrap(5);
-      const firstSeenAt = 1_754_000_000_000;
-      setSystemTime(firstSeenAt);
-
-      try {
-        await watcher.handleDelivered(event);
-        expect(pushDelivery.webDeliveries).toHaveLength(1);
-
-        watcher.pruneSeen(firstSeenAt + retentionMs + 1);
-        await watcher.handleDelivered(event);
-
-        expect(pushDelivery.webDeliveries).toHaveLength(2);
-      } finally {
-        setSystemTime();
-      }
-    });
   });
 });

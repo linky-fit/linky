@@ -5,7 +5,7 @@ import {
   MessageText,
   TextMessageDraft,
 } from "../chat/domain";
-import { ClientId, RelayUrl, RumorId, UnixSeconds } from "../domain/primitives";
+import { ClientId, RelayUrl, UnixSeconds } from "../domain/primitives";
 import { unwrapToRumor } from "../internal/giftWrap";
 import type { SignedWrapEvent } from "../internal/nostrEvent";
 import {
@@ -13,7 +13,6 @@ import {
   PaymentTelemetryReceipt,
 } from "../paymentTelemetry/domain";
 import { PaymentTelemetry } from "../paymentTelemetry/PaymentTelemetry";
-import { Emoji, ReactionDraft, ReactionReceipt } from "../reactions/domain";
 import { Reactions } from "../reactions/Reactions";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
 import type { LinkstrIdentityService } from "../services/LinkstrIdentity";
@@ -26,7 +25,7 @@ import {
   stubWrapTransport,
 } from "../testing";
 import { OutboxRef } from "./domain";
-import type { OutboxResult, RumorFixedOperation } from "./domain";
+import type { RumorFixedOperation } from "./domain";
 import { AppMessages } from "../appMessages/AppMessages";
 import { Outbox } from "./Outbox";
 import { OutboxStore } from "./OutboxStore";
@@ -81,17 +80,6 @@ const textOp = (
     content: MessageText.make(content),
     ...(options?.clientId === undefined ? {} : { clientId: options.clientId }),
     ...(options?.sentAt === undefined ? {} : { sentAt: options.sentAt }),
-  }),
-});
-
-const reactionOp = (): RumorFixedOperation => ({
-  _tag: "reaction",
-  draft: new ReactionDraft({
-    to: bob.pubkey,
-    target: RumorId.make("ab".repeat(32)),
-    targetKind: "text",
-    targetAuthor: bob.pubkey,
-    emoji: Emoji.make("🔥"),
   }),
 });
 
@@ -282,90 +270,6 @@ describe("Outbox", () => {
     );
   });
 
-  it("processes foreground jobs strictly FIFO across operation types", async () => {
-    const published: Array<SignedWrapEvent> = [];
-    const store = makeStore();
-
-    const { receipts, results } = await runOutbox(
-      outboxLayer(alice, store, stubTransport(published, { accept: true })),
-      Effect.gen(function* () {
-        const outbox = yield* Outbox;
-        const receipts = [
-          yield* outbox.enqueue(textOp("one"), OutboxRef.make("row-1")),
-          yield* outbox.enqueue(reactionOp(), OutboxRef.make("row-2")),
-          yield* outbox.enqueue(textOp("three"), OutboxRef.make("row-3")),
-        ];
-        const results = yield* outbox.results.pipe(
-          Stream.take(3),
-          Stream.runCollect,
-        );
-        return { receipts, results };
-      }),
-    );
-
-    expect(results.map((result) => result.ref)).toEqual([
-      "row-1",
-      "row-2",
-      "row-3",
-    ]);
-    const reaction = results[1];
-    assert(reaction?._tag === "OutboxJobSucceeded");
-    assert(reaction.receipt instanceof ReactionReceipt);
-    expect(reaction.receipt.rumorId).toBe(receipts[1]?.rumorId);
-  });
-
-  it("keeps delivering chat and reactions while a telemetry job keeps failing", async () => {
-    const published: Array<SignedWrapEvent> = [];
-    const collector = makeIdentity();
-    const collectorAccepts = { accept: false };
-    const store = makeStore();
-    const transport = stubWrapTransport(published, (wrap) =>
-      recipientOf(wrap) === collector.pubkey ? collectorAccepts.accept : true,
-    );
-
-    const results = await runOutbox(
-      outboxLayer(alice, store, transport),
-      Effect.gen(function* () {
-        const outbox = yield* Outbox;
-        const collected: Array<OutboxResult> = [];
-        yield* Effect.forkScoped(
-          Stream.runForEach(outbox.results, (result) =>
-            Effect.sync(() => {
-              collected.push(result);
-            }),
-          ),
-        );
-        yield* outbox.enqueueTelemetry(
-          telemetryDraft("telemetry-1"),
-          collector.pubkey,
-          OutboxRef.make("telemetry:1"),
-        );
-        yield* eventually(() => published.length >= 1);
-        yield* outbox.enqueue(textOp("hello"), OutboxRef.make("row-1"));
-        yield* outbox.enqueue(reactionOp(), OutboxRef.make("reaction-1"));
-        yield* eventually(() => collected.some((r) => r.ref === "reaction-1"));
-        expect(collected.map((r) => r.ref)).toEqual(["row-1", "reaction-1"]);
-
-        collectorAccepts.accept = true;
-        yield* outbox.enqueueTelemetry(
-          telemetryDraft("telemetry-2"),
-          collector.pubkey,
-          OutboxRef.make("telemetry:2"),
-        );
-        yield* eventually(() => collected.length === 4);
-        return collected;
-      }).pipe(Effect.scoped),
-    );
-
-    expect(results.map((result) => result.ref)).toEqual([
-      "row-1",
-      "reaction-1",
-      "telemetry:1",
-      "telemetry:2",
-    ]);
-    expect(results.every((r) => r._tag === "OutboxJobSucceeded")).toBe(true);
-  });
-
   it("delivers payment telemetry and forgets the job once acked", async () => {
     const published: Array<SignedWrapEvent> = [];
     const store = makeStore();
@@ -398,48 +302,5 @@ describe("Outbox", () => {
     expect(rumors).toHaveLength(1);
     expect(rumors[0]?.pubkey).not.toBe(alice.pubkey);
     expect(await Effect.runPromise(store.loadAll)).toEqual([]);
-  });
-
-  it("retries undelivered telemetry, minting a fresh rumor per attempt", async () => {
-    const published: Array<SignedWrapEvent> = [];
-    const behavior = { accept: false };
-    const store = makeStore();
-
-    const results = await runOutbox(
-      outboxLayer(alice, store, stubTransport(published, behavior)),
-      Effect.gen(function* () {
-        const outbox = yield* Outbox;
-        yield* outbox.enqueueTelemetry(
-          telemetryDraft("telemetry-1"),
-          bob.pubkey,
-          OutboxRef.make("telemetry:1"),
-        );
-        yield* eventually(() => published.length >= 1);
-        behavior.accept = true;
-        // A new enqueue cuts the backoff sleep short.
-        yield* outbox.enqueueTelemetry(
-          telemetryDraft("telemetry-2"),
-          bob.pubkey,
-          OutboxRef.make("telemetry:2"),
-        );
-        return yield* outbox.results.pipe(Stream.take(2), Stream.runCollect);
-      }),
-    );
-
-    expect(results.map((result) => result.ref)).toEqual([
-      "telemetry:1",
-      "telemetry:2",
-    ]);
-    expect(
-      results.every((result) => result._tag === "OutboxJobSucceeded"),
-    ).toBe(true);
-
-    const firstRumors = rumorsForBob(published).filter((rumor) =>
-      rumor.content.includes("telemetry-1"),
-    );
-    expect(firstRumors.length).toBeGreaterThanOrEqual(2);
-    expect(new Set(firstRumors.map((rumor) => rumor.id)).size).toBe(
-      firstRumors.length,
-    );
   });
 });

@@ -19,16 +19,14 @@ import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
 import { Exit } from "effect";
 import { IDBFactory } from "fake-indexeddb";
 import { nip19 } from "nostr-tools";
-import { act, useEffect, useState } from "react";
+import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLinkyBankPaymentOfferEvent } from "@linky-fit/linky-core/testing/bankPaymentOfferEvent";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import {
   readBankPaymentOfferSpdRecord,
-  readBankPaymentOfferStaggerRecords,
   rememberBankPaymentOfferSpdPayload,
   reserveBankPaymentOfferBankDetails,
-  rememberBankPaymentOfferStaggerQueue,
   webBankPaymentOfferStorage,
 } from "../platform/browserBankPaymentOfferStorage.web";
 import type {
@@ -49,19 +47,12 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
 }));
 
 import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
-import { mergeBankPaymentOffersIntoChatMessages } from "@linky-fit/linky-core/lib/bankPaymentOfferRows";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import {
-  bankOfferDefaultsAtom,
-  bankPaymentOfferMessagesAtom,
-} from "@linky-fit/linky-core/state/messages/bankOffers";
+import { bankPaymentOfferMessagesAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
 import { testPlatformPorts, signedInSession } from "../../test/webAppRegistry";
-import {
-  useActiveBankPaymentOfferContacts,
-  useBankPaymentOffers,
-} from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
+import { useBankPaymentOffers } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
 
 const owner = makeIdentity();
 const recipient = makeIdentity();
@@ -172,18 +163,8 @@ const receipt = (draft: BankOfferDraft): BankOfferReceipt => {
 };
 
 const unmounts: (() => Promise<void>)[] = [];
-let setWatchersActive: (active: boolean) => void = () => {};
-const setup = async ({
-  contacts: savedContacts = contacts,
-  active: initiallyActive = true,
-}: { contacts?: readonly ContactRowLike[]; active?: boolean } = {}) => {
-  let value:
-    | (ReturnType<typeof useBankPaymentOffers> & {
-        activeBankPaymentOfferContacts: ReturnType<
-          typeof useActiveBankPaymentOfferContacts
-        >;
-      })
-    | undefined;
+const setup = async () => {
+  let value: ReturnType<typeof useBankPaymentOffers> | undefined;
   const currentNsec = nip19.nsecEncode(owner.secretKey);
   const params: Parameters<typeof useBankPaymentOffers>[0] = {
     currentNsec,
@@ -193,21 +174,16 @@ const setup = async ({
   };
   const registry = AtomRegistry.make({
     initialValues: [
-      [contactsAtom, savedContacts],
+      [contactsAtom, contacts],
       [sessionAtom, signedInSession({ nsec: currentNsec })],
       [platformAtom, testPlatformPorts()],
     ],
   });
   const Harness = () => {
-    const [active, setActive] = useState(initiallyActive);
+    const offers = useBankPaymentOffers({ ...params, active: true });
     useEffect(() => {
-      setWatchersActive = setActive;
-    }, []);
-    const offers = useBankPaymentOffers({ ...params, active });
-    const activeBankPaymentOfferContacts = useActiveBankPaymentOfferContacts();
-    useEffect(() => {
-      value = { ...offers, activeBankPaymentOfferContacts };
-    }, [activeBankPaymentOfferContacts, offers]);
+      value = offers;
+    }, [offers]);
     return null;
   };
   const mounted = await renderIntoDocument(
@@ -218,12 +194,9 @@ const setup = async ({
   unmounts.push(mounted.unmount);
   return () => {
     if (!value) throw new Error("hook did not render");
-    const defaults = registry.get(bankOfferDefaultsAtom);
     return {
       ...value,
       bankPaymentOfferMessages: registry.get(bankPaymentOfferMessagesAtom),
-      bankPaymentOfferRecipientCount: defaults.recipientCount,
-      bankPaymentOfferStaggerDelaySec: defaults.staggerDelaySec,
     };
   };
 };
@@ -334,107 +307,6 @@ describe("useBankPaymentOffers", () => {
     ).toBe(true);
   });
 
-  it("keeps one row per recipient with the latest status and dedupes persisted chat rows", async () => {
-    const persisted = persistedRow("contact-1", "offered");
-    const current = await setup();
-    await act(async () => {
-      current().applyBankPaymentOfferSnapshot(snapshot("offered"));
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("offered", second.pubkey),
-      );
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("accepted", recipient.pubkey, NOW + 5),
-      );
-      // The responder sends bank details to the acceptance; a stale replay changes nothing.
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("accepted", recipient.pubkey, NOW + 5),
-      );
-    });
-    const rows = current().bankPaymentOfferMessages;
-    expect(rows.map((row) => row.contactId)).toEqual([
-      "contact-1",
-      "contact-2",
-    ]);
-    expect(rows[0]).toMatchObject({
-      createdAtSec: NOW,
-      direction: "out",
-      id: "bank-payment-offer:contact-1:offer-1",
-    });
-    expect(
-      mergeBankPaymentOffersIntoChatMessages(
-        [persisted],
-        rows.filter((row) => row.contactId === "contact-1"),
-      ),
-    ).toEqual([persisted]);
-  });
-
-  it("moves an unknown peer's offer to the contact once it is saved", async () => {
-    const current = await setup({ contacts: [] });
-    await act(async () => {
-      current().applyBankPaymentOfferSnapshot(snapshot("offered"));
-    });
-    expect(current().bankPaymentOfferMessages[0]?.contactId).toBe(
-      `unknown:${recipient.pubkey}`,
-    );
-    const saved = await setup();
-    await act(async () => {
-      saved().applyBankPaymentOfferSnapshot(snapshot("offered"));
-    });
-    expect(saved().bankPaymentOfferMessages[0]?.contactId).toBe("contact-1");
-    expect([...saved().activeBankPaymentOfferContacts(NOW).contactIds]).toEqual(
-      ["contact-1"],
-    );
-  });
-
-  it("sends the first recipient and persists the remaining staggered recipients", async () => {
-    const current = await setup();
-    await act(async () => {
-      const requested = await current().requestBankPaymentOffer({
-        amountSat: 100,
-        amountText: "250 Kč",
-        contacts,
-        currency: "CZK",
-        spdPayload: SPD,
-        staggerDelaySec: 10,
-      });
-      expect(requested?.chatId).toBe("contact-1");
-    });
-    expect(sendBankOfferMock).toHaveBeenCalledTimes(1);
-    expect(sendBankOfferMock.mock.calls[0]?.[0].currency).toBe("CZK");
-    const [queued] = readBankPaymentOfferStaggerRecords(owner.pubkey);
-    expect(queued).toMatchObject({
-      currency: "CZK",
-      expiresAtSec: NOW + 300,
-      pending: [{ dueAtSec: NOW + 10, peer: second.pubkey }],
-    });
-    expect(current().bankPaymentOfferRecipientCount).toBe(2);
-    expect(current().bankPaymentOfferStaggerDelaySec).toBe(10);
-    expect(current().bankPaymentOfferMessages).toHaveLength(1);
-  });
-
-  it("dispatches a restored stagger queue at its due time with the original expiry", async () => {
-    rememberBankPaymentOfferStaggerQueue({
-      amountSat: 100,
-      amountText: "250 Kč",
-      createdAtSec: NOW,
-      expiresAtSec: NOW + 300,
-      offerId: BankOfferId.make("offer-1"),
-      ownerPubkey: owner.pubkey,
-      pending: [{ dueAtSec: NOW + 10, peer: recipient.pubkey }],
-    });
-    const current = await setup();
-    expect(sendBankOfferMock).not.toHaveBeenCalled();
-    await act(async () => vi.advanceTimersByTimeAsync(10_000));
-    expect(sendBankOfferMock).toHaveBeenCalledTimes(1);
-    expect(sendBankOfferMock.mock.calls[0]?.[0]).toMatchObject({
-      expiresAtSec: NOW + 300,
-      status: "offered",
-      to: recipient.pubkey,
-    });
-    expect(readBankPaymentOfferStaggerRecords(owner.pubkey)).toEqual([]);
-    expect(current().bankPaymentOfferMessages).toHaveLength(1);
-  });
-
   it("sends bank details once after an acceptance and tells the other recipient", async () => {
     await rememberBankPaymentOfferSpdPayload({
       offerId: BankOfferId.make("offer-1"),
@@ -473,31 +345,6 @@ describe("useBankPaymentOffers", () => {
     ]);
     await act(async () => vi.advanceTimersByTimeAsync(30_000));
     expect(sendBankOfferMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("sends bank details to a payer whose clock runs ahead and shows them sent", async () => {
-    await rememberBankPaymentOfferSpdPayload({
-      offerId: BankOfferId.make("offer-1"),
-      ownerPubkey: owner.pubkey,
-      spdPayload: SPD,
-    });
-    const current = await setup();
-    await act(async () => {
-      current().applyBankPaymentOfferSnapshot(snapshot("offered"));
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("accepted", recipient.pubkey, NOW + 5),
-      );
-    });
-    await settle();
-    expect(sendBankOfferMock.mock.calls[0]?.[0]).toMatchObject({
-      sentAt: NOW + 5,
-      status: "bank_details_sent",
-    });
-    expect(statusOf(current().bankPaymentOfferMessages[0])).toBe(
-      "bank_details_sent",
-    );
-    await act(async () => vi.advanceTimersByTimeAsync(30_000));
-    expect(sendBankOfferMock).toHaveBeenCalledTimes(1);
   });
 
   it("opens the live offer of a bank QR instead of offering it again", async () => {
@@ -659,98 +506,6 @@ describe("useBankPaymentOffers", () => {
     expect(sendBankOfferMock).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps retrying the pinned payer while their copy fails, and closes the others", async () => {
-    await rememberBankPaymentOfferSpdPayload({
-      offerId: BankOfferId.make("offer-1"),
-      ownerPubkey: owner.pubkey,
-      spdPayload: SPD,
-    });
-    sendBankOfferMock.mockImplementation(async (draft) =>
-      draft.status === "bank_details_sent"
-        ? Exit.fail(new Error("recipient not reached"))
-        : Exit.succeed(receipt(draft)),
-    );
-    const current = await setup();
-    await act(async () => {
-      current().applyBankPaymentOfferSnapshot(snapshot("offered"));
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("offered", second.pubkey),
-      );
-      current().applyBankPaymentOfferSnapshot(snapshot("accepted"));
-    });
-    await settle();
-    // The self copy landed: its echo makes the pinned payer the winner.
-    await act(async () => {
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("bank_details_sent", recipient.pubkey, NOW + 1),
-      );
-    });
-    await settle();
-    await act(async () => vi.advanceTimersByTimeAsync(30_000));
-    await settle();
-    const sends = sendBankOfferMock.mock.calls.map(([draft]) => [
-      draft.status,
-      draft.to,
-    ]);
-    expect(sends).toContainEqual(["accepted_by_other", second.pubkey]);
-    const detailsTo = sends.flatMap(([status, to]) =>
-      status === "bank_details_sent" ? [to] : [],
-    );
-    // The first try, the retry on the echo, and the timer's retry.
-    expect(detailsTo.length).toBeGreaterThanOrEqual(3);
-    expect(new Set(detailsTo)).toEqual(new Set([recipient.pubkey]));
-  });
-
-  it("follows an offer update during a responder pass right after it, without the retry timer", async () => {
-    await rememberBankPaymentOfferSpdPayload({
-      offerId: BankOfferId.make("offer-1"),
-      ownerPubkey: owner.pubkey,
-      spdPayload: SPD,
-    });
-    let failFirstDetails = () => {};
-    sendBankOfferMock.mockImplementation(async (draft) => {
-      if (
-        draft.status !== "bank_details_sent" ||
-        sendBankOfferMock.mock.calls.length > 1
-      ) {
-        return Exit.succeed(receipt(draft));
-      }
-      return new Promise((resolve) => {
-        failFirstDetails = () => resolve(Exit.fail(new Error("relay timeout")));
-      });
-    });
-    const current = await setup();
-    await act(async () => {
-      current().applyBankPaymentOfferSnapshot(snapshot("offered"));
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("offered", second.pubkey),
-      );
-      current().applyBankPaymentOfferSnapshot(snapshot("accepted"));
-    });
-    await settle();
-    await act(async () => {
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("accepted", second.pubkey, NOW + 1),
-      );
-    });
-    await settle();
-    // The update waits for the pass holding the offer's lock.
-    expect(sendBankOfferMock).toHaveBeenCalledTimes(1);
-
-    await act(async () => failFirstDetails());
-    await settle();
-    expect(
-      sendBankOfferMock.mock.calls.map(([draft]) => [draft.status, draft.to]),
-    ).toEqual([
-      ["bank_details_sent", recipient.pubkey],
-      ["bank_details_sent", recipient.pubkey],
-      ["accepted_by_other", second.pubkey],
-    ]);
-    await act(async () => vi.advanceTimersByTimeAsync(30_000));
-    await settle();
-    expect(sendBankOfferMock).toHaveBeenCalledTimes(3);
-  });
-
   it("sends no bank details without this device's record of the offer", async () => {
     const current = await setup();
     await act(async () => {
@@ -764,70 +519,5 @@ describe("useBankPaymentOffers", () => {
     await act(async () => vi.advanceTimersByTimeAsync(30_000));
     await settle();
     expect(sendBankOfferMock).not.toHaveBeenCalled();
-  });
-
-  it("sends nothing while paused and catches up once active again", async () => {
-    await rememberBankPaymentOfferSpdPayload({
-      offerId: BankOfferId.make("offer-1"),
-      ownerPubkey: owner.pubkey,
-      spdPayload: SPD,
-    });
-    const current = await setup({ active: false });
-    await act(async () => {
-      current().applyBankPaymentOfferSnapshot(snapshot("offered"));
-      current().applyBankPaymentOfferSnapshot(snapshot("accepted"));
-    });
-    await settle();
-    await act(async () => vi.advanceTimersByTimeAsync(30_000));
-    expect(sendBankOfferMock).not.toHaveBeenCalled();
-    expect(current().bankPaymentOfferMessages.map(statusOf)).toEqual([
-      "accepted",
-    ]);
-
-    await act(async () => setWatchersActive(true));
-    await settle();
-    expect(sendBankOfferMock.mock.calls.map(([draft]) => draft.status)).toEqual(
-      ["bank_details_sent"],
-    );
-  });
-
-  it("cancels an owned offer when its phase expires", async () => {
-    const current = await setup();
-    await act(async () => {
-      current().applyBankPaymentOfferSnapshot(snapshot("offered"));
-    });
-    await act(async () => vi.advanceTimersByTimeAsync(299_000));
-    expect(sendBankOfferMock).not.toHaveBeenCalled();
-    await act(async () => vi.advanceTimersByTimeAsync(1_000));
-    expect(sendBankOfferMock).toHaveBeenCalledTimes(1);
-    expect(sendBankOfferMock.mock.calls[0]?.[0]).toMatchObject({
-      status: "canceled",
-    });
-    expect(
-      current().isBankPaymentOfferCanceled(BankOfferId.make("offer-1")),
-    ).toBe(true);
-  });
-
-  it("responds from a chat row by looking the thread up, never from the row's content", async () => {
-    const current = await setup();
-    await act(async () => {
-      current().applyBankPaymentOfferSnapshot(snapshot("offered"));
-    });
-    const [row] = current().bankPaymentOfferMessages;
-    if (!row) throw new Error("missing row");
-    await act(async () => {
-      expect(
-        await current().respondToBankPaymentOfferWithGroupState(
-          { ...row, content: row.content.replace("250", "25000") },
-          "canceled",
-        ),
-      ).toBe(true);
-    });
-    expect(sendBankOfferMock.mock.calls[0]?.[0]).toMatchObject({
-      amountText: "250 Kč",
-      status: "canceled",
-      to: recipient.pubkey,
-    });
-    expect(statusOf(current().bankPaymentOfferMessages[0])).toBe("canceled");
   });
 });

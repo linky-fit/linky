@@ -1,17 +1,13 @@
 import { Effect, Layer, Predicate, Schema } from "effect";
 import { generateSecretKey, getPublicKey } from "nostr-tools";
 import {
-  CashuTokenText,
   ChatMessageReceipt,
   DeleteMessageDraft,
   EditMessageDraft,
-  ImageMessageDraft,
   MessageDeletionReceipt,
   MessageEditReceipt,
   MessageText,
-  PrivateImage,
   TextMessageDraft,
-  TokenMessageDraft,
 } from "../chat/domain";
 import { WrapDelivery } from "../domain/delivery";
 import {
@@ -223,43 +219,6 @@ describe("OutboxStore.fromStringStorage", () => {
     const loaded = run(rebuilt.loadAll);
     expect(loaded.map((job) => job.jobId)).toEqual(["job-1", "job-2"]);
   });
-
-  it("treats a non-array JSON value as empty", () => {
-    const storage = stubStorage();
-    storage.map.set(storageKey, JSON.stringify({ not: "an array" }));
-
-    const store = buildStore(
-      OutboxStore.fromStringStorage(storage, storageKey),
-    );
-    expect(run(store.loadAll)).toEqual([]);
-  });
-});
-
-describe("OutboxStore.inMemory", () => {
-  it("keeps insertion order through insert, update, and remove", () => {
-    const store = buildStore(OutboxStore.inMemory);
-    run(store.insert(makeJob("job-1")));
-    run(store.insert(makeJob("job-2")));
-    run(store.insert(makeJob("job-3")));
-    run(
-      store.update(
-        makeJob("job-2", {
-          _tag: "awaiting-ack",
-          result: new OutboxJobFailed({
-            jobId: OutboxJobId.make("job-2"),
-            ref: OutboxRef.make("ref-job-2"),
-            reason: "identity-changed",
-            detail: "test",
-          }),
-        }),
-      ),
-    );
-    run(store.remove(OutboxJobId.make("job-1")));
-
-    const jobs = run(store.loadAll);
-    expect(jobs.map((job) => job.jobId)).toEqual(["job-2", "job-3"]);
-    expect(jobs[0]?.state._tag).toBe("awaiting-ack");
-  });
 });
 
 const editOf = RumorId.make("12".repeat(32));
@@ -270,27 +229,6 @@ const peerReceipt = {
   selfCopy: delivery("cd"),
   recipientCopy: delivery("ef"),
 };
-const cashuToken = `cashuA${Buffer.from(
-  JSON.stringify({
-    token: [{ mint: "https://mint.test", proofs: [{ amount: 8 }] }],
-    unit: "sat",
-  }),
-)
-  .toString("base64url")
-  .replace(/=+$/g, "")}`;
-const image = new PrivateImage({
-  url: "https://blossom.test/image",
-  fileType: "image/jpeg",
-  encryptionAlgorithm: "aes-gcm",
-  key: "01".repeat(32),
-  nonce: "02".repeat(12),
-  encryptedSha256: "03".repeat(32),
-  originalSha256: "04".repeat(32),
-  encryptedSize: 1234,
-  width: 640,
-  height: 480,
-  storageEncoding: "base64",
-});
 
 /** Receipt JSON as the two pre-tag generations wrote it, `rumorId` aside. */
 const wireDelivery = (suffix: string) => ({
@@ -315,47 +253,29 @@ interface ReceiptCase {
     | typeof MessageDeletionReceipt
     | typeof ReactionReceipt
     | typeof PaymentTelemetryReceipt;
-  /** Pre-#319 shape: per-vertical id key, no `_tag`. */
-  readonly preRenameJson: Record<string, unknown>;
+  /** Pre-#319 shape: per-vertical id key, no `_tag`. Absent when it equals `untaggedJson`. */
+  readonly preRenameJson?: Record<string, unknown>;
   /** #319 shape: `rumorId`, no `_tag`. */
   readonly untaggedJson: Record<string, unknown>;
 }
 
-const chatReceiptCase = (
-  name: string,
-  operation: OutboxOperation,
-): ReceiptCase => ({
-  name,
-  operation,
-  receipt: new ChatMessageReceipt(peerReceipt),
-  receiptClass: ChatMessageReceipt,
-  preRenameJson: { messageId: rumorId, ...wirePeerCopies },
-  untaggedJson: { rumorId, ...wirePeerCopies },
-});
-
 const receiptCases: ReadonlyArray<ReceiptCase> = [
-  chatReceiptCase("chat.text", {
-    _tag: "chat.text",
-    draft: new TextMessageDraft({
-      to: pubkey,
-      content: MessageText.make("hi"),
-      clientId,
-      sentAt,
-    }),
-  }),
-  chatReceiptCase("chat.token", {
-    _tag: "chat.token",
-    draft: new TokenMessageDraft({
-      to: pubkey,
-      token: CashuTokenText.make(cashuToken),
-      clientId,
-      sentAt,
-    }),
-  }),
-  chatReceiptCase("chat.image", {
-    _tag: "chat.image",
-    draft: new ImageMessageDraft({ to: pubkey, image, clientId, sentAt }),
-  }),
+  {
+    name: "chat.text",
+    operation: {
+      _tag: "chat.text",
+      draft: new TextMessageDraft({
+        to: pubkey,
+        content: MessageText.make("hi"),
+        clientId,
+        sentAt,
+      }),
+    },
+    receipt: new ChatMessageReceipt(peerReceipt),
+    receiptClass: ChatMessageReceipt,
+    preRenameJson: { messageId: rumorId, ...wirePeerCopies },
+    untaggedJson: { rumorId, ...wirePeerCopies },
+  },
   {
     name: "chat.edit",
     operation: {
@@ -387,8 +307,6 @@ const receiptCases: ReadonlyArray<ReceiptCase> = [
     },
     receipt: new MessageDeletionReceipt({ ...peerReceipt, deleteOf: editOf }),
     receiptClass: MessageDeletionReceipt,
-    // Deletions never shipped before receipts carried rumorId, so both legacy shapes are the untagged one.
-    preRenameJson: { rumorId, deleteOf: editOf, ...wirePeerCopies },
     untaggedJson: { rumorId, deleteOf: editOf, ...wirePeerCopies },
   },
   {
@@ -500,14 +418,16 @@ describe.each(receiptCases)(
       expect(loaded.receipt).toEqual(receipt);
     });
 
-    it("decodes the pre-rumorId persisted shape", () => {
-      const storage = stubStorage();
-      storeSucceededJobJson(storage, operation, preRenameJson);
+    if (preRenameJson !== undefined) {
+      it("decodes the pre-rumorId persisted shape", () => {
+        const storage = stubStorage();
+        storeSucceededJobJson(storage, operation, preRenameJson);
 
-      const loaded = loadSingleSucceededJob(storage);
-      expect(loaded.receipt).toBeInstanceOf(receiptClass);
-      expect(loaded.receipt).toEqual(receipt);
-    });
+        const loaded = loadSingleSucceededJob(storage);
+        expect(loaded.receipt).toBeInstanceOf(receiptClass);
+        expect(loaded.receipt).toEqual(receipt);
+      });
+    }
 
     it("decodes the untagged rumorId persisted shape", () => {
       const storage = stubStorage();

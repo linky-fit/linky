@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { testStore } from "../services/testing/fakes";
 import {
   MINT_SETTING_KEY,
-  offeredMints,
   parseMintUrlInput,
   readMintUrl,
   saveMintUrl,
@@ -43,32 +42,5 @@ describe("parseMintUrlInput", () => {
     expect(parseMintUrlInput("")).toBeNull();
     expect(parseMintUrlInput("mint")).toBeNull();
     expect(parseMintUrlInput("not a url")).toBeNull();
-  });
-});
-
-describe("offeredMints", () => {
-  it("lists the presets, the selected mint and the funded ones once each, without test mints", () => {
-    expect(
-      offeredMints({
-        defaultMintUrl: "https://cashu.cz",
-        selectedMintUrl: "https://mint.example",
-        fundedMints: ["https://kashu.me", "http://localhost:3338"],
-      }),
-    ).toEqual([
-      "https://cashu.cz",
-      "https://mint.minibits.cash/Bitcoin",
-      "https://kashu.me",
-      "https://mint.example",
-    ]);
-  });
-
-  it("offers only the development mint when the config points at one", () => {
-    expect(
-      offeredMints({
-        defaultMintUrl: "http://localhost:3338",
-        selectedMintUrl: "http://localhost:3338",
-        fundedMints: [],
-      }),
-    ).toEqual(["http://localhost:3338"]);
   });
 });

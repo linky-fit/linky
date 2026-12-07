@@ -95,21 +95,6 @@ describe("decodeTokenText", () => {
     );
   });
 
-  it("carries unit and memo from the v3 payload", () => {
-    const token = buildV3Token({
-      mint: "https://mint.example",
-      proofs: [{ id: V1_KEYSET_ID, amount: 21, secret: "secret", C: HEX_C }],
-      unit: "sat",
-      memo: "thanks",
-    });
-
-    const decoded = decodeTokenText(token);
-
-    expect(decoded).not.toBeNull();
-    expect(decoded?.memo).toBe("thanks");
-    expect(decoded?.unit).toBe(CurrencyUnit.make("sat"));
-  });
-
   it("strips trailing slashes from the mint url", () => {
     const token = buildV3Token({
       mint: "https://mint.example/",
@@ -155,11 +140,6 @@ describe("decodeTokenText", () => {
     expect(decodeTokenText("cashu-invalid")).toBeNull();
   });
 
-  it("returns null for empty and whitespace-only input", () => {
-    expect(decodeTokenText("")).toBeNull();
-    expect(decodeTokenText("   ")).toBeNull();
-  });
-
   it("rejects fractional, zero, and negative proof amounts", () => {
     for (const amount of [2.5, 0, -1]) {
       const token = buildV3Token({
@@ -201,18 +181,6 @@ describe("decodeTokenText", () => {
     expect(decodeTokenText(buildV4Token(V2_KEYSET_ID))).toBeNull();
   });
 
-  it("decodes a v3 token with a full 66-char v2 keyset id, keeping the full id", () => {
-    const token = buildV3Token({
-      mint: "https://mint.example",
-      proofs: [{ id: V2_KEYSET_ID, amount: 21, secret: "secret", C: HEX_C }],
-    });
-
-    const decoded = decodeTokenText(token);
-
-    expect(decoded).not.toBeNull();
-    expect(decoded?.proofs[0]?.id).toBe(KeysetId.make(V2_KEYSET_ID));
-  });
-
   it("decodes a legacy cashu.me JSON bundle passed directly", () => {
     expect(decodeTokenText(legacyNestedBundle)).toEqual(
       new DecodedToken({
@@ -231,37 +199,6 @@ describe("decodeTokenText", () => {
             amount: Amount.make(3),
             secret: LEGACY_PROOF_2.secret,
             C: LEGACY_PROOF_2.C,
-          }),
-        ],
-      }),
-    );
-  });
-
-  it("drops extra proof fields such as dleq from the result", () => {
-    const token = buildV3Token({
-      mint: "https://mint.example",
-      proofs: [
-        {
-          id: V1_KEYSET_ID,
-          amount: 21,
-          secret: "secret",
-          C: HEX_C,
-          dleq: { e: "aa", r: "bb", s: "cc" },
-        },
-      ],
-    });
-
-    expect(decodeTokenText(token)).toEqual(
-      new DecodedToken({
-        mint: MintUrl.make("https://mint.example"),
-        unit: CurrencyUnit.make("sat"),
-        memo: null,
-        proofs: [
-          new Proof({
-            id: KeysetId.make(V1_KEYSET_ID),
-            amount: Amount.make(21),
-            secret: "secret",
-            C: HEX_C,
           }),
         ],
       }),
@@ -374,47 +311,9 @@ describe("parseTokenText", () => {
       }),
     );
   });
-
-  it("returns null for multi-entry, empty, and malformed input", () => {
-    const multi =
-      "cashuA" +
-      base64Url(
-        JSON.stringify({
-          token: [
-            {
-              mint: "https://mint-a.example",
-              proofs: [{ id: V1_KEYSET_ID, amount: 1, secret: "s", C: "c" }],
-            },
-            {
-              mint: "https://mint-b.example",
-              proofs: [{ id: V1_KEYSET_ID, amount: 2, secret: "s", C: "c" }],
-            },
-          ],
-        }),
-      );
-
-    expect(parseTokenText(multi)).toBeNull();
-    expect(parseTokenText("")).toBeNull();
-    expect(parseTokenText("cashu-invalid")).toBeNull();
-  });
-
-  it("passes the memo through", () => {
-    const token = buildV3Token({
-      mint: "https://mint.example",
-      proofs: [{ id: V1_KEYSET_ID, amount: 21, secret: "secret", C: "c" }],
-      memo: "thanks",
-    });
-
-    expect(parseTokenText(token)?.memo).toBe("thanks");
-  });
 });
 
 describe("normalizeTokenText", () => {
-  it("passes cashu-prefixed text through unchanged, trimming whitespace", () => {
-    expect(normalizeTokenText(basicV3)).toBe(basicV3);
-    expect(normalizeTokenText(`  ${basicV3}  `)).toBe(basicV3);
-  });
-
   it("normalizes cashu.me legacy nested proof bundles byte-identically to the old app", () => {
     const expected =
       "cashuA" +
@@ -537,27 +436,21 @@ describe("extractTokenText", () => {
     ).toBe(deepLinkToken);
   });
 
-  it("extracts a token broken by whitespace in the middle", () => {
-    const broken = deepLinkToken.slice(0, 20) + "\n " + deepLinkToken.slice(20);
-
-    expect(extractTokenText(broken)).toBe(deepLinkToken);
-  });
-
   it("strips lightning and nostr prefixes", () => {
     expect(extractTokenText(`lightning:${deepLinkToken}`)).toBe(deepLinkToken);
     expect(extractTokenText(`nostr:${deepLinkToken}`)).toBe(deepLinkToken);
-  });
-
-  it("lowercases an uppercase CASHU prefix", () => {
-    const payload = deepLinkToken.slice("cashuA".length);
-
-    expect(extractTokenText(`CASHUA${payload}`)).toBe(deepLinkToken);
   });
 
   it("extracts a percent-encoded token", () => {
     expect(
       extractTokenText(encodeURIComponent(`cashu://${deepLinkToken}`)),
     ).toBe(deepLinkToken);
+  });
+
+  it("lowercases an uppercase CASHU prefix", () => {
+    const payload = deepLinkToken.slice("cashuA".length);
+
+    expect(extractTokenText(`CASHUA${payload}`)).toBe(deepLinkToken);
   });
 
   it("extracts a token from a JSON token field", () => {

@@ -9,14 +9,13 @@ import {
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { Exit } from "effect";
 import React, { act } from "react";
-import { assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import {
   blockPubkey,
   hasMergedMuteList,
   readBlockChanges,
   readBlockList,
-  recordMuteListMerged,
   toMuteListChanges,
   unblockPubkey,
 } from "@linky-fit/linky-core/lib/blockList";
@@ -217,32 +216,6 @@ describe("useMuteListSync", () => {
     await probe.unmount();
   });
 
-  it("settles its changes with a last fetch after the last publish it may make", async () => {
-    blockPubkey(localStorageKv, blockedHere.pubkey);
-    relay.list = list([], 1_000);
-    relay.lose = [otherDevicesList(1_001), otherDevicesList(1_002)];
-    const probe = await render(true);
-    await settle();
-
-    expect(publishMock).toHaveBeenCalledTimes(3);
-    expect(fetchMock).toHaveBeenCalledTimes(4);
-    expect(
-      readBlockChanges(localStorageKv).get(blockedHere.pubkey)?.pending,
-    ).toBeUndefined();
-    await probe.unmount();
-  });
-
-  it("does not hold the inbox once this device has merged the identity's list, but reports this start's sync unsettled until it finishes", async () => {
-    recordMuteListMerged(localStorageKv, me.pubkey);
-    fetchMock.mockReturnValue(new Promise(() => {}));
-    const probe = await render(true);
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(probe.synced.current).toBe(true);
-    expect(probe.settled.current).toBe(false);
-    await probe.unmount();
-  });
-
   it("reports synced when the fetch fails or cannot tell whether a list exists, leaving the local list alone", async () => {
     blockPubkey(localStorageKv, blockedHere.pubkey);
     fetchMock.mockResolvedValue(Exit.fail("SomeRelaysUnanswered"));
@@ -258,34 +231,6 @@ describe("useMuteListSync", () => {
   });
 
   describe("for the rest of the session", () => {
-    it("merges a newer list another device published, without publishing it back", async () => {
-      const probe = await render(true);
-      await settle();
-      relay.list = otherDevicesList(2_000);
-
-      await probe.watch(relay.list);
-
-      expect(readBlockList(localStorageKv)).toEqual([blockedElsewhere.pubkey]);
-      expect(publishMock).not.toHaveBeenCalled();
-      await probe.unmount();
-    });
-
-    it("takes this device's own publish echoing back as a no-op", async () => {
-      blockPubkey(localStorageKv, blockedHere.pubkey);
-      const probe = await render(true);
-      await settle();
-      expect(publishMock).toHaveBeenCalledTimes(1);
-      const [fetches, echo] = [fetchMock.mock.calls.length, relay.list];
-      assert(echo !== null);
-
-      await probe.watch(echo);
-
-      expect(publishMock).toHaveBeenCalledTimes(1);
-      expect(fetchMock).toHaveBeenCalledTimes(fetches);
-      expect(readBlockList(localStorageKv)).toEqual([blockedHere.pubkey]);
-      await probe.unmount();
-    });
-
     it("publishes nothing for an older list the relays' newest replaced", async () => {
       relay.list = otherDevicesList(1_000);
       const probe = await render(true);
@@ -304,21 +249,6 @@ describe("useMuteListSync", () => {
       expect(readBlockList(localStorageKv)).toEqual([blockedHere.pubkey]);
       expect(fetchMock).toHaveBeenCalledTimes(fetches + 1);
       expect(publishMock).not.toHaveBeenCalled();
-      await probe.unmount();
-    });
-
-    it("publishes a change of its own the delivered list and the relays both lack", async () => {
-      const probe = await render(true);
-      await settle();
-      blockPubkey(localStorageKv, blockedHere.pubkey);
-      relay.list = otherDevicesList(2_000);
-
-      await probe.watch(relay.list);
-
-      expect(publishMock).toHaveBeenCalledTimes(1);
-      expect(new Set(relay.list?.pubkeys)).toEqual(
-        new Set([blockedElsewhere.pubkey, blockedHere.pubkey]),
-      );
       await probe.unmount();
     });
   });

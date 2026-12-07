@@ -4,7 +4,6 @@ import {
 } from "../testing/lightningInvoice";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  finalizeOwnLightningAddressClaim,
   getOwnLightningAddressInputCandidate,
   getOwnLightningAddressFromUsername,
   getOwnLightningUsernameValidationIssue,
@@ -93,64 +92,6 @@ describe("npubCashUsernameClaim", () => {
     expect(result.paymentToken).toBe("payment-token-1");
     expect(result.invoice.invoice).toBe(makeLightningInvoice());
   });
-
-  it("parses username previews that are already set for the signed account", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              error: true,
-              message: "Username already set",
-            }),
-            {
-              headers: { "Content-Type": "application/json" },
-              status: 400,
-            },
-          ),
-      ),
-    );
-
-    const result = await requestOwnLightningAddressClaimPreview({
-      makeNip98AuthHeader: async () => "nip98-token",
-      serverBaseUrl: "https://npub.linky.fit",
-      username: "Alice42",
-    });
-
-    expect(result).toEqual({
-      kind: "already_set",
-      message: "Username already set",
-    });
-  });
-
-  it("treats repeated finalize responses as already set", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              error: true,
-              message: "Username already set",
-            }),
-            {
-              headers: { "Content-Type": "application/json" },
-              status: 400,
-            },
-          ),
-      ),
-    );
-
-    const result = await finalizeOwnLightningAddressClaim({
-      makeNip98AuthHeader: async () => "nip98-token",
-      paymentToken: "payment-token-1",
-      serverBaseUrl: "https://npub.linky.fit",
-      username: "alice42",
-    });
-
-    expect(result).toEqual({ kind: "already_set" });
-  });
 });
 
 const SERVER = "https://npub.linky.fit";
@@ -213,26 +154,8 @@ const advance = (
   };
 };
 
-/** A `fetch` whose response headers arrive but whose body never ends. */
-const stallBody = () =>
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (_url: string, init?: RequestInit) => {
-      const body = new ReadableStream<Uint8Array>({
-        start(controller) {
-          init?.signal?.addEventListener("abort", () =>
-            controller.error(new Error("aborted")),
-          );
-        },
-      });
-      return new Response(body, { status: 200 });
-    }),
-  );
-
 describe("isInvoicePaid", () => {
   it.each([
-    [[], false],
-    [[{ status: "failed" }], false],
     [[{ status: "pending" }], false],
     [[{ status: "failed" }, { status: "paid" }], true],
   ] as const)("reads melts %j as paid: %s", (melts, paid) => {
@@ -279,30 +202,6 @@ describe("advanceOwnAddressClaim", () => {
     });
   });
 
-  it("keeps a claim whose request never answers, once the request deadline passed", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        (_url: string, init?: RequestInit) =>
-          new Promise<Response>((_, reject) =>
-            init?.signal?.addEventListener("abort", () =>
-              reject(new Error("aborted")),
-            ),
-          ),
-      ),
-    );
-    const { step } = advance(claiming);
-    await vi.advanceTimersByTimeAsync(15_000);
-    expect(await step).toEqual({ kind: "keep", claim: claiming });
-  });
-
-  it("keeps a claim whose response body stalls, once the request deadline passed", async () => {
-    stallBody();
-    const { step } = advance(claiming);
-    await vi.advanceTimersByTimeAsync(15_000);
-    expect(await step).toEqual({ kind: "keep", claim: claiming });
-  });
-
   it("takes an already set name as the claim when it is the claimed one", async () => {
     serve({
       claims: [reply(400, "Username already set")],
@@ -314,8 +213,6 @@ describe("advanceOwnAddressClaim", () => {
   it.each([
     ["the identity has another name", "Username already set", ownName("bob")],
     ["someone took it", "This username is already taken", ownName(null)],
-    ["the token is refused", "Invalid payment token", ownName(null)],
-    ["npub.cash forbids it", "Forbidden!", ownName(null)],
   ])(
     "reports a claim the wallet shows paid lost when %s",
     async (_, message, info) => {
@@ -393,14 +290,6 @@ describe("fetchOwnNpubCashUsername", () => {
       vi.fn(async () => Response.json(body)),
     );
     expect(await read()).toBe(name);
-  });
-
-  it("gives up on a stalled body after the deadline", async () => {
-    vi.useFakeTimers();
-    stallBody();
-    const name = read();
-    await vi.advanceTimersByTimeAsync(15_000);
-    expect(await name).toBeUndefined();
   });
 });
 

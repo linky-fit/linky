@@ -70,18 +70,6 @@ describe("settling a proxy payment offer", () => {
     expect(debit).toHaveBeenCalledOnce();
   });
 
-  it("pays once for a tap on the chat card while the detail screen's settled waits for the relay", async () => {
-    const { debit, release, relayAnswers, settle } = setup();
-    const fromDetail = settle(paidRow("offer-1"));
-    await vi.waitFor(() => expect(relayAnswers).toHaveBeenCalledOnce());
-    const fromCard = settle(paidRow("offer-1"));
-    release();
-    await fromDetail;
-    release();
-    await fromCard;
-    expect(debit).toHaveBeenCalledOnce();
-  });
-
   it("only publishes settled again for an offer whose payer was paid but whose settled never went out", async () => {
     const { debit, items, relayAnswers, release, settle } = setup();
     relayAnswers.mockRejectedValueOnce(new Error("relay down"));

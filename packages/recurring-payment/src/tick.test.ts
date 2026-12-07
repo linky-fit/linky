@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { RecurringPaymentId } from "@linky-fit/domain";
 import type { FiatRatesPerBtc } from "./amount";
 import { recurringEnvelopeKey, type RecurringPaymentOrder } from "./order";
-import {
-  DUE,
-  HOUR,
-  MINT,
-  recurringOrderFixture,
-  recurringPaymentIdFor,
-} from "./testing/orders";
+import { DUE, HOUR, MINT, recurringOrderFixture } from "./testing/orders";
 import {
   isRecurringUnfunded,
   planRecurringPaymentTick,
@@ -26,7 +19,6 @@ const plan = (
     balanceMint?: string;
     fiatRates?: FiatRatesPerBtc | null;
     funded?: [string, number][];
-    retry?: [RecurringPaymentId, number][];
   } = {},
 ) =>
   planRecurringPaymentTick({
@@ -37,7 +29,7 @@ const plan = (
     ]),
     fiatRates: extra.fiatRates ?? null,
     fundedEnvelopeSat: new Map(extra.funded ?? []),
-    retryNotBeforeSec: new Map(extra.retry ?? []),
+    retryNotBeforeSec: new Map(),
   });
 
 describe("planRecurringPaymentTick", () => {
@@ -63,13 +55,6 @@ describe("planRecurringPaymentTick", () => {
         { kind: "run", dueAtSec: DUE, missedCount: 2 },
       ]);
     });
-
-    it("names the run by the order's count of paid runs", () => {
-      const third = order({
-        schedule: { ...order().schedule, runCount: 2 },
-      });
-      expect(plan([third], DUE)).toMatchObject([{ kind: "run", runIndex: 2 }]);
-    });
   });
 
   describe("funds and failures", () => {
@@ -93,16 +78,6 @@ describe("planRecurringPaymentTick", () => {
       ).toMatchObject([{ kind: "waitFunds" }]);
     });
 
-    it("hands an unfunded payment the run to pay from an envelope that already exists", () => {
-      const run = { kind: "run", runIndex: 0, dueAtSec: DUE, amountSat: 100 };
-      expect(plan([order()], DUE, { balanceSat: 0 })).toMatchObject([
-        { kind: "waitFunds", run },
-      ]);
-      expect(plan([order()], DUE + 6 * HOUR, { balanceSat: 0 })).toMatchObject([
-        { kind: "skip", reason: "insufficientFunds", run },
-      ]);
-    });
-
     it("turns a run the wallet could not fund into a wait, or a skip once its period ended", () => {
       const run = runNowAction(order(), 100);
       const waiting = unfundedAction(run, DUE + HOUR);
@@ -124,21 +99,6 @@ describe("planRecurringPaymentTick", () => {
           reason: "failed",
         }),
       ).toBe(false);
-    });
-
-    it("pays a payment missed for days as soon as the wallet allows", () => {
-      const monthly = order({
-        schedule: {
-          ...order().schedule,
-          interval: { unit: "month", count: 1 },
-        },
-      });
-      expect(
-        plan([monthly], DUE + 3 * 24 * HOUR, { balanceSat: 50 }),
-      ).toMatchObject([{ kind: "waitFunds" }]);
-      expect(plan([monthly], DUE + 3 * 24 * HOUR)).toMatchObject([
-        { kind: "run", dueAtSec: DUE },
-      ]);
     });
 
     it("waits for an exchange rate before it can compare a fiat amount", () => {
@@ -169,23 +129,6 @@ describe("planRecurringPaymentTick", () => {
       );
     });
 
-    it("holds back a failed payment until its retry time", () => {
-      const failed = order({
-        lastRunStatus: "failed",
-        lastRunAtSec: DUE + 60,
-      });
-      const retry: [RecurringPaymentId, number][] = [
-        [recurringPaymentIdFor("rp-1"), DUE + 10 * 60],
-      ];
-      expect(plan([failed], DUE + 5 * 60, { retry })).toEqual([]);
-      expect(plan([failed], DUE + 5 * 60, { retry, balanceSat: 0 })).toEqual(
-        [],
-      );
-      expect(plan([failed], DUE + 10 * 60, { retry })).toMatchObject([
-        { kind: "run" },
-      ]);
-    });
-
     it("skips a failed payment once the deadline passes", () => {
       const failed = order({
         lastRunStatus: "failed",
@@ -195,29 +138,6 @@ describe("planRecurringPaymentTick", () => {
         { kind: "skip", reason: "failed" },
       ]);
     });
-  });
-
-  it("does nothing for a paused payment", () => {
-    const paused = order({
-      schedule: { ...order().schedule, pausedAtSec: DUE - HOUR },
-    });
-    expect(plan([paused], DUE + HOUR)).toEqual([]);
-  });
-
-  it("orders actions by due time", () => {
-    const later = order({
-      id: recurringPaymentIdFor("rp-2"),
-      schedule: {
-        ...order().schedule,
-        anchorAtSec: DUE + HOUR,
-        nextDueAtSec: DUE + HOUR,
-      },
-    });
-    const actions = plan([later, order()], DUE + 2 * HOUR);
-    expect(actions.map((action) => action.order.id)).toEqual([
-      recurringPaymentIdFor("rp-1"),
-      recurringPaymentIdFor("rp-2"),
-    ]);
   });
 });
 

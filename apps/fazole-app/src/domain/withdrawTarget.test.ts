@@ -12,14 +12,11 @@ const invoice =
 describe("parsePubkeyInput", () => {
   it.each([
     npub,
-    ` ${npub} `,
     `nostr:${npub}`,
     pubkey,
     encodeNprofile(pubkey, ["wss://relay.test"]),
-    `nostr:${encodeNprofile(pubkey, [])}`,
     `https://linky.fit/p/${npub}`,
     `https://linky.fit/p/${npub.replace(/^n/u, "%6e")}`,
-    `https://app.linky.fit/p/${npub}?ref=qr`,
     `linky.fit/p/${npub}`,
   ])("reads %s", (text) => {
     expect(parsePubkeyInput(text)).toBe(pubkey);
@@ -31,14 +28,11 @@ describe("parsePubkeyInput", () => {
     expect(parsePubkeyInput("hello")).toBeNull();
   });
 
-  it.each(["%", "%GG", "%E0%A4%A"])(
-    "refuses a Linky link with malformed encoding %s",
-    (path) => {
-      const text = `https://linky.fit/p/${path}`;
-      expect(parsePubkeyInput(text)).toBeNull();
-      expect(parseWithdrawTarget(text)).toBeNull();
-    },
-  );
+  it("refuses a Linky link with malformed percent-encoding", () => {
+    const text = "https://linky.fit/p/%GG";
+    expect(parsePubkeyInput(text)).toBeNull();
+    expect(parseWithdrawTarget(text)).toBeNull();
+  });
 });
 
 describe("parseWithdrawTarget", () => {

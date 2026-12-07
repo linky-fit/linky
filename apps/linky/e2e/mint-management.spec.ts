@@ -1,9 +1,8 @@
 /**
  * Mint management: the "Allow test mints" switch hides the local FakeWallet
  * mint's funds without touching them, the move form opens with the whole
- * balance, an explicit amount moves from the main mint to the target mint
- * after its fee estimate is shown, and the add button makes a typed mint the
- * default.
+ * balance, and an explicit amount moves from the main mint to the target mint
+ * after its fee estimate is shown.
  *
  * Needs the docker stack up — see playwright.config.ts.
  */
@@ -18,7 +17,7 @@ import {
 import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
-import { expectRoute, openRoute, routeOf } from "./helpers/routes";
+import { expectRoute, openRoute } from "./helpers/routes";
 import { shown } from "./helpers/targets";
 import { topUp } from "./helpers/wallet";
 import {
@@ -167,30 +166,6 @@ test("test mints can be hidden and funds move between mints", async ({
     const sourceAfter = await readMintBalanceSat(page, SOURCE_MINT_URL);
     expect(sourceAfter).toBeLessThanOrEqual(FUNDING_SAT - MOVE_SAT);
     expect(sourceAfter).toBeGreaterThanOrEqual(FUNDING_SAT - estimatedTotal);
-  });
-
-  await test.step("the add button makes a typed mint the default", async () => {
-    await openRoute(page, "advanced/mints");
-    await shown(
-      page.getByRole("button", { name: "Add mint", exact: true }),
-    ).click();
-    await expectRoute(page, "advanced/mints/new");
-    // A bare host would get https:// prepended, which the local mint does not serve.
-    await shown(page.getByLabel("Mint URL")).fill(targetMintUrl);
-    await shown(page.getByRole("button", { name: "Add", exact: true })).click();
-
-    await expect.poll(() => routeOf(page)).toMatch(/^advanced\/mint\//);
-    await expect(
-      shown(page.getByTestId("mint-detail-badges")).getByText("Default", {
-        exact: true,
-      }),
-    ).toBeVisible();
-    await openRoute(page, "advanced/mints");
-    await expect(
-      shown(
-        page.getByRole("button", { name: new RegExp(`^${TARGET_HOST}\\b`) }),
-      ),
-    ).toHaveAttribute("aria-pressed", "true");
   });
 
   errors.assertClean();

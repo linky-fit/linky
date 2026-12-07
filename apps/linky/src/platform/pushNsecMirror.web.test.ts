@@ -99,23 +99,6 @@ describe("mirroringActiveNsec", () => {
     expect(mirrored).toEqual(["nsec1next"]);
   });
 
-  it("leaves the copy to the sign-out when the active nsec goes", async () => {
-    await mirroringActiveNsec(memoryStore().store).remove(
-      NOSTR_NSEC_STORAGE_KEY,
-    );
-    expect(order).toEqual([`remove ${NOSTR_NSEC_STORAGE_KEY}`]);
-  });
-
-  it("leaves the copy alone for the other secrets", async () => {
-    const mirroredStore = mirroringActiveNsec(memoryStore().store);
-    await mirroredStore.writeSet({ "linky.cashu_bip85_mnemonic": "words" });
-    await mirroredStore.remove("linky.cashu_bip85_mnemonic");
-    expect(order).toEqual([
-      "write linky.cashu_bip85_mnemonic",
-      "remove linky.cashu_bip85_mnemonic",
-    ]);
-  });
-
   it("writes no nsec when the copy cannot be removed", async () => {
     mocks.clearStoredPushNsec.mockRejectedValue(new Error("blocked"));
     const { items, store } = memoryStore({

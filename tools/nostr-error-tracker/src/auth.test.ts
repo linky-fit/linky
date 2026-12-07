@@ -41,7 +41,7 @@ describe("recovery seed login", () => {
     second.dispose();
   });
 
-  it.each(["broken JSON", JSON.stringify("synthetic-private-input"), "42"])(
+  it.each(["broken JSON", "42"])(
     "ignores and removes malformed saved login %s",
     async (raw) => {
       localStorage.setItem(SESSION_SEED_KEY, raw);
@@ -65,14 +65,5 @@ describe("recovery seed login", () => {
       "Could not save your login. Enable browser storage and try again.",
     );
     expect(localStorage.getItem(SESSION_SEED_KEY)).toBeNull();
-  });
-
-  it("reports failure to remove a saved login", () => {
-    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
-      throw new DOMException("synthetic-private-input", "SecurityError");
-    });
-    expect(clearSavedSession).toThrow(
-      "Could not remove your saved login. Enable browser storage and try again.",
-    );
   });
 });

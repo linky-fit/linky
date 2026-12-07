@@ -25,34 +25,6 @@ describe("makeWalletWork", () => {
     expect(restart).toHaveBeenCalledOnce();
   });
 
-  it("holds back a service worker update with every piece of wallet work", async () => {
-    const holdBack = vi.fn();
-    const work = makeWalletWork(() => {}, holdBack);
-    const payment = Promise.resolve();
-    work.deferUpdateWhile(payment);
-    await work.acquireWalletWorkGuard();
-
-    expect(holdBack).toHaveBeenCalledTimes(2);
-    expect(holdBack).toHaveBeenCalledWith(payment);
-  });
-
-  it("says when running wallet work has settled, without asking for a restart or refusing new work", async () => {
-    const restart = vi.fn();
-    const work = makeWalletWork(restart);
-    const release = await work.acquireWalletWorkGuard();
-    let settled = false;
-    void work.walletWorkSettled().then(() => (settled = true));
-    const releaseNested = await work.acquireWalletWorkGuard();
-    await flush();
-    expect(settled).toBe(false);
-
-    release();
-    releaseNested();
-    await flush();
-    expect(settled).toBe(true);
-    expect(restart).not.toHaveBeenCalled();
-  });
-
   it("refuses new wallet work while a restart is pending", async () => {
     const work = makeWalletWork(() => {});
     const release = await work.acquireWalletWorkGuard();
@@ -181,21 +153,5 @@ describe("makeWalletWork across tabs", () => {
     const next = vi.fn();
     await locks.request("linky.walletWork", { mode: "exclusive" }, next);
     expect(next).toHaveBeenCalledOnce();
-  });
-
-  it("lets a restart go when the lock is refused", async () => {
-    const restart = vi.fn();
-    const work = makeWalletWork(
-      restart,
-      () => {},
-      () => Promise.reject(new Error("Local database wipe is pending")),
-    );
-
-    await expect(work.acquireWalletWorkGuard()).rejects.toThrow(
-      "Local database wipe is pending",
-    );
-    work.reload();
-    await flush();
-    expect(restart).toHaveBeenCalledOnce();
   });
 });

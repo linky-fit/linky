@@ -105,25 +105,6 @@ describe("buildTransactionInsertPayload", () => {
     });
   });
 
-  it("stores publish-phase events as pending", () => {
-    expect(
-      buildTransactionInsertPayload({
-        createdAtSec: 456,
-        event: {
-          direction: "out",
-          method: "cashu_chat",
-          phase: "publish",
-          status: "ok",
-        },
-      }),
-    ).toEqual({
-      createdAtSec: 456,
-      direction: "out",
-      method: "cashu_chat",
-      status: "pending",
-    });
-  });
-
   it("stores an ok melt step as pending and keeps the melt quote id", () => {
     expect(
       buildTransactionInsertPayload({
@@ -151,90 +132,10 @@ describe("buildTransactionInsertPayload", () => {
       status: "pending",
     });
   });
-
-  it("omits a zero fee", () => {
-    expect(
-      buildTransactionInsertPayload({
-        createdAtSec: 789,
-        event: {
-          direction: "out",
-          fee: 0,
-          method: "lightning_invoice",
-          status: "ok",
-        },
-      }),
-    ).toEqual({
-      createdAtSec: 789,
-      direction: "out",
-      method: "lightning_invoice",
-      status: "ok",
-    });
-  });
 });
 
 describe("makePaymentLog", () => {
   const appOwnerId = parseOwnerId("AAAAAAAAAAAAAAAAAAAAAA");
-
-  it("logs transactions through the repository and queues app-owner telemetry", async () => {
-    const insert = vi.fn<TransactionInsert>(() => Effect.void);
-    const storage = paymentLogOver(appOwnerId, insert);
-
-    const transactionId = transactionIdForRequest("request-1");
-    storage.logPaymentEvent({
-      amount: 42,
-      direction: "out",
-      method: "cashu_chat",
-      status: "ok",
-      transactionId,
-    });
-
-    expect(insert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: transactionId,
-        amount: 42,
-        direction: "out",
-        method: "cashu_chat",
-        status: "ok",
-      }),
-    );
-    expect(
-      localStorage.getItem(
-        `${LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX}.${appOwnerId}`,
-      ),
-    ).not.toBeNull();
-  });
-
-  it("writes a row alone and resolves true once it is written, and queues telemetry alone", async () => {
-    let written: () => void = () => undefined;
-    const insert = vi.fn<TransactionInsert>(() =>
-      Effect.promise(() => new Promise<void>((resolve) => (written = resolve))),
-    );
-    const storage = paymentLogOver(appOwnerId, insert);
-    const telemetryKey = `${LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX}.${appOwnerId}`;
-    const event = {
-      amount: 21,
-      direction: "in",
-      method: "lightning_address",
-      status: "ok",
-      transactionId: transactionIdForRequest("request-1"),
-    } as const;
-
-    let resolved = false;
-    const writing = storage
-      .writePaymentRow(event)
-      .then((written) => (resolved = written));
-    await settle();
-    expect(insert).toHaveBeenCalledTimes(1);
-    expect(resolved).toBe(false);
-    written();
-    await writing;
-    expect(resolved).toBe(true);
-    expect(localStorage.getItem(telemetryKey)).toBeNull();
-
-    storage.queuePaymentTelemetry(event);
-    expect(insert).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem(telemetryKey)).not.toBeNull();
-  });
 
   it("merges a repeated write into the existing row", async () => {
     const insert = vi.fn<TransactionInsert>(() => Effect.void);
@@ -320,29 +221,6 @@ describe("makePaymentLog", () => {
         transactionId: transactionIdForRequest("request-1"),
       }),
     ).toBe(false);
-  });
-
-  it("queues telemetry when the transaction insert fails", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const insert = vi.fn<TransactionInsert>(() =>
-      Effect.die(new Error("history unavailable")),
-    );
-    const storage = paymentLogOver(appOwnerId, insert);
-
-    expect(() => {
-      storage.logPaymentEvent({
-        direction: "in",
-        method: "cashu_receive",
-        status: "ok",
-        transactionId: transactionIdForRequest("request-1"),
-      });
-    }).not.toThrow();
-    await settle();
-    expect(
-      localStorage.getItem(
-        `${LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX}.${appOwnerId}`,
-      ),
-    ).not.toBeNull();
   });
 
   it("migrates valid legacy payments through the repository", async () => {

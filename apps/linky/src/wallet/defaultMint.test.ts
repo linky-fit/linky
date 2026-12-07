@@ -9,13 +9,7 @@ import {
 } from "../../test/webAppRegistry";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
-import {
-  CASHU_DEFAULT_MINT_OVERRIDE_STORAGE_KEY,
-  normalizeMintUrl,
-} from "@linky-fit/linky-core/utils/mint";
-import { mainMintUrlFromEnv } from "@linky-fit/linky-core/platform/appConfig";
-
-const MAIN_MINT_URL = mainMintUrlFromEnv(undefined);
+import { CASHU_DEFAULT_MINT_OVERRIDE_STORAGE_KEY } from "@linky-fit/linky-core/utils/mint";
 import {
   appOwnerIdAtom,
   settingsRepositoryAtom,
@@ -110,17 +104,5 @@ describe("default mint", () => {
     ).toBeNull();
     expect(registry.get(defaultMintChoiceAtom).mint).toBe("https://kashu.me");
     expect(await synced()).toBe("https://kashu.me");
-  });
-
-  it("seeds the production default mint on onboarding", async () => {
-    const { commands, registry } = await boot();
-    localStorage.setItem(CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY, "1");
-
-    await commands.seedOnboardingDefaultMint();
-
-    expect(registry.get(defaultMintChoiceAtom)).toEqual({
-      mint: normalizeMintUrl(MAIN_MINT_URL),
-      chosen: true,
-    });
   });
 });

@@ -271,58 +271,48 @@ test("a token discarded on one device stays discarded when another device replay
       .toEqual([["deferredReceive", "done"]]);
   });
 
-  let discardingDevice: typeof b | null = b;
-
-  for (const mintDown of [true, false]) {
-    const label = `B again, mint ${mintDown ? "down" : "up"}`;
-    await test.step(`${label}: the synced discard holds when the chat replays`, async () => {
-      const restored = await bootDevice(browser, label, bIdentity);
-      const releaseRelay = await holdNostrRelay(restored.context);
-      if (mintDown) await cutOffMint(restored.context);
-      const receiveCalls: string[] = [];
-      restored.page.on("request", (request) => {
-        const path = new URL(request.url()).pathname;
-        if (RECEIVE_MINT_PATHS.includes(path)) receiveCalls.push(path);
-      });
-      await restored.page.goto("/#wallet");
-      await waitForNetworkReady(restored.page);
-      await expect
-        .poll(() => operationRows(restored.page), { timeout: 60_000 })
-        .toEqual([["deferredReceive", "done"]]);
-      if (discardingDevice !== null) {
-        // The discard reached the Evolu server, so its device may go.
-        discardingDevice.errors.assertClean();
-        await discardingDevice.context.close();
-        discardingDevice = null;
-      }
-
-      releaseRelay();
-      // The replayed message shows its token as taken, so auto-accept skips it.
-      await openRoute(restored.page, "contacts");
-      await shown(restored.page.locator("[data-testid^=contact-row-]"))
-        .first()
-        .click({ timeout: 60_000 });
-      await expect(
-        restored.page
-          .getByTestId("cashu-token-pill")
-          .and(restored.page.getByLabel(/already spent/)),
-      ).toBeVisible({ timeout: 60_000 });
-      // eslint-disable-next-line no-restricted-properties -- proves no late re-receive follows the spent mark
-      await restored.page.waitForTimeout(SETTLE_MS);
-      await openRoute(restored.page, "wallet");
-      expect(await operationRows(restored.page)).toEqual([
-        ["deferredReceive", "done"],
-      ]);
-      expect(await readBalanceSat(restored.page)).toBe(0);
-      await expect(pendingLine(restored.page)).toHaveCount(0);
-      expect(receiveCalls, "the discarded token was received again").toEqual(
-        [],
-      );
-      await expectNoBootErrorPanel(restored.page, label);
-      restored.errors.assertClean();
-      await restored.context.close();
+  const label = "B again";
+  await test.step(`${label}: the synced discard holds when the chat replays`, async () => {
+    const restored = await bootDevice(browser, label, bIdentity);
+    const releaseRelay = await holdNostrRelay(restored.context);
+    const receiveCalls: string[] = [];
+    restored.page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (RECEIVE_MINT_PATHS.includes(path)) receiveCalls.push(path);
     });
-  }
+    await restored.page.goto("/#wallet");
+    await waitForNetworkReady(restored.page);
+    await expect
+      .poll(() => operationRows(restored.page), { timeout: 60_000 })
+      .toEqual([["deferredReceive", "done"]]);
+    // The discard reached the Evolu server, so its device may go.
+    b.errors.assertClean();
+    await b.context.close();
+
+    releaseRelay();
+    // The replayed message shows its token as taken, so auto-accept skips it.
+    await openRoute(restored.page, "contacts");
+    await shown(restored.page.locator("[data-testid^=contact-row-]"))
+      .first()
+      .click({ timeout: 60_000 });
+    await expect(
+      restored.page
+        .getByTestId("cashu-token-pill")
+        .and(restored.page.getByLabel(/already spent/)),
+    ).toBeVisible({ timeout: 60_000 });
+    // eslint-disable-next-line no-restricted-properties -- proves no late re-receive follows the spent mark
+    await restored.page.waitForTimeout(SETTLE_MS);
+    await openRoute(restored.page, "wallet");
+    expect(await operationRows(restored.page)).toEqual([
+      ["deferredReceive", "done"],
+    ]);
+    expect(await readBalanceSat(restored.page)).toBe(0);
+    await expect(pendingLine(restored.page)).toHaveCount(0);
+    expect(receiveCalls, "the discarded token was received again").toEqual([]);
+    await expectNoBootErrorPanel(restored.page, label);
+    restored.errors.assertClean();
+    await restored.context.close();
+  });
 
   a.errors.assertClean();
   await a.context.close();

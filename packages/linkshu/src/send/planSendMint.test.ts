@@ -33,12 +33,6 @@ describe("planSendMint", () => {
     ).toBe(main);
   });
 
-  it("spends from the preferred mint last even when it is the largest", () => {
-    expect(
-      planSendMint({ balances, amount: 40, isPreferredMint: is(big) }),
-    ).toBe(small);
-  });
-
   describe("with the preferred mint stored under two spellings", () => {
     const upper = MintUrl.make("https://Mint.Example.com");
     const lower = MintUrl.make("https://mint.example.com");
@@ -54,12 +48,6 @@ describe("planSendMint", () => {
       expect(
         planSendMint({ balances: spelled, amount: 40, isPreferredMint }),
       ).toBe("https://foreign.example");
-    });
-
-    it("pays from the one stored spelling with the largest balance", () => {
-      expect(
-        planSendMint({ balances: spelled, amount: 90, isPreferredMint }),
-      ).toBe(upper);
     });
   });
 

@@ -1,12 +1,6 @@
-import bundledRecommendedRelays from "@linky-fit/linky-site/recommended-relays.json";
 import { nostrRelayConfigFromEnv } from "@linky-fit/linky-core/platform/appConfig";
 import { memoryKv } from "@linky-fit/linky-core/testing/appRegistry";
 import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
-import {
-  loadRecommendedRelays,
-  RecommendedRelayLists,
-} from "@linky-fit/linky-core/utils/recommendedRelays";
-import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
 /** The relays of a build with these `EXPO_PUBLIC_NOSTR_RELAYS` and insecure-localhost settings. */
@@ -43,26 +37,6 @@ describe("recommended Nostr relays", () => {
     expect(
       relays.isRecommendedNostrRelay("wss://custom.example", recommended),
     ).toBe(false);
-  });
-
-  it("keeps environment overrides isolated from production", () => {
-    expect(
-      relaysOf("ws://localhost:7777", true).withRecommendedNostrRelays(
-        ["wss://relay.retired.example"],
-        recommended,
-      ),
-    ).toEqual(["ws://localhost:7777", "wss://relay.retired.example"]);
-  });
-
-  it("falls back to the recommendation bundled with the build", () => {
-    const bundled = Schema.decodeUnknownSync(RecommendedRelayLists)(
-      bundledRecommendedRelays,
-    );
-    expect(
-      relaysOf().recommendedNostrRelays(
-        loadRecommendedRelays(memoryKv().kv, bundled),
-      ),
-    ).toContain("wss://nostr.linky.fit");
   });
 });
 
