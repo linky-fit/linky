@@ -812,6 +812,46 @@ describe("shard store", () => {
       expect(batches).toHaveLength(1);
     });
 
+    it("keeps drained background shards subscribed when reconciling again before hydration is checked", async () => {
+      const appOwner = testAppOwner();
+      const { db } = toyStore(appOwner, { holdSync: true });
+      run(
+        db.mutate([
+          {
+            kind: "upsert",
+            table: "shardPointer",
+            owner: appOwner,
+            row: { id: shardPointerId("notes"), scope: "notes", index: 6 },
+          },
+        ]),
+      );
+      let unsubscribed = 0;
+      const store = createShardStore<ToySchema, typeof toyScopes>({
+        db: {
+          ...db,
+          useOwner: (owner) => {
+            const unuse = db.useOwner(owner);
+            return () => {
+              unsubscribed += 1;
+              unuse();
+            };
+          },
+        },
+        appOwner,
+        scopes: toyScopes,
+        backgroundSubscribe: { batchSize: 2, delayMs: 1 },
+      });
+      for (const owner of run(store.hydrationOwners())) db.finishSync(owner.id);
+
+      run(store.reconcileSync());
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      run(store.reconcileSync());
+
+      for (let index = 0; index <= 6; index += 1)
+        expect(db.usedOwners()).toContain(store.shardOwner("notes", index).id);
+      expect(unsubscribed).toBe(0);
+    });
+
     it("includes shards rotated while offline in a returning device's hydration set", async () => {
       const appOwner = testAppOwner();
       const { db } = toyStore(appOwner, { holdSync: true });
