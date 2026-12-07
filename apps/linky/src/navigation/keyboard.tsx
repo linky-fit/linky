@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
-import { ScrollView } from "react-native";
+import { ScrollView, View } from "react-native";
 
 // The browser resizes the page for its keyboard, so the web keeps the layout as it is.
 
@@ -16,7 +16,7 @@ export function KeyboardAvoiding({
 }
 
 export function KeyboardSticky({ children }: { readonly children: ReactNode }) {
-  return children;
+  return <View>{children}</View>;
 }
 
 export function ChatScrollView(props: ComponentProps<typeof ScrollView>) {

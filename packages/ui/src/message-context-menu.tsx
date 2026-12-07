@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Animated,
+  BackHandler,
   Easing,
-  Modal,
   StyleSheet,
   useWindowDimensions,
 } from "react-native";
+import { Portal } from "tamagui";
 import { Pressable } from "./controls";
 import { Icon, type IconName } from "./icons";
 import { Row, Stack, Text } from "./layout";
@@ -92,7 +93,7 @@ export function MessageContextMenu({
     }).start();
   }, [progress]);
 
-  const close = () => {
+  const close = (then?: () => void) => {
     if (closing) return;
     setClosing(true);
     Animated.timing(progress, {
@@ -100,12 +101,20 @@ export function MessageContextMenu({
       duration: duration.fast,
       easing: Easing.out(Easing.quad),
       useNativeDriver: true,
-    }).start(onClose);
+    }).start(() => {
+      then?.();
+      onClose();
+    });
   };
-  const choose = (run: () => void) => () => {
-    run();
-    close();
-  };
+  // Android back closes the menu, not the screen behind it.
+  useEffect(() => {
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      close();
+      return true;
+    });
+    return () => back.remove();
+  });
+  const choose = (run: () => void) => () => close(run);
 
   const fade = progress.interpolate({
     inputRange: [0, 1],
@@ -127,21 +136,14 @@ export function MessageContextMenu({
   });
 
   return (
-    <Modal
-      transparent
-      visible
-      animationType="none"
-      statusBarTranslucent
-      navigationBarTranslucent
-      onRequestClose={close}
-    >
+    <Portal zIndex="$overlay">
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade }]}>
         {backdrop}
         <Stack
           position="absolute"
           inset={0}
           backgroundColor="$scrim"
-          onPress={close}
+          onPress={() => close()}
           testID="message-menu-backdrop"
         />
       </Animated.View>
@@ -269,7 +271,7 @@ export function MessageContextMenu({
           </Stack>
         </Animated.View>
       ) : null}
-    </Modal>
+    </Portal>
   );
 }
 
