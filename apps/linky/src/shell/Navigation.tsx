@@ -17,6 +17,7 @@ import {
   type NavItem,
 } from "@linky-fit/ui";
 import { useIsFocused } from "expo-router";
+import { memo } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   openTab,
@@ -67,7 +68,11 @@ function ProfileAvatar({ size }: { readonly size?: "xs" | undefined }) {
 }
 
 /** The docked tab bar of phone screens, shown on the tab roots. */
-export function AppTabBar({ active }: { readonly active: TabKind }) {
+export const AppTabBar = memo(function AppTabBar({
+  active,
+}: {
+  readonly active: TabKind;
+}) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const item = useSectionItem();
@@ -98,7 +103,7 @@ export function AppTabBar({ active }: { readonly active: TabKind }) {
       </Stack>
     </TourTargetScope>
   );
-}
+});
 
 /** The section column of wide screens, with the profile above the sections. */
 export function AppRail() {
