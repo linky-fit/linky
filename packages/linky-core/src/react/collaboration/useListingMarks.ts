@@ -4,9 +4,8 @@ import {
   type ListingId,
   type PinnedListingsRepository,
 } from "@linky-fit/linksync";
-import { useRepositoryRows } from "@linky-fit/linksync/react";
 import type { Pubkey } from "@linky-fit/linkstr";
-import { useAtomSuspense } from "@linky-fit/linkstr-react";
+import { useAtomSuspense, useAtomValue } from "@linky-fit/linkstr-react";
 import { Effect } from "effect";
 import React from "react";
 import { reportAppLog } from "../../inspector/appLog";
@@ -16,6 +15,10 @@ import {
   hiddenListingsRepositoryAtom,
   pinnedListingsRepositoryAtom,
 } from "../../state/session/store";
+import {
+  hiddenListingRecordsAtom,
+  pinnedListingRecordsAtom,
+} from "../../state/wallet/history";
 import { useListingsRepository } from "../useLinksync";
 
 const useHiddenListingsRepository = (): HiddenListingsRepository =>
@@ -26,13 +29,13 @@ const usePinnedListingsRepository = (): PinnedListingsRepository =>
 
 /** Others' listings the user hid, as `listingKey(author, listingId)`s. */
 export const useHiddenListingKeys = (): ReadonlySet<string> => {
-  const rows = useRepositoryRows(useHiddenListingsRepository());
+  const rows = useAtomValue(hiddenListingRecordsAtom);
   return React.useMemo(() => listingKeysOf(rows), [rows]);
 };
 
 /** Others' listings the user pinned to the top, as `listingKey(author, listingId)`s. */
 export const usePinnedListingKeys = (): ReadonlySet<string> => {
-  const rows = useRepositoryRows(usePinnedListingsRepository());
+  const rows = useAtomValue(pinnedListingRecordsAtom);
   return React.useMemo(() => listingKeysOf(rows), [rows]);
 };
 

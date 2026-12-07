@@ -21,6 +21,7 @@ import {
 import { Effect, Schema } from "effect";
 import {
   appOwnerFromMnemonic,
+  type BackgroundSubscribeBatch,
   type PointerRepair,
   type ShardRotation,
 } from "../core";
@@ -387,6 +388,7 @@ export const openLinkyStore = async (
     scopes,
     hasEvoluRelay,
     memoryOnly = false,
+    backgroundSubscribe,
     onOwnerDeleted,
     onEvent,
   }: {
@@ -395,6 +397,10 @@ export const openLinkyStore = async (
     readonly scopes: LinkyScopes;
     readonly hasEvoluRelay: boolean;
     readonly memoryOnly?: boolean;
+    readonly backgroundSubscribe?: Pick<
+      BackgroundSubscribeBatch,
+      "batchSize" | "delayMs"
+    >;
     readonly onOwnerDeleted?: (
       listener: (ownerId: OwnerId) => void,
     ) => () => void;
@@ -422,6 +428,19 @@ export const openLinkyStore = async (
       scopes,
       hasEvoluRelay,
       memoryOnly,
+      ...(backgroundSubscribe
+        ? {
+            backgroundSubscribe: {
+              ...backgroundSubscribe,
+              onBatchSubscribed: (owners) =>
+                onEvent?.({
+                  _tag: "ShardsSubscribed",
+                  reason: "background",
+                  owners,
+                }),
+            },
+          }
+        : {}),
       retention: {
         get: (scope) =>
           readJson(kv, key(scope), Schema.NullOr(Schema.Natural), null) ??
