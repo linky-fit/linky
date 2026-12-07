@@ -441,7 +441,7 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
   "send.rowForgotten":
     "The app dropped a pending send row because its token verifiably reached the recipient (chat message published, or payment request POSTed). Follow the row link back to the send.send operation that produced it.",
   "perf.boot":
-    "Cold boot timings from the start of boot() until the signed-in database opened (or stopped for onboarding). Breaks down logout wipe, storage check, session load, key derivation, registry creation, and Evolu open in ms.",
+    "Cold boot timings from the start of boot() until the signed-in database opened (or stopped for onboarding). Breaks down logout wipe, file cleanup, storage check, pending identity switch, session load, key derivation, registry creation, pending Evolu wipe and Evolu open in ms.",
   "perf.appState":
     "The app moved between foreground (active) and inactive or background states, with the route on screen and ms since the previous state change.",
   "perf.networkReady":
