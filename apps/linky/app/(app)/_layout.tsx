@@ -1,9 +1,9 @@
 import { Row, Stack, themes, TourTargets, useMedia } from "@linky-fit/ui";
 import { Stack as RouterStack } from "expo-router";
-import { Suspense } from "react";
-import { useColorScheme } from "react-native";
+import { Suspense, useMemo } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BeaconController } from "../../src/beacon/BeaconController";
+import { useResolvedColorMode } from "../../src/useResolvedColorMode";
 import { ContactsTour } from "../../src/guide/ContactsTour";
 import { AppPerfMonitor } from "../../src/inspector/AppPerfMonitor";
 import { AppRail, SectionListPane } from "../../src/shell/Navigation";
@@ -36,8 +36,14 @@ import { WalletSync } from "../../src/wallet/WalletSync";
 export default function AppShell() {
   const { wide } = useMedia();
   const insets = useSafeAreaInsets();
-  const background =
-    themes[useColorScheme() === "dark" ? "dark" : "light"].background;
+  const background = themes[useResolvedColorMode()].background;
+  const stackScreenOptions = useMemo(
+    () => ({
+      headerShown: false,
+      contentStyle: { backgroundColor: background },
+    }),
+    [background],
+  );
   useShellMountCount();
   useE2eMelts();
   useE2eNpub();
@@ -57,12 +63,7 @@ export default function AppShell() {
           {wide ? <SectionListPane /> : null}
           <Stack flex={1} minWidth={0}>
             <UpdateBanner />
-            <RouterStack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: background },
-              }}
-            />
+            <RouterStack screenOptions={stackScreenOptions} />
           </Stack>
           <PaidOverlayHost />
           <ToastHost />

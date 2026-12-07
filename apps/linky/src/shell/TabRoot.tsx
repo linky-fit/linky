@@ -11,7 +11,7 @@ import {
   useMedia,
   useTourTarget,
 } from "@linky-fit/ui";
-import type { ReactNode } from "react";
+import { memo, useMemo, type ReactNode } from "react";
 import { ContactsList } from "../contacts/ContactsList";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate } from "../navigation/navigate";
@@ -36,7 +36,7 @@ function Scrolling({ children }: { readonly children: ReactNode }) {
 }
 
 /** What a main section shows: in the list pane beside the detail on wide screens, as the tab on phones. */
-export function SectionHome({
+export const SectionHome = memo(function SectionHome({
   kind,
   inPane = false,
 }: {
@@ -71,7 +71,7 @@ export function SectionHome({
         </Scrolling>
       );
   }
-}
+});
 
 /** Sections whose list moves into the pane beside the detail on wide screens. */
 const SELECT_HINT = {
@@ -123,9 +123,10 @@ export function TabRoot({ kind }: { readonly kind: TabKind }) {
   const { t } = useTranslation();
   const { wide } = useMedia();
   const picks = wide && hasListPane(kind);
+  const route = useMemo(() => ({ kind }), [kind]);
   return (
     <AppScreen
-      route={{ kind }}
+      route={route}
       fill
       leading={picks ? null : <TabLeading kind={kind} />}
       trailing={<ScanButton entryPoint={scanEntryPointOf(kind)} />}
