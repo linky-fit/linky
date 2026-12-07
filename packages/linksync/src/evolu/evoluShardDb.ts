@@ -294,12 +294,32 @@ export const createEvoluShardDb = (
     UntypedQuery,
     Promise<ReadonlyArray<UntypedRow>>
   >();
+  const inFlightCached = new Map<
+    UntypedQuery,
+    Promise<ReadonlyArray<UntypedRow>>
+  >();
 
   const loadQueryFreshWhenStale = (
     query: UntypedQuery,
   ): Promise<ReadonlyArray<UntypedRow>> => {
-    if (syncGeneration === 0 || freshAtCurrentGen.has(query))
-      return evolu.loadQuery(query);
+    if (syncGeneration === 0 || freshAtCurrentGen.has(query)) {
+      const existing = inFlightCached.get(query);
+      if (existing !== undefined) return existing;
+      const pending = evolu.loadQuery(query).then(
+        (rows) => {
+          if (inFlightCached.get(query) === pending)
+            inFlightCached.delete(query);
+          return rows;
+        },
+        (error: unknown) => {
+          if (inFlightCached.get(query) === pending)
+            inFlightCached.delete(query);
+          throw error;
+        },
+      );
+      inFlightCached.set(query, pending);
+      return pending;
+    }
     const existing = inFlightFresh.get(query);
     if (existing !== undefined) return existing;
     const gen = syncGeneration;

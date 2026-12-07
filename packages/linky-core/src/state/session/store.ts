@@ -54,6 +54,7 @@ export const linkyStoreAtom = Atom.keepAlive(
         scopes: appScopes,
         hasEvoluRelay: opened.hasEvoluRelay,
         memoryOnly: opened.memoryOnly,
+        backgroundSubscribe: { batchSize: 4, delayMs: 250 },
         onOwnerDeleted: opened.onOwnerDeleted,
         onEvent: reportLinkyEvoluEvent,
       }),

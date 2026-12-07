@@ -1,6 +1,7 @@
 import type { AppOwner } from "@evolu/common";
 import {
   createShardStore,
+  type BackgroundSubscribeBatch,
   type ShardDb,
   type ShardStore,
   type ShardRetention,
@@ -17,6 +18,7 @@ export const createLinkyStore = (
     readonly scopes?: LinkyScopes;
     readonly retention?: ShardRetention;
     readonly holdWritesUntilHydrated?: boolean;
+    readonly backgroundSubscribe?: BackgroundSubscribeBatch;
   } = {},
 ): LinkyStore =>
   createShardStore<LinkyDbSchema, LinkyScopes>({
@@ -25,4 +27,7 @@ export const createLinkyStore = (
     scopes: options.scopes ?? linkyScopes,
     ...(options.retention ? { retention: options.retention } : {}),
     holdWritesUntilHydrated: options.holdWritesUntilHydrated ?? false,
+    ...(options.backgroundSubscribe
+      ? { backgroundSubscribe: options.backgroundSubscribe }
+      : {}),
   });

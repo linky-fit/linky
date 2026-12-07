@@ -766,6 +766,52 @@ describe("shard store", () => {
       expect(after).toContain(store.shardOwner("notes", 2).id);
     });
 
+    it("staggers retired background shards in batches when backgroundSubscribe is configured", async () => {
+      const appOwner = testAppOwner();
+      const { db } = toyStore(appOwner, { holdSync: true });
+      run(
+        db.mutate([
+          {
+            kind: "upsert",
+            table: "shardPointer",
+            owner: appOwner,
+            row: { id: shardPointerId("notes"), scope: "notes", index: 6 },
+          },
+        ]),
+      );
+
+      const batches: Array<ReadonlyArray<string>> = [];
+      const store = createShardStore<ToySchema, typeof toyScopes>({
+        db,
+        appOwner,
+        scopes: toyScopes,
+        backgroundSubscribe: {
+          batchSize: 2,
+          delayMs: 10,
+          onBatchSubscribed: (owners) => batches.push(owners),
+        },
+      });
+      run(store.reconcileSync());
+
+      // Hydrate on priority owners (appOwner, chats/0, notes/5, notes/6).
+      for (const owner of run(store.hydrationOwners())) db.finishSync(owner.id);
+      await settle();
+      expect(await hydrated(store)).toBe(true);
+
+      // Retired shards 0..4 are queued instead of subscribed all at once.
+      expect(db.usedOwners()).not.toContain(store.shardOwner("notes", 0).id);
+
+      // A follow-up reconcileSync while draining does not flush all retired shards synchronously.
+      run(store.reconcileSync());
+      expect(db.usedOwners()).not.toContain(store.shardOwner("notes", 4).id);
+
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      for (let index = 0; index <= 4; index += 1) {
+        expect(db.usedOwners()).toContain(store.shardOwner("notes", index).id);
+      }
+      expect(batches).toHaveLength(1);
+    });
+
     it("includes shards rotated while offline in a returning device's hydration set", async () => {
       const appOwner = testAppOwner();
       const { db } = toyStore(appOwner, { holdSync: true });

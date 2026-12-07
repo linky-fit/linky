@@ -325,6 +325,12 @@ export interface ShardRetention {
   readonly set: (scope: string, firstIndex: number) => void;
 }
 
+export interface BackgroundSubscribeBatch {
+  readonly batchSize: number;
+  readonly delayMs: number;
+  readonly onBatchSubscribed?: (owners: ReadonlyArray<OwnerId>) => void;
+}
+
 export interface ShardStoreOptions<
   S extends CoreSchema,
   R extends ScopeRegistry<keyof S & string>,
@@ -338,6 +344,12 @@ export interface ShardStoreOptions<
    * never seen the account's pointers: a write before them lands in shard 0.
    */
   readonly holdWritesUntilHydrated?: boolean;
+  /**
+   * When set, retired background shards added after hydration subscribe in
+   * small timed batches instead of one burst, preventing single-threaded
+   * Evolu queues from stalling the UI on accounts with dozens of shards.
+   */
+  readonly backgroundSubscribe?: BackgroundSubscribeBatch;
 }
 
 const HYDRATION_NEWEST_SHARDS = 2;
@@ -453,6 +465,7 @@ export const createShardStore = <
   // deletions, so advancing past either never hides a surviving shard.
   db.onOwnerDeleted?.((ownerId) => {
     usedOwners.delete(ownerId);
+    pendingBackgroundOwners.delete(ownerId);
     const location = shardLocationById.get(ownerId);
     if (location !== undefined) {
       const policy = definition(location.scope);
@@ -583,12 +596,21 @@ export const createShardStore = <
       visibleShardsWith(scope, active),
     );
 
+  const retainForShards = (
+    scope: string,
+    shards: ReadonlyArray<Shard>,
+  ): void => {
+    const policy = definition(scope);
+    if (policy.owner === "shard" && policy.forget !== "never")
+      retain(scope, shards[0]?.index ?? 0);
+  };
+
+  const activeOwnerOf = (scope: string, shards: ReadonlyArray<Shard>): Owner =>
+    shards[shards.length - 1]?.owner ?? shardOwner(scope, 0);
+
   const retainBeforeWrite = (scope: string) =>
-    Effect.gen(function* () {
-      const shards = yield* visibleShards(scope);
-      const policy = definition(scope);
-      if (policy.owner === "shard" && policy.forget !== "never")
-        retain(scope, shards[0]?.index ?? 0);
+    Effect.map(visibleShards(scope), (shards) => {
+      retainForShards(scope, shards);
     });
 
   const indexByOwner = (shards: ReadonlyArray<Shard>): Map<OwnerId, number> =>
@@ -700,17 +722,6 @@ export const createShardStore = <
           })),
         );
 
-  const locateLive = <T extends keyof S & string>(
-    scope: string,
-    table: T,
-    id: string,
-  ): Effect.Effect<Row<S[T]>, RowNotFound> =>
-    Effect.flatMap(copiesOf(scope, table, id), ([newest]) =>
-      newest === undefined || !isLive(newest)
-        ? Effect.fail(new RowNotFound({ scope, table, id }))
-        : Effect.succeed(newest),
-    );
-
   /** Copy-on-write of `patch` onto `current`, the row's newest live copy. */
   const patchMutations = (
     table: string,
@@ -745,9 +756,15 @@ export const createShardStore = <
   ): Effect.Effect<void, ShardDbError | RowNotFound> =>
     Effect.gen(function* () {
       yield* beforeWrite;
-      const current = yield* locateLive(scope, table, id);
-      yield* retainBeforeWrite(scope);
-      const active = yield* activeOwner(scope);
+      const [shards, all] = yield* Effect.all([
+        visibleShards(scope),
+        db.readCopies(table, [id]),
+      ]);
+      const [current] = visibleNewestFirst(shards, all);
+      if (current === undefined || !isLive(current))
+        return yield* Effect.fail(new RowNotFound({ scope, table, id }));
+      retainForShards(scope, shards);
+      const active = activeOwnerOf(scope, shards);
       yield* db.mutate(patchMutations(table, current, active, patch));
     });
 
@@ -762,12 +779,15 @@ export const createShardStore = <
       const updatedIds = writes.flatMap((entry) =>
         entry.kind === "update" ? [entry.id] : [],
       );
+      const shards = yield* visibleShards(scope);
       const newest = new Map<string, Row<Columns>>();
-      if (updatedIds.length > 0)
-        for (const copy of yield* copiesOfIds(scope, table, updatedIds))
+      if (updatedIds.length > 0) {
+        const all = yield* db.readCopies(table, updatedIds);
+        for (const copy of visibleNewestFirst(shards, all))
           if (!newest.has(copy.id)) newest.set(copy.id, copy);
-      yield* retainBeforeWrite(scope);
-      const active = yield* activeOwner(scope);
+      }
+      retainForShards(scope, shards);
+      const active = activeOwnerOf(scope, shards);
       const writtenHere = new Set<string>();
       const mutations: Mutation[] = [];
       for (const entry of writes) {
@@ -972,16 +992,65 @@ export const createShardStore = <
 
   const subscribedOwners = (): ReadonlyArray<OwnerId> => [...usedOwners.keys()];
 
-  const applyUsedOwners = (wanted: ReadonlyArray<Owner>): void => {
+  const pendingBackgroundOwners = new Map<OwnerId, Owner>();
+  let backgroundTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearBackgroundTimer = () => {
+    if (backgroundTimer !== null) {
+      clearTimeout(backgroundTimer);
+      backgroundTimer = null;
+    }
+  };
+  const drainBackgroundOwners = () => {
+    backgroundTimer = null;
+    const batch = options.backgroundSubscribe;
+    if (batch === undefined || pendingBackgroundOwners.size === 0) return;
+    let added = 0;
+    for (const [id, owner] of pendingBackgroundOwners) {
+      pendingBackgroundOwners.delete(id);
+      if (usedOwners.has(id)) continue;
+      usedOwners.set(id, db.useOwner(owner));
+      added += 1;
+      if (added >= batch.batchSize) break;
+    }
+    if (pendingBackgroundOwners.size > 0) {
+      backgroundTimer = setTimeout(drainBackgroundOwners, batch.delayMs);
+    } else if (added > 0) {
+      batch.onBatchSubscribed?.(subscribedOwners());
+    }
+  };
+
+  const applyUsedOwners = (
+    wanted: ReadonlyArray<Owner>,
+    stagger = false,
+  ): void => {
     const wantedIds = new Set(wanted.map((owner) => owner.id));
-    for (const owner of wanted)
-      if (!usedOwners.has(owner.id))
-        usedOwners.set(owner.id, db.useOwner(owner));
+    for (const id of [...pendingBackgroundOwners.keys()]) {
+      if (!wantedIds.has(id)) pendingBackgroundOwners.delete(id);
+    }
+    const batch = stagger ? options.backgroundSubscribe : undefined;
+    if (batch !== undefined) {
+      for (const owner of wanted) {
+        if (!usedOwners.has(owner.id))
+          pendingBackgroundOwners.set(owner.id, owner);
+      }
+      if (pendingBackgroundOwners.size > 0 && backgroundTimer === null) {
+        backgroundTimer = setTimeout(drainBackgroundOwners, batch.delayMs);
+      }
+    } else {
+      for (const owner of wanted) {
+        // Leave already-queued retired shards on their batch timer so a follow-up
+        // `reconcileSync` does not flush them in one synchronous burst.
+        if (pendingBackgroundOwners.has(owner.id)) continue;
+        if (!usedOwners.has(owner.id))
+          usedOwners.set(owner.id, db.useOwner(owner));
+      }
+    }
     for (const [id, unuse] of usedOwners)
       if (!wantedIds.has(id)) {
         unuse();
         usedOwners.delete(id);
       }
+    if (pendingBackgroundOwners.size === 0) clearBackgroundTimer();
   };
 
   let isHydrated = false;
@@ -997,7 +1066,8 @@ export const createShardStore = <
       }
       const priority = blockingOwners(perScope);
       if (priority.every((owner) => db.isOwnerSynced(owner.id))) {
-        applyUsedOwners(currentSyncOwners(perScope));
+        applyUsedOwners(priority);
+        applyUsedOwners(currentSyncOwners(perScope), true);
         return;
       }
       applyUsedOwners(priority);
@@ -1020,7 +1090,7 @@ export const createShardStore = <
     }
     for (const listener of hydrationListeners) listener();
     hydrationListeners.clear();
-    if (syncActive) applyUsedOwners(currentSyncOwners(perScope));
+    if (syncActive) applyUsedOwners(currentSyncOwners(perScope), true);
     return true;
   });
 
@@ -1223,6 +1293,7 @@ export const createShardStore = <
         );
         for (const index of indexes) {
           const owner = derivedShardOwner(scope, index);
+          pendingBackgroundOwners.delete(owner.id);
           usedOwners.get(owner.id)?.();
           usedOwners.delete(owner.id);
           const deleted = yield* Effect.result(db.deleteOwner(owner));
@@ -1325,8 +1396,9 @@ export const createShardStore = <
     insert: (scope, table, row, options) =>
       Effect.gen(function* () {
         yield* beforeWrite;
-        yield* retainBeforeWrite(scope);
-        const owner = yield* activeOwner(scope);
+        const shards = yield* visibleShards(scope);
+        retainForShards(scope, shards);
+        const owner = activeOwnerOf(scope, shards);
         yield* upsertInto(
           table,
           owner,
@@ -1336,8 +1408,9 @@ export const createShardStore = <
     insertRemoved: (scope, table, row) =>
       Effect.gen(function* () {
         yield* beforeWrite;
-        yield* retainBeforeWrite(scope);
-        const owner = yield* activeOwner(scope);
+        const shards = yield* visibleShards(scope);
+        retainForShards(scope, shards);
+        const owner = activeOwnerOf(scope, shards);
         // An update of an unknown row creates it, without the insert's required columns.
         yield* db.mutate([
           {

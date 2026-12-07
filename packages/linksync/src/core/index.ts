@@ -37,6 +37,7 @@ export {
   UnknownScope,
 } from "./shardStore";
 export type {
+  BackgroundSubscribeBatch,
   CoreSchema,
   ForgottenShard,
   PointerRepair,
