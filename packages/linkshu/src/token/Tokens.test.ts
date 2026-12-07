@@ -350,6 +350,44 @@ describe("Tokens.balances", () => {
   });
 });
 
+describe("Tokens.snapshot", () => {
+  it("equals the four reads it replaces", async () => {
+    const exit = await makeHarness().run(
+      Effect.gen(function* () {
+        yield* seedProofs("https://mint.one", [proof(4, "a")]);
+        yield* seedProofs("https://mint.two", [proof(5, "b")], "held");
+        yield* seedOperation(
+          new NewOperation({
+            ...quoteOperation({ createdAt: UnixSeconds.make(100) }),
+            kind: "send",
+            status: "issued",
+            keysetId: null,
+            feeReserve: null,
+            inputsTotal: null,
+            quoteId: null,
+            invoice: null,
+            amount: Amount.make(8),
+            tokenText: tokenA,
+          }),
+        );
+        const tokens = yield* Tokens;
+        return {
+          snapshot: yield* tokens.snapshot,
+          reads: {
+            unspentProofs: yield* tokens.unspentProofs,
+            operations: yield* tokens.operations,
+            balances: yield* tokens.balances,
+            transfers: yield* tokens.transfers,
+          },
+        };
+      }),
+    );
+
+    assert(Exit.isSuccess(exit));
+    expect(exit.value.snapshot).toEqual(exit.value.reads);
+  });
+});
+
 const SEND_STATUSES: ReadonlyArray<OperationStatus> = [
   "issued",
   "pending",

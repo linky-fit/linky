@@ -92,6 +92,31 @@ const toTransfer = (operation: StoredOperation): TokenTransfer | null => {
   });
 };
 
+const transfersOf = (
+  operations: ReadonlyArray<StoredOperation>,
+): ReadonlyArray<TokenTransfer> =>
+  operations.flatMap((operation) => {
+    const transfer = toTransfer(operation);
+    return transfer === null ? [] : [transfer];
+  });
+
+const balancesOf = (proofs: ReadonlyArray<StoredProof>): WalletBalances => {
+  const perMint = new Map<MintUrl, number>();
+  for (const proof of proofs) {
+    if (proof.state !== "available") continue;
+    perMint.set(proof.mint, (perMint.get(proof.mint) ?? 0) + proof.amount);
+  }
+  const amounts = [...perMint.values()];
+  return new WalletBalances({
+    total: NonNegativeAmount.make(amounts.reduce((a, b) => a + b, 0)),
+    spendable: NonNegativeAmount.make(Math.max(0, ...amounts)),
+    perMint: [...perMint].map(
+      ([mint, amount]) =>
+        new MintBalance({ mint, amount: NonNegativeAmount.make(amount) }),
+    ),
+  });
+};
+
 const isTokenAlreadySpentError = (error: string | null): boolean => {
   if (error === null) return false;
   try {
@@ -147,34 +172,23 @@ export class Tokens extends Context.Service<Tokens>()("linkshu/Tokens", {
     /** Tokens that crossed the wallet boundary as text, newest first. */
     const transfers: Effect.Effect<ReadonlyArray<TokenTransfer>> = Effect.map(
       operations,
-      (rows) =>
-        rows.flatMap((operation) => {
-          const transfer = toTransfer(operation);
-          return transfer === null ? [] : [transfer];
-        }),
+      transfersOf,
     );
 
     const balances: Effect.Effect<WalletBalances> = Effect.map(
       proofStore.loadUnspent,
-      (rows) => {
-        const perMint = new Map<MintUrl, number>();
-        for (const proof of rows) {
-          if (proof.state !== "available") continue;
-          perMint.set(
-            proof.mint,
-            (perMint.get(proof.mint) ?? 0) + proof.amount,
-          );
-        }
-        const amounts = [...perMint.values()];
-        return new WalletBalances({
-          total: NonNegativeAmount.make(amounts.reduce((a, b) => a + b, 0)),
-          spendable: NonNegativeAmount.make(Math.max(0, ...amounts)),
-          perMint: [...perMint].map(
-            ([mint, amount]) =>
-              new MintBalance({ mint, amount: NonNegativeAmount.make(amount) }),
-          ),
-        });
-      },
+      balancesOf,
+    );
+
+    /** `unspentProofs`, `operations`, `balances` and `transfers` from one read of each store. */
+    const snapshot = Effect.map(
+      Effect.all([proofStore.loadUnspent, operations]),
+      ([unspent, operations]) => ({
+        unspentProofs: newestFirst(unspent),
+        operations,
+        balances: balancesOf(unspent),
+        transfers: transfersOf(operations),
+      }),
     );
 
     const requireTransfer = (
@@ -538,6 +552,7 @@ export class Tokens extends Context.Service<Tokens>()("linkshu/Tokens", {
       operations,
       transfers,
       balances,
+      snapshot,
       markIssued,
       markExternalized,
       forget,
