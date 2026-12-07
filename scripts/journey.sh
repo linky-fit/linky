@@ -10,7 +10,7 @@
 #   bun run journey browser close|kill|delete <device>
 #   bun run journey pw <device> <playwright-cli command...>
 #   bun run journey inventory <device>    what the page's origin stores
-#   bun run journey seed <device> [options]           populate the device's Evolu DB with heavy multi-shard data
+#   bun run journey seed <device> [options]           give the device's account a heavy history; --help lists the sizes
 #   bun run journey inspector <device> [tag|channel]  read inspector log rows from the device (e.g. WriteSlow)
 #   bun run journey wallet <name> <command>           a Cashu wallet outside the apps; no command prints its usage
 #   bun run journey ln invoice <sat>                  an invoice for an app to pay
@@ -189,10 +189,7 @@ case $command in
   pw) pw "$@" ;;
   inventory) pw "${1:?device}" --raw run-code --filename="$root/scripts/journey/inventory.js" | jq 'fromjson? // .' ;;
   seed)
-    if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
-      bun "$root/apps/linky/e2e/journey/seed.ts" --help
-      exit 0
-    fi
+    [ "${1:-}" = --help ] && exec bun "$root/apps/linky/e2e/journey/seed.ts" --help
     device=${1:?device}
     shift
     payload=$(bun "$root/apps/linky/e2e/journey/seed.ts" "$@")
