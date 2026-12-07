@@ -15,10 +15,12 @@ používá také v Google Play a musí se vejít do 500 znaků na jazyk.
 ### en-US
 
 - Pay on a Lightning invoice no longer waits for the fee estimate, and still works when the estimate fails.
+- Faster start, chat opening and payment history on iOS and Android; switching tabs in dark mode no longer flashes bright, and payments recover faster from a wallet counter conflict.
 
 ### cs-CZ
 
 - Zaplatit u Lightning faktury už nečeká na odhad poplatku a funguje, i když odhad selže.
+- Rychlejší start, otevírání chatů a historie plateb na iOS a Androidu; přepnutí karty v tmavém režimu už nebliká světle a platba se rychleji zotaví z konfliktu čítače peněženky.
 
 ## [26.12.1] - 2026-12-01
 
