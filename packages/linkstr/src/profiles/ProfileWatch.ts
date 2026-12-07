@@ -16,10 +16,12 @@ import { Inspector } from "../inspector/Inspector";
 import { ProfileWatchRouted } from "../inspector/events";
 import type { SignedPlainEvent } from "../internal/nostrEvent";
 import { firstTagValue } from "../internal/nostrEvent";
-import { decodeVerifiedPlainEvent } from "../internal/plainEvent";
+import { decodeUnverifiedPlainEvent } from "../internal/plainEvent";
 import { resubscribeForever } from "../internal/resubscribe";
+import { verifyNostrEvent } from "../internal/secp256k1";
 import { acquireStreamQueue } from "../internal/streamQueue";
 import { nowSeconds } from "../internal/time";
+import { makeTimeSlicedYield } from "../internal/yield";
 import { NostrTransport } from "../services/NostrTransport";
 import { RelayPolicy } from "../services/RelayPolicy";
 import {
@@ -37,6 +39,15 @@ import { profileFilters } from "./filters";
 export interface ProfileWatchOptions {
   /** Base delay of the per-relay resubscribe backoff. */
   readonly resubscribeDelay?: Duration.Duration;
+  /**
+   * Optional already-verified `created_at` watermark per `(pubkey, kind)` from
+   * persistent cache; events at or before it are dropped as stale before
+   * verifying their signature.
+   */
+  readonly knownUpdatedAt?: (
+    pubkey: Pubkey,
+    kind: number,
+  ) => number | undefined;
 }
 
 const DEFAULT_RESUBSCRIBE_DELAY = Duration.seconds(5);
@@ -97,99 +108,94 @@ export class ProfileWatch extends Context.Service<ProfileWatch>()(
           );
 
           const newestSeen = new Map<string, number>();
+          const yieldWhenBusy = makeTimeSlicedYield();
           const isStale = (event: SignedPlainEvent): boolean => {
-            const best = newestSeen.get(`${event.pubkey}:${event.kind}`);
+            const seen = newestSeen.get(`${event.pubkey}:${event.kind}`);
+            const cached = options?.knownUpdatedAt?.(event.pubkey, event.kind);
+            const best =
+              seen !== undefined && cached !== undefined
+                ? Math.max(seen, cached)
+                : (seen ?? cached);
             return best !== undefined && event.created_at <= best;
           };
 
-          const route = (
+          const preFilterReason = (
             event: SignedPlainEvent,
-          ): Effect.Effect<
-            Result.Result<ProfileWatchEvent, ProfileDropReason>
-          > =>
-            Effect.gen(function* () {
-              if (!watched.has(event.pubkey)) {
-                return Result.fail("unwatched-author");
-              }
-              switch (event.kind) {
-                case PROFILE_KIND:
-                  return isStale(event)
-                    ? Result.fail("stale")
-                    : decodeProfileEvent(event);
-                case STATUS_KIND: {
-                  if (firstTagValue(event.tags, "d") !== STATUS_D_GENERAL) {
-                    return Result.fail("other-d-tag");
-                  }
-                  if (isStale(event)) return Result.fail("stale");
-                  return decodeStatusEvent(event, yield* nowSeconds);
-                }
-                default:
-                  return Result.fail("unsupported-kind");
-              }
-            });
+          ): ProfileDropReason | null => {
+            if (!watched.has(event.pubkey)) return "unwatched-author";
+            switch (event.kind) {
+              case PROFILE_KIND:
+                return isStale(event) ? "stale" : null;
+              case STATUS_KIND:
+                if (firstTagValue(event.tags, "d") !== STATUS_D_GENERAL)
+                  return "other-d-tag";
+                return isStale(event) ? "stale" : null;
+              default:
+                return "unsupported-kind";
+            }
+          };
+
+          const emitDrop = (
+            eventId: SignedPlainEvent["id"] | null,
+            kind: number | null,
+            reason: ProfileDropReason,
+          ): Option.Option<ProfileWatchEvent> => {
+            inspector.emit(
+              () =>
+                new ProfileWatchRouted(
+                  {
+                    eventId,
+                    kind,
+                    event: new ProfileEventDropped({ eventId, reason }),
+                  },
+                  { disableChecks: true },
+                ),
+            );
+            return Option.none();
+          };
 
           const processRaw = (
             raw: unknown,
           ): Effect.Effect<Option.Option<ProfileWatchEvent>> =>
-            Result.match(decodeVerifiedPlainEvent(raw), {
-              onFailure: (reason) =>
-                Effect.sync(() => {
-                  inspector.emit(
-                    () =>
-                      new ProfileWatchRouted(
-                        {
-                          eventId: null,
-                          kind: null,
-                          event: new ProfileEventDropped({
-                            eventId: null,
-                            reason,
-                          }),
-                        },
-                        { disableChecks: true },
-                      ),
-                  );
-                  return Option.none<ProfileWatchEvent>();
-                }),
-              onSuccess: (event) =>
-                Effect.map(route(event), (routed) =>
-                  Result.match(routed, {
-                    onFailure: (reason) => {
-                      inspector.emit(
-                        () =>
-                          new ProfileWatchRouted(
-                            {
-                              eventId: event.id,
-                              kind: event.kind,
-                              event: new ProfileEventDropped({
-                                eventId: event.id,
-                                reason,
-                              }),
-                            },
-                            { disableChecks: true },
-                          ),
-                      );
-                      return Option.none<ProfileWatchEvent>();
+            Effect.gen(function* () {
+              const decoded = decodeUnverifiedPlainEvent(raw);
+              if (Result.isFailure(decoded)) {
+                return emitDrop(null, null, decoded.failure);
+              }
+              const event = decoded.success;
+              const rejected = preFilterReason(event);
+              if (rejected !== null) {
+                return emitDrop(event.id, event.kind, rejected);
+              }
+              const valid = verifyNostrEvent(event);
+              yield* yieldWhenBusy;
+              if (!valid) {
+                return emitDrop(null, null, "invalid-signature");
+              }
+              const routed: Result.Result<
+                ProfileWatchEvent,
+                ProfileDropReason
+              > =
+                event.kind === PROFILE_KIND
+                  ? decodeProfileEvent(event)
+                  : decodeStatusEvent(event, yield* nowSeconds);
+              if (Result.isFailure(routed)) {
+                return emitDrop(event.id, event.kind, routed.failure);
+              }
+              const fact = routed.success;
+              newestSeen.set(`${event.pubkey}:${event.kind}`, event.created_at);
+              inspector.emit(
+                () =>
+                  new ProfileWatchRouted(
+                    {
+                      eventId: event.id,
+                      kind: event.kind,
+                      event: fact,
                     },
-                    onSuccess: (fact) => {
-                      newestSeen.set(
-                        `${event.pubkey}:${event.kind}`,
-                        event.created_at,
-                      );
-                      inspector.emit(
-                        () =>
-                          new ProfileWatchRouted(
-                            {
-                              eventId: event.id,
-                              kind: event.kind,
-                              event: fact,
-                            },
-                            { disableChecks: true },
-                          ),
-                      );
-                      return Option.some(fact);
-                    },
-                  }),
-                ),
+                    { disableChecks: true },
+                  ),
+              );
+              return Option.some(fact);
             });
 
           return Stream.fromQueue(rawEvents).pipe(

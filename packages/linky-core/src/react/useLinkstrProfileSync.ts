@@ -326,11 +326,19 @@ export const useLinkstrProfileSync = ({
     [watchedNpubsKey],
   );
 
+  const npubByPubkeyRef = React.useRef(new Map<Pubkey, string>());
   React.useEffect(() => {
     if (!enabled) return;
-    const pubkeys = watchedNpubs
-      .map(decodeNpubToPubkey)
-      .filter((pubkey): pubkey is Pubkey => pubkey !== null);
+    const pubkeys: Pubkey[] = [];
+    const byPubkey = new Map<Pubkey, string>();
+    for (const npub of watchedNpubs) {
+      const pubkey = decodeNpubToPubkey(npub);
+      if (pubkey !== null) {
+        pubkeys.push(pubkey);
+        byPubkey.set(pubkey, npub);
+      }
+    }
+    npubByPubkeyRef.current = byPubkey;
     setWatchedProfiles(pubkeys);
     return () => setWatchedProfiles([]);
   }, [enabled, setWatchedProfiles, watchedNpubs]);
@@ -346,6 +354,14 @@ export const useLinkstrProfileSync = ({
     // subscriptions, so per-render context is reached through a ref.
     setProfileWatchHandler({
       onEvent: (event) => applyProfileWatchEvent(event, contextRef.current),
+      knownUpdatedAt: (pubkey, kind) => {
+        const npub = npubByPubkeyRef.current.get(pubkey) ?? encodeNpub(pubkey);
+        if (kind === 0)
+          return loadCachedProfile(contextRef.current.kv, npub)?.updatedAt;
+        if (kind === 30315)
+          return loadCachedStatus(contextRef.current.kv, npub)?.updatedAt;
+        return undefined;
+      },
     });
     return () => setProfileWatchHandler(null);
   }, [enabled, setProfileWatchHandler]);

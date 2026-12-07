@@ -11,6 +11,11 @@ export const watchedProfilesAtom = Atom.make<ReadonlyArray<Pubkey>>([]);
  * setter's updater-form interpretation of function values. */
 export interface ProfileWatchHandler {
   readonly onEvent: (event: ProfileWatchEvent) => void;
+  /** Optional persistent-cache watermark so unchanged profiles skip signature verification. */
+  readonly knownUpdatedAt?: (
+    pubkey: Pubkey,
+    kind: number,
+  ) => number | undefined;
 }
 
 export const profileWatchHandlerAtom = Atom.make<ProfileWatchHandler | null>(
@@ -29,7 +34,12 @@ export const profileWatchAtom = linkstrRuntimeAtom.atom((get) => {
   return Stream.unwrap(
     Effect.gen(function* () {
       const profileWatch = yield* ProfileWatch;
-      const facts = yield* profileWatch.watch(pubkeys);
+      const facts = yield* profileWatch.watch(
+        pubkeys,
+        handler.knownUpdatedAt
+          ? { knownUpdatedAt: handler.knownUpdatedAt }
+          : undefined,
+      );
       return Stream.tap(facts, (event) =>
         Effect.sync(() => handler.onEvent(event)),
       );
