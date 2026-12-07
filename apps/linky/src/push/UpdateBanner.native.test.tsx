@@ -2,6 +2,7 @@ import {
   makeTestAppRegistry,
   testPlatformPorts,
 } from "@linky-fit/linky-core/testing/appRegistry";
+import { act } from "react";
 import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 import { buttonNamed, press } from "../../test/dom";
 import { render } from "../../test/render";
@@ -38,10 +39,16 @@ vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
   reportAppLog: reports,
 }));
 
-const renderBanner = (reload = vi.fn()) => {
+const renderBanner = (
+  reload = vi.fn(),
+  walletWorkSettled = () => Promise.resolve(),
+) => {
   const base = testPlatformPorts();
   const registry = makeTestAppRegistry({
-    ports: { ...base, lifecycle: { ...base.lifecycle, reload } },
+    ports: {
+      ...base,
+      lifecycle: { ...base.lifecycle, reload, walletWorkSettled },
+    },
   });
   return render(<UpdateBanner />, registry);
 };
@@ -53,13 +60,17 @@ describe("a phone's UpdateBanner", () => {
     vi.clearAllMocks();
   });
 
-  it("offers a downloaded update and reloads into it through the lifecycle, which waits for wallet work", async () => {
+  it("offers a downloaded update and reloads into it only once running wallet work settles", async () => {
     updates.state = {
       isUpdatePending: true,
       downloadedUpdate: { updateId: "update-1" },
     };
     const reload = vi.fn();
-    const container = await renderBanner(reload);
+    let settleWalletWork = () => {};
+    const container = await renderBanner(
+      reload,
+      () => new Promise<void>((resolve) => (settleWalletWork = resolve)),
+    );
 
     expect(reports).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -68,7 +79,9 @@ describe("a phone's UpdateBanner", () => {
       }),
     );
     await press(buttonNamed(container, "Update"));
+    expect(reload).not.toHaveBeenCalled();
 
+    await act(async () => settleWalletWork());
     expect(reload).toHaveBeenCalledOnce();
     expect(reports).toHaveBeenCalledWith(
       expect.objectContaining({

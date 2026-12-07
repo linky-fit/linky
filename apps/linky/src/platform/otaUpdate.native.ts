@@ -45,15 +45,13 @@ export const fetchOtaUpdate = async (): Promise<void> => {
     if (!check.isAvailable && !check.isRollBackToEmbedded) return;
     stage = "download";
     const fetched = await Updates.fetchUpdateAsync();
-    const fetchedId = fetched.isNew ? fetched.manifest.id : undefined;
+    if (!fetched.isNew && !fetched.isRollBackToEmbedded) return;
     reportAppLog({
       tag: "otaUpdate.downloaded",
-      summary: fetched.isRollBackToEmbedded
-        ? "Downloaded a rollback to the embedded bundle"
-        : fetched.isNew
-          ? "Downloaded an over-the-air update"
-          : "The download brought no new update",
-      links: fetchedId ? { otaUpdate: fetchedId } : {},
+      summary: fetched.isNew
+        ? "Downloaded an over-the-air update"
+        : "Downloaded a rollback to the embedded bundle",
+      links: fetched.isNew ? { otaUpdate: fetched.manifest.id } : {},
       payload: {
         isNew: fetched.isNew,
         isRollBackToEmbedded: fetched.isRollBackToEmbedded,
