@@ -10,7 +10,8 @@ import {
   type ConfigPlugin,
 } from "expo/config-plugins";
 
-const appId = "fit.linky.expo.dev";
+const isProductionVariant = process.env.APP_VARIANT === "production";
+const appId = isProductionVariant ? "fit.linky.app" : "fit.linky.expo.dev";
 // The Capacitor shell's native background, behind the web view while it loaded.
 const launchBackground = "#0b1222";
 
@@ -151,7 +152,7 @@ const withBeacon: ConfigPlugin = (config) =>
   );
 
 const config: ExpoConfig = {
-  name: "Linky Expo Dev",
+  name: isProductionVariant ? "Linky" : "Linky Expo Dev",
   slug: "linky",
   // The Capacitor shell's schemes, which the shipping app opens, and the app's own.
   scheme: ["linky", "nostr", "cashu", "nostrconnect"],

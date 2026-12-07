@@ -27,7 +27,18 @@
     "production": {
       "extends": "base",
       "channel": "production",
-      "autoIncrement": true
+      "environment": "production",
+      "autoIncrement": true,
+      "env": {
+        "APP_VARIANT": "production"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "ascAppId": "6785295490"
+      }
     }
   }
 }
