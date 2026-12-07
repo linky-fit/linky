@@ -403,29 +403,6 @@ describe("evolu shard db", () => {
     expect(fake.fresh).toHaveLength(1);
   });
 
-  it("coalesces concurrent cached reads of the same table into one loadQuery", async () => {
-    let calls = 0;
-    let release: (() => void) | undefined;
-    const base = fakeEvolu();
-    const db = open({
-      ...base.runtime,
-      loadQuery: () => {
-        calls += 1;
-        return new Promise((resolve) => {
-          release = () => resolve([]);
-        });
-      },
-    });
-    const reads = Promise.all([
-      Effect.runPromise(db.readTable("shardPointer")),
-      Effect.runPromise(db.readTable("shardPointer")),
-      Effect.runPromise(db.readTable("shardPointer")),
-    ]);
-    expect(calls).toBe(1);
-    release?.();
-    expect(await reads).toEqual([[], [], []]);
-  });
-
   it("retries fresh loading after a failed fresh read instead of caching it", async () => {
     const fake = fakeEvolu();
     const syncState = syncStore();

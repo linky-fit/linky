@@ -756,10 +756,9 @@ export const createShardStore = <
   ): Effect.Effect<void, ShardDbError | RowNotFound> =>
     Effect.gen(function* () {
       yield* beforeWrite;
-      const [shards, all] = yield* Effect.all([
-        visibleShards(scope),
-        db.readCopies(table, [id]),
-      ]);
+      // Shards after the copies, so a rotation during the read moves the write to the new shard.
+      const all = yield* db.readCopies(table, [id]);
+      const shards = yield* visibleShards(scope);
       const [current] = visibleNewestFirst(shards, all);
       if (current === undefined || !isLive(current))
         return yield* Effect.fail(new RowNotFound({ scope, table, id }));
@@ -779,13 +778,12 @@ export const createShardStore = <
       const updatedIds = writes.flatMap((entry) =>
         entry.kind === "update" ? [entry.id] : [],
       );
+      const all =
+        updatedIds.length > 0 ? yield* db.readCopies(table, updatedIds) : [];
       const shards = yield* visibleShards(scope);
       const newest = new Map<string, Row<Columns>>();
-      if (updatedIds.length > 0) {
-        const all = yield* db.readCopies(table, updatedIds);
-        for (const copy of visibleNewestFirst(shards, all))
-          if (!newest.has(copy.id)) newest.set(copy.id, copy);
-      }
+      for (const copy of visibleNewestFirst(shards, all))
+        if (!newest.has(copy.id)) newest.set(copy.id, copy);
       retainForShards(scope, shards);
       const active = activeOwnerOf(scope, shards);
       const writtenHere = new Set<string>();
