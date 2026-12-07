@@ -1164,6 +1164,32 @@ describe("Receive.receive of an unfinished receive", () => {
       [],
     );
   });
+
+  it("leaves the receive as it stood when the mint leaves a restored proof's state unanswered", async () => {
+    const { wallet, receiveCounters } = makeWallet({
+      receive: () => Promise.reject(new Error("must not be called")),
+      restore: () => Promise.resolve({ proofs: receivedProofs }),
+      stateOf: (secret) =>
+        secret === "rcv-b" ? "PENDING" : sourceSpent(secret),
+    });
+    const { run } = makeHarness(wallet);
+
+    const exit = await run(
+      Effect.gen(function* () {
+        yield* seedInterruptedReceive;
+        return yield* receiveAndInspect(sourceToken);
+      }),
+    );
+    assert(Exit.isSuccess(exit));
+    assert(exit.value.receipt._tag === "Failure");
+    expect(exit.value.receipt.failure._tag).toBe("MintUnreachable");
+    expect(receiveCounters).toEqual([]);
+    expect(exit.value.proofs).toEqual([]);
+    expect(exit.value.operations[0]).toMatchObject({
+      status: "pending",
+      counter: 1,
+    });
+  });
 });
 
 describe("Receive.resumeDeferred", () => {

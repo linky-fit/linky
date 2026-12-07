@@ -112,7 +112,7 @@ describe("migrateLegacyCashuLocalState", () => {
       });
     });
 
-    it("defaults a null legacy unit to sat", () => {
+    it("defaults a null legacy unit to sat and a keyset id nothing names to the placeholder", () => {
       localStorage.setItem(
         LEGACY_TOPUP_KEY,
         JSON.stringify({ ...legacyTopupRecord, unit: null }),
@@ -122,7 +122,7 @@ describe("migrateLegacyCashuLocalState", () => {
 
       expect(
         JSON.parse(localStorage.getItem(LINKSHU_TOPUP_KEY) ?? ""),
-      ).toMatchObject({ unit: "sat" });
+      ).toMatchObject({ unit: "sat", keysetId: "00" });
     });
 
     it("drops a malformed or invoice-less record without writing anything", () => {
