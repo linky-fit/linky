@@ -10,6 +10,7 @@ import { Spinner } from "./spinner";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
 import { Row, Stack, Text } from "./layout";
+import { SafeAreaTop } from "./safe-area-edges";
 import { tooltipProps } from "./styles";
 import { duration, enterScale, shadow, size as sizes, space } from "./tokens";
 
@@ -403,6 +404,115 @@ export function PaymentBanner({
   const webPanOverride = isWeb ? { onClickCapture: undefined } : {};
 
   const Frame = dismiss ? Pressable : Row;
+  const swipeable = (
+    <Animated.View
+      {...responder.panHandlers}
+      {...webPanOverride}
+      style={[
+        bannerStyles.swipeHost,
+        { transform: [{ translateY: offset }], opacity },
+      ]}
+    >
+      <Frame
+        ref={card}
+        role="status"
+        aria-live="assertive"
+        cursor={dismiss ? "pointer" : "default"}
+        pointerEvents="auto"
+        onPress={dismiss ? handlePress : undefined}
+        width="100%"
+        maxWidth="$sheetWidth"
+        gap="$md"
+        alignItems="center"
+        paddingVertical="$md"
+        paddingHorizontal="$lg"
+        borderRadius="$card"
+        backgroundColor="$surface"
+        boxShadow={shadow.floating}
+        transition="slow"
+        enterStyle={{ opacity: 0, y: -space.huge }}
+      >
+        <View position="relative">
+          {avatar ? (
+            <Avatar name={avatar.name} uri={avatar.uri} size="md" raised />
+          ) : (
+            <View
+              width="$avatar"
+              height="$avatar"
+              borderRadius="$pill"
+              backgroundColor={pending ? "$neutralSoft" : "$accentSoft"}
+              alignItems="center"
+              justifyContent="center"
+            >
+              {pending ? (
+                <Icon
+                  name={direction === "in" ? "ArrowDown" : "ArrowUp"}
+                  size="lg"
+                  color="$warning"
+                />
+              ) : (
+                <Icon name="Check" size="lg" color="$accent" />
+              )}
+            </View>
+          )}
+          {/* Keyed so the badges never share an instance: `transition` adds hooks. */}
+          {pending ? (
+            <View
+              key="pending"
+              position="absolute"
+              right={-space.xs}
+              bottom={-space.xs}
+              width="$iconLg"
+              height="$iconLg"
+              borderRadius="$pill"
+              backgroundColor="$surface"
+              alignItems="center"
+              justifyContent="center"
+            >
+              <Spinner />
+            </View>
+          ) : direction ? (
+            <View
+              key={direction}
+              position="absolute"
+              right={-space.xs}
+              bottom={-space.xs}
+              transition="slow"
+              enterStyle={{ opacity: 0, scale: enterScale.pop }}
+            >
+              <DirectionBadge direction={direction} />
+            </View>
+          ) : null}
+        </View>
+        <Stack flex={1} gap="$none">
+          <Text variant="label" numberOfLines={2}>
+            {title}
+          </Text>
+          {avatar?.name ? (
+            <Text variant="caption" color="$colorMuted" numberOfLines={1}>
+              {avatar.name}
+            </Text>
+          ) : null}
+        </Stack>
+        {amount ? (
+          <Row gap="$xs" alignItems="baseline" flexShrink={0}>
+            <Text
+              variant="title"
+              color="$colorStrong"
+              fontVariant={["tabular-nums"]}
+            >
+              {amount}
+            </Text>
+            {unit ? (
+              <Text variant="caption" color="$colorMuted">
+                {unit}
+              </Text>
+            ) : null}
+          </Row>
+        ) : null}
+      </Frame>
+    </Animated.View>
+  );
   const banner = (
     <View
       position="absolute"
@@ -413,115 +523,8 @@ export function PaymentBanner({
       alignItems="center"
       padding="$md"
       pointerEvents="box-none"
-      data-safe-area="top"
     >
-      <Animated.View
-        {...responder.panHandlers}
-        {...webPanOverride}
-        style={[
-          bannerStyles.swipeHost,
-          { transform: [{ translateY: offset }], opacity },
-        ]}
-      >
-        <Frame
-          ref={card}
-          role="status"
-          aria-live="assertive"
-          cursor={dismiss ? "pointer" : "default"}
-          pointerEvents="auto"
-          onPress={dismiss ? handlePress : undefined}
-          width="100%"
-          maxWidth="$sheetWidth"
-          gap="$md"
-          alignItems="center"
-          paddingVertical="$md"
-          paddingHorizontal="$lg"
-          borderRadius="$card"
-          backgroundColor="$surface"
-          boxShadow={shadow.floating}
-          transition="slow"
-          enterStyle={{ opacity: 0, y: -space.huge }}
-        >
-          <View position="relative">
-            {avatar ? (
-              <Avatar name={avatar.name} uri={avatar.uri} size="md" raised />
-            ) : (
-              <View
-                width="$avatar"
-                height="$avatar"
-                borderRadius="$pill"
-                backgroundColor={pending ? "$neutralSoft" : "$accentSoft"}
-                alignItems="center"
-                justifyContent="center"
-              >
-                {pending ? (
-                  <Icon
-                    name={direction === "in" ? "ArrowDown" : "ArrowUp"}
-                    size="lg"
-                    color="$warning"
-                  />
-                ) : (
-                  <Icon name="Check" size="lg" color="$accent" />
-                )}
-              </View>
-            )}
-            {/* Keyed so the badges never share an instance: `transition` adds hooks. */}
-            {pending ? (
-              <View
-                key="pending"
-                position="absolute"
-                right={-space.xs}
-                bottom={-space.xs}
-                width="$iconLg"
-                height="$iconLg"
-                borderRadius="$pill"
-                backgroundColor="$surface"
-                alignItems="center"
-                justifyContent="center"
-              >
-                <Spinner />
-              </View>
-            ) : direction ? (
-              <View
-                key={direction}
-                position="absolute"
-                right={-space.xs}
-                bottom={-space.xs}
-                transition="slow"
-                enterStyle={{ opacity: 0, scale: enterScale.pop }}
-              >
-                <DirectionBadge direction={direction} />
-              </View>
-            ) : null}
-          </View>
-          <Stack flex={1} gap="$none">
-            <Text variant="label" numberOfLines={2}>
-              {title}
-            </Text>
-            {avatar?.name ? (
-              <Text variant="caption" color="$colorMuted" numberOfLines={1}>
-                {avatar.name}
-              </Text>
-            ) : null}
-          </Stack>
-          {amount ? (
-            <Row gap="$xs" alignItems="baseline" flexShrink={0}>
-              <Text
-                variant="title"
-                color="$colorStrong"
-                fontVariant={["tabular-nums"]}
-              >
-                {amount}
-              </Text>
-              {unit ? (
-                <Text variant="caption" color="$colorMuted">
-                  {unit}
-                </Text>
-              ) : null}
-            </Row>
-          ) : null}
-        </Frame>
-      </Animated.View>
+      {contained ? swipeable : <SafeAreaTop>{swipeable}</SafeAreaTop>}
     </View>
   );
   return contained ? banner : <Portal zIndex="$overlay">{banner}</Portal>;
