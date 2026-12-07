@@ -111,6 +111,7 @@ export function MessageActions(props: MessageActionsProps) {
         side={lifted.outgoing ? "end" : "start"}
         preview={lifted.preview}
         backdrop={<Blur />}
+        closeLabel={t("close")}
         reactions={
           canReplyOrReact
             ? {

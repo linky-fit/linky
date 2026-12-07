@@ -5,6 +5,7 @@ import {
   Easing,
   StyleSheet,
   useWindowDimensions,
+  View,
 } from "react-native";
 import { Portal } from "tamagui";
 import { Pressable } from "./controls";
@@ -47,6 +48,8 @@ export interface MessageContextMenuProps {
   actions: readonly MessageContextMenuAction[];
   /** Fills the screen under the dimming, e.g. a native blur. */
   backdrop?: ReactNode;
+  /** Names the tap outside the menu that closes it. */
+  closeLabel: string;
   /** Called once the menu has animated away, after a choice or a tap outside. */
   onClose: () => void;
 }
@@ -68,6 +71,7 @@ export function MessageContextMenu({
   reactions,
   actions,
   backdrop,
+  closeLabel,
   onClose,
 }: MessageContextMenuProps) {
   const window = useWindowDimensions();
@@ -101,7 +105,8 @@ export function MessageContextMenu({
       duration: duration.fast,
       easing: Easing.out(Easing.quad),
       useNativeDriver: true,
-    }).start(() => {
+    }).start(({ finished }) => {
+      if (!finished) return;
       then?.();
       onClose();
     });
@@ -137,140 +142,146 @@ export function MessageContextMenu({
 
   return (
     <Portal zIndex="$overlay">
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade }]}>
-        {backdrop}
-        <Stack
-          position="absolute"
-          inset={0}
-          backgroundColor="$scrim"
-          onPress={() => close()}
-          testID="message-menu-backdrop"
-        />
-      </Animated.View>
-      {reactions ? (
-        <Animated.View
-          style={[
-            styles.floating,
-            alongSide,
-            { top: previewTop - GAP - REACTIONS_HEIGHT },
-            popFrom("bottom"),
-          ]}
-        >
-          <Row
-            role="group"
-            aria-label={reactions.label}
-            gap="$xxs"
-            padding="$xs"
-            borderRadius="$pill"
-            backgroundColor="$surfaceRaised"
-            boxShadow={shadow.floating}
-          >
-            {reactions.emojis.map((emoji) => (
-              <Pressable
-                key={emoji}
-                aria-label={emoji}
-                aria-pressed={reactions.selected?.includes(emoji) ?? false}
-                width="$control"
-                height="$control"
-                justifyContent="center"
-                borderRadius="$pill"
-                backgroundColor={
-                  reactions.selected?.includes(emoji)
-                    ? "$neutralSoft"
-                    : "$transparent"
-                }
-                pressStyle={{ scale: 1.25 }}
-                transition="fast"
-                onPress={choose(() => reactions.onSelect(emoji))}
-              >
-                <Text variant="heading">{emoji}</Text>
-              </Pressable>
-            ))}
-            {reactions.more ? (
-              <Pressable
-                aria-label={reactions.more.label}
-                width="$control"
-                height="$control"
-                justifyContent="center"
-                borderRadius="$pill"
-                backgroundColor="$neutralSoft"
-                onPress={reactions.more.onPress}
-              >
-                <Icon name="Ellipsis" color="$colorMuted" />
-              </Pressable>
-            ) : null}
-          </Row>
-        </Animated.View>
-      ) : null}
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          styles.preview,
-          {
-            top: anchor.y,
-            left: anchor.x,
-            width: anchor.width,
-            height: previewHeight,
-            transform: [
-              {
-                translateY: progress.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0, previewTop - anchor.y],
-                }),
-              },
-            ],
-          },
-        ]}
+      <View
+        style={StyleSheet.absoluteFill}
+        pointerEvents={closing ? "none" : "box-none"}
       >
-        {preview}
-      </Animated.View>
-      {actions.length > 0 ? (
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade }]}>
+          {backdrop}
+          <Pressable
+            position="absolute"
+            inset={0}
+            backgroundColor="$scrim"
+            aria-label={closeLabel}
+            onPress={() => close()}
+            testID="message-menu-backdrop"
+          />
+        </Animated.View>
+        {reactions ? (
+          <Animated.View
+            style={[
+              styles.floating,
+              alongSide,
+              { top: previewTop - GAP - REACTIONS_HEIGHT },
+              popFrom("bottom"),
+            ]}
+          >
+            <Row
+              role="group"
+              aria-label={reactions.label}
+              gap="$xxs"
+              padding="$xs"
+              borderRadius="$pill"
+              backgroundColor="$surfaceRaised"
+              boxShadow={shadow.floating}
+            >
+              {reactions.emojis.map((emoji) => (
+                <Pressable
+                  key={emoji}
+                  aria-label={emoji}
+                  aria-pressed={reactions.selected?.includes(emoji) ?? false}
+                  width="$control"
+                  height="$control"
+                  justifyContent="center"
+                  borderRadius="$pill"
+                  backgroundColor={
+                    reactions.selected?.includes(emoji)
+                      ? "$neutralSoft"
+                      : "$transparent"
+                  }
+                  pressStyle={{ scale: 1.25 }}
+                  transition="fast"
+                  onPress={choose(() => reactions.onSelect(emoji))}
+                >
+                  <Text variant="heading">{emoji}</Text>
+                </Pressable>
+              ))}
+              {reactions.more ? (
+                <Pressable
+                  aria-label={reactions.more.label}
+                  width="$control"
+                  height="$control"
+                  justifyContent="center"
+                  borderRadius="$pill"
+                  backgroundColor="$neutralSoft"
+                  onPress={reactions.more.onPress}
+                >
+                  <Icon name="Ellipsis" color="$colorMuted" />
+                </Pressable>
+              ) : null}
+            </Row>
+          </Animated.View>
+        ) : null}
         <Animated.View
+          pointerEvents="none"
           style={[
-            styles.floating,
-            alongSide,
-            { top: previewTop + previewHeight + GAP, width: MENU_WIDTH },
-            popFrom("top"),
+            styles.preview,
+            {
+              top: anchor.y,
+              left: anchor.x,
+              width: anchor.width,
+              height: previewHeight,
+              transform: [
+                {
+                  translateY: progress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, previewTop - anchor.y],
+                  }),
+                },
+              ],
+            },
           ]}
         >
-          <Stack
-            role="menu"
-            gap="$none"
-            paddingVertical="$xs"
-            borderRadius="$card"
-            backgroundColor="$surfaceRaised"
-            boxShadow={shadow.floating}
-            overflow="hidden"
-          >
-            {actions.map((action) => (
-              <Pressable
-                key={action.label}
-                role="menuitem"
-                testID={action.testID}
-                height="$control"
-                flexDirection="row"
-                justifyContent="flex-start"
-                gap="$md"
-                paddingHorizontal="$lg"
-                pressStyle={{ backgroundColor: "$backgroundPress" }}
-                onPress={choose(action.onPress)}
-              >
-                <Icon
-                  name={action.icon}
-                  color={action.destructive ? "$dangerText" : "$color"}
-                />
-                <Text
-                  numberOfLines={1}
-                  flexShrink={1}
-                  color={action.destructive ? "$dangerText" : "$color"}
-                >
-                  {action.label}
-                </Text>
-              </Pressable>
-            ))}
-          </Stack>
+          {preview}
         </Animated.View>
-      ) : null}
+        {actions.length > 0 ? (
+          <Animated.View
+            style={[
+              styles.floating,
+              alongSide,
+              { top: previewTop + previewHeight + GAP, width: MENU_WIDTH },
+              popFrom("top"),
+            ]}
+          >
+            <Stack
+              role="menu"
+              gap="$none"
+              paddingVertical="$xs"
+              borderRadius="$card"
+              backgroundColor="$surfaceRaised"
+              boxShadow={shadow.floating}
+              overflow="hidden"
+            >
+              {actions.map((action) => (
+                <Pressable
+                  key={action.label}
+                  role="menuitem"
+                  testID={action.testID}
+                  height="$control"
+                  flexDirection="row"
+                  justifyContent="flex-start"
+                  gap="$md"
+                  paddingHorizontal="$lg"
+                  pressStyle={{ backgroundColor: "$backgroundPress" }}
+                  onPress={choose(action.onPress)}
+                >
+                  <Icon
+                    name={action.icon}
+                    color={action.destructive ? "$dangerText" : "$color"}
+                  />
+                  <Text
+                    numberOfLines={1}
+                    flexShrink={1}
+                    color={action.destructive ? "$dangerText" : "$color"}
+                  >
+                    {action.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </Stack>
+          </Animated.View>
+        ) : null}
+      </View>
     </Portal>
   );
 }
