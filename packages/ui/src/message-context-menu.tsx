@@ -203,7 +203,7 @@ export function MessageContextMenu({
                   justifyContent="center"
                   borderRadius="$pill"
                   backgroundColor="$neutralSoft"
-                  onPress={reactions.more.onPress}
+                  onPress={closing ? undefined : reactions.more.onPress}
                 >
                   <Icon name="Ellipsis" color="$colorMuted" />
                 </Pressable>
