@@ -7,7 +7,9 @@ import type { SeededAccountSummary } from "@linky-fit/linky-core/e2e/seedAccount
 import { CONTACTS_ONBOARDING_DISMISSED_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { LOAD_COUNTER_KEY, waitForNetworkReady } from "../e2e/helpers/appState";
 import {
+  inspectorRowsSince,
   readSlowWritesSince,
+  readStallsSince,
   seedHeavyAccount,
   type SlowWriteEvent,
 } from "../e2e/helpers/heavyAccount";
@@ -62,13 +64,6 @@ const LEGACY_LANE_POINTERS: ReadonlyArray<readonly [string, number]> = [
   ["transactions", 20],
 ];
 
-const RawInspectorRow = Schema.Struct({
-  at: Schema.Number,
-  channel: Schema.String,
-  tag: Schema.String,
-  payload: Schema.Unknown,
-});
-
 const ShardsSubscribedPayload = Schema.Struct({
   reason: Schema.String,
   owners: Schema.Number,
@@ -78,59 +73,6 @@ const AccountHydratedPayload = Schema.Struct({
   owners: Schema.Number,
   sincePageLoadMs: Schema.Number,
 });
-
-const readInspectorRows = async (
-  page: Page,
-  channel: string,
-  tag: string,
-): Promise<ReadonlyArray<typeof RawInspectorRow.Type>> => {
-  const raw = await page.evaluate(
-    async ({ channel, tag }) => {
-      if (window.__linkyE2E?.inspectorRows) {
-        return window.__linkyE2E.inspectorRows({ channel, tag });
-      }
-      await new Promise((resolve) => setTimeout(resolve, 350));
-      return new Promise<ReadonlyArray<Record<string, unknown>>>((resolve) => {
-        const open = indexedDB.open("linky.inspector_logs", 1);
-        open.onerror = () => resolve([]);
-        open.onsuccess = () => {
-          const db = open.result;
-          if (!db.objectStoreNames.contains("rows")) {
-            db.close();
-            resolve([]);
-            return;
-          }
-          const req = db
-            .transaction("rows", "readonly")
-            .objectStore("rows")
-            .getAll();
-          req.onsuccess = () => {
-            db.close();
-            resolve(Array.isArray(req.result) ? req.result : []);
-          };
-          req.onerror = () => {
-            db.close();
-            resolve([]);
-          };
-        };
-      });
-    },
-    { channel, tag },
-  );
-  if (!Array.isArray(raw)) return [];
-  const out: Array<typeof RawInspectorRow.Type> = [];
-  for (const entry of raw) {
-    const decoded = Schema.decodeUnknownOption(RawInspectorRow)(entry);
-    if (
-      decoded._tag === "Some" &&
-      decoded.value.channel === channel &&
-      decoded.value.tag === tag
-    ) {
-      out.push(decoded.value);
-    }
-  }
-  return out;
-};
 
 const seedLegacyLanePointers = async (page: Page): Promise<number> => {
   const ownerId = await appOwnerId(page);
@@ -175,6 +117,8 @@ interface StartupSample {
   readonly slowWrites: number;
   readonly maxWriteMs: number;
   readonly slowWriteEvents: ReadonlyArray<SlowWriteEvent>;
+  readonly jsStalls: number;
+  readonly slowReads: number;
 }
 
 const median = (values: ReadonlyArray<number>): number => {
@@ -229,11 +173,19 @@ const measureColdBoot = async (
 
   await waitForNetworkReady(page);
 
-  const [subscribedRows, hydratedRows, slowWriteEvents] = await Promise.all([
-    readInspectorRows(page, "evolu.sync", "ShardsSubscribed"),
-    readInspectorRows(page, "evolu.sync", "AccountHydrated"),
-    readSlowWritesSince(page, startedAt),
-  ]);
+  const [subscribedRows, hydratedRows, slowWriteEvents, stalls] =
+    await Promise.all([
+      inspectorRowsSince(page, {
+        channel: "evolu.sync",
+        tag: "ShardsSubscribed",
+      }),
+      inspectorRowsSince(page, {
+        channel: "evolu.sync",
+        tag: "AccountHydrated",
+      }),
+      readSlowWritesSince(page, startedAt),
+      readStallsSince(page, startedAt),
+    ]);
 
   const bootSub = subscribedRows.find((row) => {
     const decoded = Schema.decodeUnknownOption(ShardsSubscribedPayload)(
@@ -277,6 +229,7 @@ const measureColdBoot = async (
     slowWrites: slowWriteEvents.length,
     maxWriteMs,
     slowWriteEvents,
+    ...stalls,
   };
 };
 
@@ -387,6 +340,8 @@ test.afterAll(async () => {
         (max, sample) => Math.max(max, sample.maxWriteMs),
         0,
       ),
+      jsStalls: cell.reduce((sum, sample) => sum + sample.jsStalls, 0),
+      slowReads: cell.reduce((sum, sample) => sum + sample.slowReads, 0),
     };
   });
 
@@ -404,11 +359,11 @@ test.afterAll(async () => {
   const table = [
     ...headerLines,
     "",
-    "| Profile | Total owners | Legacy lanes | Boot owners | Hydrated owners | Relay frames | UI ready (ms) | AccountHydrated (ms) | Hydrated wall (ms) | Banner shown | Slow writes | Max slow write (ms) |",
-    "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    "| Profile | Total owners | Legacy lanes | Boot owners | Hydrated owners | Relay frames | UI ready (ms) | AccountHydrated (ms) | Hydrated wall (ms) | Banner shown | Slow writes | Max slow write (ms) | JS stalls | Slow reads |",
+    "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ...rows.map(
       (row) =>
-        `| ${row.profile} | ${row.totalSyncOwners ?? "-"} | ${row.legacyOwners} | ${row.bootOwners ?? "-"} | ${row.hydratedOwners ?? "-"} | ${row.relayFrames ?? "-"} | ${row.uiReadyMs} | ${row.hydratedMs} | ${row.hydratedWallMs} | ${row.bannerRuns}/${row.runs} | ${row.slowWrites} | ${row.maxWriteMs} |`,
+        `| ${row.profile} | ${row.totalSyncOwners ?? "-"} | ${row.legacyOwners} | ${row.bootOwners ?? "-"} | ${row.hydratedOwners ?? "-"} | ${row.relayFrames ?? "-"} | ${row.uiReadyMs} | ${row.hydratedMs} | ${row.hydratedWallMs} | ${row.bannerRuns}/${row.runs} | ${row.slowWrites} | ${row.maxWriteMs} | ${row.jsStalls} | ${row.slowReads} |`,
     ),
   ].join("\n");
   console.log(`\n${table}\n`);
