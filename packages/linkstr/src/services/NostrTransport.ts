@@ -59,6 +59,12 @@ export interface SubscribeOptions extends RequestOptions {
   readonly onEose?: () => void;
 }
 
+/**
+ * Events from `subscribe` and `fetch` of the default transport
+ * (`makeNostrTransportSimplePool`) are unverified: their id and signature are
+ * not checked. linkstr's services verify each event they use; a direct caller
+ * must verify too, e.g. with nostr-tools' `verifyEvent`.
+ */
 export interface NostrTransportService {
   readonly publish: (
     relays: ReadonlyArray<RelayUrl>,
@@ -404,8 +410,7 @@ export const makeNostrTransportSimplePool = (options?: {
           enablePing: true,
           enableReconnect: false,
         });
-        // Every linkstr consumer verifies signatures itself after pre-filtering
-        // and yielding; running BIP-340 inside ws.onmessage stalls Hermes for seconds.
+        // linkstr's services verify the events they use; BIP-340 inside ws.onmessage stalls Hermes for seconds.
         pool.verifyEvent = () => true;
         return pool;
       }),

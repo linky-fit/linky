@@ -109,11 +109,11 @@ For manual registration, set `outboxResultsHandlerAtom` to `{ onResult }` and mo
 
 ## Profile watch
 
-`watchedProfilesAtom` (the pubkey set), `profileWatchHandlerAtom` (`{ onEvent }`) and `profileWatchAtom` follow the inbox pattern: set the handler once (through a ref, as above), mount `profileWatchAtom`, and set `watchedProfilesAtom` whenever the set changes; that resubscribes without rebuilding the runtime. Swapping the handler object also reopens the subscriptions. Facts are in [plain-events.md](./plain-events.md#watching).
+`watchedProfilesAtom` (the pubkey set), `profileWatchHandlerAtom` (`{ onEvent, knownUpdatedAt? }`) and `profileWatchAtom` follow the inbox pattern: set the handler once (through a ref, as above), mount `profileWatchAtom`, and set `watchedProfilesAtom` whenever the set changes; that resubscribes without rebuilding the runtime. Swapping the handler object also reopens the subscriptions. `knownUpdatedAt(pubkey, kind)` returns the `updatedAt` of the profile or status you already hold, and the watch drops events no newer than it before verifying them. Facts are in [plain-events.md](./plain-events.md#watching).
 
 ## Listings watch
 
-`watchedListingsAtom`, `listingsWatchHandlerAtom` (`{ onEvent }`) and `listingsWatchAtom` are the same pattern for kind 34133: set the handler once, mount `listingsWatchAtom`, set the pubkey set whenever it changes. Facts and drop reasons are in [listings.md](./listings.md#watching); `publishListings` is the command for the author's side.
+`watchedListingsAtom`, `listingsWatchHandlerAtom` (`{ onEvent, knownUpdatedAt? }`) and `listingsWatchAtom` are the same pattern for kind 34133: set the handler once, mount `listingsWatchAtom`, set the pubkey set whenever it changes. `knownUpdatedAt(pubkey)` works as for profiles, without the kind. Facts and drop reasons are in [listings.md](./listings.md#watching); `publishListings` is the command for the author's side.
 
 ## Mute list watch
 
