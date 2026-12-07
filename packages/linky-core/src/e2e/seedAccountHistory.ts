@@ -23,6 +23,8 @@ export interface AccountHistoryCounts {
   readonly cashuSends: number;
   /** Historical chat messages to write across conversations, rotating `messages` shards. */
   readonly messages: number;
+  /** How many of `messages` go to the first contact's chat, as its newest messages; the rest are spread evenly. */
+  readonly chatMessages: number;
   /** Historical transaction rows to write, rotating `transactions` shards. */
   readonly transactions: number;
 }
@@ -30,6 +32,8 @@ export interface AccountHistoryCounts {
 export interface AccountHistory extends AccountHistoryCounts {
   readonly mint: string;
   readonly keysetId: string;
+  /** Hex pubkeys for the contacts, in order, e.g. keys whose profiles are on the relay; the rest get made-up keys. */
+  readonly contactPubkeys?: ReadonlyArray<string> | undefined;
 }
 
 export interface SeededAccountSummary {
@@ -56,10 +60,25 @@ export const DEFAULT_HEAVY_ACCOUNT: AccountHistoryCounts = {
   contactShards: 4,
   cashuSends: 570,
   messages: 3_000,
+  chatMessages: 0,
   transactions: 2_600,
 };
 
+/** The returning account the phone stalls were measured on, which `bun run journey seed` writes by default. */
+export const PHONE_HEAVY_ACCOUNT: AccountHistoryCounts = {
+  contacts: 80,
+  contactShards: 4,
+  cashuSends: 150,
+  messages: 1_500,
+  chatMessages: 400,
+  transactions: 350,
+};
+/** Spendable proofs `bun run journey seed` mints into the wallet by default. */
+export const DEFAULT_SEED_PROOFS = 120;
+
 const SPENT_PROOFS_PER_CASHU_SEND = 5;
+/** Two hours apart, so the history spans weeks of day groups. */
+const TRANSACTION_SPACING_SEC = 2 * 60 * 60;
 const TRANSACTION_METHODS = [
   "cashu_chat",
   "lightning_invoice",
@@ -83,22 +102,26 @@ export const scaleAccountHistory = (
       contacts === 0 ? 0 : Math.min(contacts, scaled(base.contactShards)),
     cashuSends: scaled(base.cashuSends),
     messages: scaled(base.messages),
+    chatMessages: scaled(base.chatMessages),
     transactions: scaled(base.transactions),
   };
 };
 
 export const SEED_USAGE = `usage: bun run journey seed <device> [options]
-  --scale <n>            scale the default heavy profile (default: 1)
-  --cashu-sends <n>      past Cashu sends to seed (default: ${DEFAULT_HEAVY_ACCOUNT.cashuSends})
-  --messages <n>         historical chat messages to seed (default: ${DEFAULT_HEAVY_ACCOUNT.messages})
-  --transactions <n>     historical transactions to seed (default: ${DEFAULT_HEAVY_ACCOUNT.transactions})
-  --contacts <n>         contacts to seed (default: ${DEFAULT_HEAVY_ACCOUNT.contacts})
-  --contact-shards <n>   contact shards to spread contacts across (default: ${DEFAULT_HEAVY_ACCOUNT.contactShards})
+  --scale <n>            scale the default profile (default: 1)
+  --cashu-sends <n>      past Cashu sends to seed (default: ${PHONE_HEAVY_ACCOUNT.cashuSends})
+  --messages <n>         historical chat messages to seed (default: ${PHONE_HEAVY_ACCOUNT.messages})
+  --chat-messages <n>    of those, the newest in Heavy contact 1's chat (default: ${PHONE_HEAVY_ACCOUNT.chatMessages})
+  --transactions <n>     historical transactions to seed (default: ${PHONE_HEAVY_ACCOUNT.transactions})
+  --contacts <n>         contacts to seed (default: ${PHONE_HEAVY_ACCOUNT.contacts})
+  --contact-shards <n>   contact shards to spread contacts across (default: ${PHONE_HEAVY_ACCOUNT.contactShards})
+  --proofs <n>           spendable proofs minted at the main mint (default: ${DEFAULT_SEED_PROOFS})
   --help                 show this usage`;
 
 export interface ParsedSeedArgs {
   readonly help: boolean;
   readonly counts: AccountHistoryCounts;
+  readonly proofs: number;
 }
 
 const parseNonNegativeInt = (
@@ -131,13 +154,15 @@ export const parseSeedArgs = (argv: ReadonlyArray<string>): ParsedSeedArgs => {
     contactShards?: number;
     cashuSends?: number;
     messages?: number;
+    chatMessages?: number;
     transactions?: number;
   } = {};
+  let proofs = DEFAULT_SEED_PROOFS;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--help" || arg === "-h") {
-      return { help: true, counts: DEFAULT_HEAVY_ACCOUNT };
+      return { help: true, counts: PHONE_HEAVY_ACCOUNT, proofs };
     }
     if (arg === "--scale") {
       scale = parseScale(argv[++i]);
@@ -149,6 +174,14 @@ export const parseSeedArgs = (argv: ReadonlyArray<string>): ParsedSeedArgs => {
     }
     if (arg === "--messages") {
       overrides.messages = parseNonNegativeInt(arg, argv[++i]);
+      continue;
+    }
+    if (arg === "--chat-messages") {
+      overrides.chatMessages = parseNonNegativeInt(arg, argv[++i]);
+      continue;
+    }
+    if (arg === "--proofs") {
+      proofs = parseNonNegativeInt(arg, argv[++i]);
       continue;
     }
     if (arg === "--transactions") {
@@ -166,11 +199,13 @@ export const parseSeedArgs = (argv: ReadonlyArray<string>): ParsedSeedArgs => {
     throw new Error(`unknown option: ${arg}`);
   }
 
-  const base = scaleAccountHistory(DEFAULT_HEAVY_ACCOUNT, scale);
+  const base = scaleAccountHistory(PHONE_HEAVY_ACCOUNT, scale);
   const contacts = overrides.contacts ?? base.contacts;
   const rawContactShards = overrides.contactShards ?? base.contactShards;
   const contactShards =
     contacts === 0 ? 0 : Math.max(1, Math.min(contacts, rawContactShards));
+
+  const messages = overrides.messages ?? base.messages;
 
   return {
     help: false,
@@ -178,9 +213,14 @@ export const parseSeedArgs = (argv: ReadonlyArray<string>): ParsedSeedArgs => {
       contacts,
       contactShards,
       cashuSends: overrides.cashuSends ?? base.cashuSends,
-      messages: overrides.messages ?? base.messages,
+      messages,
+      chatMessages: Math.min(
+        messages,
+        overrides.chatMessages ?? base.chatMessages,
+      ),
       transactions: overrides.transactions ?? base.transactions,
     },
+    proofs,
   };
 };
 
@@ -229,10 +269,13 @@ interface SeededContact {
   readonly name: string;
 }
 
-const buildContacts = (count: number): ReadonlyArray<SeededContact> =>
+const buildContacts = (
+  count: number,
+  pubkeys: ReadonlyArray<string> = [],
+): ReadonlyArray<SeededContact> =>
   Array.from({ length: count }, (_, index) => {
     const id = ContactId.orThrow(createId());
-    const pubkey = deterministicPubkeyHex(index);
+    const pubkey = pubkeys[index] ?? deterministicPubkeyHex(index);
     return {
       id,
       conversationId: directConversationIdFor(id),
@@ -254,7 +297,7 @@ export const seedAccountHistory = async (
   history: AccountHistory,
 ): Promise<SeededAccountSummary> => {
   const baseSec = nowSeconds();
-  const contacts = buildContacts(history.contacts);
+  const contacts = buildContacts(history.contacts, history.contactPubkeys);
 
   if (contacts.length > 0) {
     const targetShards = Math.max(
@@ -290,8 +333,9 @@ export const seedAccountHistory = async (
     const targets = contacts.length > 0 ? contacts : buildContacts(1);
     const messageStartSec = baseSec - history.messages * 60;
     const latestByConversation = new Map<string, number>();
+    const firstChatFrom = history.messages - history.chatMessages;
     const messageSpecs = Array.from({ length: history.messages }, (_, i) => {
-      const contact = targets[i % targets.length]!;
+      const contact = targets[i >= firstChatFrom ? 0 : i % targets.length]!;
       const createdAtSec = Math.max(1, messageStartSec + i * 60);
       latestByConversation.set(contact.conversationId, createdAtSec);
       return { index: i, contact, createdAtSec };
@@ -361,10 +405,10 @@ export const seedAccountHistory = async (
   }
 
   if (history.transactions > 0) {
-    const txStartSec = baseSec - history.transactions * 120;
+    const txStartSec = baseSec - history.transactions * TRANSACTION_SPACING_SEC;
     const txSpecs = Array.from({ length: history.transactions }, (_, i) => ({
       index: i,
-      createdAtSec: Math.max(1, txStartSec + i * 120),
+      createdAtSec: Math.max(1, txStartSec + i * TRANSACTION_SPACING_SEC),
     }));
     const txPerShard = Math.max(1, maxMutationsFor("transactions") - 20);
     await writeInRotatedShards(

@@ -13,7 +13,9 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_HEAVY_ACCOUNT,
+  DEFAULT_SEED_PROOFS,
   parseSeedArgs,
+  PHONE_HEAVY_ACCOUNT,
   scaleAccountHistory,
   seedAccountHistory,
 } from "./seedAccountHistory";
@@ -37,6 +39,7 @@ describe("scaleAccountHistory", () => {
       contactShards: 1,
       cashuSends: 143,
       messages: 750,
+      chatMessages: 0,
       transactions: 650,
     });
   });
@@ -47,6 +50,7 @@ describe("scaleAccountHistory", () => {
       contactShards: 1,
       cashuSends: 1,
       messages: 1,
+      chatMessages: 0,
       transactions: 1,
     });
     expect(scaleAccountHistory(DEFAULT_HEAVY_ACCOUNT, 0)).toEqual({
@@ -54,6 +58,7 @@ describe("scaleAccountHistory", () => {
       contactShards: 0,
       cashuSends: 0,
       messages: 0,
+      chatMessages: 0,
       transactions: 0,
     });
   });
@@ -67,10 +72,11 @@ describe("scaleAccountHistory", () => {
 });
 
 describe("parseSeedArgs", () => {
-  it("returns the default heavy account when no flags are passed", () => {
+  it("returns the phone heavy account when no flags are passed", () => {
     expect(parseSeedArgs([])).toEqual({
       help: false,
-      counts: DEFAULT_HEAVY_ACCOUNT,
+      counts: PHONE_HEAVY_ACCOUNT,
+      proofs: DEFAULT_SEED_PROOFS,
     });
   });
 
@@ -85,6 +91,8 @@ describe("parseSeedArgs", () => {
         "12",
         "--contact-shards",
         "3",
+        "--proofs",
+        "7",
       ]),
     ).toEqual({
       help: false,
@@ -92,9 +100,11 @@ describe("parseSeedArgs", () => {
         contacts: 12,
         contactShards: 3,
         cashuSends: 100,
-        messages: 1_500,
-        transactions: 1_300,
+        messages: 750,
+        chatMessages: 200,
+        transactions: 175,
       },
+      proofs: 7,
     });
   });
 
@@ -106,6 +116,9 @@ describe("parseSeedArgs", () => {
       contacts: 0,
       contactShards: 0,
     });
+    expect(
+      parseSeedArgs(["--messages", "10", "--chat-messages", "50"]).counts,
+    ).toMatchObject({ messages: 10, chatMessages: 10 });
     expect(parseSeedArgs(["--help"]).help).toBe(true);
   });
 
@@ -130,6 +143,7 @@ describe("seedAccountHistory", () => {
       contactShards: 3,
       cashuSends: 32,
       messages: 310,
+      chatMessages: 100,
       transactions: 420,
     });
 
@@ -177,6 +191,14 @@ describe("seedAccountHistory", () => {
     ).toBe(true);
 
     expect(messages).toHaveLength(310);
+    const firstChat = conversations.find(
+      (row) =>
+        row.contactId ===
+        contacts.find((c) => c.name === "Heavy contact 1")?.id,
+    )?.id;
+    expect(
+      messages.filter((row) => row.conversationId === firstChat),
+    ).toHaveLength(100 + Math.ceil(210 / 6));
     expect(new Set(messages.map((row) => row.ownerId)).size).toBe(3);
 
     expect(transactions).toHaveLength(420);
@@ -201,6 +223,7 @@ describe("seedAccountHistory", () => {
       contactShards: 0,
       cashuSends: 0,
       messages: 0,
+      chatMessages: 0,
       transactions: 0,
     });
 
