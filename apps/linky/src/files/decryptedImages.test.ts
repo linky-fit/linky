@@ -103,4 +103,35 @@ describe("the decrypted image cache", () => {
     await second.load(photo("a"));
     expect(decrypted).toHaveBeenCalledTimes(4);
   });
+
+  it("caps concurrent cold decryptions so a burst of rows does not run all at once", async () => {
+    let running = 0;
+    let peak = 0;
+    const resolvers: Array<() => void> = [];
+    const decrypt = vi.fn(
+      (source: PrivateImageSource) =>
+        new Promise<string>((resolve) => {
+          running += 1;
+          peak = Math.max(peak, running);
+          resolvers.push(() => {
+            running -= 1;
+            resolve(
+              `data:image/jpeg;base64,${source.encryptedSha256.slice(0, 2)}`,
+            );
+          });
+        }),
+    );
+    const cache = makeDecryptedImageCache(decrypt, 10_000, 2);
+    const loads = ["a", "b", "c", "d", "e"].map((id) => cache.load(photo(id)));
+    expect(peak).toBe(2);
+    expect(decrypt).toHaveBeenCalledTimes(2);
+    while (resolvers.length > 0 || decrypt.mock.calls.length < 5) {
+      const next = resolvers.shift();
+      if (next) next();
+      await settle();
+    }
+    const results = await Promise.all(loads);
+    expect(results).toHaveLength(5);
+    expect(peak).toBe(2);
+  });
 });

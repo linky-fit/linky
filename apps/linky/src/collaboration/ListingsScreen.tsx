@@ -41,7 +41,7 @@ import {
   type IconName,
   type SwipeAction,
 } from "@linky-fit/ui";
-import { useCallback, useMemo, useState, type ReactElement } from "react";
+import { memo, useCallback, useMemo, useState, type ReactElement } from "react";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate } from "../navigation/navigate";
 import { ListingThumbnail } from "./ListingImage";
@@ -179,7 +179,7 @@ const usePeerListingSwipes = (
   }
 };
 
-function PeerListingRow({
+const PeerListingRow = memo(function PeerListingRow({
   entry,
   place,
   display,
@@ -231,10 +231,10 @@ function PeerListingRow({
       />
     </SwipeRow>
   );
-}
+});
 
 /** One of the user's own listings: swiping left pauses it, swiping right resumes a paused one. */
-function OwnListingRow({
+const OwnListingRow = memo(function OwnListingRow({
   own: { id, listing, description, paused },
   display,
 }: {
@@ -288,7 +288,7 @@ function OwnListingRow({
       />
     </SwipeRow>
   );
-}
+});
 
 function Fold({ item }: { readonly item: Extract<Item, { kind: "fold" }> }) {
   return (
