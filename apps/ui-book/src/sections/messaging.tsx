@@ -195,6 +195,7 @@ export const messaging: Section = {
                   onPress: () => setReaction(undefined),
                 },
               ]}
+              closeLabel="Close"
               onClose={() => setAnchor(undefined)}
             />
           ) : null}
