@@ -719,6 +719,63 @@ describe("shard store", () => {
       ).toEqual({ ingested: 0 });
       expect(run(store.rows("notes", "note"))).toEqual([]);
     });
+
+    it("waits for retired shards to sync before deduplicating legacy rows against tombstones", async () => {
+      const appOwner = testAppOwner();
+      const { db, store } = toyStore(appOwner, { holdSync: true });
+      run(
+        db.mutate([
+          {
+            kind: "upsert",
+            table: "shardPointer",
+            owner: appOwner,
+            row: { id: shardPointerId("notes"), scope: "notes", index: 4 },
+          },
+          { kind: "upsert", table: "note", owner: legacy, row: note("a") },
+        ]),
+      );
+      run(store.reconcileSync());
+
+      // Hydrate on priority owners while retired shards 0..2 are still syncing in the background.
+      db.finishSync(appOwner.id);
+      db.finishSync(store.shardOwner("chats", 0).id);
+      db.finishSync(store.shardOwner("notes", 3).id);
+      db.finishSync(store.shardOwner("notes", 4).id);
+      expect(await Effect.runPromise(store.hydrated)).toBe(true);
+
+      const pendingIngest = Effect.runPromise(
+        store.ingest(
+          "notes",
+          "note",
+          run(store.foreignRows("note", legacy.id)),
+        ),
+      );
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(run(store.rows("notes", "note"))).toEqual([]);
+
+      // Retired shard 0 delivers a tombstone for row "a" before finishing background sync.
+      run(
+        db.mutate([
+          {
+            kind: "upsert",
+            table: "note",
+            owner: store.shardOwner("notes", 0),
+            row: note("a"),
+          },
+          {
+            kind: "update",
+            table: "note",
+            owner: store.shardOwner("notes", 0),
+            row: { id: "a", isDeleted: true },
+          },
+        ]),
+      );
+      for (const index of [0, 1, 2])
+        db.finishSync(store.shardOwner("notes", index).id);
+
+      expect(await pendingIngest).toEqual({ ingested: 0 });
+      expect(run(store.rows("notes", "note"))).toEqual([]);
+    });
   });
 
   it("does not re-subscribe a shard forgotten by a sibling tab mid-reconcileSync", async () => {
