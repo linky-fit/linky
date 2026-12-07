@@ -14,10 +14,7 @@ import { walletReadModelAtom } from "../linkshu/readModel";
 import { messageRowsAtom } from "../messages/readModel";
 import { liveAtom } from "../session/live";
 import {
-  hiddenListingsRepositoryAtom,
-  listingsRepositoryAtom,
   onchainTransfersRepositoryAtom,
-  pinnedListingsRepositoryAtom,
   recurringPaymentsRepositoryAtom,
   transactionsRepositoryAtom,
 } from "../session/store";
@@ -31,18 +28,6 @@ export const transactionRecordsAtom = liveRowsAtom(
 
 export const recurringPaymentRecordsAtom = liveRowsAtom(
   liveAtom(recurringPaymentsRepositoryAtom, (orders) => orders),
-);
-
-export const listingRecordsAtom = liveRowsAtom(
-  liveAtom(listingsRepositoryAtom, (listings) => listings),
-);
-
-export const hiddenListingRecordsAtom = liveRowsAtom(
-  liveAtom(hiddenListingsRepositoryAtom, (hidden) => hidden),
-);
-
-export const pinnedListingRecordsAtom = liveRowsAtom(
-  liveAtom(pinnedListingsRepositoryAtom, (pinned) => pinned),
 );
 
 export const onchainTransferRecordsAtom = liveRowsAtom(

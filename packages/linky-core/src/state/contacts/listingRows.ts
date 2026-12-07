@@ -3,9 +3,12 @@ import { Option } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { liveAtom } from "../session/live";
 import {
+  hiddenListingsRepositoryAtom,
   listingsRepositoryAtom,
   peerListingsRepositoryAtom,
+  pinnedListingsRepositoryAtom,
 } from "../session/store";
+import { liveRowsAtom } from "./readModel";
 
 const listingsReadAtom = liveAtom(
   listingsRepositoryAtom,
@@ -27,4 +30,12 @@ const peerListingsReadAtom = liveAtom(
 /** Whether the contacts' stored documents were read once, which seeds what `peerListingsAtom` shows before the relays answer. */
 export const peerListingsStoredReadAtom = Atom.readable((get) =>
   Option.isSome(AsyncResult.value(get(peerListingsReadAtom))),
+);
+
+export const hiddenListingRecordsAtom = liveRowsAtom(
+  liveAtom(hiddenListingsRepositoryAtom, (hidden) => hidden),
+);
+
+export const pinnedListingRecordsAtom = liveRowsAtom(
+  liveAtom(pinnedListingsRepositoryAtom, (pinned) => pinned),
 );

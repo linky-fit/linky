@@ -7,6 +7,7 @@ import {
   linkstrConfigAtom,
   listingsWatchAtom,
   listingsWatchHandlerAtom,
+  RegistryContext,
   useAtomMount,
   useAtomSet,
   useAtomSuspense,
@@ -158,11 +159,7 @@ export const usePeerListingsStore = (ownPubkey: Pubkey): boolean => {
 export const useListingsWatch = (
   recipients: ReadonlyArray<ListingsRecipient>,
 ): void => {
-  const peerListings = useAtomValue(peerListingsAtom);
-  const peerListingsRef = React.useRef(peerListings);
-  React.useEffect(() => {
-    peerListingsRef.current = peerListings;
-  }, [peerListings]);
+  const registry = React.useContext(RegistryContext);
   const setPeerListings = useAtomSet(peerListingsAtom);
   const setWatched = useAtomSet(watchedListingsAtom);
   const setHandler = useAtomSet(listingsWatchHandlerAtom);
@@ -201,7 +198,7 @@ export const useListingsWatch = (
       // Stored copies lack `reachesReader`; allow one equal-timestamp relay
       // event to fill it, while skipping strictly older or already-observed ones.
       knownUpdatedAt: (pubkey) => {
-        const entry = peerListingsRef.current[pubkey];
+        const entry = registry.get(peerListingsAtom)[pubkey];
         if (!entry) return undefined;
         return entry.reachesReader !== undefined
           ? entry.updatedAt
@@ -209,7 +206,7 @@ export const useListingsWatch = (
       },
     });
     return () => setHandler(null);
-  }, [setHandler, setPeerListings]);
+  }, [registry, setHandler, setPeerListings]);
 
   const watched = React.useMemo(
     () => recipients.map(({ pubkey }) => pubkey),

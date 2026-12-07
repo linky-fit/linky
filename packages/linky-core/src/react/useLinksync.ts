@@ -61,8 +61,8 @@ import {
 } from "../state/session/store";
 import { rotatingShardScopeAtom } from "../state/session/evoluSettings";
 import { platformAtom } from "../state/platform";
+import { listingRecordsAtom } from "../state/contacts/listingRows";
 import {
-  listingRecordsAtom,
   onchainTransferRecordsAtom,
   recurringPaymentRecordsAtom,
   transactionRecordsAtom,
@@ -70,6 +70,7 @@ import {
 } from "../state/wallet/history";
 
 const NO_MESSAGES: ReadonlyArray<MessageRecord> = [];
+const NO_LISTINGS: ReadonlyArray<ListingRecord> = [];
 
 /** The session's shard store; suspends until the local database has answered. */
 export const useLinkyStore = (): LinkyStore =>
@@ -146,7 +147,7 @@ export const useListingsRepository = (): ListingsRepository =>
   useAtomSuspense(listingsRepositoryAtom).value;
 
 export const useListingRecords = (): ReadonlyArray<ListingRecord> =>
-  useAtomValue(listingRecordsAtom);
+  useAtomValue(listingRecordsAtom) ?? NO_LISTINGS;
 
 export const useOnchainTransfersRepository = (): OnchainTransfersRepository =>
   useAtomSuspense(onchainTransfersRepositoryAtom).value;
