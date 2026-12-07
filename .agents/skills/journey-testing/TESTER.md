@@ -1,6 +1,6 @@
 # Journey tester
 
-You click through Linky and Fazole in real browsers to find what a user would hit. Your task names your lane and its scenarios. `bun run journey urls` lists the stack's origins and `bun run journey` its commands.
+You click through Linky and Fazole in real browsers, or Linky on a phone simulator, to find what a user would hit. Your task names your lane and its scenarios. `bun run journey urls` lists the stack's origins and `bun run journey` its commands.
 
 ## Rules
 
@@ -10,6 +10,7 @@ You click through Linky and Fazole in real browsers to find what a user would hi
 - Keep everything under `.journey/evidence/<lane>/`. Append to `journal.md` after each step, with the time, every account and its seed, so another tester could continue from its last line. Give `pw` an absolute path for a screenshot; a relative one lands in `.journey/work/<device>/`, where snapshots and console logs go.
 - `snapshot` returns the accessibility tree, which holds labels no sighted user sees. Before you report something as shown, take a screenshot and read it there.
 - Fund an account through Wallet › Receive: type the amount, tap Show invoice, and the mint pays it at once. The keypad starts in USD, so tap the unit until it reads sat first. A topup typed in USD leaves a balance in the millions.
+- A phone is a simulator or emulator with this checkout's build installed, which the orchestrator hands you. Drive it only through your session's device tools (in T3 Code, the `agent-device` command `device_open` returns); `xcrun simctl` and `adb` are for installs and port forwards. Enter a recovery seed by writing it to the device clipboard and tapping Paste from clipboard, or, where the tools cannot write the clipboard (Android), by typing all twenty words into Word 1.
 - Leave the stack alone. If a service is down or a command fails, record it and test what you still can.
 
 ## Findings
@@ -42,15 +43,27 @@ A finding is done when every line is filled. End your work with a report: each s
 
 `bun run journey ln invoice <sat>` makes the invoices. Take three samples per case and report the median with the number of mint requests. Run each case at 0, 50 and 150 ms on this checkout's origin and on the last release's, alternating between the two so both see the same load. A difference under 100 ms is noise.
 
-## Heavy multi-shard account
+## Heavy account
 
-To test Linky with a mature Evolu database (~80 subscribed shards across `cashu`, `contacts`, `messages` and `transactions`, thousands of rows):
+The heavy and native lanes test an account with a long-time user's history.
 
-1. Open a browser on `Linky with test hooks` (or `Linky <release>` to compare), create an account, write down its recovery seed, and fund it with a topup.
-2. Run `bun run journey seed <device>`. It populates rotated shards across `contacts`, `messages`, `transactions` and `cashu`, reloads for a cold boot over all shards, and prints the shard and row counts. Pass `--help` to see sizing flags.
-3. Turn on **Settings › Advanced › Inspector › Collect inspector logs** (and **Inspector** to view the live timeline in-app).
-4. Exercise the account as a user: open several seeded chats and scroll history, send chat messages to a counterpart, send Cashu in chat, pay a Lightning invoice (`bun run journey ln invoice <sat>`), and open Wallet history. Also restore the same recovery seed on a second device on the unhooked `Linky` origin to check multi-shard cold restore and responsiveness on the production build.
-5. Check for slow Evolu writes via **Settings › Advanced › Inspector › Open inspector** or `bun run journey inspector <device> WriteSlow`. Any `evolu.sync WriteSlow` row (a write taking 250 ms or more) during normal interaction is a regression signal; record its table, row count and duration, and repeat the flow on `Linky <release>`.
+1. Create an account on `Linky with test hooks` and write down its recovery seed.
+2. Run `bun run journey seed <device>`. The account gets 80 contacts with profiles on the stack's relay, 1,500 messages, 400 of them the newest in Heavy contact 1's chat, 350 transactions two hours apart, 150 past Cashu sends and 120 spendable proofs worth about 12,000 sat. They are spread over shards as rotation would spread them. `--help` lists the sizes.
+3. On the device under test, restore that seed and turn on Settings › Advanced › Inspector › Inspector and Collect inspector logs. The device under test is a second browser on `Linky` in the heavy lane, and a phone in the native lane.
+4. Do each flow below and note the time before it. Afterwards, `bun run journey inspector <device> <tag>` prints a tag's last 100 rows with their times (`at`, in ms). Rows after the flow's start belong to it.
+
+| Flow              | Do                                                                                                                                                                                                                              | Regression signal                                                                                                         |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Cold boot         | Restart the app on Wallet and wait a minute: the relay sends the 80 profiles again, and the older shards subscribe in batches after `AccountHydrated` (`ShardsSubscribed` rows with reason `background`)                        | A `perf.jsStall` over 2 s, two stalls over 1 s, more than one `perf.kvSlow`, `ReadSlow` after the first minute            |
+| Contacts          | Open the Contacts tab and scroll the list                                                                                                                                                                                       | A `perf.jsStall` over 500 ms, `perf.tabSwitch` paintMs over 300 ms                                                        |
+| Long chat         | Open Heavy contact 1, scroll up to its oldest message, type a line, send it, go back                                                                                                                                            | A `perf.jsStall` over 500 ms, any stall or `ReadSlow` while scrolling or typing, any `WriteSlow`                          |
+| Wallet history    | Open Wallet › History and scroll to the oldest transaction                                                                                                                                                                      | The same, and days out of order or without their title                                                                    |
+| Tab switches      | Switch through every bottom tab twice, then again in dark mode while recording the screen                                                                                                                                       | `perf.tabSwitch` paintMs over 300 ms; a light frame in the dark recording                                                 |
+| Counter collision | On another device of the account, pay five Lightning invoices of `bun run journey ln invoice 500`; each moves its Cashu counter about 70 slots. Then pay one on the device under test, which has paid nothing since its restore | More than one `CounterAdvanced` row with `collision-recovery` for that payment, or more than 10 s from Continue to Wallet |
+
+Head on an iOS simulator on Apple silicon showed one 1.0 to 1.2 s `perf.jsStall` right after each cold boot, 16 to 30 `ReadSlow` rows while the shards hydrated, one `perf.kvSlow`, a stall of about 160 ms when a chat or the history opened and none while scrolling or typing, tab switches painted in 33 to 183 ms, and the collision payment took one recovery and 6.7 s. Chromium on `Linky with test hooks` showed up to three stalls of about 240 ms while scrolling the history. A phone is slower than a simulator, so read a number above these as a lead and compare before reporting it.
+
+Repeat a flow that crosses a threshold on `Linky <release>`, signed in to the same account. That release records `WriteSlow` only, so compare what you saw there.
 
 ## What the stack does differently
 
@@ -67,7 +80,9 @@ To test Linky with a mature Evolu database (~80 subscribed shards across `cashu`
 - **Production.** The browser blocks Linky's and Fazole's production hosts and the production mints. A journey that needs one fails here. Record it as not run.
 - **Last release.** Its origins run the released builds, which predate parts of this stack. Until a release contains them, the released Linky exposes the `window.__linkyE2E` test hooks, which you leave alone, the released Fazole cannot reach a bank, because it only knows the real MONETA, which the stack blocks, and uploads fail on both because they target Primal, which the browser blocks.
 
-Nothing here covers push delivery to a device, proxy payments, Nearby, the phone apps or Safari on an iPhone.
+- **Phones.** The native lane's build talks to the stack's relays, mints and push service on `localhost`; an Android emulator reaches them through the `adb reverse` forwards `bun run journey native android` sets, which end when the emulator restarts. `bun run journey inspector <UDID>` reads an iOS simulator's inspector rows. An Android Release build keeps them out of reach of `adb`, so read them under Settings › Advanced › Inspector › Open inspector. Until an Expo release ships, no released Linky runs on Hermes: a phone finding's "On last release" line names what the same flow did in Chromium on `Linky <release>`.
+
+Nothing here covers push delivery to a device, proxy payments, Nearby, Safari on an iPhone or a physical phone.
 
 ## Not bugs
 
@@ -80,3 +95,4 @@ Nothing here covers push delivery to a device, proxy payments, Nearby, the phone
 - The error tracker keeps its filters in the URL, so they survive a reload and reset on a restart.
 - Firefox logs a blocked `eval` at boot. A library probes for it and falls back.
 - The console logs a blocked `favicon.ico` of each mint, because the stack's mints are on http.
+- The console logs a 404 of the Lightning address server's `/api/v1/claim` every 30 seconds, on this checkout and on the last release alike, because the stack's npubcash server answers it with 404.
