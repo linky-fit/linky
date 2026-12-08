@@ -382,7 +382,10 @@ export function MessageComposerFrame({
       {header}
       {/* Reversed so the menu, drawn above the input, follows the + in tab order. */}
       <Stack flexDirection="column-reverse" gap="$sm">
-        <Stack $wide={{ flexDirection: "row", alignItems: "flex-end" }}>
+        <Stack
+          gap="$none"
+          $wide={{ flexDirection: "row", alignItems: "flex-end" }}
+        >
           <Row
             gap="$none"
             alignItems="flex-end"

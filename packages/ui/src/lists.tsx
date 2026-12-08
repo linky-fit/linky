@@ -392,6 +392,7 @@ export function VirtualList<T>({
   const listRef = useRef<FlatList<T>>(null);
   const awayRef = useRef(false);
   const startOffsetRef = useRef(0);
+  const fromStartRef = useRef(0);
   const followingRef = useRef(true);
   const [following, setFollowing] = useState(true);
   const lengthsRef = useRef({ rows: 0, list: 0 });
@@ -455,6 +456,7 @@ export function VirtualList<T>({
             const startOffset = -(contentInset?.top ?? 0);
             startOffsetRef.current = startOffset;
             const fromStart = contentOffset.y - startOffset;
+            fromStartRef.current = fromStart;
             const follows = fromStart <= FOLLOW_START_PX;
             if (follows !== followingRef.current) {
               followingRef.current = follows;
@@ -515,7 +517,15 @@ export function VirtualList<T>({
   const onContentSizeChange = useMemo(
     () =>
       inverted
-        ? (_: number, height: number) => measure("rows", height)
+        ? (_: number, height: number) => {
+            measure("rows", height);
+            // Just short of the start, a new row lands partly off screen; bring it in.
+            if (followingRef.current && fromStartRef.current > 0)
+              listRef.current?.scrollToOffset({
+                offset: startOffsetRef.current,
+                animated: true,
+              });
+          }
         : undefined,
     [inverted, measure],
   );
