@@ -51,7 +51,6 @@ export const BANK_PAYMENT_OFFER_STAGGER_DELAY_SEC_STORAGE_KEY =
   "linky.bank_payment_offer_stagger_delay_sec.v1";
 export const FEEDBACK_CONTACT_NPUB =
   "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
-export { PAYMENT_ANALYTICS_RECIPIENT_NPUB } from "@linky-fit/linkstr";
 export const NO_GROUP_FILTER = "__linky_no_group__";
 
 export const PENDING_DEEP_LINK_TEXT_STORAGE_KEY =
@@ -71,10 +70,6 @@ export const LOCAL_MINT_INFO_STORAGE_KEY_PREFIX = "linky.local.mintInfo.v1";
 export const LOCAL_PENDING_PAYMENTS_STORAGE_KEY_PREFIX =
   "linky.local.pendingPayments.v1";
 export const LOCAL_PENDING_PAYMENTS_LOCK = "linky.local.pendingPaymentsLock.v1";
-export const LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX =
-  "linky.local.pendingPaymentTelemetry.v1";
-export const LOCAL_PENDING_PAYMENT_TELEMETRY_LOCK_STORAGE_KEY_PREFIX =
-  "linky.local.pendingPaymentTelemetryLock.v1";
 export const LOCAL_NPUB_CASH_CLAIM_LOCK_STORAGE_KEY_PREFIX =
   "linky.local.npubCashClaimLock.v1";
 export const LOCAL_NPUB_CASH_CLAIM_LAST_ATTEMPT_STORAGE_KEY_PREFIX =

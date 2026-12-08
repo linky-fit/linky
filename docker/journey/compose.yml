@@ -2,7 +2,7 @@
 # Paths are relative to the repo root.
 x-build-args: &build-args
   BUN_VERSION: ${LINKY_JOURNEY_BUN_VERSION}
-  APPS: apps/fazole-app apps/onchain-operator tools/nostr-error-tracker
+  APPS: apps/fazole-app apps/onchain-operator
   EXPO_APP: apps/linky
   EXPO_HOOKED: "1"
   GIT_COMMIT_SHA: ${LINKY_JOURNEY_HEAD_SHA}
@@ -69,12 +69,6 @@ services:
     working_dir: /app/apps/onchain-operator
     ports:
       - "${LINKY_JOURNEY_OPERATOR_PORT}:80"
-
-  errors:
-    <<: *app
-    working_dir: /app/tools/nostr-error-tracker
-    ports:
-      - "${LINKY_JOURNEY_ERRORS_PORT}:80"
 
   # The last releases, so a finding can be tried on what users run today. scripts/journey.sh picks how
   # Linky's release builds and runs: the Vite build of apps/linky-app up to linky-v26.12.1, the Expo build after.

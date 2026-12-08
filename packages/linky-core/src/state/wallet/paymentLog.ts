@@ -11,21 +11,12 @@ import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
 import { Effect, Option, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { JsonValue } from "../../types/json";
-import {
-  LOCAL_PAYMENT_EVENTS_STORAGE_KEY_PREFIX,
-  LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX,
-} from "../../utils/constants";
-import { readKvJson, writeKvJson } from "../../utils/storage";
+import { LOCAL_PAYMENT_EVENTS_STORAGE_KEY_PREFIX } from "../../utils/constants";
+import { readKvJson } from "../../utils/storage";
 import { nowSeconds } from "../../utils/time";
 import { isRecord } from "../../utils/unknown";
 import { isUnknownContactId } from "../../lib/contactIdentity";
 import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
-import {
-  createLocalPaymentTelemetryEvent,
-  isLocalPaymentTelemetryEvent,
-  normalizePaymentTelemetryStatus,
-  type PaymentTelemetryContext,
-} from "../../lib/paymentTelemetry";
 import type {
   LocalPaymentEvent,
   LoggedPaymentEventParams,
@@ -68,6 +59,17 @@ interface TransactionEventLike {
 
 // removal gate in linky-core/src/react/migrations/AGENTS.md
 const LEGACY_PAYMENT_EVENTS_MIGRATED_SUFFIX = ".migratedToEvolu.v2";
+
+// Only pre-Evolu history (see `migrateLegacyPaymentEvents`) carries a failed status.
+const transactionStatusOf = (
+  event: TransactionEventLike,
+): "declined" | "error" | "ok" => {
+  if (event.status === "ok" || event.status === "declined") return event.status;
+  const error = (event.error ?? "").toLowerCase();
+  return error.includes("insufficient") || error.includes("invalid amount")
+    ? "declined"
+    : "error";
+};
 
 const serializeJsonValue = (
   value: JsonValue | null | undefined,
@@ -195,15 +197,7 @@ export const buildTransactionInsertPayload = (args: {
   const unit = (args.event.unit ?? "").trim();
   const error = (args.event.error ?? "").trim();
   const note = (args.event.note ?? "").trim();
-  const status = normalizePaymentTelemetryStatus({
-    error: args.event.error,
-    status:
-      args.event.status === "ok" ||
-      args.event.status === "error" ||
-      args.event.status === "declined"
-        ? args.event.status
-        : "error",
-  });
+  const status = transactionStatusOf(args.event);
 
   const method = (args.event.method ?? "").trim();
   const phase = (args.event.phase ?? "").trim();
@@ -297,16 +291,10 @@ export const logPayStep = (step: string, data?: PaymentLogData): void => {
   });
 };
 
-export type OkPaymentEvent = Extract<
-  LoggedPaymentEventParams,
-  { status: "ok" }
->;
-
 export interface PaymentLog {
   /**
-   * Records a payment step: an `ok` step becomes (or extends) its transaction
-   * row, every step queues anonymous telemetry. Never throws; history must
-   * not break a payment.
+   * Records a payment step as (or into) its transaction row. Never throws;
+   * history must not break a payment.
    */
   readonly logPaymentEvent: (event: LoggedPaymentEventParams) => void;
   /**
@@ -314,9 +302,9 @@ export interface PaymentLog {
    * the write failed; never rejects. Writing the same event again lands on
    * the same row.
    */
-  readonly writePaymentRow: (event: OkPaymentEvent) => Promise<boolean>;
-  /** `logPaymentEvent`'s telemetry alone. Never throws. */
-  readonly queuePaymentTelemetry: (event: LoggedPaymentEventParams) => void;
+  readonly writePaymentRow: (
+    event: LoggedPaymentEventParams,
+  ) => Promise<boolean>;
   /** Copies the pre-Evolu localStorage payment history once per owner. */
   readonly migrateLegacyPaymentEvents: () => void;
 }
@@ -324,12 +312,10 @@ export interface PaymentLog {
 export const makePaymentLog = ({
   kv,
   ownerId,
-  telemetryContext,
   transactions,
 }: {
   readonly kv: KeyValueStorage;
   readonly ownerId: string;
-  readonly telemetryContext: () => PaymentTelemetryContext;
   readonly transactions: Pick<
     TransactionsRepository,
     "byId" | "insert" | "update"
@@ -352,13 +338,9 @@ export const makePaymentLog = ({
       },
     );
   };
-  const telemetryKey = ownerStorageKey(
-    LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX,
-    ownerId,
-  );
   let legacyMigrated = false;
 
-  const writeRow = (event: OkPaymentEvent): Promise<boolean> =>
+  const writeRow = (event: LoggedPaymentEventParams): Promise<boolean> =>
     insertTransaction(
       event.transactionId,
       buildTransactionInsertPayload({
@@ -380,49 +362,20 @@ export const makePaymentLog = ({
       }),
     );
 
-  const queueTelemetry = (event: LoggedPaymentEventParams): void => {
-    const nowSec = nowSeconds();
-    const queue = readKvJson(
-      kv,
-      telemetryKey,
-      Schema.Array(Schema.Unknown),
-      [],
-    ).filter(isLocalPaymentTelemetryEvent);
-    writeKvJson(
-      kv,
-      telemetryKey,
-      [
-        createLocalPaymentTelemetryEvent(event, nowSec, telemetryContext()),
-        ...queue,
-      ].slice(0, 250),
-    );
-  };
-
-  const warnFailed = (error: unknown) =>
-    console.warn("[linky][transactions] payment log failed", error);
-  const safely = (log: () => void): void => {
+  const writePaymentRow = async (
+    event: LoggedPaymentEventParams,
+  ): Promise<boolean> => {
     try {
-      log();
+      return await writeRow(event);
     } catch (error) {
-      warnFailed(error);
+      console.warn("[linky][transactions] payment log failed", error);
+      return false;
     }
   };
 
   return {
-    logPaymentEvent: (event) =>
-      safely(() => {
-        if (event.status === "ok") void writeRow(event);
-        queueTelemetry(event);
-      }),
-    writePaymentRow: async (event) => {
-      try {
-        return await writeRow(event);
-      } catch (error) {
-        warnFailed(error);
-        return false;
-      }
-    },
-    queuePaymentTelemetry: (event) => safely(() => queueTelemetry(event)),
+    logPaymentEvent: (event) => void writePaymentRow(event),
+    writePaymentRow,
     migrateLegacyPaymentEvents: () => {
       if (legacyMigrated) return;
       legacyMigrated = true;
@@ -454,7 +407,7 @@ export const makePaymentLog = ({
   };
 };
 
-/** The session owner's payment history and telemetry queue. */
+/** The session owner's payment history. */
 export const paymentLogAtom = Atom.keepAlive(
   Atom.readable((get) =>
     AsyncResult.map(
@@ -463,16 +416,8 @@ export const paymentLogAtom = Atom.keepAlive(
         transactions: get(transactionsRepositoryAtom),
       }),
       ({ ownerId, transactions }) => {
-        const { config, device, kv } = get(platformAtom);
-        return makePaymentLog({
-          kv,
-          ownerId,
-          telemetryContext: () => ({
-            ...device.telemetryFacts(),
-            appVersion: config.appVersion,
-          }),
-          transactions,
-        });
+        const { kv } = get(platformAtom);
+        return makePaymentLog({ kv, ownerId, transactions });
       },
     ),
   ),

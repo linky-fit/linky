@@ -79,13 +79,6 @@ export * from "./outbox/OutboxStore";
 export * from "./paymentNotices/domain";
 export * from "./paymentNotices/events";
 export * from "./paymentNotices/PaymentNotices";
-export {
-  PAYMENT_TELEMETRY_KIND,
-  PAYMENT_TELEMETRY_VALUE,
-} from "./paymentTelemetry/codec";
-export * from "./paymentTelemetry/detectTelemetryEnvironment";
-export * from "./paymentTelemetry/domain";
-export * from "./paymentTelemetry/PaymentTelemetry";
 export * from "./profiles/domain";
 export * from "./profiles/events";
 export * from "./profiles/Profiles";
@@ -108,6 +101,4 @@ export * from "./services/LinkstrIdentity";
 export * from "./services/NostrTransport";
 export * from "./services/RelayPolicy";
 
-export * from "./paymentTelemetry/classifyError";
-export * from "./paymentTelemetry/defaults";
 export * from "./defaultRelays";

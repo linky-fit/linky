@@ -20,7 +20,7 @@ import {
   makeNpubCashCommands,
   makeNpubCashSession,
 } from "@linky-fit/linky-core/state/wallet/npubCash";
-import type { OkPaymentEvent } from "@linky-fit/linky-core/state/wallet/paymentLog";
+import type { LoggedPaymentEventParams } from "@linky-fit/linky-core/types/appTypes";
 import { makeWalletOps } from "@linky-fit/linky-core/state/wallet/opQueue";
 import {
   Amount,
@@ -117,7 +117,6 @@ const renderClaim = async (
     },
     logPaymentEvent: () => undefined,
     writePaymentRow: async () => true,
-    queuePaymentTelemetry: () => undefined,
     ops: makeWalletOps(() => {}),
     ownerKey: makeLocalStorageKey,
     servers: npubCashServers,
@@ -353,7 +352,6 @@ describe("npub.cash claim", () => {
       },
       logPaymentEvent,
       writePaymentRow: async () => true,
-      queuePaymentTelemetry: () => undefined,
       ops: makeWalletOps(() => {}),
       ownerKey: makeLocalStorageKey,
       servers: npubCashServers,
@@ -382,7 +380,6 @@ describe("npub.cash claim", () => {
     expect(logPaymentEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         direction: "in",
-        paymentType: "received_lightning",
         phase: "receive",
         status: "ok",
       }),
@@ -505,7 +502,7 @@ describe("npub.cash claim", () => {
   it("writes one history row and announces once when the app exits after the row and before the mark", async () => {
     stubUpstreamQuote();
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const rows = new Map<string, OkPaymentEvent>();
+    const rows = new Map<string, LoggedPaymentEventParams>();
     const beforeExit = makeQuoteSweep(
       {
         adoptPaidCashuQuote: vi
@@ -540,13 +537,12 @@ describe("npub.cash claim", () => {
 
     expect(rows.size).toBe(1);
     expect(afterRestart.onReceived).toHaveBeenCalledTimes(1);
-    expect(afterRestart.queuePaymentTelemetry).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem(adoptingKey)).toBeNull();
   });
 
   it("leaves a quote whose history row failed unreported, and the next sweep writes the row and announces once", async () => {
     stubUpstreamQuote();
-    const rows = new Map<string, OkPaymentEvent>();
+    const rows = new Map<string, LoggedPaymentEventParams>();
     const failing = makeQuoteSweep(
       {
         adoptPaidCashuQuote: vi
@@ -561,7 +557,6 @@ describe("npub.cash claim", () => {
     await failing.sweep();
 
     expect(failing.onReceived).not.toHaveBeenCalled();
-    expect(failing.queuePaymentTelemetry).not.toHaveBeenCalled();
     expect(
       makeNpubCashAdoptingQuotes(
         localStorageKv,
@@ -591,7 +586,7 @@ describe("npub.cash claim", () => {
   it("keeps the history row and repeats nothing when the app exits after the mark and before the announcement", async () => {
     stubUpstreamQuote();
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const rows = new Map<string, OkPaymentEvent>();
+    const rows = new Map<string, LoggedPaymentEventParams>();
     const beforeExit = makeQuoteSweep(
       {
         adoptPaidCashuQuote: vi
@@ -602,11 +597,11 @@ describe("npub.cash claim", () => {
       localStorageKv,
       rows,
     );
-    beforeExit.queuePaymentTelemetry.mockImplementation(() => {
+    beforeExit.onReceived.mockImplementation(() => {
       throw new Error("the app exited");
     });
     await beforeExit.sweep();
-    expect(beforeExit.onReceived).not.toHaveBeenCalled();
+    expect(beforeExit.onReceived).toHaveBeenCalledTimes(1);
 
     const adoptAfterRestart = vi
       .fn<AdoptPaidCashuQuote>()
@@ -777,14 +772,13 @@ const makeQuoteSweep = (
     readonly readCashuTopupOperation: ReadCashuTopupOperation;
   },
   kv: KeyValuePort = localStorageKv,
-  rows: Map<string, OkPaymentEvent> = new Map(),
+  rows: Map<string, LoggedPaymentEventParams> = new Map(),
 ) => {
   const logPaymentEvent = vi.fn();
-  const writePaymentRow = vi.fn(async (event: OkPaymentEvent) => {
+  const writePaymentRow = vi.fn(async (event: LoggedPaymentEventParams) => {
     rows.set(event.transactionId, event);
     return true;
   });
-  const queuePaymentTelemetry = vi.fn();
   const onReceived = vi.fn();
   const commands = makeNpubCashCommands({
     adoptingQuotes: makeNpubCashAdoptingQuotes(kv, makeLocalStorageKey),
@@ -796,7 +790,6 @@ const makeQuoteSweep = (
     linkshu: { ...linkshu, receiveCashuToken: vi.fn<ReceiveCashuToken>() },
     logPaymentEvent,
     writePaymentRow,
-    queuePaymentTelemetry,
     ops: makeWalletOps(() => {}),
     ownerKey: makeLocalStorageKey,
     servers: npubCashServers,
@@ -821,7 +814,6 @@ const makeQuoteSweep = (
   return {
     logPaymentEvent,
     onReceived,
-    queuePaymentTelemetry,
     rows,
     sweep,
     writePaymentRow,

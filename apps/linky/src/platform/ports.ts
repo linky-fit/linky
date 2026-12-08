@@ -11,10 +11,7 @@ import { Layer } from "effect";
 import { getPrimaryBrowserLanguage } from "./browserLanguage.web";
 import { localStorageKv, withTabLockIfFree } from "./browserStorage.web";
 import { appConfig } from "./config";
-import {
-  browserTelemetryFacts,
-  requiresDeviceMotionPermission,
-} from "./device.web";
+import { requiresDeviceMotionPermission } from "./device.web";
 import {
   browserLeaseLocks,
   makeLocalStorageKeyValueStore,
@@ -67,7 +64,6 @@ export const makePlatformPorts = (): PlatformPorts => {
     device: {
       preferredLanguage: getPrimaryBrowserLanguage,
       requiresMotionPermission: requiresDeviceMotionPermission,
-      telemetryFacts: () => browserTelemetryFacts(),
     },
     wallet,
   };

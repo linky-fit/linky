@@ -90,7 +90,5 @@ export const applyOutboxResult = (
         wrapId: receipt.rumorId,
       });
       return;
-    case "PaymentTelemetryReceipt":
-      return;
   }
 };

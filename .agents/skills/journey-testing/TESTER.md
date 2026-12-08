@@ -92,7 +92,6 @@ Nothing here covers push delivery to a device, proxy payments, Nearby, Safari on
 - Auto-pay limit, receive method, prefer-Cashu, read receipts and appearance belong to the device. A seed restore brings the defaults.
 - A new on-chain receive reuses the newest reserved address that was never funded.
 - A failed Fazole withdrawal still costs the 1 sat input fee of its swap.
-- The error tracker keeps its filters in the URL, so they survive a reload and reset on a restart.
 - Firefox logs a blocked `eval` at boot. A library probes for it and falls back.
 - The console logs a blocked `favicon.ico` of each mint, because the stack's mints are on http.
 - The console logs a 404 of the Lightning address server's `/api/v1/claim` every 30 seconds, on this checkout and on the last release alike, because the stack's npubcash server answers it with 404.

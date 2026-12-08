@@ -17,7 +17,7 @@ Gift-wrapped (private, kind 1059 on the wire):
 - [Chat](./chat.md): text, file and cashu-token messages, edits
 - [Reactions](./reactions.md): emoji reactions and retractions
 - [Seen receipts](./seen-receipts.md): read-receipt window cursors
-- [Payment kinds](./payment-kinds.md): payment notices, payment telemetry, bank offers
+- [Payment kinds](./payment-kinds.md): payment notices, bank offers
 - [App messages](./app-messages.md): your app's own typed messages
 
 Plain (public, signed and published unwrapped):
@@ -49,7 +49,6 @@ Every event kind the package produces. Wrapped kinds travel inside a kind 1059 g
 | 7     | reaction                                  | yes     | no                  | [reactions.md](./reactions.md#wire-format)                                   |
 | 5     | reaction retraction, message deletion     | yes     | no                  | [reactions.md](./reactions.md#wire-format), [chat.md](./chat.md#wire-format) |
 | 24133 | payment notice                            | yes     | yes                 | [payment-kinds.md](./payment-kinds.md#payment-notices)                       |
-| 24134 | payment telemetry                         | yes     | no                  | [payment-kinds.md](./payment-kinds.md#payment-telemetry)                     |
 | 24135 | bank payment offer snapshot               | yes     | per status          | [payment-kinds.md](./payment-kinds.md#bank-offers)                           |
 | 24136 | seen receipt                              | yes     | no                  | [seen-receipts.md](./seen-receipts.md#wire-format)                           |
 | 24137 | app message                               | yes     | no                  | [app-messages.md](./app-messages.md#wire-format)                             |

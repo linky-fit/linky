@@ -41,8 +41,6 @@ import type { Rumor } from "../internal/nostrEvent";
 import { freshClientId } from "../internal/operations";
 import { acquireStreamQueue } from "../internal/streamQueue";
 import { nowSeconds } from "../internal/time";
-import type { PaymentTelemetryDraft } from "../paymentTelemetry/domain";
-import { PaymentTelemetry } from "../paymentTelemetry/PaymentTelemetry";
 import { encodeReactionRumor } from "../reactions/codec";
 import { ReactionDraft } from "../reactions/domain";
 import { Reactions } from "../reactions/Reactions";
@@ -59,7 +57,6 @@ import type {
   OutboxReceipt,
   OutboxRef,
   OutboxResult,
-  RumorFixedOperation,
 } from "./domain";
 import { OutboxStore } from "./OutboxStore";
 
@@ -71,18 +68,11 @@ const freshJobId = Effect.sync(() => OutboxJobId.make(crypto.randomUUID()));
 const fifo = (jobs: ReadonlyArray<StoredOutboxJob>): Array<StoredOutboxJob> =>
   [...jobs].sort((a, b) => a.enqueuedAt - b.enqueuedAt);
 
-type OutboxLane = "foreground" | "background";
-
-const LANES: ReadonlyArray<OutboxLane> = ["foreground", "background"];
-
-const laneOf = (operation: OutboxOperation): OutboxLane =>
-  operation._tag === "paymentTelemetry" ? "background" : "foreground";
-
 const normalizeOperation = (
-  operation: RumorFixedOperation,
+  operation: OutboxOperation,
   clientId: ClientId,
   sentAt: UnixSeconds,
-): RumorFixedOperation => {
+): OutboxOperation => {
   switch (operation._tag) {
     case "chat.text":
       return {
@@ -123,7 +113,7 @@ const normalizeOperation = (
 };
 
 const encodeOperationRumor = (
-  operation: RumorFixedOperation,
+  operation: OutboxOperation,
   author: Pubkey,
   sentAt: UnixSeconds,
   clientId: ClientId,
@@ -160,14 +150,11 @@ const isOnlineEventTarget = (value: unknown): value is OnlineEventTarget =>
   typeof value.removeEventListener === "function";
 
 /**
- * Durable send queue over the Chat, Reactions, PaymentTelemetry and
- * AppMessages verticals.
+ * Durable send queue over the Chat, Reactions and AppMessages verticals.
  * `enqueue` persists
  * a normalized job and precomputes its rumor, so the returned `rumorId` is
- * what every delivery retry publishes; one worker per lane delivers jobs
- * strictly FIFO with invisible backoff retries on delivery errors, and
- * payment telemetry has its own lane so a failing report never holds back
- * chat and reaction sends. Terminal
+ * what every delivery retry publishes; a background worker delivers jobs
+ * strictly FIFO with invisible backoff retries on delivery errors. Terminal
  * outcomes surface on `results` — a single-consumer stream — and a terminal
  * job is only deleted by `ack`, so unacked terminals re-emit when the service
  * is rebuilt (at-least-once handshake). Jobs stored under a different identity
@@ -179,7 +166,6 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
     const store = yield* OutboxStore;
     const chat = yield* Chat;
     const reactions = yield* Reactions;
-    const paymentTelemetry = yield* PaymentTelemetry;
     const appMessages = yield* AppMessages;
     const identity = yield* LinkstrIdentity;
     const inspector = yield* Inspector.orNoop;
@@ -187,21 +173,15 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
     const terminals = yield* acquireStreamQueue(
       Queue.unbounded<OutboxResult, Cause.Done>(),
     );
-    const wakes: Record<OutboxLane, Queue.Queue<void>> = {
-      foreground: yield* Effect.acquireRelease(
-        Queue.sliding<void>(1),
-        Queue.shutdown,
-      ),
-      background: yield* Effect.acquireRelease(
-        Queue.sliding<void>(1),
-        Queue.shutdown,
-      ),
-    };
+    const wake = yield* Effect.acquireRelease(
+      Queue.sliding<void>(1),
+      Queue.shutdown,
+    );
 
     const target: unknown = globalThis;
     if (isOnlineEventTarget(target)) {
       const flush = (): void => {
-        for (const lane of LANES) Queue.offerUnsafe(wakes[lane], undefined);
+        Queue.offerUnsafe(wake, undefined);
       };
       yield* Effect.acquireRelease(
         Effect.sync(() => target.addEventListener("online", flush)),
@@ -228,11 +208,6 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
           return chat.deleteMessage(operation.draft);
         case "reaction":
           return reactions.react(operation.draft);
-        case "paymentTelemetry":
-          return paymentTelemetry.publishPaymentTelemetry(
-            operation.draft,
-            operation.recipient,
-          );
         case "appMessage":
           return appMessages.send(operation.draft);
       }
@@ -272,10 +247,7 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
         );
       });
 
-    const runToTerminal = (
-      job: StoredOutboxJob,
-      wake: Queue.Queue<void>,
-    ): Effect.Effect<void> =>
+    const runToTerminal = (job: StoredOutboxJob): Effect.Effect<void> =>
       Effect.gen(function* () {
         let backoff = INITIAL_BACKOFF;
         while (true) {
@@ -327,28 +299,19 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
       }
     });
 
-    const nextQueued = (lane: OutboxLane) =>
-      Effect.map(store.loadAll, (jobs) =>
-        fifo(jobs).find(
-          (job) =>
-            job.state._tag === "queued" && laneOf(job.operation) === lane,
-        ),
-      );
-
-    const deliverLane = (lane: OutboxLane): Effect.Effect<never> =>
-      Effect.gen(function* () {
-        while (true) {
-          const job = yield* nextQueued(lane);
-          if (job === undefined) yield* Queue.take(wakes[lane]);
-          else yield* runToTerminal(job, wakes[lane]);
-        }
-      });
+    const nextQueued = Effect.map(store.loadAll, (jobs) =>
+      fifo(jobs).find((job) => job.state._tag === "queued"),
+    );
 
     yield* Effect.forkScoped(
-      Effect.andThen(
-        emitStartup,
-        Effect.all(LANES.map(deliverLane), { concurrency: "unbounded" }),
-      ),
+      Effect.gen(function* () {
+        yield* emitStartup;
+        while (true) {
+          const job = yield* nextQueued;
+          if (job === undefined) yield* Queue.take(wake);
+          else yield* runToTerminal(job);
+        }
+      }),
     );
 
     const insertJob = (
@@ -365,12 +328,12 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
           state: { _tag: "queued" },
         });
         yield* store.insert(job);
-        yield* Queue.offer(wakes[laneOf(operation)], undefined);
+        yield* Queue.offer(wake, undefined);
         return job;
       });
 
     const enqueue = (
-      operation: RumorFixedOperation,
+      operation: OutboxOperation,
       ref: OutboxRef,
     ): Effect.Effect<EnqueueReceipt> =>
       Effect.gen(function* () {
@@ -406,44 +369,11 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
         return receipt;
       });
 
-    /**
-     * Separate from `enqueue` because delivery signs telemetry with a fresh
-     * ephemeral author every attempt: there is no rumor id to precompute, and
-     * the draft carries its own id and timestamp.
-     */
-    const enqueueTelemetry = (
-      draft: PaymentTelemetryDraft,
-      recipient: Pubkey,
-      ref: OutboxRef,
-    ): Effect.Effect<OutboxJobId> =>
-      Effect.gen(function* () {
-        const operation: OutboxOperation = {
-          _tag: "paymentTelemetry",
-          draft,
-          recipient,
-        };
-        const job = yield* insertJob(operation, ref);
-        inspector.emit(
-          () =>
-            new PlainOperationSucceeded(
-              {
-                name: "outbox.enqueue",
-                params: { ref, operation },
-                eventIds: [],
-                result: { jobId: job.jobId },
-              },
-              { disableChecks: true },
-            ),
-        );
-        return job.jobId;
-      });
-
     const ack = (jobId: OutboxJobId): Effect.Effect<void> =>
       store.remove(jobId);
 
     return {
       enqueue,
-      enqueueTelemetry,
       /** Terminal outcomes only; single-consumer — fan out downstream. */
       results: Stream.fromQueue(terminals),
       ack,

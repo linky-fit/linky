@@ -58,8 +58,7 @@ import { visibleWalletBalances } from "../../lib/testMintGate";
 import type {
   ContactPayRowLike,
   ContactRowLike,
-  PaymentTelemetryMethod,
-  PaymentTelemetryPaymentType,
+  PaymentMethod,
 } from "../../types/appTypes";
 import {
   linkshuCommandsAtom,
@@ -129,24 +128,21 @@ export type PayInvoiceOutcome =
   | Invalid
   | NetworkFailure;
 
-/** Where the LNURL amount ladder at one mint stopped; `mint` is null when no invoice came back. */
+/** Where the LNURL amount ladder at one mint stopped. */
 interface LadderFailure {
   readonly _tag: "LadderFailed";
   readonly detail: string;
-  readonly mint: MintUrl | null;
   readonly network: boolean;
   readonly unreachable: boolean;
 }
 
 const ladderFailure = (
   detail: string,
-  mint: MintUrl | null,
   network: boolean,
   unreachable = false,
 ): LadderFailure => ({
   _tag: "LadderFailed",
   detail,
-  mint,
   network,
   unreachable,
 });
@@ -504,8 +500,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
 
   const logPendingMelt = (
     pending: PaymentPending,
-    method: PaymentTelemetryMethod,
-    paymentType: PaymentTelemetryPaymentType,
+    method: PaymentMethod,
     details: Record<string, string | null>,
     contactId: string | null,
     note: string | null,
@@ -523,7 +518,6 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       error: null,
       contactId,
       method,
-      paymentType,
       phase: "melt",
     });
 
@@ -563,7 +557,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         options?.onSending?.();
         const details = { lightningInvoice: normalized };
         const note = preview?.description ?? null;
-        const { mint, outcome } = await atMints(
+        const { outcome } = await atMints(
           mints,
           (mint) =>
             melt({
@@ -581,30 +575,9 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         if (Result.isFailure(outcome)) {
           const { detail, pending, network } = outcome.failure;
           if (pending !== null) {
-            logPendingMelt(
-              pending,
-              "lightning_invoice",
-              "lightning",
-              details,
-              null,
-              note,
-            );
+            logPendingMelt(pending, "lightning_invoice", details, null, note);
             return { _tag: "Pending", pending };
           }
-          logPaymentEvent({
-            direction: "out",
-            status: "error",
-            amount: null,
-            details,
-            fee: null,
-            mint,
-            unit: "sat",
-            error: detail,
-            contactId: null,
-            method: "lightning_invoice",
-            paymentType: "lightning",
-            phase: "melt",
-          });
           return network ? NETWORK_FAILURE : { _tag: "Failed", detail };
         }
         const receipt = outcome.success;
@@ -625,7 +598,6 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
           error: null,
           contactId: null,
           method: "lightning_invoice",
-          paymentType: "lightning",
           phase: "complete",
         });
         return { _tag: "Paid", receipt };
@@ -642,9 +614,6 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     // The LUD-12 comment is the note; an invoice description stands in
     // when there is none.
     const commentNote = (comment ?? "").trim() || null;
-    const paymentType: PaymentTelemetryPaymentType = contact
-      ? "contact"
-      : "lightning";
     const current = await balances();
     if (amountSat > current.spendable) return shortfall(current, amountSat);
     if (!paymentTarget) return { _tag: "Invalid" };
@@ -661,7 +630,6 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         if (!Arr.isReadonlyArrayNonEmpty(mints))
           return { _tag: "Insufficient" };
         options?.onSending?.();
-        let lastInvoice: string | null = null;
 
         const payFrom = async (
           mint: MintUrl,
@@ -700,12 +668,11 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
                 resolvedLightningAddress = fetched.lightningAddress;
               invoice = fetched.pr;
               successAction = fetched.successAction;
-              lastInvoice = invoice;
             } catch (error) {
               const errorMessage = getUnknownErrorMessage(error, "unknown");
               const network = !deps.isOnline();
               if (!network && canRetryLower(errorMessage)) continue;
-              return ladderFailure(errorMessage, null, network);
+              return ladderFailure(errorMessage, network);
             }
             const note =
               commentNote ??
@@ -719,7 +686,6 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
                 logPendingMelt(
                   pending,
                   "lightning_address",
-                  paymentType,
                   {
                     lightningAddress: resolvedLightningAddress,
                     lightningInvoice: invoice,
@@ -730,7 +696,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
                 return { _tag: "Pending", pending };
               }
               if (!network && canRetryLower(detail)) continue;
-              return ladderFailure(detail, mint, network, unreachable);
+              return ladderFailure(detail, network, unreachable);
             }
 
             const receipt = outcome.success;
@@ -768,7 +734,6 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
               error: null,
               contactId: contact?.id ?? null,
               method: "lightning_address",
-              paymentType,
               phase: "complete",
             });
             return {
@@ -778,7 +743,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
               successAction,
             };
           }
-          return ladderFailure("unknown", null, false);
+          return ladderFailure("unknown", false);
         };
 
         const { outcome } = await atMints(
@@ -787,24 +752,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
           (outcome) => outcome._tag === "LadderFailed" && outcome.unreachable,
         );
         if (outcome._tag !== "LadderFailed") return outcome;
-        const { detail, mint: failedMint, network } = outcome;
-        logPaymentEvent({
-          direction: "out",
-          status: "error",
-          amount: amountSat,
-          details: {
-            lightningAddress: resolvedLightningAddress,
-            ...(lastInvoice ? { lightningInvoice: lastInvoice } : {}),
-          },
-          fee: null,
-          mint: failedMint,
-          unit: "sat",
-          error: detail,
-          contactId: contact?.id ?? null,
-          method: "lightning_address",
-          paymentType,
-          phase: failedMint ? "melt" : "invoice_fetch",
-        });
+        const { detail, network } = outcome;
         return network ? NETWORK_FAILURE : { _tag: "Failed", detail };
       },
     );
@@ -812,14 +760,10 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
   };
 
   /** Takes a pending send back into the balance; the error when that failed. */
-  const returnSend = async (operationId: string): Promise<string | null> => {
-    try {
-      const restored =
-        await linkshu.cashuTransferLifecycle.returnToWallet(operationId);
-      return Result.isFailure(restored) ? restored.failure._tag : null;
-    } catch (error) {
-      return getUnknownErrorMessage(error, "return-to-wallet failed");
-    }
+  const returnSend = async (operationId: string): Promise<void> => {
+    await linkshu.cashuTransferLifecycle
+      .returnToWallet(operationId)
+      .catch(() => undefined);
   };
 
   /**
@@ -904,9 +848,6 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       replyContext,
     } = payment;
     const note = (memo ?? "").trim() || null;
-    // Settling a bank offer is the sats leg of a proxy payment.
-    const paymentType: PaymentTelemetryPaymentType =
-      paymentNoticeContext === "bank_payment_offer" ? "proxy" : "contact";
     if (isPaymentAuthorized && !isPaymentAuthorized())
       return { _tag: "AuthorizationChanged" };
     const { currentNpub, currentNsec } = deps;
@@ -930,28 +871,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     if (!Arr.isReadonlyArrayNonEmpty(mints)) return { _tag: "Insufficient" };
     options?.onSending?.();
 
-    const logFailure = (
-      error: string,
-      mintUrl: string | null,
-      phase: "publish" | "swap",
-    ): void => {
-      if (logCompletedOnly) return;
-      logPaymentEvent({
-        amount: amountSat,
-        contactId,
-        direction: "out",
-        error,
-        fee: null,
-        method: "cashu_chat",
-        mint: mintUrl,
-        paymentType,
-        phase,
-        status: "error",
-        unit: "sat",
-      });
-    };
-
-    const { mint, outcome: sent } = await atMints(
+    const { outcome: sent } = await atMints(
       mints,
       async (mint) => {
         logPayStep("mint-selected", { amountSat, mint });
@@ -967,12 +887,10 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       (sent) => Result.isFailure(sent) && isMintUnreachable(sent.failure),
     );
     if (Result.isFailure(sent)) {
-      const detail = describeError(sent.failure);
-      logFailure(detail, mint, "swap");
       if (isNetworkFailure(sent.failure)) return NETWORK_FAILURE;
       return {
         _tag: "Failed",
-        detail,
+        detail: describeError(sent.failure),
         insufficient: Predicate.isTagged(sent.failure, "InsufficientFunds"),
       };
     }
@@ -986,8 +904,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         links: { operation: receipt.operationId },
         payload: null,
       });
-      const notReturned = await returnSend(receipt.operationId);
-      if (notReturned !== null) logFailure(notReturned, receipt.mint, "swap");
+      await returnSend(receipt.operationId);
       return { _tag: "AuthorizationChanged" };
     }
     logPayStep("swap-ok", {
@@ -1013,9 +930,11 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       // The send row stays `pending`: the outbox may still deliver the
       // message, and the pending-row cleanup effect / return-to-wallet
       // cover both outcomes.
-      const detail = getUnknownErrorMessage(error, "unknown");
-      logFailure(detail, receipt.mint, "publish");
-      return { _tag: "Failed", detail, insufficient: false };
+      return {
+        _tag: "Failed",
+        detail: getUnknownErrorMessage(error, "unknown"),
+        insufficient: false,
+      };
     }
 
     if (!logCompletedOnly || !publishing.hasPendingMessages) {
@@ -1029,7 +948,6 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         method: "cashu_chat",
         mint: receipt.mint,
         note,
-        paymentType,
         phase: publishing.hasPendingMessages ? "publish" : "complete",
         status: "ok",
         transactionId: transactionIdForOperation(receipt.operationId),
@@ -1307,31 +1225,10 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       async (): Promise<PayPaymentRequestOutcome> => {
         options?.onSending?.();
         let movedTo: string | null = null;
-        const logFailure = (
-          detail: string,
-          mint: string | null,
-          phase: "publish" | "swap",
-        ) =>
-          logPaymentEvent({
-            amount: amountSat,
-            contactId,
-            direction: "out",
-            error: detail,
-            fee: null,
-            method: "cashu_chat",
-            mint,
-            paymentType: "request",
-            phase,
-            status: "error",
-            unit: "sat",
-          });
         const failed = (
           detail: string,
-          mint: string | null,
-          phase: "publish" | "swap",
           { insufficient = false, network = false } = {},
         ): PayPaymentRequestOutcome => {
-          logFailure(detail, mint, phase);
           if (network && movedTo === null) return NETWORK_FAILURE;
           return { _tag: "Failed", detail, insufficient, movedTo };
         };
@@ -1341,7 +1238,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         if (quote._tag === "Lightning") {
           const moved = await moveForRequest(quote, request);
           if (Result.isFailure(moved))
-            return failed(moved.failure.detail, quote.sourceMint, "swap", {
+            return failed(moved.failure.detail, {
               network: moved.failure.network,
             });
           mint = moved.success.targetMint;
@@ -1374,7 +1271,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
             movedTo === null
           )
             return { _tag: "LockingUnsupported" };
-          return failed(describeError(sent.failure), mint, "swap", {
+          return failed(describeError(sent.failure), {
             insufficient: Predicate.isTagged(sent.failure, "InsufficientFunds"),
             network: isNetworkFailure(sent.failure),
           });
@@ -1389,12 +1286,9 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
             links: { operation: receipt.operationId },
             payload: null,
           });
-          const notReturned = await returnSend(receipt.operationId);
-          if (notReturned !== null)
-            logFailure(notReturned, receipt.mint, "swap");
+          await returnSend(receipt.operationId);
           // The sats already moved over Lightning; the user has to learn where they are.
-          if (movedTo !== null)
-            return failed("authorization changed", receipt.mint, "swap");
+          if (movedTo !== null) return failed("authorization changed");
           return { _tag: "AuthorizationChanged" };
         }
 
@@ -1436,7 +1330,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
             // The send stays pending; return-to-wallet takes it back.
             const detail = getUnknownErrorMessage(error, "unknown");
             reportDelivery("failed", detail);
-            return failed(detail, receipt.mint, "publish");
+            return failed(detail);
           }
         } else {
           const delivery = await postPaymentRequestPayload({
@@ -1455,10 +1349,8 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
             reportDelivery("failed", detail);
             // The POST recipient may hold the proofs now; re-receiving kills
             // that copy at the mint before the funds return to balance.
-            const notReturned = await returnSend(receipt.operationId);
-            if (notReturned !== null)
-              logFailure(notReturned, receipt.mint, "swap");
-            return failed(detail, receipt.mint, "publish", {
+            await returnSend(receipt.operationId);
+            return failed(detail, {
               network: delivery._tag === "NetworkError" || !deps.isOnline(),
             });
           }
@@ -1485,7 +1377,6 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
           method: "cashu_chat",
           mint: receipt.mint,
           note: request.description,
-          paymentType: "request",
           phase: queued ? "publish" : "complete",
           status: "ok",
           transactionId: transactionIdForOperation(receipt.operationId),

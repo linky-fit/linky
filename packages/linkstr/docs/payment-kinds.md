@@ -1,6 +1,6 @@
 # Payment kinds
 
-Three gift-wrapped verticals around payments, each with its own Linky-invented kind and `["linky", <value>]` marker: **payment notices** (24133) wake a peer up after a cashu token was sent in chat, **payment telemetry** (24134) reports a payment outcome anonymously to a collector pubkey, and **bank offers** (24135) carry the state of a proxy bank-payment offer between an offerer and a counterparty. Shared vocabulary and the error table are in [concepts.md](./concepts.md).
+Two gift-wrapped verticals around payments, each with its own Linky-invented kind and `["linky", <value>]` marker: **payment notices** (24133) wake a peer up after a cashu token was sent in chat, and **bank offers** (24135) carry the state of a proxy bank-payment offer between an offerer and a counterparty. Shared vocabulary and the error table are in [concepts.md](./concepts.md).
 
 ## Payment notices
 
@@ -42,88 +42,6 @@ Drop reason: `invalid-notice` (wrong `linky` tag, not p-tagged to you, or author
 ### Errors
 
 `WrapNotDelivered`: no relay accepted the single wrap.
-
-## Payment telemetry
-
-`PaymentTelemetry.publishPaymentTelemetry(draft, recipient)` reports the outcome of a payment attempt to a collector pubkey without saying who reported it. Each attempt mints a fresh ephemeral key that authors the rumor, the seal and the wrap; the wrap goes to the recipient only, without a self copy or push marker. Retries of the same draft keep its `id`, so the collector can dedupe.
-
-```ts
-import { Effect } from "effect";
-import {
-  ClientId,
-  decodeNpub,
-  PAYMENT_ANALYTICS_RECIPIENT_NPUB,
-  PaymentTelemetry,
-  PaymentTelemetryDraft,
-  UnixSeconds,
-} from "@linky-fit/linkstr";
-
-const recipient = decodeNpub(PAYMENT_ANALYTICS_RECIPIENT_NPUB);
-if (recipient === null) throw new Error("bad collector npub");
-
-const report = new PaymentTelemetryDraft({
-  id: ClientId.make(crypto.randomUUID()),
-  createdAtSec: UnixSeconds.make(Math.floor(Date.now() / 1000)),
-  direction: "out",
-  status: "ok",
-  method: "lightning_invoice",
-  phase: "complete",
-  paymentType: null,
-  mint: "https://mint.example",
-  amountBucket: "lte_1000",
-  feeBucket: "lte_5",
-  errorCode: null,
-  errorDetail: null,
-  appHost: "app.example",
-  devicePlatform: "android",
-  appRuntime: "pwa",
-  appVersion: "1.2.3",
-});
-
-const publishOnce = Effect.flatMap(PaymentTelemetry, (telemetry) =>
-  telemetry.publishPaymentTelemetry(report, recipient),
-);
-```
-
-For durable delivery use `Outbox.enqueueTelemetry(draft, recipient, ref)` (the `enqueuePaymentTelemetry` command in React): it retries with backoff on the outbox's background lane, so a failing report never delays chat sends, and returns an `OutboxJobId` rather than an `EnqueueReceipt`, because each attempt mints a new author and so a new rumor id ([outbox.md](./outbox.md)).
-
-`createdAtSec` is when the payment event happened, not when it was sent. `paymentType` says what kind of payment the report is about. Outgoing (`direction: "out"`): `contact` for a payment to a contact on either rail, `lightning` for an invoice or Lightning address paid outside a contact, `proxy` for the sats of a proxy payment, `recurring` for a run of a recurring payment, `request` for a paid payment request, `issue` for a token issued to share. Incoming (`direction: "in"`): `received_contact` for a token from a contact's chat, `received_request` for a token paying the user's own payment request, `received_token` for a token accepted outside a contact, `received_lightning` for sats to the user's Lightning address, `topup` for a top-up over Lightning, `restore` for restored proofs, `request_sent` for a payment request the user sent out. It may be left out of the draft, and reports from older apps carry `null`. `classifyPaymentErrorCode(message)` maps a raw error string to a stable `errorCode`; `detectTelemetryEnvironment(facts)` is pure and turns browser facts into `{ devicePlatform, appRuntime }`; `PAYMENT_ANALYTICS_RECIPIENT_NPUB` is Linky's collector.
-
-Linkstr guarantees the transport side of anonymity (ephemeral author, no self copy, no push marker, addressed to the collector only). The draft is the only channel left: keep `id` random, report buckets rather than amounts, keep identifiers and invoice or token text out of `errorDetail`, and add no field that narrows down who paid; the wire stays `v: 1`, so a field added later (such as `paymentType`) is nullable and readers tolerate its absence.
-
-### Wire format
-
-Kind 24134. Tags, in order: `p` collector, `client` (the draft `id`), `["linky", "payment_telemetry"]`. Content is JSON with these keys in this order; nullable fields are written as `null`, never omitted:
-
-```json
-{
-  "v": 1,
-  "id": "…",
-  "createdAtSec": 1758200000,
-  "direction": "…",
-  "status": "…",
-  "method": "…",
-  "phase": "…",
-  "paymentType": null,
-  "mint": null,
-  "amountBucket": "…",
-  "feeBucket": "…",
-  "errorCode": null,
-  "errorDetail": null,
-  "appHost": "…",
-  "devicePlatform": "…",
-  "appRuntime": "…",
-  "appVersion": "…"
-}
-```
-
-### Receiving
-
-Nothing. `WrapInbox` has no decoder for kind 24134 and drops it as `WrapDropped("unsupported-kind")`; the collector reads reports with its own tooling.
-
-### Errors
-
-`WrapNotDelivered` on a direct send; `OutboxJobFailed` on the results stream when queued.
 
 ## Bank offers
 

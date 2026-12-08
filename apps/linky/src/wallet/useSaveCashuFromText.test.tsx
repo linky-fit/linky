@@ -162,7 +162,6 @@ describe("useSaveCashuFromText", () => {
     });
     expect(logPaymentEvent).toHaveBeenCalledWith(
       expect.objectContaining({
-        paymentType: "received_token",
         status: "ok",
         transactionId: transactionIdForOperation(transfer.id),
       }),
@@ -190,7 +189,6 @@ describe("useSaveCashuFromText", () => {
         amount: 20,
         details: expect.objectContaining({ requestId: "request-1" }),
         direction: "in",
-        paymentType: "received_request",
         method: "cashu_receive",
         status: "ok",
         unit: transfer.unit,

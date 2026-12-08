@@ -28,7 +28,7 @@ export class RecipientNotReached extends Schema.TaggedError<RecipientNotReached>
 
 /**
  * Single-copy sibling of `RecipientNotReached`: no relay accepted the only
- * wrap of a rumor that has no self copy (payment notices, telemetry).
+ * wrap of a rumor that has no self copy (payment notices).
  */
 export class WrapNotDelivered extends Schema.TaggedError<WrapNotDelivered>()(
   "WrapNotDelivered",

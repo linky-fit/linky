@@ -28,7 +28,7 @@ import type { SignedWrapEvent } from "../internal/nostrEvent";
 import { NostrConnectRequest } from "../nostrConnect/domain";
 import { NostrConnect } from "../nostrConnect/NostrConnect";
 import { OutboxRef } from "../outbox/domain";
-import type { RumorFixedOperation } from "../outbox/domain";
+import type { OutboxOperation } from "../outbox/domain";
 import { Outbox } from "../outbox/Outbox";
 import { observeTransport } from "../relayHealth/observeTransport";
 import { RelayHealth } from "../relayHealth/RelayHealth";
@@ -189,7 +189,7 @@ const incomingTokenWrap = wrapRumorFor(
 /** Enqueues `operation` and receives `incomingWrap`, like a token round trip. */
 const collectWrapEmissions = (
   incomingWrap: SignedWrapEvent,
-  operation: RumorFixedOperation,
+  operation: OutboxOperation,
 ): Promise<InspectorEvent[]> => {
   const transport = Layer.succeed(NostrTransport, {
     publish: (relays) =>

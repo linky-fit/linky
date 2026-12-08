@@ -146,10 +146,6 @@ _Avoid_: notification flag
 A wake-up signal telling a peer that the user just paid them in the conversation; it carries no value itself.
 _Avoid_: payment message, payment receipt
 
-**Payment telemetry**:
-An anonymous report of a payment's outcome, sent to a collector for diagnostics.
-_Avoid_: analytics, tracking
-
 ## Wallet
 
 **Mint**:

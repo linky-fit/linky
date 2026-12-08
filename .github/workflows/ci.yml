@@ -1,8 +1,8 @@
 name: CI
 
 # Every check runs here. Releases start when this workflow succeeds on main or a
-# hotfix/** branch and ship the commit it tested; the site and the error tracker
-# gate production on its checks through Vercel. Pull requests and merge groups
+# hotfix/** branch and ship the commit it tested; the sites gate production on
+# its checks through Vercel. Pull requests and merge groups
 # skip the jobs their change cannot affect, and ci-ok is the check the main
 # ruleset requires.
 on:

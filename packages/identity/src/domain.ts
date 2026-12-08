@@ -73,7 +73,6 @@ export type Bip39Mnemonic24 = typeof Bip39Mnemonic24.Type;
 export const OwnerRole = Schema.Literals([
   "meta",
   "identity",
-  "errorTracker",
   "contacts",
   "cashu",
   "transactions",

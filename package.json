@@ -5,8 +5,7 @@
   "packageManager": "bun@1.4.4",
   "workspaces": [
     "apps/*",
-    "packages/*",
-    "tools/*"
+    "packages/*"
   ],
   "scripts": {
     "dev": "docker compose -f docker-compose.dev.yml up -d --wait && bun run --filter @linky-fit/linky --filter @linky-fit/push dev",
@@ -28,7 +27,6 @@
     "onchain-operator:dev": "bun run --filter @linky-fit/onchain-operator dev",
     "onchain-operator:dev:prod": "bun run --filter @linky-fit/onchain-operator dev:prod",
     "onchain-operator:build": "bun run --filter @linky-fit/onchain-operator build",
-    "errors:dev": "bun run --filter @linky-fit/nostr-error-tracker dev",
     "desktop:dev": "bun run --filter @linky-fit/desktop dev",
     "desktop:mac": "bun run --filter @linky-fit/desktop dist:mac",
     "linkshu": "bun apps/linkshu-cli/src/index.ts",

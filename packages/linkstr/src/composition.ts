@@ -14,7 +14,6 @@ import { NostrConnectClient } from "./nostrConnect/NostrConnectClient";
 import { Outbox } from "./outbox/Outbox";
 import { OutboxStore } from "./outbox/OutboxStore";
 import { PaymentNotices } from "./paymentNotices/PaymentNotices";
-import { PaymentTelemetry } from "./paymentTelemetry/PaymentTelemetry";
 import { Profiles } from "./profiles/Profiles";
 import { ProfileWatch } from "./profiles/ProfileWatch";
 import { Reactions } from "./reactions/Reactions";
@@ -57,13 +56,11 @@ export const linkstrServices = (config: LinkstrServicesConfig) =>
       Layer.provide([
         Chat.layer,
         Reactions.layer,
-        PaymentTelemetry.layer,
         AppMessages.layer,
         config.outboxStore ?? OutboxStore.inMemory,
       ]),
     ),
     PaymentNotices.layer,
-    PaymentTelemetry.layer,
     Reactions.layer,
     SeenReceipts.layer,
     WrapInbox.layer.pipe(

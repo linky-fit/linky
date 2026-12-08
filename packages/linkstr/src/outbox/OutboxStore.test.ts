@@ -19,10 +19,6 @@ import {
   UnixSeconds,
   WrapId,
 } from "../domain/primitives";
-import {
-  PaymentTelemetryDraft,
-  PaymentTelemetryReceipt,
-} from "../paymentTelemetry/domain";
 import { Emoji, ReactionDraft, ReactionReceipt } from "../reactions/domain";
 import {
   OutboxJobFailed,
@@ -69,24 +65,6 @@ const makeJob = (id: string, state?: OutboxJobState): StoredOutboxJob =>
     enqueuedAt: sentAt,
     state: state ?? { _tag: "queued" },
   });
-
-const telemetryDraft = new PaymentTelemetryDraft({
-  id: clientId,
-  createdAtSec: sentAt,
-  direction: "out",
-  status: "ok",
-  method: "lightning_invoice",
-  phase: "complete",
-  mint: null,
-  amountBucket: "lte_100",
-  feeBucket: null,
-  errorCode: null,
-  errorDetail: null,
-  appHost: null,
-  devicePlatform: null,
-  appRuntime: null,
-  appVersion: "26.9.0",
-});
 
 const succeededWith = (id: string, receipt: OutboxReceipt): OutboxJobState => ({
   _tag: "awaiting-ack",
@@ -141,43 +119,48 @@ describe("OutboxStore.fromStringStorage", () => {
     expect(job.state.result).toBeInstanceOf(OutboxJobFailed);
   });
 
-  it("loads a telemetry job persisted before the draft had a payment type", () => {
+  it("skips a payment telemetry job an older release left queued", () => {
     const storage = stubStorage();
     run(
       buildStore(OutboxStore.fromStringStorage(storage, storageKey)).insert(
-        new StoredOutboxJob({
-          ...makeJob("job-1"),
-          operation: {
-            _tag: "paymentTelemetry",
-            draft: telemetryDraft,
-            recipient: pubkey,
-          },
-        }),
+        makeJob("job-1"),
       ),
     );
-    const stored = Schema.decodeUnknownSync(Schema.Array(Schema.Unknown))(
+    const [queued] = Schema.decodeUnknownSync(Schema.Array(Schema.Unknown))(
       JSON.parse(storage.map.get(storageKey) ?? "[]"),
     );
-    for (const job of stored) {
-      if (
-        Predicate.isObject(job) &&
-        Predicate.isObject(job.operation) &&
-        Predicate.isObject(job.operation.draft)
-      ) {
-        delete job.operation.draft.paymentType;
-      }
-    }
-    storage.map.set(storageKey, JSON.stringify(stored));
+    assert(Predicate.isObject(queued));
+    const telemetryJob = {
+      ...queued,
+      jobId: "job-2",
+      operation: {
+        _tag: "paymentTelemetry",
+        draft: {
+          id: clientId,
+          createdAtSec: sentAt,
+          direction: "out",
+          status: "ok",
+          method: "lightning_invoice",
+          phase: "complete",
+          mint: null,
+          amountBucket: "lte_100",
+          feeBucket: null,
+          errorCode: null,
+          errorDetail: null,
+          appHost: null,
+          devicePlatform: null,
+          appRuntime: null,
+          appVersion: "26.9.0",
+        },
+        recipient: pubkey,
+      },
+    };
+    storage.map.set(storageKey, JSON.stringify([queued, telemetryJob]));
 
     const jobs = run(
       buildStore(OutboxStore.fromStringStorage(storage, storageKey)).loadAll,
     );
-    expect(jobs).toHaveLength(1);
-    expect(jobs[0]?.operation).toEqual({
-      _tag: "paymentTelemetry",
-      draft: telemetryDraft,
-      recipient: pubkey,
-    });
+    expect(jobs.map((job) => job.jobId)).toEqual(["job-1"]);
   });
 
   it("treats an unreadable stored value as empty", () => {
@@ -251,8 +234,7 @@ interface ReceiptCase {
     | typeof ChatMessageReceipt
     | typeof MessageEditReceipt
     | typeof MessageDeletionReceipt
-    | typeof ReactionReceipt
-    | typeof PaymentTelemetryReceipt;
+    | typeof ReactionReceipt;
   /** Pre-#319 shape: per-vertical id key, no `_tag`. Absent when it equals `untaggedJson`. */
   readonly preRenameJson?: Record<string, unknown>;
   /** #319 shape: `rumorId`, no `_tag`. */
@@ -327,33 +309,6 @@ const receiptCases: ReadonlyArray<ReceiptCase> = [
     receiptClass: ReactionReceipt,
     preRenameJson: { reactionId: rumorId, ...wirePeerCopies },
     untaggedJson: { rumorId, ...wirePeerCopies },
-  },
-  {
-    name: "paymentTelemetry",
-    operation: {
-      _tag: "paymentTelemetry",
-      draft: telemetryDraft,
-      recipient: pubkey,
-    },
-    receipt: new PaymentTelemetryReceipt({
-      rumorId,
-      clientId,
-      sentAt,
-      recipientCopy: delivery("ef"),
-    }),
-    receiptClass: PaymentTelemetryReceipt,
-    preRenameJson: {
-      telemetryId: rumorId,
-      clientId,
-      sentAt,
-      recipientCopy: wireDelivery("ef"),
-    },
-    untaggedJson: {
-      rumorId,
-      clientId,
-      sentAt,
-      recipientCopy: wireDelivery("ef"),
-    },
   },
 ];
 

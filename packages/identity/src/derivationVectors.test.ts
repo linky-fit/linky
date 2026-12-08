@@ -28,7 +28,6 @@ interface DerivationVector {
   readonly cashuWalletSeed: string;
   readonly ownerMnemonics: {
     readonly identity: string;
-    readonly errorTracker: string;
     readonly contacts: string;
     readonly cashu: string;
     readonly transactions: string;
@@ -54,8 +53,6 @@ const VECTORS: Record<string, DerivationVector> = {
     ownerMnemonics: {
       identity:
         "license ball recipe unusual strike knock clarify wise paddle learn ladder rack",
-      errorTracker:
-        "tenant need that canoe stereo worth chase bus fragile ripple tennis meat",
       contacts:
         "milk material jacket kite brand bubble enlist steel trend electric banner oyster",
       cashu:
@@ -85,8 +82,6 @@ const VECTORS: Record<string, DerivationVector> = {
     ownerMnemonics: {
       identity:
         "short police skin camera real exile shoot exclude cute weather resist myth",
-      errorTracker:
-        "sport electric clarify bullet rifle depth forward random tuition tragic inner churn",
       contacts:
         "beauty describe favorite over reunion guide horn hover retire penalty argue shy",
       cashu:
@@ -123,15 +118,13 @@ const deriveEverything = async ({
     deriveOwnerMnemonicsFromMasterSecret(masterSecret, [
       { role: "meta" },
       { role: "identity" },
-      { role: "errorTracker" },
       { role: "contacts" },
       { role: "cashu" },
       { role: "transactions" },
       { role: "messages" },
     ]),
   );
-  const [identityOwner, errorTracker, contacts, cashu, transactions, messages] =
-    owners;
+  const [identityOwner, contacts, cashu, transactions, messages] = owners;
   return {
     share: raw,
     passphrase,
@@ -147,7 +140,6 @@ const deriveEverything = async ({
     ),
     ownerMnemonics: {
       identity: identityOwner,
-      errorTracker,
       contacts,
       cashu,
       transactions,

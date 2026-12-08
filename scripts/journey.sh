@@ -71,7 +71,6 @@ export LINKY_JOURNEY_LINKY_RELEASE_PORT=$((port + 1))
 export LINKY_JOURNEY_FAZOLE_PORT=$((port + 2))
 export LINKY_JOURNEY_FAZOLE_RELEASE_PORT=$((port + 3))
 export LINKY_JOURNEY_OPERATOR_PORT=$((port + 4))
-export LINKY_JOURNEY_ERRORS_PORT=$((port + 5))
 export LINKY_JOURNEY_PUSH_PORT=$((port + 6))
 export LINKY_JOURNEY_BANK_PORT=$((port + 7))
 export LINKY_E2E_NOSTR_PORT=$((port + 8))
@@ -103,7 +102,6 @@ urls() {
     "Fazole" "http://localhost:$LINKY_JOURNEY_FAZOLE_PORT" \
     "Fazole $LINKY_JOURNEY_FAZOLE_RELEASE" "http://localhost:$LINKY_JOURNEY_FAZOLE_RELEASE_PORT" \
     "On-chain operator console" "http://localhost:$LINKY_JOURNEY_OPERATOR_PORT" \
-    "Error tracker" "http://localhost:$LINKY_JOURNEY_ERRORS_PORT" \
     "Nostr relay" "$LINKY_JOURNEY_NOSTR_RELAY_URL" \
     "Evolu relay" "ws://localhost:$LINKY_E2E_EVOLU_PORT" \
     "Main mint ($LINKY_JOURNEY_MINT_MODE)" "$LINKSHU_MINT_URL" \
