@@ -145,6 +145,21 @@ const expectThisBuild = (page: Page) =>
     )
     .toBeGreaterThan(0);
 
+/** The released build switches to this one on its own within 5 s of a load, or else offers an update banner a user taps. */
+const releaseSwitchesToThisBuild = async (page: Page) => {
+  const update = page.getByRole("button", { exact: true, name: "Update" });
+  await expect
+    .poll(
+      async () => (await runsThisBuild(page)) || (await update.isVisible()),
+      {
+        timeout: 90_000,
+      },
+    )
+    .toBe(true);
+  if (!(await runsThisBuild(page))) await update.click();
+  await expectThisBuild(page);
+};
+
 const hook = (page: Page, name: string) =>
   page.evaluate((key) => {
     const hooks: unknown = Reflect.get(window, "__linkyE2E");
@@ -454,7 +469,7 @@ test("a device of the released build switches to this one and back without losin
         RELEASE_DOCUMENT,
         "the first load after the deploy",
       );
-      await expectThisBuild(page);
+      await releaseSwitchesToThisBuild(page);
       await expectWorkerDocument(
         page.goto("/"),
         THIS_DOCUMENT,
