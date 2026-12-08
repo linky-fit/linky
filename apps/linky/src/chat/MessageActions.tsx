@@ -12,11 +12,17 @@ import {
   ListRow,
   MessageContextMenu,
   Sheet,
+  duration,
   type MessageContextMenuAction,
   type MessageContextMenuAnchor,
 } from "@linky-fit/ui";
 import { BlurView } from "expo-blur";
-import { useMemo, type ReactNode } from "react";
+import Animated, {
+  useAnimatedProps,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { StyleSheet } from "react-native";
 import type { PrivateImageMessagePayload } from "@linky-fit/linky-core/lib/privateImageMessage";
 import { useAttachmentActions } from "../files/useAttachmentActions";
@@ -38,6 +44,8 @@ export interface MessageActionsProps {
   /** The full emoji catalog is open in place of the quick reactions. */
   readonly catalogOpen: boolean;
   readonly onOpenCatalog: () => void;
+  /** The lifted copy covers the message, which can leave its own place. */
+  readonly onLift?: (() => void) | undefined;
   readonly onClose: () => void;
   readonly onCopy: () => void;
   readonly onDelete: () => void;
@@ -51,7 +59,7 @@ export interface MessageActionsProps {
 /** What a message allows: react, reply, edit, share and save an attachment, copy, delete; a long press lifts the message with them, the web's context menu opens them in a sheet. */
 export function MessageActions(props: MessageActionsProps) {
   const { t } = useTranslation();
-  const { canReplyOrReact, fileActions, lifted, onClose } = props;
+  const { canReplyOrReact, fileActions, lifted, onLift, onClose } = props;
   const actions: MessageContextMenuAction[] = [
     ...(canReplyOrReact
       ? [
@@ -110,7 +118,7 @@ export function MessageActions(props: MessageActionsProps) {
         anchor={lifted.anchor}
         side={lifted.outgoing ? "end" : "start"}
         preview={lifted.preview}
-        backdrop={<Blur />}
+        backdrop={renderBlur}
         closeLabel={t("close")}
         reactions={
           canReplyOrReact
@@ -127,6 +135,7 @@ export function MessageActions(props: MessageActionsProps) {
             : undefined
         }
         actions={actions}
+        onLift={onLift}
         onClose={onClose}
       />
     );
@@ -150,11 +159,29 @@ export function AttachmentMessageActions({
   );
 }
 
-function Blur() {
+const AnimatedBlurView = Animated.createAnimatedComponent(BlurView);
+const BLUR_INTENSITY = 30;
+
+const renderBlur = (shown: boolean) => <Blur shown={shown} />;
+
+/** Blurs in by its intensity: iOS draws no blur under a view that is still fading in. */
+function Blur({ shown }: { readonly shown: boolean }) {
+  const intensity = useSharedValue(0);
+  useEffect(() => {
+    intensity.set(
+      withTiming(shown ? BLUR_INTENSITY : 0, {
+        duration: shown ? duration.base : duration.fast,
+      }),
+    );
+  }, [intensity, shown]);
+  const animatedProps = useAnimatedProps(() => ({
+    intensity: intensity.get(),
+  }));
   return (
-    <BlurView
-      intensity={30}
+    <AnimatedBlurView
+      animatedProps={animatedProps}
       tint={useResolvedColorMode()}
+      pointerEvents="none"
       style={StyleSheet.absoluteFill}
     />
   );

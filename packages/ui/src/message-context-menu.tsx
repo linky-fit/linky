@@ -46,8 +46,14 @@ export interface MessageContextMenuProps {
   side: "start" | "end";
   reactions?: MessageContextMenuReactions | undefined;
   actions: readonly MessageContextMenuAction[];
-  /** Fills the screen under the dimming, e.g. a native blur. */
-  backdrop?: ReactNode;
+  /**
+   * Fills the screen under the dimming, e.g. a native blur, which fades
+   * itself in while `shown` and out after: a blur under a fading view stays
+   * unblurred until the fade ends.
+   */
+  backdrop?: ((shown: boolean) => ReactNode) | undefined;
+  /** Called once the lifted copy is on screen; hiding the message itself sooner blinks, as the menu mounts a frame after the press. */
+  onLift?: (() => void) | undefined;
   /** Names the tap outside the menu that closes it. */
   closeLabel: string;
   /** Called once the menu has animated away, after a choice or a tap outside. */
@@ -72,6 +78,7 @@ export function MessageContextMenu({
   actions,
   backdrop,
   closeLabel,
+  onLift,
   onClose,
 }: MessageContextMenuProps) {
   const window = useWindowDimensions();
@@ -145,8 +152,8 @@ export function MessageContextMenu({
         style={StyleSheet.absoluteFill}
         pointerEvents={closing ? "box-only" : "box-none"}
       >
+        {backdrop?.(!closing)}
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade }]}>
-          {backdrop}
           <Pressable
             position="absolute"
             inset={0}
@@ -213,6 +220,7 @@ export function MessageContextMenu({
         ) : null}
         <Animated.View
           pointerEvents="none"
+          onLayout={onLift}
           style={[
             styles.preview,
             {

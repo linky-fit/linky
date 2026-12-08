@@ -33,6 +33,8 @@ import {
   MessageComposerFrame,
   MessageInput,
   ReplyPreview,
+  Reveal,
+  Row,
   Stack,
   Text,
   type MessageInputHandle,
@@ -433,31 +435,35 @@ export function ChatComposer({
             }
             placeholder={t("chatPlaceholder")}
             trailing={
-              hasMessage ? (
-                <IconButton
-                  icon="Send"
-                  variant="primary"
-                  size="sm"
-                  fullTouchTarget
-                  testID="chat-send"
-                  accessibilityLabel={
-                    editContext ? t("chatSaveAction") : t("send")
-                  }
-                  loading={sendBusy}
-                  onPress={submit}
-                  disabled={!canSend}
-                />
-              ) : (
-                <IconButton
-                  icon="Images"
-                  variant="secondary"
-                  size="sm"
-                  fullTouchTarget
-                  accessibilityLabel={t("chatImageAttach")}
-                  onPress={attachments.add}
-                  disabled={!attachments.canAttach}
-                />
-              )
+              // The send button slides in as the attach button slides out, keeping the slot's width.
+              <Row gap="$none">
+                <Reveal shown={hasMessage} axis="x">
+                  <IconButton
+                    icon="Send"
+                    variant="primary"
+                    size="sm"
+                    fullTouchTarget
+                    testID="chat-send"
+                    accessibilityLabel={
+                      editContext ? t("chatSaveAction") : t("send")
+                    }
+                    loading={sendBusy}
+                    onPress={submit}
+                    disabled={!canSend}
+                  />
+                </Reveal>
+                <Reveal shown={!hasMessage} axis="x">
+                  <IconButton
+                    icon="Images"
+                    variant="secondary"
+                    size="sm"
+                    fullTouchTarget
+                    accessibilityLabel={t("chatImageAttach")}
+                    onPress={attachments.add}
+                    disabled={!attachments.canAttach}
+                  />
+                </Reveal>
+              </Row>
             }
           />
         </Stack>

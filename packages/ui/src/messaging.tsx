@@ -5,7 +5,15 @@ import type {
   GestureResponderEvent,
   PanResponderGestureState,
 } from "react-native";
-import { Anchor, Image, isWeb, ScrollView, Theme, View } from "tamagui";
+import {
+  Anchor,
+  Image,
+  isWeb,
+  ScrollView,
+  Theme,
+  useMedia,
+  View,
+} from "tamagui";
 import type { GetProps, TamaguiElement } from "tamagui";
 import { busyControlLabel } from "./busy-label";
 import { IconButton, Pressable } from "./controls";
@@ -16,6 +24,7 @@ import { textVariant, toneColors } from "./styles";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
 import { Row, Stack, Text } from "./layout";
+import { Reveal } from "./reveal";
 import type { Tone } from "./tokens";
 import { border, duration, enterScale, opacity, radius, space } from "./tokens";
 
@@ -362,6 +371,7 @@ export function MessageComposerFrame({
   actions,
   menu,
 }: MessageComposerFrameProps) {
+  const { wide } = useMedia();
   return (
     <Stack
       gap="$sm"
@@ -372,34 +382,52 @@ export function MessageComposerFrame({
       {header}
       {/* Reversed so the menu, drawn above the input, follows the + in tab order. */}
       <Stack flexDirection="column-reverse" gap="$sm">
-        <Stack
-          gap="$sm"
-          $wide={{ flexDirection: "row", alignItems: "flex-end" }}
-        >
-          <Row gap="$sm" alignItems="flex-end" minWidth={0} $wide={{ flex: 1 }}>
-            {menu ? (
-              <IconButton
-                icon="Plus"
-                variant="secondary"
-                accessibilityLabel={menu.label}
-                aria-expanded={menu.open}
-                // Turned 45°, the + reads as the × that closes the menu.
-                rotate={menu.open ? "45deg" : "0deg"}
-                transition="base"
-                enterStyle={{ opacity: 0, scale: enterScale.pop }}
-                onMouseDown={keepInputFocus}
-                onPress={() => menu.onOpenChange(!menu.open)}
-              />
-            ) : null}
+        <Stack $wide={{ flexDirection: "row", alignItems: "flex-end" }}>
+          <Row
+            gap="$none"
+            alignItems="flex-end"
+            minWidth={0}
+            $wide={{ flex: 1 }}
+          >
+            <Reveal shown={menu !== undefined} axis="x">
+              {menu ? (
+                <Stack paddingRight="$sm">
+                  <IconButton
+                    icon="Plus"
+                    variant="secondary"
+                    accessibilityLabel={menu.label}
+                    aria-expanded={menu.open}
+                    // Turned 45°, the + reads as the × that closes the menu.
+                    rotate={menu.open ? "45deg" : "0deg"}
+                    transition="base"
+                    enterStyle={{ opacity: 0, scale: enterScale.pop }}
+                    onMouseDown={keepInputFocus}
+                    onPress={() => menu.onOpenChange(!menu.open)}
+                  />
+                </Stack>
+              ) : null}
+            </Reveal>
             <Stack flex={1} minWidth={0}>
               {children}
             </Stack>
           </Row>
-          {actions ? (
-            <Row gap="$sm" transition="base" enterStyle={{ opacity: 0 }}>
-              {actions}
-            </Row>
-          ) : null}
+          <Reveal
+            key={wide ? "beside" : "below"}
+            shown={Boolean(actions)}
+            axis={wide ? "x" : "y"}
+          >
+            {actions ? (
+              <Row
+                gap="$sm"
+                paddingTop="$sm"
+                $wide={{ paddingTop: "$none", paddingLeft: "$sm" }}
+                transition="base"
+                enterStyle={{ opacity: 0 }}
+              >
+                {actions}
+              </Row>
+            ) : null}
+          </Reveal>
         </Stack>
         {menu?.open ? (
           <Row

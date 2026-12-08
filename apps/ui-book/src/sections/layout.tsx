@@ -1,3 +1,4 @@
+import { useState } from "react";
 import * as UI from "@linky-fit/ui";
 import type { Section } from "../section";
 import { sampleImage } from "../sample-image";
@@ -22,6 +23,22 @@ export const layout: Section = {
         <UI.Pill label="Second" size="sm" />
       </UI.Row>
     ),
+    Reveal: () => {
+      const [shown, setShown] = useState(true);
+      return (
+        <UI.Stack>
+          <UI.Button variant="secondary" onPress={() => setShown(!shown)}>
+            {shown ? "Hide" : "Show"}
+          </UI.Button>
+          <UI.Row gap="$none">
+            <UI.Reveal shown={shown} axis="x">
+              <UI.Pill label="Revealed" size="sm" />
+            </UI.Reveal>
+            <UI.Pill label="Slides along" size="sm" />
+          </UI.Row>
+        </UI.Stack>
+      );
+    },
     Card: () => (
       <UI.Stack>
         <UI.Card>

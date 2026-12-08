@@ -16,13 +16,13 @@ používá také v Google Play a musí se vejít do 500 znaků na jazyk.
 
 - Pay on a Lightning invoice no longer waits for the fee estimate, and still works when the estimate fails.
 - Faster start, chat opening and payment history on iOS and Android; switching tabs in dark mode no longer flashes bright, and payments recover faster from a wallet counter conflict.
-- Chat on iOS and Android moves with the keyboard in one smooth motion, and a long press lifts the message with reactions above it and its actions below.
+- Chat on iOS and Android moves with the keyboard and the composer's buttons in one smooth motion, and a long press lifts the message with reactions above it and its actions below.
 
 ### cs-CZ
 
 - Zaplatit u Lightning faktury už nečeká na odhad poplatku a funguje, i když odhad selže.
 - Rychlejší start, otevírání chatů a historie plateb na iOS a Androidu; přepnutí karty v tmavém režimu už nebliká světle a platba se rychleji zotaví z konfliktu čítače peněženky.
-- Chat na iOS a Androidu se pohybuje s klávesnicí v jednom plynulém pohybu a dlouhý stisk zprávu nadzvedne s reakcemi nad ní a akcemi pod ní.
+- Chat na iOS a Androidu se pohybuje s klávesnicí i tlačítky pod polem zprávy v jednom plynulém pohybu a dlouhý stisk zprávu nadzvedne s reakcemi nad ní a akcemi pod ní.
 
 ## [26.12.1] - 2026-12-01
 

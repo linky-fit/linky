@@ -391,6 +391,9 @@ export function VirtualList<T>({
 }: VirtualListProps<T>) {
   const listRef = useRef<FlatList<T>>(null);
   const awayRef = useRef(false);
+  const startOffsetRef = useRef(0);
+  const followingRef = useRef(true);
+  const [following, setFollowing] = useState(true);
   const lengthsRef = useRef({ rows: 0, list: 0 });
   const [overflowing, setOverflowing] = useState(false);
   const measure = useCallback((part: "rows" | "list", length: number) => {
@@ -422,7 +425,7 @@ export function VirtualList<T>({
     () => ({
       scrollToStart: (options) =>
         listRef.current?.scrollToOffset({
-          offset: 0,
+          offset: startOffsetRef.current,
           animated: options?.animated ?? true,
         }),
       scrollToKey: (key, options) => {
@@ -442,18 +445,28 @@ export function VirtualList<T>({
   useEffect(() => {
     onAwayRef.current = onAwayFromStartChange;
   });
-  const tracksAway = onAwayFromStartChange !== undefined;
+  const tracksStart = inverted || onAwayFromStartChange !== undefined;
   const onScroll = useMemo(
     () =>
-      tracksAway
+      tracksStart
         ? (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-            const away = event.nativeEvent.contentOffset.y > AWAY_FROM_START_PX;
+            const { contentOffset, contentInset } = event.nativeEvent;
+            // An iOS keyboard-aware scroll view insets the start by the keyboard, so the first row sits at a negative offset; the web reports no inset.
+            const startOffset = -(contentInset?.top ?? 0);
+            startOffsetRef.current = startOffset;
+            const fromStart = contentOffset.y - startOffset;
+            const follows = fromStart <= FOLLOW_START_PX;
+            if (follows !== followingRef.current) {
+              followingRef.current = follows;
+              setFollowing(follows);
+            }
+            const away = fromStart > AWAY_FROM_START_PX;
             if (away === awayRef.current) return;
             awayRef.current = away;
             onAwayRef.current?.(away);
           }
         : undefined,
-    [tracksAway],
+    [tracksStart],
   );
 
   const renderFlatItem = useCallback(
@@ -506,12 +519,13 @@ export function VirtualList<T>({
         : undefined,
     [inverted, measure],
   );
+  // Near the start the list follows new rows by keeping its offset; native autoscroll would go to offset 0, past an inset start.
   const maintainVisibleContentPosition = useMemo(
     () =>
-      inverted && overflowing
-        ? { minIndexForVisible: 0, autoscrollToTopThreshold: FOLLOW_START_PX }
+      inverted && overflowing && !following
+        ? { minIndexForVisible: 0 }
         : undefined,
-    [inverted, overflowing],
+    [following, inverted, overflowing],
   );
 
   return (
@@ -534,7 +548,7 @@ export function VirtualList<T>({
         onViewableKeysChange ? viewabilityPairs : undefined
       }
       CellRendererComponent={onViewableKeysChange ? MeasuredCell : undefined}
-      scrollEventThrottle={onAwayFromStartChange ? 16 : undefined}
+      scrollEventThrottle={tracksStart ? 16 : undefined}
       onScrollToIndexFailed={onScrollToIndexFailed}
       onLayout={onLayout}
       onContentSizeChange={onContentSizeChange}

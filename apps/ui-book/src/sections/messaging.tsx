@@ -151,6 +151,7 @@ export const messaging: Section = {
     MessageContextMenu: () => {
       const bubble = useRef<ComponentRef<typeof View>>(null);
       const [anchor, setAnchor] = useState<UI.MessageContextMenuAnchor>();
+      const [lifted, setLifted] = useState(false);
       const [reaction, setReaction] = useState<string>();
       const message = (
         <UI.MessageBubble
@@ -163,7 +164,7 @@ export const messaging: Section = {
       );
       return (
         <UI.Stack>
-          <View ref={bubble} style={{ opacity: anchor ? 0 : 1 }}>
+          <View ref={bubble} style={{ opacity: lifted ? 0 : 1 }}>
             <UI.Pressable
               onLongPress={() =>
                 bubble.current?.measureInWindow((x, y, width, height) =>
@@ -196,7 +197,11 @@ export const messaging: Section = {
                 },
               ]}
               closeLabel="Close"
-              onClose={() => setAnchor(undefined)}
+              onLift={() => setLifted(true)}
+              onClose={() => {
+                setLifted(false);
+                setAnchor(undefined);
+              }}
             />
           ) : null}
         </UI.Stack>
