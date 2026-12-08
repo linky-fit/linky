@@ -235,6 +235,8 @@ function ConversationBody({
     readonly viewModel: ChatMessageViewModel;
     /** Where the long-pressed message sat, while its lifted menu is up. */
     readonly anchor: MessageContextMenuAnchor | null;
+    /** The lifted copy covers the message, which leaves its own place. */
+    readonly covered: boolean;
     readonly catalogOpen: boolean;
   } | null>(null);
   const [confirmBlock, setConfirmBlock] = useState(false);
@@ -374,6 +376,7 @@ function ConversationBody({
         setActionsFor({
           viewModel,
           anchor: anchor ?? null,
+          covered: false,
           catalogOpen: false,
         });
       },
@@ -473,8 +476,13 @@ function ConversationBody({
       ),
     [],
   );
+  const cover = useCallback(
+    () => setActionsFor((open) => open && { ...open, covered: true }),
+    [],
+  );
   const selected = actionsFor?.viewModel ?? null;
-  const liftedId = actionsFor?.anchor ? selected?.message.id : undefined;
+  const liftedId =
+    actionsFor?.anchor && actionsFor.covered ? selected?.message.id : undefined;
   const conversationLength = conversation.length;
   const handleEndReached = useCallback(
     () =>
@@ -706,6 +714,7 @@ function ConversationBody({
           }
           catalogOpen={actionsFor.catalogOpen}
           onOpenCatalog={openCatalog}
+          onLift={cover}
           onClose={closeActions}
           actions={actions}
           onEdit={composer.onEditChatMessage}
@@ -745,13 +754,14 @@ function SelectedMessageActions({
   lifted,
   catalogOpen,
   onOpenCatalog,
+  onLift,
   onClose,
   actions,
   onEdit,
   onReply,
 }: Pick<
   MessageActionsProps,
-  "lifted" | "catalogOpen" | "onOpenCatalog" | "onClose"
+  "lifted" | "catalogOpen" | "onOpenCatalog" | "onLift" | "onClose"
 > & {
   readonly viewModel: ChatMessageViewModel;
   readonly actions: ReturnType<typeof useChatActions>;
@@ -770,6 +780,7 @@ function SelectedMessageActions({
     lifted,
     catalogOpen,
     onOpenCatalog,
+    onLift,
     onClose,
     onCopy: () => actions.copy(message),
     onDelete: () => void actions.deleteMessage(message),

@@ -202,6 +202,8 @@ export type {
   ReplyPreviewProps,
 } from "./messaging";
 export { MessageContextMenu } from "./message-context-menu";
+export { Reveal } from "./reveal";
+export type { RevealProps } from "./reveal-props";
 export type {
   MessageContextMenuAction,
   MessageContextMenuProps,
