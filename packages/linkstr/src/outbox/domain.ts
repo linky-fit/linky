@@ -11,10 +11,6 @@ import {
   TokenMessageDraft,
 } from "../chat/domain";
 import { ClientId, Pubkey, RumorId, UnixSeconds } from "../domain/primitives";
-import {
-  PaymentTelemetryDraft,
-  PaymentTelemetryReceipt,
-} from "../paymentTelemetry/domain";
 import { ReactionDraft, ReactionReceipt } from "../reactions/domain";
 
 export const OutboxJobId = Schema.Trimmed.check(Schema.isNonEmpty()).pipe(
@@ -58,15 +54,6 @@ export const ReactionOperation = Schema.TaggedStruct("reaction", {
 });
 export type ReactionOperation = typeof ReactionOperation.Type;
 
-export const PaymentTelemetryOperation = Schema.TaggedStruct(
-  "paymentTelemetry",
-  {
-    draft: PaymentTelemetryDraft,
-    recipient: Pubkey,
-  },
-);
-export type PaymentTelemetryOperation = typeof PaymentTelemetryOperation.Type;
-
 export const AppMessageOperation = Schema.TaggedStruct("appMessage", {
   draft: AppMessageDraft,
 });
@@ -80,20 +67,9 @@ export const OutboxOperation = Schema.Union([
   ChatEditOperation,
   ChatDeleteOperation,
   ReactionOperation,
-  PaymentTelemetryOperation,
   AppMessageOperation,
 ]);
 export type OutboxOperation = typeof OutboxOperation.Type;
-
-/**
- * Operations whose rumor is fully determined at enqueue time, so every retry
- * republishes the same rumor id. Telemetry is the exception: it mints a fresh
- * ephemeral author per attempt.
- */
-export type RumorFixedOperation = Exclude<
-  OutboxOperation,
-  PaymentTelemetryOperation
->;
 
 export class EnqueueReceipt extends Schema.TaggedClass<EnqueueReceipt>()(
   "EnqueueReceipt",
@@ -112,7 +88,6 @@ export const OutboxReceipt = Schema.Union([
   MessageEditReceipt,
   MessageDeletionReceipt,
   ReactionReceipt,
-  PaymentTelemetryReceipt,
   AppMessageReceipt,
 ]);
 export type OutboxReceipt = typeof OutboxReceipt.Type;
@@ -178,8 +153,6 @@ const receiptTagOf = (
       return "MessageDeletionReceipt";
     case "reaction":
       return "ReactionReceipt";
-    case "paymentTelemetry":
-      return "PaymentTelemetryReceipt";
     case "appMessage":
       return "AppMessageReceipt";
   }
@@ -193,7 +166,7 @@ const hasOutboxOperationTag = Schema.is(
   }),
 );
 
-const LEGACY_RUMOR_ID_KEYS = ["messageId", "reactionId", "telemetryId"];
+const LEGACY_RUMOR_ID_KEYS = ["messageId", "reactionId"];
 
 const withRumorIdKey = (
   receipt: Record<string, unknown>,
@@ -207,7 +180,7 @@ const withRumorIdKey = (
 /**
  * Two older generations of persisted receipts still decode: receipts without
  * a `_tag` (the job's operation names the kind), and before that receipts
- * keyed by a per-vertical id (`messageId`, `reactionId`, `telemetryId`)
+ * keyed by a per-vertical id (`messageId`, `reactionId`)
  * instead of `rumorId`.
  */
 const upgradeLegacyReceipt = (

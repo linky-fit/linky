@@ -1,45 +1,30 @@
-import {
-  detectTelemetryEnvironment,
-  type TelemetryEnvironmentFacts,
-} from "@linky-fit/linkstr";
-import type { TelemetryDeviceFacts } from "@linky-fit/linky-core/platform/ports";
+export type DevicePlatform =
+  | "android"
+  | "iphone"
+  | "ipad"
+  | "linux"
+  | "mac"
+  | "windows"
+  | "unknown";
 
 export const requiresDeviceMotionPermission = (): boolean =>
   typeof DeviceMotionEvent !== "undefined" &&
   typeof Reflect.get(DeviceMotionEvent, "requestPermission") === "function";
 
-const matchesStandaloneDisplayMode = (): boolean => {
-  try {
-    return window.matchMedia("(display-mode: standalone)").matches;
-  } catch {
-    return false;
-  }
-};
-
-const pageHost = (): string | null => {
-  if (typeof window === "undefined") return null;
-  const host = window.location.host.trim().toLowerCase();
-  return host ? host.slice(0, 255) : null;
-};
-
-/** The page's telemetry facts; `nativePlatform` names the shell hosting the page, if any. */
-export const browserTelemetryFacts = (
-  nativePlatform: TelemetryEnvironmentFacts["nativePlatform"] = null,
-): TelemetryDeviceFacts => {
-  const browserNavigator = typeof navigator === "undefined" ? null : navigator;
-  return {
-    appHost: pageHost(),
-    ...detectTelemetryEnvironment({
-      userAgent: browserNavigator?.userAgent ?? "",
-      maxTouchPoints:
-        typeof browserNavigator?.maxTouchPoints === "number"
-          ? browserNavigator.maxTouchPoints
-          : 0,
-      displayModeStandalone:
-        typeof window !== "undefined" && matchesStandaloneDisplayMode(),
-      navigatorStandalone:
-        Reflect.get(browserNavigator ?? {}, "standalone") === true,
-      nativePlatform,
-    }),
-  };
+/** The device the page runs on, from the browser's user agent. */
+export const browserDevicePlatform = (): DevicePlatform => {
+  if (typeof navigator === "undefined") return "unknown";
+  const userAgent = navigator.userAgent.toLowerCase();
+  if (userAgent.includes("android")) return "android";
+  if (userAgent.includes("iphone") || userAgent.includes("ipod"))
+    return "iphone";
+  if (userAgent.includes("ipad")) return "ipad";
+  // iPadOS Safari reports a desktop Macintosh user agent; touch support tells it apart.
+  if (userAgent.includes("macintosh") && navigator.maxTouchPoints > 1)
+    return "ipad";
+  if (userAgent.includes("macintosh") || userAgent.includes("mac os x"))
+    return "mac";
+  if (userAgent.includes("windows")) return "windows";
+  if (userAgent.includes("linux") || userAgent.includes("x11")) return "linux";
+  return "unknown";
 };

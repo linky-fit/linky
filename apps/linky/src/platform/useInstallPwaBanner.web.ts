@@ -1,7 +1,5 @@
-import type { PaymentTelemetryDevicePlatform } from "@linky-fit/linkstr";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import type { IconName } from "@linky-fit/ui";
-import type { TelemetryDeviceFacts } from "@linky-fit/linky-core/platform/ports";
 import React from "react";
 import {
   INSTALL_PWA_DISMISS_COOLDOWN_MS,
@@ -9,6 +7,7 @@ import {
   INSTALL_PWA_FIRST_SHOW_DELAY_MS,
 } from "@linky-fit/linky-core/utils/constants";
 import { safeLocalStorageGet, safeLocalStorageSet } from "./browserStorage.web";
+import type { DevicePlatform } from "./device.web";
 
 // `beforeinstallprompt` event (Chromium-only). The spec is still draft, so
 // declare the bits we need.
@@ -22,10 +21,10 @@ interface InstallStep {
   text: I18nKey;
 }
 
-/** Where the page runs: in a native shell, and its telemetry facts. */
+/** Where the page runs: in a native shell, and on which device. */
 export interface InstallPwaDevice {
   readonly native: boolean;
-  readonly facts: () => TelemetryDeviceFacts;
+  readonly devicePlatform: () => DevicePlatform;
 }
 
 let cachedInstallPrompt: BeforeInstallPromptEventLike | null = null;
@@ -58,13 +57,13 @@ const getUserAgent = (): string => {
   return navigator.userAgent;
 };
 
-const isMobileBrowser = (platform: PaymentTelemetryDevicePlatform): boolean =>
+const isMobileBrowser = (platform: DevicePlatform): boolean =>
   platform === "android" || platform === "iphone" || platform === "ipad";
 
-const isIosBrowser = (platform: PaymentTelemetryDevicePlatform): boolean =>
+const isIosBrowser = (platform: DevicePlatform): boolean =>
   platform === "iphone" || platform === "ipad";
 
-const isIosSafari = (platform: PaymentTelemetryDevicePlatform): boolean => {
+const isIosSafari = (platform: DevicePlatform): boolean => {
   if (!isIosBrowser(platform)) return false;
   const userAgent = getUserAgent();
   return (
@@ -141,13 +140,16 @@ const getInstallAppDomain = (): string => {
  * install prompt where the browser offers one, and a dismissal keeps it away
  * for a week.
  */
-export const useInstallPwaBanner = ({ native, facts }: InstallPwaDevice) => {
+export const useInstallPwaBanner = ({
+  native,
+  devicePlatform,
+}: InstallPwaDevice) => {
   const [visible, setVisible] = React.useState(false);
   const [prompting, setPrompting] = React.useState(false);
   const [promptAvailable, setPromptAvailable] = React.useState(
     cachedInstallPrompt !== null,
   );
-  const platform = React.useMemo(() => facts().devicePlatform, [facts]);
+  const platform = React.useMemo(() => devicePlatform(), [devicePlatform]);
   const isIos = React.useMemo(() => isIosBrowser(platform), [platform]);
   const isSafariOnIos = React.useMemo(() => isIosSafari(platform), [platform]);
   const appDomain = React.useMemo(() => getInstallAppDomain(), []);
@@ -156,7 +158,6 @@ export const useInstallPwaBanner = ({ native, facts }: InstallPwaDevice) => {
     if (typeof window === "undefined") return;
     if (native) return;
     if (isStandaloneDisplay()) return;
-    if (facts().appRuntime === "pwa") return;
     if (!isMobileBrowser(platform)) return;
     if (isDismissCooldownActive()) return;
 
@@ -206,7 +207,7 @@ export const useInstallPwaBanner = ({ native, facts }: InstallPwaDevice) => {
       if (showTimerId !== null) window.clearTimeout(showTimerId);
       installPromptListeners.delete(handleInstallPromptChange);
     };
-  }, [native, facts, platform]);
+  }, [native, platform]);
 
   const dismiss = React.useCallback(() => {
     safeLocalStorageSet(

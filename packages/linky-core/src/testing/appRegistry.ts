@@ -65,11 +65,6 @@ export const testPlatformPorts = (
   device: {
     preferredLanguage: () => "",
     requiresMotionPermission: () => false,
-    telemetryFacts: () => ({
-      appHost: null,
-      devicePlatform: "unknown",
-      appRuntime: "web",
-    }),
   },
   wallet: { keyValueStore: inMemoryKeyValueStore },
   ...overrides,

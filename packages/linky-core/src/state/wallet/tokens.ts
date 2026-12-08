@@ -281,20 +281,6 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
     { amountSat, memo },
     options,
   ) => {
-    const logFailure = (error: string, mint: string | null) =>
-      logPaymentEvent({
-        direction: "out",
-        status: "error",
-        amount: amountSat,
-        fee: null,
-        mint,
-        unit: "sat",
-        error,
-        contactId: null,
-        method: "unknown",
-        paymentType: "issue",
-        phase: "swap",
-      });
     const issued = await ops.runExclusiveTask(
       async (): Promise<IssueTokenOutcome> => {
         options?.onStarted?.();
@@ -310,7 +296,7 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
           });
           if (!Arr.isReadonlyArrayNonEmpty(mints))
             return { _tag: "Insufficient" };
-          const { mint, outcome } = await attemptAtMints({
+          const { outcome } = await attemptAtMints({
             mints,
             attempt: (mint) =>
               linkshu.sendCashuToken({
@@ -326,11 +312,9 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
             isOnline: deps.isOnline,
           });
           if (Result.isFailure(outcome)) {
-            const detail = describeError(outcome.failure);
-            logFailure(detail, mint);
             return {
               _tag: "Failed",
-              detail,
+              detail: describeError(outcome.failure),
               insufficient: outcome.failure._tag === "InsufficientFunds",
             };
           }
@@ -348,14 +332,15 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
             error: null,
             contactId: null,
             method: "unknown",
-            paymentType: "issue",
             phase: "swap",
           });
           return { _tag: "Issued", receipt };
         } catch (error) {
-          const detail = getUnknownErrorMessage(error, "unknown");
-          logFailure(detail, null);
-          return { _tag: "Failed", detail, insufficient: false };
+          return {
+            _tag: "Failed",
+            detail: getUnknownErrorMessage(error, "unknown"),
+            insufficient: false,
+          };
         }
       },
     );
@@ -391,7 +376,6 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
         method: "cashu_chat",
         mint: transfer.mint,
         note: readCashuTokenMemo(tokenText),
-        paymentType: "contact",
         phase,
         status: "ok",
         transactionId: transactionIdForOperation(transfer.id),
@@ -555,7 +539,6 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
             error: null,
             contactId: null,
             method: "cashu_restore",
-            paymentType: "restore",
             phase: "restore",
             details: { scannedMints: [...restore.scannedMints] },
           });

@@ -26,13 +26,12 @@ import type {
   NostrConnectRequest,
   OutboxRef,
   PaymentNoticeDraft,
-  PaymentTelemetryDraft,
   ProfileMetadata,
   Pubkey,
   RelayListsDraft,
   RelayUrl,
   RetractionDraft,
-  RumorFixedOperation,
+  OutboxOperation,
   SearchProfilesOptions,
   SeenReceiptDraft,
   PublishMuteListOptions,
@@ -56,13 +55,7 @@ export type LinkstrRun = <A, E>(
 ) => Promise<Exit.Exit<A, E | LinkstrNotConfigured>>;
 
 export interface EnqueueOutboxInput {
-  readonly op: RumorFixedOperation;
-  readonly ref: OutboxRef;
-}
-
-export interface EnqueuePaymentTelemetryParams {
-  readonly draft: PaymentTelemetryDraft;
-  readonly recipient: Pubkey;
+  readonly op: OutboxOperation;
   readonly ref: OutboxRef;
 }
 
@@ -75,17 +68,6 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
   run,
   enqueueOutbox: ({ op, ref }: EnqueueOutboxInput) =>
     run(Effect.flatMap(Outbox, (outbox) => outbox.enqueue(op, ref))),
-  /** Durable send: the outbox owns delivery, retries and the terminal result. */
-  enqueuePaymentTelemetry: ({
-    draft,
-    recipient,
-    ref,
-  }: EnqueuePaymentTelemetryParams) =>
-    run(
-      Effect.flatMap(Outbox, (outbox) =>
-        outbox.enqueueTelemetry(draft, recipient, ref),
-      ),
-    ),
   sendPaymentNotice: (draft: PaymentNoticeDraft) =>
     run(Effect.flatMap(PaymentNotices, (notices) => notices.send(draft))),
   sendSeenReceipt: (draft: SeenReceiptDraft) =>

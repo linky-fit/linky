@@ -276,7 +276,6 @@ describe("recoverTokens", () => {
     expect(restored.logPaymentEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         method: "cashu_restore",
-        paymentType: "restore",
         amount: 12,
       }),
     );
@@ -374,7 +373,6 @@ describe("issueToken", () => {
     expect(logPaymentEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         note: "tip",
-        paymentType: "issue",
         phase: "swap",
         status: "ok",
       }),
@@ -404,13 +402,7 @@ describe("issueToken", () => {
     expect(
       await short.commands.issueToken({ amountSat: 21, memo: null }),
     ).toMatchObject({ _tag: "Failed", insufficient: true });
-    expect(short.logPaymentEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        status: "error",
-        paymentType: "issue",
-        phase: "swap",
-      }),
-    );
+    expect(short.logPaymentEvent).not.toHaveBeenCalled();
   });
 
   it("issues from the next mint when the planned one does not answer", async () => {
@@ -571,7 +563,7 @@ describe("sendIssuedToken", () => {
     );
     expect(linkstr.sendPaymentNotice).toHaveBeenCalledOnce();
     expect(logPaymentEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ phase: "complete", paymentType: "contact" }),
+      expect.objectContaining({ phase: "complete" }),
     );
   });
 

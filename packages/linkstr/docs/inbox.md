@@ -73,7 +73,7 @@ Before a wrap becomes a fact its outer signature is verified, it is decrypted, t
 | `malformed-rumor`, `forged-rumor-id`                                                                      | rumor does not decode, or its id ≠ its hash                                         |
 | `invalid-rumor-timestamp`                                                                                 | rumor timestamp more than five minutes in the future                                |
 | `sender-forged`                                                                                           | rumor author ≠ seal author, or equals the ephemeral wrap key                        |
-| `unsupported-kind`                                                                                        | rumor kind has no decoder (telemetry, foreign kinds)                                |
+| `unsupported-kind`                                                                                        | rumor kind has no decoder (foreign kinds)                                           |
 | `invalid-message`, `invalid-image`, `invalid-edit`, `invalid-deletion`, `empty-message`, `nested-payload` | chat codec rejected it ([chat.md](./chat.md#receiving))                             |
 | `invalid-reaction`, `invalid-retraction`                                                                  | reactions codec rejected it ([reactions.md](./reactions.md#receiving))              |
 | `invalid-seen-receipt`                                                                                    | seen-receipts codec rejected it ([seen-receipts.md](./seen-receipts.md#receiving))  |

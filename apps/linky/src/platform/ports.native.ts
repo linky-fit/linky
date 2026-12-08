@@ -11,7 +11,6 @@ import { makeStorageKeyValueStore } from "@linky-fit/linky-core/platform/storage
 import { Layer } from "effect";
 import { getLocales } from "expo-localization";
 import * as Network from "expo-network";
-import { Platform } from "react-native";
 import { appConfig } from "./config";
 import { deviceKv, deviceStorage } from "./deviceStorage.native";
 import { makeNativeSecrets } from "./nativeSecrets";
@@ -63,16 +62,6 @@ export const makePlatformPorts = (): PlatformPorts => {
         (getLocales()[0]?.languageTag ?? "").trim().toLowerCase(),
       // Accelerometer and gyroscope need no permission on either platform.
       requiresMotionPermission: () => false,
-      telemetryFacts: () => ({
-        appHost: null,
-        devicePlatform:
-          Platform.OS === "android"
-            ? "android"
-            : Platform.OS === "ios" && Platform.isPad
-              ? "ipad"
-              : "iphone",
-        appRuntime: "native",
-      }),
     },
     wallet,
   };

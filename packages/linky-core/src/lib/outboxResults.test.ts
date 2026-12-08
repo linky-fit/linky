@@ -5,7 +5,6 @@ import {
   OutboxJobId,
   OutboxJobSucceeded,
   OutboxRef,
-  PaymentTelemetryReceipt,
   ReactionReceipt,
   RelayUrl,
   RumorId,
@@ -62,14 +61,7 @@ describe("applyOutboxResult", () => {
     expect(targets.updateLocalNostrReaction).not.toHaveBeenCalled();
   });
 
-  it("ignores telemetry receipts, failed jobs, and foreign refs", () => {
-    const { rumorId: id, clientId, sentAt, recipientCopy } = copies;
-    const telemetry = new PaymentTelemetryReceipt({
-      rumorId: id,
-      clientId,
-      sentAt,
-      recipientCopy,
-    });
+  it("ignores failed jobs and foreign refs", () => {
     const failed = new OutboxJobFailed({
       jobId: OutboxJobId.make("job"),
       ref: OutboxRef.make("reaction:row-4"),
@@ -77,9 +69,8 @@ describe("applyOutboxResult", () => {
       detail: "boom",
     });
     for (const result of [
-      succeeded("message:row-4", telemetry),
       failed,
-      succeeded("telemetry:row-4", new ReactionReceipt(copies)),
+      succeeded("other:row-4", new ReactionReceipt(copies)),
     ]) {
       const targets = apply(result);
       expect(targets.updateLocalNostrMessage).not.toHaveBeenCalled();

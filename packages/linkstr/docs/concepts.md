@@ -21,7 +21,7 @@ A **receipt** (`ChatMessageReceipt`, `ReactionReceipt`, …) comes back; it is a
 
 **Facts** (`ChatMessageReceived`, `ReactionAdded`, …) arrive through `WrapInbox` as one tagged union, `WrapInboxEvent`. A two-copy vertical contributes a peer-authored fact and an own echo (`ChatMessageReceived` vs `OwnChatMessageConfirmed`). Dispatch on `_tag` ([inbox.md](./inbox.md)).
 
-Not every vertical has all three shapes: payment notices are single-copy (a peer fact, no own echo); payment telemetry is single-copy with no inbox fact at all, so a telemetry wrap addressed to you surfaces as `WrapDropped("unsupported-kind")`; the plain verticals (profiles, relay lists, mute list) are fetched or watched rather than received through the inbox ([payment-kinds.md](./payment-kinds.md), [plain-events.md](./plain-events.md)). The [kind index](./README.md#kind-index) lists which kinds are wrapped, plain, or never published.
+Not every vertical has all three shapes: payment notices are single-copy (a peer fact, no own echo); the plain verticals (profiles, relay lists, mute list) are fetched or watched rather than received through the inbox ([payment-kinds.md](./payment-kinds.md), [plain-events.md](./plain-events.md)). The [kind index](./README.md#kind-index) lists which kinds are wrapped, plain, or never published.
 
 ## Honest delivery
 
@@ -45,9 +45,9 @@ Each vertical guide has a **Wire format** section: kind, tags in order, content,
 - **Rumor id.** The NIP-01 hash of the unsigned rumor. Both copies of a send carry the same rumor, so they share one id, and the outbox retries the stored rumor, so the id survives retries.
 - **`p` tag order.** A directed rumor tags the recipient first and the author second. Decoders find the peer by position relative to the reader, so the order is part of the format.
 - **`["client", <ClientId>]`.** An idempotency key that exists before the rumor does and comes back on own echoes, so an optimistic row can be matched. It shares the tag name with NIP-89's `client` tag.
-- **`["linky", <value>]`.** Inside a rumor it names a Linky-specific kind (`payment_notice`, `payment_telemetry`, `bank_payment_offer`, `seen_receipt`) and the decoder requires it. On a wrap, `["linky", "push"]` is the plaintext push marker ([push-inbox.md](./push-inbox.md)), set only on a recipient copy; it is a deliberate, minimal metadata leak.
+- **`["linky", <value>]`.** Inside a rumor it names a Linky-specific kind (`payment_notice`, `bank_payment_offer`, `seen_receipt`) and the decoder requires it. On a wrap, `["linky", "push"]` is the plaintext push marker ([push-inbox.md](./push-inbox.md)), set only on a recipient copy; it is a deliberate, minimal metadata leak.
 - **Delivery order.** A two-copy send publishes both wraps to every write relay in parallel; token messages, bank offers and seen receipts sent with `recipientFirst` publish the recipient copy first and attempt the self copy only after a relay accepted it, except `bank_details_sent`, which publishes the self copy first and the recipient copy only after a relay accepted it.
-- **Kind numbers.** Linky-invented rumor kinds are 24133–24139 and Linky-invented addressable kinds start at 34133; each carries its own `["linky", <value>]` marker and a row in the [kind index](./README.md#kind-index).
+- **Kind numbers.** Linky-invented rumor kinds are 24133–24139 (24134 is retired and never reused) and Linky-invented addressable kinds start at 34133; each carries its own `["linky", <value>]` marker and a row in the [kind index](./README.md#kind-index).
 
 ## Branded primitives
 
@@ -97,7 +97,7 @@ Every failure is a `Schema.TaggedError`: match on `_tag`, persist it as-is when 
 | --------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
 | `RecipientNotReached`             | two-copy sends                                                    | your self copy landed, no relay accepted the peer's copy                                        | the peer will not see it; retry (the outbox does this for you)       |
 | `NoRelayReachable`                | two-copy sends                                                    | no relay accepted either wrap (or, for sequential sends, the copy published first)              | offline or all write relays down; retry later                        |
-| `WrapNotDelivered`                | single-copy sends (`PaymentNotices`, `PaymentTelemetry`)          | no relay accepted the only wrap                                                                 | retry later                                                          |
+| `WrapNotDelivered`                | single-copy sends (`PaymentNotices`, `AppMessages`)               | no relay accepted the only wrap                                                                 | retry later                                                          |
 | `NoRelayAcceptedEvent`            | plain publishes (`Profiles`, `RelayLists`, `MuteList`)            | no write relay accepted the event; `results` lists each relay                                   | retry; the previous event stays on relays                            |
 | `AllRelaysUnreachable`            | one-shot fetches (`fetchWrapEvent`, profile and relay/mute lists) | no relay answered at all; `failures` lists them                                                 | keep cached data, retry later                                        |
 | `SomeRelaysUnanswered`            | mute-list fetch                                                   | no answering relay holds a list and `failures` did not answer                                   | keep the local list, publish nothing, retry later                    |

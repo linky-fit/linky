@@ -42,13 +42,6 @@ export interface TokenSnapshot {
   totalAmount: number;
   unit: string;
 }
-export class RedeemError extends Error {
-  readonly phase: "invoice_fetch" | "melt";
-  constructor(message: string, phase: "invoice_fetch" | "melt") {
-    super(message);
-    this.phase = phase;
-  }
-}
 export const getErrorMessage = (error: unknown, fallback: string): string => {
   if (typeof error === "string") return error || fallback;
   if (!(error instanceof Error)) return fallback;
@@ -197,10 +190,7 @@ export const redeemToken = (
     const allowTestMint =
       import.meta.env.VITE_ALLOW_TEST_MINT === "1" && isTestMintUrl(mint);
     if (info.isFakeLightning && !allowTestMint)
-      throw new RedeemError(
-        "This testing mint cannot send a real Lightning payment",
-        "melt",
-      );
+      throw new Error("This testing mint cannot send a real Lightning payment");
     const completed = localStorage.getItem(`${key}.completed`);
     if (completed) return Schema.decodeUnknownSync(CompletedPayment)(completed);
     const finish = async (
@@ -252,9 +242,8 @@ export const redeemToken = (
         Effect.flatMap(Melt, (melt) => melt.status(pending.quote)),
       );
       if (state !== "PAID" && state !== "UNPAID")
-        throw new RedeemError(
+        throw new Error(
           "Payment is pending. Check again before sending another payment.",
-          "melt",
         );
       await settlePendingMelts();
       const restored = await run(
@@ -266,9 +255,8 @@ export const redeemToken = (
         Effect.flatMap(Validation, (validation) => validation.checkAll),
       );
       if (restored.unavailableMints.length || validated.unavailableMints.length)
-        throw new RedeemError(
+        throw new Error(
           "Could not recover payment change from the mint. Try again.",
-          "melt",
         );
       if (state === "PAID")
         return finish(pending.quote.amount, null, pending.address);
@@ -282,7 +270,6 @@ export const redeemToken = (
     const seen = new Set(attempts);
     let lastError: unknown = new Error("Token is already spent");
     for (const amount of attempts) {
-      let phase: "invoice_fetch" | "melt" = "invoice_fetch";
       try {
         const fallback = async (url: string): Promise<Response> => {
           const direct = new URL(url);
@@ -302,7 +289,6 @@ export const redeemToken = (
           comment,
           fallback,
         );
-        phase = "melt";
         const draft = new MeltDraft({
           mint,
           invoice: Bolt11Invoice.make(invoice.pr),
@@ -338,7 +324,7 @@ export const redeemToken = (
           localStorage.getItem(`${key}.payment`) ||
           !isRetryablePaymentAmountFailure(message)
         )
-          throw new RedeemError(message, phase);
+          throw new Error(message);
         for (const retry of buildPaymentFailureAmountAttempts(
           amount,
           message,
@@ -350,5 +336,5 @@ export const redeemToken = (
         }
       }
     }
-    throw new RedeemError(describeMeltFailure(lastError), "melt");
+    throw new Error(describeMeltFailure(lastError));
   });

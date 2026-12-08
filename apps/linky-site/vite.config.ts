@@ -29,17 +29,6 @@ const __dirname = path.dirname(__filename);
 
 type NextFunction = () => void;
 
-const readLinkyVersion = (): string => {
-  const appPackage = parseJsonObject(
-    readFileSync(path.resolve(__dirname, "../linky/package.json"), "utf8"),
-  );
-  const version = appPackage?.version;
-  if (typeof version !== "string") {
-    throw new Error("apps/linky/package.json has no version");
-  }
-  return version;
-};
-
 const trailingSlashRedirect = (): Plugin => ({
   name: "trailing-slash-redirect",
   configureServer(server: ViteDevServer) {
@@ -215,9 +204,6 @@ export default defineConfig(({ mode }) => {
           profile: path.resolve(__dirname, "p/index.html"),
         },
       },
-    },
-    define: {
-      __APP_VERSION__: JSON.stringify(readLinkyVersion()),
     },
     plugins: [
       linkyUi(),

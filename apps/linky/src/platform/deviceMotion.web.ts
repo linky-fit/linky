@@ -1,9 +1,8 @@
-import type { PaymentTelemetryDevicePlatform } from "@linky-fit/linkstr";
 import {
   STANDARD_GRAVITY,
   type SubscribeGravityY,
 } from "@linky-fit/linky-core/lib/topDownTilt";
-import { browserTelemetryFacts } from "./device.web";
+import { browserDevicePlatform, type DevicePlatform } from "./device.web";
 
 const readFiniteNumber = (value: number | null | undefined): number | null =>
   typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -37,8 +36,7 @@ export const subscribeBrowserGravityY: SubscribeGravityY = (listener) => {
 
 /** Whether this browser runs on a device with tilt sensors; desktop browsers define DeviceMotionEvent without hardware. */
 export const supportsBrowserDeviceMotion = (
-  devicePlatform: () => PaymentTelemetryDevicePlatform = () =>
-    browserTelemetryFacts().devicePlatform,
+  devicePlatform: () => DevicePlatform = browserDevicePlatform,
 ): boolean => {
   if (typeof window === "undefined") return false;
   if (

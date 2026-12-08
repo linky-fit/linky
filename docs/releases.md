@@ -9,7 +9,6 @@ How each Linky and Fazole target ships, what you do for it, and how to recover w
 | Linky app: `app.linky.fit`, macOS DMG                                 | a new version merged to `main`         | [release PR](#linky-app)            |
 | Fazole app                                                            | a new version merged to `main`         | [release PR](#fazole-app)           |
 | Site `linky.fit`, site `fazole.fit`                                   | every push to `main`, after its checks | nothing                             |
-| Error tracker                                                         | every push to `main`, after its checks | nothing                             |
 | Push server `push.linky.fit`                                          | a manual run                           | [run Release · push](#push-server)  |
 | npm `@linky-fit/linkshu`, `@linky-fit/linkstr`, `@linky-fit/linkauth` | a `packages-v*` tag                    | [version PR and tag](#npm-packages) |
 
@@ -120,9 +119,9 @@ Every push to `main` deploys to `nightly.app.linky.fit` right away, against prod
 
 A nightly device writes to the same Evolu owner, Nostr relays and mints as prod devices for a whole release cycle, so whatever nightly writes must stay readable by the last release. Nightly is a separate origin with its own local storage: restore from the seed, and it joins the account as one more device.
 
-## Sites and error tracker
+## Sites
 
-Every push to `main` builds them on Vercel, and each goes live once its Deployment Checks pass on that commit: `lint`, `unit-tests` and `site-e2e` for the Linky site, `lint` and `unit-tests` for the Fazole site and the error tracker. A failing check keeps the previous deployment live; the next passing push replaces it.
+Every push to `main` builds them on Vercel, and each goes live once its Deployment Checks pass on that commit: `lint`, `unit-tests` and `site-e2e` for the Linky site, `lint` and `unit-tests` for the Fazole site. A failing check keeps the previous deployment live; the next passing push replaces it.
 
 They ship ahead of the app, so their APIs must keep working with the last app release as well as with nightly.
 
@@ -156,7 +155,6 @@ Like the site, the push server ships ahead of the app and must keep working with
 - Linky site project: root directory `apps/linky-site`, Deployment Checks `lint`, `unit-tests` and `site-e2e`.
 - Fazole app project: production branch `fazole-production` and no Deployment Checks, because `release-fazole.yml` gates it. Custom Environment `nightly` tracks `main` with domain `nightly.app.fazole.fit` and no Deployment Protection on its domain, like the Linky app's.
 - Fazole site project: Deployment Checks `lint` and `unit-tests`.
-- Error tracker project: Deployment Checks `lint` and `unit-tests`.
 - The `main` ruleset requires a merge queue and the status check `ci-ok`, without requiring branches to be up to date.
 - The `linky-production` branch has a ruleset that restricts updates and deletions, with the `Linky releases` GitHub App as the only bypass. `release-linky.yml` pushes with that app's token, whose credentials (variable `RELEASE_APP_CLIENT_ID`, secret `RELEASE_APP_PRIVATE_KEY`) live in the `Production` environment, which admits only `main` and `linky-v*` tags (a release started by `CI` runs in `main`'s context, hotfixes included); `GITHUB_TOKEN` can't bypass rulesets, and the organization blocks deploy keys.
 - The `fazole-production` branch has the same ruleset as `linky-production`. The `Fazole production` environment holds the same release app credentials and admits only `main` and `fazole-v*` tags.

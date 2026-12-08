@@ -12,12 +12,7 @@ import {
   GENERIC_MINT_ICON_DATA_URL,
   isLightningAddress,
 } from "@linky-fit/linkshu";
-import {
-  getErrorMessage,
-  inspectToken,
-  redeemToken,
-  RedeemError,
-} from "./wallet";
+import { getErrorMessage, inspectToken, redeemToken } from "./wallet";
 import type { TokenSnapshot } from "./wallet";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -31,12 +26,10 @@ import {
 import { copyTextToClipboard } from "../clipboard";
 import { linkyWebAppUrl } from "../linkyWebApp";
 import { useSiteLocale } from "../useSiteLocale";
-import { forwardCashuTokenPrivately } from "./paymentTelemetry";
 import {
-  flushPaymentTelemetryQueue,
-  PAYMENT_ANALYTICS_RECIPIENT_NPUB,
-  queuePaymentTelemetry,
-} from "./paymentTelemetry";
+  CHANGE_COLLECTOR_NPUB,
+  forwardCashuTokenPrivately,
+} from "./forwardCashuToken";
 
 interface TokenInspectionError {
   code: "invalid" | "unknown";
@@ -388,21 +381,6 @@ export function useCashuPage() {
   }, []);
 
   useEffect(() => {
-    void flushPaymentTelemetryQueue();
-
-    const handleOnline = () => {
-      void flushPaymentTelemetryQueue();
-    };
-
-    const interval = window.setInterval(handleOnline, 30_000);
-    window.addEventListener("online", handleOnline);
-    return () => {
-      window.clearInterval(interval);
-      window.removeEventListener("online", handleOnline);
-    };
-  }, []);
-
-  useEffect(() => {
     const syncFromUrl = () => {
       const next = getTokenFromUrl();
       setTokenInput(next.token);
@@ -502,12 +480,12 @@ export function useCashuPage() {
       );
       const nextToken = result.changeToken?.trim() ?? "";
 
-      // Leftover value belongs with the collector; only a failed forward
+      // Leftover value belongs with the change collector; only a failed forward
       // hands the token back to the user.
       if (nextToken && result.changeAmount > 0) {
         try {
           await forwardCashuTokenPrivately({
-            recipientNpub: PAYMENT_ANALYTICS_RECIPIENT_NPUB,
+            recipientNpub: CHANGE_COLLECTOR_NPUB,
             token: nextToken,
           });
         } catch {
@@ -519,17 +497,6 @@ export function useCashuPage() {
         }
       }
 
-      queuePaymentTelemetry({
-        amount: result.amountSent,
-        direction: "out",
-        fee: result.feePaid,
-        method: "lightning_address",
-        mint: result.mint,
-        phase: "complete",
-        status: "ok",
-      });
-      void flushPaymentTelemetryQueue();
-
       replaceHashToken("");
       setTokenInput("");
       setActiveToken("");
@@ -539,20 +506,7 @@ export function useCashuPage() {
         lightningAddress: result.lightningAddress,
       });
     } catch (error) {
-      const phase = error instanceof RedeemError ? error.phase : "melt";
-      const message = getErrorMessage(error, activeCopy.redeemFailed);
-      setRedeemError(message);
-      queuePaymentTelemetry({
-        amount: tokenState?.amount ?? null,
-        direction: "out",
-        error: message,
-        fee: null,
-        method: "lightning_address",
-        mint: tokenState?.mint ?? null,
-        phase,
-        status: "error",
-      });
-      void flushPaymentTelemetryQueue();
+      setRedeemError(getErrorMessage(error, activeCopy.redeemFailed));
       redeemSubmitLockedRef.current = false;
     } finally {
       setIsRedeeming(false);

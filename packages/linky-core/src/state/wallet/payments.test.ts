@@ -476,7 +476,6 @@ describe("payLightningInvoice", () => {
         fee: 2,
         method: "lightning_invoice",
         mint: MINT_URL,
-        paymentType: "lightning",
         phase: "complete",
         status: "ok",
       }),
@@ -535,9 +534,7 @@ describe("payLightningInvoice", () => {
     expect(await commands.payLightningInvoice("lnbc-mock")).toEqual({
       _tag: "NetworkError",
     });
-    expect(logPaymentEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ phase: "melt", status: "error" }),
-    );
+    expect(logPaymentEvent).not.toHaveBeenCalled();
   });
 
   it("records an unsettled melt as a pending payment keyed by its quote", async () => {
@@ -674,7 +671,6 @@ describe("payLightningAddress", () => {
           meltQuoteId: "quote-1",
         },
         method: "lightning_address",
-        paymentType: "lightning",
         phase: "melt",
       }),
     );
@@ -720,7 +716,6 @@ describe("payLightningAddress", () => {
       expect.objectContaining({
         contactId: "contact-1",
         note: "thanks!",
-        paymentType: "contact",
         status: "ok",
       }),
     );
@@ -754,7 +749,7 @@ describe("payLightningAddress", () => {
     ).toEqual([100, 99, 98, 97]);
   });
 
-  it("stops on a non-retryable melt failure and logs the melt phase", async () => {
+  it("stops on a non-retryable melt failure and records no payment", async () => {
     fetchLnurlInvoiceForTarget.mockImplementation(async (_target, amount) =>
       invoiceFor(amount),
     );
@@ -780,13 +775,7 @@ describe("payLightningAddress", () => {
       detail: "Mint rejected the token: melt disabled",
     });
     expect(linkshu.meltCashuInvoice).toHaveBeenCalledTimes(1);
-    expect(logPaymentEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        mint: MINT_URL,
-        phase: "melt",
-        status: "error",
-      }),
-    );
+    expect(logPaymentEvent).not.toHaveBeenCalled();
   });
 
   it("refuses an invalid amount and asks for a move when one mint is short", async () => {
@@ -872,7 +861,6 @@ describe("payContact", () => {
     expect(harness.logPaymentEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         note: "lunch",
-        paymentType: "contact",
         phase: "complete",
       }),
     );
@@ -951,9 +939,7 @@ describe("payContact", () => {
     );
 
     expect(linkshu.cashuTransferLifecycle.forget).not.toHaveBeenCalled();
-    expect(logPaymentEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ status: "error", error: "mint unavailable" }),
-    );
+    expect(logPaymentEvent).not.toHaveBeenCalled();
   });
 
   it("reports a network error when the mint is unreachable or the device drops offline mid-send", async () => {
@@ -1196,7 +1182,6 @@ describe("payment requests", () => {
         expect.objectContaining({
           contactId: CONTACT_ID,
           details: { issuedToken: sendReceipt.tokenText, requestId },
-          paymentType: "request",
           phase: "complete",
           status: "ok",
         }),
@@ -1331,7 +1316,7 @@ describe("payment requests", () => {
         sendReceipt.operationId,
       );
       expect(logPaymentEvent).toHaveBeenCalledWith(
-        expect.objectContaining({ paymentType: "request", phase: "complete" }),
+        expect.objectContaining({ phase: "complete" }),
       );
       vi.unstubAllGlobals();
     });

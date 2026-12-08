@@ -7,10 +7,7 @@ import {
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-  LOCAL_PAYMENT_EVENTS_STORAGE_KEY_PREFIX,
-  LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX,
-} from "@linky-fit/linky-core/utils/constants";
+import { LOCAL_PAYMENT_EVENTS_STORAGE_KEY_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import { localStorageKv } from "../platform/browserStorage.web";
 import { createCashuTokenId } from "@linky-fit/linky-core/lib/cashuTokenIdentity";
 import {
@@ -41,12 +38,6 @@ const paymentLogOver = (
   makePaymentLog({
     kv: localStorageKv,
     ownerId: appOwnerId,
-    telemetryContext: () => ({
-      appHost: null,
-      devicePlatform: "unknown",
-      appRuntime: "web",
-      appVersion: "test",
-    }),
     transactions: {
       byId: () => Effect.succeed(null),
       insert,
@@ -132,6 +123,18 @@ describe("buildTransactionInsertPayload", () => {
       status: "pending",
     });
   });
+
+  it("tells a declined legacy failure from an error", () => {
+    const statusOf = (error: string) =>
+      buildTransactionInsertPayload({
+        createdAtSec: 789,
+        event: { direction: "out", error, status: "error" },
+      }).status;
+
+    expect(statusOf("Insufficient balance")).toBe("declined");
+    expect(statusOf("Invalid amount")).toBe("declined");
+    expect(statusOf("Mint offline")).toBe("error");
+  });
 });
 
 describe("makePaymentLog", () => {
@@ -186,25 +189,6 @@ describe("makePaymentLog", () => {
         lightningInvoice: "lnbc1",
       }),
     });
-  });
-
-  it("records no transaction for a failure, only telemetry", async () => {
-    const insert = vi.fn<TransactionInsert>(() => Effect.void);
-    const storage = paymentLogOver(appOwnerId, insert);
-
-    storage.logPaymentEvent({
-      direction: "in",
-      error: "Token already spent",
-      method: "cashu_receive",
-      status: "error",
-    });
-
-    expect(insert).not.toHaveBeenCalled();
-    expect(
-      localStorage.getItem(
-        `${LOCAL_PENDING_PAYMENT_TELEMETRY_STORAGE_KEY_PREFIX}.${appOwnerId}`,
-      ),
-    ).not.toBeNull();
   });
 
   it("resolves a row write false when the insert fails", async () => {

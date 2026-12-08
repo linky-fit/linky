@@ -83,18 +83,15 @@ In React the runtime is `linkstrRuntimeAtom`, the consumer is `useOutboxResults`
 
 `enqueue(operation, ref)` returns an `EnqueueReceipt` at once. The rumor is encoded at enqueue time, so its `rumorId` is the exact id every retry publishes; write it to your local row now. Enqueue success means the job is stored, not that any relay accepted it.
 
-| Operation `_tag`   | `draft`                               | Delivered by                               |
-| ------------------ | ------------------------------------- | ------------------------------------------ |
-| `chat.text`        | `TextMessageDraft`                    | `Chat.sendText`                            |
-| `chat.token`       | `TokenMessageDraft`                   | `Chat.sendToken`                           |
-| `chat.image`       | `ImageMessageDraft`                   | `Chat.sendImage`                           |
-| `chat.edit`        | `EditMessageDraft`                    | `Chat.edit`                                |
-| `chat.delete`      | `DeleteMessageDraft`                  | `Chat.deleteMessage`                       |
-| `reaction`         | `ReactionDraft`                       | `Reactions.react`                          |
-| `paymentTelemetry` | `PaymentTelemetryDraft` + `recipient` | `PaymentTelemetry.publishPaymentTelemetry` |
-| `appMessage`       | `AppMessageDraft`                     | `AppMessages.send`                         |
-
-`enqueueTelemetry(draft, recipient, ref)` is separate and returns only an `OutboxJobId`: telemetry is signed by a fresh key per attempt, so there is no rumor id to precompute.
+| Operation `_tag` | `draft`              | Delivered by         |
+| ---------------- | -------------------- | -------------------- |
+| `chat.text`      | `TextMessageDraft`   | `Chat.sendText`      |
+| `chat.token`     | `TokenMessageDraft`  | `Chat.sendToken`     |
+| `chat.image`     | `ImageMessageDraft`  | `Chat.sendImage`     |
+| `chat.edit`      | `EditMessageDraft`   | `Chat.edit`          |
+| `chat.delete`    | `DeleteMessageDraft` | `Chat.deleteMessage` |
+| `reaction`       | `ReactionDraft`      | `Reactions.react`    |
+| `appMessage`     | `AppMessageDraft`    | `AppMessages.send`   |
 
 `ref` is an opaque `OutboxRef` you choose (for example `message:<rowId>`). It comes back unchanged on the result and is the only link between a completed result and your row.
 
@@ -102,9 +99,9 @@ Everything else (retractions, seen receipts, payment notices, bank offers, plain
 
 ## Retry and ordering
 
-- Delivery runs in two lanes, each **strictly FIFO**: one job at a time, in enqueue order. Chat, reaction and app-message jobs share the foreground lane; `paymentTelemetry` jobs have a background lane of their own, so a report the collector's relays keep refusing never holds back a chat send. Within a lane a job that keeps failing blocks the ones behind it.
+- Delivery is **strictly FIFO**: one job at a time, in enqueue order, so a job that keeps failing blocks the ones behind it.
 - Delivery errors (`RecipientNotReached`, `NoRelayReachable`, `WrapNotDelivered`) are retried automatically: sleep 1 s, doubling to a 60 s cap, forever. You never retry a queued job yourself.
-- A new enqueue cuts the current sleep of its own lane short; a browser `online` event (when `globalThis` dispatches one) wakes both lanes.
+- A new enqueue or a browser `online` event (when `globalThis` dispatches one) cuts the current sleep short.
 - Only two things end a job without success: an unexpected defect (`OutboxJobFailed` with `reason: "unexpected-error"`) and a job enqueued under another pubkey found at startup (`reason: "identity-changed"`). Jobs are never sent under a different key than they were enqueued with.
 - A completed job stays stored as `awaiting-ack` until you `ack(jobId)`. Rebuilding the service re-emits every unacked result (at-least-once), so result handlers must be idempotent.
 

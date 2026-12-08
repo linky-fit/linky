@@ -9,10 +9,7 @@ import type { RunQueuedTask } from "../../state/wallet/opQueue";
 import { parseTokenText } from "@linky-fit/linkshu";
 import type { DisplayAmountParts } from "../../utils/displayAmounts";
 import { getUnknownErrorMessage } from "../../utils/unknown";
-import type {
-  LoggedPaymentEventParams,
-  PaymentTelemetryPaymentType,
-} from "../../types/appTypes";
+import type { LoggedPaymentEventParams } from "../../types/appTypes";
 import {
   describeTaggedCashuError,
   isTransientCashuErrorTag,
@@ -131,10 +128,6 @@ export const useSaveCashuFromText = ({
         options?.onResolved?.("transient");
         return;
       }
-      // Best-effort metadata so failures still log mint/amount context.
-      const parsed = parseTokenText(tokenRaw);
-      const parsedMint = parsed?.mint ?? null;
-      const parsedAmount = parsed?.amount ?? null;
       const optionContactId = (options?.contactId ?? "").trim();
       const unknownContactId = isUnknownContactId(optionContactId)
         ? optionContactId
@@ -148,32 +141,10 @@ export const useSaveCashuFromText = ({
         ...(unknownContactId ? { unknownContactId } : {}),
         ...(options?.requestId ? { requestId: options.requestId } : {}),
       };
-      const paymentType: PaymentTelemetryPaymentType = options?.requestId
-        ? "received_request"
-        : optionContactId
-          ? "received_contact"
-          : "received_token";
-      const logFailure = (message: string): void => {
-        logPaymentEvent({
-          direction: "in",
-          status: "error",
-          amount: parsedAmount,
-          contactId: paymentContactId,
-          details: eventDetails,
-          fee: null,
-          mint: parsedMint,
-          unit: null,
-          error: message,
-          method: "cashu_receive",
-          paymentType,
-          phase: "receive",
-        });
-      };
-
-      if (isHiddenTestMint(parsedMint, allowTestMints)) {
-        const message = t("cashuTestMintRejected");
-        report(message);
-        logFailure(message);
+      if (
+        isHiddenTestMint(parseTokenText(tokenRaw)?.mint ?? null, allowTestMints)
+      ) {
+        report(t("cashuTestMintRejected"));
         options?.onResolved?.("terminal");
         return;
       }
@@ -209,9 +180,6 @@ export const useSaveCashuFromText = ({
             }
             if (!isTerminal) restoreDraftForRetry();
             const message = describeTaggedCashuError(error) ?? error._tag;
-            const isLogged =
-              !automatic || (isTerminal && error._tag !== "TokenAlreadySpent");
-            if (isLogged) logFailure(message);
             report(`${t("cashuAcceptFailed")}: ${message}`);
             return;
           }
@@ -243,7 +211,6 @@ export const useSaveCashuFromText = ({
             unit: receipt.unit,
             error: null,
             method: "cashu_receive",
-            paymentType,
             phase: "receive",
           });
 
@@ -273,7 +240,6 @@ export const useSaveCashuFromText = ({
           navigateAfterSave(options);
         } catch (error) {
           const message = getUnknownErrorMessage(error, "Accept failed");
-          if (!automatic) logFailure(message);
           report(`${t("cashuAcceptFailed")}: ${message}`);
           restoreDraftForRetry();
           options?.onResolved?.("transient");

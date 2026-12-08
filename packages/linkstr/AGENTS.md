@@ -8,7 +8,7 @@ A change to the public surface (`src/index.ts`, `src/testing/index.ts` and their
 
 ## Adding a vertical
 
-Copy the closest template: `reactions/` (peer copy plus own echo), `paymentNotices/` (single copy with an inbox fact), `paymentTelemetry/` (single copy, no fact), `muteList/` (plain event). Send through the shared skeletons (`internal/wrapSend.ts`, `deliverPlainEvent` / `fetchPlainEvents`); they handle delivery, receipts and inspector emission.
+Copy the closest template: `reactions/` (peer copy plus own echo), `paymentNotices/` (single copy with an inbox fact), `muteList/` (plain event). Send through the shared skeletons (`internal/wrapSend.ts`, `deliverPlainEvent` / `fetchPlainEvents`); they handle delivery, receipts and inspector emission.
 
 - Add the kind to `routeRumor` (`src/inbox/decodeWrapEvent.ts`) and a `WrapInbox.test.ts` case routing a real wrap: an unrouted kind is silently dropped as `unsupported-kind`.
 - Register the service in `linkstrServices` (`src/composition.ts`); a durable send also extends `OutboxOperation`.

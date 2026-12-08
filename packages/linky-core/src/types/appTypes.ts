@@ -3,17 +3,10 @@ import type { ContactId } from "../lib/evoluIds";
 import type { ContactWithChatState } from "../lib/contactChatState";
 import type { WriteOutcome } from "../lib/storeWrite";
 import type { ProfileStatusCurrency } from "../lib/nostrStatus";
-import type {
-  Pubkey,
-  PaymentTelemetryAppRuntime,
-  PaymentTelemetryDevicePlatform,
-  PaymentTelemetryPaymentType,
-} from "@linky-fit/linkstr";
+import type { Pubkey } from "@linky-fit/linkstr";
 import type { JsonValue } from "./json";
 
-export type { PaymentTelemetryPaymentType };
-
-export type PaymentTelemetryStatus = "declined" | "error" | "ok";
+export type PaymentStatus = "declined" | "error" | "ok";
 
 export interface LocalPaymentEvent {
   amount: number | null;
@@ -23,14 +16,14 @@ export interface LocalPaymentEvent {
   error: string | null;
   fee: number | null;
   id: string;
-  method?: PaymentTelemetryMethod | null;
+  method?: PaymentMethod | null;
   mint: string | null;
-  phase?: PaymentTelemetryPhase | null;
-  status: PaymentTelemetryStatus;
+  phase?: PaymentPhase | null;
+  status: PaymentStatus;
   unit: string | null;
 }
 
-export type PaymentTelemetryMethod =
+export type PaymentMethod =
   | "cashu_chat"
   | "cashu_receive"
   | "cashu_restore"
@@ -38,7 +31,7 @@ export type PaymentTelemetryMethod =
   | "lightning_invoice"
   | "unknown";
 
-export type PaymentTelemetryPhase =
+export type PaymentPhase =
   | "complete"
   | "invoice_fetch"
   | "melt"
@@ -55,41 +48,19 @@ interface PaymentEventFields {
   direction: "in" | "out";
   error?: string | null;
   fee?: number | null;
-  method?: PaymentTelemetryMethod | null;
+  method?: PaymentMethod | null;
   mint?: string | null;
   /** The payment's note: bolt11 description, token memo, LNURL comment or request description. */
   note?: string | null;
-  /** What kind of payment this is, on either direction. */
-  paymentType?: PaymentTelemetryPaymentType | null;
-  phase?: PaymentTelemetryPhase | null;
+  phase?: PaymentPhase | null;
   unit?: string | null;
 }
 
-/** A payment that happened or is in flight is recorded under its event's id; a failure only reaches telemetry. */
-export type LoggedPaymentEventParams = PaymentEventFields &
-  (
-    | { status: "ok"; transactionId: TransactionId }
-    | { status: "declined" | "error"; transactionId?: never }
-  );
-
-export interface LocalPaymentTelemetryEvent {
-  amountBucket: string | null;
-  appHost?: string | null;
-  appRuntime?: PaymentTelemetryAppRuntime | null;
-  appVersion: string;
-  createdAtSec: number;
-  devicePlatform?: PaymentTelemetryDevicePlatform | null;
-  direction: "in" | "out";
-  errorCode: string | null;
-  errorDetail: string | null;
-  feeBucket: string | null;
-  id: string;
-  method: PaymentTelemetryMethod;
-  mint: string | null;
-  paymentType?: PaymentTelemetryPaymentType | null;
-  phase: PaymentTelemetryPhase;
-  status: PaymentTelemetryStatus;
-}
+/** A payment that happened or is in flight, recorded under its event's id. */
+export type LoggedPaymentEventParams = PaymentEventFields & {
+  status: "ok";
+  transactionId: TransactionId;
+};
 
 export interface LocalNostrMessage {
   clientId?: string;

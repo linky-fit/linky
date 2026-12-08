@@ -8,11 +8,6 @@ import {
 import { ClientId, RelayUrl, UnixSeconds } from "../domain/primitives";
 import { unwrapToRumor } from "../internal/giftWrap";
 import type { SignedWrapEvent } from "../internal/nostrEvent";
-import {
-  PaymentTelemetryDraft,
-  PaymentTelemetryReceipt,
-} from "../paymentTelemetry/domain";
-import { PaymentTelemetry } from "../paymentTelemetry/PaymentTelemetry";
 import { Reactions } from "../reactions/Reactions";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
 import type { LinkstrIdentityService } from "../services/LinkstrIdentity";
@@ -25,7 +20,7 @@ import {
   stubWrapTransport,
 } from "../testing";
 import { OutboxRef } from "./domain";
-import type { RumorFixedOperation } from "./domain";
+import type { OutboxOperation } from "./domain";
 import { AppMessages } from "../appMessages/AppMessages";
 import { Outbox } from "./Outbox";
 import { OutboxStore } from "./OutboxStore";
@@ -54,7 +49,6 @@ const outboxLayer = (
     Layer.provide([
       Chat.layer,
       Reactions.layer,
-      PaymentTelemetry.layer,
       AppMessages.layer,
       Layer.succeed(OutboxStore, store),
     ]),
@@ -73,7 +67,7 @@ const runOutbox = <A>(
 const textOp = (
   content: string,
   options?: { readonly clientId?: ClientId; readonly sentAt?: UnixSeconds },
-): RumorFixedOperation => ({
+): OutboxOperation => ({
   _tag: "chat.text",
   draft: new TextMessageDraft({
     to: bob.pubkey,
@@ -82,25 +76,6 @@ const textOp = (
     ...(options?.sentAt === undefined ? {} : { sentAt: options.sentAt }),
   }),
 });
-
-const telemetryDraft = (id: string): PaymentTelemetryDraft =>
-  new PaymentTelemetryDraft({
-    id: ClientId.make(id),
-    createdAtSec: UnixSeconds.make(1_700_000_000),
-    direction: "out",
-    status: "ok",
-    method: "lightning_invoice",
-    phase: "complete",
-    mint: null,
-    amountBucket: "lte_100",
-    feeBucket: null,
-    errorCode: null,
-    errorDetail: null,
-    appHost: null,
-    devicePlatform: null,
-    appRuntime: null,
-    appVersion: "26.9.0",
-  });
 
 const rumorsForBob = (published: ReadonlyArray<SignedWrapEvent>) =>
   published
@@ -268,39 +243,5 @@ describe("Outbox", () => {
         reason: "identity-changed",
       }),
     );
-  });
-
-  it("delivers payment telemetry and forgets the job once acked", async () => {
-    const published: Array<SignedWrapEvent> = [];
-    const store = makeStore();
-
-    const { jobId, result } = await runOutbox(
-      outboxLayer(alice, store, stubTransport(published, { accept: true })),
-      Effect.gen(function* () {
-        const outbox = yield* Outbox;
-        const jobId = yield* outbox.enqueueTelemetry(
-          telemetryDraft("telemetry-1"),
-          bob.pubkey,
-          OutboxRef.make("telemetry:1"),
-        );
-        const result = yield* Stream.runHead(outbox.results);
-        yield* outbox.ack(jobId);
-        return { jobId, result };
-      }),
-    );
-
-    const terminal = Option.getOrThrow(result);
-    assert(terminal._tag === "OutboxJobSucceeded");
-    expect(terminal.jobId).toBe(jobId);
-    expect(terminal.ref).toBe("telemetry:1");
-    assert(terminal.receipt instanceof PaymentTelemetryReceipt);
-    expect(terminal.receipt.clientId).toBe("telemetry-1");
-
-    // Telemetry has no self copy: one wrap, and it is not signed by alice.
-    expect(published).toHaveLength(1);
-    const rumors = rumorsForBob(published);
-    expect(rumors).toHaveLength(1);
-    expect(rumors[0]?.pubkey).not.toBe(alice.pubkey);
-    expect(await Effect.runPromise(store.loadAll)).toEqual([]);
   });
 });

@@ -21,7 +21,7 @@ import type {
   EnqueueReceipt,
   InboxDelivery,
   MessageText,
-  RumorFixedOperation,
+  OutboxOperation,
   OutboxResult,
   Pubkey,
   RelayUrl,
@@ -187,7 +187,7 @@ export const createNostr = ({
     ),
   );
 
-  const enqueue = (operation: RumorFixedOperation, ref: string) =>
+  const enqueue = (operation: OutboxOperation, ref: string) =>
     runtime.runPromise(
       Effect.flatMap(Outbox, (outbox) =>
         outbox.enqueue(operation, OutboxRef.make(ref)),

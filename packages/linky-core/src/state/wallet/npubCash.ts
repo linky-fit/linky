@@ -43,18 +43,17 @@ import { nowSeconds } from "../../utils/time";
 import { getUnknownErrorMessage } from "../../utils/unknown";
 import { describeTaggedCashuError } from "../../lib/cashuStoredError";
 import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
-import type { PaymentTelemetryMethod } from "../../types/appTypes";
+import type {
+  LoggedPaymentEventParams,
+  PaymentMethod,
+} from "../../types/appTypes";
 import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
 import { platformAtom } from "../platform";
 import { allowTestMintsAtom } from "../session/settings";
 import { currentNpubAtom, currentNsecAtom } from "../session/session";
 import { walletOpRunningAtom, walletOpsAtom, type WalletOps } from "./opQueue";
 import { ownerStorageAtom } from "./ownerStorage";
-import {
-  paymentLogAtom,
-  type OkPaymentEvent,
-  type PaymentLog,
-} from "./paymentLog";
+import { paymentLogAtom, type PaymentLog } from "./paymentLog";
 
 const CLAIM_IDLE_MIN_INTERVAL_MS = 25_000;
 const CLAIM_TOPUP_MIN_INTERVAL_MS = 5_000;
@@ -65,7 +64,7 @@ export interface NpubCashReceived {
   readonly amount: number;
   readonly mint: string;
   readonly operationId: OperationId;
-  readonly method: PaymentTelemetryMethod;
+  readonly method: PaymentMethod;
   /** Token texts the wallet now knows, to hide them from chat auto-claims. */
   readonly knownTokens: ReadonlyArray<string>;
 }
@@ -337,7 +336,6 @@ export interface NpubCashDeps {
   >;
   readonly logPaymentEvent: PaymentLog["logPaymentEvent"];
   readonly writePaymentRow: PaymentLog["writePaymentRow"];
-  readonly queuePaymentTelemetry: PaymentLog["queuePaymentTelemetry"];
   readonly ops: Pick<WalletOps, "runQueuedTask">;
   readonly ownerKey: (prefix: string) => string;
   readonly servers: NpubCashServers;
@@ -353,7 +351,6 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
     logPaymentEvent,
     ops,
     ownerKey,
-    queuePaymentTelemetry,
     servers,
     session,
     writePaymentRow,
@@ -370,7 +367,7 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
       readonly note?: string | null;
       readonly details?: JsonValue;
     },
-  ): OkPaymentEvent => ({
+  ): LoggedPaymentEventParams => ({
     direction: "in",
     status: "ok",
     transactionId: transactionIdForOperation(payment.operationId),
@@ -382,7 +379,6 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
     contactId: null,
     method: payment.method,
     note: payment.note ?? null,
-    paymentType: "received_lightning",
     phase: "receive",
     ...(payment.details === undefined ? {} : { details: payment.details }),
   });
@@ -395,20 +391,6 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
     const tokenRaw = tokenText.trim();
     if (!tokenRaw) return true;
     const parsed = parseTokenText(tokenRaw);
-    const logFailure = (message: string): void =>
-      logPaymentEvent({
-        direction: "in",
-        status: "error",
-        amount: parsed?.amount ?? null,
-        fee: null,
-        mint: parsed?.mint ?? null,
-        unit: null,
-        error: message,
-        contactId: null,
-        method: "cashu_receive",
-        paymentType: "received_lightning",
-        phase: "receive",
-      });
     return ops.runQueuedTask(async () => {
       try {
         // Left in the inbox: turning test mints back on receives it.
@@ -427,9 +409,7 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
             error._tag === "ReceiveDeferred"
           )
             return true;
-          const message = describeTaggedCashuError(error) ?? error._tag;
-          logFailure(message);
-          events.onReceiveFailed(message);
+          events.onReceiveFailed(describeTaggedCashuError(error) ?? error._tag);
           return true;
         }
         const receipt = outcome.success;
@@ -450,9 +430,7 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
         events.onReceived(payment);
         return true;
       } catch (error) {
-        const message = getUnknownErrorMessage(error, "Accept failed");
-        logFailure(message);
-        events.onReceiveFailed(message);
+        events.onReceiveFailed(getUnknownErrorMessage(error, "Accept failed"));
         return false;
       }
     });
@@ -552,7 +530,6 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
     });
     if (!(await writePaymentRow(event))) return false;
     adoptingQuotes.markReported(quote.mint, quote.quoteId);
-    queuePaymentTelemetry(event);
     events.onReceived(payment);
     return true;
   };
@@ -614,22 +591,7 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
     }
     // Another call of this wallet is minting it; a later sweep settles it.
     if (error._tag === "QuoteInProgress") return false;
-    const definitive = error._tag === "MintRejected";
-    logPaymentEvent({
-      direction: "in",
-      status: "error",
-      amount: quote.amountSat,
-      fee: null,
-      mint: quote.mint,
-      unit: "sat",
-      error: describeTaggedCashuError(error) ?? error._tag,
-      contactId: null,
-      method: "lightning_address",
-      paymentType: "received_lightning",
-      phase: "receive",
-      details: { quoteId: quote.quoteId, retry: !definitive },
-    });
-    return definitive;
+    return error._tag === "MintRejected";
   };
 
   const sweepPaidQuotes =
@@ -753,7 +715,6 @@ export const npubCashCommandsAtom = Atom.readable((get) =>
         linkshu,
         logPaymentEvent: paymentLog.logPaymentEvent,
         writePaymentRow: paymentLog.writePaymentRow,
-        queuePaymentTelemetry: paymentLog.queuePaymentTelemetry,
         ops: get(walletOpsAtom),
         ownerKey: storage.key,
         servers: get(platformAtom).config.npubCash,

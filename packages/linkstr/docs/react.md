@@ -33,7 +33,6 @@ Each call runs exactly once, on the runtime that is current when the call is mad
 | Command                                    | Operation                                                                            |
 | ------------------------------------------ | ------------------------------------------------------------------------------------ |
 | `enqueueOutbox`                            | `Outbox.enqueue` (`{ op, ref }`)                                                     |
-| `enqueuePaymentTelemetry`                  | `Outbox.enqueueTelemetry` (`{ draft, recipient, ref }`)                              |
 | `retractReaction`                          | `Reactions.retract`                                                                  |
 | `sendSeenReceipt`                          | `SeenReceipts.send`                                                                  |
 | `sendLatestSeenReceipt`                    | `SeenReceipts.sendLatest`                                                            |

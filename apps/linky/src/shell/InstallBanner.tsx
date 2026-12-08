@@ -12,10 +12,10 @@ import {
   Stack,
   Text,
 } from "@linky-fit/ui";
-import { browserTelemetryFacts } from "../platform/device.web";
+import { browserDevicePlatform } from "../platform/device.web";
 import { useInstallPwaBanner } from "../platform/useInstallPwaBanner.web";
 
-const device = { native: false, facts: () => browserTelemetryFacts() };
+const device = { native: false, devicePlatform: browserDevicePlatform };
 
 /** The Vite app's install banner: how to add Linky to the home screen, with the browser's own prompt where it has one. */
 export function InstallBanner() {
