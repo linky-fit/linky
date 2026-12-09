@@ -2,10 +2,12 @@ import { appScope, shardScope, type RotationRule } from "../core";
 
 /**
  * Rotation is byte-aware and count-aware, whichever fires first. The byte
- * threshold is a quarter of the official Evolu relay's 1 MB per-owner quota,
- * because the relay stores encrypted history with per-row overhead that the
- * local value bytes do not show. Both numbers are meant to be tuned with
- * real data.
+ * threshold, in UTF-8 bytes of column values, is a quarter of the official
+ * Evolu relay's 1 MB per-owner quota. The relay also stores 70 to 130 bytes
+ * of encryption and framing per mutation, which the mutation count bounds:
+ * at 1000 a full shard stores about 400 KB there. Only `cashu` rotates that
+ * late; the other scopes keep their earlier counts, so the newest shards a
+ * fresh device reads hold no more than before.
  */
 export const SHARD_MAX_BYTES = 256 * 1024;
 export const SHARD_ROTATION_COOLDOWN_MS = 60_000;
@@ -56,7 +58,7 @@ export const linkyScopes = {
   }),
   cashu: shardScope({
     tables: ["cashuProof", "cashuOperation"],
-    rotation: rotation(170),
+    rotation: rotation(1000),
     forget: "never",
   }),
   transactions: shardScope({

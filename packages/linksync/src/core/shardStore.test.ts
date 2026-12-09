@@ -904,6 +904,40 @@ describe("shard store", () => {
       expect(run(store.rows("notes", "note"))).toHaveLength(7);
     });
 
+    it("budgets text in UTF-8 bytes, so four-byte characters fill a shard four times sooner", () => {
+      const { db, store } = toyStore();
+      // 200 characters, 800 bytes: one fits under the 1000-byte rule, two do not.
+      const rows = ["a", "b", "c"].map((id) => note(id, "😀".repeat(200)));
+      run(
+        db.mutate(
+          rows.map((row) => ({
+            kind: "upsert" as const,
+            table: "note",
+            owner: legacy,
+            row,
+          })),
+        ),
+      );
+      run(
+        store.ingest(
+          "notes",
+          "note",
+          run(store.foreignRows("note", legacy.id)),
+        ),
+      );
+
+      expect(
+        [0, 1, 2].map((index) =>
+          run(db.ownerUsage(store.shardOwner("notes", index).id)),
+        ),
+      ).toEqual([
+        { mutations: 1, bytes: 800 },
+        { mutations: 1, bytes: 800 },
+        { mutations: 1, bytes: 800 },
+      ]);
+      expect(run(store.activeIndex("notes"))).toBe(2);
+    });
+
     it("does not resurrect a row the shards have deleted", () => {
       const { db, store } = toyStore();
       seedLegacy(db);

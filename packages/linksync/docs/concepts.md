@@ -6,19 +6,19 @@ What the package stores, where, and how a row moves between shards.
 
 A scope is one kind of data with one storage policy. `meta` lives in the Evolu `AppOwner`, the only one; every other scope lives in `ShardOwner`s derived with `deriveShardOwner(appOwner, [scope, index])`. The registry is `linkyScopes`; this table renders it.
 
-| Scope            | Owner                                | Tables                                                                     | Rotates                  | Forget        |
-| ---------------- | ------------------------------------ | -------------------------------------------------------------------------- | ------------------------ | ------------- |
-| `meta`           | `AppOwner`                           | `shardPointer`, `setting`                                                  | no                       | never         |
-| `identity`       | `ShardOwner` `["identity", 0]`       | `nostrIdentity`                                                            | no                       | never         |
-| `contacts`       | `ShardOwner` `["contacts", n]`       | `contact`, `recurringPayment`, `listing`, `hiddenListing`, `pinnedListing` | 256 KiB or 220 mutations | never         |
-| `peerListings`   | `ShardOwner` `["peerListings", n]`   | `peerListings`                                                             | 256 KiB or 160 mutations | keep newest 2 |
-| `messages`       | `ShardOwner` `["messages", n]`       | `conversation`, `message`, `reaction`                                      | 256 KiB or 160 mutations | keep newest 4 |
-| `unknownSenders` | `ShardOwner` `["unknownSenders", n]` | `unknownSenderMessage`                                                     | 256 KiB or 160 mutations | keep newest 2 |
-| `cashu`          | `ShardOwner` `["cashu", n]`          | `cashuProof`, `cashuOperation`                                             | 256 KiB or 170 mutations | never         |
-| `transactions`   | `ShardOwner` `["transactions", n]`   | `transaction`                                                              | 256 KiB or 220 mutations | keep newest 4 |
-| `onchain`        | `ShardOwner` `["onchain", n]`        | `onchainTransfer`, `onchainTransferMessage`                                | 256 KiB or 220 mutations | never         |
+| Scope            | Owner                                | Tables                                                                     | Rotates                   | Forget        |
+| ---------------- | ------------------------------------ | -------------------------------------------------------------------------- | ------------------------- | ------------- |
+| `meta`           | `AppOwner`                           | `shardPointer`, `setting`                                                  | no                        | never         |
+| `identity`       | `ShardOwner` `["identity", 0]`       | `nostrIdentity`                                                            | no                        | never         |
+| `contacts`       | `ShardOwner` `["contacts", n]`       | `contact`, `recurringPayment`, `listing`, `hiddenListing`, `pinnedListing` | 256 KiB or 220 mutations  | never         |
+| `peerListings`   | `ShardOwner` `["peerListings", n]`   | `peerListings`                                                             | 256 KiB or 160 mutations  | keep newest 2 |
+| `messages`       | `ShardOwner` `["messages", n]`       | `conversation`, `message`, `reaction`                                      | 256 KiB or 160 mutations  | keep newest 4 |
+| `unknownSenders` | `ShardOwner` `["unknownSenders", n]` | `unknownSenderMessage`                                                     | 256 KiB or 160 mutations  | keep newest 2 |
+| `cashu`          | `ShardOwner` `["cashu", n]`          | `cashuProof`, `cashuOperation`                                             | 256 KiB or 1000 mutations | never         |
+| `transactions`   | `ShardOwner` `["transactions", n]`   | `transaction`                                                              | 256 KiB or 220 mutations  | keep newest 4 |
+| `onchain`        | `ShardOwner` `["onchain", n]`        | `onchainTransfer`, `onchainTransferMessage`                                | 256 KiB or 220 mutations  | never         |
 
-A shard rotates once its Evolu history holds `SHARD_MAX_BYTES` (256 KiB) of column values or the scope's mutation count, whichever comes first, with `SHARD_ROTATION_COOLDOWN_MS` (60 s) between rotations of one scope. The byte threshold is a quarter of the official Evolu relay's 1 MB per-owner quota, leaving room for encryption and per-row overhead. Rotation moves a pointer; nothing is copied.
+A shard rotates once its Evolu history holds `SHARD_MAX_BYTES` (256 KiB) of column values, counted in UTF-8 bytes, or the scope's mutation count, whichever comes first, with `SHARD_ROTATION_COOLDOWN_MS` (60 s) between rotations of one scope. The byte threshold is a quarter of the official Evolu relay's 1 MB per-owner quota, leaving room for encryption and per-row overhead: the relay stores 70 to 130 bytes per mutation beyond the value bytes, which the mutation count bounds. `cashu` rotates at 1000 mutations, about 400 KB on the relay at the byte threshold; the other scopes keep lower counts, so the newest shards a fresh device reads stay as small as before. Older releases count characters and rotate every scope at their own lower counts, and any client may rotate, so a shard can always be smaller. Rotation moves a pointer; nothing is copied.
 
 Money truth is the proofs and operations, never forgotten; the transaction history is a view of it and forgettable.
 

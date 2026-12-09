@@ -1353,6 +1353,42 @@ describe("evolu shard db subscriptions over real Evolu SQLite", () => {
     }
   });
 
+  it("counts a shard's text in UTF-8 bytes, so four-byte characters weigh four times a letter", async () => {
+    const harness = createRealEvoluHarness();
+    try {
+      const appOwner = testAppOwner(43);
+      const ascii = deriveShardOwner(appOwner, ["contacts", 0]);
+      const emoji = deriveShardOwner(appOwner, ["contacts", 1]);
+      const instance = await harness.openInstance({ appOwner });
+      const usageWith = async (owner: typeof ascii, name: string) => {
+        await Effect.runPromise(
+          instance.db.mutate([
+            {
+              kind: "upsert",
+              table: "contact",
+              owner,
+              row: {
+                id: createIdFromString("contact/c1"),
+                name,
+                archivedAtSec: 1_700_000_000,
+              },
+            },
+          ]),
+        );
+        return Effect.runPromise(instance.db.ownerUsage(owner.id));
+      };
+
+      const letters = await usageWith(ascii, "a".repeat(250));
+      const emojis = await usageWith(emoji, "😀".repeat(250));
+
+      expect(emojis.mutations).toBe(letters.mutations);
+      expect(emojis.bytes - letters.bytes).toBe(3 * 250);
+      await instance.dispose();
+    } finally {
+      await harness.dispose();
+    }
+  });
+
   it("notifies and drops cached rows on deleteOwner of an older shard and detects rowid reuse", async () => {
     const harness = createRealEvoluHarness();
     try {

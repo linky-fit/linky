@@ -52,9 +52,19 @@ export type Patch<C extends Columns> = {
 export interface OwnerUsage {
   /** Mutations in the owner's history. */
   readonly mutations: number;
-  /** Bytes of column values in the owner's history; a relay-quota estimate. */
+  /** Bytes of column values in the owner's history (`valueBytes`); a relay-quota estimate. */
   readonly bytes: number;
 }
+
+const utf8 = new TextEncoder();
+
+/** A column value's bytes as `ownerUsage` counts them: UTF-8 for text, the decimal text of a number. */
+export const valueBytes = (value: unknown): number => {
+  if (value === null || value === undefined) return 0;
+  return typeof value === "string"
+    ? utf8.encode(value).length
+    : String(value).length;
+};
 
 export interface Mutation {
   readonly kind: "upsert" | "update";
