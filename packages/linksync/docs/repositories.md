@@ -121,12 +121,12 @@ Adding a listing is `insert` with every column; editing is `update`; withdrawing
 
 ## Settings
 
-`makeSettingsRepository(store)`: small synced values in the app owner, one row per key (`settingIdFor(key)`). `get`, `set` and `remove` operate on keys registered in `LinkySettings`; each key's schema maps its typed value to the stored text. `get` returns the decoded value, or `null` when the row is absent or holds text the schema rejects; `set` encodes the value and fails with `ShardDbError` when the text is empty or over 1000 characters; `remove` is a no-op when absent. Other apps sharing the account (such as Fazole and the on-chain operator) use `getRaw`, `setRaw` and `removeRaw` with their own namespaced keys under the same `setting/<key>` id scheme. Shard pointers share the scope but have their own table; never write them through settings.
+`makeSettingsRepository(store)`: small synced values in the app owner, one row per key (`settingIdFor(key)`). `get`, `set` and `remove` operate on keys registered in `LinkySettings`; each key's schema maps its typed value to the stored text. `get` returns the decoded value, or `null` when the row is absent or holds text the schema rejects; `set` encodes the value, writes nothing when the row already holds that text, and fails with `ShardDbError` when the text is empty or over 1000 characters; `remove` is a no-op when absent. Other apps sharing the account (such as Fazole and the on-chain operator) use `getRaw`, `setRaw` and `removeRaw` with their own namespaced keys under the same `setting/<key>` id scheme. Shard pointers share the scope but have their own table; never write them through settings.
 
 A new setting is a new `LinkySettings` entry. Keys and encodings are synced data that older app versions on other devices read, so never rename a key or change its encoding; add a new key instead.
 
 ## Inbox cursors
 
-`makeInboxCursorsRepository(store)` keeps each Nostr identity's inbox cursor (a linkstr `UnixSeconds`) as a setting row in the app owner, keyed by pubkey (`inboxCursorSettingIdFor(pubkey)`), so a restored or second device can start its inbox where another device's left off. `get(pubkey)` returns the cursor, or `null` when the row is absent or unreadable; `set(pubkey, cursor)` writes it unconditionally, last writer wins.
+`makeInboxCursorsRepository(store)` keeps each Nostr identity's inbox cursor (a linkstr `UnixSeconds`) as a setting row in the app owner, keyed by pubkey (`inboxCursorSettingIdFor(pubkey)`), so a restored or second device can start its inbox where another device's left off. `get(pubkey)` returns the cursor, or `null` when the row is absent or unreadable; `set(pubkey, cursor)` writes it unless the row already holds it, last writer wins.
 
 The app owner is never rotated and Evolu keeps every write against its quota, so write rarely, and only a cursor this device has fetched up to itself.
