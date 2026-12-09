@@ -1,6 +1,7 @@
 import { base64urlnopad } from "@scure/base";
 import { decode, encode } from "cbor-x";
 import { Option, Schema } from "effect";
+import { decodeCreqB } from "./creqb";
 
 const PAYMENT_REQUEST_PREFIX = "creqA";
 
@@ -31,6 +32,7 @@ const Payload = Schema.Struct({
   t: Schema.optional(Schema.Array(Transport)),
   u: Schema.optional(Schema.String),
   nut10: Schema.optional(Nut10),
+  nutroot: Schema.optional(Schema.Struct({ k: Schema.String })),
 });
 type Payload = typeof Payload.Type;
 
@@ -136,7 +138,7 @@ export interface PaymentRequestMethod {
 }
 
 export interface DecodedPaymentRequest {
-  /** The trimmed `creqA…` text. */
+  /** The trimmed `creqA…` or `creqb1…` text. */
   readonly encoded: string;
   readonly amount: number | null;
   /** Lowercased. */
@@ -149,24 +151,32 @@ export interface DecodedPaymentRequest {
   readonly description: string | null;
   readonly id: PaymentRequestId | null;
   readonly transports: ReadonlyArray<PaymentRequestTransport>;
-  /** Null for bearer proofs. */
+  /** Null for bearer proofs, or when only `nutroot` locks them. */
   readonly lock: PaymentRequestLock | null;
+  /** The request asks for receiver-keyed outputs (`nutroot`, NUT-28) on v3 keysets. */
+  readonly nutroot: boolean;
 }
 
-/** A `creqA…` NUT-18 request; null for anything else. Nothing is validated beyond its shape. */
+const decodeCreqA = (encoded: string): unknown => {
+  if (!encoded.startsWith(PAYMENT_REQUEST_PREFIX)) return null;
+  const bytes = decodeBase64Url(encoded.slice(PAYMENT_REQUEST_PREFIX.length));
+  if (bytes === null) return null;
+  try {
+    return decode(bytes);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * A NUT-18 `creqA…` or NUT-26 `creqb1…` request; null for anything else.
+ * Nothing is validated beyond its shape.
+ */
 export const decodePaymentRequest = (
   value: string,
 ): DecodedPaymentRequest | null => {
   const encoded = value.trim();
-  if (!encoded.startsWith(PAYMENT_REQUEST_PREFIX)) return null;
-  const bytes = decodeBase64Url(encoded.slice(PAYMENT_REQUEST_PREFIX.length));
-  if (bytes === null) return null;
-  let decoded: unknown;
-  try {
-    decoded = decode(bytes);
-  } catch {
-    return null;
-  }
+  const decoded = decodeCreqA(encoded) ?? decodeCreqB(encoded);
   if (!isPayload(decoded)) return null;
   const mints = (decoded.m ?? []).flatMap((mint) => trimmedOrNull(mint) ?? []);
   return {
@@ -195,6 +205,7 @@ export const decodePaymentRequest = (
             data: decoded.nut10.d.trim(),
             tags: decoded.nut10.t ?? [],
           },
+    nutroot: decoded.nutroot !== undefined,
   };
 };
 

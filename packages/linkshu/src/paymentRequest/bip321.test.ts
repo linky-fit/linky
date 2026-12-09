@@ -95,6 +95,16 @@ describe("pickBip321PayableLeg", () => {
     ).toEqual({ kind: "cashu-request", value: "creqAabc123" });
   });
 
+  it("picks a NUT-26 creqb request in a combined URI", () => {
+    const creqb =
+      "CREQB1QYQQWER9D4HNZV3NQGQQSQQQQQQQQQQRAQPSQQGQQSQQZQG9QQVXSAR5WPEN5TE0D45KUAPWV4UXZMTSD3JJUCM0D5RQQRJRDANXVET9YPCXZ7TDV4H8GXHR3TQ";
+    const parsed = parseBip321Uri(`bitcoin:?lightning=lnbc1abc&creq=${creqb}`);
+    expect(pickBip321PayableLeg(parsed!)).toEqual({
+      kind: "cashu-request",
+      value: creqb,
+    });
+  });
+
   it("falls back to LNURL when no BOLT11 is present", () => {
     const parsed = parseBip321Uri("bitcoin:bc1qabc?lnurl=LNURL1xyz");
     expect(pickBip321PayableLeg(parsed!)).toEqual({

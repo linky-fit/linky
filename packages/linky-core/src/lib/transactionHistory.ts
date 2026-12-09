@@ -450,7 +450,7 @@ export const deriveDeclinedRequestIds = (
 
   for (const row of nostrMessageRows) {
     const content = row.content ?? "";
-    if (!content.includes("creqA")) continue;
+    if (!/creq[ab]/i.test(content)) continue;
     const rumorId = asNonEmptyString(row.rumorId);
     if (!rumorId) continue;
     const requestInfo = parseCashuPaymentRequestMessage(content);

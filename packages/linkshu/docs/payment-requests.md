@@ -1,6 +1,6 @@
 # Payment requests
 
-Helpers for asking to be paid and for paying: NUT-18 `creqA…` payment requests, BIP-321 `bitcoin:` URIs that offer a Lightning invoice and a Cashu request side by side, and the NUT-18 `post` transport. They need no wallet runtime and are also exported without cashu-ts from `@linky-fit/linkshu/payment-request`.
+Helpers for asking to be paid and for paying: NUT-18 `creqA…` and NUT-26 `creqb1…` payment requests, BIP-321 `bitcoin:` URIs that offer a Lightning invoice and a Cashu request side by side, and the NUT-18 `post` transport. They need no wallet runtime and are also exported without cashu-ts from `@linky-fit/linkshu/payment-request`.
 
 ## Building a request
 
@@ -33,7 +33,7 @@ const paymentUri = (args: {
 
 The request carries `a` (amount, left out for `amount: null`, which leaves it to the payer), `u: "sat"`, `s: true` (single use), `m` (mints, each once), one `nostr` transport to the nprofile tagged `["n", "17"]`, `i` (id) and `d` (description) when given, in that order; the same arguments always encode to the same text. `requestId` is a `PaymentRequestId` (`PaymentRequestId.make(text)`), the only thing that ties a payment to the request: pick a fresh random one per request and keep it to recognize the payment. It is not a Nostr event id. `buildBip321PaymentUri` leaves out an empty leg and returns `null` when both are empty.
 
-`decodePaymentRequest(text)` reads a `creqA…` request back (`amount`, `unit`, `singleUse`, `mints`, `mintsAdvisory`, `methods`, `id`, `description`, `transports` in the payee's order of preference, and `lock`, the NUT-10 condition the proofs must carry) and returns `null` for anything else; it checks the shape only, so validate the amount, unit, lock and transport you need. A request may leave out the amount (the payer chooses it), the id, the mints (any mint) and the transports. `parseBip321Uri` and `pickBip321PayableLeg` read a scanned `bitcoin:` URI and pick the leg to settle: `creq` first when `canPayCashuRequest(creq)` says the wallet can pay it from a mint it holds (the default), then `lightning`, `lnurl`, a lightning address, and a `creq` the wallet cannot pay from its mints last.
+`decodePaymentRequest(text)` reads a `creqA…` request, or a NUT-26 `creqb1…` one in either letter case, into the same fields (`amount`, `unit`, `singleUse`, `mints`, `mintsAdvisory`, `methods`, `id`, `description`, `transports` in the payee's order of preference, `lock`, the NUT-10 condition the proofs must carry, and `nutroot`, set when the payee asks for NUT-28 receiver-keyed outputs instead) and returns `null` for anything else. A `creqb1…` nostr transport's `target` is an nprofile when the request names relays and an npub otherwise. It checks the shape only, so validate the amount, unit, lock and transport you need, and refuse a `nutroot` request unless you can build those outputs. A request may leave out the amount (the payer chooses it), the id, the mints (any mint) and the transports. `parseBip321Uri` and `pickBip321PayableLeg` read a scanned `bitcoin:` URI and pick the leg to settle: `creq` first when `canPayCashuRequest(creq)` says the wallet can pay it from a mint it holds (the default), then `lightning`, `lnurl`, a lightning address, and a `creq` the wallet cannot pay from its mints last.
 
 ## Taking a payment
 

@@ -47,13 +47,14 @@ const acceptsNip17 = (tags: ReadonlyArray<ReadonlyArray<string>>) => {
 
 /**
  * A NUT-18 request Linky can pay: sat, a positive amount or none, and at most
- * a plain P2PK lock (`lockTo` takes one key and no extra conditions).
+ * a plain P2PK lock (`lockTo` takes one key and no extra conditions). Linky
+ * cannot build `nutroot` outputs, so a request asking for them is refused.
  */
 export const parseCashuPaymentRequestMessage = (
   value: string,
 ): CashuPaymentRequestMessageInfo | null => {
   const decoded = decodePaymentRequest(value);
-  if (decoded === null) return null;
+  if (decoded === null || decoded.nutroot) return null;
   if (
     decoded.amount !== null &&
     (!Number.isFinite(decoded.amount) || decoded.amount <= 0)
