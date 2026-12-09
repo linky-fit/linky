@@ -3,6 +3,8 @@ import {
   EnqueueReceipt,
   OutboxJobId,
   OutboxRef,
+  outboxRumorId,
+  Pubkey,
   RumorId,
   UnixSeconds,
   type PrivateImage,
@@ -69,6 +71,7 @@ const CONTACT_PRIVATE_KEY = createSecretKey(2);
 const CONTACT_PUBKEY = getPublicKey(CONTACT_PRIVATE_KEY);
 const CURRENT_NSEC = nip19.nsecEncode(MY_PRIVATE_KEY);
 const CONTACT_NPUB = nip19.npubEncode(CONTACT_PUBKEY);
+const MY_PUBKEY = Pubkey.make(getPublicKey(MY_PRIVATE_KEY));
 const MESSAGE_ID = RumorId.make("33".repeat(32));
 const SENT_AT = UnixSeconds.make(1_730_000_000);
 
@@ -200,6 +203,56 @@ describe("useSendChatMessage", () => {
       expect.stringContaining("storage full"),
     );
     expect(harness.setChatSendIsBusy).toHaveBeenLastCalledWith(false);
+    await act(async () => harness.root.unmount());
+  });
+
+  it("stores the message with the rumor id the outbox gives it, and writes nothing more", async () => {
+    enqueueOutboxMock.mockImplementation(async (input) =>
+      Exit.succeed(
+        new EnqueueReceipt({
+          ...receipt(
+            input.op.draft.clientId ?? ClientId.make("fallback"),
+            input.ref,
+          ),
+          rumorId: outboxRumorId(input.op, MY_PUBKEY) ?? MESSAGE_ID,
+        }),
+      ),
+    );
+    const harness = await setup();
+    await act(async () => {
+      expect(await harness.getSend()?.()).toBe("enqueued");
+    });
+
+    const [enqueued] = enqueueOutboxMock.mock.calls[0] ?? [];
+    if (enqueued === undefined) throw new Error("nothing enqueued");
+    expect(harness.appendLocalNostrMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rumorId: outboxRumorId(enqueued.op, MY_PUBKEY),
+        status: "pending",
+      }),
+    );
+    expect(harness.updateLocalNostrMessage).not.toHaveBeenCalled();
+    await act(async () => harness.root.unmount());
+  });
+
+  it("stamps the outbox's rumor id when it differs from the stored one", async () => {
+    enqueueOutboxMock.mockImplementation(async (input) =>
+      Exit.succeed(
+        receipt(
+          input.op.draft.clientId ?? ClientId.make("fallback"),
+          input.ref,
+        ),
+      ),
+    );
+    const harness = await setup();
+    await act(async () => {
+      expect(await harness.getSend()?.()).toBe("enqueued");
+    });
+
+    expect(harness.updateLocalNostrMessage).toHaveBeenCalledExactlyOnceWith(
+      "pending-message",
+      { rumorId: MESSAGE_ID },
+    );
     await act(async () => harness.root.unmount());
   });
 

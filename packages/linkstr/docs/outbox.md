@@ -81,7 +81,7 @@ export const startOutbox = (
 
 In React the runtime is `linkstrRuntimeAtom`, the consumer is `useOutboxResults`, and enqueueing is the `enqueueOutbox` command ([react.md](./react.md#outbox)).
 
-`enqueue(operation, ref)` returns an `EnqueueReceipt` at once. The rumor is encoded at enqueue time, so its `rumorId` is the exact id every retry publishes; write it to your local row now. Enqueue success means the job is stored, not that any relay accepted it.
+`enqueue(operation, ref)` returns an `EnqueueReceipt` at once. The rumor is encoded at enqueue time, so its `rumorId` is the exact id every retry publishes; write it to your local row now. A draft that names its `clientId` and `sentAt` fixes that id before enqueueing: `outboxRumorId(operation, author)` returns it (or `null` while either is missing), so the row can be stored with its rumor id in one write before you enqueue; compare it with the receipt's when the enqueueing identity could differ from `author`. Enqueue success means the job is stored, not that any relay accepted it.
 
 | Operation `_tag` | `draft`              | Delivered by         |
 | ---------------- | -------------------- | -------------------- |

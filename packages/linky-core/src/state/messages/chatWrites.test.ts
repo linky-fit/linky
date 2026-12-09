@@ -1,20 +1,30 @@
 import {
+  ChatMessageReceipt,
   ChatMessageReceived,
+  ClientId,
+  OutboxJobId,
+  OutboxJobSucceeded,
+  OutboxRef,
   Pubkey,
+  RelayUrl,
   RumorId,
   TextBody,
   UnixSeconds,
+  WrapDelivery,
+  WrapId,
 } from "@linky-fit/linkstr";
 import {
   createId,
   makeConversationsRepository,
   makeUnknownSendersRepository,
+  nostrMessageIdFor,
   type ConversationsRepository,
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import { getPublicKey } from "nostr-tools";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { applyChatMessageReceived } from "../../lib/chatInbox";
+import { applyOutboxResult } from "../../lib/outboxResults";
 import { createSecretKey } from "../../testing/nostrKeys";
 import { makeTestLinkyStore } from "../../testing/linkyStore";
 import { makeChatWrites } from "./chatWrites";
@@ -103,5 +113,75 @@ describe("an outgoing message sent again in the same second", () => {
     expect(again).toEqual({ id: first.id, written: expect.any(Promise) });
     expect(await again.written).toEqual({ ok: true });
     expect(await stored()).toHaveLength(0);
+  });
+});
+
+describe("a sent message", () => {
+  it("is one write when sent and one when delivered, the delivery writing only its status and wrap", async () => {
+    const { db, store } = makeTestLinkyStore();
+    const conversations = makeConversationsRepository(store);
+    const writes = makeChatWrites({
+      conversations,
+      unknownSenders: makeUnknownSendersRepository(store),
+    });
+    Effect.runSync(conversations.ensureDirect(contactId));
+    const mutate = vi.spyOn(db, "mutate");
+    const rumorId = RumorId.make("b".repeat(64));
+    const selfWrapId = WrapId.make("c".repeat(64));
+
+    const sent = writes.appendLocalNostrMessage({
+      contactId,
+      clientId: "client-1",
+      content: "hi",
+      createdAtSec: 1_700_000_200,
+      direction: "out",
+      pubkey: peerPubkey,
+      rumorId,
+      status: "pending",
+      wrapId: "pending:client-1",
+    });
+    expect(await sent.written).toEqual({ ok: true });
+    const id = nostrMessageIdFor(rumorId);
+    expect(sent.id).toBe(id);
+    const delivery = new WrapDelivery({
+      wrapId: selfWrapId,
+      acceptedBy: [RelayUrl.make("wss://relay.test")],
+      rejectedBy: [],
+    });
+    applyOutboxResult(
+      new OutboxJobSucceeded({
+        jobId: OutboxJobId.make("job"),
+        ref: OutboxRef.make(`message:${sent.id}`),
+        receipt: new ChatMessageReceipt({
+          rumorId,
+          clientId: ClientId.make("client-1"),
+          sentAt: UnixSeconds.make(1_700_000_200),
+          selfCopy: delivery,
+          recipientCopy: delivery,
+        }),
+      }),
+      {
+        updateLocalNostrMessage: writes.updateLocalNostrMessage,
+        updateLocalNostrReaction: () => Promise.resolve({ ok: true }),
+      },
+    );
+    await writes.queueWrite("drain", Effect.void);
+
+    expect(mutate.mock.calls.map(([mutations]) => mutations)).toEqual([
+      [expect.objectContaining({ kind: "upsert", table: "message" })],
+      [
+        expect.objectContaining({
+          kind: "update",
+          row: { id, status: "sent", wrapId: selfWrapId },
+        }),
+      ],
+    ]);
+    expect(
+      await Effect.runPromise(conversations.messages.byId(id)),
+    ).toMatchObject({
+      rumorId,
+      status: "sent",
+      wrapId: selfWrapId,
+    });
   });
 });

@@ -3,6 +3,8 @@ import {
   ImageMessageDraft,
   MessageText,
   OutboxRef,
+  outboxRumorId,
+  type OutboxOperation,
   type PrivateImage,
   Pubkey,
   RumorId,
@@ -219,12 +221,17 @@ export const useSendChatMessage = <
           });
         }
 
+        const op: OutboxOperation =
+          draft instanceof ImageMessageDraft
+            ? { _tag: "chat.image", draft }
+            : { _tag: "chat.text", draft };
+        const rumorId = isPubkey(myPubHex) ? outboxRumorId(op, myPubHex) : null;
         const appended = appendLocalNostrMessage({
           contactId: String(selectedContact.id),
           direction: "out",
           content: messageContent,
           wrapId: `pending:${clientId}`,
-          rumorId: null,
+          rumorId,
           pubkey: myPubHex,
           createdAtSec,
           status: "pending",
@@ -262,10 +269,7 @@ export const useSendChatMessage = <
         }
 
         const exit = await enqueueOutbox({
-          op:
-            draft instanceof ImageMessageDraft
-              ? { _tag: "chat.image", draft }
-              : { _tag: "chat.text", draft },
+          op,
           ref: OutboxRef.make(`message:${pendingId}`),
         });
         sendStage("enqueued", {
@@ -278,7 +282,8 @@ export const useSendChatMessage = <
           return "stored";
         }
 
-        updateLocalNostrMessage(pendingId, { rumorId: exit.value.rumorId });
+        if (exit.value.rumorId !== rumorId)
+          updateLocalNostrMessage(pendingId, { rumorId: exit.value.rumorId });
         if (sharedListing) {
           reportAppLog({
             tag: "listings.sharedSent",
