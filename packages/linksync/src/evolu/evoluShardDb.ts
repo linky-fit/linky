@@ -156,6 +156,29 @@ export interface SlowRead {
 
 const SLOW_READ_MS = 100;
 
+/** What the adapter did and how long it took, for diagnostics; only an adapter created with `onTrace` builds these. */
+export type EvoluDbTrace =
+  | {
+      readonly _tag: "Read";
+      readonly table: string;
+      readonly kind: "table" | "copies" | "copiesWhere" | "oldest";
+      readonly rows: number;
+      /** Round trip to SQLite, Evolu's cache included. */
+      readonly queryMs: number;
+      /** Turning Evolu's rows into the port's; 0 when the result was mapped before. */
+      readonly mapMs: number;
+      /** Loaded with `cache: false` because an owner finished syncing since the query last loaded. */
+      readonly uncached: boolean;
+    }
+  | {
+      readonly _tag: "SyncGeneration";
+      readonly generation: number;
+      /** The owners whose finished sync round started this generation. */
+      readonly owners: ReadonlyArray<OwnerId>;
+      /** Uncached reloads the previous generation caused. */
+      readonly uncachedReloads: number;
+    };
+
 export interface EvoluShardDbOptions {
   readonly syncState: ReadonlyStore<SyncState | null>;
   /** Without a relay `useOwner` subscribes nothing, because Evolu syncs nothing then. */
@@ -166,6 +189,7 @@ export interface EvoluShardDbOptions {
   readonly onWriteFailed?: (write: FailedWrite) => void;
   readonly onWriteApplied?: (write: AppliedWrite) => void;
   readonly onReadSlow?: (read: SlowRead) => void;
+  readonly onTrace?: (trace: EvoluDbTrace) => void;
 }
 
 /**
@@ -244,6 +268,7 @@ export const createEvoluShardDb = (
     onWriteFailed,
     onWriteApplied,
     onReadSlow,
+    onTrace,
   }: EvoluShardDbOptions,
 ): ShardDb<LinkyDbSchema> => {
   const tableQueries = new Map<string, UntypedQuery>();
@@ -289,6 +314,7 @@ export const createEvoluShardDb = (
   // Evolu returns the same result array until the query's rows change.
   const rowsByResult = new WeakMap<object, ReadonlyArray<Row<Columns>>>();
   let syncGeneration = 0;
+  let uncachedReloads = 0;
   const freshAtCurrentGen = new Set<UntypedQuery>();
   const inFlightFresh = new Map<
     UntypedQuery,
@@ -303,6 +329,7 @@ export const createEvoluShardDb = (
     const existing = inFlightFresh.get(query);
     if (existing !== undefined) return existing;
     const gen = syncGeneration;
+    uncachedReloads += 1;
     const pending = evolu.loadQuery(query, { cache: false }).then(
       (rows) => {
         if (inFlightFresh.get(query) === pending) inFlightFresh.delete(query);
@@ -321,13 +348,27 @@ export const createEvoluShardDb = (
   const loadRows = (
     query: UntypedQuery,
     table: string,
+    kind: "table" | "copies" | "copiesWhere" | "oldest" = "table",
   ): Effect.Effect<ReadonlyArray<Row<Columns>>> =>
     Effect.promise(async () => {
-      const startMs = onReadSlow ? performance.now() : 0;
+      const timed = onReadSlow !== undefined || onTrace !== undefined;
+      const uncached = syncGeneration !== 0 && !freshAtCurrentGen.has(query);
+      const startMs = timed ? performance.now() : 0;
       const result = await loadQueryFreshWhenStale(query);
-      const queryDoneMs = onReadSlow ? performance.now() : 0;
+      const queryDoneMs = timed ? performance.now() : 0;
       const cached = rowsByResult.get(result);
+      const trace = (rows: number, mapMs: number) =>
+        onTrace?.({
+          _tag: "Read",
+          table,
+          kind,
+          rows,
+          queryMs: Math.round(queryDoneMs - startMs),
+          mapMs,
+          uncached,
+        });
       if (cached !== undefined) {
+        trace(cached.length, 0);
         if (onReadSlow) {
           const queryMs = Math.round(queryDoneMs - startMs);
           if (queryMs >= SLOW_READ_MS) {
@@ -345,6 +386,8 @@ export const createEvoluShardDb = (
       const rows = result.flatMap((row: UntypedRow) =>
         isStoredRow(row) ? withChangeTimes(row) : [],
       );
+      if (onTrace)
+        trace(rows.length, Math.round(performance.now() - queryDoneMs));
       if (onReadSlow) {
         const endMs = performance.now();
         const durationMs = Math.round(endMs - startMs);
@@ -393,6 +436,7 @@ export const createEvoluShardDb = (
             { prepare: true },
           ),
           table,
+          "copies",
         ),
       ),
       (chunks) => chunks.flat(),
@@ -428,7 +472,11 @@ export const createEvoluShardDb = (
   ): Effect.Effect<ReadonlyArray<Row<Columns>>> {
     if (!isTable(table) || !isColumnOf(table, column) || values.length === 0)
       return Effect.succeed([]);
-    return loadRows(copiesWhereQuery(table, column, values, options), table);
+    return loadRows(
+      copiesWhereQuery(table, column, values, options),
+      table,
+      "copiesWhere",
+    );
   }
 
   function readOldest<T extends LinkyTable>(
@@ -462,6 +510,7 @@ export const createEvoluShardDb = (
             { prepare: true },
           ),
           table,
+          "oldest",
         ),
       ),
       (perValue) => oldestPerValue(perValue.flat(), column, values, thenBy),
@@ -583,6 +632,13 @@ export const createEvoluShardDb = (
       if (completed.length === 0) return;
       for (const ownerId of completed) readable.add(ownerId);
       syncGeneration += 1;
+      onTrace?.({
+        _tag: "SyncGeneration",
+        generation: syncGeneration,
+        owners: completed,
+        uncachedReloads,
+      });
+      uncachedReloads = 0;
       freshAtCurrentGen.clear();
       inFlightFresh.clear();
       for (const listener of syncListeners) listener();

@@ -2,6 +2,7 @@ import type { AppOwner } from "@evolu/common";
 import {
   appOwnerFromMnemonic,
   type BackgroundSubscribeBatch,
+  type StoreTrace,
   type ShardDb,
   type ShardRetention,
 } from "../core";
@@ -75,6 +76,7 @@ export const createAccountStore = (
     readonly hasEvoluRelay: boolean;
     readonly memoryOnly?: boolean;
     readonly backgroundSubscribe?: BackgroundSubscribeBatch;
+    readonly onTrace?: (trace: StoreTrace) => void;
   },
 ): LinkyStore => {
   const key = awaitingFirstHydrationKey(appOwner.id);

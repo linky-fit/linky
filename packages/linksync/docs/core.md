@@ -19,6 +19,8 @@ const store = createShardStore<Schema, typeof scopes>({ db, appOwner, scopes });
 
 Reads and writes are `Effect`s. Errors are `ShardDbError` (the port rejected or never confirmed a write), `RowNotFound` (an id no visible shard holds) and `UnknownScope`. Time comes from Effect's `Clock`, so tests drive the cooldown with a manual clock.
 
+`onTrace` in the store options hears a `StoreTrace` for diagnostics: each sync reconciliation with its trigger (`start` for `reconcileSync()`, `pointers`, `rotation`, `forget`) and the owners it left in use, each `rows` read with the rows the port returned, the copies left after the merge and the live ones and its merge time, each pointer-repair probe and the repair's start and end, how long a write waited for hydration, and each usage read of the rotation check. A store created without it builds none of them.
+
 ## Lifecycle
 
 1. `reconcileSync()` right after creating the store. Before [hydration](#hydration) completes on a returning device, sync subscribes only the app owner and the priority shards required to hydrate; once hydrated, it subscribes every visible shard of every scope in the background, and nothing else is subscribed. After reading pointers and tables, `syncOwners()`, `hydrationOwners()` and `reconcileSync()` revalidate synchronously against persisted retention so a sibling tab's confirmed `forget` cannot be undone by a mid-pass reconciliation re-subscribing a deleted shard.

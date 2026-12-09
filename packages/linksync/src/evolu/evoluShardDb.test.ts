@@ -67,6 +67,7 @@ installPolyfills();
 import { testAppOwner } from "../testing/toy";
 import {
   createEvoluShardDb,
+  type EvoluDbTrace,
   type EvoluRuntime,
   type FailedWrite,
 } from "./evoluShardDb";
@@ -182,12 +183,14 @@ const open = (
   options: {
     readonly syncState?: ReturnType<typeof syncStore>;
     readonly onWriteFailed?: (write: FailedWrite) => void;
+    readonly onTrace?: (trace: EvoluDbTrace) => void;
   } = {},
 ) =>
   createEvoluShardDb(runtime, {
     syncState: options.syncState ?? syncStore(),
     hasEvoluRelay: true,
     ...(options.onWriteFailed ? { onWriteFailed: options.onWriteFailed } : {}),
+    ...(options.onTrace ? { onTrace: options.onTrace } : {}),
   });
 
 describe("evolu shard db", () => {
@@ -361,6 +364,49 @@ describe("evolu shard db", () => {
     expect(fake.fresh).toHaveLength(1);
     await Effect.runPromise(db.readTable("shardPointer"));
     expect(fake.fresh).toHaveLength(1);
+  });
+
+  it("traces each read and each cache generation with the owners that started it and the reloads the previous one caused", async () => {
+    const fake = fakeEvolu();
+    const syncState = syncStore();
+    const traces: EvoluDbTrace[] = [];
+    const db = open(fake.runtime, {
+      syncState,
+      onTrace: (trace) => traces.push(trace),
+    });
+    const [first, second] = [testAppOwner(), testAppOwner(2)];
+    await Effect.runPromise(db.readTable("contact"));
+    syncState.set(stateWith([first.id]));
+    await settle();
+    await Effect.runPromise(db.readTable("contact"));
+    syncState.set(stateWith([first.id, second.id]));
+    await settle();
+
+    expect(traces).toEqual([
+      expect.objectContaining({
+        _tag: "Read",
+        table: "contact",
+        kind: "table",
+        uncached: false,
+      }),
+      {
+        _tag: "SyncGeneration",
+        generation: 1,
+        owners: [first.id],
+        uncachedReloads: 0,
+      },
+      expect.objectContaining({
+        _tag: "Read",
+        table: "contact",
+        uncached: true,
+      }),
+      {
+        _tag: "SyncGeneration",
+        generation: 2,
+        owners: [second.id],
+        uncachedReloads: 1,
+      },
+    ]);
   });
 
   it("does not count an owner whose route never completed", async () => {
