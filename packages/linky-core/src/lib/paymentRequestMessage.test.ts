@@ -160,6 +160,35 @@ describe("paymentRequestMessage", () => {
     });
   });
 
+  it("parses Macadamia's NUT-26 creqb request", () => {
+    const message =
+      "CREQB1QYQQSDNXV4JK2CMPVCPQQZQQQQQQQQQQQQ2SXQQPQQZQQQGQQUQGSQGQQYQQYQPQRUS58MCHZDDXUJUK58520V7JSJENVW3GNJD6N3TXASWG9GGLFJMSXQQMQ9EPSAMNWVAZ7TMJV4KXZ7FWWDHX7UN59EEK7CMFV9KQXQQNQ9EPQAMNWVAZ7TMWDAEHGU3WWA5KUEGRQQGQZUSDWAEHXW309AHX7UEWD3HKCQCQZUQHY9RHWDEN5TE0WFJKCCTE9EJXZMT4WVHXJMCDM3ZKJ";
+
+    expect(parseCashuPaymentRequestMessage(message)).toMatchObject({
+      amount: 21,
+      encodedRequest: message,
+      mintUrls: [],
+      preferredTransport: "nostr",
+      requestId: "6feeecaf",
+      transportPubkeyHex:
+        "1f2143ef17135a6e4b96a1e8a7b3d284b3363a289c9ba9c566ec1c82a11f4cb7",
+      transportRelays: [
+        "wss://relay.snort.social",
+        "wss://nostr.wine",
+        "wss://nos.lol",
+        "wss://relay.damus.io",
+      ],
+    });
+  });
+
+  it("refuses a request asking for nutroot outputs, which Linky cannot build", () => {
+    const message = `creqA${encodeBase64Url(
+      encode({ a: 21, u: "sat", nutroot: { k: `02${"cd".repeat(32)}` } }),
+    )}`;
+
+    expect(parseCashuPaymentRequestMessage(message)).toBeNull();
+  });
+
   it("parses a payment request decline marker", () => {
     const message = buildLinkyPaymentRequestDeclineMessage("rumor-123");
 

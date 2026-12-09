@@ -184,7 +184,7 @@ export const pickBip321PayableLeg = (
   { canPayCashuRequest = () => true }: PickBip321PayableLegOptions = {},
 ): Bip321PayableLeg | null => {
   const creq =
-    parsed.creq && /^creqA/i.test(parsed.creq)
+    parsed.creq && /^creq(A|b1)/i.test(parsed.creq)
       ? ({ kind: "cashu-request", value: parsed.creq } as const)
       : null;
   if (creq && canPayCashuRequest(creq.value)) return creq;

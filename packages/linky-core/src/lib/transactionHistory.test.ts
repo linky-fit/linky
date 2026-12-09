@@ -4,7 +4,11 @@ import type { TransactionRecord } from "@linky-fit/linksync";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { TransactionId } from "./evoluIds";
-import { buildTransactionHistory } from "./transactionHistory";
+import { buildLinkyPaymentRequestDeclineMessage } from "./paymentRequestMessage";
+import {
+  buildTransactionHistory,
+  deriveDeclinedRequestIds,
+} from "./transactionHistory";
 
 const ownerId = OwnerId.orThrow("AAAAAAAAAAAAAAAAAAAAAA");
 const makeRow = (
@@ -216,5 +220,23 @@ describe("buildTransactionHistory", () => {
       [later.id, "duplicate"],
       [first.id, null],
     ]);
+  });
+});
+
+describe("deriveDeclinedRequestIds", () => {
+  it("names a declined NUT-26 creqb request by its id", () => {
+    const request =
+      "CREQB1QYQQSDNXV4JK2CMPVCPQQZQQQQQQQQQQQQ2SXQQPQQZQQQGQQUQGSQGQQYQQYQPQRUS58MCHZDDXUJUK58520V7JSJENVW3GNJD6N3TXASWG9GGLFJMSXQQMQ9EPSAMNWVAZ7TMJV4KXZ7FWWDHX7UN59EEK7CMFV9KQXQQNQ9EPQAMNWVAZ7TMWDAEHGU3WWA5KUEGRQQGQZUSDWAEHXW309AHX7UEWD3HKCQCQZUQHY9RHWDEN5TE0WFJKCCTE9EJXZMT4WVHXJMCDM3ZKJ";
+
+    expect(
+      deriveDeclinedRequestIds([
+        { content: request, rumorId: "rumor-1", createdAtSec: 1 },
+        {
+          content: buildLinkyPaymentRequestDeclineMessage("rumor-1"),
+          rumorId: "rumor-2",
+          createdAtSec: 2,
+        },
+      ]),
+    ).toEqual(new Set(["6feeecaf"]));
   });
 });
