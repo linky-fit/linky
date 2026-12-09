@@ -19,6 +19,8 @@ import {
 import { openLinkyStore } from "@linky-fit/linksync/evolu";
 import { Effect, Schema } from "effect";
 import { Atom, AtomRegistry } from "effect/reactivity";
+import { diag, diagnosticsEnabled } from "../../diagnostics/diagnosticsLog";
+import { diagStoreOpened } from "../../diagnostics/evoluDiagnostics";
 import { platformAtom } from "../platform";
 import { evoluAtom } from "./evolu";
 import { reportLinkyEvoluEvent } from "./evoluInspector";
@@ -47,6 +49,8 @@ export const linkyStoreAtom = Atom.keepAlive(
     const opened = get.once(evoluAtom);
     if (opened === null) return Effect.fail(new SessionSignedOut());
     const { kv } = get.once(platformAtom);
+    const startedAt = performance.now();
+    diag("store.open");
     return Effect.promise(() =>
       openLinkyStore(opened.evolu, {
         syncState: opened.run.deps.syncState,
@@ -57,6 +61,10 @@ export const linkyStoreAtom = Atom.keepAlive(
         backgroundSubscribe: { batchSize: 4, delayMs: 250 },
         onOwnerDeleted: opened.onOwnerDeleted,
         onEvent: reportLinkyEvoluEvent,
+        trace: diagnosticsEnabled(),
+      }).then((store) => {
+        diagStoreOpened(store, startedAt);
+        return store;
       }),
     );
   }),

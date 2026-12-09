@@ -15,6 +15,7 @@ import { colorModePreferenceAtom } from "../src/colorMode";
 import { AppLanguage } from "../src/settings/AppLanguage";
 import { useManrope } from "../src/fonts";
 import { HydrationGate } from "../src/HydrationGate";
+import { diag } from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
 import { failBootstrap, signalAppMounted } from "../src/platform/bootGuard";
 import { KeyboardRoot } from "../src/navigation/keyboard";
 import { DesktopSafeArea } from "../src/platform/DesktopSafeArea";
@@ -76,7 +77,10 @@ function Root() {
 
 function App({ booted }: { readonly booted: Booted }) {
   useE2eRegistry();
-  useLayoutEffect(signalAppMounted, []);
+  useLayoutEffect(() => {
+    diag("boot.appMounted");
+    signalAppMounted();
+  }, []);
   const systemMode = useColorScheme() === "dark" ? "dark" : "light";
   const preference = useAtomValue(colorModePreferenceAtom);
   const mode = preference === "auto" ? systemMode : preference;

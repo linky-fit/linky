@@ -5,6 +5,7 @@ import { linkyStoreAtom } from "@linky-fit/linky-core/state/session/store";
 import { Screen, Spinner, Stack, Text } from "@linky-fit/ui";
 import type { ReactNode } from "react";
 import { SignOutButton } from "./SignOutButton";
+import { useDiagnosticsState } from "./diagnostics/useDiagnosticsState";
 
 /**
  * A restored account waiting for its data; the spinner is native-driven, so
@@ -31,5 +32,7 @@ export function HydrationScreen() {
 /** Renders `children` once the session's store reports its first hydration. */
 export function StoreHydration({ children }: { readonly children: ReactNode }) {
   const store = useAtomSuspense(linkyStoreAtom).value;
-  return useHydrated(store) ? children : <HydrationScreen />;
+  const hydrated = useHydrated(store);
+  useDiagnosticsState("ui.hydrationGate", { hydrated });
+  return hydrated ? children : <HydrationScreen />;
 }

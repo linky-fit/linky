@@ -5,6 +5,7 @@ import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { linkyStoreAtom } from "@linky-fit/linky-core/state/session/store";
 import { Stack, StatusLine } from "@linky-fit/ui";
 import { AsyncResult } from "effect/reactivity";
+import { useDiagnosticsState } from "../diagnostics/useDiagnosticsState";
 import { useDeferredOnlineReady } from "../platform/useDeferredOnlineReady.web";
 
 /** A normal launch hydrates well within this, so the banner does not flash. */
@@ -32,6 +33,10 @@ function WaitLine({
   const { t } = useTranslation();
   const due = useDeferredOnlineReady({ delayMs: SHOW_AFTER_MS });
   const hydrated = useHydrated(store);
+  useDiagnosticsState("ui.evoluWaitBanner", {
+    shown: due && !hydrated,
+    hydrated,
+  });
   if (!due || hydrated) return null;
 
   const line = (

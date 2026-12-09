@@ -1,3 +1,7 @@
+import {
+  diag,
+  msSince,
+} from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { EVOLU_WIPE_PENDING_STORAGE_KEY } from "@linky-fit/linky-core/lib/evoluWipe";
 import { openSessionEvolu } from "@linky-fit/linky-core/state/session/evolu";
@@ -235,9 +239,12 @@ export const openBootEvolu = async (
     });
     setBootStatus({ _tag: "MovingData" });
   }
+  diag("evolu.evolu7Check", { moving });
   const { evolu } = await openSessionEvolu(registry, run, { memoryOnly });
   registerEvoluWorkerProbe(run, evolu);
+  const readyAt = performance.now();
   await awaitDatabaseReady(evolu, run.deps.evoluError);
+  diag("evolu.databaseReady", { ms: msSince(readyAt) });
   if (moving) {
     reportAppLog({
       tag: "boot.evolu7Moved",

@@ -430,6 +430,11 @@ export const sk = {
   migratingDataBody: "Chvíľu to potrvá. Nezatváraj aplikáciu.",
   evoluNoDataYet: "Zatiaľ tu nie sú uložené žiadne dáta.",
   evoluData: "Dáta",
+  evoluDiagnostics: "Zaznamenávať diagnostiku Evolu",
+  evoluDiagnosticsHint:
+    "Zaznamenáva časy úložiska a synchronizácie od ďalšieho spustenia. Po zapnutí aplikáciu reštartuj.",
+  downloadEvoluDiagnostics: "Stiahnuť diagnostiku Evolu",
+  evoluDiagnosticsDownloaded: "Diagnostika Evolu bola stiahnutá.",
   evoluStorage: "Úložisko",
   evoluHistory: "História",
   filterByTable: "Filtrovať podľa tabuľky",

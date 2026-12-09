@@ -1,4 +1,5 @@
 import type { OutboxRef, OutboxResult } from "@linky-fit/linkstr";
+import { diag } from "../diagnostics/diagnosticsLog";
 import type {
   UpdateLocalNostrMessage,
   UpdateLocalNostrReaction,
@@ -51,6 +52,12 @@ export const applyOutboxResult = (
     logJobFailed,
   }: OutboxResultTargets,
 ): void => {
+  diag("send.outboxResult", {
+    ref: result.ref,
+    result: result._tag,
+    receipt: result._tag === "OutboxJobSucceeded" ? result.receipt._tag : null,
+    reason: result._tag === "OutboxJobFailed" ? result.reason : null,
+  });
   const parsedRef = parseOutboxRef(result.ref);
   if (!parsedRef) return;
 

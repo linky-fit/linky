@@ -108,6 +108,7 @@ import {
   MessageActions,
   type MessageActionsProps,
 } from "./MessageActions";
+import { useDiagnosticsState } from "../diagnostics/useDiagnosticsState";
 import { useObserveOpenChat } from "./openChat";
 import { useChatActions } from "./useChatActions";
 import { usePickFiles } from "../files/usePickFiles";
@@ -148,6 +149,7 @@ export function ChatScreen() {
   const { t } = useTranslation();
   const route = useRoute("chat");
   const chat = useRouteItem("chat", "id", useKnownChatIds(), chatIdOf);
+  useDiagnosticsState("ui.chat", { state: chat._tag });
   if (route === null || chat._tag === "NotFound")
     return <Redirect href={routePath({ kind: "contacts" })} />;
   if (chat._tag === "Loading")
@@ -211,6 +213,7 @@ function ConversationBody({
   const receivedSatByRequestId = useReceivedSatByRequestId();
   const reactionsByMessageId = useAtomValue(reactionsByMessageIdAtom);
   const chatMessages = useAtomValue(chatMessagesAtom(chatId));
+  useDiagnosticsState("ui.conversation", { messages: chatMessages.length });
   const bankPaymentOfferMessages = useAtomValue(bankPaymentOfferMessagesAtom);
   const conversation = useMemo(() => {
     const offers = bankPaymentOfferMessages.filter(

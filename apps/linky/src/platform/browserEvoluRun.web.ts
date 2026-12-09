@@ -5,6 +5,7 @@ import {
   type EvoluRun,
   type LinkyEvolu,
 } from "@linky-fit/linksync/evolu";
+import { evoluDiagnosticsConsole } from "@linky-fit/linky-core/diagnostics/evoluDiagnostics";
 import { reloadAfterWalletWorkWhileWorkerAlive } from "./pwaUpdate.web";
 import { sleep } from "@linky-fit/linky-core/utils/time";
 
@@ -90,6 +91,9 @@ export const createEvoluRun = (options?: {
 }) => {
   let disposed = false;
   const reloadHandler = createEvoluReloadHandler();
+  const evoluConsole = options?.logSql
+    ? createConsole({ level: "debug" })
+    : evoluDiagnosticsConsole();
   if (typeof window !== "undefined") {
     window.addEventListener("pagehide", reloadHandler.onPageHide);
   }
@@ -98,7 +102,7 @@ export const createEvoluRun = (options?: {
     ...(options?.onSharedWorkerUnsupported
       ? { onSharedWorkerUnsupported: options.onSharedWorkerUnsupported }
       : {}),
-    ...(options?.logSql ? { console: createConsole({ level: "debug" }) } : {}),
+    ...(evoluConsole ? { console: evoluConsole } : {}),
   });
   const run = createRun(deps);
   workerProbesByRun.set(run, {

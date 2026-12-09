@@ -31,6 +31,7 @@ import {
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useMemo, useState } from "react";
 import { Platform } from "react-native";
+import { EvoluDiagnosticsSection } from "../diagnostics/EvoluDiagnosticsSection";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate } from "../navigation/navigate";
 import { appInspector } from "./appInspector";
@@ -69,7 +70,7 @@ const useLogStats = (logs: boolean): PersistentInspectorLogStats | null => {
   return logs ? stats : null;
 };
 
-/** Turns the live inspector and the 24-hour log on or off, and downloads or clears the log. */
+/** Turns the live inspector, the 24-hour log and the Evolu diagnostics log on or off, downloads them, and clears the 24-hour log. */
 export function InspectorSettingsScreen() {
   const { t } = useTranslation();
   const pushToast = usePushToast();
@@ -180,6 +181,7 @@ export function InspectorSettingsScreen() {
             }
           />
         </Section>
+        <EvoluDiagnosticsSection />
         {Platform.OS === "web" ? (
           <Section>
             <ListRow

@@ -29,6 +29,8 @@ import { RegistryContext } from "@linky-fit/linkstr-react";
 import { Effect, type Layer, ManagedRuntime } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import React from "react";
+import { diag, msSince } from "../../diagnostics/diagnosticsLog";
+import { nameQuery } from "../../diagnostics/evoluDiagnostics";
 import { reportAppLog } from "../../inspector/appLog";
 import { getInspectorEmissionEnabled } from "../../inspector/inspector";
 import { reportInspectorRows } from "../../inspector/inspector";
@@ -85,6 +87,7 @@ const emit = (
   payload: unknown,
   proofIds: ReadonlyArray<string> = [],
 ): void => {
+  diag(`migration.lane.${tag}`, { summary, owners: owners.length });
   if (!getInspectorEmissionEnabled()) return;
   reportInspectorRows([
     {
@@ -202,10 +205,16 @@ const bootLaneMigration = async (
   memoryOnly: boolean,
 ): Promise<void> => {
   const firstRun = memoryOnly || !isLaneMigrationDoneLocally(kv);
+  const bootedAt = performance.now();
+  diag("migration.lane.boot", {
+    firstRun,
+    gracePeriodActive: isLaneGracePeriodActive(Date.now()),
+  });
   if (!firstRun) {
     if (!isLaneGracePeriodActive(Date.now())) return;
     // Returning devices already migrated once; keep grace-period lane sync off startup hydration.
     await waitForStoreHydration(store);
+    diag("migration.lane.hydrated", { ms: msSince(bootedAt) });
   }
   const startedAtMs = Date.now();
   const gracePeriodActive = isLaneGracePeriodActive(startedAtMs);
@@ -222,6 +231,10 @@ const bootLaneMigration = async (
     [store.appOwner, ...laneOwners].map((owner) => [owner.id, owner]),
   );
   const legacyOwnerIds = [...legacyOwners.keys()];
+  diag("migration.lane.ownersDerived", {
+    laneOwners: laneOwners.map((owner) => owner.id),
+    ms: msSince(bootedAt),
+  });
 
   // Legacy rows remain inputs; only terminal proof states are mirrored back.
   // After the grace period a first run ingests only the lanes held locally.
@@ -271,10 +284,16 @@ const bootLaneMigration = async (
   };
 
   const bootKey = await readIngestKey();
+  diag("migration.lane.ingestKeyRead", {
+    ingest: firstRun || bootKey !== sessionIngestedKey,
+    ms: msSince(bootedAt),
+  });
   const report =
     firstRun || bootKey !== sessionIngestedKey
       ? await ingestLanes(bootKey)
       : null;
+  if (report !== null)
+    diag("migration.lane.ingested", { ms: msSince(bootedAt) });
   if (!memoryOnly) markLaneMigrationDoneLocally(kv);
 
   const markProofSpent = (id: CashuProofId, owner: Owner): Promise<void> =>
@@ -299,6 +318,7 @@ const bootLaneMigration = async (
     try {
       while (dirty && isLaneGracePeriodActive(Date.now())) {
         dirty = false;
+        const passStartedAt = performance.now();
         const copies = await evolu.loadQuery(
           createLegacyUnspentProofCopiesQuery(legacyOwnerIds),
           { cache: false },
@@ -315,6 +335,11 @@ const bootLaneMigration = async (
           updates.push(markProofSpent(proof.id, owner));
         }
         if (updates.length > 0) await Promise.all(updates);
+        diag("migration.lane.mirrorPass", {
+          copies: copies.length,
+          marked: changed.length,
+          ms: msSince(passStartedAt),
+        });
         if (changed.length > 0)
           emit(
             "LaneSpentProofsMirrored",
@@ -365,6 +390,9 @@ const bootLaneMigration = async (
           watchLanes();
         }
         const key = await readIngestKey();
+        diag("migration.lane.reingestCheck", {
+          changed: key !== sessionIngestedKey,
+        });
         if (key === sessionIngestedKey) continue;
         const ingested = await ingestLanes(key);
         await mirrorSpentProofs();
@@ -392,12 +420,18 @@ const bootLaneMigration = async (
   const watchLanes = (): void => {
     unwatchLanes();
     const stops = [
-      evolu.subscribeQuery(createLegacyChangeCountQuery(legacyOwnerIds))(
-        () => void reingestLateRows(),
-      ),
-      evolu.subscribeQuery(createLegacyUnspentProofCopiesQuery(legacyOwnerIds))(
-        () => void mirrorSpentProofs(),
-      ),
+      evolu.subscribeQuery(
+        nameQuery(
+          createLegacyChangeCountQuery(legacyOwnerIds),
+          "legacyLane:changeCount",
+        ),
+      )(() => void reingestLateRows()),
+      evolu.subscribeQuery(
+        nameQuery(
+          createLegacyUnspentProofCopiesQuery(legacyOwnerIds),
+          "legacyLane:unspentProofCopies",
+        ),
+      )(() => void mirrorSpentProofs()),
     ];
     unwatchLanes = () => {
       for (const stop of stops) stop();

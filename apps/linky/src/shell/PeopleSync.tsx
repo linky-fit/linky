@@ -1,3 +1,4 @@
+import { diagnosticsEnabled } from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
 import {
   linkstrConfigAtom,
   useAtomSet,
@@ -77,7 +78,7 @@ export function PeopleSync() {
   const relayUrls = useAtomValue(nostrRelayUrlsAtom);
   const inboxCursors = useInboxCursorsRepository();
   const setLinkstrConfig = useAtomSet(linkstrConfigAtom);
-  const inspecting = useInspectorPrefs().emitting;
+  const inspecting = useInspectorPrefs().emitting || diagnosticsEnabled();
   const hydrated = useAccountHydrated();
   const identityToAdopt = useSyncedNostrIdentityToAdopt(nsec ?? "");
   const network = useNetworkReady();
