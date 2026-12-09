@@ -57,7 +57,12 @@ const writeRawSetting = (
   id: SettingId,
   key: string,
   value: string,
-): Effect.Effect<void, ShardDbError> => table.insert({ id, key, value });
+): Effect.Effect<void, ShardDbError> =>
+  Effect.flatMap(table.byId(id), (stored) =>
+    stored?.key === key && stored.value === value
+      ? Effect.void
+      : table.insert({ id, key, value }),
+  );
 
 export const writeSetting = <A, I extends string>(
   table: SettingTable,

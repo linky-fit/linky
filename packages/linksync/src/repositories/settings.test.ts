@@ -30,6 +30,23 @@ describe("settings repository", () => {
     expect(runNow(settings.get("displayCurrencies"))).toEqual(["CZK"]);
   });
 
+  it("writes a value only when it differs from the stored one", () => {
+    const { db, store, appOwner } = linkyStore();
+    const settings = makeSettingsRepository(store);
+    runNow(settings.set("onboardingTutorial", "dismissed"));
+    runNow(settings.set("onboardingTutorial", "dismissed"));
+    runNow(settings.setRaw("fazole.flag", "on"));
+    runNow(settings.setRaw("fazole.flag", "on"));
+    expect(runNow(db.ownerUsage(appOwner.id)).mutations).toBe(2);
+
+    runNow(settings.set("allowTestMints", true));
+    runNow(settings.set("allowTestMints", false));
+    runNow(settings.remove("allowTestMints"));
+    runNow(settings.set("allowTestMints", false));
+    expect(runNow(settings.get("allowTestMints"))).toBe(false);
+    expect(runNow(db.ownerUsage(appOwner.id)).mutations).toBe(6);
+  });
+
   it("reads a value it cannot decode as absent", () => {
     const { store } = linkyStore();
     runNow(
