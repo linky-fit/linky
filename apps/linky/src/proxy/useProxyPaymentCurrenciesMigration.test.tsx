@@ -7,7 +7,7 @@ import { renderIntoDocument } from "../../test/renderIntoDocument";
 import { useProxyPaymentCurrenciesMigration } from "@linky-fit/linky-core/react/profile/useProxyPaymentCurrenciesMigration";
 
 const migrate = async (
-  setting: ReadonlyArray<string> | null,
+  setting: ReadonlyArray<string> | null | undefined,
   status: string | null,
 ) => {
   const { store } = makeTestLinkyStore();
@@ -34,7 +34,8 @@ it("carries the status's currencies into the unset setting", async () => {
   ]);
 });
 
-it("leaves a set setting, an empty one included, and a status without currencies alone", async () => {
+it("leaves a set setting, an empty one included, an unread one, and a status without currencies alone", async () => {
   expect(await migrate([], "CZK")).toBeNull();
+  expect(await migrate(undefined, "CZK")).toBeNull();
   expect(await migrate(null, "Just text")).toBeNull();
 });

@@ -18,7 +18,8 @@ export const useProxyPaymentCurrenciesMigration = ({
   settingsRepository,
   hydrated,
 }: {
-  readonly setting: ReadonlyArray<string> | null;
+  /** `undefined` until read, so an unread setting is never taken for unset. */
+  readonly setting: ReadonlyArray<string> | null | undefined;
   readonly status: string | null;
   readonly settingsRepository: Pick<SettingsRepository, "set">;
   readonly hydrated: boolean;

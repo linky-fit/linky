@@ -224,7 +224,7 @@ const useDocumentProxyPaymentCurrencies = () => {
   const setting = loaded ?? null;
   const settingsRepository = useSettingsRepository();
   useProxyPaymentCurrenciesMigration({
-    setting,
+    setting: loaded,
     status: useAtomValue(myProfileAtom, (my) => my.status),
     settingsRepository,
     hydrated: useAccountHydrated(),
