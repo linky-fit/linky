@@ -428,6 +428,11 @@ export const cs = {
   migratingDataBody: "Chvíli to potrvá. Nezavírej aplikaci.",
   evoluNoDataYet: "Tady zatím nejsou uložená žádná data.",
   evoluData: "Data",
+  evoluDiagnostics: "Zaznamenávat diagnostiku Evolu",
+  evoluDiagnosticsHint:
+    "Zaznamenává časy úložiště a synchronizace od příštího spuštění. Po zapnutí aplikaci restartuj.",
+  downloadEvoluDiagnostics: "Stáhnout diagnostiku Evolu",
+  evoluDiagnosticsDownloaded: "Diagnostika Evolu byla stažena.",
   evoluStorage: "Úložiště",
   evoluHistory: "Historie",
   filterByTable: "Filtrovat podle tabulky",

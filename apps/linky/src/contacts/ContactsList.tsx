@@ -84,6 +84,7 @@ import {
   useState,
   type ReactElement,
 } from "react";
+import { useDiagnosticsState } from "../diagnostics/useDiagnosticsState";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
 import { sendIssuedTokenOnce } from "../wallet/tokens/tokenSendsInFlight";
 import { useCurrentRoute, useNavigate } from "../navigation/navigate";
@@ -465,6 +466,10 @@ function ContactsListBody({
     add(sections.others, t("otherContacts"));
     return list;
   }, [rowProps, sections, t]);
+  useDiagnosticsState("ui.contactsList", {
+    rows: items.length,
+    conversations: sections.conversations.length,
+  });
   const renderItem = useCallback(
     (item: ListItem): ReactElement =>
       item.kind === "section" ? (

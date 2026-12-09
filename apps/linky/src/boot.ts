@@ -15,6 +15,7 @@ import { makeAppRegistry } from "@linky-fit/linky-core/registry";
 import { displayPrefsAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
 import { evoluRelaySettingsAtom } from "@linky-fit/linky-core/state/session/evolu";
 import { readPendingEvoluWipe } from "@linky-fit/linky-core/lib/evoluWipe";
+import { diag } from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
 import type { AtomRegistry } from "effect/reactivity";
@@ -72,9 +73,15 @@ const bootClock = (startedAt: number) => {
     lap: (stage: string) => {
       const now = performance.now();
       stagesMs[stage] = Math.round(now - lapStartedAt);
+      diag("boot.stage", { stage, ms: stagesMs[stage] });
       lapStartedAt = now;
     },
     report: (session: SessionState, memoryOnly: boolean) => {
+      diag("boot.done", {
+        session: session._tag,
+        memoryOnly,
+        totalMs: Math.round(performance.now() - startedAt),
+      });
       if (!getInspectorEmissionEnabled()) return;
       const totalMs = Math.round(performance.now() - startedAt);
       reportAppLog({

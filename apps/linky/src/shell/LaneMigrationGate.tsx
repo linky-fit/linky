@@ -10,6 +10,7 @@ import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { NOSTR_SLIP39_SEED_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { LoadingState, Screen, Text } from "@linky-fit/ui";
 import { Suspense, useMemo, type ReactNode } from "react";
+import { useDiagnosticsState } from "../diagnostics/useDiagnosticsState";
 
 const lanePlatform = ({
   kv,
@@ -41,6 +42,7 @@ function Gate({ children }: { readonly children: ReactNode }) {
   const migrating = useLaneToShardMigration(
     useMemo(() => lanePlatform(platform), [platform]),
   );
+  useDiagnosticsState("ui.laneMigrationGate", { migrating });
   return migrating ? <MigratingDataScreen /> : children;
 }
 

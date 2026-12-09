@@ -1,5 +1,6 @@
 import type { OwnerId } from "@linky-fit/linksync";
 import type { LinkyEvoluEvent } from "@linky-fit/linksync/evolu";
+import { diagLinksyncEvent } from "../../diagnostics/evoluDiagnostics";
 import { reportAppLog } from "../../inspector/appLog";
 import { getInspectorEmissionEnabled } from "../../inspector/inspector";
 import { reportInspectorRows } from "../../inspector/inspector";
@@ -27,6 +28,7 @@ export const reportShardsSubscribed = (
 
 /** Turns a linksync Evolu event into its inspector row. */
 export const reportLinkyEvoluEvent = (event: LinkyEvoluEvent): void => {
+  diagLinksyncEvent(event);
   if (!getInspectorEmissionEnabled()) return;
   switch (event._tag) {
     case "UserRelaysMigrated":

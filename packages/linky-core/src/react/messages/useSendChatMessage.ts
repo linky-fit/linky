@@ -14,6 +14,7 @@ import {
 import { useLinkstrCommands } from "@linky-fit/linkstr-react";
 import { Cause, Result, Exit, Schema } from "effect";
 import React from "react";
+import { diag, msSince } from "../../diagnostics/diagnosticsLog";
 import { reportAppLog } from "../../inspector/appLog";
 import { nowSeconds } from "../../utils/time";
 import { makeLocalId } from "../../utils/validation";
@@ -154,6 +155,8 @@ export const useSendChatMessage = <
       }
 
       setChatSendIsBusy(true);
+      const startedAt = performance.now();
+      diag("send.start", { contact: String(selectedContact.id) });
 
       try {
         const identity = await resolveNostrChatIdentity(
@@ -238,8 +241,18 @@ export const useSendChatMessage = <
         });
         const pendingId = appended.id;
         if (!pendingId) throw new Error("failed to persist message");
+        const sendStage = (stage: string, fields = {}) =>
+          diag(`send.${stage}`, {
+            client: clientId,
+            message: pendingId,
+            ms: msSince(startedAt),
+            ...fields,
+          });
+        sendStage("appended", { image: image !== null });
         const written = await appended.written;
+        sendStage("localWritten", { ok: written.ok });
         if (!written.ok) throw new Error(written.error);
+        const enqueueStartedAt = performance.now();
         triggerChatScrollToBottom(pendingId);
         const clearDraft = options?.clearDraft !== false;
         if (clearDraft) setChatDraft("");
@@ -254,6 +267,11 @@ export const useSendChatMessage = <
               ? { _tag: "chat.image", draft }
               : { _tag: "chat.text", draft },
           ref: OutboxRef.make(`message:${pendingId}`),
+        });
+        sendStage("enqueued", {
+          enqueueMs: msSince(enqueueStartedAt),
+          ok: Exit.isSuccess(exit),
+          rumor: Exit.isSuccess(exit) ? exit.value.rumorId : null,
         });
         if (Exit.isFailure(exit)) {
           setStatus(`${t("errorPrefix")}: ${Cause.pretty(exit.cause)}`);

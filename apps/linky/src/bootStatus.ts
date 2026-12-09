@@ -1,3 +1,4 @@
+import { diag } from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
 import { useSyncExternalStore } from "react";
 import type { Booted } from "./boot";
 
@@ -26,6 +27,7 @@ const listeners = new Set<() => void>();
 export const bootStatus = (): BootStatus => status;
 
 export const setBootStatus = (next: BootStatus): void => {
+  diag("boot.status", { status: next._tag });
   status = next;
   for (const listener of listeners) listener();
 };

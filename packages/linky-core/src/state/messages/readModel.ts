@@ -89,6 +89,7 @@ export const isShownInChatAtom = Atom.keepAlive(
 const messageRowsResultAtom = liveAtom(
   conversationsRepositoryAtom,
   (conversations) => conversations.messages,
+  "messages",
 );
 
 /** The stored messages of saved contacts; null until the first read answers. */
@@ -102,18 +103,27 @@ const reactionRowsAtom = liveRowsAtom(
   liveAtom(
     conversationsRepositoryAtom,
     (conversations) => conversations.reactions,
+    "reactions",
   ),
 );
 
 const removedReactionRowsAtom = liveRowsAtom(
-  liveAtom(conversationsRepositoryAtom, (conversations) => ({
-    all: conversations.removedReactions,
-    subscribe: conversations.reactions.subscribe,
-  })),
+  liveAtom(
+    conversationsRepositoryAtom,
+    (conversations) => ({
+      all: conversations.removedReactions,
+      subscribe: conversations.reactions.subscribe,
+    }),
+    "removedReactions",
+  ),
 );
 
 const unknownSenderRowsAtom = liveRowsAtom(
-  liveAtom(unknownSendersRepositoryAtom, (unknownSenders) => unknownSenders),
+  liveAtom(
+    unknownSendersRepositoryAtom,
+    (unknownSenders) => unknownSenders,
+    "unknownSenders",
+  ),
 );
 
 const visibleSinceSecResultAtom = liveAtom(
@@ -122,6 +132,7 @@ const visibleSinceSecResultAtom = liveAtom(
     all: conversations.visibleSinceSec,
     subscribe: conversations.subscribe,
   }),
+  "messagesVisibleSinceSec",
 );
 
 /** See `ConversationsRepository.visibleSinceSec`; null until read. */

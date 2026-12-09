@@ -437,6 +437,11 @@ export const de = {
   migratingDataBody: "Das dauert einen Moment. Lass die App geöffnet.",
   evoluNoDataYet: "Hier sind noch keine Daten gespeichert.",
   evoluData: "Daten",
+  evoluDiagnostics: "Evolu-Diagnose aufzeichnen",
+  evoluDiagnosticsHint:
+    "Zeichnet ab dem nächsten Start Speicher- und Synchronisationszeiten auf. Starte die App nach dem Einschalten neu.",
+  downloadEvoluDiagnostics: "Evolu-Diagnose herunterladen",
+  evoluDiagnosticsDownloaded: "Evolu-Diagnose heruntergeladen.",
   evoluStorage: "Speicher",
   evoluHistory: "Verlauf",
   filterByTable: "Nach Tabelle filtern",

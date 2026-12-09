@@ -424,6 +424,11 @@ export const en = {
   migratingDataBody: "This takes a moment. Keep the app open.",
   evoluNoDataYet: "No data stored here yet.",
   evoluData: "Data",
+  evoluDiagnostics: "Record Evolu diagnostics",
+  evoluDiagnosticsHint:
+    "Records storage and sync timings from the next start. Restart the app after turning it on.",
+  downloadEvoluDiagnostics: "Download Evolu diagnostics",
+  evoluDiagnosticsDownloaded: "Evolu diagnostics downloaded.",
   evoluStorage: "Storage",
   evoluHistory: "History",
   filterByTable: "Filter by table",

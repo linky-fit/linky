@@ -1,5 +1,6 @@
 import { Effect, Option } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
+import { diagLiveRead } from "../../diagnostics/evoluDiagnostics";
 
 type Subscribe = (listener: () => void) => () => void;
 
@@ -36,10 +37,12 @@ export const changesAtom = <R, E>(
 /**
  * A store read kept current: re-read whenever the source reports a change,
  * like `useLiveValue`, and kept for the page so every screen shares it.
+ * A `label` times each read into the diagnostics log.
  */
 export const liveAtom = <R, E, A>(
   repository: Atom.Atom<AsyncResult.AsyncResult<R, E>>,
   source: (repository: R) => LiveSource<A>,
+  label?: string,
 ) => {
   const changes = changesAtom(
     repository,
@@ -49,7 +52,11 @@ export const liveAtom = <R, E, A>(
     Atom.make((get) =>
       Effect.gen(function* () {
         get(changes);
-        return yield* source(yield* get.result(repository)).all;
+        const current = yield* get.result(repository);
+        const startedAt = performance.now();
+        const value = yield* source(current).all;
+        if (label !== undefined) diagLiveRead(label, startedAt, value);
+        return value;
       }),
     ),
   );

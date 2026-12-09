@@ -11,6 +11,8 @@ import {
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
+import { diag, msSince } from "../../diagnostics/diagnosticsLog";
+import { diagEffect } from "../../diagnostics/evoluDiagnostics";
 import { reportAppLog } from "../../inspector/appLog";
 import { makeLocalId, trimString } from "../../utils/validation";
 import {
@@ -113,8 +115,24 @@ export const makeChatWrites = ({
   // An update issued right after an insert (the send flow stamps the rumor
   // id on its pending row) must find the row.
   let writeQueue: Promise<void> = Promise.resolve();
+  let queuedWrites = 0;
   const queueWrite: ChatWrites["queueWrite"] = (what, effect) => {
-    const outcome = writeQueue.then(() => runWrite(effect));
+    const queuedAt = performance.now();
+    const queuedBehind = queuedWrites;
+    queuedWrites += 1;
+    const outcome = writeQueue.then(async () => {
+      const startedAt = performance.now();
+      const settled = await runWrite(effect);
+      queuedWrites -= 1;
+      diag("chatWrite", {
+        what,
+        ok: settled.ok,
+        queuedBehind,
+        waitedMs: Math.round(startedAt - queuedAt),
+        ms: msSince(startedAt),
+      });
+      return settled;
+    });
     writeQueue = outcome.then((settled) => {
       if (settled.ok) return;
       console.warn(`[linky][messages] ${what} write failed`, settled);
@@ -144,8 +162,18 @@ export const makeChatWrites = ({
       message: localMessageFrom(message, id, wrapId),
       written: queueWrite(
         "message",
-        Effect.flatMap(conversations.ensureDirect(contactId), () =>
-          conversations.messages.insertIfAbsent(row),
+        Effect.flatMap(
+          diagEffect(
+            "chatWrite.ensureDirect",
+            { message: id },
+            conversations.ensureDirect(contactId),
+          ),
+          () =>
+            diagEffect(
+              "chatWrite.insertIfAbsent",
+              { message: id },
+              conversations.messages.insertIfAbsent(row),
+            ),
         ),
       ),
     };

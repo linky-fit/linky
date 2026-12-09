@@ -23,7 +23,11 @@ const NO_MESSAGES: ReadonlyArray<MessageRecord> = [];
 const NO_OPERATIONS: ReadonlyArray<StoredOperation> = [];
 
 export const transactionRecordsAtom = liveRowsAtom(
-  liveAtom(transactionsRepositoryAtom, (transactions) => transactions),
+  liveAtom(
+    transactionsRepositoryAtom,
+    (transactions) => transactions,
+    "transactions",
+  ),
 );
 
 export const recurringPaymentRecordsAtom = liveRowsAtom(

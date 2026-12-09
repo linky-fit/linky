@@ -7,6 +7,15 @@ import {
   type LinkyEvolu,
 } from "@linky-fit/linksync/evolu";
 import { Atom, type AtomRegistry } from "effect/reactivity";
+import {
+  diag,
+  diagnosticsEnabled,
+  msSince,
+} from "../../diagnostics/diagnosticsLog";
+import {
+  diagnoseEvolu,
+  watchEvoluSync,
+} from "../../diagnostics/evoluDiagnostics";
 import { loadRecommendedRelays } from "../../utils/recommendedRelays";
 import { platformAtom } from "../platform";
 import { reportLinkyEvoluEvent } from "./evoluInspector";
@@ -72,15 +81,27 @@ export const openSessionEvolu = async (
   const relayUrls = registry.get(evoluRelaySettingsAtom).activeUrls();
   const hasEvoluRelay = toEvoluTransports(relayUrls).length > 0;
   const ownerDeletedListeners = new Set<(ownerId: OwnerId) => void>();
-  const evolu = await openLinkyEvolu(run, {
-    mnemonic: secrets.appMnemonic,
-    relayUrls,
-    memoryOnly,
-    onDatabaseDeleted: lifecycle.reload,
-    onOwnerDeleted: (ownerId) => {
-      for (const listener of ownerDeletedListeners) listener(ownerId);
-    },
-  });
+  const openedAt = performance.now();
+  diag("evolu.open", { relayUrls, hasEvoluRelay, memoryOnly });
+  const evolu = diagnoseEvolu(
+    await openLinkyEvolu(run, {
+      mnemonic: secrets.appMnemonic,
+      relayUrls,
+      memoryOnly,
+      onDatabaseDeleted: lifecycle.reload,
+      onOwnerDeleted: (ownerId) => {
+        for (const listener of ownerDeletedListeners) listener(ownerId);
+      },
+    }),
+  );
+  if (diagnosticsEnabled()) {
+    diag("evolu.opened", {
+      ms: msSince(openedAt),
+      name: evolu.name,
+      appOwner: evolu.appOwner.id,
+    });
+    watchEvoluSync(run.deps.syncState, evolu.name);
+  }
   const opened: OpenedEvolu = {
     evolu,
     run,
