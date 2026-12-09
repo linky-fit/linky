@@ -489,6 +489,155 @@ describe("shard store", () => {
     });
   });
 
+  describe("pointers", () => {
+    /**
+     * The toy store over a port that counts pointer loads and subscriptions,
+     * can pause the next pointer load, and can hold pointer change notices.
+     */
+    const pointerHarness = (toy: ReturnType<typeof toyStore>) => {
+      const { db, appOwner } = toy;
+      const counts = { loads: 0, subscriptions: 0 };
+      let pauseNext = false;
+      let release = () => {};
+      let noticesHeld = false;
+      const port: typeof db = {
+        ...db,
+        readTable: (table) => {
+          if (table !== "shardPointer") return db.readTable(table);
+          counts.loads += 1;
+          if (!pauseNext) return db.readTable(table);
+          pauseNext = false;
+          const seen = run(db.readTable(table));
+          return Effect.callback((resume) => {
+            release = () => resume(Effect.succeed(seen));
+          });
+        },
+        subscribe: (table, listener) => {
+          if (table !== "shardPointer") return db.subscribe(table, listener);
+          counts.subscriptions += 1;
+          return db.subscribe(table, () => {
+            if (!noticesHeld) listener();
+          });
+        },
+      };
+      const store = createShardStore<ToySchema, typeof toyScopes>({
+        db: port,
+        appOwner,
+        scopes: toyScopes,
+      });
+      const setPointer = (scope: string, index: number) =>
+        run(
+          db.mutate([
+            {
+              kind: "upsert",
+              table: "shardPointer",
+              owner: appOwner,
+              row: { id: shardPointerId(scope), scope, index },
+            },
+          ]),
+        );
+      const ownerOfNote = (id: string) =>
+        run(db.readTable("note")).find((row) => row.id === id)?.ownerId;
+      return {
+        store,
+        counts,
+        setPointer,
+        ownerOfNote,
+        pauseNextLoad: () => {
+          pauseNext = true;
+          return () => release();
+        },
+        holdNotices: () => {
+          noticesHeld = true;
+        },
+      };
+    };
+
+    it("loads the pointers once behind one subscription however many readers and writers ask", () => {
+      const { store, counts } = pointerHarness(toyStore());
+      const stops = [
+        store.subscribe("notes", () => {}),
+        store.subscribe("chats", () => {}),
+        store.subscribePointers(() => {}),
+        store.followPointers(() => {}),
+      ];
+      run(store.reconcileSync());
+      for (let i = 0; i < 3; i += 1) {
+        run(store.insert("notes", "note", note(`n${i}`)));
+        run(store.rows("notes", "note"));
+        run(store.maybeRotate("chats"));
+        run(store.activeIndex("chats"));
+      }
+      for (const stop of stops) stop();
+
+      expect(counts).toEqual({ loads: 1, subscriptions: 1 });
+    });
+
+    it("writes into the shard a pointer change from another device names", () => {
+      const { store, setPointer, ownerOfNote } = pointerHarness(toyStore());
+      run(store.insert("notes", "note", note("a")));
+      let heard = 0;
+      store.subscribePointers(() => {
+        heard += 1;
+      });
+
+      setPointer("notes", 3);
+      run(store.insert("notes", "note", note("b")));
+
+      expect(heard).toBe(1);
+      expect(ownerOfNote("b")).toBe(store.shardOwner("notes", 3).id);
+    });
+
+    it("keeps reading and writing the shard it saw active after a pointer drop, until repair raises the pointer again", async () => {
+      const toy = toyStore();
+      const { store, setPointer, ownerOfNote } = pointerHarness(toy);
+      setPointer("notes", 2);
+      run(store.insert("notes", "note", note("a")));
+      setPointer("notes", 1);
+
+      expect(run(store.rows("notes", "note")).map((row) => row.id)).toEqual([
+        "a",
+      ]);
+      run(store.insert("notes", "note", note("b")));
+      expect(ownerOfNote("b")).toBe(store.shardOwner("notes", 2).id);
+      expect(await Effect.runPromise(store.repairPointers())).toEqual([
+        { scope: "notes", from: 1, to: 2 },
+      ]);
+      expect(
+        run(toy.db.readTable("shardPointer")).find(
+          (row) => row.scope === "notes",
+        )?.index,
+      ).toBe(2);
+    });
+
+    it("writes into the shard of the current pointer when a change overtook the write's own pointer load", async () => {
+      const { store, setPointer, ownerOfNote, pauseNextLoad } =
+        pointerHarness(toyStore());
+      setPointer("notes", 1);
+      const release = pauseNextLoad();
+      const insert = Effect.runPromise(
+        store.insert("notes", "note", note("late")),
+      );
+      setPointer("notes", 2);
+      release();
+      await insert;
+
+      expect(ownerOfNote("late")).toBe(store.shardOwner("notes", 2).id);
+    });
+
+    it("reads the pointers the app owner's first round brought before its change notice arrives", () => {
+      const toy = toyStore(testAppOwner(), { holdSync: true });
+      const { store, setPointer, holdNotices } = pointerHarness(toy);
+      expect(run(store.activeIndex("notes"))).toBe(0);
+
+      holdNotices();
+      setPointer("notes", 2);
+      toy.db.finishSync(toy.appOwner.id);
+
+      expect(run(store.activeIndex("notes"))).toBe(2);
+    });
+  });
+
   describe("pointer repair", () => {
     const settle = () => new Promise((resolve) => setTimeout(resolve));
     const seedNotes = (
@@ -827,7 +976,17 @@ describe("shard store", () => {
     });
     run(tabB.reconcileSync());
 
-    // Pause tab B on its single shardPointer read during reconcileSync.
+    // A pointer change makes tab B read the pointers again; pause that read during reconcileSync.
+    run(
+      db.mutate([
+        {
+          kind: "upsert",
+          table: "shardPointer",
+          owner: appOwner,
+          row: { id: shardPointerId("notes"), scope: "notes", index: 0 },
+        },
+      ]),
+    );
     pauseOnRead = 1;
     const reconciling = Effect.runPromise(tabB.reconcileSync());
     await new Promise((resolve) => setTimeout(resolve));

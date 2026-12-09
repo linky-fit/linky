@@ -95,7 +95,7 @@ export interface ShardStore<
   R extends ScopeRegistry<keyof S & string>,
 > {
   readonly appOwner: AppOwner;
-  /** The pointer's index, or a locally written rotation not yet observed. */
+  /** The pointer's index, or a higher one this store wrote or read before. */
   readonly activeIndex: (scope: keyof R & string) => Effect.Effect<number>;
   readonly shardOwner: (scope: keyof R & string, index: number) => Owner;
   readonly visibleShards: (
@@ -273,10 +273,11 @@ export interface ShardStore<
   /** Fires once, when the store becomes hydrated. */
   readonly subscribeHydration: (listener: () => void) => () => void;
   /**
-   * Once hydrated, moves each rotating scope's pointer up while the shard
-   * above it holds rows, tombstones included: a pointer written back to a
-   * lower index hides the shards above it. Each probe waits for the relay to
-   * answer for that shard; offline it waits. Never moves a pointer down.
+   * Once hydrated, moves each rotating scope's pointer up to the store's
+   * active index and then while the shard above it holds rows, tombstones
+   * included: a pointer written back to a lower index hides the shards above
+   * it. Each probe waits for the relay to answer for that shard; offline it
+   * waits. Never moves a pointer down.
    */
   readonly repairPointers: () => Effect.Effect<
     ReadonlyArray<PointerRepair<keyof R & string>>,
@@ -482,7 +483,8 @@ export const createShardStore = <
     persistedRetention.set(scope, effective);
     if (saved !== effective) options.retention?.set(scope, effective);
   };
-  const pendingIndex = new Map<string, number>();
+  // The highest index this store wrote or read per scope: it never writes below, whatever the pointer reads.
+  const activeFloor = new Map<string, number>();
   const rotatedLocallyAtMs = new Map<string, number>();
   const rotationInFlight = new Set<string>();
   const shardOwners = new Map<string, ShardOwner>();
@@ -557,8 +559,53 @@ export const createShardStore = <
     return owner;
   };
 
+  const scopeNames = Object.keys(scopes).filter(
+    (scope): scope is keyof R & string => scope in scopes,
+  );
+
   let bootActive: Map<string, number> | null = null;
   let syncActive = false;
+
+  // The one pointer subscription; every reader takes the rows loaded since its last change.
+  let pointerVersion = 0;
+  let loadedPointers: {
+    readonly rows: ReadonlyArray<Row<S["shardPointer"]>>;
+    readonly version: number;
+    readonly appOwnerSynced: boolean;
+  } | null = null;
+  db.subscribe("shardPointer", () => {
+    pointerVersion += 1;
+    for (const listener of visibilityListeners) listener();
+  });
+
+  const raiseFloor = (scope: string, index: number): void => {
+    activeFloor.set(scope, Math.max(activeFloor.get(scope) ?? 0, index));
+  };
+
+  /**
+   * Loads again after a pointer change, and once the app owner's first round
+   * brought its pointers; a load the table changed under is retried, so no
+   * reader gets rows older than a change the store heard of.
+   */
+  const readPointers: Effect.Effect<ReadonlyArray<Row<S["shardPointer"]>>> =
+    Effect.suspend(() => {
+      const appOwnerSynced = db.isOwnerSynced(appOwner.id);
+      const loaded = loadedPointers;
+      if (
+        loaded !== null &&
+        loaded.version === pointerVersion &&
+        (loaded.appOwnerSynced || !appOwnerSynced)
+      )
+        return Effect.succeed(loaded.rows);
+      const version = pointerVersion;
+      return Effect.flatMap(db.readTable("shardPointer"), (rows) => {
+        if (version !== pointerVersion) return readPointers;
+        loadedPointers = { rows, version, appOwnerSynced };
+        for (const scope of scopeNames)
+          raiseFloor(scope, syncedIndexFrom(rows, scope));
+        return Effect.succeed(rows);
+      });
+    });
 
   const pointerFrom = (
     pointers: ReadonlyArray<Row<S["shardPointer"]>>,
@@ -570,21 +617,18 @@ export const createShardStore = <
     );
 
   const readPointer = (scope: string) =>
-    Effect.map(db.readTable("shardPointer"), (pointers) =>
-      pointerFrom(pointers, scope),
-    );
+    Effect.map(readPointers, (pointers) => pointerFrom(pointers, scope));
+
+  const syncedIndexFrom = (
+    pointers: ReadonlyArray<Row<S["shardPointer"]>>,
+    scope: string,
+  ): number => pointerFrom(pointers, scope)?.index ?? 0;
 
   const activeIndexFrom = (
     pointers: ReadonlyArray<Row<S["shardPointer"]>>,
     scope: string,
-  ): number => {
-    const pointer = pointerFrom(pointers, scope);
-    const observed = pointer?.index ?? 0;
-    const pending = pendingIndex.get(scope);
-    if (pending !== undefined && observed >= pending)
-      pendingIndex.delete(scope);
-    return Math.max(observed, pending ?? 0);
-  };
+  ): number =>
+    Math.max(syncedIndexFrom(pointers, scope), activeFloor.get(scope) ?? 0);
 
   // Capture each scope's local active shard before the app owner syncs so a
   // returning device blocks hydration only on its newest shards plus any
@@ -604,9 +648,7 @@ export const createShardStore = <
   };
 
   const activeIndex = (scope: string): Effect.Effect<number> =>
-    Effect.map(db.readTable("shardPointer"), (pointers) =>
-      activeIndexFrom(pointers, scope),
-    );
+    Effect.map(readPointers, (pointers) => activeIndexFrom(pointers, scope));
 
   const visibleShardsWith = (
     scope: string,
@@ -998,7 +1040,7 @@ export const createShardStore = <
   const visibleShardsByScope = (): Effect.Effect<
     ReadonlyArray<readonly [string, ReadonlyArray<Shard>]>
   > =>
-    Effect.flatMap(db.readTable("shardPointer"), (pointers) => {
+    Effect.flatMap(readPointers, (pointers) => {
       captureBootActive(pointers);
       return Effect.forEach(
         Object.keys(scopes),
@@ -1226,10 +1268,6 @@ export const createShardStore = <
       )
     : Effect.void;
 
-  const scopeNames = Object.keys(scopes).filter(
-    (scope): scope is keyof R & string => scope in scopes,
-  );
-
   // Every local pointer write reads the index it raises under this lock.
   const pointerLock = Semaphore.makeUnsafe(1);
 
@@ -1240,7 +1278,9 @@ export const createShardStore = <
     Effect.gen(function* () {
       const nowMs = yield* Clock.currentTimeMillis;
       yield* writePointer(scope, index, nowMs);
-      pendingIndex.set(scope, index);
+      // The cached rows predate this write, whether or not its change notice came first.
+      pointerVersion += 1;
+      raiseFloor(scope, index);
       rotatedLocallyAtMs.set(scope, nowMs);
       yield* reconcile("rotation");
     });
@@ -1316,10 +1356,11 @@ export const createShardStore = <
         while (yield* probeHoldsRows(scope, top + 1)) top += 1;
         return yield* pointerLock.withPermits(1)(
           Effect.gen(function* () {
-            const from = yield* activeIndex(scope);
-            if (top <= from) return null;
-            yield* movePointer(scope, top);
-            return { scope, from, to: top };
+            const to = Math.max(top, yield* activeIndex(scope));
+            const from = syncedIndexFrom(yield* readPointers, scope);
+            if (to <= from) return null;
+            yield* movePointer(scope, to);
+            return { scope, from, to };
           }),
         );
       }),
@@ -1459,7 +1500,6 @@ export const createShardStore = <
             )
           : db.subscribe(table, listener),
       ),
-      db.subscribe("shardPointer", listener),
     ];
     return () => {
       visibilityListeners.delete(notify);
@@ -1470,10 +1510,8 @@ export const createShardStore = <
   const subscribePointers = (listener: () => void): (() => void) => {
     const notify = () => listener();
     visibilityListeners.add(notify);
-    const stop = db.subscribe("shardPointer", listener);
     return () => {
       visibilityListeners.delete(notify);
-      stop();
     };
   };
 
@@ -1483,7 +1521,7 @@ export const createShardStore = <
     const seen = new Map<string, number>();
     const check = Effect.gen(function* () {
       yield* reconcile("pointers");
-      const pointers = yield* db.readTable("shardPointer");
+      const pointers = yield* readPointers;
       for (const scope of scopeNames) {
         if (definition(scope).owner === "app") continue;
         const index = activeIndexFrom(pointers, scope);

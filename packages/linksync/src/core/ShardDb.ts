@@ -9,7 +9,9 @@ import { Effect, Schema } from "effect";
  *
  * Contract: every read reflects earlier `mutate` calls immediately, even when
  * the underlying database commits later. The store chains writes and reads
- * within one operation and holds no cache of its own.
+ * within one operation and caches only the pointer rows, which it loads again
+ * after `subscribe` reports a pointer change and once the app owner's
+ * `isOwnerSynced` turns true.
  */
 
 /** Evolu adds these to every row. `createdAt`/`updatedAt` are ISO strings. */
