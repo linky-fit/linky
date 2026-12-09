@@ -137,13 +137,13 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
   LaneMigrationScopeIngested:
     "One scope of the lane migration finished: how many rows of each table were copied into the active shard and how many were skipped (a required column missing, a reaction without its message).",
   LaneMigrationDone:
-    "The lane migration finished. The payload carries the per-table counts and whether the grace period for older app versions, 180 days from release 26.9.18, is still running.",
+    "The lane migration finished. The payload carries the per-table counts, whether the grace period for older app versions, 180 days from release 26.9.18, is still running, the lanes' change count and the count the account recorded before. When the account's record covers the lanes, messages and transactions are skipped: another device copied them, possibly into shards this device does not keep.",
   LaneGracePeriodReingestStarted:
-    "A later launch inside the grace period: the old lanes are checked for changes, and read again when they changed, so rows written by an older app version reach the shards.",
+    "A later launch inside the grace period, at most once a day per device: the old lanes are checked for changes, and read again when they changed, so rows written by an older app version reach the shards.",
   LaneGracePeriodUnchanged:
     "A later launch inside the grace period found the old lanes holding the same changes as at the last ingest, so it skipped reading and ingesting them. Owner links list the lanes checked.",
   LaneGracePeriodReingested:
-    "A boot or late-row grace-period re-ingest finished; counts show which lane rows were newer than their shard copies.",
+    "A boot or late-row grace-period re-ingest finished; counts show which lane rows were newer than their shard copies. Messages and transactions are skipped when the account's recorded change count already covers the lanes.",
   LaneSpentProofsMirrored:
     "During the migration grace period, spent shard proofs mark their existing legacy copies spent so older devices stop counting them. Owner and proof links identify the copies; no proof secrets are logged.",
   UnknownSenderOverlayImported:

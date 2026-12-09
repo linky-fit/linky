@@ -22,6 +22,7 @@ import {
   isLaneGracePeriodActive,
   isLaneMigrationDoneLocally,
   readIngestedLanesKey,
+  readLanesCheckedAtMs,
 } from "../lib/laneToShardMigration";
 import { OUTBOX_STORAGE_KEY } from "../lib/linkstrConfig";
 import type { KeyValuePort } from "../platform/ports";
@@ -291,6 +292,7 @@ const deviceStateOf = (
       doneLocally: isLaneMigrationDoneLocally(kv),
       gracePeriodActive: isLaneGracePeriodActive(Date.now()),
       ingestedKey: readIngestedLanesKey(kv),
+      checkedAtMs: readLanesCheckedAtMs(kv),
     },
     outbox: {
       bytes: outbox?.length ?? 0,

@@ -1,12 +1,20 @@
-import { createId, type LinkyStore } from "@linky-fit/linksync";
+import {
+  createId,
+  makeSettingsRepository,
+  type LinkyStore,
+} from "@linky-fit/linksync";
 import { Effect, Layer } from "effect";
 import { act, Suspense, use } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import {
+  LANE_CHECK_INTERVAL_MS,
   LANE_MIGRATION_DONE_STORAGE_KEY,
   LANE_MIGRATION_RELEASED_AT_MS,
+  LANES_CHECKED_AT_STORAGE_KEY,
+  LANES_INGESTED_STORAGE_KEY,
+  laneIngestKey,
 } from "@linky-fit/linky-core/lib/laneToShardMigration";
 import { KeyValueStore } from "@linky-fit/linkshu";
 import {
@@ -29,7 +37,54 @@ const legacy = vi.hoisted(() => ({
   seed: Promise.resolve<string | null>(null),
   readStoredSlip39Seed: vi.fn(),
   useOwner: vi.fn(),
-  subscribeQuery: vi.fn(() => () => () => {}),
+  laneOwners: new Array<unknown>(),
+  queryListeners: new Set<() => void>(),
+  subscribeQuery: vi.fn(() => (listener: () => void) => {
+    legacy.queryListeners.add(listener);
+    return () => legacy.queryListeners.delete(listener);
+  }),
+  /** Two fake relays: a requested owner completes a round on the first at once unless held; the second lags while `lagging`. */
+  relay: {
+    held: false,
+    heldOwners: new Set<string>(),
+    lagging: false,
+    requested: new Set<string>(),
+    completeAt: new Map<string, number>(),
+    listeners: new Set<() => void>(),
+  },
+  answerRelay: () => {
+    for (const ownerId of legacy.relay.requested) {
+      if (legacy.relay.heldOwners.has(ownerId)) continue;
+      legacy.relay.completeAt.set(ownerId, Date.now() + 1);
+      legacy.relay.requested.delete(ownerId);
+    }
+    for (const listener of legacy.relay.listeners) listener();
+  },
+  syncState: {
+    get: () => ({
+      transports: [],
+      tenants: [
+        {
+          type: "Active",
+          name: "linky-test",
+          owners: [...legacy.relay.completeAt].map(([ownerId, completeAt]) => ({
+            type: "Writable",
+            ownerId,
+            routes: [
+              { type: "Complete", completeAt },
+              legacy.relay.lagging
+                ? { type: "Pending", completeAt: null }
+                : { type: "Complete", completeAt },
+            ],
+          })),
+        },
+      ],
+    }),
+    subscribe: (listener: () => void) => {
+      legacy.relay.listeners.add(listener);
+      return () => legacy.relay.listeners.delete(listener);
+    },
+  },
   update: vi.fn(
     (
       _table: string,
@@ -47,6 +102,11 @@ const legacy = vi.hoisted(() => ({
   reportAppLog: vi.fn(),
   reportInspectorRows: vi.fn(),
   evolu: {
+    name: "linky-test",
+    requestSync: (ownerId: string) => {
+      legacy.relay.requested.add(ownerId);
+      if (!legacy.relay.held) legacy.answerRelay();
+    },
     loadQuery: (table: string) => {
       legacy.loaded.push(table);
       return Promise.resolve(legacy.tables.get(table) ?? []);
@@ -61,10 +121,18 @@ const legacy = vi.hoisted(() => ({
 vi.mock("@linky-fit/linky-core/react/settings/evolu", () => ({
   useOpenedEvolu: () => ({
     evolu: legacy.evolu,
+    run: { deps: { syncState: legacy.syncState } },
     hasEvoluRelay: true,
     memoryOnly: legacy.memoryOnly,
   }),
 }));
+vi.mock(
+  "@linky-fit/linky-core/lib/laneToShardMigration",
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    deriveLegacyLaneOwners: () => Promise.resolve(legacy.laneOwners),
+  }),
+);
 vi.mock("@linky-fit/linky-core/lib/legacyLaneQueries", () => {
   const query = (table: string) => () => table;
   return {
@@ -133,6 +201,33 @@ const mountMigration = async () => {
 
 const doneFlag = () => localStorage.getItem(LANE_MIGRATION_DONE_STORAGE_KEY);
 
+const recordedChanges = (store: LinkyStore) =>
+  Effect.runSync(makeSettingsRepository(store).get("legacyLaneChanges"));
+
+/** A fresh device of an account whose messages pointer stands at 4 and whose record says `recorded` lane changes were ingested. */
+const restoredStore = async (recorded: number) => {
+  const restored = makeTestLinkyStore(1);
+  for (let rotation = 0; rotation < 4; rotation += 1)
+    await Effect.runPromise(restored.store.rotate("messages"));
+  await Effect.runPromise(
+    makeSettingsRepository(restored.store).set("legacyLaneChanges", recorded),
+  );
+  return restored;
+};
+
+const legacyMessage = (ownerId: string, contactId: string, content: string) =>
+  legacyRow(ownerId, {
+    id: createId(),
+    contactId,
+    direction: "in",
+    content,
+    wrapId: `wrap-${content}`,
+    createdAtSec: 1_700_000_000,
+  });
+
+const shardMessages = (store: LinkyStore) =>
+  Effect.runSync(store.rows("messages", "message")).map((row) => row.content);
+
 beforeEach(() => {
   vi.resetModules();
   legacy.tables.clear();
@@ -142,7 +237,15 @@ beforeEach(() => {
   legacy.readStoredSlip39Seed.mockReset();
   legacy.readStoredSlip39Seed.mockImplementation(() => legacy.seed);
   legacy.useOwner.mockClear();
+  legacy.laneOwners = [];
+  legacy.queryListeners.clear();
   legacy.subscribeQuery.mockClear();
+  legacy.relay.held = false;
+  legacy.relay.heldOwners.clear();
+  legacy.relay.lagging = false;
+  legacy.relay.requested.clear();
+  legacy.relay.completeAt.clear();
+  legacy.relay.listeners.clear();
   legacy.update.mockClear();
   legacy.update.mockImplementation((_table, _row, options) => {
     options?.onSuccess?.();
@@ -242,6 +345,203 @@ describe("useLaneToShardMigration", () => {
     await view.unmount();
   });
 
+  it("leaves lanes the account recorded as ingested out of a fresh device's shards, however often it is restored", async () => {
+    const peerId = createId();
+    for (let restore = 0; restore < 3; restore += 1) {
+      vi.resetModules();
+      localStorage.clear();
+      const { appOwner, store } = await restoredStore(201);
+      legacy.store = Promise.resolve(store);
+      legacy.tables.set("contact", [legacyRow(appOwner.id, { id: peerId })]);
+      legacy.tables.set(
+        "nostrMessage",
+        Array.from({ length: 200 }, (_, index) =>
+          legacyMessage(appOwner.id, peerId, `old ${index}`),
+        ),
+      );
+      legacy.tables.set("legacyChanges", [{ changes: 201 }]);
+
+      const { view } = await mountMigration();
+      await vi.waitFor(() => expect(doneFlag()).toBe("1"));
+
+      expect(shardMessages(store)).toEqual([]);
+      expect(Effect.runSync(store.activeIndex("messages"))).toBe(4);
+      expect(recordedChanges(store)).toBe(201);
+      await view.unmount();
+    }
+  });
+
+  it("copies a lane row an older app version wrote after the account's last ingest, and records it once its shards reached a relay", async () => {
+    const { appOwner, store } = await restoredStore(201);
+    legacy.store = Promise.resolve(store);
+    legacy.relay.held = true;
+    const peerId = createId();
+    legacy.tables.set("contact", [legacyRow(appOwner.id, { id: peerId })]);
+    legacy.tables.set("nostrMessage", [
+      legacyMessage(appOwner.id, peerId, "written by an old version"),
+    ]);
+    legacy.tables.set("legacyChanges", [{ changes: 202 }]);
+
+    const { view } = await mountMigration();
+    await vi.waitFor(() =>
+      expect(shardMessages(store)).toEqual(["written by an old version"]),
+    );
+    await vi.waitFor(() =>
+      expect(legacy.relay.requested).toContain(
+        store.shardOwner("messages", 4).id,
+      ),
+    );
+    expect(recordedChanges(store)).toBe(201);
+
+    act(() => legacy.answerRelay());
+    await vi.waitFor(() => expect(recordedChanges(store)).toBe(202));
+    await view.unmount();
+  });
+
+  it("records the ingest only once every relay holds the shards", async () => {
+    const { appOwner, store } = await restoredStore(201);
+    legacy.store = Promise.resolve(store);
+    legacy.relay.lagging = true;
+    const peerId = createId();
+    legacy.tables.set("contact", [legacyRow(appOwner.id, { id: peerId })]);
+    legacy.tables.set("nostrMessage", [
+      legacyMessage(appOwner.id, peerId, "written by an old version"),
+    ]);
+    legacy.tables.set("legacyChanges", [{ changes: 202 }]);
+
+    const { view } = await mountMigration();
+    await vi.waitFor(() =>
+      expect(
+        legacy.relay.completeAt.has(store.shardOwner("messages", 4).id),
+      ).toBe(true),
+    );
+    expect(recordedChanges(store)).toBe(201);
+
+    act(() => {
+      legacy.relay.lagging = false;
+      legacy.answerRelay();
+    });
+    await vi.waitFor(() => expect(recordedChanges(store)).toBe(202));
+    await view.unmount();
+  });
+
+  it("records the ingest only once the lanes' own changes reached the relays", async () => {
+    const { appOwner, store } = await restoredStore(201);
+    legacy.store = Promise.resolve(store);
+    const lane = makeTestLinkyStore(5).appOwner;
+    legacy.seed = Promise.resolve("seed words");
+    legacy.laneOwners = [lane];
+    legacy.relay.heldOwners.add(lane.id);
+    const peerId = createId();
+    legacy.tables.set("contact", [legacyRow(appOwner.id, { id: peerId })]);
+    legacy.tables.set("nostrMessage", [
+      legacyMessage(lane.id, peerId, "only on this device"),
+    ]);
+    legacy.tables.set("legacyChanges", [{ changes: 202 }]);
+
+    const { view } = await mountMigration();
+    await vi.waitFor(() =>
+      expect(shardMessages(store)).toEqual(["only on this device"]),
+    );
+    await vi.waitFor(() =>
+      expect(
+        legacy.relay.completeAt.has(store.shardOwner("messages", 4).id),
+      ).toBe(true),
+    );
+    expect(recordedChanges(store)).toBe(201);
+
+    act(() => {
+      legacy.relay.heldOwners.delete(lane.id);
+      legacy.answerRelay();
+    });
+    await vi.waitFor(() => expect(recordedChanges(store)).toBe(202));
+    await view.unmount();
+  });
+
+  it("ingests a new lane row once the rest of the lanes arrive, when a partial sync first kept the count under the record", async () => {
+    const { appOwner, store } = await restoredStore(3);
+    legacy.store = Promise.resolve(store);
+    const peerId = createId();
+    const old = ["old 1", "old 2", "old 3"].map((content) =>
+      legacyMessage(appOwner.id, peerId, content),
+    );
+    const late = legacyMessage(appOwner.id, peerId, "late");
+    legacy.tables.set("contact", [legacyRow(appOwner.id, { id: peerId })]);
+    legacy.tables.set("nostrMessage", [old[0], late]);
+    legacy.tables.set("legacyChanges", [{ changes: 2 }]);
+
+    const { view } = await mountMigration();
+    await vi.waitFor(() => expect(doneFlag()).toBe("1"));
+    expect(shardMessages(store)).toEqual([]);
+
+    legacy.tables.set("nostrMessage", [...old, late]);
+    legacy.tables.set("legacyChanges", [{ changes: 4 }]);
+    for (const listener of legacy.queryListeners) listener();
+    await vi.waitFor(() => expect(recordedChanges(store)).toBe(4));
+    expect(
+      shardMessages(store).filter((content) => content === "late"),
+    ).toEqual(["late"]);
+
+    const snapshotReads = legacy.loaded.filter((t) => t === "nostrMessage");
+    for (const listener of legacy.queryListeners) listener();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(legacy.loaded.filter((t) => t === "nostrMessage")).toEqual(
+      snapshotReads,
+    );
+    await view.unmount();
+  });
+
+  it("checks the lanes on a returning device at most once a day and records what it ingested before", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(LANE_MIGRATION_RELEASED_AT_MS + LANE_CHECK_INTERVAL_MS);
+    const { appOwner, store } = makeTestLinkyStore(1);
+    legacy.store = Promise.resolve(store);
+    legacy.tables.set("legacyChanges", [{ changes: 3 }]);
+    localStorage.setItem(LANE_MIGRATION_DONE_STORAGE_KEY, "1");
+    localStorage.setItem(
+      LANES_INGESTED_STORAGE_KEY,
+      laneIngestKey([appOwner.id, makeTestLinkyStore(5).appOwner.id], 3),
+    );
+    localStorage.setItem(
+      LANES_CHECKED_AT_STORAGE_KEY,
+      String(Date.now() - LANE_CHECK_INTERVAL_MS + 60_000),
+    );
+
+    const skipped = await mountMigration();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(legacy.readStoredSlip39Seed).not.toHaveBeenCalled();
+    expect(legacy.loaded).toEqual([]);
+    expect(legacy.subscribeQuery).not.toHaveBeenCalled();
+    await skipped.view.unmount();
+
+    vi.setSystemTime(Date.now() + 60_000);
+    const checkDueAt = Date.now();
+    const checkedAt = () =>
+      Number(localStorage.getItem(LANES_CHECKED_AT_STORAGE_KEY));
+    legacy.seed = Promise.resolve("seed words");
+    legacy.laneOwners = [makeTestLinkyStore(5).appOwner];
+    legacy.relay.held = true;
+    vi.resetModules();
+    const checked = await mountMigration();
+    await vi.waitFor(() =>
+      expect(legacy.reportInspectorRows).toHaveBeenCalledWith([
+        expect.objectContaining({ tag: "LaneGracePeriodUnchanged" }),
+      ]),
+    );
+    expect(checkedAt()).toBeGreaterThanOrEqual(checkDueAt);
+    expect(legacy.loaded).not.toContain("contact");
+    // The relay does not hold the shards and lanes yet, so nothing is recorded for the account.
+    expect(recordedChanges(store)).toBeNull();
+
+    act(() => legacy.answerRelay());
+    await vi.waitFor(() => expect(recordedChanges(store)).toBe(3));
+    await checked.view.unmount();
+  });
+
   it("skips a later boot's ingest while the lanes' change count stands still", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(LANE_MIGRATION_RELEASED_AT_MS);
@@ -252,6 +552,7 @@ describe("useLaneToShardMigration", () => {
     ]);
     legacy.tables.set("legacyChanges", [{ changes: 3 }]);
     const boot = async () => {
+      vi.setSystemTime(Date.now() + LANE_CHECK_INTERVAL_MS);
       vi.resetModules();
       legacy.loaded = [];
       const { view } = await mountMigration();
