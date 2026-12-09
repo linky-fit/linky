@@ -3,7 +3,10 @@ import {
   inspectorLinkIds,
   type CollectedInspectorRow,
 } from "@linky-fit/linky-core/inspector/inspectorRows";
-import type { PersistentInspectorLogStats } from "@linky-fit/linky-core/inspector/persistentInspectorLogBuffer";
+import {
+  serializeInspectorLogsNdjson,
+  type PersistentInspectorLogStats,
+} from "@linky-fit/linky-core/inspector/persistentInspectorLogBuffer";
 import { usePushToast } from "@linky-fit/linky-core/react/shell";
 import { useArmedAction } from "@linky-fit/linky-core/react/useArmedAction";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -30,8 +33,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Platform } from "react-native";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate } from "../navigation/navigate";
-import { inspectorLogFiles } from "../platform/inspectorLogFiles";
 import { appInspector } from "./appInspector";
+import { saveLogFile } from "./saveLogFile";
 import { useInspectorPrefs } from "./useInspector";
 
 const formatAge = (oldestAt: number | null, now: number): string => {
@@ -138,17 +141,21 @@ export function InspectorSettingsScreen() {
             icon="Download"
             title={t("downloadNostrInspectorLogs")}
             testID="inspector-download"
-            value={inspectorLogFiles === null ? t("notBuiltYet") : undefined}
             trailing={busy === "download" ? <Spinner /> : null}
-            disabled={logActionsDisabled || inspectorLogFiles === null}
+            disabled={logActionsDisabled}
             onPress={() =>
               void run(
                 "download",
                 async () => {
-                  await inspectorLogFiles?.save(
-                    await appInspector.log.rows(),
-                    t("nostrInspectorLogs"),
-                  );
+                  await saveLogFile({
+                    name: "inspector-logs",
+                    extension: "ndjson",
+                    type: "application/x-ndjson",
+                    text: serializeInspectorLogsNdjson([
+                      ...(await appInspector.log.rows()),
+                    ]),
+                    title: t("nostrInspectorLogs"),
+                  });
                 },
                 "nostrInspectorLogsDownloaded",
               )
