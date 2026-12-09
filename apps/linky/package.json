@@ -15,6 +15,7 @@
     "build:sw": "bun --no-env-file --env-file=.env --env-file=.env.production --env-file=.env.local --env-file=.env.production.local scripts/buildServiceWorker.ts",
     "preview": "bun scripts/preview.ts",
     "native:prebuild": "expo prebuild --clean",
+    "ota": "scripts/ota.sh",
     "typecheck": "tsc --noEmit && tsc -p scripts",
     "eslint": "eslint --fix .",
     "prettier": "prettier --write .",

@@ -3,7 +3,7 @@ import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import * as Updates from "expo-updates";
 import { AppState } from "react-native";
 
-/** A release build that takes EAS updates; expo-updates is off in every build that loads its bundle from Metro. */
+/** A release build that takes over-the-air updates; expo-updates is off in every build that loads its bundle from Metro. */
 export const otaUpdatesEnabled = (): boolean => Updates.isEnabled;
 
 const errorMessage = (error: unknown): string =>

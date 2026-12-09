@@ -8,6 +8,7 @@ How each Linky and Fazole target ships, what you do for it, and how to recover w
 | Fazole nightly                                                        | every push to `main`                   | nothing                             |
 | Linky app: `app.linky.fit`, macOS DMG                                 | a new version merged to `main`         | [release PR](#linky-app)            |
 | Fazole app                                                            | a new version merged to `main`         | [release PR](#fazole-app)           |
+| Linky phone app over the air                                          | a manual run                           | [`bun run ota`](#phone-app-updates) |
 | Site `linky.fit`, site `fazole.fit`                                   | every push to `main`, after its checks | nothing                             |
 | Push server `push.linky.fit`                                          | a manual run                           | [run Release · push](#push-server)  |
 | npm `@linky-fit/linkshu`, `@linky-fit/linkstr`, `@linky-fit/linkauth` | a `packages-v*` tag                    | [version PR and tag](#npm-packages) |
@@ -42,6 +43,21 @@ No release builds the Android or iOS app. Google Play and Zapstore keep the last
 2. In parallel: `web-production` moves `linky-production` to the tag and Vercel deploys `app.linky.fit`; `macos` builds the DMG and uploads it to the release.
 
 Every other push to `main` also starts `release-linky.yml`; it stops after `resolve` because its version is already tagged. Settings > Advanced on `app.linky.fit` shows the new version once the deploy finishes; installed PWAs update through their update prompt.
+
+### Phone app updates
+
+Production phone builds (`eas build --profile production`) fetch over-the-air JS updates from `ota.linky.fit`, an xprem server built from github.com/kaladivo/xprem, on the `production` channel; `nightly` builds use the `nightly` channel. A build takes only updates for its own runtime version, the fingerprint of its native side, so a change to native code ships as a new build first.
+
+The server holds no signing key. `scripts/ota.sh` signs every update and rollback on your machine with `apps/linky/keys/private-key.pem`, the pair of `certs/certificate.pem`. It needs `eoas` built from that fork (the npm one cannot sign) and `eas login`, because it takes the bundle's variables from the EAS `production` environment.
+
+From `apps/linky`, on a clean tree at the commit to ship, with an API token of the Linky app from the server's dashboard:
+
+```bash
+EOO_TOKEN=<token> bun run ota publish -m "<what changed>"
+EOO_TOKEN=<token> bun run ota rollback   # back to the bundle built into the app
+```
+
+A new branch serves no phone until the dashboard's Channels page points the channel at it. The dashboard cannot roll back, republish or roll out gradually, since it cannot sign.
 
 ### When a run fails
 
