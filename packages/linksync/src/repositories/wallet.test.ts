@@ -86,6 +86,94 @@ describe("wallet repository", () => {
       expect(run(proofs.loadUnspent)).toEqual([]);
     });
 
+    it("re-saves a stored proof by writing nothing when no column changed, and the whole proof when one did", () => {
+      const { db, store } = linkyStore();
+      const { proofs } = makeWalletRepository(store);
+      runNow(proofs.write({ insert: [proof("s1")] }));
+      const shard = store.shardOwner("cashu", 0).id;
+      const mutate = vi.spyOn(db, "mutate");
+
+      runNow(proofs.write({ insert: [proof("s1")] }));
+      expect(mutate).not.toHaveBeenCalled();
+      expect(runNow(db.ownerUsage(shard)).mutations).toBe(1);
+
+      runNow(proofs.write({ insert: [proof("s1", "spent")] }));
+      expect(mutate.mock.calls.map(([mutations]) => mutations)).toEqual([
+        [
+          expect.objectContaining({
+            kind: "update",
+            row: {
+              id: cashuProofIdFor("s1"),
+              ...toColumns(proof("s1", "spent")),
+            },
+          }),
+        ],
+      ]);
+      expect(statesOf(runNow(proofs.findBySecrets(["s1"])))).toEqual(["spent"]);
+    });
+
+    it("writes a proof's state and operation together, so a state written meanwhile cannot keep the new operation", () => {
+      const { db, store } = linkyStore();
+      const { proofs, operations } = makeWalletRepository(store);
+      const envelope = runNow(
+        operations.insert(operation("cashuBenvelope")),
+      ).id;
+      const melt = runNow(operations.insert(operation("cashuBmelt"))).id;
+      const [stored] = runNow(
+        proofs.write({
+          insert: [proof("s1", "held", { operationId: envelope })],
+        }),
+      );
+      if (stored === undefined) throw new Error("no proof stored");
+      const shard = store.shardOwner("cashu", 0);
+      const readCopies = db.readCopies.bind(db);
+      // Another writer hands the proof out between the update's read and its write.
+      vi.spyOn(db, "readCopies").mockImplementationOnce((table, ids) =>
+        Effect.tap(readCopies(table, ids), () =>
+          db
+            .mutate([
+              {
+                kind: "update",
+                table: "cashuProof",
+                owner: shard,
+                row: { id: stored.id, state: "handedOut" },
+              },
+            ])
+            .pipe(Effect.orDie),
+        ),
+      );
+
+      runNow(
+        proofs.write({
+          update: [
+            { id: stored.id, patch: { state: "held", operationId: melt } },
+          ],
+        }),
+      );
+
+      expect(runNow(proofs.findBySecrets(["s1"]))).toEqual([
+        expect.objectContaining({ state: "held", operationId: melt }),
+      ]);
+    });
+
+    it("copies a re-saved proof of an old shard forward only when its state changes", () => {
+      const { db, store } = linkyStore();
+      const { proofs } = makeWalletRepository(store);
+      runNow(proofs.write({ insert: [proof("s1")] }));
+      runNow(store.rotate("cashu"));
+      runNow(proofs.write({ insert: [proof("s1")] }));
+      expect(runNow(db.readTable("cashuProof"))).toHaveLength(1);
+
+      runNow(proofs.write({ insert: [proof("s1", "spent")] }));
+      const rows = runNow(db.readTable("cashuProof"));
+      expect(
+        rows.find((r) => r.ownerId === store.shardOwner("cashu", 0).id),
+      ).toMatchObject({ state: "available", isDeleted: 1 });
+      expect(
+        rows.find((r) => r.ownerId === store.shardOwner("cashu", 1).id),
+      ).toMatchObject({ ...toColumns(proof("s1", "spent")), isDeleted: null });
+    });
+
     it("updates a proof born in an old shard on the active shard, not in place", () => {
       const { db, store } = linkyStore();
       const { proofs } = makeWalletRepository(store);

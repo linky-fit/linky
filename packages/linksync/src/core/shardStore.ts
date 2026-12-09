@@ -850,7 +850,11 @@ export const createShardStore = <
           })),
         );
 
-  /** Copy-on-write of `patch` onto `current`, the row's newest live copy. */
+  /**
+   * Copy-on-write of `patch` onto `current`, the row's newest live copy; the
+   * whole patch, so its columns win together, or nothing when the copy
+   * already holds every value.
+   */
   const patchMutations = (
     table: string,
     current: Row<Columns>,
@@ -858,6 +862,11 @@ export const createShardStore = <
     patch: Readonly<Record<string, unknown>>,
   ): ReadonlyArray<Mutation> => {
     const id = current.id;
+    const stored = columnsOf(current);
+    if (
+      Object.entries(patch).every(([column, value]) => stored[column] === value)
+    )
+      return [];
     if (current.ownerId === active.id)
       return [{ kind: "update", table, owner: active, row: { ...patch, id } }];
     return [
@@ -865,7 +874,7 @@ export const createShardStore = <
         kind: "upsert",
         table,
         owner: active,
-        row: { ...columnsOf(current), ...patch, id },
+        row: { ...stored, ...patch, id },
       },
       {
         kind: "update",
@@ -892,7 +901,8 @@ export const createShardStore = <
         return yield* Effect.fail(new RowNotFound({ scope, table, id }));
       retainForShards(scope, shards);
       const active = activeOwnerOf(scope, shards);
-      yield* db.mutate(patchMutations(table, current, active, patch));
+      const mutations = patchMutations(table, current, active, patch);
+      if (mutations.length > 0) yield* db.mutate(mutations);
     });
 
   const write = <T extends keyof S & string>(
@@ -936,13 +946,12 @@ export const createShardStore = <
             row: { ...entry.patch, id: entry.id },
           });
         } else if (current !== undefined && isLive(current)) {
-          mutations.push(
-            ...patchMutations(table, current, active, entry.patch),
-          );
-          writtenHere.add(entry.id);
+          const patched = patchMutations(table, current, active, entry.patch);
+          mutations.push(...patched);
+          if (patched.length > 0) writtenHere.add(entry.id);
         }
       }
-      yield* db.mutate(mutations);
+      if (mutations.length > 0) yield* db.mutate(mutations);
     });
 
   const remove = <T extends keyof S & string>(
