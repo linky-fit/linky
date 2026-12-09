@@ -331,7 +331,7 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
   "boot.evolu7Moved":
     "Web boot: Evolu finished moving the Evolu 7 database and the database answers.",
   "otaUpdate.checked":
-    "The phone app asked the EAS update server for a newer over-the-air update on its channel (when it comes back to the foreground, at most every 15 minutes; launch checks are expo-updates' own and not logged). A newer update or a rollback is downloaded next.",
+    "The phone app asked the update server for a newer over-the-air update on its channel (when it comes back to the foreground, at most every 15 minutes; launch checks are expo-updates' own and not logged). A newer update or a rollback is downloaded next.",
   "otaUpdate.downloaded":
     "The phone app downloaded and verified an over-the-air update. It applies on the next reload: from the update banner, or the next launch.",
   "otaUpdate.pending":

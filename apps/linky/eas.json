@@ -11,7 +11,6 @@
       "extends": "base",
       "developmentClient": true,
       "distribution": "internal",
-      "channel": "development",
       "ios": { "simulator": false }
     },
     "development-simulator": {
@@ -21,16 +20,18 @@
     "nightly": {
       "extends": "base",
       "distribution": "internal",
-      "channel": "nightly",
-      "android": { "buildType": "apk" }
+      "android": { "buildType": "apk" },
+      "env": {
+        "RELEASE_CHANNEL": "nightly"
+      }
     },
     "production": {
       "extends": "base",
-      "channel": "production",
       "environment": "production",
       "autoIncrement": true,
       "env": {
-        "APP_VARIANT": "production"
+        "APP_VARIANT": "production",
+        "RELEASE_CHANNEL": "production"
       }
     }
   },

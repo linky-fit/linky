@@ -214,12 +214,19 @@ const config: ExpoConfig = {
   runtimeVersion: {
     policy: "fingerprint",
   },
+  // Our xprem server; it stores the signatures `bun run ota` makes with keys/private-key.pem and holds no key itself.
   updates: {
-    url: "https://u.expo.dev/4343b9b1-231e-47d8-93d2-61fc8b74c0c7",
+    url: "https://ota.linky.fit",
     codeSigningCertificate: "./certs/certificate.pem",
     codeSigningMetadata: {
       keyid: "main",
       alg: "rsa-v1_5-sha256",
+    },
+    // expo-updates sends only the headers a build declares; EAS sets the channel itself only for u.expo.dev.
+    requestHeaders: {
+      "expo-app-id": "fc86886c-fd6f-440a-bbd2-8ffb104d938b",
+      "expo-channel-name": process.env.RELEASE_CHANNEL || "development",
+      "xprem-branch": "",
     },
   },
   owner: "qplatby",
