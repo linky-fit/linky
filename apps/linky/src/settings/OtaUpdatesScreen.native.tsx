@@ -1,0 +1,254 @@
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { formatDateTime } from "@linky-fit/linky-core/utils/formatting";
+import {
+  CodeBlock,
+  ListRow,
+  Notice,
+  Section,
+  Spinner,
+  Stack,
+  Text,
+} from "@linky-fit/ui";
+import Constants from "expo-constants";
+import * as Updates from "expo-updates";
+import { useCallback, useEffect, useState } from "react";
+import { useCopyText } from "../contacts/clipboard";
+import { AppScreen } from "../navigation/AppScreen";
+import { appCommit } from "../platform/buildInfo.native";
+import {
+  followOtaChannel,
+  followedOtaChannel,
+  OTA_CHANNELS,
+  type OtaChannel,
+} from "../platform/otaChannel.native";
+import {
+  fetchOtaUpdate,
+  otaUpdatesEnabled,
+} from "../platform/otaUpdate.native";
+import { useTakeOtaUpdate } from "../push/useTakeOtaUpdate.native";
+
+const LOG_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+const formatLogEntry = (entry: Updates.UpdatesLogEntry): string =>
+  [
+    new Date(entry.timestamp).toISOString(),
+    entry.level,
+    entry.code,
+    entry.updateId ?? "",
+    entry.message,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+/** expo-updates' own log, newest first; it covers the launch checks the app does not run itself. */
+const readUpdatesLog = async (): Promise<Updates.UpdatesLogEntry[]> => {
+  const entries = await Updates.readLogEntriesAsync(LOG_MAX_AGE_MS).catch(
+    (): Updates.UpdatesLogEntry[] => [],
+  );
+  return entries.sort((a, b) => b.timestamp - a.timestamp);
+};
+
+const useUpdatesLog = () => {
+  const [entries, setEntries] = useState<readonly Updates.UpdatesLogEntry[]>(
+    [],
+  );
+  const reload = useCallback(() => readUpdatesLog().then(setEntries), []);
+  useEffect(() => {
+    void readUpdatesLog().then(setEntries);
+  }, []);
+  return { entries, reload };
+};
+
+/** Advanced, Over-the-air updates: what the phone runs, which channel it follows, its last check and expo-updates' log. */
+export function OtaUpdatesScreen() {
+  const { t } = useTranslation();
+  return (
+    <AppScreen route={{ kind: "advancedOtaUpdates" }}>
+      {otaUpdatesEnabled() ? (
+        <OtaUpdatesStatus />
+      ) : (
+        <Notice
+          title={t("otaUpdatesOff")}
+          description={t("otaUpdatesOffHint")}
+        />
+      )}
+    </AppScreen>
+  );
+}
+
+function OtaUpdatesStatus() {
+  const { t, lang } = useTranslation();
+  const copyText = useCopyText();
+  const updates = Updates.useUpdates();
+  const log = useUpdatesLog();
+  const [channel, setChannel] = useState(followedOtaChannel);
+  const [lastCheck, setLastCheck] = useState<Updates.UpdateCheckResult | null>(
+    null,
+  );
+  const pendingUpdateId = updates.isUpdatePending
+    ? updates.downloadedUpdate?.updateId
+    : undefined;
+  const takeUpdate = useTakeOtaUpdate(pendingUpdateId);
+  const busy = updates.isChecking || updates.isDownloading;
+
+  const checkNow = async () => {
+    setLastCheck(await fetchOtaUpdate());
+    await log.reload();
+  };
+  const follow = (next: OtaChannel) => {
+    followOtaChannel(next);
+    setChannel(next);
+    void checkNow();
+  };
+
+  const stateText = updates.isChecking
+    ? t("otaStateChecking")
+    : updates.isDownloading
+      ? `${t("otaStateDownloading")} ${Math.round((updates.downloadProgress ?? 0) * 100)} %`
+      : updates.checkError || updates.downloadError
+        ? `${t("otaStateFailed")}: ${(updates.downloadError ?? updates.checkError)?.message ?? ""}`
+        : updates.isUpdatePending
+          ? t("otaStatePending")
+          : updates.isUpdateAvailable
+            ? t("otaStateAvailable")
+            : updates.lastCheckForUpdateTimeSinceRestart
+              ? t("otaStateUpToDate")
+              : undefined;
+  const lastCheckReason =
+    lastCheck && "reason" in lastCheck ? lastCheck.reason : undefined;
+  const runningId = Updates.isEmbeddedLaunch
+    ? t("otaRunningEmbedded")
+    : (Updates.updateId?.slice(0, 8) ?? "");
+  const serverUrl = Constants.expoConfig?.updates?.url ?? "";
+  const report = JSON.stringify(
+    {
+      channel,
+      buildChannel: Updates.channel,
+      runtimeVersion: Updates.runtimeVersion,
+      updateId: Updates.updateId,
+      isEmbeddedLaunch: Updates.isEmbeddedLaunch,
+      createdAt: Updates.createdAt?.toISOString(),
+      commit: appCommit,
+      serverUrl,
+      checkAutomatically: Updates.checkAutomatically,
+      isEmergencyLaunch: Updates.isEmergencyLaunch,
+      emergencyLaunchReason: Updates.emergencyLaunchReason,
+      launchDurationMs: Updates.launchDuration,
+      lastCheckAt: updates.lastCheckForUpdateTimeSinceRestart?.toISOString(),
+      lastCheck,
+      checkError: updates.checkError?.message,
+      downloadError: updates.downloadError?.message,
+      availableUpdateId: updates.availableUpdate?.updateId,
+      downloadedUpdateId: updates.downloadedUpdate?.updateId,
+      isUpdatePending: updates.isUpdatePending,
+      log: log.entries.map(formatLogEntry),
+    },
+    null,
+    2,
+  );
+
+  return (
+    <Stack gap="$xl">
+      {Updates.isEmergencyLaunch ? (
+        <Notice
+          tone="warning"
+          title={t("otaEmergencyLaunch")}
+          description={Updates.emergencyLaunchReason ?? undefined}
+        />
+      ) : null}
+      <Section grouped title={t("otaStatus")}>
+        <ListRow
+          title={t("otaRunning")}
+          value={runningId}
+          description={[
+            appCommit,
+            Updates.createdAt
+              ? formatDateTime(Updates.createdAt.getTime(), lang)
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          testID="ota-running"
+          onPress={
+            Updates.updateId
+              ? () => void copyText(Updates.updateId ?? "")
+              : undefined
+          }
+          chevron={false}
+        />
+        <ListRow
+          title={t("otaRuntimeVersion")}
+          description={Updates.runtimeVersion ?? ""}
+          testID="ota-runtime-version"
+          onPress={() => void copyText(Updates.runtimeVersion ?? "")}
+          chevron={false}
+        />
+        <ListRow
+          title={t("otaServer")}
+          description={serverUrl}
+          testID="ota-server"
+        />
+        <ListRow
+          title={t("otaLastCheck")}
+          value={
+            updates.lastCheckForUpdateTimeSinceRestart
+              ? formatDateTime(
+                  updates.lastCheckForUpdateTimeSinceRestart.getTime(),
+                  lang,
+                )
+              : t("otaNotCheckedYet")
+          }
+          description={[stateText, lastCheckReason].filter(Boolean).join(" · ")}
+          testID="ota-last-check"
+        />
+      </Section>
+      <Section grouped>
+        <ListRow
+          icon="RefreshCcw"
+          title={t("otaCheckNow")}
+          testID="ota-check"
+          trailing={busy ? <Spinner /> : null}
+          disabled={busy}
+          onPress={() => void checkNow()}
+        />
+        {updates.isUpdatePending ? (
+          <ListRow
+            icon="Download"
+            title={t("otaInstallNow")}
+            testID="ota-install"
+            trailing={takeUpdate.applying ? <Spinner /> : null}
+            disabled={takeUpdate.applying}
+            onPress={takeUpdate.take}
+          />
+        ) : null}
+        <ListRow
+          icon="Copy"
+          title={t("otaCopyReport")}
+          testID="ota-copy-report"
+          onPress={() => void copyText(report)}
+        />
+      </Section>
+      <Section grouped title={t("otaChannel")}>
+        {OTA_CHANNELS.map((option) => (
+          <ListRow
+            key={option}
+            title={option}
+            selected={channel === option}
+            testID={`ota-channel-${option}`}
+            onPress={() => follow(option)}
+          />
+        ))}
+      </Section>
+      <Text variant="caption" color="$colorMuted">
+        {t("otaChannelHint")}
+      </Text>
+      <Section title={t("otaLog")}>
+        <CodeBlock testID="ota-log">
+          {log.entries.length > 0
+            ? log.entries.map(formatLogEntry).join("\n")
+            : t("otaLogEmpty")}
+        </CodeBlock>
+      </Section>
+    </Stack>
+  );
+}

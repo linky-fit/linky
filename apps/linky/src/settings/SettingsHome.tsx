@@ -68,6 +68,7 @@ const OPENS = {
     "advancedInspector",
     "advancedInspectorTimeline",
     "advancedPushDebug",
+    "advancedOtaUpdates",
     "cashuTokens",
     "cashuToken",
     "cashuTokenNew",

@@ -277,6 +277,12 @@ export const routes = {
     "settings",
   ),
   advancedPushDebug: route("/advanced/push-debug", {}, "pushDebug", "settings"),
+  advancedOtaUpdates: route(
+    "/advanced/ota-updates",
+    {},
+    "otaUpdates",
+    "settings",
+  ),
   mints: route("/advanced/mints", {}, "mints", "settings"),
   mintNew: route("/advanced/mints/new", {}, "mintAdd", "settings"),
   mint: route(
@@ -554,6 +560,7 @@ const upKindOf = (kind: DestinationKind): DestinationKind | null => {
     case "evoluServers":
       return "settings";
     case "advancedInspector":
+    case "advancedOtaUpdates":
       return "advanced";
     case "advancedInspectorTimeline":
     case "advancedPushDebug":
