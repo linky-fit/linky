@@ -52,9 +52,10 @@ import { LinkyEvoluSchema } from "./linkyEvoluSchema";
  * stores the mutations queued in one microtask as one transaction.
  *
  * An owner counts as synced once a route of it finished a clean sync round in
- * Evolu's sync state (`completeAt !== null`) and every table read so far was
- * loaded afresh after that: sync state and query refreshes reach the page on
- * separate channels, in either order.
+ * Evolu's sync state (`completeAt !== null`) and, when the history changed
+ * since the reads were loaded, every table read so far is loaded afresh after
+ * that: sync state and query refreshes reach the page on separate channels, in
+ * either order.
  */
 
 export type LinkyEvolu = AppOwnerEvolu<typeof LinkyEvoluSchema>;
@@ -167,13 +168,13 @@ export type EvoluDbTrace =
       readonly queryMs: number;
       /** Turning Evolu's rows into the port's; 0 when the result was mapped before. */
       readonly mapMs: number;
-      /** Loaded with `cache: false` because an owner finished syncing since the query last loaded. */
+      /** Loaded with `cache: false` because a finished sync round found new history since the query last loaded. */
       readonly uncached: boolean;
     }
   | {
       readonly _tag: "SyncGeneration";
       readonly generation: number;
-      /** The owners whose finished sync round started this generation. */
+      /** The owners whose finished sync round found new history and started this generation. */
       readonly owners: ReadonlyArray<OwnerId>;
       /** Uncached reloads the previous generation caused. */
       readonly uncachedReloads: number;
@@ -612,36 +613,69 @@ export const createEvoluShardDb = (
         }),
     });
 
+  // Every change a sync round stores adds a history row; `ts` catches rowid reuse.
+  const historyHeadQuery = rawQuery(
+    kyselySql<{ readonly rev: number; readonly ts: Uint8Array }>`(select
+      rowid as "rev", "timestamp" as "ts"
+      from "evolu_history"
+      order by rowid desc
+      limit 1)`,
+    "historyHead",
+  );
+  /** The newest history row as SQLite holds it now, or `null` when unknown. */
+  const loadHistoryHead = async (): Promise<string | null> => {
+    try {
+      const [row] = await evolu.loadQuery(historyHeadQuery, { cache: false });
+      return row === undefined ? "" : `${String(row.rev)}/${String(row.ts)}`;
+    } catch {
+      return null;
+    }
+  };
+
   const readable = new Set<OwnerId>();
   const usedOwnerCounts = new Map<OwnerId, number>();
   const syncListeners = new Set<() => void>();
-  let absorbScheduled = false;
+  // Every read loads after this, so until the head moves past it no read is stale.
+  let knownHead: Promise<string | null> = hasEvoluRelay
+    ? loadHistoryHead()
+    : Promise.resolve(null);
+  let absorbing = false;
   const pendingCompletedOwners = (): ReadonlyArray<OwnerId> =>
     completedOwners(syncState.get(), evolu.name).filter(
       (ownerId) =>
         !readable.has(ownerId) &&
         (usedOwnerCounts.size === 0 || usedOwnerCounts.has(ownerId)),
     );
+  const advanceGeneration = (owners: ReadonlyArray<OwnerId>): void => {
+    syncGeneration += 1;
+    onTrace?.({
+      _tag: "SyncGeneration",
+      generation: syncGeneration,
+      owners,
+      uncachedReloads,
+    });
+    uncachedReloads = 0;
+    freshAtCurrentGen.clear();
+    inFlightFresh.clear();
+  };
+  /**
+   * Sync state and query refreshes reach the page on separate channels, so a
+   * completed owner becomes readable only after an uncached look at the
+   * history: a round that stored nothing leaves every cached read valid.
+   */
   const absorbCompletedOwners = (): void => {
-    if (absorbScheduled) return;
-    if (pendingCompletedOwners().length === 0) return;
-    absorbScheduled = true;
-    queueMicrotask(() => {
-      absorbScheduled = false;
-      const completed = pendingCompletedOwners();
-      if (completed.length === 0) return;
+    if (absorbing) return;
+    const completed = pendingCompletedOwners();
+    if (completed.length === 0) return;
+    absorbing = true;
+    const head = loadHistoryHead();
+    void Promise.all([knownHead, head]).then(([before, after]) => {
+      knownHead = head;
+      if (after === null || after !== before) advanceGeneration(completed);
       for (const ownerId of completed) readable.add(ownerId);
-      syncGeneration += 1;
-      onTrace?.({
-        _tag: "SyncGeneration",
-        generation: syncGeneration,
-        owners: completed,
-        uncachedReloads,
-      });
-      uncachedReloads = 0;
-      freshAtCurrentGen.clear();
-      inFlightFresh.clear();
+      absorbing = false;
       for (const listener of syncListeners) listener();
+      absorbCompletedOwners();
     });
   };
   if (hasEvoluRelay) {

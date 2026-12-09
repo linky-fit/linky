@@ -90,6 +90,10 @@ interface Recorded {
 const fakeEvolu = () => {
   const mutations: Recorded[] = [];
   let rows: ReadonlyArray<Row> = [];
+  let historyHead = 0;
+  let headLoads = 0;
+  let headHeld: Promise<void> | null = null;
+  let releaseHead = () => {};
   let held: Recorded[] | null = null;
   const fresh: string[] = [];
   const mutation =
@@ -109,6 +113,13 @@ const fakeEvolu = () => {
     name,
     loadQuery: (query, options) => {
       const { sql } = sqliteQueryStringToSqliteQuery(query);
+      if (sql.includes(`from "evolu_history"`)) {
+        headLoads += 1;
+        const head = [
+          { id: "", rev: historyHead, ts: new Uint8Array([historyHead]) },
+        ];
+        return (headHeld ?? Promise.resolve()).then(() => head);
+      }
       if (options?.cache === false) fresh.push(sql);
       return Promise.resolve(rows);
     },
@@ -133,6 +144,21 @@ const fakeEvolu = () => {
     seed: (next: ReadonlyArray<Row>) => {
       rows = next;
     },
+    /** A change stored in the history, as a sync round or a write adds one. */
+    storeChange: () => {
+      historyHead += 1;
+    },
+    headLoads: () => headLoads,
+    /** Holds every history-head load until `releaseHead`. */
+    holdHead: () => {
+      headHeld = new Promise((resolve) => {
+        releaseHead = () => {
+          headHeld = null;
+          resolve();
+        };
+      });
+    },
+    releaseHead: () => releaseHead(),
     hold: () => {
       held = [];
     },
@@ -344,7 +370,7 @@ describe("evolu shard db", () => {
     expect(heard).toEqual(["synced"]);
   });
 
-  it("loads a table afresh lazily on the next read after an owner completes, without eager scans", async () => {
+  it("loads a table afresh lazily on the next read after a round that stored changes, without eager scans", async () => {
     const fake = fakeEvolu();
     const syncState = syncStore();
     const db = open(fake.runtime, { syncState });
@@ -353,6 +379,7 @@ describe("evolu shard db", () => {
     await Effect.runPromise(db.readTable("contact"));
     expect(fake.fresh).toEqual([]);
 
+    fake.storeChange();
     syncState.set(stateWith([owner.id]));
     await settle();
     expect(db.isOwnerSynced(owner.id)).toBe(true);
@@ -366,7 +393,58 @@ describe("evolu shard db", () => {
     expect(fake.fresh).toHaveLength(1);
   });
 
-  it("traces each read and each cache generation with the owners that started it and the reloads the previous one caused", async () => {
+  it("reports a completed round only once its history check settled, so every read after the report is fresh", async () => {
+    const fake = fakeEvolu();
+    const syncState = syncStore();
+    const db = open(fake.runtime, { syncState });
+    const owner = testAppOwner();
+    const heard: string[] = [];
+    db.subscribeOwnerSync(() => heard.push("synced"));
+    await Effect.runPromise(db.readTable("contact"));
+
+    fake.holdHead();
+    fake.storeChange();
+    syncState.set(stateWith([owner.id]));
+    await settle();
+    // Evolu reports the round complete; the adapter has not, and serves the cache as before the round.
+    expect(db.isOwnerSynced(owner.id)).toBe(false);
+    expect(heard).toEqual([]);
+    await Effect.runPromise(db.readTable("contact"));
+    expect(fake.fresh).toEqual([]);
+
+    fake.releaseHead();
+    await settle();
+    expect(db.isOwnerSynced(owner.id)).toBe(true);
+    expect(heard).toEqual(["synced"]);
+    await Effect.runPromise(db.readTable("contact"));
+    expect(fake.fresh).toEqual(['select * from "contact"']);
+  });
+
+  it("keeps cached reads when completed rounds stored nothing", async () => {
+    const fake = fakeEvolu();
+    const syncState = syncStore();
+    const traces: EvoluDbTrace[] = [];
+    const db = open(fake.runtime, {
+      syncState,
+      onTrace: (trace) => traces.push(trace),
+    });
+    const owners = [testAppOwner(), testAppOwner(2), testAppOwner(3)];
+    await Effect.runPromise(db.readTable("contact"));
+
+    for (const [index] of owners.entries()) {
+      syncState.set(stateWith(owners.slice(0, index + 1).map(({ id }) => id)));
+      await settle();
+    }
+    expect(owners.every(({ id }) => db.isOwnerSynced(id))).toBe(true);
+    await Effect.runPromise(db.readTable("contact"));
+
+    expect(fake.fresh).toEqual([]);
+    expect(traces.filter(({ _tag }) => _tag === "SyncGeneration")).toEqual([]);
+    // One baseline plus one look per completion.
+    expect(fake.headLoads()).toBe(1 + owners.length);
+  });
+
+  it("traces each read and each cache generation with the owners whose round stored changes and the reloads the previous one caused", async () => {
     const fake = fakeEvolu();
     const syncState = syncStore();
     const traces: EvoluDbTrace[] = [];
@@ -376,9 +454,11 @@ describe("evolu shard db", () => {
     });
     const [first, second] = [testAppOwner(), testAppOwner(2)];
     await Effect.runPromise(db.readTable("contact"));
+    fake.storeChange();
     syncState.set(stateWith([first.id]));
     await settle();
     await Effect.runPromise(db.readTable("contact"));
+    fake.storeChange();
     syncState.set(stateWith([first.id, second.id]));
     await settle();
 
@@ -557,7 +637,14 @@ const sqliteEvolu = () => {
         row.keysetId ?? null,
         row.mint ?? null,
       );
-  return { db: open(runtime), insert, loaded };
+  return {
+    db: createEvoluShardDb(runtime, {
+      syncState: syncStore(),
+      hasEvoluRelay: false,
+    }),
+    insert,
+    loaded,
+  };
 };
 
 describe("evolu shard db filtered reads over SQLite", () => {
@@ -1079,6 +1166,56 @@ const waitFor = async (
 };
 
 describe("evolu shard db subscriptions over real Evolu SQLite", () => {
+  it("reloads reads after a completed round only once the history holds a change they have not seen", async () => {
+    const harness = createRealEvoluHarness();
+    try {
+      const appOwner = testAppOwner(41);
+      const shard = deriveShardOwner(appOwner, ["contacts", 0]);
+      const instance = await harness.openInstance({ appOwner });
+      const syncState = syncStore();
+      const traces: EvoluDbTrace[] = [];
+      const db = createEvoluShardDb(
+        { ...instance.evolu, name },
+        {
+          syncState,
+          hasEvoluRelay: true,
+          onTrace: (trace) => traces.push(trace),
+        },
+      );
+      const contactNames = async () =>
+        (await Effect.runPromise(db.readTable("contact"))).map(
+          (row) => row.name,
+        );
+      const generations = () =>
+        traces.filter(({ _tag }) => _tag === "SyncGeneration").length;
+      expect(await contactNames()).toEqual([]);
+
+      syncState.set(stateWith([appOwner.id]));
+      await waitFor(() => db.isOwnerSynced(appOwner.id));
+      expect(generations()).toBe(0);
+
+      // Any stored change moves the history head, as a sync round's would.
+      await Effect.runPromise(
+        instance.db.mutate([
+          {
+            kind: "upsert",
+            table: "contact",
+            owner: shard,
+            row: { id: createIdFromString("contact/c1"), name: "Ada" },
+          },
+        ]),
+      );
+      syncState.set(stateWith([appOwner.id, shard.id]));
+      await waitFor(() => db.isOwnerSynced(shard.id));
+      expect(generations()).toBe(1);
+      expect(await contactNames()).toEqual(["Ada"]);
+
+      await instance.dispose();
+    } finally {
+      await harness.dispose();
+    }
+  });
+
   it("notifies and refreshes reads when a synced change arrives with an older timestamp", async () => {
     const relay = createInMemoryRelay();
     const baseTime = 1_700_000_050_000;
