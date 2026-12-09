@@ -1,6 +1,6 @@
 import type { AppOwner, OwnerId, ShardOwner, Owner } from "@evolu/common";
 import { createIdFromString, deriveShardOwner } from "@evolu/common";
-import { Clock, Effect, Schema, Semaphore } from "effect";
+import { Clock, Duration, Effect, Schema, Semaphore } from "effect";
 import {
   forgottenIndexes,
   visibleIndexes,
@@ -331,6 +331,57 @@ export interface BackgroundSubscribeBatch {
   readonly onBatchSubscribed?: (owners: ReadonlyArray<OwnerId>) => void;
 }
 
+/** Why the store reconciled which owners it syncs. */
+export type ReconcileTrigger = "start" | "pointers" | "rotation" | "forget";
+
+/**
+ * What the store did and how long it took, for diagnostics; only a store
+ * created with `onTrace` builds these.
+ */
+export type StoreTrace =
+  | {
+      readonly _tag: "ReconcileSync";
+      readonly trigger: ReconcileTrigger;
+      readonly hydrated: boolean;
+      /** Whether it synced only the owners that block hydration. */
+      readonly priorityOnly: boolean;
+      readonly owners: number;
+      readonly ms: number;
+    }
+  | {
+      readonly _tag: "RowsRead";
+      readonly scope: string;
+      readonly table: string;
+      /** Rows the database returned for the table, every shard included. */
+      readonly sqlRows: number;
+      /** One copy per id from the visible shards. */
+      readonly merged: number;
+      readonly live: number;
+      readonly mergeMs: number;
+      readonly ms: number;
+    }
+  | { readonly _tag: "RepairStarted" }
+  | {
+      readonly _tag: "RepairProbed";
+      readonly scope: string;
+      readonly index: number;
+      readonly owner: OwnerId;
+      readonly holdsRows: boolean;
+      readonly ms: number;
+    }
+  | {
+      readonly _tag: "RepairFinished";
+      readonly moved: number;
+      readonly ms: number;
+    }
+  | { readonly _tag: "WriteHeld"; readonly ms: number }
+  | {
+      readonly _tag: "UsageRead";
+      readonly scope: string;
+      readonly owner: OwnerId;
+      readonly ms: number;
+    };
+
 export interface ShardStoreOptions<
   S extends CoreSchema,
   R extends ScopeRegistry<keyof S & string>,
@@ -350,6 +401,8 @@ export interface ShardStoreOptions<
    * Evolu queues from stalling the UI on accounts with dozens of shards.
    */
   readonly backgroundSubscribe?: BackgroundSubscribeBatch;
+  /** Hears a `StoreTrace` for each reconciliation, table read, pointer repair step, held write and usage read. */
+  readonly onTrace?: (trace: StoreTrace) => void;
 }
 
 const HYDRATION_NEWEST_SHARDS = 2;
@@ -404,7 +457,18 @@ export const createShardStore = <
 >(
   options: ShardStoreOptions<S, R>,
 ): ShardStore<S, R> => {
-  const { db, appOwner, scopes } = options;
+  const { db, appOwner, scopes, onTrace } = options;
+  /** Runs `effect`, then hands its result and duration to `trace` when tracing. */
+  const traced = <A, E, Req>(
+    effect: Effect.Effect<A, E, Req>,
+    trace: (result: A, ms: number) => StoreTrace,
+  ): Effect.Effect<A, E, Req> =>
+    onTrace === undefined
+      ? effect
+      : Effect.map(Effect.timed(effect), ([took, result]) => {
+          onTrace(trace(result, Math.round(Duration.toMillis(took))));
+          return result;
+        });
   const retainedFrom = new Map<string, number>();
   const persistedRetention = new Map<string, number>();
   const initialized = new Set<string>();
@@ -626,9 +690,31 @@ export const createShardStore = <
     );
 
   const rows = <T extends keyof S & string>(scope: string, table: T) =>
-    Effect.map(shardCopies(scope, table), ({ copies }) =>
-      copies.filter(isLive),
-    );
+    onTrace === undefined
+      ? Effect.map(shardCopies(scope, table), ({ copies }) =>
+          copies.filter(isLive),
+        )
+      : Effect.map(
+          Effect.timed(Effect.all([visibleShards(scope), db.readTable(table)])),
+          ([took, [shards, all]]) => {
+            const mergeStart = performance.now();
+            const live = mergeShardRows(all, indexByOwner(shards));
+            const result = live.filter(isLive);
+            onTrace({
+              _tag: "RowsRead",
+              scope,
+              table,
+              sqlRows: all.length,
+              merged: live.length,
+              live: result.length,
+              mergeMs: Math.round(performance.now() - mergeStart),
+              ms: Math.round(
+                Duration.toMillis(took) + performance.now() - mergeStart,
+              ),
+            });
+            return result;
+          },
+        );
 
   const visibleNewestFirst = <C extends Columns>(
     shards: ReadonlyArray<Shard>,
@@ -1049,17 +1135,33 @@ export const createShardStore = <
   const hydrationListeners = new Set<() => void>();
   let watchingHydration = false;
 
-  const reconcileSync = (): Effect.Effect<void> =>
-    Effect.map(visibleShardsByScope(), (perScope) => {
-      syncActive = true;
-      const priority = blockingOwners(perScope);
-      if (isHydrated || priority.every((owner) => db.isOwnerSynced(owner.id))) {
-        applyUsedOwners(currentSyncOwners(perScope), priority);
-        return;
-      }
-      applyUsedOwners(priority, priority);
-      watchHydration();
-    });
+  const reconcile = (trigger: ReconcileTrigger): Effect.Effect<void> =>
+    traced(
+      Effect.map(visibleShardsByScope(), (perScope) => {
+        syncActive = true;
+        const priority = blockingOwners(perScope);
+        if (
+          isHydrated ||
+          priority.every((owner) => db.isOwnerSynced(owner.id))
+        ) {
+          applyUsedOwners(currentSyncOwners(perScope), priority);
+          return false;
+        }
+        applyUsedOwners(priority, priority);
+        watchHydration();
+        return true;
+      }),
+      (priorityOnly, ms) => ({
+        _tag: "ReconcileSync",
+        trigger,
+        hydrated: isHydrated,
+        priorityOnly,
+        owners: usedOwners.size,
+        ms,
+      }),
+    ).pipe(Effect.asVoid);
+
+  const reconcileSync = (): Effect.Effect<void> => reconcile("start");
 
   // Retention waits for hydration: before it, a fresh device's windows are provisional.
   const checkHydration: Effect.Effect<boolean> = Effect.gen(function* () {
@@ -1117,7 +1219,11 @@ export const createShardStore = <
   );
 
   const beforeWrite: Effect.Effect<void> = options.holdWritesUntilHydrated
-    ? whenHydrated
+    ? Effect.suspend(() =>
+        isHydrated
+          ? Effect.void
+          : traced(whenHydrated, (_, ms) => ({ _tag: "WriteHeld", ms })),
+      )
     : Effect.void;
 
   const scopeNames = Object.keys(scopes).filter(
@@ -1136,7 +1242,7 @@ export const createShardStore = <
       yield* writePointer(scope, index, nowMs);
       pendingIndex.set(scope, index);
       rotatedLocallyAtMs.set(scope, nowMs);
-      yield* reconcileSync();
+      yield* reconcile("rotation");
     });
 
   const isRotating = (scope: string): boolean => {
@@ -1173,6 +1279,19 @@ export const createShardStore = <
 
   /** Syncs the shard's owner until the scope closes and tells whether it holds rows. */
   const probeHoldsRows = (scope: string, index: number) =>
+    traced(
+      probeShard(scope, index),
+      (holdsRows, ms): StoreTrace => ({
+        _tag: "RepairProbed",
+        scope,
+        index,
+        owner: shardOwner(scope, index).id,
+        holdsRows,
+        ms,
+      }),
+    );
+
+  const probeShard = (scope: string, index: number) =>
     Effect.gen(function* () {
       const owner = shardOwner(scope, index);
       yield* Effect.acquireRelease(
@@ -1212,10 +1331,16 @@ export const createShardStore = <
   > =>
     Effect.gen(function* () {
       yield* whenHydrated;
-      const repairs = yield* Effect.forEach(
-        scopeNames.filter(isRotating),
-        repairPointer,
-        { concurrency: "unbounded" },
+      onTrace?.({ _tag: "RepairStarted" });
+      const repairs = yield* traced(
+        Effect.forEach(scopeNames.filter(isRotating), repairPointer, {
+          concurrency: "unbounded",
+        }),
+        (all, ms): StoreTrace => ({
+          _tag: "RepairFinished",
+          moved: all.filter((repair) => repair !== null).length,
+          ms,
+        }),
       );
       return repairs.filter((repair) => repair !== null);
     });
@@ -1229,7 +1354,15 @@ export const createShardStore = <
         return { rotated: false, reason: "fixed" };
       const rule = scopeDefinition.rotation;
       const active = yield* activeOwner(scope);
-      const usage = yield* db.ownerUsage(active.id);
+      const usage = yield* traced(
+        db.ownerUsage(active.id),
+        (_, ms): StoreTrace => ({
+          _tag: "UsageRead",
+          scope,
+          owner: active.id,
+          ms,
+        }),
+      );
       if (usage.bytes < rule.maxBytes && usage.mutations < rule.maxMutations)
         return { rotated: false, reason: "belowThreshold" };
       const pointer = yield* readPointer(scope);
@@ -1285,7 +1418,7 @@ export const createShardStore = <
           usedOwners.delete(owner.id);
           const deleted = yield* Effect.result(db.deleteOwner(owner));
           if (deleted._tag === "Failure") {
-            yield* reconcileSync();
+            yield* reconcile("forget");
             for (const listener of visibilityListeners) listener();
             return yield* Effect.fail(deleted.failure);
           }
@@ -1349,7 +1482,7 @@ export const createShardStore = <
   ): (() => void) => {
     const seen = new Map<string, number>();
     const check = Effect.gen(function* () {
-      yield* reconcileSync();
+      yield* reconcile("pointers");
       const pointers = yield* db.readTable("shardPointer");
       for (const scope of scopeNames) {
         if (definition(scope).owner === "app") continue;

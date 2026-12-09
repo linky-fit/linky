@@ -5,6 +5,7 @@ import {
   type ShardDb,
   type ShardStore,
   type ShardRetention,
+  type StoreTrace,
 } from "../core";
 import type { LinkyDbSchema } from "./schema";
 import { linkyScopes, type LinkyScopes } from "./scopes";
@@ -19,6 +20,7 @@ export const createLinkyStore = (
     readonly retention?: ShardRetention;
     readonly holdWritesUntilHydrated?: boolean;
     readonly backgroundSubscribe?: BackgroundSubscribeBatch;
+    readonly onTrace?: (trace: StoreTrace) => void;
   } = {},
 ): LinkyStore =>
   createShardStore<LinkyDbSchema, LinkyScopes>({
@@ -30,4 +32,5 @@ export const createLinkyStore = (
     ...(options.backgroundSubscribe
       ? { backgroundSubscribe: options.backgroundSubscribe }
       : {}),
+    ...(options.onTrace ? { onTrace: options.onTrace } : {}),
   });

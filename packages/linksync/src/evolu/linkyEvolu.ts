@@ -24,12 +24,14 @@ import {
   type BackgroundSubscribeBatch,
   type PointerRepair,
   type ShardRotation,
+  type StoreTrace,
 } from "../core";
 import type { LinkyScope, LinkyScopes, LinkyStore } from "../model";
 import { makeEvoluRelaySettings } from "./evoluRelaySettings";
 import {
   createEvoluShardDb,
   type AppliedWrite,
+  type EvoluDbTrace,
   type EvoluRuntime,
   type FailedWrite,
   type LinkyEvolu,
@@ -126,6 +128,8 @@ export type LinkyEvoluEvent =
       }>;
     }
   | { readonly _tag: "ShardPointerRepairFailed"; readonly error: unknown }
+  /** Only with `trace`: what the store and its database adapter did, with timings. */
+  | { readonly _tag: "Trace"; readonly trace: StoreTrace | EvoluDbTrace }
   | {
       readonly _tag: "UserRelaysMigrated";
       readonly legacyServerUrls: ReadonlyArray<string>;
@@ -391,6 +395,7 @@ export const openLinkyStore = async (
     backgroundSubscribe,
     onOwnerDeleted,
     onEvent,
+    trace = false,
   }: {
     readonly syncState: ReadonlyStore<SyncState | null>;
     readonly kv: KeyValueStorage;
@@ -405,9 +410,16 @@ export const openLinkyStore = async (
       listener: (ownerId: OwnerId) => void,
     ) => () => void;
     readonly onEvent?: (event: LinkyEvoluEvent) => void;
+    /** Reports a `Trace` event for every reconciliation, read, cache generation, pointer repair step, held write and usage read. */
+    readonly trace?: boolean;
   },
 ): Promise<LinkyStore> => {
   const owner = evolu.appOwner;
+  const onTrace =
+    trace && onEvent
+      ? (event: StoreTrace | EvoluDbTrace) =>
+          onEvent({ _tag: "Trace", trace: event })
+      : undefined;
   const key = (scope: string) =>
     `linky.shards.retainedFrom.${owner.id}.${scope}`;
   if (onEvent) reportSyncFailures(syncState, evolu.name, onEvent);
@@ -421,6 +433,7 @@ export const openLinkyStore = async (
       onWriteFailed: (write) => onEvent?.({ _tag: "WriteFailed", write }),
       onWriteApplied: (write) => onEvent?.({ _tag: "WriteApplied", write }),
       onReadSlow: (read) => onEvent?.({ _tag: "ReadSlow", read }),
+      ...(onTrace ? { onTrace } : {}),
     }),
     owner,
     {
@@ -428,6 +441,7 @@ export const openLinkyStore = async (
       scopes,
       hasEvoluRelay,
       memoryOnly,
+      ...(onTrace ? { onTrace } : {}),
       ...(backgroundSubscribe
         ? {
             backgroundSubscribe: {

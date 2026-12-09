@@ -41,6 +41,7 @@ export type {
   CoreSchema,
   ForgottenShard,
   PointerRepair,
+  ReconcileTrigger,
   RotationOutcome,
   RowWrite,
   Shard,
@@ -49,4 +50,5 @@ export type {
   ShardRetention,
   ShardStore,
   ShardStoreOptions,
+  StoreTrace,
 } from "./shardStore";

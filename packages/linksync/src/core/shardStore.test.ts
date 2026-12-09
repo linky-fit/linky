@@ -8,7 +8,11 @@ import {
   type ToySchema,
 } from "../testing/toy";
 import { ShardDbError } from "./ShardDb";
-import { createShardStore, shardPointerId } from "./shardStore";
+import {
+  createShardStore,
+  shardPointerId,
+  type StoreTrace,
+} from "./shardStore";
 
 const note = (id: string, title = `title ${id}`) => ({ id, title });
 
@@ -866,5 +870,70 @@ describe("shard store", () => {
     expect(run(store.forget("chats"))).toEqual([{ scope: "chats", index: 0 }]);
     expect(run(db.readTable("chat"))).toEqual([]);
     expect(run(store.forget("chats"))).toEqual([]);
+  });
+
+  describe("traces", () => {
+    it("reports merged reads, each reconciliation with its trigger, and usage reads", async () => {
+      const traces: StoreTrace[] = [];
+      const { store } = toyStore(testAppOwner(), {
+        onTrace: (trace) => traces.push(trace),
+      });
+      run(store.insert("notes", "note", note("a")));
+      run(store.insert("notes", "note", note("b")));
+      run(store.remove("notes", "note", "b"));
+      run(store.rotate("notes"));
+      run(store.update("notes", "note", "a", { title: "renamed" }));
+      traces.length = 0;
+
+      run(store.rows("notes", "note"));
+      expect(traces).toContainEqual(
+        expect.objectContaining({
+          _tag: "RowsRead",
+          scope: "notes",
+          table: "note",
+          sqlRows: 3,
+          merged: 2,
+          live: 1,
+        }),
+      );
+
+      run(store.reconcileSync());
+      const stop = store.followPointers(() => {});
+      await new Promise((resolve) => setTimeout(resolve));
+      stop();
+      expect(
+        traces.flatMap((trace) =>
+          trace._tag === "ReconcileSync" ? [trace.trigger] : [],
+        ),
+      ).toEqual(["start", "pointers"]);
+
+      run(store.maybeRotate("notes"));
+      expect(traces).toContainEqual(
+        expect.objectContaining({
+          _tag: "UsageRead",
+          scope: "notes",
+          owner: store.shardOwner("notes", 1).id,
+        }),
+      );
+    });
+
+    it("reports how long a write waited for hydration", async () => {
+      const traces: StoreTrace[] = [];
+      const { db, store, appOwner } = toyStore(testAppOwner(), {
+        holdSync: true,
+        holdWritesUntilHydrated: true,
+        onTrace: (trace) => traces.push(trace),
+      });
+      run(store.reconcileSync());
+      const write = Effect.runPromise(
+        store.insert("chats", "chat", { id: "c1", text: "hi" }),
+      );
+      db.finishSync(appOwner.id);
+      for (const owner of run(store.syncOwners())) db.finishSync(owner.id);
+      await write;
+      expect(traces.filter((trace) => trace._tag === "WriteHeld")).toHaveLength(
+        1,
+      );
+    });
   });
 });

@@ -126,6 +126,8 @@ export const reportLinkyEvoluEvent = (event: LinkyEvoluEvent): void => {
         },
       ]);
       return;
+    case "Trace":
+      return;
     case "ReadSlow":
       reportInspectorRows([
         {
