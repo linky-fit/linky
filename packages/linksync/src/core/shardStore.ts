@@ -1,6 +1,7 @@
 import type { AppOwner, OwnerId, ShardOwner, Owner } from "@evolu/common";
-import { createIdFromString, deriveShardOwner } from "@evolu/common";
+import { createIdFromString } from "@evolu/common";
 import { Clock, Duration, Effect, Schema, Semaphore } from "effect";
+import { deriveShardOwner } from "./owner";
 import {
   forgottenIndexes,
   visibleIndexes,
