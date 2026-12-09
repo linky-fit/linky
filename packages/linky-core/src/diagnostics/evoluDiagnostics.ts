@@ -477,7 +477,7 @@ export const diagLinkstrEvent = (event: InspectorEvent): void => {
   }
 };
 
-const LINKY_SCOPES = Object.keys(linkyScopes).filter(
+export const LINKY_SCOPES = Object.keys(linkyScopes).filter(
   (scope): scope is LinkyScope => Object.hasOwn(linkyScopes, scope),
 );
 

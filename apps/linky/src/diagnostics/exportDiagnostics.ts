@@ -1,3 +1,4 @@
+import type { SyncState } from "@evolu/common/local-first";
 import {
   diagnosticsEntries,
   diagnosticsEnabled,
@@ -9,7 +10,14 @@ import {
   gatesShown,
   measureSubscribedQueries,
 } from "@linky-fit/linky-core/diagnostics/evoluDiagnostics";
-import { readField } from "@linky-fit/linky-core/utils/unknown";
+import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
+import { dumpEvoluDatabase } from "@linky-fit/linky-core/diagnostics/evoluDump";
+import {
+  getUnknownErrorMessage,
+  readField,
+} from "@linky-fit/linky-core/utils/unknown";
+import type { LinkyStore } from "@linky-fit/linksync";
+import type { LinkyEvolu } from "@linky-fit/linksync/evolu";
 import { Platform } from "react-native";
 import { appCommit } from "../platform/buildInfo";
 import { appConfig } from "../platform/config";
@@ -47,22 +55,53 @@ const startupTiming = (): unknown => {
   }
 };
 
-/** Saves the diagnostics log and its summaries as one JSON file, the way the inspector log is saved. */
-export const exportEvoluDiagnostics = async (title: string): Promise<void> => {
+/** Saves the diagnostics log and a redacted dump of the local database as one JSON file, the way the inspector log is saved. */
+export const exportEvoluDiagnostics = async ({
+  evolu,
+  store,
+  syncState,
+  relayUrls,
+  kv,
+  title,
+}: {
+  readonly kv: KeyValuePort;
+  readonly evolu: LinkyEvolu;
+  readonly store: LinkyStore;
+  readonly syncState: SyncState | null;
+  readonly relayUrls: ReadonlyArray<string>;
+  readonly title: string;
+}): Promise<void> => {
   const startedAt = performance.now();
   const subscribedQueries = await measureSubscribedQueries();
+  const measuredAt = performance.now();
+  const dump = await dumpEvoluDatabase({
+    evolu,
+    store,
+    syncState,
+    relayUrls,
+    kv,
+  }).then(
+    (value) => ({ value, error: null }),
+    (error: unknown) => ({
+      value: null,
+      error: getUnknownErrorMessage(error, "dump failed"),
+    }),
+  );
   const { entries, dropped } = diagnosticsEntries();
+  const exportedAt = new Date().toISOString();
   const text = JSON.stringify({
     format: "linky-evolu-diagnostics/1",
     meta: {
       platform: Platform.OS,
       version: appConfig.appVersion,
       commit: appCommit,
-      exportedAt: new Date().toISOString(),
+      exportedAt,
       recording: diagnosticsEnabled(),
       timeOrigin: performance.timeOrigin,
       startup: startupTiming(),
-      measureMs: Math.round(performance.now() - startedAt),
+      measureMs: Math.round(measuredAt - startedAt),
+      dumpMs: Math.round(performance.now() - measuredAt),
+      dumpError: dump.error,
       droppedEntries: dropped,
     },
     summary: {
@@ -73,6 +112,7 @@ export const exportEvoluDiagnostics = async (title: string): Promise<void> => {
       gates: gatesShown(entries),
     },
     log: entries,
+    dump: dump.value,
   });
   await saveLogFile({
     name: "evolu-diagnostics",
