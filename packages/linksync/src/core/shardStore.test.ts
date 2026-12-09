@@ -54,6 +54,61 @@ describe("shard store", () => {
       expect(visible[0]).toMatchObject({ title: "renamed", ownerId: shard1 });
     });
 
+    it("writes nothing for an update that changes no value, and the whole patch for one that changes any", () => {
+      const { db, store } = toyStore();
+      run(store.insert("notes", "note", { ...note("a"), body: "old" }));
+      const owner = store.shardOwner("notes", 0).id;
+      const mutate = vi.spyOn(db, "mutate");
+
+      run(
+        store.update("notes", "note", "a", { title: "title a", body: "old" }),
+      );
+      run(
+        store.write("notes", "note", [
+          { kind: "update", id: "a", patch: { title: "title a" } },
+        ]),
+      );
+      expect(mutate).not.toHaveBeenCalled();
+      expect(run(db.ownerUsage(owner)).mutations).toBe(1);
+
+      run(
+        store.update("notes", "note", "a", { title: "title a", body: "new" }),
+      );
+      expect(mutate).toHaveBeenCalledOnce();
+      expect(mutate.mock.calls[0]?.[0]).toEqual([
+        expect.objectContaining({
+          kind: "update",
+          row: { id: "a", title: "title a", body: "new" },
+        }),
+      ]);
+    });
+
+    it("leaves a row in its old shard when an update changes nothing, and copies it once one does", () => {
+      const { db, store } = toyStore();
+      run(store.insert("notes", "note", { ...note("a"), body: "old" }));
+      run(store.rotate("notes"));
+      run(store.update("notes", "note", "a", { body: "old" }));
+      expect(run(db.readTable("note"))).toHaveLength(1);
+
+      run(
+        store.write("notes", "note", [
+          { kind: "update", id: "a", patch: { body: "old" } },
+          { kind: "update", id: "a", patch: { body: "new" } },
+        ]),
+      );
+      const shard0 = store.shardOwner("notes", 0).id;
+      const shard1 = store.shardOwner("notes", 1).id;
+      const rows = run(db.readTable("note"));
+      expect(rows.find((row) => row.ownerId === shard0)).toMatchObject({
+        isDeleted: 1,
+      });
+      expect(rows.find((row) => row.ownerId === shard1)).toMatchObject({
+        title: "title a",
+        body: "new",
+        isDeleted: null,
+      });
+    });
+
     it("tombstones a removed row where it lives", () => {
       const { db, store } = toyStore();
       run(store.insert("notes", "note", note("a")));
