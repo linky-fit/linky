@@ -1,7 +1,9 @@
 /**
  * Copies the legacy per-scope owner lanes into the linksync shards on the first
  * launch after the update and, for the grace period (180 days from release
- * 26.9.18), re-copies rows an older app version wrote to a lane. It is the only code allowed to read the
+ * 26.9.18), re-copies rows an older app version wrote to a lane; a returning
+ * device checks the lanes at most once per `LANE_CHECK_INTERVAL_MS`, so the
+ * mirroring below waits for that check too. It is the only code allowed to read the
  * legacy tables (`cashuToken`, `nostrMessage`, `nostrReaction`, `ownerMeta`,
  * the legacy chat columns on `contact`) and the only code that writes back to a
  * lane: it mirrors terminal `cashuProof.state = spent` to existing legacy proof
@@ -17,6 +19,7 @@ import {
   type LegacyTokenRow,
 } from "@linky-fit/linkshu";
 import {
+  makeSettingsRepository,
   makeWalletRepository,
   NonEmptyString100,
   type CashuProofId,
@@ -24,6 +27,8 @@ import {
   type Owner,
   type OwnerId,
 } from "@linky-fit/linksync";
+import type { ReadonlyStore } from "@evolu/common";
+import type { SyncRoute, SyncState } from "@evolu/common/local-first";
 import type { LinkyEvolu } from "@linky-fit/linksync/evolu";
 import { RegistryContext } from "@linky-fit/linkstr-react";
 import { Effect, type Layer, ManagedRuntime } from "effect";
@@ -56,10 +61,12 @@ import { getUnknownErrorMessage } from "../../utils/unknown";
 import { legacyProofsToMarkSpent } from "../../lib/legacySpentProofs";
 import {
   deriveLegacyLaneOwners,
+  isLaneCheckDue,
   isLaneGracePeriodActive,
   isLaneMigrationDoneLocally,
   laneIngestKey,
   markLaneMigrationDoneLocally,
+  markLanesChecked,
   markLanesIngested,
   readIngestedLanesKey,
   readLegacyLaneIndexes,
@@ -166,6 +173,18 @@ const ingestLegacyTokensThroughShards = async (
   }
 };
 
+/** The lanes' change count and the ingest key it makes for this device's lanes. */
+interface LaneChanges {
+  readonly key: string;
+  readonly changes: number;
+}
+
+interface LaneIngest extends LaneMigrationReport {
+  readonly changes: number;
+  /** The account's record before this ingest; `null` when none was read or none exists. */
+  readonly recordedChanges: number | null;
+}
+
 const countsByScope = (report: LaneMigrationReport) => {
   const scopes = new Map<
     string,
@@ -196,10 +215,53 @@ const waitForStoreHydration = async (store: LinkyStore): Promise<void> => {
   });
 };
 
+/**
+ * Resolves once, for every owner, a round requested now converged with every
+ * relay it syncs through without skipping a change, so each of them holds the
+ * owner's local history. Never resolves while a relay is unreachable or
+ * refuses the owner.
+ */
+const whenOnEveryRelay = (
+  evolu: LinkyEvolu,
+  syncState: ReadonlyStore<SyncState | null>,
+  ownerIds: ReadonlyArray<OwnerId>,
+): Promise<void> => {
+  const requestedAt = Date.now();
+  for (const ownerId of ownerIds) evolu.requestSync(ownerId);
+  const completed = (route: SyncRoute): boolean =>
+    route.type === "Complete" && route.completeAt > requestedAt;
+  const onRelay = (ownerId: OwnerId): boolean => {
+    const tenant = syncState
+      .get()
+      ?.tenants.find((tenant) => tenant.name === evolu.name);
+    return (
+      tenant?.type === "Active" &&
+      tenant.owners.some(
+        (owner) =>
+          owner.ownerId === ownerId &&
+          owner.type === "Writable" &&
+          owner.routes.length > 0 &&
+          owner.routes.every(completed),
+      )
+    );
+  };
+  return new Promise((resolve) => {
+    let stop = (): void => {};
+    const check = () => {
+      if (!ownerIds.every(onRelay)) return;
+      stop();
+      resolve();
+    };
+    stop = syncState.subscribe(check);
+    check();
+  });
+};
+
 const bootLaneMigration = async (
   { keyValueStore, kv, readSlip39Seed }: LaneMigrationPlatform,
   evolu: LinkyEvolu,
   syncLane: (owner: Owner) => void,
+  onEveryRelay: (ownerIds: ReadonlyArray<OwnerId>) => Promise<void>,
   store: LinkyStore,
   resolveSeed: () => Promise<Bip39Seed>,
   memoryOnly: boolean,
@@ -209,9 +271,11 @@ const bootLaneMigration = async (
   diag("migration.lane.boot", {
     firstRun,
     gracePeriodActive: isLaneGracePeriodActive(Date.now()),
+    checkDue: isLaneCheckDue(kv, Date.now()),
   });
   if (!firstRun) {
     if (!isLaneGracePeriodActive(Date.now())) return;
+    if (!isLaneCheckDue(kv, Date.now())) return;
     // Returning devices already migrated once; keep grace-period lane sync off startup hydration.
     await waitForStoreHydration(store);
     diag("migration.lane.hydrated", { ms: msSince(bootedAt) });
@@ -255,17 +319,56 @@ const bootLaneMigration = async (
     },
   );
 
-  const readIngestKey = async (): Promise<string> => {
+  const readLaneChanges = async (): Promise<LaneChanges> => {
     const [count] = await evolu.loadQuery(
       createLegacyChangeCountQuery(legacyOwnerIds),
       { cache: false },
     );
-    return laneIngestKey(legacyOwnerIds, count?.changes ?? 0);
+    const changes = count?.changes ?? 0;
+    return { key: laneIngestKey(legacyOwnerIds, changes), changes };
+  };
+  const settings = makeSettingsRepository(store);
+  // The account's record lives in the app owner, so it is read only once that synced.
+  const readRecordedChanges = async (): Promise<number | null> => {
+    await waitForStoreHydration(store);
+    return Effect.runPromise(settings.get("legacyLaneChanges"));
+  };
+  const isAboveRecord = async (changes: number): Promise<boolean> =>
+    changes > ((await readRecordedChanges()) ?? 0);
+  // A restore trusting the record skips these scopes, so their shards must reach the relays
+  // first, and so must the lanes, or another device could never hold as many changes.
+  const recordChanges = async (changes: number): Promise<void> => {
+    if (changes === 0 || !(await isAboveRecord(changes))) return;
+    const shards = await Effect.runPromise(
+      Effect.all([
+        store.visibleShards("messages"),
+        store.visibleShards("transactions"),
+      ]),
+    );
+    await onEveryRelay([
+      ...shards.flat().map((shard) => shard.owner.id),
+      ...legacyOwnerIds,
+    ]);
+    if (await isAboveRecord(changes))
+      await Effect.runPromise(settings.set("legacyLaneChanges", changes));
+  };
+  const publishRecord = (changes: number): void => {
+    recordChanges(changes).catch((error: unknown) => {
+      reportAppLog({
+        tag: "evolu.laneMigrationFailed",
+        summary: "Could not record the ingested legacy lanes for the account",
+        payload: { error: getUnknownErrorMessage(error, "unknown") },
+      });
+    });
   };
   let sessionIngestedKey: string | null = memoryOnly
     ? null
     : readIngestedLanesKey(kv);
-  const ingestLanes = async (key: string): Promise<LaneMigrationReport> => {
+  const ingestLanes = async ({
+    key,
+    changes,
+  }: LaneChanges): Promise<LaneIngest> => {
+    const recorded = changes > 0 ? await readRecordedChanges() : null;
     const report = await runLaneToShardMigration({
       store,
       snapshot: await readLegacyLaneSnapshot(evolu),
@@ -277,23 +380,25 @@ const bootLaneMigration = async (
           resolveSeed,
           rows,
         ),
+      alreadyIngested: recorded !== null && changes <= recorded,
     });
     sessionIngestedKey = key;
     if (!memoryOnly) markLanesIngested(kv, key);
-    return report;
+    publishRecord(changes);
+    return { counts: report.counts, changes, recordedChanges: recorded };
   };
 
-  const bootKey = await readIngestKey();
+  const bootChanges = await readLaneChanges();
+  const bootIngest = firstRun || bootChanges.key !== sessionIngestedKey;
   diag("migration.lane.ingestKeyRead", {
-    ingest: firstRun || bootKey !== sessionIngestedKey,
+    ingest: bootIngest,
     ms: msSince(bootedAt),
   });
-  const report =
-    firstRun || bootKey !== sessionIngestedKey
-      ? await ingestLanes(bootKey)
-      : null;
+  const report = bootIngest ? await ingestLanes(bootChanges) : null;
   if (report !== null)
     diag("migration.lane.ingested", { ms: msSince(bootedAt) });
+  // This device ingested these lanes before, possibly on a release that kept no account record.
+  else if (bootChanges.changes > 0) publishRecord(bootChanges.changes);
   if (!memoryOnly) markLaneMigrationDoneLocally(kv);
 
   const markProofSpent = (id: CashuProofId, owner: Owner): Promise<void> =>
@@ -389,18 +494,18 @@ const bootLaneMigration = async (
           indexesKey = nextIndexesKey;
           watchLanes();
         }
-        const key = await readIngestKey();
+        const lanes = await readLaneChanges();
         diag("migration.lane.reingestCheck", {
-          changed: key !== sessionIngestedKey,
+          changed: lanes.key !== sessionIngestedKey,
         });
-        if (key === sessionIngestedKey) continue;
-        const ingested = await ingestLanes(key);
+        if (lanes.key === sessionIngestedKey) continue;
+        const ingested = await ingestLanes(lanes);
         await mirrorSpentProofs();
         emit(
           "LaneGracePeriodReingested",
           "Re-ingested legacy rows received after boot",
           legacyOwnerIds,
-          { counts: ingested.counts },
+          ingested,
         );
       }
     } catch (error: unknown) {
@@ -443,6 +548,7 @@ const bootLaneMigration = async (
     await mirrorSpentProofs();
     // On a first run, ownerMeta may have synced before watchLanes attached.
     if (firstRun) void reingestLateRows();
+    else markLanesChecked(kv, Date.now());
   }
 
   const shardOwnerIds = (await Effect.runPromise(store.syncOwners())).map(
@@ -482,7 +588,7 @@ const bootLaneMigration = async (
       firstRun,
       durationMs,
       gracePeriodActive,
-      counts: report.counts,
+      ...report,
     },
   );
 };
@@ -506,7 +612,7 @@ export const useLaneToShardMigration = (
   // database that never answers still reaches the boot watchdog instead of
   // committing a screen that cannot progress.
   const store = useLinkyStore();
-  const { evolu, hasEvoluRelay, memoryOnly } = useOpenedEvolu();
+  const { evolu, hasEvoluRelay, memoryOnly, run } = useOpenedEvolu();
   const registry = React.useContext(RegistryContext);
   const [migrating, setMigrating] = React.useState(
     () => memoryOnly || !isLaneMigrationDoneLocally(platform.kv),
@@ -533,10 +639,13 @@ export const useLaneToShardMigration = (
     const syncLane = (owner: Owner) => {
       if (hasEvoluRelay) evolu.useOwner(owner);
     };
+    const onEveryRelay = (ownerIds: ReadonlyArray<OwnerId>) =>
+      whenOnEveryRelay(evolu, run.deps.syncState, ownerIds);
     bootRun ??= bootLaneMigration(
       platform,
       evolu,
       syncLane,
+      onEveryRelay,
       store,
       resolveSeed,
       memoryOnly,
@@ -554,7 +663,7 @@ export const useLaneToShardMigration = (
     return () => {
       cancelled = true;
     };
-  }, [evolu, hasEvoluRelay, memoryOnly, platform, registry, store]);
+  }, [evolu, hasEvoluRelay, memoryOnly, platform, registry, run, store]);
 
   return migrating;
 };

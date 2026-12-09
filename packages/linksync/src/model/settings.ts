@@ -25,6 +25,8 @@ const settingSchemas = {
   cashIntent: Schema.Literals(["offer", "want"]),
   /** The currency codes the user pays bank transfers in for their contacts; absent until set or carried over from the profile status. */
   proxyPaymentCurrencies: Schema.fromJsonString(Schema.Array(Schema.String)),
+  /** How many legacy lane changes a device had copied into the shards when it last ingested them; removal gate in linky-core/src/react/migrations/AGENTS.md. */
+  legacyLaneChanges: Schema.FiniteFromString,
 };
 
 export type SettingKey = keyof typeof settingSchemas;

@@ -19,12 +19,20 @@
 // the app owner syncs, and Evolu's last-writer-wins would let that write
 // replace the account's real values on every device.
 //
+// Once a relay holds the message and transaction shards it wrote, it records
+// the change count it ingested in the synced `legacyLaneChanges` setting. A device whose lanes hold no more changes than
+// that leaves the forgettable scopes alone: it sees only their newest shards,
+// so rows an earlier ingest put in older shards would look missing, be copied
+// again and rotate the shared pointer on every restore.
+//
 // This module is the only caller of the old lane derivation.
 
 import {
   activeNostrIdentityId,
   laneOwnerFromMnemonic,
   directConversationIdFor,
+  keepNewest,
+  linkyScopes,
   linkyTableColumns,
   NonEmptyString100,
   settingIdFor,
@@ -111,6 +119,31 @@ export const readIngestedLanesKey = (kv: KeyValuePort): string | null =>
 
 export const markLanesIngested = (kv: KeyValuePort, key: string): void =>
   kv.setItem(LANES_INGESTED_STORAGE_KEY, key);
+
+export const LANES_CHECKED_AT_STORAGE_KEY = "linky.laneMigration.checkedAt.v1";
+/**
+ * How often a returning device derives, syncs and watches the lanes in the
+ * grace period. Late lane rows still arrive within it: any device's check or
+ * a restore ingests what the account's recorded count does not cover.
+ */
+export const LANE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+export const readLanesCheckedAtMs = (kv: KeyValuePort): number | null => {
+  const stored = Number(kv.getItem(LANES_CHECKED_AT_STORAGE_KEY));
+  return Number.isFinite(stored) && stored > 0 ? stored : null;
+};
+
+export const isLaneCheckDue = (kv: KeyValuePort, nowMs: number): boolean => {
+  const checkedAtMs = readLanesCheckedAtMs(kv);
+  return (
+    checkedAtMs === null ||
+    nowMs < checkedAtMs ||
+    nowMs - checkedAtMs >= LANE_CHECK_INTERVAL_MS
+  );
+};
+
+export const markLanesChecked = (kv: KeyValuePort, nowMs: number): void =>
+  kv.setItem(LANES_CHECKED_AT_STORAGE_KEY, String(nowMs));
 
 export const isLaneGracePeriodActive = (nowMs: number): boolean =>
   nowMs < LANE_MIGRATION_RELEASED_AT_MS + LANE_MIGRATION_GRACE_PERIOD_MS;
@@ -387,6 +420,12 @@ export interface LaneMigrationInput {
   readonly snapshot: LegacyLaneSnapshot;
   /** The owners whose rows are legacy: the derived lanes plus the app owner. */
   readonly legacyOwnerIds: ReadonlySet<string>;
+  /**
+   * The account records an ingest of at least as many lane changes as this
+   * device holds, so the scopes it sees only partly (messages, transactions)
+   * are skipped; the scopes it sees whole are still compared row by row.
+   */
+  readonly alreadyIngested: boolean;
   /** linkshu's `Tokens.ingestLegacyRows` over the shard wallet; called only with rows. */
   readonly ingestLegacyTokens: (
     rows: ReadonlyArray<LegacyTokenRow>,
@@ -415,7 +454,7 @@ const nonNull = <A>(values: ReadonlyArray<A | null>): ReadonlyArray<A> =>
 
 /**
  * Ingests the snapshot into the shards and reports what happened. Safe to
- * run on every boot: rows already in a shard with the same or a newer
+ * run on every boot: rows already in a visible shard with the same or a newer
  * `updatedAt` are left alone.
  */
 export const runLaneToShardMigration = ({
@@ -423,6 +462,7 @@ export const runLaneToShardMigration = ({
   snapshot,
   legacyOwnerIds,
   ingestLegacyTokens,
+  alreadyIngested,
 }: LaneMigrationInput): Promise<LaneMigrationReport> =>
   Effect.runPromise(
     Effect.gen(function* () {
@@ -432,6 +472,8 @@ export const runLaneToShardMigration = ({
         table: T,
         candidates: ReadonlyArray<Row<LinkyDbSchema[T]> | null>,
       ) => {
+        if (alreadyIngested && keepNewest(linkyScopes[scope]) !== Infinity)
+          return Effect.void;
         const rows = nonNull(candidates);
         return Effect.map(store.ingest(scope, table, rows), ({ ingested }) => {
           counts.push({

@@ -211,12 +211,14 @@ const setup = (dbOptions: { readonly holdSync?: boolean } = {}) => {
       laneA.id,
       laneB.id,
     ]),
+    alreadyIngested = false,
   ) =>
     runLaneToShardMigration({
       store,
       snapshot: { ...emptySnapshot, ...snapshot },
       legacyOwnerIds,
       ingestLegacyTokens,
+      alreadyIngested,
     });
   const rows = <T extends "contact" | "conversation" | "message" | "reaction">(
     scope: "contacts" | "messages",
@@ -487,6 +489,37 @@ describe("runLaneToShardMigration", () => {
     );
     await run({ contacts: [laterEdit] });
     expect(rows("contacts", "contact")[0]?.name).toBe("Edited on shard");
+  });
+
+  it("leaves the forgettable scopes alone on a fresh device once the account recorded the lanes as ingested", async () => {
+    // A fresh device keeps only the newest 4 message and transaction shards, not the older ones an earlier ingest filled.
+    const { run, store, rows } = setup();
+    for (let rotation = 0; rotation < 4; rotation += 1) {
+      await Effect.runPromise(store.rotate("messages"));
+      await Effect.runPromise(store.rotate("transactions"));
+    }
+    const peer = contact(laneA);
+    const snapshot = {
+      contacts: [peer],
+      messages: Array.from({ length: 200 }, () => message(laneA, peer.id)),
+      transactions: [transaction(laneA)],
+    };
+    const legacyOwnerIds = new Set([appOwner.id, laneA.id, laneB.id]);
+
+    await run(snapshot, legacyOwnerIds, true);
+
+    expect(rows("messages", "message")).toEqual([]);
+    expect(rows("messages", "conversation")).toEqual([]);
+    expect(Effect.runSync(store.rows("transactions", "transaction"))).toEqual(
+      [],
+    );
+    expect(Effect.runSync(store.activeIndex("messages"))).toBe(4);
+    expect(rows("contacts", "contact").map((row) => row.id)).toEqual([peer.id]);
+
+    // Without the record the same rows look missing, are copied again and rotate the shared pointer.
+    await run(snapshot, legacyOwnerIds);
+    expect(rows("messages", "message")).toHaveLength(200);
+    expect(Effect.runSync(store.activeIndex("messages"))).toBe(5);
   });
 
   it("migrates an nsec-only login from the app owner alone", async () => {
