@@ -587,7 +587,10 @@ export const createEvoluShardDb = (
         .selectFrom("evolu_history")
         .select((eb) => [
           eb.fn.count<number>("timestamp").distinct().as("mutations"),
-          eb.fn.sum<number>(eb.fn("length", ["value"])).as("bytes"),
+          // A text value as a blob is its UTF-8 bytes; a number casts through its decimal text.
+          eb.fn
+            .sum<number>(kyselySql`length(cast("value" as blob))`)
+            .as("bytes"),
         ])
         .where("ownerId", "=", ownerIdToOwnerIdBytes(ownerId)),
     );

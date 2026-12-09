@@ -9,7 +9,7 @@ import type {
   Row,
   ShardDb,
 } from "./ShardDb";
-import { copiesMatching, oldestPerValue } from "./ShardDb";
+import { copiesMatching, oldestPerValue, valueBytes } from "./ShardDb";
 
 export interface InMemoryShardDb<S extends DbSchema> extends ShardDb<S> {
   /** Owners currently opted into sync, for asserting the subscribe set. */
@@ -19,9 +19,6 @@ export interface InMemoryShardDb<S extends DbSchema> extends ShardDb<S> {
 }
 
 const rowKey = (ownerId: OwnerId, id: string): string => `${ownerId}/${id}`;
-
-const valueBytes = (value: unknown): number =>
-  value === null || value === undefined ? 0 : String(value).length;
 
 const toSqliteBoolean = (value: boolean): SqliteBoolean => (value ? 1 : 0);
 

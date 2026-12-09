@@ -1,7 +1,6 @@
 import {
   cashuOperationIdFor,
   cashuProofIdFor,
-  linkyScopes,
   type LinkyStore,
   type Mutation,
   type Owner,
@@ -104,19 +103,22 @@ const pastSend = (
   ];
 };
 
+// Releases before the cashu scope rotated at 1000 mutations rotated it at 170, so long-lived wallets carry shards this size.
+const LEGACY_CASHU_SHARD_MUTATIONS = 170;
+
 /**
  * Writes a long-lived wallet's history into the cashu scope: full shards of
- * past sends, rotated as the scope's rule would, without its cooldown.
- * Returns the active shard index.
+ * past sends, as large as the shards such wallets carry, without the
+ * rotation cooldown. Returns the active shard index.
  */
 export const seedCashuHistory = async (
   store: LinkyStore,
   mutate: (mutations: ReadonlyArray<Mutation>) => Effect.Effect<void, Error>,
   history: CashuHistory,
 ): Promise<number> => {
-  const rule = linkyScopes.cashu.rotation;
-  if (rule === null) throw new Error("the cashu scope does not rotate");
-  const sendsPerShard = Math.floor(rule.maxMutations / MUTATIONS_PER_SEND);
+  const sendsPerShard = Math.floor(
+    LEGACY_CASHU_SHARD_MUTATIONS / MUTATIONS_PER_SEND,
+  );
   const startSec = nowSeconds() - history.sends * 3600;
   for (let done = 0; done < history.sends; done += sendsPerShard) {
     if (done > 0) await Effect.runPromise(store.rotate("cashu"));

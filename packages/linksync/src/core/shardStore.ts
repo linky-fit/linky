@@ -19,6 +19,7 @@ import type {
   SystemColumns,
   WriteRow,
 } from "./ShardDb";
+import { valueBytes } from "./ShardDb";
 
 /** One synced row per scope in the app owner: which shard index is active. */
 export type ShardPointerColumns = {
@@ -427,9 +428,7 @@ const columnsOf = (row: Row<Columns>): Columns => ({
 const rowBytes = (row: Row<Columns>): number =>
   Object.entries(columnsOf(row)).reduce(
     (total, [column, value]) =>
-      column === "id" || value === null || value === undefined
-        ? total
-        : total + String(value).length,
+      column === "id" ? total : total + valueBytes(value),
     0,
   );
 
