@@ -22,7 +22,7 @@ import {
 import { OutboxRef } from "./domain";
 import type { OutboxOperation } from "./domain";
 import { AppMessages } from "../appMessages/AppMessages";
-import { Outbox } from "./Outbox";
+import { Outbox, outboxRumorId } from "./Outbox";
 import { OutboxStore } from "./OutboxStore";
 import type { OutboxStoreService } from "./OutboxStore";
 
@@ -117,6 +117,23 @@ describe("Outbox", () => {
     expect(rumors).toHaveLength(1);
     expect(rumors[0]?.id).toBe(receipt.rumorId);
     expect(rumors[0]?.created_at).toBe(sentAt);
+    expect(
+      outboxRumorId(textOp("hello", { clientId, sentAt }), alice.pubkey),
+    ).toBe(receipt.rumorId);
+  });
+
+  it("knows a rumor id before enqueue only once the draft names its client id and send time", () => {
+    const clientId = ClientId.make("client-outbox");
+    const sentAt = UnixSeconds.make(1_700_000_000);
+    expect(
+      outboxRumorId(textOp("hello", { clientId }), alice.pubkey),
+    ).toBeNull();
+    expect(outboxRumorId(textOp("hello", { sentAt }), alice.pubkey)).toBeNull();
+    expect(
+      outboxRumorId(textOp("hello", { clientId, sentAt }), bob.pubkey),
+    ).not.toBe(
+      outboxRumorId(textOp("hello", { clientId, sentAt }), alice.pubkey),
+    );
   });
 
   it("retries invisibly until the transport recovers, one terminal per job", async () => {

@@ -136,6 +136,27 @@ const encodeOperationRumor = (
   }
 };
 
+/**
+ * The rumor id `Outbox.enqueue` gives `operation` when `author` enqueues it,
+ * known before enqueueing once its draft names its `clientId` and `sentAt`;
+ * `null` while either is missing, because enqueue then picks it.
+ */
+export const outboxRumorId = (
+  operation: OutboxOperation,
+  author: Pubkey,
+): RumorId | null => {
+  const { clientId, sentAt } = operation.draft;
+  if (clientId === undefined || sentAt === undefined) return null;
+  return RumorId.make(
+    encodeOperationRumor(
+      normalizeOperation(operation, clientId, sentAt),
+      author,
+      sentAt,
+      clientId,
+    ).id,
+  );
+};
+
 interface OnlineEventTarget {
   addEventListener(type: string, listener: () => void): void;
   removeEventListener(type: string, listener: () => void): void;
