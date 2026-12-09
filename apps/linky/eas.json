@@ -20,6 +20,7 @@
     "nightly": {
       "extends": "base",
       "distribution": "internal",
+      "environment": "production",
       "android": { "buildType": "apk" },
       "env": {
         "RELEASE_CHANNEL": "nightly"

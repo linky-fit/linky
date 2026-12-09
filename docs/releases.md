@@ -46,15 +46,15 @@ Every other push to `main` also starts `release-linky.yml`; it stops after `reso
 
 ### Phone app updates
 
-Production phone builds (`eas build --profile production`) fetch over-the-air JS updates from `ota.linky.fit`, an xprem server built from github.com/kaladivo/xprem, on the `production` channel; `nightly` builds use the `nightly` channel. A build takes only updates for its own runtime version, the fingerprint of its native side, so a change to native code ships as a new build first.
+Phone builds fetch over-the-air JS updates from `ota.linky.fit`, an xprem server built from github.com/kaladivo/xprem, on the channel named after their build profile: `production` or `nightly`. Both profiles take their variables from the EAS `production` environment, as nightly on the web runs against production services. A build takes only updates for its own runtime version, the fingerprint of its native side, so a change to native code ships as a new build first.
 
-The server holds no signing key. `scripts/ota.sh` signs every update and rollback on your machine with `apps/linky/keys/private-key.pem`, the pair of `certs/certificate.pem`. It needs `eoas` built from that fork (the npm one cannot sign) and `eas login`, because it takes the bundle's variables from the EAS `production` environment.
+The server holds no signing key. `scripts/ota.sh` signs every update and rollback on your machine with `apps/linky/keys/private-key.pem`, the pair of `certs/certificate.pem`. It needs `eoas` built from that fork (the npm one cannot sign) and `eas login`, because it takes the bundle's variables from that environment.
 
-From `apps/linky`, on a clean tree at the commit to ship, with an API token of the Linky app from the server's dashboard:
+From `apps/linky`, on a clean tree at the commit to ship, with an API token of the Linky app from the server's dashboard (`nightly` in place of `production` for nightly builds):
 
 ```bash
-EOO_TOKEN=<token> bun run ota publish -m "<what changed>"
-EOO_TOKEN=<token> bun run ota rollback   # back to the bundle built into the app
+EOO_TOKEN=<token> bun run ota publish production -m "<what changed>"
+EOO_TOKEN=<token> bun run ota rollback production   # back to the bundle built into the app
 ```
 
 A new branch serves no phone until the dashboard's Channels page points the channel at it. The dashboard cannot roll back, republish or roll out gradually, since it cannot sign.
