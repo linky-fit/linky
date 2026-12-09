@@ -14,6 +14,7 @@ import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { ListRow, Section, Spinner, Stack } from "@linky-fit/ui";
 import { Effect } from "effect";
 import { useCallback } from "react";
+import { Platform } from "react-native";
 import { AppScreen } from "../navigation/AppScreen";
 import { useCurrentRoute, useNavigate } from "../navigation/navigate";
 import { appDataFiles } from "../platform/appDataFiles";
@@ -113,6 +114,15 @@ export function AdvancedScreen() {
             active={routeKind === "advancedInspector"}
             onPress={() => push({ kind: "advancedInspector" })}
           />
+          {Platform.OS === "web" ? null : (
+            <ListRow
+              icon="Smartphone"
+              title={t("otaUpdates")}
+              testID="open-advancedOtaUpdates"
+              active={routeKind === "advancedOtaUpdates"}
+              onPress={() => push({ kind: "advancedOtaUpdates" })}
+            />
+          )}
           <ListRow
             icon="Cloud"
             title={t("evoluData")}

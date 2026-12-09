@@ -103,6 +103,7 @@ const samples: { [K in DestinationKind]: Destination & { kind: K } } = {
   advancedInspector: { kind: "advancedInspector" },
   advancedInspectorTimeline: { kind: "advancedInspectorTimeline" },
   advancedPushDebug: { kind: "advancedPushDebug" },
+  advancedOtaUpdates: { kind: "advancedOtaUpdates" },
   mints: { kind: "mints" },
   mintNew: { kind: "mintNew" },
   mint: { kind: "mint", id: awkward },

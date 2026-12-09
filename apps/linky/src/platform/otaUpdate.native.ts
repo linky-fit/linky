@@ -3,6 +3,8 @@ import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import * as Updates from "expo-updates";
 import { AppState } from "react-native";
 
+type UpdateCheck = Updates.UpdateCheckResult;
+
 /** A release build that takes over-the-air updates; expo-updates is off in every build that loads its bundle from Metro. */
 export const otaUpdatesEnabled = (): boolean => Updates.isEnabled;
 
@@ -19,9 +21,9 @@ export const reportOtaFailure = (
     payload: { stage, error: errorMessage(error), channel: Updates.channel },
   });
 
-/** Asks the update server for a newer update on this build's channel and downloads it; it applies on the next reload. */
-export const fetchOtaUpdate = async (): Promise<void> => {
-  if (!otaUpdatesEnabled()) return;
+/** Asks the update server for a newer update on this build's channel and downloads it; it applies on the next reload. Null when the check failed or updates are off. */
+export const fetchOtaUpdate = async (): Promise<UpdateCheck | null> => {
+  if (!otaUpdatesEnabled()) return null;
   let stage: "check" | "download" = "check";
   try {
     const check = await Updates.checkForUpdateAsync();
@@ -42,10 +44,10 @@ export const fetchOtaUpdate = async (): Promise<void> => {
         runningUpdateId: Updates.updateId,
       },
     });
-    if (!check.isAvailable && !check.isRollBackToEmbedded) return;
+    if (!check.isAvailable && !check.isRollBackToEmbedded) return check;
     stage = "download";
     const fetched = await Updates.fetchUpdateAsync();
-    if (!fetched.isNew && !fetched.isRollBackToEmbedded) return;
+    if (!fetched.isNew && !fetched.isRollBackToEmbedded) return check;
     reportAppLog({
       tag: "otaUpdate.downloaded",
       summary: fetched.isNew
@@ -58,8 +60,10 @@ export const fetchOtaUpdate = async (): Promise<void> => {
         channel: Updates.channel,
       },
     });
+    return check;
   } catch (error) {
     reportOtaFailure(stage, error);
+    return null;
   }
 };
 
