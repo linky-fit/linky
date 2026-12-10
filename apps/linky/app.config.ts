@@ -162,6 +162,8 @@ const config: ExpoConfig = {
   icon: "./assets/icon.png",
   ios: {
     bundleIdentifier: appId,
+    // Standard algorithms need Apple's export documentation only in France, where Linky is not on sale; selling there makes this true with an ITSEncryptionExportComplianceCode.
+    config: { usesNonExemptEncryption: false },
     // As the Capacitor shell: `orientation: "portrait"` alone also allows upside down on iOS.
     infoPlist: {
       UISupportedInterfaceOrientations: ["UIInterfaceOrientationPortrait"],
