@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-} from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { PanResponder, StyleSheet, View } from "react-native";
 import type {
   GestureResponderEvent,
@@ -115,7 +109,8 @@ export function MessageGestures({
     end?.();
   }, []);
 
-  useEffect(() => {
+  // Cleared during the unmount's commit, before a pending hold can fire on a removed row.
+  useLayoutEffect(() => {
     const timers = holdTimers.current;
     return () => {
       timers.splice(0).forEach(clearTimeout);
