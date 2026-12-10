@@ -56,7 +56,6 @@ describe("applyOutboxResult", () => {
     expect(targets.updateLocalNostrMessage).toHaveBeenCalledWith("row-2", {
       rumorId,
       status: "sent",
-      wrapId: selfWrapId,
     });
     expect(targets.updateLocalNostrReaction).not.toHaveBeenCalled();
   });

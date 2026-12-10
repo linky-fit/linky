@@ -84,7 +84,6 @@ export const applyOutboxResult = (
             ? receipt.editOf
             : receipt.rumorId,
         status: "sent",
-        wrapId: receipt.selfCopy.wrapId,
       });
       return;
     case "MessageDeletionReceipt":

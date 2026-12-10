@@ -112,8 +112,8 @@ export const makeChatWrites = ({
   readonly conversations: ConversationsRepository;
   readonly unknownSenders: UnknownSendersRepository;
 }): ChatWrites => {
-  // An update issued right after an insert (the send flow stamps the rumor
-  // id on its pending row) must find the row.
+  // One write at a time, so an update finds a row inserted just before it
+  // and skips what an earlier update wrote (a send's echo and outbox result).
   let writeQueue: Promise<void> = Promise.resolve();
   let queuedWrites = 0;
   const queueWrite: ChatWrites["queueWrite"] = (what, effect) => {
