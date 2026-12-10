@@ -13,6 +13,7 @@ import {
   MessageContextMenu,
   Sheet,
   duration,
+  type MeasureMessageContextMenuAnchor,
   type MessageContextMenuAction,
   type MessageContextMenuAnchor,
 } from "@linky-fit/ui";
@@ -38,6 +39,7 @@ export interface MessageActionsProps {
   /** Where a long press found the message; the web's context menu gives none and opens a sheet. */
   readonly lifted: {
     readonly anchor: MessageContextMenuAnchor;
+    readonly measureReturnAnchor?: MeasureMessageContextMenuAnchor | undefined;
     readonly outgoing: boolean;
     readonly preview: ReactNode;
   } | null;
@@ -46,6 +48,8 @@ export interface MessageActionsProps {
   readonly onOpenCatalog: () => void;
   /** The lifted copy covers the message, which can leave its own place. */
   readonly onLift?: (() => void) | undefined;
+  /** The overlay is fading away for an immediate action, so the underlying message can reappear. */
+  readonly onReleaseLift?: (() => void) | undefined;
   readonly onClose: () => void;
   readonly onCopy: () => void;
   readonly onDelete: () => void;
@@ -59,13 +63,21 @@ export interface MessageActionsProps {
 /** What a message allows: react, reply, edit, share and save an attachment, copy, delete; a long press lifts the message with them, the web's context menu opens them in a sheet. */
 export function MessageActions(props: MessageActionsProps) {
   const { t } = useTranslation();
-  const { canReplyOrReact, fileActions, lifted, onLift, onClose } = props;
+  const {
+    canReplyOrReact,
+    fileActions,
+    lifted,
+    onLift,
+    onReleaseLift,
+    onClose,
+  } = props;
   const actions: MessageContextMenuAction[] = [
     ...(canReplyOrReact
       ? [
           {
             icon: "Reply" as const,
             label: t("chatReplyAction"),
+            immediate: true,
             onPress: props.onReply,
           },
         ]
@@ -75,6 +87,7 @@ export function MessageActions(props: MessageActionsProps) {
           {
             icon: "Pencil" as const,
             label: t("chatEditAction"),
+            immediate: true,
             onPress: props.onEdit,
           },
         ]
@@ -116,6 +129,7 @@ export function MessageActions(props: MessageActionsProps) {
     return (
       <MessageContextMenu
         anchor={lifted.anchor}
+        measureReturnAnchor={lifted.measureReturnAnchor}
         side={lifted.outgoing ? "end" : "start"}
         preview={lifted.preview}
         backdrop={renderBlur}
@@ -136,6 +150,7 @@ export function MessageActions(props: MessageActionsProps) {
         }
         actions={actions}
         onLift={onLift}
+        onReleaseLift={onReleaseLift}
         onClose={onClose}
       />
     );

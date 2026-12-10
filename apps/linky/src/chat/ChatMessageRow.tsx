@@ -30,10 +30,12 @@ import {
   IconButton,
   MessageBubble,
   MessageLink,
+  MessageTimeReserve,
   Pill,
   Row,
   Stack,
   Text,
+  type MeasureMessageContextMenuAnchor,
   type MessageContextMenuAnchor,
 } from "@linky-fit/ui";
 import {
@@ -44,9 +46,9 @@ import {
   type ComponentRef,
   type ReactNode,
 } from "react";
-import { Keyboard, Platform, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { PrivateFileBubble } from "../files/PrivateFileBubble";
-import { liftHaptic } from "../platform/haptics";
+import { liftHaptic, replyArmHaptic } from "../platform/haptics";
 import { PrivateImageBubble } from "../files/PrivateImageBubble";
 import { SharedListingCard } from "../collaboration/SharedListingCard";
 import { LinkPreviewCard } from "./LinkPreviewCard";
@@ -89,9 +91,12 @@ export interface ChatRowActions {
   onOpenActions: (
     message: LocalNostrMessage,
     anchor?: MessageContextMenuAnchor,
+    measureReturnAnchor?: MeasureMessageContextMenuAnchor,
   ) => void;
   onReact: (message: LocalNostrMessage, emoji: string) => void;
   onReply: (message: LocalNostrMessage) => void;
+  onSwipeStart?: (() => void) | undefined;
+  onSwipeEnd?: (() => void) | undefined;
   onOpenNpubContact: (npub: string) => void;
   onAddNpubContacts: (npubs: ReadonlyArray<string>, messageId: string) => void;
   onCycleDisplayUnit: (() => void) | undefined;
@@ -251,13 +256,16 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     );
   };
 
-  const inlineContent = (content: string): ReactNode => {
+  const inlineSegments = (
+    textContent: string,
+  ): { readonly segments: ReactNode[]; readonly hasInlinePill: boolean } => {
     const segments: ReactNode[] = [];
+    let hasInlinePill = false;
     let cursor = 0;
-    for (const match of content.matchAll(INLINE_ENTITY_PATTERN)) {
+    for (const match of textContent.matchAll(INLINE_ENTITY_PATTERN)) {
       const text = match[0];
       const start = match.index;
-      if (start > cursor) segments.push(content.slice(cursor, start));
+      if (start > cursor) segments.push(textContent.slice(cursor, start));
       const link = normalizeMessageLinkMatch(text);
       // A share link such as https://linky.fit/cashu/#<token> carries the token itself.
       const linkToken = link
@@ -267,6 +275,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
         ? normalizeNpubIdentifier(text)
         : null;
       if (link && linkToken) {
+        hasInlinePill = true;
         segments.push(tokenPill(linkToken, `cashu-${start}`, CashuTokenPill));
         if (link.trailingText) segments.push(link.trailingText);
       } else if (link) {
@@ -278,6 +287,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
         if (link.trailingText) segments.push(link.trailingText);
       } else if (npub) {
         const contact = getNpubMessageContactInfo(npub);
+        if (contact) hasInlinePill = true;
         segments.push(
           contact ? (
             <ContactPill
@@ -292,15 +302,58 @@ export const ChatMessageRow = memo(function ChatMessageRow({
         );
       } else {
         const token = getCashuTokenMessageInfo(text);
+        if (token) hasInlinePill = true;
         segments.push(
           token ? tokenPill(token, `cashu-${start}`, CashuTokenPill) : text,
         );
       }
       cursor = start + text.length;
     }
-    if (cursor < content.length) segments.push(content.slice(cursor));
-    return <Text userSelect="text">{segments}</Text>;
+    if (cursor < textContent.length) segments.push(textContent.slice(cursor));
+    return { segments, hasInlinePill };
   };
+
+  const timeText = showTime
+    ? `${formatTime(locale, new Date(createdAtSec * 1000))}${message.isEdited ? ` · ${t("chatEdited")}` : ""}${isPending ? ` · ${t("chatPendingShort")}` : ""}`
+    : "";
+  const isTextLikeBody =
+    !isDeleted &&
+    !viewModel.bankPaymentOfferInfo &&
+    !viewModel.paymentRequestInfo &&
+    !viewModel.declineInfo &&
+    !viewModel.privateImageInfo &&
+    !sharedListing;
+  const standalone =
+    isTextLikeBody && isStandaloneCashuTokenMessage(message.content)
+      ? getCashuTokenMessageInfo(message.content)
+      : null;
+  const isPlainTextBody = isTextLikeBody && !standalone;
+  const hasTrailingBlock = Boolean(
+    previewUrl ||
+    unsavedNpubs.length > 1 ||
+    contactsGroupAssignment?.messageId === message.id,
+  );
+  const plainTextParsed = isPlainTextBody
+    ? inlineSegments(message.content)
+    : null;
+  const useTimeOverlay = Boolean(
+    plainTextParsed &&
+    !plainTextParsed.hasInlinePill &&
+    !hasTrailingBlock &&
+    (showTime || viewModel.isSeen),
+  );
+  const useTimeBelow = Boolean(
+    viewModel.paymentRequestInfo ||
+    viewModel.bankPaymentOfferInfo ||
+    viewModel.privateImageInfo ||
+    sharedListing ||
+    hasTrailingBlock ||
+    plainTextParsed?.hasInlinePill,
+  );
+
+  const inlineContent = (textContent: string): ReactNode => (
+    <Text userSelect="text">{inlineSegments(textContent).segments}</Text>
+  );
 
   const body = (): ReactNode => {
     if (isDeleted)
@@ -439,11 +492,21 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           ) : null}
         </Stack>
       );
-    const standalone = isStandaloneCashuTokenMessage(message.content)
-      ? getCashuTokenMessageInfo(message.content)
-      : null;
     if (standalone) return tokenPill(standalone, undefined, CashuTokenAmount);
-    return inlineContent(message.content);
+    const { segments } = plainTextParsed ?? inlineSegments(message.content);
+    return (
+      <Text
+        userSelect="text"
+        {...(Platform.OS !== "web" && useTimeOverlay
+          ? { "aria-label": message.content }
+          : {})}
+      >
+        {segments}
+        {useTimeOverlay ? (
+          <MessageTimeReserve label={timeText} withIcon={viewModel.isSeen} />
+        ) : null}
+      </Text>
+    );
   };
 
   // An offer row is the offer's state, not a message to reply to or delete.
@@ -452,17 +515,17 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     const node = bubble.current;
     if (Platform.OS === "web" || !node) return actions.onOpenActions(message);
     liftHaptic();
-    const open = () =>
-      node.measureInWindow((x, y, width, height) =>
-        actions.onOpenActions(message, { x, y, width, height }),
+    // Measure at the current position right away so the menu lifts in parallel with keyboard dismissal, then re-measure on close so the preview returns where the message settled.
+    const measureReturn: MeasureMessageContextMenuAnchor = (callback) => {
+      const current = bubble.current;
+      if (!current) return callback(null);
+      current.measureInWindow((x, y, width, height) =>
+        callback(width > 0 && height > 0 ? { x, y, width, height } : null),
       );
-    if (!Keyboard.isVisible()) return open();
-    // The conversation moves down as the keyboard leaves, so the message is measured where it lands.
-    const hidden = Keyboard.addListener("keyboardDidHide", () => {
-      hidden.remove();
-      open();
-    });
-    Keyboard.dismiss();
+    };
+    node.measureInWindow((x, y, width, height) =>
+      actions.onOpenActions(message, { x, y, width, height }, measureReturn),
+    );
   };
   const hoverProps =
     hasActions && Platform.OS === "web"
@@ -506,13 +569,27 @@ export const ChatMessageRow = memo(function ChatMessageRow({
             direction={isOut ? "outgoing" : "incoming"}
             groupPosition={groupPosition}
             pending={isPending}
-            timeBelow={Boolean(
-              viewModel.paymentRequestInfo || viewModel.bankPaymentOfferInfo,
-            )}
+            timeBelow={useTimeBelow}
+            timeOverlay={useTimeOverlay}
             onLongPress={hasActions ? openLifted : undefined}
             onSwipeReply={
               hasActions && viewModel.canReplyOrReact
                 ? () => actions.onReply(message)
+                : undefined
+            }
+            onSwipeArm={
+              hasActions && viewModel.canReplyOrReact
+                ? replyArmHaptic
+                : undefined
+            }
+            onSwipeStart={
+              hasActions && viewModel.canReplyOrReact
+                ? actions.onSwipeStart
+                : undefined
+            }
+            onSwipeEnd={
+              hasActions && viewModel.canReplyOrReact
+                ? actions.onSwipeEnd
                 : undefined
             }
             {...hoverProps}
@@ -536,9 +613,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                       variant="caption"
                       color={isPending ? "$warningText" : "$colorMuted"}
                     >
-                      {formatTime(locale, new Date(createdAtSec * 1000))}
-                      {message.isEdited ? ` · ${t("chatEdited")}` : ""}
-                      {isPending ? ` · ${t("chatPendingShort")}` : ""}
+                      {timeText}
                     </Text>
                   ) : null}
                   {viewModel.isSeen ? (

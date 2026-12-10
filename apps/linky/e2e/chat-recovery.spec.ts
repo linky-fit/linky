@@ -149,7 +149,7 @@ test("chat reaches a peer, edit and reaction survive reload with the service wor
       for (const account of accounts) {
         await account.page.reload();
         await expect(
-          shown(account.page.getByText("Audit smoke edited", { exact: true })),
+          chatMessages(account.page).filter({ hasText: "Audit smoke edited" }),
         ).toBeVisible();
         await expect(
           shown(account.page.getByTestId("message-reactions")).getByRole(

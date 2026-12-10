@@ -1,7 +1,7 @@
 import { useImperativeHandle, useRef } from "react";
 import type { ComponentRef } from "react";
 import type { ReactNode, Ref } from "react";
-import { TextInput } from "react-native";
+import { Keyboard, Platform, TextInput } from "react-native";
 import { getVariableValue, useTheme, View } from "tamagui";
 import { opacity, radius, size, space, typography } from "./tokens";
 
@@ -43,7 +43,27 @@ export function MessageInput({
 }: MessageInputProps) {
   const theme = useTheme();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
-  useImperativeHandle(ref, () => ({ focus: () => input.current?.focus() }), []);
+  useImperativeHandle(
+    ref,
+    () => ({
+      focus: () => {
+        const node = input.current;
+        if (!node) return;
+        // On Android, dismissing the IME with Back leaves the EditText focused; blurring first lets focus() re-open it.
+        if (
+          Platform.OS === "android" &&
+          node.isFocused() &&
+          !Keyboard.isVisible()
+        ) {
+          node.blur();
+          requestAnimationFrame(() => input.current?.focus());
+          return;
+        }
+        node.focus();
+      },
+    }),
+    [],
+  );
   const paddingVertical = (size.control - typography.lineHeight.body) / 2;
   return (
     <View position="relative" opacity={disabled ? opacity.disabled : 1}>

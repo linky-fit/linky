@@ -1,5 +1,12 @@
-import type { ComponentProps, ReactNode } from "react";
-import { Platform, ScrollView, StyleSheet } from "react-native";
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  type ComponentProps,
+  type ComponentRef,
+  type ReactNode,
+} from "react";
+import { Keyboard, Platform, ScrollView, StyleSheet } from "react-native";
 import {
   KeyboardAvoidingView,
   KeyboardChatScrollView,
@@ -36,15 +43,116 @@ export function KeyboardSticky({ children }: { readonly children: ReactNode }) {
   );
 }
 
+export type ChatScrollViewProps = ComponentProps<typeof ScrollView> & {
+  /** Reports KeyboardChatScrollView's synthetic top content inset (dp), which Android applies via native translationY outside Fabric's measureInWindow. */
+  readonly onContentInsetTopChange?: ((top: number) => void) | undefined;
+  /** True while a row's swipe-to-reply owns the touch; disables UIScrollView panning on iOS where Fabric scroll views keep tracking behind child PanResponders. */
+  readonly swipeActive?: boolean | undefined;
+};
+
+const TAP_SLOP = 10;
+const TAP_MAX_MS = 300;
+
 /** An inverted conversation's scroll view: its newest messages lift with a `KeyboardSticky` composer, and a drag down pulls the keyboard away. */
-export function ChatScrollView(props: ComponentProps<typeof ScrollView>) {
+export function ChatScrollView({
+  ref,
+  onContentInsetTopChange,
+  swipeActive,
+  scrollEnabled,
+  onScroll,
+  onScrollBeginDrag,
+  onTouchStart,
+  onTouchEnd,
+  onTouchCancel,
+  ...props
+}: ChatScrollViewProps) {
   const { bottom } = useSafeAreaInsets();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
+  const tap = useRef<{ x: number; y: number; at: number } | null>(null);
+  const lastScroll = useRef({ y: 0, insetTop: 0 });
+  const touchStartY = useRef<number | null>(null);
+  const locked = Platform.OS === "ios" && swipeActive === true;
+  const prevLocked = useRef(false);
+
+  const assignRef = useCallback(
+    (node: ComponentRef<typeof ScrollView> | null) => {
+      scrollRef.current = node;
+      if (typeof ref === "function") ref(node);
+      else if (ref) ref.current = node;
+    },
+    [ref],
+  );
+
+  // Toggling scrollEnabled={false} mid-drag cancels UIScrollView's pan recognizer; settle any tiny pre-claim drift once locked.
+  useLayoutEffect(() => {
+    if (locked && !prevLocked.current && touchStartY.current !== null) {
+      const target = Math.max(
+        touchStartY.current,
+        -lastScroll.current.insetTop,
+      );
+      scrollRef.current?.scrollTo({ y: target, animated: true });
+    } else if (!locked && prevLocked.current) {
+      touchStartY.current = null;
+    }
+    prevLocked.current = locked;
+  }, [locked]);
+
   return (
     <KeyboardChatScrollView
       {...props}
+      ref={assignRef}
       inverted
       offset={bottom}
+      scrollEnabled={scrollEnabled !== false && !locked}
       keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+      // Keep touch moves in empty row space reaching SwipeReply while the keyboard is open; dismiss on a plain tap instead.
+      keyboardShouldPersistTaps="always"
+      onScroll={(event) => {
+        const { contentOffset, contentInset } = event.nativeEvent;
+        lastScroll.current = {
+          y: contentOffset.y,
+          insetTop: contentInset?.top ?? 0,
+        };
+        onScroll?.(event);
+      }}
+      onScrollBeginDrag={(event) => {
+        tap.current = null;
+        onScrollBeginDrag?.(event);
+      }}
+      onTouchStart={(event) => {
+        touchStartY.current = lastScroll.current.y;
+        tap.current = Keyboard.isVisible()
+          ? {
+              x: event.nativeEvent.pageX,
+              y: event.nativeEvent.pageY,
+              at: Date.now(),
+            }
+          : null;
+        onTouchStart?.(event);
+      }}
+      onTouchEnd={(event) => {
+        const start = tap.current;
+        tap.current = null;
+        if (
+          start &&
+          Date.now() - start.at < TAP_MAX_MS &&
+          Math.abs(event.nativeEvent.pageX - start.x) < TAP_SLOP &&
+          Math.abs(event.nativeEvent.pageY - start.y) < TAP_SLOP
+        ) {
+          Keyboard.dismiss();
+        }
+        onTouchEnd?.(event);
+      }}
+      onTouchCancel={(event) => {
+        tap.current = null;
+        onTouchCancel?.(event);
+      }}
+      {...(onContentInsetTopChange
+        ? {
+            onContentInsetChange: (insets: { top: number }) =>
+              onContentInsetTopChange(insets.top),
+          }
+        : {})}
     />
   );
 }

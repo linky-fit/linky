@@ -62,11 +62,20 @@ export const messaging: Section = {
             time={replies === 0 ? undefined : `Replied ${replies}×`}
             onSwipeReply={() => setReplies((count) => count + 1)}
           >
-            Swipe me right with a finger to reply
+            Swipe me right on native to reply
           </UI.MessageBubble>
         </UI.Stack>
       );
     },
+    MessageTimeReserve: () => (
+      <UI.MessageBubble direction="outgoing" time="10:42" timeOverlay>
+        <UI.Text userSelect="text">
+          Inline text with an overlaid timestamp that never wraps outside the
+          bubble.
+          <UI.MessageTimeReserve label="10:42" />
+        </UI.Text>
+      </UI.MessageBubble>
+    ),
     DaySeparator: () => <UI.DaySeparator label="Today" />,
     ReplyPreview: () => (
       <UI.ReplyPreview author="Alex Rivers" body="See you on Saturday." />
