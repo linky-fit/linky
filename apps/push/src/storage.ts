@@ -72,6 +72,7 @@ interface NativeSubscriptionRow {
   id: number;
   platform: NativePushPlatform;
   token: string;
+  dataOnly: number;
 }
 
 interface IdRow {
@@ -93,7 +94,7 @@ const NATIVE_TABLES: SubscriptionTables = {
   association: "native_subscription_pubkeys",
   subscription: "native_subscriptions",
   key: "token",
-  columns: ["token", "platform"],
+  columns: ["token", "platform", "data_only"],
 };
 
 interface ReplaceRemindersParams {
@@ -185,6 +186,7 @@ export class PushStorage {
         token TEXT NOT NULL UNIQUE,
         installation_id TEXT,
         platform TEXT NOT NULL CHECK (platform IN ('android', 'expo')),
+        data_only INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
@@ -240,6 +242,7 @@ export class PushStorage {
     `);
     this.ensureSubscriptionsInstallationIdColumn();
     this.ensureNativeSubscriptionsAllowExpo();
+    this.ensureNativeSubscriptionsDataOnlyColumn();
     this.db.exec(`
       CREATE UNIQUE INDEX IF NOT EXISTS idx_subscriptions_installation_id
       ON subscriptions (installation_id)
@@ -263,14 +266,25 @@ export class PushStorage {
     this.db.exec("ALTER TABLE subscriptions ADD COLUMN installation_id TEXT;");
   }
 
+  private ensureNativeSubscriptionsDataOnlyColumn(): void {
+    const columns = this.db
+      .query<{ name: string }, []>("PRAGMA table_info(native_subscriptions)")
+      .all();
+    if (columns.some((column) => column.name === "data_only")) {
+      return;
+    }
+    this.db.exec(
+      "ALTER TABLE native_subscriptions ADD COLUMN data_only INTEGER NOT NULL DEFAULT 0;",
+    );
+  }
+
   // Databases created before Expo support constrain platform to 'android';
   // SQLite cannot alter a CHECK, so the table is rebuilt.
   private ensureNativeSubscriptionsAllowExpo(): void {
     const table = this.db
-      .query<
-        { sql: string },
-        []
-      >("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'native_subscriptions'")
+      .query<{ sql: string }, []>(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'native_subscriptions'",
+      )
       .get();
     if (table === null || table.sql.includes("'expo'")) {
       return;
@@ -393,6 +407,7 @@ export class PushStorage {
       this.registerAssociations(NATIVE_TABLES, params, [
         device.token,
         device.platform,
+        device.dataOnly ? 1 : 0,
       ]),
     );
   }
@@ -445,10 +460,15 @@ export class PushStorage {
     return groupByPubkey(
       this.getSubscriptionRows<NativeSubscriptionRow>(
         NATIVE_TABLES,
-        "s.platform AS platform, s.token AS token",
+        "s.platform AS platform, s.token AS token, s.data_only AS dataOnly",
         pubkeys,
       ),
-      (row) => ({ id: row.id, platform: row.platform, token: row.token }),
+      (row) => ({
+        id: row.id,
+        platform: row.platform,
+        token: row.token,
+        dataOnly: row.dataOnly === 1,
+      }),
     );
   }
 
@@ -765,10 +785,9 @@ export class PushStorage {
     installationId: string | null,
   ): number | null {
     const byKey = this.db
-      .query<
-        IdRow,
-        [SQLQueryBindings]
-      >(`SELECT id FROM ${tables.subscription} WHERE ${tables.key} = ?`)
+      .query<IdRow, [SQLQueryBindings]>(
+        `SELECT id FROM ${tables.subscription} WHERE ${tables.key} = ?`,
+      )
       .get(key);
     if (byKey !== null) {
       return byKey.id;
@@ -778,10 +797,9 @@ export class PushStorage {
     }
     return (
       this.db
-        .query<
-          IdRow,
-          [string]
-        >(`SELECT id FROM ${tables.subscription} WHERE installation_id = ?`)
+        .query<IdRow, [string]>(
+          `SELECT id FROM ${tables.subscription} WHERE installation_id = ?`,
+        )
         .get(installationId)?.id ?? null
     );
   }
@@ -791,10 +809,9 @@ export class PushStorage {
     subscriptionId: number,
   ): Set<string> {
     const rows = this.db
-      .query<
-        { pubkey: string },
-        [number]
-      >(`SELECT pubkey FROM ${tables.association} WHERE subscription_id = ?`)
+      .query<{ pubkey: string }, [number]>(
+        `SELECT pubkey FROM ${tables.association} WHERE subscription_id = ?`,
+      )
       .all(subscriptionId);
     return new Set(rows.map((row) => row.pubkey));
   }
@@ -845,10 +862,9 @@ export class PushStorage {
     subscriptionId: number,
   ): boolean {
     const remaining = this.db
-      .query<
-        CountRow,
-        [number]
-      >(`SELECT COUNT(*) AS total FROM ${tables.association} WHERE subscription_id = ?`)
+      .query<CountRow, [number]>(
+        `SELECT COUNT(*) AS total FROM ${tables.association} WHERE subscription_id = ?`,
+      )
       .get(subscriptionId);
     if (remaining !== null && remaining.total > 0) {
       return false;

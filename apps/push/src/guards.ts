@@ -244,7 +244,14 @@ function readNativePushSubscription(
     );
   }
 
-  return { platform, token };
+  if (value.dataOnly !== undefined && typeof value.dataOnly !== "boolean") {
+    throw new RequestError(
+      400,
+      "invalid_request",
+      "device.dataOnly must be a boolean",
+    );
+  }
+  return { platform, token, dataOnly: value.dataOnly === true };
 }
 
 function readOwnershipProofs(value: unknown): OwnershipProofInput[] {

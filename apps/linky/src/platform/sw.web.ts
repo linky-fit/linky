@@ -22,12 +22,7 @@ import {
   WrapId,
   WrapInbox,
 } from "@linky-fit/linkstr";
-import type {
-  AppMessageReceived,
-  ChatMessageReceived,
-  RelayUrl,
-  WrapInboxEvent,
-} from "@linky-fit/linkstr";
+import type { RelayUrl, WrapInboxEvent } from "@linky-fit/linkstr";
 import { Effect, Schema } from "effect";
 import {
   createHandlerBoundToURL,
@@ -38,20 +33,13 @@ import { ExpirationPlugin } from "workbox-expiration";
 import { NavigationRoute, registerRoute } from "workbox-routing";
 import { CacheFirst } from "workbox-strategies";
 import { normalizePubkeyHex } from "@linky-fit/linky-core/lib/contactIdentity";
-import { bankPaymentOfferMessageText } from "@linky-fit/proxy-payment";
+import type { OnchainOperator } from "@linky-fit/linky-core/lib/onchainOperator";
+import { getRecurringReminderCopyForLanguage } from "@linky-fit/linky-core/lib/cashuNotificationCopy";
 import {
-  operatorTransferUpdate,
-  type OnchainOperator,
-} from "@linky-fit/linky-core/lib/onchainOperator";
-import { getOnchainTransferUpdateCopyForLanguage } from "@linky-fit/linky-core/lib/onchainTransferPushCopy";
-import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
-import {
-  getBankPaymentReimbursementCopyForLanguage,
-  getChatAttachmentCopyForLanguage,
-  getChatTextNotificationCopyForLanguage,
-  getReceivedMoneyCopyForLanguage,
-  getRecurringReminderCopyForLanguage,
-} from "@linky-fit/linky-core/lib/cashuNotificationCopy";
+  pushedWrapCopy,
+  truncateNotificationBody,
+  type PushedWrapCopy,
+} from "@linky-fit/linky-core/lib/pushedWrapCopy";
 import { getStoredPushContactName } from "./pushContactNamesStorage.web";
 import { appendPushDebugLog, flushPushDebugLog } from "./pushDebugLog.web";
 import { getStoredPushNsec } from "./pushNsecStorage.web";
@@ -108,14 +96,6 @@ interface PushNotificationEnvelope {
   body?: string;
   data?: PushNotificationData;
   title?: string;
-}
-
-interface DecryptedPushMessage {
-  body: string;
-  isCashu: boolean;
-  isPaymentNotice: boolean;
-  /** Null keeps the sender out of the title and the tap, e.g. for on-chain transfer updates. */
-  senderPub: string | null;
 }
 
 function readPushNotificationData(value: unknown): PushNotificationData {
@@ -231,20 +211,20 @@ async function isForOwnIdentity(data: PushNotificationData): Promise<boolean> {
 /** What a push held as far as the worker read it, never its content; undefined `message` when it was not read. */
 function pushKind(
   data: PushNotificationData,
-  message?: DecryptedPushMessage | null,
+  message?: PushedWrapCopy | null,
 ): string {
   if (data.type === RECURRING_REMINDER_TYPE) return "recurringReminder";
   if (message === undefined) return "inbox";
   if (message === null) return "undecrypted";
   if (message.isCashu) return "cashu";
   if (message.isPaymentNotice) return "paymentNotice";
-  return message.senderPub === null ? "onchainTransfer" : "message";
+  return message.senderPubkey === null ? "onchainTransfer" : "message";
 }
 
 async function reportPushOutcome(
   data: PushNotificationData,
   outcome: "shown" | "suppressed" | "dropped",
-  message?: DecryptedPushMessage | null,
+  message?: PushedWrapCopy | null,
 ): Promise<void> {
   if (!serviceWorkerConfig().reportPushOutcomes) return;
   await postClientMessage({
@@ -273,14 +253,6 @@ function readPushEnvelope(value: unknown): PushNotificationEnvelope | null {
       ? { title: value.title }
       : {}),
   };
-}
-
-function truncateNotificationBody(value: string): string {
-  const normalized = value.trim();
-  if (normalized.length <= 140) {
-    return normalized;
-  }
-  return `${normalized.slice(0, 140)}…`;
 }
 
 // The URL carries untrusted chat-derived text: it controls only the body.
@@ -354,104 +326,9 @@ async function fetchWrapInboxEvent(
   }
 }
 
-function buildChatPushMessage(
-  event: ChatMessageReceived,
-): DecryptedPushMessage | null {
-  const { body } = event;
-  if (
-    body._tag === "TokenBody" ||
-    (body._tag === "TextBody" && extractCashuTokenFromText(body.text) !== null)
-  ) {
-    return {
-      body: getReceivedMoneyCopyForLanguage(self.navigator.language),
-      isCashu: true,
-      isPaymentNotice: false,
-      senderPub: event.from,
-    };
-  }
-  if (body._tag === "ImageBody") {
-    return {
-      body: getChatAttachmentCopyForLanguage(
-        self.navigator.language,
-        body.image.fileType === "application/pdf" ? "pdf" : "image",
-      ),
-      isCashu: false,
-      isPaymentNotice: false,
-      senderPub: event.from,
-    };
-  }
-  if (body._tag !== "TextBody") return null;
-  return {
-    body: truncateNotificationBody(
-      getChatTextNotificationCopyForLanguage(
-        self.navigator.language,
-        body.text,
-      ),
-    ),
-    isCashu: false,
-    isPaymentNotice: false,
-    senderPub: event.from,
-  };
-}
-
-function buildOnchainTransferPushMessage(
-  event: AppMessageReceived,
-): DecryptedPushMessage | null {
-  const update = operatorTransferUpdate(
-    event,
-    serviceWorkerConfig().onchainOperator?.pubkey ?? null,
-  );
-  if (update === null) return null;
-  return {
-    body: getOnchainTransferUpdateCopyForLanguage(
-      self.navigator.language,
-      update,
-    ),
-    isCashu: false,
-    isPaymentNotice: false,
-    senderPub: null,
-  };
-}
-
-function buildDecryptedPushMessage(
-  event: WrapInboxEvent,
-): DecryptedPushMessage | null {
-  switch (event._tag) {
-    case "PaymentNoticeReceived":
-      return {
-        body:
-          event.context === "bank_payment_offer"
-            ? getBankPaymentReimbursementCopyForLanguage(
-                self.navigator.language,
-              )
-            : getReceivedMoneyCopyForLanguage(self.navigator.language),
-        isCashu: false,
-        isPaymentNotice: true,
-        senderPub: event.from,
-      };
-    case "BankOfferSnapshotReceived":
-      return {
-        body:
-          event.text ??
-          bankPaymentOfferMessageText(event.amountText, event.status),
-        isCashu: false,
-        isPaymentNotice: false,
-        senderPub: event.from,
-      };
-    case "ChatMessageReceived":
-      return buildChatPushMessage(event);
-    case "AppMessageReceived":
-      return buildOnchainTransferPushMessage(event);
-    // Own-copy confirmations, reactions and dropped wraps fall back to the
-    // caller's generic notification, like every undecryptable push.
-    default:
-      return null;
-  }
-}
-
 async function decryptIncomingMessageBody(
   envelope: PushNotificationEnvelope,
-): Promise<DecryptedPushMessage | null> {
+): Promise<PushedWrapCopy | null> {
   logSw("sw decrypt started", {
     data: envelope.data ?? {},
   });
@@ -491,7 +368,10 @@ async function decryptIncomingMessageBody(
     return null;
   }
 
-  const message = buildDecryptedPushMessage(event);
+  const message = pushedWrapCopy(event, {
+    language: self.navigator.language,
+    operatorPubkey: serviceWorkerConfig().onchainOperator?.pubkey ?? null,
+  });
   if (message === null) {
     logSw("sw decrypt produced no notification copy for routed event", {
       data: envelope.data ?? {},
@@ -504,7 +384,7 @@ async function decryptIncomingMessageBody(
     data: envelope.data ?? {},
     isCashuMessage: message.isCashu,
     isPaymentNotice: message.isPaymentNotice,
-    senderPub: message.senderPub,
+    senderPubkey: message.senderPubkey,
   });
   return message;
 }
@@ -689,7 +569,7 @@ self.addEventListener("push", (event) => {
           ? truncateNotificationBody(envelope.body)
           : "");
       const notificationBody = decryptedMessage?.body ?? fallbackBody;
-      const senderPub = decryptedMessage?.senderPub ?? null;
+      const senderPub = decryptedMessage?.senderPubkey ?? null;
       const senderContactName = senderPub
         ? await getStoredPushContactName(senderPub).catch(() => null)
         : null;

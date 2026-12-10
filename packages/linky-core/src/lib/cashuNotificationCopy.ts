@@ -153,3 +153,15 @@ export const getBankPaymentReimbursementCopyForLanguage = (
   }
   return "Your sats for the bank payment have arrived";
 };
+
+/** The body of a notification about a pushed wrap the device could not read. */
+export const getNewActivityCopyForLanguage = (
+  language: string | null | undefined,
+): string => {
+  const normalized = (language ?? "").trim().toLowerCase();
+  if (normalized.startsWith("cs") || normalized.startsWith("sk"))
+    return "Nová aktivita v Linky";
+  if (normalized.startsWith("de")) return "Neue Aktivität in Linky";
+  if (normalized.startsWith("pt")) return "Nova atividade no Linky";
+  return "New activity in Linky";
+};

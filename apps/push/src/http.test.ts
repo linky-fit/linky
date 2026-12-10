@@ -197,17 +197,40 @@ describe("push HTTP boundaries", () => {
       error: "native_push_unavailable",
     });
 
-    for (const token of ["ExponentPushToken[abc]", "ExpoPushToken[def]"]) {
-      expect((await subscribe({ platform: "expo", token })).status).toBe(200);
-    }
+    expect(
+      (
+        await subscribe({
+          platform: "expo",
+          token: "ExponentPushToken[abc]",
+          dataOnly: "yes",
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (await subscribe({ platform: "expo", token: "ExponentPushToken[abc]" }))
+        .status,
+    ).toBe(200);
+    expect(
+      (
+        await subscribe({
+          platform: "expo",
+          token: "ExpoPushToken[def]",
+          dataOnly: true,
+        })
+      ).status,
+    ).toBe(200);
     expect(
       storage
         .getNativeSubscriptionsForPubkeys([pubkey])
         .get(pubkey)
-        ?.map(({ platform, token }) => ({ platform, token })),
+        ?.map(({ platform, token, dataOnly }) => ({
+          platform,
+          token,
+          dataOnly,
+        })),
     ).toEqual([
-      { platform: "expo", token: "ExponentPushToken[abc]" },
-      { platform: "expo", token: "ExpoPushToken[def]" },
+      { platform: "expo", token: "ExponentPushToken[abc]", dataOnly: false },
+      { platform: "expo", token: "ExpoPushToken[def]", dataOnly: true },
     ]);
 
     expect(

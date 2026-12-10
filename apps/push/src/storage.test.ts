@@ -25,7 +25,7 @@ function webSubscription(endpoint: string): WebPushSubscriptionData {
 }
 
 function nativeDevice(token: string): NativePushSubscriptionData {
-  return { platform: "android", token };
+  return { platform: "android", token, dataOnly: false };
 }
 
 const registerDefaults = {
@@ -292,11 +292,22 @@ describe("PushStorage native platform migration", () => {
       try {
         expect(
           storage.getNativeSubscriptionsForPubkeys([pubkeyA]).get(pubkeyA),
-        ).toEqual([{ id: 7, platform: "android", token: "token-legacy" }]);
+        ).toEqual([
+          {
+            id: 7,
+            platform: "android",
+            token: "token-legacy",
+            dataOnly: false,
+          },
+        ]);
 
         storage.registerNativeSubscription({
           ...registerDefaults,
-          device: { platform: "expo", token: "ExponentPushToken[abc]" },
+          device: {
+            platform: "expo",
+            token: "ExponentPushToken[abc]",
+            dataOnly: false,
+          },
           recipientPubkeys: [pubkeyB],
         });
         expect(nativeTokensFor(storage, pubkeyB)).toEqual([

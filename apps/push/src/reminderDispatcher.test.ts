@@ -80,12 +80,16 @@ describe("ReminderDispatcher", () => {
       });
       storage.registerNativeSubscription({
         ...subscriptionDefaults,
-        device: { platform: "android", token: "token" },
+        device: { platform: "android", token: "token", dataOnly: false },
         recipientPubkeys: [recipient],
       });
       storage.registerNativeSubscription({
         ...subscriptionDefaults,
-        device: { platform: "expo", token: "ExponentPushToken[abc]" },
+        device: {
+          platform: "expo",
+          token: "ExponentPushToken[abc]",
+          dataOnly: false,
+        },
         recipientPubkeys: [recipient],
       });
       storage.replaceReminders({

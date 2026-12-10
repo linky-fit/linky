@@ -21,19 +21,17 @@ interface Phone {
 }
 
 /** The phone: its storage, notification permission, push token and app state. */
-const phone = vi.hoisted(
-  (): Phone => ({
-    items: new Map<string, string>(),
-    os: "android",
-    appState: "active",
-    permission: { granted: true, canAskAgain: true },
-    requestedPermission: { granted: true, canAskAgain: true },
-    token: "ExponentPushToken[first]",
-    channels: new Array<{ id: string; importance: number }>(),
-    scheduled: new Array<Record<string, unknown>>(),
-    events: new Array<{ tag: string; payload: unknown }>(),
-  }),
-);
+const phone = vi.hoisted((): Phone => ({
+  items: new Map<string, string>(),
+  os: "android",
+  appState: "active",
+  permission: { granted: true, canAskAgain: true },
+  requestedPermission: { granted: true, canAskAgain: true },
+  token: "ExponentPushToken[first]",
+  channels: new Array<{ id: string; importance: number }>(),
+  scheduled: new Array<Record<string, unknown>>(),
+  events: new Array<{ tag: string; payload: unknown }>(),
+}));
 
 vi.mock("react-native", () => ({
   AppState: {
@@ -146,7 +144,11 @@ describe("registerNativePushNotifications", () => {
     expect(subscribe).toMatchObject({
       cleanupLegacySubscriptions: true,
       installationId: items.get("linky.push_installation_id"),
-      device: { platform: "expo", token: "ExponentPushToken[first]@project-1" },
+      device: {
+        platform: "expo",
+        token: "ExponentPushToken[first]@project-1",
+        dataOnly: true,
+      },
       recipientPubkeys: [PUBKEY],
     });
     expect(subscribe?.proofs).toEqual([
@@ -155,5 +157,18 @@ describe("registerNativePushNotifications", () => {
     await expect(
       nativePushOps.hasNativePushRegistrationForIdentity?.(NSEC),
     ).resolves.toBe(true);
+  });
+
+  it("leaves an iPhone's pushes to carry their copy for its notification service extension", async () => {
+    phone.os = "ios";
+    try {
+      await registerNativePushNotifications(NSEC);
+      expect(calls("/native/subscribe")[0]?.device).toEqual({
+        platform: "expo",
+        token: "ExponentPushToken[first]@project-1",
+      });
+    } finally {
+      phone.os = "android";
+    }
   });
 });
