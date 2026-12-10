@@ -168,6 +168,15 @@ export interface ShardStore<
     values: ReadonlyArray<string>,
     thenBy: keyof S[T] & string,
   ) => Effect.Effect<ReadonlyArray<Row<S[T]>>>;
+  /** `ShardDb.readHighest` over the visible shards of the scope. */
+  readonly highest: <
+    Scope extends keyof R & string,
+    T extends TableOf<R, Scope>,
+  >(
+    scope: Scope,
+    table: T,
+    column: keyof S[T] & string,
+  ) => Effect.Effect<ReadonlyMap<string, number>>;
   /**
    * Writes the row's columns into the active shard. A tombstone there stays
    * unless `revive` is set, so a row fetched again cannot undo a removal.
@@ -821,6 +830,19 @@ export const createShardStore = <
         values,
         shards.map((shard) => shard.owner.id),
         thenBy,
+      ),
+    );
+
+  const highest = <T extends keyof S & string>(
+    scope: string,
+    table: T,
+    column: keyof S[T] & string,
+  ) =>
+    Effect.flatMap(visibleShards(scope), (shards) =>
+      db.readHighest(
+        table,
+        column,
+        shards.map((shard) => shard.owner.id),
       ),
     );
 
@@ -1560,6 +1582,7 @@ export const createShardStore = <
     copiesOfIds,
     copiesWhere,
     oldestWhere,
+    highest,
     insert: (scope, table, row, options) =>
       Effect.gen(function* () {
         yield* beforeWrite;

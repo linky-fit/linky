@@ -41,6 +41,13 @@ export const makeInMemoryShardDb = <S extends DbSchema>(
 ): InMemoryShardDb<S> => {
   const tables = new Map<string, Map<string, Row<Columns>>>();
   const usage = new Map<OwnerId, { mutations: number; bytes: number }>();
+  let history: Array<{
+    readonly ownerId: OwnerId;
+    readonly table: string;
+    readonly id: string;
+    readonly column: string;
+    readonly value: unknown;
+  }> = [];
   const listeners = new Map<string, Set<() => void>>();
   const used = new Map<OwnerId, number>();
   const synced = new Set<OwnerId>();
@@ -87,6 +94,14 @@ export const makeInMemoryShardDb = <S extends DbSchema>(
     );
     rows.set(key, { ...unset, ...previous, ...columns, ...system });
     recordUsage(mutation.owner.id, mutation.row);
+    for (const [column, value] of Object.entries(columns))
+      history.push({
+        ownerId: mutation.owner.id,
+        table: mutation.table,
+        id: mutation.row.id,
+        column,
+        value,
+      });
   };
 
   const notify = (table: string): void => {
@@ -169,11 +184,32 @@ export const makeInMemoryShardDb = <S extends DbSchema>(
     );
   }
 
+  const readHighest = (
+    table: string,
+    column: string,
+    ownerIds: ReadonlyArray<OwnerId>,
+  ): Effect.Effect<ReadonlyMap<string, number>> =>
+    Effect.sync(() => {
+      const owners = new Set(ownerIds);
+      const highest = new Map<string, number>();
+      for (const entry of history)
+        if (
+          entry.table === table &&
+          entry.column === column &&
+          owners.has(entry.ownerId) &&
+          typeof entry.value === "number" &&
+          entry.value > (highest.get(entry.id) ?? -Infinity)
+        )
+          highest.set(entry.id, entry.value);
+      return highest;
+    });
+
   return {
     readTable,
     readCopies,
     readCopiesWhere,
     readOldest,
+    readHighest,
     mutate: (mutations) =>
       Effect.map(Clock.currentTimeMillis, (millis) => {
         const nowIso = new Date(millis).toISOString();
@@ -203,6 +239,7 @@ export const makeInMemoryShardDb = <S extends DbSchema>(
           notify(table);
         }
         usage.delete(ownerId);
+        history = history.filter((entry) => entry.ownerId !== ownerId);
         used.delete(ownerId);
         for (const listener of ownerDeletedListeners) listener(ownerId);
       }),
