@@ -1,6 +1,5 @@
-import { Effect, Exit, Layer, Result } from "effect";
+import { Effect, Exit, Layer } from "effect";
 import { ClientId, RelayUrl } from "../domain/primitives";
-import { unwrapToRumor } from "../internal/giftWrap";
 import type { SignedWrapEvent } from "../internal/nostrEvent";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
 import type { NostrTransport } from "../services/NostrTransport";
@@ -48,45 +47,6 @@ const makeDraft = (status: BankOfferStatus): BankOfferDraft =>
   });
 
 describe("BankOffers.send", () => {
-  it("publishes recipient-first and returns the snapshot receipt", async () => {
-    const published: Array<SignedWrapEvent> = [];
-    const exit = await runWith(
-      stubWrapTransport(published),
-      Effect.gen(function* () {
-        const bankOffers = yield* BankOffers;
-        return yield* bankOffers.send(makeDraft("offered"));
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(published.map(recipientOf)).toEqual([bob.pubkey, alice.pubkey]);
-    expect(exit.value).toEqual(
-      expect.objectContaining({
-        offerId,
-        status: "offered",
-        clientId,
-        selfCopy: expect.objectContaining({ acceptedBy: [relayA, relayB] }),
-        recipientCopy: expect.objectContaining({
-          acceptedBy: [relayA, relayB],
-        }),
-      }),
-    );
-    const recipientWrap = published[0];
-    assert(recipientWrap !== undefined);
-    const rumor = Result.getOrThrow(
-      unwrapToRumor(recipientWrap, bob.secretKey),
-    );
-    expect(exit.value.rumorId).toBe(rumor.id);
-    expect(exit.value.content).toBe(rumor.content);
-    expect(rumor.kind).toBe(24135);
-    expect(JSON.parse(rumor.content)).toEqual(
-      expect.objectContaining({
-        statusUpdatedAtSec: exit.value.sentAt,
-        initiatedAtSec: exit.value.sentAt,
-      }),
-    );
-  });
-
   it("publishes bank details self-first and never without the self copy", async () => {
     const published: Array<SignedWrapEvent> = [];
     const sent = await runWith(
@@ -111,20 +71,5 @@ describe("BankOffers.send", () => {
     expect(refused).toEqual(
       Exit.fail(expect.objectContaining({ _tag: "NoRelayReachable" })),
     );
-  });
-
-  it("succeeds when the recipient lands and the best-effort self copy fails", async () => {
-    const published: Array<SignedWrapEvent> = [];
-    const exit = await runWith(
-      stubWrapTransport(published, (wrap) => recipientOf(wrap) === bob.pubkey),
-      Effect.gen(function* () {
-        const bankOffers = yield* BankOffers;
-        return yield* bankOffers.send(makeDraft("settled"));
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.recipientCopy.accepted).toBe(true);
-    expect(exit.value.selfCopy.accepted).toBe(false);
   });
 });

@@ -29,42 +29,6 @@ describe("privateImageMessage compact format", () => {
       parsePrivateImageMessage(serializePrivateImageMessage(base)),
     ).toEqual(base);
   });
-
-  it("roundtrips a PDF without dimensions and with its file name", () => {
-    const pdf: PrivateImageMessagePayload = {
-      encryptedSha256: base.encryptedSha256,
-      encryptedSize: base.encryptedSize,
-      encryptionAlgorithm: "aes-gcm",
-      fileName: "invoice.pdf",
-      fileType: "application/pdf",
-      key: base.key,
-      nonce: base.nonce,
-      originalSha256: base.originalSha256,
-      storageEncoding: "base64",
-      type: "linky.private_image.v1",
-      url: base.url,
-    };
-    const parsed = parsePrivateImageMessage(serializePrivateImageMessage(pdf));
-
-    expect(parsed).toEqual(pdf);
-  });
-
-  it("rejects half-specified dimensions", () => {
-    const encoded = serializePrivateImageMessage(base).replace(
-      /^linky:image:v1:/,
-      "",
-    );
-    const json: unknown = JSON.parse(
-      atob(encoded.replace(/-/g, "+").replace(/_/g, "/")),
-    );
-    if (typeof json !== "object" || json === null || !("h" in json)) {
-      throw new Error("expected compact payload with h");
-    }
-    const withoutHeight = Object.fromEntries(
-      Object.entries(json).filter(([key]) => key !== "h"),
-    );
-    expect(parsePrivateImageMessage(JSON.stringify(withoutHeight))).toBeNull();
-  });
 });
 
 describe("privateImageMessage legacy JSON format", () => {

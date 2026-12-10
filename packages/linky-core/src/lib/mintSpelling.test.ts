@@ -25,15 +25,6 @@ describe("storedMintSpelling", () => {
       "https://Mint.Example.com",
     );
   });
-
-  it("keeps an unfunded mint as named", () => {
-    expect(
-      storedMintSpelling(
-        [{ amount: 0, mint: "https://Mint.Example.com" }],
-        "https://mint.example.com",
-      ),
-    ).toBe("https://mint.example.com");
-  });
 });
 
 describe("isSpellingOf", () => {

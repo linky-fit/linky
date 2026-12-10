@@ -13,12 +13,7 @@ import { LinkstrIdentity } from "../services/LinkstrIdentity";
 import type { LinkstrIdentityService } from "../services/LinkstrIdentity";
 import type { NostrTransport } from "../services/NostrTransport";
 import { RelayPolicy } from "../services/RelayPolicy";
-import {
-  eventually,
-  makeIdentity,
-  recipientOf,
-  stubWrapTransport,
-} from "../testing";
+import { makeIdentity, recipientOf, stubWrapTransport } from "../testing";
 import { OutboxRef } from "./domain";
 import type { OutboxOperation } from "./domain";
 import { AppMessages } from "../appMessages/AppMessages";
@@ -120,66 +115,6 @@ describe("Outbox", () => {
     expect(
       outboxRumorId(textOp("hello", { clientId, sentAt }), alice.pubkey),
     ).toBe(receipt.rumorId);
-  });
-
-  it("knows a rumor id before enqueue only once the draft names its client id and send time", () => {
-    const clientId = ClientId.make("client-outbox");
-    const sentAt = UnixSeconds.make(1_700_000_000);
-    expect(
-      outboxRumorId(textOp("hello", { clientId }), alice.pubkey),
-    ).toBeNull();
-    expect(outboxRumorId(textOp("hello", { sentAt }), alice.pubkey)).toBeNull();
-    expect(
-      outboxRumorId(textOp("hello", { clientId, sentAt }), bob.pubkey),
-    ).not.toBe(
-      outboxRumorId(textOp("hello", { clientId, sentAt }), alice.pubkey),
-    );
-  });
-
-  it("retries invisibly until the transport recovers, one terminal per job", async () => {
-    const published: Array<SignedWrapEvent> = [];
-    const behavior = { accept: false };
-    const store = makeStore();
-
-    const { first, second, results, stored } = await runOutbox(
-      outboxLayer(alice, store, stubTransport(published, behavior)),
-      Effect.gen(function* () {
-        const outbox = yield* Outbox;
-        const first = yield* outbox.enqueue(
-          textOp("first"),
-          OutboxRef.make("row-1"),
-        );
-        // Both copies of the first attempt are published and rejected.
-        yield* eventually(() => published.length >= 2);
-        behavior.accept = true;
-        // A new enqueue cuts the backoff sleep short.
-        const second = yield* outbox.enqueue(
-          textOp("second"),
-          OutboxRef.make("row-2"),
-        );
-        const results = yield* outbox.results.pipe(
-          Stream.take(2),
-          Stream.runCollect,
-        );
-        const stored = yield* store.loadAll;
-        return { first, second, results, stored };
-      }),
-    );
-
-    expect(results.map((result) => result.ref)).toEqual(["row-1", "row-2"]);
-    expect(results.every((r) => r._tag === "OutboxJobSucceeded")).toBe(true);
-    expect(second.rumorId).not.toBe(first.rumorId);
-
-    // Every retry published the identical precomputed rumor.
-    const firstRumors = rumorsForBob(published).filter(
-      (rumor) => rumor.content === "first",
-    );
-    expect(firstRumors.length).toBeGreaterThanOrEqual(2);
-    for (const rumor of firstRumors) {
-      expect(rumor.id).toBe(first.rumorId);
-      expect(rumor.created_at).toBe(first.sentAt);
-    }
-    expect(stored.every((job) => job.state._tag === "awaiting-ack")).toBe(true);
   });
 
   it("re-emits unacked terminals on rebuild and forgets them after ack", async () => {

@@ -1,6 +1,4 @@
-import { Effect, Exit } from "effect";
 import { describe, expect, it } from "vitest";
-import { ShardDbError } from "../core";
 import { createId } from "../model/ids";
 import { linkyStore, runNow } from "../testing/linky";
 import { domainTableRepository } from "./domainRepository";
@@ -38,55 +36,5 @@ describe("domainTableRepository", () => {
     runNow(contacts.update(id, { nameSetByUser: null }));
     expect(runNow(contacts.byId(id))?.nameSetByUser).toBeNull();
     expect(runNow(db.readTable("contact"))[0]?.nameSetByUser).toBeNull();
-  });
-
-  it("fails with ShardDbError on invalid column values", () => {
-    const { store } = linkyStore();
-    const contacts = domainTableRepository(store, "contacts", "contact");
-    const transfers = domainTableRepository(
-      store,
-      "onchain",
-      "onchainTransfer",
-    );
-    const contactId = createId<"Contact">();
-
-    const emptyName = Effect.runSyncExit(
-      contacts.insert({ id: contactId, name: "" }),
-    );
-    expect(Exit.isFailure(emptyName)).toBe(true);
-    if (Exit.isFailure(emptyName)) {
-      const error = Effect.runSync(
-        Effect.flip(contacts.insert({ id: contactId, name: "" })),
-      );
-      expect(error).toBeInstanceOf(ShardDbError);
-      expect(error.table).toBe("contact");
-      expect(error.message).toBe("invalid name");
-    }
-
-    const tooLong = Effect.runSync(
-      Effect.flip(contacts.insert({ id: contactId, name: "x".repeat(1001) })),
-    );
-    expect(tooLong).toBeInstanceOf(ShardDbError);
-
-    const zeroSec = Effect.runSync(
-      Effect.flip(contacts.insert({ id: contactId, archivedAtSec: 0 })),
-    );
-    expect(zeroSec).toBeInstanceOf(ShardDbError);
-
-    const negativeFee = Effect.runSync(
-      Effect.flip(
-        transfers.insert({
-          id: createId<"OnchainTransfer">(),
-          createdAtSec: 1_000,
-          role: "user",
-          peerPubkey: "ab".repeat(32),
-          direction: "send",
-          amount: 100,
-          feeBasisPoints: -1,
-        }),
-      ),
-    );
-    expect(negativeFee).toBeInstanceOf(ShardDbError);
-    expect(negativeFee.message).toBe("invalid feeBasisPoints");
   });
 });

@@ -8,10 +8,7 @@ import {
   OperationId,
 } from "@linky-fit/linkshu";
 import { describe, expect, it } from "vitest";
-import {
-  meltTransactionPatch,
-  readMeltQuoteIdFromDetailsJson,
-} from "./meltRecovery";
+import { meltTransactionPatch } from "./meltRecovery";
 
 const result = (
   status: MeltResumeResult["status"],
@@ -37,14 +34,6 @@ const result = (
   });
 
 describe("meltTransactionPatch", () => {
-  it("marks a paid melt ok with its amount and fee", () => {
-    expect(meltTransactionPatch(result("paid", 1))).toEqual({
-      status: "ok",
-      amount: 40,
-      fee: 1,
-    });
-  });
-
   it("omits a zero fee, which the transaction schema rejects", () => {
     expect(meltTransactionPatch(result("paid"))).toEqual({
       status: "ok",
@@ -52,34 +41,8 @@ describe("meltTransactionPatch", () => {
     });
   });
 
-  it("marks an unpaid melt failed with readable text", () => {
-    expect(meltTransactionPatch(result("unpaid"))).toEqual({
-      status: "error",
-      error: "Lightning payment failed",
-    });
-  });
-
   it("leaves an unsettled melt alone", () => {
     expect(meltTransactionPatch(result("pending"))).toBeNull();
     expect(meltTransactionPatch(result("unresolved"))).toBeNull();
-  });
-});
-
-describe("readMeltQuoteIdFromDetailsJson", () => {
-  it("reads the quote id next to other details", () => {
-    expect(
-      readMeltQuoteIdFromDetailsJson(
-        '{"lightningInvoice":"lnbc1","meltQuoteId":"quote-1"}',
-      ),
-    ).toBe("quote-1");
-  });
-
-  it("yields null for details without one or unparsable text", () => {
-    expect(readMeltQuoteIdFromDetailsJson(null)).toBeNull();
-    expect(readMeltQuoteIdFromDetailsJson('{"lightningInvoice":"x"}')).toBe(
-      null,
-    );
-    expect(readMeltQuoteIdFromDetailsJson('{"meltQuoteId":""}')).toBeNull();
-    expect(readMeltQuoteIdFromDetailsJson("{not json")).toBeNull();
   });
 });

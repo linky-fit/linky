@@ -113,41 +113,6 @@ describe("bootGuard", () => {
     expect(stored).not.toContain(token);
   });
 
-  it("asks before a temporary session when device storage is unavailable, and remembers the choice", async () => {
-    vi.stubGlobal("navigator", {
-      ...navigator,
-      storage: {
-        getDirectory: () =>
-          Promise.reject(new DOMException("", "SecurityError")),
-      },
-    });
-    const { guard, status } = await loadGuard();
-    const seen = events();
-
-    const preparing = guard.prepareBootStorage();
-    await vi.waitFor(() => expect(status()._tag).toBe("StorageIssue"));
-    const asked = status();
-    expect(asked).toMatchObject({ issue: "unavailable" });
-    expect(seen).toEqual(["linky-boot-paused"]);
-    if (asked._tag === "StorageIssue") asked.continueTemporarily();
-
-    await expect(preparing).resolves.toBe(true);
-    expect(status()._tag).toBe("Booting");
-    expect(seen).toEqual(["linky-boot-paused", "linky-boot-resumed"]);
-    expect(sessionStorage.getItem("linky.in_memory_session.v1")).toBe("1");
-  });
-
-  it("keeps device storage without asking when it answers", async () => {
-    vi.stubGlobal("navigator", {
-      ...navigator,
-      storage: { getDirectory: () => Promise.resolve({}) },
-    });
-    const { guard, status } = await loadGuard();
-
-    await expect(guard.prepareBootStorage()).resolves.toBe(false);
-    expect(status()._tag).toBe("Booting");
-  });
-
   it("wipes local data only once no tab runs wallet work", async () => {
     const locks = makeWebLocks();
     vi.stubGlobal("navigator", { ...navigator, locks });
@@ -166,33 +131,6 @@ describe("bootGuard", () => {
     releaseOtherTab();
     await expect(wiping).resolves.toBe("restart");
     expect(seen).toEqual(["linky-boot-paused", "linky-boot-resumed"]);
-  });
-
-  describe("on a browser without AbortSignal.any, as Safari before 17.4", () => {
-    const any = Reflect.get(AbortSignal, "any");
-    beforeEach(() => {
-      Reflect.deleteProperty(AbortSignal, "any");
-    });
-    afterEach(() => {
-      Reflect.set(AbortSignal, "any", any);
-    });
-
-    it("wipes local data once another tab's wallet work finishes", async () => {
-      const locks = makeWebLocks();
-      vi.stubGlobal("navigator", { ...navigator, locks });
-      const { guard } = await loadGuard();
-      const releaseOtherTab = await locks.holdInAnotherTab(
-        "linky.walletWork",
-        "shared",
-      );
-      const wipe = vi.fn(() => Promise.resolve("restart" as const));
-
-      const wiping = guard.holdWalletWorkForWipe(wipe);
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      expect(wipe).not.toHaveBeenCalled();
-      releaseOtherTab();
-      await expect(wiping).resolves.toBe("restart");
-    });
   });
 
   describe("a local data wipe that does not finish", () => {

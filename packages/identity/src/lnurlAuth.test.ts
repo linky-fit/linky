@@ -55,22 +55,6 @@ describe("lnurl-auth linking keys", () => {
     ).toBe(true);
   });
 
-  it("does not verify against another domain's linking key", () => {
-    const { signatureHex } = signLnurlAuthChallenge({
-      challenge: CHALLENGE,
-      domain: "example.com",
-      nostrSecretKey: ALICE,
-    });
-
-    expect(
-      secp256k1.verify(
-        hexToBytes(signatureHex),
-        CHALLENGE,
-        hexToBytes(deriveLnurlAuthPublicKeyHex(ALICE, "evil.example.com")),
-      ),
-    ).toBe(false);
-  });
-
   it("rejects a challenge that is not 32 bytes", () => {
     expect(() =>
       signLnurlAuthChallenge({

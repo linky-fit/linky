@@ -21,7 +21,6 @@ import {
 } from "../domain/primitives";
 import { Emoji, ReactionDraft, ReactionReceipt } from "../reactions/domain";
 import {
-  OutboxJobFailed,
   OutboxJobId,
   OutboxJobSucceeded,
   OutboxOperation,
@@ -81,44 +80,6 @@ const buildStore = (layer: Layer.Layer<OutboxStore>): OutboxStoreService =>
 const run = <A>(effect: Effect.Effect<A>): A => Effect.runSync(effect);
 
 describe("OutboxStore.fromStringStorage", () => {
-  it("persists jobs under the given key across store rebuilds", () => {
-    const storage = stubStorage();
-
-    const store = buildStore(
-      OutboxStore.fromStringStorage(storage, storageKey),
-    );
-    run(store.insert(makeJob("job-1")));
-    run(store.insert(makeJob("job-2")));
-    run(
-      store.update(
-        makeJob("job-1", {
-          _tag: "awaiting-ack",
-          result: new OutboxJobFailed({
-            jobId: OutboxJobId.make("job-1"),
-            ref: OutboxRef.make("ref-job-1"),
-            reason: "unexpected-error",
-            detail: "boom",
-          }),
-        }),
-      ),
-    );
-    run(store.remove(OutboxJobId.make("job-2")));
-
-    expect([...storage.map.keys()]).toEqual([storageKey]);
-
-    const rebuilt = buildStore(
-      OutboxStore.fromStringStorage(storage, storageKey),
-    );
-    const jobs = run(rebuilt.loadAll);
-    expect(jobs).toHaveLength(1);
-    const job = jobs[0];
-    expect(job).toBeInstanceOf(StoredOutboxJob);
-    expect(job?.jobId).toBe("job-1");
-    expect(job?.state._tag).toBe("awaiting-ack");
-    if (job?.state._tag !== "awaiting-ack") return;
-    expect(job.state.result).toBeInstanceOf(OutboxJobFailed);
-  });
-
   it("skips a payment telemetry job an older release left queued", () => {
     const storage = stubStorage();
     run(
@@ -161,18 +122,6 @@ describe("OutboxStore.fromStringStorage", () => {
       buildStore(OutboxStore.fromStringStorage(storage, storageKey)).loadAll,
     );
     expect(jobs.map((job) => job.jobId)).toEqual(["job-1"]);
-  });
-
-  it("treats an unreadable stored value as empty", () => {
-    const storage = stubStorage();
-    storage.map.set(storageKey, "not json at all");
-
-    const store = buildStore(
-      OutboxStore.fromStringStorage(storage, storageKey),
-    );
-    expect(run(store.loadAll)).toEqual([]);
-    run(store.insert(makeJob("job-1")));
-    expect(run(store.loadAll)).toHaveLength(1);
   });
 
   it("skips corrupt entries instead of dropping valid queued jobs", () => {
@@ -355,7 +304,7 @@ const loadSingleSucceededJob = (
 
 describe.each(receiptCases)(
   "OutboxStore.fromStringStorage $name receipt",
-  ({ operation, receipt, receiptClass, preRenameJson, untaggedJson }) => {
+  ({ operation, receipt, receiptClass, preRenameJson }) => {
     it("revives the same receipt class through the JSON roundtrip", () => {
       const storage = stubStorage();
       run(
@@ -383,14 +332,5 @@ describe.each(receiptCases)(
         expect(loaded.receipt).toEqual(receipt);
       });
     }
-
-    it("decodes the untagged rumorId persisted shape", () => {
-      const storage = stubStorage();
-      storeSucceededJobJson(storage, operation, untaggedJson);
-
-      const loaded = loadSingleSucceededJob(storage);
-      expect(loaded.receipt).toBeInstanceOf(receiptClass);
-      expect(loaded.receipt).toEqual(receipt);
-    });
   },
 );

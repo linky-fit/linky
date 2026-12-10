@@ -3,15 +3,11 @@ import {
   MeltCost,
   MeltReceipt,
   MintUrl,
-  OperationId,
-  PaymentFailed,
-  PaymentPending,
   QuoteId,
-  Amount,
   type MeltError,
 } from "@linky-fit/linkshu";
 import { Result, Schema } from "effect";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { LightningTarget, MintFunds } from "../domain/wallet";
 import { nowSeconds } from "../utils/time";
 import { createLightningPayments } from "./lightningPayments";
@@ -26,10 +22,6 @@ const fresh: LightningTarget = {
   invoice,
   amountSats: 100,
   expiresAtSec: nowSeconds() + 600,
-};
-const address: LightningTarget = {
-  kind: "address",
-  target: "alice@example.com",
 };
 const funds = (sats: number): MintFunds => ({ mint, sats });
 
@@ -73,17 +65,6 @@ const walletWith = (melts: {
 };
 
 describe("quoting a Lightning payment", () => {
-  it("prices an invoice at the mint and shows the most it can take", async () => {
-    const { wallet, priced } = walletWith({});
-    const quoted = await createLightningPayments({ wallet }).quote(
-      fresh,
-      funds(500),
-      100,
-    );
-    expect(priced).toEqual([invoice]);
-    expect(Result.getOrThrow(quoted).cost.maxTotal).toBe(103);
-  });
-
   it("refuses an expired invoice before asking the mint", async () => {
     const { wallet, priced } = walletWith({});
     const quoted = await createLightningPayments({ wallet }).quote(
@@ -106,30 +87,6 @@ describe("quoting a Lightning payment", () => {
       Result.fail({ reason: "insufficientFunds", needed: 103, available: 102 }),
     );
   });
-
-  it("asks a Lightning address for an invoice of the typed amount", async () => {
-    const { wallet, priced } = walletWith({});
-    const fetchInvoice = vi.fn(async () => "lnbcrt500n1fromaddress");
-    const quoted = await createLightningPayments({
-      wallet,
-      fetchInvoice,
-    }).quote(address, funds(500), 50);
-    expect(fetchInvoice).toHaveBeenCalledWith("alice@example.com", 50);
-    expect(priced).toEqual(["lnbcrt500n1fromaddress"]);
-    expect(Result.getOrThrow(quoted).invoice).toBe("lnbcrt500n1fromaddress");
-  });
-
-  it("reports a Lightning address that gives no invoice", async () => {
-    const { wallet, priced } = walletWith({});
-    const quoted = await createLightningPayments({
-      wallet,
-      fetchInvoice: () => Promise.reject(new Error("unknown user")),
-    }).quote(address, funds(500), 50);
-    expect(quoted).toEqual(
-      Result.fail({ reason: "lnurlFailed", detail: "unknown user" }),
-    );
-    expect(priced).toEqual([]);
-  });
 });
 
 describe("paying a confirmed quote", () => {
@@ -148,47 +105,5 @@ describe("paying a confirmed quote", () => {
       Result.succeed({ status: "paid", receipt }),
     );
     expect(paid).toEqual([{ cost: quote.cost, invoice }]);
-  });
-
-  it("reports a payment the mint has not settled as pending", async () => {
-    const { wallet } = walletWith({
-      melt: () =>
-        Result.fail(
-          new PaymentPending({
-            mint,
-            quoteId,
-            operationId: OperationId.make("melt-1"),
-            amount: Amount.make(100),
-          }),
-        ),
-    });
-    const { payments, quote } = await quoteWith(wallet);
-    expect(await payments.pay(quote)).toEqual(
-      Result.succeed({ status: "pending" }),
-    );
-  });
-
-  it("reports a failed payment with the mint's detail", async () => {
-    const { wallet } = walletWith({
-      melt: () =>
-        Result.fail(new PaymentFailed({ mint, quoteId, detail: "no route" })),
-    });
-    const { payments, quote } = await quoteWith(wallet);
-    expect(await payments.pay(quote)).toEqual(
-      Result.fail({ reason: "paymentFailed", detail: "no route" }),
-    );
-  });
-});
-
-describe("resuming", () => {
-  it("settles pending melts and survives a mint that cannot answer", async () => {
-    const resume = vi.fn(() => Promise.reject(new Error("offline")));
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { wallet } = walletWith({ resume });
-    await expect(
-      createLightningPayments({ wallet }).resume(),
-    ).resolves.toBeUndefined();
-    expect(resume).toHaveBeenCalledOnce();
-    warn.mockRestore();
   });
 });

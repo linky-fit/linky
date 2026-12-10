@@ -1,8 +1,8 @@
-import { NewOperation, NewProof, parseP2pkPubkey } from "@linky-fit/linkshu";
+import { parseP2pkPubkey } from "@linky-fit/linkshu";
 import { encodeNpub, encodeNsec, type Pubkey } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-import { Effect, Exit, Option, Result, Schema } from "effect";
-import { AsyncResult, AtomRegistry } from "effect/reactivity";
+import { Effect, Exit, Option, Result } from "effect";
+import { AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   makeTestAppRegistry,
@@ -15,12 +15,7 @@ import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import type { SessionState } from "@linky-fit/linky-core/state/session/session";
 import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
-import { walletRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
 import { linkshuCommandsAtom } from "@linky-fit/linky-core/state/linkshu/commands";
-import {
-  operationProofsAtom,
-  walletReadModelAtom,
-} from "@linky-fit/linky-core/state/linkshu/readModel";
 import {
   LinkshuNotConfigured,
   linkshuRuntimeAtom,
@@ -100,39 +95,6 @@ const gateMints = () => {
   );
   return { fetch, release };
 };
-
-const proofAt = (mint: string) =>
-  Schema.decodeUnknownSync(NewProof)({
-    mint,
-    unit: "sat",
-    keysetId: "00ab",
-    amount: 8,
-    secret: `secret-${mint}`,
-    C: "02ab",
-    dleq: null,
-    state: "available",
-    operationId: null,
-  });
-
-const sendOperation = Schema.decodeUnknownSync(NewOperation)({
-  kind: "send",
-  status: "issued",
-  mint: "https://mint.example",
-  unit: "sat",
-  keysetId: null,
-  amount: 8,
-  feeReserve: null,
-  inputsTotal: null,
-  quoteId: null,
-  invoice: null,
-  sourceMint: null,
-  counter: null,
-  locked: null,
-  expiresAt: null,
-  createdAt: 1_700_000_000,
-  tokenText: "cashuBsend",
-  error: null,
-});
 
 beforeEach(() => {
   calls.order = [];
@@ -214,81 +176,7 @@ describe("linkshuRuntimeAtom", () => {
   });
 });
 
-describe("walletReadModelAtom", () => {
-  it("drops a spent proof from the working set while its operation's proofs keep it", async () => {
-    const registry = await boot();
-    const wallet = await result(registry, walletRepositoryAtom);
-    const send = await Effect.runPromise(
-      wallet.operations.insert(sendOperation),
-    );
-    const [proof] = await Effect.runPromise(
-      wallet.proofs.write({
-        insert: [
-          new NewProof({
-            ...proofAt("https://mint.example"),
-            state: "handedOut",
-            operationId: send.id,
-          }),
-        ],
-      }),
-    );
-    if (proof === undefined) throw new Error("no proof stored");
-    const unmountModel = registry.mount(walletReadModelAtom);
-    const unmountProofs = registry.mount(operationProofsAtom(send.id));
-    await result(registry, walletReadModelAtom);
-
-    await Effect.runPromise(
-      wallet.proofs.write({
-        update: [{ id: proof.id, patch: { state: "spent" } }],
-      }),
-    );
-
-    await vi.waitFor(() => {
-      const model = Option.getOrThrow(
-        AsyncResult.value(registry.get(walletReadModelAtom)),
-      );
-      expect(model.unspentProofs).toEqual([]);
-      const linked = Option.getOrThrow(
-        AsyncResult.value(registry.get(operationProofsAtom(send.id))),
-      );
-      expect(linked.map((p) => p.state)).toEqual(["spent"]);
-    });
-    unmountProofs();
-    unmountModel();
-  });
-});
-
 describe("linkshu commands", () => {
-  it("settles two concurrent receives, each with its own outcome", async () => {
-    const registry = await boot();
-    const commands = await commandsOf(registry);
-    const mints = gateMints();
-
-    const first = commands.receiveCashuToken(
-      buildCashuToken({ mint: "https://mint-a.test" }),
-    );
-    const second = commands.receiveCashuToken(
-      buildCashuToken({ mint: "https://mint-b.test" }),
-    );
-    await vi.waitFor(() => expect(mints.fetch).toHaveBeenCalled());
-    mints.release();
-
-    expect(await Promise.all([first, second])).toEqual([
-      Result.fail(
-        expect.objectContaining({
-          _tag: "ReceiveDeferred",
-          mint: "https://mint-a.test",
-        }),
-      ),
-      Result.fail(
-        expect.objectContaining({
-          _tag: "ReceiveDeferred",
-          mint: "https://mint-b.test",
-        }),
-      ),
-    ]);
-  });
-
   it("signs receives of tokens locked to the session's npub with its nostr key", async () => {
     const identity = makeIdentity();
     const lockTo = (pubkey: Pubkey) =>

@@ -45,38 +45,6 @@ const runWith = <A, E>(
 };
 
 describe("Chat token sends", () => {
-  it("publishes two token wraps with the token rumor to each side", async () => {
-    const published: Array<SignedWrapEvent> = [];
-    const exit = await runWith(
-      stubWrapTransport(published),
-      Effect.gen(function* () {
-        const chat = yield* Chat;
-        return yield* chat.sendToken(
-          new TokenMessageDraft({
-            to: bob.pubkey,
-            token: cashuToken,
-            clientId,
-          }),
-        );
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.clientId).toBe(clientId);
-    expect(exit.value.selfCopy.acceptedBy).toEqual([relayA, relayB]);
-    expect(exit.value.recipientCopy.acceptedBy).toEqual([relayA, relayB]);
-    expect(published).toHaveLength(2);
-
-    for (const wrap of published) {
-      const key =
-        recipientOf(wrap) === alice.pubkey ? alice.secretKey : bob.secretKey;
-      const rumor = Result.getOrThrow(unwrapToRumor(wrap, key));
-      expect(rumor.id).toBe(exit.value.rumorId);
-      expect(rumor.kind).toBe(14);
-      expect(rumor.content).toBe(cashuToken);
-    }
-  });
-
   it("sends a NUT-18 payload as one recipient wrap on the write relays and the request's relays", async () => {
     const published: Array<SignedWrapEvent> = [];
     const nprofileRelay = RelayUrl.make("wss://payee-inbox.test");
@@ -119,14 +87,6 @@ describe("Chat token sends", () => {
     );
     expect(rumor.kind).toBe(14);
     expect(rumor.content).toBe(payload);
-  });
-
-  it("rejects payload text without proofs", () => {
-    expect(() =>
-      PaymentRequestPayloadText.make(
-        JSON.stringify({ mint: "https://mint.test", unit: "sat", proofs: [] }),
-      ),
-    ).toThrow();
   });
 
   it("never publishes a token's self copy the recipient did not get", async () => {

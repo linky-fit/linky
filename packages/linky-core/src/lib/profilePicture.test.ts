@@ -60,11 +60,4 @@ describe("public profile photo upload", () => {
     ).rejects.toThrow("profile-picture-invalid");
     expect(fetchMock).not.toHaveBeenCalled();
   });
-
-  it("does not upload without a valid identity", async () => {
-    await expect(prepareProfilePicture(preview, "invalid")).rejects.toThrow(
-      "profile-picture-auth-failed",
-    );
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
 });

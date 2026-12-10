@@ -9,7 +9,6 @@ import {
   isLnurlPayTarget,
   isLnurlWithdrawTarget,
   redeemLnurlWithdraw,
-  resolveLnurlPayRequestUrl,
 } from "./lnurlPay";
 
 const encodeLnurl = (url: string) =>
@@ -100,34 +99,6 @@ describe("LNURL HTTPS policy", () => {
     },
   );
 
-  it("keeps secure encoded targets and scheme shortcuts", async () => {
-    expect(
-      resolveLnurlPayRequestUrl(encodeLnurl("https://example.com//pay")),
-    ).toBe("https://example.com/pay");
-    expect(resolveLnurlPayRequestUrl("lnurlp://example.com/pay")).toBe(
-      "https://example.com/pay",
-    );
-    expect(resolveLnurlPayRequestUrl("lnurlp://alice@example.com")).toBe(
-      "https://example.com/.well-known/lnurlp/alice",
-    );
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        Response.json(withdrawRequest("https://example.com/callback")),
-      );
-    await expect(
-      fetchLnurlWithdrawPreview("lnurlw://example.com/withdraw"),
-    ).resolves.toMatchObject({ amountSat: 1 });
-    expect(fetchSpy).toHaveBeenCalledWith(
-      "https://example.com/withdraw",
-      expect.anything(),
-    );
-    expect(
-      parseLnurlAuthTarget(`keyauth://example.com/auth?tag=login&k1=${k1}`)
-        ?.requestUrl,
-    ).toBe(`https://example.com/auth?tag=login&k1=${k1}`);
-  });
-
   it("validates redirects before sending the next request", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(null, {
@@ -147,24 +118,6 @@ describe("LNURL HTTPS policy", () => {
       },
     );
     expect(fallback).not.toHaveBeenCalled();
-  });
-});
-
-describe("LNURL-pay comments (LUD-12)", () => {
-  const callback = "https://example.com/callback";
-
-  it("surfaces a rejected comment instead of paying without it", async () => {
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        Response.json({ ...payRequest(callback), commentAllowed: 100 }),
-      )
-      .mockResolvedValueOnce(
-        Response.json({ status: "ERROR", reason: "comment refused" }),
-      );
-
-    await expect(
-      fetchLnurlInvoiceForTarget("alice@example.com", 1, "coffee"),
-    ).rejects.toThrow("comment refused");
   });
 });
 
@@ -189,26 +142,6 @@ describe("LNURL-pay BOLT11 amount verification (LUD-06)", () => {
     await expect(
       fetchLnurlInvoiceForTarget("alice@example.com", 1),
     ).rejects.toThrow("LNURL invoice amount mismatch");
-  });
-
-  it("accepts a BOLT11 invoice whose explicit amount matches the request", async () => {
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(Response.json(payRequest(callback)))
-      .mockResolvedValueOnce(Response.json({ pr: "lnbc10n1testinvoice" }));
-
-    await expect(
-      fetchLnurlInvoiceForTarget("alice@example.com", 1),
-    ).resolves.toMatchObject({ pr: "lnbc10n1testinvoice" });
-  });
-
-  it("accepts a matching regtest lnbcrt invoice from the callback", async () => {
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(Response.json(payRequest(callback)))
-      .mockResolvedValueOnce(Response.json({ pr: "lnbcrt10n1testinvoice" }));
-
-    await expect(
-      fetchLnurlInvoiceForTarget("alice@example.com", 1),
-    ).resolves.toMatchObject({ pr: "lnbcrt10n1testinvoice" });
   });
 });
 

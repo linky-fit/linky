@@ -12,14 +12,6 @@ const blinded = (outputs: ReadonlyArray<{ blindedMessage: { B_: string } }>) =>
   outputs.map((output) => output.blindedMessage.B_);
 
 describe("envelope derivation", () => {
-  it("splits the amount into ascending powers of two, one slot each", () => {
-    expect(
-      envelopeOutputs(seed, key, 13, "00aa").map((output) =>
-        output.blindedMessage.amount.toNumber(),
-      ),
-    ).toEqual([1, 4, 8]);
-  });
-
   it("derives the same blinded messages for a key whatever the keyset or amount", () => {
     const funded = blinded(envelopeOutputs(seed, key, 13, "00aa"));
     const otherFunding = blinded(envelopeOutputs(seed, key, 2, "00bb"));

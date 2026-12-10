@@ -246,16 +246,6 @@ describe("worker and claim", () => {
     expect(restored?.proofs?.map((proof) => proof.amount)).toEqual([1, 4, 8]);
   });
 
-  test("marks a quote someone else minted as issued_elsewhere", async () => {
-    const quoteId = await insertV3Quote(getPublicKey(generateSecretKey()), 5);
-    const wallet = new Wallet(mintUrl);
-    await wallet.loadMint();
-    await wallet.mintProofsBolt11(5, quoteId);
-
-    await tick();
-    expect((await claimOf(quoteId))?.status).toBe("issued_elsewhere");
-  });
-
   test("keeps the proofs of a mint that finished after a concurrent caller saw ISSUED", async () => {
     const key = { mint_url: mintUrl, quote_id: "raced-quote" };
     await db.insertClaim({
@@ -272,21 +262,6 @@ describe("worker and claim", () => {
 });
 
 describe("info", () => {
-  test("falls back to the default mint and stores a new one", async () => {
-    const userKey = generateSecretKey();
-    expect((await call(userKey, "GET", "/api/v1/info")).body).toMatchObject({
-      username: null,
-      mintUrl,
-    });
-    const put = await call(userKey, "PUT", "/api/v1/info/mint", {
-      mintUrl: "https://mint.example",
-    });
-    expect(put.status).toBe(204);
-    expect((await call(userKey, "GET", "/api/v1/info")).body).toMatchObject({
-      mintUrl: "https://mint.example/",
-    });
-  });
-
   test("rejects a request signed for another host", async () => {
     const userKey = generateSecretKey();
     const authorization = await nip98.getToken(

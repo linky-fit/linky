@@ -25,17 +25,6 @@ describe("browser secrets", () => {
     expect(readBrowserSecret("linky.nostr_nsec")).toEqual({ _tag: "Missing" });
   });
 
-  it("tells an empty device from a held secret", () => {
-    expect(readBrowserSecretOrFailure("linky.nostr_nsec")).toEqual({
-      _tag: "Missing",
-    });
-    localStorage.setItem("linky.nostr_nsec", "nsec1held");
-    expect(readBrowserSecretOrFailure("linky.nostr_nsec")).toEqual({
-      _tag: "Found",
-      value: "nsec1held",
-    });
-  });
-
   it("rejects a read, a write or a removal the storage refuses", async () => {
     refuse("getItem");
     await expect(

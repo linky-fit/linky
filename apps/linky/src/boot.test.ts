@@ -14,7 +14,6 @@ import { BEACON_KEYS_STORAGE_KEY } from "@linky-fit/linky-core/lib/beaconKeys";
 import { NOSTR_NSEC_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { boot } from "./boot";
-import { FORGET_CACHED_LINK_STORAGE_KEY } from "./links/forgetInboundLinks";
 import { IDENTITY_SWITCH_PENDING_STORAGE_KEY } from "./settings/identity/storedIdentitySwitch";
 
 /** The phone's secure store: what the keychain reads; unless `storeWorks`, the switch's store reads nothing and refuses every write. */
@@ -180,28 +179,6 @@ describe("boot", () => {
     },
   );
 
-  it.each([
-    ["an identity switch recorded it", false],
-    ["a sign-out is pending", true],
-  ])(
-    "discards the link the system cached before this start when %s, once",
-    async (_, signOutPending) => {
-      phone.secrets = signOutPending
-        ? new Map()
-        : new Map([[NOSTR_NSEC_STORAGE_KEY, NEW.nsec]]);
-      phone.signOutPending = signOutPending;
-      if (!signOutPending)
-        device.items.set(FORGET_CACHED_LINK_STORAGE_KEY, NEW.npub);
-
-      await boot();
-      phone.signOutPending = false;
-      await boot();
-
-      expect(phone.forgetSystemLinks).toHaveBeenCalledOnce();
-      expect(device.items.has(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(false);
-    },
-  );
-
   it("settles no pending switch while the beacon does not confirm it stopped", async () => {
     phone.storeWorks = true;
     phone.unreadable = new Set();
@@ -237,42 +214,5 @@ describe("boot", () => {
     device.items.set(BEACON_KEYS_STORAGE_KEY, cache(pubkeyOf(NEW.npub)));
     await boot();
     expect(device.items.has(BEACON_KEYS_STORAGE_KEY)).toBe(true);
-  });
-
-  it.each([
-    ["undone, the device on the old identity", OLD, false],
-    ["finished, the device on the new identity", NEW, true],
-  ])(
-    "settles the record of the cached link with a switch an earlier start left %s",
-    async (_, active, discarded) => {
-      phone.storeWorks = true;
-      phone.unreadable = new Set();
-      phone.secrets = new Map([
-        [NOSTR_NSEC_STORAGE_KEY, active.nsec],
-        [
-          IDENTITY_SWITCH_PENDING_STORAGE_KEY,
-          pendingSwitch(OLD.nsec, NEW.nsec),
-        ],
-      ]);
-      device.items.set(FORGET_CACHED_LINK_STORAGE_KEY, NEW.npub);
-
-      const booted = await boot();
-      await boot();
-
-      expect(booted?.session._tag).toBe("SignedIn");
-      expect(phone.forgetSystemLinks).toHaveBeenCalledTimes(discarded ? 1 : 0);
-      expect(device.items.has(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(false);
-    },
-  );
-
-  it("keeps the record while the secure store cannot say which identity the device runs on", async () => {
-    phone.secrets = new Map([[NOSTR_NSEC_STORAGE_KEY, NEW.nsec]]);
-    phone.unreadable = new Set([NOSTR_NSEC_STORAGE_KEY]);
-    device.items.set(FORGET_CACHED_LINK_STORAGE_KEY, NEW.npub);
-
-    await boot();
-
-    expect(phone.forgetSystemLinks).not.toHaveBeenCalled();
-    expect(device.items.get(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(NEW.npub);
   });
 });

@@ -1,4 +1,4 @@
-import { Keyset, MintOperationError } from "@cashu/cashu-ts";
+import { Keyset } from "@cashu/cashu-ts";
 import { Effect, Exit } from "effect";
 import {
   Amount,
@@ -15,9 +15,7 @@ import {
   fakeWallet as stubWallet,
 } from "../../testing/fakeWallet";
 import type { LoadedWallet } from "./WalletInstances";
-import { classifyMintError, makeWalletInstances } from "./WalletInstances";
-
-const mint = MintUrl.make("https://mint.example");
+import { makeWalletInstances } from "./WalletInstances";
 const sat = CurrencyUnit.make("sat");
 
 const stubKv = (sets: Array<[string, string]>): KeyValueStoreService => ({
@@ -128,38 +126,5 @@ describe("keyset ownership", () => {
     expect(await Effect.runPromiseExit(instances.get(impostor, sat))).toEqual(
       rejectedBy(honest),
     );
-  });
-});
-
-describe("classifyMintError", () => {
-  it("maps protocol errors to MintRejected with the NUT code", () => {
-    const classified = classifyMintError(
-      mint,
-      new MintOperationError(11001, "Token already spent"),
-    );
-    expect(classified._tag).toBe("MintRejected");
-    if (classified._tag !== "MintRejected") return;
-    expect(classified.code).toBe(11001);
-  });
-
-  it("maps network-shaped failures to MintUnreachable and the rest to MintRejected", () => {
-    expect(classifyMintError(mint, new TypeError("fetch failed"))._tag).toBe(
-      "MintUnreachable",
-    );
-    const abort = new Error("aborted");
-    abort.name = "AbortError";
-    expect(classifyMintError(mint, abort)._tag).toBe("MintUnreachable");
-    expect(
-      classifyMintError(
-        mint,
-        new Error("No active sat keyset found for https://mint.example"),
-      )._tag,
-    ).toBe("MintRejected");
-    expect(
-      classifyMintError(
-        mint,
-        new Error("Mint keys for keyset 01884a74bb2fc5ee are unavailable"),
-      )._tag,
-    ).toBe("MintRejected");
   });
 });

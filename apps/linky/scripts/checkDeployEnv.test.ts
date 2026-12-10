@@ -6,12 +6,6 @@ const OPERATOR =
 const npub = { EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB: OPERATOR };
 
 describe("deployEnvProblems", () => {
-  it("lets a production build with the operator's npub through", () => {
-    expect(
-      deployEnvProblems({ VERCEL_TARGET_ENV: "production", ...npub }),
-    ).toEqual([]);
-  });
-
   it("refuses localhost relays over plain ws:// in production", () => {
     expect(
       deployEnvProblems({

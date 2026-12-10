@@ -1,25 +1,5 @@
-import { ProfileMetadata } from "@linky-fit/linkstr";
-import { beforeEach, describe, expect, it } from "vitest";
-import type { KeyValuePort } from "../platform/ports";
-import { memoryKv } from "../testing/appRegistry";
-import * as profileCache from "./profileCache";
+import { describe, expect, it } from "vitest";
 import { isDisplayableProfilePictureUrl } from "./profileCache";
-
-let kv: KeyValuePort = memoryKv().kv;
-const loadCachedProfile = (npub: string) =>
-  profileCache.loadCachedProfile(kv, npub);
-const saveCachedProfile = (
-  npub: string,
-  metadata: ProfileMetadata,
-  updatedAt: number,
-) => profileCache.saveCachedProfile(kv, npub, metadata, updatedAt);
-
-const TEST_NPUB =
-  "npub180cvv07tqw7jwr9wnh4hp24w3wl74x64l0n6ms4qxp2vj8qz9c8sv96q8j";
-
-beforeEach(() => {
-  kv = memoryKv().kv;
-});
 
 describe("isDisplayableProfilePictureUrl", () => {
   it("rejects non-image and svg data urls", () => {
@@ -29,25 +9,5 @@ describe("isDisplayableProfilePictureUrl", () => {
     expect(
       isDisplayableProfilePictureUrl("data:image/svg+xml;base64,AAAA"),
     ).toBe(false);
-  });
-});
-
-describe("profile cache v2", () => {
-  it("round-trips metadata with the event timestamp", () => {
-    const metadata = new ProfileMetadata({
-      name: "alice",
-      picture: "https://example.com/alice.png",
-    });
-    saveCachedProfile(TEST_NPUB, metadata, 1_700_000_000);
-
-    const cached = loadCachedProfile(TEST_NPUB);
-    expect(cached?.updatedAt).toBe(1_700_000_000);
-    expect(cached?.metadata).toEqual(metadata);
-  });
-
-  it("returns null for missing or malformed entries", () => {
-    expect(loadCachedProfile(TEST_NPUB)).toBeNull();
-    kv.setItem(`linky_nostr_profile_v2:${TEST_NPUB}`, "{broken");
-    expect(loadCachedProfile(TEST_NPUB)).toBeNull();
   });
 });

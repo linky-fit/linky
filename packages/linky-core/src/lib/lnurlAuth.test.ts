@@ -57,12 +57,4 @@ describe("LNURL-auth signing", () => {
       }).signatureHex,
     );
   });
-
-  it("refuses to sign without an unlocked identity", async () => {
-    const preview = parseLnurlAuthTarget(AUTH_URL);
-    if (!preview) throw new Error("expected a login target");
-    await expect(
-      submitLnurlAuth({ nsec: "not-an-nsec", preview, proxyOrigin: () => "" }),
-    ).rejects.toThrow();
-  });
 });

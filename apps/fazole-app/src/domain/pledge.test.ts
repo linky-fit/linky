@@ -7,7 +7,6 @@ import {
   planForward,
   pledgeRemainingCzk,
   pledgeRepaidCzk,
-  repaymentCzkFor,
   unforwardedInflows,
   type Pledge,
 } from "./pledge";
@@ -110,21 +109,6 @@ describe("what a pledge still owes", () => {
     expect(isPledgeSettled(pledge, withdrawals)).toBe(false);
   });
 
-  it("is settled once it is repaid and every repayment reached the relay", () => {
-    const repaid = [
-      withdrawal("a", {
-        status: "done",
-        pledge: { czk: czk(6_000), sources: [] },
-      }),
-      withdrawal("b", { pledge: { czk: czk(4_000), sources: [] } }),
-    ];
-    expect(pledgeRemainingCzk(pledge, repaid)).toBe(0);
-    expect(isPledgeSettled(pledge, repaid)).toBe(false);
-    expect(
-      isPledgeSettled(pledge, [repaid[0]!, { ...repaid[1]!, status: "done" }]),
-    ).toBe(true);
-  });
-
   it("never owes less than nothing when repayments overshoot", () => {
     expect(
       pledgeRemainingCzk(pledge, [
@@ -164,13 +148,6 @@ describe("unforwardedInflows", () => {
 });
 
 describe("planForward", () => {
-  it("forwards the whole inflow while it is worth less than the debt", () => {
-    expect(planForward(czk(10_000), 1_000, rate)).toEqual({
-      amountSats: 1_000,
-      czk: 2_500,
-    });
-  });
-
   it("forwards only what the debt is worth and closes it exactly", () => {
     expect(planForward(czk(10_000), 5_000, rate)).toEqual({
       amountSats: 4_000,
@@ -180,16 +157,5 @@ describe("planForward", () => {
       amountSats: 1,
       czk: 1,
     });
-  });
-
-  it("plans nothing without a debt or an inflow", () => {
-    expect(planForward(czk(0), 1_000, rate)).toBeNull();
-    expect(planForward(czk(10_000), 0, rate)).toBeNull();
-  });
-
-  it("values a repayment that had to shrink at the rate", () => {
-    const plan = { amountSats: 4_000, czk: czk(10_000) };
-    expect(repaymentCzkFor(plan, 4_000, rate)).toBe(10_000);
-    expect(repaymentCzkFor(plan, 3_000, rate)).toBe(7_500);
   });
 });

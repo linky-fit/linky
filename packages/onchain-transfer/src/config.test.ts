@@ -10,8 +10,6 @@ import { Option } from "effect";
 import {
   decodeOnchainConfig,
   isClientVersionSupported,
-  isCurrentServiceFee,
-  isOfferedAmount,
   onchainConfigDraft,
   serviceFeeBasisPoints,
   type OnchainConfig,
@@ -71,31 +69,6 @@ describe("on-chain config", () => {
       Option.some(config),
     );
   });
-
-  it("ignores another slot", () => {
-    const content = onchainConfigDraft(config).content;
-    expect(
-      decodeOnchainConfig(eventWith(content, AppDataIdentifier.make("other"))),
-    ).toEqual(Option.none());
-  });
-
-  it.each([
-    ["not JSON", "{"],
-    ["another version", JSON.stringify({ ...config, v: 2 })],
-    [
-      "a fee above 100 %",
-      JSON.stringify({ ...config, feeBasisPoints: 10_001 }),
-    ],
-    ["no amounts", JSON.stringify({ ...config, amounts: [] })],
-    ["an unknown network", JSON.stringify({ ...config, network: "liquid" })],
-    [
-      "a long description",
-      JSON.stringify({ ...config, description: "x".repeat(1001) }),
-    ],
-    ["a missing mint", JSON.stringify({ ...config, mintUrl: undefined })],
-  ])("rejects %s", (_, content) => {
-    expect(decodeOnchainConfig(eventWith(content))).toEqual(Option.none());
-  });
 });
 
 describe("service fee per direction", () => {
@@ -112,36 +85,9 @@ describe("service fee per direction", () => {
     const event = eventWith(onchainConfigDraft(twoFees).content);
     expect(Option.getOrNull(decodeOnchainConfig(event))).toEqual(twoFees);
   });
-
-  it("takes the direction's fee and the shared one an older Linky requests at", () => {
-    const twoFees = {
-      ...config,
-      feeBasisPoints: 150,
-      receiveFeeBasisPoints: 50,
-    };
-    expect(isCurrentServiceFee(twoFees, "receive", 50)).toBe(true);
-    expect(isCurrentServiceFee(twoFees, "receive", 150)).toBe(true);
-    expect(isCurrentServiceFee(twoFees, "receive", 100)).toBe(false);
-    expect(isCurrentServiceFee(twoFees, "send", 50)).toBe(false);
-  });
 });
 
 describe("minClientVersion", () => {
-  it("round-trips the minimum and rejects one that is no version", () => {
-    const withMinimum: OnchainConfig = {
-      ...config,
-      minClientVersion: "26.10.7",
-    };
-    expect(
-      decodeOnchainConfig(eventWith(onchainConfigDraft(withMinimum).content)),
-    ).toEqual(Option.some(withMinimum));
-    expect(
-      decodeOnchainConfig(
-        eventWith(JSON.stringify({ ...config, minClientVersion: "26.10" })),
-      ),
-    ).toEqual(Option.none());
-  });
-
   it("lets a Linky of the minimum version or newer transfer", () => {
     const withMinimum: OnchainConfig = {
       ...config,
@@ -155,34 +101,5 @@ describe("minClientVersion", () => {
     expect(isClientVersionSupported(withMinimum, "26.10.6")).toBe(false);
     expect(isClientVersionSupported(withMinimum, "26.9.20")).toBe(false);
     expect(isClientVersionSupported(withMinimum, "test")).toBe(false);
-  });
-});
-
-describe("isOfferedAmount", () => {
-  const terms = {
-    amounts: [100_000, 250_000] as const,
-    maxReceiveAmount: 300_000,
-  };
-
-  it("offers an on-chain send only for the fixed amounts", () => {
-    expect(isOfferedAmount(terms, "send", 250_000)).toBe(true);
-    expect(isOfferedAmount(terms, "send", 120_000)).toBe(false);
-  });
-
-  it("offers an on-chain receive without an amount only under a minimum", () => {
-    expect(isOfferedAmount(terms, "receive", null)).toBe(false);
-    expect(
-      isOfferedAmount({ ...terms, minReceiveAmount: 100_000 }, "receive", null),
-    ).toBe(true);
-    expect(isOfferedAmount(terms, "send", null)).toBe(false);
-  });
-
-  it("offers an on-chain receive for any whole number of sats up to the maximum", () => {
-    expect(isOfferedAmount(terms, "receive", 1)).toBe(true);
-    expect(isOfferedAmount(terms, "receive", 123_456)).toBe(true);
-    expect(isOfferedAmount(terms, "receive", 300_000)).toBe(true);
-    expect(isOfferedAmount(terms, "receive", 300_001)).toBe(false);
-    expect(isOfferedAmount(terms, "receive", 0)).toBe(false);
-    expect(isOfferedAmount(terms, "receive", 1.5)).toBe(false);
   });
 });

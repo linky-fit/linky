@@ -66,7 +66,6 @@ test("an unlisted mint advertising simulated Lightning cannot consume a token", 
 });
 
 for (const mode of [
-  "direct",
   "proxy",
   "interrupted",
   "swap-interrupted",

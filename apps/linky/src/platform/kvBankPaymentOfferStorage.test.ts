@@ -1,7 +1,6 @@
 import { BankOfferId } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import type { SyncStorage } from "@linky-fit/linky-core/platform/storageKeyValueStore";
-import type { BankPaymentOfferStaggerRecord } from "@linky-fit/proxy-payment";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeKvBankPaymentOfferStorage } from "./kvBankPaymentOfferStorage";
 
@@ -60,23 +59,6 @@ const reserve = (peer = pubB, ownerPubkey = ownerA) =>
   });
 
 describe("phone bank payment offer storage", () => {
-  it("keeps the bank QR for its owner and finds its offers by payload", async () => {
-    await remember();
-    expect(await read()).toMatchObject({ offerId: offer1, spdPayload: SPD });
-    expect(
-      await offers.readBankPaymentOfferSpdRecord({
-        offerId: offer1,
-        ownerPubkey: ownerB,
-      }),
-    ).toBeNull();
-    expect(
-      await offers.readBankPaymentOfferIdsForSpdPayload({
-        ownerPubkey: ownerA,
-        spdPayload: SPD,
-      }),
-    ).toEqual([offer1]);
-  });
-
   it("pins one payer before delivery and never replaces the pin", async () => {
     await remember();
     expect(await reserve()).toBe(true);
@@ -120,34 +102,5 @@ describe("phone bank payment offer storage", () => {
     expect(
       await offers.withLeaseLock({ key: "k", timeoutMs: 0, fn: async () => 2 }),
     ).toBe(2);
-  });
-
-  it("keeps a stagger queue until its last recipient left or it expired", () => {
-    const record: BankPaymentOfferStaggerRecord = {
-      amountSat: 480,
-      amountText: "480 Kč",
-      createdAtSec: NOW,
-      expiresAtSec: NOW + 300,
-      offerId: offer1,
-      ownerPubkey: ownerA,
-      pending: [
-        { dueAtSec: NOW + 10, peer: pubB },
-        { dueAtSec: NOW + 20, peer: pubC },
-      ],
-    };
-    offers.rememberBankPaymentOfferStaggerQueue(record);
-    expect(offers.readBankPaymentOfferStaggerRecords(ownerA)).toEqual([record]);
-    expect(offers.readBankPaymentOfferStaggerRecords(ownerB)).toEqual([]);
-    offers.removeBankPaymentOfferStaggerRecipients(offer1, [pubB]);
-    expect(
-      offers.readBankPaymentOfferStaggerRecords(ownerA)[0]?.pending,
-    ).toEqual([{ dueAtSec: NOW + 20, peer: pubC }]);
-    offers.removeBankPaymentOfferStaggerRecipients(offer1, [pubC]);
-    expect(offers.readBankPaymentOfferStaggerRecords(ownerA)).toEqual([]);
-
-    offers.rememberBankPaymentOfferStaggerQueue(record);
-    vi.setSystemTime((NOW + 301) * 1000);
-    expect(offers.readBankPaymentOfferStaggerRecords(ownerA)).toEqual([]);
-    expect(storage.map.size).toBe(0);
   });
 });

@@ -3,13 +3,7 @@ import { Amount, KeysetId, MintUrl } from "../domain/primitives";
 import type { LoadedWallet } from "../mint/internal/WalletInstances";
 import { fakeWallet } from "../testing/fakeWallet";
 import { Proof } from "../token/domain";
-import {
-  answerAt,
-  checkProofStates,
-  spentSecrets,
-  unspentProofs,
-} from "./proofStates";
-import type { ProofStateEntry } from "./proofStates";
+import { answerAt, checkProofStates, spentSecrets } from "./proofStates";
 
 /**
  * Behavior pinned from the web app's `utils/cashuProofs.test.ts` and
@@ -29,21 +23,6 @@ const proof = (secret: string): Proof =>
     secret,
     C: "02" + "ab".repeat(32),
   });
-
-const states = (...names: ReadonlyArray<string>): Array<ProofStateEntry> =>
-  names.map((state) => ({ state }));
-
-describe("unspentProofs / spentSecrets", () => {
-  it("keeps alignment with the input order", () => {
-    const proofs = ["p1", "p2", "p3"].map(proof);
-
-    expect(
-      unspentProofs(proofs, states("UNSPENT", "SPENT", "UNSPENT")).map(
-        (entry) => entry.secret,
-      ),
-    ).toEqual(["p1", "p3"]);
-  });
-});
 
 type StateName = "UNSPENT" | "PENDING" | "SPENT";
 

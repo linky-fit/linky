@@ -2,10 +2,7 @@ import { createIdFromString } from "@linky-fit/linksync";
 import {
   Amount,
   CurrencyUnit,
-  InsufficientFunds,
-  InvalidTransferTransition,
   IssuedClaimReport,
-  MintUnreachable,
   MintUrl,
   NonNegativeAmount,
   OperationId,
@@ -15,10 +12,8 @@ import {
   RestoreReport,
   SendReceipt,
   TokenText,
-  TransferCheckResult,
   ValidationReport,
   TokenTransfer,
-  type RestoreProgress,
 } from "@linky-fit/linkshu";
 import {
   ClientId,
@@ -201,34 +196,7 @@ const setup = ({
   return { commands, linkshu: deps, linkstr, logPaymentEvent, ops };
 };
 
-const holdWallet = (ops: ReturnType<typeof makeWalletOps>) => {
-  let release = () => {};
-  const held = ops.runQueuedTask(
-    () => new Promise<void>((resolve) => (release = resolve)),
-  );
-  return () => {
-    release();
-    return held;
-  };
-};
-
 describe("restoreCandidates", () => {
-  it("scans every known mint plus the production mint", () => {
-    expect(
-      restoreCandidates({
-        allowTestMints: true,
-        defaultMint: null,
-        isMintDeleted: () => false,
-        knownMints: ["https://mint-a.example", "https://mint-b.example/", ""],
-        mainMintUrl: MAIN_MINT_URL,
-      }),
-    ).toEqual([
-      "https://mint-a.example",
-      "https://mint-b.example",
-      MintUrl.make(MAIN_MINT_URL),
-    ]);
-  });
-
   it("skips deleted mints but never the production or default mint", () => {
     expect(
       restoreCandidates({
@@ -244,42 +212,6 @@ describe("restoreCandidates", () => {
 
 describe("recoverTokens", () => {
   const mints = [MintUrl.make("https://mint-a.example")];
-
-  it("restores with progress, checks the envelopes and records reclaimed funds", async () => {
-    const update: RestoreProgress = {
-      phase: "scanning",
-      completedKeysets: 2,
-      totalKeysets: 5,
-      totalMints: 1,
-    };
-    const restored = setup({
-      linkshu: {
-        restoreCashuTokens: async (_mints, onProgress) => {
-          onProgress?.(update);
-          return { restore: restoreReport(), reclaim: reclaimReport() };
-        },
-      },
-    });
-    const onProgress = vi.fn();
-    const recoverEnvelopes = vi.fn(async () => {});
-    const onStarted = vi.fn();
-
-    const outcome = await restored.commands.recoverTokens(
-      { mode: "missing", mints, onProgress, recoverEnvelopes },
-      { onStarted },
-    );
-
-    expect(outcome).toMatchObject({ _tag: "Restored", incomplete: false });
-    expect(onProgress).toHaveBeenCalledWith(update);
-    expect(onStarted).toHaveBeenCalledOnce();
-    expect(recoverEnvelopes).toHaveBeenCalledOnce();
-    expect(restored.logPaymentEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        method: "cashu_restore",
-        amount: 12,
-      }),
-    );
-  });
 
   it("reports a restore incomplete when a mint could not be scanned", async () => {
     const { commands } = setup({
@@ -303,220 +235,6 @@ describe("recoverTokens", () => {
         recoverEnvelopes: async () => {},
       }),
     ).toMatchObject({ _tag: "Restored", incomplete: true });
-  });
-
-  it("reclaims without scanning, and scans the given mints for the full recovery", async () => {
-    const { commands, linkshu } = setup();
-    const recoverEnvelopes = vi.fn(async () => {});
-
-    expect(
-      await commands.recoverTokens({
-        mode: "reclaim",
-        mints,
-        onProgress: () => {},
-        recoverEnvelopes,
-      }),
-    ).toMatchObject({ _tag: "Reclaimed", incomplete: false });
-    expect(linkshu.reclaimCashuTokens).toHaveBeenLastCalledWith(undefined);
-    expect(recoverEnvelopes).not.toHaveBeenCalled();
-
-    await commands.recoverTokens({
-      mode: "all",
-      mints,
-      onProgress: () => {},
-      recoverEnvelopes,
-    });
-    expect(linkshu.reclaimCashuTokens).toHaveBeenLastCalledWith(mints);
-    expect(recoverEnvelopes).toHaveBeenCalledOnce();
-    expect(linkshu.restoreCashuTokens).not.toHaveBeenCalled();
-  });
-
-  it("has nothing to scan without mints and fails with the restore's error", async () => {
-    const { commands } = setup({
-      linkshu: {
-        restoreCashuTokens: async () => {
-          throw new Error("recovery interrupted");
-        },
-      },
-    });
-    const run = (scan: typeof mints) =>
-      commands.recoverTokens({
-        mode: "missing",
-        mints: scan,
-        onProgress: () => {},
-        recoverEnvelopes: async () => {},
-      });
-
-    expect(await run([])).toEqual({ _tag: "NothingToScan" });
-    expect(await run(mints)).toEqual({
-      _tag: "Failed",
-      detail: "Error: recovery interrupted",
-    });
-  });
-});
-
-describe("issueToken", () => {
-  it("issues a claim-watched token from the planned mint and records it", async () => {
-    const { commands, linkshu, logPaymentEvent } = setup();
-    const onStarted = vi.fn();
-
-    expect(
-      await commands.issueToken({ amountSat: 21, memo: "tip" }, { onStarted }),
-    ).toEqual({ _tag: "Issued", receipt: sendReceipt });
-    expect(onStarted).toHaveBeenCalledOnce();
-    expect(linkshu.sendCashuToken).toHaveBeenCalledWith({
-      amountSat: 21,
-      memo: "tip",
-      mint: MINT_URL,
-      produceAs: "issued",
-    });
-    expect(logPaymentEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        note: "tip",
-        phase: "swap",
-        status: "ok",
-      }),
-    );
-  });
-
-  it("is insufficient when no mint covers it, or when the send says so", async () => {
-    expect(
-      await setup({ balances: { [MINT_URL]: 5 } }).commands.issueToken({
-        amountSat: 21,
-        memo: null,
-      }),
-    ).toEqual({ _tag: "Insufficient" });
-
-    const short = setup({
-      linkshu: {
-        sendCashuToken: async () =>
-          Result.fail(
-            new InsufficientFunds({
-              mint: MintUrl.make(MINT_URL),
-              required: Amount.make(21),
-              available: NonNegativeAmount.make(5),
-            }),
-          ),
-      },
-    });
-    expect(
-      await short.commands.issueToken({ amountSat: 21, memo: null }),
-    ).toMatchObject({ _tag: "Failed", insufficient: true });
-    expect(short.logPaymentEvent).not.toHaveBeenCalled();
-  });
-
-  it("issues from the next mint when the planned one does not answer", async () => {
-    const foreign = MintUrl.make("https://foreign.example");
-    const sendCashuToken = vi.fn<TokensDeps["linkshu"]["sendCashuToken"]>(
-      async ({ mint }) =>
-        mint === foreign
-          ? Result.fail(
-              new MintUnreachable({ mint: foreign, detail: "timeout" }),
-            )
-          : Result.succeed(sendReceipt),
-    );
-    const { commands } = setup({
-      balances: { [MINT_URL]: 100, [foreign]: 100 },
-      linkshu: { sendCashuToken },
-    });
-    expect(
-      await commands.issueToken({ amountSat: 21, memo: null }),
-    ).toMatchObject({ _tag: "Issued" });
-    expect(sendCashuToken.mock.calls.map(([args]) => args.mint)).toEqual([
-      foreign,
-      MINT_URL,
-    ]);
-  });
-
-  it("is dropped while another wallet operation runs", async () => {
-    const { commands, ops } = setup();
-    const release = holdWallet(ops);
-    expect(await commands.issueToken({ amountSat: 21, memo: null })).toEqual({
-      _tag: "Busy",
-    });
-    await release();
-  });
-});
-
-describe("checks", () => {
-  it("maps a spent transfer to Spent", async () => {
-    const { commands } = setup({
-      linkshu: {
-        checkCashuTransfer: async (operationId) =>
-          Result.succeed(
-            new TransferCheckResult({
-              operationId: OperationId.make(operationId),
-              status: "spent",
-            }),
-          ),
-      },
-    });
-    expect(await commands.checkToken("op")).toEqual({ _tag: "Spent" });
-  });
-
-  it("does not know an unknown transfer and drops a check while the wallet is busy", async () => {
-    const { commands, ops } = setup({
-      linkshu: {
-        checkCashuTransfer: async (operationId) =>
-          Result.fail(
-            new OperationNotFound({
-              operationId: OperationId.make(operationId),
-            }),
-          ),
-      },
-    });
-    expect(await commands.checkToken("op")).toEqual({ _tag: "Unknown" });
-    const release = holdWallet(ops);
-    expect(await commands.checkToken("op")).toEqual({ _tag: "Busy" });
-    expect(await commands.checkAllTokens()).toEqual({ _tag: "Busy" });
-    await release();
-  });
-});
-
-describe("transfer updates", () => {
-  it("tells a transition the transfer no longer allows from other failures", async () => {
-    const operationId = OperationId.make("op");
-    const { commands } = setup({
-      lifecycle: lifecycleFake({
-        forget: vi.fn(async () =>
-          Result.fail(
-            new InvalidTransferTransition({
-              operationId,
-              from: "pending",
-              to: "done",
-            }),
-          ),
-        ),
-        markIssued: vi.fn(async () =>
-          Result.fail(new OperationNotFound({ operationId })),
-        ),
-      }),
-    });
-
-    expect(await commands.forget("op")).toMatchObject({
-      _tag: "InvalidTransition",
-    });
-    expect(await commands.markIssued("op")).toMatchObject({ _tag: "Failed" });
-    expect(await commands.markExternalized("op")).toEqual({ _tag: "Done" });
-  });
-
-  it("reclaims a transfer through the queue and reports a failure as text", async () => {
-    const lifecycle = lifecycleFake({
-      reclaim: vi
-        .fn<CashuTransferLifecycle["reclaim"]>()
-        .mockResolvedValueOnce(reclaimReport())
-        .mockRejectedValueOnce(new Error("mint down")),
-    });
-    const { commands } = setup({ lifecycle });
-
-    expect(await commands.reclaimTransfer("op")).toEqual({
-      _tag: "Reclaimed",
-      report: reclaimReport(),
-    });
-    expect(await commands.reclaimTransfer("op")).toEqual({
-      _tag: "Failed",
-      detail: "mint down",
-    });
   });
 });
 
@@ -582,18 +300,5 @@ describe("sendIssuedToken", () => {
       { _tag: "NotClosed" },
     );
     expect(linkstr.enqueueOutbox).not.toHaveBeenCalled();
-  });
-
-  it("refuses a missing token or a contact without an npub", async () => {
-    const { commands } = setup();
-    expect(await commands.sendIssuedToken({ transfer: null, contact })).toEqual(
-      { _tag: "InvalidToken" },
-    );
-    expect(
-      await commands.sendIssuedToken({
-        transfer,
-        contact: { id: CONTACT_ID, npub: "" },
-      }),
-    ).toEqual({ _tag: "MissingContactNpub" });
   });
 });

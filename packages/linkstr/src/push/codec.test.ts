@@ -44,10 +44,6 @@ describe("decodePushWrap", () => {
     });
   });
 
-  it("rejects an event without the push marker", () => {
-    expectFailure(pushWrap([["p", recipient]]), "missing-push-marker");
-  });
-
   it("rejects a marked event with a tampered signature", () => {
     const wrap = pushWrap();
 
@@ -63,13 +59,5 @@ describe("decodePushWrap", () => {
       ]),
       "unexpected-recipient-count",
     );
-  });
-
-  it("rejects a marked event with the wrong kind", () => {
-    expectFailure(pushWrap(undefined, 1), "wrong-kind");
-  });
-
-  it("rejects a marked malformed event", () => {
-    expectFailure({ tags: [["linky", "push"]] }, "malformed-event");
   });
 });

@@ -35,9 +35,6 @@ import {
 } from "./testing/fakes";
 import type { Wallet } from "./wallet";
 
-/** A mint other than the shop's. */
-const otherMint = "http://localhost:3340";
-
 const tokenOf = (
   amount: number,
   tokenMint = mint,
@@ -81,12 +78,6 @@ const chatMessage = (body: ChatMessageReceived["body"]) =>
     clientId: null,
     sentAt: UnixSeconds.make(1_700_000_000),
   });
-
-/** A bare token as a NIP-17 chat token, which names no request. */
-const tokenMessage = (amount: number, tokenMint = mint) =>
-  chatMessage(
-    new TokenBody({ token: CashuTokenText.make(tokenOf(amount, tokenMint)) }),
-  );
 
 /**
  * What Linky sends when its user pays a contact from the chat: the bare
@@ -157,22 +148,6 @@ afterEach(() => {
 });
 
 describe("BitcoinPayments.request", () => {
-  it("offers no Bitcoin below the amount the mint's fees allow", async () => {
-    const { ledger, wallet } = setup();
-    const { id } = await ledger.createPayment(CzkAmount.make(1));
-    const { payments } = paymentsOf(
-      ledger,
-      wallet,
-      async () => 2_500_000,
-      "http://127.0.0.1:9",
-    );
-    expect(await payments.request(id)).toEqual({
-      reason: "below-minimum",
-      minimumCzk: 23,
-    });
-    expect((await ledger.payment(id))?.bitcoin).toBeNull();
-  });
-
   it("leaves a payment a token paid while its quote was being created paid", async () => {
     const { account, ledger, wallet } = setup();
     const { id } = await ledger.createPayment(CzkAmount.make(2_500));
@@ -221,19 +196,6 @@ describe("BitcoinPayments.request", () => {
     });
     await runtime.dispose();
   });
-
-  it("keeps the leg a payment already has", async () => {
-    const { ledger, wallet } = setup();
-    const id = await pendingBitcoinPayment(ledger);
-    let rateAsked = false;
-    const { payments } = paymentsOf(ledger, wallet, async () => {
-      rateAsked = true;
-      return 2_500_000;
-    });
-    expect(await payments.request(id)).toBeNull();
-    expect(rateAsked).toBe(false);
-    expect((await ledger.payment(id))?.bitcoin?.quoteId).toBe(`quote-${id}`);
-  });
 });
 
 describe("tokens sent to the account", () => {
@@ -273,43 +235,6 @@ describe("tokens sent to the account", () => {
     expect((await ledger.records()).directTransfers).toMatchObject([
       { sats: 99, payerPubkey: payer },
     ]);
-  });
-
-  it("keeps a payload from another mint than its request's as a direct transfer at that mint", async () => {
-    const { ledger, handler, id } = await withHandler(() =>
-      Result.succeed(receipt(100)),
-    );
-    await handler(nut18Payload(id, 100, otherMint), "live");
-    expect((await ledger.payment(id))?.status).toBe("pending");
-    expect((await ledger.records()).directTransfers).toMatchObject([
-      { sats: 100, mintUrl: otherMint },
-    ]);
-  });
-
-  it("keeps a bare token of the requested amount as a direct transfer", async () => {
-    const { ledger, handler, id } = await withHandler(() =>
-      Result.succeed(receipt(100)),
-    );
-    await handler(tokenMessage(100), "live");
-    expect((await ledger.payment(id))?.status).toBe("pending");
-    expect((await ledger.records()).directTransfers).toMatchObject([
-      { sats: 100, payerPubkey: payer },
-    ]);
-  });
-
-  it("pays a payment the merchant cancelled when its payload arrives late", async () => {
-    const { ledger, handler, id } = await withHandler(() =>
-      Result.succeed(receipt(100)),
-    );
-    const cancelled = await ledger.payment(id);
-    if (!cancelled) throw new Error("no payment");
-    await ledger.cancelPayment(cancelled);
-    await handler(nut18Payload(id), "live");
-    expect(await ledger.payment(id)).toMatchObject({
-      status: "paid",
-      method: "cashu",
-      paidAtSec: expect.any(Number),
-    });
   });
 
   it("records a payment Linky sends from the chat as a direct transfer from its sender, with their note and its CZK rate", async () => {

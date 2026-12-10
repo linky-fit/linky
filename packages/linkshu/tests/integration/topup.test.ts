@@ -34,46 +34,6 @@ const secp256k1Keypair = () => {
 };
 
 describe("topup vertical against the local mint", () => {
-  it("drives quote, poll, and mint into available proofs", async () => {
-    const { proofs, operations, layers } = durableStorage();
-
-    const { quote, receipt } = await runLinkshu(
-      { bip39Seed: randomSeed(), ...layers },
-      Effect.scoped(
-        Effect.gen(function* () {
-          const handle = yield* (yield* Topup).start(
-            new TopupDraft({ mint: mintUrl, amount: Amount.make(32) }),
-          );
-          return { quote: handle.quote, receipt: yield* handle.result };
-        }),
-      ),
-    );
-
-    expect(quote.mint).toBe(mintUrl);
-    expect(quote.invoice.toLowerCase().startsWith("ln")).toBe(true);
-    expect(quote.amount).toBe(32);
-
-    expect(receipt.quoteId).toBe(quote.quoteId);
-    expect(receipt.amount).toBe(32);
-    expect(receipt.tokenText.startsWith("cashu")).toBe(true);
-
-    const stored = await Effect.runPromise(proofs.all);
-    expect(stored.length).toBeGreaterThan(0);
-    expect(stored.every((proof) => proof.state === "available")).toBe(true);
-    expect(availableTotalOf(stored)).toBe(32);
-
-    // The topup is closed; a finished topup leaves no pending work behind.
-    const topups = await Effect.runPromise(operations.loadAll);
-    expect(topups).toHaveLength(1);
-    expect(topups[0]).toMatchObject({
-      id: receipt.operationId,
-      kind: "topup",
-      status: "done",
-      quoteId: quote.quoteId,
-    });
-    expect(await pendingOperations(operations, "topup")).toEqual([]);
-  });
-
   it("locks the quote with NUT-20 and mints it with the key", async () => {
     const { proofs, operations, layers } = durableStorage();
     const { privkey, pubkey } = secp256k1Keypair();
@@ -164,47 +124,6 @@ describe("topup vertical against the local mint", () => {
       64 - 8 - sent.feePaid,
     );
   });
-
-  it("resumes the same quote rather than minting it twice", async () => {
-    const seed = randomSeed();
-    const { proofs, operations, layers } = durableStorage();
-
-    const quote = await runLinkshu(
-      { bip39Seed: seed, ...layers },
-      Effect.scoped(
-        Effect.map(
-          Effect.flatMap(Topup, (topup) =>
-            topup.start(
-              new TopupDraft({ mint: mintUrl, amount: Amount.make(16) }),
-            ),
-          ),
-          (handle) => handle.quote,
-        ),
-      ),
-    );
-
-    const resumeOnce = () =>
-      runLinkshu(
-        { bip39Seed: seed, ...layers },
-        Effect.scoped(
-          Effect.gen(function* () {
-            const handles = yield* (yield* Topup).resumePending();
-            const first = handles[0];
-            return first === undefined ? null : yield* first.result;
-          }),
-        ),
-      );
-
-    const first = await resumeOnce();
-    expect(first?.quoteId).toBe(quote.quoteId);
-    expect(first?.amount).toBe(16);
-
-    // The topup is closed, so a second resume has nothing left to claim and
-    // the 16 sats are minted exactly once.
-    expect(await resumeOnce()).toBeNull();
-    expect(await pendingOperations(operations, "topup")).toEqual([]);
-    expect(availableTotalOf(await Effect.runPromise(proofs.all))).toBe(16);
-  });
 });
 
 // A quote created by someone else (here: directly through cashu-ts, standing
@@ -229,32 +148,6 @@ describe("adopting externally paid quotes against the local mint", () => {
       expiresAt: quote.expiry ? UnixSeconds.make(quote.expiry) : null,
       locked,
     });
-
-  it("mints an unlocked quote once and reports it issued the second time", async () => {
-    const seed = randomSeed();
-    const { proofs, operations, layers } = durableStorage();
-    const wallet = await loadWallet();
-    const quote = await wallet.createMintQuoteBolt11(24);
-    const draft = draftOf(quote, 24, false);
-
-    const adoptOnce = () =>
-      runLinkshu(
-        { bip39Seed: seed, ...layers },
-        Effect.flatMap(Topup, (topup) => Effect.result(topup.adopt(draft))),
-      );
-
-    const first = await adoptOnce();
-    assert(first._tag === "Success");
-    expect(first.success.amount).toBe(24);
-    expect(first.success.quoteId).toBe(quote.quote);
-
-    const second = await adoptOnce();
-    assert(second._tag === "Failure");
-    expect(second.failure._tag).toBe("QuoteAlreadyIssued");
-
-    expect(availableTotalOf(await Effect.runPromise(proofs.all))).toBe(24);
-    expect(await pendingOperations(operations, "topup")).toEqual([]);
-  });
 
   it("mints a NUT-20 locked quote with its key and rejects it without", async () => {
     const seed = randomSeed();

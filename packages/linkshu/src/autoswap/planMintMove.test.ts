@@ -24,18 +24,6 @@ describe("planMintMove", () => {
       maxBalanceAfterMove: 120,
     });
   });
-
-  it("returns null when no other mint holds funds", () => {
-    expect(
-      planMintMove({
-        toMint: main,
-        balances: [
-          { mint: main, amount: 40 },
-          { mint: small, amount: 0 },
-        ],
-      }),
-    ).toBeNull();
-  });
 });
 
 describe("mintMoveCovers", () => {

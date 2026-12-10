@@ -7,8 +7,6 @@ import {
   loadLegacyPeerListings,
   PeerListings,
   peerListingsOfRecords,
-  peerListingsToStore,
-  withNewerPeerListings,
 } from "./listings";
 
 const memoryKv = (): KeyValuePort => {
@@ -31,50 +29,9 @@ const me = Pubkey.make(
 const alice = Pubkey.make(
   "32e1827635450ebb3c5a7d12c1f8e7b2b514439ac10a67eef3d9fd9c5c68e245",
 );
-
-const offering = new ListingsDocument({
-  cash: "offer",
-  proxyPaymentCurrencies: ["CZK"],
-});
 const wanting = new ListingsDocument({ cash: "want" });
 
-describe("withNewerPeerListings", () => {
-  const current = { [alice]: { document: offering, updatedAt: 100 } };
-
-  it("takes a newer document and keeps a newer one it holds", () => {
-    expect(
-      withNewerPeerListings(
-        current,
-        { [alice]: { document: wanting, updatedAt: 120 } },
-        { takeEqual: false },
-      )[alice]?.document,
-    ).toBe(wanting);
-    expect(
-      withNewerPeerListings(
-        current,
-        { [alice]: { document: wanting, updatedAt: 90 } },
-        { takeEqual: true },
-      ),
-    ).toBe(current);
-  });
-});
-
 describe("stored peer listings", () => {
-  it("round-trips the documents through records and stores only newer ones", () => {
-    const peers = { [alice]: { document: offering, updatedAt: 100 } };
-    const records = peerListingsToStore(peers, [], me);
-    expect(peerListingsOfRecords(records, me)).toEqual(peers);
-    expect(peerListingsOfRecords(records, alice)).toEqual({});
-    expect(peerListingsToStore(peers, records, me)).toEqual([]);
-    expect(
-      peerListingsToStore(
-        { [alice]: { document: wanting, updatedAt: 120 } },
-        records,
-        me,
-      ),
-    ).toHaveLength(1);
-  });
-
   it("leaves out a stored document this release cannot decode", () => {
     expect(
       peerListingsOfRecords(

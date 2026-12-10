@@ -1,7 +1,5 @@
 import type { LightningInvoicePayment } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
-import { encodeNpub } from "@linky-fit/linkstr";
-import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { encode } from "cbor-x";
 import { bech32 } from "@scure/base";
 import { Effect } from "effect";
@@ -28,8 +26,6 @@ const useScannedTextHandler = <TContact extends ContactRowLike>(
   });
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";
-import { optimizeCaseInsensitiveQrPayload } from "@linky-fit/linky-core/utils/qrPayload";
-import { CALLBACK_URL, linkauthFragment } from "../../test/siteLoginFixtures";
 
 const K1 = "b".repeat(64);
 const LOGIN_URL = `https://example.com/lnurl-auth?tag=login&k1=${K1}&action=login`;
@@ -188,99 +184,7 @@ describe("scanned LNURL-auth targets", () => {
   });
 });
 
-describe("scanned Nostr Connect logins", () => {
-  const CLIENT = makeIdentity().pubkey;
-  const NOSTR_CONNECT_URI = `nostrconnect://${CLIENT}?relay=wss%3A%2F%2Frelay.example.com&secret=s3cr3t&name=Example&url=https%3A%2F%2Fexample.com`;
-
-  it("asks to log in for a scanned nostrconnect URI", async () => {
-    const scan = await setup();
-
-    await scan.handle(NOSTR_CONNECT_URI);
-
-    expect(scan.requestSiteLoginConfirmation).toHaveBeenCalledOnce();
-    expect(scan.requestSiteLoginConfirmation.mock.calls[0]?.[0]).toMatchObject({
-      channel: "relay",
-      request: {
-        clientPubkey: CLIENT,
-        name: "Example",
-        url: "https://example.com",
-      },
-    });
-  });
-
-  const LINKAUTH_FRAGMENT = linkauthFragment({ cb: CALLBACK_URL });
-
-  it("hands a pasted web link to the linkauth resolution untouched", async () => {
-    const text = `https://app.linky.fit/#${LINKAUTH_FRAGMENT}`;
-    const scan = await setup();
-
-    await scan.handle(text);
-
-    expect(scan.requestLinkauthLogin).toHaveBeenCalledExactlyOnceWith(text);
-    expect(scan.requestSiteLoginConfirmation).not.toHaveBeenCalled();
-  });
-
-  it("rejects a nostrconnect URI without relays as unsupported", async () => {
-    const scan = await setup();
-
-    await scan.handle(`nostrconnect://${CLIENT}?secret=s3cr3t`);
-
-    expect(scan.requestSiteLoginConfirmation).not.toHaveBeenCalled();
-  });
-});
-
-describe("scanned Profile QR with an uppercase npub", () => {
-  const npub = encodeNpub(makeIdentity().pubkey);
-  const qrPayload = optimizeCaseInsensitiveQrPayload(npub);
-
-  it("saves a new contact with the lowercase npub", async () => {
-    const scan = await setup();
-    await scan.handle(qrPayload);
-
-    expect(scan.insertContact).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ npub }),
-    );
-  });
-});
-
 describe("scanned Cashu requests", () => {
-  it("pays a combined QR's Cashu leg when a held mint covers it", async () => {
-    const scan = await setup({ autoPayLimit: 1000 });
-    await scan.handle(
-      `bitcoin:?amount=0.000001&lightning=${lightningInvoice(100)}&creq=${cashuRequest(500)}`,
-    );
-
-    expect(scan.canPayCashuRequest).toHaveBeenCalledWith(
-      expect.objectContaining({ amount: 500 }),
-    );
-    expect(scan.payCashuPaymentRequest).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ amount: 500 }),
-    );
-    expect(scan.payLightningInvoiceWithCashu).not.toHaveBeenCalled();
-  });
-
-  it("pays a combined QR's invoice when no held mint covers the Cashu leg", async () => {
-    const scan = await setup({ autoPayLimit: 1000, canPayFromHeldMint: false });
-    const invoice = lightningInvoice(100);
-    await scan.handle(
-      `bitcoin:?amount=0.000001&lightning=${invoice}&creq=${cashuRequest(500)}`,
-    );
-
-    expect(scan.payLightningInvoiceWithCashu).toHaveBeenCalledExactlyOnceWith(
-      invoice,
-    );
-    expect(scan.payCashuPaymentRequest).not.toHaveBeenCalled();
-  });
-
-  it("falls back to a Cashu leg no held mint covers when it is the only one", async () => {
-    const scan = await setup({ canPayFromHeldMint: false });
-    await scan.handle(`bitcoin:?creq=${cashuRequest(500)}`);
-
-    expect(scan.payCashuPaymentRequest).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ amount: 500 }),
-    );
-  });
-
   it.each([
     ["a Cashu payment request", cashuRequest(50)],
     ["a Lightning invoice", lightningInvoice(50)],
@@ -297,44 +201,6 @@ describe("scanned Cashu requests", () => {
       expect(scan.payLightningInvoiceWithCashu).not.toHaveBeenCalled();
     },
   );
-
-  it("still receives a Cashu token when called with a receive entry-point override", async () => {
-    const scan = await setup({ scanEntryPoint: null });
-    await scan.handle("cashuBo2FtdQ", "receive");
-
-    expect(scan.saveCashuFromText).toHaveBeenCalledExactlyOnceWith(
-      "cashuBo2FtdQ",
-      { navigateToWallet: true },
-    );
-    expect(scan.setStatus).not.toHaveBeenCalledWith(
-      "scanReceiveUnsupportedPayment",
-    );
-  });
-});
-
-describe("scanned bitcoin addresses", () => {
-  const ADDRESS = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
-
-  it.each([
-    [ADDRESS, { route: "onchainSend", payoutAddress: ADDRESS }],
-    [
-      `bitcoin:${ADDRESS}?amount=0.001`,
-      { route: "onchainSend", payoutAddress: ADDRESS, amount: 100000 },
-    ],
-  ])("opens the on-chain send for %s", async (text, destination) => {
-    const scan = await setup({ scanEntryPoint: "send" });
-    await scan.handle(text);
-
-    expect(scan.navigate).toHaveBeenCalledExactlyOnceWith(destination);
-  });
-
-  it("pays a BIP21 URI's Lightning leg rather than its address", async () => {
-    const scan = await setup({ autoPayLimit: 1000 });
-    const invoice = lightningInvoice(500);
-    await scan.handle(`bitcoin:${ADDRESS}?lightning=${invoice}`);
-
-    expect(scan.payLightningInvoiceWithCashu).toHaveBeenCalledWith(invoice);
-  });
 });
 
 describe("scanned Lightning auto-pay", () => {

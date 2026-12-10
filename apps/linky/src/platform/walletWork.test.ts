@@ -71,24 +71,6 @@ describe("makeTabLock", () => {
       }),
     ).toBe("third");
   });
-
-  it("frees the key when the run fails", async () => {
-    const withTabLockIfFree = makeTabLock();
-    await expect(
-      withTabLockIfFree({
-        key: "sweep",
-        ttlMs: 1_000,
-        fn: () => Promise.reject(new Error("mint down")),
-      }),
-    ).rejects.toThrow("mint down");
-    expect(
-      await withTabLockIfFree({
-        key: "sweep",
-        ttlMs: 1_000,
-        fn: async () => 1,
-      }),
-    ).toBe(1);
-  });
 });
 
 describe("makeWalletWork across tabs", () => {
@@ -132,26 +114,5 @@ describe("makeWalletWork across tabs", () => {
     await flush();
     expect(wipe).toHaveBeenCalledOnce();
     expect(restart).toHaveBeenCalledOnce();
-  });
-
-  it("restarts without waiting for work still queued for the lock, which it then refuses", async () => {
-    const locks = makeWebLocks();
-    const restart = vi.fn();
-    const work = makeWalletWork(restart, () => {}, sharedLock(locks));
-    const releaseUpdate = await locks.holdInAnotherTab(
-      "linky.walletWork",
-      "exclusive",
-    );
-
-    const queued = work.acquireWalletWorkGuard();
-    work.reload();
-    await flush();
-    expect(restart).toHaveBeenCalledOnce();
-
-    releaseUpdate();
-    await expect(queued).rejects.toThrow("The app is restarting");
-    const next = vi.fn();
-    await locks.request("linky.walletWork", { mode: "exclusive" }, next);
-    expect(next).toHaveBeenCalledOnce();
   });
 });

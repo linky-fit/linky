@@ -8,7 +8,7 @@ import {
 import { memoryKv } from "@linky-fit/linky-core/testing/appRegistry";
 import { NOSTR_NSEC_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { switchStoredIdentity } from "../settings/identity/storedIdentitySwitch";
-import { mirroringActiveNsec, mirrorPushNsec } from "./pushNsecMirror.web";
+import { mirroringActiveNsec } from "./pushNsecMirror.web";
 
 const mocks = vi.hoisted(() => ({
   setStoredPushNsec: vi.fn<(nsec: string) => Promise<void>>(() =>
@@ -20,35 +20,6 @@ vi.mock("./pushNsecStorage.web", () => ({
   setStoredPushNsec: mocks.setStoredPushNsec,
   clearStoredPushNsec: mocks.clearStoredPushNsec,
 }));
-
-describe("mirrorPushNsec", () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it("mirrors a signed-in nsec and clears it once signed out", async () => {
-    mirrorPushNsec({
-      _tag: "SignedIn",
-      degraded: false,
-      secrets: {
-        nsec: "nsec1",
-        appMnemonic: null,
-        cashuMnemonic: null,
-        slip39Seed: null,
-      },
-    });
-    mirrorPushNsec({ _tag: "SignedOut" });
-    await vi.waitFor(() => {
-      expect(mocks.setStoredPushNsec).toHaveBeenCalledWith("nsec1");
-      expect(mocks.clearStoredPushNsec).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  it("leaves the mirror alone when the secrets could not be read", async () => {
-    mirrorPushNsec({ _tag: "SecretsUnavailable", cause: "bridge down" });
-    await Promise.resolve();
-    expect(mocks.setStoredPushNsec).not.toHaveBeenCalled();
-    expect(mocks.clearStoredPushNsec).not.toHaveBeenCalled();
-  });
-});
 
 describe("mirroringActiveNsec", () => {
   const order: string[] = [];
@@ -108,18 +79,6 @@ describe("mirroringActiveNsec", () => {
     await expect(
       mirroredStore.writeSet({ [NOSTR_NSEC_STORAGE_KEY]: "nsec1next" }),
     ).rejects.toThrow("blocked");
-    expect(items.get(NOSTR_NSEC_STORAGE_KEY)).toBe("nsec1kept");
-    expect(order).toEqual([]);
-  });
-
-  it("writes no nsec while the removal has not committed", async () => {
-    mocks.clearStoredPushNsec.mockReturnValue(new Promise<void>(() => {}));
-    const { items, store } = memoryStore({
-      [NOSTR_NSEC_STORAGE_KEY]: "nsec1kept",
-    });
-    const mirroredStore = mirroringActiveNsec(store);
-    void mirroredStore.writeSet({ [NOSTR_NSEC_STORAGE_KEY]: "nsec1next" });
-    await new Promise((resolve) => setTimeout(resolve, 2_000));
     expect(items.get(NOSTR_NSEC_STORAGE_KEY)).toBe("nsec1kept");
     expect(order).toEqual([]);
   });

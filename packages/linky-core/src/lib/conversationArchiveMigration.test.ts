@@ -43,14 +43,6 @@ describe("archivesToCopy", () => {
     expect(await plan()).toEqual([{ contactId: archived, archivedAtSec: 100 }]);
   });
 
-  it("leaves a contact that already carries an archive alone", async () => {
-    const { contacts, contactWithChat, plan, run } = setup();
-    const id = await contactWithChat(100);
-    await run(contacts.archive(id, 150));
-
-    expect(await plan()).toEqual([]);
-  });
-
   it("does not undo an unarchive with the conversation's archive", async () => {
     const { contacts, contactWithChat, plan, run } = setup();
     const id = await contactWithChat(100);

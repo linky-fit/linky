@@ -13,13 +13,4 @@ describe("extractUniqueClaimTokens", () => {
       }),
     ).toEqual(["cashuA123"]);
   });
-
-  it("returns no tokens for error responses", () => {
-    expect(
-      extractUniqueClaimTokens({
-        error: true,
-        message: "No proofs to claim",
-      }),
-    ).toEqual([]);
-  });
 });

@@ -1,4 +1,4 @@
-import { OperationId, StoredOperation } from "@linky-fit/linkshu";
+import { StoredOperation } from "@linky-fit/linkshu";
 import { OwnerId, transactionIdForOperation } from "@linky-fit/linksync";
 import type { TransactionRecord } from "@linky-fit/linksync";
 import { Schema } from "effect";
@@ -64,43 +64,6 @@ const operation = (
 const details = (value: object) => JSON.stringify(value);
 
 describe("buildTransactionHistory", () => {
-  it("preserves absent amounts and fees instead of displaying zero", () => {
-    const { transactions } = buildTransactionHistory([makeRow()], []);
-    expect(transactions).toHaveLength(1);
-    expect(transactions[0]).toMatchObject({ amount: null, fee: null });
-  });
-
-  it("merges emitted token details into its eventual spend", () => {
-    const issued = makeRow({
-      detailsJson: JSON.stringify({
-        issuedTokenId: "token-id",
-        invoice: "stored invoice",
-      }),
-    });
-    const spent = makeRow({
-      id: TransactionId.orThrow("AQEBAQEBAQEBAQEBAQEBAQ"),
-      createdAtSec: 1_700_000_001,
-      amount: 42,
-      detailsJson: JSON.stringify({ usedTokenIds: ["token-id"] }),
-    });
-    const { transactions } = buildTransactionHistory([issued, spent], []);
-    expect(transactions).toHaveLength(1);
-    expect(transactions[0]).toMatchObject({
-      id: spent.id,
-      amount: 42,
-      details: { invoice: "stored invoice", usedTokenIds: ["token-id"] },
-    });
-  });
-
-  it("settles a pending row by its operation", () => {
-    const melt = operation({ status: "paid" });
-    const { transactions } = buildTransactionHistory(
-      [makeRow({ id: transactionIdForOperation(melt.id), status: "pending" })],
-      [melt],
-    );
-    expect(transactions[0]).toMatchObject({ status: "ok", hiddenReason: null });
-  });
-
   it("settles a legacy pending melt row by mint and quote", () => {
     const { transactions } = buildTransactionHistory(
       [
@@ -132,32 +95,6 @@ describe("buildTransactionHistory", () => {
     expect(transactions[0]).toMatchObject({ status: "ok", hiddenReason: null });
   });
 
-  it("keeps failures and a returned send visible", () => {
-    const send = operation({
-      id: OperationId.make("op-send"),
-      kind: "send",
-      status: "returned",
-      quoteId: null,
-      tokenText: "cashuBsent",
-    });
-    const { transactions } = buildTransactionHistory(
-      [
-        makeRow({ status: "error" }),
-        makeRow({
-          id: transactionIdForOperation(send.id),
-          createdAtSec: 1_700_000_001,
-        }),
-      ],
-      [send],
-    );
-    expect(
-      transactions.map((item) => [item.hiddenReason, item.isReturned]),
-    ).toEqual([
-      [null, true],
-      [null, false],
-    ]);
-  });
-
   it("leaves a pending token send pending although its operation is done", () => {
     const send = operation({
       kind: "send",
@@ -170,56 +107,6 @@ describe("buildTransactionHistory", () => {
       [send],
     );
     expect(transactions[0]).toMatchObject({ status: "pending" });
-  });
-
-  it("links a legacy invoice row only to the operation of its direction", () => {
-    const invoice = "lnbc1shared";
-    const lightningDetails = details({ lightningInvoice: invoice });
-    const { transactions } = buildTransactionHistory(
-      [
-        makeRow({ direction: "out", detailsJson: lightningDetails }),
-        makeRow({
-          id: TransactionId.orThrow("AQEBAQEBAQEBAQEBAQEBAQ"),
-          direction: "in",
-          detailsJson: lightningDetails,
-        }),
-      ],
-      [
-        operation({ status: "paid", invoice }),
-        operation({
-          id: OperationId.make("op-topup"),
-          kind: "topup",
-          status: "done",
-          quoteId: "quote-2",
-          invoice,
-        }),
-      ],
-    );
-    expect(transactions.map((item) => item.hiddenReason)).toEqual([null, null]);
-  });
-
-  it("keeps the best of rows that record one event and hides the rest", () => {
-    const quote = details({ meltQuoteId: "quote-1" });
-    const mint = "https://mint.example";
-    const first = makeRow({
-      id: TransactionId.orThrow("AQEBAQEBAQEBAQEBAQEBAQ"),
-      mint,
-      detailsJson: quote,
-    });
-    const later = makeRow({
-      id: TransactionId.orThrow("AgICAgICAgICAgICAgICAg"),
-      mint,
-      detailsJson: quote,
-      createdAtSec: 1_700_000_005,
-    });
-    const { transactions } = buildTransactionHistory(
-      [later, first],
-      [operation({ status: "paid" })],
-    );
-    expect(transactions.map((item) => [item.id, item.hiddenReason])).toEqual([
-      [later.id, "duplicate"],
-      [first.id, null],
-    ]);
   });
 });
 

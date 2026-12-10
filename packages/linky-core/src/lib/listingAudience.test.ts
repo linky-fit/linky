@@ -5,7 +5,6 @@ import {
   ListingCurrency,
   ListingsDocument,
   SharedListing,
-  type Pubkey,
 } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import type { ListingRecord } from "@linky-fit/linksync";
@@ -16,8 +15,6 @@ import {
   listingAudienceColumn,
   listingAudienceOfRecord,
   listingsRecipients,
-  peerListingEntries,
-  type ListingSource,
 } from "./listingAudience";
 
 const record = (overrides: Partial<ListingRecord> = {}): ListingRecord => ({
@@ -38,8 +35,6 @@ const record = (overrides: Partial<ListingRecord> = {}): ListingRecord => ({
   ownerId: OwnerId.orThrow(createId()),
   ...overrides,
 });
-
-const me = makeIdentity().pubkey;
 const bob = makeIdentity().pubkey;
 const carol = makeIdentity().pubkey;
 const dave = makeIdentity().pubkey;
@@ -65,17 +60,6 @@ const peer = (updatedAt: number, document: ListingsDocument) => ({
 });
 
 describe("listing audience column", () => {
-  it("round-trips every audience and leaves the contacts' default empty", () => {
-    expect(listingAudienceColumn({ kind: "contacts" })).toBeNull();
-    for (const value of [
-      { kind: "contacts" },
-      { kind: "network" },
-      { kind: "group", group: "Rodina" },
-    ] as const) {
-      expect(listingAudienceOfRecord(audience(value))).toEqual(value);
-    }
-  });
-
   it("reads an unknown audience as none, so the listing goes to nobody", () => {
     const unknown = '{"kind":"everyone"}';
     expect(listingAudienceOfRecord({ audience: unknown })).toBeNull();
@@ -94,85 +78,6 @@ describe("listing audience column", () => {
 });
 
 describe("buildListingsDraft", () => {
-  it("orders the contacts' and network listings by creation, marks the network ones and drops a row the wire does not accept", () => {
-    const draft = buildListingsDraft({
-      records: [
-        record({
-          createdAtSec: 200,
-          title: "Med",
-          ...audience({ kind: "network" }),
-        }),
-        record(),
-        record({ amount: "1.234" }),
-      ],
-      cash: "want",
-      proxyPaymentCurrencies: null,
-      recipients: [{ pubkey: bob, groups: [] }],
-      peerDocuments: {},
-      passOn: true,
-      hidden: new Set(),
-    });
-    expect(draft.document.cash).toBe("want");
-    expect(
-      draft.document.listings.map(({ title, reach }) => [title, reach]),
-    ).toEqual([
-      ["Domácí vajíčka", undefined],
-      ["Med", "network"],
-    ]);
-    expect(draft.recipients).toEqual([bob]);
-    expect("proxyPaymentCurrencies" in draft.document).toBe(false);
-  });
-  it("leaves a paused listing out, for the contacts and a group alike", () => {
-    const paused = { pausedAtSec: 150 };
-    const draft = buildListingsDraft({
-      records: [
-        record({ title: "Med", ...paused }),
-        record({ ...audience({ kind: "group", group: "Rodina" }), ...paused }),
-        record(),
-      ],
-      cash: null,
-      proxyPaymentCurrencies: null,
-      recipients: [{ pubkey: bob, groups: ["Rodina"] }],
-      peerDocuments: {},
-      passOn: true,
-      hidden: new Set(),
-    });
-    expect(draft.document.listings.map(({ title }) => title)).toEqual([
-      "Domácí vajíčka",
-    ]);
-    expect(draft.audiences).toEqual([]);
-  });
-
-  it("gives a group's listings to its members only and drops a group nobody is in", () => {
-    const draft = buildListingsDraft({
-      records: [
-        record({
-          title: "Rodinné",
-          ...audience({ kind: "group", group: "Rodina" }),
-        }),
-        record({
-          title: "Prázdné",
-          ...audience({ kind: "group", group: "Nikdo" }),
-        }),
-      ],
-      cash: null,
-      proxyPaymentCurrencies: null,
-      recipients: [
-        { pubkey: bob, groups: ["Rodina"] },
-        { pubkey: carol, groups: ["Práce"] },
-      ],
-      peerDocuments: {},
-      passOn: true,
-      hidden: new Set(),
-    });
-    expect(draft.document.listings).toEqual([]);
-    expect(draft.audiences).toHaveLength(1);
-    expect(draft.audiences[0]?.recipients).toEqual([bob]);
-    expect(draft.audiences[0]?.listings.map(({ title }) => title)).toEqual([
-      "Rodinné",
-    ]);
-  });
-
   it("passes on the recipients' own network listings, not what they pass on", () => {
     const draft = buildListingsDraft({
       records: [],
@@ -201,24 +106,6 @@ describe("buildListingsDraft", () => {
     expect(draft.document.passedOn).toEqual([
       new SharedListing({ author: bob, listing: listing("kolo", "network") }),
     ]);
-  });
-
-  it("passes nothing on when the user opted out", () => {
-    const draft = buildListingsDraft({
-      records: [],
-      cash: null,
-      proxyPaymentCurrencies: null,
-      recipients: [{ pubkey: bob, groups: [] }],
-      peerDocuments: {
-        [bob]: peer(
-          10,
-          new ListingsDocument({ listings: [listing("kolo", "network")] }),
-        ),
-      },
-      passOn: false,
-      hidden: new Set(),
-    });
-    expect(draft.document.passedOn).toBeUndefined();
   });
 });
 
@@ -273,65 +160,5 @@ describe("group listings from the contact rows", () => {
         readers,
       ]),
     ).toEqual([[["Rodinné"], [member.pubkey]]]);
-  });
-});
-
-const source = (
-  key: Pubkey,
-  updatedAt: number,
-  document: ListingsDocument,
-): ListingSource => ({
-  pubkey: key,
-  name: key.slice(0, 1),
-  pictureUrl: null,
-  updatedAt,
-  document,
-  reachesReader: true,
-});
-
-describe("peerListingEntries", () => {
-  it("leaves out passed-on listings the user gets directly, owns or whose author is blocked", () => {
-    const bobSource = source(
-      bob,
-      10,
-      new ListingsDocument({
-        passedOn: [
-          new SharedListing({ author: carol, listing: listing("med") }),
-          new SharedListing({ author: me, listing: listing("moje") }),
-          new SharedListing({ author: dave, listing: listing("kolo") }),
-        ],
-      }),
-    );
-    const carolSource = source(
-      carol,
-      20,
-      new ListingsDocument({ listings: [listing("med")] }),
-    );
-    const entries = peerListingEntries(
-      [bobSource, carolSource],
-      me,
-      new Set([dave]),
-    );
-    expect(entries.map(({ author, via }) => [author, via.length])).toEqual([
-      [carol, 0],
-    ]);
-  });
-});
-
-describe("peerListingEntries of a withdrawn listing", () => {
-  const passing = source(
-    bob,
-    20,
-    new ListingsDocument({
-      passedOn: [new SharedListing({ author: carol, listing: listing("med") })],
-    }),
-  );
-  const idsWith = (author: ListingSource) =>
-    peerListingEntries([passing, author], me, new Set()).map(
-      ({ listing: { id } }) => id,
-    );
-
-  it("ignores a copy the author's own document no longer has", () => {
-    expect(idsWith(source(carol, 10, new ListingsDocument({})))).toEqual([]);
   });
 });

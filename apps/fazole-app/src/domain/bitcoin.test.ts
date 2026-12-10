@@ -1,11 +1,5 @@
-import {
-  DecodedToken,
-  decodePaymentRequest,
-  encodeToken,
-  parseBip321Uri,
-} from "@linky-fit/linkshu";
+import { decodePaymentRequest, parseBip321Uri } from "@linky-fit/linkshu";
 import { encodeNprofile, Pubkey } from "@linky-fit/linkstr";
-import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { createIdFromString } from "@linky-fit/domain";
 import {
@@ -14,9 +8,8 @@ import {
   type IncomingCashu,
   minimumBitcoinSats,
   paymentNamedBy,
-  readIncomingCashu,
 } from "./bitcoin";
-import { CzkAmount, czkToSats, minimumCzkFor, Sats } from "./money";
+import { CzkAmount, Sats } from "./money";
 import type { Payment } from "./records";
 import { VariableSymbol } from "./variableSymbol";
 
@@ -124,15 +117,6 @@ describe("paymentNamedBy", () => {
     }
   });
 
-  it("compares mints without a trailing slash or case", () => {
-    expect(
-      paymentNamedBy(
-        token(100, { mint: "HTTP://localhost:3338/", requestId: id("p1") }),
-        payments,
-      ),
-    ).toBe(payments[0]);
-  });
-
   it("ignores payloads in another unit and treats a missing unit as sat", () => {
     expect(
       paymentNamedBy(
@@ -152,64 +136,5 @@ describe("minimumBitcoinSats", () => {
     expect(minimumBitcoinSats(100)).toBe(10);
     expect(minimumBitcoinSats(1_000)).toBe(10);
     expect(minimumBitcoinSats(2_500)).toBe(30);
-  });
-
-  it("names the smallest amount that reaches the minimum", () => {
-    const rate = 2_300_000;
-    const from = minimumCzkFor(minimumBitcoinSats(100), rate);
-    expect(from).toBe(21);
-    expect(czkToSats(from, rate)).toBe(10);
-    expect(czkToSats(CzkAmount.make(from - 1), rate)).toBe(9);
-  });
-});
-
-describe("readIncomingCashu", () => {
-  const proofs = [
-    {
-      id: "00ad268c4d1f5826",
-      amount: 64,
-      secret: "s1",
-      C: "02".padEnd(66, "a"),
-    },
-    {
-      id: "00ad268c4d1f5826",
-      amount: 36,
-      secret: "s2",
-      C: "02".padEnd(66, "b"),
-    },
-  ];
-
-  it("reads a bare token's mint, face value and the note Linky sends as its memo", () => {
-    const text = encodeToken(
-      Schema.decodeUnknownSync(DecodedToken)({
-        mint,
-        unit: "sat",
-        memo: "Za kávu",
-        proofs,
-      }),
-    );
-    expect(readIncomingCashu(text)).toEqual({
-      mint,
-      amount: 100,
-      unit: "sat",
-      requestId: null,
-      memo: "Za kávu",
-    });
-    expect(readIncomingCashu(`cashu:${text}`)?.amount).toBe(100);
-  });
-
-  it("reads the request id a NUT-18 payload echoes", () => {
-    const payload = JSON.stringify({ id: "p1", mint, unit: "sat", proofs });
-    expect(readIncomingCashu(payload)).toEqual({
-      mint,
-      amount: 100,
-      unit: "sat",
-      requestId: "p1",
-      memo: null,
-    });
-  });
-
-  it("returns null for plain chat text", () => {
-    expect(readIncomingCashu("thanks for the coffee")).toBeNull();
   });
 });

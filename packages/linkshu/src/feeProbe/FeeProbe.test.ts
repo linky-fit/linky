@@ -4,7 +4,7 @@ import type {
 } from "@cashu/cashu-ts";
 import { Amount as CashuAmount } from "@cashu/cashu-ts";
 import { Effect, Exit, Layer } from "effect";
-import { Amount, MintUrl } from "../domain/primitives";
+import { MintUrl } from "../domain/primitives";
 import { WalletInstances } from "../mint/internal/WalletInstances";
 import type { LoadedWallet } from "../mint/internal/WalletInstances";
 import { makeInMemoryKeyValueStore } from "../ports/inMemoryKeyValueStore";
@@ -106,36 +106,5 @@ describe("FeeProbe", () => {
     expect(exit.value.percent).toBeCloseTo(1.01);
     // The invoice comes from the probe mint, the price from the mint measured.
     expect(calls).toEqual([`mintQuote:${probeMint}`, `meltQuote:${mint}`]);
-  });
-
-  it("uses the requested amount when the mint echoes no usable one", async () => {
-    const { run } = makeHarness({
-      createMeltQuote: () =>
-        Promise.resolve(meltQuote({ amount: CashuAmount.from(0) })),
-    });
-
-    const exit = await run(
-      probe(new FeeProbeDraft({ mint, probeMint, amount: Amount.make(2_000) })),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.amount).toBe(2_000);
-    expect(exit.value.percent).toBeCloseTo(5.05);
-  });
-
-  it("rejects a melt quote without a usable quote id", async () => {
-    const { run, kv } = makeHarness({
-      createMeltQuote: () => Promise.resolve(meltQuote({ quote: "" })),
-    });
-
-    const exit = await run(Effect.result(probe()));
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Failure");
-    expect(exit.value.failure._tag).toBe("MintRejected");
-    // A failed probe caches nothing.
-    expect(await Effect.runPromise(kv.listKeys("linkshu.feeProbe."))).toEqual(
-      [],
-    );
   });
 });

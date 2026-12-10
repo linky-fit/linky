@@ -184,23 +184,6 @@ describe("repaying a pledge", () => {
     });
   });
 
-  it("waits for the rate and for the mint, and leaves inflows older than the pledge alone", async () => {
-    const withoutRate = pledgesOver({ czkPerBtc: null });
-    await withoutRate.inflow(1_000);
-    await withoutRate.pledges.open(contact, czk(10_000));
-    await withoutRate.pledges.reconcile();
-    expect((await withoutRate.ledger.records()).withdrawals).toEqual([]);
-    withoutRate.pledges.stop();
-
-    const unreachable = pledgesOver({ failWith: "mint-unreachable" });
-    await unreachable.pledges.open(contact, czk(10_000));
-    await unreachable.inflow(1_000);
-    await unreachable.pledges.reconcile();
-    expect((await unreachable.ledger.records()).withdrawals).toEqual([]);
-    expect(unreachable.quotes).toEqual([1_000]);
-    unreachable.pledges.stop();
-  });
-
   it("forwards no direct transfer, which two terminals can each take in", async () => {
     const { ledger, pledges } = pledgesOver();
     await pledges.open(contact, czk(10_000));

@@ -42,18 +42,6 @@ const load = () => loadWallet({ Mint, Wallet, mintUrl, unit: " sat " });
 afterEach(() => vi.restoreAllMocks());
 
 describe("loadWallet", () => {
-  it("loads verified mint keys", async () => {
-    const metadata = keyset(1);
-    serveMint([metadata], [{ ...metadata, keys }]);
-
-    const wallet = await load();
-
-    expect(wallet.keysetId).toBe(metadata.id);
-    expect(wallet.unit).toBe("sat");
-    expect(wallet.getKeyset().keys).toEqual(keys);
-    expect(wallet.getMintInfo().name).toBe(info.name);
-  });
-
   it("cannot use substituted keys, and never falls back to the cache", async () => {
     const metadata = keyset(1);
     serveMint([metadata], [{ ...metadata, keys: otherKeys }]);

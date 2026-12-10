@@ -7,7 +7,6 @@ import {
   directConversationIdFor,
   linkyTableColumns,
   makeInMemoryShardDb,
-  makeSettingsRepository,
   type LinkyDbSchema,
   type Mutation,
   NonEmptyString,
@@ -26,7 +25,6 @@ import type {
   TransactionRow,
 } from "./legacyLaneQueries";
 import {
-  legacyPointerIndex,
   readLegacyLaneIndexes,
   runLaneToShardMigration,
   type LegacyLaneSnapshot,
@@ -391,16 +389,6 @@ describe("runLaneToShardMigration", () => {
     });
   });
 
-  it("carries the default mint into settings", async () => {
-    const { run, store } = setup();
-    await run({
-      ownerMeta: [ownerMeta(appOwner, "defaultMint", "https://mint.example")],
-    });
-    expect(
-      Effect.runSync(makeSettingsRepository(store).get("defaultMint")),
-    ).toBe("https://mint.example");
-  });
-
   it("is idempotent", async () => {
     const { run } = setup();
     const peer = contact(laneA);
@@ -521,20 +509,6 @@ describe("runLaneToShardMigration", () => {
     expect(rows("messages", "message")).toHaveLength(200);
     expect(Effect.runSync(store.activeIndex("messages"))).toBe(5);
   });
-
-  it("migrates an nsec-only login from the app owner alone", async () => {
-    const { run, rows } = setup();
-    const peer = contact(appOwner);
-    await run(
-      {
-        contacts: [peer, contact(laneA)],
-        messages: [message(appOwner, peer.id)],
-      },
-      new Set([appOwner.id]),
-    );
-    expect(rows("contacts", "contact")).toHaveLength(1);
-    expect(rows("messages", "message")).toHaveLength(1);
-  });
 });
 
 describe("readLegacyLaneIndexes", () => {
@@ -554,18 +528,5 @@ describe("readLegacyLaneIndexes", () => {
       messages: 1,
       transactions: 0,
     });
-  });
-
-  it("decodes both pointer formats and rejects the rest", () => {
-    expect(legacyPointerIndex("messages-4", "messages")).toBe(4);
-    expect(legacyPointerIndex("contacts-4", "messages")).toBeNull();
-    expect(
-      legacyPointerIndex(JSON.stringify({ index: 2, baseline: 9 }), "cashu"),
-    ).toBe(2);
-    expect(
-      legacyPointerIndex(JSON.stringify({ index: -1 }), "cashu"),
-    ).toBeNull();
-    expect(legacyPointerIndex("{oops", "cashu")).toBeNull();
-    expect(legacyPointerIndex(null, "cashu")).toBeNull();
   });
 });

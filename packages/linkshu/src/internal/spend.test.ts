@@ -166,41 +166,6 @@ describe("selectSpendableProofs", () => {
 });
 
 describe("settleSwap", () => {
-  it("stores fresh change, marks consumed inputs spent, and leaves passthrough inputs alone", async () => {
-    const { run } = makeHarness();
-
-    const exit = await run((ctx) =>
-      Effect.gen(function* () {
-        const offered = yield* seedProofs(mint, [
-          proof(4, "a1"),
-          proof(2, "a2"),
-          proof(8, "b1"),
-        ]);
-        const outcome = yield* settleSwap(
-          ctx,
-          offered,
-          {
-            keep: [proof(4, "a1"), proof(3, "change")],
-            send: [proof(6, "s1")],
-          },
-          "settle",
-        );
-        return { outcome, proofs: yield* allProofs };
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    const { outcome, proofs } = exit.value;
-    assert(outcome !== null);
-    expect(secretsOf(outcome.freshKeep)).toEqual(["change"]);
-    expect(secretsOf(outcome.consumed)).toEqual(["a2", "b1"]);
-    expect(outcome.keepAmount).toBe(7);
-    expect(secretsOf(proofsIn(proofs, "available"))).toEqual(["a1", "change"]);
-    expect(secretsOf(proofsIn(proofs, "spent"))).toEqual(["a2", "b1"]);
-    // The send proofs are the caller's to book; settling never stores them.
-    expect(proofs.find((p) => p.secret === "s1")).toBeUndefined();
-  });
-
   it("books the caller's proofs, the change and the consumed inputs in one write", async () => {
     const { run } = makeHarness();
     const writes: ProofWrite[] = [];

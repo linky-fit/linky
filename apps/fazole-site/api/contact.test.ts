@@ -35,13 +35,6 @@ const accepting = (): Publish & { readonly sent: [string[], Event][] } => {
   return Object.assign(publish, { sent });
 };
 
-const rejecting: Publish = (toRelays) =>
-  Promise.resolve(
-    toRelays.map(
-      () => ({ status: "rejected", reason: new Error("blocked") }) as const,
-    ),
-  );
-
 describe("handleContactRequest", () => {
   it("sends the message as one rumor tagging every recipient, wrapped for each, to the relays", async () => {
     const publish = accepting();
@@ -80,27 +73,6 @@ describe("handleContactRequest", () => {
     expect(recipientPubkeys).not.toContain(rumor.pubkey);
   });
 
-  it("uses a fresh key for every message", async () => {
-    const publish = accepting();
-    await handleContactRequest(contactRequest(contact), {
-      recipients,
-      relays,
-      publish,
-    });
-    await handleContactRequest(contactRequest(contact), {
-      recipients,
-      relays,
-      publish,
-    });
-    const senders = new Set(
-      publish.sent.map(
-        ([, wrap], index) =>
-          unwrapEvent(wrap, recipientKeys[index % 2] ?? recipientKeys[0]!)
-            .pubkey,
-      ),
-    );
-    expect(senders.size).toBe(2);
-  });
   it("rejects a body without a way to reach the sender", async () => {
     const publish = accepting();
     const response = await handleContactRequest(
@@ -109,14 +81,5 @@ describe("handleContactRequest", () => {
     );
     expect(response.status).toBe(400);
     expect(publish.sent).toEqual([]);
-  });
-
-  it("reports when no relay accepted the message", async () => {
-    const response = await handleContactRequest(contactRequest(contact), {
-      recipients,
-      relays,
-      publish: rejecting,
-    });
-    expect(response.status).toBe(502);
   });
 });

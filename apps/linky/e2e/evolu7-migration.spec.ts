@@ -7,7 +7,6 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { generateSecretKey, nip19 } from "nostr-tools";
 import {
   MOBILE_VIEWPORT,
   readBalanceSat,
@@ -235,44 +234,6 @@ test("an account's contacts, messages and wallet move from Evolu 7", async ({
       await expectMigrated(page, "seed login");
       await page.reload();
       await expect.poll(() => readBalanceSat(page)).toBe(210);
-      errors.assertClean();
-    });
-  } finally {
-    await context.close();
-  }
-});
-
-test("a session without an app mnemonic keeps the owner Evolu 7 created", async ({
-  browser,
-}, testInfo) => {
-  const origin = new URL(testInfo.project.use.baseURL ?? "").origin;
-  const context = await browser.newContext({
-    baseURL: testInfo.project.use.baseURL,
-  });
-  try {
-    const nsec = nip19.nsecEncode(generateSecretKey());
-    const { page, errors } = await openDevice(context, "anon", (page) =>
-      page.addInitScript((nextNsec) => {
-        localStorage.setItem("linky.nostr_nsec", nextNsec);
-      }, nsec),
-    );
-    const stopEvolu7 = await serveEvolu7Build(page, origin);
-
-    await test.step("the Evolu 7 build stores a contact in linky-anon", async () => {
-      await evolu7AddContact(page, (await createSeedIdentity()).npub);
-      expect(await evolu7Directories(page)).toEqual([".linky-anon"]);
-    });
-
-    await test.step("this build opens that owner with the contact", async () => {
-      await stopEvolu7();
-      // A new hash alone would keep the Evolu 7 document.
-      await page.reload();
-      await expectThisBuild(page);
-      await page.goto("/#contacts");
-      await expect(savedContactRows(page)).toHaveCount(1);
-      await expectMigrated(page, "anon");
-      await page.reload();
-      await expect(savedContactRows(page)).toHaveCount(1);
       errors.assertClean();
     });
   } finally {

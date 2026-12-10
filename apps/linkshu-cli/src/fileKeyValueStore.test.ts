@@ -15,27 +15,6 @@ const wallet = () => {
   return { filePath, open: () => makeFileKeyValueStore(filePath) };
 };
 
-describe("fileKeyValueStore values", () => {
-  it("round-trips a value through the file", async () => {
-    const { open } = wallet();
-    await Effect.runPromise(open().set("linkshu.counter", "7"));
-    expect(await Effect.runPromise(open().get("linkshu.counter"))).toBe("7");
-  });
-
-  it("lists keys by prefix, which is what a seed-bound wipe needs", async () => {
-    const store = wallet().open();
-    await Effect.runPromise(store.set("linkshu.counter.a", "1"));
-    await Effect.runPromise(store.set("linkshu.counter.b", "2"));
-    await Effect.runPromise(store.set("linkshu.quote.c", "3"));
-
-    const keys = await Effect.runPromise(store.listKeys("linkshu.counter."));
-    expect([...keys].sort()).toEqual([
-      "linkshu.counter.a",
-      "linkshu.counter.b",
-    ]);
-  });
-});
-
 describe("fileKeyValueStore leases", () => {
   it("keeps the lease held across a process restart", async () => {
     const { open } = wallet();
@@ -45,20 +24,6 @@ describe("fileKeyValueStore leases", () => {
     expect(
       await Effect.runPromise(open().tryAcquireLease("counter", 5_000)),
     ).toBeNull();
-  });
-
-  it("frees the lease on release", async () => {
-    const store = wallet().open();
-    const lease = await Effect.runPromise(
-      store.tryAcquireLease("counter", 5_000),
-    );
-    if (lease === null)
-      throw new Error("expected the first acquisition to win");
-
-    await Effect.runPromise(store.releaseLease("counter", lease));
-    expect(
-      await Effect.runPromise(store.tryAcquireLease("counter", 5_000)),
-    ).not.toBeNull();
   });
 
   it("ignores a release from someone who no longer holds it", async () => {

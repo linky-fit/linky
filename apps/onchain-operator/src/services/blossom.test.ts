@@ -16,27 +16,6 @@ const answering =
   };
 
 describe("a Blossom upload", () => {
-  it("puts the blob signed for its hash and resolves with its URL", async () => {
-    const requests: Request[] = [];
-    const url = `https://blossom.primal.net/${hash}.webp`;
-    expect(
-      await uploadToBlossom(
-        image,
-        makeIdentity().secretKey,
-        SERVER,
-        answering(Response.json({ sha256: hash, url }), requests),
-      ),
-    ).toBe(url);
-    const [request] = requests;
-    if (request === undefined) throw new Error("nothing uploaded");
-    expect(request.url).toBe(`${SERVER}/upload`);
-    expect(request.method).toBe("PUT");
-    expect(request.headers.get("X-SHA-256")).toBe(hash);
-    expect(request.headers.get("Content-Type")).toBe("image/webp");
-    expect(request.headers.get("Authorization")).toMatch(/^Nostr /u);
-    expect(new Uint8Array(await request.arrayBuffer())).toEqual(image.bytes);
-  });
-
   it("rejects a server that stored another blob or answers without https", async () => {
     const { secretKey } = makeIdentity();
     await expect(

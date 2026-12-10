@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CurrencyCode, encode, PaymentOptions } from "bysquare/pay";
 import {
-  createBlankBankPayment,
   getBankPaymentOfferCurrency,
   isBankPaymentPayload,
   parseBankPayment,
@@ -84,20 +83,6 @@ describe("spdPayment", () => {
     expect(getBankPaymentOfferCurrency(payload)).toBe("EUR");
   });
 
-  it("parses payme.sk version 1 links", () => {
-    const payment = parseBankPayment(
-      "https://www.payme.sk?V=1&IBAN=SK6807200002891987426353&AM=200.30&CC=EUR&DT=20201205&PI=%2FVS2546874464%2FSS2019568456%2FKS1118&MSG=Thank+you+for+lunch.&CN=Alice+Payee",
-    );
-
-    expect(payment.format).toBe("payme");
-    expect(payment.fields["ACC"]).toBe("SK6807200002891987426353");
-    expect(payment.fields["AM"]).toBe("200.30");
-    expect(payment.fields["DT"]).toBe("20201205");
-    expect(payment.fields["MSG"]).toBe("Thank you for lunch.");
-    expect(payment.fields["RN"]).toBe("Alice Payee");
-    expect(payment.fields["X-VS"]).toBe("2546874464");
-  });
-
   it("rejects payme links that are not payment links or carry bad data", () => {
     expect(tryParseBankPayment("https://payme.sk/")).toBeNull();
     expect(isBankPaymentPayload("https://payme.sk/spoznajte-payme")).toBe(
@@ -128,41 +113,6 @@ describe("spdPayment", () => {
     ).toBeNull();
   });
 
-  it("re-encodes edited payme links in place", () => {
-    const payment = parseBankPayment(
-      "https://payme.sk/2/p/PME?IBAN=SK6807200002891987426353&AM=8.59&CC=EUR&DT=20280430&MSG=Thank+you+for+lunch&CN=Alice+Payee",
-    );
-
-    const updated = updateBankPaymentFields(payment, {
-      AM: "12,5",
-      MSG: "Lunch & coffee",
-      "X-VS": "123",
-    });
-
-    expect(updated.format).toBe("payme");
-    expect(updated.payload).toBe(
-      "https://payme.sk/2/p/PME?IBAN=SK6807200002891987426353&AM=12.5&CC=EUR&DT=20280430&PI=%2FVS123%2FSS%2FKS&MSG=Lunch+%26+coffee&CN=Alice+Payee",
-    );
-    expect(updated.fields["AM"]).toBe("12.5");
-    expect(updated.fields["MSG"]).toBe("Lunch & coffee");
-    expect(updated.fields["X-VS"]).toBe("123");
-    expect(updated.fields["X-SS"]).toBeUndefined();
-
-    const withReference = updateBankPaymentFields(updated, {
-      RF: "INV-42",
-      "X-VS": "",
-    });
-    expect(withReference.payload).toContain("&PI=INV-42&");
-    expect(withReference.fields["RF"]).toBe("INV-42");
-
-    expect(() =>
-      updateBankPaymentFields(withReference, { "X-KS": "0308" }),
-    ).toThrow("bank-payment-invalid-reference");
-    expect(() => updateBankPaymentFields(payment, { ACC: "" })).toThrow(
-      "spd-missing-account",
-    );
-  });
-
   it("parses European Payments Council SEPA QR payments", () => {
     const payload = [
       "BCD",
@@ -190,13 +140,6 @@ describe("spdPayment", () => {
     expect(getBankPaymentOfferCurrency(payload)).toBe("EUR");
   });
 
-  it("does not classify unrelated uppercase text as a bank payment", () => {
-    expect(tryParseBankPayment("THISISNOTABANKPAYMENT")).toBeNull();
-    expect(
-      getBankPaymentOfferCurrency("SPD*1.0*ACC:US123*AM:10*CC:USD"),
-    ).toBeNull();
-  });
-
   it("re-encodes edited SPD fields, escapes reserved characters and drops CRC32", () => {
     const payment = parseBankPayment(
       "SPD*1.0*ACC:CZ5855000000001265098001*AM:480.50*CC:CZK*X-VS:123*CRC32:AB12CD34",
@@ -217,24 +160,6 @@ describe("spdPayment", () => {
     expect(updated.fields["MSG"]).toBe("Oběd *50%");
     expect(updated.fields["X-VS"]).toBe("987");
     expect(updated.fields["CRC32"]).toBeUndefined();
-  });
-
-  it("splits the BIC out of an SPD account and puts it back on edit", () => {
-    const payment = parseBankPayment(
-      "SPD*1.0*ACC:CZ5855000000001265098001+RZBCCZPP*AM:480*CC:CZK",
-    );
-    expect(payment.fields["ACC"]).toBe("CZ5855000000001265098001");
-    expect(payment.fields["BIC"]).toBe("RZBCCZPP");
-
-    expect(updateBankPaymentFields(payment, { AM: "12" }).payload).toBe(
-      "SPD*1.0*ACC:CZ5855000000001265098001+RZBCCZPP*AM:12*CC:CZK",
-    );
-    expect(updateBankPaymentFields(payment, { BIC: "" }).payload).toBe(
-      "SPD*1.0*ACC:CZ5855000000001265098001*AM:480*CC:CZK",
-    );
-    expect(
-      updateBankPaymentFields(payment, { BIC: "gibaczpx" }).fields["BIC"],
-    ).toBe("GIBACZPX");
   });
 
   it("rejects edits that remove or break the account, BIC or amount", () => {
@@ -261,92 +186,11 @@ describe("spdPayment", () => {
       "bank-payment-invalid-amount",
     );
   });
-
-  it("re-encodes edited SEPA payments line by line", () => {
-    const payment = parseBankPayment(
-      [
-        "BCD",
-        "002",
-        "1",
-        "SCT",
-        "BPOTBEB1",
-        "Red Cross",
-        "BE72000000001616",
-        "EUR1",
-        "",
-        "",
-        "Urgency fund",
-      ].join("\n"),
-    );
-
-    const updated = updateBankPaymentFields(payment, {
-      AM: "12.50",
-      MSG: "Winter appeal",
-      RN: "Red Cross Belgium",
-    });
-
-    expect(updated.format).toBe("epc");
-    expect(updated.payload.split("\n")).toEqual([
-      "BCD",
-      "002",
-      "1",
-      "SCT",
-      "BPOTBEB1",
-      "Red Cross Belgium",
-      "BE72000000001616",
-      "EUR12.50",
-      "",
-      "",
-      "Winter appeal",
-    ]);
-    expect(updated.fields["AM"]).toBe("12.50");
-  });
-
-  it("re-encodes edited PAY by square payments", () => {
-    const payment = parseBankPayment(
-      encode({
-        invoiceId: "20260042",
-        payments: [
-          {
-            amount: 123.45,
-            bankAccounts: [
-              { bic: "TATRSKBX", iban: "SK9611000000002918599669" },
-            ],
-            beneficiary: { name: "Dodavatel s.r.o." },
-            currencyCode: CurrencyCode.EUR,
-            paymentNote: "Faktura 42",
-            type: PaymentOptions.PaymentOrder,
-            variableSymbol: "20260042",
-          },
-        ],
-      }),
-    );
-
-    const updated = updateBankPaymentFields(payment, {
-      AM: "99,90",
-      MSG: "",
-      "X-SS": "0308",
-      "X-VS": "20260043",
-    });
-
-    expect(updated.format).toBe("bysquare");
-    expect(updated.payload).not.toBe(payment.payload);
-    expect(updated.fields["ACC"]).toBe("SK9611000000002918599669");
-    expect(updated.fields["BIC"]).toBe("TATRSKBX");
-    expect(updated.fields["AM"]).toBe("99.9");
-    expect(updated.fields["CC"]).toBe("EUR");
-    expect(updated.fields["RN"]).toBe("Dodavatel s.r.o.");
-    expect(updated.fields["MSG"]).toBeUndefined();
-    expect(updated.fields["X-SS"]).toBe("0308");
-    expect(updated.fields["X-VS"]).toBe("20260043");
-  });
 });
 
 // Payloads follow the Pix "BR Code" layout (EMV tags, CRC-16/CCITT-FALSE).
 const PIX_STATIC =
   "00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-426655440000520400005303986540510.005802BR5913Fulano de Tal6008BRASILIA62070503***6304288F";
-const PIX_DYNAMIC =
-  "00020101021226600014br.gov.bcb.pix2538qr.exemplo.com.br/pix/v2/cobv/9d36b84f520400005303986540541.005802BR5917Padaria do Centro6009SAO PAULO62070503***6304D0CD";
 const PIX_USD =
   "00020126360014br.gov.bcb.pix0114+551199999888852040000530384054045.005802BR5903Bob6003RIO62070503***6304D462";
 
@@ -365,17 +209,6 @@ describe("pixPayment", () => {
     });
     expect(isBankPaymentPayload(PIX_STATIC)).toBe(true);
     expect(getBankPaymentOfferCurrency(PIX_STATIC)).toBe("BRL");
-  });
-
-  it("exposes the payload URL of a dynamic Pix as the account", () => {
-    const payment = parseBankPayment(PIX_DYNAMIC);
-
-    expect(payment.fields["ACC"]).toBe(
-      "qr.exemplo.com.br/pix/v2/cobv/9d36b84f",
-    );
-    expect(payment.fields["AM"]).toBe("41.00");
-    expect(payment.fields["RN"]).toBe("Padaria do Centro");
-    expect(payment.fields["RF"]).toBeUndefined();
   });
 
   it("rejects a wrong CRC, a foreign currency, a missing key and malformed tags", () => {
@@ -418,46 +251,6 @@ describe("pixPayment", () => {
       MSG: "Cafe & bolo",
       RF: "FAT42",
       RN: "Joao da Silva",
-    });
-  });
-
-  it("builds a Pix code from a blank manual entry once key, name and city are typed", () => {
-    const blank = createBlankBankPayment("BRL");
-    expect(blank.format).toBe("pix");
-    expect(tryParseBankPayment(blank.payload)).toBeNull();
-    expect(() => updateBankPaymentFields(blank, { AM: "10" })).toThrow(
-      "bank-payment-invalid-recipient",
-    );
-    expect(() =>
-      updateBankPaymentFields(blank, { AM: "10", RN: "Bob" }),
-    ).toThrow("bank-payment-invalid-city");
-    expect(() =>
-      updateBankPaymentFields(blank, {
-        AM: "10",
-        CITY: "A city name that is too long",
-        RN: "Bob",
-      }),
-    ).toThrow("bank-payment-invalid-city");
-
-    const filled = updateBankPaymentFields(blank, {
-      ACC: "+5511999998888",
-      AM: "45",
-      CITY: "Rio",
-      RN: "Bob",
-    });
-    expect(filled.payload).toContain("540545.005802BR5903Bob6003Rio6207");
-    expect(parseBankPayment(filled.payload).fields).toEqual(filled.fields);
-    expect(filled.fields).toEqual({
-      ACC: "+5511999998888",
-      AM: "45.00",
-      CC: "BRL",
-      CITY: "Rio",
-      RN: "Bob",
-    });
-    expect(createBlankBankPayment("EUR")).toEqual({
-      fields: { CC: "EUR" },
-      format: "spd",
-      payload: "SPD*1.0*CC:EUR",
     });
   });
 

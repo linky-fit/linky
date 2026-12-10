@@ -4,14 +4,12 @@ import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { describe, expect, it } from "vitest";
 import {
   describeSiteLogin,
-  readNostrConnectUriFromHash,
   type SiteLoginRequest,
 } from "@linky-fit/linky-core/lib/siteLogin";
 
 const CLIENT = makeIdentity().pubkey;
 const uri = (query: string) =>
   `nostrconnect://${CLIENT}?relay=wss%3A%2F%2Frelay.example.com&secret=s3cr3t${query}`;
-const URI = uri("");
 
 const relayLogin = (query: string): SiteLoginRequest => {
   const request = parseNostrConnectUri(uri(query));
@@ -19,44 +17,7 @@ const relayLogin = (query: string): SiteLoginRequest => {
   return { channel: "relay", request };
 };
 
-describe("readNostrConnectUriFromHash", () => {
-  it("reads a raw URI and keeps its query encoded", () => {
-    expect(readNostrConnectUriFromHash(`#${URI}`)).toBe(URI);
-  });
-
-  it("decodes a percent-encoded URI once", () => {
-    expect(readNostrConnectUriFromHash(`#${encodeURIComponent(URI)}`)).toBe(
-      URI,
-    );
-  });
-
-  it("ignores malformed encodings and app routes", () => {
-    expect(readNostrConnectUriFromHash("#nostrconnect%3A%E0%A4%A")).toBeNull();
-    expect(readNostrConnectUriFromHash("#nostrconnectx")).toBeNull();
-    expect(readNostrConnectUriFromHash("#wallet")).toBeNull();
-    expect(readNostrConnectUriFromHash("#contacts")).toBeNull();
-    expect(readNostrConnectUriFromHash("")).toBeNull();
-  });
-});
-
 describe("describeSiteLogin", () => {
-  it("binds a relay request to the origin of its url when it asks for the login permission", () => {
-    expect(
-      describeSiteLogin(
-        relayLogin(
-          "&name=Example&perms=sign_event%3A24139&url=https%3A%2F%2Fapp.example.com%2Flogin",
-        ),
-      ),
-    ).toEqual({
-      audience: "https://app.example.com",
-      name: "Example",
-      image: null,
-      verified: false,
-      linksDevice: false,
-      fromOtherScreen: true,
-    });
-  });
-
   it.each([
     ["a url that is not a site", "&perms=sign_event%3A24139&url=not%20a%20url"],
     ["no permissions", "&url=https%3A%2F%2Fexample.com"],

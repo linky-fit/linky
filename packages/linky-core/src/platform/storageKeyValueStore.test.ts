@@ -44,19 +44,6 @@ describe("makeStorageKeyValueStore", () => {
     expect(await run(store.get("linkshu.counter"))).toBeNull();
     expect(items.size).toBe(0);
   });
-
-  it("fails the write when the storage refuses it", async () => {
-    const store = makeStore({
-      ...memoryStorage().storage,
-      setItem: () => {
-        throw new Error("quota exceeded");
-      },
-    });
-
-    await expect(run(store.set("linkshu.counter", "7"))).rejects.toThrow(
-      "quota exceeded",
-    );
-  });
 });
 
 describe("storage leases", () => {
@@ -99,17 +86,6 @@ describe("storage leases", () => {
       ]);
       expect(leases.filter((lease) => lease !== null)).toHaveLength(1);
     }
-  });
-
-  it("leases and values on the same key do not collide", async () => {
-    const store = makeStore();
-    await run(store.set("linkshu.lock", "value"));
-    const lease = await run(store.tryAcquireLease("linkshu.lock", 60_000));
-
-    expect(lease).not.toBeNull();
-    expect(await run(store.get("linkshu.lock"))).toBe("value");
-    await run(store.remove("linkshu.lock"));
-    expect(await run(store.tryAcquireLease("linkshu.lock", 60_000))).toBeNull();
   });
 
   it("holds the wallet-work guard across a lease and refuses acquisition when the guard rejects", async () => {

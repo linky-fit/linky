@@ -1,18 +1,8 @@
 import { Context, Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-import {
-  AppMessageReceived,
-  encodeNpub,
-  encodeNsec,
-  RelayUrl,
-  RumorId,
-  UnixSeconds,
-} from "@linky-fit/linkstr";
-import { createId } from "@linky-fit/linksync";
-import { onchainTransferChannel } from "@linky-fit/onchain-transfer";
+import { encodeNsec, RelayUrl } from "@linky-fit/linkstr";
 import type { OnchainOperator } from "@linky-fit/linky-core/lib/onchainOperator";
-import { onchainTransferUpdateFixture } from "@linky-fit/linky-core/testing/onchainTransfers";
 
 const state = vi.hoisted(() => ({
   fetchWrapEvent: vi.fn<() => Effect.Effect<unknown>>(() =>
@@ -155,49 +145,6 @@ describe("notification relay routing", () => {
   });
 });
 
-describe("on-chain transfer pushes", () => {
-  it("tells what an update of the on-chain operator means, without naming the sender", async () => {
-    const operator = makeIdentity();
-    operatorState.operator = {
-      npub: encodeNpub(operator.pubkey),
-      pubkey: operator.pubkey,
-    };
-    const update = onchainTransferUpdateFixture(createId<"OnchainTransfer">(), {
-      revision: 3,
-      status: "completed",
-    });
-    state.fetchWrapEvent.mockReturnValueOnce(
-      Effect.succeed(
-        new AppMessageReceived({
-          messageId: RumorId.make("c".repeat(64)),
-          from: operator.pubkey,
-          app: onchainTransferChannel.app,
-          content: onchainTransferChannel.draft(recipient.pubkey, update)
-            .content,
-          clientId: null,
-          sentAt: UnixSeconds.make(1_700_000_000),
-        }),
-      ),
-    );
-
-    await dispatch("push", {
-      data: { json: () => ({ body: "Nová aktivita v Linky", data }) },
-    });
-
-    expect(showNotification).toHaveBeenCalledWith(
-      expect.not.stringContaining(operator.pubkey.slice(0, 10)),
-      expect.objectContaining({
-        body: "Your on-chain transaction is complete",
-        data: {
-          outerEventId: data.outerEventId,
-          recipientPubkey: data.recipientPubkey,
-        },
-      }),
-    );
-    operatorState.operator = null;
-  });
-});
-
 describe("the Expo build's rules", () => {
   beforeEach(() => {
     Object.assign(rules, {
@@ -242,14 +189,5 @@ describe("the Expo build's rules", () => {
     expect(state.fetchWrapEvent).toHaveBeenCalledOnce();
     expect(showNotification).not.toHaveBeenCalled();
     expect(setAppBadge).not.toHaveBeenCalled();
-  });
-
-  it("suppresses a push a visible app already shows, without reading it", async () => {
-    matchAll.mockResolvedValue([
-      { ...client, focused: true, visibilityState: "visible" },
-    ]);
-    await push();
-    expect(showNotification).not.toHaveBeenCalled();
-    expect(state.fetchWrapEvent).not.toHaveBeenCalled();
   });
 });

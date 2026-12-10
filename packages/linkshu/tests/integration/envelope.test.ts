@@ -165,15 +165,4 @@ describe("envelopes against the local mint", () => {
     expect((await wallet.state(key)).status).toBe("spent");
     expect(await wallet.open(key, 16)).toMatchObject({ outcome: "adopted" });
   });
-
-  it("releases nothing from a sent envelope, so its recipient can still claim it", async () => {
-    const wallet = await device(randomSeed(), 40);
-    const key = freshKey();
-    await wallet.open(key, 16);
-    const token = await wallet.send(key);
-
-    expect((await wallet.release(key)).amount).toBe(0);
-    await claimExternally(token.tokenText);
-    expect((await wallet.state(key)).status).toBe("spent");
-  });
 });

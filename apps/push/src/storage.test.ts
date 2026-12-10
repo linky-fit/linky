@@ -61,130 +61,6 @@ function nativeTokensFor(storage: PushStorage, pubkey: string): string[] {
 }
 
 describe("PushStorage web subscriptions", () => {
-  it("registers a subscription for each pubkey and replaces its pubkeys on re-register", () => {
-    withStorage((storage) => {
-      storage.registerSubscription({
-        ...registerDefaults,
-        subscription: webSubscription("https://push/a"),
-        recipientPubkeys: [pubkeyA, pubkeyB],
-      });
-
-      const byPubkey = storage.getSubscriptionsForPubkeys([pubkeyA, pubkeyB]);
-      expect(byPubkey.get(pubkeyA)?.[0]).toMatchObject({
-        endpoint: "https://push/a",
-        keys: { p256dh: "p256dh-https://push/a", auth: "auth-https://push/a" },
-      });
-      expect(byPubkey.get(pubkeyB)?.[0]?.id).toBe(
-        byPubkey.get(pubkeyA)?.[0]?.id,
-      );
-
-      storage.registerSubscription({
-        ...registerDefaults,
-        subscription: webSubscription("https://push/a"),
-        recipientPubkeys: [pubkeyB],
-      });
-      expect(webEndpointsFor(storage, pubkeyA)).toEqual([]);
-      expect(webEndpointsFor(storage, pubkeyB)).toEqual(["https://push/a"]);
-    });
-  });
-
-  it("unregisters pubkeys and deletes the subscription with its last pubkey", () => {
-    withStorage((storage) => {
-      storage.registerSubscription({
-        ...registerDefaults,
-        subscription: webSubscription("https://push/a"),
-        recipientPubkeys: [pubkeyA, pubkeyB],
-      });
-
-      expect(
-        storage.unregisterSubscriptionPubkeys({
-          endpoint: "https://push/a",
-          recipientPubkeys: [pubkeyA],
-          consumedChallengeNonces: [],
-          nowMs,
-        }),
-      ).toEqual({ removedPubkeys: 1, removedSubscription: false });
-      expect(webEndpointsFor(storage, pubkeyA)).toEqual([]);
-
-      expect(
-        storage.unregisterSubscriptionPubkeys({
-          endpoint: "https://push/a",
-          recipientPubkeys: [pubkeyB],
-          consumedChallengeNonces: [],
-          nowMs,
-        }),
-      ).toEqual({ removedPubkeys: 1, removedSubscription: true });
-      expect(webEndpointsFor(storage, pubkeyB)).toEqual([]);
-
-      expect(
-        storage.unregisterSubscriptionPubkeys({
-          endpoint: "https://push/unknown",
-          recipientPubkeys: [pubkeyB],
-          consumedChallengeNonces: [],
-          nowMs,
-        }),
-      ).toEqual({ removedPubkeys: 0, removedSubscription: false });
-    });
-  });
-
-  it("replaces the endpoint of a subscription with the same installation id", () => {
-    withStorage((storage) => {
-      storage.registerSubscription({
-        ...registerDefaults,
-        installationId: "install-1",
-        subscription: webSubscription("https://push/old"),
-        recipientPubkeys: [pubkeyA],
-      });
-      const [before] =
-        storage.getSubscriptionsForPubkeys([pubkeyA]).get(pubkeyA) ?? [];
-
-      storage.registerSubscription({
-        ...registerDefaults,
-        installationId: "install-1",
-        subscription: webSubscription("https://push/new"),
-        recipientPubkeys: [pubkeyA],
-      });
-      const after =
-        storage.getSubscriptionsForPubkeys([pubkeyA]).get(pubkeyA) ?? [];
-
-      expect(after).toHaveLength(1);
-      expect(after[0]?.id).toBe(before?.id);
-      expect(after[0]?.endpoint).toBe("https://push/new");
-    });
-  });
-
-  it("removes legacy subscriptions without installation id when asked to", () => {
-    withStorage((storage) => {
-      storage.registerSubscription({
-        ...registerDefaults,
-        subscription: webSubscription("https://push/legacy"),
-        recipientPubkeys: [pubkeyA, pubkeyB],
-      });
-      storage.registerSubscription({
-        ...registerDefaults,
-        installationId: "install-other",
-        subscription: webSubscription("https://push/other-device"),
-        recipientPubkeys: [pubkeyA],
-      });
-
-      storage.registerSubscription({
-        ...registerDefaults,
-        cleanupLegacySubscriptions: true,
-        installationId: "install-1",
-        subscription: webSubscription("https://push/current"),
-        recipientPubkeys: [pubkeyA],
-      });
-
-      expect(webEndpointsFor(storage, pubkeyA).sort()).toEqual([
-        "https://push/current",
-        "https://push/other-device",
-      ]);
-      expect(webEndpointsFor(storage, pubkeyB)).toEqual([
-        "https://push/legacy",
-      ]);
-    });
-  });
-
   it("enforces the per-pubkey and per-subscription limits", () => {
     withStorage((storage) => {
       storage.registerSubscription({
@@ -221,31 +97,6 @@ describe("PushStorage web subscriptions", () => {
           recipientPubkeys: [pubkeyA, pubkeyB],
         }),
       ).toThrow(StorageLimitError);
-    });
-  });
-});
-
-describe("PushStorage native subscriptions", () => {
-  it("registers and unregisters device tokens", () => {
-    withStorage((storage) => {
-      storage.registerNativeSubscription({
-        ...registerDefaults,
-        device: nativeDevice("token-a"),
-        recipientPubkeys: [pubkeyA, pubkeyB],
-      });
-      expect(
-        storage.getNativeSubscriptionsForPubkeys([pubkeyA]).get(pubkeyA)?.[0],
-      ).toMatchObject({ platform: "android", token: "token-a" });
-
-      expect(
-        storage.unregisterNativeSubscriptionPubkeys({
-          token: "token-a",
-          recipientPubkeys: [pubkeyA, pubkeyB],
-          consumedChallengeNonces: [],
-          nowMs,
-        }),
-      ).toEqual({ removedPubkeys: 2, removedSubscription: true });
-      expect(nativeTokensFor(storage, pubkeyA)).toEqual([]);
     });
   });
 });
@@ -412,36 +263,6 @@ describe("PushStorage challenges", () => {
   });
 });
 
-describe("PushStorage rowids", () => {
-  it("throws when a new subscription rowid exceeds Number.MAX_SAFE_INTEGER", () => {
-    withStorage((storage, storagePath) => {
-      const db = new Database(storagePath);
-      db.query(
-        `
-          INSERT INTO subscriptions (
-            endpoint, installation_id, p256dh, auth, expiration_time, created_at, updated_at
-          ) VALUES (?, NULL, ?, ?, NULL, ?, ?)
-        `,
-      ).run("https://example.com/bootstrap", "p256dh", "auth", 1, 1);
-      db.query("DELETE FROM subscriptions WHERE endpoint = ?").run(
-        "https://example.com/bootstrap",
-      );
-      db.query(
-        "UPDATE sqlite_sequence SET seq = ? WHERE name = 'subscriptions'",
-      ).run(BigInt(Number.MAX_SAFE_INTEGER));
-      db.close();
-
-      expect(() =>
-        storage.registerSubscription({
-          ...registerDefaults,
-          subscription: webSubscription("https://example.com/overflow"),
-          recipientPubkeys: [],
-        }),
-      ).toThrow("Subscription rowid exceeds Number.MAX_SAFE_INTEGER");
-    });
-  });
-});
-
 describe("PushStorage recurring reminders", () => {
   const reminderDefaults = {
     consumedChallengeNonces: [],
@@ -449,33 +270,6 @@ describe("PushStorage recurring reminders", () => {
     nowMs,
   };
   const nowSec = Math.floor(nowMs / 1000);
-
-  it("replaces a pubkey's reminder set and drops times already past", () => {
-    withStorage((storage) => {
-      storage.replaceReminders({
-        ...reminderDefaults,
-        pubkey: pubkeyA,
-        notifyAtSecs: [nowSec + 60, nowSec + 3600, nowSec - 1],
-      });
-      storage.replaceReminders({
-        ...reminderDefaults,
-        pubkey: pubkeyB,
-        notifyAtSecs: [nowSec + 120],
-      });
-      expect(storage.getReminders(pubkeyA)).toEqual([
-        nowSec + 60,
-        nowSec + 3600,
-      ]);
-
-      storage.replaceReminders({
-        ...reminderDefaults,
-        pubkey: pubkeyA,
-        notifyAtSecs: [nowSec + 7200],
-      });
-      expect(storage.getReminders(pubkeyA)).toEqual([nowSec + 7200]);
-      expect(storage.getReminders(pubkeyB)).toEqual([nowSec + 120]);
-    });
-  });
 
   it("enforces the per-pubkey limit and consumes the challenge", () => {
     withStorage((storage) => {

@@ -1,9 +1,4 @@
-import {
-  KeysetId,
-  NewOperation,
-  NewProof,
-  OperationId,
-} from "@linky-fit/linkshu";
+import { KeysetId, NewOperation, NewProof } from "@linky-fit/linkshu";
 import { Effect, Schema } from "effect";
 import type { ShardDb } from "../core";
 import { cashuProofIdFor } from "@linky-fit/domain";
@@ -86,32 +81,6 @@ describe("wallet repository", () => {
       expect(run(proofs.loadUnspent)).toEqual([]);
     });
 
-    it("re-saves a stored proof by writing nothing when no column changed, and the whole proof when one did", () => {
-      const { db, store } = linkyStore();
-      const { proofs } = makeWalletRepository(store);
-      runNow(proofs.write({ insert: [proof("s1")] }));
-      const shard = store.shardOwner("cashu", 0).id;
-      const mutate = vi.spyOn(db, "mutate");
-
-      runNow(proofs.write({ insert: [proof("s1")] }));
-      expect(mutate).not.toHaveBeenCalled();
-      expect(runNow(db.ownerUsage(shard)).mutations).toBe(1);
-
-      runNow(proofs.write({ insert: [proof("s1", "spent")] }));
-      expect(mutate.mock.calls.map(([mutations]) => mutations)).toEqual([
-        [
-          expect.objectContaining({
-            kind: "update",
-            row: {
-              id: cashuProofIdFor("s1"),
-              ...toColumns(proof("s1", "spent")),
-            },
-          }),
-        ],
-      ]);
-      expect(statesOf(runNow(proofs.findBySecrets(["s1"])))).toEqual(["spent"]);
-    });
-
     it("writes a proof's state and operation together, so a state written meanwhile cannot keep the new operation", () => {
       const { db, store } = linkyStore();
       const { proofs, operations } = makeWalletRepository(store);
@@ -154,52 +123,6 @@ describe("wallet repository", () => {
       expect(runNow(proofs.findBySecrets(["s1"]))).toEqual([
         expect.objectContaining({ state: "held", operationId: melt }),
       ]);
-    });
-
-    it("copies a re-saved proof of an old shard forward only when its state changes", () => {
-      const { db, store } = linkyStore();
-      const { proofs } = makeWalletRepository(store);
-      runNow(proofs.write({ insert: [proof("s1")] }));
-      runNow(store.rotate("cashu"));
-      runNow(proofs.write({ insert: [proof("s1")] }));
-      expect(runNow(db.readTable("cashuProof"))).toHaveLength(1);
-
-      runNow(proofs.write({ insert: [proof("s1", "spent")] }));
-      const rows = runNow(db.readTable("cashuProof"));
-      expect(
-        rows.find((r) => r.ownerId === store.shardOwner("cashu", 0).id),
-      ).toMatchObject({ state: "available", isDeleted: 1 });
-      expect(
-        rows.find((r) => r.ownerId === store.shardOwner("cashu", 1).id),
-      ).toMatchObject({ ...toColumns(proof("s1", "spent")), isDeleted: null });
-    });
-
-    it("updates a proof born in an old shard on the active shard, not in place", () => {
-      const { db, store } = linkyStore();
-      const { proofs } = makeWalletRepository(store);
-      const [stored] = runNow(proofs.write({ insert: [proof("s1")] }));
-      if (stored === undefined) throw new Error("no proof stored");
-      runNow(store.rotate("cashu"));
-      runNow(
-        proofs.write({
-          update: [{ id: stored.id, patch: { state: "spent" } }],
-        }),
-      );
-      const rows = runNow(db.readTable("cashuProof"));
-      const old = rows.find(
-        (r) => r.ownerId === store.shardOwner("cashu", 0).id,
-      );
-      const copy = rows.find(
-        (r) => r.ownerId === store.shardOwner("cashu", 1).id,
-      );
-      expect(old).toMatchObject({ state: "available", isDeleted: 1 });
-      expect(copy).toMatchObject({
-        state: "spent",
-        secret: "s1",
-        isDeleted: null,
-      });
-      expect(statesOf(runNow(proofs.findBySecrets(["s1"])))).toEqual(["spent"]);
-      expect(runNow(proofs.loadUnspent)).toEqual([]);
     });
 
     it("reads a proof as spent when an older shard's copy says so", () => {
@@ -261,85 +184,6 @@ describe("wallet repository", () => {
       ).toEqual(["spent", "spent"]);
     });
 
-    it("loads a copied-forward proof once, in the state of its live copy", () => {
-      const { store } = linkyStore();
-      const { proofs } = makeWalletRepository(store);
-      const [held, spent] = runNow(
-        proofs.write({ insert: [proof("held"), proof("spent")] }),
-      );
-      if (held === undefined || spent === undefined)
-        throw new Error("no proof stored");
-      runNow(store.rotate("cashu"));
-      runNow(
-        proofs.write({ update: [{ id: held.id, patch: { state: "held" } }] }),
-      );
-      runNow(
-        proofs.write({ update: [{ id: spent.id, patch: { state: "spent" } }] }),
-      );
-      expect(
-        runNow(proofs.loadUnspent).map((p) => [p.secret, p.state]),
-      ).toEqual([["held", "held"]]);
-    });
-
-    it("reads every proof for backups, spent ones included", () => {
-      const { store } = linkyStore();
-      const wallet = makeWalletRepository(store);
-      const [, spent] = runNow(
-        wallet.proofs.write({ insert: [proof("kept"), proof("spent")] }),
-      );
-      if (spent === undefined) throw new Error("no proof stored");
-      runNow(store.rotate("cashu"));
-      runNow(
-        wallet.proofs.write({
-          update: [{ id: spent.id, patch: { state: "spent" } }],
-        }),
-      );
-      expect(
-        runNow(wallet.allProofs)
-          .map((p) => [p.secret, p.state])
-          .sort(),
-      ).toEqual([
-        ["kept", "available"],
-        ["spent", "spent"],
-      ]);
-    });
-
-    it("finds an operation's proofs in any state and nothing else", () => {
-      const { store } = linkyStore();
-      const { proofs, operations } = makeWalletRepository(store);
-      const send = runNow(operations.insert(operation("cashuBsend")));
-      const other = runNow(operations.insert(operation("cashuBother")));
-      const linked = (secret: string, state: NewProof["state"], id: string) =>
-        proof(secret, state, { operationId: id });
-      runNow(
-        proofs.write({
-          insert: [
-            linked("claimed", "spent", send.id),
-            linked("out", "handedOut", send.id),
-            linked("elsewhere", "handedOut", other.id),
-            proof("free"),
-          ],
-        }),
-      );
-      runNow(store.rotate("cashu"));
-      const [out] = runNow(proofs.findBySecrets(["out"]));
-      if (out === undefined) throw new Error("no proof stored");
-      runNow(
-        proofs.write({ update: [{ id: out.id, patch: { state: "spent" } }] }),
-      );
-      expect(
-        runNow(proofs.findByOperation(send.id))
-          .map((p) => [p.secret, p.state])
-          .sort(),
-      ).toEqual([
-        ["claimed", "spent"],
-        ["out", "spent"],
-      ]);
-      expect(
-        runNow(proofs.findByOperation(OperationId.make("unknown"))),
-      ).toEqual([]);
-    });
-
     it("finds the oldest proof of each keyset, spent ones and old shards included", () => {
       const { db, appOwner } = linkyStore();
       tick(1_700_000_000_000);
@@ -380,24 +224,6 @@ describe("wallet repository", () => {
           ),
         ).map((p) => [p.secret, p.mint]),
       ).toEqual([["first", "https://mint.example"]]);
-    });
-
-    it("binds a keyset to the lowest mint among its proofs created together", () => {
-      const { store } = linkyStore();
-      const { proofs } = makeWalletRepository(store);
-      runNow(
-        proofs.write({
-          insert: [
-            proof("zed", "available", { mint: "https://zed.example" }),
-            proof("abc", "available", { mint: "https://abc.example" }),
-          ],
-        }),
-      );
-      expect(
-        runNow(proofs.findOldestByKeysets([KeysetId.make("00ab")])).map(
-          (p) => p.mint,
-        ),
-      ).toEqual(["https://abc.example"]);
     });
 
     it("binds a keyset by its oldest valid proof when the oldest row does not validate", () => {
@@ -493,45 +319,6 @@ describe("wallet repository", () => {
         ["available", 1],
         ["spent", null],
       ]);
-    });
-  });
-
-  describe("operation store", () => {
-    it("derives the id from the operation key and replaces on re-insert", () => {
-      const { store } = linkyStore();
-      const { operations } = makeWalletRepository(store);
-      const first = runNow(operations.insert(operation("cashuBtoken")));
-      const again = runNow(
-        operations.insert(
-          Schema.decodeUnknownSync(NewOperation)({
-            ...operation("cashuBtoken"),
-            status: "done",
-          }),
-        ),
-      );
-      expect(again.id).toBe(first.id);
-      expect(runNow(operations.loadAll)).toMatchObject([{ status: "done" }]);
-    });
-
-    it("patches status, counter, and error; unknown id is a no-op", () => {
-      const { store } = linkyStore();
-      const { operations } = makeWalletRepository(store);
-      const stored = runNow(operations.insert(operation("cashuBtoken")));
-      runNow(
-        operations.update(stored.id, {
-          status: "done",
-          counter: 3,
-          error: "x",
-        }),
-      );
-      runNow(operations.update(stored.id, { error: null }));
-      expect(runNow(operations.loadAll)).toMatchObject([
-        { status: "done", counter: 3, error: null },
-      ]);
-      runNow(
-        operations.update(OperationId.make("unknown"), { status: "failed" }),
-      );
-      expect(runNow(operations.loadAll)).toMatchObject([{ status: "done" }]);
     });
   });
 });

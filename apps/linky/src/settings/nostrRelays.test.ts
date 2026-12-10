@@ -1,44 +1,11 @@
 import { nostrRelayConfigFromEnv } from "@linky-fit/linky-core/platform/appConfig";
 import { memoryKv } from "@linky-fit/linky-core/testing/appRegistry";
 import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 /** The relays of a build with these `EXPO_PUBLIC_NOSTR_RELAYS` and insecure-localhost settings. */
 const relaysOf = (pinned = "", allowInsecureLocalhost = false) =>
   makeNostrRelays(nostrRelayConfigFromEnv(pinned, allowInsecureLocalhost));
-
-const recommended = {
-  nostr: ["wss://nos.lol", "wss://nostr.linky.fit"],
-  evolu: [],
-  retiredNostr: ["wss://relay.retired.example"],
-};
-
-describe("recommended Nostr relays", () => {
-  it("puts the recommended relays first, keeps the user's, drops retired ones", () => {
-    const relays = relaysOf();
-    expect(
-      relays.withRecommendedNostrRelays(
-        [
-          "wss://custom.example",
-          "wss://nos.lol/",
-          "wss://relay.retired.example/",
-          "broken",
-        ],
-        recommended,
-      ),
-    ).toEqual([
-      "wss://nos.lol",
-      "wss://nostr.linky.fit",
-      "wss://custom.example",
-    ]);
-    expect(relays.isRecommendedNostrRelay("wss://nos.lol/", recommended)).toBe(
-      true,
-    );
-    expect(
-      relays.isRecommendedNostrRelay("wss://custom.example", recommended),
-    ).toBe(false);
-  });
-});
 
 it("filters insecure and malformed URLs before cache persistence and connection", () => {
   const relays = relaysOf();

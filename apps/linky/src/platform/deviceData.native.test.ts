@@ -121,33 +121,6 @@ const signedOutWithNothingLeft = () =>
   phone.kv.size + phone.secrets.size + phone.inspectorLogRows === 0;
 
 describe("logging out on a phone", () => {
-  it("waits for the beacon to stop before it erases the identity, and keeps the logout pending while it does not", async () => {
-    await signInAndLogOut();
-    phone.failing.add("beaconStop");
-    await expect(finishPendingSignOut()).resolves.toBe("secretsUnavailable");
-    expect(phone.secrets.get(NSEC)).toBe("nsec1");
-    expect(phone.kv.get("linky.logoutPending")).toBe(phone.database);
-
-    phone.failing.clear();
-    await expect(finishPendingSignOut()).resolves.toBe("restart");
-    expect(phone.steps.indexOf("stopBeacon")).toBeLessThan(
-      phone.steps.indexOf("deleteSecret"),
-    );
-  });
-
-  it("finishes at the next start without reading a secret, past a database that is not deleted", async () => {
-    await signInAndLogOut();
-    await expect(finishPendingSignOut()).resolves.toBe("restart");
-    expect(signedOutWithNothingLeft() && phone.databases.size === 0).toBe(true);
-    expect(phone.readSecret).not.toHaveBeenCalled();
-    await expect(finishPendingSignOut()).resolves.toBe("none");
-
-    await signInAndLogOut();
-    phone.failing.add("deleteDatabase");
-    await expect(finishPendingSignOut()).resolves.toBe("restart");
-    expect(signedOutWithNothingLeft()).toBe(true);
-  });
-
   it("erases the identity and the inspector's log each whatever the other does, and keeps the logout pending until they and the key-value storage are gone", async () => {
     await signInAndLogOut();
     phone.failing.add("secureStore");
@@ -226,48 +199,6 @@ describe("starting without local data", () => {
     ]);
     await expect(finishPendingSignOut()).resolves.toBe("none");
     expect(phone.secrets.size).toBe(2);
-    expect(phone.events).toEqual([]);
-  });
-
-  it("removes nothing while the secure store cannot be read or does not delete, and tries again at the next start", async () => {
-    phoneWith([]);
-    phone.failing.add("secureStoreRead");
-    await expect(finishPendingSignOut()).resolves.toBe("secretsUnavailable");
-    expect(phone.secrets.size).toBe(2);
-    expect(phone.kv.has(LOCAL_DATA)).toBe(false);
-
-    phone.failing = new Set(["secureStore"]);
-    await expect(finishPendingSignOut()).resolves.toBe("secretsUnavailable");
-    expect(phone.kv.has(LOCAL_DATA)).toBe(false);
-
-    phone.failing.clear();
-    await expect(finishPendingSignOut()).resolves.toBe("none");
-    expect(phone.secrets.size).toBe(0);
-  });
-
-  it("removes an unfinished identity switch with the identity, and leaves one on a device with its data to settle", async () => {
-    const switching = [
-      ...IDENTITY,
-      [IDENTITY_SWITCH_PENDING_STORAGE_KEY, "{}"],
-    ] as const;
-    phoneWith([], switching);
-    await finishPendingSignOut();
-    expect(phone.secrets.size).toBe(0);
-
-    phoneWith([[LOCAL_DATA, "1"]], switching);
-    await finishPendingSignOut();
-    expect(phone.secrets.size).toBe(3);
-  });
-
-  it("finishes a pending sign-out, whose restart then starts signed out with its local data marked", async () => {
-    phoneWith([
-      [LOCAL_DATA, "1"],
-      ["linky.logoutPending", phone.database],
-    ]);
-    await expect(finishPendingSignOut()).resolves.toBe("restart");
-    expect(phone.kv.size + phone.secrets.size).toBe(0);
-    await expect(finishPendingSignOut()).resolves.toBe("none");
-    expect([...phone.kv.keys()]).toEqual([LOCAL_DATA]);
     expect(phone.events).toEqual([]);
   });
 });

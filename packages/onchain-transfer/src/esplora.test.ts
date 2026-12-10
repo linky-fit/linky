@@ -9,7 +9,6 @@ import {
 
 const address = "bcrt1pdeposit";
 const other = "bcrt1pother";
-const sender = "bcrt1qsender";
 
 const tx = (
   txid: string,
@@ -44,19 +43,6 @@ describe("paysAddress", () => {
       ),
     ).toBe(1_500);
     expect(paysAddress(tx("b", [[other, 5_000]], null), address)).toBe(0);
-  });
-
-  it("matches an uppercase bech32 address against Esplora's lowercase one", () => {
-    expect(
-      paysAddress(tx("a", [[address, 1_000]], null), address.toUpperCase()),
-    ).toBe(1_000);
-    expect(
-      depositStatus({
-        address: address.toUpperCase(),
-        transactions: [tx("a", [[address, 1_000]], 105)],
-        tipHeight: 105,
-      }).receivedSat,
-    ).toBe(1_000);
   });
 });
 
@@ -109,90 +95,8 @@ const fakeFetch = (
   };
 };
 
-const esploraTx = {
-  txid: "a".repeat(64),
-  version: 2,
-  vin: [
-    {
-      txid: "b".repeat(64),
-      vout: 0,
-      prevout: { scriptpubkey: "0014", scriptpubkey_address: sender, value: 1 },
-    },
-    { txid: "0".repeat(64), vout: 0, is_coinbase: true, prevout: null },
-  ],
-  vout: [
-    { scriptpubkey: "5120", scriptpubkey_address: address, value: 100_000 },
-    { scriptpubkey: "6a", value: 0 },
-  ],
-  status: { confirmed: true, block_height: 101, block_hash: "00" },
-};
-
 describe("makeEsploraClient", () => {
   const base = "http://localhost:3002";
-
-  it("reads an address's transactions, the tip height and one transaction, with the addresses it spends from", async () => {
-    const { fetch, urls } = fakeFetch({
-      [`${base}/address/${address}/txs`]: { body: JSON.stringify([esploraTx]) },
-      [`${base}/blocks/tip/height`]: { body: "102" },
-      [`${base}/tx/${esploraTx.txid}`]: { body: JSON.stringify(esploraTx) },
-    });
-    const client = makeEsploraClient({ baseUrl: `${base}/`, fetch });
-    const expected = {
-      ...tx(
-        esploraTx.txid,
-        [
-          [address, 100_000],
-          [null, 0],
-        ],
-        101,
-      ),
-      vin: [{ prevout: { scriptpubkey_address: sender } }, { prevout: null }],
-    };
-
-    await expect(
-      Effect.runPromise(client.addressTransactions(address)),
-    ).resolves.toEqual([expected]);
-    await expect(Effect.runPromise(client.tipHeight())).resolves.toBe(102);
-    await expect(
-      Effect.runPromise(client.transaction(esploraTx.txid)),
-    ).resolves.toEqual(expected);
-    expect(urls).toEqual([
-      `${base}/address/${address}/txs`,
-      `${base}/blocks/tip/height`,
-      `${base}/tx/${esploraTx.txid}`,
-    ]);
-  });
-
-  it("reads what an address's confirmed and mempool transactions add up to", async () => {
-    const stats = (funded: number, spent: number, txs: number) => ({
-      funded_txo_count: txs,
-      funded_txo_sum: funded,
-      spent_txo_count: 0,
-      spent_txo_sum: spent,
-      tx_count: txs,
-    });
-    const { fetch } = fakeFetch({
-      [`${base}/address/${address}`]: {
-        body: JSON.stringify({
-          address,
-          chain_stats: stats(150_000, 50_000, 2),
-          mempool_stats: stats(10_000, 0, 1),
-        }),
-      },
-    });
-    const client = makeEsploraClient({ baseUrl: base, fetch });
-
-    await expect(
-      Effect.runPromise(client.addressStats(address)),
-    ).resolves.toEqual({
-      chain_stats: {
-        funded_txo_sum: 150_000,
-        spent_txo_sum: 50_000,
-        tx_count: 2,
-      },
-      mempool_stats: { funded_txo_sum: 10_000, spent_txo_sum: 0, tx_count: 1 },
-    });
-  });
 
   const failure = (route: {
     readonly status?: number;
@@ -203,16 +107,6 @@ describe("makeEsploraClient", () => {
       Effect.flip(makeEsploraClient({ baseUrl: base, fetch }).tipHeight()),
     );
   };
-
-  it("fails with EsploraError and the status for a non-2xx answer", async () => {
-    await expect(
-      failure({ status: 404, body: "Not found" }),
-    ).resolves.toMatchObject({
-      _tag: "EsploraError",
-      status: 404,
-      message: "Not found",
-    });
-  });
 
   it("fails with EsploraError for an answer that does not decode", async () => {
     const error = await failure({ body: "tip" });

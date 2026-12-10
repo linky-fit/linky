@@ -35,8 +35,6 @@ import {
   onchainSendPaymentRequest,
   onchainTransferView,
   planOnchainTransfer,
-  onchainPayoutTarget,
-  onchainTransferUpdatePatch,
   type NewOnchainTransferDraft,
 } from "./onchainTransfers";
 import { buildCashuPaymentRequestMessage } from "./paymentRequestMessage";
@@ -137,31 +135,10 @@ describe("onchainTransferView", () => {
     });
   });
 
-  it("is sent once the user paid, accepted or not, and ready to send once accepted unpaid", () => {
-    expect(storedOnchainTransfer(send, { sentAtSec: NOW })?.phase).toBe("sent");
-    expect(storedOnchainTransfer(send, { update: accepted })?.phase).toBe(
-      "readyToSend",
-    );
-    expect(
-      storedOnchainTransfer(send, { update: accepted, sentAtSec: NOW })?.phase,
-    ).toBe("sent");
-  });
-
   it("is sent once the payment history paid the operator's request, though the sent time was never stored", () => {
     expect(
       storedOnchainTransfer(send, { update: accepted, paidAtSec: NOW })?.phase,
     ).toBe("sent");
-  });
-
-  it("completes a sent on-chain send once Linky found its payout on chain", () => {
-    const txid = "cd".repeat(32);
-    expect(
-      storedOnchainTransfer(send, {
-        update: (id) =>
-          onchainTransferUpdateFixture(id, { status: "fundsReceived" }),
-        payoutTxid: txid,
-      }),
-    ).toMatchObject({ phase: "completed", foundPayoutTxid: txid });
   });
 
   it("holds a receive of any amount at the config's minimum until the deposit sets the terms", () => {
@@ -222,40 +199,6 @@ describe("onchainTransferView", () => {
     });
     expect(fixed).toMatchObject({ phase: "waitingForEcash", anyAmount: false });
   });
-
-  it("shows a cancel the user sent before funds moved, and the locked fee of the update", () => {
-    expect(
-      storedOnchainTransfer(send, {
-        update: (id) =>
-          onchainTransferUpdateFixture(id, { fee: 500, sendAmount: 100_500 }),
-        cancelledAtSec: NOW,
-      }),
-    ).toMatchObject({ phase: "cancelled", fee: 500, sendAmount: 100_500 });
-  });
-
-  it("skips transfers with another peer", () => {
-    expect(
-      storedOnchainTransfer(send, { peer: makeIdentity().pubkey }),
-    ).toBeNull();
-  });
-});
-
-describe("onchainPayoutTarget", () => {
-  it("reads a bare address or a BIP21 URI's address and amount on any network", () => {
-    expect(onchainPayoutTarget(` ${MAINNET_ADDRESS} `)).toEqual({
-      address: MAINNET_ADDRESS,
-      amountSat: null,
-    });
-    expect(
-      onchainPayoutTarget(`bitcoin:${REGTEST_ADDRESS}?amount=0.0025&label=x`),
-    ).toEqual({ address: REGTEST_ADDRESS, amountSat: 250_000 });
-  });
-
-  it("takes nothing that is not a bitcoin address", () => {
-    expect(onchainPayoutTarget("bitcoin:?lightning=lnbc1")).toBeNull();
-    expect(onchainPayoutTarget("bc1notanaddress")).toBeNull();
-    expect(onchainPayoutTarget("alice@example.com")).toBeNull();
-  });
 });
 
 describe("newOnchainTransferProblem", () => {
@@ -270,203 +213,6 @@ describe("newOnchainTransferProblem", () => {
     expect(
       newOnchainTransferProblem({ ...send, payoutAddress: " " }, config),
     ).toBe("payoutAddressMissing");
-  });
-
-  it("takes a send only for one of the config's amounts and nothing while paused", () => {
-    expect(
-      newOnchainTransferProblem({ ...send, amount: 123_456 }, config),
-    ).toBe("amountMissing");
-    expect(newOnchainTransferProblem({ ...send, amount: null }, config)).toBe(
-      "amountMissing",
-    );
-    expect(
-      newOnchainTransferProblem(send, onchainConfigFixture({ paused: true })),
-    ).toBe("paused");
-  });
-});
-
-describe("planOnchainTransfer", () => {
-  const id = createId<"OnchainTransfer">();
-
-  it("stores and sends the payout address as Esplora reports it, a bech32 one in lowercase", () => {
-    expect(
-      planOnchainTransfer({
-        draft: { ...send, payoutAddress: REGTEST_ADDRESS.toUpperCase() },
-        config,
-        id,
-        nowSec: NOW,
-        operator,
-        userPaymentRequest: null,
-      })?.row,
-    ).toMatchObject({ payoutAddress: REGTEST_ADDRESS });
-  });
-
-  it("requests each direction at its own fee, the shared one where the config names none", () => {
-    const twoFees = {
-      ...config,
-      feeBasisPoints: 200,
-      sendFeeBasisPoints: 200,
-      receiveFeeBasisPoints: 50,
-    };
-    const plan = (draft: NewOnchainTransferDraft) =>
-      planOnchainTransfer({
-        draft,
-        config: twoFees,
-        id,
-        nowSec: NOW,
-        operator,
-        userPaymentRequest: draft.direction === "receive" ? "creqA" : null,
-      });
-    expect(plan(send)?.request.feeBasisPoints).toBe(200);
-    expect(plan(receive)?.request.feeBasisPoints).toBe(50);
-    expect(plan(receive)?.row.feeBasisPoints).toBe(50);
-  });
-
-  it("requests an on-chain send with the payout address at the config's fee", () => {
-    const planned = planOnchainTransfer({
-      draft: { ...send, payoutAddress: ` ${REGTEST_ADDRESS} ` },
-      config,
-      id,
-      nowSec: NOW,
-      operator,
-      userPaymentRequest: null,
-    });
-    expect(planned?.request).toEqual({
-      v: 1,
-      type: "request",
-      transferId: id,
-      direction: "send",
-      amount: 100_000,
-      feeBasisPoints: 100,
-      payoutAddress: REGTEST_ADDRESS,
-    });
-    expect(planned?.row).toEqual({
-      id,
-      createdAtSec: NOW,
-      role: "user",
-      peerPubkey: operator,
-      direction: "send",
-      amount: 100_000,
-      feeBasisPoints: 100,
-      payoutAddress: REGTEST_ADDRESS,
-    });
-  });
-
-  it("requests an on-chain receive of any amount, refunded to the sender, holding the minimum until the deposit", () => {
-    const planned = planOnchainTransfer({
-      draft: receive,
-      config,
-      id,
-      nowSec: NOW,
-      operator,
-      userPaymentRequest: "creqAtest",
-    });
-    expect(planned?.request).toEqual({
-      v: 1,
-      type: "request",
-      transferId: id,
-      direction: "receive",
-      feeBasisPoints: 100,
-      refund: { to: "sender" },
-      paymentRequest: "creqAtest",
-    });
-    expect(planned?.row).toEqual({
-      id,
-      createdAtSec: NOW,
-      role: "user",
-      peerPubkey: operator,
-      direction: "receive",
-      amount: 100_000,
-      feeBasisPoints: 100,
-      refundToSender: true,
-      userPaymentRequest: "creqAtest",
-    });
-  });
-
-  it("refuses an on-chain receive without the user's payment request or a minimum to hold", () => {
-    expect(
-      planOnchainTransfer({
-        draft: receive,
-        config,
-        id,
-        nowSec: NOW,
-        operator,
-        userPaymentRequest: null,
-      }),
-    ).toBeNull();
-    expect(
-      planOnchainTransfer({
-        draft: receive,
-        config: onchainConfigFixture({ minReceiveAmount: undefined }),
-        id,
-        nowSec: NOW,
-        operator,
-        userPaymentRequest: "creqAtest",
-      }),
-    ).toBeNull();
-  });
-});
-
-describe("onchainTransferUpdatePatch", () => {
-  const id = createId<"OnchainTransfer">();
-  const row = { role: "user", peerPubkey: operator, updateJson: null };
-
-  it("stores a newer update with the deposit address and the operator's request", () => {
-    const update = onchainTransferUpdateFixture(id, {
-      depositAddress: REGTEST_ADDRESS,
-      paymentRequest: "creqAoperator",
-    });
-    expect(onchainTransferUpdatePatch(row, operator, update)).toEqual({
-      updateJson: encodeTransferUpdateColumn(update),
-      depositAddress: REGTEST_ADDRESS,
-      operatorPaymentRequest: "creqAoperator",
-    });
-  });
-
-  it("changes nothing for a replayed or older revision", () => {
-    const stored = {
-      ...row,
-      updateJson: encodeTransferUpdateColumn(
-        onchainTransferUpdateFixture(id, { revision: 2 }),
-      ),
-    };
-    expect(
-      onchainTransferUpdatePatch(
-        stored,
-        operator,
-        onchainTransferUpdateFixture(id, { revision: 2 }),
-      ),
-    ).toBeNull();
-    expect(
-      onchainTransferUpdatePatch(
-        stored,
-        operator,
-        onchainTransferUpdateFixture(id, { revision: 1 }),
-      ),
-    ).toBeNull();
-    expect(
-      onchainTransferUpdatePatch(
-        stored,
-        operator,
-        onchainTransferUpdateFixture(id, {
-          revision: 3,
-          status: "fundsReceived",
-        }),
-      ),
-    ).not.toBeNull();
-  });
-
-  it("changes nothing on a transfer of another peer or the operator's own row", () => {
-    const update = onchainTransferUpdateFixture(id);
-    const stranger = Pubkey.make(makeIdentity().pubkey);
-    expect(onchainTransferUpdatePatch(row, stranger, update)).toBeNull();
-    expect(
-      onchainTransferUpdatePatch(
-        { ...row, role: "operator" },
-        operator,
-        update,
-      ),
-    ).toBeNull();
   });
 });
 

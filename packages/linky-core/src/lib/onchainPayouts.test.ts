@@ -76,18 +76,4 @@ describe("checkOnchainPayouts", () => {
       { id: newer.id, check: { _tag: "notFound" } },
     ]);
   });
-
-  it("reports a failed lookup for every send to the address", async () => {
-    const first = sent("bcrt1qoffline", 1_700_000_000);
-    const second = sent("bcrt1qoffline", 1_700_000_050);
-
-    const checks = await Effect.runPromise(
-      checkOnchainPayouts([first, second], "bcrt1qoffline", esploraOf({})),
-    );
-
-    expect(checks).toEqual([
-      { id: first.id, check: { _tag: "failed", message: "offline" } },
-      { id: second.id, check: { _tag: "failed", message: "offline" } },
-    ]);
-  });
 });

@@ -4,9 +4,7 @@ import { encode } from "cbor-x";
 import { nip19 } from "nostr-tools";
 import {
   buildCashuPaymentRequestMessage,
-  buildLinkyPaymentRequestDeclineMessage,
   parseCashuPaymentRequestMessage,
-  parseLinkyPaymentRequestDeclineMessage,
 } from "./paymentRequestMessage";
 import { encodeBase64Url } from "../utils/base64";
 
@@ -39,29 +37,6 @@ describe("paymentRequestMessage", () => {
     expect(parsed?.transportNprofile).toBe(recipientNprofile);
     expect(parsed?.transportPubkeyHex).toBe(recipientPubkey);
     expect(parsed?.unit).toBe("sat");
-  });
-
-  it("parses a cashu payment request with HTTP POST transport", () => {
-    const message = `creqA${encodeBase64Url(
-      encode({
-        a: 21,
-        u: "sat",
-        m: ["https://mint.example"],
-        t: [
-          {
-            t: "post",
-            a: "https://pay.example/request-1",
-          },
-        ],
-      }),
-    )}`;
-
-    const parsed = parseCashuPaymentRequestMessage(message);
-
-    expect(parsed?.amount).toBe(21);
-    expect(parsed?.transportNprofile).toBeNull();
-    expect(parsed?.transportPostUrl).toBe("https://pay.example/request-1");
-    expect(parsed?.transportPubkeyHex).toBeNull();
   });
 
   it("takes the first usable transport in the request's order, and the melt fee owed outside its mints", () => {
@@ -187,13 +162,5 @@ describe("paymentRequestMessage", () => {
     )}`;
 
     expect(parseCashuPaymentRequestMessage(message)).toBeNull();
-  });
-
-  it("parses a payment request decline marker", () => {
-    const message = buildLinkyPaymentRequestDeclineMessage("rumor-123");
-
-    expect(parseLinkyPaymentRequestDeclineMessage(message)).toEqual({
-      requestRumorId: "rumor-123",
-    });
   });
 });

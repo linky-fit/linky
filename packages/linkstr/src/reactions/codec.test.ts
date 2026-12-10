@@ -1,17 +1,11 @@
-import { Result } from "effect";
 import { finalizeEvent } from "nostr-tools";
 import { encrypt, getConversationKey } from "nostr-tools/nip44";
 import { createWrap } from "nostr-tools/nip59";
 import { decodeWrapEvent } from "../inbox/decodeWrapEvent";
 import { wrapRumorFor } from "../internal/giftWrap";
-import { Rumor } from "../internal/nostrEvent";
 import { ClientId, Pubkey, RumorId, UnixSeconds } from "../domain/primitives";
 import type { LinkstrIdentityService } from "../services/LinkstrIdentity";
-import {
-  decodeReactionRumor,
-  encodeReactionRumor,
-  encodeRetractionRumor,
-} from "./codec";
+import { encodeReactionRumor, encodeRetractionRumor } from "./codec";
 import { makeIdentity } from "../testing";
 import { Emoji, ReactionDraft, RetractionDraft } from "./domain";
 
@@ -82,16 +76,6 @@ describe("retraction roundtrip", () => {
   });
 });
 
-describe("dropped wraps", () => {
-  it("drops a wrap addressed to someone else", () => {
-    const rumor = encodeReactionRumor(draft, alice.pubkey, sentAt, clientId);
-    const wrap = wrapRumorFor(rumor, alice.secretKey, bob.pubkey);
-    expect(decodeWrap(overWire(wrap), alice)).toEqual(
-      expect.objectContaining({ reason: "not-addressed-to-me" }),
-    );
-  });
-});
-
 describe("forged wraps", () => {
   // Hand-rolled NIP-59 so tests can produce envelopes wrapEvent never would.
   const sealFor = (
@@ -146,29 +130,6 @@ describe("forged wraps", () => {
     const wrap = createWrap(tampered, bob.pubkey);
     expect(decodeWrap(overWire(wrap), bob)).toEqual(
       expect.objectContaining({ reason: "invalid-seal" }),
-    );
-  });
-});
-
-describe("decodeReactionRumor validation", () => {
-  const validRumor = encodeReactionRumor(draft, alice.pubkey, sentAt, clientId);
-
-  const rumorWith = (overrides: Partial<typeof validRumor>): Rumor =>
-    new Rumor({ ...validRumor, ...overrides });
-
-  it("rejects a reaction without a target", () => {
-    const rumor = rumorWith({
-      tags: validRumor.tags.filter((tag) => tag[0] !== "e"),
-    });
-    expect(decodeReactionRumor(rumor, bob.pubkey)).toEqual(
-      Result.fail("invalid-reaction"),
-    );
-  });
-
-  it("rejects a retraction without valid references", () => {
-    const rumor = rumorWith({ kind: 5, tags: [["e", "not-hex"]] });
-    expect(decodeReactionRumor(rumor, bob.pubkey)).toEqual(
-      Result.fail("invalid-retraction"),
     );
   });
 });

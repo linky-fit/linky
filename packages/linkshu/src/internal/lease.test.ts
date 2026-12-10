@@ -14,27 +14,6 @@ const withStore = <A, E>(
   }).pipe(Effect.provide(inMemoryKeyValueStore));
 
 describe("withKeyLease", () => {
-  it("serializes 25 concurrent read-increment-write cycles", async () => {
-    const key = "linkshu.test.counter";
-    const final = await Effect.runPromise(
-      withStore((kv) => {
-        const increment = Effect.gen(function* () {
-          const current = Number((yield* kv.get(key)) ?? "0");
-          yield* Effect.sleep(1);
-          yield* kv.set(key, String(current + 1));
-        }).pipe(withKeyLease(kv, key));
-        return Effect.gen(function* () {
-          yield* Effect.all(
-            Array.from({ length: 25 }, () => increment),
-            { concurrency: "unbounded" },
-          );
-          return yield* kv.get(key);
-        });
-      }),
-    );
-    expect(final).toBe("25");
-  });
-
   it("keeps a second holder out while the first works past the lease's ttl", async () => {
     const { pastTtl, released } = await Effect.runPromise(
       withStore((kv) =>

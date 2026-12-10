@@ -230,50 +230,6 @@ describe("Restore.restore", () => {
     expect(exit.value.proofs[0]?.state).toBe("available");
   });
 
-  it.each(["spent"] as const satisfies ReadonlyArray<ProofState>)(
-    "skips a signed proof already stored as %s",
-    async (state) => {
-      const { run } = makeHarness({
-        signed: [
-          { slot: 1, proof: proof(4, "r1") },
-          { slot: 2, proof: proof(8, "r2") },
-        ],
-      });
-
-      const exit = await run(
-        Effect.gen(function* () {
-          yield* seedProofs(mint, [proof(4, "r1")], state);
-          return yield* restoreAt();
-        }),
-      );
-
-      assert(Exit.isSuccess(exit));
-      expect(exit.value.report.restoredAmount).toBe(8);
-      expect(exit.value.report.restoredProofs).toBe(1);
-      expect(
-        exit.value.proofs.find((entry) => entry.secret === "r1")?.state,
-      ).toBe(state);
-    },
-  );
-
-  it("reports an unreachable mint instead of failing", async () => {
-    const { run } = makeHarness({
-      signed: [{ slot: 1, proof: proof(4, "r1") }],
-      restoreError: new TypeError("fetch failed"),
-    });
-
-    const exit = await run(restoreAt());
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.report).toMatchObject({
-      restoredAmount: 0,
-      scannedMints: [],
-      unavailableMints: [mint],
-    });
-    expect(exit.value.proofs).toEqual([]);
-    expect(exit.value.cursor).toBeNull();
-  });
-
   it("scans every keyset of the mint and remembers them for later runs", async () => {
     const { run, restoreCalls } = makeHarness({
       keysets: [

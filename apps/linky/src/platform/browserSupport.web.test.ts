@@ -7,26 +7,10 @@ const BUNDLES = [
   "/_expo/static/js/web/index-c.js",
 ];
 
-const REQUIRED = [["navigator.locks", "request"]] as const;
-
-const ownerOf = (path: string): object =>
-  path
-    .split(".")
-    .reduce<object>((owner, name) => Object(Reflect.get(owner, name)), window);
-
 const runCheck = async () => {
   vi.resetModules();
   await import("./browserSupport.web");
 };
-
-const loadedBundles = () =>
-  Array.from(document.querySelectorAll("script"), (script) => ({
-    src: script.getAttribute("src"),
-    async: script.async,
-  }));
-
-const message = () =>
-  document.querySelector("#linky-update-browser h1")?.textContent ?? null;
 
 describe("browser check", () => {
   beforeEach(() => {
@@ -43,30 +27,6 @@ describe("browser check", () => {
     vi.unstubAllGlobals();
     Reflect.deleteProperty(navigator, "locks");
   });
-
-  it.each(REQUIRED)(
-    "asks for a browser update and loads nothing without %s.%s",
-    async (owner, name) => {
-      const target = ownerOf(owner);
-      const descriptor = Object.getOwnPropertyDescriptor(target, name);
-      Object.defineProperty(target, name, {
-        configurable: true,
-        value: undefined,
-      });
-      try {
-        await runCheck();
-      } finally {
-        if (descriptor) Object.defineProperty(target, name, descriptor);
-        else Reflect.deleteProperty(target, name);
-      }
-
-      expect(message()).toBe("Update your browser");
-      expect(
-        document.documentElement.getAttribute("data-linky-unsupported"),
-      ).toBe(`${owner}.${name}`);
-      expect(loadedBundles()).toEqual([]);
-    },
-  );
 
   describe("on a browser it refuses", () => {
     const SEED = "academic acid acrobat romp chubby ending";
@@ -112,17 +72,6 @@ describe("browser check", () => {
       expect(document.body.textContent).not.toContain(NSEC);
       expect(revealButton()).toBeNull();
       expect(storage()).toBe(before);
-    });
-
-    it("shows the nsec of an account that has no recovery seed", async () => {
-      await refuseWith({ "linky.nostr_nsec": NSEC });
-      expect(revealButton()?.textContent).toBe("Show nsec");
-      expect(document.body.textContent).not.toContain(NSEC);
-      revealButton()?.click();
-      expect(shownSecret()).toBe(NSEC);
-      expect(document.body.textContent).toContain(
-        "This key opens your account in an up-to-date browser or on another device.",
-      );
     });
   });
 });

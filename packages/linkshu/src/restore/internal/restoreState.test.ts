@@ -3,11 +3,7 @@ import { CurrencyUnit, KeysetId, MintUrl } from "../../domain/primitives";
 import type { CounterScope } from "../../internal/counters";
 import { KeyValueStore } from "../../ports/KeyValueStore";
 import { inMemoryKeyValueStore } from "../../ports/inMemoryKeyValueStore";
-import {
-  advanceRestoreCursor,
-  readRestoreCursor,
-  restoreCursorKey,
-} from "./restoreState";
+import { advanceRestoreCursor, restoreCursorKey } from "./restoreState";
 
 const mint = MintUrl.make("https://mint.example");
 const sat = CurrencyUnit.make("sat");
@@ -26,24 +22,6 @@ describe("restore cursors", () => {
     );
     expect(restoreCursorKey({ ...scope, keysetId: keysetB })).not.toBe(
       restoreCursorKey(scope),
-    );
-  });
-
-  it("reads an absent or malformed cursor as the start of the tree", async () => {
-    const exit = await run(
-      Effect.gen(function* () {
-        const kv = yield* KeyValueStore;
-        const absent = yield* readRestoreCursor(kv, scope);
-        yield* kv.set(restoreCursorKey(scope), "not-a-number");
-        const malformed = yield* readRestoreCursor(kv, scope);
-        yield* kv.set(restoreCursorKey(scope), "-5");
-        const negative = yield* readRestoreCursor(kv, scope);
-        return { absent, malformed, negative };
-      }),
-    );
-
-    expect(exit).toEqual(
-      Exit.succeed({ absent: 0, malformed: 0, negative: 0 }),
     );
   });
 

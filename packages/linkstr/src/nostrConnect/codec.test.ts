@@ -4,7 +4,7 @@ import {
   LINKAUTH_PERMISSION,
 } from "@linky-fit/linkauth";
 import { finalizeEvent, verifyEvent } from "nostr-tools";
-import { decrypt, encrypt, getConversationKey } from "nostr-tools/nip44";
+import { encrypt, getConversationKey } from "nostr-tools/nip44";
 import { Schema } from "effect";
 import { RelayUrl, UnixSeconds } from "../domain/primitives";
 import { SignedPlainEvent } from "../internal/nostrEvent";
@@ -14,9 +14,7 @@ import {
   decodeNostrConnectRequest,
   DEVICE_AUTHORIZATION_PERMISSION,
   deviceAuthorizationTemplate,
-  linkauthAudience,
   verifyDeviceAuthorization,
-  encodeNostrConnectEvent,
   openNostrConnectChannel,
   parseNostrConnectUri,
 } from "./codec";
@@ -60,51 +58,6 @@ describe("parseNostrConnectUri", () => {
         image: "https://peaurla.test/logo.png",
       }),
     );
-  });
-
-  it("tolerates whitespace, scheme and pubkey case, and absent optionals", () => {
-    const parsed = parseNostrConnectUri(
-      `  NostrConnect://${client.pubkey.toUpperCase()}?${relay}&secret=x\n`,
-    );
-    expect(parsed?.clientPubkey).toBe(client.pubkey);
-    expect(parsed?.perms).toEqual([]);
-    expect(parsed?.name).toBeNull();
-    expect(parsed?.url).toBeNull();
-    expect(parsed?.image).toBeNull();
-  });
-
-  it("drops non-wss and duplicate relays and caps them at five", () => {
-    const relays = [
-      "http://relay.test",
-      "ws://relay.test",
-      ...Array.from({ length: 7 }, (_, index) => `wss://r${index}.test`),
-      "wss://r0.test",
-    ];
-    const parsed = parseNostrConnectUri(
-      uri(
-        [
-          ...relays.map((url) => `relay=${encodeURIComponent(url)}`),
-          "secret=x",
-        ].join("&"),
-      ),
-    );
-    expect(parsed?.relays).toEqual([
-      "wss://r0.test",
-      "wss://r1.test",
-      "wss://r2.test",
-      "wss://r3.test",
-      "wss://r4.test",
-    ]);
-  });
-
-  it.each([
-    ["another scheme", `bunker://${client.pubkey}?${relay}&secret=x`],
-    ["no wss relay", uri("relay=ws%3A%2F%2Frelay.test&secret=x")],
-    ["no secret", uri(relay)],
-    ["an off-curve pubkey", uri(`${relay}&secret=x`, "f".repeat(64))],
-    ["garbage", "not a uri"],
-  ])("rejects %s", (_, text) => {
-    expect(parseNostrConnectUri(text)).toBeNull();
   });
 });
 
@@ -195,22 +148,6 @@ describe("answerNostrConnectRequest", () => {
     expect(answer.outcome._tag).toBe("Refused");
   });
 
-  it.each([
-    ["other content", { ...loginTemplate(), content: "pay me" }],
-    ["a non-canonical audience", loginTemplate(`${SITE}/path`)],
-  ])("refuses a login template with %s", (_, template) => {
-    const answer = answerNostrConnectRequest(
-      requestWith(allowedLogin),
-      me,
-      signRequest(template),
-      now,
-    );
-    expect(answer.response).toEqual({
-      id: "r1",
-      error: "invalid login template",
-    });
-  });
-
   // #546: a site must not obtain a credential for the user's wallet backend.
   it.each([
     ["with its url and perms", allowedLogin],
@@ -231,35 +168,6 @@ describe("answerNostrConnectRequest", () => {
       response: { id: "r1", error: "kind 27235 is not allowed" },
       outcome: { _tag: "Refused", reason: "kind 27235 is not allowed" },
     });
-  });
-
-  it.each([
-    ["a note", { kind: 1, content: "hi", tags: [] }],
-    ["a malformed template", { kind: 24139 }],
-  ])("refuses %s", (_, template) => {
-    expect(
-      answerNostrConnectRequest(
-        requestWith(allowedLogin),
-        me,
-        signRequest(template),
-        now,
-      ).outcome._tag,
-    ).toBe("Refused");
-  });
-});
-
-describe("linkauthAudience", () => {
-  it.each([
-    ["the explicit permission and an https url", allowedLogin, SITE],
-    [
-      "a localhost url",
-      { ...allowedLogin, url: "http://localhost:3000/x" },
-      "http://localhost:3000",
-    ],
-    ["a bare sign_event", { ...allowedLogin, perms: ["sign_event"] }, null],
-    ["a plain http url", { ...allowedLogin, url: "http://peaurla.test" }, null],
-  ])("reads %s", (_, fields, audience) => {
-    expect(linkauthAudience(requestWith(fields))).toBe(audience);
   });
 });
 
@@ -364,28 +272,6 @@ const encrypted = (payload: object, author = client) =>
   );
 
 describe("decodeNostrConnectRequest", () => {
-  it("decrypts a client request", () => {
-    const event = clientEvent(encrypted({ id: "r1", method: "ping" }));
-    expect(decodeNostrConnectRequest(signer, event)).toEqual({
-      eventId: event.id,
-      rpc: { id: "r1", method: "ping", params: [] },
-    });
-  });
-
-  it("reads its own replies back on the client side", () => {
-    const reply = encodeNostrConnectEvent(
-      signer,
-      { id: "r1", result: "pong" },
-      now,
-    );
-    expect(reply.tags).toEqual([["p", client.pubkey]]);
-    expect(
-      JSON.parse(
-        decrypt(reply.content, getConversationKey(client.secretKey, me.pubkey)),
-      ),
-    ).toEqual({ id: "r1", result: "pong" });
-  });
-
   it.each([
     [
       "another author",

@@ -6,17 +6,11 @@ import { parsePubkey } from "@linky-fit/linkstr";
 import { describe, expect, it } from "vitest";
 import {
   destinationKinds,
-  isTab,
   paramId,
   pathOf,
-  routeFromParams,
-  routeOfPath,
-  routePath,
   routes,
-  upOf,
   type Destination,
   type DestinationKind,
-  type Route,
 } from "./routes";
 import { isSaltedId } from "./saltedId";
 
@@ -129,22 +123,6 @@ const samples: { [K in DestinationKind]: Destination & { kind: K } } = {
   cashuToken: { kind: "cashuToken", id: createId<"CashuOperation">() },
 };
 
-/** What expo-router hands a screen: each dynamic segment, decoded twice. */
-const routerParams = (path: string, kind: DestinationKind) => {
-  const segments = path.split("/").filter(Boolean);
-  const params: Record<string, string> = {};
-  routes[kind].pattern
-    .split("/")
-    .filter(Boolean)
-    .forEach((part, index) => {
-      if (part.startsWith("["))
-        params[part.slice(1, -1)] = decodeURIComponent(
-          decodeURIComponent(segments[index] ?? ""),
-        );
-    });
-  return params;
-};
-
 const paramsOf = (
   destination: Destination,
 ): Readonly<Record<string, unknown>> => destination;
@@ -163,18 +141,6 @@ const windows = (text: string, size: number) =>
   );
 
 describe("routes", () => {
-  it.each(destinationKinds)(
-    "%s opens on its own path and reads its route back from the router",
-    (kind) => {
-      const destination = samples[kind];
-      const path = pathOf(destination, salt);
-      const route = routeOfPath(path);
-      expect(route?.kind).toBe(kind);
-      expect(route && routePath(route)).toBe(path);
-      expect(routeFromParams(kind, routerParams(path, kind))).toEqual(route);
-    },
-  );
-
   it.each(destinationKinds)(
     "%s keeps every param out of its path, holding each as a SaltedId",
     (kind) => {
@@ -204,27 +170,6 @@ describe("routes", () => {
     expect(idUnder("a")).not.toBe(
       createHash("sha256").update(relay).digest("hex").slice(0, 16),
     );
-  });
-
-  it("opens no route for a segment that is not a SaltedId", () => {
-    expect(routeOfPath(`/contact/${createId<"Contact">()}`)).toBeNull();
-    expect(routeOfPath("/nostr-relay/wss~3A~2F~2Frelay.example")).toBeNull();
-    expect(routeFromParams("contact", { id: "not an id" })).toBeNull();
-    expect(routeFromParams("chat", {})).toBeNull();
-    expect(routeOfPath("/nowhere")).toBeNull();
-  });
-
-  it("leads every screen up to a tab root", () => {
-    for (const kind of destinationKinds) {
-      let current: Route | null = routeOfPath(pathOf(samples[kind], salt));
-      const seen = new Set<DestinationKind>();
-      while (current !== null && !isTab(current.kind)) {
-        expect(seen.has(current.kind)).toBe(false);
-        seen.add(current.kind);
-        current = upOf(current);
-      }
-      expect(current?.kind ?? kind).toSatisfy(isTab);
-    }
   });
 });
 

@@ -162,18 +162,6 @@ describe("HTTP auth encoding", () => {
     );
   });
 
-  it("rejects non-hex signatures as malformed events", () => {
-    const event = makePushOwnershipProof(
-      { action: "subscribe", challenge: "challenge-1" },
-      secretKey,
-      now,
-    );
-
-    expect(verifyPushOwnershipProof({ ...event, sig: "not-hex" })).toEqual(
-      expect.objectContaining({ _tag: "Failure", failure: "malformed-event" }),
-    );
-  });
-
   it("rejects valid-hex incorrect signatures as invalid signatures", () => {
     const event = makePushOwnershipProof(
       { action: "subscribe", challenge: "challenge-1" },

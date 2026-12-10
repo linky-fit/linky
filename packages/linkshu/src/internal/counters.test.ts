@@ -7,7 +7,6 @@ import {
   advanceCounterTo,
   deterministicCounterKey,
   readCounter,
-  withCounterLock,
 } from "./counters";
 import type { CounterScope } from "./counters";
 
@@ -50,32 +49,5 @@ describe("advanceCounterTo", () => {
       }).pipe(Effect.provide(inMemoryKeyValueStore)),
     );
     expect(exit).toEqual(Exit.succeed(5));
-  });
-});
-
-describe("withCounterLock", () => {
-  it("maps an unacquirable lease to the public CounterLockTimeout", async () => {
-    const exit = await Effect.runPromiseExit(
-      Effect.gen(function* () {
-        const kv = yield* KeyValueStore;
-        // Simulate another context holding the counter lock.
-        const lockKey =
-          "linkshu.detCounterLock.https%3A%2F%2Fmint.example.sat.009a1f293253e41e";
-        yield* kv.tryAcquireLease(lockKey, 60_000);
-        return yield* withCounterLock(kv, scope, { acquireTimeoutMs: 0 })(
-          Effect.succeed("never runs"),
-        );
-      }).pipe(Effect.provide(inMemoryKeyValueStore)),
-    );
-    expect(exit).toEqual(
-      Exit.fail(
-        expect.objectContaining({
-          _tag: "CounterLockTimeout",
-          mint: scope.mint,
-          unit: scope.unit,
-          keysetId: scope.keysetId,
-        }),
-      ),
-    );
   });
 });

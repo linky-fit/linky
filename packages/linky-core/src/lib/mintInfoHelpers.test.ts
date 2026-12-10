@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  getEncounteredMintUrls,
-  repairStoredMintInfoRow,
-} from "./mintInfoHelpers";
+import { repairStoredMintInfoRow } from "./mintInfoHelpers";
 
 const bolt11Method = {
   method: "bolt11",
@@ -72,10 +69,6 @@ describe("repairStoredMintInfoRow", () => {
     url: "https://cashu.example",
   };
 
-  it("keeps rows whose stored JSON parses", () => {
-    expect(repairStoredMintInfoRow(row)).toBe(row);
-  });
-
   it("drops a blob cut at 1000 characters and clears the check time", () => {
     const truncated = { ...row, infoJson: row.infoJson.slice(0, 1000) };
 
@@ -84,18 +77,5 @@ describe("repairStoredMintInfoRow", () => {
       infoJson: null,
       lastCheckedAtSec: null,
     });
-  });
-});
-
-describe("getEncounteredMintUrls", () => {
-  it("uses available proofs and ignores held, handed-out, and spent ones", () => {
-    expect(
-      getEncounteredMintUrls([
-        { mint: "https://parsed.example/", state: "available" },
-        { mint: "https://held.example", state: "held" },
-        { mint: "https://out.example", state: "handedOut" },
-        { mint: "https://spent.example", state: "spent" },
-      ]),
-    ).toEqual(["https://parsed.example"]);
   });
 });

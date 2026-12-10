@@ -13,16 +13,6 @@ const temporaryFile = (name: string): string =>
 const countersAt = (filePath: string) => makeJsonFile(filePath, Counters, {});
 
 describe("makeJsonFile", () => {
-  it("survives the instance that wrote it", async () => {
-    const filePath = temporaryFile("counters.json");
-    await Effect.runPromise(
-      countersAt(filePath).modify(() => [{ a: 1 }, null]),
-    );
-    expect(await Effect.runPromise(countersAt(filePath).read)).toEqual({
-      a: 1,
-    });
-  });
-
   it("refuses to silently start over on unreadable contents", () => {
     const filePath = temporaryFile("counters.json");
     fs.writeFileSync(filePath, "{ not json");

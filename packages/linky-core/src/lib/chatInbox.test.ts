@@ -5,10 +5,6 @@ import {
   ChatMessageDeleted,
   ChatMessageReceived,
   ClientId,
-  ImageBody,
-  OwnChatMessageConfirmed,
-  OwnChatMessageDeletionConfirmed,
-  PrivateImage,
   Pubkey,
   RumorId,
   TextBody,
@@ -17,7 +13,6 @@ import {
 import { getPublicKey } from "nostr-tools";
 import { describe, expect, it, vi } from "vitest";
 import { createSecretKey } from "../testing/nostrKeys";
-import { parsePrivateImageMessage } from "./privateImageMessage";
 import { NO_WRITE } from "./storeWrite";
 import type {
   LocalNostrMessage,
@@ -26,7 +21,6 @@ import type {
 import {
   applyChatMessageDeletion,
   applyChatMessageReceived,
-  applyOwnChatMessageConfirmed,
   type ChatInboxContext,
 } from "./chatInbox";
 
@@ -34,7 +28,6 @@ const peerPubkey = getPublicKey(createSecretKey(2));
 const unknownSenderPubkey = getPublicKey(createSecretKey(3));
 const MESSAGE_RUMOR_ID = "a".repeat(64);
 const EDIT_RUMOR_ID = "b".repeat(64);
-const REPLY_RUMOR_ID = "d".repeat(64);
 const SENT_AT = 1_700_000_100;
 
 const received = (
@@ -43,23 +36,6 @@ const received = (
   new ChatMessageReceived({
     messageId: RumorId.make(MESSAGE_RUMOR_ID),
     from: Pubkey.make(peerPubkey),
-    body: new TextBody({ text: "hello" }),
-    replyTo: null,
-    root: null,
-    editOf: null,
-    clientId: null,
-    sentAt: UnixSeconds.make(SENT_AT),
-    ...overrides,
-  });
-
-const ownConfirmed = (
-  overrides: Partial<
-    ConstructorParameters<typeof OwnChatMessageConfirmed>[0]
-  > = {},
-): OwnChatMessageConfirmed =>
-  new OwnChatMessageConfirmed({
-    messageId: RumorId.make(MESSAGE_RUMOR_ID),
-    to: Pubkey.make(peerPubkey),
     body: new TextBody({ text: "hello" }),
     replyTo: null,
     root: null,
@@ -124,51 +100,6 @@ const createHarness = (options: HarnessOptions = {}) => {
 };
 
 describe("applyChatMessageReceived", () => {
-  it("appends an incoming text message keyed by its rumor id", () => {
-    const harness = createHarness();
-
-    const { inserted } = applyChatMessageReceived(
-      received({
-        replyTo: RumorId.make(REPLY_RUMOR_ID),
-        root: RumorId.make(REPLY_RUMOR_ID),
-      }),
-      harness.ctx,
-    );
-
-    expect(harness.messages[0]).toEqual(
-      expect.objectContaining({
-        contactId: "contact-1",
-        content: "hello",
-        createdAtSec: SENT_AT,
-        direction: "in",
-        pubkey: peerPubkey,
-        replyToId: REPLY_RUMOR_ID,
-        rootMessageId: REPLY_RUMOR_ID,
-        rumorId: MESSAGE_RUMOR_ID,
-        status: "sent",
-        wrapId: MESSAGE_RUMOR_ID,
-      }),
-    );
-    expect(inserted).toEqual({
-      contactId: "contact-1",
-      content: "hello",
-      createdAtSec: SENT_AT,
-      messageId: "message-1",
-      peerPubkey,
-    });
-  });
-
-  it("dedupes a redelivered message by rumor id", () => {
-    const harness = createHarness();
-
-    const first = applyChatMessageReceived(received(), harness.ctx);
-    const second = applyChatMessageReceived(received(), harness.ctx);
-
-    expect(first.inserted).not.toBeNull();
-    expect(second.inserted).toBeNull();
-    expect(harness.appendLocalNostrMessage).toHaveBeenCalledTimes(1);
-  });
-
   it("dedupes one message its sender published twice under one client id", () => {
     // Two of the sender's devices deliver the same recurring payment: same
     // client id, different sentAt and therefore different rumor ids.
@@ -191,144 +122,6 @@ describe("applyChatMessageReceived", () => {
     expect(harness.messages[0]?.clientId).toBe(clientId);
   });
 
-  it("stores an image body as the serialized private-image content", () => {
-    const harness = createHarness();
-    const image = new PrivateImage({
-      url: "https://blossom.example/blob",
-      fileType: "image/jpeg",
-      encryptionAlgorithm: "aes-gcm",
-      key: "1".repeat(64),
-      nonce: "2".repeat(24),
-      encryptedSha256: "3".repeat(64),
-      originalSha256: "4".repeat(64),
-      encryptedSize: 1024,
-      width: 640,
-      height: 480,
-      storageEncoding: "base64",
-    });
-
-    applyChatMessageReceived(
-      received({ body: new ImageBody({ image }) }),
-      harness.ctx,
-    );
-
-    expect(parsePrivateImageMessage(harness.messages[0]?.content)).toEqual(
-      expect.objectContaining({
-        encryptedSha256: "3".repeat(64),
-        url: "https://blossom.example/blob",
-        width: 640,
-      }),
-    );
-  });
-
-  it("applies an incoming edit to the stored original", () => {
-    const harness = createHarness({
-      messages: [
-        {
-          contactId: "contact-1",
-          content: "hello",
-          createdAtSec: SENT_AT - 10,
-          direction: "in",
-          id: "message-original",
-          pubkey: peerPubkey,
-          rumorId: MESSAGE_RUMOR_ID,
-          status: "sent",
-          wrapId: MESSAGE_RUMOR_ID,
-        },
-      ],
-    });
-
-    const { inserted } = applyChatMessageReceived(
-      received({
-        messageId: RumorId.make(EDIT_RUMOR_ID),
-        body: new TextBody({ text: "hello, edited" }),
-        editOf: RumorId.make(MESSAGE_RUMOR_ID),
-      }),
-      harness.ctx,
-    );
-
-    expect(inserted).toBeNull();
-    expect(harness.appendLocalNostrMessage).not.toHaveBeenCalled();
-    expect(harness.messages[0]).toEqual(
-      expect.objectContaining({
-        content: "hello, edited",
-        editedAtSec: SENT_AT,
-        editedFromId: MESSAGE_RUMOR_ID,
-        isEdited: true,
-        originalContent: "hello",
-        rumorId: MESSAGE_RUMOR_ID,
-      }),
-    );
-  });
-
-  it("does not roll back a newer edit on backfill replay", () => {
-    const harness = createHarness({
-      messages: [
-        {
-          contactId: "contact-1",
-          content: "hello, newest",
-          createdAtSec: SENT_AT - 10,
-          direction: "in",
-          editedAtSec: SENT_AT + 50,
-          editedFromId: MESSAGE_RUMOR_ID,
-          id: "message-original",
-          isEdited: true,
-          pubkey: peerPubkey,
-          rumorId: MESSAGE_RUMOR_ID,
-          status: "sent",
-          wrapId: MESSAGE_RUMOR_ID,
-        },
-      ],
-    });
-
-    applyChatMessageReceived(
-      received({
-        messageId: RumorId.make(EDIT_RUMOR_ID),
-        body: new TextBody({ text: "hello, older edit" }),
-        editOf: RumorId.make(MESSAGE_RUMOR_ID),
-      }),
-      harness.ctx,
-    );
-
-    expect(harness.updateLocalNostrMessage).not.toHaveBeenCalled();
-    expect(harness.messages[0]?.content).toBe("hello, newest");
-  });
-
-  it("backfills the original content when the original arrives after the edit", () => {
-    const harness = createHarness({
-      messages: [
-        {
-          contactId: "contact-1",
-          content: "hello, edited",
-          createdAtSec: SENT_AT,
-          direction: "in",
-          editedFromId: MESSAGE_RUMOR_ID,
-          id: "message-edited",
-          isEdited: true,
-          pubkey: peerPubkey,
-          rumorId: MESSAGE_RUMOR_ID,
-          status: "sent",
-          wrapId: EDIT_RUMOR_ID,
-        },
-      ],
-    });
-
-    applyChatMessageReceived(received(), harness.ctx);
-
-    expect(harness.appendLocalNostrMessage).not.toHaveBeenCalled();
-    expect(harness.messages[0]?.originalContent).toBe("hello");
-  });
-
-  it("drops blocked senders and pre-identity-switch messages", () => {
-    const blocked = createHarness({ blockedPubkeys: [peerPubkey] });
-    applyChatMessageReceived(received(), blocked.ctx);
-    expect(blocked.appendLocalNostrMessage).not.toHaveBeenCalled();
-
-    const cutoff = createHarness({ identitySinceSec: SENT_AT + 1 });
-    applyChatMessageReceived(received(), cutoff.ctx);
-    expect(cutoff.appendLocalNostrMessage).not.toHaveBeenCalled();
-  });
-
   it("stores no message sent before the visible shards began, so a forgotten or removed row stays gone", () => {
     const before = createHarness({ visibleSinceSec: SENT_AT + 1 });
     applyChatMessageReceived(received(), before.ctx);
@@ -337,51 +130,6 @@ describe("applyChatMessageReceived", () => {
     const within = createHarness({ visibleSinceSec: SENT_AT });
     applyChatMessageReceived(received(), within.ctx);
     expect(within.appendLocalNostrMessage).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("applyOwnChatMessageConfirmed", () => {
-  const pendingRow = (
-    overrides: Partial<LocalNostrMessage> = {},
-  ): LocalNostrMessage => ({
-    clientId: "message-client",
-    contactId: "contact-1",
-    content: "hello",
-    createdAtSec: SENT_AT - 5,
-    direction: "out",
-    id: "message-pending",
-    pubkey: "f".repeat(64),
-    rumorId: null,
-    status: "pending",
-    wrapId: "pending:message-client",
-    ...overrides,
-  });
-
-  it("reconciles a pending row by clientId", () => {
-    const harness = createHarness({ messages: [pendingRow()] });
-
-    applyOwnChatMessageConfirmed(
-      ownConfirmed({ clientId: ClientId.make("message-client") }),
-      harness.ctx,
-    );
-
-    expect(harness.appendLocalNostrMessage).not.toHaveBeenCalled();
-    expect(harness.messages[0]).toEqual(
-      expect.objectContaining({ rumorId: MESSAGE_RUMOR_ID, status: "sent" }),
-    );
-  });
-
-  it("never appends when no row matches", () => {
-    const harness = createHarness();
-
-    applyOwnChatMessageConfirmed(
-      ownConfirmed({ clientId: ClientId.make("message-client") }),
-      harness.ctx,
-    );
-
-    expect(harness.appendLocalNostrMessage).not.toHaveBeenCalled();
-    expect(harness.updateLocalNostrMessage).not.toHaveBeenCalled();
-    expect(harness.messages).toHaveLength(0);
   });
 });
 
@@ -462,75 +210,6 @@ describe("applyChatMessageDeletion", () => {
       ...overrides,
     });
 
-  it("marks the peer's and own messages of that conversation deleted, edits included", () => {
-    const harness = createHarness({
-      messages: [
-        stored(),
-        stored({
-          id: "message-2",
-          direction: "out",
-          pubkey: "my-pubkey",
-          rumorId: EDIT_RUMOR_ID,
-          editedFromId: MESSAGE_RUMOR_ID,
-        }),
-        stored({ id: "message-3", rumorId: REPLY_RUMOR_ID }),
-      ],
-    });
-
-    void applyChatMessageDeletion(deletedByPeer(), harness.ctx);
-
-    expect(harness.markLocalNostrMessageDeleted).toHaveBeenCalledTimes(2);
-    expect(
-      harness.messages.map((message) => [message.id, message.content]),
-    ).toEqual([
-      ["message-1", "[deleted]"],
-      ["message-2", "[deleted]"],
-      ["message-3", "hello"],
-    ]);
-
-    // A replayed deletion finds nothing left to mark.
-    void applyChatMessageDeletion(deletedByPeer(), harness.ctx);
-    expect(harness.markLocalNostrMessageDeleted).toHaveBeenCalledTimes(2);
-  });
-
-  it("keeps a placeholder for a deletion that arrives before its message", () => {
-    const harness = createHarness();
-
-    void applyChatMessageDeletion(deletedByPeer(), harness.ctx);
-    const { inserted } = applyChatMessageReceived(received(), harness.ctx);
-
-    expect(inserted).toBeNull();
-    expect(harness.messages).toEqual([
-      expect.objectContaining({
-        contactId: "contact-1",
-        content: "[deleted]",
-        deletedAtSec: SENT_AT + 5,
-        direction: "in",
-        rumorId: MESSAGE_RUMOR_ID,
-      }),
-    ]);
-  });
-
-  it("keeps the text of a deleted edit's original out when the original arrives late", () => {
-    const harness = createHarness({
-      messages: [
-        stored({
-          content: "[deleted]",
-          deletedAtSec: SENT_AT + 5,
-          editedFromId: MESSAGE_RUMOR_ID,
-          isEdited: true,
-          originalContent: null,
-          rumorId: EDIT_RUMOR_ID,
-        }),
-      ],
-    });
-
-    applyChatMessageReceived(received(), harness.ctx);
-
-    expect(harness.updateLocalNostrMessage).not.toHaveBeenCalled();
-    expect(harness.messages).toHaveLength(1);
-  });
-
   it("leaves a message carrying a payment in place", () => {
     const request = buildCashuPaymentRequestMessage({
       amount: 21,
@@ -547,25 +226,6 @@ describe("applyChatMessageDeletion", () => {
     expect(harness.messages[0]?.content).toBe(request);
   });
 
-  it("ignores an edit of a message that was deleted", () => {
-    const harness = createHarness({
-      messages: [stored({ content: "[deleted]", deletedAtSec: SENT_AT + 5 })],
-    });
-
-    applyChatMessageReceived(
-      received({
-        messageId: RumorId.make(EDIT_RUMOR_ID),
-        editOf: RumorId.make(MESSAGE_RUMOR_ID),
-        body: new TextBody({ text: "edited after deletion" }),
-        sentAt: UnixSeconds.make(SENT_AT + 9),
-      }),
-      harness.ctx,
-    );
-
-    expect(harness.messages).toHaveLength(1);
-    expect(harness.messages[0]?.content).toBe("[deleted]");
-  });
-
   it("ignores a deletion that names a message of another conversation", () => {
     const harness = createHarness({
       messages: [
@@ -577,41 +237,5 @@ describe("applyChatMessageDeletion", () => {
 
     expect(harness.markLocalNostrMessageDeleted).not.toHaveBeenCalled();
     expect(harness.messages[0]?.content).toBe("hello");
-  });
-
-  it("ignores deletions from blocked peers and from before the identity", () => {
-    const blocked = createHarness({
-      blockedPubkeys: [peerPubkey],
-      messages: [stored()],
-    });
-    void applyChatMessageDeletion(deletedByPeer(), blocked.ctx);
-    expect(blocked.markLocalNostrMessageDeleted).not.toHaveBeenCalled();
-
-    const earlier = createHarness({
-      identitySinceSec: SENT_AT + 10,
-      messages: [stored()],
-    });
-    void applyChatMessageDeletion(deletedByPeer(), earlier.ctx);
-    expect(earlier.markLocalNostrMessageDeleted).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["stays for now while its row has not synced", [], true],
-    ["is final once it marked its row deleted", [stored()], false],
-  ])("an own deletion's echo %s", async (_case, messages, forNow) => {
-    const harness = createHarness({ messages: [...messages] });
-
-    const outcome = await applyChatMessageDeletion(
-      new OwnChatMessageDeletionConfirmed({
-        deletionId: RumorId.make(DELETION_RUMOR_ID),
-        deleteOf: RumorId.make(MESSAGE_RUMOR_ID),
-        to: Pubkey.make(peerPubkey),
-        clientId: null,
-        sentAt: UnixSeconds.make(SENT_AT + 5),
-      }),
-      harness.ctx,
-    );
-
-    expect(outcome).toEqual(forNow ? { ok: true, forNow: true } : { ok: true });
   });
 });

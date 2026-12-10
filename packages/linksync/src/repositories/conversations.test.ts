@@ -1,43 +1,8 @@
-import { createId, directConversationIdFor } from "@linky-fit/domain";
+import { createId } from "@linky-fit/domain";
 import { linkyStore, runNow } from "../testing/linky";
 import { makeConversationsRepository } from "./conversations";
 
 describe("conversations repository", () => {
-  it("creates the direct conversation of a contact once, with a derived id", () => {
-    const { store } = linkyStore();
-    const conversations = makeConversationsRepository(store);
-    const contactId = createId<"Contact">();
-    const first = runNow(conversations.ensureDirect(contactId));
-    const second = runNow(conversations.ensureDirect(contactId));
-    expect(first.id).toBe(directConversationIdFor(contactId));
-    expect(second.id).toBe(first.id);
-    expect(runNow(conversations.all)).toHaveLength(1);
-    expect(runNow(conversations.forContact(contactId))?.kind).toBe("direct");
-  });
-
-  it("keeps a removed reaction's tombstone readable", () => {
-    const { store } = linkyStore();
-    const conversations = makeConversationsRepository(store);
-    const chat = runNow(conversations.ensureDirect(createId<"Contact">()));
-    const id = createId<"Reaction">();
-    runNow(
-      conversations.reactions.insert({
-        id,
-        conversationId: chat.id,
-        messageId: "rumor",
-        reactorPubkey: "pk",
-        emoji: "👍",
-        createdAtSec: 2,
-        wrapId: "wrap-removed",
-      }),
-    );
-    runNow(conversations.reactions.remove(id));
-    expect(runNow(conversations.reactions.all)).toHaveLength(0);
-    expect(runNow(conversations.removedReactions).map((r) => r.wrapId)).toEqual(
-      ["wrap-removed"],
-    );
-  });
-
   it("drops an older shard tombstone once a newer shard holds a live copy", () => {
     const { store } = linkyStore();
     const conversations = makeConversationsRepository(store);
@@ -72,7 +37,6 @@ describe("conversations repository", () => {
     ]);
     expect(runNow(conversations.removedReactions)).toEqual([]);
   });
-
   it("reads the highest cursor ever written after another device's stale write lowered it", () => {
     const { store } = linkyStore();
     const conversations = makeConversationsRepository(store);

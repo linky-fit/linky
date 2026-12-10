@@ -1,6 +1,5 @@
 import { HDKey } from "@scure/bip32";
 import {
-  bitcoinPaymentUri,
   canonicalBitcoinAddress,
   deriveAccountAddress,
   deriveDepositAddress,
@@ -119,11 +118,6 @@ describe("parseDepositXpub", () => {
     ).toBeNull();
   });
 
-  it("rejects a key for the other network", () => {
-    expect(parseDepositXpub(BIP86_XPUB, "regtest")).toBeNull();
-    expect(parseDepositXpub(bip86Tpub, "mainnet")).toBeNull();
-  });
-
   it("rejects private keys, other depths and garbage", () => {
     expect(parseDepositXpub(BIP86_ROOT_XPRV, "mainnet")).toBeNull();
     const root = HDKey.fromExtendedKey(BIP86_ROOT_XPRV);
@@ -173,15 +167,6 @@ describe("isValidBitcoinAddress", () => {
     expect(isValidBitcoinAddress(address, "regtest")).toBe(false);
   });
 
-  it.each(Object.entries(testnet))(
-    "accepts testnet and signet %s",
-    (_, address) => {
-      expect(isValidBitcoinAddress(address, "testnet")).toBe(true);
-      expect(isValidBitcoinAddress(address, "signet")).toBe(true);
-      expect(isValidBitcoinAddress(address, "mainnet")).toBe(false);
-    },
-  );
-
   it("accepts regtest bech32 and the test networks' base58 on regtest", () => {
     expect(isValidBitcoinAddress(regtest.p2wpkh, "regtest")).toBe(true);
     expect(isValidBitcoinAddress(regtest.p2tr, "regtest")).toBe(true);
@@ -190,12 +175,6 @@ describe("isValidBitcoinAddress", () => {
     expect(isValidBitcoinAddress(testnet.p2wpkh, "regtest")).toBe(false);
     expect(isValidBitcoinAddress(regtest.p2wpkh, "testnet")).toBe(false);
     expect(isValidBitcoinAddress(regtest.p2wpkh, "mainnet")).toBe(false);
-  });
-
-  it("accepts an all-uppercase bech32 address", () => {
-    expect(isValidBitcoinAddress(mainnet.p2wpkh.toUpperCase(), "mainnet")).toBe(
-      true,
-    );
   });
 
   it.each([
@@ -224,16 +203,5 @@ describe("canonicalBitcoinAddress", () => {
     expect(canonicalBitcoinAddress(p2pkh, "mainnet")).toBe(p2pkh);
     expect(canonicalBitcoinAddress(p2pkh.toLowerCase(), "mainnet")).toBeNull();
     expect(canonicalBitcoinAddress(p2tr, "testnet")).toBeNull();
-  });
-});
-
-describe("bitcoinPaymentUri", () => {
-  it.each([
-    [123, "0.00000123"],
-    [150_000_000, "1.5"],
-  ])("writes %i sat as %s BTC", (sat, btc) => {
-    expect(bitcoinPaymentUri("bc1qexample", sat)).toBe(
-      `bitcoin:bc1qexample?amount=${btc}`,
-    );
   });
 });

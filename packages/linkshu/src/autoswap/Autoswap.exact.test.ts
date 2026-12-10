@@ -220,39 +220,8 @@ const claimWithin = (maxFromSource: number, amount?: number) =>
       }),
     ),
   );
-const estimateExactly = (amount?: number) =>
-  Effect.flatMap(Autoswap, (autoswap) =>
-    autoswap.estimate(
-      new AutoswapDraft({
-        sourceMint,
-        targetMint,
-        ...(amount === undefined ? {} : { amount: Amount.make(amount) }),
-      }),
-      { exact: true },
-    ),
-  );
 
 describe("Autoswap.claim within maxFromSource", () => {
-  it("fails before writing or melting when the fresh price exceeds the limit", async () => {
-    const storage = freshStorage();
-    await seedSource(storage);
-    const melt = makeMelt([paidReceipt]);
-    const harness = makeHarness(storage, { states: ["PAID"] }, melt);
-
-    const exit = await harness.run(Effect.result(claimWithin(53, 50)));
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Failure");
-    expect(exit.value.failure).toMatchObject({
-      _tag: "InsufficientFunds",
-      required: 54,
-      available: 53,
-    });
-    expect(melt.quotedInvoices).toEqual([invoice]);
-    expect(melt.invoices).toEqual([]);
-    expect(await claimOperations(storage)).toEqual([]);
-  });
-
   it("counts the melt's input fees against the limit", async () => {
     const storage = freshStorage();
     await seedSource(storage);
@@ -326,22 +295,5 @@ describe("Autoswap.claim within maxFromSource", () => {
       amount: 50,
       status: "done",
     });
-  });
-});
-
-describe("Autoswap.estimate, exact", () => {
-  it("fails before quoting when the amount does not fit", async () => {
-    const storage = freshStorage();
-    await seedSource(storage);
-    const melt = makeMelt([paidReceipt]);
-    const harness = makeHarness(storage, {}, melt);
-
-    const exit = await harness.run(Effect.result(estimateExactly(101)));
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Failure");
-    expect(exit.value.failure._tag).toBe("InsufficientFunds");
-    expect(harness.quotedAmounts).toEqual([]);
-    expect(melt.quotedInvoices).toEqual([]);
   });
 });

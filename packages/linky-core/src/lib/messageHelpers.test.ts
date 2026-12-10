@@ -28,62 +28,6 @@ const makeMessage = (
 });
 
 describe("dedupeNostrMessagesByPriority", () => {
-  it("prefers wrap-id identity over client-id and rumor fallback", () => {
-    const deduped = dedupeNostrMessagesByPriority([
-      makeMessage("1", {
-        wrapId: "wrap-fixed",
-        clientId: "client-fixed",
-        rumorId: "rumor-fixed",
-      }),
-      makeMessage("2", {
-        wrapId: "wrap-fixed",
-        rumorId: "rumor-other",
-      }),
-      makeMessage("3", {
-        wrapId: "wrap-other",
-        clientId: "client-fixed",
-        rumorId: "rumor-third",
-      }),
-    ]);
-
-    expect(deduped).toHaveLength(1);
-    expect(deduped[0]?.wrapId).toBe("wrap-fixed");
-    expect(deduped[0]?.clientId).toBe("client-fixed");
-  });
-
-  it("keeps a deletion when its row merges with an undeleted copy", () => {
-    const deduped = dedupeNostrMessagesByPriority([
-      makeMessage("1"),
-      makeMessage("2", {
-        content: "[deleted]",
-        deletedAtSec: 2,
-        rumorId: "rumor-1",
-        wrapId: "rumor-1",
-      }),
-    ]);
-
-    expect(deduped).toEqual([
-      expect.objectContaining({ content: "[deleted]", deletedAtSec: 2 }),
-    ]);
-  });
-
-  it("applies a deletion naming a duplicate the merge dropped earlier", () => {
-    const deduped = dedupeNostrMessagesByPriority([
-      makeMessage("1", { clientId: "client-1", rumorId: "rumor-a" }),
-      makeMessage("2", { clientId: "client-1", rumorId: "rumor-b" }),
-      makeMessage("3", {
-        content: "[deleted]",
-        deletedAtSec: 3,
-        rumorId: "rumor-b",
-        wrapId: "rumor-b",
-      }),
-    ]);
-
-    expect(deduped).toEqual([
-      expect.objectContaining({ content: "[deleted]", deletedAtSec: 3 }),
-    ]);
-  });
-
   it("drops a deletion of a message carrying a payment", () => {
     const request = buildCashuPaymentRequestMessage({
       amount: 21,

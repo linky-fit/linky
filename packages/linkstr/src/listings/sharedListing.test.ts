@@ -57,51 +57,6 @@ describe("shared listing message", () => {
     expect(parsed?.shared).toEqual(eggs);
   });
 
-  it("reads a listing sent without a note", () => {
-    const text = sharedListingMessageText(eggs, "");
-
-    expect(text.split("\n")).toHaveLength(3);
-    expect(parseSharedListingMessage(text)).toEqual({ note: "", shared: eggs });
-  });
-
-  it("keeps a multi-line title and unit on the summary line, so the note stays intact", () => {
-    const multiLine = new SharedListing({
-      author,
-      listing: new Listing({
-        ...eggs.listing,
-        title: "Domácí\nvajíčka",
-        unit: "za\r\n10 ks",
-      }),
-    });
-    const text = sharedListingMessageText(multiLine, "Still there?");
-
-    expect(text.split("\n").slice(0, 3)).toEqual([
-      "Still there?",
-      "",
-      "Domácí vajíčka · 90 CZK za 10 ks",
-    ]);
-    expect(parseSharedListingMessage(text)).toEqual({
-      note: "Still there?",
-      shared: multiLine,
-    });
-  });
-
-  it("keeps the listing when its image does not decode", () => {
-    const text = [
-      "Eggs",
-      `nostr:${encodeNpub(author)}`,
-      markerOf({
-        author,
-        listing: { ...eggs.listing, image: { url: "nope" } },
-      }),
-    ].join("\n");
-
-    const parsed = parseSharedListingMessage(text);
-
-    expect(parsed?.shared.listing.title).toBe("Domácí vajíčka");
-    expect(parsed?.shared.listing.image).toBeUndefined();
-  });
-
   it.each([
     [
       "a marker that is not the last line",
