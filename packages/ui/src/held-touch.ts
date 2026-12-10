@@ -10,6 +10,7 @@ export interface HeldTouchFollower {
 }
 
 let follower: HeldTouchFollower | null = null;
+let origin: HeldTouchPoint | null = null;
 
 /**
  * The finger that long-pressed a message and has not lifted yet: the bubble
@@ -17,6 +18,13 @@ let follower: HeldTouchFollower | null = null;
  * portal can follow it and choose what the finger lifts on.
  */
 export const heldTouch = {
+  /** Where the finger was when the hold opened the menu. */
+  start(point: HeldTouchPoint): void {
+    origin = point;
+  },
+  get origin(): HeldTouchPoint | null {
+    return origin;
+  },
   /** Follows the held finger until the returned function stops it. */
   follow(next: HeldTouchFollower): () => void {
     follower = next;
