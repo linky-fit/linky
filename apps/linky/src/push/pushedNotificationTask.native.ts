@@ -6,12 +6,10 @@ import {
   WrapId,
   WrapInbox,
 } from "@linky-fit/linkstr";
-import {
-  getNewActivityCopyForLanguage,
-  getRecurringReminderCopyForLanguage,
-} from "@linky-fit/linky-core/lib/cashuNotificationCopy";
+import { getNewActivityCopyForLanguage } from "@linky-fit/linky-core/lib/cashuNotificationCopy";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { NOSTR_NSEC_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
+import { isRecord } from "@linky-fit/linky-core/utils/unknown";
 import { Effect, Schema } from "effect";
 import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
@@ -20,7 +18,10 @@ import { appConfig } from "../platform/config";
 import { deviceLanguage } from "../platform/deviceLanguage";
 import { deviceKv } from "../platform/deviceStorage.native";
 import { deviceSecretStore } from "../platform/secretStore.native";
-import { ANDROID_CHANNEL_ID } from "./nativePush.native";
+import {
+  ANDROID_CHANNEL_ID,
+  PUSHED_NOTIFICATION_TASK,
+} from "./nativePush.native";
 import { readNotificationContext } from "./notificationContextFile.native";
 import {
   pushedNotificationOf,
@@ -29,7 +30,6 @@ import {
 } from "./pushedNotification";
 import { arePushNotificationsDisabledByUser } from "./pushServer";
 
-const TASK_NAME = "linky.pushed-notification";
 const WRAP_FETCH_TIMEOUT = "10 seconds";
 
 const InboxPush = Schema.Struct({
@@ -37,25 +37,33 @@ const InboxPush = Schema.Struct({
   outerEventId: WrapId,
   recipientPubkey: Pubkey,
 });
-const ReminderPush = Schema.Struct({
-  type: Schema.Literal("recurring_reminder"),
-  notifyAtSec: Schema.Number,
-  recipientPubkey: Pubkey,
-});
-const decodePush = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Union([InboxPush, ReminderPush])),
-);
+const isInboxPush = Schema.is(InboxPush);
 const isRelayUrl = Schema.is(RelayUrl);
 
-/** The push's own data, which Expo hands a data-only push's task as JSON. */
-const pushDataOf = (payload: Notifications.NotificationTaskPayload) =>
-  "actionIdentifier" in payload ? null : (payload.data.dataString ?? null);
+interface ReceivedPush {
+  readonly push: typeof InboxPush.Type;
+  /** The push's whole data, which a tap reads back, its route included. */
+  readonly data: Record<string, unknown>;
+}
+
+/** The push's own data, which Expo hands a data-only push's task as JSON; the push service sends only inbox pushes so. */
+const receivedPushOf = (
+  payload: Notifications.NotificationTaskPayload,
+): ReceivedPush | null => {
+  if ("actionIdentifier" in payload) return null;
+  try {
+    const data: unknown = JSON.parse(payload.data.dataString ?? "");
+    return isRecord(data) && isInboxPush(data) ? { push: data, data } : null;
+  } catch {
+    return null;
+  }
+};
 
 const decryptedNotification = async (
   push: typeof InboxPush.Type,
   context: NotificationContext,
   secretKey: Parameters<typeof runLinkstr>[0]["secretKey"],
-): Promise<PushedNotification | null> => {
+): Promise<PushedNotification | "blocked" | null> => {
   const event = await runLinkstr(
     {
       secretKey,
@@ -75,9 +83,9 @@ interface InboxNotification {
   readonly decrypted: boolean;
 }
 
-/** The notification for an inbox push: decrypted and named, or generic when the wrap cannot be read; none for another identity. */
+/** The notification for an inbox push: decrypted and named, or generic when the wrap cannot be read; none for another identity or a blocked sender. */
 const inboxNotification = async (
-  push: typeof InboxPush.Type,
+  { push, data }: ReceivedPush,
   context: NotificationContext | null,
 ): Promise<InboxNotification | null> => {
   const nsec = await deviceSecretStore
@@ -90,6 +98,7 @@ const inboxNotification = async (
     identity === null || context?.recipientPubkey !== push.recipientPubkey
       ? null
       : await decryptedNotification(push, context, identity.secretKey);
+  if (notification === "blocked") return null;
   if (notification === null)
     return {
       content: {
@@ -97,7 +106,7 @@ const inboxNotification = async (
         body: getNewActivityCopyForLanguage(
           context?.language ?? deviceLanguage(),
         ),
-        data: push,
+        data,
       },
       decrypted: false,
     };
@@ -105,11 +114,11 @@ const inboxNotification = async (
   return {
     content:
       senderPubkey === null
-        ? { title, body, data: push }
+        ? { title, body, data }
         : {
             title,
             body,
-            data: { ...push, senderPubkey },
+            data: { ...data, senderPubkey },
             threadIdentifier: senderPubkey,
           },
     decrypted: true,
@@ -119,29 +128,20 @@ const inboxNotification = async (
 const showPushedNotification = async (
   payload: Notifications.NotificationTaskPayload,
 ): Promise<void> => {
-  const decoded = decodePush(pushDataOf(payload));
-  if (decoded._tag === "None") return;
-  const push = decoded.value;
-  if (arePushNotificationsDisabledByUser(deviceKv)) return;
-  const context = await readNotificationContext();
-  if (push.type === "recurring_reminder") {
-    const { title, body } = getRecurringReminderCopyForLanguage(
-      context?.language ?? deviceLanguage(),
-      null,
-    );
-    await Notifications.scheduleNotificationAsync({
-      identifier: `reminder_${push.notifyAtSec}`,
-      content: { title, body, data: push },
-      trigger: { channelId: ANDROID_CHANNEL_ID },
-    });
-    return;
-  }
+  const received = receivedPushOf(payload);
   // The running app shows the message itself, as a foreground push stays silent.
-  if (AppState.currentState === "active") return;
-  const notification = await inboxNotification(push, context);
+  if (
+    received === null ||
+    AppState.currentState === "active" ||
+    arePushNotificationsDisabledByUser(deviceKv)
+  )
+    return;
+  const context = await readNotificationContext().catch(() => null);
+  const notification = await inboxNotification(received, context);
+  const wrapId = received.push.outerEventId;
   if (notification !== null)
     await Notifications.scheduleNotificationAsync({
-      identifier: push.outerEventId,
+      identifier: wrapId,
       content: notification.content,
       trigger: { channelId: ANDROID_CHANNEL_ID },
     });
@@ -149,11 +149,11 @@ const showPushedNotification = async (
     tag: "push.backgroundShown",
     summary:
       notification === null
-        ? "push for another identity dropped"
+        ? "push for another identity or from a blocked sender dropped"
         : notification.decrypted
           ? "push shown decrypted"
           : "push shown without its message",
-    links: { wrap: push.outerEventId },
+    links: { wrap: wrapId },
     payload: {
       shown: notification !== null,
       decrypted: notification?.decrypted ?? false,
@@ -171,10 +171,12 @@ const showPushedNotification = async (
 export const startPushedNotificationTask = (): void => {
   if (Platform.OS !== "android") return;
   TaskManager.defineTask<Notifications.NotificationTaskPayload>(
-    TASK_NAME,
+    PUSHED_NOTIFICATION_TASK,
     async ({ data }) => {
       await showPushedNotification(data).catch(() => undefined);
     },
   );
-  void Notifications.registerTaskAsync(TASK_NAME).catch(() => undefined);
+  void Notifications.registerTaskAsync(PUSHED_NOTIFICATION_TASK).catch(
+    () => undefined,
+  );
 };

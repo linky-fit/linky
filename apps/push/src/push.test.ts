@@ -118,7 +118,7 @@ describe("PushDeliveryService Expo delivery", () => {
     }).finally(() => fetchSpy.mockRestore());
   });
 
-  it("sends only the data to an app that builds its notifications itself", async () => {
+  it("sends an inbox push as data only to an app that shows it itself, and a reminder as is", async () => {
     const fetchSpy = spyOn(globalThis, "fetch");
     await withService(async (service, _storagePath, storage) => {
       const subscription = registerExpo(storage, true);
@@ -138,6 +138,18 @@ describe("PushDeliveryService Expo delivery", () => {
           recipientNpub: "npub1test",
           createdAt: 1_700_000_000,
         },
+      });
+
+      fetchSpy.mockResolvedValueOnce(expoTicket({ status: "ok", id: "t" }));
+      await service.deliverNative(subscription, {
+        type: "recurring_reminder",
+        recipientPubkey: payloadData.recipientPubkey,
+        recipientNpub: "npub1test",
+        notifyAtSec: 1_700_000_060,
+      });
+      expect(sentRequest(fetchSpy.mock.calls[1]).body).toMatchObject({
+        title: "Linky - npub1test",
+        mutableContent: true,
       });
     }).finally(() => fetchSpy.mockRestore());
   });

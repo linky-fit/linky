@@ -305,7 +305,8 @@ export class PushDeliveryService {
       priority: "high",
       ttl: deliveryTtlSeconds(payloadData),
       data: expoNotificationData(payloadData),
-      ...(subscription.dataOnly
+      // A reminder stays visible: the app's task shows inbox pushes only.
+      ...(subscription.dataOnly && payloadData.type === "nostr_inbox"
         ? {}
         : {
             title: buildNotificationTitle(payloadData),
@@ -360,7 +361,8 @@ class ExpoPushError extends Error {
 }
 
 type ExpoPushTicket =
-  { status: "ok" } | { status: "error"; error: string | null };
+  | { status: "ok" }
+  | { status: "error"; error: string | null };
 
 function expoNotificationData(
   payloadData: PushNotificationData,

@@ -14,22 +14,26 @@ const pushNsecOptions: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
 };
 
+const mirrorNsec = async (session: SessionState): Promise<void> => {
+  if (Platform.OS !== "ios") return;
+  if (session._tag === "SignedIn")
+    await SecureStore.setItemAsync(
+      PUSH_NSEC_KEY,
+      session.secrets.nsec,
+      pushNsecOptions,
+    );
+  else await SecureStore.deleteItemAsync(PUSH_NSEC_KEY, pushNsecOptions);
+};
+
 /** Keeps what decrypts pushes while the app does not run in step with the session; best effort, as the next start retries. */
 export const mirrorPushNsec = (session: SessionState): void => {
   if (session._tag === "SecretsUnavailable") return;
-  void (async () => {
+  // The mirror is auxiliary: without it a push shows the push service's generic copy.
+  void mirrorNsec(session).catch(() => undefined);
+  if (session._tag !== "SignedIn")
     try {
-      if (session._tag !== "SignedIn") clearNotificationContext();
-      if (Platform.OS !== "ios") return;
-      if (session._tag === "SignedIn")
-        await SecureStore.setItemAsync(
-          PUSH_NSEC_KEY,
-          session.secrets.nsec,
-          pushNsecOptions,
-        );
-      else await SecureStore.deleteItemAsync(PUSH_NSEC_KEY, pushNsecOptions);
+      clearNotificationContext();
     } catch {
-      // The mirror is auxiliary: without it a push shows the push service's generic copy.
+      // The next signed-out start tries again.
     }
-  })();
 };
