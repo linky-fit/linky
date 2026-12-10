@@ -303,6 +303,15 @@ export interface ShardStore<
     scope: keyof R & string,
     listener: () => void,
   ) => () => void;
+  /** Fires after any change to one table of the scope or to the scope's visible shards. */
+  readonly subscribeTable: <
+    Scope extends keyof R & string,
+    T extends TableOf<R, Scope>,
+  >(
+    scope: Scope,
+    table: T,
+    listener: () => void,
+  ) => () => void;
   /**
    * `subscribe`, except that the filtered table fires only on a change to
    * what `copiesWhere` with the filter returns.
@@ -427,20 +436,23 @@ const SYSTEM_COLUMNS = new Set([
 ]);
 
 /** The row without Evolu's system columns: what a copy into another shard writes. */
-const columnsOf = (row: Row<Columns>): Columns => ({
-  ...Object.fromEntries(
-    Object.entries(row).filter(([column]) => !SYSTEM_COLUMNS.has(column)),
-  ),
-  id: row.id,
-});
+const columnsOf = (row: Row<Columns>): Columns => {
+  const out: Record<string, unknown> & { id: string } = { id: row.id };
+  for (const column in row) {
+    if (!SYSTEM_COLUMNS.has(column)) out[column] = row[column];
+  }
+  return out;
+};
 
 /** The column-value bytes a copy adds to a shard's history, as `ownerUsage` counts them. */
-const rowBytes = (row: Row<Columns>): number =>
-  Object.entries(columnsOf(row)).reduce(
-    (total, [column, value]) =>
-      column === "id" ? total : total + valueBytes(value),
-    0,
-  );
+const rowBytes = (row: Row<Columns>): number => {
+  let total = 0;
+  for (const column in row) {
+    if (column !== "id" && !SYSTEM_COLUMNS.has(column))
+      total += valueBytes(row[column]);
+  }
+  return total;
+};
 
 const isLive = (row: Pick<SystemColumns, "isDeleted">): boolean =>
   row.isDeleted !== 1;
@@ -450,15 +462,19 @@ export const mergeShardRows = <C extends Columns>(
   rows: ReadonlyArray<Row<C>>,
   indexByOwner: ReadonlyMap<OwnerId, number>,
 ): ReadonlyArray<Row<C>> => {
-  const newest = new Map<string, { row: Row<C>; index: number }>();
-  for (const row of rows) {
+  const newestRow = new Map<string, Row<C>>();
+  const newestIndex = new Map<string, number>();
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i]!;
     const index = indexByOwner.get(row.ownerId);
     if (index === undefined) continue;
-    const current = newest.get(row.id);
-    if (current === undefined || index > current.index)
-      newest.set(row.id, { row, index });
+    const currentIndex = newestIndex.get(row.id);
+    if (currentIndex === undefined || index > currentIndex) {
+      newestRow.set(row.id, row);
+      newestIndex.set(row.id, index);
+    }
   }
-  return [...newest.values()].map((entry) => entry.row);
+  return [...newestRow.values()];
 };
 
 export const createShardStore = <
@@ -482,7 +498,39 @@ export const createShardStore = <
   const retainedFrom = new Map<string, number>();
   const persistedRetention = new Map<string, number>();
   const initialized = new Set<string>();
-  const visibilityListeners = new Set<() => void>();
+  const pointerListeners = new Set<() => void>();
+  const scopeVisibilityListeners = new Map<string, Set<() => void>>();
+  const notifyVisibility = (onlyScopes?: Iterable<string>): void => {
+    for (const listener of [...pointerListeners]) listener();
+    if (onlyScopes === undefined) {
+      for (const listeners of scopeVisibilityListeners.values()) {
+        for (const listener of [...listeners]) listener();
+      }
+      return;
+    }
+    for (const scope of onlyScopes) {
+      const listeners = scopeVisibilityListeners.get(scope);
+      if (listeners === undefined) continue;
+      for (const listener of [...listeners]) listener();
+    }
+  };
+  const addScopeVisibilityListener = (
+    scope: string,
+    listener: () => void,
+  ): (() => void) => {
+    if (definition(scope).owner === "app") return () => {};
+    let listeners = scopeVisibilityListeners.get(scope);
+    if (listeners === undefined) {
+      listeners = new Set();
+      scopeVisibilityListeners.set(scope, listeners);
+    }
+    const notify = () => listener();
+    listeners.add(notify);
+    return () => {
+      listeners.delete(notify);
+    };
+  };
+  const appShards: ReadonlyArray<Shard> = [{ index: 0, owner: appOwner }];
   const retain = (scope: string, first: number) => {
     // Another tab may have forgotten shards and advanced retention in storage; never move it back down.
     const saved = options.retention?.get(scope);
@@ -541,8 +589,10 @@ export const createShardStore = <
   db.onOwnerDeleted?.((ownerId) => {
     usedOwners.delete(ownerId);
     pendingBackgroundOwners.delete(ownerId);
+    const affectedScopes = new Set<string>();
     const location = shardLocationById.get(ownerId);
     if (location !== undefined) {
+      affectedScopes.add(location.scope);
       const policy = definition(location.scope);
       if (policy.owner === "shard" && policy.forget !== "never") {
         const current = retainedFrom.get(location.scope);
@@ -556,9 +606,13 @@ export const createShardStore = <
     for (const scope of Object.keys(scopes)) {
       const policy = definition(scope);
       if (policy.owner !== "shard" || policy.forget === "never") continue;
-      if (syncSavedRetention(scope) !== undefined) initialized.add(scope);
+      const before = retainedFrom.get(scope);
+      if (syncSavedRetention(scope) !== undefined) {
+        initialized.add(scope);
+        if (retainedFrom.get(scope) !== before) affectedScopes.add(scope);
+      }
     }
-    for (const listener of visibilityListeners) listener();
+    notifyVisibility(affectedScopes.size > 0 ? affectedScopes : undefined);
   });
 
   // Every row the store writes was read from a shard it derived the owner of.
@@ -584,7 +638,7 @@ export const createShardStore = <
   } | null = null;
   db.subscribe("shardPointer", () => {
     pointerVersion += 1;
-    for (const listener of visibilityListeners) listener();
+    notifyVisibility();
   });
 
   const raiseFloor = (scope: string, index: number): void => {
@@ -659,18 +713,37 @@ export const createShardStore = <
   const activeIndex = (scope: string): Effect.Effect<number> =>
     Effect.map(readPointers, (pointers) => activeIndexFrom(pointers, scope));
 
+  const shardWindowCache = new Map<
+    string,
+    { readonly key: string; readonly shards: ReadonlyArray<Shard> }
+  >();
+
+  const buildShardWindow = (
+    scope: string,
+    first: number,
+    active: number,
+  ): ReadonlyArray<Shard> => {
+    const key = `${first}:${active}`;
+    const cached = shardWindowCache.get(scope);
+    if (cached !== undefined && cached.key === key) return cached.shards;
+    const shards = Array.from({ length: active - first + 1 }, (_, offset) => {
+      const index = first + offset;
+      return { index, owner: shardOwner(scope, index) };
+    });
+    shardWindowCache.set(scope, { key, shards });
+    return shards;
+  };
+
   const visibleShardsWith = (
     scope: string,
     active: number,
   ): Effect.Effect<ReadonlyArray<Shard>> =>
     Effect.gen(function* () {
       const policy = definition(scope);
+      if (policy.owner === "app") return appShards;
       const window = visibleIndexes(policy, active);
-      if (policy.owner === "app" || policy.forget === "never")
-        return window.map((index) => ({
-          index,
-          owner: shardOwner(scope, index),
-        }));
+      if (policy.forget === "never")
+        return buildShardWindow(scope, window[0] ?? 0, active);
       if (!initialized.has(scope)) {
         const saved = options.retention?.get(scope);
         if (saved !== undefined) {
@@ -700,10 +773,7 @@ export const createShardStore = <
       syncSavedRetention(scope);
       const first = Math.min(retainedFrom.get(scope) ?? active, window[0] ?? 0);
 
-      return Array.from({ length: active - first + 1 }, (_, offset) => {
-        const index = first + offset;
-        return { index, owner: shardOwner(scope, index) };
-      });
+      return buildShardWindow(scope, first, active);
     });
 
   const visibleShards = (scope: string): Effect.Effect<ReadonlyArray<Shard>> =>
@@ -728,8 +798,20 @@ export const createShardStore = <
       retainForShards(scope, shards);
     });
 
-  const indexByOwner = (shards: ReadonlyArray<Shard>): Map<OwnerId, number> =>
-    new Map(shards.map((shard) => [shard.owner.id, shard.index]));
+  const shardKey = (shards: ReadonlyArray<Shard>): string => {
+    const first = shards[0]?.index ?? -1;
+    const last = shards[shards.length - 1]?.index ?? -1;
+    return `${first}:${last}:${shards.length}`;
+  };
+
+  const indexByOwner = (shards: ReadonlyArray<Shard>): Map<OwnerId, number> => {
+    const map = new Map<OwnerId, number>();
+    for (let i = 0; i < shards.length; i += 1) {
+      const shard = shards[i]!;
+      map.set(shard.owner.id, shard.index);
+    }
+    return map;
+  };
 
   const shardCopies = <T extends keyof S & string>(scope: string, table: T) =>
     Effect.map(
@@ -740,23 +822,80 @@ export const createShardStore = <
       }),
     );
 
-  const rows = <T extends keyof S & string>(scope: string, table: T) =>
-    onTrace === undefined
-      ? Effect.map(shardCopies(scope, table), ({ copies }) =>
-          copies.filter(isLive),
+  const liveRowsMemo: {
+    [T in keyof S & string]?: {
+      readonly scope: string;
+      readonly all: ReadonlyArray<Row<S[T]>>;
+      readonly shardsKey: string;
+      readonly live: ReadonlyArray<Row<S[T]>>;
+      readonly mergedCount: number;
+    };
+  } = {};
+
+  const rows = <T extends keyof S & string>(scope: string, table: T) => {
+    const mergeLive = (
+      shards: ReadonlyArray<Shard>,
+      all: ReadonlyArray<Row<S[T]>>,
+    ): { readonly live: ReadonlyArray<Row<S[T]>>; readonly merged: number } => {
+      const key = shardKey(shards);
+      const cached = liveRowsMemo[table];
+      if (
+        cached !== undefined &&
+        cached.scope === scope &&
+        cached.all === all &&
+        cached.shardsKey === key
+      ) {
+        return {
+          live: cached.live,
+          merged: cached.mergedCount,
+        };
+      }
+      let live: Row<S[T]>[];
+      let mergedCount: number;
+      if (shards.length === 1) {
+        const onlyOwnerId = shards[0]!.owner.id;
+        live = [];
+        mergedCount = 0;
+        for (let i = 0; i < all.length; i += 1) {
+          const row = all[i]!;
+          if (row.ownerId !== onlyOwnerId) continue;
+          mergedCount += 1;
+          if (isLive(row)) live.push(row);
+        }
+      } else {
+        const merged = mergeShardRows(all, indexByOwner(shards));
+        mergedCount = merged.length;
+        live = [];
+        for (let i = 0; i < merged.length; i += 1) {
+          const row = merged[i]!;
+          if (isLive(row)) live.push(row);
+        }
+      }
+      liveRowsMemo[table] = {
+        scope,
+        all,
+        shardsKey: key,
+        live,
+        mergedCount,
+      };
+      return { live, merged: mergedCount };
+    };
+    return onTrace === undefined
+      ? Effect.map(
+          Effect.all([visibleShards(scope), db.readTable(table)]),
+          ([shards, all]) => mergeLive(shards, all).live,
         )
       : Effect.map(
           Effect.timed(Effect.all([visibleShards(scope), db.readTable(table)])),
           ([took, [shards, all]]) => {
             const mergeStart = performance.now();
-            const live = mergeShardRows(all, indexByOwner(shards));
-            const result = live.filter(isLive);
+            const { live: result, merged } = mergeLive(shards, all);
             onTrace({
               _tag: "RowsRead",
               scope,
               table,
               sqlRows: all.length,
-              merged: live.length,
+              merged,
               live: result.length,
               mergeMs: Math.round(performance.now() - mergeStart),
               ms: Math.round(
@@ -766,6 +905,7 @@ export const createShardStore = <
             return result;
           },
         );
+  };
 
   const visibleNewestFirst = <C extends Columns>(
     shards: ReadonlyArray<Shard>,
@@ -884,11 +1024,14 @@ export const createShardStore = <
     patch: Readonly<Record<string, unknown>>,
   ): ReadonlyArray<Mutation> => {
     const id = current.id;
-    const stored = columnsOf(current);
-    if (
-      Object.entries(patch).every(([column, value]) => stored[column] === value)
-    )
-      return [];
+    let changed = false;
+    for (const column in patch) {
+      if (current[column] !== patch[column]) {
+        changed = true;
+        break;
+      }
+    }
+    if (!changed) return [];
     if (current.ownerId === active.id)
       return [{ kind: "update", table, owner: active, row: { ...patch, id } }];
     return [
@@ -896,7 +1039,7 @@ export const createShardStore = <
         kind: "upsert",
         table,
         owner: active,
-        row: { ...stored, ...patch, id },
+        row: { ...columnsOf(current), ...patch, id },
       },
       {
         kind: "update",
@@ -1491,7 +1634,9 @@ export const createShardStore = <
           const deleted = yield* Effect.result(db.deleteOwner(owner));
           if (deleted._tag === "Failure") {
             yield* reconcile("forget");
-            for (const listener of visibilityListeners) listener();
+            notifyVisibility(
+              new Set([scope, ...forgotten.map((item) => item.scope)]),
+            );
             return yield* Effect.fail(deleted.failure);
           }
           // Advance persisted retention only after Evolu confirms deletion.
@@ -1501,7 +1646,7 @@ export const createShardStore = <
         }
       }
       if (forgotten.length > 0) {
-        for (const listener of visibilityListeners) listener();
+        notifyVisibility(new Set(forgotten.map((item) => item.scope)));
       }
       return forgotten;
     });
@@ -1517,8 +1662,7 @@ export const createShardStore = <
       | null,
     listener: () => void,
   ): (() => void) => {
-    const notify = () => listener();
-    visibilityListeners.add(notify);
+    const unsubscribeVisibility = addScopeVisibilityListener(scope, listener);
     const unsubscribes = [
       ...definition(scope).tables.map((table) =>
         table === filter?.table
@@ -1533,16 +1677,29 @@ export const createShardStore = <
       ),
     ];
     return () => {
-      visibilityListeners.delete(notify);
+      unsubscribeVisibility();
       for (const unsubscribe of unsubscribes) unsubscribe();
+    };
+  };
+
+  const subscribeTable = <T extends keyof S & string>(
+    scope: string,
+    table: T,
+    listener: () => void,
+  ): (() => void) => {
+    const unsubscribeVisibility = addScopeVisibilityListener(scope, listener);
+    const unsubscribeTable = db.subscribe(table, listener);
+    return () => {
+      unsubscribeVisibility();
+      unsubscribeTable();
     };
   };
 
   const subscribePointers = (listener: () => void): (() => void) => {
     const notify = () => listener();
-    visibilityListeners.add(notify);
+    pointerListeners.add(notify);
     return () => {
-      visibilityListeners.delete(notify);
+      pointerListeners.delete(notify);
     };
   };
 
@@ -1630,6 +1787,7 @@ export const createShardStore = <
     repairPointers,
     forget,
     subscribe: (scope, listener) => subscribeWhere(scope, null, listener),
+    subscribeTable,
     subscribeWhere,
     subscribePointers,
     followPointers,

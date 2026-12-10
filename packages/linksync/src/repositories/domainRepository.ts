@@ -102,7 +102,7 @@ export interface DomainTableRepository<C extends Columns> {
    * and the next write repeats the check.
    */
   readonly maybeRotate: Effect.Effect<void>;
-  /** Fires after any change to the scope's tables, local or synced. */
+  /** Fires after any change to the repository's table or to its scope's visible shards. */
   readonly subscribe: (listener: () => void) => () => void;
 }
 
@@ -138,6 +138,9 @@ const BOOLEAN_COLUMNS = {
   onchainTransferMessage: {},
 } satisfies BooleanColumnMap;
 
+// Evolu and the table cache keep unchanged row objects across reads, so caching per row avoids re-decoding every untouched row.
+const domainRowCache = new WeakMap<Row<Columns>, DomainRow<Columns>>();
+
 /** Converts a raw Evolu row of `table` into its clean domain record (boolean columns decoded, `isDeleted` dropped). */
 export function toDomainRow<T extends LinkyTable>(
   table: T,
@@ -147,9 +150,18 @@ export function toDomainRow(
   table: LinkyTable,
   row: Row<Columns>,
 ): DomainRow<Columns> {
+  const cached = domainRowCache.get(row);
+  if (cached !== undefined) return cached;
   const boolCols: Readonly<Record<string, true>> = BOOLEAN_COLUMNS[table];
-  const out: Record<string, unknown> = {};
-  for (const column of linkyTableColumns[table]) {
+  const columns = linkyTableColumns[table];
+  const out: Record<string, unknown> & RecordMeta & { id: string } = {
+    id: row.id,
+    ownerId: row.ownerId,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+  for (let i = 0; i < columns.length; i += 1) {
+    const column = columns[i]!;
     if (column === "id") continue;
     const value = row[column];
     out[column] =
@@ -159,13 +171,8 @@ export function toDomainRow(
           : value === sqliteTrue
         : value;
   }
-  return {
-    ...out,
-    id: row.id,
-    ownerId: row.ownerId,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  };
+  domainRowCache.set(row, out);
+  return out;
 }
 
 const encodeColumns = (
@@ -270,10 +277,15 @@ export const domainTableRepository = <
   table: T,
 ): DomainTableRepository<LinkyDbSchema[T]> => {
   const raw = tableRepository(store, scope, table);
+  let lastRawRows: ReadonlyArray<Row<LinkyDbSchema[T]>> | null = null;
+  let lastDomainRows: ReadonlyArray<DomainRow<LinkyDbSchema[T]>> = [];
   return {
-    all: Effect.map(raw.all, (rows) =>
-      rows.map((row) => toDomainRow(table, row)),
-    ),
+    all: Effect.map(raw.all, (rows) => {
+      if (rows === lastRawRows) return lastDomainRows;
+      lastRawRows = rows;
+      lastDomainRows = rows.map((row) => toDomainRow(table, row));
+      return lastDomainRows;
+    }),
     byId: (id) =>
       Effect.map(raw.byId(id), (row) =>
         row === null ? null : toDomainRow(table, row),

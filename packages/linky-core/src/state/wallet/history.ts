@@ -9,6 +9,7 @@ import {
   deriveDeclinedRequestIds,
 } from "../../lib/transactionHistory";
 import { asNonEmptyString } from "../../utils/validation";
+import { keepUnchangedSet, sameItems } from "../../utils/structuralSharing";
 import { contactRowsAtom, liveRowsAtom } from "../contacts/readModel";
 import { walletReadModelAtom } from "../linkshu/readModel";
 import { messageRowsAtom } from "../messages/readModel";
@@ -39,11 +40,17 @@ export const onchainTransferRecordsAtom = liveRowsAtom(
 );
 
 export const walletOperationsAtom = Atom.keepAlive(
-  Atom.readable(
-    (get): ReadonlyArray<StoredOperation> =>
+  Atom.readable((get): ReadonlyArray<StoredOperation> => {
+    const next =
       Option.getOrNull(AsyncResult.value(get(walletReadModelAtom)))
-        ?.operations ?? NO_OPERATIONS,
-  ),
+        ?.operations ?? NO_OPERATIONS;
+    const previous = Option.getOrUndefined(
+      get.self<ReadonlyArray<StoredOperation>>(),
+    );
+    return previous !== undefined && sameItems(previous, next)
+      ? previous
+      : next;
+  }),
 );
 
 export const receivedSatByRequestIdAtom = Atom.keepAlive(
@@ -52,7 +59,10 @@ export const receivedSatByRequestIdAtom = Atom.keepAlive(
 
 export const declinedRequestIdsAtom = Atom.keepAlive(
   Atom.readable((get) =>
-    deriveDeclinedRequestIds(get(messageRowsAtom) ?? NO_MESSAGES),
+    keepUnchangedSet(
+      Option.getOrUndefined(get.self<ReadonlySet<string>>()),
+      deriveDeclinedRequestIds(get(messageRowsAtom) ?? NO_MESSAGES),
+    ),
   ),
 );
 

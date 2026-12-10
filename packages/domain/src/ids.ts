@@ -76,9 +76,22 @@ export const onchainTransferMessageIdFor = (
     `onchainTransferMessage/${rumorId}`,
   );
 
+const directConversationIdCache = new Map<ContactId, ConversationId>();
+
 /** A direct chat has one conversation per contact, derivable without a lookup. */
-export const directConversationIdFor = (contactId: ContactId): ConversationId =>
-  createIdFromString<"Conversation">(`conversation/direct/${contactId}`);
+export const directConversationIdFor = (
+  contactId: ContactId,
+): ConversationId => {
+  const cached = directConversationIdCache.get(contactId);
+  if (cached !== undefined) return cached;
+  const derived = createIdFromString<"Conversation">(
+    `conversation/direct/${contactId}`,
+  );
+  if (directConversationIdCache.size >= 4_000)
+    directConversationIdCache.clear();
+  directConversationIdCache.set(contactId, derived);
+  return derived;
+};
 
 /** One row mirrors the active identity; older clients wrote random ids. */
 export const activeNostrIdentityId: NostrIdentityId =

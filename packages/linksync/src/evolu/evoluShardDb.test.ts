@@ -989,8 +989,8 @@ describe("evolu shard db subscriptions over real Evolu SQLite", () => {
       const stop = device.db.subscribe("contact", () => {
         contactEvents += 1;
       });
-      await waitFor(() => contactEvents >= 1);
-      contactEvents = 0;
+      await settle();
+      expect(contactEvents).toBe(0);
 
       const protocolDeps = {
         ...testCreateDeps(),
@@ -1123,8 +1123,8 @@ describe("evolu shard db subscriptions over real Evolu SQLite", () => {
       const stop = device.db.subscribe("conversation", () => {
         events += 1;
       });
-      await waitFor(() => events >= 1);
-      events = 0;
+      await settle();
+      expect(events).toBe(0);
       const readHighest = () =>
         Effect.runPromise(
           device.db.readHighest("conversation", "lastSeenAtSec", [shard.id]),
@@ -1228,9 +1228,9 @@ describe("evolu shard db subscriptions over real Evolu SQLite", () => {
       const stopContact = instance.db.subscribe("contact", () => {
         contactEvents += 1;
       });
-      await waitFor(() => messageEvents >= 1 && contactEvents >= 1);
-      messageEvents = 0;
-      contactEvents = 0;
+      await settle();
+      expect(messageEvents).toBe(0);
+      expect(contactEvents).toBe(0);
 
       // Deleting shard0 leaves shard1's higher rowid/timestamp intact; count drops 2 -> 1.
       await Effect.runPromise(instance.db.deleteOwner(shard0));
@@ -1320,6 +1320,327 @@ describe("evolu shard db subscriptions over real Evolu SQLite", () => {
       expect(afterReuse?.count).toBe(beforeReuse?.count);
       expect(afterReuse?.rev).toBe(beforeReuse?.rev);
       expect(afterReuse?.ts).not.toEqual(beforeReuse?.ts);
+
+      await instance.dispose();
+    } finally {
+      await harness.dispose();
+    }
+  });
+
+  it("patches table, copies, and usage caches on local commits and external writes without waking unrelated tables", async () => {
+    const harness = createRealEvoluHarness();
+    try {
+      const appOwner = testAppOwner(41);
+      const instance = await harness.openInstance({ appOwner });
+      const owner = appOwner;
+      const contactId = createIdFromString("contact/alice");
+      const settingId = createIdFromString("setting/theme");
+      const convId = createIdFromString("conv/1");
+
+      let contactEvents = 0;
+      let messageEvents = 0;
+      let settingEvents = 0;
+      const stopContact = instance.db.subscribe("contact", () => {
+        contactEvents += 1;
+      });
+      const stopMessage = instance.db.subscribe("message", () => {
+        messageEvents += 1;
+      });
+      const stopSetting = instance.db.subscribe("setting", () => {
+        settingEvents += 1;
+      });
+
+      // Warm table, per-id copies, and owner usage caches.
+      expect(await Effect.runPromise(instance.db.readTable("contact"))).toEqual(
+        [],
+      );
+      expect(
+        await Effect.runPromise(instance.db.readCopies("setting", [settingId])),
+      ).toEqual([]);
+      const initialUsage = await Effect.runPromise(
+        instance.db.ownerUsage(owner.id),
+      );
+      expect(initialUsage).toEqual({ mutations: 0, bytes: 0 });
+
+      // Local insert via db.mutate: wakes only `contact`.
+      await Effect.runPromise(
+        instance.db.mutate([
+          {
+            kind: "upsert",
+            table: "contact",
+            owner,
+            row: { id: contactId, name: "Alice" },
+          },
+        ]),
+      );
+      await waitFor(() => contactEvents === 1);
+      expect(messageEvents).toBe(0);
+      expect(settingEvents).toBe(0);
+      const afterInsert = await Effect.runPromise(
+        instance.db.readTable("contact"),
+      );
+      expect(afterInsert).toHaveLength(1);
+      expect(afterInsert[0]?.name).toBe("Alice");
+      // Local update patches in place and preserves createdAt.
+      await Effect.runPromise(
+        instance.db.mutate([
+          {
+            kind: "update",
+            table: "contact",
+            owner,
+            row: { id: contactId, name: "Alice 2" },
+          },
+        ]),
+      );
+      await waitFor(() => contactEvents === 2);
+      const afterUpdate = await Effect.runPromise(
+        instance.db.readTable("contact"),
+      );
+      expect(afterUpdate[0]?.name).toBe("Alice 2");
+      expect(afterUpdate[0]?.createdAt).toBe(afterInsert[0]?.createdAt);
+
+      // Local write to `setting` updates copiesCache without waking `contact` or `message`.
+      await Effect.runPromise(
+        instance.db.mutate([
+          {
+            kind: "upsert",
+            table: "setting",
+            owner,
+            row: { id: settingId, key: "theme", value: "dark" },
+          },
+        ]),
+      );
+      await waitFor(() => settingEvents === 1);
+      expect(contactEvents).toBe(2);
+      expect(messageEvents).toBe(0);
+      const settingCopies = await Effect.runPromise(
+        instance.db.readCopies("setting", [settingId]),
+      );
+      expect(settingCopies).toHaveLength(1);
+      expect(settingCopies[0]?.value).toBe("dark");
+
+      // Direct Evolu write (bypassing db.mutate) falls back to historyDelta and patches caches.
+      await new Promise<void>((resolve, reject) => {
+        Reflect.apply(instance.evolu.upsert, instance.evolu, [
+          "message",
+          {
+            id: createIdFromString("msg/ext"),
+            conversationId: convId,
+            direction: "in",
+            content: "external",
+            wrapId: "wrap-ext",
+            createdAtSec: 1700000100,
+          },
+          { owner, onSuccess: resolve, onError: reject },
+        ]);
+      });
+      await waitFor(() => messageEvents === 1);
+      expect(contactEvents).toBe(2);
+      expect(settingEvents).toBe(1);
+      const msgs = await Effect.runPromise(instance.db.readTable("message"));
+      expect(msgs.map((m) => m.content)).toEqual(["external"]);
+
+      // Incremental ownerUsage matches a fresh Evolu history aggregation.
+      const cachedUsage = await Effect.runPromise(
+        instance.db.ownerUsage(owner.id),
+      );
+      expect(cachedUsage.mutations).toBe(4);
+      expect(cachedUsage.bytes).toBeGreaterThan(0);
+
+      stopContact();
+      stopMessage();
+      stopSetting();
+      await instance.dispose();
+    } finally {
+      await harness.dispose();
+    }
+  });
+
+  it("filters subscribeWhere notifications so spent-only proof updates stay silent", async () => {
+    const harness = createRealEvoluHarness();
+    try {
+      const appOwner = testAppOwner(42);
+      const instance = await harness.openInstance({ appOwner });
+      const owner = appOwner;
+      const unspentId = createIdFromString("proof/u1");
+      const spentId = createIdFromString("proof/s1");
+
+      await Effect.runPromise(
+        instance.db.mutate([
+          {
+            kind: "upsert",
+            table: "cashuProof",
+            owner,
+            row: {
+              id: unspentId,
+              mint: "https://mint.example",
+              unit: "sat",
+              keysetId: "ks1",
+              amount: 8,
+              secret: "sec-u1",
+              c: "c-u1",
+              state: "ready",
+            },
+          },
+          {
+            kind: "upsert",
+            table: "cashuProof",
+            owner,
+            row: {
+              id: spentId,
+              mint: "https://mint.example",
+              unit: "sat",
+              keysetId: "ks1",
+              amount: 4,
+              secret: "sec-s1",
+              c: "c-s1",
+              state: "spent",
+            },
+          },
+        ]),
+      );
+
+      let whereEvents = 0;
+      const stopWhere = instance.db.subscribeWhere(
+        "cashuProof",
+        "state",
+        ["ready", "reserved", "pending_spend"],
+        () => {
+          whereEvents += 1;
+        },
+      );
+      await settle();
+      expect(whereEvents).toBe(0);
+
+      // Updating an already-spent proof does not change the unspent set.
+      await Effect.runPromise(
+        instance.db.mutate([
+          {
+            kind: "update",
+            table: "cashuProof",
+            owner,
+            row: { id: spentId, state: "spent" },
+          },
+        ]),
+      );
+      await settle();
+      expect(whereEvents).toBe(0);
+
+      // Marking the ready proof spent DOES change the unspent set.
+      await Effect.runPromise(
+        instance.db.mutate([
+          {
+            kind: "update",
+            table: "cashuProof",
+            owner,
+            row: { id: unspentId, state: "spent" },
+          },
+        ]),
+      );
+      await waitFor(() => whereEvents === 1);
+      expect(
+        await Effect.runPromise(
+          instance.db.readCopiesWhere("cashuProof", "state", [
+            "ready",
+            "reserved",
+            "pending_spend",
+          ]),
+        ),
+      ).toEqual([]);
+
+      stopWhere();
+      await instance.dispose();
+    } finally {
+      await harness.dispose();
+    }
+  });
+
+  it("returns both cached and newly fetched ids when readCopies clears the per-id cache above its cap", async () => {
+    const harness = createRealEvoluHarness();
+    try {
+      const appOwner = testAppOwner(43);
+      const instance = await harness.openInstance({ appOwner });
+      const cachedId = createIdFromString("setting/cached");
+      const freshId = createIdFromString("setting/fresh");
+      await Effect.runPromise(
+        instance.db.mutate([
+          {
+            kind: "upsert",
+            table: "setting",
+            owner: appOwner,
+            row: { id: cachedId, key: "cached", value: "1" },
+          },
+          {
+            kind: "upsert",
+            table: "setting",
+            owner: appOwner,
+            row: { id: freshId, key: "fresh", value: "2" },
+          },
+        ]),
+      );
+
+      // Fill the per-id copiesCache past its 2,000-entry cap with cachedId included.
+      const fillerIds = Array.from({ length: 2001 }, (_, i) =>
+        createIdFromString(`setting/miss-${i}`),
+      );
+      await Effect.runPromise(
+        instance.db.readCopies("setting", [cachedId, ...fillerIds]),
+      );
+
+      const rows = await Effect.runPromise(
+        instance.db.readCopies("setting", [cachedId, freshId]),
+      );
+      expect(rows.map((row) => row.key).sort()).toEqual(["cached", "fresh"]);
+
+      // Concurrent read with one cached hit and one uncached miss survives mid-flight cache eviction.
+      const uncachedId = createIdFromString("setting/uncached");
+      await Effect.runPromise(
+        instance.db.mutate([
+          {
+            kind: "upsert",
+            table: "setting",
+            owner: appOwner,
+            row: { id: uncachedId, key: "uncached", value: "4" },
+          },
+        ]),
+      );
+      const [concurrentRows] = await Promise.all([
+        Effect.runPromise(
+          instance.db.readCopies("setting", [cachedId, uncachedId]),
+        ),
+        Effect.runPromise(instance.db.readCopies("setting", fillerIds)),
+      ]);
+      expect(concurrentRows.map((row) => row.key).sort()).toEqual([
+        "cached",
+        "uncached",
+      ]);
+
+      // A throwing subscriber does not fail a committed mutate or block sibling listeners.
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      let siblingFired = 0;
+      const stopThrow = instance.db.subscribe("setting", () => {
+        throw new Error("subscriber boom");
+      });
+      const stopSibling = instance.db.subscribe("setting", () => {
+        siblingFired += 1;
+      });
+      try {
+        await Effect.runPromise(
+          instance.db.mutate([
+            {
+              kind: "update",
+              table: "setting",
+              owner: appOwner,
+              row: { id: freshId, value: "3" },
+            },
+          ]),
+        );
+        expect(siblingFired).toBe(1);
+      } finally {
+        stopThrow();
+        stopSibling();
+        errorSpy.mockRestore();
+      }
 
       await instance.dispose();
     } finally {

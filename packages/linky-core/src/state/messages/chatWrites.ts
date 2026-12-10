@@ -20,7 +20,7 @@ import {
   readUnknownContactIdPubkey,
 } from "../../lib/contactIdentity";
 import {
-  dedupeNostrMessagesByPriority,
+  compareMessagesByTime,
   getLocalNostrMessageClientKey,
 } from "../../lib/messageHelpers";
 import {
@@ -141,6 +141,66 @@ export const makeChatWrites = ({
   };
 
   let latest: readonly LocalNostrMessage[] = [];
+  let indexBuiltFor: readonly LocalNostrMessage[] | null = null;
+  const byClientKey = new Map<string, LocalNostrMessage>();
+  const byWrapId = new Map<string, LocalNostrMessage>();
+  const byRumorId = new Map<string, LocalNostrMessage>();
+  const byContentKey = new Map<string, LocalNostrMessage>();
+
+  const contentKeyOf = (
+    contactId: string,
+    direction: string,
+    createdAtSec: number,
+    content: string,
+  ): string => `${contactId}\0${direction}\0${createdAtSec}\0${content}`;
+
+  const indexMessage = (message: LocalNostrMessage): void => {
+    const clientKey = getLocalNostrMessageClientKey(message);
+    if (clientKey && !byClientKey.has(clientKey))
+      byClientKey.set(clientKey, message);
+    const wrapId = trimString(message.wrapId);
+    if (wrapId && !byWrapId.has(wrapId)) byWrapId.set(wrapId, message);
+    const rumorId = trimString(message.rumorId);
+    if (rumorId && !byRumorId.has(rumorId)) byRumorId.set(rumorId, message);
+    const cKey = contentKeyOf(
+      trimString(message.contactId),
+      trimString(message.direction),
+      message.createdAtSec,
+      toText(message.content),
+    );
+    if (!byContentKey.has(cKey)) byContentKey.set(cKey, message);
+  };
+
+  const ensureIndex = (): void => {
+    if (indexBuiltFor === latest) return;
+    byClientKey.clear();
+    byWrapId.clear();
+    byRumorId.clear();
+    byContentKey.clear();
+    for (let i = 0; i < latest.length; i += 1) indexMessage(latest[i]!);
+    indexBuiltFor = latest;
+  };
+
+  const insertSorted = (
+    list: readonly LocalNostrMessage[],
+    message: LocalNostrMessage,
+  ): readonly LocalNostrMessage[] => {
+    const len = list.length;
+    if (len === 0 || compareMessagesByTime(list[len - 1]!, message) <= 0) {
+      return [...list, message];
+    }
+    let lo = 0;
+    let hi = len;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (compareMessagesByTime(list[mid]!, message) <= 0) lo = mid + 1;
+      else hi = mid;
+    }
+    const next = list.slice();
+    next.splice(lo, 0, message);
+    return next;
+  };
+
   const pendingInserts = new Map<string, Promise<WriteOutcome>>();
   const appendedListeners = new Set<(contactId: string) => void>();
 
@@ -242,18 +302,14 @@ export const makeChatWrites = ({
     const clientKey = getLocalNostrMessageClientKey(message);
     const rumorId = trimString(message.rumorId);
 
-    const existing = latest.find((current) => {
-      if (clientKey && getLocalNostrMessageClientKey(current) === clientKey)
-        return true;
-      if (wrapId && trimString(current.wrapId) === wrapId) return true;
-      if (rumorId && trimString(current.rumorId) === rumorId) return true;
-      return (
-        trimString(current.contactId) === contactId &&
-        trimString(current.direction) === direction &&
-        toText(current.content) === content &&
-        current.createdAtSec === message.createdAtSec
+    ensureIndex();
+    const existing =
+      (clientKey ? byClientKey.get(clientKey) : undefined) ??
+      (wrapId ? byWrapId.get(wrapId) : undefined) ??
+      (rumorId ? byRumorId.get(rumorId) : undefined) ??
+      byContentKey.get(
+        contentKeyOf(contactId, direction, message.createdAtSec, content),
       );
-    });
     if (existing) {
       const id = trimString(existing.id);
       return { id, written: writtenOf(id) };
@@ -263,7 +319,9 @@ export const makeChatWrites = ({
     if (!stored) return NOT_APPENDED;
     const { id } = stored.message;
     // Messages arriving in one burst read this before the next store read.
-    latest = dedupeNostrMessagesByPriority([...latest, stored.message]);
+    latest = insertSorted(latest, stored.message);
+    indexMessage(stored.message);
+    indexBuiltFor = latest;
     if (direction === "in") trackIncomingInsert(id, stored.written);
     for (const listener of appendedListeners) listener(contactId);
     return { id, written: stored.written };
