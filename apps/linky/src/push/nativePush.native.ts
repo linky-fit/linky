@@ -95,7 +95,12 @@ const subscribe = async (
     {
       cleanupLegacySubscriptions: true,
       installationId: pushServer.getOrCreatePushInstallationId(deviceKv),
-      device: { platform: "expo", token },
+      // Android shows each push itself, decrypted, from a background task (pushedNotificationTask.native.ts).
+      device: {
+        platform: "expo",
+        token,
+        ...(Platform.OS === "android" ? { dataOnly: true } : {}),
+      },
       recipientPubkeys: [pubkey],
       proofs: [proof],
     },
@@ -252,16 +257,21 @@ const silent: Notifications.NotificationBehavior = {
   shouldSetBadge: false,
 };
 
-/** The running app shows a message itself, so its push stays silent in the foreground, as the service worker keeps it. */
+/**
+ * The running app shows a message itself, so its push stays silent in the
+ * foreground, as the service worker keeps it. A data-only push has nothing to
+ * show: the background task shows what it carries.
+ */
 export const notificationBehavior = (
-  data: Record<string, unknown> | undefined,
+  content: Pick<Notifications.NotificationContent, "title" | "body" | "data">,
 ): Notifications.NotificationBehavior =>
-  AppState.currentState === "active" && data?.type === "nostr_inbox"
+  (!content.title && !content.body) ||
+  (AppState.currentState === "active" && content.data?.type === "nostr_inbox")
     ? silent
     : shown;
 
 export const installNotificationHandler = (): void =>
   Notifications.setNotificationHandler({
     handleNotification: async (notification) =>
-      notificationBehavior(notification.request.content.data),
+      notificationBehavior(notification.request.content),
   });

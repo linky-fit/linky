@@ -64,6 +64,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The user turned notifications off: the web app asked the push service to forget this browser's subscription for the identity and dropped the subscription. `disabled` says whether either step succeeded.",
   "push.received":
     "The service worker received a push while this page was open and told it what it did: `shown` a notification, `suppressed` it because a Linky window was visible, or `dropped` it because it was for an identity this device does not run. `kind` is what the push held as far as the worker read it (message, cashu, paymentNotice, onchainTransfer, recurringReminder, undecrypted, or inbox when unread); the wrap link is the gift wrap it announced.",
+  "push.backgroundShown":
+    "The Android app's background task handled an inbox push: it showed the decrypted message under the sender's name (`decrypted`), showed a generic notification because the wrap could not be fetched or read, or dropped the push because it was for another identity. Pushes arriving while the app is in the foreground skip it. The wrap link is the gift wrap the push announced.",
   "push.subscriptionChanged":
     "The browser replaced or dropped the Web Push subscription (pushsubscriptionchange); the page registers again right away.",
   "push.notificationOpened":

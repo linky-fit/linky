@@ -38,6 +38,7 @@ export * from "./inbox/events";
 export * from "./inbox/HandledWrapStore";
 export * from "./inbox/InboxCursorStore";
 export * from "./inbox/WrapInbox";
+export { decodeWrapForIdentity } from "./inbox/decodeWrapEvent";
 export * from "./inspector/events";
 export * from "./inspector/Inspector";
 export * from "./inspector/inspectTransport";

@@ -302,13 +302,19 @@ export class PushDeliveryService {
     const recipientHash = hashSecret(payloadData.recipientPubkey);
     const message = {
       to: subscription.token,
-      title: buildNotificationTitle(payloadData),
-      body: notificationBody(payloadData),
-      sound: "default",
       priority: "high",
       ttl: deliveryTtlSeconds(payloadData),
-      channelId: EXPO_ANDROID_CHANNEL_ID,
       data: expoNotificationData(payloadData),
+      ...(subscription.dataOnly
+        ? {}
+        : {
+            title: buildNotificationTitle(payloadData),
+            body: notificationBody(payloadData),
+            sound: "default",
+            channelId: EXPO_ANDROID_CHANNEL_ID,
+            // Lets the iOS app's notification service extension replace the copy with the decrypted message.
+            mutableContent: true,
+          }),
     };
 
     let ticket: ExpoPushTicket;
@@ -354,8 +360,7 @@ class ExpoPushError extends Error {
 }
 
 type ExpoPushTicket =
-  | { status: "ok" }
-  | { status: "error"; error: string | null };
+  { status: "ok" } | { status: "error"; error: string | null };
 
 function expoNotificationData(
   payloadData: PushNotificationData,

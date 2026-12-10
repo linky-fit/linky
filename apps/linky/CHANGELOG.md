@@ -20,6 +20,7 @@ používá také v Google Play a musí se vejít do 500 znaků na jazyk.
 - Pays Cashu payment requests from Macadamia and other wallets using NUT-26.
 - On iOS and Android, Advanced settings show over-the-air updates: what the app runs, its last check and log, a manual check and the update channel.
 - Chats you read on one device no longer turn unread again on another.
+- Notifications on iOS and Android show the contact's name and the message itself, decrypted on the phone, grouped by conversation like other chat apps.
 
 ### cs-CZ
 
@@ -29,6 +30,7 @@ používá také v Google Play a musí se vejít do 500 znaků na jazyk.
 - Zaplatí Cashu žádosti o platbu z Macadamie a dalších peněženek s NUT-26.
 - Na iOS a Androidu ukazuje pokročilé nastavení aktualizace OTA: co aplikace běží, poslední kontrolu a záznam, ruční kontrolu a kanál aktualizací.
 - Chaty přečtené na jednom zařízení se už na jiném znovu neoznačí jako nepřečtené.
+- Oznámení na iOS a Androidu ukazují jméno kontaktu a samotnou zprávu, dešifrovanou v telefonu, seskupené podle konverzace jako v jiných chatovacích aplikacích.
 
 ## [26.12.1] - 2026-12-01
 

@@ -8,7 +8,9 @@ import {
   decodeChatRumor,
   isChatDeletionRumor,
 } from "../chat/codec";
+import { Pubkey, type NostrSecretKey } from "../domain/primitives";
 import type { SealKey } from "../internal/giftWrap";
+import { secp256k1PublicKey } from "../internal/secp256k1";
 import type { Rumor, SignedWrapEvent } from "../internal/nostrEvent";
 import {
   decodePaymentNoticeRumor,
@@ -102,3 +104,13 @@ export const decodeWrapEvent = (
       wrap,
     }),
   });
+
+/** Authenticates and routes one raw wrap without relays, as `fetchWrapEvent` would for it; for code that got the wrap itself, such as a notification extension. */
+export const decodeWrapForIdentity = (
+  raw: unknown,
+  secretKey: NostrSecretKey,
+): WrapInboxEvent =>
+  decodeWrapEvent(raw, {
+    pubkey: Pubkey.make(secp256k1PublicKey(secretKey)),
+    secretKey,
+  }).event;

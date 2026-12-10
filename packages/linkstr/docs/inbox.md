@@ -145,4 +145,8 @@ const decodePushed = (wrapId: WrapId) =>
 - `timeout` bounds the whole fan-out and resolves `null` instead of failing; pass one when the caller has its own deadline, as a push event does.
 - Fails with `AllRelaysUnreachable` or `NoReadRelaysConfigured`. On `null` or a failure, show a generic notification; the running app receives the real fact through its inbox once it opens.
 
+## `decodeWrapForIdentity` for a wrap you fetched yourself
+
+Code that cannot run the relay pool, such as an iOS notification service extension that fetches the wrap over its own socket, hands the raw event to `decodeWrapForIdentity(raw, secretKey)`. It authenticates and routes the wrap exactly as `fetchWrapEvent` does and returns the `WrapInboxEvent` synchronously; a wrap that fails authentication, is addressed to another key or has an unsupported kind comes back as `WrapDropped`, so show a generic notification for it.
+
 [testing.md](./testing.md) drives this inbox with a `FakeRelay`; [push-inbox.md](./push-inbox.md) is the identity-free sibling for a push server.

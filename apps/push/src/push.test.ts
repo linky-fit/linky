@@ -53,11 +53,14 @@ async function withService(
 }
 
 const expoToken = "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]";
-function registerExpo(storage: PushStorage): StoredNativeSubscription {
+function registerExpo(
+  storage: PushStorage,
+  dataOnly = false,
+): StoredNativeSubscription {
   storage.registerNativeSubscription({
     cleanupLegacySubscriptions: false,
     installationId: null,
-    device: { platform: "expo", token: expoToken },
+    device: { platform: "expo", token: expoToken, dataOnly },
     recipientPubkeys: [payloadData.recipientPubkey],
     consumedChallengeNonces: [],
     maxPubkeysPerSubscription: 8,
@@ -101,6 +104,7 @@ describe("PushDeliveryService Expo delivery", () => {
         priority: "high",
         ttl: 24 * 60 * 60,
         channelId: "linky_messages",
+        mutableContent: true,
         data: {
           type: "nostr_inbox",
           route: "#contacts",
@@ -111,6 +115,30 @@ describe("PushDeliveryService Expo delivery", () => {
         },
       });
       expect(readPushStats(storagePath)).toEqual({ sent: 1, failed: 0 });
+    }).finally(() => fetchSpy.mockRestore());
+  });
+
+  it("sends only the data to an app that builds its notifications itself", async () => {
+    const fetchSpy = spyOn(globalThis, "fetch");
+    await withService(async (service, _storagePath, storage) => {
+      const subscription = registerExpo(storage, true);
+      expect(subscription.dataOnly).toBe(true);
+      fetchSpy.mockResolvedValueOnce(expoTicket({ status: "ok", id: "t" }));
+      await service.deliverNative(subscription, payloadData);
+
+      expect(sentRequest(fetchSpy.mock.calls[0]).body).toEqual({
+        to: expoToken,
+        priority: "high",
+        ttl: 24 * 60 * 60,
+        data: {
+          type: "nostr_inbox",
+          route: "#contacts",
+          outerEventId: payloadData.outerEventId,
+          recipientPubkey: payloadData.recipientPubkey,
+          recipientNpub: "npub1test",
+          createdAt: 1_700_000_000,
+        },
+      });
     }).finally(() => fetchSpy.mockRestore());
   });
 

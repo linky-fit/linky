@@ -16,6 +16,8 @@ export interface WebPushSubscriptionData {
 export interface NativePushSubscriptionData {
   platform: NativePushPlatform;
   token: string;
+  /** The app builds each notification itself from the push's data, so an Expo push carries no title or body. */
+  dataOnly: boolean;
 }
 
 export interface OwnershipProofInput {
@@ -42,6 +44,7 @@ export interface StoredNativeSubscription {
   id: number;
   platform: NativePushPlatform;
   token: string;
+  dataOnly: boolean;
 }
 
 export interface InboxNotificationData {
@@ -61,8 +64,7 @@ export interface ReminderNotificationData {
 }
 
 export type PushNotificationData =
-  | InboxNotificationData
-  | ReminderNotificationData;
+  InboxNotificationData | ReminderNotificationData;
 
 export interface StoredReminder {
   pubkey: string;

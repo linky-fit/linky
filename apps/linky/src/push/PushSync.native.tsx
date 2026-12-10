@@ -14,6 +14,7 @@ import {
   nativePushOps,
   requestNotificationPermission,
 } from "./nativePush.native";
+import { useNotificationContextSync } from "./useNotificationContextSync.native";
 import { useRecurringReminderSync } from "./useRecurringReminderSync";
 
 const REVALIDATION_COOLDOWN_MS = 5 * 60 * 1000;
@@ -26,7 +27,8 @@ const storeNoReminderNotes = async (): Promise<void> => {};
  * its start; registers again, with the permission given, each time the app
  * comes to the foreground online (at most every five minutes) and whenever
  * the OS rotates its push token. Syncs the recurring reminder
- * times as the web does.
+ * times as the web does, and leaves what a push needs to be shown decrypted
+ * while the app does not run.
  */
 export function PushSync() {
   const currentNsec = useAtomValue(currentNsecAtom);
@@ -70,6 +72,7 @@ export function PushSync() {
     return () => subscription.remove();
   }, [currentNsec]);
 
+  useNotificationContextSync();
   useRecurringReminderSync({
     currentNsec,
     enabled: useLinkshuCommands() !== null && ready,
