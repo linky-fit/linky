@@ -1,4 +1,5 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
+import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { nostrRelayUrlsAtom } from "@linky-fit/linky-core/state/messages/relays";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
@@ -8,10 +9,11 @@ import { useEffect, useRef } from "react";
 import { writeNotificationContext } from "./notificationContextFile.native";
 import { contactNamesOf } from "./pushedNotification";
 
-/** Leaves the names, relays and language a push needs for the code that shows it while the app does not run. */
+/** Leaves the names, block list, relays and language a push needs for the code that shows it while the app does not run. */
 export const useNotificationContextSync = (): void => {
   const recipientPubkey = useAtomValue(currentPubkeyAtom);
   const contacts = useAtomValue(contactsAtom);
+  const blockedPubkeys = useAtomValue(blockListAtom);
   const readRelays = useAtomValue(nostrRelayUrlsAtom);
   const { lang } = useAtomValue(displayPrefsAtom);
   const operatorPubkey =
@@ -26,6 +28,7 @@ export const useNotificationContextSync = (): void => {
       language: lang,
       operatorPubkey,
       contactNames: contactNamesOf(contacts),
+      blockedPubkeys,
     };
     // Contacts change with every message, their names seldom.
     const serialized = JSON.stringify(context);
@@ -34,5 +37,12 @@ export const useNotificationContextSync = (): void => {
     writeNotificationContext(context).catch(() => {
       written.current = null;
     });
-  }, [recipientPubkey, contacts, readRelays, lang, operatorPubkey]);
+  }, [
+    recipientPubkey,
+    contacts,
+    blockedPubkeys,
+    readRelays,
+    lang,
+    operatorPubkey,
+  ]);
 };

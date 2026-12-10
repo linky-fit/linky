@@ -60,6 +60,7 @@ vi.mock("expo-task-manager", () => ({
 }));
 vi.mock("./nativePush.native", () => ({
   ANDROID_CHANNEL_ID: "linky_messages",
+  PUSHED_NOTIFICATION_TASK: "linky.pushed-notification",
 }));
 vi.mock("../platform/config", () => ({
   appConfig: { nostrRelays: { allowInsecureLocalhostRelays: false } },
@@ -115,6 +116,7 @@ const context = (
   language: "cs",
   operatorPubkey: null,
   contactNames,
+  blockedPubkeys: [],
 });
 
 const inboxPush = {
@@ -151,12 +153,7 @@ describe("the Android pushed notification task", () => {
         content: {
           title: "Jana",
           body: "Posílám fakturu",
-          data: {
-            type: "nostr_inbox",
-            outerEventId: WRAP_ID,
-            recipientPubkey: me.pubkey,
-            senderPubkey: peer.pubkey,
-          },
+          data: { ...inboxPush, senderPubkey: peer.pubkey },
           threadIdentifier: peer.pubkey,
         },
         trigger: { channelId: "linky_messages" },
@@ -178,11 +175,7 @@ describe("the Android pushed notification task", () => {
     expect(phone.scheduled[0]?.content).toEqual({
       title: "Linky",
       body: "Nová aktivita v Linky",
-      data: {
-        type: "nostr_inbox",
-        outerEventId: WRAP_ID,
-        recipientPubkey: me.pubkey,
-      },
+      data: inboxPush,
     });
   });
 
@@ -198,7 +191,13 @@ describe("the Android pushed notification task", () => {
     expect(phone.scheduled).toEqual([]);
   });
 
-  it("nudges to open the app for a recurring payment reminder", async () => {
+  it("drops a blocked sender's message and leaves reminders to their visible push", async () => {
+    phone.context = {
+      ...context({ [peer.pubkey]: "Jana" }),
+      blockedPubkeys: [peer.pubkey],
+    };
+    await receive(inboxPush);
+    phone.context = context();
     await receive({
       type: "recurring_reminder",
       route: "#wallet",
@@ -206,13 +205,6 @@ describe("the Android pushed notification task", () => {
       recipientPubkey: me.pubkey,
       recipientNpub: encodeNpub(me.pubkey),
     });
-    expect(phone.scheduled).toEqual([
-      expect.objectContaining({
-        identifier: "reminder_1754000060",
-        content: expect.objectContaining({
-          data: expect.objectContaining({ type: "recurring_reminder" }),
-        }),
-      }),
-    ]);
+    expect(phone.scheduled).toEqual([]);
   });
 });

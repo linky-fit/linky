@@ -35,6 +35,7 @@ const context = (
   language: "cs",
   operatorPubkey: null,
   contactNames,
+  blockedPubkeys: [],
 });
 
 /** What the notification service extension hands the bundle, and what it shows. */
@@ -82,5 +83,11 @@ describe("the notification service extension's script", () => {
       notify({ context: { ...context(), recipientPubkey: other } }),
     ).toBeNull();
     expect(notify({ wrap: { kind: 1059 } })).toBeNull();
+  });
+
+  it("shows nothing of a blocked sender's message", () => {
+    expect(
+      notify({ context: { ...context(), blockedPubkeys: [peer.pubkey] } }),
+    ).toBeNull();
   });
 });

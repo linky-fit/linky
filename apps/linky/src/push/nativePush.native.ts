@@ -6,6 +6,7 @@ import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { Option, Schema } from "effect";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
+import * as TaskManager from "expo-task-manager";
 import { AppState, Platform } from "react-native";
 import { pushServerUrl } from "../platform/config";
 import { deviceKv } from "../platform/deviceStorage.native";
@@ -15,6 +16,16 @@ import type { PushSettingOps } from "./usePushNotificationsSetting";
 
 /** The Android channel the push service names in every push it sends. */
 export const ANDROID_CHANNEL_ID = "linky_messages";
+
+/** The background task that shows Android's data-only pushes (pushedNotificationTask.native.ts). */
+export const PUSHED_NOTIFICATION_TASK = "linky.pushed-notification";
+
+/** Data-only pushes would show nothing without the task, so Android asks for them only once it is registered. */
+const showsPushesItself = async (): Promise<boolean> =>
+  Platform.OS === "android" &&
+  (await TaskManager.isTaskRegisteredAsync(PUSHED_NOTIFICATION_TASK).catch(
+    () => false,
+  ));
 
 const registrationStore = pushServer.makePushRegistrationStore(
   deviceKv,
@@ -95,11 +106,10 @@ const subscribe = async (
     {
       cleanupLegacySubscriptions: true,
       installationId: pushServer.getOrCreatePushInstallationId(deviceKv),
-      // Android shows each push itself, decrypted, from a background task (pushedNotificationTask.native.ts).
       device: {
         platform: "expo",
         token,
-        ...(Platform.OS === "android" ? { dataOnly: true } : {}),
+        ...((await showsPushesItself()) ? { dataOnly: true } : {}),
       },
       recipientPubkeys: [pubkey],
       proofs: [proof],

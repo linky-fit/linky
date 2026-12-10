@@ -25,6 +25,8 @@ export const NotificationContext = Schema.Struct({
   operatorPubkey: Schema.NullOr(Pubkey),
   /** Display names by contact pubkey, as the contact list shows them. */
   contactNames: Schema.Record(Schema.String, Schema.String),
+  /** Peers whose messages the inbox drops, so no notification names them or shows their text. */
+  blockedPubkeys: Schema.Array(Schema.String),
 });
 export type NotificationContext = typeof NotificationContext.Type;
 
@@ -68,13 +70,18 @@ const senderTitle = (
   );
 };
 
-/** A decrypted pushed wrap as a chat app shows it: the sender's name over the message. */
+/** A decrypted pushed wrap as a chat app shows it: the sender's name over the message; "blocked" for a blocked sender's. */
 export const pushedNotificationOf = (
   event: WrapInboxEvent,
   context: NotificationContext,
-): PushedNotification | null => {
+): PushedNotification | "blocked" | null => {
   const copy = pushedWrapCopy(event, context);
   if (copy === null) return null;
+  if (
+    copy.senderPubkey !== null &&
+    context.blockedPubkeys.includes(copy.senderPubkey)
+  )
+    return "blocked";
   return {
     title: senderTitle(copy.senderPubkey, context.contactNames),
     body: copy.body,

@@ -24,8 +24,8 @@ const decodeInput = Schema.decodeUnknownOption(Input);
 /**
  * The iOS notification service extension's entry: a JSON `{ nsec,
  * recipientPubkey, wrap, context }` in, the notification's JSON `{ title, body,
- * senderPubkey }` out, or null when the push is for another identity or the
- * wrap has nothing to show.
+ * senderPubkey }` out, or null when the push is for another identity, the
+ * wrap has nothing to show or its sender is blocked.
  */
 const linkyNotification = (input: string): string | null => {
   const decoded = decodeInput(input);
@@ -42,7 +42,9 @@ const linkyNotification = (input: string): string | null => {
     decodeWrapForIdentity(wrap, identity.secretKey),
     context,
   );
-  return notification === null ? null : JSON.stringify(notification);
+  return notification === null || notification === "blocked"
+    ? null
+    : JSON.stringify(notification);
 };
 
 Object.assign(globalThis, { linkyNotification });

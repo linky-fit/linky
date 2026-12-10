@@ -282,9 +282,10 @@ export class PushStorage {
   // SQLite cannot alter a CHECK, so the table is rebuilt.
   private ensureNativeSubscriptionsAllowExpo(): void {
     const table = this.db
-      .query<{ sql: string }, []>(
-        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'native_subscriptions'",
-      )
+      .query<
+        { sql: string },
+        []
+      >("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'native_subscriptions'")
       .get();
     if (table === null || table.sql.includes("'expo'")) {
       return;
@@ -785,9 +786,10 @@ export class PushStorage {
     installationId: string | null,
   ): number | null {
     const byKey = this.db
-      .query<IdRow, [SQLQueryBindings]>(
-        `SELECT id FROM ${tables.subscription} WHERE ${tables.key} = ?`,
-      )
+      .query<
+        IdRow,
+        [SQLQueryBindings]
+      >(`SELECT id FROM ${tables.subscription} WHERE ${tables.key} = ?`)
       .get(key);
     if (byKey !== null) {
       return byKey.id;
@@ -797,9 +799,10 @@ export class PushStorage {
     }
     return (
       this.db
-        .query<IdRow, [string]>(
-          `SELECT id FROM ${tables.subscription} WHERE installation_id = ?`,
-        )
+        .query<
+          IdRow,
+          [string]
+        >(`SELECT id FROM ${tables.subscription} WHERE installation_id = ?`)
         .get(installationId)?.id ?? null
     );
   }
@@ -809,9 +812,10 @@ export class PushStorage {
     subscriptionId: number,
   ): Set<string> {
     const rows = this.db
-      .query<{ pubkey: string }, [number]>(
-        `SELECT pubkey FROM ${tables.association} WHERE subscription_id = ?`,
-      )
+      .query<
+        { pubkey: string },
+        [number]
+      >(`SELECT pubkey FROM ${tables.association} WHERE subscription_id = ?`)
       .all(subscriptionId);
     return new Set(rows.map((row) => row.pubkey));
   }
@@ -862,9 +866,10 @@ export class PushStorage {
     subscriptionId: number,
   ): boolean {
     const remaining = this.db
-      .query<CountRow, [number]>(
-        `SELECT COUNT(*) AS total FROM ${tables.association} WHERE subscription_id = ?`,
-      )
+      .query<
+        CountRow,
+        [number]
+      >(`SELECT COUNT(*) AS total FROM ${tables.association} WHERE subscription_id = ?`)
       .get(subscriptionId);
     if (remaining !== null && remaining.total > 0) {
       return false;

@@ -15,23 +15,27 @@ interface Phone {
   };
   requestedPermission: { granted: boolean; canAskAgain: boolean };
   token: string | Error;
+  taskRegistered: boolean;
   readonly channels: Array<{ id: string; importance: number }>;
   readonly scheduled: Array<Record<string, unknown>>;
   readonly events: Array<{ tag: string; payload: unknown }>;
 }
 
 /** The phone: its storage, notification permission, push token and app state. */
-const phone = vi.hoisted((): Phone => ({
-  items: new Map<string, string>(),
-  os: "android",
-  appState: "active",
-  permission: { granted: true, canAskAgain: true },
-  requestedPermission: { granted: true, canAskAgain: true },
-  token: "ExponentPushToken[first]",
-  channels: new Array<{ id: string; importance: number }>(),
-  scheduled: new Array<Record<string, unknown>>(),
-  events: new Array<{ tag: string; payload: unknown }>(),
-}));
+const phone = vi.hoisted(
+  (): Phone => ({
+    items: new Map<string, string>(),
+    os: "android",
+    appState: "active",
+    permission: { granted: true, canAskAgain: true },
+    requestedPermission: { granted: true, canAskAgain: true },
+    token: "ExponentPushToken[first]",
+    taskRegistered: true,
+    channels: new Array<{ id: string; importance: number }>(),
+    scheduled: new Array<Record<string, unknown>>(),
+    events: new Array<{ tag: string; payload: unknown }>(),
+  }),
+);
 
 vi.mock("react-native", () => ({
   AppState: {
@@ -64,6 +68,9 @@ vi.mock("expo-notifications", () => ({
   scheduleNotificationAsync: async (request: Record<string, unknown>) =>
     void phone.scheduled.push(request),
   setNotificationHandler: () => {},
+}));
+vi.mock("expo-task-manager", () => ({
+  isTaskRegisteredAsync: async () => phone.taskRegistered,
 }));
 vi.mock("../platform/config", () => ({
   pushServerUrl: "https://push.example",
@@ -157,6 +164,18 @@ describe("registerNativePushNotifications", () => {
     await expect(
       nativePushOps.hasNativePushRegistrationForIdentity?.(NSEC),
     ).resolves.toBe(true);
+  });
+
+  it("keeps visible pushes on Android until the task that shows data-only ones is registered", async () => {
+    phone.taskRegistered = false;
+    try {
+      await registerNativePushNotifications(NSEC);
+      expect(calls("/native/subscribe")[0]?.device).not.toHaveProperty(
+        "dataOnly",
+      );
+    } finally {
+      phone.taskRegistered = true;
+    }
   });
 
   it("leaves an iPhone's pushes to carry their copy for its notification service extension", async () => {
