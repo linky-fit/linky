@@ -19,6 +19,7 @@ používá také v Google Play a musí se vejít do 500 znaků na jazyk.
 - Chat on iOS and Android moves with the keyboard and the composer's buttons in one smooth motion, and a long press lifts the message with reactions above it and its actions below.
 - Pays Cashu payment requests from Macadamia and other wallets using NUT-26.
 - On iOS and Android, Advanced settings show over-the-air updates: what the app runs, its last check and log, a manual check and the update channel.
+- Chats you read on one device no longer turn unread again on another.
 
 ### cs-CZ
 
@@ -27,6 +28,7 @@ používá také v Google Play a musí se vejít do 500 znaků na jazyk.
 - Chat na iOS a Androidu se pohybuje s klávesnicí i tlačítky pod polem zprávy v jednom plynulém pohybu a dlouhý stisk zprávu nadzvedne s reakcemi nad ní a akcemi pod ní.
 - Zaplatí Cashu žádosti o platbu z Macadamie a dalších peněženek s NUT-26.
 - Na iOS a Androidu ukazuje pokročilé nastavení aktualizace OTA: co aplikace běží, poslední kontrolu a záznam, ruční kontrolu a kanál aktualizací.
+- Chaty přečtené na jednom zařízení se už na jiném znovu neoznačí jako nepřečtené.
 
 ## [26.12.1] - 2026-12-01
 

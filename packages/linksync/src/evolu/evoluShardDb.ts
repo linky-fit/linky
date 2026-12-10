@@ -15,6 +15,8 @@ import type {
 } from "@evolu/common";
 import {
   createQueryBuilder,
+  IdBytes,
+  idBytesToId,
   kyselySql,
   maxMutationSize,
   OwnerId as OwnerIdType,
@@ -518,6 +520,31 @@ export const createEvoluShardDb = (
     );
   }
 
+  const readHighest = (
+    table: string,
+    column: string,
+    ownerIds: ReadonlyArray<OwnerId>,
+  ): Effect.Effect<ReadonlyMap<string, number>> => {
+    if (!isTable(table) || !isColumnOf(table, column) || ownerIds.length === 0)
+      return Effect.succeed(new Map());
+    const query = createQuery((db) =>
+      db
+        .selectFrom("evolu_history")
+        .select((eb) => ["id", eb.fn.max("value").as("value")])
+        .where("ownerId", "in", ownerIds.map(ownerIdToOwnerIdBytes))
+        .where("table", "=", table)
+        .where("column", "=", column)
+        .groupBy("id"),
+    );
+    return Effect.promise(async () => {
+      const highest = new Map<string, number>();
+      for (const { id, value } of await loadQueryFreshWhenStale(query))
+        if (IdBytes.is(id) && typeof value === "number")
+          highest.set(idBytesToId(id), value);
+      return highest;
+    });
+  };
+
   // Evolu throws for a mutation over the limit, which would split the batch.
   const tooLarge = ({ table, row }: Mutation): boolean =>
     Number(Reflect.apply(evolu.getMutationSize, evolu, [table, row])) >
@@ -694,6 +721,7 @@ export const createEvoluShardDb = (
     readCopies,
     readCopiesWhere,
     readOldest,
+    readHighest,
     mutate,
     subscribe: (table, listener) => {
       if (!isTable(table)) return () => {};

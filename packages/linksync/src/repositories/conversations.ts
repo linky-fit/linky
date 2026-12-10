@@ -76,8 +76,36 @@ export const makeConversationsRepository = (
   const messages = domainTableRepository(store, "messages", "message");
   const reactions = domainTableRepository(store, "messages", "reaction");
 
+  // Devices race on the cursor column, so its last write can be lower than one it replaced.
+  const highestCursors = store.highest(
+    "messages",
+    "conversation",
+    "lastSeenAtSec",
+  );
+  const withHighestCursor =
+    (highest: ReadonlyMap<string, number>) =>
+    (row: ConversationRecord): ConversationRecord => {
+      const atSec = highest.get(row.id) ?? 0;
+      return atSec > (row.lastSeenAtSec ?? 0)
+        ? { ...row, lastSeenAtSec: atSec }
+        : row;
+    };
+  const all = Effect.flatMap(conversations.all, (rows) =>
+    Effect.map(highestCursors, (highest) =>
+      rows.map(withHighestCursor(highest)),
+    ),
+  );
+  const byId = (id: ConversationId) =>
+    Effect.flatMap(conversations.byId(id), (row) =>
+      row === null
+        ? Effect.succeed(null)
+        : Effect.map(highestCursors, (highest) =>
+            withHighestCursor(highest)(row),
+          ),
+    );
+
   const forContact = (contactId: ContactId) =>
-    conversations.byId(directConversationIdFor(contactId));
+    byId(directConversationIdFor(contactId));
 
   const earliestRowSec = (ownerId: OwnerId) =>
     Effect.map(
@@ -117,6 +145,8 @@ export const makeConversationsRepository = (
 
   return {
     ...conversations,
+    all,
+    byId,
     messages,
     reactions,
     forContact,

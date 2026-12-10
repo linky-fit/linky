@@ -73,6 +73,20 @@ describe("conversations repository", () => {
     expect(runNow(conversations.removedReactions)).toEqual([]);
   });
 
+  it("reads the highest cursor ever written after another device's stale write lowered it", () => {
+    const { store } = linkyStore();
+    const conversations = makeConversationsRepository(store);
+    const contactId = createId<"Contact">();
+    const { id } = runNow(conversations.ensureDirect(contactId));
+    runNow(conversations.markSeen(id, 100));
+    runNow(store.rotate("messages"));
+    runNow(conversations.update(id, { lastSeenAtSec: 90 }));
+    expect(runNow(conversations.all)[0]?.lastSeenAtSec).toBe(100);
+    expect(runNow(conversations.forContact(contactId))?.lastSeenAtSec).toBe(
+      100,
+    );
+  });
+
   it("takes an old conversation forward when its cursor moves after a rotation", () => {
     const { db, store } = linkyStore();
     const conversations = makeConversationsRepository(store);

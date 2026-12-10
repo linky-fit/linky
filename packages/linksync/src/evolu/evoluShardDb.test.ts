@@ -1353,6 +1353,84 @@ describe("evolu shard db subscriptions over real Evolu SQLite", () => {
     }
   });
 
+  it("reads the highest value a column held, even one a newer write replaced", async () => {
+    const relay = createInMemoryRelay();
+    const baseTime = 1_700_000_050_000;
+    const harness = createRealEvoluHarness({
+      nowMs: baseTime,
+      createWebSocket: relay.createWebSocket,
+    });
+    try {
+      const appOwner = testAppOwner(22);
+      const shard = deriveShardOwner(appOwner, ["messages", 0]);
+      const otherShard = deriveShardOwner(appOwner, ["messages", 1]);
+      const device = await harness.openInstance({ appOwner, withRelay: true });
+      const unuse = device.db.useOwner(shard);
+      const id = createIdFromString("conversation/c1");
+      await Effect.runPromise(
+        device.db.mutate([
+          {
+            kind: "upsert",
+            table: "conversation",
+            owner: shard,
+            row: { id, kind: "direct", lastSeenAtSec: 90 },
+          },
+          {
+            kind: "upsert",
+            table: "conversation",
+            owner: otherShard,
+            row: { id, kind: "direct", lastSeenAtSec: 500 },
+          },
+        ]),
+      );
+      let events = 0;
+      const stop = device.db.subscribe("conversation", () => {
+        events += 1;
+      });
+      await waitFor(() => events >= 1);
+      events = 0;
+      const readHighest = () =>
+        Effect.runPromise(
+          device.db.readHighest("conversation", "lastSeenAtSec", [shard.id]),
+        );
+      expect([...(await readHighest())]).toEqual([[id, 90]]);
+
+      // Another device's earlier, higher cursor arrives after the local write and loses last-writer-wins.
+      const frames = createProtocolBroadcastMessagesFromCrdtMessages({
+        ...testCreateDeps(),
+        xChaCha20Poly1305: createXChaCha20Poly1305(),
+      })(shard, [
+        {
+          timestamp: createTimestamp({
+            millis: Millis.orThrow(baseTime - 10_000),
+            counter: Counter.orThrow(0),
+          }),
+          change: DbChange.orThrow({
+            table: "conversation",
+            id,
+            values: { lastSeenAtSec: 100 },
+            isInsert: false,
+            isDelete: null,
+          }),
+        },
+      ]);
+      for (const frame of frames) relay.deliver(frame);
+      await waitFor(() => events >= 1);
+
+      const copy = (
+        await Effect.runPromise(device.db.readTable("conversation"))
+      ).find((row) => row.ownerId === shard.id);
+      expect(copy?.lastSeenAtSec).toBe(90);
+      expect([...(await readHighest())]).toEqual([[id, 100]]);
+
+      stop();
+      unuse();
+      await device.dispose();
+    } finally {
+      await harness.dispose();
+    }
+  });
+
   it("counts a shard's text in UTF-8 bytes, so four-byte characters weigh four times a letter", async () => {
     const harness = createRealEvoluHarness();
     try {

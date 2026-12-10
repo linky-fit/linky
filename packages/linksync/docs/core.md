@@ -1,6 +1,6 @@
 # Core
 
-The generic shard store: no Linky in it. The repositories are its everyday surface; call the store directly to boot it, to add a scope or a port, and for what the repositories do not wrap (`forget`, `rotate`, `ingest`, `copies`, `copiesOf`, `copiesOfIds`, `copiesWhere`, `oldestWhere`, hydration, pointer repair). `copiesWhere` and `oldestWhere` narrow a read through the port's `readCopiesWhere` and `readOldest` ([ports](./ports.md#sharddb)), over the visible shards.
+The generic shard store: no Linky in it. The repositories are its everyday surface; call the store directly to boot it, to add a scope or a port, and for what the repositories do not wrap (`forget`, `rotate`, `ingest`, `copies`, `copiesOf`, `copiesOfIds`, `copiesWhere`, `oldestWhere`, `highest`, hydration, pointer repair). `copiesWhere`, `oldestWhere` and `highest` narrow a read through the port's `readCopiesWhere`, `readOldest` and `readHighest` ([ports](./ports.md#sharddb)), over the visible shards.
 
 ## Scopes
 

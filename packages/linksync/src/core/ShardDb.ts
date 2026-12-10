@@ -170,6 +170,16 @@ export interface ShardDb<S extends DbSchema> {
     thenBy: keyof S[T] & string,
   ) => Effect.Effect<ReadonlyArray<Row<S[T]>>>;
   /**
+   * Per id, the highest number `column` ever held among `ownerIds`, read from
+   * the change history, so a value a later write replaced still counts; ids
+   * that never held a number are absent.
+   */
+  readonly readHighest: <T extends keyof S & string>(
+    table: T,
+    column: keyof S[T] & string,
+    ownerIds: ReadonlyArray<OwnerId>,
+  ) => Effect.Effect<ReadonlyMap<string, number>>;
+  /**
    * Column-level writes, applied all-or-nothing as one transaction; an
    * `update` of an unknown `(ownerId, id)` creates a row.
    */
