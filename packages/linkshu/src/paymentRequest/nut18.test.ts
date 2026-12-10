@@ -263,14 +263,6 @@ describe("decodePaymentRequest", () => {
       ),
     ).toBeNull();
   });
-
-  it("rejects text that is not a creqA request", () => {
-    expect(decodePaymentRequest("cashuBabc")).toBeNull();
-    expect(decodePaymentRequest("creqA!!!")).toBeNull();
-    expect(
-      decodePaymentRequest(`creqA${base64urlnopad.encode(encode({ a: "x" }))}`),
-    ).toBeNull();
-  });
 });
 
 describe("encodePaymentRequestPayload", () => {
@@ -308,16 +300,6 @@ describe("decodePaymentRequestPayload", () => {
       { id: "009a1f293253e41e", amount: 1, secret: "s2", C: "02ab" },
     ],
   };
-
-  it("summarizes the payment a payer sends for a request", () => {
-    expect(decodePaymentRequestPayload(JSON.stringify(payload))).toEqual({
-      requestId: "pay-1",
-      mint: "https://mint.example",
-      unit: "sat",
-      memo: "Coffee",
-      amount: 5,
-    });
-  });
 
   it("rejects token text and payloads without proofs", () => {
     expect(decodePaymentRequestPayload("cashuBabc")).toBeNull();

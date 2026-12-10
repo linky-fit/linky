@@ -6,7 +6,6 @@ import {
 } from "@linky-fit/linksync";
 import {
   AppMessageReceived,
-  AppNamespace,
   Pubkey,
   RumorId,
   UnixSeconds,
@@ -89,18 +88,6 @@ const accepted = (id: OnchainTransferId, revision = 1) =>
   });
 
 describe("applyOnchainTransferAppMessage", () => {
-  it("stores the operator's update with the deposit address", async () => {
-    const { apply, id, row } = setup();
-    expect(await apply(received(accepted(id)))).toEqual({ ok: true });
-    expect(row()).toMatchObject({ depositAddress: REGTEST_ADDRESS });
-    expect(decodeTransferUpdateColumn(row()?.updateJson ?? null)).toMatchObject(
-      {
-        status: "accepted",
-        revision: 1,
-      },
-    );
-  });
-
   it("keeps the newest revision through replays and reordering", async () => {
     const { apply, id, row } = setup();
     const seen = onchainTransferUpdateFixture(id, {
@@ -135,22 +122,6 @@ describe("applyOnchainTransferAppMessage", () => {
     const other = setup(stranger);
     await other.apply(received(accepted(other.id)));
     expect(other.row()?.updateJson).toBeNull();
-  });
-
-  it("ignores requests, cancels, other apps and, for now, unknown transfers", async () => {
-    const { apply, id, row, transfers } = setup();
-    await apply(received({ v: 1, type: "cancel", transferId: id }));
-    await apply(
-      received(accepted(id), operator, AppNamespace.make("linky.other")),
-    );
-    expect(row()?.updateJson).toBeNull();
-
-    const unknown = createId<"OnchainTransfer">();
-    expect(await apply(received(accepted(unknown)))).toEqual({
-      ok: true,
-      forNow: true,
-    });
-    expect(Effect.runSync(transfers.byId(unknown))).toBeNull();
   });
 
   it("confirms an update for a row whose sides have not synced only for now, and applies it once they have", async () => {

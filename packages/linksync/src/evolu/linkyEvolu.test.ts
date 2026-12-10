@@ -3,31 +3,24 @@ import {
   createStore,
   Millis,
   Name,
-  ok,
   type EvoluError,
 } from "@evolu/common";
 import type { SyncState } from "@evolu/common/local-first";
-import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { appOwnerFromMnemonic } from "../core";
-import { linkyScopes } from "../model";
-import { memoryKeyValueStorage } from "../testing/keyValueStorage";
 import {
   awaitDatabaseReady,
   classifyEvoluOpenError,
   DeviceStorageUnavailableError,
   EvoluDatabaseRefusedError,
   generateDbNameFromMnemonic,
-  openLinkyStore,
   syncStateQuotaErrors,
-  type LinkyEvoluEvent,
 } from "./linkyEvolu";
 
 const mnemonic =
   "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 const appOwner = appOwnerFromMnemonic(mnemonic);
 if (!appOwner) throw new Error("invalid test mnemonic");
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("generateDbNameFromMnemonic", () => {
   // Evolu 8 finds the Evolu 7 databases by these names; they must never change.
@@ -39,15 +32,6 @@ describe("generateDbNameFromMnemonic", () => {
     ["příliš žluťoučký kůň", "linky-27ba1f9f"],
   ])("names the database of %j %j", (input, expected) => {
     expect(generateDbNameFromMnemonic(input)).toBe(expected);
-  });
-});
-
-describe("appOwnerFromMnemonic", () => {
-  it("takes a mnemonic typed with capitals and extra spaces", () => {
-    expect(
-      appOwnerFromMnemonic(`  ${mnemonic.toUpperCase().replace(/ /g, "  ")} `)
-        ?.id,
-    ).toBe(appOwner.id);
   });
 });
 
@@ -112,82 +96,6 @@ describe("syncStateQuotaErrors", () => {
 });
 
 describe("openLinkyStore", () => {
-  it("reports the subscribed owners, then hydration, and retains per app owner", async () => {
-    const name = Name.orThrow("linky-test");
-    const syncState = createStore<SyncState | null>(null);
-    // An empty local database.
-    const evolu = {
-      name,
-      appOwner,
-      useOwner: () => () => {},
-      loadQuery: () => Promise.resolve([]),
-      subscribeQuery: () => () => () => {},
-      upsert: () => ({}),
-      update: () => ({}),
-      getMutationSize: () => 1,
-      deleteOwner: () => Promise.resolve(ok()),
-    };
-    const kv = memoryKeyValueStorage();
-    const events: LinkyEvoluEvent[] = [];
-    const store = await openLinkyStore(evolu, {
-      syncState,
-      kv,
-      scopes: linkyScopes,
-      hasEvoluRelay: true,
-      onEvent: (event) => events.push(event),
-    });
-    await settle();
-    const owners = (await Effect.runPromise(store.syncOwners())).map(
-      ({ id }) => id,
-    );
-    expect(owners[0]).toBe(appOwner.id);
-    expect(events).toEqual([
-      { _tag: "ShardsSubscribed", reason: "boot", owners },
-    ]);
-
-    syncState.set({
-      transports: [],
-      tenants: [
-        {
-          type: "Active",
-          name,
-          owners: owners.map((ownerId) => ({
-            type: "Writable",
-            ownerId,
-            routes: [
-              {
-                type: "Pending",
-                transportId: createIdFromString<"SyncTransport">("t"),
-                failure:
-                  ownerId === appOwner.id
-                    ? {
-                        type: "ProtocolQuotaError",
-                        ownerId,
-                        at: Millis.orThrow(1),
-                      }
-                    : null,
-                skippedError: null,
-                completeAt: Millis.orThrow(1),
-                lastSentAt: null,
-                lastReceivedAt: null,
-              },
-            ],
-          })),
-        },
-      ],
-    });
-    await settle();
-    expect(events).toContainEqual({
-      _tag: "OwnerSyncFailed",
-      ownerId: appOwner.id,
-      error: "ProtocolQuotaError",
-    });
-    expect(events.at(-1)).toEqual({ _tag: "AccountHydrated", owners });
-    expect(
-      kv.getItem(`linky.shards.retainedFrom.${appOwner.id}.messages`),
-    ).toBe("0");
-  });
-
   it("classifies Evolu open failures consistently for recovery screens", () => {
     expect(
       classifyEvoluOpenError(

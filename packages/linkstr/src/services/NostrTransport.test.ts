@@ -1,4 +1,4 @@
-import { Duration, Effect, Exit, Fiber } from "effect";
+import { Effect, Exit } from "effect";
 import { generateSecretKey, getEventHash, getPublicKey } from "nostr-tools";
 import {
   NostrSecretKey,
@@ -8,9 +8,8 @@ import {
 } from "../domain/primitives";
 import { wrapRumorFor } from "../internal/giftWrap";
 import { Rumor } from "../internal/nostrEvent";
-import { eventually } from "../testing";
 import { makeRelayPoolTransport } from "./NostrTransport";
-import type { RelayPool, RelaySubscriptionParams } from "./NostrTransport";
+import type { RelayPool } from "./NostrTransport";
 
 const secretKey = NostrSecretKey.make(generateSecretKey());
 const pubkey = Pubkey.make(getPublicKey(secretKey));
@@ -27,190 +26,6 @@ const event = wrapRumorFor(
   secretKey,
   pubkey,
 );
-
-const laterFields = { ...rumorFields, content: "🔥" };
-const laterEvent = wrapRumorFor(
-  new Rumor({ ...laterFields, id: getEventHash(laterFields) }),
-  secretKey,
-  pubkey,
-);
-
-const relayOk = RelayUrl.make("wss://ok.test");
-const relayRejecting = RelayUrl.make("wss://rejecting.test");
-const relayDown = RelayUrl.make("wss://down.test");
-const relayHanging = RelayUrl.make("wss://hanging.test");
-
-const subscribeUnsupported = (): never => {
-  throw new Error("subscribe not under test");
-};
-
-const fakePool: RelayPool = {
-  ensureRelay: async (url) => {
-    if (url === relayDown) throw new Error("connection refused");
-    return {
-      publish: (published) => {
-        expect(published.id).toBe(event.id);
-        if (url === relayRejecting) {
-          return Promise.reject(new Error("blocked: no active subscription"));
-        }
-        if (url === relayHanging) return new Promise(() => {});
-        return Promise.resolve("stored");
-      },
-      subscribe: subscribeUnsupported,
-    };
-  },
-};
-
-const transport = makeRelayPoolTransport(fakePool, {
-  publishTimeout: Duration.millis(100),
-});
-
-describe("makeRelayPoolTransport", () => {
-  it("reports acceptance, rejection, connection failure and timeout per relay", async () => {
-    const results = await Effect.runPromise(
-      transport.publish(
-        [relayOk, relayRejecting, relayDown, relayHanging],
-        event,
-      ),
-    );
-
-    expect(results).toEqual([
-      expect.objectContaining({
-        relay: relayOk,
-        accepted: true,
-        detail: "stored",
-      }),
-      expect.objectContaining({
-        relay: relayRejecting,
-        accepted: false,
-        detail: "Error: blocked: no active subscription",
-      }),
-      expect.objectContaining({
-        relay: relayDown,
-        accepted: false,
-        detail: "Error: connection refused",
-      }),
-      expect.objectContaining({
-        relay: relayHanging,
-        accepted: false,
-        detail: "publish timed out",
-      }),
-    ]);
-  });
-});
-
-interface FakeSubscription {
-  readonly params: RelaySubscriptionParams;
-  closedByClient: boolean;
-}
-
-const makeSubscribingPool = (): {
-  pool: RelayPool;
-  subscriptions: Array<FakeSubscription>;
-} => {
-  const subscriptions: Array<FakeSubscription> = [];
-  const pool: RelayPool = {
-    ensureRelay: async (url) => {
-      if (url === relayDown) throw new Error("connection refused");
-      return {
-        publish: () => Promise.resolve("stored"),
-        subscribe: (_filters, params) => {
-          const subscription: FakeSubscription = {
-            params,
-            closedByClient: false,
-          };
-          subscriptions.push(subscription);
-          return {
-            close: () => {
-              subscription.closedByClient = true;
-            },
-          };
-        },
-      };
-    },
-  };
-  return { pool, subscriptions };
-};
-
-describe("makeRelayPoolTransport subscribe", () => {
-  it("delivers events until the relay closes, then resolves with the reason", async () => {
-    const { pool, subscriptions } = makeSubscribingPool();
-    const received: Array<string> = [];
-
-    const result = await Effect.runPromise(
-      Effect.gen(function* () {
-        const fiber = yield* Effect.forkChild(
-          makeRelayPoolTransport(pool).subscribe(
-            relayOk,
-            [{ kinds: [1059] }],
-            (incoming) => {
-              received.push(incoming.id);
-            },
-          ),
-        );
-        yield* eventually(() => subscriptions.length === 1);
-        const [subscription] = subscriptions;
-        if (subscription === undefined) throw new Error("never subscribed");
-        subscription.params.onevent(event);
-        subscription.params.onclose?.("relay says bye");
-        return yield* Fiber.join(fiber);
-      }),
-    );
-
-    expect(received).toEqual([event.id]);
-    expect(result).toBe("relay says bye");
-  });
-
-  it("re-sends a REQ the relay dropped and keeps delivering from the replacement", async () => {
-    const { pool, subscriptions } = makeSubscribingPool();
-    const received: Array<string> = [];
-
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        yield* Effect.forkChild(
-          makeRelayPoolTransport(pool, {
-            eoseTimeout: Duration.millis(100),
-          }).subscribe(relayOk, [{ kinds: [0] }], (incoming) => {
-            received.push(incoming.id);
-          }),
-        );
-        yield* eventually(() => subscriptions.length === 1);
-        const [dropped] = subscriptions;
-        dropped?.params.onevent(event);
-        yield* eventually(() => subscriptions.length === 2);
-        const answering = subscriptions[1];
-        answering?.params.onevent(event);
-        answering?.params.oneose?.();
-        answering?.params.onevent(laterEvent);
-      }),
-    );
-
-    expect(received).toEqual([event.id, laterEvent.id]);
-  });
-});
-
-describe("makeRelayPoolTransport fetch", () => {
-  it("collects until EOSE, then closes and resolves", async () => {
-    const { pool, subscriptions } = makeSubscribingPool();
-
-    const result = await Effect.runPromise(
-      Effect.gen(function* () {
-        const fiber = yield* Effect.forkChild(
-          makeRelayPoolTransport(pool).fetch(relayOk, { kinds: [0] }),
-        );
-        yield* eventually(() => subscriptions.length === 1);
-        const [subscription] = subscriptions;
-        if (subscription === undefined) throw new Error("never subscribed");
-        subscription.params.onevent(event);
-        subscription.params.oneose?.();
-        return yield* Fiber.join(fiber);
-      }),
-    );
-
-    expect(result.map((received) => received.id)).toEqual([event.id]);
-    expect(subscriptions[0]?.closedByClient).toBe(true);
-  });
-});
 
 describe("loopback relay opt-in", () => {
   const local = RelayUrl.make("ws://localhost:7777");

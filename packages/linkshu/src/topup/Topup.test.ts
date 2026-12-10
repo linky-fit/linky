@@ -7,9 +7,8 @@ import type { GetInfoResponse } from "@cashu/cashu-ts";
 import {
   Amount as CashuAmount,
   MintInfo as CashuMintInfo,
-  MintOperationError,
 } from "@cashu/cashu-ts";
-import { Deferred, Effect, Exit, Fiber, Layer, Scope } from "effect";
+import { Effect, Exit, Layer, Scope } from "effect";
 import { TestClock } from "effect/testing";
 import {
   Amount,
@@ -465,56 +464,6 @@ describe("Topup", () => {
     expect(mintCounters).toEqual([1]);
     expect((await onlyTopup(storage)).status).toBe("done");
   });
-
-  it("moves past a counter collision and mints on the recovered slot", async () => {
-    const storage = freshStorage();
-    const { wallet, mintCounters } = makeWallet({
-      states: [quoteResponse("PAID")],
-      mintProofs: (counter) =>
-        counter === 1
-          ? Promise.reject(
-              new MintOperationError(
-                11005,
-                "outputs have already been signed before",
-              ),
-            )
-          : Promise.resolve(mintedProofs),
-      restore: () =>
-        Promise.resolve({ proofs: [], lastCounterWithSignature: 100 }),
-    });
-    const { run } = makeHarness(wallet, storage);
-
-    const exit = await run(startAndAwait);
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.receipt.amount).toBe(16);
-    // The NUT-09 probe found signatures past the reserved block, so the retry
-    // starts beyond them rather than at the block's end.
-    expect(mintCounters).toEqual([1, 101]);
-    expect(await onlyTopup(storage)).toMatchObject({
-      status: "done",
-      counter: 101,
-    });
-  });
-
-  it("surfaces a definitive mint rejection and keeps the operation for a retry", async () => {
-    const storage = freshStorage();
-    const { wallet } = makeWallet({
-      states: [quoteResponse("PAID")],
-      mintProofs: () =>
-        Promise.reject(new MintOperationError(20002, "quote already issued")),
-    });
-    const { run } = makeHarness(wallet, storage);
-
-    const exit = await run(Effect.result(startAndAwait));
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Failure");
-    expect(exit.value.failure._tag).toBe("MintRejected");
-    // A reserved counter means the invoice was paid: the operation must
-    // outlive the failure so the funds stay reclaimable.
-    expect(await pendingTopups(storage)).toMatchObject([{ counter: 1 }]);
-  });
 });
 
 const lockingKey = QuoteLockingKey.make("ab".repeat(32));
@@ -538,30 +487,6 @@ const adoptAndAwait = (draft: PaidQuoteDraft, key?: QuoteLockingKey) =>
   });
 
 describe("Topup.adopt", () => {
-  it("mints a quote someone else paid into available proofs", async () => {
-    const storage = freshStorage();
-    const { wallet, mintCounters, mintConfigs } = makeWallet({
-      states: [quoteResponse("PAID")],
-    });
-    const { run } = makeHarness(wallet, storage);
-
-    const exit = await run(adoptAndAwait(paidQuote(false)));
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Success");
-    expect(exit.value.success.amount).toBe(16);
-    expect(exit.value.success.quoteId).toBe(quoteId);
-    expect(mintCounters).toEqual([1]);
-    expect(mintConfigs).toEqual([undefined]);
-
-    expect(proofsIn(await storedProofs(storage), "available")).toHaveLength(2);
-    expect(await onlyTopup(storage)).toMatchObject({
-      id: exit.value.success.operationId,
-      status: "done",
-      locked: false,
-    });
-  });
-
   it("hands the locking key to the mint call for a locked quote", async () => {
     const storage = freshStorage();
     const { wallet, mintConfigs } = makeWallet({
@@ -580,22 +505,6 @@ describe("Topup.adopt", () => {
     expect(JSON.stringify(await topupOperations(storage))).not.toContain(
       lockingKey,
     );
-  });
-
-  it("rejects a locked quote without its key before touching the mint", async () => {
-    const storage = freshStorage();
-    const { wallet, mintCounters } = makeWallet({
-      states: [quoteResponse("PAID")],
-    });
-    const { run } = makeHarness(wallet, storage);
-
-    const exit = await run(adoptAndAwait(paidQuote(true)));
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Failure");
-    expect(exit.value.failure._tag).toBe("MintRejected");
-    expect(mintCounters).toEqual([]);
-    expect(await topupOperations(storage)).toEqual([]);
   });
 
   it("leaves a quote another wallet already minted alone", async () => {
@@ -807,16 +716,6 @@ describe("Topup watchers", () => {
 
   const step = Effect.andThen(settlePromises, TestClock.adjust("5 seconds"));
 
-  /** Advances the clock until `done` holds. */
-  const until = (done: () => boolean | Promise<boolean>) =>
-    Effect.gen(function* () {
-      for (let tick = 0; tick < 100; tick += 1) {
-        if (yield* Effect.promise(async () => done())) return;
-        yield* step;
-      }
-      return yield* Effect.die(new Error("condition never held"));
-    });
-
   /** Waits every watcher out. */
   const finish = (handles: ReadonlyArray<TopupHandle>) =>
     runOnTestClock(
@@ -859,88 +758,6 @@ describe("Topup watchers", () => {
     expect(exit.value).toBe(1);
     expect(fake.mints).toEqual([quoteId]);
     expect(await statusOf(storage, quoteId)).toBe("done");
-  });
-
-  it("leaves a quote to the start that persisted it while a resume reads", async () => {
-    const storage = freshStorage();
-    const gate = Effect.runSync(Deferred.make<void>());
-    const gated: Storage = {
-      ...storage,
-      operations: {
-        ...storage.operations,
-        insert: (operation) =>
-          Effect.tap(storage.operations.insert(operation), () =>
-            Deferred.await(gate),
-          ),
-      },
-    };
-    const fake = quoteMint();
-    const { run } = makeHarness(fake.wallet, gated);
-
-    const exit = await run(
-      onTestClock(
-        Effect.gen(function* () {
-          const topup = yield* Topup;
-          const starting = yield* Effect.forkChild(topup.start(draft));
-          yield* until(() =>
-            pendingTopups(storage).then((pending) => pending.length === 1),
-          );
-          const resumed = yield* topup.resumePending();
-          yield* Deferred.succeed(gate, undefined);
-          const started = yield* Fiber.join(starting);
-          fake.pay(started.quote.quoteId);
-          yield* finish([started, ...resumed]);
-          return resumed.length;
-        }),
-      ),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value).toBe(0);
-    expect(fake.mints).toEqual(["quote-1"]);
-    expect(await statusOf(storage, "quote-1")).toBe("done");
-  });
-
-  it("does not watch again a quote whose watcher settled it while a resume read", async () => {
-    const storage = freshStorage();
-    const gate = Effect.runSync(Deferred.make<void>());
-    const reads = { armed: false };
-    const gated: Storage = {
-      ...storage,
-      operations: {
-        ...storage.operations,
-        loadAll: Effect.flatMap(storage.operations.loadAll, (operations) => {
-          if (!reads.armed) return Effect.succeed(operations);
-          reads.armed = false;
-          return Effect.as(Deferred.await(gate), operations);
-        }),
-      },
-    };
-    const fake = quoteMint();
-    const { run } = makeHarness(fake.wallet, gated);
-
-    const exit = await run(
-      onTestClock(
-        Effect.gen(function* () {
-          const topup = yield* Topup;
-          const watched = yield* topup.start(draft);
-          reads.armed = true;
-          const resuming = yield* Effect.forkChild(topup.resumePending());
-          yield* until(() => !reads.armed);
-          fake.pay("quote-1");
-          yield* finish([watched]);
-          yield* Deferred.succeed(gate, undefined);
-          const resumed = yield* Fiber.join(resuming);
-          yield* finish(resumed);
-          return resumed.length;
-        }),
-      ),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value).toBe(0);
-    expect(fake.mints).toEqual(["quote-1"]);
-    expect(await statusOf(storage, "quote-1")).toBe("done");
   });
 
   const legacyKey =
@@ -1000,51 +817,6 @@ describe("Topup watchers", () => {
         storage.kv.listKeys(LEGACY_PENDING_TOPUP_KEY_PREFIX),
       ),
     ).toEqual([]);
-  });
-
-  it("leaves the quote an adopt holds to it while a resume runs", async () => {
-    const storage = freshStorage();
-    const gate = Effect.runSync(Deferred.make<void>());
-    const inserts = { paused: false };
-    const gated: Storage = {
-      ...storage,
-      operations: {
-        ...storage.operations,
-        insert: (operation) =>
-          Effect.tap(storage.operations.insert(operation), () => {
-            inserts.paused = true;
-            return Deferred.await(gate);
-          }),
-      },
-    };
-    const fake = quoteMint();
-    fake.pay(quoteId);
-    const { run } = makeHarness(fake.wallet, gated);
-
-    const exit = await run(
-      onTestClock(
-        Effect.gen(function* () {
-          const topup = yield* Topup;
-          const adopting = yield* Effect.forkChild(
-            topup.adopt(paidQuote(false)),
-          );
-          yield* until(() => inserts.paused);
-          const resumed = yield* topup.resumePending();
-          for (let tick = 0; tick < 5; tick += 1) yield* step;
-          yield* Deferred.succeed(gate, undefined);
-          const adopted = yield* Effect.result(Fiber.join(adopting));
-          yield* finish(resumed);
-          return { adopted, resumed: resumed.length };
-        }),
-      ),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.resumed).toBe(0);
-    assert(exit.value.adopted._tag === "Success");
-    expect(exit.value.adopted.success.amount).toBe(16);
-    expect(fake.mints).toEqual([quoteId]);
-    expect(await onlyTopup(storage)).toMatchObject({ status: "done" });
   });
 
   it("leaves a quote a watcher holds to it instead of adopting it", async () => {

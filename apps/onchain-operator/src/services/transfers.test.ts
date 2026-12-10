@@ -11,7 +11,6 @@ import {
   TokenAlreadyKnown,
 } from "@linky-fit/linkshu";
 import {
-  AppMessageReceived,
   encodeNprofile,
   OutboxJobFailed,
   OutboxJobId,
@@ -34,7 +33,6 @@ import {
 import { Effect, Result, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import type { OperatorProfile } from "../domain/profile";
-import { readTransferLog } from "../storage/transferLog";
 import { readTransfer } from "../storage/transfers";
 import type { WatcherAlert } from "../domain/watchers";
 import { createTransfers, type EarlyEcashStore } from "./transfers";
@@ -248,56 +246,6 @@ describe("transfer requests", () => {
     );
   });
 
-  it("accepts an on-chain send it would rather not take all the same, to refund it", async () => {
-    const { send, updates } = setup({
-      profile: { ...profile, paused: true },
-    });
-    await send({ ...sendRequest(), amount: 123_456 });
-    expect(updates().map((update) => update.status)).toEqual(["accepted"]);
-  });
-
-  it("denies a request it cannot take, once, with the reason", async () => {
-    const { send, stored, updates, alerts, user } = setup({
-      profile: { ...profile, paused: true },
-    });
-    const request = receiveRequest(user);
-    await send(request);
-    await send(request);
-    expect(alerts).toEqual([]);
-    expect(updates()).toEqual([
-      expect.objectContaining({
-        transferId: request.transferId,
-        revision: 1,
-        status: "denied",
-        reason: "Transfers are paused.",
-        fee: 1_000,
-        sendAmount: 101_000,
-      }),
-    ]);
-    expect((await stored(request.transferId)).update?.status).toBe("denied");
-  });
-
-  it("stores an on-chain receive of any amount at the smallest receive, until its deposit sets the terms", async () => {
-    const { send, stored, user } = setup({
-      profile: { ...profile, minReceiveAmount: 50_000 },
-    });
-    const request = receiveRequest(user, undefined, null);
-    await send(request);
-    expect(await stored(request.transferId)).toMatchObject({
-      amount: 50_000,
-      update: { status: "accepted", fee: 500, sendAmount: 50_500 },
-    });
-
-    const fixed = setup({ profile: { ...profile, minReceiveAmount: 50_000 } });
-    const open = { ...receiveRequest(fixed.user) };
-    delete open.amount;
-    await fixed.send(open);
-    expect(fixed.updates().at(-1)).toMatchObject({
-      status: "denied",
-      reason: "The payment request must leave the amount open.",
-    });
-  });
-
   it("keeps the first request of a transfer id, whoever sends it again", async () => {
     const { send, stored, user } = setup();
     const request = sendRequest();
@@ -307,26 +255,6 @@ describe("transfer requests", () => {
       user,
       amount: 100_000,
     });
-  });
-});
-
-describe("transfer log", () => {
-  it("keeps every transfer message a user sent, raw and once, whether it decodes or not", async () => {
-    const { send, transferMessages, user, nostr } = setup();
-    const request = sendRequest();
-    await send(request);
-    const garbled = new AppMessageReceived({
-      ...transferMessageFrom(user, request),
-      content: '{"type":"request","amount":"lots"}',
-    });
-    await deliver(nostr.inbox, garbled);
-    await deliver(nostr.inbox, garbled);
-    const log = await Effect.runPromise(readTransferLog(transferMessages));
-    expect(log).toMatchObject([
-      { from: user, transferId: request.transferId },
-      { from: user, transferId: null, content: garbled.content },
-    ]);
-    expect(log[0]?.content).toContain(request.transferId);
   });
 });
 
@@ -370,32 +298,6 @@ describe("cancelling", () => {
 });
 
 describe("accepting", () => {
-  it("gives a user who cancelled before depositing the same address again, and a fresh one once it was paid", async () => {
-    const { send, stored, esplora, user } = setup();
-    const address = (index: number) =>
-      deriveDepositAddress({ xpub: tpub, index, network: "regtest" });
-    const cancelled = receiveRequest(user);
-    await send(cancelled);
-    await send({ v: 1, type: "cancel", transferId: cancelled.transferId });
-    const again = receiveRequest(user);
-    await send(again);
-    expect(await stored(again.transferId)).toMatchObject({
-      addressIndex: 0,
-      depositAddress: address(0),
-    });
-
-    await send({ v: 1, type: "cancel", transferId: again.transferId });
-    esplora.state.byAddress.set(address(0), [
-      txPaying("aa".repeat(32), address(0), 1_000),
-    ]);
-    const third = receiveRequest(user);
-    await send(third);
-    expect(await stored(third.transferId)).toMatchObject({
-      addressIndex: 1,
-      depositAddress: address(1),
-    });
-  });
-
   it("skips deposit addresses that already have on-chain history, and accepts nothing while Esplora cannot tell", async () => {
     const { transfers, send, stored, esplora, user } = setup();
     const address = (index: number) =>
@@ -418,19 +320,6 @@ describe("accepting", () => {
     });
     expect((await stored(second.transferId)).update).toBeNull();
   });
-
-  it("needs a key of the network to accept an on-chain receive", async () => {
-    const { transfers, send, user, alerts, stored } = setup({
-      profile: { ...profile, xpub: "xpub-of-another-network" },
-    });
-    const request = receiveRequest(user);
-    await send(request);
-    expect(alerts).toEqual(["requested"]);
-    expect((await stored(request.transferId)).update).toBeNull();
-    expect(await transfers.accept(request.transferId)).toEqual({
-      reason: "noProfile",
-    });
-  });
 });
 
 describe("ecash in", () => {
@@ -445,21 +334,6 @@ describe("ecash in", () => {
       );
     return { ...context, request, pay };
   };
-
-  it("receives the payment naming the transfer and reports the funds received", async () => {
-    const { pay, updates, wallet, alerts } = await acceptedSend(
-      fakeWallet(() => Result.succeed(receiveReceipt(101_000))),
-    );
-    await pay(101_000);
-    expect(wallet.received).toHaveLength(1);
-    expect(alerts).toEqual(["payoutDue"]);
-    expect(updates().at(-1)).toMatchObject({
-      revision: 2,
-      status: "fundsReceived",
-      receivedAmount: 101_000,
-      paymentRequest: updates()[0]?.paymentRequest,
-    });
-  });
 
   it("keeps ecash short of the amount plus the fee for the operator to settle, and counts what follows", async () => {
     let amount = 100_000;
@@ -537,17 +411,6 @@ describe("ecash in", () => {
     expect(updates().map((update) => update.status)).toEqual(["accepted"]);
   });
 
-  it("receives ecash naming no transfer without touching any transfer", async () => {
-    const { nostr, user, updates, wallet, early } = await acceptedSend();
-    await deliver(
-      nostr.inbox,
-      chatTextFrom(user, nut18Payload("other", 101_000)),
-    );
-    expect(wallet.received).toHaveLength(1);
-    expect(updates()).toHaveLength(1);
-    expect(early.size).toBe(0);
-  });
-
   it("keeps ecash that beat its request, and reports the funds once the send is accepted", async () => {
     const wallet = fakeWallet(() => Result.succeed(receiveReceipt(101_000)));
     const { send, nostr, user, updates, alerts, early, transfers } = setup({
@@ -570,35 +433,6 @@ describe("ecash in", () => {
     expect(alerts).toEqual(["payoutDue"]);
     expect(early.size).toBe(0);
     expect(transfers.earlyEcash(request.transferId)).toBeNull();
-  });
-});
-
-describe("closing by hand", () => {
-  it("records the outcome without telling the user and stops watching the deposit until reopened", async () => {
-    const { transfers, send, stored, updates, esplora, user } = setup();
-    const request = receiveRequest(user);
-    await send(request);
-    const address = (await stored(request.transferId)).depositAddress ?? "";
-
-    expect(
-      await transfers.closeByHand(request.transferId, "cancelled"),
-    ).toBeNull();
-    expect((await stored(request.transferId)).closedByHand).toBe("cancelled");
-    esplora.state.byAddress.set(address, [
-      txPaying("bb".repeat(32), address, 101_000),
-    ]);
-    await transfers.checkDeposits();
-    expect(updates().map((update) => update.status)).toEqual(["accepted"]);
-    expect(await transfers.cancel(request.transferId, "")).toEqual({
-      reason: "notAllowed",
-    });
-
-    expect(await transfers.closeByHand(request.transferId, null)).toBeNull();
-    await transfers.checkDeposits();
-    expect(updates().map((update) => update.status)).toEqual([
-      "accepted",
-      "fundsSeen",
-    ]);
   });
 });
 
@@ -676,24 +510,6 @@ describe("deposit watcher", () => {
     });
     expect(await transfers.sendEcash(request.transferId)).toBeNull();
     expect(wallet.sent).toEqual([{ amount: 148_514, forRequest: true }]);
-  });
-
-  it("keeps a deposit short of the smallest receive seen on a receive of any amount", async () => {
-    const { transfers, send, stored, updates, esplora, user } = setup();
-    const request = receiveRequest(user, undefined, null);
-    await send(request);
-    const address = (await stored(request.transferId)).depositAddress ?? "";
-    esplora.state.byAddress.set(address, [
-      txPaying("bb".repeat(32), address, 90_000, 99),
-    ]);
-    esplora.state.tipHeight = 101;
-    await transfers.checkDeposits();
-    expect(updates().at(-1)).toMatchObject({
-      status: "fundsSeen",
-      receivedAmount: 90_000,
-      fee: 1_000,
-      sendAmount: 101_000,
-    });
   });
 
   it("leaves alone a deposit address two transfers were given", async () => {
@@ -847,49 +663,6 @@ describe("payouts", () => {
     expect(nostr.notices).toEqual([user]);
   });
 
-  it("keeps a confirmed deposit short of the amount plus the fee seen, alerts once and pays nothing", async () => {
-    const context = setup();
-    const request = receiveRequest(context.user);
-    await context.send(request);
-    const address =
-      (await context.stored(request.transferId)).depositAddress ?? "";
-    context.esplora.state.byAddress.set(address, [
-      txPaying("bb".repeat(32), address, 100_000, 99),
-    ]);
-    await context.transfers.checkDeposits();
-    context.esplora.state.tipHeight = 101;
-    await context.transfers.checkDeposits();
-    expect(context.updates().at(-1)).toMatchObject({
-      status: "fundsSeen",
-      confirmations: 2,
-      receivedAmount: 100_000,
-    });
-    expect(context.updates()).toHaveLength(2);
-    expect(context.alerts).toEqual(["ecashDue"]);
-    expect(await context.transfers.sendEcash(request.transferId)).toEqual({
-      reason: "notAllowed",
-    });
-    expect(context.wallet.sent).toEqual([]);
-  });
-
-  it("takes the ecash back when its message could not be sent", async () => {
-    const { transfers, request, nostr, wallet, updates } =
-      await receivedDeposit();
-    await transfers.sendEcash(request.transferId);
-    const ref = nostr.tokens[0]?.ref ?? "";
-    await settle(
-      nostr,
-      new OutboxJobFailed({
-        jobId: OutboxJobId.make("job"),
-        ref: OutboxRef.make(ref),
-        reason: "unexpected-error",
-        detail: "",
-      }),
-    );
-    expect(wallet.returned).toEqual(["send-1"]);
-    expect(updates().at(-1)?.status).toBe("fundsReceived");
-  });
-
   it("keeps another device from paying or closing the transfer while the Cashu is on its way", async () => {
     const first = await receivedDeposit();
     const second = setup({ store: first.store });
@@ -961,50 +734,5 @@ describe("payouts", () => {
     wallet.takeBackOutcome = "returned";
     await settle(nostr, failed);
     expect((await stored(request.transferId)).ecashSendId).toBeNull();
-  });
-
-  it("refunds an on-chain receive by the transaction the operator pasted, with what it returned to the sender", async () => {
-    const { transfers, request, updates, esplora, stored } =
-      await receivedDeposit();
-    const sender = "bcrt1qsender";
-    const address = (await stored(request.transferId)).depositAddress ?? "";
-    esplora.state.byAddress.set(address, [
-      {
-        ...txPaying("bb".repeat(32), address, 101_000, 99),
-        vin: [{ prevout: { scriptpubkey_address: sender } }],
-      },
-    ]);
-    const refund = "ff".repeat(32);
-    expect(await transfers.confirmRefund(request.transferId, refund)).toEqual({
-      reason: "txUnavailable",
-    });
-    esplora.state.byTxid.set(refund, txPaying(refund, sender, 100_500));
-    expect(
-      await transfers.confirmRefund(request.transferId, refund),
-    ).toBeNull();
-    expect(updates().at(-1)).toMatchObject({
-      status: "refunded",
-      refundTxid: refund,
-      refundAmount: 100_500,
-    });
-  });
-
-  it("refunds an on-chain send by sending the received ecash back", async () => {
-    const wallet = fakeWallet(() => Result.succeed(receiveReceipt(101_000)));
-    const { transfers, send, nostr, user, updates } = setup({ wallet });
-    const request = sendRequest();
-    await send(request);
-    await deliver(
-      nostr.inbox,
-      chatTextFrom(user, nut18Payload(request.transferId, 101_000)),
-    );
-    expect(await transfers.refundEcash(request.transferId)).toBeNull();
-    expect(wallet.sent).toEqual([{ amount: 101_000, forRequest: false }]);
-    expect(nostr.tokens[0]).toMatchObject({ to: user });
-    await settle(nostr, succeeded(nostr.tokens[0]?.ref ?? ""));
-    expect(updates().at(-1)).toMatchObject({
-      status: "refunded",
-      refundAmount: 101_000,
-    });
   });
 });

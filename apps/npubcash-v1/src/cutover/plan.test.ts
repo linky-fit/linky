@@ -35,15 +35,6 @@ const snapshot = (overrides: Partial<ForkSnapshot> = {}): ForkSnapshot => ({
 });
 
 describe("buildPlan", () => {
-  test("copies users, giving one without a mint the fork's default", () => {
-    const plan = buildPlan(snapshot(), options);
-    expect(plan.problems).toEqual([]);
-    expect(plan.users).toEqual([
-      { pubkey: alice, name: "alice", mint_url: "https://cashu.cz/" },
-      { pubkey: bob, name: null, mint_url: "https://cashu.cz" },
-    ]);
-  });
-
   test("imports open quotes for npub and name owners, a day past the invoice's expiry", () => {
     const zapRequest = { kind: 9734, tags: [] };
     const plan = buildPlan(

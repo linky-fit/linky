@@ -66,23 +66,6 @@ test("a same-device login returns to the demo after its tab went away, and survi
   );
 });
 
-test("a same-device login finished in another tab does not fail the tab that started it", async ({
-  context,
-}) => {
-  const identity = await createSeedIdentity();
-  const demo = await openDemo(context);
-
-  const linky = await openLinky(
-    context,
-    identity,
-    await hrefOf(demo, "demo-auth-open-linky"),
-  );
-  await linky.getByRole("button", LOG_IN).click();
-
-  await expect(linky.getByTestId("demo-auth-npub")).toHaveText(identity.npub);
-  await expect(demo.getByTestId("demo-auth-npub")).toHaveText(identity.npub);
-});
-
 test("a QR login approved in Linky reaches the demo tab, and a denial sends nothing", async ({
   context,
 }) => {

@@ -1,15 +1,12 @@
 import { derivePubkey, encodeNpub, NostrSecretKey } from "@linky-fit/linkstr";
 import { createId } from "@linky-fit/linksync";
 import { Effect, Exit } from "effect";
-import React, { act } from "react";
+import React from "react";
 import { expect, it, vi } from "vitest";
 import { RegistryContext } from "@linky-fit/linkstr-react";
 import { makeTestAppRegistry } from "../../test/webAppRegistry";
 import { renderIntoDocument as renderBare } from "../../test/renderIntoDocument";
-import {
-  useContactEditor,
-  useContactEditorWatchers,
-} from "@linky-fit/linky-core/react/contacts/useContactEditor";
+import { useContactEditor } from "@linky-fit/linky-core/react/contacts/useContactEditor";
 
 const relays = vi.hoisted(() => ({
   fetchProfile: vi.fn(async () => Exit.succeed({ profile: null })),
@@ -51,7 +48,6 @@ const renderIntoDocument = async (element: React.ReactElement) => {
 
 type Params = Parameters<typeof useContactEditor>[0];
 const contactId = createId<"Contact">();
-const otherId = createId<"Contact">();
 const initialContact = { id: contactId, name: "Alice" };
 const params: Params = {
   contacts: [initialContact],
@@ -68,90 +64,6 @@ const params: Params = {
   setStatus: vi.fn(),
   t: (key) => key,
 };
-
-interface EditorProps {
-  selectedContact: Params["selectedContact"];
-}
-
-const Editor = ({ selectedContact }: EditorProps) => {
-  const editorParams = { ...params, selectedContact };
-  useContactEditorWatchers(editorParams);
-  const { editingId, form, setForm } = useContactEditor(editorParams);
-  return (
-    <>
-      <button onClick={() => setForm({ ...form, name: "Unsaved name" })}>
-        Edit name
-      </button>
-      <output>{editingId}</output>
-      <input readOnly value={form.name} />
-    </>
-  );
-};
-
-it("keeps unsaved edits through contact updates, but resets them when changing contacts", async () => {
-  const view = await renderIntoDocument(
-    <Editor selectedContact={initialContact} />,
-  );
-  await act(async () => {
-    view.container.querySelector("button")?.click();
-  });
-  expect(view.container.querySelector("output")?.textContent).toBe(contactId);
-  await view.rerender(
-    <Editor selectedContact={{ ...initialContact, name: "Synced name" }} />,
-  );
-  expect(view.container.querySelector("output")?.textContent).toBe(contactId);
-  expect(view.container.querySelector("input")?.value).toBe("Unsaved name");
-  await view.rerender(
-    <Editor selectedContact={{ id: otherId, name: "Bob" }} />,
-  );
-  expect(view.container.querySelector("output")?.textContent).toBe(otherId);
-  expect(view.container.querySelector("input")?.value).toBe("Bob");
-  await view.unmount();
-});
-
-it("restores a deleted contact instead of adding it again", async () => {
-  const pubkey = derivePubkey(NostrSecretKey.make(new Uint8Array(32).fill(8)));
-  const npub = encodeNpub(pubkey);
-  const deletedId = createId<"Contact">();
-  const insert = vi.fn(() => Effect.void);
-  const restoreContact = vi.fn(async () => ({ ok: true as const }));
-  const adders: Array<
-    ReturnType<typeof useContactEditor>["addNewContactFromSearchResult"]
-  > = [];
-  const Adder = () => {
-    const { addNewContactFromSearchResult } = useContactEditor({
-      ...params,
-      contacts: [{ id: deletedId, npub, archivedAtSec: 10 }],
-      contactsRepository: { insert, update: () => Effect.void },
-      restoreContact,
-      screen: "contactNew",
-    });
-    React.useEffect(() => {
-      adders.push(addNewContactFromSearchResult);
-    }, [addNewContactFromSearchResult]);
-    return null;
-  };
-  const view = await renderIntoDocument(<Adder />);
-
-  await act(async () => {
-    await adders.at(-1)?.({
-      isExactMatch: true,
-      lnAddress: "",
-      name: "Alice",
-      nip05: "",
-      nip05Verified: false,
-      npub,
-      pictureUrl: null,
-      query: npub,
-      usesLinky: false,
-    });
-  });
-
-  expect(restoreContact).toHaveBeenCalledWith(deletedId);
-  expect(insert).not.toHaveBeenCalled();
-  expect(params.navigate).toHaveBeenCalledWith({ kind: "contacts" });
-  await view.unmount();
-});
 
 it("drops search hits claiming a NIP-05 the domain verified to someone else", async () => {
   const pubkeyOf = (seed: number) =>

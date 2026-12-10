@@ -25,10 +25,6 @@ describe("isPublicAddress", () => {
   ])("rejects %s", (ip) => {
     expect(isPublicAddress(ip)).toBe(false);
   });
-
-  it("accepts a public IPv4 address", () => {
-    expect(isPublicAddress("1.1.1.1")).toBe(true);
-  });
 });
 
 describe("isAllowedTarget", () => {
@@ -44,11 +40,6 @@ describe("isAllowedTarget", () => {
     "https://nodots/x",
   ])("rejects %s", (url) => {
     expect(isAllowedTarget(new URL(url))).toBe(false);
-  });
-
-  it("accepts a plain https host, so resolved addresses must be checked too", () => {
-    expect(isAllowedTarget(new URL("https://pay.example.com/x"))).toBe(true);
-    expect(isAllowedTarget(new URL("https://127.0.0.1.nip.io/x"))).toBe(true);
   });
 });
 

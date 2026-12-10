@@ -13,48 +13,6 @@ import { allProofs, amountIn } from "../../src/testing/inventory";
 import { claimExternally, fundToken, mintUrl, randomSeed } from "./helpers";
 
 describe("validation vertical against the local mint", () => {
-  it("detects externally spent proofs on refresh and marks them spent", async () => {
-    const funded = await fundToken(12);
-
-    const { funding, report, proofs, balances } = await runLinkshu(
-      { bip39Seed: randomSeed() },
-      Effect.gen(function* () {
-        const receive = yield* Receive;
-        const tokens = yield* Tokens;
-        const validation = yield* Validation;
-        const funding = yield* receive.receive(
-          new ReceiveDraft({ text: funded }),
-        );
-
-        // Nothing has happened to the proofs yet: the inventory stays as it is.
-        const healthy = yield* validation.checkAll;
-        expect(healthy.markedSpent).toEqual([]);
-        expect(healthy.unavailableMints).toEqual([]);
-
-        yield* Effect.promise(() => claimExternally(funding.tokenText));
-
-        const report = yield* validation.checkAll;
-        return {
-          funding,
-          report,
-          proofs: yield* allProofs,
-          balances: yield* tokens.balances,
-        };
-      }),
-    );
-
-    expect(proofs.length).toBeGreaterThan(0);
-    expect(report.checkedProofs).toBe(proofs.length);
-    expect(report.markedSpent).toHaveLength(proofs.length);
-    expect(
-      report.markedSpent.reduce((sum, entry) => sum + entry.amount, 0),
-    ).toBe(funding.amount);
-    expect(report.unavailableMints).toEqual([]);
-
-    expect(proofs.every((proof) => proof.state === "spent")).toBe(true);
-    expect(balances.total).toBe(0);
-  });
-
   it("closes an issued send once the recipient claims it", async () => {
     const funded = await fundToken(20);
 

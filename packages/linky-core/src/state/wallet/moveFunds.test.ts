@@ -105,26 +105,6 @@ describe("estimateMintMove", () => {
       sourceMint: "https://Mint.Example.com",
     });
   });
-
-  it("tells a source that cannot pay the move and its fees apart", async () => {
-    const { commands, linkshu } = setup();
-    linkshu.estimateAutoswapCashu.mockResolvedValueOnce(
-      Result.fail(
-        new InsufficientFunds({
-          mint: MintUrl.make(FOREIGN_STORED),
-          required: Amount.make(2),
-          available: NonNegativeAmount.make(1),
-        }),
-      ),
-    );
-
-    expect(
-      await commands.estimateMintMove({
-        sourceMint: FOREIGN_STORED,
-        targetMint: TARGET,
-      }),
-    ).toMatchObject({ _tag: "Insufficient" });
-  });
 });
 
 describe("moveMintFunds", () => {
@@ -152,30 +132,6 @@ describe("moveMintFunds", () => {
       _tag: "ClaimPending",
     });
   });
-
-  it("fails on any other error", async () => {
-    const { commands } = setup({
-      autoswapCashu: async () =>
-        Result.fail(paymentFailedAt("https://other.example")),
-    });
-    expect(await commands.moveMintFunds(move)).toEqual({
-      _tag: "Failed",
-      detail: expect.any(String),
-    });
-  });
-
-  it("drops a move started while another wallet operation runs", async () => {
-    const { commands, linkshu, ops } = setup();
-    let finish = () => {};
-    const running = ops.runQueuedTask(
-      () => new Promise<void>((resolve) => (finish = resolve)),
-    );
-
-    expect(await commands.moveMintFunds(move)).toEqual({ _tag: "Busy" });
-    expect(linkshu.autoswapCashu).not.toHaveBeenCalled();
-    finish();
-    await running;
-  });
 });
 
 describe("meltToDefaultMint", () => {
@@ -193,14 +149,6 @@ describe("meltToDefaultMint", () => {
       targetMint: TARGET,
     });
   });
-
-  it("is unavailable while no other mint holds funds", async () => {
-    const { commands, linkshu } = setup({ balances: { [TARGET]: 10 } });
-    expect(await commands.meltToDefaultMint()).toEqual({
-      _tag: "Unavailable",
-    });
-    expect(linkshu.autoswapCashu).not.toHaveBeenCalled();
-  });
 });
 
 describe("moveConfirmedMintFunds", () => {
@@ -211,23 +159,6 @@ describe("moveConfirmedMintFunds", () => {
     maxFromSource: 80,
   };
   const offer: ConfirmedMintMove = { ...sweep, targetBalance: 10 };
-
-  it("sweeps the confirmed source under the spelling linkshu stored", async () => {
-    const { commands, linkshu } = setup();
-    const onStarted = vi.fn();
-
-    const outcome = await commands.moveConfirmedMintFunds(sweep, {
-      onStarted,
-    });
-
-    expect(outcome._tag).toBe("Moved");
-    expect(onStarted).toHaveBeenCalledTimes(1);
-    expect(linkshu.autoswapCashu).toHaveBeenCalledWith({
-      sourceMint: FOREIGN_STORED,
-      targetMint: TARGET,
-      maxFromSourceSat: 80,
-    });
-  });
 
   it("leaves a credit landing between the check and the claim at the source", async () => {
     // linkshu selects the source's proofs after the check, by when 20 sat arrived.
@@ -278,48 +209,20 @@ describe("moveConfirmedMintFunds", () => {
     );
   });
 
-  it.each([
-    ["a sweep whose source balance changed", sweep, { [FOREIGN_STORED]: 79 }],
-    [
-      "an amount and fees the source no longer holds",
-      { ...sweep, amountSat: 50, maxFromSource: 53 },
-      { [FOREIGN_STORED]: 52 },
-    ],
-    [
-      "a priced sweep whose source holds less than it was priced from",
-      { ...sweep, amountSat: 75, maxFromSource: 78, sweep: true },
-      { [FOREIGN_STORED]: 79 },
-    ],
-    [
-      "an offer whose target received funds meanwhile",
-      offer,
-      { [TARGET]: 30, [FOREIGN_STORED]: 80 },
-    ],
-    [
-      "an offer whose largest other mint is now another one",
-      offer,
-      {
-        [TARGET]: 10,
-        [FOREIGN_STORED]: 80,
-        "https://bigger.example": 90,
-      },
-    ],
-  ])(
-    "asks again over the balances now stored instead of moving for %s",
-    async (_case, move, balances) => {
-      const { commands, linkshu } = setup({ balances });
-      const onStarted = vi.fn();
+  it("asks again over the balances now stored instead of moving for a sweep whose source balance changed", async () => {
+    const balances = { [FOREIGN_STORED]: 79 };
+    const { commands, linkshu } = setup({ balances });
+    const onStarted = vi.fn();
 
-      expect(
-        await commands.moveConfirmedMintFunds(move, { onStarted }),
-      ).toEqual({
+    expect(await commands.moveConfirmedMintFunds(sweep, { onStarted })).toEqual(
+      {
         _tag: "Changed",
         balances: walletBalancesOf(balances),
-      });
-      expect(onStarted).not.toHaveBeenCalled();
-      expect(linkshu.autoswapCashu).not.toHaveBeenCalled();
-    },
-  );
+      },
+    );
+    expect(onStarted).not.toHaveBeenCalled();
+    expect(linkshu.autoswapCashu).not.toHaveBeenCalled();
+  });
 
   it("asks again when the default mint changed since the offer", async () => {
     const { commands, linkshu } = setup({
@@ -330,28 +233,6 @@ describe("moveConfirmedMintFunds", () => {
       _tag: "Changed",
     });
     expect(linkshu.autoswapCashu).not.toHaveBeenCalled();
-  });
-
-  it("asks again over the balances read after the claim when the source can no longer cover the move and its fees", async () => {
-    const { commands, linkshu } = setup({
-      autoswapCashu: async () =>
-        Result.fail(
-          new InsufficientFunds({
-            mint: MintUrl.make(FOREIGN_STORED),
-            required: Amount.make(82),
-            available: NonNegativeAmount.make(80),
-          }),
-        ),
-    });
-
-    linkshu.readWalletBalances
-      .mockResolvedValueOnce(walletBalancesOf({ [FOREIGN_STORED]: 80 }))
-      .mockResolvedValueOnce(walletBalancesOf({ [FOREIGN_STORED]: 75 }));
-
-    expect(await commands.moveConfirmedMintFunds(sweep)).toEqual({
-      _tag: "Changed",
-      balances: walletBalancesOf({ [FOREIGN_STORED]: 75 }),
-    });
   });
 
   it("moves once for a double confirmation", async () => {

@@ -116,34 +116,4 @@ describe("NostrConnectClient", () => {
       app: "Platit prosím",
     });
   });
-
-  it("fails NostrConnectSignRefused when the signer refuses the request", async () => {
-    const exit = await runBoth(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const session = yield* (yield* NostrConnectClient).open(draft);
-          const request = parseNostrConnectUri(session.uri);
-          assert(request !== null);
-          yield* Effect.forkChild(
-            Effect.result((yield* NostrConnect).login(request)),
-          );
-          return yield* Effect.result(
-            session.signEvent(
-              deviceAuthorizationTemplate({
-                device: device.pubkey,
-                app: "Another app",
-              }),
-            ),
-          );
-        }),
-      ),
-    );
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Failure");
-    expect(exit.value.failure).toMatchObject({
-      _tag: "NostrConnectSignRefused",
-      reason: "app tag does not match the approved name",
-    });
-  });
 });

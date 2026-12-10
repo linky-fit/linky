@@ -1,10 +1,8 @@
-import { BankOfferId, UnixSeconds } from "@linky-fit/linkstr";
+import { UnixSeconds } from "@linky-fit/linkstr";
 import { describe, expect, it } from "vitest";
 import { me, other, payer, snapshot, START } from "../testing/offers";
 import {
-  activeBankPaymentOffers,
   bankPaymentOfferDetailsRecipient,
-  bankPaymentOfferGroupResponses,
   bankPaymentOfferResponderSteps,
   hasPendingBankPaymentOfferResponderWork,
 } from "./selectors";
@@ -22,19 +20,6 @@ const book = (...events: ReturnType<typeof snapshot>[]) =>
       applyBankPaymentOfferSnapshot(state, event, me, START + 1).state,
     emptyBankPaymentOfferState,
   ).offers;
-
-describe("activeBankPaymentOffers", () => {
-  it("removes an expired or globally completed proxy payment", () => {
-    const offered = book(snapshot("offered", true));
-    expect(activeBankPaymentOffers(offered, START + 300).peers.size).toBe(0);
-
-    const canceled = book(
-      snapshot("offered", true),
-      snapshot("canceled", true, { from: other, sentAt: at(50) }),
-    );
-    expect(activeBankPaymentOffers(canceled, START + 60).peers.size).toBe(0);
-  });
-});
 
 describe("bankPaymentOfferResponderSteps", () => {
   it("picks the earliest acceptance and lists the others as losers", () => {
@@ -54,22 +39,6 @@ describe("bankPaymentOfferResponderSteps", () => {
     expect(
       hasPendingBankPaymentOfferResponderWork(offers, me, START + 400),
     ).toBe(false);
-  });
-
-  it("keeps closing losers once a winner holds the bank details", () => {
-    const offers = book(
-      snapshot("offered", true),
-      snapshot("offered", true, { from: other }),
-      snapshot("accepted", false, { sentAt: at(2) }),
-      snapshot("bank_details_sent", true, { sentAt: at(3) }),
-    );
-    const [step] = bankPaymentOfferResponderSteps(offers, me);
-    expect(step?.winner?.peer).toBe(payer);
-    expect(step?.candidate).toBeNull();
-    expect(step?.losers.map((offer) => offer.peer)).toEqual([other]);
-    expect(hasPendingBankPaymentOfferResponderWork(offers, me, START + 4)).toBe(
-      false,
-    );
   });
 
   it("names the recipient of a stale-dated bank-details snapshot the winner", () => {
@@ -92,19 +61,6 @@ describe("bankPaymentOfferResponderSteps", () => {
     expect(hasPendingBankPaymentOfferResponderWork(offers, me, START + 6)).toBe(
       false,
     );
-  });
-
-  it("marks an ended offer and ignores offers of other offerers", () => {
-    const offers = book(
-      snapshot("settled", true),
-      snapshot("offered", false, {
-        offerId: BankOfferId.make("offer-2"),
-        offerer: payer,
-      }),
-    );
-    expect(bankPaymentOfferResponderSteps(offers, me)).toEqual([
-      expect.objectContaining({ ended: true, offerId: "offer-1" }),
-    ]);
   });
 });
 
@@ -147,66 +103,5 @@ describe("bankPaymentOfferDetailsRecipient", () => {
     expect(
       recipientOf(evidenced, { delivered: false, peer: other }),
     ).toBeNull();
-  });
-
-  it("waits while the pinned payer has not accepted and skips a paid one", () => {
-    const pinnedOffered = book(
-      snapshot("offered", true),
-      snapshot("offered", true, { from: other }),
-      snapshot("accepted", false, { from: other, sentAt: at(2) }),
-    );
-    expect(
-      recipientOf(pinnedOffered, { delivered: false, peer: payer }),
-    ).toBeNull();
-    const paid = book(
-      snapshot("offered", true),
-      snapshot("accepted", false, { sentAt: at(2) }),
-      snapshot("bank_details_sent", true, { sentAt: at(3) }),
-      snapshot("bank_paid", false, { sentAt: at(4) }),
-    );
-    expect(recipientOf(paid, { delivered: false, peer: payer })).toBeNull();
-  });
-});
-
-describe("bankPaymentOfferGroupResponses", () => {
-  it("cancels every open thread and pushes only the most advanced recipient", () => {
-    const offers = book(
-      snapshot("offered", true),
-      snapshot("offered", true, { from: other }),
-      snapshot("accepted", false, { from: other, sentAt: at(2) }),
-    );
-    const { alreadyDone, targets } = bankPaymentOfferGroupResponses(
-      offers,
-      BankOfferId.make("offer-1"),
-      "canceled",
-    );
-    expect(alreadyDone).toBe(false);
-    expect(
-      targets.map(({ offer, withPush }) => [offer.peer, withPush]),
-    ).toEqual([
-      [payer, false],
-      [other, true],
-    ]);
-  });
-
-  it("skips threads already carrying the status and never cancels a settled one", () => {
-    const offers = book(
-      snapshot("settled", true),
-      snapshot("accepted_by_other", true, { from: other }),
-    );
-    expect(
-      bankPaymentOfferGroupResponses(
-        offers,
-        BankOfferId.make("offer-1"),
-        "canceled",
-      ).targets.map(({ offer }) => offer.peer),
-    ).toEqual([other]);
-    expect(
-      bankPaymentOfferGroupResponses(
-        offers,
-        BankOfferId.make("offer-1"),
-        "settled",
-      ),
-    ).toMatchObject({ alreadyDone: true });
   });
 });

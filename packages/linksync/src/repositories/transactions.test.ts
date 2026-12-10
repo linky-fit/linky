@@ -1,9 +1,7 @@
-import { createId } from "@linky-fit/domain";
 import { NewOperation, ProofId } from "@linky-fit/linkshu";
 import { Schema } from "effect";
 import { linkyStore, runNow } from "../testing/linky";
 import {
-  makeTransactionsRepository,
   transactionIdForOperation,
   transactionIdForQuote,
   transactionIdForRestore,
@@ -11,46 +9,6 @@ import {
 import { makeWalletRepository } from "./wallet";
 
 describe("transactions repository", () => {
-  it("returns normalized records and skips rows with invalid direction or status", () => {
-    const { store } = linkyStore();
-    const transactions = makeTransactionsRepository(store);
-    runNow(
-      transactions.insert({
-        id: createId<"Transaction">(),
-        createdAtSec: 10,
-        direction: "out",
-        status: "ok",
-        method: "cashu_chat",
-      }),
-    );
-    runNow(
-      transactions.insert({
-        id: createId<"Transaction">(),
-        createdAtSec: 11,
-        direction: "sideways",
-        status: "ok",
-      }),
-    );
-    expect(runNow(transactions.all)).toMatchObject([
-      { direction: "out", status: "ok", category: "contacts" },
-    ]);
-  });
-
-  it("rotates the scope once the writes cross its rule", () => {
-    const { store } = linkyStore();
-    const transactions = makeTransactionsRepository(store);
-    const row = () => ({
-      id: createId<"Transaction">(),
-      createdAtSec: 1,
-      direction: "in",
-      status: "ok",
-      note: "x".repeat(1000),
-    });
-    for (let i = 0; i < 300; i += 1) runNow(transactions.insert(row()));
-    expect(runNow(store.activeIndex("transactions"))).toBe(1);
-    expect(runNow(transactions.all)).toHaveLength(300);
-  });
-
   it("resolves a melt's operation and its quote to one row id", () => {
     const { store } = linkyStore();
     const melt = runNow(

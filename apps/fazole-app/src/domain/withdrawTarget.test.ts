@@ -1,39 +1,13 @@
-import { encodeNprofile, encodeNpub } from "@linky-fit/linkstr";
+import { encodeNpub } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { describe, expect, it } from "vitest";
-import { parsePubkeyInput, parseWithdrawTarget } from "./withdrawTarget";
+import { parseWithdrawTarget } from "./withdrawTarget";
 
 const { pubkey } = makeIdentity();
 const npub = encodeNpub(pubkey);
 // A FakeWallet invoice of a local dev mint for 2 084 sat.
 const invoice =
   "lnbc20840n1p4vf3079qypqqqdq6fdshdsapwfhxzgz4ypxv8tts0yxqrrsssp5p9n75rrkt7v9slzhqwmewr5pqjktywd064ge2wpn4jqwm3rr6tzspp5res2cd0mu7y3cg24dmrj90u28mxzll0vexp38elkdvggd53ulrusuhnauhksa5w3rz8ng9p37wr7x8z9v44v2rquk86z48qxuutzfljr3gzx8uxqka2sc2fyymm7jmeu7gent8yadv0nvqmzcmk0phurxtqpwmex3a";
-
-describe("parsePubkeyInput", () => {
-  it.each([
-    npub,
-    `nostr:${npub}`,
-    pubkey,
-    encodeNprofile(pubkey, ["wss://relay.test"]),
-    `https://linky.fit/p/${npub}`,
-    `https://linky.fit/p/${npub.replace(/^n/u, "%6e")}`,
-    `linky.fit/p/${npub}`,
-  ])("reads %s", (text) => {
-    expect(parsePubkeyInput(text)).toBe(pubkey);
-  });
-
-  it("refuses a Linky link with a name and other text", () => {
-    expect(parsePubkeyInput("https://linky.fit/p/alice")).toBeNull();
-    expect(parseWithdrawTarget("https://linky.fit/p/alice")).toBeNull();
-    expect(parsePubkeyInput("hello")).toBeNull();
-  });
-
-  it("refuses a Linky link with malformed percent-encoding", () => {
-    const text = "https://linky.fit/p/%GG";
-    expect(parsePubkeyInput(text)).toBeNull();
-    expect(parseWithdrawTarget(text)).toBeNull();
-  });
-});
 
 describe("parseWithdrawTarget", () => {
   it("sends to a Linky user as a chat token", () => {

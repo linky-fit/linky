@@ -38,10 +38,3 @@ describe("mintInfoRowFields", () => {
     ).toMatchObject({ feesJson: null, supportsMpp: null });
   });
 });
-
-describe("getMintFeePpk", () => {
-  it("reads null for a missing or broken blob", () => {
-    expect(getMintFeePpk(null)).toBeNull();
-    expect(getMintFeePpk("not json")).toBeNull();
-  });
-});

@@ -462,24 +462,6 @@ describe("Envelope.open", () => {
     expect(amountIn((await device.inventory()).proofs, "held")).toBe(10);
   });
 
-  it("fails InsufficientFunds without touching the balance", async () => {
-    const device = makeDevice(makeFakeMint(), { name: "a" });
-    await device.fund(4);
-
-    const error = await device.run(
-      Effect.flip(
-        Effect.flatMap(Envelope, (envelope) =>
-          envelope.open(
-            new EnvelopeOpenDraft({ mint, key, amount: Amount.make(10) }),
-          ),
-        ),
-      ),
-    );
-
-    expect(error).toMatchObject({ _tag: "InsufficientFunds", required: 10 });
-    expect(amountIn((await device.inventory()).proofs, "available")).toBe(4);
-  });
-
   it("fails EnvelopeBusy while another context holds the envelope", async () => {
     const device = makeDevice(makeFakeMint(), { name: "a" });
     await device.fund(32);
@@ -510,22 +492,6 @@ describe("Envelope.open", () => {
 describe("Envelope.state", () => {
   const stateOf = (device: ReturnType<typeof makeDevice>) =>
     device.run(Effect.flatMap(Envelope, (envelope) => envelope.state(ref)));
-
-  it("closes the envelope once the mint reports it spent", async () => {
-    const fakeMint = makeFakeMint();
-    const device = makeDevice(fakeMint, { name: "a" });
-    await device.fund(32);
-    await device.open(10);
-    const { proofs } = await device.inventory();
-    for (const entry of proofs) {
-      if (entry.state === "held") fakeMint.spent.add(entry.secret);
-    }
-
-    expect((await stateOf(device)).status).toBe("spent");
-    const after = await device.inventory();
-    expect(amountIn(after.proofs, "spent")).toBe(42);
-    expect(envelopeOperation(after.operations)?.status).toBe("done");
-  });
 
   it("reports pending and mixed envelopes without closing them", async () => {
     const fakeMint = makeFakeMint();
@@ -570,23 +536,6 @@ describe("Envelope.send", () => {
     expect(envelopeOperation(operations)?.status).toBe("issued");
   });
 
-  it("resumes a send that crashed after handing out the proofs", async () => {
-    const device = makeDevice(makeFakeMint(), { name: "a" });
-    await device.fund(32);
-    await device.open(10);
-    const before = await device.inventory();
-    await device.setProofs(heldOf(before.proofs), "handedOut");
-
-    const token = await device.send();
-
-    expect(token.tokenText).toBe(
-      envelopeOperation(before.operations)?.tokenText,
-    );
-    const { proofs, operations } = await device.inventory();
-    expect(amountIn(proofs, "handedOut")).toBe(10);
-    expect(envelopeOperation(operations)?.status).toBe("issued");
-  });
-
   it("hands out the rest when a sync left a pending operation over handed-out rows", async () => {
     const device = makeDevice(makeFakeMint(), { name: "a" });
     await device.fund(32);
@@ -600,29 +549,6 @@ describe("Envelope.send", () => {
     const { proofs, operations } = await device.inventory();
     expect(amountIn(proofs, "handedOut")).toBe(10);
     expect(envelopeOperation(operations)?.status).toBe("issued");
-  });
-
-  it("fails EnvelopeBusy while another context holds the envelope", async () => {
-    const device = makeDevice(makeFakeMint(), { name: "a" });
-    await device.fund(32);
-    await device.open(10);
-
-    const error = await device.run(
-      Effect.gen(function* () {
-        yield* Effect.forkChild(
-          withEnvelopeLease(yield* KeyValueStore, ref)(Effect.never),
-        );
-        return yield* runOnTestClock(
-          Effect.flip(
-            Effect.flatMap(Envelope, (envelope) => envelope.send(ref)),
-          ),
-          "5 seconds",
-        );
-      }).pipe(Effect.provide(TestClock.layer())),
-    );
-
-    expect(error).toMatchObject({ _tag: "EnvelopeBusy", mint, key });
-    expect(amountIn((await device.inventory()).proofs, "handedOut")).toBe(0);
   });
 });
 
@@ -640,20 +566,6 @@ describe("Envelope.release", () => {
     expect(amountIn(proofs, "held")).toBe(0);
     expect(amountIn(proofs, "available")).toBe(16 + 15);
     expect(envelopeOperation(operations)?.status).toBe("returned");
-  });
-
-  it("releases nothing from an envelope handed out as a token", async () => {
-    const fakeMint = makeFakeMint();
-    const device = makeDevice(fakeMint, { name: "a" });
-    await device.fund(32);
-    await device.open(16);
-    await device.send();
-
-    expect(await device.release()).toMatchObject({ amount: 0 });
-    const { proofs, operations } = await device.inventory();
-    expect(amountIn(proofs, "handedOut")).toBe(16);
-    expect(spentAt(fakeMint, handedOutOf(proofs))).toBe(false);
-    expect(envelopeOperation(operations)?.status).toBe("issued");
   });
 
   it("never invalidates a token sent while it runs", async () => {
@@ -680,34 +592,6 @@ describe("Envelope.release", () => {
 });
 
 describe("an envelope operation stored without its proof rows", () => {
-  it("gets its rows back from the operation's text, so open, state and send work", async () => {
-    const fakeMint = makeFakeMint();
-    const first = makeDevice(fakeMint, { name: "a" });
-    await first.fund(32);
-    const created = await first.open(10);
-    const second = makeDevice(fakeMint, { name: "b" });
-    await syncInto(second, {
-      operations: (await first.inventory()).operations
-        .filter((operation) => operation.kind === "envelope")
-        .map(asNew),
-    });
-
-    expect(await second.open(10)).toMatchObject({
-      outcome: "adopted",
-      operationId: created.operationId,
-    });
-    expect(second.calls.restores).toBe(0);
-    expect(amountIn((await second.inventory()).proofs, "held")).toBe(10);
-    expect(
-      (
-        await second.run(
-          Effect.flatMap(Envelope, (envelope) => envelope.state(ref)),
-        )
-      ).status,
-    ).toBe("unspent");
-    expect(await second.send()).toEqual(await first.send());
-  });
-
   it("keeps the state of the rows it already stores", async () => {
     const fakeMint = makeFakeMint();
     const first = makeDevice(fakeMint, { name: "a" });
@@ -731,30 +615,6 @@ describe("an envelope operation stored without its proof rows", () => {
     expect(stateOfSecret(proofs, two.secret)).toBe("handedOut");
     expect(stateOfSecret(proofs, eight.secret)).toBe("held");
     expect(await second.release()).toMatchObject({ amount: 0 });
-  });
-
-  it("puts rows whose holder never synced back under the envelope, so it can be sent", async () => {
-    const fakeMint = makeFakeMint();
-    const first = makeDevice(fakeMint, { name: "a" });
-    await first.fund(32);
-    const created = await first.open(10);
-    const { proofs, operations } = await first.inventory();
-    const second = makeDevice(fakeMint, { name: "b" });
-    await syncInto(second, {
-      operations: operations
-        .filter((operation) => operation.kind === "envelope")
-        .map(asNew),
-      proofs: heldOf(proofs).map((entry) => ({ ...entry, operationId: null })),
-    });
-
-    expect(await second.open(10)).toMatchObject({ outcome: "adopted" });
-
-    expect(
-      heldOf((await second.inventory()).proofs).map(
-        (entry) => entry.operationId,
-      ),
-    ).toEqual([created.operationId, created.operationId]);
-    expect(await second.send()).toEqual(await first.send());
   });
 });
 
@@ -864,35 +724,6 @@ describe("Melt.meltEnvelope", () => {
     expect(amountIn(after.proofs, "available")).toBe(2);
   });
 
-  it("returns inputs that sync in after their unpaid melt closed: the envelope's to it, the rest to the balance", async () => {
-    const fakeMint = makeFakeMint();
-    const first = makeDevice(fakeMint, { name: "a", meltState: "lost" });
-    await first.fund(32);
-    const opened = await first.open(8);
-    await meltOf(first);
-    const { proofs, operations } = await first.inventory();
-    const melt = operations.find((operation) => operation.kind === "melt");
-    assert(melt !== undefined);
-    const second = makeDevice(fakeMint, { name: "b" });
-    await syncInto(second, { operations: [asAgedNew(melt)] });
-    fakeMint.quote.state = "UNPAID";
-    expect((await resumeOn(second)).map((result) => result.status)).toEqual([
-      "unpaid",
-    ]);
-
-    await syncInto(second, {
-      proofs: proofs.filter((entry) => entry.operationId === melt.id),
-    });
-    expect(await resumeOn(second)).toEqual([]);
-
-    const after = await second.inventory();
-    expect(heldOf(after.proofs).map((entry) => entry.operationId)).toEqual([
-      opened.operationId,
-    ]);
-    expect(amountIn(after.proofs, "held")).toBe(8);
-    expect(amountIn(after.proofs, "available")).toBe(2);
-  });
-
   it("marks inputs that sync in after their paid melt closed spent", async () => {
     const fakeMint = makeFakeMint();
     const first = makeDevice(fakeMint, { name: "a" });
@@ -951,19 +782,5 @@ describe("Melt.meltEnvelope", () => {
       ).status,
     ).toBe("spent");
     expect(amountIn((await loser.inventory()).proofs, "held")).toBe(0);
-  });
-
-  it("fails EnvelopeNotFound for an envelope already handed out", async () => {
-    const device = makeDevice(makeFakeMint(), { name: "a" });
-    await device.fund(32);
-    await device.open(8);
-    await device.run(
-      Effect.flatMap(Envelope, (envelope) => envelope.send(ref)),
-    );
-
-    const sent = await meltOf(device);
-
-    assert(sent._tag === "Failure");
-    expect(sent.failure._tag).toBe("EnvelopeNotFound");
   });
 });

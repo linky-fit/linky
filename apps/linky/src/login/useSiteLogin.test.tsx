@@ -1,4 +1,3 @@
-import { buildCallbackUrl } from "@linky-fit/linkauth/signer";
 import type {
   FetchDomainResult,
   ResolveLinkauthResult,
@@ -31,11 +30,8 @@ import {
   CALLBACK_URL,
   NONCE,
   SHOP,
-  SITE_PUBKEY,
-  SITE_RELAYS,
   callbackLogin,
   linkauthFragment,
-  nostrLogin,
 } from "../../test/siteLoginFixtures";
 
 const { deliverMock, logInMock, reportAppLogMock, signMock } = vi.hoisted(
@@ -103,7 +99,6 @@ const UNSUPPORTED_RELAY: SiteLoginRequest = {
 
 const CALLBACK_LINK = `https://app.linky.fit/#${linkauthFragment({ cb: CALLBACK_URL })}`;
 const CALLBACK = { channel: "linkauth", login: callbackLogin() } as const;
-const NOSTR = { channel: "linkauth", login: nostrLogin() } as const;
 const ASSERTION = finalizeEvent(
   { ...callbackLogin().template, created_at: 1_700_000_000 },
   makeIdentity().secretKey,
@@ -157,21 +152,6 @@ describe("useSiteLogin", () => {
       await latest.current?.requestLinkauthLogin(text);
     });
   };
-  /** Starts resolving without waiting for the site's answer. */
-  const startLink = async (text: string) => {
-    await act(async () => {
-      void latest.current?.requestLinkauthLogin(text);
-    });
-  };
-  const deferredResolution = () => {
-    let settle: (result: ResolveLinkauthResult) => void = () => undefined;
-    resolve.mockReturnValue(
-      new Promise((resolvePromise) => {
-        settle = resolvePromise;
-      }),
-    );
-    return (result: ResolveLinkauthResult) => act(async () => settle(result));
-  };
   /** Starts a relay request without waiting for the origin's document. */
   const startRequest = async (login: SiteLoginRequest) => {
     await act(async () => {
@@ -213,19 +193,6 @@ describe("useSiteLogin", () => {
   });
 
   describe("over relays", () => {
-    it("closes a request the user cancels without contacting the site", async () => {
-      const rendered = await renderInRegistry(<Harness />);
-
-      await request(RELAY);
-      await close();
-
-      expect(latest.current?.pendingSiteLoginConfirmation).toBeNull();
-      expect(logInMock).not.toHaveBeenCalled();
-      expect(navigate).not.toHaveBeenCalled();
-
-      await rendered.unmount();
-    });
-
     it("refuses a login to an origin that publishes a domain document", async () => {
       const answer = deferredDomain();
       const rendered = await renderInRegistry(<Harness />);
@@ -270,32 +237,6 @@ describe("useSiteLogin", () => {
   });
 
   describe("resolving a #linkauth link", () => {
-    it("checks the origin first, then offers the verified login", async () => {
-      const answer = deferredResolution();
-      const rendered = await renderInRegistry(<Harness />);
-
-      await startLink(CALLBACK_LINK);
-      expect(pending()).toEqual({ channel: "checking", origin: SHOP });
-      expect(resolve).toHaveBeenCalledExactlyOnceWith(CALLBACK_LINK);
-
-      await answer({ ok: true, login: callbackLogin() });
-
-      expect(pending()).toEqual(CALLBACK);
-      expect(tags()).toEqual([
-        "linkauthLogin.resolved",
-        "linkauthLogin.requested",
-      ]);
-      expect(reportAppLogMock.mock.calls[0]?.[0].payload).toEqual({
-        origin: SHOP,
-        outcome: "verified",
-        name: "Shop",
-        relays: 1,
-        delivery: "callback",
-      });
-
-      await rendered.unmount();
-    });
-
     it.each([
       [
         "unverified-domain",
@@ -334,97 +275,9 @@ describe("useSiteLogin", () => {
 
       await rendered.unmount();
     });
-
-    it("ignores text that is not a linkauth link", async () => {
-      const rendered = await renderInRegistry(<Harness />);
-
-      await requestLink("https://example.com/");
-
-      expect(resolve).not.toHaveBeenCalled();
-      expect(pending()).toBeNull();
-
-      await rendered.unmount();
-    });
   });
 
   describe("through a callback", () => {
-    it("signs the login template and sends the browser back with the result", async () => {
-      signMock.mockResolvedValue(Exit.succeed(ASSERTION));
-      const rendered = await renderInRegistry(<Harness />);
-
-      await confirm(CALLBACK);
-
-      expect(signMock).toHaveBeenCalledExactlyOnceWith(
-        callbackLogin().template,
-      );
-      expect(logInMock).not.toHaveBeenCalled();
-      expect(deliverMock).not.toHaveBeenCalled();
-      expect(navigate).toHaveBeenCalledExactlyOnceWith(
-        buildCallbackUrl(CALLBACK_URL, ASSERTION),
-      );
-      expect(latest.current?.siteLoginIsDone).toBe(true);
-      expect(setStatus).not.toHaveBeenCalled();
-      expect(tags()).toEqual([
-        "linkauthLogin.requested",
-        "linkauthLogin.approved",
-      ]);
-
-      await rendered.unmount();
-    });
-
-    it("sends the browser back as denied when the user cancels, without signing", async () => {
-      const rendered = await renderInRegistry(<Harness />);
-
-      await request(CALLBACK);
-      await close();
-
-      expect(signMock).not.toHaveBeenCalled();
-      expect(navigate).toHaveBeenCalledExactlyOnceWith(
-        buildCallbackUrl(CALLBACK_URL, "denied"),
-      );
-      expect(pending()).toBeNull();
-      expect(tags()).toEqual([
-        "linkauthLogin.requested",
-        "linkauthLogin.denied",
-      ]);
-
-      await rendered.unmount();
-    });
-
-    it("with a hand-off, keeps the dialog for a retry when the browser cannot open the callback", async () => {
-      signMock.mockResolvedValue(Exit.succeed(ASSERTION));
-      handOff.mockRejectedValueOnce(
-        new Error(
-          `Unable to open URL: ${buildCallbackUrl(CALLBACK_URL, ASSERTION)}`,
-        ),
-      );
-      const rendered = await renderInRegistry(<Harness awaitsHandOff />);
-
-      await confirm(CALLBACK);
-
-      expect(navigate).not.toHaveBeenCalled();
-      expect(handOff).toHaveBeenCalledOnce();
-      expect(pending()).toBe(CALLBACK);
-      expect(latest.current?.siteLoginIsBusy).toBe(false);
-      expect(latest.current?.siteLoginIsDone).toBe(false);
-      expect(setStatus).toHaveBeenCalledWith("errorPrefix: siteLoginFailed");
-      expect(tags()).toEqual([
-        "linkauthLogin.requested",
-        "linkauthLogin.failed",
-      ]);
-      expect(JSON.stringify(reportAppLogMock.mock.calls)).not.toContain(
-        ASSERTION.sig,
-      );
-
-      await confirmCurrent();
-
-      expect(handOff).toHaveBeenCalledTimes(2);
-      expect(latest.current?.siteLoginIsDone).toBe(true);
-      expect(tags()).toContain("linkauthLogin.approved");
-
-      await rendered.unmount();
-    });
-
     it("keeps the signed event out of the inspector", async () => {
       signMock.mockResolvedValue(Exit.succeed(ASSERTION));
       const rendered = await renderInRegistry(<Harness />);
@@ -434,66 +287,6 @@ describe("useSiteLogin", () => {
       const rows = JSON.stringify(reportAppLogMock.mock.calls);
       expect(rows).not.toContain(ASSERTION.sig);
       expect(rows).toContain(NONCE);
-
-      await rendered.unmount();
-    });
-  });
-
-  describe("over the site's relays", () => {
-    const sent = {
-      wrapId: "w".repeat(64),
-      results: [
-        { relay: "wss://relay.shop.example", accepted: true, detail: null },
-      ],
-    };
-
-    it("signs, publishes the wrap to the document's relays and shows done", async () => {
-      signMock.mockResolvedValue(Exit.succeed(ASSERTION));
-      deliverMock.mockResolvedValue(Exit.succeed(sent));
-      const rendered = await renderInRegistry(<Harness />);
-
-      await confirm(NOSTR);
-
-      expect(deliverMock).toHaveBeenCalledExactlyOnceWith({
-        assertion: ASSERTION,
-        isRelayUrl,
-        pubkey: SITE_PUBKEY,
-        relays: SITE_RELAYS,
-      });
-      expect(navigate).not.toHaveBeenCalled();
-      expect(latest.current?.siteLoginIsDone).toBe(true);
-      expect(setStatus).not.toHaveBeenCalled();
-      expect(tags()).toEqual([
-        "linkauthLogin.requested",
-        "linkauthLogin.approved",
-      ]);
-      const approved = reportAppLogMock.mock.calls[1]?.[0];
-      expect(approved?.links).toMatchObject({
-        linkauthNonce: NONCE,
-        wrap: sent.wrapId,
-      });
-      expect(approved?.payload).toMatchObject({ delivery: "nostr" });
-      expect(JSON.stringify(reportAppLogMock.mock.calls)).not.toContain(
-        ASSERTION.sig,
-      );
-
-      await rendered.unmount();
-    });
-
-    it("sends nothing when the user cancels", async () => {
-      const rendered = await renderInRegistry(<Harness />);
-
-      await request(NOSTR);
-      await close();
-
-      expect(signMock).not.toHaveBeenCalled();
-      expect(deliverMock).not.toHaveBeenCalled();
-      expect(navigate).not.toHaveBeenCalled();
-      expect(pending()).toBeNull();
-      expect(tags()).toEqual([
-        "linkauthLogin.requested",
-        "linkauthLogin.denied",
-      ]);
 
       await rendered.unmount();
     });

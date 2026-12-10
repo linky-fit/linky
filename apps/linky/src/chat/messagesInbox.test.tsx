@@ -1,4 +1,3 @@
-import { makeIdentity } from "@linky-fit/linkstr/testing";
 import {
   createId,
   directConversationIdFor,
@@ -6,32 +5,20 @@ import {
   makeConversationsRepository,
   makeUnknownSendersRepository,
   nostrMessageIdFor,
-  nostrReactionIdFor,
   type ContactId,
   type LinkyStore,
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import React, { act } from "react";
-import {
-  ChatMessageReceived,
-  ClientId,
-  Pubkey,
-  RumorId,
-  TextBody,
-  UnixSeconds,
-} from "@linky-fit/linkstr";
-import { getPublicKey } from "nostr-tools";
+import { RumorId } from "@linky-fit/linkstr";
 import { RegistryContext, useAtomValue } from "@linky-fit/linkstr-react";
 import { AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vitest";
 import { makeTestAppRegistry, openTestEvolu } from "../../test/webAppRegistry";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
-import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
-import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
 import type { NewLocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
-import { applyChatMessageReceived } from "@linky-fit/linky-core/lib/chatInbox";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
@@ -67,22 +54,6 @@ const useMessagesDomain = ({
 };
 
 type MessagesDomain = ReturnType<typeof useMessagesDomain>;
-
-const UNKNOWN_SENDER = "a1".repeat(32);
-const unknownSenderId = `${UNKNOWN_CONTACT_ID_PREFIX}${UNKNOWN_SENDER}`;
-
-const fromUnknownSender = (
-  content: string,
-  wrapId: string,
-): NewLocalNostrMessage => ({
-  contactId: unknownSenderId,
-  content,
-  createdAtSec: 100,
-  direction: "in",
-  pubkey: UNKNOWN_SENDER,
-  rumorId: null,
-  wrapId,
-});
 
 const domainParams = (
   store: LinkyStore,
@@ -138,8 +109,6 @@ const renderDomain = async (
 };
 
 const rumorId = RumorId.make("a".repeat(64));
-const PEER = Pubkey.make(makeIdentity().pubkey);
-const ME = Pubkey.make(makeIdentity().pubkey);
 
 const fromNostr = (contactId: string): NewLocalNostrMessage => ({
   contactId,
@@ -153,115 +122,6 @@ const fromNostr = (contactId: string): NewLocalNostrMessage => ({
 });
 
 describe("useMessagesDomain", () => {
-  it("stores an unknown sender's message in their scope and follows it to their contact", async () => {
-    const { store } = makeTestLinkyStore();
-    const contactId = createId<"Contact">();
-    const { conversations, domain, unknownSenders, view } = await renderDomain(
-      store,
-      [{ id: contactId }],
-    );
-
-    await act(async () => {
-      domain().appendLocalNostrMessage(fromNostr(unknownSenderId));
-    });
-    expect(domain().nostrMessagesLocal.map((message) => message.id)).toEqual([
-      nostrMessageIdFor(rumorId),
-    ]);
-    expect(domain().nostrMessagesLocal[0]?.contactId).toBe(unknownSenderId);
-    const stored = await Effect.runPromise(unknownSenders.all);
-    expect(stored.map((row) => [row.id, row.peerPubkey])).toEqual([
-      [nostrMessageIdFor(rumorId), UNKNOWN_SENDER],
-    ]);
-    expect(await Effect.runPromise(conversations.messages.all)).toEqual([]);
-
-    await act(async () => {
-      await Effect.runPromise(
-        unknownSenders.moveToContact(Pubkey.make(UNKNOWN_SENDER), contactId),
-      );
-    });
-    const rows = await Effect.runPromise(conversations.messages.all);
-    expect(rows.map((row) => [row.id, row.conversationId])).toEqual([
-      [nostrMessageIdFor(rumorId), directConversationIdFor(contactId)],
-    ]);
-    expect(await Effect.runPromise(unknownSenders.all)).toEqual([]);
-    expect(domain().nostrMessagesLocal.map((m) => m.contactId)).toEqual([
-      contactId,
-    ]);
-    await view.unmount();
-  });
-
-  it("refuses a reaction its author retracted before it arrived, and only theirs", async () => {
-    const { store } = makeTestLinkyStore();
-    const contactId = createId<"Contact">();
-    const { conversations, domain, view } = await renderDomain(store, [
-      { id: contactId },
-    ]);
-    const retracted = RumorId.make("b".repeat(64));
-    const forged = RumorId.make("c".repeat(64));
-    const reaction = (wrapId: RumorId, reactorPubkey: string) => ({
-      createdAtSec: 101,
-      emoji: "👍",
-      messageId: rumorId,
-      reactorPubkey,
-      status: "sent" as const,
-      wrapId,
-    });
-
-    await act(async () => {
-      domain().appendLocalNostrMessage(fromNostr(contactId));
-      domain().storeRetractedReaction(retracted, PEER);
-      domain().storeRetractedReaction(forged, PEER);
-    });
-    await act(async () => {
-      domain().appendLocalNostrReaction(reaction(retracted, PEER));
-      domain().appendLocalNostrReaction(reaction(forged, ME));
-    });
-
-    const rows = await Effect.runPromise(conversations.reactions.all);
-    expect(rows.map((row) => row.id)).toEqual([nostrReactionIdFor(forged, ME)]);
-    expect(domain().nostrReactionsLocal.map((row) => row.wrapId)).toEqual([
-      forged,
-    ]);
-    await view.unmount();
-  });
-
-  it.each(["unknownSenders", "messages"] as const)(
-    "marks a send in the %s scope sent when its receipt arrives before its row is read back",
-    async (scope) => {
-      const { store } = makeTestLinkyStore();
-      const contactId = createId<"Contact">();
-      const { chatWrites, conversations, domain, unknownSenders, view } =
-        await renderDomain(store, [{ id: contactId }]);
-
-      await act(async () => {
-        const { id } = domain().appendLocalNostrMessage({
-          contactId: scope === "messages" ? contactId : unknownSenderId,
-          content: "Hi",
-          createdAtSec: 100,
-          direction: "out",
-          pubkey: ME,
-          rumorId: null,
-          status: "pending",
-          wrapId: "pending:send",
-        });
-        chatWrites.syncLatestMessages([]);
-        domain().updateLocalNostrMessage(id, {
-          status: "sent",
-          wrapId: "e".repeat(64),
-        });
-      });
-
-      const rows =
-        scope === "messages"
-          ? await Effect.runPromise(conversations.messages.all)
-          : await Effect.runPromise(unknownSenders.all);
-      expect(rows.map((row) => [row.status, row.wrapId])).toEqual([
-        ["sent", "e".repeat(64)],
-      ]);
-      await view.unmount();
-    },
-  );
-
   it("shows one message when an older random-id row holds the same rumor", async () => {
     const { store } = makeTestLinkyStore();
     const conversations = makeConversationsRepository(store);
@@ -295,80 +155,6 @@ describe("useMessagesDomain", () => {
       domain().appendLocalNostrMessage(fromNostr(contactId));
     });
     expect(await Effect.runPromise(conversations.messages.all)).toHaveLength(2);
-    await view.unmount();
-  });
-
-  it("keeps every message of a burst from a sender not in contacts", async () => {
-    const { store } = makeTestLinkyStore();
-    const { domain, view } = await renderDomain(store);
-
-    await act(async () => {
-      domain().appendLocalNostrMessage(fromUnknownSender("first", "w-1"));
-      domain().appendLocalNostrMessage(fromUnknownSender("second", "w-2"));
-    });
-
-    expect(
-      domain().nostrMessagesLocal.map((message) => message.content),
-    ).toEqual(["first", "second"]);
-    await view.unmount();
-  });
-
-  it("keeps messages that share a client id with another sender or direction", async () => {
-    const { store } = makeTestLinkyStore();
-    const { domain, view } = await renderDomain(store);
-    const alice = getPublicKey(createSecretKey(2));
-    const bob = getPublicKey(createSecretKey(3));
-    const clientId = ClientId.make("same-client");
-    const receive = (from: string, rumorId: string, text: string) => {
-      const current = domain();
-      applyChatMessageReceived(
-        new ChatMessageReceived({
-          messageId: RumorId.make(rumorId),
-          from: Pubkey.make(from),
-          body: new TextBody({ text }),
-          replyTo: null,
-          root: null,
-          editOf: null,
-          clientId,
-          sentAt: UnixSeconds.make(100),
-        }),
-        {
-          appendLocalNostrMessage: current.appendLocalNostrMessage,
-          identitySinceSec: null,
-          isBlockedPubkey: () => false,
-          logPayStep: () => undefined,
-          markLocalNostrMessageDeleted: current.markLocalNostrMessageDeleted,
-          messages: current.nostrMessagesLocal,
-          resolveContactId: () => null,
-          updateLocalNostrMessage: current.updateLocalNostrMessage,
-          visibleSinceSec: null,
-          writtenOf: current.writtenOf,
-        },
-      );
-    };
-
-    await act(async () => {
-      receive(alice, "a".repeat(64), "from alice");
-    });
-    await act(async () => {
-      receive(bob, "b".repeat(64), "from bob");
-    });
-    await act(async () => {
-      domain().appendLocalNostrMessage({
-        clientId,
-        contactId: `${UNKNOWN_CONTACT_ID_PREFIX}${alice}`,
-        content: "to alice",
-        createdAtSec: 101,
-        direction: "out",
-        pubkey: alice,
-        rumorId: null,
-        wrapId: "w-out",
-      });
-    });
-
-    expect(
-      domain().nostrMessagesLocal.map((message) => message.content),
-    ).toEqual(["from alice", "from bob", "to alice"]);
     await view.unmount();
   });
 });

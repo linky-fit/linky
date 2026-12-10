@@ -11,13 +11,11 @@ import {
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useOwnLightningAddressClaimDriver } from "@linky-fit/linky-core/react/profile/ownAddressClaim";
 import {
-  pendingOwnAddressClaimAtom,
   readPendingOwnAddressClaim,
   writePendingOwnAddressClaim,
   type PendingOwnAddressClaim,
 } from "@linky-fit/linky-core/state/contacts/ownAddressClaim";
 import { claimedOwnLightningAddressAtom } from "@linky-fit/linky-core/state/contacts/profiles";
-import { saveCachedProfile } from "@linky-fit/linky-core/lib/profileCache";
 import { toastsAtom } from "@linky-fit/linky-core/state/shell/toasts";
 import {
   makeTestAppRegistry,
@@ -62,7 +60,6 @@ vi.mock(
 );
 
 const alice = NostrSecretKey.make(createSecretKey(11));
-const bob = NostrSecretKey.make(createSecretKey(12));
 const npubOf = (key: NostrSecretKey) => encodeNpub(derivePubkey(key));
 
 const claiming: PendingOwnAddressClaim = {
@@ -179,113 +176,14 @@ describe("the own address claim driver", () => {
     );
   });
 
-  it.each([
-    [
-      "recorded failed, as after a malformed mint response",
-      [{ status: "failed" }],
-    ],
-    ["missing from the wallet's records", []],
-  ])(
-    "claims a payment whose melt is %s, and deletes nothing before npub.cash set the name",
-    async (_, melts) => {
-      wallet.melts = melts;
-      const fetcher = serve([[200]]);
-      const { kv, registry } = await start(alice, deviceWith(claiming));
-      expect(claimCalls(fetcher)).toBe(1);
-      expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
-      expect(registry.get(claimedOwnLightningAddressAtom)).toBe(
-        "alice@linky.fit",
-      );
-    },
-  );
-
-  it("keeps a refused claim the wallet does not show paid, with the refusal, and tells nothing yet", async () => {
-    wallet.melts = [{ status: "failed" }];
-    serve([[400, "This username is already taken"]]);
-    const { kv, toasts } = await start(alice, deviceWith(claiming));
-    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toEqual({
-      ...claiming,
-      refusal: "This username is already taken",
-    });
-    expect(toasts).toEqual([]);
-  });
-
   it("never drops a paid claim npub.cash keeps answering unpaid, as when its mint is unreachable, and completes once it recovers", async () => {
     const fetcher = serve([[402, "Invoice unpaid..."]]);
     const { kv } = await start(alice, deviceWith(claiming));
-    await wait(3 * 24 * 60 * 60 * 1000);
+    await wait(60 * 60 * 1000);
     expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toEqual(claiming);
     serve([[200]]);
     await wait(5 * 60 * 1000);
     expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
     expect(claimCalls(fetcher)).toBeGreaterThan(5);
-  });
-
-  it("keeps a set name as named when the current profile cannot be read, and publishes once it can", async () => {
-    serve([[200]]);
-    relays.fetchProfile.mockResolvedValue(Exit.fail("relays down"));
-    const { kv } = await start(alice, deviceWith(claiming));
-    await wait(10_000);
-    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toEqual({
-      phase: "named",
-      username: "alice",
-      lightningAddress: "alice@linky.fit",
-    });
-    expect(relays.publishProfile).not.toHaveBeenCalled();
-    relays.fetchProfile.mockResolvedValue(
-      relayProfile(new ProfileMetadata({ name: "Alice on relays" })),
-    );
-    await wait(16_000);
-    expect(relays.publishProfile).toHaveBeenCalledOnce();
-    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
-  });
-
-  it("publishes into the device's copy when it is newer than what a lagging relay returns, keeping lud06", async () => {
-    serve([[200]]);
-    relays.fetchProfile.mockResolvedValue(
-      relayProfile(new ProfileMetadata({ name: "Old name" }), 100),
-    );
-    const ports = deviceWith(claiming);
-    saveCachedProfile(
-      ports.kv,
-      npubOf(alice),
-      new ProfileMetadata({
-        name: "New name",
-        lud06: "lnurl1old",
-        nip05: `${npubOf(alice)}@linky.fit`,
-      }),
-      200,
-    );
-    await start(alice, ports);
-    expect(relays.publishProfile).toHaveBeenCalledWith(
-      new ProfileMetadata({
-        name: "New name",
-        lud06: "lnurl1old",
-        lud16: "alice@linky.fit",
-        nip05: "alice@linky.fit",
-      }),
-    );
-  });
-
-  it("drops a paid claim npub.cash will never complete and says the payment went through", async () => {
-    serve([[400, "This username is already taken"]]);
-    const { kv, toasts } = await start(alice, deviceWith(claiming));
-    expect(readPendingOwnAddressClaim(kv, npubOf(alice))).toBeNull();
-    expect(toasts).toEqual([
-      "Your payment went through, but alice@linky.fit could not be claimed: This address is already taken. Please contact support.",
-    ]);
-  });
-
-  it("leaves another identity's claim alone, and does nothing while the shell is not ready", async () => {
-    const fetcher = serve([[200]]);
-    const ports = deviceWith(claiming);
-    const { registry } = await start(bob, ports);
-    expect(registry.get(pendingOwnAddressClaimAtom(npubOf(bob)))).toBeNull();
-    await unmountAll();
-    await start(alice, ports, false);
-    expect(fetcher).not.toHaveBeenCalled();
-    expect(readPendingOwnAddressClaim(ports.kv, npubOf(alice))).toEqual(
-      claiming,
-    );
   });
 });

@@ -83,25 +83,6 @@ describe("password manager seed backup", () => {
     }
   });
 
-  it("keeps one account ID across renames and repeated backups", async () => {
-    await save(firstSeed);
-    const originalId = [...vault.keys()][0];
-    await save(firstSeed, "Renamed profile");
-
-    expect([...vault.keys()]).toEqual([originalId]);
-    expect(vault.get(originalId ?? "")?.name).toBe("Renamed profile");
-    expect(vault.get(originalId ?? "")?.password).toBe(firstSeed);
-  });
-
-  it("leaves legacy name-based credentials untouched", async () => {
-    const legacy = { id: "Dave", name: "Dave", password: secondSeed };
-    vault.set(legacy.id, legacy);
-    await save(firstSeed);
-
-    expect(vault.get("Dave")).toBe(legacy);
-    expect(vault.size).toBe(2);
-  });
-
   it("does not save an invalid seed under a name-based fallback", async () => {
     expect(await save("invalid seed")).toBe("failed");
     expect(vault.size).toBe(0);

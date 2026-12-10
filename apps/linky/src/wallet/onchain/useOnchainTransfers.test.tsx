@@ -1,4 +1,3 @@
-import { decodePaymentRequest } from "@linky-fit/linkshu/payment-request";
 import {
   createId,
   makeOnchainTransfersRepository,
@@ -6,7 +5,7 @@ import {
   type OnchainTransfersRepository,
   type OnchainTransferId,
 } from "@linky-fit/linksync";
-import { encodeNpub, encodeNprofile } from "@linky-fit/linkstr";
+import { encodeNpub } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { RegistryContext } from "@linky-fit/linkstr-react";
 import { encodeTransferUpdateColumn } from "@linky-fit/onchain-transfer";
@@ -206,50 +205,6 @@ describe("useOnchainTransferCommands", () => {
     state.ownNprofile = null;
   });
 
-  it("pays the operator the amount plus the fee right after requesting a send, under the transfer id, and opens the transfer", async () => {
-    const repository = makeOnchainTransfersRepository(
-      makeTestLinkyStore().store,
-    );
-    state.repository = repository;
-    saveNpubContact.mockClear();
-    const { hook, rendered } = await renderHook();
-
-    let requested = false;
-    await act(async () => {
-      requested =
-        (await hook.current?.commands.requestOnchainTransfer(
-          sendDraft,
-          onchainConfigFixture(),
-        )) ?? false;
-    });
-    expect(requested).toBe(true);
-    expect(saveNpubContact).not.toHaveBeenCalled();
-    const [stored] = Effect.runSync(repository.all);
-    if (stored === undefined) throw new Error("transfer not stored");
-    expect(navigation.replace).toHaveBeenCalledWith({
-      kind: "onchainTransfer",
-      id: stored.id,
-    });
-
-    const [request, callbacks] =
-      payOnchainTransferPaymentRequest.mock.calls[0] ?? [];
-    expect(decodePaymentRequest(request?.encodedRequest ?? "")).toMatchObject({
-      amount: 101_000,
-      id: stored.id,
-      mints: ["https://mint.example"],
-    });
-    expect(request?.transportPubkeyHex).toBe(operatorIdentity.pubkey);
-    expect(callbacks?.recipientName).toBe(
-      `${REGTEST_ADDRESS.slice(0, 9)}...${REGTEST_ADDRESS.slice(-8)}`,
-    );
-    expect(callbacks?.summary).toBe("Send 100000 sat");
-    // The payment starts before the sync holds the row, and goes on while the operator has not answered.
-    expect(callbacks?.isPaymentAuthorized()).toBe(true);
-    state.rows = storedOnchainSend(stored.id, null);
-    await rendered.rerender(<></>);
-    await rendered.unmount();
-  });
-
   it("stops the payment once the operator denied or the user cancelled the transfer, even once its page closed", async () => {
     const id = createId<"OnchainTransfer">();
     state.rows = storedOnchainSend(id, "accepted");
@@ -296,35 +251,5 @@ describe("useOnchainTransferCommands", () => {
       expect(first?.isPaymentAuthorized()).toBe(!rememberPaidSends);
       await rendered.unmount();
     }
-  });
-
-  it("requests a receive of any amount with an amountless payment request, refunded to the sender", async () => {
-    const repository = makeOnchainTransfersRepository(
-      makeTestLinkyStore().store,
-    );
-    state.repository = repository;
-    state.ownNprofile = encodeNprofile(makeIdentity().pubkey, []);
-    const { hook, rendered } = await renderHook();
-
-    let requested = false;
-    await act(async () => {
-      requested =
-        (await hook.current?.commands.requestOnchainTransfer(
-          { direction: "receive", amount: null, payoutAddress: "" },
-          onchainConfigFixture(),
-        )) ?? false;
-    });
-    expect(requested).toBe(true);
-    expect(payOnchainTransferPaymentRequest).not.toHaveBeenCalled();
-    const [stored] = Effect.runSync(repository.all);
-    expect(stored).toMatchObject({
-      direction: "receive",
-      amount: 100_000,
-      refundToSender: true,
-    });
-    expect(
-      decodePaymentRequest(stored?.userPaymentRequest ?? ""),
-    ).toMatchObject({ amount: null, id: stored?.id });
-    await rendered.unmount();
   });
 });

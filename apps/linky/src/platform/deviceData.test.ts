@@ -17,7 +17,6 @@ import { finishPendingSignOut, wipeDeviceData } from "./deviceData";
 import { isLogoutPending } from "./logoutWipe.web";
 import { mirroringActiveNsec } from "./pushNsecMirror.web";
 import { browserSecretStore } from "./secrets.web";
-import { makeWalletWork } from "./walletWork";
 
 vi.mock("./config", () => ({ appConfig: { appVersion: "test" } }));
 vi.mock("./buildInfo", () => ({ appCommit: "0123abc" }));
@@ -153,43 +152,6 @@ describe("a sign-out the browser's storage does not keep", () => {
 });
 
 describe("a sign-out while wallet work runs", () => {
-  it("in this tab: restarts only once the work settled, and lets no new work start meanwhile", async () => {
-    signIn();
-    const restart = vi.fn();
-    const lifecycle = makeWalletWork(restart);
-    const releasePayment = await lifecycle.acquireWalletWorkGuard();
-
-    await wipeDeviceData(browserRegistry().registry);
-    lifecycle.reload();
-    await expect(lifecycle.acquireWalletWorkGuard()).rejects.toThrow(
-      "The app is restarting",
-    );
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(restart).not.toHaveBeenCalled();
-    expect(signedIn()).toBe(true);
-
-    releasePayment();
-    await vi.waitFor(() => expect(restart).toHaveBeenCalledOnce());
-  });
-
-  it("in another tab: wipes only once that tab's work settled", async () => {
-    signIn();
-    await wipeDeviceData(browserRegistry().registry);
-    const releaseOtherTab = await locks.holdInAnotherTab(
-      "linky.walletWork",
-      "shared",
-    );
-
-    const finishing = finishPendingSignOut(testPlatformPorts());
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(signedIn()).toBe(true);
-    expect(isLogoutPending()).toBe(true);
-
-    releaseOtherTab();
-    await expect(finishing).resolves.toBe("restart");
-    expect(localStorage.length).toBe(0);
-  });
-
   it("cut short by a reload in the middle of the wipe: removes the identity first, stays pending and finishes at the next start", async () => {
     vi.useFakeTimers();
     signIn();

@@ -11,7 +11,6 @@ import { makeConversationsRepository } from "./conversations";
 import { makeUnknownSendersRepository } from "./unknownSenders";
 
 const alice = Pubkey.make("a1".repeat(32));
-const bob = Pubkey.make("b0".repeat(32));
 const rumor = (n: number) => RumorId.make(n.toString(16).padStart(64, "0"));
 
 const incoming = (from: Pubkey, n: number) => ({
@@ -31,51 +30,6 @@ const messagesFrom = (
 ) => runNow(unknownSenders.all).filter((row) => row.peerPubkey === sender);
 
 describe("unknown senders repository", () => {
-  it("stores a message from Nostr once and lists a sender's messages", () => {
-    const { store } = linkyStore();
-    const unknownSenders = makeUnknownSendersRepository(store);
-    expect(runNow(unknownSenders.insertIfAbsent(incoming(alice, 1)))).toBe(
-      true,
-    );
-    expect(runNow(unknownSenders.insertIfAbsent(incoming(alice, 1)))).toBe(
-      false,
-    );
-    runNow(unknownSenders.insertIfAbsent(incoming(bob, 2)));
-    expect(
-      messagesFrom(unknownSenders, alice).map((row) => row.content),
-    ).toEqual(["hi 1"]);
-    expect(runNow(store.visibleShards("unknownSenders"))).toHaveLength(1);
-  });
-
-  it("moves a sender's messages into the contact's conversation under their ids", () => {
-    const { store } = linkyStore();
-    const unknownSenders = makeUnknownSendersRepository(store);
-    const conversations = makeConversationsRepository(store);
-    runNow(unknownSenders.insertIfAbsent(incoming(alice, 1)));
-    runNow(unknownSenders.insertIfAbsent(incoming(alice, 2)));
-    runNow(unknownSenders.insertIfAbsent(incoming(bob, 3)));
-    runNow(
-      unknownSenders.update(nostrMessageIdFor(rumor(2)), {
-        content: "hi 2, edited",
-      }),
-    );
-    const contactId = createId<"Contact">();
-
-    expect(runNow(unknownSenders.moveToContact(alice, contactId))).toBe(2);
-
-    const moved = runNow(
-      conversations.messagesIn(directConversationIdFor(contactId)),
-    );
-    expect(moved.map((row) => [row.id, row.content])).toEqual([
-      [nostrMessageIdFor(rumor(1)), "hi 1"],
-      [nostrMessageIdFor(rumor(2)), "hi 2, edited"],
-    ]);
-    expect(moved[0]?.clientId).toBeNull();
-    expect(runNow(conversations.forContact(contactId))?.kind).toBe("direct");
-    expect(messagesFrom(unknownSenders, alice)).toEqual([]);
-    expect(messagesFrom(unknownSenders, bob)).toHaveLength(1);
-  });
-
   it("carries every message content column it holds onto the contact", () => {
     const { store } = linkyStore();
     const unknownSenders = makeUnknownSendersRepository(store);

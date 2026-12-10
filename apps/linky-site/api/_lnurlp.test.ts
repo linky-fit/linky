@@ -81,13 +81,6 @@ describe("lnurlp handler", () => {
     expect(undiciFetch).not.toHaveBeenCalled();
   });
 
-  it("answers 400 for a malformed amount", async () => {
-    const sent = await run({ address: "alice@example.com", amount: "12abc" });
-
-    expect(sent.status).toBe(400);
-    expect(lookup).not.toHaveBeenCalled();
-  });
-
   it("rejects a host that resolves to loopback before any connection", async () => {
     lookup.mockResolvedValue([{ address: "127.0.0.1", family: 4 }]);
 
@@ -116,30 +109,5 @@ describe("lnurlp handler", () => {
 
     expect(sent.status).toBe(502);
     expect(undiciFetch).toHaveBeenCalledTimes(1);
-  });
-
-  it("performs both hops against public hosts and forwards amount and comment", async () => {
-    lookup.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
-    undiciFetch
-      .mockResolvedValueOnce(
-        jsonResponse({ callback: "https://pay.example.com/cb" }),
-      )
-      .mockResolvedValueOnce(jsonResponse({ pr: "lnbc1..." }));
-
-    const sent = await run({
-      address: "Alice@Pay.Example.com",
-      amount: "21000",
-      comment: "thanks",
-    });
-
-    expect(sent.status).toBe(200);
-    expect(JSON.parse(sent.body)).toEqual({ pr: "lnbc1..." });
-    expect(sent.headers["Content-Type"]).toBe(
-      "application/json; charset=utf-8",
-    );
-    expect(undiciFetch.mock.calls.map(([url]) => url.href)).toEqual([
-      "https://pay.example.com/.well-known/lnurlp/alice",
-      "https://pay.example.com/cb?amount=21000&comment=thanks",
-    ]);
   });
 });

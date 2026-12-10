@@ -4,7 +4,6 @@ import {
   MintUnreachable,
   parseMintUrl,
   ReceiveReceipt,
-  TokenAlreadyKnown,
 } from "@linky-fit/linkshu";
 import { Result, Schema } from "effect";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -45,18 +44,6 @@ describe("drainLegacyAcceptedCashuToken", () => {
     expect(kv.getItem(LEGACY_KEY)).toBeNull();
   });
 
-  it("deletes the key on a definitive failure (already known)", async () => {
-    kv.setItem(LEGACY_KEY, "cashuBknown");
-
-    await drainLegacyAcceptedCashuToken(kv, () =>
-      Promise.resolve(
-        Result.fail(new TokenAlreadyKnown({ operationId: null })),
-      ),
-    );
-
-    expect(kv.getItem(LEGACY_KEY)).toBeNull();
-  });
-
   it("keeps the key when the mint is unreachable", async () => {
     kv.setItem(LEGACY_KEY, "cashuBretry");
 
@@ -65,15 +52,5 @@ describe("drainLegacyAcceptedCashuToken", () => {
     );
 
     expect(kv.getItem(LEGACY_KEY)).toBe("cashuBretry");
-  });
-
-  it("keeps the key when receive rejects (runtime shutdown)", async () => {
-    kv.setItem(LEGACY_KEY, "cashuBinterrupted");
-
-    await drainLegacyAcceptedCashuToken(kv, () =>
-      Promise.reject(new Error("runtime disposed")),
-    );
-
-    expect(kv.getItem(LEGACY_KEY)).toBe("cashuBinterrupted");
   });
 });

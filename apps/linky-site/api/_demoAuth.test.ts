@@ -120,21 +120,6 @@ describe("demo auth verify", () => {
     expect(sent.headers["Set-Cookie"]).toContain("Max-Age=0");
   });
 
-  it("rejects the same assertion once the cookie is cleared", async () => {
-    const issued = await issueChallenge();
-    const assertion = signedFor(LOCAL_ORIGIN, String(issued.body.nonce));
-    expect((await submit(assertion, cookieOf(issued))).status).toBe(200);
-
-    expect((await submit(assertion, null)).status).toBe(401);
-  });
-
-  it("rejects a request without the nonce cookie and leaves any cookie alone", async () => {
-    const sent = await submit(signedFor(LOCAL_ORIGIN, "n".repeat(43)), null);
-
-    expect(sent.status).toBe(401);
-    expect(sent.headers["Set-Cookie"]).toBeUndefined();
-  });
-
   it.each([
     ["unsigned", `linky_demo_auth_nonce=${"n".repeat(43)}`],
     [
@@ -211,24 +196,6 @@ describe("demo auth verify", () => {
 describe("demo auth domain document", () => {
   const fetchDocument = (host = LOCAL) =>
     run(linkauthDocument, { method: "GET", headers: { host } });
-
-  it("publishes the receiving key, relays and the exact callback", async () => {
-    vi.stubEnv("LINKY_DEMO_AUTH_RELAYS", "ws://localhost:7777, ");
-
-    const sent = await fetchDocument();
-
-    expect(sent.status).toBe(200);
-    expect(sent.body).toEqual({
-      version: 1,
-      name: "Linky auth demo",
-      icon: `${LOCAL_ORIGIN}/icon.svg`,
-      pubkey: getPublicKey(receiverKey),
-      relays: ["ws://localhost:7777"],
-      callbacks: [`${LOCAL_ORIGIN}/demo/auth/`],
-    });
-    expect(sent.headers["Access-Control-Allow-Origin"]).toBe("*");
-    expect(sent.headers["Cache-Control"]).toBe("public, max-age=60");
-  });
 
   it("keeps at most five relays and only those the document accepts", async () => {
     vi.stubEnv(

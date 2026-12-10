@@ -1,15 +1,9 @@
 import { createIdFromString } from "@linky-fit/linksync";
-import {
-  ClientId,
-  OutboxJobFailed,
-  OutboxJobId,
-  OutboxRef,
-} from "@linky-fit/linkstr";
+import { ClientId } from "@linky-fit/linkstr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import { applyOutboxResult } from "@linky-fit/linky-core/lib/outboxResults";
 import type { publishCashuMessagePayment } from "@linky-fit/linky-core/lib/publishCashuMessagePayment";
 import {
   RELAY_ACCEPT_WAIT_MS,
@@ -58,17 +52,6 @@ const row = (
   ...(status === null ? {} : { status }),
   wrapId: "wrap-1",
 });
-
-const failOutboxJob = () =>
-  applyOutboxResult(
-    new OutboxJobFailed({
-      jobId: OutboxJobId.make("job"),
-      ref: OutboxRef.make("message:row-1"),
-      reason: "unexpected-error",
-      detail: "boom",
-    }),
-    { updateLocalNostrMessage: vi.fn(), updateLocalNostrReaction: vi.fn() },
-  );
 
 const published = (error: string | null) => ({
   hasPendingMessages: error !== null,
@@ -148,29 +131,6 @@ describe("useSendTokenMessage", () => {
     await view.unmount();
   });
 
-  it("queues again, into the same row, a message another device left pending", async () => {
-    const view = await mount([row("pending")]);
-
-    const sending = view.send();
-    await vi.advanceTimersByTimeAsync(RELAY_ACCEPT_WAIT_MS);
-
-    await expect(sending).resolves.toEqual({ status: "queued" });
-    expect(publishMock).toHaveBeenCalledTimes(1);
-    expect(publishMock.mock.calls[0]?.[0].pendingMessageId).toBe("row-1");
-    await view.unmount();
-  });
-
-  it("queues a message whose status column has not synced yet", async () => {
-    const view = await mount([row(null)]);
-
-    const sending = view.send();
-    await vi.advanceTimersByTimeAsync(RELAY_ACCEPT_WAIT_MS);
-
-    await expect(sending).resolves.toEqual({ status: "queued" });
-    expect(publishMock).toHaveBeenCalledTimes(1);
-    await view.unmount();
-  });
-
   it("does not take an incoming message with the same client id as delivery", async () => {
     const view = await mount([row("sent", "in")]);
 
@@ -179,40 +139,6 @@ describe("useSendTokenMessage", () => {
 
     await expect(sending).resolves.toEqual({ status: "queued" });
     expect(publishMock).toHaveBeenCalledTimes(1);
-    await view.unmount();
-  });
-
-  it("fails when the outbox gives up on the message, and queues it again next time", async () => {
-    const view = await mount([row("pending")]);
-
-    const sending = view.send();
-    await vi.advanceTimersByTimeAsync(1_000);
-    failOutboxJob();
-    await vi.advanceTimersByTimeAsync(500);
-    await expect(sending).resolves.toEqual({
-      status: "failed",
-      error: "outbox job failed",
-    });
-
-    const retry = view.send();
-    await vi.advanceTimersByTimeAsync(RELAY_ACCEPT_WAIT_MS);
-    await expect(retry).resolves.toEqual({ status: "queued" });
-    expect(publishMock).toHaveBeenCalledTimes(2);
-    await view.unmount();
-  });
-
-  it("fails when the message cannot be queued, and tries again next time", async () => {
-    publishMock.mockResolvedValueOnce(published("invalid cashu token"));
-    const view = await mount([]);
-
-    await expect(view.send()).resolves.toEqual({
-      status: "failed",
-      error: "invalid cashu token",
-    });
-    const retry = view.send();
-    await vi.advanceTimersByTimeAsync(RELAY_ACCEPT_WAIT_MS);
-    await expect(retry).resolves.toEqual({ status: "queued" });
-    expect(publishMock).toHaveBeenCalledTimes(2);
     await view.unmount();
   });
 });

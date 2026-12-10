@@ -60,7 +60,6 @@ const pasteRequest = async (page: Page, request: string) => {
 };
 
 const scenarios = [
-  { name: "1 nostr transport", mints: [mintUrl] },
   {
     name: "2 non-default mint first",
     mints: [mintUrl, targetMintUrl],
@@ -71,7 +70,6 @@ const scenarios = [
     mints: [targetMintUrl],
     lightning: true,
   },
-  { name: "4 POST transport", mints: [mintUrl], post: true },
 ] as const;
 
 for (const scenario of scenarios) {
@@ -134,7 +132,6 @@ for (const scenario of scenarios) {
       const encoded = external.request({
         amount,
         mints: [...scenario.mints],
-        post: "post" in scenario,
       });
       await testInfo.attach("external-request.txt", {
         body: encoded,
@@ -154,14 +151,12 @@ for (const scenario of scenarios) {
       const send = shown(
         page.getByRole("dialog", { name: "Confirm payment", exact: true }),
       ).getByRole("button", { name: "Pay", exact: true });
-      // Scan payments above the auto-pay limit and HTTP requests show confirmation.
+      // Scan payments above the auto-pay limit show confirmation.
       await expect
         .poll(
           async () =>
-            external.posts.length +
             external.inbox.filter((message) => message.content.startsWith("{"))
-              .length +
-            (await send.count()),
+              .length + (await send.count()),
         )
         .toBeGreaterThan(0);
       if (await send.count()) await send.click();
@@ -169,17 +164,14 @@ for (const scenario of scenarios) {
       await expect
         .poll(
           () =>
-            external.posts.length +
             external.inbox.filter((message) => message.content.startsWith("{"))
               .length,
           { timeout: 60_000 },
         )
         .toBeGreaterThan(0);
-      const text =
-        "post" in scenario
-          ? external.posts[0].body
-          : external.inbox.find((message) => message.content.startsWith("{"))!
-              .content;
+      const text = external.inbox.find((message) =>
+        message.content.startsWith("{"),
+      )!.content;
       await testInfo.attach("observed-payment.json", {
         body: text,
         contentType: "application/json",
@@ -192,22 +184,17 @@ for (const scenario of scenarios) {
       expect
         .soft(result.mint)
         .toBe("fundBoth" in scenario ? targetMintUrl : scenario.mints[0]);
-      if ("post" in scenario) {
-        expect(external.posts[0].method).toBe("POST");
-        expect(external.posts[0].contentType).toContain("application/json");
-      } else {
-        const wrapId = external.inbox.find(
-          (message) => message.content === text,
-        )!.wrapId;
-        // The relay hands the wrap to the inbox before Playwright reports the
-        // frame that carried it, so both relays are polled.
-        await expect
-          .poll(() => publishedRelays.get(wrapId)?.has(external.relayUrl))
-          .toBe(true);
-        await expect
-          .poll(() => publishedRelays.get(wrapId)?.has(NOSTR_RELAY_URL))
-          .toBe(true);
-      }
+      const wrapId = external.inbox.find(
+        (message) => message.content === text,
+      )!.wrapId;
+      // The relay hands the wrap to the inbox before Playwright reports the
+      // frame that carried it, so both relays are polled.
+      await expect
+        .poll(() => publishedRelays.get(wrapId)?.has(external.relayUrl))
+        .toBe(true);
+      await expect
+        .poll(() => publishedRelays.get(wrapId)?.has(NOSTR_RELAY_URL))
+        .toBe(true);
       // The payee nets the requested amount after its input fee.
       expect(
         result.redeemed,

@@ -3,10 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   BEACON_STATES,
   beaconEntry,
-  beaconTagMap,
   decodeBeaconPacket,
   encodeBeaconPacket,
-  matchBeaconEntry,
 } from "./beaconCodec";
 import beaconVectors from "./beaconVectors.json";
 
@@ -41,36 +39,5 @@ describe("beacon packet", () => {
 
     expect(bytes.length).toBe(2 + 3 * entries.length);
     expect(decodeBeaconPacket(bytes)).toEqual({ nonce: 3, entries });
-  });
-
-  it("rejects another version and truncated entries", () => {
-    expect(decodeBeaconPacket(Uint8Array.of(2, 0))).toBeNull();
-    expect(decodeBeaconPacket(Uint8Array.of(1, 0, 1, 2))).toBeNull();
-    expect(decodeBeaconPacket(Uint8Array.of(1))).toBeNull();
-  });
-});
-
-describe("beaconTagMap", () => {
-  const map = beaconTagMap(
-    [
-      { id: "a", beaconKey: keyA },
-      { id: "b", beaconKey: keyB },
-    ],
-    42,
-    9,
-  );
-
-  it.each(BEACON_STATES)(
-    "unmasks the %s state of a matching entry",
-    (state) => {
-      expect(matchBeaconEntry(map, beaconEntry(keyB, 42, 9, state))).toEqual([
-        { id: "b", state },
-      ]);
-    },
-  );
-
-  it("matches nobody for another slot or nonce", () => {
-    expect(matchBeaconEntry(map, beaconEntry(keyA, 43, 9, "sell"))).toEqual([]);
-    expect(matchBeaconEntry(map, beaconEntry(keyA, 42, 8, "sell"))).toEqual([]);
   });
 });

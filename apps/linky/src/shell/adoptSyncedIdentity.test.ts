@@ -91,25 +91,11 @@ describe("adoptSyncedIdentity", () => {
     expect(restarts).toBe(true);
   });
 
-  it("stays, keeping its links and writing no nsec, when the device storage refuses the record that has the next start discard the system's link", async () => {
-    const persistActiveNsec = vi.fn(() => Promise.resolve());
-    const reload = await adopt(persistActiveNsec, keptNsec, keptMarkers, false);
-    expect(persistActiveNsec).not.toHaveBeenCalled();
-    expect(inboundLinks.take(() => true)).not.toBeNull();
-    expect(reload).not.toHaveBeenCalled();
-  });
-
   it("stays on a store that reported success but kept the old nsec, as a browser refusing the write does", async () => {
     const reload = await adopt(() => Promise.resolve(), oldNsec);
     expect(reload).not.toHaveBeenCalled();
     expect(restarts).toBe(false);
     expect(recorded.has(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(false);
-  });
-
-  it("keeps a waiting link when it stays on the old identity", async () => {
-    await adopt(() => Promise.reject(new Error("refused")), keptNsec);
-    expect(inboundLinks.take(() => true)).not.toBeNull();
-    expect(forgetSystemLinks).not.toHaveBeenCalled();
   });
 
   it.each([

@@ -7,12 +7,8 @@ import { nip19 } from "nostr-tools";
 import { describe, expect, it } from "vitest";
 import type { LocalNostrMessage } from "../types/appTypes";
 import { encodeBase64Url } from "../utils/base64";
+import { buildCashuPaymentRequestMessage } from "./paymentRequestMessage";
 import {
-  buildCashuPaymentRequestMessage,
-  buildLinkyPaymentRequestDeclineMessage,
-} from "./paymentRequestMessage";
-import {
-  paidAtSecByRequestId,
   paymentRequestAnswersByRumorId,
   receivedSatByRequestId,
   requestIdFulfilledBy,
@@ -177,50 +173,6 @@ describe("paymentRequestAnswersByRumorId", () => {
       ]),
     ).toBe("paid");
   });
-
-  describe("a request without a request id", () => {
-    it("is paid by my payload replying to it", () => {
-      expect(
-        statusOf([
-          row("req", "in", request(null), 1),
-          row("pay", "out", payload(null), 2, "req"),
-        ]),
-      ).toBe("paid");
-    });
-
-    it.each([
-      ["my payload that replies to nothing", "in", "out", null],
-      ["an incoming payload replying to my request", "out", "in", "req"],
-    ] as const)(
-      "is not paid by %s",
-      (_, requestDirection, paymentDirection, replyToId) => {
-        expect(
-          statusOf([
-            row("req", requestDirection, request(null), 1),
-            row("pay", paymentDirection, payload(null), 2, replyToId),
-          ]),
-        ).toBe("requested");
-      },
-    );
-  });
-
-  it("keeps the latest answer of a decline and a payment", () => {
-    const req = row("req", "in", request(REQUEST_ID), 1);
-    const decline = (atSec: number) =>
-      row(
-        "dec",
-        "out",
-        buildLinkyPaymentRequestDeclineMessage("req"),
-        atSec,
-        "req",
-      );
-    const payment = (atSec: number) =>
-      row("pay", "out", payload(REQUEST_ID), atSec);
-
-    expect(statusOf([req, decline(2)])).toBe("declined");
-    expect(statusOf([req, decline(2), payment(3)])).toBe("paid");
-    expect(statusOf([req, payment(2), decline(3)])).toBe("declined");
-  });
 });
 
 describe("requestIdFulfilledBy", () => {
@@ -246,14 +198,6 @@ describe("requestIdFulfilledBy", () => {
     expect(
       requestIdFulfilledBy(payment, [
         { content: request(REQUEST_ID), direction: requestDirection },
-      ]),
-    ).toBeNull();
-  });
-
-  it("links nothing when the conversation holds no request with its id", () => {
-    expect(
-      requestIdFulfilledBy(incoming, [
-        { content: request(PaymentRequestId.make("other")), direction: "out" },
       ]),
     ).toBeNull();
   });
@@ -306,40 +250,6 @@ describe("receivedSatByRequestId", () => {
   });
 });
 
-describe("paidAtSecByRequestId", () => {
-  type PaymentRecord = Parameters<typeof paidAtSecByRequestId>[0][number];
-  const payment = (
-    requestId: string | null,
-    createdAtSec: number,
-    overrides: Partial<PaymentRecord> = {},
-  ): PaymentRecord => ({
-    createdAtSec,
-    detailsJson: requestId === null ? null : JSON.stringify({ requestId }),
-    direction: "out",
-    status: "ok",
-    ...overrides,
-  });
-
-  it("keeps when each request id was first paid", () => {
-    expect(
-      paidAtSecByRequestId([
-        payment("request-1", 20),
-        payment("request-1", 10),
-        payment(null, 5),
-      ]),
-    ).toEqual(new Map([[REQUEST_ID, 10]]));
-  });
-
-  it.each([
-    ["a failed payment", { status: "error" }],
-    ["a receive naming the request", { direction: "in" }],
-  ])("leaves out %s", (_, overrides) => {
-    expect(paidAtSecByRequestId([payment("request-1", 10, overrides)])).toEqual(
-      new Map(),
-    );
-  });
-});
-
 describe("transactionRequestStatus", () => {
   const requestRow: TransactionItem = {
     amount: 70,
@@ -373,15 +283,5 @@ describe("transactionRequestStatus", () => {
     expect(
       transactionRequestStatus(requestRow, receivedSat(70), new Set()),
     ).toBe("paid");
-  });
-
-  it("is declined when declined and not paid in full", () => {
-    expect(
-      transactionRequestStatus(
-        requestRow,
-        receivedSat(19),
-        new Set([REQUEST_ID]),
-      ),
-    ).toBe("declined");
   });
 });

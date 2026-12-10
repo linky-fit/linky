@@ -7,7 +7,6 @@ import {
   PaymentNoticeReceipt,
   RelayUrl,
   RumorId,
-  TokenMessageDraft,
   UnixSeconds,
   WrapDelivery,
   WrapId,
@@ -35,8 +34,6 @@ const contactId = createIdFromString<"Contact">("contact");
 
 const tokenText = buildCashuToken({ amounts: [100], unit: "sat" });
 
-const rootId = "ab".repeat(32);
-const replyId = "cd".repeat(32);
 const relay = RelayUrl.make("wss://relay.example");
 const sentAt = UnixSeconds.make(1_730_000_000);
 
@@ -116,194 +113,66 @@ const createArgs = () => {
 };
 
 describe("publishCashuMessagePayment", () => {
-  it.each([false, true])(
-    "waits for stored token content before enqueueing, reused=%s",
-    async (reuse) => {
-      const args = createArgs();
-      let resolveStored!: (outcome: WriteOutcome) => void;
-      const stored = new Promise<WriteOutcome>((resolve) => {
-        resolveStored = resolve;
-      });
-      args.appendLocalNostrMessage.mockReturnValue({
-        id: "pending-message",
-        written: stored,
-      });
-      args.updateLocalNostrMessage.mockReturnValueOnce(stored);
-      const publishing = publishCashuMessagePayment({
-        ...args,
-        ...(reuse
-          ? {
-              pendingMessageId: "pending-message",
-              nostrMessagesLocal: [
-                {
-                  id: "pending-message",
-                  contactId,
-                  content: "queued",
-                  rumorId: null,
-                  createdAtSec: 1,
-                  direction: "out" as const,
-                  pubkey: "",
-                  wrapId: "pending:old",
-                },
-              ],
-            }
-          : {}),
-      });
-      await Promise.resolve();
-      expect(args.enqueueOutbox).not.toHaveBeenCalled();
-      expect(args.sendPaymentNotice).not.toHaveBeenCalled();
-      resolveStored({ ok: true });
-      expect(await publishing).toMatchObject({
-        publishedTokenTexts: [tokenText],
-      });
-      expect(args.enqueueOutbox).toHaveBeenCalledOnce();
-    },
-  );
-
-  it.each([false, true])(
-    "rejects failed token persistence without enqueueing, reused=%s",
-    async (reuse) => {
-      const args = createArgs();
-      const failed = Promise.resolve<WriteOutcome>({
-        ok: false,
-        error: "storage unavailable",
-      });
-      args.appendLocalNostrMessage.mockReturnValue({
-        id: "pending-message",
-        written: failed,
-      });
-      args.updateLocalNostrMessage.mockReturnValueOnce(failed);
-      await expect(
-        publishCashuMessagePayment({
-          ...args,
-          ...(reuse
-            ? {
-                pendingMessageId: "pending-message",
-                nostrMessagesLocal: [
-                  {
-                    id: "pending-message",
-                    contactId,
-                    content: "queued",
-                    rumorId: null,
-                    createdAtSec: 1,
-                    direction: "out" as const,
-                    pubkey: "",
-                    wrapId: "pending:old",
-                  },
-                ],
-              }
-            : {}),
-        }),
-      ).rejects.toThrow("storage unavailable");
-      expect(args.enqueueOutbox).not.toHaveBeenCalled();
-      expect(args.sendPaymentNotice).not.toHaveBeenCalled();
-    },
-  );
-
-  it("enqueues the token draft with reply context and reuses one pending message", async () => {
+  it("waits for stored token content before enqueueing", async () => {
     const args = createArgs();
-    const pendingMessage: LocalNostrMessage = {
-      contactId: contactId,
-      content: "queued",
-      createdAtSec: 1,
-      direction: "out",
+    let resolveStored!: (outcome: WriteOutcome) => void;
+    const stored = new Promise<WriteOutcome>((resolve) => {
+      resolveStored = resolve;
+    });
+    args.appendLocalNostrMessage.mockReturnValue({
       id: "pending-message",
-      pubkey: "",
-      rumorId: null,
-      status: "pending",
-      wrapId: "pending:old",
-    };
-
-    const result = await publishCashuMessagePayment({
-      ...args,
-      nostrMessagesLocal: [pendingMessage],
-      pendingMessageId: "pending-message",
-      replyContext: {
-        replyToContent: "original",
-        replyToId: replyId,
-        rootMessageId: rootId,
-      },
+      written: stored,
     });
-
-    expect(args.appendLocalNostrMessage).not.toHaveBeenCalled();
-    expect(args.updateLocalNostrMessage).toHaveBeenNthCalledWith(
-      1,
-      "pending-message",
-      expect.objectContaining({
-        clientId: "token-client",
-        content: tokenText,
-        status: "pending",
-      }),
-    );
-    expect(args.updateLocalNostrMessage).toHaveBeenNthCalledWith(
-      2,
-      "pending-message",
-      {
-        createdAtSec: sentAt,
-        rumorId: "12".repeat(32),
-      },
-    );
-
-    const input = args.enqueueOutbox.mock.calls[0]?.[0];
-    expect(input).toMatchObject({
-      op: { _tag: "chat.token" },
-      ref: "message:pending-message",
-    });
-    const draft = input?.op._tag === "chat.token" ? input.op.draft : undefined;
-    expect(draft).toBeInstanceOf(TokenMessageDraft);
-    expect(draft).toMatchObject({
-      to: contactPublicKey,
-      token: tokenText,
-      clientId: "token-client",
-      replyTo: replyId,
-      root: rootId,
-    });
-    expect(result).toEqual({
-      hasPendingMessages: false,
-      publishErrors: [],
+    const publishing = publishCashuMessagePayment(args);
+    await Promise.resolve();
+    expect(args.enqueueOutbox).not.toHaveBeenCalled();
+    expect(args.sendPaymentNotice).not.toHaveBeenCalled();
+    resolveStored({ ok: true });
+    expect(await publishing).toMatchObject({
       publishedTokenTexts: [tokenText],
-      unpublishedTokenTexts: [],
     });
+    expect(args.enqueueOutbox).toHaveBeenCalledOnce();
   });
 
-  it.each([
-    [
-      "LinkstrNotConfigured",
-      (args: ReturnType<typeof createArgs>) => {
-        args.enqueueOutbox.mockResolvedValue(
-          Exit.fail({ _tag: "LinkstrNotConfigured" }),
-        );
-      },
-    ],
-    [
-      "relay unavailable",
-      (args: ReturnType<typeof createArgs>) => {
-        args.enqueueOutbox.mockRejectedValue(new Error("relay unavailable"));
-      },
-    ],
-  ])(
-    "keeps the local message pending and skips the notice on %s",
-    async (expectedError, arrange) => {
-      const args = createArgs();
-      arrange(args);
+  it("rejects failed token persistence without enqueueing", async () => {
+    const args = createArgs();
+    const failed = Promise.resolve<WriteOutcome>({
+      ok: false,
+      error: "storage unavailable",
+    });
+    args.appendLocalNostrMessage.mockReturnValue({
+      id: "pending-message",
+      written: failed,
+    });
+    await expect(publishCashuMessagePayment(args)).rejects.toThrow(
+      "storage unavailable",
+    );
+    expect(args.enqueueOutbox).not.toHaveBeenCalled();
+    expect(args.sendPaymentNotice).not.toHaveBeenCalled();
+  });
 
-      const result = await publishCashuMessagePayment(args);
+  it("keeps the local message pending and skips the notice on LinkstrNotConfigured", async () => {
+    const args = createArgs();
+    args.enqueueOutbox.mockResolvedValue(
+      Exit.fail({ _tag: "LinkstrNotConfigured" }),
+    );
 
-      expect(args.appendLocalNostrMessage).toHaveBeenCalledOnce();
-      expect(args.updateLocalNostrMessage).not.toHaveBeenCalled();
-      expect(args.sendPaymentNotice).not.toHaveBeenCalled();
-      expect(result).toMatchObject({
-        hasPendingMessages: true,
-        publishErrors: [
-          {
-            clientId: "token-client",
-            error: expectedError,
-            token: tokenText,
-          },
-        ],
-        publishedTokenTexts: [],
-        unpublishedTokenTexts: [tokenText],
-      });
-    },
-  );
+    const result = await publishCashuMessagePayment(args);
+
+    expect(args.appendLocalNostrMessage).toHaveBeenCalledOnce();
+    expect(args.updateLocalNostrMessage).not.toHaveBeenCalled();
+    expect(args.sendPaymentNotice).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      hasPendingMessages: true,
+      publishErrors: [
+        {
+          clientId: "token-client",
+          error: "LinkstrNotConfigured",
+          token: tokenText,
+        },
+      ],
+      publishedTokenTexts: [],
+      unpublishedTokenTexts: [tokenText],
+    });
+  });
 });

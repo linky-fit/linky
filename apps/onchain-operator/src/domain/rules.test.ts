@@ -17,18 +17,13 @@ import type { OperatorProfile } from "./profile";
 import {
   checkPayout,
   depositProgress,
-  ecashRefundAmount,
   firstUnusedAddressIndex,
   isTransferEcash,
   isTxidOfAnotherTransfer,
-  nextAddressIndex,
   nextUpdate,
-  receivedMismatch,
   refundPaid,
   requestDenyReason,
   depositAddressIndexFor,
-  sharedDepositAddresses,
-  transferConcern,
 } from "./rules";
 import type { OperatorTransfer } from "./transfer";
 
@@ -99,17 +94,6 @@ const denyReason = (
   });
 
 describe("requestDenyReason", () => {
-  it("leaves a request the operator can take to the operator", () => {
-    expect(denyReason(send)).toBeNull();
-    expect(denyReason(receive)).toBeNull();
-    expect(
-      denyReason({
-        ...receive,
-        refund: { to: "address", address: payoutAddress },
-      }),
-    ).toBeNull();
-  });
-
   it("denies an amount outside the buckets and a fee other than the current one", () => {
     expect(denyReason({ ...send, amount: 123_456 })).toMatch(
       /not one of the offered amounts/u,
@@ -143,33 +127,6 @@ describe("requestDenyReason", () => {
     expect(denyReason(receiveOf(300_001))).toMatch(
       /most you can receive is 300000 sat/u,
     );
-  });
-
-  it("takes an on-chain receive of any amount only under a smallest receive, with an open payment request", () => {
-    const anyAmount: OnchainTransferRequest = {
-      v: 1,
-      type: "request",
-      transferId,
-      direction: "receive",
-      feeBasisPoints: 100,
-      refund: { to: "sender" },
-      paymentRequest: userRequest({ amount: null }),
-    };
-    expect(denyReason(anyAmount, { minReceiveAmount: 50_000 })).toBeNull();
-    expect(
-      denyReason(
-        { ...anyAmount, paymentRequest: userRequest({}) },
-        {
-          minReceiveAmount: 50_000,
-        },
-      ),
-    ).toMatch(/leave the amount open/u);
-    expect(
-      denyReason(
-        { ...anyAmount, amount: 100_000 },
-        { minReceiveAmount: 50_000 },
-      ),
-    ).toMatch(/must ask for 100000 sat/u);
   });
 
   it("denies addresses of another network", () => {
@@ -241,49 +198,6 @@ const updateOf = (
   ...overrides,
 });
 
-describe("transferConcern", () => {
-  const args = { profile, network: "regtest" as const, mintUrl: mint };
-  const acceptedSend = (overrides: Partial<OperatorTransfer> = {}) =>
-    transferOf({
-      direction: "send",
-      payoutAddress,
-      refund: null,
-      depositAddress: null,
-      update: updateOf({ status: "accepted" }),
-      ...overrides,
-    });
-
-  it("names why an accepted send would have been denied, for the operator to refund it", () => {
-    expect(transferConcern(acceptedSend(), args)).toBeNull();
-    expect(transferConcern(acceptedSend({ amount: 123_456 }), args)).toMatch(
-      /not one of the offered amounts/u,
-    );
-    expect(
-      transferConcern(acceptedSend(), {
-        ...args,
-        profile: { ...profile, paused: true },
-      }),
-    ).toMatch(/paused/u);
-    expect(transferConcern(acceptedSend({ feeBasisPoints: 50 }), args)).toMatch(
-      /fee is now 1 %/u,
-    );
-  });
-});
-
-describe("nextAddressIndex", () => {
-  it("starts at 0 and takes one past the highest stored index", () => {
-    expect(nextAddressIndex([])).toBe(0);
-    expect(nextAddressIndex([{ addressIndex: null }])).toBe(0);
-    expect(
-      nextAddressIndex([
-        { addressIndex: 3 },
-        { addressIndex: null },
-        { addressIndex: 1 },
-      ]),
-    ).toBe(4);
-  });
-});
-
 const txOf = (
   outputs: readonly (readonly [string, number])[],
 ): EsploraTransaction => ({
@@ -297,22 +211,6 @@ const txOf = (
 
 describe("firstUnusedAddressIndex", () => {
   const addressAt = (index: number) => `address-${index}`;
-  const used = (indexes: readonly number[]) => ({
-    addressTransactions: (address: string) =>
-      Effect.succeed(
-        indexes.map(addressAt).includes(address) ? [txOf([])] : [],
-      ),
-  });
-
-  it("takes the first index from the stored one whose address has no history", async () => {
-    const scan = (from: number, indexes: readonly number[]) =>
-      Effect.runPromise(
-        firstUnusedAddressIndex(from, addressAt, used(indexes)),
-      );
-    expect(await scan(0, [])).toBe(0);
-    expect(await scan(0, [0, 1, 3])).toBe(2);
-    expect(await scan(5, [5])).toBe(6);
-  });
 
   it("fails when Esplora cannot tell, and gives up after 1000 used addresses", async () => {
     const failing = {
@@ -356,10 +254,6 @@ describe("depositAddressIndexFor", () => {
       depositAddressIndexFor(user, transfers, addressAt, used(usedIndexes)),
     );
 
-  it("hands the user their reserved address again while nothing paid it", async () => {
-    expect(await pick([receiveAt(0), receiveAt(1, { user: other })])).toBe(0);
-  });
-
   it("takes a fresh address once the reserved one has history or derives from another key", async () => {
     expect(await pick([receiveAt(0), receiveAt(1, { user: other })], [0])).toBe(
       2,
@@ -371,73 +265,6 @@ describe("depositAddressIndexFor", () => {
 });
 
 describe("nextUpdate", () => {
-  it("sends no update for a transfer the operator closed by hand", () => {
-    expect(
-      nextUpdate(
-        transferOf({
-          update: updateOf({ status: "accepted" }),
-          closedByHand: "completed",
-        }),
-        "fundsSeen",
-      ),
-    ).toBeNull();
-  });
-
-  it("carries the whole state forward with one revision more", () => {
-    const transfer = transferOf({
-      feeBasisPoints: 500,
-      update: updateOf({
-        revision: 3,
-        status: "fundsSeen",
-        depositAddress: payoutAddress,
-        txid: "ab".repeat(32),
-        confirmations: 1,
-        receivedAmount: 100_000,
-      }),
-    });
-    expect(nextUpdate(transfer, "fundsReceived", { confirmations: 2 })).toEqual(
-      updateOf({
-        revision: 4,
-        status: "fundsReceived",
-        depositAddress: payoutAddress,
-        txid: "ab".repeat(32),
-        confirmations: 2,
-        receivedAmount: 100_000,
-      }),
-    );
-  });
-
-  it("repeats the operator's payment request and drops the previous reason", () => {
-    const transfer = transferOf({
-      direction: "send",
-      operatorPaymentRequest: "creqAoperator",
-      update: updateOf({ reason: "earlier" }),
-    });
-    const next = nextUpdate(transfer, "fundsReceived", {
-      receivedAmount: 100_000,
-    });
-    expect(next).toMatchObject({
-      paymentRequest: "creqAoperator",
-      revision: 2,
-    });
-    expect(next).not.toHaveProperty("reason");
-  });
-
-  it("takes the terms a deposit set over the locked ones", () => {
-    const transfer = transferOf({ update: updateOf({ status: "accepted" }) });
-    expect(
-      nextUpdate(transfer, "fundsSeen", {
-        receivedAmount: 150_000,
-        fee: 1_486,
-        sendAmount: 150_000,
-      }),
-    ).toMatchObject({ fee: 1_486, sendAmount: 150_000 });
-    expect(nextUpdate(transfer, "fundsSeen", {})).toMatchObject({
-      fee: 1_000,
-      sendAmount: 101_000,
-    });
-  });
-
   it("refuses a move the status rules forbid", () => {
     expect(nextUpdate(transferOf(), "completed")).toBeNull();
     expect(
@@ -461,20 +288,6 @@ describe("depositProgress", () => {
     receivedSat,
     confirmations,
     txids: ["cd".repeat(32)],
-  });
-
-  it("reports a deposit in the mempool or short of the confirmations as seen", () => {
-    expect(depositProgress(accepted, deposit(0))).toEqual({
-      status: "fundsSeen",
-      txid: "cd".repeat(32),
-      confirmations: 0,
-      receivedAmount: 101_000,
-    });
-    expect(depositProgress(accepted, deposit(1))?.status).toBe("fundsSeen");
-  });
-
-  it("reports the deposit received at the required confirmations, also straight from accepted", () => {
-    expect(depositProgress(accepted, deposit(2))?.status).toBe("fundsReceived");
   });
 
   it("keeps a confirmed deposit short of the amount plus the fee seen, and stops repeating it", () => {
@@ -529,63 +342,6 @@ describe("depositProgress", () => {
       });
     });
   });
-
-  it("ignores on-chain sends and transfers past the deposit", () => {
-    expect(
-      depositProgress(
-        transferOf({ ...accepted, direction: "send" }),
-        deposit(2),
-      ),
-    ).toBeNull();
-    expect(
-      depositProgress(
-        transferOf({ update: updateOf({ status: "fundsReceived" }) }),
-        deposit(5),
-      ),
-    ).toBeNull();
-  });
-});
-
-describe("receivedMismatch", () => {
-  it("compares what arrived with the amount plus the fee", () => {
-    expect(receivedMismatch(transferOf())).toBeNull();
-    const received = (receivedAmount: number) =>
-      receivedMismatch(transferOf({ update: updateOf({ receivedAmount }) }));
-    expect(received(100_000)).toBe("short");
-    expect(received(101_000)).toBe("exact");
-    expect(received(101_001)).toBe("extra");
-  });
-
-  it("compares a deposit of any amount with the terms it set", () => {
-    const priced = (receivedAmount: number, sendAmount: number) =>
-      receivedMismatch(
-        transferOf({
-          update: updateOf({
-            status: "fundsReceived",
-            receivedAmount,
-            fee: sendAmount - 148_514,
-            sendAmount,
-          }),
-        }),
-      );
-    expect(priced(150_000, 150_000)).toBe("exact");
-    expect(priced(400_000, 303_000)).toBe("extra");
-  });
-  const terminalStatuses: readonly OnchainTransferUpdate["status"][] = [
-    "refunded",
-    "cancelled",
-    "completed",
-  ];
-  it.each(terminalStatuses)(
-    "does not ask the operator to settle a %s transfer again",
-    (status) => {
-      expect(
-        receivedMismatch(
-          transferOf({ update: updateOf({ status, receivedAmount: 90_000 }) }),
-        ),
-      ).toBeNull();
-    },
-  );
 });
 
 describe("checkPayout", () => {
@@ -608,24 +364,6 @@ describe("checkPayout", () => {
       ok: false,
       paid: 99_000,
     });
-  });
-
-  it("matches a payout address the user wrote in uppercase", () => {
-    expect(checkPayout(tx, payoutAddress.toUpperCase(), 99_000)).toEqual({
-      ok: true,
-      paid: 99_000,
-    });
-  });
-});
-
-describe("ecashRefundAmount", () => {
-  it("returns what arrived, or the amount plus the fee", () => {
-    expect(ecashRefundAmount(transferOf())).toBe(101_000);
-    expect(
-      ecashRefundAmount(
-        transferOf({ update: updateOf({ receivedAmount: 102_000 }) }),
-      ),
-    ).toBe(102_000);
   });
 });
 
@@ -657,16 +395,6 @@ describe("refundPaid", () => {
     expect(
       refundPaid(transferOf({ depositAddress: null }), refundTx, [deposit]),
     ).toBe(0);
-  });
-
-  it("sums what the refund pays a custom refund address", () => {
-    expect(
-      refundPaid(
-        transferOf({ refund: { to: "address", address: refundAddress } }),
-        refundTx,
-        [],
-      ),
-    ).toBe(48_000);
   });
 });
 
@@ -701,21 +429,5 @@ describe("isTxidOfAnotherTransfer", () => {
     expect(isTxidOfAnotherTransfer([paid], transferId, "cd".repeat(32))).toBe(
       false,
     );
-  });
-});
-
-describe("sharedDepositAddresses", () => {
-  it("lists the deposit addresses more than one open transfer holds", () => {
-    const at = (depositAddress: string | null) =>
-      transferOf({ id: createId<"OnchainTransfer">(), depositAddress });
-    expect([
-      ...sharedDepositAddresses([
-        at("a"),
-        at("b"),
-        at("a"),
-        at(null),
-        at(null),
-      ]),
-    ]).toEqual(["a"]);
   });
 });

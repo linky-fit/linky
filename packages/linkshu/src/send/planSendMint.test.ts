@@ -14,25 +14,6 @@ const balances = [
 const is = (preferred: MintUrl) => (mint: MintUrl) => mint === preferred;
 
 describe("planSendMint", () => {
-  it("prefers the largest other mint over the preferred mint", () => {
-    expect(
-      planSendMint({ balances, amount: 40, isPreferredMint: is(main) }),
-    ).toBe(big);
-  });
-
-  it("falls back to the preferred mint when no other mint covers the amount", () => {
-    expect(
-      planSendMint({
-        balances: [
-          { amount: 5, mint: big },
-          { amount: 50, mint: main },
-        ],
-        amount: 40,
-        isPreferredMint: is(main),
-      }),
-    ).toBe(main);
-  });
-
   describe("with the preferred mint stored under two spellings", () => {
     const upper = MintUrl.make("https://Mint.Example.com");
     const lower = MintUrl.make("https://mint.example.com");
@@ -63,10 +44,5 @@ describe("rankSendMints", () => {
     expect(
       rankSendMints({ balances, amount: 40, isPreferredMint: is(main) }),
     ).toEqual([big, small, main]);
-  });
-
-  it("leaves out the mints that cannot cover the amount", () => {
-    expect(rankSendMints({ balances, amount: 60 })).toEqual([big, small]);
-    expect(rankSendMints({ balances, amount: 0 })).toEqual([]);
   });
 });

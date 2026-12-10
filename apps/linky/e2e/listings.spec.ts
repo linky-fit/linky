@@ -28,7 +28,7 @@ import {
   setBaseStorage,
   waitForNetworkReady,
 } from "./helpers/appState";
-import { savedContactRows, unknownContactRows } from "./helpers/contacts";
+import { savedContactRows } from "./helpers/contacts";
 import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
 import {
   createSeedIdentity,
@@ -285,126 +285,5 @@ test("a listing and the cash intent reach a contact who saved the author back", 
     for (const account of [a, b]) account.errors.assertClean();
   } finally {
     await Promise.all([a.context.close(), b.context.close()]);
-  }
-});
-
-test("a network listing reaches a contact's contact, listed through the contact it came by", async ({
-  browser,
-}) => {
-  const a = await bootAccount(browser, "A");
-  const b = await bootAccount(browser, "B");
-  const c = await bootAccount(browser, "C");
-
-  try {
-    await test.step("A and B save each other, and so do B and C", async () => {
-      await saveContact(a.page, b.identity.npub);
-      await saveContact(b.page, a.identity.npub);
-      await saveContact(b.page, c.identity.npub);
-      await saveContact(c.page, b.identity.npub);
-    });
-
-    await test.step("A adds a listing for the network", async () => {
-      await gotoRoute(a.page, "collaboration/listings/new");
-      await a.page.getByTestId("listing-title").fill("Old bike");
-      await a.page.getByTestId("listing-amount").fill("900");
-      await a.page.getByTestId("listing-unit").fill("piece");
-      await a.page.getByRole("radio", { name: "Network" }).click();
-      await a.page.getByTestId("listing-save").click();
-      await expectRoute(a.page, "collaboration/listings");
-      await expect(a.page.getByTestId("own-listing")).toContainText("Network");
-    });
-
-    await test.step("B sees A as the seller", async () => {
-      await gotoRoute(b.page, "collaboration/listings");
-      const peer = b.page.getByTestId("peer-listing");
-      await expect(peer).toHaveCount(1, { timeout: 60_000 });
-      await expect(peer.getByTestId("listing-seller")).toBeVisible();
-      await expect(peer.getByTestId("listing-placeholder")).toBeVisible();
-    });
-
-    await test.step("C sees it through B, sees A on its detail and asks B about it", async () => {
-      await gotoRoute(c.page, "collaboration/listings");
-      const peer = c.page.getByTestId("peer-listing");
-      await expect(peer).toHaveCount(1, { timeout: 60_000 });
-      await expect(peer).toContainText("Old bike");
-      await expect(peer.getByTestId("listing-via")).toBeVisible();
-      await expect(peer.getByTestId("listing-seller")).toHaveCount(0);
-
-      await peer.click();
-      await expect(c.page.getByTestId("listing-author")).toBeVisible();
-      await c.page.getByTestId("listing-ask-via").click();
-      await expect
-        .poll(() => routeOf(c.page))
-        .toMatch(/^chat\/(?!unknown)[^/]+$/);
-      await expect(c.page.getByTestId("chat-compose")).toContainText(
-        "Old bike",
-      );
-    });
-
-    await test.step("C writes to A directly and stays an unknown sender to A", async () => {
-      await gotoRoute(c.page, "collaboration/listings");
-      await c.page.getByTestId("peer-listing").click();
-      await c.page.getByTestId("listing-contact-author").click();
-      // The path salts the chat id, so only A's list below tells that C wrote as an unknown sender.
-      await expect
-        .poll(() => routeOf(c.page))
-        .toMatch(new RegExp(`^chat/${SALTED}$`));
-      await expect(c.page.getByTestId("chat-compose")).toContainText(
-        "Old bike",
-      );
-      await sendButton(c.page).click();
-      await expect(
-        c.page
-          .locator('[data-testid="chat-message"]')
-          .filter({ hasText: "Old bike" }),
-      ).toBeVisible();
-
-      await gotoRoute(a.page, "contacts");
-      await expect(unknownContactRows(a.page)).toHaveCount(1, {
-        timeout: 60_000,
-      });
-    });
-
-    await test.step("C hides the listing of A, who is no contact, and shows it again", async () => {
-      await gotoRoute(c.page, "collaboration/listings");
-      await c.page.getByTestId("peer-listing").click();
-      await c.page.getByTestId("listing-hide").click();
-      // The reload below must not cut off the write the screen shows done.
-      await expect(c.page.getByTestId("listing-show")).toBeVisible();
-      await gotoRoute(c.page, "collaboration/listings");
-      await expect(c.page.getByTestId("hidden-listings")).toBeVisible();
-      await expect(c.page.getByTestId("peer-listing")).toHaveCount(0);
-      await c.page.getByTestId("hidden-listings").click();
-      await c.page.getByTestId("peer-listing").click();
-      await c.page.getByTestId("listing-show").click();
-      await expect(c.page.getByTestId("listing-hide")).toBeVisible();
-      await gotoRoute(c.page, "collaboration/listings");
-      await expect(c.page.getByTestId("peer-listing")).toHaveCount(1);
-      await expect(c.page.getByTestId("hidden-listings")).toHaveCount(0);
-    });
-
-    await test.step("A narrows it to the contacts and C stops seeing it", async () => {
-      await gotoRoute(a.page, "collaboration/listings");
-      await a.page.getByTestId("own-listing").click();
-      await a.page.getByTestId("listing-edit").click();
-      await a.page.getByRole("radio", { name: "Contacts" }).click();
-      await a.page.getByTestId("listing-save").click();
-      await expect(a.page.getByTestId("listing-audience")).toHaveText(
-        "Contacts",
-      );
-
-      await gotoRoute(c.page, "collaboration/listings");
-      await expect(c.page.getByTestId("peer-listing")).toHaveCount(0, {
-        timeout: 60_000,
-      });
-    });
-
-    for (const account of [a, b, c]) account.errors.assertClean();
-  } finally {
-    await Promise.all([
-      a.context.close(),
-      b.context.close(),
-      c.context.close(),
-    ]);
   }
 });

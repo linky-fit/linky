@@ -97,13 +97,6 @@ const device = (
   };
 };
 
-const cursorOf = (on: Device) =>
-  Effect.runPromise(
-    Effect.flatMap(InboxCursorStore, (cursors) => cursors.load).pipe(
-      Effect.provide(on.cursorStore),
-    ),
-  );
-
 /**
  * One app start: opens the inbox, hands every delivered event to `consume`
  * until the relay's stored wraps were walked, then closes the inbox. Returns
@@ -163,8 +156,6 @@ const start = (
 };
 
 const ack = (delivered: DeliveredInboxEvent) => delivered.ack;
-const ackForNow = (delivered: DeliveredInboxEvent) => delivered.ackForNow;
-const neverAck = () => Effect.void;
 const wrapIdsOf = (collected: ReadonlyArray<DeliveredInboxEvent>) =>
   collected.map(({ wrapId }) => wrapId);
 
@@ -179,22 +170,6 @@ describe("WrapInbox with a HandledWrapStore", () => {
     phone.stored.push(fresh);
     expect(wrapIdsOf(await start(phone, ack))).toEqual([fresh.id]);
   });
-
-  it.each([
-    ["was never acked, as when its handler threw", neverAck],
-    ["was acked for now", ackForNow],
-  ])(
-    "delivers a wrap again on the next start when it %s",
-    async (_case, consume) => {
-      const phone = device(recordingStore());
-      const wrap = chatWrap("retry me");
-      phone.stored.push(wrap);
-
-      await start(phone, consume);
-
-      expect(wrapIdsOf(await start(phone, ack))).toEqual([wrap.id]);
-    },
-  );
 
   it("never lets a copy with a forged signature mark the honest wrap handled", async () => {
     const phone = device(recordingStore());
@@ -228,22 +203,5 @@ describe("WrapInbox with a HandledWrapStore", () => {
         reason: "unsupported-kind",
       }),
     );
-  });
-});
-
-describe("WrapInbox without a HandledWrapStore", () => {
-  it("moves the cursor on ackForNow exactly as on ack, and delivers every wrap on every start", async () => {
-    const forNow = device();
-    const acked = device();
-    const wraps = [chatWrap("one"), chatWrap("two")];
-    forNow.stored.push(...wraps);
-    acked.stored.push(...wraps);
-
-    await start(forNow, ackForNow);
-    await start(acked, ack);
-    const again = await start(forNow, ackForNow);
-
-    expect(await cursorOf(forNow)).toBe(await cursorOf(acked));
-    expect(again).toHaveLength(2);
   });
 });

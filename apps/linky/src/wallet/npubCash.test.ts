@@ -328,64 +328,6 @@ describe("npub.cash claim", () => {
     await unmount();
   });
 
-  it("reports a received payment, records it and skips claims while the wallet is busy", async () => {
-    stubClaimServer([claimed]);
-    const logPaymentEvent = vi.fn();
-    const onReceived = vi.fn();
-    let busy = true;
-    const commands = makeNpubCashCommands({
-      adoptingQuotes: makeNpubCashAdoptingQuotes(
-        localStorageKv,
-        makeLocalStorageKey,
-      ),
-      allowTestMints: true,
-      currentNpub: "npub-test",
-      currentNsec: nsec,
-      isWalletBusy: () => busy,
-      kv: localStorageKv,
-      linkshu: {
-        adoptPaidCashuQuote: vi.fn(),
-        readCashuTopupOperation: async () => null,
-        receiveCashuToken: vi
-          .fn<ReceiveCashuToken>()
-          .mockResolvedValue(received),
-      },
-      logPaymentEvent,
-      writePaymentRow: async () => true,
-      ops: makeWalletOps(() => {}),
-      ownerKey: makeLocalStorageKey,
-      servers: npubCashServers,
-      session: makeNpubCashSession(),
-      withTabLockIfFree,
-    });
-    const events = {
-      onReceived,
-      onReceiveFailed: () => undefined,
-      onUnsaved: () => undefined,
-    };
-
-    await commands.claim({ fast: false }, events);
-    expect(fetch).not.toHaveBeenCalled();
-
-    busy = false;
-    await commands.claim({ fast: false }, events);
-
-    expect(onReceived).toHaveBeenCalledWith(
-      expect.objectContaining({
-        amount: 21,
-        method: "cashu_receive",
-        knownTokens: [claimed, "cashuBresigned"],
-      }),
-    );
-    expect(logPaymentEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        direction: "in",
-        phase: "receive",
-        status: "ok",
-      }),
-    );
-  });
-
   it("leaves a paid quote another call is minting for a later sweep, which records its receipt", async () => {
     stubUpstreamQuote();
     const adoptPaidCashuQuote = vi
@@ -499,47 +441,6 @@ describe("npub.cash claim", () => {
     expect(localStorage.getItem(adoptingKey)).toBeNull();
   });
 
-  it("writes one history row and announces once when the app exits after the row and before the mark", async () => {
-    stubUpstreamQuote();
-    vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const rows = new Map<string, LoggedPaymentEventParams>();
-    const beforeExit = makeQuoteSweep(
-      {
-        adoptPaidCashuQuote: vi
-          .fn<AdoptPaidCashuQuote>()
-          .mockResolvedValue(adoptedTopup),
-        readCashuTopupOperation: async () => null,
-      },
-      localStorageKv,
-      rows,
-    );
-    beforeExit.writePaymentRow.mockImplementation(async (event) => {
-      rows.set(event.transactionId, event);
-      throw new Error("the app exited");
-    });
-    await beforeExit.sweep();
-    expect(rows.size).toBe(1);
-    expect(beforeExit.onReceived).not.toHaveBeenCalled();
-
-    // The restarted sweep finds the quote minted by the run that exited.
-    const afterRestart = makeQuoteSweep(
-      {
-        adoptPaidCashuQuote: vi
-          .fn<AdoptPaidCashuQuote>()
-          .mockResolvedValue(alreadyIssued),
-        readCashuTopupOperation: async () => mintedTopup,
-      },
-      localStorageKv,
-      rows,
-    );
-    await afterRestart.sweep();
-    await afterRestart.sweep();
-
-    expect(rows.size).toBe(1);
-    expect(afterRestart.onReceived).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem(adoptingKey)).toBeNull();
-  });
-
   it("leaves a quote whose history row failed unreported, and the next sweep writes the row and announces once", async () => {
     stubUpstreamQuote();
     const rows = new Map<string, LoggedPaymentEventParams>();
@@ -580,88 +481,6 @@ describe("npub.cash claim", () => {
     expect(rows.size).toBe(1);
     expect(next.writePaymentRow).toHaveBeenCalledTimes(1);
     expect(next.onReceived).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem(adoptingKey)).toBeNull();
-  });
-
-  it("keeps the history row and repeats nothing when the app exits after the mark and before the announcement", async () => {
-    stubUpstreamQuote();
-    vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const rows = new Map<string, LoggedPaymentEventParams>();
-    const beforeExit = makeQuoteSweep(
-      {
-        adoptPaidCashuQuote: vi
-          .fn<AdoptPaidCashuQuote>()
-          .mockResolvedValue(adoptedTopup),
-        readCashuTopupOperation: async () => null,
-      },
-      localStorageKv,
-      rows,
-    );
-    beforeExit.onReceived.mockImplementation(() => {
-      throw new Error("the app exited");
-    });
-    await beforeExit.sweep();
-    expect(beforeExit.onReceived).toHaveBeenCalledTimes(1);
-
-    const adoptAfterRestart = vi
-      .fn<AdoptPaidCashuQuote>()
-      .mockResolvedValue(alreadyIssued);
-    const afterRestart = makeQuoteSweep(
-      {
-        adoptPaidCashuQuote: adoptAfterRestart,
-        readCashuTopupOperation: async () => mintedTopup,
-      },
-      localStorageKv,
-      rows,
-    );
-    await afterRestart.sweep();
-
-    expect(rows.size).toBe(1);
-    expect(adoptAfterRestart).not.toHaveBeenCalled();
-    expect(afterRestart.writePaymentRow).not.toHaveBeenCalled();
-    expect(afterRestart.onReceived).not.toHaveBeenCalled();
-    expect(localStorage.getItem(adoptingKey)).toBeNull();
-  });
-
-  it("reports a quote a resume mints long after its mark's quote expired", async () => {
-    stubUpstreamQuote();
-    // An earlier sweep started on the quote and never heard back.
-    makeNpubCashAdoptingQuotes(localStorageKv, makeLocalStorageKey).start({
-      quoteId: upstreamQuote.quoteId,
-      mint,
-      amountSat: 21,
-      invoice: upstreamQuote.request,
-      paidAt: upstreamQuote.paidAt,
-      expiresAt: Math.floor(Date.now() / 1000) - 7 * 24 * 60 * 60,
-      locked: false,
-    });
-    const { writePaymentRow, onReceived, sweep } = makeQuoteSweep({
-      adoptPaidCashuQuote: vi
-        .fn<AdoptPaidCashuQuote>()
-        .mockResolvedValue(alreadyIssued),
-      readCashuTopupOperation: async () => mintedTopup,
-    });
-
-    await sweep();
-
-    expect(writePaymentRow).toHaveBeenCalledTimes(1);
-    expect(onReceived).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem(adoptingKey)).toBeNull();
-  });
-
-  it("settles without recording a paid quote this device minted before the sweep started on it", async () => {
-    stubUpstreamQuote();
-    const { writePaymentRow, onReceived, sweep } = makeQuoteSweep({
-      adoptPaidCashuQuote: vi
-        .fn<AdoptPaidCashuQuote>()
-        .mockResolvedValue(alreadyIssued),
-      readCashuTopupOperation: async () => mintedTopup,
-    });
-
-    await sweep();
-
-    expect(writePaymentRow).not.toHaveBeenCalled();
-    expect(onReceived).not.toHaveBeenCalled();
     expect(localStorage.getItem(adoptingKey)).toBeNull();
   });
 

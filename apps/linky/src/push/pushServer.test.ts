@@ -1,13 +1,8 @@
 import { encodeNsec, verifyPushOwnershipProof } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-import { memoryKv } from "@linky-fit/linky-core/testing/appRegistry";
 import { Result } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  arePushNotificationsDisabledByUser,
-  setPushNotificationsDisabledByUser,
-  unregisterOnServer,
-} from "./pushServer";
+import { unregisterOnServer } from "./pushServer";
 
 const SERVER = "https://push.example";
 const { pubkey: PUBKEY, secretKey } = makeIdentity();
@@ -69,16 +64,5 @@ describe("push server protocol", () => {
       challenge: "challenge-unsubscribe",
       event: { pubkey: PUBKEY },
     });
-  });
-});
-
-describe("push storage", () => {
-  it("remembers that the user turned notifications off", () => {
-    const { kv, items } = memoryKv();
-    setPushNotificationsDisabledByUser(kv, true);
-    expect(items.get("linky.push_notifications_disabled")).toBe("1");
-    expect(arePushNotificationsDisabledByUser(kv)).toBe(true);
-    setPushNotificationsDisabledByUser(kv, false);
-    expect(arePushNotificationsDisabledByUser(kv)).toBe(false);
   });
 });

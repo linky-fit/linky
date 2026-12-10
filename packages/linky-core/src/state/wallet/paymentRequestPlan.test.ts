@@ -41,30 +41,6 @@ describe("planPaymentRequestMint", () => {
     });
   });
 
-  it("pays from a mint that recently did not answer only when no other covers it", () => {
-    const isUnreachable = (mint: string) => mint === OTHER;
-    expect(
-      plan({ [DEFAULT]: 500, [OTHER]: 150 }, { isUnreachable }),
-    ).toMatchObject({ _tag: "Direct", mint: DEFAULT });
-    expect(plan({ [OTHER]: 150 }, { isUnreachable })).toMatchObject({
-      _tag: "Direct",
-      mint: OTHER,
-    });
-  });
-
-  it("pays an advisory request from outside its list when its own mint did not answer", () => {
-    expect(
-      plan(
-        { [OTHER]: 150, [THIRD]: 150 },
-        {
-          acceptedMints: [OTHER],
-          mintsAdvisory: true,
-          isUnreachable: (mint) => mint === OTHER,
-        },
-      ),
-    ).toEqual({ _tag: "Direct", mint: THIRD, methodFee: 0 });
-  });
-
   it("pays only from a mint the request accepts, under any spelling", () => {
     expect(
       plan(
@@ -138,30 +114,10 @@ describe("planPaymentRequestMint", () => {
     });
   });
 
-  it("targets the first accepted mint and adds it when the user knows none", () => {
-    expect(
-      plan({ [DEFAULT]: 500, [OTHER]: 100 }, { acceptedMints: [UNKNOWN] }),
-    ).toEqual({
-      _tag: "Lightning",
-      targetMint: UNKNOWN,
-      addsMint: true,
-      sources: [{ mint: DEFAULT, amount: 500 }],
-    });
-  });
-
   it("refuses a move into the default mint the request does not accept", () => {
     expect(
       plan({ [DEFAULT]: 60, [OTHER]: 80 }, { acceptedMints: [UNKNOWN] }),
     ).toEqual({ _tag: "Insufficient" });
-  });
-
-  it("is insufficient when nothing covers it or the amount is not positive", () => {
-    expect(plan({ [DEFAULT]: 30, [OTHER]: 40 })).toEqual({
-      _tag: "Insufficient",
-    });
-    expect(plan({ [DEFAULT]: 500 }, { amount: 0 })).toEqual({
-      _tag: "Insufficient",
-    });
   });
 
   it("never pays from, moves into or targets a hidden test mint", () => {

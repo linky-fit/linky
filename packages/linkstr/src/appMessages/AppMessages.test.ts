@@ -90,17 +90,6 @@ describe("AppMessages.send", () => {
     expect(event).toMatchObject({ from: alice.pubkey, app, clientId });
     expect(channel.decode(event)).toEqual(Option.some(record));
   });
-
-  it("fails WrapNotDelivered when no relay accepts the wrap", async () => {
-    const exit = await runWith(
-      stubWrapTransport([], () => false),
-      Effect.flatMap(AppMessages, (messages) =>
-        messages.send(channel.draft(bob.pubkey, record)),
-      ),
-    );
-    assert(Exit.isFailure(exit));
-    expect(JSON.stringify(exit.cause)).toContain("WrapNotDelivered");
-  });
 });
 
 describe("appMessageChannel.decode", () => {

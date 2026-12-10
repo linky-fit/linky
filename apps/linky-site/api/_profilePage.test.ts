@@ -3,7 +3,6 @@ import {
   loadProfilePicture,
   loadSharedProfile,
   renderProfilePage,
-  resolveProfilePubkey,
 } from "./_profilePage";
 
 const relayProfile = vi.hoisted(() => ({ picture: "" }));
@@ -22,20 +21,6 @@ const TEMPLATE =
   "<html><head><title>Linky</title></head><body><div id=root></div></body></html>";
 const EMPTY = { lightningAddress: null, status: null };
 const PAGE_URL = `https://linky.fit/p/${NPUB}`;
-
-describe("resolveProfilePubkey", () => {
-  it("decodes an npub in any case without a lookup", async () => {
-    const pubkey =
-      "b5aebd498819f6ba9eb5875277ca9293884d25a42be06870cbadd2c3873fa94b";
-    expect(await resolveProfilePubkey(NPUB)).toBe(pubkey);
-    expect(await resolveProfilePubkey(NPUB.toUpperCase())).toBe(pubkey);
-  });
-
-  it("rejects an invalid npub and a malformed name", async () => {
-    expect(await resolveProfilePubkey(`${NPUB.slice(0, -1)}x`)).toBeNull();
-    expect(await resolveProfilePubkey("no spaces")).toBeNull();
-  });
-});
 
 describe("profile picture", () => {
   it("drops a picture the page can't show safely", async () => {

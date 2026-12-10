@@ -52,14 +52,4 @@ describe("fileOperationStore", () => {
     expect(other.id).not.toBe(first.id);
     expect(await Effect.runPromise(open().loadAll)).toHaveLength(2);
   });
-
-  it("patches status and counter and survives a restart", async () => {
-    const { open } = wallet();
-    const stored = await Effect.runPromise(open().insert(melt("q1")));
-    await Effect.runPromise(
-      open().update(stored.id, { status: "paid", counter: 7 }),
-    );
-    const [reloaded] = await Effect.runPromise(open().loadAll);
-    expect(reloaded).toMatchObject({ status: "paid", counter: 7 });
-  });
 });

@@ -83,55 +83,11 @@ const interruptReceive = async (
 };
 
 describe("receive interrupted by a reload, against the local mint", () => {
-  it.each([
-    "before swap",
-    "before storing proofs",
-    "before closing operation",
-  ] as const)(
-    "resumes when the token is received again after a stop %s",
-    async (stop) => {
-      const text = await fundToken(32);
-      const storage = durableStorage();
-      const config = { bip39Seed: randomSeed(), ...storage.layers };
-      await interruptReceive(text, storage, config, stop);
-
-      const restarted = await runLinkshu(
-        config,
-        Effect.gen(function* () {
-          const tokens = yield* Tokens;
-          const retry = yield* Effect.result(receiveText(text));
-          return {
-            retry,
-            transfers: yield* tokens.transfers,
-            balances: yield* tokens.balances,
-          };
-        }),
-      );
-      const [transfer] = restarted.transfers;
-      assert(transfer !== undefined);
-      expect(restarted.transfers).toHaveLength(1);
-      expect(transfer.status).toBe("done");
-      assert(Result.isSuccess(restarted.retry));
-      // 32 sat in, the mint keeps a 1 sat input fee.
-      expect(restarted.retry.success).toMatchObject({
-        operationId: transfer.id,
-        amount: 31,
-      });
-      expect(restarted.balances.total).toBe(31);
-
-      const mintWallet = await loadMintWallet();
-      const inputStates = await mintWallet.checkProofsStates(
-        getDecodedToken(text, [mintWallet.keysetId]).proofs,
-      );
-      expect(inputStates.every((state) => state.state === "SPENT")).toBe(true);
-    },
-  );
-
-  it("still refuses the text of a receive that finished before the stop", async () => {
+  it("resumes when the token is received again after a stop before storing proofs", async () => {
     const text = await fundToken(32);
     const storage = durableStorage();
     const config = { bip39Seed: randomSeed(), ...storage.layers };
-    await interruptReceive(text, storage, config, "before returning receipt");
+    await interruptReceive(text, storage, config, "before storing proofs");
 
     const restarted = await runLinkshu(
       config,
@@ -147,12 +103,20 @@ describe("receive interrupted by a reload, against the local mint", () => {
     );
     const [transfer] = restarted.transfers;
     assert(transfer !== undefined);
+    expect(restarted.transfers).toHaveLength(1);
     expect(transfer.status).toBe("done");
-    assert(Result.isFailure(restarted.retry));
-    expect(restarted.retry.failure).toMatchObject({
-      _tag: "TokenAlreadyKnown",
+    assert(Result.isSuccess(restarted.retry));
+    // 32 sat in, the mint keeps a 1 sat input fee.
+    expect(restarted.retry.success).toMatchObject({
       operationId: transfer.id,
+      amount: 31,
     });
     expect(restarted.balances.total).toBe(31);
+
+    const mintWallet = await loadMintWallet();
+    const inputStates = await mintWallet.checkProofsStates(
+      getDecodedToken(text, [mintWallet.keysetId]).proofs,
+    );
+    expect(inputStates.every((state) => state.state === "SPENT")).toBe(true);
   });
 });

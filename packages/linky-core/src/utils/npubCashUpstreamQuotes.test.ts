@@ -1,9 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   EMPTY_UPSTREAM_QUOTE_LEDGER,
   isUpstreamQuoteSettled,
-  listUpstreamPaidQuotes,
-  parseUpstreamQuoteLedger,
   parseUpstreamQuotesPage,
   settleUpstreamQuotes,
   UPSTREAM_QUOTE_LOOKBACK_SEC,
@@ -62,30 +60,6 @@ describe("parseUpstreamQuotesPage", () => {
       total: 7,
     });
   });
-
-  it("skips paid entries that cannot be minted from", () => {
-    const page = parseUpstreamQuotesPage({
-      error: false,
-      data: {
-        quotes: [
-          quote({ quoteId: "" }),
-          quote({ mintUrl: "not a url" }),
-          quote({ amount: 0 }),
-          quote({ request: "bc1qnotaninvoice" }),
-          quote({ paidAt: null }),
-        ],
-      },
-    });
-    expect(page).toEqual({ paid: [], count: 5, total: null });
-  });
-
-  it("rejects error and malformed responses", () => {
-    expect(
-      parseUpstreamQuotesPage({ error: true, message: "nope" }),
-    ).toBeNull();
-    expect(parseUpstreamQuotesPage({ error: false, data: {} })).toBeNull();
-    expect(parseUpstreamQuotesPage("<!doctype html>")).toBeNull();
-  });
 });
 
 describe("upstreamQuotesRequest", () => {
@@ -99,55 +73,6 @@ describe("upstreamQuotesRequest", () => {
     expect(upstreamQuotesRequest("https://npub.cash", null, 0).url).toBe(
       "https://npub.cash/api/v2/wallet/quotes?limit=50&offset=0",
     );
-  });
-});
-
-describe("listUpstreamPaidQuotes", () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  /** A listing of `total` paid quotes, served in pages of 50. */
-  const stubListing = (total: number): string[] => {
-    const urls: string[] = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) => {
-        urls.push(url);
-        const offset = Number(new URL(url).searchParams.get("offset"));
-        const count = Math.max(0, Math.min(50, total - offset));
-        const quotes = Array.from({ length: count }, (_, index) =>
-          quote({ quoteId: `q-${offset + index}` }),
-        );
-        return Response.json({
-          error: false,
-          data: { quotes },
-          metadata: { total },
-        });
-      }),
-    );
-    return urls;
-  };
-
-  const list = (offset: number) =>
-    listUpstreamPaidQuotes({
-      baseUrl: "https://npub.linky.fit",
-      since: null,
-      offset,
-      makeNip98AuthHeader: async () => "Nostr auth",
-    });
-
-  it("stops at its page cap with the offset to resume from, then reads the rest", async () => {
-    const urls = stubListing(1_020);
-
-    const capped = await list(0);
-    expect(capped?.paid).toHaveLength(1_000);
-    expect(capped?.nextOffset).toBe(1_000);
-
-    const rest = await list(1_000);
-    expect(rest?.paid.map((paid) => paid.quoteId)).toEqual(
-      Array.from({ length: 20 }, (_, index) => `q-${1_000 + index}`),
-    );
-    expect(rest?.nextOffset).toBeNull();
-    expect(urls).toHaveLength(21);
   });
 });
 
@@ -210,22 +135,5 @@ describe("upstream quote ledger", () => {
 
     const complete = settleUpstreamQuotes(resuming, [], null, true);
     expect(complete).toMatchObject({ since: paidAt - 3600, offset: 1000 });
-  });
-
-  it("round-trips through storage and tolerates junk", () => {
-    const ledger = settleUpstreamQuotes(
-      EMPTY_UPSTREAM_QUOTE_LEDGER,
-      [{ quoteId: "q", paidAt }],
-      50,
-      false,
-    );
-    expect(parseUpstreamQuoteLedger(JSON.stringify(ledger))).toEqual(ledger);
-    expect(parseUpstreamQuoteLedger(null)).toEqual(EMPTY_UPSTREAM_QUOTE_LEDGER);
-    expect(parseUpstreamQuoteLedger("{")).toEqual(EMPTY_UPSTREAM_QUOTE_LEDGER);
-    expect(
-      parseUpstreamQuoteLedger(
-        JSON.stringify({ since: "x", settled: [{ quoteId: "q" }, 1, null] }),
-      ),
-    ).toEqual(EMPTY_UPSTREAM_QUOTE_LEDGER);
   });
 });

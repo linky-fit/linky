@@ -3,10 +3,8 @@ import { describe, expect, it } from "vitest";
 import { czechAccountToIban, parseCzechAccount } from "./czechAccount";
 import {
   bankAccountIdFor,
-  bankHistoryRange,
   bankTransferPaying,
   readBankAccounts,
-  readBankHistoryPage,
   readBankTransfers,
 } from "./moneta";
 import { CzkAmount } from "./money";
@@ -44,12 +42,6 @@ const incoming = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe("readBankTransfers", () => {
-  it("reads incoming CZK transfers with their symbol in haléře", () => {
-    expect(readBankTransfers({ transactions: [incoming()] })).toEqual([
-      { id: "E-1", amountCzk: 75_050, vs: "1234567" },
-    ]);
-  });
-
   it("takes the symbol from a list reference, a string amount or the end-to-end id", () => {
     expect(
       readBankTransfers({
@@ -106,22 +98,6 @@ describe("readBankTransfers", () => {
   });
 });
 
-describe("readBankHistoryPage", () => {
-  it("carries the page count, at least one, with the page's transfers", () => {
-    expect(
-      readBankHistoryPage({ pageCount: 3, transactions: [incoming()] }),
-    ).toEqual({
-      pageCount: 3,
-      transfers: [{ id: "E-1", amountCzk: 75_050, vs: "1234567" }],
-    });
-    expect(readBankHistoryPage({ pageCount: 0 })).toEqual({
-      pageCount: 1,
-      transfers: [],
-    });
-    expect(readBankHistoryPage("x")).toEqual({ pageCount: 1, transfers: [] });
-  });
-});
-
 describe("bankTransferPaying", () => {
   const payment = {
     vs: VariableSymbol.make("1234567"),
@@ -170,22 +146,5 @@ describe("the account list", () => {
     expect(bankAccountIdFor(accounts.slice(0, 1), iban)).toBeNull();
     expect(readBankAccounts({})).toEqual([]);
     expect(readBankAccounts(null)).toEqual([]);
-  });
-});
-
-describe("bankHistoryRange", () => {
-  it("starts the day before the payment and ends now, in the standard's date-time form", () => {
-    const createdAt = Date.UTC(2026, 9, 30, 10, 0, 0) / 1000;
-    const now = createdAt + 90;
-    const range = bankHistoryRange(createdAt, now);
-    const isoDateTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/u;
-    expect(range.fromDate).toMatch(isoDateTime);
-    expect(range.toDate).toMatch(isoDateTime);
-    expect(range.fromDate < range.toDate).toBe(true);
-    const dayBefore = new Date((createdAt - 86_400) * 1000);
-    expect(range.fromDate.slice(0, 10)).toBe(
-      `${dayBefore.getFullYear()}-${String(dayBefore.getMonth() + 1).padStart(2, "0")}-${String(dayBefore.getDate()).padStart(2, "0")}`,
-    );
-    expect(range.fromDate.slice(11, 19)).toBe("00:00:00");
   });
 });

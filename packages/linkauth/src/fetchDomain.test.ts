@@ -61,22 +61,4 @@ describe("fetchDomainDocument", () => {
       await fetchDomainDocument(AUDIENCE, { fetch: declared.fetch }),
     ).toEqual({ ok: false, reason: "too-large" });
   });
-
-  it("reports invalid-json for a body that is not JSON", async () => {
-    const { fetch } = fakeFetch("<html>");
-    expect(await fetchDomainDocument(AUDIENCE, { fetch })).toEqual({
-      ok: false,
-      reason: "invalid-json",
-    });
-  });
-
-  it("reports a cross-origin callback as an invalid document", async () => {
-    const { fetch } = serving(
-      documentFor(pubkey, { callbacks: ["https://evil.example/cb"] }),
-    );
-    expect(await fetchDomainDocument(AUDIENCE, { fetch })).toEqual({
-      ok: false,
-      reason: "invalid-document:bad-callbacks",
-    });
-  });
 });

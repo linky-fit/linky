@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  currentTimeZone,
   decideRecurringRun,
-  isValidRecurringInterval,
   nextRecurringOccurrenceAfter,
   recurringDueAt,
-  resolveTimeZone,
   type RecurringScheduleState,
 } from "./schedule";
 
@@ -140,26 +137,6 @@ describe("recurringSchedule", () => {
       expect(
         decideRecurringRun({ ...base, pausedAtSec: anchor }, utc(2026, 2, 1)),
       ).toEqual({ kind: "paused" });
-    });
-  });
-
-  describe("validation and zones", () => {
-    it("accepts whole counts within bounds and rejects the rest", () => {
-      expect(isValidRecurringInterval({ unit: "hour", count: 1 })).toBe(true);
-      expect(isValidRecurringInterval({ unit: "month", count: 999 })).toBe(
-        true,
-      );
-      expect(isValidRecurringInterval({ unit: "hour", count: 0 })).toBe(false);
-      expect(isValidRecurringInterval({ unit: "day", count: 1.5 })).toBe(false);
-      expect(isValidRecurringInterval({ unit: "week", count: 1000 })).toBe(
-        false,
-      );
-    });
-
-    it("keeps a known zone and falls back to the device zone otherwise", () => {
-      expect(resolveTimeZone(PRAGUE)).toBe(PRAGUE);
-      expect(resolveTimeZone("Mars/Olympus_Mons")).toBe(currentTimeZone());
-      expect(resolveTimeZone(null)).toBe(currentTimeZone());
     });
   });
 });

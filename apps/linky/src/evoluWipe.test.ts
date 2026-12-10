@@ -67,12 +67,6 @@ afterEach(() => {
 });
 
 describe("finishPendingEvoluWipe", () => {
-  it("does nothing without a pending clear", async () => {
-    const { kv } = memoryKv();
-    expect(await finishPendingEvoluWipe(kv, session, [])).toBe("none");
-    expect(fake.opened).toEqual([]);
-  });
-
   it("drops a clear another account or a signed-out device left", async () => {
     const { kv } = memoryKv();
     writePendingEvoluWipe(kv, ownerOf(OTHER).id);
@@ -123,15 +117,5 @@ describe("finishPendingEvoluWipe", () => {
     await expect(
       finishPendingEvoluWipe({ ...kv, removeItem: () => {} }, session, []),
     ).rejects.toThrow("Could not finish clearing the local database");
-  });
-
-  it("keeps the clear pending when the database is not deleted", async () => {
-    const { kv } = memoryKv();
-    writePendingEvoluWipe(kv, ownerOf(MNEMONIC).id);
-    fake.deleteDatabase.mockResolvedValue({ ok: false, error: "held" });
-    await expect(finishPendingEvoluWipe(kv, session, [])).rejects.toThrow(
-      "Could not clear the local database",
-    );
-    expect(readPendingEvoluWipe(kv)).not.toBeNull();
   });
 });

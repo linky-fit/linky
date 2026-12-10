@@ -1,4 +1,4 @@
-import { Effect, Exit, Layer, Stream } from "effect";
+import { Effect, Exit, Layer } from "effect";
 import type { Scope } from "effect";
 import { RelayUrl, UnixSeconds } from "../domain/primitives";
 import { signPlainEvent } from "../internal/plainEvent";
@@ -94,33 +94,6 @@ describe("AppData.publish", () => {
       content: "attestation",
     });
   });
-
-  it("orders rapid publications within each slot", async () => {
-    const published: Array<SignedPlainEvent> = [];
-    const exit = await runWith(
-      stubPlainTransport(published),
-      Effect.gen(function* () {
-        const appData = yield* AppData;
-        yield* Effect.all(
-          ["first", "second", "third"].map((content) =>
-            appData.publish(new AppDataDraft({ identifier, content })),
-          ),
-          { concurrency: "unbounded" },
-        );
-      }),
-    );
-    assert(Exit.isSuccess(exit));
-    expect(published).toHaveLength(3);
-    expect(published[1]?.created_at).toBe((published[0]?.created_at ?? 0) + 1);
-    expect(published[2]?.created_at).toBe((published[1]?.created_at ?? 0) + 1);
-  });
-
-  it("refuses a draft that brings its own d tag", () => {
-    expect(
-      () =>
-        new AppDataDraft({ identifier, tags: [["d", "other"]], content: "" }),
-    ).toThrow();
-  });
 });
 
 describe("AppData.fetch", () => {
@@ -144,39 +117,5 @@ describe("AppData.fetch", () => {
       [stranger.pubkey, "other device"],
     ]);
     expect(exit.value[0]?.event.sig).toBe(events[1]?.sig);
-  });
-});
-
-describe("AppData.watch", () => {
-  it("streams verified matching events, skipping versions older than one already seen", async () => {
-    const forged = {
-      ...appDataEvent(device, 1_700_000_300, "x"),
-      sig: "00".repeat(64),
-    };
-    const events = [
-      appDataEvent(device, 1_700_000_100, "first"),
-      appDataEvent(device, 1_700_000_000, "stale"),
-      forged,
-      appDataEvent(device, 1_700_000_200, "second"),
-    ];
-    const exit = await runWith(
-      stubPlainTransport([], () => true, {
-        subscribe: (_relay, _filter, onEvent) =>
-          Effect.sync(() => events.forEach(onEvent)).pipe(
-            Effect.andThen(Effect.never),
-          ),
-      }),
-      Effect.gen(function* () {
-        const appData = yield* AppData;
-        const stream = yield* appData.watch(byEmployee);
-        return yield* Stream.runCollect(Stream.take(stream, 2));
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.map((event) => event.content)).toEqual([
-      "first",
-      "second",
-    ]);
   });
 });

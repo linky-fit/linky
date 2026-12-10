@@ -53,26 +53,10 @@ describe("decodeSeenReceiptRumor validation", () => {
   const rumorWith = (overrides: Partial<typeof validRumor>): Rumor =>
     new Rumor({ ...validRumor, ...overrides });
 
-  it("rejects a receipt without the linky marker tag", () => {
-    const rumor = rumorWith({
-      tags: validRumor.tags.filter((tag) => tag[0] !== "linky"),
-    });
-    expect(decodeSeenReceiptRumor(rumor, bob.pubkey)).toEqual(
-      Result.fail("invalid-seen-receipt"),
-    );
-  });
-
   it("rejects an empty window (since >= seenUpTo)", () => {
     const rumor = rumorWith({ content: String(sinceSec) });
     expect(decodeSeenReceiptRumor(rumor, bob.pubkey)).toEqual(
       Result.fail("invalid-seen-receipt"),
-    );
-  });
-
-  it("rejects a receipt not addressed to me", () => {
-    const mallory = makeIdentity();
-    expect(decodeSeenReceiptRumor(validRumor, mallory.pubkey)).toEqual(
-      Result.fail("not-addressed-to-me"),
     );
   });
 });

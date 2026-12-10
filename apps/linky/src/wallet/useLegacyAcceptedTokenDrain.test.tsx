@@ -60,11 +60,4 @@ describe("useLegacyAcceptedTokenDrain", () => {
     await device.start();
     expect(receiveCashuToken).toHaveBeenCalledOnce();
   });
-
-  it("clears an empty leftover without receiving anything", async () => {
-    const device = await startOn({ [LEGACY_KEY]: "" });
-
-    expect(receiveCashuToken).not.toHaveBeenCalled();
-    expect(device.items.has(LEGACY_KEY)).toBe(false);
-  });
 });

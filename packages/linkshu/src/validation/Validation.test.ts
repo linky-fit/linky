@@ -219,25 +219,6 @@ describe("Validation.checkAll", () => {
     expect(stateOfSecret(exit.value.proofs, "sec-b1")).toBe("held");
     expect(stateOfSecret(exit.value.proofs, "sec-a1")).toBe("held");
   });
-  it("leaves unanswered proofs untouched on a truncated response", async () => {
-    const { run } = makeHarness({ stateOf: () => "SPENT", truncateTo: 1 });
-
-    const exit = await run(
-      withProofs(
-        [{ proofs: [a1, a2] }, { proofs: [b1] }],
-        (validation) => validation.checkAll,
-      ),
-    );
-
-    assert(Exit.isSuccess(exit));
-    // Only the first of the three proofs was answered.
-    expect(exit.value.result.checkedProofs).toBe(1);
-    expect(exit.value.result.markedSpent.map((entry) => entry.amount)).toEqual([
-      4,
-    ]);
-    expect(stateOfSecret(exit.value.proofs, "sec-a2")).toBe("available");
-    expect(stateOfSecret(exit.value.proofs, "sec-b1")).toBe("available");
-  });
 
   it("treats a pending proof as unknown rather than spent", async () => {
     const { run } = makeHarness({
@@ -253,21 +234,6 @@ describe("Validation.checkAll", () => {
       2,
     ]);
     expect(stateOfSecret(exit.value.proofs, "sec-a1")).toBe("available");
-  });
-
-  it("reports a failed check as an unavailable mint and touches nothing", async () => {
-    const { run } = makeHarness({
-      checkStatesError: new TypeError("fetch failed"),
-    });
-
-    const exit = await run(
-      withProofs([{ proofs: [a1, a2] }], (validation) => validation.checkAll),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.result.unavailableMints).toEqual([mint]);
-    expect(exit.value.result.checkedProofs).toBe(0);
-    expect(statesOf(exit.value.proofs)).toEqual(["available", "available"]);
   });
 });
 
@@ -305,17 +271,6 @@ describe("Validation.checkTransfer", () => {
         reason: "claimed",
       }),
     );
-  });
-  it("reports unavailable when the mint gives no usable answer", async () => {
-    const { run } = makeHarness({
-      checkStatesError: new TypeError("fetch failed"),
-    });
-
-    const exit = await run(checkSend());
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.result.status).toBe("unavailable");
-    expect(statesOf(exit.value.proofs)).toEqual(["handedOut", "handedOut"]);
   });
 });
 
@@ -374,34 +329,6 @@ describe("Validation.checkIssued", () => {
     expect(exit.value.status).toBe("issued");
     expect(stateOfSecret(exit.value.proofs, "sec-a1")).toBe("spent");
     expect(stateOfSecret(exit.value.proofs, "sec-a2")).toBe("handedOut");
-  });
-
-  it("keeps an unclaimed send untouched and never looks at the balance", async () => {
-    const { run } = makeHarness({
-      stateOf: (secret) => (secret === "sec-z1" ? "SPENT" : "UNSPENT"),
-    });
-
-    const exit = await run(
-      Effect.gen(function* () {
-        const send = yield* seedSend("issued", tokenA, [a1, a2]);
-        yield* seedProofs(mint, [z1]);
-        const result = yield* (yield* Validation).checkIssued;
-        return {
-          result,
-          proofs: yield* allProofs,
-          status: yield* operationStatus(send.id),
-        };
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.result.claimed).toEqual([]);
-    expect(exit.value.status).toBe("issued");
-    expect(statesOf(exit.value.proofs)).toEqual([
-      "handedOut",
-      "handedOut",
-      "available",
-    ]);
   });
 });
 

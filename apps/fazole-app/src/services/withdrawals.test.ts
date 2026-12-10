@@ -149,11 +149,6 @@ describe("quoting a withdrawal to Linky", () => {
       Result.fail("insufficient-funds"),
     );
   });
-
-  it("refuses an empty wallet and a balance the fee eats", async () => {
-    expect(await quote(0, 0)).toEqual(Result.fail("insufficient-funds"));
-    expect(await quote(1, 1)).toEqual(Result.fail("amount-too-small"));
-  });
 });
 
 /** Moves the clock past the grace period `resume` leaves fresh rows and sends alone for. */

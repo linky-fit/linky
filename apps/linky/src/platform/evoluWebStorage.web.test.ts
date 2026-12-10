@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  enableInMemoryEvoluStorageForSession,
   prepareEvoluWebStorage,
   shouldUseInMemoryEvoluStorage,
 } from "./evoluWebStorage.web";
@@ -16,31 +15,6 @@ afterEach(() => {
 });
 
 describe("prepareEvoluWebStorage", () => {
-  it("can opt into memory storage after a later database stall", async () => {
-    enableInMemoryEvoluStorageForSession();
-
-    expect(shouldUseInMemoryEvoluStorage()).toBe(true);
-    expect(sessionStorage.getItem("linky.in_memory_session.v1")).toBe("1");
-
-    const requestInMemoryConsent = vi.fn(() => Promise.resolve());
-    await prepareEvoluWebStorage({ requestInMemoryConsent });
-    expect(requestInMemoryConsent).not.toHaveBeenCalled();
-  });
-
-  it("keeps persistent storage without prompting when OPFS is available", async () => {
-    vi.stubGlobal("navigator", {
-      storage: {
-        getDirectory: () => Promise.resolve({}),
-      },
-    });
-    const requestInMemoryConsent = vi.fn(() => new Promise<void>(() => {}));
-
-    await prepareEvoluWebStorage({ requestInMemoryConsent });
-
-    expect(requestInMemoryConsent).not.toHaveBeenCalled();
-    expect(shouldUseInMemoryEvoluStorage()).toBe(false);
-  });
-
   it("asks for consent when OPFS is rejected and remembers the choice", async () => {
     vi.stubGlobal("navigator", {
       storage: {

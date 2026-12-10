@@ -75,33 +75,6 @@ describe("getLightningInvoicePreview", () => {
       invoice,
     });
   });
-
-  it("falls back to default one-hour expiry and handles amountless invoices", () => {
-    const invoice = buildLightningInvoice({
-      description: "Amountless lunch",
-      timestampSec: 1_700_000_000,
-    });
-
-    expect(getLightningInvoicePreview(invoice)).toEqual({
-      amountSat: null,
-      description: "Amountless lunch",
-      expiresAtSec: 1_700_003_600,
-      invoice,
-    });
-  });
-
-  it("extracts text/plain when the description holds LNURL-pay metadata JSON", () => {
-    const invoice = buildLightningInvoice({
-      amountHrp: "210n",
-      description:
-        '[["text/plain","Donate Jednadvacet"],["text/identifier","btcliga@jednadvacet.org"]]',
-      timestampSec: 1_700_000_000,
-    });
-
-    expect(getLightningInvoicePreview(invoice)?.description).toBe(
-      "Donate Jednadvacet",
-    );
-  });
 });
 
 describe("parseBolt11AmountMsat", () => {

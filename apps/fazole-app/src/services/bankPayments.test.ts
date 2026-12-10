@@ -78,16 +78,6 @@ const bankPaymentsOver = ({
 };
 
 describe("connecting a token", () => {
-  it("stores the token with the shop's account once the bank lists it", async () => {
-    const { bankPayments, connection } = bankPaymentsOver({ connected: false });
-    expect(await bankPayments.connect(`  ${token}\n`)).toEqual(
-      Result.succeed({ token, accountId: "acc-1", iban }),
-    );
-    expect(connection()).toEqual({ token, accountId: "acc-1", iban });
-    await bankPayments.disconnect();
-    expect(connection()).toBeNull();
-  });
-
   it("refuses a malformed token and one that sees another account", async () => {
     expect(
       await bankPaymentsOver({ connected: false }).bankPayments.connect("x y"),

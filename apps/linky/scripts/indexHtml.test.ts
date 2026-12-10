@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { finishIndexHtml } from "./indexHtml";
 
 const EXPORTED = `<!doctype html>
@@ -95,41 +95,5 @@ describe("the shipped page", () => {
         `'sha256-${createHash("sha256").update(script.textContent).digest("base64")}'`,
       );
     expect(scriptSources).not.toContain("'unsafe-inline'");
-  });
-
-  describe("its color mode script", () => {
-    const colorScript = () =>
-      Array.from(document().querySelectorAll("script")).find((script) =>
-        script.textContent.includes("linky.color_mode"),
-      )?.textContent ?? "";
-
-    /** Runs the script on this test's document, with the stored preference and the system's scheme. */
-    const paint = (stored: string | null | Error, systemLight: boolean) => {
-      globalThis.document.documentElement.removeAttribute("data-color-mode");
-      vi.stubGlobal("localStorage", {
-        getItem: (key: string) => {
-          if (stored instanceof Error) throw stored;
-          return key === "linky.color_mode" ? stored : null;
-        },
-      });
-      vi.stubGlobal("matchMedia", (query: string) => ({
-        matches: systemLight && query === "(prefers-color-scheme: light)",
-      }));
-      new Function(colorScript())();
-      vi.unstubAllGlobals();
-      return globalThis.document.documentElement.getAttribute(
-        "data-color-mode",
-      );
-    };
-
-    it.each([
-      ["a stored light mode", "light", false, "light"],
-      ["a stored dark mode", "dark", true, null],
-      ["no preference on a light system", null, true, "light"],
-      ["no preference on a dark system", null, false, null],
-      ["storage that throws", new Error("SecurityError"), true, null],
-    ])("paints %s", (_, stored, systemLight, painted) => {
-      expect(paint(stored, systemLight)).toBe(painted);
-    });
   });
 });

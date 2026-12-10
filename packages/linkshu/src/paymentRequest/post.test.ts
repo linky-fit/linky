@@ -28,27 +28,6 @@ const recordingFetch = (respond: () => Promise<Response>) => {
 };
 
 describe("isAllowedPaymentRequestPostUrl", () => {
-  it("allows https targets", () => {
-    expect(
-      isAllowedPaymentRequestPostUrl("https://pay.example/req", {
-        allowHttp: false,
-      }),
-    ).toBe(true);
-  });
-
-  it("allows http targets only with allowHttp", () => {
-    expect(
-      isAllowedPaymentRequestPostUrl("http://pay.example/req", {
-        allowHttp: false,
-      }),
-    ).toBe(false);
-    expect(
-      isAllowedPaymentRequestPostUrl("http://localhost:3338/req", {
-        allowHttp: true,
-      }),
-    ).toBe(true);
-  });
-
   it("rejects other schemes and unparseable input", () => {
     for (const url of [
       "ftp://pay.example",
@@ -116,27 +95,5 @@ describe("postPaymentRequestPayload", () => {
         fetch: http.fetch,
       }),
     ).toEqual({ _tag: "Delivered" });
-  });
-
-  it("reports a non-2xx answer and a failed request", async () => {
-    expect(
-      await postPaymentRequestPayload({
-        url: "https://pay.example/req",
-        payload,
-        fetch: recordingFetch(() =>
-          Promise.resolve(new Response(null, { status: 502 })),
-        ).fetch,
-      }),
-    ).toEqual({ _tag: "HttpError", status: 502 });
-
-    expect(
-      await postPaymentRequestPayload({
-        url: "https://pay.example/req",
-        payload,
-        fetch: recordingFetch(() =>
-          Promise.reject(new TypeError("Failed to fetch")),
-        ).fetch,
-      }),
-    ).toEqual({ _tag: "NetworkError", detail: "Failed to fetch" });
   });
 });

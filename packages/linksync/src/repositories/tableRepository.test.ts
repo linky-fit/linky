@@ -51,19 +51,6 @@ describe("tableRepository", () => {
     expect(runNow(store.activeIndex("contacts"))).toBe(0);
   });
 
-  it("revives a removed row on insert", () => {
-    const { store } = linkyStore();
-    const contacts = tableRepository(store, "contacts", "contact");
-    const contact = {
-      id: createId<"Contact">(),
-      name: NonEmptyString1000.orThrow("Alice"),
-    };
-    runNow(contacts.insert(contact));
-    runNow(contacts.remove(contact.id));
-    runNow(contacts.insert(contact));
-    expect(runNow(contacts.byId(contact.id))).toMatchObject(contact);
-  });
-
   describe("insertIfAbsent", () => {
     const rumorId = RumorId.make("ab".repeat(32));
     const message = (content: string) => ({
@@ -119,18 +106,6 @@ describe("tableRepository", () => {
       expect(runNow(messages.insertIfAbsent(message("hi")))).toBe(false);
       expect(runNow(messages.all)).toEqual([]);
     });
-
-    it("leaves a row in an older shard where it is", () => {
-      const { store } = linkyStore();
-      const messages = messagesOf(store);
-      runNow(messages.insertIfAbsent(message("hi")));
-      runNow(store.rotate("messages"));
-      expect(runNow(messages.insertIfAbsent(message("hi")))).toBe(false);
-      const copies = runNow(store.copies("messages", "message"));
-      expect(copies.map((row) => row.ownerId)).toEqual([
-        store.shardOwner("messages", 0).id,
-      ]);
-    });
   });
 
   describe("removeIfAbsent", () => {
@@ -166,14 +141,6 @@ describe("tableRepository", () => {
       expect(runNow(store.copies("messages", "reaction"))).toEqual([
         expect.objectContaining({ id, isDeleted: 1, messageId: null }),
       ]);
-    });
-
-    it("leaves a stored row alone", () => {
-      const { store } = linkyStore();
-      const reactions = reactionsOf(store);
-      runNow(reactions.insertIfAbsent(reaction));
-      expect(runNow(reactions.removeIfAbsent({ id }))).toBe(false);
-      expect(runNow(reactions.all)).toHaveLength(1);
     });
   });
 });

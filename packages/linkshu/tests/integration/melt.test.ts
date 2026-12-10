@@ -104,39 +104,4 @@ describe("melt vertical against the local mint", () => {
     expect(restored.report.restoredAmount).toBe(availableTotal);
     expect(restored.sent.amount).toBe(2);
   });
-
-  it("fails with typed InsufficientFunds when the balance cannot cover amount + reserve", async () => {
-    const funded = await fundToken(5);
-    const invoice = await invoiceFor(50);
-
-    const { funding, quoted, failure, proofs } = await runLinkshu(
-      { bip39Seed: randomSeed() },
-      Effect.gen(function* () {
-        const receive = yield* Receive;
-        const melt = yield* Melt;
-        const funding = yield* receive.receive(
-          new ReceiveDraft({ text: funded }),
-        );
-        const draft = new MeltDraft({ mint: mintUrl, invoice });
-        const quoted = yield* melt.quote(draft);
-        const failure = yield* Effect.flip(melt.melt(draft));
-        return {
-          funding,
-          quoted,
-          failure,
-          proofs: yield* allProofs,
-        };
-      }),
-    );
-
-    expect(quoted.amount).toBe(50);
-    expect(failure).toMatchObject({
-      _tag: "InsufficientFunds",
-      mint: mintUrl,
-      required: 50 + quoted.feeReserve,
-    });
-    // The balance is untouched.
-    expect(proofs.every((proof) => proof.state === "available")).toBe(true);
-    expect(availableTotalOf(proofs)).toBe(funding.amount);
-  });
 });

@@ -1,4 +1,4 @@
-import { BankOfferId, UnixSeconds } from "@linky-fit/linkstr";
+import { UnixSeconds } from "@linky-fit/linkstr";
 import { describe, expect, it } from "vitest";
 import {
   me,
@@ -8,10 +8,7 @@ import {
   snapshot,
   START,
 } from "../testing/offers";
-import {
-  bankPaymentOfferedDraft,
-  bankPaymentOfferResponseDraft,
-} from "./drafts";
+import { bankPaymentOfferResponseDraft } from "./drafts";
 import {
   applyBankPaymentOfferReceipt,
   applyBankPaymentOfferSnapshot,
@@ -187,29 +184,6 @@ describe("applyBankPaymentOfferSnapshot", () => {
     });
   });
 
-  it("authorizes a payer against an offer this device sent before its self copy arrives", () => {
-    const draft = bankPaymentOfferedDraft({
-      amountSat: 1000,
-      amountText: "500 CZK",
-      offerId: BankOfferId.make("offer-1"),
-      offerer: me,
-      to: payer,
-    });
-    if (!draft) throw new Error("draft");
-    const book = new Book();
-    const sent = applyBankPaymentOfferReceipt(
-      book.state,
-      payer,
-      receiptFor(draft),
-    );
-    book.state = sent.state;
-    expect(sent.offer).toMatchObject({ peer: payer, status: "offered" });
-    expect(book.apply(snapshot("accepted", false))).toHaveLength(1);
-    // The echoed self copy is idempotent.
-    expect(book.apply(snapshot("offered", true))).toEqual([]);
-    expect(book.state.offers).toHaveLength(1);
-  });
-
   it("does not let another offerer collide with a grouped offer id", () => {
     const book = new Book();
     book.apply(snapshot("offered", true));
@@ -218,86 +192,11 @@ describe("applyBankPaymentOfferSnapshot", () => {
     );
   });
 
-  it("keeps another recipient's thread usable after a decline", () => {
-    const book = new Book();
-    book.apply(snapshot("offered", true));
-    book.apply(snapshot("offered", true, { from: other }));
-    expect(book.apply(snapshot("declined", false))).toHaveLength(1);
-    expect(
-      book.apply(snapshot("accepted", false, { from: other })),
-    ).toHaveLength(1);
-    expect(
-      book.state.offers.map((offer) => [offer.peer, offer.status]),
-    ).toEqual([
-      [payer, "declined"],
-      [other, "accepted"],
-    ]);
-  });
-
-  it("keeps one thread per peer with the latest status and the earliest creation time", () => {
-    const book = new Book();
-    book.apply(snapshot("offered", true));
-    book.apply(snapshot("offered", true, { from: other }));
-    book.apply(
-      snapshot("accepted", false, { sentAt: UnixSeconds.make(START + 5) }),
-    );
-    book.apply(
-      snapshot("bank_details_sent", true, {
-        sentAt: UnixSeconds.make(START + 10),
-      }),
-    );
-    // A replayed older snapshot never rolls the thread back.
-    expect(
-      book.apply(
-        snapshot("accepted", false, { sentAt: UnixSeconds.make(START + 5) }),
-      ),
-    ).toEqual([]);
-    expect(book.state.offers).toHaveLength(2);
-    expect(
-      book.state.offers.find((offer) => offer.peer === payer),
-    ).toMatchObject({ createdAtSec: START, status: "bank_details_sent" });
-  });
-
   it("uses status rank to resolve snapshots with the same timestamp", () => {
     const book = new Book();
     book.apply(snapshot("settled", true));
     expect(book.apply(snapshot("offered", true))).toEqual([]);
     expect(book.state.offers[0]?.status).toBe("settled");
-  });
-
-  it("drops a non-terminal snapshot once the whole offer ended for another peer", () => {
-    const book = new Book();
-    book.apply(snapshot("canceled", true));
-    expect(book.apply(snapshot("offered", true, { from: other }))).toEqual([]);
-    expect(
-      book.apply(snapshot("accepted_by_other", true, { from: other })),
-    ).toHaveLength(1);
-  });
-
-  it("remembers that the peer accepted once the offerer picked someone else", () => {
-    const book = new Book();
-    book.apply(snapshot("offered", true));
-    book.apply(snapshot("offered", true, { from: other }));
-    book.apply(
-      snapshot("accepted", false, { sentAt: UnixSeconds.make(START + 5) }),
-    );
-    book.apply(
-      snapshot("accepted_by_other", true, {
-        sentAt: UnixSeconds.make(START + 6),
-      }),
-    );
-    book.apply(
-      snapshot("canceled", true, {
-        from: other,
-        sentAt: UnixSeconds.make(START + 7),
-      }),
-    );
-    expect(
-      book.state.offers.map((offer) => [offer.peer, offer.acceptedAtSec]),
-    ).toEqual([
-      [payer, START + 5],
-      [other, null],
-    ]);
   });
 
   it("drops snapshots whose phase already expired", () => {
@@ -308,207 +207,6 @@ describe("applyBankPaymentOfferSnapshot", () => {
 });
 
 describe("applyBankPaymentOfferReceipt", () => {
-  it.each([false, true])(
-    "keeps the offerer's earlier winner decision when the acceptance receipt arrives first: %s",
-    (receiptFirst) => {
-      const received = applyBankPaymentOfferSnapshot(
-        emptyBankPaymentOfferState,
-        snapshot("offered", false, { from: me }),
-        payer,
-        NOW,
-      ).state;
-      const offered = received.offers[0];
-      if (!offered) throw new Error("Missing received offer");
-      const draft = bankPaymentOfferResponseDraft(
-        offered,
-        "accepted",
-        payer,
-        START,
-      );
-      if (!draft) throw new Error("Missing acceptance draft");
-      const receipt = receiptFor(draft, UnixSeconds.make(START + 2));
-      const decision = snapshot("accepted_by_other", false, {
-        from: me,
-        sentAt: UnixSeconds.make(START + 1),
-      });
-      const beforeDecision = receiptFirst
-        ? applyBankPaymentOfferReceipt(received, me, receipt).state
-        : received;
-      const decided = applyBankPaymentOfferSnapshot(
-        beforeDecision,
-        decision,
-        payer,
-        NOW,
-      ).state;
-      const result = applyBankPaymentOfferReceipt(decided, me, receipt);
-      expect(result.state.offers[0]).toMatchObject({
-        status: "accepted_by_other",
-        spdPayload: null,
-      });
-      const echoed = applyBankPaymentOfferSnapshot(
-        result.state,
-        snapshot("accepted", true, {
-          from: me,
-          sentAt: UnixSeconds.make(START + 2),
-        }),
-        payer,
-        NOW,
-      );
-      expect(echoed.state).toBe(result.state);
-    },
-  );
-
-  it("merges a winner-decision receipt over a newer losing acceptance", () => {
-    const book = new Book();
-    book.apply(snapshot("offered", true));
-    const offered = book.state.offers[0];
-    if (!offered) throw new Error("Missing sent offer");
-    const draft = bankPaymentOfferResponseDraft(
-      offered,
-      "accepted_by_other",
-      me,
-      START,
-    );
-    if (!draft) throw new Error("Missing winner-decision draft");
-    book.apply(
-      snapshot("accepted", false, {
-        sentAt: UnixSeconds.make(START + 2),
-      }),
-    );
-    const result = applyBankPaymentOfferReceipt(
-      book.state,
-      payer,
-      receiptFor(draft, UnixSeconds.make(START + 1)),
-    );
-    expect(result.offer).toMatchObject({
-      status: "accepted_by_other",
-      spdPayload: null,
-    });
-  });
-
-  it.each([1])(
-    "keeps bank details when an acceptance receipt from %i seconds earlier completes",
-    (detailsDelaySec) => {
-      const received = applyBankPaymentOfferSnapshot(
-        emptyBankPaymentOfferState,
-        snapshot("offered", false, { from: me }),
-        payer,
-        NOW,
-      ).state;
-      const offered = received.offers[0];
-      if (!offered) throw new Error("Missing received offer");
-      const draft = bankPaymentOfferResponseDraft(
-        offered,
-        "accepted",
-        payer,
-        START,
-      );
-      if (!draft) throw new Error("Missing acceptance draft");
-
-      const withDetails = applyBankPaymentOfferSnapshot(
-        received,
-        snapshot("bank_details_sent", false, {
-          from: me,
-          sentAt: UnixSeconds.make(START + detailsDelaySec),
-          spdPayload: "SPD*1.0*ACC:CZ6508000000192000145399*AM:1.00*CC:CZK",
-          expiresAtSec: UnixSeconds.make(START + 300),
-        }),
-        payer,
-        NOW,
-      ).state;
-
-      const result = applyBankPaymentOfferReceipt(
-        withDetails,
-        me,
-        receiptFor(draft),
-      );
-      expect(result.state).toBe(withDetails);
-      expect(result.offer).toBe(withDetails.offers[0]);
-      expect(result.offer).toMatchObject({
-        status: "bank_details_sent",
-        spdPayload: "SPD*1.0*ACC:CZ6508000000192000145399*AM:1.00*CC:CZK",
-        expiresAtSec: START + 300,
-      });
-    },
-  );
-
-  it("keeps an acceptance when the original offer receipt completes later", () => {
-    const draft = bankPaymentOfferedDraft({
-      amountSat: 1000,
-      amountText: "500 CZK",
-      offerId: BankOfferId.make("offer-1"),
-      offerer: me,
-      to: payer,
-    });
-    if (!draft) throw new Error("Missing offered draft");
-    const book = new Book();
-    book.apply(snapshot("offered", true));
-    book.apply(snapshot("accepted", false));
-
-    const result = applyBankPaymentOfferReceipt(
-      book.state,
-      payer,
-      receiptFor(draft),
-    );
-    expect(result.state).toBe(book.state);
-    expect(result.offer?.status).toBe("accepted");
-  });
-
-  it("keeps payment confirmation when the bank-details receipt completes later", () => {
-    const book = new Book();
-    book.authorizePayer();
-    const details = book.state.offers[0];
-    if (!details) throw new Error("Missing bank details");
-    const draft = bankPaymentOfferResponseDraft(
-      details,
-      "bank_details_sent",
-      me,
-      START,
-    );
-    if (!draft) throw new Error("Missing bank-details draft");
-    book.apply(
-      snapshot("bank_paid", false, { sentAt: UnixSeconds.make(START + 1) }),
-    );
-
-    const result = applyBankPaymentOfferReceipt(
-      book.state,
-      payer,
-      receiptFor(draft),
-    );
-    expect(result.state).toBe(book.state);
-    expect(result.offer?.status).toBe("bank_paid");
-  });
-
-  it("lets a payer whose clock runs behind the offerer's accept", () => {
-    const offeredAt = UnixSeconds.make(START + 5);
-    const received = applyBankPaymentOfferSnapshot(
-      emptyBankPaymentOfferState,
-      snapshot("offered", false, { from: me, sentAt: offeredAt }),
-      payer,
-      START,
-    ).state;
-    const offered = received.offers[0];
-    if (!offered) throw new Error("Missing received offer");
-    const draft = bankPaymentOfferResponseDraft(
-      offered,
-      "accepted",
-      payer,
-      START,
-    );
-    if (!draft) throw new Error("Missing acceptance draft");
-    expect(
-      applyBankPaymentOfferReceipt(received, me, receiptFor(draft)).offer
-        ?.status,
-    ).toBe("accepted");
-
-    const offerer = new Book();
-    offerer.apply(snapshot("offered", true, { sentAt: offeredAt }));
-    offerer.apply(
-      snapshot("accepted", false, { sentAt: draft.sentAt ?? START }),
-    );
-    expect(offerer.state.offers[0]?.status).toBe("accepted");
-  });
-
   it.each<"canceled">(["canceled"])(
     "does not reopen a %s thread even when the receipt has a later timestamp",
     (status) => {

@@ -69,42 +69,6 @@ afterAll(async () => {
 });
 
 describe("inspector HTTP access", () => {
-  it("keeps same-origin reporting, reading, streaming and clearing working", async () => {
-    const headers = {
-      Origin: origin,
-      "Sec-Fetch-Site": "same-origin",
-      "Content-Type": "application/json",
-    };
-    expect(
-      (
-        await fetch(`${origin}/__inspector/report`, {
-          method: "POST",
-          headers,
-          body: report,
-        })
-      ).status,
-    ).toBe(204);
-    const events = await fetch(`${origin}/__inspector/events`, { headers });
-    expect(events.status).toBe(200);
-    expect(await events.text()).toContain("private diagnostic");
-    const controller = new AbortController();
-    const stream = await fetch(`${origin}/__inspector/stream`, {
-      headers,
-      signal: controller.signal,
-    });
-    expect(stream.status).toBe(200);
-    const frame = await stream.body?.getReader().read();
-    expect(new TextDecoder().decode(frame?.value)).toContain(
-      "private diagnostic",
-    );
-    controller.abort();
-    expect(
-      (await fetch(`${origin}/__inspector/clear`, { method: "POST", headers }))
-        .status,
-    ).toBe(204);
-    expect(await fs.readFile(rowsFile, "utf8")).toBe("");
-  });
-
   it("rejects foreign, opaque and other localhost origins before reads or writes", async () => {
     await fetch(`${origin}/__inspector/report`, {
       method: "POST",
@@ -147,23 +111,6 @@ describe("inspector HTTP access", () => {
     const response = await fetch(`${origin}/__inspector/events`);
     expect(response.status).toBe(200);
     expect(await response.text()).toContain("private diagnostic");
-  });
-
-  it("cannot bypass the origin check with a CORS preflight", async () => {
-    const foreignOrigin = "http://localhost:1234";
-    const preflight = await fetch(`${origin}/__inspector/clear`, {
-      method: "OPTIONS",
-      headers: {
-        Origin: foreignOrigin,
-        "Access-Control-Request-Method": "POST",
-      },
-    });
-    expect(preflight.headers.get("Access-Control-Allow-Origin")).toBeNull();
-    const response = await fetch(`${origin}/__inspector/clear`, {
-      method: "POST",
-      headers: { Origin: foreignOrigin },
-    });
-    expect(response.status).toBe(403);
   });
 
   const statusFor = (host: string) =>

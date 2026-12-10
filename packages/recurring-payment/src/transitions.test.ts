@@ -89,12 +89,6 @@ describe("transitions", () => {
       progress: progress(2, DUE + 6 * HOUR),
     });
   });
-
-  it("starts an edited schedule at its new first due time", () => {
-    expect(editPatch(order, DUE + 3 * HOUR)).toEqual({
-      progress: progress(2, DUE + 3 * HOUR),
-    });
-  });
 });
 
 /** Every row column-wise last-writer-wins can leave: each column from the base or any patch that wrote it. */

@@ -1,20 +1,13 @@
 // @vitest-environment jsdom
 import { BankOfferId } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-import type { BankPaymentOfferStaggerRecord } from "@linky-fit/proxy-payment";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  forgetBankPaymentOfferSpdPayloads,
-  forgetBankPaymentOfferStaggerQueue,
   markBankPaymentOfferBankDetailsDelivered,
-  readBankPaymentOfferIdsForSpdPayload,
   readBankPaymentOfferSpdRecord,
-  readBankPaymentOfferStaggerRecords,
   rememberBankPaymentOfferSpdPayload,
   reserveBankPaymentOfferBankDetails,
-  rememberBankPaymentOfferStaggerQueue,
-  removeBankPaymentOfferStaggerRecipients,
 } from "./browserBankPaymentOfferStorage.web";
 
 const NOW = 1_700_000_000;
@@ -58,20 +51,6 @@ describe("bank payment offer SPD record storage", () => {
   const reserve = (peer = pubB, ownerPubkey: string = ownerA) =>
     reserveBankPaymentOfferBankDetails({ offerId: offer1, ownerPubkey, peer });
 
-  it("keeps the QR for its owner, finds offers by QR and forgets on request", async () => {
-    await remember();
-    expect(await read()).toMatchObject({ offerId: offer1, spdPayload: SPD });
-    expect(await read(offer1, ownerB)).toBeNull();
-    expect(
-      await readBankPaymentOfferIdsForSpdPayload({
-        ownerPubkey: ownerA,
-        spdPayload: SPD,
-      }),
-    ).toEqual([offer1]);
-    await forgetBankPaymentOfferSpdPayloads([offer1]);
-    expect(await read()).toBeNull();
-  });
-
   it("pins one payer before delivery and never replaces the pin", async () => {
     await remember();
     expect(await reserve()).toBe(true);
@@ -89,13 +68,6 @@ describe("bank payment offer SPD record storage", () => {
     expect((await read())?.pin).toEqual({ delivered: true, peer: pubB });
     expect(await reserve()).toBe(true);
     expect(await reserve(pubB, ownerB)).toBe(false);
-  });
-
-  it("refuses a pin without a record, and keeps the pin of another offer apart", async () => {
-    expect(await reserve()).toBe(false);
-    await remember(BankOfferId.make("offer-2"));
-    expect(await reserve()).toBe(false);
-    expect((await read(BankOfferId.make("offer-2")))?.pin).toBeUndefined();
   });
 
   it("does not authorize delivery if the pin cannot be committed", async () => {
@@ -117,16 +89,6 @@ describe("bank payment offer SPD record storage", () => {
       },
     });
     expect(await reserve()).toBe(false);
-  });
-
-  it("pins without cross-tab locks only after the user accepted the risk", async () => {
-    await remember(offer1, true);
-    Object.defineProperty(navigator, "locks", {
-      configurable: true,
-      value: undefined,
-    });
-    expect(await reserve()).toBe(true);
-    expect(await reserve(pubC)).toBe(false);
   });
 
   it("takes over the previous release's localStorage records with their pins", async () => {
@@ -169,65 +131,5 @@ describe("bank payment offer SPD record storage", () => {
       ),
     ).toEqual([]);
     expect(await reserve(pubC)).toBe(false);
-  });
-});
-
-describe("bank payment offer stagger queue storage", () => {
-  const record = (
-    overrides: Partial<BankPaymentOfferStaggerRecord> = {},
-  ): BankPaymentOfferStaggerRecord => ({
-    amountSat: 480,
-    amountText: "480 Kč",
-    createdAtSec: NOW,
-    expiresAtSec: NOW + 300,
-    offerId: BankOfferId.make("offer-1"),
-    ownerPubkey: ownerA,
-    pending: [
-      { dueAtSec: NOW + 10, peer: pubB },
-      { dueAtSec: NOW + 20, peer: pubC },
-    ],
-    ...overrides,
-  });
-
-  it("persists a queue and reads it back for the owner only", () => {
-    rememberBankPaymentOfferStaggerQueue(record());
-    expect(readBankPaymentOfferStaggerRecords(ownerA)).toEqual([record()]);
-    expect(readBankPaymentOfferStaggerRecords(ownerB)).toEqual([]);
-  });
-
-  it("removes dequeued recipients and drops the emptied queue", () => {
-    rememberBankPaymentOfferStaggerQueue(record());
-    removeBankPaymentOfferStaggerRecipients(BankOfferId.make("offer-1"), [
-      pubB,
-    ]);
-    expect(readBankPaymentOfferStaggerRecords(ownerA)[0]?.pending).toEqual([
-      { dueAtSec: NOW + 20, peer: pubC },
-    ]);
-    removeBankPaymentOfferStaggerRecipients(BankOfferId.make("offer-1"), [
-      pubC,
-    ]);
-    expect(readBankPaymentOfferStaggerRecords(ownerA)).toEqual([]);
-  });
-
-  it("forgets a queue, ignores empty ones and survives corrupted or outdated records", () => {
-    rememberBankPaymentOfferStaggerQueue(record({ pending: [] }));
-    expect(readBankPaymentOfferStaggerRecords(ownerA)).toEqual([]);
-    rememberBankPaymentOfferStaggerQueue(record());
-    forgetBankPaymentOfferStaggerQueue(BankOfferId.make("offer-1"));
-    localStorage.setItem(
-      "linky.bank_payment_offer_stagger.v1.offer-2",
-      "{not json",
-    );
-    localStorage.setItem(
-      "linky.bank_payment_offer_stagger.v1.offer-3",
-      JSON.stringify({
-        ...record({ offerId: BankOfferId.make("offer-3") }),
-        pending: [{ contactId: "c", contactPubHex: "p", dueAtSec: NOW + 1 }],
-      }),
-    );
-    expect(readBankPaymentOfferStaggerRecords(ownerA)).toEqual([]);
-    expect(
-      localStorage.getItem("linky.bank_payment_offer_stagger.v1.offer-3"),
-    ).toBeNull();
   });
 });

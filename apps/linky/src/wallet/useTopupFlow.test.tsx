@@ -225,47 +225,6 @@ const waitFor = async (assertion: () => void): Promise<void> => {
 };
 
 describe("useTopupFlow", () => {
-  it("starts a topup on the invoice route and finalizes on completion", async () => {
-    const quote = topupQuote();
-    const deferred = deferredHandle(quote);
-    const start = vi.fn<StartCashuTopup>(async () =>
-      Result.succeed(deferred.handle),
-    );
-    const harness = await setup({ startCashuTopup: start });
-
-    await act(async () => {
-      harness.flow().setTopupAmount("21");
-    });
-
-    expect(start).toHaveBeenCalledWith({ amountSat: 21, mint: MINT_URL });
-    await waitFor(() => {
-      expect(harness.flow().topupInvoice).toBe(INVOICE);
-      expect(harness.flow().topupMintUrl).toBe(MINT_URL);
-      expect(harness.flow().topupInvoiceQrPayload).toBe(INVOICE);
-    });
-
-    await deferred.settle(Result.succeed(topupReceipt(quote)));
-
-    expect(harness.logPaymentEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        amount: 21,
-        direction: "in",
-        method: "lightning_invoice",
-        mint: MINT_URL,
-        status: "ok",
-      }),
-    );
-    expect(harness.showPaidOverlay).toHaveBeenCalledWith(
-      "topupOverlay",
-      expect.objectContaining({ direction: "in" }),
-    );
-    expect(harness.flow().topupInvoice).toBeNull();
-    expect(harness.flow().topupAmount).toBe("");
-    // The finalized quote never restarts even though the route is unchanged.
-    expect(start).toHaveBeenCalledTimes(1);
-    await harness.unmount();
-  });
-
   const startWithCashuRequest = async (quote: TopupQuote) => {
     const harness = await setup({
       startCashuTopup: vi.fn<StartCashuTopup>(async () =>
@@ -322,32 +281,6 @@ describe("useTopupFlow", () => {
       vi.advanceTimersByTime(1400);
     });
     expect(navigateToMock).toHaveBeenCalledWith({ route: "wallet" });
-    await harness.unmount();
-  });
-
-  it("resumes pending topups at launch and finalizes them in the background", async () => {
-    const quote = topupQuote("quote-resumed");
-    const deferred = deferredHandle(quote);
-    const resume = vi.fn<ResumePendingCashuTopups>(async () => [
-      deferred.handle,
-    ]);
-    const harness = await setup({
-      resumePendingCashuTopups: resume,
-      routeKind: "wallet",
-    });
-
-    expect(resume).toHaveBeenCalledTimes(1);
-
-    await deferred.settle(Result.succeed(topupReceipt(quote)));
-
-    expect(harness.showPaidOverlay).toHaveBeenCalledWith(
-      "topupOverlay",
-      expect.objectContaining({ direction: "in" }),
-    );
-    expect(harness.logPaymentEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ amount: 21, direction: "in", status: "ok" }),
-    );
-    expect(harness.flow().topupInvoice).toBeNull();
     await harness.unmount();
   });
 

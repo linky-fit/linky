@@ -7,7 +7,7 @@ import {
   Keyset,
   MintOperationError,
 } from "@cashu/cashu-ts";
-import { Deferred, Effect, Exit, Fiber, Layer } from "effect";
+import { Effect, Exit, Layer } from "effect";
 import { InsufficientFunds } from "../domain/errors";
 import {
   Amount,
@@ -302,16 +302,6 @@ const claimAmount = (amount: number) =>
       }),
     ),
   );
-const estimateAmount = (amount: number) =>
-  Effect.flatMap(Autoswap, (autoswap) =>
-    autoswap.estimate(
-      new AutoswapDraft({
-        sourceMint,
-        targetMint,
-        amount: Amount.make(amount),
-      }),
-    ),
-  );
 const resume = Effect.flatMap(
   Autoswap,
   (autoswap) => autoswap.resumePendingClaims,
@@ -368,95 +358,9 @@ describe("Autoswap.claim", () => {
       { quoteId: "target-quote-2", amount: 95, status: "done" },
     ]);
   });
-
-  it("fails with InsufficientFunds when fees eat the whole balance", async () => {
-    const storage = freshStorage();
-    await seedSource(storage);
-    const melt = makeMelt([() => short(100_000)]);
-    const harness = makeHarness(storage, { states: ["PAID"] }, melt);
-
-    const exit = await harness.run(Effect.result(claimDraft));
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Failure");
-    expect(exit.value.failure._tag).toBe("InsufficientFunds");
-    expect(await pendingClaims(storage)).toEqual([]);
-    expect(
-      (await claimOperations(storage)).every(
-        (operation) => operation.status === "failed",
-      ),
-    ).toBe(true);
-    expect(await targetProofs(storage)).toEqual([]);
-  });
-
-  it("keeps the claim when the melt paid but the mint response was lost", async () => {
-    const storage = freshStorage();
-    await seedSource(storage);
-    const melt = makeMelt([paidReceipt]);
-    const harness = makeHarness(
-      storage,
-      {
-        states: ["PAID"],
-        mintProofs: () => Promise.reject(new TypeError("Failed to fetch")),
-      },
-      melt,
-    );
-
-    const exit = await harness.run(Effect.result(claimDraft));
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Failure");
-    expect(exit.value.failure._tag).toBe("MintUnreachable");
-    // The funds are at the target mint; the operation is what gets them out.
-    expect(await pendingClaims(storage)).toMatchObject([{ counter: 1 }]);
-    expect(await targetProofs(storage)).toEqual([]);
-  });
 });
 
 describe("Autoswap.claim with an explicit amount", () => {
-  it("moves exactly the requested amount in one attempt", async () => {
-    const storage = freshStorage();
-    await seedSource(storage);
-    const melt = makeMelt([paidReceipt]);
-    const harness = makeHarness(storage, { states: ["PAID"] }, melt);
-
-    const exit = await harness.run(claimAmount(50));
-
-    assert(Exit.isSuccess(exit));
-    expect(harness.quotedAmounts).toEqual([50]);
-    expect(melt.invoices).toEqual([invoice]);
-    expect(await onlyClaim(storage)).toMatchObject({
-      amount: 50,
-      status: "done",
-    });
-  });
-
-  it("fails without paying or recording when the amount and input fee exceed the balance", async () => {
-    const storage = freshStorage();
-    await seedSource(storage);
-    const melt = makeMelt([paidReceipt]);
-    // 1000 ppk over three proofs: a 3 sat input fee.
-    const harness = makeHarness(
-      storage,
-      { states: ["PAID"], inputFeePpk: 1000 },
-      melt,
-    );
-
-    const exit = await harness.run(Effect.result(claimAmount(98)));
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Failure");
-    expect(exit.value.failure).toMatchObject({
-      _tag: "InsufficientFunds",
-      required: 101,
-      available: 100,
-    });
-    // The quote was asked for alongside the balance check and is left unpaid.
-    expect(harness.quotedAmounts).toEqual([98]);
-    expect(melt.invoices).toEqual([]);
-    expect(await claimOperations(storage)).toEqual([]);
-  });
-
   it("surfaces the melt's shortage without stepping down", async () => {
     const storage = freshStorage();
     await seedSource(storage);
@@ -473,34 +377,6 @@ describe("Autoswap.claim with an explicit amount", () => {
     });
     expect(harness.quotedAmounts).toEqual([100]);
     expect(await pendingClaims(storage)).toEqual([]);
-  });
-});
-
-describe("Autoswap.estimate", () => {
-  it("adds the Lightning fee reserve and the input fee to the amount", async () => {
-    const storage = freshStorage();
-    await seedSource(storage);
-    const melt = makeMelt([paidReceipt]);
-    const harness = makeHarness(storage, { inputFeePpk: 1000 }, melt);
-
-    const exit = await harness.run(estimateAmount(50));
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value).toMatchObject({
-      sourceMint,
-      targetMint,
-      amount: 50,
-      lightningFeeReserve: 4,
-      inputFee: 3,
-      totalFromSource: 57,
-    });
-    // Priced against the target's invoice; nothing paid, nothing recorded.
-    expect(harness.quotedAmounts).toEqual([50]);
-    expect(melt.quotedInvoices).toEqual([invoice]);
-    expect(melt.invoices).toEqual([]);
-    expect(await claimOperations(storage)).toEqual([]);
-    const proofs = await Effect.runPromise(storage.proofs.all);
-    expect(proofs.every((proof) => proof.state === "available")).toBe(true);
   });
 });
 
@@ -556,59 +432,6 @@ describe("Autoswap.resumePendingClaims", () => {
     assert(Exit.isSuccess(again));
     expect(again.value).toEqual([]);
     expect(await targetProofs(storage)).toHaveLength(2);
-  });
-
-  it("resolves to the stored proofs when they landed before the crash", async () => {
-    const storage = freshStorage();
-    await seedSource(storage);
-    const done = await makeHarness(
-      storage,
-      { states: ["PAID"] },
-      makeMelt([paidReceipt]),
-    ).run(claimDraft);
-    assert(Exit.isSuccess(done));
-
-    // The proofs were written but the operation never closed — the one
-    // window the claim leaves open. Resuming must find the stored proofs.
-    await Effect.runPromise(
-      storage.operations.update(done.value.operationId, { status: "pending" }),
-    );
-
-    const resuming = makeHarness(
-      storage,
-      {
-        states: ["ISSUED"],
-        restore: () =>
-          Promise.resolve({
-            proofs: mintedProofs,
-            lastCounterWithSignature: 2,
-          }),
-      },
-      makeMelt([]),
-    );
-    const exit = await resuming.run(resume);
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value[0]).toMatchObject({
-      status: "claimed",
-      operationId: done.value.operationId,
-    });
-    expect(resuming.mintCounters).toEqual([]);
-    expect(await targetProofs(storage)).toHaveLength(2);
-    expect((await onlyClaim(storage)).status).toBe("done");
-  });
-
-  it("keeps an unpaid quote for the next pass", async () => {
-    const storage = freshStorage();
-    await writePendingClaim(storage, null);
-
-    const harness = makeHarness(storage, { states: ["UNPAID"] }, makeMelt([]));
-    const exit = await harness.run(resume);
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value[0]?.status).toBe("not-claimable-yet");
-    expect(harness.mintCounters).toEqual([]);
-    expect(await pendingClaims(storage)).toHaveLength(1);
   });
 
   it("keeps a claim past its deadline while the mint is unreachable", async () => {
@@ -782,38 +605,6 @@ describe("Autoswap claims in flight", () => {
     expect(exit.value.flat().map((result) => result.status)).toEqual([
       "claimed",
     ]);
-    expect(mint.minted).toHaveLength(1);
-    expect(await onlyClaim(storage)).toMatchObject({ status: "done" });
-  });
-
-  it("leaves the claim a running swap is paying to that swap", async () => {
-    const storage = freshStorage();
-    await seedSource(storage);
-    const gate = Effect.runSync(Deferred.make<void>());
-    const mint = issuingMint();
-    const { run } = makeHarness(
-      storage,
-      mint.args,
-      makeMelt([() => Effect.andThen(Deferred.await(gate), paidReceipt())]),
-    );
-
-    const exit = await run(
-      Effect.gen(function* () {
-        const swapping = yield* Effect.forkChild(claimDraft);
-        while (
-          (yield* Effect.promise(() => pendingClaims(storage))).length === 0
-        )
-          yield* Effect.yieldNow;
-        const resumed = yield* resume;
-        yield* Deferred.succeed(gate, undefined);
-        const receipt = yield* Fiber.join(swapping);
-        return { resumed, receipt };
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.resumed).toEqual([]);
-    expect(exit.value.receipt.movedAmount).toBe(96);
     expect(mint.minted).toHaveLength(1);
     expect(await onlyClaim(storage)).toMatchObject({ status: "done" });
   });

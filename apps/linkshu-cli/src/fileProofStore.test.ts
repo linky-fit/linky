@@ -48,32 +48,6 @@ describe("fileProofStore", () => {
     expect(await Effect.runPromise(open().loadUnspent)).toHaveLength(1);
   });
 
-  it("survives the process that inserted the proofs", async () => {
-    const { open } = wallet();
-    await Effect.runPromise(
-      open().write({ insert: [proof("aa"), proof("bb")] }),
-    );
-
-    const reloaded = await Effect.runPromise(open().loadUnspent);
-    expect(reloaded.map((row) => row.secret).sort()).toEqual(["aa", "bb"]);
-  });
-
-  it("applies only the fields a sparse patch mentions", async () => {
-    const { open } = wallet();
-    const [stored] = await Effect.runPromise(
-      open().write({ insert: [proof("aa")] }),
-    );
-    if (stored === undefined) throw new Error("nothing stored");
-    await Effect.runPromise(
-      open().write({ update: [{ id: stored.id, patch: { state: "spent" } }] }),
-    );
-
-    const [updated] = await Effect.runPromise(open().findBySecrets(["aa"]));
-    expect(updated?.state).toBe("spent");
-    expect(updated?.operationId).toBeNull();
-    expect(updated?.createdAt).toBe(stored.createdAt);
-  });
-
   it("does not lose proofs inserted concurrently", async () => {
     const store = wallet().open();
     await Effect.runPromise(

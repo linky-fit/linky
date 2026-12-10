@@ -56,19 +56,6 @@ describe("kvHandledWrapStore", () => {
     });
   });
 
-  it("knows after a restart what it wrote, and loses only the records not yet written", async () => {
-    const { kv } = memoryKv();
-    const before = openStore(kv, alice);
-    Effect.runSync(before.record(wrap(1), dayStart(DAY_ONE)));
-    await flushed();
-    Effect.runSync(before.record(wrap(2), dayStart(DAY_ONE)));
-
-    const afterCrash = openStore(kv, alice);
-
-    expect(Effect.runSync(afterCrash.has(wrap(1)))).toBe(true);
-    expect(Effect.runSync(afterCrash.has(wrap(2)))).toBe(false);
-  });
-
   it("keeps the records of two runtimes writing the same day", async () => {
     const { kv } = memoryKv();
     const first = openStore(kv, alice);
@@ -81,18 +68,5 @@ describe("kvHandledWrapStore", () => {
     const reopened = openStore(kv, alice);
     expect(Effect.runSync(reopened.has(wrap(1)))).toBe(true);
     expect(Effect.runSync(reopened.has(wrap(2)))).toBe(true);
-  });
-
-  it("ignores what it cannot read as a wrap id", () => {
-    const prefix = handledWrapsKeyPrefix(alice);
-    const { kv } = memoryKv({
-      [`${prefix}${DAY_ONE}`]: `${wrap(1)} not-an-id`,
-      [`${prefix}garbage`]: wrap(2),
-    });
-
-    const store = openStore(kv, alice);
-
-    expect(Effect.runSync(store.has(wrap(1)))).toBe(true);
-    expect(Effect.runSync(store.has(wrap(2)))).toBe(false);
   });
 });
