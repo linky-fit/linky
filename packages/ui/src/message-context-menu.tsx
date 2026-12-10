@@ -254,12 +254,12 @@ export function MessageContextMenu({
     latest.current = { chooseTarget, close, onHover };
   });
   useEffect(() => {
-    let origin: HeldTouchPoint | null = null;
+    const origin = heldTouch.origin;
     let wandered = false;
     let current: MessageContextMenuTarget | null = null;
     const targetAt = (point: HeldTouchPoint) => {
-      origin ??= point;
       wandered ||=
+        !origin ||
         Math.hypot(point.x - origin.x, point.y - origin.y) > HELD_ZONE;
       if (!wandered) return null;
       return messageContextMenuTargetAt({

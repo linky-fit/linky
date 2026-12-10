@@ -48,9 +48,9 @@ export type MessageContextMenuTarget =
   | { readonly kind: "reaction"; readonly index: number }
   | { readonly kind: "action"; readonly index: number };
 
-// As in Signal, an emoji answers to a tall column reaching above the bar and down over the message.
+// An emoji answers a little above the bar, as in Signal, and down to the lifted message, so releasing on the message picks nothing.
 const REACTION_REACH_ABOVE = 20;
-const REACTION_REACH_BELOW = 40;
+const REACTION_REACH_BELOW = GAP;
 const inside = (from: number, value: number, length: number) =>
   value >= from && value < from + length;
 

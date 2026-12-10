@@ -1,4 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { PanResponder, StyleSheet, View } from "react-native";
 import type {
   GestureResponderEvent,
@@ -88,22 +94,34 @@ export function MessageGestures({
     };
   }, [onGestureEnd, onGestureStart, onLongPress, onSwipeArm, onSwipeReply]);
 
-  // The gesture that holds the touch away from the list, so it is let go exactly once.
+  // The gesture holding the touch away from the list, and how it gives the list back: the release a row had when it took the touch, even if the row lost its actions since.
   const owning = useRef<"swipe" | "hold" | null>(null);
+  const giveBack = useRef<(() => void) | undefined>(undefined);
   const armedRef = useRef(false);
   // PanResponder zeroes dx and dy when it grants the gesture, so keep the travel that claimed it.
   const claimed = useRef(0);
   const pressedAt = useRef({ x: 0, y: 0 });
+  const holdTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
-  useEffect(
-    () => () => {
-      if (owning.current) {
-        owning.current = null;
-        callbacks.current.onGestureEnd?.();
-      }
-    },
-    [],
-  );
+  const takeTouch = useCallback((gesture: "swipe" | "hold") => {
+    owning.current = gesture;
+    giveBack.current = callbacks.current.onGestureEnd;
+    callbacks.current.onGestureStart?.();
+  }, []);
+  const letTouchGo = useCallback(() => {
+    owning.current = null;
+    const end = giveBack.current;
+    giveBack.current = undefined;
+    end?.();
+  }, []);
+
+  useEffect(() => {
+    const timers = holdTimers.current;
+    return () => {
+      timers.splice(0).forEach(clearTimeout);
+      if (owning.current) letTouchGo();
+    };
+  }, [letTouchGo]);
 
   const swipe = useMemo(() => {
     const update = (dx: number) => {
@@ -130,10 +148,7 @@ export function MessageGestures({
       claimed.current = 0;
       armed.set(withTiming(0, { duration: 120 }));
       translateX.set(withSpring(0, RELEASE_SPRING));
-      if (owning.current === "swipe") {
-        owning.current = null;
-        callbacks.current.onGestureEnd?.();
-      }
+      if (owning.current === "swipe") letTouchGo();
       if (shouldReply) callbacks.current.onSwipeReply?.();
     };
     const claims = (
@@ -154,43 +169,40 @@ export function MessageGestures({
       onPanResponderTerminationRequest: () => false,
       onShouldBlockNativeResponder: () => true,
       onPanResponderGrant: () => {
-        owning.current = "swipe";
+        takeTouch("swipe");
         armedRef.current = false;
         armed.set(0);
         iconPop.set(1);
-        callbacks.current.onGestureStart?.();
         update(claimed.current);
       },
       onPanResponderMove: (_event, state) => update(claimed.current + state.dx),
       onPanResponderRelease: () => settle(true),
       onPanResponderTerminate: () => settle(false),
     });
-  }, [armed, iconPop, translateX]);
+  }, [armed, iconPop, letTouchGo, takeTouch, translateX]);
 
   const hold = useMemo((): GestureResponderHandlers => {
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const clearTimers = () => timers.splice(0).forEach(clearTimeout);
     const finish = () => {
-      clearTimers();
+      holdTimers.current.splice(0).forEach(clearTimeout);
       if (owning.current !== "hold") {
         scale.set(withSpring(1, RELEASE_SPRING));
         return;
       }
-      owning.current = null;
       // The menu's lifted copy covers the bubble by now, so it returns to size unseen.
       scale.set(1);
-      callbacks.current.onGestureEnd?.();
+      letTouchGo();
     };
     const lift = () => {
-      owning.current = "hold";
-      callbacks.current.onGestureStart?.();
-      callbacks.current.onLongPress?.();
+      if (!callbacks.current.onLongPress) return finish();
+      takeTouch("hold");
+      heldTouch.start(pressedAt.current);
+      callbacks.current.onLongPress();
     };
     return {
       onStartShouldSetResponder: () => Boolean(callbacks.current.onLongPress),
       onResponderGrant: (event) => {
         pressedAt.current = pointOf(event);
-        timers.push(
+        holdTimers.current.push(
           setTimeout(
             () =>
               scale.set(
@@ -219,7 +231,7 @@ export function MessageGestures({
       onResponderTerminationRequest: () => owning.current !== "hold",
       onResponderTerminate: finish,
     };
-  }, [scale]);
+  }, [letTouchGo, scale, takeTouch]);
 
   const bubbleStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.get() }, { scale: scale.get() }],
@@ -246,7 +258,7 @@ export function MessageGestures({
   const armedFill = String(getVariableValue(theme.accent));
 
   return (
-    <View {...(onSwipeReply ? swipe.panHandlers : {})}>
+    <View {...swipe.panHandlers}>
       {children({
         renderBubble: (content) => (
           <View style={styles.bubbleFrame}>
@@ -269,10 +281,7 @@ export function MessageGestures({
                 </Animated.View>
               </View>
             ) : null}
-            <Animated.View
-              style={[styles.bubbleMotion, bubbleStyle]}
-              {...(onLongPress ? hold : {})}
-            >
+            <Animated.View style={[styles.bubbleMotion, bubbleStyle]} {...hold}>
               {content}
             </Animated.View>
           </View>
