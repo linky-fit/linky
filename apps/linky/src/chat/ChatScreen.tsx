@@ -77,17 +77,22 @@ import {
   Stack,
   Text,
   VirtualList,
+  type MessageInputHandle,
   type VirtualListHandle,
   useTourTarget,
+  type MeasureMessageContextMenuAnchor,
   type MessageContextMenuAnchor,
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
-import { Keyboard, type ScrollViewProps } from "react-native";
+import { Keyboard, Platform, type ScrollViewProps } from "react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChatNearbyBanner } from "./ChatNearbyBanner";
 import { AppScreen } from "../navigation/AppScreen";
 import { ChatScrollView, KeyboardSticky } from "../navigation/keyboard";
-import { useKeyboardMoving } from "../navigation/keyboardMotion";
+import {
+  useKeyboardMoving,
+  useKeyboardRevealSync,
+} from "../navigation/keyboardMotion";
 import {
   openTab,
   useCurrentRoute,
@@ -118,9 +123,6 @@ import { stageBrowserFile } from "../platform/pickedFiles";
 const PAGE_SIZE = 60;
 
 const chatIdOf = (id: string) => id;
-const renderChatScrollView = (props: ScrollViewProps) => (
-  <ChatScrollView {...props} />
-);
 const keyOfRow = (viewModel: ChatMessageViewModel) => viewModel.message.id;
 
 /** The conversation ids the device knows: saved contacts, unknown senders and peers opened from a search. */
@@ -230,6 +232,24 @@ function ConversationBody({
   const walletCommands = useWalletCommands();
   const contacts = useAtomValue(contactsAtom);
   const list = useRef<VirtualListHandle>(null);
+  const composerInput = useRef<MessageInputHandle>(null);
+  const androidInsetTop = useRef(0);
+  const [swipeActive, setSwipeActive] = useState(false);
+  const { progress: headerOpenProgress, arm: armHeaderReveal } =
+    useKeyboardRevealSync();
+  const handleContentInsetTopChange = useCallback((top: number) => {
+    androidInsetTop.current = top;
+  }, []);
+  const renderChatScrollView = useCallback(
+    (props: ScrollViewProps) => (
+      <ChatScrollView
+        {...props}
+        onContentInsetTopChange={handleContentInsetTopChange}
+        swipeActive={swipeActive}
+      />
+    ),
+    [handleContentInsetTopChange, swipeActive],
+  );
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [away, setAway] = useState(false);
   // Android reports the keyboard's padding as scroll while it animates, which reads as scrolled away.
@@ -238,6 +258,8 @@ function ConversationBody({
     readonly viewModel: ChatMessageViewModel;
     /** Where the long-pressed message sat, while its lifted menu is up. */
     readonly anchor: MessageContextMenuAnchor | null;
+    /** Re-measures the message right before closing, in case keyboard dismissal moved it. */
+    readonly measureReturnAnchor?: MeasureMessageContextMenuAnchor | undefined;
     /** The lifted copy covers the message, which leaves its own place. */
     readonly covered: boolean;
     readonly catalogOpen: boolean;
@@ -354,11 +376,27 @@ function ConversationBody({
     [lang, t],
   );
   const canCycleUnit = allowedDisplayCurrencies.length > 1;
+  const startReply = useCallback(
+    (message: LocalNostrMessage) => {
+      armHeaderReveal();
+      composerInput.current?.focus();
+      composer.onReplyToChatMessage(message);
+    },
+    [armHeaderReveal, composer],
+  );
+  const startEdit = useCallback(
+    (message: LocalNostrMessage) => {
+      armHeaderReveal();
+      composerInput.current?.focus();
+      composer.onEditChatMessage(message);
+    },
+    [armHeaderReveal, composer],
+  );
   // Rows keep one set of actions, so a row re-renders only when what it shows changes.
   const latest = useLatest({
     viewModels,
     react: actions.react,
-    reply: composer.onReplyToChatMessage,
+    reply: startReply,
     decline: actions.declinePaymentRequest,
     openNpubContact,
     addNpubMessageContacts,
@@ -369,22 +407,39 @@ function ConversationBody({
   });
   const rowActions = useMemo<ChatRowActions>(
     () => ({
-      onOpenActions: (message: LocalNostrMessage, anchor) => {
+      onOpenActions: (message: LocalNostrMessage, anchor, measureReturn) => {
         const viewModel = latest.current.viewModels.find(
           (candidate) => candidate.message.id === message.id,
         );
         if (!viewModel) return;
-        // The sheet opens at the bottom, where an open keyboard would cover it.
-        Keyboard.dismiss();
+        // On Android, KeyboardChatScrollView shifts the inverted list via native translationY outside measureInWindow; subtract its live inset so the lifted preview matches the bubble's visual position.
+        const adjustAnchor = (
+          raw: MessageContextMenuAnchor | null | undefined,
+        ): MessageContextMenuAnchor | null =>
+          raw
+            ? Platform.OS === "android"
+              ? { ...raw, y: raw.y - androidInsetTop.current }
+              : raw
+            : null;
+        // For the bottom sheet, dismiss the keyboard right away; for the lifted menu, dismiss once it mounts in `cover` so the keyboard never hides ahead of the blur.
+        if (!anchor) Keyboard.dismiss();
         setActionsFor({
           viewModel,
-          anchor: anchor ?? null,
+          anchor: adjustAnchor(anchor),
+          measureReturnAnchor: measureReturn
+            ? (callback) =>
+                measureReturn((live) => callback(adjustAnchor(live)))
+            : undefined,
           covered: false,
           catalogOpen: false,
         });
       },
       onReact: (message, emoji) => latest.current.react(message, emoji),
       onReply: (message) => latest.current.reply(message),
+      onSwipeStart:
+        Platform.OS === "ios" ? () => setSwipeActive(true) : undefined,
+      onSwipeEnd:
+        Platform.OS === "ios" ? () => setSwipeActive(false) : undefined,
       onOpenNpubContact: (npub) => latest.current.openNpubContact(npub),
       onAddNpubContacts: (npubs, messageId) =>
         latest.current.addNpubMessageContacts(npubs, messageId),
@@ -479,8 +534,12 @@ function ConversationBody({
       ),
     [],
   );
-  const cover = useCallback(
-    () => setActionsFor((open) => open && { ...open, covered: true }),
+  const cover = useCallback(() => {
+    Keyboard.dismiss();
+    setActionsFor((open) => open && { ...open, covered: true });
+  }, []);
+  const uncover = useCallback(
+    () => setActionsFor((open) => open && { ...open, covered: false }),
     [],
   );
   const selected = actionsFor?.viewModel ?? null;
@@ -701,6 +760,8 @@ function ConversationBody({
             getCashuTokenMessageInfo={getCashuTokenMessageInfo}
             getMintIconUrl={getMintIconUrl}
             getNpubMessageContactInfo={getNpubMessageContactInfo}
+            inputRef={composerInput}
+            headerOpenProgress={headerOpenProgress}
           />
         </KeyboardSticky>
       </Stack>
@@ -711,6 +772,7 @@ function ConversationBody({
           lifted={
             actionsFor.anchor && {
               anchor: actionsFor.anchor,
+              measureReturnAnchor: actionsFor.measureReturnAnchor,
               outgoing: selected.message.direction === "out",
               preview: renderMessageRow(selected, true),
             }
@@ -718,10 +780,11 @@ function ConversationBody({
           catalogOpen={actionsFor.catalogOpen}
           onOpenCatalog={openCatalog}
           onLift={cover}
+          onReleaseLift={uncover}
           onClose={closeActions}
           actions={actions}
-          onEdit={composer.onEditChatMessage}
-          onReply={composer.onReplyToChatMessage}
+          onEdit={startEdit}
+          onReply={startReply}
         />
       ) : null}
       <Dialog
@@ -758,13 +821,19 @@ function SelectedMessageActions({
   catalogOpen,
   onOpenCatalog,
   onLift,
+  onReleaseLift,
   onClose,
   actions,
   onEdit,
   onReply,
 }: Pick<
   MessageActionsProps,
-  "lifted" | "catalogOpen" | "onOpenCatalog" | "onLift" | "onClose"
+  | "lifted"
+  | "catalogOpen"
+  | "onOpenCatalog"
+  | "onLift"
+  | "onReleaseLift"
+  | "onClose"
 > & {
   readonly viewModel: ChatMessageViewModel;
   readonly actions: ReturnType<typeof useChatActions>;
@@ -784,6 +853,7 @@ function SelectedMessageActions({
     catalogOpen,
     onOpenCatalog,
     onLift,
+    onReleaseLift,
     onClose,
     onCopy: () => actions.copy(message),
     onDelete: () => void actions.deleteMessage(message),

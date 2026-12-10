@@ -31,6 +31,15 @@ export const useDialogBehavior: DialogBehaviorHook = (open) => {
     },
     onCloseAutoFocus: (event) => {
       event.preventDefault();
+      // Keep focus when the closing action already moved it to another control (e.g. Reply focusing the composer).
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLElement &&
+        active !== document.body &&
+        !active.closest("dialog, [role=dialog]")
+      ) {
+        return;
+      }
       opener?.focus();
     },
   };

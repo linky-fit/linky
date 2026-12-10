@@ -8,6 +8,11 @@ export interface MessageContextMenuAnchor {
   height: number;
 }
 
+/** Measures the live window frame of a message, e.g. right before closing after a keyboard dismissal shifted it. */
+export type MeasureMessageContextMenuAnchor = (
+  callback: (anchor: MessageContextMenuAnchor | null) => void,
+) => void;
+
 const GAP = space.sm;
 const EDGE = space.sm;
 

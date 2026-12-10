@@ -38,9 +38,10 @@ import {
   Stack,
   Text,
   type MessageInputHandle,
+  type RevealProgress,
   useTourTarget,
 } from "@linky-fit/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState, type RefObject } from "react";
 import {
   MessageEntityPreview,
   type GetContactInfo,
@@ -92,6 +93,10 @@ export interface ChatComposerProps {
   readonly getCashuTokenMessageInfo: GetTokenInfo;
   readonly getMintIconUrl: GetMintIcon;
   readonly getNpubMessageContactInfo: GetContactInfo;
+  /** Lets the conversation focus the composer synchronously inside reply/edit triggers so the keyboard rises with the reply preview. */
+  readonly inputRef: RefObject<MessageInputHandle | null>;
+  /** Optional UI-thread progress driving the header's opening reveal in sync with the keyboard. */
+  readonly headerOpenProgress?: RevealProgress | undefined;
 }
 
 /**
@@ -119,12 +124,13 @@ export function ChatComposer({
   getCashuTokenMessageInfo,
   getMintIconUrl,
   getNpubMessageContactInfo,
+  inputRef,
+  headerOpenProgress,
 }: ChatComposerProps) {
   const requestTarget = useTourTarget("chat-request");
   const payTarget = useTourTarget("chat-pay");
   const inputTarget = useTourTarget("chat-input");
   const { lang, t } = useTranslation();
-  const input = useRef<MessageInputHandle>(null);
   const [caret, setCaret] = useState(draft.length);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -166,13 +172,13 @@ export function ChatComposer({
   );
 
   useEffect(() => {
-    if (replyContext || editContext || attachedListing) input.current?.focus();
-  }, [attachedListing, editContext, replyContext]);
+    if (attachedListing) inputRef.current?.focus();
+  }, [attachedListing, inputRef]);
 
   const replace = (next: { caret: number; value: string }) => {
     setDraft(next.value);
     setCaret(next.caret);
-    input.current?.focus();
+    inputRef.current?.focus();
   };
   const selectMention = (suggestion: MessageMentionSuggestion) => {
     if (mentionQuery)
@@ -353,6 +359,7 @@ export function ChatComposer({
     <Stack testID="chat-compose">
       <MessageComposerFrame
         header={header}
+        headerOpenProgress={headerOpenProgress}
         actions={
           payment.canPay && !hasMessage ? (
             <>
@@ -424,7 +431,7 @@ export function ChatComposer({
       >
         <Stack ref={inputTarget}>
           <MessageInput
-            ref={input}
+            ref={inputRef}
             testID="chat-input"
             value={draft}
             onChangeText={setDraft}

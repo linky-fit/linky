@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Animated,
   BackHandler,
@@ -13,6 +13,7 @@ import { Icon, type IconName } from "./icons";
 import { Row, Stack, Text } from "./layout";
 import {
   placeMessageContextMenu,
+  type MeasureMessageContextMenuAnchor,
   type MessageContextMenuAnchor,
 } from "./message-context-menu-placement";
 import { useScreenInsets } from "./screen-insets";
@@ -22,6 +23,8 @@ export interface MessageContextMenuAction {
   icon: IconName;
   label: string;
   destructive?: boolean | undefined;
+  /** Runs the action at press time instead of after the menu finishes closing, e.g. Reply opening the keyboard alongside the fade-out. */
+  immediate?: boolean | undefined;
   onPress: () => void;
   testID?: string | undefined;
 }
@@ -40,6 +43,8 @@ export interface MessageContextMenuReactions {
 export interface MessageContextMenuProps {
   /** Where the message sits on screen; the preview starts there and moves only as far as the menus need. */
   anchor: MessageContextMenuAnchor;
+  /** Re-measures where the underlying message sits right before closing, e.g. after a keyboard dismissal shifted it. */
+  measureReturnAnchor?: MeasureMessageContextMenuAnchor | undefined;
   /** The message drawn over its own place, laid out at the anchor's width. */
   preview: ReactNode;
   /** The side the message hugs, which the emojis and the menu align to. */
@@ -54,6 +59,8 @@ export interface MessageContextMenuProps {
   backdrop?: ((shown: boolean) => ReactNode) | undefined;
   /** Called once the lifted copy is on screen; hiding the message itself sooner blinks, as the menu mounts a frame after the press. */
   onLift?: (() => void) | undefined;
+  /** Called as soon as an immediate action (like Reply) starts fading the overlay out, so the underlying message reappears behind the dissolve. */
+  onReleaseLift?: (() => void) | undefined;
   /** Names the tap outside the menu that closes it. */
   closeLabel: string;
   /** Called once the menu has animated away, after a choice or a tap outside. */
@@ -72,6 +79,7 @@ const OPEN_SPRING = { damping: 22, stiffness: 320, mass: 0.9 };
  */
 export function MessageContextMenu({
   anchor,
+  measureReturnAnchor,
   preview,
   side,
   reactions,
@@ -79,12 +87,17 @@ export function MessageContextMenu({
   backdrop,
   closeLabel,
   onLift,
+  onReleaseLift,
   onClose,
 }: MessageContextMenuProps) {
   const window = useWindowDimensions();
   const insets = useScreenInsets();
   const [progress] = useState(() => new Animated.Value(0));
+  const [previewY] = useState(() => new Animated.Value(anchor.y));
+  const [previewOpacity] = useState(() => new Animated.Value(1));
   const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
+  const pendingActionFrame = useRef<number | null>(null);
   const menuHeight = actions.length * size.control + 2 * space.xs;
   const reactionsHeight = reactions ? REACTIONS_HEIGHT : 0;
   const { previewTop, previewHeight } = placeMessageContextMenu({
@@ -97,25 +110,83 @@ export function MessageContextMenu({
   });
 
   useEffect(() => {
-    Animated.spring(progress, {
-      toValue: 1,
-      ...OPEN_SPRING,
-      useNativeDriver: true,
-    }).start();
-  }, [progress]);
+    if (closingRef.current) return;
+    Animated.parallel([
+      Animated.spring(progress, {
+        toValue: 1,
+        ...OPEN_SPRING,
+        useNativeDriver: true,
+      }),
+      Animated.spring(previewY, {
+        toValue: previewTop,
+        ...OPEN_SPRING,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [previewTop, previewY, progress]);
 
-  const close = (then?: () => void) => {
-    if (closing) return;
+  useEffect(
+    () => () => {
+      if (pendingActionFrame.current !== null)
+        cancelAnimationFrame(pendingActionFrame.current);
+    },
+    [],
+  );
+
+  const close = (then?: () => void, immediate = false) => {
+    if (closingRef.current) return;
+    closingRef.current = true;
     setClosing(true);
-    Animated.timing(progress, {
-      toValue: 0,
-      duration: duration.fast,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: true,
-    }).start(() => {
-      then?.();
-      onClose();
-    });
+    if (immediate) {
+      // Reveal the underlying row right away while the lifted copy crossfades out behind the clearing scrim, avoiding a missing-bubble gap before focus() shifts the list.
+      onReleaseLift?.();
+      // Submit the native-driver fades a frame before running Reply/Edit so focusing the input never stalls the fade-out on iOS.
+      Animated.timing(previewOpacity, {
+        toValue: 0,
+        duration: 75,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }).start();
+      Animated.timing(progress, {
+        toValue: 0,
+        duration: duration.fast,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }).start(() => {
+        onClose();
+      });
+      if (then) {
+        pendingActionFrame.current = requestAnimationFrame(() => {
+          pendingActionFrame.current = null;
+          then();
+        });
+      }
+      return;
+    }
+    const animateBack = (targetY: number) => {
+      Animated.parallel([
+        Animated.timing(progress, {
+          toValue: 0,
+          duration: duration.fast,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(previewY, {
+          toValue: targetY,
+          duration: duration.fast,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+      ]).start(() => {
+        then?.();
+        onClose();
+      });
+    };
+    if (measureReturnAnchor) {
+      measureReturnAnchor((live) => animateBack(live?.y ?? anchor.y));
+    } else {
+      animateBack(anchor.y);
+    }
   };
   // Android back closes the menu, not the screen behind it.
   useEffect(() => {
@@ -125,10 +196,16 @@ export function MessageContextMenu({
     });
     return () => back.remove();
   });
-  const choose = (run: () => void) => () => close(run);
+  const choose = (run: () => void, immediate?: boolean) => () =>
+    close(run, immediate);
 
   const fade = progress.interpolate({
     inputRange: [0, 1],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
+  const menuFade = progress.interpolate({
+    inputRange: [0.25, 1],
     outputRange: [0, 1],
     extrapolate: "clamp",
   });
@@ -141,7 +218,7 @@ export function MessageContextMenu({
     ? { right: window.width - anchor.x - anchor.width }
     : { left: anchor.x };
   const popFrom = (vertical: "top" | "bottom") => ({
-    opacity: fade,
+    opacity: menuFade,
     transformOrigin: `${end ? "right" : "left"} ${vertical}`,
     transform: [{ scale: grow }],
   });
@@ -218,29 +295,6 @@ export function MessageContextMenu({
             </Row>
           </Animated.View>
         ) : null}
-        <Animated.View
-          pointerEvents="none"
-          onLayout={onLift}
-          style={[
-            styles.preview,
-            {
-              top: anchor.y,
-              left: anchor.x,
-              width: anchor.width,
-              height: previewHeight,
-              transform: [
-                {
-                  translateY: progress.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0, previewTop - anchor.y],
-                  }),
-                },
-              ],
-            },
-          ]}
-        >
-          {preview}
-        </Animated.View>
         {actions.length > 0 ? (
           <Animated.View
             style={[
@@ -270,7 +324,7 @@ export function MessageContextMenu({
                   gap="$md"
                   paddingHorizontal="$lg"
                   pressStyle={{ backgroundColor: "$backgroundPress" }}
-                  onPress={choose(action.onPress)}
+                  onPress={choose(action.onPress, action.immediate)}
                 >
                   <Icon
                     name={action.icon}
@@ -288,6 +342,24 @@ export function MessageContextMenu({
             </Stack>
           </Animated.View>
         ) : null}
+        {/* Drawn after reactions and actions so the returning bubble always glides above the fading menu. */}
+        <Animated.View
+          pointerEvents="none"
+          onLayout={onLift}
+          style={[
+            styles.preview,
+            {
+              top: 0,
+              left: anchor.x,
+              width: anchor.width,
+              height: previewHeight,
+              opacity: previewOpacity,
+              transform: [{ translateY: previewY }],
+            },
+          ]}
+        >
+          {preview}
+        </Animated.View>
       </View>
     </Portal>
   );

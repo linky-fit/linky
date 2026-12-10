@@ -1,10 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ComponentRef, ReactNode, Ref } from "react";
-import { Animated, PanResponder } from "react-native";
-import type {
-  GestureResponderEvent,
-  PanResponderGestureState,
-} from "react-native";
+import { useState } from "react";
+import type { ReactNode, Ref } from "react";
+import { Platform } from "react-native";
 import {
   Anchor,
   Image,
@@ -25,11 +21,47 @@ import { Icon } from "./icons";
 import type { IconName } from "./icons";
 import { Row, Stack, Text } from "./layout";
 import { Reveal } from "./reveal";
+import type { RevealProgress } from "./reveal-props";
+import { SwipeReply } from "./swipe-reply";
 import type { Tone } from "./tokens";
-import { border, duration, enterScale, opacity, radius, space } from "./tokens";
+import { border, enterScale, opacity, radius, space } from "./tokens";
 
 /** Where a message sits in a run of messages from one sender; the corners facing its neighbours tighten. */
 export type MessageGroupPosition = "single" | "first" | "middle" | "last";
+
+/** Invisible inline width matching a bubble's timestamp (and optional seen icon), so an overlaid time never clips or collides with the last line of text. */
+export function MessageTimeReserve({
+  label,
+  withIcon = false,
+}: {
+  label?: string | undefined;
+  withIcon?: boolean | undefined;
+}) {
+  if (!label && !withIcon) return null;
+  // Render the exact label invisibly so the reserved width matches every locale and Dynamic Type scale; non-breaking spaces keep it together as one unbreakable unit after a single breakable lead space.
+  const exactLabel = (label ?? "").replace(/ /g, "\u00A0");
+  const iconSpace = withIcon ? "\u00A0\u2003\u00A0\u2060" : "";
+  // Android ignores Color.TRANSPARENT (0x00000000) on nested text spans and falls back to the parent color; 1/255 alpha applies invisibly on every surface.
+  const android = Platform.OS === "android";
+  return (
+    <Text
+      variant="caption"
+      color={android ? undefined : "$transparent"}
+      userSelect="none"
+      aria-hidden
+      {...(isWeb
+        ? { style: { visibility: "hidden" } }
+        : android
+          ? {
+              importantForAccessibility: "no" as const,
+              style: { color: "rgba(0,0,0,0.004)" },
+            }
+          : { importantForAccessibility: "no" as const })}
+    >
+      {` \u00A0\u00A0${exactLabel}${iconSpace}`}
+    </Text>
+  );
+}
 
 /** Other view props (handlers, a ref, data attributes) reach the message's outer view. */
 export interface MessageBubbleProps extends Omit<
@@ -45,102 +77,24 @@ export interface MessageBubbleProps extends Omit<
   pending?: boolean | undefined;
   /** Puts the time on its own line under the content, e.g. under a card's actions. */
   timeBelow?: boolean | undefined;
+  /** Overlays the time in the bottom-right corner over inline space reserved by `MessageTimeReserve`. */
+  timeOverlay?: boolean | undefined;
   /** Defaults to a message on its own. */
   groupPosition?: MessageGroupPosition | undefined;
   /** Content below the bubble, e.g. reactions. */
   footer?: ReactNode;
   /** Shown beside the bubble on the inner side, outside its width, e.g. an actions button. */
   accessory?: ReactNode;
-  /** Runs once a touch drags the bubble right by `swipeReplyThreshold`; the bubble follows the finger that far. */
+  /** Runs on native once a rightward swipe reaches `swipeReplyThreshold` and the finger lifts; disabled on the web. */
   onSwipeReply?: (() => void) | undefined;
+  /** Runs once when a rightward swipe crosses `swipeReplyThreshold` (e.g. for haptic feedback). */
+  onSwipeArm?: (() => void) | undefined;
+  /** Runs when a rightward swipe gesture locks in. */
+  onSwipeStart?: (() => void) | undefined;
+  /** Runs when an active swipe-to-reply gesture settles (released or canceled). */
+  onSwipeEnd?: (() => void) | undefined;
   testID?: string | undefined;
 }
-
-/** How far a touch drags a bubble to the right to reply to it. */
-export const swipeReplyThreshold = 48;
-// Horizontal travel before the bubble takes the touch, so taps, long presses and the list's scroll stay where they are.
-const SWIPE_SLOP = 10;
-// Vertical travel that turns the drag back into the list's scroll.
-const SWIPE_VERTICAL_TOLERANCE = 24;
-/** A touch starting this close to the screen's left edge belongs to the system back gesture, not to a swipe reply. */
-export const swipeReplySystemEdge = 30;
-
-// A mouse drag selects text on the web, so only a touch swipes.
-const isTouch = ({ nativeEvent }: GestureResponderEvent) =>
-  !isWeb ||
-  ("type" in nativeEvent &&
-    typeof nativeEvent.type === "string" &&
-    nativeEvent.type.startsWith("touch"));
-
-const isReplySwipe = (
-  event: GestureResponderEvent,
-  state: PanResponderGestureState,
-) =>
-  state.dx > SWIPE_SLOP &&
-  state.dx > 2 * Math.abs(state.dy) &&
-  // x0 is set only once a gesture is granted.
-  state.moveX - state.dx > swipeReplySystemEdge &&
-  isTouch(event);
-
-/** The pan handlers and the offset of a bubble that replies on a right swipe, or null without `onSwipeReply`. */
-const useSwipeReply = (onSwipeReply: (() => void) | undefined) => {
-  const [offset] = useState(() => new Animated.Value(0));
-  const reply = useRef(onSwipeReply);
-  useLayoutEffect(() => {
-    reply.current = onSwipeReply;
-  }, [onSwipeReply]);
-  // Set once the swipe replied or turned into a scroll, so it does neither again before the finger lifts.
-  const done = useRef(false);
-  // PanResponder zeroes dx and dy when it grants the gesture, so keep the travel that claimed it.
-  const claimed = useRef({ dx: 0, dy: 0 });
-  const enabled = onSwipeReply !== undefined;
-  const responder = useMemo(() => {
-    const springBack = () =>
-      Animated.timing(offset, {
-        toValue: 0,
-        duration: duration.base,
-        useNativeDriver: false,
-      }).start();
-    const follow = (dx: number, dy: number) => {
-      if (done.current) return;
-      if (Math.abs(dy) > SWIPE_VERTICAL_TOLERANCE) {
-        done.current = true;
-        springBack();
-        return;
-      }
-      offset.setValue(Math.min(Math.max(dx, 0), swipeReplyThreshold));
-      if (dx < swipeReplyThreshold) return;
-      done.current = true;
-      springBack();
-      reply.current?.();
-    };
-    const claims = (
-      event: GestureResponderEvent,
-      state: PanResponderGestureState,
-    ) => {
-      const claim = isReplySwipe(event, state);
-      if (claim) claimed.current = { dx: state.dx, dy: state.dy };
-      return claim;
-    };
-    // PanResponder stores these callbacks; it does not call them during render.
-    // eslint-disable-next-line react-hooks/refs
-    return PanResponder.create({
-      onMoveShouldSetPanResponder: claims,
-      onMoveShouldSetPanResponderCapture: claims,
-      // A fast flick can claim the gesture already past the threshold, on its first move.
-      onPanResponderGrant: () => {
-        done.current = false;
-        offset.stopAnimation();
-        follow(claimed.current.dx, claimed.current.dy);
-      },
-      onPanResponderMove: (_event, state) =>
-        follow(claimed.current.dx + state.dx, claimed.current.dy + state.dy),
-      onPanResponderRelease: springBack,
-      onPanResponderTerminate: springBack,
-    });
-  }, [offset]);
-  return enabled ? { offset, panHandlers: responder.panHandlers } : null;
-};
 
 /** Each corner is set on its own: a shorthand radius would override the joined corners. */
 const groupedCorners = (outgoing: boolean, position: MessageGroupPosition) => {
@@ -162,102 +116,150 @@ export function MessageBubble({
   time,
   pending = false,
   timeBelow = false,
+  timeOverlay = false,
   groupPosition = "single",
   footer,
   accessory,
   onSwipeReply,
+  onSwipeArm,
+  onSwipeStart,
+  onSwipeEnd,
   testID,
   ...props
 }: MessageBubbleProps) {
   const outgoing = direction === "outgoing";
   const startsGroup = groupPosition === "single" || groupPosition === "first";
-  const swipe = useSwipeReply(onSwipeReply);
-  const swipeArea = useRef<ComponentRef<typeof Animated.View>>(null);
-  useEffect(() => {
-    const node = swipeArea.current;
-    if (!swipe || !isWeb || !(node instanceof HTMLElement)) return;
-    // The browser keeps the list's vertical scroll and leaves sideways touches to the swipe.
-    node.style.touchAction = "pan-y";
-    return () => {
-      node.style.touchAction = "";
-    };
-  }, [swipe]);
+  const corners = groupedCorners(outgoing, groupPosition);
+  const bubbleFill = outgoing ? "$background" : "$bubble";
+  const bubbleOpacity = pending ? opacity.dimmed : 1;
+  const timeNode =
+    typeof time === "string" ? (
+      <Text variant="caption" color="$colorMuted">
+        {time}
+      </Text>
+    ) : (
+      time
+    );
+  const autoOverlay =
+    !timeBelow &&
+    !timeOverlay &&
+    typeof children === "string" &&
+    typeof time === "string"
+      ? { text: children, time }
+      : null;
+  const overlaid =
+    Boolean(time) && !timeBelow && (timeOverlay || autoOverlay !== null);
+  const surfaceProps = {
+    testID,
+    paddingHorizontal: "$md",
+    paddingVertical: "$sm",
+    ...corners,
+    backgroundColor: bubbleFill,
+    opacity: bubbleOpacity,
+  } as const;
+  const content =
+    typeof children === "string" ? (
+      <Text userSelect="text">{children}</Text>
+    ) : (
+      children
+    );
+
+  const renderSurface = () => {
+    if (!time) {
+      return (
+        <Stack {...surfaceProps} gap="$xs">
+          {content}
+        </Stack>
+      );
+    }
+    if (overlaid) {
+      return (
+        <Stack {...surfaceProps} position="relative" gap="$xs">
+          {autoOverlay ? (
+            <Text
+              userSelect="text"
+              {...(isWeb ? {} : { "aria-label": autoOverlay.text })}
+            >
+              {autoOverlay.text}
+              <MessageTimeReserve label={autoOverlay.time} />
+            </Text>
+          ) : (
+            content
+          )}
+          <View
+            position="absolute"
+            right="$md"
+            bottom="$sm"
+            pointerEvents="none"
+          >
+            {timeNode}
+          </View>
+        </Stack>
+      );
+    }
+    if (timeBelow) {
+      return (
+        <Stack {...surfaceProps} gap="$xs">
+          {content}
+          <Row justifyContent="flex-end">{timeNode}</Row>
+        </Stack>
+      );
+    }
+    // Non-text compact rows (tokens, deleted placeholders): nowrap avoids Yoga's shrink-to-fit wrap height mismatch.
+    return (
+      <Row {...surfaceProps} flexWrap="nowrap" alignItems="flex-end" gap="$sm">
+        <Stack gap="$xs" flexShrink={1}>
+          {content}
+        </Stack>
+        <Row flexShrink={0} justifyContent="flex-end">
+          {timeNode}
+        </Row>
+      </Row>
+    );
+  };
+
   return (
     // The swipe wraps the long press: a responder only gives the touch up to one of its ancestors.
-    <Animated.View ref={swipeArea} {...swipe?.panHandlers}>
-      <Stack
-        {...props}
-        alignSelf={outgoing ? "flex-end" : "flex-start"}
-        alignItems={outgoing ? "flex-end" : "flex-start"}
-        maxWidth="85%"
-        gap="$xs"
-        marginTop={startsGroup ? "$sm" : "$none"}
-      >
-        <Animated.View
-          style={{
-            position: "relative",
-            maxWidth: "100%",
-            transform: [{ translateX: swipe?.offset ?? 0 }],
-          }}
+    <SwipeReply
+      onSwipeReply={onSwipeReply}
+      onSwipeArm={onSwipeArm}
+      onSwipeStart={onSwipeStart}
+      onSwipeEnd={onSwipeEnd}
+    >
+      {({ renderBubble }) => (
+        <Stack
+          {...props}
+          alignSelf={outgoing ? "flex-end" : "flex-start"}
+          alignItems={outgoing ? "flex-end" : "flex-start"}
+          maxWidth="85%"
+          gap="$xs"
+          marginTop={startsGroup ? "$sm" : "$none"}
         >
-          <Theme name={outgoing ? "outgoing" : null}>
-            <Row
-              testID={testID}
-              // A column keeps the time line out of the bubble's width, so a card sets it alone; Yoga sizes a wrapping column to the available height.
-              flexWrap={timeBelow ? "nowrap" : "wrap"}
-              flexDirection={timeBelow ? "column" : "row"}
-              alignItems={timeBelow ? "stretch" : "flex-end"}
-              columnGap="$sm"
-              rowGap="$none"
-              paddingHorizontal="$md"
-              paddingVertical="$sm"
-              {...groupedCorners(outgoing, groupPosition)}
-              backgroundColor={outgoing ? "$background" : "$bubble"}
-              opacity={pending ? opacity.dimmed : 1}
-            >
-              <Stack gap="$xs" flexShrink={1} maxWidth="100%">
-                {typeof children === "string" ? (
-                  <Text userSelect="text">{children}</Text>
-                ) : (
-                  children
-                )}
-              </Stack>
-              {time ? (
-                // Grows into the line's spare width, so the time stays at the end even when it wraps below wide content.
+          {renderBubble(
+            <>
+              <Theme name={outgoing ? "outgoing" : null}>
+                {renderSurface()}
+              </Theme>
+              {accessory ? (
+                // A zero-width anchor on the bubble's edge lets the accessory overflow outward.
                 <Row
-                  flexGrow={timeBelow ? 0 : 1}
-                  flexShrink={0}
-                  justifyContent="flex-end"
+                  position="absolute"
+                  top="$none"
+                  bottom="$none"
+                  width="$none"
+                  gap="$none"
+                  justifyContent={outgoing ? "flex-end" : "flex-start"}
+                  {...(outgoing ? { left: "$none" } : { right: "$none" })}
                 >
-                  {typeof time === "string" ? (
-                    <Text variant="caption" color="$colorMuted">
-                      {time}
-                    </Text>
-                  ) : (
-                    time
-                  )}
+                  {accessory}
                 </Row>
               ) : null}
-            </Row>
-          </Theme>
-          {accessory ? (
-            // A zero-width anchor on the bubble's edge lets the accessory overflow outward.
-            <Row
-              position="absolute"
-              top="$none"
-              bottom="$none"
-              width="$none"
-              gap="$none"
-              justifyContent={outgoing ? "flex-end" : "flex-start"}
-              {...(outgoing ? { left: "$none" } : { right: "$none" })}
-            >
-              {accessory}
-            </Row>
-          ) : null}
-        </Animated.View>
-        {footer}
-      </Stack>
-    </Animated.View>
+            </>,
+          )}
+          {footer}
+        </Stack>
+      )}
+    </SwipeReply>
   );
 }
 
@@ -325,6 +327,7 @@ export function ReplyPreview({
           icon="X"
           accessibilityLabel={dismiss.label}
           size="sm"
+          onMouseDown={keepInputFocus}
           onPress={dismiss.onPress}
         />
       ) : null}
@@ -358,6 +361,8 @@ export interface MessageComposerFrameProps {
   children: ReactNode;
   /** Shown above the input, e.g. a reply preview or attachments. */
   header?: ReactNode;
+  /** Optional UI-thread progress driving the header's opening reveal (e.g. synced with an Android keyboard animation). */
+  headerOpenProgress?: RevealProgress | undefined;
   /** Beside the input on wide screens and in a row below it on phones, e.g. payment actions; each action fills its share of the phone row. */
   actions?: ReactNode;
   /** A + left of the input that opens its items above it, e.g. the actions moved out of the way of a draft. */
@@ -368,18 +373,29 @@ export interface MessageComposerFrameProps {
 export function MessageComposerFrame({
   children,
   header,
+  headerOpenProgress,
   actions,
   menu,
 }: MessageComposerFrameProps) {
   const { wide } = useMedia();
   return (
     <Stack
-      gap="$sm"
+      gap="$none"
       paddingHorizontal="$lg"
       paddingBottom="$md"
       backgroundColor="$background"
     >
-      {header}
+      <Reveal
+        shown={Boolean(header)}
+        axis="y"
+        openProgress={headerOpenProgress}
+      >
+        {header ? (
+          <Stack gap="$sm" paddingBottom="$sm">
+            {header}
+          </Stack>
+        ) : null}
+      </Reveal>
       {/* Reversed so the menu, drawn above the input, follows the + in tab order. */}
       <Stack flexDirection="column-reverse" gap="$sm">
         <Stack
