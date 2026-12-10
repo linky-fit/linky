@@ -1389,6 +1389,11 @@ describe("evolu shard db subscriptions over real Evolu SQLite", () => {
       });
       await waitFor(() => events >= 1);
       events = 0;
+      const readHighest = () =>
+        Effect.runPromise(
+          device.db.readHighest("conversation", "lastSeenAtSec", [shard.id]),
+        );
+      expect([...(await readHighest())]).toEqual([[id, 90]]);
 
       // Another device's earlier, higher cursor arrives after the local write and loses last-writer-wins.
       const frames = createProtocolBroadcastMessagesFromCrdtMessages({
@@ -1416,10 +1421,7 @@ describe("evolu shard db subscriptions over real Evolu SQLite", () => {
         await Effect.runPromise(device.db.readTable("conversation"))
       ).find((row) => row.ownerId === shard.id);
       expect(copy?.lastSeenAtSec).toBe(90);
-      const highest = await Effect.runPromise(
-        device.db.readHighest("conversation", "lastSeenAtSec", [shard.id]),
-      );
-      expect([...highest]).toEqual([[id, 100]]);
+      expect([...(await readHighest())]).toEqual([[id, 100]]);
 
       stop();
       unuse();
