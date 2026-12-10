@@ -17,13 +17,20 @@ export const swipeReplyTravel = (dx: number): number => {
   );
 };
 
-export interface SwipeReplyProps {
+export interface MessageGesturesProps {
+  /** Runs while the finger is still down once it has held the bubble long enough; it keeps steering `heldTouch` until it lifts. */
+  readonly onLongPress?: (() => void) | undefined;
   readonly onSwipeReply?: (() => void) | undefined;
   readonly onSwipeArm?: (() => void) | undefined;
-  readonly onSwipeStart?: (() => void) | undefined;
-  readonly onSwipeEnd?: (() => void) | undefined;
-  /** Renders the row around the bubble; receives the bubble wrapper that slides and shows the reply icon. */
+  /** Runs when a swipe or a held long press takes the touch from the list. */
+  readonly onGestureStart?: (() => void) | undefined;
+  /** Runs when that gesture lets the touch go. */
+  readonly onGestureEnd?: (() => void) | undefined;
+  /** Renders the row around the bubble; receives the bubble wrapper that slides, shrinks under a press and shows the reply icon. */
   readonly children: (slot: {
     readonly renderBubble: (content: ReactNode) => ReactNode;
   }) => ReactNode;
 }
+
+/** How small a pressed bubble gets just before its menu lifts it, where the lifted copy starts growing back. */
+export const pressedMessageScale = 0.95;

@@ -162,33 +162,30 @@ export const messaging: Section = {
       const [anchor, setAnchor] = useState<UI.MessageContextMenuAnchor>();
       const [lifted, setLifted] = useState(false);
       const [reaction, setReaction] = useState<string>();
-      const message = (
+      const message = (onLongPress?: () => void) => (
         <UI.MessageBubble
           direction="outgoing"
           time="10:42"
           footer={reaction ? <UI.Pill label={reaction} size="sm" /> : null}
+          onLongPress={onLongPress}
         >
-          Long-press me
+          Hold me, then slide to a reaction or an action
         </UI.MessageBubble>
       );
       return (
         <UI.Stack>
           <View ref={bubble} style={{ opacity: lifted ? 0 : 1 }}>
-            <UI.Pressable
-              onLongPress={() =>
-                bubble.current?.measureInWindow((x, y, width, height) =>
-                  setAnchor({ x, y, width, height }),
-                )
-              }
-            >
-              {message}
-            </UI.Pressable>
+            {message(() =>
+              bubble.current?.measureInWindow((x, y, width, height) =>
+                setAnchor({ x, y, width, height }),
+              ),
+            )}
           </View>
           {anchor ? (
             <UI.MessageContextMenu
               anchor={anchor}
               side="end"
-              preview={message}
+              preview={message()}
               reactions={{
                 label: "React",
                 emojis: ["❤️", "👍", "😂"],

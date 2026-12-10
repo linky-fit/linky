@@ -185,7 +185,10 @@ export {
   MessageLink,
   ReplyPreview,
 } from "./messaging";
-export { swipeReplySystemEdge, swipeReplyThreshold } from "./swipe-reply-props";
+export {
+  swipeReplySystemEdge,
+  swipeReplyThreshold,
+} from "./message-gestures-props";
 export type {
   AttachmentDraft,
   AttachmentTrayProps,

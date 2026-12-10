@@ -46,8 +46,8 @@ export function KeyboardSticky({ children }: { readonly children: ReactNode }) {
 export type ChatScrollViewProps = ComponentProps<typeof ScrollView> & {
   /** Reports KeyboardChatScrollView's synthetic top content inset (dp), which Android applies via native translationY outside Fabric's measureInWindow. */
   readonly onContentInsetTopChange?: ((top: number) => void) | undefined;
-  /** True while a row's swipe-to-reply owns the touch; disables UIScrollView panning on iOS where Fabric scroll views keep tracking behind child PanResponders. */
-  readonly swipeActive?: boolean | undefined;
+  /** True while a row's swipe or held long press owns the touch: Fabric's UIScrollView keeps tracking behind child responders, and Android's would intercept a finger sliding to the lifted message's menu. */
+  readonly touchHeld?: boolean | undefined;
 };
 
 const TAP_SLOP = 10;
@@ -57,7 +57,7 @@ const TAP_MAX_MS = 300;
 export function ChatScrollView({
   ref,
   onContentInsetTopChange,
-  swipeActive,
+  touchHeld,
   scrollEnabled,
   onScroll,
   onScrollBeginDrag,
@@ -71,7 +71,7 @@ export function ChatScrollView({
   const tap = useRef<{ x: number; y: number; at: number } | null>(null);
   const lastScroll = useRef({ y: 0, insetTop: 0 });
   const touchStartY = useRef<number | null>(null);
-  const locked = Platform.OS === "ios" && swipeActive === true;
+  const locked = touchHeld === true;
   const prevLocked = useRef(false);
 
   const assignRef = useCallback(
@@ -85,7 +85,12 @@ export function ChatScrollView({
 
   // Toggling scrollEnabled={false} mid-drag cancels UIScrollView's pan recognizer; settle any tiny pre-claim drift once locked.
   useLayoutEffect(() => {
-    if (locked && !prevLocked.current && touchStartY.current !== null) {
+    if (
+      Platform.OS === "ios" &&
+      locked &&
+      !prevLocked.current &&
+      touchStartY.current !== null
+    ) {
       const target = Math.max(
         touchStartY.current,
         -lastScroll.current.insetTop,
@@ -105,7 +110,7 @@ export function ChatScrollView({
       offset={bottom}
       scrollEnabled={scrollEnabled !== false && !locked}
       keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-      // Keep touch moves in empty row space reaching SwipeReply while the keyboard is open; dismiss on a plain tap instead.
+      // Keep touch moves in empty row space reaching MessageGestures while the keyboard is open; dismiss on a plain tap instead.
       keyboardShouldPersistTaps="always"
       onScroll={(event) => {
         const { contentOffset, contentInset } = event.nativeEvent;
