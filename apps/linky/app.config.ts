@@ -216,7 +216,7 @@ const config: ExpoConfig = {
   },
   // Our xprem server; it stores the signatures `bun run ota` makes with keys/private-key.pem and holds no key itself.
   updates: {
-    url: "https://ota.linky.fit",
+    url: "https://ota.linky.fit/manifest",
     codeSigningCertificate: "./certs/certificate.pem",
     codeSigningMetadata: {
       keyid: "main",

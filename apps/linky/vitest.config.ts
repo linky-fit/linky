@@ -9,6 +9,7 @@ export default defineConfig({
         test: {
           name: "unit",
           include: [
+            "*.test.ts",
             "src/**/*.test.ts",
             "scripts/**/*.test.ts",
             "api/**/*.test.ts",
