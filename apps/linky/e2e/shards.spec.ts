@@ -145,8 +145,8 @@ test("shard rotations keep old rows, copy edited rows forward, sync new writes, 
       for (const device of devices)
         await expectSingleLoad(device.page, device.label);
     });
-    // Wait for status = sent and non-pending wrapId on both devices before rotation,
-    // or a late publish receipt can copy the fixture into the new shard.
+    // The fixtures must be settled: a write after rotation copies them into the new shard.
+    // Once sent, a late outbox result changes nothing, so sent is a send's last write.
     await test.step("both messages finish publishing in shard 0 before rotation", async () => {
       for (const device of devices) {
         const ownerId = await hooks.shardOwnerId(device.page, "messages", 0);
@@ -158,13 +158,7 @@ test("shard rotations keep old rows, copy edited rows forward, sync new writes, 
               "message",
             );
             return rows
-              .filter(
-                (row) =>
-                  row.ownerId === ownerId &&
-                  row.status === "sent" &&
-                  typeof row.wrapId === "string" &&
-                  !row.wrapId.startsWith("pending:"),
-              )
+              .filter((row) => row.ownerId === ownerId && row.status === "sent")
               .map((row) => row.content)
               .sort();
           })
