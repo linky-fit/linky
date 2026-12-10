@@ -9,10 +9,7 @@ import {
   readUnknownContactIdPubkey,
 } from "../../lib/contactIdentity";
 import { bankPaymentOfferMessagesAtom } from "../messages/bankOffers";
-import {
-  localMessagesAtom,
-  messagesByContactAtom,
-} from "../messages/readModel";
+import { messagesByContactAtom } from "../messages/readModel";
 import { currentPubkeyAtom } from "../session/session";
 import { blockListAtom } from "./blockList";
 import { unknownNamesAtom } from "./chatContacts";
@@ -45,7 +42,7 @@ const encodeUnknownNpub = (pubkeyHex: string | null): string | null => {
 /** Unknown senders with a conversation, without blocked peers or the user. */
 export const unknownSendersAtom = Atom.keepAlive(
   Atom.readable((get): UnknownSender[] => {
-    const messages = get(localMessagesAtom);
+    const { messagesByContactId } = get(messagesByContactAtom);
     const ownPubkey = normalizePubkeyHex(get(currentPubkeyAtom));
     const unknownNames = get(unknownNamesAtom);
     const blocked = new Set(get(blockListAtom));
@@ -61,19 +58,20 @@ export const unknownSendersAtom = Atom.keepAlive(
       const candidatePubkeyFromLast = normalizePubkeyHex(lastMessage.pubkey);
       const candidatePubkeyFromId =
         readUnknownContactIdPubkey(normalizedContactId);
-      const unknownPubkeyHex =
-        candidatePubkeyFromId ??
-        messages
-          .filter((message) => message.contactId.trim() === normalizedContactId)
-          .map((message) => normalizePubkeyHex(message.pubkey))
-          .find((pubkey) => {
-            if (!pubkey) return false;
-            if (blocked.has(pubkey)) return false;
-            if (ownPubkey && ownPubkey === pubkey) return false;
-            return true;
-          }) ??
-        candidatePubkeyFromLast ??
-        null;
+      let unknownPubkeyHex = candidatePubkeyFromId;
+      if (!unknownPubkeyHex) {
+        const contactMessages =
+          messagesByContactId.get(normalizedContactId) ?? [];
+        for (let i = 0; i < contactMessages.length; i += 1) {
+          const pubkey = normalizePubkeyHex(contactMessages[i]!.pubkey);
+          if (!pubkey) continue;
+          if (blocked.has(pubkey)) continue;
+          if (ownPubkey && ownPubkey === pubkey) continue;
+          unknownPubkeyHex = pubkey;
+          break;
+        }
+      }
+      unknownPubkeyHex ??= candidatePubkeyFromLast ?? null;
       if (unknownPubkeyHex && blocked.has(unknownPubkeyHex)) continue;
       if (unknownPubkeyHex && ownPubkey && unknownPubkeyHex === ownPubkey) {
         continue;

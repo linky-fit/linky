@@ -90,10 +90,19 @@ export const makeConversationsRepository = (
         ? { ...row, lastSeenAtSec: atSec }
         : row;
     };
+  let lastAllRows: ReadonlyArray<ConversationRecord> | null = null;
+  let lastAllHighest: ReadonlyMap<string, number> | null = null;
+  let lastAllMerged: ReadonlyArray<ConversationRecord> = [];
   const all = Effect.flatMap(conversations.all, (rows) =>
-    Effect.map(highestCursors, (highest) =>
-      rows.map(withHighestCursor(highest)),
-    ),
+    Effect.map(highestCursors, (highest) => {
+      if (rows === lastAllRows && highest === lastAllHighest)
+        return lastAllMerged;
+      const merged = rows.map(withHighestCursor(highest));
+      lastAllRows = rows;
+      lastAllHighest = highest;
+      lastAllMerged = merged;
+      return merged;
+    }),
   );
   const byId = (id: ConversationId) =>
     Effect.flatMap(conversations.byId(id), (row) =>
@@ -115,16 +124,18 @@ export const makeConversationsRepository = (
         store.copies("messages", "reaction"),
       ]),
       (copies) => {
-        const startedAtMs = copies
-          .flat()
-          .filter((row) => row.ownerId === ownerId)
-          .reduce((earliest, row) => {
-            const atMs = Date.parse(row.createdAt);
-            return atMs < earliest ? atMs : earliest;
-          }, Infinity);
-        return Number.isFinite(startedAtMs)
-          ? Math.floor(startedAtMs / 1000)
-          : null;
+        let earliestIso: string | null = null;
+        for (const tableCopies of copies) {
+          for (let i = 0; i < tableCopies.length; i += 1) {
+            const row = tableCopies[i]!;
+            if (row.ownerId !== ownerId) continue;
+            if (earliestIso === null || row.createdAt < earliestIso)
+              earliestIso = row.createdAt;
+          }
+        }
+        if (earliestIso === null) return null;
+        const atMs = Date.parse(earliestIso);
+        return Number.isFinite(atMs) ? Math.floor(atMs / 1000) : null;
       },
     );
 

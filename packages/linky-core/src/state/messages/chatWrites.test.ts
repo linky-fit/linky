@@ -91,3 +91,48 @@ describe("a message delivered again", () => {
     expect(await stored()).toHaveLength(1);
   });
 });
+
+describe("burst inserts in chatWrites", () => {
+  it("maintains sorted order and deduplicates incoming messages across out-of-order timestamps", async () => {
+    const { store } = makeTestLinkyStore();
+    const conversations = makeConversationsRepository(store);
+    const writes = makeChatWrites({
+      conversations,
+      unknownSenders: makeUnknownSendersRepository(store),
+    });
+
+    const timestamps = [
+      1_700_000_500, 1_700_000_100, 1_700_000_300, 1_700_000_200, 1_700_000_400,
+    ];
+    const results = timestamps.map((ts, index) =>
+      writes.appendLocalNostrMessage({
+        contactId,
+        content: `msg-${index}`,
+        createdAtSec: ts,
+        direction: "in",
+        pubkey: peerPubkey,
+        rumorId: `${String(index).repeat(64)}`,
+        status: "sent",
+        wrapId: `${String(index).repeat(64)}`,
+      }),
+    );
+    // Duplicate of an earlier message returns the existing id without duplicating.
+    const dup = writes.appendLocalNostrMessage({
+      contactId,
+      content: "msg-2",
+      createdAtSec: 1_700_000_300,
+      direction: "in",
+      pubkey: peerPubkey,
+      rumorId: "2".repeat(64),
+      status: "sent",
+      wrapId: "2".repeat(64),
+    });
+    expect(dup.id).toBe(results[2]!.id);
+    await Promise.all(results.map((r) => r.written));
+
+    const latest = writes.latestMessages();
+    expect(latest.map((m) => m.createdAtSec)).toEqual([
+      1_700_000_100, 1_700_000_200, 1_700_000_300, 1_700_000_400, 1_700_000_500,
+    ]);
+  });
+});

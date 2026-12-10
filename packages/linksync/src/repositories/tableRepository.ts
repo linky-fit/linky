@@ -50,7 +50,7 @@ export interface TableRepository<C extends Columns> {
    * and the next write repeats the check.
    */
   readonly maybeRotate: Effect.Effect<void>;
-  /** Fires after any change to the scope's tables, local or synced. */
+  /** Fires after any change to the repository's table or to its scope's visible shards. */
   readonly subscribe: (listener: () => void) => () => void;
 }
 
@@ -98,6 +98,6 @@ export const tableRepository = <
     update: (id, patch) => rotateAfter(store.update(scope, table, id, patch)),
     remove: (id) => rotateAfter(store.remove(scope, table, id)),
     maybeRotate,
-    subscribe: (listener) => store.subscribe(scope, listener),
+    subscribe: (listener) => store.subscribeTable(scope, table, listener),
   };
 };

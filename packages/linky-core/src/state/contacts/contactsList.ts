@@ -1,5 +1,7 @@
+import { Option } from "effect";
 import { Atom } from "effect/reactivity";
 import { collectUnreadNewestIncomingByContactId } from "../../lib/chatUnread";
+import { keepUnchangedMap } from "../../utils/structuralSharing";
 import { bankPaymentOfferMessagesAtom } from "../messages/bankOffers";
 import {
   isShownInChatAtom,
@@ -39,13 +41,23 @@ export const unreadByContactIdAtom = Atom.keepAlive(
       }
       lastSeenAtSecByContactId.set(contactId, lastSeenAtSec);
     }
-    return collectUnreadNewestIncomingByContactId(
-      [
-        ...get(localMessagesAtom).filter(get(isShownInChatAtom)),
-        ...get(bankPaymentOfferMessagesAtom),
-      ],
+    const isShownInChat = get(isShownInChatAtom);
+    const localMessages = get(localMessagesAtom);
+    const offers = get(bankPaymentOfferMessagesAtom);
+    const visible: Array<(typeof localMessages)[number]> = [];
+    for (let i = 0; i < localMessages.length; i += 1) {
+      const msg = localMessages[i]!;
+      if (isShownInChat(msg)) visible.push(msg);
+    }
+    for (let i = 0; i < offers.length; i += 1) visible.push(offers[i]!);
+    const next = collectUnreadNewestIncomingByContactId(
+      visible,
       lastSeenAtSecByContactId,
       get(messagesVisibleSinceSecAtom),
+    );
+    return keepUnchangedMap(
+      Option.getOrUndefined(get.self<ReadonlyMap<string, number>>()),
+      next,
     );
   }),
 );

@@ -45,7 +45,7 @@ import {
 import { bankPaymentOfferMessagesAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
 import {
   chatMessagesAtom,
-  messageRowsAtom,
+  messagesLoadedAtom,
   reactionsByMessageIdAtom,
 } from "@linky-fit/linky-core/state/messages/readModel";
 import {
@@ -129,11 +129,11 @@ const keyOfRow = (viewModel: ChatMessageViewModel) => viewModel.message.id;
 const useKnownChatIds = (): ReadonlyArray<string> | null => {
   const contacts = useAtomValue(contactsAtom);
   const contactsLoaded = useAtomValue(contactsLoadedAtom);
-  const messageRows = useAtomValue(messageRowsAtom);
+  const messagesLoaded = useAtomValue(messagesLoadedAtom);
   const unknownNames = useAtomValue(unknownNamesAtom);
   const { unknownContacts } = useDisplayContacts();
   return useMemo(() => {
-    if (!contactsLoaded || messageRows === null) return null;
+    if (!contactsLoaded || !messagesLoaded) return null;
     const opened = Object.keys(unknownNames).flatMap((npub) => {
       const id = buildUnknownContactId(decodeNpub(npub));
       return id ? [id] : [];
@@ -143,7 +143,7 @@ const useKnownChatIds = (): ReadonlyArray<string> | null => {
       ...unknownContacts.map((contact) => String(contact.id)),
       ...opened,
     ];
-  }, [contacts, contactsLoaded, messageRows, unknownContacts, unknownNames]);
+  }, [contacts, contactsLoaded, messagesLoaded, unknownContacts, unknownNames]);
 };
 
 /** A conversation with a contact or an unknown sender. */

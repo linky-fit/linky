@@ -49,14 +49,25 @@ export interface TransactionsRepository extends Omit<
   readonly all: Effect.Effect<ReadonlyArray<TransactionRecord>>;
 }
 
+const transactionIdForOperationCache = new Map<string, TransactionId>();
+
 /**
  * Deterministic ids: a retry, a second tab or another device recording the
  * same event lands on one row instead of adding another.
  */
 export const transactionIdForOperation = (
   operationId: OperationId | CashuOperationId,
-): TransactionId =>
-  createIdFromString<"Transaction">(`transaction/operation/${operationId}`);
+): TransactionId => {
+  const cached = transactionIdForOperationCache.get(operationId);
+  if (cached !== undefined) return cached;
+  const derived = createIdFromString<"Transaction">(
+    `transaction/operation/${operationId}`,
+  );
+  if (transactionIdForOperationCache.size >= 4_000)
+    transactionIdForOperationCache.clear();
+  transactionIdForOperationCache.set(operationId, derived);
+  return derived;
+};
 
 /** A melt or topup known by its quote resolves to the same row as its operation. */
 export const transactionIdForQuote = (
@@ -101,33 +112,50 @@ const readStatus = (value: string | null): TransactionStatus | null =>
     ? value
     : null;
 
+const normalizedTransactionCache = new WeakMap<
+  TransactionStoredRow,
+  TransactionRecord | null
+>();
+
 export const normalizeTransaction = (
   row: TransactionStoredRow,
 ): TransactionRecord | null => {
+  const cached = normalizedTransactionCache.get(row);
+  if (cached !== undefined) return cached;
   const direction = readDirection(row.direction);
   const status = readStatus(row.status);
-  if (row.createdAtSec === null || direction === null || status === null)
-    return null;
-  return {
-    ...row,
-    createdAtSec: row.createdAtSec,
-    direction,
-    status,
-    category: deriveTransactionCategory(row.method),
-  };
+  const value =
+    row.createdAtSec === null || direction === null || status === null
+      ? null
+      : {
+          ...row,
+          createdAtSec: row.createdAtSec,
+          direction,
+          status,
+          category: deriveTransactionCategory(row.method),
+        };
+  normalizedTransactionCache.set(row, value);
+  return value;
 };
 
 export const makeTransactionsRepository = (
   store: LinkyStore,
 ): TransactionsRepository => {
   const table = domainTableRepository(store, "transactions", "transaction");
+  let lastRows: ReadonlyArray<TransactionStoredRow> | null = null;
+  let lastRecords: ReadonlyArray<TransactionRecord> = [];
   return {
     ...table,
-    all: Effect.map(table.all, (rows) =>
-      rows.flatMap((row) => {
-        const record = normalizeTransaction(row);
-        return record === null ? [] : [record];
-      }),
-    ),
+    all: Effect.map(table.all, (rows) => {
+      if (rows === lastRows) return lastRecords;
+      lastRows = rows;
+      const records: TransactionRecord[] = [];
+      for (let i = 0; i < rows.length; i += 1) {
+        const record = normalizeTransaction(rows[i]!);
+        if (record !== null) records.push(record);
+      }
+      lastRecords = records;
+      return records;
+    }),
   };
 };

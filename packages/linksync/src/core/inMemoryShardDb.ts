@@ -40,6 +40,7 @@ export const makeInMemoryShardDb = <S extends DbSchema>(
   options: { readonly holdSync?: boolean } = {},
 ): InMemoryShardDb<S> => {
   const tables = new Map<string, Map<string, Row<Columns>>>();
+  const tableSnapshots = new Map<string, ReadonlyArray<Row<Columns>>>();
   const usage = new Map<OwnerId, { mutations: number; bytes: number }>();
   let history: Array<{
     readonly ownerId: OwnerId;
@@ -93,6 +94,7 @@ export const makeInMemoryShardDb = <S extends DbSchema>(
         .map((column) => [column, null]),
     );
     rows.set(key, { ...unset, ...previous, ...columns, ...system });
+    tableSnapshots.delete(mutation.table);
     recordUsage(mutation.owner.id, mutation.row);
     for (const [column, value] of Object.entries(columns))
       history.push({
@@ -125,7 +127,13 @@ export const makeInMemoryShardDb = <S extends DbSchema>(
   function readTable(
     table: string,
   ): Effect.Effect<ReadonlyArray<Row<Columns>>> {
-    return Effect.sync(() => [...tableRows(table).values()]);
+    return Effect.sync(() => {
+      const cached = tableSnapshots.get(table);
+      if (cached !== undefined) return cached;
+      const snapshot = [...tableRows(table).values()];
+      tableSnapshots.set(table, snapshot);
+      return snapshot;
+    });
   }
 
   function readCopies<T extends keyof S & string>(
@@ -236,6 +244,7 @@ export const makeInMemoryShardDb = <S extends DbSchema>(
         for (const [table, rows] of tables) {
           for (const [key, row] of rows)
             if (row.ownerId === ownerId) rows.delete(key);
+          tableSnapshots.delete(table);
           notify(table);
         }
         usage.delete(ownerId);

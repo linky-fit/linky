@@ -792,4 +792,57 @@ describe("shard store", () => {
 
     expect(db.usedOwners()).not.toContain(tabB.shardOwner("chats", 0).id);
   });
+
+  describe("table-scoped subscriptions and read memoization", () => {
+    it("fires subscribeTable only for its own table and isolates app-owned scopes from shard rotations", () => {
+      const { store } = toyStore();
+      let settingEvents = 0;
+      let pointerTableEvents = 0;
+      let chatEvents = 0;
+      let noteEvents = 0;
+      const stopSetting = store.subscribeTable("meta", "setting", () => {
+        settingEvents += 1;
+      });
+      const stopPointer = store.subscribeTable("meta", "shardPointer", () => {
+        pointerTableEvents += 1;
+      });
+      const stopChat = store.subscribeTable("chats", "chat", () => {
+        chatEvents += 1;
+      });
+      const stopNote = store.subscribeTable("notes", "note", () => {
+        noteEvents += 1;
+      });
+
+      // Sibling table in the same scope (`meta`) does not wake `shardPointer`.
+      run(store.insert("meta", "setting", { id: "s1", value: "v1" }));
+      expect(settingEvents).toBe(1);
+      expect(pointerTableEvents).toBe(0);
+      expect(chatEvents).toBe(0);
+      expect(noteEvents).toBe(0);
+
+      // Rotating `chats` wakes shard-owned scopes and `shardPointer`, never app-owned `setting`.
+      run(store.rotate("chats"));
+      expect(settingEvents).toBe(1);
+      expect(pointerTableEvents).toBe(1);
+      expect(chatEvents).toBe(1);
+
+      stopSetting();
+      stopPointer();
+      stopChat();
+      stopNote();
+    });
+
+    it("returns the same rows array reference while table rows and visible shards are unchanged", () => {
+      const { store } = toyStore();
+      run(store.insert("notes", "note", note("a")));
+      const first = run(store.rows("notes", "note"));
+      const second = run(store.rows("notes", "note"));
+      expect(second).toBe(first);
+
+      run(store.insert("notes", "note", note("b")));
+      const third = run(store.rows("notes", "note"));
+      expect(third).not.toBe(first);
+      expect(third).toHaveLength(2);
+    });
+  });
 });

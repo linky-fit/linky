@@ -3,7 +3,9 @@ import { Option } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import {
   keepUnchangedLists,
+  keepUnchangedMap,
   keepUnchangedRows,
+  keepUnchangedSet,
   sameItems,
 } from "../../utils/structuralSharing";
 import { trimString } from "../../utils/validation";
@@ -37,6 +39,7 @@ import {
 import { liveAtom } from "../session/live";
 import {
   conversationsRepositoryAtom,
+  linkyStoreAtom,
   unknownSendersRepositoryAtom,
 } from "../session/store";
 
@@ -75,15 +78,21 @@ export const isShownInChat =
     !operatorChatIds.has(message.contactId.trim()) ||
     !isOnchainTransferPaymentContent(message.content);
 
+const operatorChatIdsAtom = Atom.keepAlive(
+  Atom.readable((get): ReadonlySet<string> => {
+    const ids = onchainOperatorChatIds(
+      get(platformAtom).config.onchainOperator,
+      get(contactRowsAtom),
+    );
+    return keepUnchangedSet(
+      Option.getOrUndefined(get.self<ReadonlySet<string>>()),
+      ids instanceof Set ? ids : new Set(ids),
+    );
+  }),
+);
+
 export const isShownInChatAtom = Atom.keepAlive(
-  Atom.readable((get) =>
-    isShownInChat(
-      onchainOperatorChatIds(
-        get(platformAtom).config.onchainOperator,
-        get(contactRowsAtom),
-      ),
-    ),
-  ),
+  Atom.readable((get) => isShownInChat(get(operatorChatIdsAtom))),
 );
 
 const messageRowsResultAtom = liveAtom(
@@ -97,6 +106,11 @@ export const messageRowsAtom = Atom.keepAlive(
   Atom.readable((get): ReadonlyArray<MessageRecord> | null =>
     Option.getOrNull(AsyncResult.value(get(messageRowsResultAtom))),
   ),
+);
+
+/** Whether the saved contacts' messages were read once. */
+export const messagesLoadedAtom = Atom.keepAlive(
+  Atom.readable((get): boolean => get(messageRowsAtom) !== null),
 );
 
 const reactionRowsAtom = liveRowsAtom(
@@ -126,11 +140,28 @@ const unknownSenderRowsAtom = liveRowsAtom(
   ),
 );
 
+const visibleSinceDepsAtom = Atom.keepAlive(
+  Atom.readable((get) =>
+    AsyncResult.all({
+      conversations: get(conversationsRepositoryAtom),
+      store: get(linkyStoreAtom),
+    }),
+  ),
+);
+
 const visibleSinceSecResultAtom = liveAtom(
-  conversationsRepositoryAtom,
-  (conversations) => ({
+  visibleSinceDepsAtom,
+  ({ conversations, store }) => ({
     all: conversations.visibleSinceSec,
-    subscribe: conversations.subscribe,
+    // `visibleSinceSec` only changes when the oldest visible messages shard changes or finishes hydrating.
+    subscribe: (listener) => {
+      const stopPointers = store.subscribePointers(listener);
+      const stopHydration = store.subscribeHydration(listener);
+      return () => {
+        stopPointers();
+        stopHydration();
+      };
+    },
   }),
   "messagesVisibleSinceSec",
 );
@@ -142,16 +173,49 @@ export const messagesVisibleSinceSecAtom = Atom.keepAlive(
   ),
 );
 
-/** The messages of saved contacts, oldest first. */
-export const contactMessagesAtom = Atom.keepAlive(
-  Atom.readable((get) => {
-    const contactByConversation = contactIdByConversationId(
+const contactIdByConversationIdAtom = Atom.keepAlive(
+  Atom.readable((get): ReadonlyMap<string, string> => {
+    const next = contactIdByConversationId(
       get(conversationRowsAtom),
       get(contactRowsAtom),
     );
+    return keepUnchangedMap(
+      Option.getOrUndefined(get.self<ReadonlyMap<string, string>>()),
+      next instanceof Map ? next : new Map(next),
+    );
+  }),
+);
+
+// Unchanged `MessageRecord` objects from the table cache reuse their parsed `LocalNostrMessage`.
+const localMessageCache = new WeakMap<
+  Omit<MessageRecord, "conversationId">,
+  {
+    readonly contactId: string | undefined;
+    readonly value: LocalNostrMessage | null;
+  }
+>();
+
+const cachedLocalMessage = (
+  row: Omit<MessageRecord, "conversationId">,
+  contactId: string | undefined,
+): LocalNostrMessage | null => {
+  const cached = localMessageCache.get(row);
+  if (cached !== undefined && cached.contactId === contactId)
+    return cached.value;
+  const value = toLocalNostrMessage(row, contactId);
+  localMessageCache.set(row, { contactId, value });
+  return value;
+};
+
+/** The messages of saved contacts, oldest first. */
+export const contactMessagesAtom = Atom.keepAlive(
+  Atom.readable((get) => {
+    const contactByConversation = get(contactIdByConversationIdAtom);
+    const rows = get(messageRowsAtom) ?? NO_ROWS;
     const parsed: LocalNostrMessage[] = [];
-    for (const row of get(messageRowsAtom) ?? NO_ROWS) {
-      const normalized = toLocalNostrMessage(
+    for (let i = 0; i < rows.length; i += 1) {
+      const row = rows[i]!;
+      const normalized = cachedLocalMessage(
         row,
         row.conversationId === null
           ? undefined
@@ -174,7 +238,7 @@ export const localMessagesAtom = Atom.keepAlive(
         : dedupeNostrMessagesByPriority([
             ...contactMessages,
             ...unknownRows.flatMap((row) => {
-              const message = toLocalNostrMessage(
+              const message = cachedLocalMessage(
                 row,
                 buildUnknownContactId(row.peerPubkey) ?? undefined,
               );
@@ -188,12 +252,20 @@ export const localMessagesAtom = Atom.keepAlive(
   }),
 );
 
+const localMessagesByIdAtom = Atom.keepAlive(
+  Atom.readable((get): ReadonlyMap<string, LocalNostrMessage> => {
+    const byId = new Map<string, LocalNostrMessage>();
+    const messages = get(localMessagesAtom);
+    for (let i = 0; i < messages.length; i += 1) {
+      const message = messages[i]!;
+      byId.set(message.id, message);
+    }
+    return byId;
+  }),
+);
+
 const storedMessageFamily = Atom.family((messageId: string) =>
-  Atom.readable(
-    (get) =>
-      get(localMessagesAtom).find((message) => message.id === messageId) ??
-      null,
-  ),
+  Atom.readable((get) => get(localMessagesByIdAtom).get(messageId) ?? null),
 );
 
 const noStoredMessageAtom = Atom.readable((): LocalNostrMessage | null => null);

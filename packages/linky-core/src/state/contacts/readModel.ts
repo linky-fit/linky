@@ -2,7 +2,11 @@ import { Option } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { getContactGroups } from "../../utils/contactGroups";
 import { getContactName, isDeletedContact } from "../../utils/contactName";
-import { keepUnchangedRows } from "../../utils/structuralSharing";
+import {
+  keepUnchangedMap,
+  keepUnchangedRows,
+  sameItems,
+} from "../../utils/structuralSharing";
 import {
   joinContactChatState,
   type ContactWithChatState,
@@ -103,6 +107,16 @@ export const contactGroupsAtom = Atom.keepAlive(
         return a[0].localeCompare(b[0]);
       })
       .map(([name]) => name);
+
+    const previous = Option.getOrUndefined(get.self<ContactGroups>());
+    if (
+      previous !== undefined &&
+      previous.ungroupedCount === ungrouped &&
+      sameItems(previous.groupNames, names) &&
+      keepUnchangedMap(previous.groupCounts, counts) === previous.groupCounts
+    ) {
+      return previous;
+    }
 
     return {
       groupCounts: counts,
