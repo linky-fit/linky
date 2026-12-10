@@ -27,6 +27,7 @@ import { useEffect, useMemo, type ReactNode } from "react";
 import { StyleSheet } from "react-native";
 import type { PrivateImageMessagePayload } from "@linky-fit/linky-core/lib/privateImageMessage";
 import { useAttachmentActions } from "../files/useAttachmentActions";
+import { selectionHaptic } from "../platform/haptics";
 import { useResolvedColorMode } from "../useResolvedColorMode";
 
 export interface MessageActionsProps {
@@ -151,6 +152,7 @@ export function MessageActions(props: MessageActionsProps) {
         actions={actions}
         onLift={onLift}
         onReleaseLift={onReleaseLift}
+        onHover={selectionHaptic}
         onClose={onClose}
       />
     );

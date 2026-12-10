@@ -95,8 +95,9 @@ export interface ChatRowActions {
   ) => void;
   onReact: (message: LocalNostrMessage, emoji: string) => void;
   onReply: (message: LocalNostrMessage) => void;
-  onSwipeStart?: (() => void) | undefined;
-  onSwipeEnd?: (() => void) | undefined;
+  /** A swipe or a held long press took the touch from the list, and let it go. */
+  onGestureStart?: (() => void) | undefined;
+  onGestureEnd?: (() => void) | undefined;
   onOpenNpubContact: (npub: string) => void;
   onAddNpubContacts: (npubs: ReadonlyArray<string>, messageId: string) => void;
   onCycleDisplayUnit: (() => void) | undefined;
@@ -582,16 +583,8 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                 ? replyArmHaptic
                 : undefined
             }
-            onSwipeStart={
-              hasActions && viewModel.canReplyOrReact
-                ? actions.onSwipeStart
-                : undefined
-            }
-            onSwipeEnd={
-              hasActions && viewModel.canReplyOrReact
-                ? actions.onSwipeEnd
-                : undefined
-            }
+            onGestureStart={hasActions ? actions.onGestureStart : undefined}
+            onGestureEnd={hasActions ? actions.onGestureEnd : undefined}
             {...hoverProps}
             accessory={
               !hasActions || Platform.OS !== "web" ? null : (

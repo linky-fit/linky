@@ -234,7 +234,7 @@ function ConversationBody({
   const list = useRef<VirtualListHandle>(null);
   const composerInput = useRef<MessageInputHandle>(null);
   const androidInsetTop = useRef(0);
-  const [swipeActive, setSwipeActive] = useState(false);
+  const [touchHeld, setTouchHeld] = useState(false);
   const { progress: headerOpenProgress, arm: armHeaderReveal } =
     useKeyboardRevealSync();
   const handleContentInsetTopChange = useCallback((top: number) => {
@@ -245,10 +245,10 @@ function ConversationBody({
       <ChatScrollView
         {...props}
         onContentInsetTopChange={handleContentInsetTopChange}
-        swipeActive={swipeActive}
+        touchHeld={touchHeld}
       />
     ),
-    [handleContentInsetTopChange, swipeActive],
+    [handleContentInsetTopChange, touchHeld],
   );
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [away, setAway] = useState(false);
@@ -436,10 +436,8 @@ function ConversationBody({
       },
       onReact: (message, emoji) => latest.current.react(message, emoji),
       onReply: (message) => latest.current.reply(message),
-      onSwipeStart:
-        Platform.OS === "ios" ? () => setSwipeActive(true) : undefined,
-      onSwipeEnd:
-        Platform.OS === "ios" ? () => setSwipeActive(false) : undefined,
+      onGestureStart: () => setTouchHeld(true),
+      onGestureEnd: () => setTouchHeld(false),
       onOpenNpubContact: (npub) => latest.current.openNpubContact(npub),
       onAddNpubContacts: (npubs, messageId) =>
         latest.current.addNpubMessageContacts(npubs, messageId),

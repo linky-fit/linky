@@ -22,7 +22,7 @@ import type { IconName } from "./icons";
 import { Row, Stack, Text } from "./layout";
 import { Reveal } from "./reveal";
 import type { RevealProgress } from "./reveal-props";
-import { SwipeReply } from "./swipe-reply";
+import { MessageGestures } from "./message-gestures";
 import type { Tone } from "./tokens";
 import { border, enterScale, opacity, radius, space } from "./tokens";
 
@@ -85,14 +85,16 @@ export interface MessageBubbleProps extends Omit<
   footer?: ReactNode;
   /** Shown beside the bubble on the inner side, outside its width, e.g. an actions button. */
   accessory?: ReactNode;
+  /** Runs once the bubble is held long enough; on native the bubble shrinks under the finger first and the finger, still down, then steers `heldTouch`. */
+  onLongPress?: (() => void) | undefined;
   /** Runs on native once a rightward swipe reaches `swipeReplyThreshold` and the finger lifts; disabled on the web. */
   onSwipeReply?: (() => void) | undefined;
   /** Runs once when a rightward swipe crosses `swipeReplyThreshold` (e.g. for haptic feedback). */
   onSwipeArm?: (() => void) | undefined;
-  /** Runs when a rightward swipe gesture locks in. */
-  onSwipeStart?: (() => void) | undefined;
-  /** Runs when an active swipe-to-reply gesture settles (released or canceled). */
-  onSwipeEnd?: (() => void) | undefined;
+  /** Runs when a swipe or a held long press takes the touch from the list around the bubble. */
+  onGestureStart?: (() => void) | undefined;
+  /** Runs when that gesture lets the touch go. */
+  onGestureEnd?: (() => void) | undefined;
   testID?: string | undefined;
 }
 
@@ -120,10 +122,11 @@ export function MessageBubble({
   groupPosition = "single",
   footer,
   accessory,
+  onLongPress,
   onSwipeReply,
   onSwipeArm,
-  onSwipeStart,
-  onSwipeEnd,
+  onGestureStart,
+  onGestureEnd,
   testID,
   ...props
 }: MessageBubbleProps) {
@@ -219,12 +222,12 @@ export function MessageBubble({
   };
 
   return (
-    // The swipe wraps the long press: a responder only gives the touch up to one of its ancestors.
-    <SwipeReply
+    <MessageGestures
+      onLongPress={onLongPress}
       onSwipeReply={onSwipeReply}
       onSwipeArm={onSwipeArm}
-      onSwipeStart={onSwipeStart}
-      onSwipeEnd={onSwipeEnd}
+      onGestureStart={onGestureStart}
+      onGestureEnd={onGestureEnd}
     >
       {({ renderBubble }) => (
         <Stack
@@ -259,7 +262,7 @@ export function MessageBubble({
           {footer}
         </Stack>
       )}
-    </SwipeReply>
+    </MessageGestures>
   );
 }
 
