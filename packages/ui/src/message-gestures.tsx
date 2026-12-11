@@ -185,6 +185,7 @@ export function MessageGestures({
   const swipeConfig = useMemo(
     (): PanGestureConfig => ({
       enabled: onSwipeReply !== undefined,
+      maxPointers: 1,
       activeOffsetX: swipeReplySlop,
       failOffsetX: -swipeReplySlop,
       failOffsetY: [-SWIPE_FAIL_Y, SWIPE_FAIL_Y],

@@ -423,9 +423,8 @@ export function MessageContextMenu({
   });
 
   useAnimatedReaction(
-    () => finger.get(),
-    (current) => {
-      const at = targets.get();
+    () => ({ current: finger.get(), at: targets.get() }),
+    ({ current, at }) => {
       if (!current || !at) return;
       const point = { x: current.x - at.host.x, y: current.y - at.host.y };
       if (
