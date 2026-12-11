@@ -135,6 +135,13 @@ interface MenuTargets {
   readonly host: MessageLiftPoint;
 }
 
+/** Where an open menu's copy rests and where a held finger can choose. */
+interface MenuPlacement {
+  readonly hold: number;
+  readonly rise: number;
+  readonly targets: MenuTargets;
+}
+
 interface MenuMotion {
   readonly previewY: SharedValue<number>;
   readonly previewScale: SharedValue<number>;
@@ -144,6 +151,7 @@ interface MenuMotion {
   readonly targets: SharedValue<MenuTargets | null>;
   readonly wandered: SharedValue<boolean>;
   readonly revealedHold: SharedValue<number>;
+  readonly placement: SharedValue<MenuPlacement | null>;
 }
 
 const useMenuMotion = (): MenuMotion => {
@@ -154,6 +162,7 @@ const useMenuMotion = (): MenuMotion => {
   const targets = useSharedValue<MenuTargets | null>(null);
   const wandered = useSharedValue(false);
   const revealedHold = useSharedValue(0);
+  const placement = useSharedValue<MenuPlacement | null>(null);
   return useMemo(
     () => ({
       previewY,
@@ -163,9 +172,11 @@ const useMenuMotion = (): MenuMotion => {
       targets,
       wandered,
       revealedHold,
+      placement,
     }),
     [
       hovered,
+      placement,
       previewOpacity,
       previewScale,
       previewY,
@@ -180,30 +191,27 @@ const useMenuMotion = (): MenuMotion => {
 const revealMenu = (
   lift: MessageLift,
   motion: MenuMotion,
-  reveal: {
-    readonly hold: number;
-    readonly liftKey: string;
-    readonly rise: number;
-    readonly targets: MenuTargets;
-  },
+  reveal: { readonly hold: number; readonly liftKey: string },
   relay: (event: RelayEvent) => void,
 ) => {
   "worklet";
   requestAnimationFrame(() => {
+    const placed = motion.placement.get();
     if (
+      placed?.hold !== reveal.hold ||
       lift.source.get()?.hold.id !== reveal.hold ||
       motion.revealedHold.get() === reveal.hold
     )
       return;
     motion.revealedHold.set(reveal.hold);
-    motion.targets.set(lift.finger.get()?.down ? reveal.targets : null);
+    motion.targets.set(lift.finger.get()?.down ? placed.targets : null);
     motion.hovered.set(null);
     motion.wandered.set(false);
     lift.liftedKey.set(reveal.liftKey);
     motion.previewOpacity.set(1);
     motion.previewY.set(0);
     motion.previewScale.set(pressedMessageScale);
-    motion.previewY.set(withSpring(reveal.rise, OPEN_SPRING));
+    motion.previewY.set(withSpring(placed.rise, OPEN_SPRING));
     motion.previewScale.set(withSpring(1, OPEN_SPRING));
     lift.progress.set(withSpring(1, OPEN_SPRING));
     runOnJS(relay)("lift");
@@ -293,30 +301,81 @@ export function MessageContextMenu({
   const closing = useRef(false);
   const pendingThen = useRef<(() => void) | undefined>(undefined);
   const { source, finger, progress, hostView } = lift;
-  const { hovered, targets, wandered, previewY, previewScale, previewOpacity } =
-    motion;
+  const {
+    hovered,
+    targets,
+    wandered,
+    revealedHold,
+    placement,
+    previewY,
+    previewScale,
+    previewOpacity,
+  } = motion;
 
   useAnimatedReaction(
     () => source.get(),
     (current) => runOnJS(setHold)(current?.hold ?? null),
   );
 
-  const shown = menu && hold?.liftKey === menu.liftKey ? { menu, hold } : null;
+  const held = menu && hold?.liftKey === menu.liftKey ? hold : null;
+  const shown = menu && held ? { menu, hold: held } : null;
+  const side = menu?.side;
   const reactionCount = menu?.reactions
     ? menu.reactions.emojis.length + (menu.reactions.more ? 1 : 0)
     : 0;
   const actionCount = menu?.actions.length ?? 0;
-  const layout = shown
-    ? layoutMessageContextMenu({
-        hold: shown.hold,
-        side: shown.menu.side,
-        reactionCount,
-        actionCount,
-        windowHeight: window.height,
-        safeTop: insets.top,
-        safeBottom: insets.bottom,
-      })
-    : null;
+  const layout = useMemo(
+    () =>
+      held && side
+        ? layoutMessageContextMenu({
+            hold: held,
+            side,
+            reactionCount,
+            actionCount,
+            windowHeight: window.height,
+            safeTop: insets.top,
+            safeBottom: insets.bottom,
+          })
+        : null,
+    [
+      actionCount,
+      held,
+      insets.bottom,
+      insets.top,
+      reactionCount,
+      side,
+      window.height,
+    ],
+  );
+  // In the commit, so the copy's `onLayout` finds it; again when the open menu changes shape, e.g. a decrypted attachment adding Share.
+  useLayoutEffect(() => {
+    if (closing.current) return;
+    placement.set(
+      held && layout
+        ? {
+            hold: held.id,
+            rise: layout.previewTop - held.row.y,
+            targets: {
+              reactions: layout.reactions,
+              reactionCount,
+              actions: layout.actions,
+              actionCount,
+              origin: held.origin,
+              host: { x: held.host.pageX, y: held.host.pageY },
+            },
+          }
+        : null,
+    );
+  }, [actionCount, held, layout, placement, reactionCount]);
+  useAnimatedReaction(
+    () => placement.get(),
+    (now, before) => {
+      if (!now || before?.hold !== now.hold || revealedHold.get() !== now.hold)
+        return;
+      if (targets.get()) targets.set(now.targets);
+      previewY.set(withSpring(now.rise, OPEN_SPRING));
+    },
+  );
 
   const latest = useRef<MenuHandlers | null>(null);
   const relay = useCallback((event: RelayEvent) => {
@@ -438,19 +497,7 @@ export function MessageContextMenu({
     runOnUI(revealMenu)(
       lift,
       motion,
-      {
-        hold: shown.hold.id,
-        liftKey: shown.hold.liftKey,
-        rise: layout.previewTop - shown.hold.row.y,
-        targets: {
-          reactions: layout.reactions,
-          reactionCount,
-          actions: layout.actions,
-          actionCount,
-          origin: shown.hold.origin,
-          host: { x: shown.hold.host.pageX, y: shown.hold.host.pageY },
-        },
-      },
+      { hold: shown.hold.id, liftKey: shown.hold.liftKey },
       relay,
     );
   };

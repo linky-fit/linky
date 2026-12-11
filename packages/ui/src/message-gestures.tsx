@@ -101,6 +101,7 @@ export function MessageGestures({
   const held = useSharedValue(false);
   const swiping = useSharedValue(false);
   const armed = useSharedValue(false);
+  const swipeStartX = useSharedValue(0);
 
   const callbacks = useRef({ onLongPress, onSwipeReply, onSwipeArm });
   useLayoutEffect(() => {
@@ -189,6 +190,7 @@ export function MessageGestures({
       failOffsetY: [-SWIPE_FAIL_Y, SWIPE_FAIL_Y],
       onBegin: (event) => {
         "worklet";
+        swipeStartX.set(event.absoluteX);
         if (event.absoluteX < swipeReplySystemEdge)
           GestureStateManager.fail(event.handlerTag);
       },
@@ -211,8 +213,8 @@ export function MessageGestures({
       },
       onUpdate: (event) => {
         "worklet";
-        // The pan reports travel from where it activated, a slop to the right of where it began.
-        const dx = event.translationX + swipeReplySlop;
+        // From the touch itself: the pan's own translation starts over where it activates, which a fast swipe passes in one step.
+        const dx = event.absoluteX - swipeStartX.get();
         const travel = swipeReplyTravel(dx);
         translateX.set(travel);
         lift?.swipeTravel.set(travel);
@@ -235,7 +237,16 @@ export function MessageGestures({
         if (reply) runOnJS(call)("onSwipeReply");
       },
     }),
-    [armed, bubbleRef, call, lift, onSwipeReply, swiping, translateX],
+    [
+      armed,
+      bubbleRef,
+      call,
+      lift,
+      onSwipeReply,
+      swipeStartX,
+      swiping,
+      translateX,
+    ],
   );
 
   const hold = usePanGesture(holdConfig);

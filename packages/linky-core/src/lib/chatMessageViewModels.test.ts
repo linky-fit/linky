@@ -98,12 +98,12 @@ describe("buildChatMessageViewModels sharing", () => {
   });
 
   it("replaces only the row an unrelated reaction lands on", () => {
-    const first = buildChatMessageViewModels(inputs());
-    const next = buildChatMessageViewModels(
+    const build = createChatMessageViewModelsBuilder();
+    const first = build(inputs());
+    const next = build(
       inputs({
         reactionsByMessageId: new Map([["rumor-b", [reaction("rumor-b")]]]),
       }),
-      first,
     );
     expect(replacedIds(first, next)).toEqual(["b"]);
   });
@@ -172,17 +172,6 @@ describe("buildChatMessageViewModels sharing", () => {
     const next = buildChatMessageViewModels(inputs({ lang: "cs" }), first);
     expect(replacedIds(first, next)).toEqual(["a", "b", "request", "c"]);
     expect(next[0]?.timeText).not.toBe(first[0]?.timeText);
-  });
-
-  it("shares across the calls of one builder", () => {
-    const build = createChatMessageViewModelsBuilder();
-    const first = build(inputs());
-    const next = build(
-      inputs({
-        reactionsByMessageId: new Map([["rumor-c", [reaction("rumor-c")]]]),
-      }),
-    );
-    expect(replacedIds(first, next)).toEqual(["c"]);
   });
 });
 
