@@ -25,6 +25,8 @@ import {
   discardLinkCachedBeforeSignOut,
   discardLinkCachedBeforeSwitch,
 } from "./links/forgetInboundLinks";
+import { handOverCapacitorSecrets } from "./platform/capacitorSecretHandover";
+import { capacitorSecrets } from "./platform/capacitorSecrets";
 import { finishPendingSignOut, isSignOutPending } from "./platform/deviceData";
 import { clearLocalFileCopies } from "./platform/localFiles";
 import { showAppLanguage } from "./platform/appLanguage";
@@ -116,6 +118,12 @@ export const boot = async (): Promise<Booted | null> => {
   const memoryOnly = await prepareBootStorage();
   clock.lap("storageCompatMs");
   recordBootStage("load-session");
+  if (pendingSignOut === "none")
+    await handOverCapacitorSecrets({
+      legacy: capacitorSecrets,
+      ports,
+      store: deviceSecretStore,
+    });
   const pendingSwitch =
     pendingSignOut === "none"
       ? await resolvePendingIdentitySwitch(
