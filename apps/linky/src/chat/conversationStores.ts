@@ -12,7 +12,7 @@ export interface GrowingMessageIdSet extends MessageIdSet {
 }
 
 export const createMessageIdSet = (): GrowingMessageIdSet => {
-  let ids = new Set<string>();
+  const ids = new Set<string>();
   const listeners = new Map<string, Set<() => void>>();
   const notify = (changed: Iterable<string>) => {
     for (const id of changed)
@@ -31,7 +31,7 @@ export const createMessageIdSet = (): GrowingMessageIdSet => {
     add: (added) => {
       const fresh = [...added].filter((id) => !ids.has(id));
       if (fresh.length === 0) return;
-      ids = new Set([...ids, ...fresh]);
+      fresh.forEach((id) => ids.add(id));
       notify(fresh);
     },
   };
