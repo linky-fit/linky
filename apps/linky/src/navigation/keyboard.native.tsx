@@ -1,7 +1,6 @@
 import { duration } from "@linky-fit/ui";
 import {
   use,
-  useEffect,
   useMemo,
   useRef,
   type ComponentProps,
@@ -72,6 +71,8 @@ export function ChatColumn({
         <KeyboardStickyView
           offset={{ opened: bottom }}
           style={styles.dock}
+          // A sunk composer leaves the top of the dock empty, where touches belong to the list.
+          pointerEvents="box-none"
           onLayout={(event) => height.set(event.nativeEvent.layout.height)}
         >
           <Animated.View style={sink}>{composer}</Animated.View>
@@ -167,12 +168,14 @@ export function ChatScrollView({
   const tap = useRef<{ x: number; y: number; at: number } | null>(null);
   const dock = use(ComposerDockContext);
   const { frozen, settle } = useLiftFreeze(freeze, bottom);
-  // The scroll view moves its newest message clear only of padding that changes after it mounted, so the dock's height reaches it a frame late.
+  // The scroll view moves its newest message clear only of padding that changes after its reaction first ran. This reaction first runs in that same pass, so the dock's height arrives a frame later.
   const mounted = useSharedValue(false);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => mounted.set(true));
-    return () => cancelAnimationFrame(frame);
-  }, [mounted]);
+  useAnimatedReaction(
+    () => mounted.get(),
+    (now) => {
+      if (!now) requestAnimationFrame(() => mounted.set(true));
+    },
+  );
   const extraContentPadding = useDerivedValue(
     () =>
       (dock && mounted.get() ? dock.height.get() - dock.sunk.get() : 0) +

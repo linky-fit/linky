@@ -358,6 +358,8 @@ export interface VirtualListProps<T> {
 const AWAY_FROM_START_PX = 160;
 /** Within this distance of its first row an inverted list follows new rows. */
 const FOLLOW_START_PX = 80;
+/** Closer to its first row than this, a list is at its start: an inset between two pixels leaves a fraction. */
+const AT_START_PX = 1;
 /** A row is on screen when half of it is, or when it covers half the screen, as a row taller than the screen does. */
 const ON_SCREEN = [
   { itemVisiblePercentThreshold: 50 },
@@ -394,6 +396,7 @@ export function VirtualList<T>({
   const startOffsetRef = useRef(0);
   const fromStartRef = useRef(0);
   const followingRef = useRef(true);
+  const seekingStartRef = useRef(false);
   const [following, setFollowing] = useState(true);
   const lengthsRef = useRef({ rows: 0, list: 0 });
   const [overflowing, setOverflowing] = useState(false);
@@ -421,17 +424,24 @@ export function VirtualList<T>({
     }));
   }, []);
 
+  const tracksStart = inverted || onAwayFromStartChange !== undefined;
   useImperativeHandle(
     ref,
     () => ({
-      scrollToStart: (options) =>
+      scrollToStart: (options) => {
+        // A list already there stays: its start may be moving with an inset, and the offset known here would take it back.
+        if (tracksStart && fromStartRef.current < AT_START_PX) return;
+        const animated = options?.animated ?? true;
+        seekingStartRef.current = tracksStart && !animated;
         listRef.current?.scrollToOffset({
           offset: startOffsetRef.current,
-          animated: options?.animated ?? true,
-        }),
+          animated,
+        });
+      },
       scrollToKey: (key, options) => {
         const index = data.findIndex((item) => keyOf(item) === key);
         if (index < 0) return;
+        seekingStartRef.current = false;
         listRef.current?.scrollToIndex({
           index,
           viewPosition: 0.5,
@@ -439,14 +449,13 @@ export function VirtualList<T>({
         });
       },
     }),
-    [data, keyOf],
+    [data, keyOf, tracksStart],
   );
 
   const onAwayRef = useRef(onAwayFromStartChange);
   useEffect(() => {
     onAwayRef.current = onAwayFromStartChange;
   });
-  const tracksStart = inverted || onAwayFromStartChange !== undefined;
   const onScroll = useMemo(
     () =>
       tracksStart
@@ -457,6 +466,15 @@ export function VirtualList<T>({
             startOffsetRef.current = startOffset;
             const fromStart = contentOffset.y - startOffset;
             fromStartRef.current = fromStart;
+            // A jump to the start aims at the start known then, and a keyboard-aware scroll view may move the start or the list meanwhile; aim again until the list is there.
+            if (seekingStartRef.current) {
+              if (fromStart < AT_START_PX) seekingStartRef.current = false;
+              else
+                listRef.current?.scrollToOffset({
+                  offset: startOffset,
+                  animated: false,
+                });
+            }
             const follows = fromStart <= FOLLOW_START_PX;
             if (follows !== followingRef.current) {
               followingRef.current = follows;
@@ -470,6 +488,10 @@ export function VirtualList<T>({
         : undefined,
     [tracksStart],
   );
+
+  const stopSeekingStart = useCallback(() => {
+    seekingStartRef.current = false;
+  }, []);
 
   const renderFlatItem = useCallback(
     ({ item }: { item: T }) => renderItem(item),
@@ -520,7 +542,7 @@ export function VirtualList<T>({
         ? (_: number, height: number) => {
             measure("rows", height);
             // Just short of the start, a new row lands partly off screen; bring it in.
-            if (followingRef.current && fromStartRef.current > 0)
+            if (followingRef.current && fromStartRef.current >= AT_START_PX)
               listRef.current?.scrollToOffset({
                 offset: startOffsetRef.current,
                 animated: true,
@@ -554,6 +576,7 @@ export function VirtualList<T>({
       onEndReached={onEndReached}
       onEndReachedThreshold={1}
       onScroll={onScroll}
+      onScrollBeginDrag={tracksStart ? stopSeekingStart : undefined}
       viewabilityConfigCallbackPairs={
         onViewableKeysChange ? viewabilityPairs : undefined
       }
