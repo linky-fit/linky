@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useLastShown, type RevealProps } from "./reveal-props";
 import { duration, enterScale, easing, space } from "./tokens";
 
@@ -13,11 +14,16 @@ const HIDDEN_TRANSFORM = {
 /** Grows its children into their place and shrinks them out of it by moving a grid track between `0fr` and `1fr`. */
 export function Reveal({ shown, axis, children }: RevealProps) {
   const drawn = useLastShown(shown, children);
+  // Children that left stay only for their way out, so nothing reads them afterwards.
+  const [left, setLeft] = useState(false);
   const track = TRACK[axis];
   const ms = shown && axis === "y" ? duration.base : duration.fast;
   return (
     <div
       inert={!shown}
+      onTransitionEnd={(event) => {
+        if (event.target === event.currentTarget) setLeft(!shown);
+      }}
       style={{
         display: "grid",
         flexShrink: 0,
@@ -31,7 +37,9 @@ export function Reveal({ shown, axis, children }: RevealProps) {
           .join(", "),
       }}
     >
-      <div style={{ minWidth: 0, minHeight: 0 }}>{drawn}</div>
+      <div style={{ minWidth: 0, minHeight: 0 }}>
+        {shown || !left ? drawn : null}
+      </div>
     </div>
   );
 }
