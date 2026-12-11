@@ -1,6 +1,12 @@
 import { readInboundUrl } from "@linky-fit/linky-core/lib/inboundLink";
 import { requireNativeModule, type NativeModule } from "expo";
 import * as Notifications from "expo-notifications";
+import {
+  clearPendingNfcLink,
+  onNfcLink,
+  pendingNfcLink,
+} from "../nfc/nfc.native";
+import { isSelfRead } from "../nfc/selfRead";
 import { inboundLinks } from "./pendingLinks";
 
 declare class ExpoLinkingModule extends NativeModule<{
@@ -14,18 +20,21 @@ declare class ExpoLinkingModule extends NativeModule<{
  * expo-linking's native side keeps the newest URL the system opened the app
  * with in process memory, across reloads of the JS runtime, as the Capacitor
  * shell kept its pending link. Its events fire for every URL, a repeated one
- * included.
+ * included. The NFC module keeps a tag's text link the same way.
  */
 const linking = requireNativeModule<ExpoLinkingModule>("ExpoLinking");
 
-const offer = (url: string | null): void => {
-  const link = url === null ? null : readInboundUrl(url);
+const clearLinkingUrl = () => linking.clearInitialURL();
+
+const offer = (url: string | null, release: () => void): void => {
+  if (url === null) return;
+  if (isSelfRead(url)) {
+    release();
+    return;
+  }
+  const link = readInboundUrl(url);
   if (link === null) return;
-  inboundLinks.offer({
-    link,
-    source: "url",
-    release: () => linking.clearInitialURL(),
-  });
+  inboundLinks.offer({ link, source: "url", release });
 };
 
 let offeredTap: string | null = null;
@@ -52,20 +61,26 @@ const offerTap = (response: Notifications.NotificationResponse | null) => {
   });
 };
 
-/** Offers the link or tapped notification the app was opened with, and each one the system delivers while it runs. */
+/** Offers the link, NFC tag or tapped notification the app was opened with, and each one the system delivers while it runs. */
 export const listenForSystemLinks = (): (() => void) => {
-  offer(linking.getLinkingURL());
+  offer(linking.getLinkingURL(), clearLinkingUrl);
+  offer(pendingNfcLink(), clearPendingNfcLink);
   offerTap(Notifications.getLastNotificationResponse());
-  const urls = linking.addListener("onURLReceived", ({ url }) => offer(url));
+  const urls = linking.addListener("onURLReceived", ({ url }) =>
+    offer(url, clearLinkingUrl),
+  );
+  const tags = onNfcLink((url) => offer(url, clearPendingNfcLink));
   const taps = Notifications.addNotificationResponseReceivedListener(offerTap);
   return () => {
     urls.remove();
+    tags();
     taps.remove();
   };
 };
 
-/** Drops the link and the tap the system still holds, so a sign-out leaves none for the next account. */
+/** Drops the link, the tag's link and the tap the system still holds, so a sign-out leaves none for the next account. */
 export const forgetSystemLinks = (): void => {
   linking.clearInitialURL();
+  clearPendingNfcLink();
   Notifications.clearLastNotificationResponse();
 };

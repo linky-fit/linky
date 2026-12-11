@@ -153,6 +153,70 @@ const withBeacon: ConfigPlugin = (config) =>
     },
   );
 
+const NDEF_DISCOVERED = "android.nfc.action.NDEF_DISCOVERED";
+
+/** NFC for modules/nfc: writing tags on both platforms, and on Android opening the app from a tag carrying a link. */
+const withNfc: ConfigPlugin = (config) =>
+  withEntitlementsPlist(
+    withInfoPlist(
+      withAndroidManifest(config, (modConfig) => {
+        const manifest = modConfig.modResults.manifest;
+        manifest["uses-permission"] = [
+          ...(manifest["uses-permission"] ?? []).filter(
+            ({ $ }) => $["android:name"] !== "android.permission.NFC",
+          ),
+          { $: { "android:name": "android.permission.NFC" } },
+        ];
+        manifest["uses-feature"] = [
+          ...(manifest["uses-feature"] ?? []).filter(
+            ({ $ }) => $["android:name"] !== "android.hardware.nfc",
+          ),
+          {
+            $: {
+              "android:name": "android.hardware.nfc",
+              "android:required": "false",
+            },
+          },
+        ];
+        // Expo's `android.intentFilters` prefixes every action with `android.intent.action.`.
+        const activity = AndroidConfig.Manifest.getMainActivityOrThrow(
+          modConfig.modResults,
+        );
+        activity["intent-filter"] = [
+          ...(activity["intent-filter"] ?? []).filter(
+            (filter) =>
+              !filter.action?.some(
+                ({ $ }) => $["android:name"] === NDEF_DISCOVERED,
+              ),
+          ),
+          ...[
+            { "android:scheme": "nostr" },
+            { "android:scheme": "cashu" },
+            { "android:mimeType": "text/plain" },
+          ].map((data) => ({
+            action: [{ $: { "android:name": NDEF_DISCOVERED } }],
+            category: [
+              { $: { "android:name": "android.intent.category.DEFAULT" } },
+            ],
+            data: [{ $: data }],
+          })),
+        ];
+        return modConfig;
+      }),
+      (modConfig) => {
+        modConfig.modResults.NFCReaderUsageDescription =
+          "Linky uses NFC to write contact and Cashu token links to NDEF tags.";
+        return modConfig;
+      },
+    ),
+    (modConfig) => {
+      modConfig.modResults["com.apple.developer.nfc.readersession.formats"] = [
+        "TAG",
+      ];
+      return modConfig;
+    },
+  );
+
 const NOTIFICATION_SERVICE = "LinkyNotificationService";
 // src/push/notificationContextFile.native.ts names the group the same way.
 const appGroup = `group.${appId}`;
@@ -495,12 +559,14 @@ const linkyRelease = (projectRoot: string) => {
 export default ({ projectRoot }: ConfigContext): ExpoConfig => {
   const { version, extra } = linkyRelease(projectRoot);
   const released = withNotificationService(
-    withBeacon(
-      withoutBackups({
-        ...config,
-        version,
-        extra: { ...config.extra, ...extra },
-      }),
+    withNfc(
+      withBeacon(
+        withoutBackups({
+          ...config,
+          version,
+          extra: { ...config.extra, ...extra },
+        }),
+      ),
     ),
   );
   return process.env.LINKY_NATIVE_SERVICES === "local"
