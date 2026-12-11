@@ -83,6 +83,12 @@ vi.mock("@linky-fit/linky-core/state/session/evolu", async () => {
   return { evoluAtom: Atom.make({ evolu: { name: phone.database } }) };
 });
 
+vi.mock("./capacitorSecrets", () => ({
+  capacitorSecrets: {
+    clear: async () => !phone.failing.has("capacitorSecrets"),
+  },
+}));
+
 vi.mock("./evoluRun", () => ({
   createEvoluRun: () =>
     Object.assign((task: () => Promise<{ ok: boolean }>) => task(), {
@@ -138,6 +144,13 @@ describe("logging out on a phone", () => {
     phone.failing.clear();
     await expect(finishPendingSignOut()).resolves.toBe("restart");
     expect(signedOutWithNothingLeft()).toBe(true);
+
+    await signInAndLogOut();
+    phone.failing.add("capacitorSecrets");
+    await expect(finishPendingSignOut()).resolves.toBe("secretsUnavailable");
+    expect(phone.kv.get("linky.logoutPending")).toBe(phone.database);
+    phone.failing.clear();
+    await expect(finishPendingSignOut()).resolves.toBe("restart");
 
     await signInAndLogOut();
     phone.failing.add("inspectorLog");

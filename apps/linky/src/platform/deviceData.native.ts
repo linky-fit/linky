@@ -11,6 +11,7 @@ import { appInspector } from "../inspector/appInspector";
 import { IDENTITY_SWITCH_PENDING_STORAGE_KEY } from "../settings/identity/storedIdentitySwitch";
 import { stopNativeBeaconConfirmed } from "../beacon/beaconStore";
 import { clearDeviceStorage, deviceStorage } from "./deviceStorage.native";
+import { capacitorSecrets } from "./capacitorSecrets";
 import { createEvoluRun } from "./evoluRun";
 import { makeNativeSecrets } from "./nativeSecrets";
 import { deviceSecureStore } from "./secureStore.native";
@@ -47,6 +48,13 @@ const deleteIdentitySecrets = (): Promise<string | null> =>
     ),
     sleep(SECURE_STORE_TIMEOUT_MS).then(() => "timed out"),
   ]);
+
+// A copy that outlived its handover would sign the next start back into the logged-out account.
+const clearCapacitorSecrets = async (): Promise<string | null> =>
+  capacitorSecrets === null ||
+  (await capacitorSecrets.clear().catch(() => false))
+    ? null
+    : "the Capacitor shell's secrets were not removed";
 
 /** Whether a committed logout waits for this start to erase the device. */
 export const isSignOutPending = (): boolean =>
@@ -111,7 +119,8 @@ export const finishPendingSignOut = async (): Promise<
       payload: { error: getUnknownErrorMessage(error, "unknown") },
     });
   }
-  const notCleared = await deleteIdentitySecrets();
+  const notCleared =
+    (await deleteIdentitySecrets()) ?? (await clearCapacitorSecrets());
   if (notCleared !== null)
     reportAppLog({
       tag: "auth.logoutIdentityNotCleared",
