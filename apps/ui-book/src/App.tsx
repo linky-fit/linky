@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { useBookFonts } from "./fonts";
@@ -38,15 +39,17 @@ export default function App() {
     </>
   );
   return (
-    <SafeAreaProvider>
-      {look === "fazole" ? (
-        <UI.UIProvider mode="dark" brand="fazole">
-          {page}
-        </UI.UIProvider>
-      ) : (
-        <UI.UIProvider mode={mode}>{page}</UI.UIProvider>
-      )}
-    </SafeAreaProvider>
+    <GestureHandlerRootView>
+      <SafeAreaProvider>
+        {look === "fazole" ? (
+          <UI.UIProvider mode="dark" brand="fazole">
+            {page}
+          </UI.UIProvider>
+        ) : (
+          <UI.UIProvider mode={mode}>{page}</UI.UIProvider>
+        )}
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 

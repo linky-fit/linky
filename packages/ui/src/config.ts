@@ -27,14 +27,20 @@ const fontScale = {
   weight: withDefault(fontWeight, fontWeight.regular),
 };
 
+/** Native has no weight axis: each weight is its own family, named after @expo-google-fonts/manrope. */
+export const nativeBodyFaces = {
+  [fontWeight.regular]: "Manrope_400Regular",
+  [fontWeight.semibold]: "Manrope_600SemiBold",
+  [fontWeight.bold]: "Manrope_700Bold",
+};
+
 const body = createFont({
   ...fontScale,
   family: Platform.OS === "web" ? fontFamily.body : "Manrope",
-  // Native has no weight axis: each weight is its own family, named after @expo-google-fonts/manrope.
   face: {
-    400: { normal: "Manrope_400Regular" },
-    600: { normal: "Manrope_600SemiBold" },
-    700: { normal: "Manrope_700Bold" },
+    400: { normal: nativeBodyFaces[400] },
+    600: { normal: nativeBodyFaces[600] },
+    700: { normal: nativeBodyFaces[700] },
   },
 });
 

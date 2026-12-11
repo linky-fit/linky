@@ -1,19 +1,32 @@
+import { duration } from "@linky-fit/ui";
 import {
-  useCallback,
-  useLayoutEffect,
+  use,
+  useEffect,
+  useMemo,
   useRef,
   type ComponentProps,
-  type ComponentRef,
   type ReactNode,
 } from "react";
-import { Keyboard, Platform, ScrollView, StyleSheet } from "react-native";
+import { Keyboard, Platform, ScrollView, StyleSheet, View } from "react-native";
 import {
   KeyboardAvoidingView,
   KeyboardChatScrollView,
   KeyboardProvider,
   KeyboardStickyView,
+  useKeyboardHandler,
+  useReanimatedKeyboardAnimation,
 } from "react-native-keyboard-controller";
+import Animated, {
+  Easing,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ComposerDockContext } from "./composerDock";
 
 /** Tracks the on-screen keyboard frame by frame for everything below it. */
 export function KeyboardRoot({ children }: { readonly children: ReactNode }) {
@@ -33,33 +46,117 @@ export function KeyboardAvoiding({
   );
 }
 
-/** Rides on top of the keyboard, which takes over the bottom safe area it sits above. */
-export function KeyboardSticky({ children }: { readonly children: ReactNode }) {
+/**
+ * A conversation's list with its composer docked over the list's bottom edge and riding on the keyboard, which takes
+ * over the bottom safe area it sits above. The list's frame never changes with the composer's height: its
+ * `ChatScrollView` pads its content by that height instead, so a growing composer moves no layout.
+ */
+export function ChatColumn({
+  list,
+  composer,
+}: {
+  readonly list: ReactNode;
+  readonly composer: ReactNode;
+}) {
   const { bottom } = useSafeAreaInsets();
+  const height = useSharedValue(0);
+  const sunk = useSharedValue(0);
+  const dock = useMemo(() => ({ height, sunk }), [height, sunk]);
+  const sink = useAnimatedStyle(() => ({
+    transform: [{ translateY: sunk.get() }],
+  }));
   return (
-    <KeyboardStickyView offset={{ opened: bottom }}>
-      {children}
-    </KeyboardStickyView>
+    <ComposerDockContext value={dock}>
+      <View style={styles.column}>
+        {list}
+        <KeyboardStickyView
+          offset={{ opened: bottom }}
+          style={styles.dock}
+          onLayout={(event) => height.set(event.nativeEvent.layout.height)}
+        >
+          <Animated.View style={sink}>{composer}</Animated.View>
+        </KeyboardStickyView>
+      </View>
+    </ComposerDockContext>
   );
 }
 
 export type ChatScrollViewProps = ComponentProps<typeof ScrollView> & {
   /** Reports KeyboardChatScrollView's synthetic top content inset (dp), which Android applies via native translationY outside Fabric's measureInWindow. */
   readonly onContentInsetTopChange?: ((top: number) => void) | undefined;
-  /** True while a row's swipe or held long press owns the touch: Fabric's UIScrollView keeps tracking behind child responders, and Android's would intercept a finger sliding to the lifted message's menu. */
-  readonly touchHeld?: boolean | undefined;
+  /** True while a message's lifted menu is up: if the keyboard was open as it lifted, the list ignores the keyboard leaving until the menu is gone. */
+  readonly freeze?: SharedValue<boolean> | undefined;
 };
 
 const TAP_SLOP = 10;
 const TAP_MAX_MS = 300;
+const SETTLE = { duration: duration.base, easing: Easing.out(Easing.cubic) };
 
-/** An inverted conversation's scroll view: its newest messages lift with a `KeyboardSticky` composer, and a drag down pulls the keyboard away. */
+/**
+ * Freezes the list while `lifted` if the keyboard was up as it turned true, so dismissing the keyboard under a lifted
+ * menu moves nothing. Once `lifted` is false and the keyboard rests, the list unfreezes: a keyboard that came back
+ * (Reply, Edit) finds the padding it left; a keyboard that stayed away leaves its padding to `settle`, which glides it
+ * out, because `KeyboardChatScrollView` would otherwise drop the padding at once (a jump on Android, a gap on iOS).
+ */
+const useLiftFreeze = (
+  lifted: SharedValue<boolean> | undefined,
+  offset: number,
+) => {
+  const frozen = useSharedValue(false);
+  const settle = useSharedValue(0);
+  const heldPadding = useSharedValue(0);
+  const keyboardMoving = useSharedValue(false);
+  // Negative while the keyboard is up.
+  const { height: keyboardOffset } = useReanimatedKeyboardAnimation();
+
+  const release = () => {
+    "worklet";
+    if (keyboardMoving.get()) return;
+    if (keyboardOffset.get() < 0) {
+      frozen.set(false);
+      return;
+    }
+    // In one frame, so the list trades the keyboard's padding for `settle` without moving.
+    frozen.set(false);
+    settle.set(heldPadding.get());
+    requestAnimationFrame(() => settle.set(withTiming(0, SETTLE)));
+  };
+
+  useKeyboardHandler(
+    {
+      onStart: () => {
+        "worklet";
+        keyboardMoving.set(true);
+      },
+      onEnd: () => {
+        "worklet";
+        keyboardMoving.set(false);
+        if (frozen.get() && !lifted?.get()) release();
+      },
+    },
+    [lifted],
+  );
+
+  useAnimatedReaction(
+    () => lifted?.get() ?? false,
+    (now, before) => {
+      if (now && !before) {
+        const height = -keyboardOffset.get();
+        if (height <= 0) return;
+        heldPadding.set(Math.max(height - offset, 0));
+        frozen.set(true);
+      } else if (!now && before && frozen.get()) release();
+    },
+    [offset],
+  );
+
+  return { frozen, settle };
+};
+
+/** An inverted conversation's scroll view inside a `ChatColumn`: its newest messages rest on the composer and lift with it, and a drag down pulls the keyboard away. */
 export function ChatScrollView({
-  ref,
   onContentInsetTopChange,
-  touchHeld,
-  scrollEnabled,
-  onScroll,
+  freeze,
   onScrollBeginDrag,
   onTouchStart,
   onTouchEnd,
@@ -67,65 +164,36 @@ export function ChatScrollView({
   ...props
 }: ChatScrollViewProps) {
   const { bottom } = useSafeAreaInsets();
-  const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const tap = useRef<{ x: number; y: number; at: number } | null>(null);
-  const lastScroll = useRef({ y: 0, insetTop: 0 });
-  const touchStartY = useRef<number | null>(null);
-  const locked = touchHeld === true;
-  const prevLocked = useRef(false);
-
-  const assignRef = useCallback(
-    (node: ComponentRef<typeof ScrollView> | null) => {
-      scrollRef.current = node;
-      if (typeof ref === "function") ref(node);
-      else if (ref) ref.current = node;
-    },
-    [ref],
+  const dock = use(ComposerDockContext);
+  const { frozen, settle } = useLiftFreeze(freeze, bottom);
+  // The scroll view moves its newest message clear only of padding that changes after it mounted, so the dock's height reaches it a frame late.
+  const mounted = useSharedValue(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => mounted.set(true));
+    return () => cancelAnimationFrame(frame);
+  }, [mounted]);
+  const extraContentPadding = useDerivedValue(
+    () =>
+      (dock && mounted.get() ? dock.height.get() - dock.sunk.get() : 0) +
+      settle.get(),
   );
-
-  // Toggling scrollEnabled={false} mid-drag cancels UIScrollView's pan recognizer; settle any tiny pre-claim drift once locked.
-  useLayoutEffect(() => {
-    if (
-      Platform.OS === "ios" &&
-      locked &&
-      !prevLocked.current &&
-      touchStartY.current !== null
-    ) {
-      const target = Math.max(
-        touchStartY.current,
-        -lastScroll.current.insetTop,
-      );
-      scrollRef.current?.scrollTo({ y: target, animated: true });
-    } else if (!locked && prevLocked.current) {
-      touchStartY.current = null;
-    }
-    prevLocked.current = locked;
-  }, [locked]);
 
   return (
     <KeyboardChatScrollView
       {...props}
-      ref={assignRef}
       inverted
       offset={bottom}
-      scrollEnabled={scrollEnabled !== false && !locked}
+      freeze={frozen}
+      extraContentPadding={extraContentPadding}
       keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
       // Keep touch moves in empty row space reaching MessageGestures while the keyboard is open; dismiss on a plain tap instead.
       keyboardShouldPersistTaps="always"
-      onScroll={(event) => {
-        const { contentOffset, contentInset } = event.nativeEvent;
-        lastScroll.current = {
-          y: contentOffset.y,
-          insetTop: contentInset?.top ?? 0,
-        };
-        onScroll?.(event);
-      }}
       onScrollBeginDrag={(event) => {
         tap.current = null;
         onScrollBeginDrag?.(event);
       }}
       onTouchStart={(event) => {
-        touchStartY.current = lastScroll.current.y;
         tap.current = Keyboard.isVisible()
           ? {
               x: event.nativeEvent.pageX,
@@ -162,4 +230,8 @@ export function ChatScrollView({
   );
 }
 
-const styles = StyleSheet.create({ fill: { flex: 1 } });
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  column: { flex: 1, minHeight: 0 },
+  dock: { position: "absolute", left: 0, right: 0, bottom: 0 },
+});

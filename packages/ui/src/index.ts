@@ -179,12 +179,18 @@ export {
   FileAttachment,
   ImageAttachment,
   LinkPreview,
-  MessageBubble,
-  MessageTimeReserve,
   MessageComposerFrame,
-  MessageLink,
   ReplyPreview,
 } from "./messaging";
+export {
+  MessageBubble,
+  MessageLink,
+  MessageTimeReserve,
+} from "./message-bubble";
+export type {
+  MessageBubbleProps,
+  MessageGroupPosition,
+} from "./message-bubble-props";
 export {
   swipeReplySystemEdge,
   swipeReplyThreshold,
@@ -200,7 +206,6 @@ export type {
   FileAttachmentProps,
   ImageAttachmentProps,
   LinkPreviewProps,
-  MessageBubbleProps,
   MessageComposerFrameProps,
   MessageComposerMenu,
   ReplyPreviewProps,
@@ -210,13 +215,12 @@ export { Reveal } from "./reveal";
 export type { RevealProgress, RevealProps } from "./reveal-props";
 export type {
   MessageContextMenuAction,
+  MessageContextMenuContent,
   MessageContextMenuProps,
   MessageContextMenuReactions,
 } from "./message-context-menu";
-export type {
-  MeasureMessageContextMenuAnchor,
-  MessageContextMenuAnchor,
-} from "./message-context-menu-placement";
+export { useMessageLift } from "./message-lift";
+export type { MessageLift } from "./message-lift";
 export {
   DeviceFrame,
   DocumentPages,

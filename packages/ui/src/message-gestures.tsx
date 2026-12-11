@@ -1,316 +1,271 @@
-import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
-import { PanResponder, StyleSheet, View } from "react-native";
-import type {
-  GestureResponderEvent,
-  GestureResponderHandlers,
-  PanResponderGestureState,
-} from "react-native";
+import { use, useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { StyleSheet, View } from "react-native";
+import {
+  GestureDetector,
+  GestureStateManager,
+  usePanGesture,
+  type PanGestureConfig,
+} from "react-native-gesture-handler";
 import Animated, {
   Easing,
-  Extrapolation,
-  interpolate,
+  measure,
+  runOnJS,
+  runOnUI,
+  useAnimatedRef,
   useAnimatedStyle,
   useSharedValue,
-  withSequence,
+  withDelay,
   withSpring,
   withTiming,
+  type AnimatedRef,
 } from "react-native-reanimated";
-import { getVariableValue, useTheme } from "tamagui";
-import { heldTouch } from "./held-touch";
-import { Icon } from "./icons";
 import {
+  pressedMessageScale,
+  swipeReplySlop,
   swipeReplySystemEdge,
   swipeReplyThreshold,
   swipeReplyTravel,
-  pressedMessageScale,
   type MessageGesturesProps,
 } from "./message-gestures-props";
-import { size, space } from "./tokens";
+import { MessageLiftContext, type MessageLift } from "./message-lift";
 
-// Travel before a touch stops being a press: the bubble then takes a swipe, the list a scroll.
-const SLOP = 10;
-// As in Signal: the bubble starts giving way after 100ms and has shrunk when its menu opens at 400ms.
+// As in Signal: the bubble starts giving way after 100ms and has shrunk when its menu lifts it at 400ms.
 const PRESS_DELAY_MS = 100;
 const LONG_PRESS_MS = 400;
+// A swipe that drifts this far vertically before it arms belongs to the list's scroll.
+const SWIPE_FAIL_Y = 12;
 const RELEASE_SPRING = { damping: 22, stiffness: 320, mass: 0.85 };
-const ICON_POP_SPRING = { damping: 14, stiffness: 320 };
-const INDICATOR_SIZE = size.controlSm;
 
-const isReplySwipe = (
-  _event: GestureResponderEvent,
-  state: PanResponderGestureState,
-) =>
-  state.dx > SLOP &&
-  state.dx > 1.5 * Math.abs(state.dy) &&
-  // x0 is set only once a gesture is granted.
-  state.moveX - state.dx > swipeReplySystemEdge;
+type Callback = "onLongPress" | "onSwipeReply" | "onSwipeArm";
 
-const pointOf = (event: GestureResponderEvent) => ({
-  x: event.nativeEvent.pageX,
-  y: event.nativeEvent.pageY,
-});
+/** Measures a completed hold against the conversation's host and hands the finger to its menu. */
+const publishHold = (
+  lift: MessageLift,
+  liftKey: string,
+  row: AnimatedRef<View>,
+  bubble: AnimatedRef<View>,
+  finger: { x: number; y: number },
+) => {
+  "worklet";
+  const host = measure(lift.hostView);
+  const rowFrame = measure(row);
+  const bubbleFrame = measure(bubble);
+  if (!host || !rowFrame || !bubbleFrame) return;
+  const offsetY = lift.frameOffsetY.get();
+  const relative = (frame: NonNullable<typeof rowFrame>) => ({
+    x: frame.pageX - host.pageX,
+    y: frame.pageY + offsetY - host.pageY,
+    width: frame.width,
+    height: frame.height,
+  });
+  lift.active.set(true);
+  lift.finger.set({ ...finger, down: true, canceled: false });
+  lift.source.set({
+    row,
+    hold: {
+      id: performance.now(),
+      liftKey,
+      bubble: relative(bubbleFrame),
+      row: relative(rowFrame),
+      origin: { x: finger.x - host.pageX, y: finger.y - host.pageY },
+      host: {
+        pageX: host.pageX,
+        pageY: host.pageY,
+        width: host.width,
+        height: host.height,
+      },
+    },
+  });
+};
 
 /**
- * Wraps a message bubble on native. A press shrinks the bubble until, held
- * long enough, `onLongPress` runs with the finger still down and the finger
- * goes on to steer `heldTouch`. Dragging right reveals a reply indicator,
- * arms with rubber-band resistance at `swipeReplyThreshold` and replies when
- * the finger lifts while armed.
+ * Wraps a message bubble on native, on the UI thread. A press shrinks the
+ * bubble until, held long enough, `onLongPress` runs with the finger still
+ * down; inside a `MessageContextMenu` the hold is measured first and the
+ * finger goes on to steer the menu. Dragging right arms with rubber-band
+ * resistance at `swipeReplyThreshold` and replies when the finger lifts while
+ * armed. Before either gesture takes the touch, the list scrolls natively.
  */
 export function MessageGestures({
   onLongPress,
+  liftKey,
   onSwipeReply,
   onSwipeArm,
-  onGestureStart,
-  onGestureEnd,
   children,
 }: MessageGesturesProps) {
-  const theme = useTheme();
+  const lift = use(MessageLiftContext);
+  const rowRef = useAnimatedRef<View>();
+  const bubbleRef = useAnimatedRef<View>();
   const translateX = useSharedValue(0);
   const scale = useSharedValue(1);
-  const armed = useSharedValue(0);
-  const iconPop = useSharedValue(1);
+  const held = useSharedValue(false);
+  const swiping = useSharedValue(false);
+  const armed = useSharedValue(false);
 
-  const callbacks = useRef({
-    onLongPress,
-    onSwipeReply,
-    onSwipeArm,
-    onGestureStart,
-    onGestureEnd,
+  const callbacks = useRef({ onLongPress, onSwipeReply, onSwipeArm });
+  useLayoutEffect(() => {
+    callbacks.current = { onLongPress, onSwipeReply, onSwipeArm };
   });
+  const call = useCallback((name: Callback) => callbacks.current[name]?.(), []);
+
+  // A removed row gets no end event, so it hands back the finger and the reply indicator itself.
   useLayoutEffect(() => {
-    callbacks.current = {
-      onLongPress,
-      onSwipeReply,
-      onSwipeArm,
-      onGestureStart,
-      onGestureEnd,
-    };
-  }, [onGestureEnd, onGestureStart, onLongPress, onSwipeArm, onSwipeReply]);
+    if (!lift) return;
+    return () =>
+      runOnUI(() => {
+        if (held.get())
+          lift.finger.set((finger) =>
+            finger ? { ...finger, down: false, canceled: true } : null,
+          );
+        if (swiping.get()) {
+          lift.swipeTravel.set(0);
+          lift.swipeArmed.set(false);
+        }
+      })();
+  }, [held, lift, swiping]);
 
-  // The gesture holding the touch away from the list, and how it gives the list back: the release a row had when it took the touch, even if the row lost its actions since.
-  const owning = useRef<"swipe" | "hold" | null>(null);
-  const giveBack = useRef<(() => void) | undefined>(undefined);
-  const armedRef = useRef(false);
-  // PanResponder zeroes dx and dy when it grants the gesture, so keep the travel that claimed it.
-  const claimed = useRef(0);
-  const pressedAt = useRef({ x: 0, y: 0 });
-  const holdTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
-
-  const takeTouch = useCallback((gesture: "swipe" | "hold") => {
-    owning.current = gesture;
-    giveBack.current = callbacks.current.onGestureEnd;
-    callbacks.current.onGestureStart?.();
-  }, []);
-  const letTouchGo = useCallback(() => {
-    owning.current = null;
-    const end = giveBack.current;
-    giveBack.current = undefined;
-    end?.();
-  }, []);
-
-  // Cleared during the unmount's commit, before a pending hold can fire on a removed row.
-  useLayoutEffect(() => {
-    const timers = holdTimers.current;
-    return () => {
-      timers.splice(0).forEach(clearTimeout);
-      if (owning.current) letTouchGo();
-    };
-  }, [letTouchGo]);
-
-  const swipe = useMemo(() => {
-    const update = (dx: number) => {
-      translateX.set(swipeReplyTravel(dx));
-      const nowArmed = dx >= swipeReplyThreshold;
-      if (nowArmed && !armedRef.current) {
-        armedRef.current = true;
-        armed.set(withTiming(1, { duration: 100 }));
-        iconPop.set(
-          withSequence(
-            withTiming(1.24, { duration: 85 }),
-            withSpring(1, ICON_POP_SPRING),
-          ),
-        );
-        callbacks.current.onSwipeArm?.();
-      } else if (!nowArmed && armedRef.current) {
-        armedRef.current = false;
-        armed.set(withTiming(0, { duration: 100 }));
-      }
-    };
-    const settle = (trigger: boolean) => {
-      const shouldReply = trigger && armedRef.current;
-      armedRef.current = false;
-      claimed.current = 0;
-      armed.set(withTiming(0, { duration: 120 }));
-      translateX.set(withSpring(0, RELEASE_SPRING));
-      if (owning.current === "swipe") letTouchGo();
-      if (shouldReply) callbacks.current.onSwipeReply?.();
-    };
-    const claims = (
-      event: GestureResponderEvent,
-      state: PanResponderGestureState,
-    ) => {
-      if (!callbacks.current.onSwipeReply || owning.current === "hold")
-        return false;
-      const claim = isReplySwipe(event, state);
-      if (claim) claimed.current = state.dx;
-      return claim;
-    };
-    // PanResponder stores these callbacks; it does not call them during render.
-    // eslint-disable-next-line react-hooks/refs
-    return PanResponder.create({
-      onMoveShouldSetPanResponder: claims,
-      onMoveShouldSetPanResponderCapture: claims,
-      onPanResponderTerminationRequest: () => false,
-      onShouldBlockNativeResponder: () => true,
-      onPanResponderGrant: () => {
-        takeTouch("swipe");
-        armedRef.current = false;
-        armed.set(0);
-        iconPop.set(1);
-        update(claimed.current);
-      },
-      onPanResponderMove: (_event, state) => update(claimed.current + state.dx),
-      onPanResponderRelease: () => settle(true),
-      onPanResponderTerminate: () => settle(false),
-    });
-  }, [armed, iconPop, letTouchGo, takeTouch, translateX]);
-
-  const hold = useMemo((): GestureResponderHandlers => {
-    const finish = () => {
-      holdTimers.current.splice(0).forEach(clearTimeout);
-      if (owning.current !== "hold") {
-        scale.set(withSpring(1, RELEASE_SPRING));
-        return;
-      }
-      // The menu's lifted copy covers the bubble by now, so it returns to size unseen.
-      scale.set(1);
-      letTouchGo();
-    };
-    const lift = () => {
-      if (!callbacks.current.onLongPress) return finish();
-      takeTouch("hold");
-      heldTouch.start(pressedAt.current);
-      callbacks.current.onLongPress();
-    };
-    return {
-      onStartShouldSetResponder: () => Boolean(callbacks.current.onLongPress),
-      onResponderGrant: (event) => {
-        pressedAt.current = pointOf(event);
-        holdTimers.current.push(
-          setTimeout(
-            () =>
-              scale.set(
-                withTiming(pressedMessageScale, {
-                  duration: LONG_PRESS_MS - PRESS_DELAY_MS,
-                  easing: Easing.inOut(Easing.quad),
-                }),
-              ),
+  const steering = lift !== null && liftKey !== undefined ? lift : null;
+  const holdConfig = useMemo(
+    (): PanGestureConfig => ({
+      enabled: onLongPress !== undefined,
+      activateAfterLongPress: LONG_PRESS_MS,
+      onBegin: () => {
+        "worklet";
+        scale.set(
+          withDelay(
             PRESS_DELAY_MS,
+            withTiming(pressedMessageScale, {
+              duration: LONG_PRESS_MS - PRESS_DELAY_MS,
+              easing: Easing.inOut(Easing.quad),
+            }),
           ),
-          setTimeout(lift, LONG_PRESS_MS),
         );
-        // Not blocking the native responder leaves a scroll free to take the touch before the hold.
-        return false;
       },
-      onResponderMove: (event) => {
-        const point = pointOf(event);
-        if (owning.current === "hold") return heldTouch.move(point);
-        const start = pressedAt.current;
-        if (Math.hypot(point.x - start.x, point.y - start.y) > SLOP) finish();
+      onActivate: (event) => {
+        "worklet";
+        held.set(true);
+        if (steering && liftKey !== undefined)
+          publishHold(steering, liftKey, rowRef, bubbleRef, {
+            x: event.absoluteX,
+            y: event.absoluteY,
+          });
+        runOnJS(call)("onLongPress");
       },
-      onResponderRelease: (event) => {
-        if (owning.current === "hold") heldTouch.release(pointOf(event));
-        finish();
+      onUpdate: (event) => {
+        "worklet";
+        steering?.finger.set({
+          x: event.absoluteX,
+          y: event.absoluteY,
+          down: true,
+          canceled: false,
+        });
       },
-      onResponderTerminationRequest: () => owning.current !== "hold",
-      onResponderTerminate: finish,
-    };
-  }, [letTouchGo, scale, takeTouch]);
+      onDeactivate: (event) => {
+        "worklet";
+        steering?.finger.set({
+          x: event.absoluteX,
+          y: event.absoluteY,
+          down: false,
+          canceled: event.canceled,
+        });
+      },
+      onFinalize: () => {
+        "worklet";
+        // Under its lifted copy the bubble returns to size unseen.
+        const hidden =
+          steering !== null && steering.liftedKey.get() === liftKey;
+        scale.set(hidden ? 1 : withSpring(1, RELEASE_SPRING));
+        held.set(false);
+      },
+    }),
+    [bubbleRef, call, held, liftKey, onLongPress, rowRef, scale, steering],
+  );
 
+  const swipeConfig = useMemo(
+    (): PanGestureConfig => ({
+      enabled: onSwipeReply !== undefined,
+      activeOffsetX: swipeReplySlop,
+      failOffsetX: -swipeReplySlop,
+      failOffsetY: [-SWIPE_FAIL_Y, SWIPE_FAIL_Y],
+      onBegin: (event) => {
+        "worklet";
+        if (event.absoluteX < swipeReplySystemEdge)
+          GestureStateManager.fail(event.handlerTag);
+      },
+      onActivate: () => {
+        "worklet";
+        swiping.set(true);
+        armed.set(false);
+        if (!lift) return;
+        const host = measure(lift.hostView);
+        const bubble = measure(bubbleRef);
+        if (host && bubble)
+          lift.swipeAnchor.set({
+            x: bubble.pageX - host.pageX,
+            y:
+              bubble.pageY +
+              lift.frameOffsetY.get() -
+              host.pageY +
+              bubble.height / 2,
+          });
+      },
+      onUpdate: (event) => {
+        "worklet";
+        // The pan reports travel from where it activated, a slop to the right of where it began.
+        const dx = event.translationX + swipeReplySlop;
+        const travel = swipeReplyTravel(dx);
+        translateX.set(travel);
+        lift?.swipeTravel.set(travel);
+        const nowArmed = dx >= swipeReplyThreshold;
+        if (nowArmed === armed.get()) return;
+        armed.set(nowArmed);
+        lift?.swipeArmed.set(nowArmed);
+        if (nowArmed) runOnJS(call)("onSwipeArm");
+      },
+      onDeactivate: (event) => {
+        "worklet";
+        const reply = !event.canceled && armed.get();
+        armed.set(false);
+        swiping.set(false);
+        translateX.set(withSpring(0, RELEASE_SPRING));
+        if (lift) {
+          lift.swipeArmed.set(false);
+          lift.swipeTravel.set(withSpring(0, RELEASE_SPRING));
+        }
+        if (reply) runOnJS(call)("onSwipeReply");
+      },
+    }),
+    [armed, bubbleRef, call, lift, onSwipeReply, swiping, translateX],
+  );
+
+  const hold = usePanGesture(holdConfig);
+  const swipe = usePanGesture(swipeConfig);
+
+  const liftedKey = lift?.liftedKey;
   const bubbleStyle = useAnimatedStyle(() => ({
+    opacity: liftKey !== undefined && liftedKey?.get() === liftKey ? 0 : 1,
     transform: [{ translateX: translateX.get() }, { scale: scale.get() }],
   }));
 
-  const indicatorStyle = useAnimatedStyle(() => {
-    const progress = interpolate(
-      translateX.get(),
-      [SLOP, swipeReplyThreshold],
-      [0, 1],
-      Extrapolation.CLAMP,
-    );
-    return {
-      opacity: progress,
-      transform: [{ scale: (0.45 + 0.55 * progress) * iconPop.get() }],
-    };
-  });
-
-  const armedLayerStyle = useAnimatedStyle(() => ({
-    opacity: armed.get(),
-  }));
-
-  const baseFill = String(getVariableValue(theme.surfaceRaised));
-  const armedFill = String(getVariableValue(theme.accent));
-
   return (
-    <View {...swipe.panHandlers}>
-      {children({
-        renderBubble: (content) => (
-          <View style={styles.bubbleFrame}>
-            {onSwipeReply ? (
-              <View pointerEvents="none" style={styles.indicatorSlot}>
-                <Animated.View style={[styles.indicator, indicatorStyle]}>
-                  <View style={[styles.badge, { backgroundColor: baseFill }]}>
-                    <Icon name="Reply" size="sm" color="$colorMuted" />
-                  </View>
-                  <Animated.View
-                    style={[
-                      StyleSheet.absoluteFill,
-                      styles.badge,
-                      { backgroundColor: armedFill },
-                      armedLayerStyle,
-                    ]}
-                  >
-                    <Icon name="Reply" size="sm" color="$onAccent" />
-                  </Animated.View>
+    <GestureDetector gesture={swipe}>
+      <View ref={rowRef} collapsable={false}>
+        {children({
+          renderBubble: (content) => (
+            <View ref={bubbleRef} collapsable={false} style={styles.bubble}>
+              <GestureDetector gesture={hold}>
+                <Animated.View style={[styles.bubble, bubbleStyle]}>
+                  {content}
                 </Animated.View>
-              </View>
-            ) : null}
-            <Animated.View style={[styles.bubbleMotion, bubbleStyle]} {...hold}>
-              {content}
-            </Animated.View>
-          </View>
-        ),
-      })}
-    </View>
+              </GestureDetector>
+            </View>
+          ),
+        })}
+      </View>
+    </GestureDetector>
   );
 }
 
 const styles = StyleSheet.create({
-  bubbleFrame: {
-    position: "relative",
-    maxWidth: "100%",
-  },
-  bubbleMotion: {
-    position: "relative",
-    maxWidth: "100%",
-  },
-  indicatorSlot: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    left: space.xs,
-    justifyContent: "center",
-  },
-  indicator: {
-    width: INDICATOR_SIZE,
-    height: INDICATOR_SIZE,
-    borderRadius: INDICATOR_SIZE / 2,
-    overflow: "hidden",
-  },
-  badge: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  bubble: { position: "relative", maxWidth: "100%" },
 });

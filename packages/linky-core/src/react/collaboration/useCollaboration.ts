@@ -173,14 +173,17 @@ export const useCashContacts = (): {
   );
 };
 
-/** The user's own and the sharing contacts' listings, newest first, as the `@` suggestions offer them. */
-export const useMentionListings = (): ReadonlyArray<MessageMentionListing> => {
+/** The user's own and the sharing contacts' listings, newest first, as the `@` suggestions offer them; none while not `enabled`, which skips the work. */
+export const useMentionListings = (
+  enabled: boolean,
+): ReadonlyArray<MessageMentionListing> => {
   const ownPubkey = useAtomValue(currentPubkeyAtom);
   const records = useListingRecords();
   const sharing = useSharingContacts();
   const peers = useAtomValue(peerListingsAtom);
   const hiddenKeys = useHiddenListingKeys();
   return React.useMemo(() => {
+    if (!enabled) return [];
     const dated: Array<MessageMentionListing & { readonly at: number }> = [];
     if (ownPubkey) {
       for (const record of records) {
@@ -208,7 +211,7 @@ export const useMentionListings = (): ReadonlyArray<MessageMentionListing> => {
     return dated
       .sort((left, right) => right.at - left.at)
       .map(({ authorName, shared }) => ({ authorName, shared }));
-  }, [hiddenKeys, ownPubkey, peers, records, sharing]);
+  }, [enabled, hiddenKeys, ownPubkey, peers, records, sharing]);
 };
 
 /** `90 Kč · per 10 pieces`, priced in the viewer's display unit. */

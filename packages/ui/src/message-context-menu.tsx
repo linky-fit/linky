@@ -1,32 +1,55 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
 import {
-  Animated,
   BackHandler,
-  Easing,
   StyleSheet,
   useWindowDimensions,
   View,
 } from "react-native";
-import { Portal } from "tamagui";
+import Animated, {
+  Easing,
+  Extrapolation,
+  interpolate,
+  measure,
+  runOnJS,
+  runOnUI,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
 import { Pressable } from "./controls";
-import { heldTouch, type HeldTouchPoint } from "./held-touch";
 import { Icon, type IconName } from "./icons";
 import { Row, Stack, Text } from "./layout";
 import {
+  layoutMessageContextMenu,
   messageContextMenuTargetAt,
-  placeMessageContextMenu,
-  type MeasureMessageContextMenuAnchor,
-  type MessageContextMenuAnchor,
-  type MessageContextMenuFrame,
+  messageContextMenuWidth,
+  sameMessageContextMenuTarget,
   type MessageContextMenuTarget,
 } from "./message-context-menu-placement";
-import { pressedMessageScale } from "./message-gestures-props";
+import {
+  pressedMessageScale,
+  swipeReplySlop,
+  swipeReplyThreshold,
+} from "./message-gestures-props";
+import {
+  MessageLiftContext,
+  type MessageLift,
+  type MessageLiftFrame,
+  type MessageLiftHold,
+  type MessageLiftPoint,
+} from "./message-lift";
 import { useScreenInsets } from "./screen-insets";
 import { duration, radius, shadow, size, space } from "./tokens";
 
@@ -47,459 +70,727 @@ export interface MessageContextMenuReactions {
   /** The emojis the user already reacted with, shown pressed. */
   selected?: readonly string[] | undefined;
   onSelect: (emoji: string) => void;
-  /** A last button that replaces the menu with the full catalog; `label` is its accessibility label. */
+  /** A last button that hands over to the full catalog: the app sets `menu` to null and opens its sheet. `label` is its accessibility label. */
   more?: { label: string; onPress: () => void } | undefined;
 }
 
-export interface MessageContextMenuProps {
-  /** Where the message sits on screen; the preview starts there and moves only as far as the menus need. */
-  anchor: MessageContextMenuAnchor;
-  /** Re-measures where the underlying message sits right before closing, e.g. after a keyboard dismissal shifted it. */
-  measureReturnAnchor?: MeasureMessageContextMenuAnchor | undefined;
-  /** The message drawn over its own place, laid out at the anchor's width. */
-  preview: ReactNode;
-  /** The side the message hugs, which the emojis and the menu align to. */
-  side: "start" | "end";
-  reactions?: MessageContextMenuReactions | undefined;
-  actions: readonly MessageContextMenuAction[];
-  /**
-   * Fills the screen under the dimming, e.g. a native blur, which fades
-   * itself in while `shown` and out after: a blur under a fading view stays
-   * unblurred until the fade ends.
-   */
-  backdrop?: ((shown: boolean) => ReactNode) | undefined;
-  /** Called once the lifted copy is on screen; hiding the message itself sooner blinks, as the menu mounts a frame after the press. */
-  onLift?: (() => void) | undefined;
-  /** Called as soon as an immediate action (like Reply) starts fading the overlay out, so the underlying message reappears behind the dissolve. */
-  onReleaseLift?: (() => void) | undefined;
-  /** Runs as the finger that opened the menu, still down, moves onto another reaction or action, e.g. for a selection haptic. */
-  onHover?: (() => void) | undefined;
-  /** Names the tap outside the menu that closes it. */
-  closeLabel: string;
-  /** Called once the menu has animated away, after a choice or a tap outside. */
-  onClose: () => void;
+/** What the menu shows for the held message. */
+export interface MessageContextMenuContent {
+  /** The held message's `liftKey`, as its `MessageBubble` got it. */
+  readonly liftKey: string;
+  /** The message's row drawn again over its own place, at the row's width. */
+  readonly preview: ReactNode;
+  /** The side the message hugs, which the emojis and the actions align to. */
+  readonly side: "start" | "end";
+  readonly reactions?: MessageContextMenuReactions | undefined;
+  readonly actions: readonly MessageContextMenuAction[];
 }
 
-const GAP = space.sm;
-const REACTIONS_HEIGHT = size.control + 2 * space.xs;
-const MENU_WIDTH = size.qr;
+export interface MessageContextMenuProps {
+  /** The conversation's lift state, from `useMessageLift`. */
+  readonly lift: MessageLift;
+  /** The held message's menu, from its `onLongPress` until `onClose`; null while none is open. */
+  readonly menu: MessageContextMenuContent | null;
+  /** Names the tap outside the menu that closes it. */
+  readonly closeLabel: string;
+  /** Called in the frame the lifted copy replaces the message, e.g. for a haptic. */
+  readonly onLift?: (() => void) | undefined;
+  /** Called as the held finger moves onto another reaction or action, e.g. for a selection haptic. */
+  readonly onHover?: (() => void) | undefined;
+  /** Called once the menu has animated away, after a choice, a tap outside or back. */
+  readonly onClose: () => void;
+  /** The conversation, whose messages reach the lift state; the menu covers it. */
+  readonly children: ReactNode;
+}
+
 const OPEN_SPRING = { damping: 22, stiffness: 320, mass: 0.9 };
+const FADE = { duration: duration.fast, easing: Easing.out(Easing.quad) };
+const PREVIEW_FADE = { duration: 75, easing: Easing.out(Easing.quad) };
+const HOVER = { duration: duration.fast };
 // As in Signal: each emoji rises into the bar, a hovered one grows and lifts above the finger.
 const EMOJI_RISE = space.xl;
 const EMOJI_STAGGER = 0.04;
 const HOVERED_EMOJI = { scale: 1.5, y: -space.xl };
 // A held finger points at nothing until it leaves this radius; lifting inside it leaves the menu open.
 const HELD_ZONE = 40;
+const INDICATOR_SIZE = size.controlSm;
+const ICON_POP_SPRING = { damping: 14, stiffness: 320 };
 
-const sameTarget = (
-  a: MessageContextMenuTarget | null,
-  b: MessageContextMenuTarget | null,
-) => a?.kind === b?.kind && a?.index === b?.index;
+type RelayEvent = "lift" | "hover" | "close" | "closed";
+
+interface MenuHandlers {
+  readonly close: () => void;
+  readonly chooseTarget: (target: MessageContextMenuTarget) => void;
+  readonly onLift?: (() => void) | undefined;
+  readonly onHover?: (() => void) | undefined;
+  readonly onClose: () => void;
+}
+
+interface MenuTargets {
+  readonly reactions: MessageLiftFrame | null;
+  readonly reactionCount: number;
+  readonly actions: MessageLiftFrame | null;
+  readonly actionCount: number;
+  readonly origin: MessageLiftPoint;
+  readonly host: MessageLiftPoint;
+}
+
+interface MenuMotion {
+  readonly previewY: SharedValue<number>;
+  readonly previewScale: SharedValue<number>;
+  readonly previewOpacity: SharedValue<number>;
+  readonly hovered: SharedValue<MessageContextMenuTarget | null>;
+  /** Where the held finger can choose, while it is still down. */
+  readonly targets: SharedValue<MenuTargets | null>;
+  readonly wandered: SharedValue<boolean>;
+  readonly revealedHold: SharedValue<number>;
+}
+
+const useMenuMotion = (): MenuMotion => {
+  const previewY = useSharedValue(0);
+  const previewScale = useSharedValue(pressedMessageScale);
+  const previewOpacity = useSharedValue(0);
+  const hovered = useSharedValue<MessageContextMenuTarget | null>(null);
+  const targets = useSharedValue<MenuTargets | null>(null);
+  const wandered = useSharedValue(false);
+  const revealedHold = useSharedValue(0);
+  return useMemo(
+    () => ({
+      previewY,
+      previewScale,
+      previewOpacity,
+      hovered,
+      targets,
+      wandered,
+      revealedHold,
+    }),
+    [
+      hovered,
+      previewOpacity,
+      previewScale,
+      previewY,
+      revealedHold,
+      targets,
+      wandered,
+    ],
+  );
+};
+
+/** Swaps the held message for its lifted copy, a frame after the copy mounted so it is on screen. */
+const revealMenu = (
+  lift: MessageLift,
+  motion: MenuMotion,
+  reveal: {
+    readonly hold: number;
+    readonly liftKey: string;
+    readonly rise: number;
+    readonly targets: MenuTargets;
+  },
+  relay: (event: RelayEvent) => void,
+) => {
+  "worklet";
+  requestAnimationFrame(() => {
+    if (
+      lift.source.get()?.hold.id !== reveal.hold ||
+      motion.revealedHold.get() === reveal.hold
+    )
+      return;
+    motion.revealedHold.set(reveal.hold);
+    motion.targets.set(lift.finger.get()?.down ? reveal.targets : null);
+    motion.hovered.set(null);
+    motion.wandered.set(false);
+    lift.liftedKey.set(reveal.liftKey);
+    motion.previewOpacity.set(1);
+    motion.previewY.set(0);
+    motion.previewScale.set(pressedMessageScale);
+    motion.previewY.set(withSpring(reveal.rise, OPEN_SPRING));
+    motion.previewScale.set(withSpring(1, OPEN_SPRING));
+    lift.progress.set(withSpring(1, OPEN_SPRING));
+    runOnJS(relay)("lift");
+  });
+};
+
+/** Animates the menu away; the copy returns to where its message is now, or fades over it for an immediate action. */
+const closeMenu = (
+  lift: MessageLift,
+  motion: MenuMotion,
+  immediate: boolean,
+  relay: (event: RelayEvent) => void,
+) => {
+  "worklet";
+  motion.hovered.set(null);
+  motion.targets.set(null);
+  const done = (finished?: boolean) => {
+    "worklet";
+    if (!finished) return;
+    lift.liftedKey.set(null);
+    motion.previewOpacity.set(0);
+    lift.active.set(false);
+    lift.source.set(null);
+    lift.finger.set(null);
+    runOnJS(relay)("closed");
+  };
+  if (immediate) {
+    lift.liftedKey.set(null);
+    motion.previewOpacity.set(withTiming(0, PREVIEW_FADE));
+    lift.progress.set(withTiming(0, FADE, done));
+    return;
+  }
+  const source = lift.source.get();
+  const host = measure(lift.hostView);
+  const row = source ? measure(source.row) : null;
+  const back =
+    source && host && row
+      ? row.pageY + lift.frameOffsetY.get() - host.pageY - source.hold.row.y
+      : 0;
+  motion.previewY.set(withTiming(back, FADE));
+  lift.progress.set(withTiming(0, FADE, done));
+};
+
+const resetMenu = (lift: MessageLift, motion: MenuMotion) => {
+  "worklet";
+  lift.liftedKey.set(null);
+  lift.progress.set(0);
+  lift.active.set(false);
+  lift.source.set(null);
+  lift.finger.set(null);
+  motion.previewOpacity.set(0);
+  motion.hovered.set(null);
+  motion.targets.set(null);
+};
+
+const isTarget = (
+  target: MessageContextMenuTarget | null,
+  kind: MessageContextMenuTarget["kind"],
+  index: number,
+) => {
+  "worklet";
+  return target?.kind === kind && target.index === index;
+};
 
 /**
- * A long-pressed message lifted above the conversation, as in Signal: the
- * screen blurs and dims, the message grows back from its pressed size and
+ * Wraps a conversation and lifts a long-pressed message above it, as in
+ * Signal: the screen dims, the message grows back from its pressed size and
  * moves only as far as it must, quick reactions open above it and its
- * actions below. The finger that opened it can slide onto a reaction or an
- * action and lift to choose it.
+ * actions below, aligned to the bubble's edge. The finger that held the
+ * message can slide onto a reaction or an action and lift to choose it.
+ * Everything that moves runs on the UI thread; the overlay stays mounted and
+ * lets touches through while no menu is open.
  */
 export function MessageContextMenu({
-  anchor,
-  measureReturnAnchor,
-  preview,
-  side,
-  reactions,
-  actions,
-  backdrop,
+  lift,
+  menu,
   closeLabel,
   onLift,
-  onReleaseLift,
   onHover,
   onClose,
+  children,
 }: MessageContextMenuProps) {
   const window = useWindowDimensions();
   const insets = useScreenInsets();
-  const [progress] = useState(() => new Animated.Value(0));
-  const [previewY] = useState(() => new Animated.Value(anchor.y));
-  const [previewOpacity] = useState(() => new Animated.Value(1));
-  const [previewScale] = useState(
-    () => new Animated.Value(pressedMessageScale),
+  const motion = useMenuMotion();
+  const [hold, setHold] = useState<MessageLiftHold | null>(null);
+  const closing = useRef(false);
+  const pendingThen = useRef<(() => void) | undefined>(undefined);
+  const { source, finger, progress, hostView } = lift;
+  const { hovered, targets, wandered, previewY, previewScale, previewOpacity } =
+    motion;
+
+  useAnimatedReaction(
+    () => source.get(),
+    (current) => runOnJS(setHold)(current?.hold ?? null),
   );
-  const [hovered, setHovered] = useState<MessageContextMenuTarget | null>(null);
-  const reactionsFrame = useRef<MessageContextMenuFrame | null>(null);
-  const actionsFrame = useRef<MessageContextMenuFrame | null>(null);
-  const [closing, setClosing] = useState(false);
-  const closingRef = useRef(false);
-  const pendingActionFrame = useRef<number | null>(null);
-  const menuHeight = actions.length * size.control + 2 * space.xs;
-  const reactionsHeight = reactions ? REACTIONS_HEIGHT : 0;
-  const { previewTop, previewHeight } = placeMessageContextMenu({
-    anchor,
-    screenHeight: window.height,
-    safeTop: insets.top,
-    safeBottom: insets.bottom,
-    reactionsHeight,
-    menuHeight,
-  });
 
-  useEffect(() => {
-    if (closingRef.current) return;
-    Animated.parallel([
-      Animated.spring(progress, {
-        toValue: 1,
-        ...OPEN_SPRING,
-        useNativeDriver: true,
-      }),
-      Animated.spring(previewY, {
-        toValue: previewTop,
-        ...OPEN_SPRING,
-        useNativeDriver: true,
-      }),
-      Animated.spring(previewScale, {
-        toValue: 1,
-        ...OPEN_SPRING,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [previewScale, previewTop, previewY, progress]);
+  const shown = menu && hold?.liftKey === menu.liftKey ? { menu, hold } : null;
+  const reactionCount = menu?.reactions
+    ? menu.reactions.emojis.length + (menu.reactions.more ? 1 : 0)
+    : 0;
+  const actionCount = menu?.actions.length ?? 0;
+  const layout = shown
+    ? layoutMessageContextMenu({
+        hold: shown.hold,
+        side: shown.menu.side,
+        reactionCount,
+        actionCount,
+        windowHeight: window.height,
+        safeTop: insets.top,
+        safeBottom: insets.bottom,
+      })
+    : null;
 
-  useEffect(
-    () => () => {
-      if (pendingActionFrame.current !== null)
-        cancelAnimationFrame(pendingActionFrame.current);
-    },
+  const latest = useRef<MenuHandlers | null>(null);
+  const relay = useCallback((event: RelayEvent) => {
+    const current = latest.current;
+    if (event === "lift") current?.onLift?.();
+    else if (event === "hover") current?.onHover?.();
+    else if (event === "close") current?.close();
+    else {
+      closing.current = false;
+      const then = pendingThen.current;
+      pendingThen.current = undefined;
+      then?.();
+      current?.onClose();
+    }
+  }, []);
+  const choose = useCallback(
+    (target: MessageContextMenuTarget) => latest.current?.chooseTarget(target),
     [],
   );
 
   const close = (then?: () => void, immediate = false) => {
-    if (closingRef.current) return;
-    closingRef.current = true;
-    setClosing(true);
-    if (immediate) {
-      // Reveal the underlying row right away while the lifted copy crossfades out behind the clearing scrim, avoiding a missing-bubble gap before focus() shifts the list.
-      onReleaseLift?.();
-      // Submit the native-driver fades a frame before running Reply/Edit so focusing the input never stalls the fade-out on iOS.
-      Animated.timing(previewOpacity, {
-        toValue: 0,
-        duration: 75,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }).start();
-      Animated.timing(progress, {
-        toValue: 0,
-        duration: duration.fast,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }).start(() => {
-        onClose();
-      });
-      if (then) {
-        pendingActionFrame.current = requestAnimationFrame(() => {
-          pendingActionFrame.current = null;
-          then();
-        });
-      }
+    if (closing.current || !shown) return;
+    closing.current = true;
+    runOnUI(closeMenu)(lift, motion, immediate, relay);
+    if (!immediate) pendingThen.current = then;
+    // A frame later, so focusing the input for Reply never holds up the fade's start.
+    else if (then) requestAnimationFrame(then);
+  };
+  const openMore = () => {
+    if (!closing.current) menu?.reactions?.more?.onPress();
+  };
+  const chooseTarget = (target: MessageContextMenuTarget) => {
+    if (target.kind === "action") {
+      const action = menu?.actions[target.index];
+      if (action) close(action.onPress, action.immediate);
       return;
     }
-    const animateBack = (targetY: number) => {
-      Animated.parallel([
-        Animated.timing(progress, {
-          toValue: 0,
-          duration: duration.fast,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        }),
-        Animated.timing(previewY, {
-          toValue: targetY,
-          duration: duration.fast,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        }),
-      ]).start(() => {
-        then?.();
-        onClose();
-      });
-    };
-    if (measureReturnAnchor) {
-      measureReturnAnchor((live) => animateBack(live?.y ?? anchor.y));
-    } else {
-      animateBack(anchor.y);
-    }
+    const reactions = menu?.reactions;
+    const emoji = reactions?.emojis[target.index];
+    if (emoji !== undefined) close(() => reactions?.onSelect(emoji));
+    else openMore();
   };
+  useLayoutEffect(() => {
+    latest.current = { close, chooseTarget, onLift, onHover, onClose };
+  });
+
+  useAnimatedReaction(
+    () => finger.get(),
+    (current) => {
+      const at = targets.get();
+      if (!current || !at) return;
+      const point = { x: current.x - at.host.x, y: current.y - at.host.y };
+      if (
+        !wandered.get() &&
+        Math.hypot(point.x - at.origin.x, point.y - at.origin.y) > HELD_ZONE
+      )
+        wandered.set(true);
+      const target = wandered.get()
+        ? messageContextMenuTargetAt({ point, ...at })
+        : null;
+      if (current.down) {
+        if (sameMessageContextMenuTarget(target, hovered.get())) return;
+        hovered.set(target);
+        if (target) runOnJS(relay)("hover");
+        return;
+      }
+      hovered.set(null);
+      targets.set(null);
+      if (current.canceled) return;
+      if (target) runOnJS(choose)(target);
+      else if (wandered.get()) runOnJS(relay)("close");
+    },
+  );
+
+  // A menu the app took away, e.g. for the emoji catalog, leaves nothing lifted.
+  useEffect(() => {
+    if (menu) return;
+    closing.current = false;
+    pendingThen.current = undefined;
+    runOnUI(resetMenu)(lift, motion);
+  }, [lift, menu, motion]);
+
+  const isOpen = shown !== null;
   // Android back closes the menu, not the screen behind it.
   useEffect(() => {
+    if (!isOpen) return;
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
-      close();
+      latest.current?.close();
       return true;
     });
     return () => back.remove();
-  });
-  const choose = (run: () => void, immediate?: boolean) => () =>
-    close(run, immediate);
-  const reactionCount = reactions
-    ? reactions.emojis.length + (reactions.more ? 1 : 0)
-    : 0;
-  const chooseTarget = (target: MessageContextMenuTarget) => {
-    if (target.kind === "action") {
-      const action = actions[target.index];
-      if (action) choose(action.onPress, action.immediate)();
-      return;
-    }
-    const emoji = reactions?.emojis[target.index];
-    if (emoji !== undefined) choose(() => reactions?.onSelect(emoji))();
-    else reactions?.more?.onPress();
-  };
-  const latest = useRef({ chooseTarget, close, onHover });
-  useLayoutEffect(() => {
-    latest.current = { chooseTarget, close, onHover };
-  });
-  useEffect(() => {
-    const origin = heldTouch.origin;
-    let wandered = false;
-    let current: MessageContextMenuTarget | null = null;
-    const targetAt = (point: HeldTouchPoint) => {
-      wandered ||=
-        !origin ||
-        Math.hypot(point.x - origin.x, point.y - origin.y) > HELD_ZONE;
-      if (!wandered) return null;
-      return messageContextMenuTargetAt({
-        point,
-        reactions: reactionsFrame.current,
-        reactionCount,
-        actions: actionsFrame.current,
-        actionCount: actions.length,
-      });
-    };
-    return heldTouch.follow({
-      move: (point) => {
-        const target = targetAt(point);
-        if (sameTarget(target, current)) return;
-        current = target;
-        setHovered(target);
-        if (target) latest.current.onHover?.();
-      },
-      release: (point) => {
-        const target = targetAt(point);
-        setHovered(null);
-        if (target) latest.current.chooseTarget(target);
-        else if (wandered) latest.current.close();
-      },
-    });
-  }, [actions.length, reactionCount]);
+  }, [isOpen]);
 
-  const fade = progress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, 1],
-    extrapolate: "clamp",
-  });
-  const menuFade = progress.interpolate({
-    inputRange: [0.25, 1],
-    outputRange: [0, 1],
-    extrapolate: "clamp",
-  });
-  const grow = progress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.2, 1],
-  });
-  const rise = (index: number) => {
-    const inputRange = [
-      0.15 + index * EMOJI_STAGGER,
-      0.75 + index * EMOJI_STAGGER,
-    ];
+  const fadeStyle = useAnimatedStyle(() => ({ opacity: progress.get() }));
+  const menuFadeStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(
+      progress.get(),
+      [0.25, 1],
+      [0, 1],
+      Extrapolation.CLAMP,
+    ),
+  }));
+  const menuPopStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(
+      progress.get(),
+      [0.25, 1],
+      [0, 1],
+      Extrapolation.CLAMP,
+    ),
+    transform: [{ scale: interpolate(progress.get(), [0, 1], [0.2, 1]) }],
+  }));
+  const previewStyle = useAnimatedStyle(() => ({
+    opacity: previewOpacity.get(),
+    transform: [{ translateY: previewY.get() }, { scale: previewScale.get() }],
+  }));
+
+  const reveal = () => {
+    if (!shown || !layout || closing.current) return;
+    runOnUI(revealMenu)(
+      lift,
+      motion,
+      {
+        hold: shown.hold.id,
+        liftKey: shown.hold.liftKey,
+        rise: layout.previewTop - shown.hold.row.y,
+        targets: {
+          reactions: layout.reactions,
+          reactionCount,
+          actions: layout.actions,
+          actionCount,
+          origin: shown.hold.origin,
+          host: { x: shown.hold.host.pageX, y: shown.hold.host.pageY },
+        },
+      },
+      relay,
+    );
+  };
+
+  const reactions = shown?.menu.reactions;
+  const growFrom = shown?.menu.side === "end" ? "right top" : "left top";
+
+  return (
+    <MessageLiftContext value={lift}>
+      <View ref={hostView} collapsable={false} style={styles.fill}>
+        {children}
+        <View
+          style={StyleSheet.absoluteFill}
+          pointerEvents={isOpen ? "box-none" : "none"}
+        >
+          <SwipeReplyIndicator lift={lift} />
+          {shown && layout ? (
+            <>
+              <Animated.View style={[StyleSheet.absoluteFill, fadeStyle]}>
+                <Pressable
+                  position="absolute"
+                  inset={0}
+                  backgroundColor="$scrim"
+                  aria-label={closeLabel}
+                  onPress={() => close()}
+                  testID="message-menu-backdrop"
+                />
+              </Animated.View>
+              {reactions && layout.reactions ? (
+                <Animated.View
+                  style={[
+                    styles.floating,
+                    { left: layout.reactions.x, top: layout.reactions.y },
+                    menuFadeStyle,
+                  ]}
+                >
+                  <Row
+                    role="group"
+                    aria-label={reactions.label}
+                    gap="$xxs"
+                    padding="$xs"
+                    borderRadius="$pill"
+                    backgroundColor="$surfaceRaised"
+                    boxShadow={shadow.floating}
+                  >
+                    {reactions.emojis.map((emoji, index) => {
+                      const selected =
+                        reactions.selected?.includes(emoji) ?? false;
+                      return (
+                        <ReactionSlot
+                          key={emoji}
+                          index={index}
+                          progress={progress}
+                          hovered={hovered}
+                        >
+                          <Pressable
+                            aria-label={emoji}
+                            aria-pressed={selected}
+                            width="$control"
+                            height="$control"
+                            justifyContent="center"
+                            borderRadius="$pill"
+                            backgroundColor={
+                              selected ? "$neutralSoft" : "$transparent"
+                            }
+                            pressStyle={{ scale: 1.25 }}
+                            onPress={() =>
+                              close(() => reactions.onSelect(emoji))
+                            }
+                          >
+                            <Text variant="heading">{emoji}</Text>
+                          </Pressable>
+                        </ReactionSlot>
+                      );
+                    })}
+                    {reactions.more ? (
+                      <ReactionSlot
+                        index={reactions.emojis.length}
+                        progress={progress}
+                      >
+                        <Pressable
+                          aria-label={reactions.more.label}
+                          width="$control"
+                          height="$control"
+                          justifyContent="center"
+                          borderRadius="$pill"
+                          overflow="hidden"
+                          backgroundColor="$neutralSoft"
+                          onPress={openMore}
+                        >
+                          <HoverHighlight
+                            hovered={hovered}
+                            kind="reaction"
+                            index={reactions.emojis.length}
+                          />
+                          <Icon name="Ellipsis" color="$colorMuted" />
+                        </Pressable>
+                      </ReactionSlot>
+                    ) : null}
+                  </Row>
+                </Animated.View>
+              ) : null}
+              {layout.actions ? (
+                <Animated.View
+                  style={[
+                    styles.floating,
+                    {
+                      left: layout.actions.x,
+                      top: layout.actions.y,
+                      width: messageContextMenuWidth,
+                      transformOrigin: growFrom,
+                    },
+                    menuPopStyle,
+                  ]}
+                >
+                  <Stack
+                    role="menu"
+                    gap="$none"
+                    paddingVertical="$xs"
+                    borderRadius="$card"
+                    backgroundColor="$surfaceRaised"
+                    boxShadow={shadow.floating}
+                    overflow="hidden"
+                  >
+                    {shown.menu.actions.map((action, index) => (
+                      <Pressable
+                        key={action.label}
+                        role="menuitem"
+                        testID={action.testID}
+                        height="$control"
+                        flexDirection="row"
+                        justifyContent="flex-start"
+                        gap="$md"
+                        paddingHorizontal="$lg"
+                        pressStyle={{ backgroundColor: "$backgroundPress" }}
+                        onPress={() => close(action.onPress, action.immediate)}
+                      >
+                        <HoverHighlight
+                          hovered={hovered}
+                          kind="action"
+                          index={index}
+                        />
+                        <Icon
+                          name={action.icon}
+                          color={action.destructive ? "$dangerText" : "$color"}
+                        />
+                        <Text
+                          numberOfLines={1}
+                          flexShrink={1}
+                          color={action.destructive ? "$dangerText" : "$color"}
+                        >
+                          {action.label}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </Stack>
+                </Animated.View>
+              ) : null}
+              {/* Drawn last so the returning copy always glides above the fading menu. */}
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.preview,
+                  {
+                    left: shown.hold.row.x,
+                    top: shown.hold.row.y,
+                    width: shown.hold.row.width,
+                    height: layout.previewHeight,
+                    // The copy scales around the bubble's center, as the pressed bubble did.
+                    transformOrigin: [
+                      shown.hold.bubble.x -
+                        shown.hold.row.x +
+                        shown.hold.bubble.width / 2,
+                      shown.hold.bubble.y -
+                        shown.hold.row.y +
+                        shown.hold.bubble.height / 2,
+                      0,
+                    ],
+                  },
+                  previewStyle,
+                ]}
+              >
+                <View key={shown.hold.id} onLayout={reveal}>
+                  {shown.menu.preview}
+                </View>
+              </Animated.View>
+            </>
+          ) : null}
+        </View>
+      </View>
+    </MessageLiftContext>
+  );
+}
+
+/** One quick reaction rising into the bar in turn; a hovered emoji grows and lifts above the finger. */
+function ReactionSlot({
+  index,
+  progress,
+  hovered,
+  children,
+}: {
+  readonly index: number;
+  readonly progress: SharedValue<number>;
+  /** Grows the emoji while the held finger is on it; More highlights itself instead. */
+  readonly hovered?: SharedValue<MessageContextMenuTarget | null> | undefined;
+  readonly children: ReactNode;
+}) {
+  const riseStyle = useAnimatedStyle(() => {
+    const range = [0.15 + index * EMOJI_STAGGER, 0.75 + index * EMOJI_STAGGER];
     return {
-      opacity: progress.interpolate({
-        inputRange,
-        outputRange: [0, 1],
-        extrapolate: "clamp",
-      }),
+      opacity: interpolate(progress.get(), range, [0, 1], Extrapolation.CLAMP),
       transform: [
         {
-          translateY: progress.interpolate({
-            inputRange,
-            outputRange: [EMOJI_RISE, 0],
-            extrapolate: "clamp",
-          }),
+          translateY: interpolate(
+            progress.get(),
+            range,
+            [EMOJI_RISE, 0],
+            Extrapolation.CLAMP,
+          ),
         },
       ],
     };
-  };
-  const isHovered = (kind: MessageContextMenuTarget["kind"], index: number) =>
-    hovered?.kind === kind && hovered.index === index;
-  const end = side === "end";
-  const alongSide = end
-    ? { right: window.width - anchor.x - anchor.width }
-    : { left: anchor.x };
-  const menuPop = {
-    opacity: menuFade,
-    transformOrigin: `${end ? "right" : "left"} top`,
-    transform: [{ scale: grow }],
-  };
-
+  });
+  const hoverStyle = useAnimatedStyle(() => {
+    const on = hovered ? isTarget(hovered.get(), "reaction", index) : false;
+    return {
+      transform: [
+        { translateY: withTiming(on ? HOVERED_EMOJI.y : 0, HOVER) },
+        { scale: withTiming(on ? HOVERED_EMOJI.scale : 1, HOVER) },
+      ],
+    };
+  });
   return (
-    <Portal zIndex="$overlay">
-      <View
-        style={StyleSheet.absoluteFill}
-        pointerEvents={closing ? "box-only" : "box-none"}
+    <Animated.View style={riseStyle}>
+      <Animated.View style={hoverStyle}>{children}</Animated.View>
+    </Animated.View>
+  );
+}
+
+/** Highlights a reaction or an action while the held finger is on it. */
+function HoverHighlight({
+  hovered,
+  kind,
+  index,
+}: {
+  readonly hovered: SharedValue<MessageContextMenuTarget | null>;
+  readonly kind: MessageContextMenuTarget["kind"];
+  readonly index: number;
+}) {
+  const style = useAnimatedStyle(() => ({
+    opacity: isTarget(hovered.get(), kind, index) ? 1 : 0,
+  }));
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, style]}
+    >
+      <Stack flex={1} backgroundColor="$backgroundPress" />
+    </Animated.View>
+  );
+}
+
+/** The one reply icon of a conversation, drawn beside whichever bubble is swiping, so resting rows carry none. */
+function SwipeReplyIndicator({ lift }: { readonly lift: MessageLift }) {
+  const { swipeAnchor, swipeTravel, swipeArmed } = lift;
+  const armedFade = useSharedValue(0);
+  const pop = useSharedValue(1);
+  useAnimatedReaction(
+    () => swipeArmed.get(),
+    (armed, previous) => {
+      if (previous === null || armed === previous) return;
+      armedFade.set(withTiming(armed ? 1 : 0, { duration: 100 }));
+      if (armed)
+        pop.set(
+          withSequence(
+            withTiming(1.24, { duration: 85 }),
+            withSpring(1, ICON_POP_SPRING),
+          ),
+        );
+    },
+  );
+  const style = useAnimatedStyle(() => {
+    const anchor = swipeAnchor.get();
+    const travel = swipeTravel.get();
+    const shown = interpolate(
+      travel,
+      [swipeReplySlop, swipeReplyThreshold],
+      [0, 1],
+      Extrapolation.CLAMP,
+    );
+    return {
+      opacity: anchor ? shown : 0,
+      transform: [
+        // Centered in the gap the bubble leaves as it slides right.
+        { translateX: (anchor?.x ?? 0) + travel / 2 - INDICATOR_SIZE / 2 },
+        { translateY: (anchor?.y ?? 0) - INDICATOR_SIZE / 2 },
+        { scale: (0.45 + 0.55 * shown) * pop.get() },
+      ],
+    };
+  });
+  const armedStyle = useAnimatedStyle(() => ({ opacity: armedFade.get() }));
+  return (
+    <Animated.View pointerEvents="none" style={[styles.indicator, style]}>
+      <Stack
+        flex={1}
+        alignItems="center"
+        justifyContent="center"
+        backgroundColor="$surfaceRaised"
       >
-        {backdrop?.(!closing)}
-        <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade }]}>
-          <Pressable
-            position="absolute"
-            inset={0}
-            backgroundColor="$scrim"
-            aria-label={closeLabel}
-            onPress={() => close()}
-            testID="message-menu-backdrop"
-          />
-        </Animated.View>
-        {reactions ? (
-          <Animated.View
-            onLayout={(event) => {
-              reactionsFrame.current = event.nativeEvent.layout;
-            }}
-            style={[
-              styles.floating,
-              alongSide,
-              { top: previewTop - GAP - REACTIONS_HEIGHT, opacity: menuFade },
-            ]}
-          >
-            <Row
-              role="group"
-              aria-label={reactions.label}
-              gap="$xxs"
-              padding="$xs"
-              borderRadius="$pill"
-              backgroundColor="$surfaceRaised"
-              boxShadow={shadow.floating}
-            >
-              {reactions.emojis.map((emoji, index) => (
-                <Animated.View key={emoji} style={rise(index)}>
-                  <Pressable
-                    aria-label={emoji}
-                    aria-pressed={reactions.selected?.includes(emoji) ?? false}
-                    width="$control"
-                    height="$control"
-                    justifyContent="center"
-                    borderRadius="$pill"
-                    backgroundColor={
-                      reactions.selected?.includes(emoji)
-                        ? "$neutralSoft"
-                        : "$transparent"
-                    }
-                    pressStyle={{ scale: 1.25 }}
-                    {...(isHovered("reaction", index) ? HOVERED_EMOJI : {})}
-                    transition="fast"
-                    onPress={choose(() => reactions.onSelect(emoji))}
-                  >
-                    <Text variant="heading">{emoji}</Text>
-                  </Pressable>
-                </Animated.View>
-              ))}
-              {reactions.more ? (
-                <Animated.View style={rise(reactions.emojis.length)}>
-                  <Pressable
-                    aria-label={reactions.more.label}
-                    width="$control"
-                    height="$control"
-                    justifyContent="center"
-                    borderRadius="$pill"
-                    backgroundColor={
-                      isHovered("reaction", reactions.emojis.length)
-                        ? "$backgroundPress"
-                        : "$neutralSoft"
-                    }
-                    onPress={closing ? undefined : reactions.more.onPress}
-                  >
-                    <Icon name="Ellipsis" color="$colorMuted" />
-                  </Pressable>
-                </Animated.View>
-              ) : null}
-            </Row>
-          </Animated.View>
-        ) : null}
-        {actions.length > 0 ? (
-          <Animated.View
-            onLayout={(event) => {
-              actionsFrame.current = event.nativeEvent.layout;
-            }}
-            style={[
-              styles.floating,
-              alongSide,
-              { top: previewTop + previewHeight + GAP, width: MENU_WIDTH },
-              menuPop,
-            ]}
-          >
-            <Stack
-              role="menu"
-              gap="$none"
-              paddingVertical="$xs"
-              borderRadius="$card"
-              backgroundColor="$surfaceRaised"
-              boxShadow={shadow.floating}
-              overflow="hidden"
-            >
-              {actions.map((action, index) => (
-                <Pressable
-                  key={action.label}
-                  role="menuitem"
-                  testID={action.testID}
-                  height="$control"
-                  flexDirection="row"
-                  justifyContent="flex-start"
-                  gap="$md"
-                  paddingHorizontal="$lg"
-                  backgroundColor={
-                    isHovered("action", index)
-                      ? "$backgroundPress"
-                      : "$transparent"
-                  }
-                  pressStyle={{ backgroundColor: "$backgroundPress" }}
-                  onPress={choose(action.onPress, action.immediate)}
-                >
-                  <Icon
-                    name={action.icon}
-                    color={action.destructive ? "$dangerText" : "$color"}
-                  />
-                  <Text
-                    numberOfLines={1}
-                    flexShrink={1}
-                    color={action.destructive ? "$dangerText" : "$color"}
-                  >
-                    {action.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </Stack>
-          </Animated.View>
-        ) : null}
-        {/* Drawn after reactions and actions so the returning bubble always glides above the fading menu. */}
-        <Animated.View
-          pointerEvents="none"
-          onLayout={onLift}
-          style={[
-            styles.preview,
-            {
-              top: 0,
-              left: anchor.x,
-              width: anchor.width,
-              height: previewHeight,
-              opacity: previewOpacity,
-              transform: [{ translateY: previewY }, { scale: previewScale }],
-            },
-          ]}
+        <Icon name="Reply" size="sm" color="$colorMuted" />
+      </Stack>
+      <Animated.View style={[StyleSheet.absoluteFill, armedStyle]}>
+        <Stack
+          flex={1}
+          alignItems="center"
+          justifyContent="center"
+          backgroundColor="$accent"
         >
-          {preview}
-        </Animated.View>
-      </View>
-    </Portal>
+          <Icon name="Reply" size="sm" color="$onAccent" />
+        </Stack>
+      </Animated.View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   floating: { position: "absolute", maxWidth: "100%" },
   preview: {
     position: "absolute",
     overflow: "hidden",
     borderRadius: radius.message,
+  },
+  indicator: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    width: INDICATOR_SIZE,
+    height: INDICATOR_SIZE,
+    borderRadius: INDICATOR_SIZE / 2,
+    overflow: "hidden",
   },
 });

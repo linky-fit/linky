@@ -8,6 +8,9 @@ import {
 } from "@linky-fit/linkstr";
 import type { Translate } from "../i18n/index";
 import { boundedMemo } from "../utils/boundedMemo";
+import { formatChatDayLabel, normalizeLocale } from "../utils/formatting";
+import { normalizeNpubIdentifier } from "../utils/nostrNpub";
+import { sameItems, shallowEqual } from "../utils/structuralSharing";
 import type {
   ChatReactionChip,
   LocalNostrMessage,
@@ -16,6 +19,8 @@ import type {
 import { aggregateReactions } from "./chatReactions";
 import { formatChatMessagePreviewText } from "./chatMessageDisplay";
 import { isDeletedMessage } from "./deletedMessage";
+import { parseIdentityChangeMessageContent } from "./identityChangeMessage";
+import { extractMessageLinks, normalizeMessageLinkMatch } from "./messageLinks";
 import {
   parseCashuPaymentRequestMessage,
   parseLinkyPaymentRequestDeclineMessage,
@@ -28,6 +33,7 @@ import {
 } from "./paymentRequestStatus";
 import { parsePrivateImageMessage } from "./privateImageMessage";
 import { getCashuTokenMessageInfo as readCashuTokenMessageInfo } from "./tokenMessageInfo";
+import { isStandaloneCashuTokenMessage } from "./tokenText";
 
 /** An own offer's state as another chat's copy of the same offer shows it. */
 export type BankPaymentOfferPeerNotice =
@@ -40,6 +46,59 @@ interface IndexedBankPaymentOffer {
   updatedAtSec: number;
 }
 
+/**
+ * A piece of a message's text: plain text, a link, an npub or a possible
+ * Cashu token. Whether a link or token shows as a pill depends on the wallet,
+ * so the row decides that.
+ */
+export type InlineEntity =
+  | { readonly kind: "text"; readonly text: string }
+  | {
+      readonly kind: "link";
+      readonly start: number;
+      readonly url: string;
+      readonly displayText: string;
+      readonly trailingText: string;
+    }
+  | {
+      readonly kind: "npub";
+      readonly start: number;
+      readonly text: string;
+      readonly npub: string;
+    }
+  | { readonly kind: "token"; readonly start: number; readonly text: string };
+
+const MESSAGE_NPUB_PATTERN =
+  /^(?:nostr:)?npub1[023456789acdefghjklmnpqrstuvwxyz]+(?:@npub\.cash)?$/i;
+const INLINE_ENTITY_PATTERN =
+  /(?:nostr:)?npub1[023456789acdefghjklmnpqrstuvwxyz]+(?:@npub\.cash)?|cashu[0-9A-Za-z_-]+={0,2}|(?:https?:\/\/|www\.)[^\s<>"']+/gi;
+
+const parseInlineEntities = (text: string): readonly InlineEntity[] => {
+  const entities: InlineEntity[] = [];
+  let cursor = 0;
+  for (const match of text.matchAll(INLINE_ENTITY_PATTERN)) {
+    const matched = match[0];
+    const start = match.index;
+    if (start > cursor)
+      entities.push({ kind: "text", text: text.slice(cursor, start) });
+    const link = normalizeMessageLinkMatch(matched);
+    const npub = MESSAGE_NPUB_PATTERN.test(matched)
+      ? normalizeNpubIdentifier(matched)
+      : null;
+    entities.push(
+      link
+        ? { kind: "link", start, ...link }
+        : npub
+          ? { kind: "npub", start, text: matched, npub }
+          : { kind: "token", start, text: matched },
+    );
+    cursor = start + matched.length;
+  }
+  if (cursor < text.length)
+    entities.push({ kind: "text", text: text.slice(cursor) });
+  return entities;
+};
+
 export interface ParsedChatMessage {
   bankPaymentOfferInfo: BankPaymentOfferInfo | null;
   declineInfo: ReturnType<typeof parseLinkyPaymentRequestDeclineMessage>;
@@ -48,6 +107,14 @@ export interface ParsedChatMessage {
   /** The row may show an npub, so the contacts can change it. */
   hasNpubText: boolean;
   isCashuToken: boolean;
+  /** An identity change notice, which shows as a separator instead of a bubble. */
+  isIdentityChange: boolean;
+  /** The whole text is one Cashu token. */
+  isStandaloneCashuToken: boolean;
+  /** The pieces of the text the row shows: a shared listing's note, otherwise the content. */
+  inlineEntities: readonly InlineEntity[];
+  /** The link whose preview shows under the message. */
+  linkPreviewUrl: string | null;
   paymentRequestInfo: CashuPaymentRequestMessageInfo | null;
   privateImageInfo: ReturnType<typeof parsePrivateImageMessage>;
   sharedListing: SharedListingMessage | null;
@@ -57,15 +124,34 @@ export interface ParsedChatMessage {
 export const parseChatMessageContent = boundedMemo(
   (content: string): ParsedChatMessage => {
     const isCashuToken = readCashuTokenMessageInfo(content) !== null;
+    const bankPaymentOfferInfo = decodeBankPaymentOffer(content);
+    const declineInfo = parseLinkyPaymentRequestDeclineMessage(content);
+    const paymentRequestInfo = parseCashuPaymentRequestMessage(content);
+    const privateImageInfo = parsePrivateImageMessage(content);
+    const sharedListing = parseSharedListingMessage(content);
+    const isStandaloneCashuToken = isStandaloneCashuTokenMessage(content);
+    const shownText = sharedListing?.note ?? content;
     return {
-      bankPaymentOfferInfo: decodeBankPaymentOffer(content),
-      declineInfo: parseLinkyPaymentRequestDeclineMessage(content),
+      bankPaymentOfferInfo,
+      declineInfo,
       hasCashuText: isCashuToken || /cashu/i.test(content),
       hasNpubText: /npub1/i.test(content),
+      inlineEntities: parseInlineEntities(shownText),
       isCashuToken,
-      paymentRequestInfo: parseCashuPaymentRequestMessage(content),
-      privateImageInfo: parsePrivateImageMessage(content),
-      sharedListing: parseSharedListingMessage(content),
+      isIdentityChange: parseIdentityChangeMessageContent(content) !== null,
+      isStandaloneCashuToken,
+      // The Vite app's rule: the first link of a plain message, or of a shared listing's note.
+      linkPreviewUrl:
+        paymentRequestInfo ||
+        bankPaymentOfferInfo ||
+        declineInfo ||
+        privateImageInfo ||
+        isStandaloneCashuToken
+          ? null
+          : (extractMessageLinks(shownText)[0]?.url ?? null),
+      paymentRequestInfo,
+      privateImageInfo,
+      sharedListing,
     };
   },
   5_000,
@@ -106,6 +192,9 @@ export const reactionChipsFor = (
   return chips;
 };
 
+/** Where a message sits in its run of messages from one side. */
+export type ChatGroupPosition = "single" | "first" | "middle" | "last";
+
 export interface ChatMessageViewModel extends ParsedChatMessage {
   bankPaymentOfferPeerNotice: BankPaymentOfferPeerNotice | null;
   canActOnPaymentRequest: boolean;
@@ -113,14 +202,18 @@ export interface ChatMessageViewModel extends ParsedChatMessage {
   canEdit: boolean;
   canReplyOrReact: boolean;
   canSettleBankPaymentOffer: boolean;
+  /** The label of the day the message starts; null when it continues the previous message's day. */
+  daySeparatorLabel: string | null;
+  groupPosition: ChatGroupPosition;
   isSeen: boolean;
   message: LocalNostrMessage;
-  nextMessage: LocalNostrMessage | null;
   payPaymentRequestDisabled: boolean;
   paymentRequestStatus: PaymentRequestStatus | null;
-  previousMessage: LocalNostrMessage | null;
   reactions: readonly ChatReactionChip[];
   replyQuoteText: string | null;
+  showTime: boolean;
+  /** The time with the edited and pending marks; empty when the time does not show. */
+  timeText: string;
 }
 
 const buildBankPaymentOfferIndex = (
@@ -206,6 +299,8 @@ export interface ChatMessageViewModelInputs {
   chatMessages: LocalNostrMessage[];
   chatOwnPubkeyHex: string | null;
   formatDisplayedAmountText: (amount: number) => string;
+  /** The UI language, for the day labels and times. */
+  lang: string;
   /** Peer's reported seen window; 0 bounds mean no receipt yet. */
   peerSeenSinceSec: number;
   peerSeenUpToSec: number;
@@ -216,14 +311,95 @@ export interface ChatMessageViewModelInputs {
   tailCount?: number;
 }
 
-/** What each row of a conversation shows and allows, oldest first. */
-export const buildChatMessageViewModels = ({
+const timeFormatters = new Map<string, Intl.DateTimeFormat>();
+const formatTime = (locale: string, sec: number): string => {
+  let formatter = timeFormatters.get(locale);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    timeFormatters.set(locale, formatter);
+  }
+  return formatter.format(sec * 1000);
+};
+
+const dayKeyOf = (sec: number): string => {
+  const date = new Date(sec * 1000);
+  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+};
+
+const groupPositionOf = (
+  joinsPrevious: boolean,
+  joinsNext: boolean,
+): ChatGroupPosition =>
+  joinsPrevious
+    ? joinsNext
+      ? "middle"
+      : "last"
+    : joinsNext
+      ? "first"
+      : "single";
+
+// Bank offer rows are rebuilt on every offer change, so equal messages are compared by their fields.
+const sameViewModel = (
+  a: ChatMessageViewModel,
+  b: ChatMessageViewModel,
+): boolean =>
+  shallowEqual(a, b) ||
+  (shallowEqual(a.message, b.message) &&
+    shallowEqual({ ...a, message: b.message }, b));
+
+/**
+ * `next` with each view model equal to the previous one of its message
+ * replaced by that previous one, so memoized rows skip it; `previous`
+ * itself when nothing changed.
+ */
+const shareUnchanged = (
+  previous: readonly ChatMessageViewModel[] | undefined,
+  next: ChatMessageViewModel[],
+): readonly ChatMessageViewModel[] => {
+  if (!previous || previous.length === 0) return next;
+  const previousById = new Map(
+    previous.map((viewModel) => [viewModel.message.id, viewModel]),
+  );
+  const shared = next.map((viewModel) => {
+    const before = previousById.get(viewModel.message.id);
+    return before && sameViewModel(before, viewModel) ? before : viewModel;
+  });
+  return sameItems(previous, shared) ? previous : shared;
+};
+
+/**
+ * What each row of a conversation shows and allows, oldest first. Given the
+ * previous result for the same conversation, every row that shows the same
+ * keeps its previous object.
+ */
+export const buildChatMessageViewModels = (
+  inputs: ChatMessageViewModelInputs,
+  previous?: readonly ChatMessageViewModel[],
+): readonly ChatMessageViewModel[] =>
+  shareUnchanged(previous, buildFreshChatMessageViewModels(inputs));
+
+/** Builds one conversation's view models, each call sharing the unchanged rows of the call before. */
+export const createChatMessageViewModelsBuilder = (): ((
+  inputs: ChatMessageViewModelInputs,
+) => readonly ChatMessageViewModel[]) => {
+  let previous: readonly ChatMessageViewModel[] | undefined;
+  return (inputs) => {
+    previous = buildChatMessageViewModels(inputs, previous);
+    return previous;
+  };
+};
+
+const buildFreshChatMessageViewModels = ({
   bankPaymentOfferMessages,
   cashuBalanceAfterMelt,
   cashuIsBusy,
   chatMessages,
   chatOwnPubkeyHex,
   formatDisplayedAmountText,
+  lang,
   peerSeenSinceSec,
   peerSeenUpToSec,
   reactionsByMessageId,
@@ -231,6 +407,7 @@ export const buildChatMessageViewModels = ({
   t,
   tailCount,
 }: ChatMessageViewModelInputs): ChatMessageViewModel[] => {
+  const locale = normalizeLocale(lang);
   const startIndex =
     tailCount !== undefined && tailCount < chatMessages.length
       ? Math.max(0, chatMessages.length - tailCount)
@@ -294,6 +471,20 @@ export const buildChatMessageViewModels = ({
       parsed.bankPaymentOfferInfo?.status === "bank_paid" &&
       ((Boolean(offererPublicKey) && offererPublicKey === chatOwnPubkeyHex) ||
         message.direction === "out");
+    const previousMessage = index > 0 ? chatMessages[index - 1]! : null;
+    const nextMessage =
+      index + 1 < chatMessages.length ? chatMessages[index + 1]! : null;
+    const startsDay =
+      !previousMessage ||
+      dayKeyOf(previousMessage.createdAtSec || 0) !== dayKeyOf(createdAtSec);
+    const joinsNext = continuesRun(message, nextMessage);
+    const showTime =
+      !parsed.isIdentityChange &&
+      (!joinsNext ||
+        Math.floor((nextMessage?.createdAtSec || 0) / 60) !==
+          Math.floor(createdAtSec / 60));
+    const isPending =
+      message.direction === "out" && (message.status ?? "sent") === "pending";
 
     return {
       ...parsed,
@@ -313,10 +504,16 @@ export const buildChatMessageViewModels = ({
         !parsed.declineInfo,
       canReplyOrReact: Boolean(rumorId) && !isDeleted,
       canSettleBankPaymentOffer,
+      daySeparatorLabel: startsDay
+        ? formatChatDayLabel(createdAtSec * 1000, lang, t)
+        : null,
+      groupPosition: groupPositionOf(
+        !startsDay && continuesRun(previousMessage, message),
+        joinsNext,
+      ),
       isSeen,
+      linkPreviewUrl: isDeleted ? null : parsed.linkPreviewUrl,
       message,
-      nextMessage:
-        index + 1 < chatMessages.length ? chatMessages[index + 1] : null,
       payPaymentRequestDisabled:
         !parsed.paymentRequestInfo ||
         cashuIsBusy ||
@@ -325,11 +522,14 @@ export const buildChatMessageViewModels = ({
       paymentRequestStatus: parsed.paymentRequestInfo
         ? paymentRequestStatus
         : null,
-      previousMessage: index > 0 ? chatMessages[index - 1] : null,
       reactions: rumorId
         ? reactionChipsFor(reactionsByMessageId.get(rumorId), chatOwnPubkeyHex)
         : NO_REACTIONS,
       replyQuoteText,
+      showTime,
+      timeText: showTime
+        ? `${formatTime(locale, createdAtSec)}${message.isEdited ? ` · ${t("chatEdited")}` : ""}${isPending ? ` · ${t("chatPendingShort")}` : ""}`
+        : "",
     };
   });
 };

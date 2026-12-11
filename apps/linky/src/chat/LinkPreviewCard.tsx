@@ -6,6 +6,7 @@ import {
 import { LinkPreview } from "@linky-fit/ui";
 import { useEffect, useState } from "react";
 import { appApiOrigin } from "../platform/config";
+import { useMessageIdIn, type MessageIdSet } from "./conversationStores";
 
 /**
  * A link's preview under its message, fetched through Linky's endpoint as
@@ -13,11 +14,14 @@ import { appApiOrigin } from "../platform/config";
  */
 export function LinkPreviewCard({
   url,
-  shown,
+  messageId,
+  shownIds,
 }: {
   readonly url: string;
-  readonly shown: boolean;
+  readonly messageId: string;
+  readonly shownIds: MessageIdSet;
 }) {
+  const shown = useMessageIdIn(shownIds, messageId);
   const [preview, setPreview] = useState<LinkPreviewData | null>(
     () => getCachedPreview(url) ?? null,
   );

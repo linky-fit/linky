@@ -1,4 +1,5 @@
-const shallowEqual = <T extends object>(a: T, b: T): boolean => {
+/** Both hold the same keys with `Object.is`-equal values. */
+export const shallowEqual = <T extends object>(a: T, b: T): boolean => {
   if (a === b) return true;
   let aCount = 0;
   for (const key in a) {

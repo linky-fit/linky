@@ -4,11 +4,14 @@ import type { ReactNode } from "react";
 export const swipeReplyThreshold = 48;
 /** A touch starting this close to the screen's left edge belongs to the system back gesture, not to a swipe reply. */
 export const swipeReplySystemEdge = 30;
+/** Travel before a touch stops being a press: the bubble then takes a swipe, the list a scroll. */
+export const swipeReplySlop = 10;
 // Soft rubber-band stretch allowed past the reply threshold so the bubble never hits a hard wall.
 const MAX_OVERDRAG = 16;
 
 /** How far the bubble follows a rightward finger drag `dx`: 1:1 up to the threshold, then soft rubber-band resistance. */
 export const swipeReplyTravel = (dx: number): number => {
+  "worklet";
   if (dx <= 0) return 0;
   if (dx <= swipeReplyThreshold) return dx;
   return (
@@ -18,15 +21,13 @@ export const swipeReplyTravel = (dx: number): number => {
 };
 
 export interface MessageGesturesProps {
-  /** Runs while the finger is still down once it has held the bubble long enough; it keeps steering `heldTouch` until it lifts. */
+  /** Runs once the finger has held the bubble long enough, while it is still down; on native the finger then steers the conversation's `MessageContextMenu`. */
   readonly onLongPress?: (() => void) | undefined;
+  /** Names the bubble to the conversation's `MessageContextMenu`, which hides it while its lifted copy is up. */
+  readonly liftKey?: string | undefined;
   readonly onSwipeReply?: (() => void) | undefined;
   readonly onSwipeArm?: (() => void) | undefined;
-  /** Runs when a swipe or a held long press takes the touch from the list. */
-  readonly onGestureStart?: (() => void) | undefined;
-  /** Runs when that gesture lets the touch go. */
-  readonly onGestureEnd?: (() => void) | undefined;
-  /** Renders the row around the bubble; receives the bubble wrapper that slides, shrinks under a press and shows the reply icon. */
+  /** Renders the row around the bubble; receives the bubble wrapper that slides and shrinks under a press. */
   readonly children: (slot: {
     readonly renderBubble: (content: ReactNode) => ReactNode;
   }) => ReactNode;

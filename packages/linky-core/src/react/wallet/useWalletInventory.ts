@@ -68,6 +68,8 @@ export const useWalletInventory = () => {
   };
 };
 
+type WalletInventory = ReturnType<typeof useWalletInventory>;
+
 const NO_PROOFS: ReadonlyArray<StoredProof> = [];
 
 /** One operation's proofs, spent ones included; empty until read. */
@@ -90,9 +92,15 @@ export const usePendingSendsSpentProofs = (): ReadonlyArray<StoredProof> =>
  * What the wallet can spend, and whether a move into the default mint would
  * cover more; `mainMintUrl` stands in while no default mint is chosen.
  */
-export const useWalletBalance = (mainMintUrl: string) => {
+export const useWalletBalance = (mainMintUrl: string) =>
+  useWalletBalanceOf(useWalletInventory(), mainMintUrl);
+
+/** `useWalletBalance` over an inventory the caller already reads. */
+export const useWalletBalanceOf = (
+  { balances }: WalletInventory,
+  mainMintUrl: string,
+) => {
   const { t } = useTranslation();
-  const { balances } = useWalletInventory();
   const defaultMintUrl = useAtomValue(defaultMintAtom);
   const walletOpRunning = useAtomValue(walletOpRunningAtom);
 
@@ -125,9 +133,16 @@ export const useWalletBalance = (mainMintUrl: string) => {
 };
 
 /** What a token in a message is worth and what the wallet knows about it. */
-export const useCashuTokenMessageInfo = () => {
+export const useCashuTokenMessageInfo = () =>
+  useCashuTokenMessageInfoOf(useWalletInventory());
+
+/** `useCashuTokenMessageInfo` over an inventory the caller already reads. */
+export const useCashuTokenMessageInfoOf = ({
+  unspentProofs,
+  operations,
+  transfers,
+}: WalletInventory) => {
   const allowTestMints = useAtomValue(allowTestMintsAtom);
-  const { unspentProofs, operations, transfers } = useWalletInventory();
   const takenProofs = React.useMemo(
     () => takenTokenProofs(transfers, operations),
     [operations, transfers],
