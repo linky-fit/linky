@@ -38,6 +38,8 @@ import {
 } from "../../contacts/clipboard";
 import { ShareOptionsSheet } from "../../contacts/ShareOptionsSheet";
 import { AppScreen } from "../../navigation/AppScreen";
+import { canWriteNfc } from "../../nfc/nfc";
+import { useWriteTokenToNfc } from "../../nfc/useNfcWrite";
 import { useNavigate, useRoute } from "../../navigation/navigate";
 import { routePath, upOf } from "../../navigation/routes";
 import { useNetworkReady } from "../../shell/useNetworkReady";
@@ -125,6 +127,7 @@ function TokenDetail({
   const transferProofs = useOperationProofs(OperationId.make(id));
   const inspect = useInspectCashuProofStates();
   const tokens = useWalletTokens();
+  const nfc = useWriteTokenToNfc(tokens.markCashuTokenExternalized);
   const deleteAction = useArmedAction(() => setStatus(t("deleteArmedHint")));
   const busy = tokens.tokenWorkIsBusy;
 
@@ -294,7 +297,19 @@ function TokenDetail({
             {t("copy")}
           </Button>
         )}
+        {isOpenSend && canWriteNfc() ? (
+          <Button
+            variant="secondary"
+            icon="Radio"
+            testID="token-nfc"
+            onPress={() => void nfc.writeToken(id, tokenText)}
+            disabled={!tokenText.trim()}
+          >
+            {t("uploadToNfc")}
+          </Button>
+        ) : null}
       </Stack>
+      {nfc.dialog}
       {isOpenSend ||
       isFailedReceive ||
       canReturnToWallet ||
