@@ -15,10 +15,14 @@ interface OpenChat {
 /** The conversation whose screen is focused; null when none is. */
 const openChatAtom = Atom.keepAlive(Atom.make<OpenChat | null>(null));
 
+// A derived atom announces only a changed id, so scrolling, which adds observed rows, re-renders no reader of the id.
+const openChatIdAtom = Atom.readable(
+  (get): string | null => get(openChatAtom)?.id ?? null,
+);
+
 const NOTHING_OBSERVED: ReadonlySet<string> = new Set();
 
-export const useOpenChatId = (): string | null =>
-  useAtomValue(openChatAtom)?.id ?? null;
+export const useOpenChatId = (): string | null => useAtomValue(openChatIdAtom);
 
 /**
  * Marks `chatId` as the conversation on screen while its screen is focused,

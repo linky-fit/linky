@@ -1,5 +1,5 @@
-import { useRef, useState, type ComponentRef } from "react";
-import { View } from "react-native";
+import { useRef, useState } from "react";
+import { Platform } from "react-native";
 import * as UI from "@linky-fit/ui";
 import type { Section } from "../section";
 import { sampleImage } from "../sample-image";
@@ -39,8 +39,26 @@ export const messaging: Section = {
           >
             I'll bring the cake.
           </UI.MessageBubble>
-          <UI.MessageBubble direction="outgoing" pending>
+          <UI.MessageBubble
+            direction="outgoing"
+            pending
+            time="10:42 · Sending"
+            timeTone="warning"
+          >
             Sending…
+          </UI.MessageBubble>
+          <UI.MessageBubble
+            direction="outgoing"
+            plain
+            time="10:43 · Edited"
+            seenLabel="Seen"
+            textLabel="Plain text with a link to example.com, seen"
+          >
+            Plain text with a link to{" "}
+            <UI.MessageLink href="https://example.com">
+              example.com
+            </UI.MessageLink>
+            , seen
           </UI.MessageBubble>
           <UI.MessageBubble
             direction="incoming"
@@ -93,12 +111,11 @@ export const messaging: Section = {
             header={
               <UI.Text variant="caption">Type to move Pay behind the +</UI.Text>
             }
+            actionsShown={!drafting}
             actions={
-              drafting ? null : (
-                <UI.Button icon="HandCoins" borderRadius="$pill">
-                  Pay
-                </UI.Button>
-              )
+              <UI.Button icon="HandCoins" borderRadius="$pill">
+                Pay
+              </UI.Button>
             }
             menu={
               drafting
@@ -158,58 +175,58 @@ export const messaging: Section = {
       </UI.Row>
     ),
     MessageContextMenu: () => {
-      const bubble = useRef<ComponentRef<typeof View>>(null);
-      const [anchor, setAnchor] = useState<UI.MessageContextMenuAnchor>();
-      const [lifted, setLifted] = useState(false);
+      const lift = UI.useMessageLift();
+      const [open, setOpen] = useState(false);
       const [reaction, setReaction] = useState<string>();
       const message = (onLongPress?: () => void) => (
         <UI.MessageBubble
           direction="outgoing"
           time="10:42"
           footer={reaction ? <UI.Pill label={reaction} size="sm" /> : null}
+          liftKey="book"
           onLongPress={onLongPress}
         >
-          Hold me, then slide to a reaction or an action
+          {Platform.OS === "web"
+            ? "Hold me on a phone to lift me"
+            : "Hold me, then slide to a reaction or an action"}
         </UI.MessageBubble>
       );
       return (
-        <UI.Stack>
-          <View ref={bubble} style={{ opacity: lifted ? 0 : 1 }}>
-            {message(() =>
-              bubble.current?.measureInWindow((x, y, width, height) =>
-                setAnchor({ x, y, width, height }),
-              ),
-            )}
-          </View>
-          {anchor ? (
-            <UI.MessageContextMenu
-              anchor={anchor}
-              side="end"
-              preview={message()}
-              reactions={{
-                label: "React",
-                emojis: ["❤️", "👍", "😂"],
-                selected: reaction ? [reaction] : [],
-                onSelect: setReaction,
-              }}
-              actions={[
-                { icon: "Reply", label: "Reply", onPress: () => {} },
-                { icon: "Copy", label: "Copy", onPress: () => {} },
-                {
-                  icon: "Trash2",
-                  label: "Delete",
-                  destructive: true,
-                  onPress: () => setReaction(undefined),
-                },
-              ]}
-              closeLabel="Close"
-              onLift={() => setLifted(true)}
-              onClose={() => {
-                setLifted(false);
-                setAnchor(undefined);
-              }}
-            />
-          ) : null}
+        <UI.Stack height={360}>
+          <UI.MessageContextMenu
+            lift={lift}
+            menu={
+              open
+                ? {
+                    liftKey: "book",
+                    side: "end",
+                    preview: message(),
+                    reactions: {
+                      label: "React",
+                      emojis: ["❤️", "👍", "😂"],
+                      selected: reaction ? [reaction] : [],
+                      onSelect: setReaction,
+                    },
+                    actions: [
+                      { icon: "Reply", label: "Reply", onPress: () => {} },
+                      { icon: "Copy", label: "Copy", onPress: () => {} },
+                      {
+                        icon: "Trash2",
+                        label: "Delete",
+                        destructive: true,
+                        onPress: () => setReaction(undefined),
+                      },
+                    ],
+                  }
+                : null
+            }
+            closeLabel="Close"
+            onClose={() => setOpen(false)}
+          >
+            <UI.Stack flex={1} justifyContent="center">
+              {message(Platform.OS === "web" ? undefined : () => setOpen(true))}
+            </UI.Stack>
+          </UI.MessageContextMenu>
         </UI.Stack>
       );
     },

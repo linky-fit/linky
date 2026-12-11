@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   StyleSheet,
   View,
@@ -7,12 +7,16 @@ import {
 } from "react-native";
 import Animated, {
   Easing,
-  runOnJS,
+  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import type { RevealProps } from "./reveal-props";
+import {
+  useLastShown,
+  type RevealProps,
+  type RevealSunk,
+} from "./reveal-props";
 import { duration, enterScale, space } from "./tokens";
 
 const OPEN_TIMING_X = {
@@ -30,14 +34,61 @@ const CLOSE_TIMING = {
 
 /**
  * Grows its children into their place and shrinks them out of it, on the UI
- * thread, so the elements beside them slide along instead of jumping.
+ * thread, so the elements beside them slide along instead of jumping. The
+ * box stays mounted while collapsed, so an open never starts from a fresh
+ * view whose first frame Reanimated has not styled yet.
  */
-export function Reveal({ shown, axis, openProgress, children }: RevealProps) {
-  const [mounted, setMounted] = useState(shown);
-  if (shown && !mounted) setMounted(true);
-  // What leaves is drawn as it was last shown, since the caller no longer renders it.
-  const [kept, setKept] = useState(children);
-  if (shown && children !== kept) setKept(children);
+export function Reveal({ sunk, ...props }: RevealProps) {
+  return sunk ? <Sinking {...props} sunk={sunk} /> : <Resizing {...props} />;
+}
+
+function Sinking({
+  shown,
+  sunk,
+  children,
+}: Pick<RevealProps, "shown" | "children"> & { sunk: RevealSunk }) {
+  const drawn = useLastShown(shown, children);
+  const progress = useSharedValue(shown ? 1 : 0);
+  const height = useSharedValue(0);
+  const measured = useRef(false);
+
+  useLayoutEffect(() => {
+    // Unmeasured, it cannot say how far it is hidden, so it arrives in place.
+    progress.set(
+      shown && !measured.current
+        ? 1
+        : withTiming(shown ? 1 : 0, shown ? OPEN_TIMING_Y : CLOSE_TIMING),
+    );
+  }, [progress, shown]);
+  useAnimatedReaction(
+    () => height.get() * (1 - progress.get()),
+    (hidden) => sunk.set(hidden),
+  );
+  useEffect(() => () => sunk.set(0), [sunk]);
+  const style = useAnimatedStyle(() => ({ opacity: progress.get() }));
+
+  return (
+    <Animated.View
+      style={style}
+      pointerEvents={shown ? "auto" : "none"}
+      aria-hidden={!shown}
+      onLayout={({ nativeEvent: { layout } }) => {
+        measured.current = layout.height > 0;
+        height.set(layout.height);
+      }}
+    >
+      {drawn}
+    </Animated.View>
+  );
+}
+
+function Resizing({
+  shown,
+  axis,
+  openProgress,
+  children,
+}: Omit<RevealProps, "sunk">) {
+  const drawn = useLastShown(shown, children);
   // Children shown from the start lay out in place until measured; after that they are pinned at their own size, since a shrinking box would squeeze them.
   const [pinned, setPinned] = useState(!shown);
   const progress = useSharedValue(shown ? 1 : 0);
@@ -46,7 +97,8 @@ export function Reveal({ shown, axis, openProgress, children }: RevealProps) {
   const width = useSharedValue(0);
   const height = useSharedValue(0);
 
-  useEffect(() => {
+  // In the commit itself: a passive effect waits behind whatever the JS thread does next, e.g. a send.
+  useLayoutEffect(() => {
     const opening = shown && !wasShown.current;
     wasShown.current = shown;
     if (opening && openProgress && openProgress.get() >= 0) {
@@ -61,11 +113,7 @@ export function Reveal({ shown, axis, openProgress, children }: RevealProps) {
         ? OPEN_TIMING_Y
         : OPEN_TIMING_X
       : CLOSE_TIMING;
-    progress.set(
-      withTiming(shown ? 1 : 0, timing, (finished) => {
-        if (finished && !shown) runOnJS(setMounted)(false);
-      }),
-    );
+    progress.set(withTiming(shown ? 1 : 0, timing));
   }, [axis, openProgress, progress, shown, synced]);
 
   const style = useAnimatedStyle((): ViewStyle => {
@@ -87,7 +135,8 @@ export function Reveal({ shown, axis, openProgress, children }: RevealProps) {
       ? {
           ...visible,
           width: width.get() * p,
-          height: height.get(),
+          // A collapsed slot must not raise the row it sits in.
+          height: p > 0 ? height.get() : 0,
         }
       : { ...visible, height: height.get() * p };
   });
@@ -103,14 +152,17 @@ export function Reveal({ shown, axis, openProgress, children }: RevealProps) {
     if (!pinned) setPinned(true);
   };
 
-  if (!mounted) return null;
   return (
-    <Animated.View style={style} pointerEvents={shown ? "auto" : "none"}>
+    <Animated.View
+      style={style}
+      pointerEvents={shown ? "auto" : "none"}
+      aria-hidden={!shown}
+    >
       <View
         style={pinned && (axis === "x" ? styles.pinnedX : styles.pinnedY)}
         onLayout={measure}
       >
-        {shown ? children : kept}
+        {drawn}
       </View>
     </Animated.View>
   );

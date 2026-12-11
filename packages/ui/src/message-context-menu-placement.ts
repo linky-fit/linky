@@ -1,20 +1,15 @@
+import type { MessageLiftFrame, MessageLiftHold } from "./message-lift";
 import { size, space } from "./tokens";
-
-/** A message's frame in the window, as `measureInWindow` gives it. */
-export interface MessageContextMenuAnchor {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-/** Measures the live window frame of a message, e.g. right before closing after a keyboard dismissal shifted it. */
-export type MeasureMessageContextMenuAnchor = (
-  callback: (anchor: MessageContextMenuAnchor | null) => void,
-) => void;
 
 const GAP = space.sm;
 const EDGE = space.sm;
+const BAR_PADDING = space.xs;
+const EMOJI_GAP = space.xxs;
+const ITEM = size.control;
+/** The height of the quick reactions bar. */
+export const messageContextMenuReactionsHeight = ITEM + 2 * BAR_PADDING;
+/** The width of the actions menu. */
+export const messageContextMenuWidth = size.qr;
 
 /** Where the preview moves so the emojis fit above it and the menu below, both inside the safe area. */
 export const placeMessageContextMenu = ({
@@ -25,7 +20,7 @@ export const placeMessageContextMenu = ({
   reactionsHeight,
   menuHeight,
 }: {
-  anchor: MessageContextMenuAnchor;
+  anchor: MessageLiftFrame;
   screenHeight: number;
   safeTop: number;
   safeBottom: number;
@@ -40,21 +35,98 @@ export const placeMessageContextMenu = ({
   return { previewTop, previewHeight };
 };
 
-/** A view's frame in the window, untouched by its transforms. */
-export type MessageContextMenuFrame = MessageContextMenuAnchor;
+export interface MessageContextMenuLayout {
+  readonly previewTop: number;
+  readonly previewHeight: number;
+  readonly reactions: MessageLiftFrame | null;
+  readonly actions: MessageLiftFrame | null;
+}
+
+/** Lays the lifted row, its quick reactions and its actions out in the host, both bars along the bubble's `side` edge. */
+export const layoutMessageContextMenu = ({
+  hold,
+  side,
+  reactionCount,
+  actionCount,
+  windowHeight,
+  safeTop,
+  safeBottom,
+}: {
+  hold: MessageLiftHold;
+  side: "start" | "end";
+  reactionCount: number;
+  actionCount: number;
+  windowHeight: number;
+  safeTop: number;
+  safeBottom: number;
+}): MessageContextMenuLayout => {
+  const { host, bubble } = hold;
+  const reactionsHeight =
+    reactionCount > 0 ? messageContextMenuReactionsHeight : 0;
+  const menuHeight = actionCount > 0 ? actionCount * ITEM + 2 * BAR_PADDING : 0;
+  const { previewTop, previewHeight } = placeMessageContextMenu({
+    anchor: hold.row,
+    screenHeight: host.height,
+    safeTop: Math.max(0, safeTop - host.pageY),
+    safeBottom: Math.max(
+      0,
+      host.pageY + host.height - (windowHeight - safeBottom),
+    ),
+    reactionsHeight,
+    menuHeight,
+  });
+  const alongSide = (width: number) =>
+    Math.min(
+      Math.max(
+        side === "end" ? bubble.x + bubble.width - width : bubble.x,
+        EDGE,
+      ),
+      host.width - width - EDGE,
+    );
+  const reactionsWidth =
+    reactionCount * ITEM + (reactionCount - 1) * EMOJI_GAP + 2 * BAR_PADDING;
+  return {
+    previewTop,
+    previewHeight,
+    reactions:
+      reactionCount > 0
+        ? {
+            x: alongSide(reactionsWidth),
+            y: previewTop - GAP - reactionsHeight,
+            width: reactionsWidth,
+            height: reactionsHeight,
+          }
+        : null,
+    actions:
+      actionCount > 0
+        ? {
+            x: alongSide(messageContextMenuWidth),
+            y: previewTop + previewHeight + GAP,
+            width: messageContextMenuWidth,
+            height: menuHeight,
+          }
+        : null,
+  };
+};
 
 /** What a held finger points at: a quick reaction (the last one may be More) or an action. */
 export type MessageContextMenuTarget =
   | { readonly kind: "reaction"; readonly index: number }
   | { readonly kind: "action"; readonly index: number };
 
+export const sameMessageContextMenuTarget = (
+  a: MessageContextMenuTarget | null,
+  b: MessageContextMenuTarget | null,
+) => {
+  "worklet";
+  return a?.kind === b?.kind && a?.index === b?.index;
+};
+
 // An emoji answers a little above the bar, as in Signal, and down to the lifted message, so releasing on the message picks nothing.
 const REACTION_REACH_ABOVE = 20;
 const REACTION_REACH_BELOW = GAP;
-const inside = (from: number, value: number, length: number) =>
-  value >= from && value < from + length;
 
-/** The reaction or action under a point, laid out as `MessageContextMenu` draws them. */
+/** The reaction or action under a point, laid out as `layoutMessageContextMenu` places them. */
 export const messageContextMenuTargetAt = ({
   point,
   reactions,
@@ -63,17 +135,20 @@ export const messageContextMenuTargetAt = ({
   actionCount,
 }: {
   point: { x: number; y: number };
-  reactions: MessageContextMenuFrame | null;
+  reactions: MessageLiftFrame | null;
   reactionCount: number;
-  actions: MessageContextMenuFrame | null;
+  actions: MessageLiftFrame | null;
   actionCount: number;
 }): MessageContextMenuTarget | null => {
+  "worklet";
+  const inside = (from: number, value: number, length: number) =>
+    value >= from && value < from + length;
   if (
     actions &&
     inside(actions.x, point.x, actions.width) &&
     inside(actions.y, point.y, actions.height)
   ) {
-    const index = Math.floor((point.y - actions.y - space.xs) / size.control);
+    const index = Math.floor((point.y - actions.y - BAR_PADDING) / ITEM);
     return index >= 0 && index < actionCount ? { kind: "action", index } : null;
   }
   if (
@@ -85,9 +160,9 @@ export const messageContextMenuTargetAt = ({
       REACTION_REACH_ABOVE + reactions.height + REACTION_REACH_BELOW,
     )
   ) {
-    const pitch = size.control + space.xxs;
+    const pitch = ITEM + EMOJI_GAP;
     const index = Math.floor(
-      (point.x - reactions.x - space.xs + space.xxs / 2) / pitch,
+      (point.x - reactions.x - BAR_PADDING + EMOJI_GAP / 2) / pitch,
     );
     return {
       kind: "reaction",

@@ -28,7 +28,7 @@ import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites"
 import { reactionsByMessageIdAtom } from "@linky-fit/linky-core/state/messages/readModel";
 import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import { useCallback, useRef, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useRef } from "react";
 import { useCopyText } from "../contacts/clipboard";
 import { uploadStagedFile } from "../files/privateFileUpload";
 import { sendFileOnce, sendStagedFiles } from "../files/sendOnce";
@@ -81,17 +81,6 @@ export const useChatActions = (
     unknownSenders: useUnknownSendersRepository(),
   });
 
-  const sentDraftRef = useRef<string | null>(null);
-  const keepNewerDraft = useCallback<Dispatch<SetStateAction<string>>>(
-    (next) =>
-      setChatDraft((current) => {
-        const value = typeof next === "function" ? next(current) : next;
-        return value === "" && current !== sentDraftRef.current
-          ? current
-          : value;
-      }),
-    [setChatDraft],
-  );
   const attachments = useStagedAttachments(chatId);
   const sendChatMessage = useSendChatMessage({
     appendLocalNostrMessage: chatWrites.appendLocalNostrMessage,
@@ -105,7 +94,7 @@ export const useChatActions = (
     readReplyContext: composer.readReplyContext,
     selectedContact: contact,
     setReplyContext: composer.setReplyContext,
-    setChatDraft: keepNewerDraft,
+    setChatDraft,
     setChatSendIsBusy,
     setStatus,
     t,
@@ -188,12 +177,10 @@ export const useChatActions = (
           if (!allSent || (!chatDraft.trim() && listing.attached === null))
             return;
         }
-        sentDraftRef.current = chatDraft;
         await sendChatMessage();
       }
     } finally {
       runningRef.current = false;
-      sentDraftRef.current = null;
     }
   }, [
     attachments,

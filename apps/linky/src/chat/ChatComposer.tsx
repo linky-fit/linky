@@ -10,11 +10,14 @@ import {
   getMessageMentionQuery,
   getMessageMentionSuggestions,
   removeMessageMentionQuery,
-  type MessageMentionContact,
   type MessageMentionListing,
   type MessageMentionSuggestion,
 } from "@linky-fit/linky-core/lib/messageMentions";
-import { useListingPriceText } from "@linky-fit/linky-core/react/collaboration/useCollaboration";
+import {
+  useListingPriceText,
+  useMentionListings,
+} from "@linky-fit/linky-core/react/collaboration/useCollaboration";
+import { useMentionContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { firstName } from "@linky-fit/linky-core/utils/formatting";
 import type {
   EditChatContext,
@@ -48,6 +51,7 @@ import {
   type GetMintIcon,
   type GetTokenInfo,
 } from "./MessagePills";
+import { useComposerSunk } from "../navigation/composerDock";
 import type { StagedFile } from "../platform/stagedFile";
 
 const EMOJI_SUGGESTION_LIMIT = 8;
@@ -64,12 +68,10 @@ export interface ChatComposerProps {
   readonly onCancelReply: () => void;
   readonly editContext: EditChatContext | null;
   readonly onCancelEdit: () => void;
-  readonly mentionContacts: readonly MessageMentionContact[];
   readonly ownNpub: string | null;
-  /** The listing the next message carries, the ones `@` offers, and attaching or dropping one. */
+  /** The listing the next message carries, and attaching or dropping one. */
   readonly listing: {
     readonly attached: SharedListing | null;
-    readonly mentionable: readonly MessageMentionListing[];
     readonly attach: (shared: SharedListing) => void;
     readonly clear: () => void;
   };
@@ -116,7 +118,6 @@ export function ChatComposer({
   onCancelReply,
   editContext,
   onCancelEdit,
-  mentionContacts,
   ownNpub,
   listing,
   payment,
@@ -138,6 +139,10 @@ export function ChatComposer({
     () => getMessageMentionQuery(draft, caret),
     [caret, draft],
   );
+  const mentionContacts = useMentionContacts(mentionQuery !== null);
+  const mentionListings = useMentionListings(
+    mentionQuery !== null && !editContext,
+  );
   const mentionSuggestions = useMemo(
     () =>
       mentionQuery
@@ -152,9 +157,9 @@ export function ChatComposer({
   const listingSuggestions = useMemo(
     () =>
       mentionQuery && !editContext
-        ? getListingMentionSuggestions(listing.mentionable, mentionQuery.query)
+        ? getListingMentionSuggestions(mentionListings, mentionQuery.query)
         : [],
-    [editContext, listing.mentionable, mentionQuery],
+    [editContext, mentionListings, mentionQuery],
   );
   const listingPriceText = useListingPriceText();
   const attachedListing = editContext ? null : listing.attached;
@@ -196,6 +201,7 @@ export function ChatComposer({
 
   const hasDraft = Boolean(draft.trim());
   const stagedFiles = editContext ? [] : attachments.files;
+  const actionsSunk = useComposerSunk();
   const hasMessage =
     hasDraft || attachedListing !== null || stagedFiles.length > 0;
   const showMenu = (hasDraft || stagedFiles.length > 0) && !editContext;
@@ -360,8 +366,10 @@ export function ChatComposer({
       <MessageComposerFrame
         header={header}
         headerOpenProgress={headerOpenProgress}
+        actionsShown={!hasMessage}
+        actionsSunk={actionsSunk}
         actions={
-          payment.canPay && !hasMessage ? (
+          payment.canPay ? (
             <>
               {payment.canRequest ? (
                 <Button

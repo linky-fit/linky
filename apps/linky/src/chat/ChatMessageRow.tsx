@@ -1,24 +1,22 @@
 import type { SharedListing } from "@linky-fit/linkstr";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { MessageContactsGroupAssignment } from "@linky-fit/linky-core/react/contacts/useNpubMessageContacts";
-import type { ChatMessageViewModel } from "@linky-fit/linky-core/lib/chatMessageViewModels";
-import { continuesRun } from "@linky-fit/linky-core/lib/chatMessageViewModels";
+import type {
+  ChatMessageViewModel,
+  InlineEntity,
+} from "@linky-fit/linky-core/lib/chatMessageViewModels";
 import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
-import { parseIdentityChangeMessageContent } from "@linky-fit/linky-core/lib/identityChangeMessage";
-import {
-  extractMessageLinks,
-  normalizeMessageLinkMatch,
-} from "@linky-fit/linky-core/lib/messageLinks";
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import { isPrivatePdfPayload } from "@linky-fit/linky-core/lib/privateImageMessage";
+import {
+  isPrivatePdfPayload,
+  type PrivateImageMessagePayload,
+} from "@linky-fit/linky-core/lib/privateImageMessage";
 import {
   cashuTokenStateKey,
   type CashuTokenMessageInfo,
 } from "@linky-fit/linky-core/lib/tokenMessageInfo";
-import { isStandaloneCashuTokenMessage } from "@linky-fit/linky-core/lib/tokenText";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import type { BankPaymentOfferInfo } from "@linky-fit/proxy-payment";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import {
   Amount,
   Divider,
@@ -33,22 +31,15 @@ import {
   MessageTimeReserve,
   Pill,
   Row,
+  space,
   Stack,
   Text,
-  type MeasureMessageContextMenuAnchor,
-  type MessageContextMenuAnchor,
 } from "@linky-fit/ui";
-import {
-  memo,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentRef,
-  type ReactNode,
-} from "react";
+import { memo, useMemo, useState, type ReactNode } from "react";
+import { useMessageIdIn, type MessageIdSet } from "./conversationStores";
 import { Platform, StyleSheet, View } from "react-native";
 import { PrivateFileBubble } from "../files/PrivateFileBubble";
-import { liftHaptic, replyArmHaptic } from "../platform/haptics";
+import { replyArmHaptic } from "../platform/haptics";
 import { PrivateImageBubble } from "../files/PrivateImageBubble";
 import { SharedListingCard } from "../collaboration/SharedListingCard";
 import { LinkPreviewCard } from "./LinkPreviewCard";
@@ -63,41 +54,11 @@ import {
   type GetTokenInfo,
 } from "./MessagePills";
 
-const MESSAGE_NPUB_PATTERN =
-  /^(?:nostr:)?npub1[023456789acdefghjklmnpqrstuvwxyz]+(?:@npub\.cash)?$/i;
-const INLINE_ENTITY_PATTERN =
-  /(?:nostr:)?npub1[023456789acdefghjklmnpqrstuvwxyz]+(?:@npub\.cash)?|cashu[0-9A-Za-z_-]+={0,2}|(?:https?:\/\/|www\.)[^\s<>"']+/gi;
-
-const timeFormatters = new Map<string, Intl.DateTimeFormat>();
-const formatTime = (locale: string, date: Date): string => {
-  let formatter = timeFormatters.get(locale);
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat(locale, {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    timeFormatters.set(locale, formatter);
-  }
-  return formatter.format(date);
-};
-
-const dayKeyOf = (sec: number): string => {
-  const date = new Date(sec * 1000);
-  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
-};
-
 export interface ChatRowActions {
-  /** `anchor` is where a long press found the message on screen; the web's menus give none. */
-  onOpenActions: (
-    message: LocalNostrMessage,
-    anchor?: MessageContextMenuAnchor,
-    measureReturnAnchor?: MeasureMessageContextMenuAnchor,
-  ) => void;
+  /** `lifted` after a native long press, whose finger goes on to steer the lifted menu; the web's menus open a sheet. */
+  onOpenActions: (message: LocalNostrMessage, lifted: boolean) => void;
   onReact: (message: LocalNostrMessage, emoji: string) => void;
   onReply: (message: LocalNostrMessage) => void;
-  /** A swipe or a held long press took the touch from the list, and let it go. */
-  onGestureStart?: (() => void) | undefined;
-  onGestureEnd?: (() => void) | undefined;
   onOpenNpubContact: (npub: string) => void;
   onAddNpubContacts: (npubs: ReadonlyArray<string>, messageId: string) => void;
   onCycleDisplayUnit: (() => void) | undefined;
@@ -122,9 +83,7 @@ export interface ChatMessageRowProps {
   readonly viewModel: ChatMessageViewModel;
   /** The first message the user had not read when the conversation opened. */
   readonly firstUnread: boolean;
-  readonly locale: string;
   readonly t: Translate;
-  readonly formatChatDayLabel: (ms: number) => string;
   readonly formatDisplayedAmountText: (amount: number) => string;
   readonly getCashuTokenMessageInfo: GetTokenInfo;
   readonly getMintIconUrl: GetMintIcon;
@@ -138,11 +97,9 @@ export interface ChatMessageRowProps {
   readonly actions: ChatRowActions;
   /** The group offer for the contacts this message just saved, null for every other message. */
   readonly contactsGroupAssignment: MessageContactsGroupAssignment | null;
-  /** Whether the message has been on screen, after which its attachment and link preview load. */
-  readonly shown: boolean;
-  /** Its long-press menu shows it lifted, so it leaves its own place empty. */
-  readonly lifted?: boolean | undefined;
-  /** Drawn alone as that lifted copy: no day or unread line, no gestures. */
+  /** The messages that have been on screen, after which their attachment and link preview load. */
+  readonly shownIds: MessageIdSet;
+  /** Drawn alone as the lifted copy of a long-pressed message: no day or unread line, no gestures. */
   readonly preview?: boolean | undefined;
 }
 
@@ -150,9 +107,7 @@ export interface ChatMessageRowProps {
 export const ChatMessageRow = memo(function ChatMessageRow({
   viewModel,
   firstUnread,
-  locale,
   t,
-  formatChatDayLabel,
   formatDisplayedAmountText,
   getCashuTokenMessageInfo,
   getMintIconUrl,
@@ -162,51 +117,25 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   payPaymentRequestBusy,
   actions,
   contactsGroupAssignment,
-  shown,
-  lifted = false,
+  shownIds,
   preview = false,
 }: ChatMessageRowProps) {
   const [hovered, setHovered] = useState(false);
-  const bubble = useRef<ComponentRef<typeof View>>(null);
-  const { message, previousMessage, nextMessage, sharedListing } = viewModel;
+  const {
+    message,
+    sharedListing,
+    linkPreviewUrl: previewUrl,
+    daySeparatorLabel,
+    groupPosition,
+    isIdentityChange,
+    showTime,
+    timeText,
+  } = viewModel;
   const isOut = message.direction === "out";
   const isPending = isOut && (message.status ?? "sent") === "pending";
   const isDeleted = isDeletedMessage(message);
-  // The Vite app's rule: the first link of a plain message, or of a shared listing's note.
-  const previewUrl =
-    isDeleted ||
-    viewModel.paymentRequestInfo ||
-    viewModel.bankPaymentOfferInfo ||
-    viewModel.declineInfo ||
-    viewModel.privateImageInfo ||
-    isStandaloneCashuTokenMessage(message.content)
-      ? null
-      : (extractMessageLinks(sharedListing?.note ?? message.content)[0]?.url ??
-        null);
   const createdAtSec = message.createdAtSec || 0;
-  const showDaySeparator =
-    !previousMessage ||
-    dayKeyOf(previousMessage.createdAtSec || 0) !== dayKeyOf(createdAtSec);
-  const joinsPrevious =
-    !showDaySeparator && continuesRun(previousMessage, message);
-  const joinsNext = continuesRun(message, nextMessage);
-  const groupPosition = joinsPrevious
-    ? joinsNext
-      ? "middle"
-      : "last"
-    : joinsNext
-      ? "first"
-      : "single";
-  const isIdentityChange =
-    parseIdentityChangeMessageContent(message.content) !== null;
-  const minuteKey = Math.floor(createdAtSec / 60);
-  const nextMinuteKey = nextMessage
-    ? Math.floor((nextMessage.createdAtSec || 0) / 60)
-    : null;
-  const showTime =
-    !isIdentityChange && (!joinsNext || nextMinuteKey !== minuteKey);
 
-  const content = sharedListing?.note ?? message.content;
   const unsavedNpubs = useMemo(() => {
     if (
       isOut ||
@@ -218,14 +147,13 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     )
       return [];
     const npubs = new Set<string>();
-    for (const [text] of content.matchAll(INLINE_ENTITY_PATTERN)) {
-      if (!MESSAGE_NPUB_PATTERN.test(text)) continue;
-      const npub = normalizeNpubIdentifier(text);
-      const contact = npub ? getNpubMessageContactInfo(npub) : null;
+    for (const entity of viewModel.inlineEntities) {
+      if (entity.kind !== "npub") continue;
+      const contact = getNpubMessageContactInfo(entity.npub);
       if (contact && !contact.isSaved) npubs.add(contact.npub);
     }
     return [...npubs];
-  }, [content, getNpubMessageContactInfo, isDeleted, isOut, viewModel]);
+  }, [getNpubMessageContactInfo, isDeleted, isOut, viewModel]);
 
   const tokenPill = (
     info: CashuTokenMessageInfo,
@@ -258,65 +186,57 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   };
 
   const inlineSegments = (
-    textContent: string,
+    entities: readonly InlineEntity[],
   ): { readonly segments: ReactNode[]; readonly hasInlinePill: boolean } => {
     const segments: ReactNode[] = [];
     let hasInlinePill = false;
-    let cursor = 0;
-    for (const match of textContent.matchAll(INLINE_ENTITY_PATTERN)) {
-      const text = match[0];
-      const start = match.index;
-      if (start > cursor) segments.push(textContent.slice(cursor, start));
-      const link = normalizeMessageLinkMatch(text);
-      // A share link such as https://linky.fit/cashu/#<token> carries the token itself.
-      const linkToken = link
-        ? getCashuTokenMessageInfo(link.displayText)
-        : null;
-      const npub = MESSAGE_NPUB_PATTERN.test(text)
-        ? normalizeNpubIdentifier(text)
-        : null;
-      if (link && linkToken) {
-        hasInlinePill = true;
-        segments.push(tokenPill(linkToken, `cashu-${start}`, CashuTokenPill));
-        if (link.trailingText) segments.push(link.trailingText);
-      } else if (link) {
-        segments.push(
-          <MessageLink key={`link-${start}`} href={link.url}>
-            {link.displayText}
-          </MessageLink>,
-        );
-        if (link.trailingText) segments.push(link.trailingText);
-      } else if (npub) {
-        const contact = getNpubMessageContactInfo(npub);
+    for (const entity of entities) {
+      if (entity.kind === "text") {
+        segments.push(entity.text);
+      } else if (entity.kind === "link") {
+        // A share link such as https://linky.fit/cashu/#<token> carries the token itself.
+        const linkToken = getCashuTokenMessageInfo(entity.displayText);
+        if (linkToken) {
+          hasInlinePill = true;
+          segments.push(
+            tokenPill(linkToken, `cashu-${entity.start}`, CashuTokenPill),
+          );
+        } else {
+          segments.push(
+            <MessageLink key={`link-${entity.start}`} href={entity.url}>
+              {entity.displayText}
+            </MessageLink>,
+          );
+        }
+        if (entity.trailingText) segments.push(entity.trailingText);
+      } else if (entity.kind === "npub") {
+        const contact = getNpubMessageContactInfo(entity.npub);
         if (contact) hasInlinePill = true;
         segments.push(
           contact ? (
             <ContactPill
-              key={`npub-${start}`}
+              key={`npub-${entity.start}`}
               info={contact}
               onOpen={actions.onOpenNpubContact}
               showAdd={!contact.isSaved}
             />
           ) : (
-            text
+            entity.text
           ),
         );
       } else {
-        const token = getCashuTokenMessageInfo(text);
+        const token = getCashuTokenMessageInfo(entity.text);
         if (token) hasInlinePill = true;
         segments.push(
-          token ? tokenPill(token, `cashu-${start}`, CashuTokenPill) : text,
+          token
+            ? tokenPill(token, `cashu-${entity.start}`, CashuTokenPill)
+            : entity.text,
         );
       }
-      cursor = start + text.length;
     }
-    if (cursor < textContent.length) segments.push(textContent.slice(cursor));
     return { segments, hasInlinePill };
   };
 
-  const timeText = showTime
-    ? `${formatTime(locale, new Date(createdAtSec * 1000))}${message.isEdited ? ` · ${t("chatEdited")}` : ""}${isPending ? ` · ${t("chatPendingShort")}` : ""}`
-    : "";
   const isTextLikeBody =
     !isDeleted &&
     !viewModel.bankPaymentOfferInfo &&
@@ -325,7 +245,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     !viewModel.privateImageInfo &&
     !sharedListing;
   const standalone =
-    isTextLikeBody && isStandaloneCashuTokenMessage(message.content)
+    isTextLikeBody && viewModel.isStandaloneCashuToken
       ? getCashuTokenMessageInfo(message.content)
       : null;
   const isPlainTextBody = isTextLikeBody && !standalone;
@@ -335,14 +255,19 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     contactsGroupAssignment?.messageId === message.id,
   );
   const plainTextParsed = isPlainTextBody
-    ? inlineSegments(message.content)
+    ? inlineSegments(viewModel.inlineEntities)
     : null;
-  const useTimeOverlay = Boolean(
-    plainTextParsed &&
-    !plainTextParsed.hasInlinePill &&
-    !hasTrailingBlock &&
-    (showTime || viewModel.isSeen),
-  );
+  const plainText =
+    plainTextParsed && !plainTextParsed.hasInlinePill && !hasTrailingBlock
+      ? plainTextParsed
+      : null;
+  // A reply quote keeps the time overlaid on a reserve inside its text; other plain text takes the bubble's lean path.
+  const plainSegments =
+    plainText && !viewModel.replyQuoteText ? plainText.segments : null;
+  const useTimeOverlay =
+    plainText !== null &&
+    Boolean(viewModel.replyQuoteText) &&
+    (showTime || viewModel.isSeen);
   const useTimeBelow = Boolean(
     viewModel.paymentRequestInfo ||
     viewModel.bankPaymentOfferInfo ||
@@ -350,10 +275,6 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     sharedListing ||
     hasTrailingBlock ||
     plainTextParsed?.hasInlinePill,
-  );
-
-  const inlineContent = (textContent: string): ReactNode => (
-    <Text userSelect="text">{inlineSegments(textContent).segments}</Text>
   );
 
   const body = (): ReactNode => {
@@ -468,14 +389,14 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     if (viewModel.declineInfo)
       return <Pill label={t("paymentRequestDeclinedMessage")} tone="neutral" />;
     const file = viewModel.privateImageInfo;
-    if (file) {
-      const rumorId = (message.rumorId ?? "").trim() || null;
-      return isPrivatePdfPayload(file) ? (
-        <PrivateFileBubble payload={file} rumorId={rumorId} shown={shown} />
-      ) : (
-        <PrivateImageBubble payload={file} rumorId={rumorId} shown={shown} />
+    if (file)
+      return (
+        <PrivateAttachment
+          payload={file}
+          message={message}
+          shownIds={shownIds}
+        />
       );
-    }
     if (sharedListing)
       return (
         <Stack width="$qr" maxWidth="100%">
@@ -488,13 +409,16 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           {sharedListing.note ? (
             <>
               <Divider marginVertical="$xs" />
-              {inlineContent(sharedListing.note)}
+              <Text userSelect="text">
+                {inlineSegments(viewModel.inlineEntities).segments}
+              </Text>
             </>
           ) : null}
         </Stack>
       );
     if (standalone) return tokenPill(standalone, undefined, CashuTokenAmount);
-    const { segments } = plainTextParsed ?? inlineSegments(message.content);
+    const { segments } =
+      plainTextParsed ?? inlineSegments(viewModel.inlineEntities);
     return (
       <Text
         userSelect="text"
@@ -512,22 +436,6 @@ export const ChatMessageRow = memo(function ChatMessageRow({
 
   // An offer row is the offer's state, not a message to reply to or delete.
   const hasActions = !isDeleted && !viewModel.bankPaymentOfferInfo && !preview;
-  const openLifted = () => {
-    const node = bubble.current;
-    if (Platform.OS === "web" || !node) return actions.onOpenActions(message);
-    liftHaptic();
-    // Measure at the current position right away so the menu lifts in parallel with keyboard dismissal, then re-measure on close so the preview returns where the message settled.
-    const measureReturn: MeasureMessageContextMenuAnchor = (callback) => {
-      const current = bubble.current;
-      if (!current) return callback(null);
-      current.measureInWindow((x, y, width, height) =>
-        callback(width > 0 && height > 0 ? { x, y, width, height } : null),
-      );
-    };
-    node.measureInWindow((x, y, width, height) =>
-      actions.onOpenActions(message, { x, y, width, height }, measureReturn),
-    );
-  };
   const hoverProps =
     hasActions && Platform.OS === "web"
       ? {
@@ -535,15 +443,15 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           onMouseLeave: () => setHovered(false),
           onContextMenu: (event: { preventDefault: () => void }) => {
             event.preventDefault();
-            actions.onOpenActions(message);
+            actions.onOpenActions(message, false);
           },
         }
       : {};
 
   return (
-    <Stack>
-      {showDaySeparator && !preview ? (
-        <DaySeparator label={formatChatDayLabel(createdAtSec * 1000)} />
+    <View style={styles.row}>
+      {daySeparatorLabel !== null && !preview ? (
+        <DaySeparator label={daySeparatorLabel} />
       ) : null}
       {firstUnread && !preview ? (
         <Row testID="chat-unread-divider" gap="$sm" alignItems="center">
@@ -557,129 +465,142 @@ export const ChatMessageRow = memo(function ChatMessageRow({
       {isIdentityChange ? (
         <DaySeparator label={t("chatIdentityChangedNotice")} />
       ) : (
-        <View ref={bubble} style={lifted ? styles.lifted : undefined}>
-          <MessageBubble
-            testID="chat-bubble"
-            data-testid="chat-message"
-            data-direction={isOut ? "out" : "in"}
-            data-seen={viewModel.isSeen ? "true" : undefined}
-            data-pending={isPending ? "true" : undefined}
-            data-message-id={message.id || undefined}
-            data-rumor-id={message.rumorId ?? undefined}
-            data-deleted={isDeleted ? "true" : undefined}
-            direction={isOut ? "outgoing" : "incoming"}
-            groupPosition={groupPosition}
-            pending={isPending}
-            timeBelow={useTimeBelow}
-            timeOverlay={useTimeOverlay}
-            onLongPress={hasActions ? openLifted : undefined}
-            onSwipeReply={
-              hasActions && viewModel.canReplyOrReact
-                ? () => actions.onReply(message)
-                : undefined
-            }
-            onSwipeArm={
-              hasActions && viewModel.canReplyOrReact
-                ? replyArmHaptic
-                : undefined
-            }
-            onGestureStart={hasActions ? actions.onGestureStart : undefined}
-            onGestureEnd={hasActions ? actions.onGestureEnd : undefined}
-            {...hoverProps}
-            accessory={
-              !hasActions || Platform.OS !== "web" ? null : (
-                <Stack opacity={hovered ? 1 : 0}>
-                  <IconButton
-                    icon="Ellipsis"
-                    size="sm"
-                    accessibilityLabel={t("chatMessageActions")}
-                    onPress={() => actions.onOpenActions(message)}
-                  />
-                </Stack>
-              )
-            }
-            time={
-              showTime || viewModel.isSeen ? (
-                <Row gap="$xxs" flexShrink={0}>
-                  {showTime ? (
-                    <Text
-                      variant="caption"
-                      color={isPending ? "$warningText" : "$colorMuted"}
-                    >
-                      {timeText}
-                    </Text>
-                  ) : null}
-                  {viewModel.isSeen ? (
-                    <Stack role="img" aria-label={t("chatSeenShort")}>
-                      <Icon name="CheckCheck" size="sm" color="$colorMuted" />
-                    </Stack>
-                  ) : null}
-                </Row>
-              ) : undefined
-            }
-            footer={
-              viewModel.reactions.length > 0 && !isDeleted ? (
-                <Row testID="message-reactions" gap="$xs" flexWrap="wrap">
-                  {viewModel.reactions.map((reaction) => (
-                    <Chip
-                      key={reaction.emoji}
-                      label={
-                        reaction.count > 1
-                          ? `${reaction.emoji} ${reaction.count}`
-                          : reaction.emoji
-                      }
-                      selected={reaction.reactedByMe}
-                      onPress={() => actions.onReact(message, reaction.emoji)}
-                    />
-                  ))}
-                </Row>
-              ) : null
-            }
-          >
-            {viewModel.replyQuoteText && !isDeleted ? (
-              <Stack
-                testID="chat-reply-quote"
-                borderLeftWidth={border.emphasis}
-                borderColor="$info"
-                paddingLeft="$sm"
-              >
-                <Text variant="caption" color="$colorSubtle" numberOfLines={2}>
-                  {viewModel.replyQuoteText}
-                </Text>
+        <MessageBubble
+          testID="chat-bubble"
+          data-testid="chat-message"
+          data-direction={isOut ? "out" : "in"}
+          data-seen={viewModel.isSeen ? "true" : undefined}
+          data-pending={isPending ? "true" : undefined}
+          data-message-id={message.id || undefined}
+          data-rumor-id={message.rumorId ?? undefined}
+          data-deleted={isDeleted ? "true" : undefined}
+          direction={isOut ? "outgoing" : "incoming"}
+          groupPosition={groupPosition}
+          pending={isPending}
+          plain={plainSegments !== null}
+          textLabel={plainSegments === null ? undefined : message.content}
+          time={timeText}
+          timeTone={isPending ? "warning" : "muted"}
+          seenLabel={viewModel.isSeen ? t("chatSeenShort") : undefined}
+          timeBelow={useTimeBelow}
+          timeOverlay={useTimeOverlay}
+          liftKey={hasActions ? message.id : undefined}
+          onLongPress={
+            hasActions
+              ? () => actions.onOpenActions(message, Platform.OS !== "web")
+              : undefined
+          }
+          onSwipeReply={
+            hasActions && viewModel.canReplyOrReact
+              ? () => actions.onReply(message)
+              : undefined
+          }
+          onSwipeArm={
+            hasActions && viewModel.canReplyOrReact ? replyArmHaptic : undefined
+          }
+          {...hoverProps}
+          accessory={
+            !hasActions || Platform.OS !== "web" ? null : (
+              <Stack opacity={hovered ? 1 : 0}>
+                <IconButton
+                  icon="Ellipsis"
+                  size="sm"
+                  accessibilityLabel={t("chatMessageActions")}
+                  onPress={() => actions.onOpenActions(message, false)}
+                />
               </Stack>
-            ) : null}
-            {body()}
-            {unsavedNpubs.length > 1 ? (
-              <Button
-                size="sm"
-                variant="accent"
-                icon="Plus"
-                alignSelf="flex-start"
-                testID="chat-add-all-contacts"
-                onPress={() =>
-                  actions.onAddNpubContacts(unsavedNpubs, message.id)
-                }
-              >
-                {t("addAllContacts")}
-              </Button>
-            ) : contactsGroupAssignment?.messageId === message.id ? (
-              <MessageContactsGroupPicker
-                assignment={contactsGroupAssignment}
-                t={t}
-              />
-            ) : null}
-            {previewUrl ? (
-              <LinkPreviewCard
-                key={previewUrl}
-                url={previewUrl}
-                shown={shown}
-              />
-            ) : null}
-          </MessageBubble>
-        </View>
+            )
+          }
+          footer={
+            viewModel.reactions.length > 0 && !isDeleted ? (
+              <Row testID="message-reactions" gap="$xs" flexWrap="wrap">
+                {viewModel.reactions.map((reaction) => (
+                  <Chip
+                    key={reaction.emoji}
+                    label={
+                      reaction.count > 1
+                        ? `${reaction.emoji} ${reaction.count}`
+                        : reaction.emoji
+                    }
+                    selected={reaction.reactedByMe}
+                    onPress={() => actions.onReact(message, reaction.emoji)}
+                  />
+                ))}
+              </Row>
+            ) : null
+          }
+        >
+          {plainSegments ?? (
+            <>
+              {viewModel.replyQuoteText && !isDeleted ? (
+                <Stack
+                  testID="chat-reply-quote"
+                  borderLeftWidth={border.emphasis}
+                  borderColor="$info"
+                  paddingLeft="$sm"
+                >
+                  <Text
+                    variant="caption"
+                    color="$colorSubtle"
+                    numberOfLines={2}
+                  >
+                    {viewModel.replyQuoteText}
+                  </Text>
+                </Stack>
+              ) : null}
+              {body()}
+              {unsavedNpubs.length > 1 ? (
+                <Button
+                  size="sm"
+                  variant="accent"
+                  icon="Plus"
+                  alignSelf="flex-start"
+                  testID="chat-add-all-contacts"
+                  onPress={() =>
+                    actions.onAddNpubContacts(unsavedNpubs, message.id)
+                  }
+                >
+                  {t("addAllContacts")}
+                </Button>
+              ) : contactsGroupAssignment?.messageId === message.id ? (
+                <MessageContactsGroupPicker
+                  assignment={contactsGroupAssignment}
+                  t={t}
+                />
+              ) : null}
+              {previewUrl ? (
+                <LinkPreviewCard
+                  key={previewUrl}
+                  url={previewUrl}
+                  messageId={message.id}
+                  shownIds={shownIds}
+                />
+              ) : null}
+            </>
+          )}
+        </MessageBubble>
       )}
-    </Stack>
+    </View>
   );
 });
 
-const styles = StyleSheet.create({ lifted: { opacity: 0 } });
+/** A message's private image or file, which loads once the message was on screen. */
+function PrivateAttachment({
+  payload,
+  message,
+  shownIds,
+}: {
+  readonly payload: PrivateImageMessagePayload;
+  readonly message: LocalNostrMessage;
+  readonly shownIds: MessageIdSet;
+}) {
+  const shown = useMessageIdIn(shownIds, message.id);
+  const rumorId = (message.rumorId ?? "").trim() || null;
+  return isPrivatePdfPayload(payload) ? (
+    <PrivateFileBubble payload={payload} rumorId={rumorId} shown={shown} />
+  ) : (
+    <PrivateImageBubble payload={payload} rumorId={rumorId} shown={shown} />
+  );
+}
+
+const styles = StyleSheet.create({ row: { gap: space.md, minWidth: 0 } });

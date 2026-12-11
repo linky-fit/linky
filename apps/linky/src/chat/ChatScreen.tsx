@@ -1,8 +1,7 @@
 import { decodeNpub } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import { formatChatMessagePreviewText } from "@linky-fit/linky-core/lib/chatMessageDisplay";
 import {
-  buildChatMessageViewModels,
+  createChatMessageViewModelsBuilder,
   type ChatMessageViewModel,
 } from "@linky-fit/linky-core/lib/chatMessageViewModels";
 import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
@@ -10,8 +9,8 @@ import {
   bankPaymentOfferToOpen,
   mergeBankPaymentOffersIntoChatMessages,
 } from "@linky-fit/linky-core/lib/bankPaymentOfferRows";
-import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
+import type { CashuTokenMessageInfo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import type { ContactsNavigate } from "@linky-fit/linky-core/react/contacts/contactsDestination";
 import {
   useOpenContactPay,
@@ -21,12 +20,10 @@ import {
 import { useChatContactById } from "@linky-fit/linky-core/react/contacts/useChatContact";
 import {
   useDisplayContacts,
-  useMentionContacts,
   useNpubMessageContactInfo,
   type ChatSelectedContact,
 } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
-import { useMentionListings } from "@linky-fit/linky-core/react/collaboration/useCollaboration";
-import { MessageId } from "@linky-fit/linksync";
+import { MessageId, type ContactId } from "@linky-fit/linksync";
 import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import {
   useDisplayAmounts,
@@ -34,7 +31,11 @@ import {
 } from "@linky-fit/linky-core/react/displayAmounts";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { useCashuTokenMessageInfo } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
+import {
+  useCashuTokenMessageInfoOf,
+  useWalletBalanceOf,
+  useWalletInventory,
+} from "@linky-fit/linky-core/react/wallet/useWalletInventory";
 import { useMintIcons } from "@linky-fit/linky-core/react/wallet/useMintInfo";
 import { useReceivedSatByRequestId } from "@linky-fit/linky-core/react/wallet/useReceivedSatByRequestId";
 import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
@@ -48,17 +49,11 @@ import {
   messagesLoadedAtom,
   reactionsByMessageIdAtom,
 } from "@linky-fit/linky-core/state/messages/readModel";
-import {
-  currentNpubAtom,
-  currentPubkeyAtom,
-} from "@linky-fit/linky-core/state/session/session";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { payWithCashuEnabledAtom } from "@linky-fit/linky-core/state/wallet/prefs";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import type { MintIcon } from "@linky-fit/linky-core/utils/mint";
 import { FEEDBACK_CONTACT_NPUB } from "@linky-fit/linky-core/utils/constants";
-import {
-  formatChatDayLabel,
-  normalizeLocale,
-} from "@linky-fit/linky-core/utils/formatting";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
@@ -76,23 +71,18 @@ import {
   space,
   Stack,
   Text,
-  VirtualList,
-  type MessageInputHandle,
   type VirtualListHandle,
+  useMessageLift,
   useTourTarget,
-  type MeasureMessageContextMenuAnchor,
-  type MessageContextMenuAnchor,
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
-import { Keyboard, Platform, type ScrollViewProps } from "react-native";
+import { Platform } from "react-native";
+import { useDerivedValue } from "react-native-reanimated";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChatNearbyBanner } from "./ChatNearbyBanner";
 import { AppScreen } from "../navigation/AppScreen";
-import { ChatScrollView, KeyboardSticky } from "../navigation/keyboard";
-import {
-  useKeyboardMoving,
-  useKeyboardRevealSync,
-} from "../navigation/keyboardMotion";
+import { ChatColumn } from "../navigation/keyboard";
+import { useKeyboardMoving } from "../navigation/keyboardMotion";
 import {
   openTab,
   useCurrentRoute,
@@ -104,26 +94,43 @@ import {
 import { routePath, type RouteOf } from "../navigation/routes";
 import { bankPaymentOfferStorage } from "../platform/bankPaymentOfferStorage";
 import { useWalletCommands } from "../wallet/useWalletCommands";
-import { useLoadedBalance } from "../wallet/useBalance";
-import { ChatComposer } from "./ChatComposer";
-import { ChatMessageRow, type ChatRowActions } from "./ChatMessageRow";
-import { useNpubMessageContacts } from "@linky-fit/linky-core/react/contacts/useNpubMessageContacts";
 import {
-  AttachmentMessageActions,
-  MessageActions,
-  type MessageActionsProps,
-} from "./MessageActions";
+  ChatComposerContainer,
+  type ChatCommands,
+} from "./ChatComposerContainer";
+import { ChatMessageList } from "./ChatMessageList";
+import {
+  ChatMessageMenuHost,
+  type ChatMessageMenuHandle,
+} from "./ChatMessageMenuHost";
+import { ChatMessageRow, type ChatRowActions } from "./ChatMessageRow";
+import {
+  createMessageIdSet,
+  createValueStore,
+  useStoreValue,
+  type ValueStore,
+} from "./conversationStores";
+import type { NpubMessageContactInfo } from "./MessagePills";
+import { useNpubMessageContacts } from "@linky-fit/linky-core/react/contacts/useNpubMessageContacts";
 import { useDiagnosticsState } from "../diagnostics/useDiagnosticsState";
 import { useObserveOpenChat } from "./openChat";
-import { useChatActions } from "./useChatActions";
-import { usePickFiles } from "../files/usePickFiles";
-import { stageBrowserFile } from "../platform/pickedFiles";
 
 /** Messages added to the list each time it scrolls near its oldest one. */
 const PAGE_SIZE = 60;
 
 const chatIdOf = (id: string) => id;
-const keyOfRow = (viewModel: ChatMessageViewModel) => viewModel.message.id;
+
+// Rows that show no token or npub get lookups that never change, so wallet and contact updates skip them.
+const noTokenInfo = (): CashuTokenMessageInfo | null => null;
+const noContactInfo = (): NpubMessageContactInfo | null => null;
+const NO_MINT_ICON: MintIcon = {
+  failed: false,
+  host: null,
+  origin: null,
+  url: null,
+};
+const noMintIcon = (): MintIcon => NO_MINT_ICON;
+const plainAmount = (amount: number): string => String(amount);
 
 /** The conversation ids the device knows: saved contacts, unknown senders and peers opened from a search. */
 const useKnownChatIds = (): ReadonlyArray<string> | null => {
@@ -200,7 +207,6 @@ function ConversationBody({
   readonly contact: ChatSelectedContact;
   readonly onViewableKeysChange: (keys: ReadonlyArray<string>) => void;
 }) {
-  const editTarget = useTourTarget("contact-edit");
   const { lang, t } = useTranslation();
   const { push, replace } = useNavigate();
   const tabsAtBottom = useTabsAtBottom();
@@ -208,10 +214,12 @@ function ConversationBody({
   const { allowedDisplayCurrencies, cycleDisplayCurrency } =
     useDisplayCurrencyCycle();
   const { getMintIconUrl, markMintIconFailed } = useMintIcons();
-  const getCashuTokenMessageInfo = useCashuTokenMessageInfo();
+  const inventory = useWalletInventory();
+  const { config } = useAtomValue(platformAtom);
+  const walletBalance = useWalletBalanceOf(inventory, config.mainMintUrl);
+  const balance = inventory.loaded ? walletBalance : null;
+  const getCashuTokenMessageInfo = useCashuTokenMessageInfoOf(inventory);
   const getNpubMessageContactInfo = useNpubMessageContactInfo();
-  const mentionContacts = useMentionContacts();
-  const mentionListings = useMentionListings();
   const receivedSatByRequestId = useReceivedSatByRequestId();
   const reactionsByMessageId = useAtomValue(reactionsByMessageIdAtom);
   const chatMessages = useAtomValue(chatMessagesAtom(chatId));
@@ -226,44 +234,25 @@ function ConversationBody({
       : mergeBankPaymentOffersIntoChatMessages(chatMessages, offers);
   }, [bankPaymentOfferMessages, chatId, chatMessages]);
   const ownPubkey = useAtomValue(currentPubkeyAtom);
-  const ownNpub = useAtomValue(currentNpubAtom);
   const payWithCashuEnabled = useAtomValue(payWithCashuEnabledAtom);
-  const balance = useLoadedBalance();
   const walletCommands = useWalletCommands();
   const contacts = useAtomValue(contactsAtom);
   const list = useRef<VirtualListHandle>(null);
-  const composerInput = useRef<MessageInputHandle>(null);
-  const androidInsetTop = useRef(0);
-  const [touchHeld, setTouchHeld] = useState(false);
-  const { progress: headerOpenProgress, arm: armHeaderReveal } =
-    useKeyboardRevealSync();
-  const handleContentInsetTopChange = useCallback((top: number) => {
-    androidInsetTop.current = top;
-  }, []);
-  const renderChatScrollView = useCallback(
-    (props: ScrollViewProps) => (
-      <ChatScrollView
-        {...props}
-        onContentInsetTopChange={handleContentInsetTopChange}
-        touchHeld={touchHeld}
-      />
-    ),
-    [handleContentInsetTopChange, touchHeld],
+  const commands = useRef<ChatCommands>(null);
+  const menu = useRef<ChatMessageMenuHandle>(null);
+  const lift = useMessageLift();
+  // Only a menu on screen holds the list: a hold whose message went away before its menu opened leaves `active` set.
+  const menuShown = useDerivedValue(
+    () => lift.active.get() && lift.progress.get() > 0,
+  );
+  const [shownIds] = useState(createMessageIdSet);
+  const [away] = useState(() => createValueStore(false));
+  const [buildViewModels] = useState(createChatMessageViewModelsBuilder);
+  const setFrameOffset = useCallback(
+    (insetTop: number) => lift.frameOffsetY.set(-insetTop),
+    [lift],
   );
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  const [away, setAway] = useState(false);
-  // Android reports the keyboard's padding as scroll while it animates, which reads as scrolled away.
-  const keyboardMoving = useKeyboardMoving();
-  const [actionsFor, setActionsFor] = useState<{
-    readonly viewModel: ChatMessageViewModel;
-    /** Where the long-pressed message sat, while its lifted menu is up. */
-    readonly anchor: MessageContextMenuAnchor | null;
-    /** Re-measures the message right before closing, in case keyboard dismissal moved it. */
-    readonly measureReturnAnchor?: MeasureMessageContextMenuAnchor | undefined;
-    /** The lifted copy covers the message, which leaves its own place. */
-    readonly covered: boolean;
-    readonly catalogOpen: boolean;
-  } | null>(null);
   const [confirmBlock, setConfirmBlock] = useState(false);
 
   const navigate = useCallback<ContactsNavigate>(
@@ -293,25 +282,12 @@ function ConversationBody({
     () => list.current?.scrollToStart({ animated: false }),
     [],
   );
-  const actions = useChatActions(chatId, contact, chatMessages, scrollToLatest);
-  const { composer } = actions;
-  const [shownIds, setShownIds] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
   const observeViewableKeys = useCallback(
     (keys: ReadonlyArray<string>) => {
       onViewableKeysChange(keys);
-      setShownIds((shown) =>
-        keys.every((key) => shown.has(key))
-          ? shown
-          : new Set([...shown, ...keys]),
-      );
+      shownIds.add(keys);
     },
-    [onViewableKeysChange],
-  );
-  const pickAttachments = usePickFiles(
-    { title: t("chatImageAttach"), multiple: true, accept: "imagesAndPdf" },
-    actions.attachments.add,
+    [onViewableKeysChange, shownIds],
   );
 
   // The cursor as the conversation opened, so the divider stays where the unread messages began.
@@ -326,15 +302,17 @@ function ConversationBody({
   const isUnknown = contact.isUnknownContact === true;
   const ln = (contact.lnAddress ?? "").trim();
   const cashuBalance = balance?.cashuBalance ?? 0;
+  const cashuIsBusy = balance?.cashuIsBusy ?? false;
   const viewModels = useMemo(
     () =>
-      buildChatMessageViewModels({
+      buildViewModels({
         bankPaymentOfferMessages,
         cashuBalanceAfterMelt: balance?.cashuBalanceAfterMelt ?? 0,
-        cashuIsBusy: balance?.cashuIsBusy ?? false,
+        cashuIsBusy,
         chatMessages: conversation,
         chatOwnPubkeyHex: ownPubkey,
         formatDisplayedAmountText,
+        lang,
         peerSeenSinceSec: contact.chatPeerSeenSinceSec ?? 0,
         peerSeenUpToSec: contact.chatPeerSeenAtSec ?? 0,
         reactionsByMessageId,
@@ -344,12 +322,14 @@ function ConversationBody({
       }),
     [
       balance?.cashuBalanceAfterMelt,
-      balance?.cashuIsBusy,
       bankPaymentOfferMessages,
+      buildViewModels,
+      cashuIsBusy,
       contact.chatPeerSeenAtSec,
-      conversation,
       contact.chatPeerSeenSinceSec,
+      conversation,
       formatDisplayedAmountText,
+      lang,
       ownPubkey,
       reactionsByMessageId,
       receivedSatByRequestId,
@@ -370,34 +350,9 @@ function ConversationBody({
   );
   const rows = useMemo(() => [...viewModels].reverse(), [viewModels]);
 
-  const locale = normalizeLocale(lang);
-  const dayLabel = useCallback(
-    (ms: number) => formatChatDayLabel(ms, lang, t),
-    [lang, t],
-  );
   const canCycleUnit = allowedDisplayCurrencies.length > 1;
-  const startReply = useCallback(
-    (message: LocalNostrMessage) => {
-      armHeaderReveal();
-      composerInput.current?.focus();
-      composer.onReplyToChatMessage(message);
-    },
-    [armHeaderReveal, composer],
-  );
-  const startEdit = useCallback(
-    (message: LocalNostrMessage) => {
-      armHeaderReveal();
-      composerInput.current?.focus();
-      composer.onEditChatMessage(message);
-    },
-    [armHeaderReveal, composer],
-  );
   // Rows keep one set of actions, so a row re-renders only when what it shows changes.
   const latest = useLatest({
-    viewModels,
-    react: actions.react,
-    reply: startReply,
-    decline: actions.declinePaymentRequest,
     openNpubContact,
     addNpubMessageContacts,
     cycleDisplayCurrency,
@@ -407,37 +362,10 @@ function ConversationBody({
   });
   const rowActions = useMemo<ChatRowActions>(
     () => ({
-      onOpenActions: (message: LocalNostrMessage, anchor, measureReturn) => {
-        const viewModel = latest.current.viewModels.find(
-          (candidate) => candidate.message.id === message.id,
-        );
-        if (!viewModel) return;
-        // On Android, KeyboardChatScrollView shifts the inverted list via native translationY outside measureInWindow; subtract its live inset so the lifted preview matches the bubble's visual position.
-        const adjustAnchor = (
-          raw: MessageContextMenuAnchor | null | undefined,
-        ): MessageContextMenuAnchor | null =>
-          raw
-            ? Platform.OS === "android"
-              ? { ...raw, y: raw.y - androidInsetTop.current }
-              : raw
-            : null;
-        // For the bottom sheet, dismiss the keyboard right away; for the lifted menu, dismiss once it mounts in `cover` so the keyboard never hides ahead of the blur.
-        if (!anchor) Keyboard.dismiss();
-        setActionsFor({
-          viewModel,
-          anchor: adjustAnchor(anchor),
-          measureReturnAnchor: measureReturn
-            ? (callback) =>
-                measureReturn((live) => callback(adjustAnchor(live)))
-            : undefined,
-          covered: false,
-          catalogOpen: false,
-        });
-      },
-      onReact: (message, emoji) => latest.current.react(message, emoji),
-      onReply: (message) => latest.current.reply(message),
-      onGestureStart: () => setTouchHeld(true),
-      onGestureEnd: () => setTouchHeld(false),
+      onOpenActions: (message, lifted) =>
+        menu.current?.open(message.id, lifted),
+      onReact: (message, emoji) => commands.current?.react(message, emoji),
+      onReply: (message) => commands.current?.reply(message),
       onOpenNpubContact: (npub) => latest.current.openNpubContact(npub),
       onAddNpubContacts: (npubs, messageId) =>
         latest.current.addNpubMessageContacts(npubs, messageId),
@@ -450,7 +378,7 @@ function ConversationBody({
           .walletCommands?.()
           .payChatPaymentRequest(message, request),
       onDeclinePaymentRequest: (message) =>
-        void latest.current.decline(message),
+        void commands.current?.declinePaymentRequest(message),
       onOpenBankPaymentOffer: (message, offer) => {
         bankPaymentOfferStorage.setBankPaymentOfferMinimized(
           message.contactId,
@@ -495,54 +423,34 @@ function ConversationBody({
     if (offerId) push({ kind: "bankPaymentOffer", id: chatId, offerId });
   }, [bankPaymentOfferMessages, chatId, isUnknown, onTop, push]);
 
-  const replyPreviewText = useMemo(() => {
-    const reply = composer.replyContext;
-    if (reply?.replyToContent)
-      return formatChatMessagePreviewText({
-        content: reply.replyToContent,
-        formatDisplayedAmountText,
-        t,
-      });
-    if (!reply?.replyToId) return "";
-    const replied = chatMessages.find(
-      (message) => (message.rumorId ?? "").trim() === reply.replyToId,
-    );
-    return formatChatMessagePreviewText({
-      content: replied?.content ?? "",
-      deleted: replied ? isDeletedMessage(replied) : false,
-      direction: replied?.direction ?? null,
-      formatDisplayedAmountText,
-      t,
-    });
-  }, [chatMessages, composer.replyContext, formatDisplayedAmountText, t]);
-
-  const pictures = useNostrPictureByNpub();
   const name = (contact.name ?? "").trim();
   const savedId = isUnknown ? null : contacts.find((c) => c.id === chatId)?.id;
   const canPay =
     !isUnknown && (Boolean(ln) || (payWithCashuEnabled && Boolean(npub)));
   const canStartPay = Boolean(ln || npub) && cashuBalance > 0;
   const hasRecipient = Boolean(npub || hasUnknownPubkey);
+  const payment = useMemo(
+    () => ({
+      canPay,
+      canRequest: !isUnknown && hasRecipient,
+      canStartPay,
+      busy: cashuIsBusy,
+      isFeedbackContact: npub === FEEDBACK_CONTACT_NPUB,
+      pay: () => openContactPay(chatId, true),
+      request: () => openContactPay(chatId, true, "request"),
+    }),
+    [
+      canPay,
+      canStartPay,
+      cashuIsBusy,
+      chatId,
+      hasRecipient,
+      isUnknown,
+      npub,
+      openContactPay,
+    ],
+  );
 
-  const closeActions = useCallback(() => setActionsFor(null), []);
-  const openCatalog = useCallback(
-    () =>
-      setActionsFor(
-        (open) => open && { ...open, anchor: null, catalogOpen: true },
-      ),
-    [],
-  );
-  const cover = useCallback(() => {
-    Keyboard.dismiss();
-    setActionsFor((open) => open && { ...open, covered: true });
-  }, []);
-  const uncover = useCallback(
-    () => setActionsFor((open) => open && { ...open, covered: false }),
-    [],
-  );
-  const selected = actionsFor?.viewModel ?? null;
-  const liftedId =
-    actionsFor?.anchor && actionsFor.covered ? selected?.message.id : undefined;
   const conversationLength = conversation.length;
   const handleEndReached = useCallback(
     () =>
@@ -552,320 +460,269 @@ function ConversationBody({
     [conversationLength],
   );
   const emptyList = useMemo(() => <EmptyState title={t("chatEmpty")} />, [t]);
-  const cashuIsBusy = balance?.cashuIsBusy ?? false;
   const settleBankPaymentOfferDisabled = balance?.cashuIsBusy ?? true;
   const renderMessageRow = useCallback(
-    (viewModel: ChatMessageViewModel, preview = false) => (
-      <ChatMessageRow
-        viewModel={viewModel}
-        firstUnread={viewModel.message.id === firstUnreadId}
-        locale={locale}
-        t={t}
-        formatChatDayLabel={dayLabel}
-        formatDisplayedAmountText={formatDisplayedAmountText}
-        getCashuTokenMessageInfo={getCashuTokenMessageInfo}
-        getMintIconUrl={getMintIconUrl}
-        getNpubMessageContactInfo={getNpubMessageContactInfo}
-        canOpenBankPaymentOfferDetails={!isUnknown}
-        settleBankPaymentOfferDisabled={settleBankPaymentOfferDisabled}
-        payPaymentRequestBusy={
-          viewModel.paymentRequestInfo !== null && cashuIsBusy
-        }
-        actions={rowActions}
-        contactsGroupAssignment={
-          contactsGroupAssignment?.messageId === viewModel.message.id
-            ? contactsGroupAssignment
-            : null
-        }
-        shown={shownIds.has(viewModel.message.id)}
-        lifted={!preview && viewModel.message.id === liftedId}
-        preview={preview}
-      />
-    ),
+    (viewModel: ChatMessageViewModel, preview = false) => {
+      const showsAmounts =
+        viewModel.hasCashuText ||
+        viewModel.paymentRequestInfo !== null ||
+        viewModel.bankPaymentOfferInfo !== null;
+      return (
+        <ChatMessageRow
+          viewModel={viewModel}
+          firstUnread={viewModel.message.id === firstUnreadId}
+          t={t}
+          formatDisplayedAmountText={
+            showsAmounts ? formatDisplayedAmountText : plainAmount
+          }
+          getCashuTokenMessageInfo={
+            viewModel.hasCashuText ? getCashuTokenMessageInfo : noTokenInfo
+          }
+          getMintIconUrl={viewModel.hasCashuText ? getMintIconUrl : noMintIcon}
+          getNpubMessageContactInfo={
+            viewModel.hasNpubText ? getNpubMessageContactInfo : noContactInfo
+          }
+          canOpenBankPaymentOfferDetails={!isUnknown}
+          settleBankPaymentOfferDisabled={
+            viewModel.bankPaymentOfferInfo !== null &&
+            settleBankPaymentOfferDisabled
+          }
+          payPaymentRequestBusy={
+            viewModel.paymentRequestInfo !== null && cashuIsBusy
+          }
+          actions={rowActions}
+          contactsGroupAssignment={
+            contactsGroupAssignment?.messageId === viewModel.message.id
+              ? contactsGroupAssignment
+              : null
+          }
+          shownIds={shownIds}
+          preview={preview}
+        />
+      );
+    },
     [
       cashuIsBusy,
       contactsGroupAssignment,
-      dayLabel,
       firstUnreadId,
       formatDisplayedAmountText,
       getCashuTokenMessageInfo,
       getMintIconUrl,
       getNpubMessageContactInfo,
       isUnknown,
-      liftedId,
-      locale,
       rowActions,
       settleBankPaymentOfferDisabled,
       shownIds,
       t,
     ],
   );
+  const renderPreview = useCallback(
+    (viewModel: ChatMessageViewModel) => renderMessageRow(viewModel, true),
+    [renderMessageRow],
+  );
+  const scrollToStart = useCallback(() => list.current?.scrollToStart(), []);
 
   return (
-    <AppScreen
-      route={route}
-      fill
-      ownsKeyboard
-      onBack={undefined}
-      content={
-        <Pressable
-          gap="$sm"
-          flexShrink={1}
-          testID="open-contact"
-          aria-label={savedId ? t("contact") : t("messagesTitle")}
-          disabled={!savedId}
-          onPress={() => {
-            if (savedId) push({ kind: "contact", id: savedId });
-          }}
-        >
-          <Avatar
-            name={name}
-            uri={contactPictureUrl(npub ?? "", pictures) ?? undefined}
-            size="sm"
-          />
-          <Text variant="title" color="$colorStrong" numberOfLines={1}>
-            {name || t("messagesTitle")}
-          </Text>
-        </Pressable>
-      }
-      trailing={
-        savedId ? (
-          <IconButton
-            icon="Pencil"
-            size="sm"
-            accessibilityLabel={t("edit")}
-            testID="chat-edit-contact"
-            ref={editTarget}
-            onPress={() => push({ kind: "contactEdit", id: savedId })}
-          />
-        ) : null
-      }
+    <ChatMessageMenuHost
+      ref={menu}
+      lift={lift}
+      viewModels={viewModels}
+      commands={commands}
+      renderPreview={renderPreview}
     >
-      <Stack testID="chat-panel" flex={1} minHeight={0} gap="$none">
-        <ChatNearbyBanner npub={npub || null} />
-        {isUnknown ? (
-          <Stack paddingHorizontal="$xl" paddingTop="$sm">
-            <Notice
-              tone="accent"
-              icon="Info"
-              title={t("chatUnknownContactWarning")}
-              description={
-                <Row gap="$sm" paddingTop="$xs">
-                  <Button
-                    flex={1}
-                    testID="chat-unknown-add"
-                    onPress={() => void addUnknownContactFromChat()}
-                  >
-                    {t("addContact")}
-                  </Button>
-                  <Button
-                    flex={1}
-                    variant="secondary"
-                    testID="chat-unknown-block"
-                    onPress={() => setConfirmBlock(true)}
-                  >
-                    {t("blockContact")}
-                  </Button>
-                </Row>
-              }
-            />
-          </Stack>
-        ) : null}
-        {!hasRecipient ? (
-          <Stack paddingHorizontal="$xl" paddingTop="$sm">
-            <Notice tone="accent" title={t("chatMissingContactNpub")} />
-          </Stack>
-        ) : null}
-        <Stack flex={1} minHeight={0} position="relative">
-          <VirtualList
-            ref={list}
-            testID="chat-messages"
-            inverted
-            gap="xxs"
-            gutter="lg"
-            data={rows}
-            keyOf={keyOfRow}
-            renderScrollComponent={renderChatScrollView}
-            onEndReached={handleEndReached}
-            onAwayFromStartChange={setAway}
-            onViewableKeysChange={observeViewableKeys}
-            empty={emptyList}
-            renderItem={renderMessageRow}
-          />
-        </Stack>
-        <KeyboardSticky>
-          {away && !keyboardMoving ? (
-            <Stack
-              position="absolute"
-              right="$lg"
-              top="$none"
-              y={-(size.control + space.md)}
-              zIndex="$sticky"
-            >
-              <IconButton
-                icon="ChevronDown"
-                variant="secondary"
-                accessibilityLabel={t("chatScrollToLatest")}
-                testID="chat-scroll-latest"
-                boxShadow={shadow.raised}
-                onPress={() => list.current?.scrollToStart()}
+      <AppScreen
+        route={route}
+        fill
+        ownsKeyboard
+        onBack={undefined}
+        content={<ChatTitle name={name} npub={npub} savedId={savedId} />}
+        trailing={savedId ? <ChatEditContactButton savedId={savedId} /> : null}
+      >
+        <Stack testID="chat-panel" flex={1} minHeight={0} gap="$none">
+          <ChatNearbyBanner npub={npub || null} />
+          {isUnknown ? (
+            <Stack paddingHorizontal="$xl" paddingTop="$sm">
+              <Notice
+                tone="accent"
+                icon="Info"
+                title={t("chatUnknownContactWarning")}
+                description={
+                  <Row gap="$sm" paddingTop="$xs">
+                    <Button
+                      flex={1}
+                      testID="chat-unknown-add"
+                      onPress={() => void addUnknownContactFromChat()}
+                    >
+                      {t("addContact")}
+                    </Button>
+                    <Button
+                      flex={1}
+                      variant="secondary"
+                      testID="chat-unknown-block"
+                      onPress={() => setConfirmBlock(true)}
+                    >
+                      {t("blockContact")}
+                    </Button>
+                  </Row>
+                }
               />
             </Stack>
           ) : null}
-          <ChatComposer
-            draft={composer.text}
-            setDraft={composer.setText}
-            sendBusy={actions.chatSendIsBusy}
-            onSend={actions.send}
-            canSend={
-              hasRecipient &&
-              !actions.chatSendIsBusy &&
-              (Boolean(composer.text.trim()) ||
-                ((actions.listing.attached !== null ||
-                  actions.attachments.files.length > 0) &&
-                  !composer.editContext))
+          {!hasRecipient ? (
+            <Stack paddingHorizontal="$xl" paddingTop="$sm">
+              <Notice tone="accent" title={t("chatMissingContactNpub")} />
+            </Stack>
+          ) : null}
+          <ChatColumn
+            list={
+              <Stack flex={1} minHeight={0} position="relative">
+                <ChatMessageList
+                  listRef={list}
+                  rows={rows}
+                  renderRow={renderMessageRow}
+                  empty={emptyList}
+                  onEndReached={handleEndReached}
+                  onAwayFromStartChange={away.set}
+                  onViewableKeysChange={observeViewableKeys}
+                  onContentInsetTopChange={
+                    Platform.OS === "android" ? setFrameOffset : undefined
+                  }
+                  freeze={menuShown}
+                />
+              </Stack>
             }
-            replyContext={composer.replyContext}
-            replyPreviewText={replyPreviewText}
-            onCancelReply={composer.onCancelReply}
-            editContext={composer.editContext}
-            onCancelEdit={composer.onCancelEdit}
-            mentionContacts={mentionContacts}
-            ownNpub={ownNpub}
-            listing={{
-              attached: actions.listing.attached,
-              mentionable: mentionListings,
-              attach: actions.listing.attach,
-              clear: actions.listing.clear,
-            }}
-            payment={{
-              canPay,
-              canRequest: !isUnknown && hasRecipient,
-              canStartPay,
-              busy: balance?.cashuIsBusy ?? false,
-              isFeedbackContact: npub === FEEDBACK_CONTACT_NPUB,
-              pay: () => openContactPay(chatId, true),
-              request: () => openContactPay(chatId, true, "request"),
-            }}
-            attachments={{
-              files: actions.attachments.files,
-              canAttach: hasRecipient && !composer.editContext,
-              add: pickAttachments.pick,
-              remove: actions.attachments.remove,
-              paste: (files) =>
-                actions.attachments.add(files.map(stageBrowserFile)),
-            }}
-            getCashuTokenMessageInfo={getCashuTokenMessageInfo}
-            getMintIconUrl={getMintIconUrl}
-            getNpubMessageContactInfo={getNpubMessageContactInfo}
-            inputRef={composerInput}
-            headerOpenProgress={headerOpenProgress}
+            composer={
+              <>
+                <ScrollToLatestButton away={away} onPress={scrollToStart} />
+                <ChatComposerContainer
+                  chatId={chatId}
+                  contact={contact}
+                  chatMessages={chatMessages}
+                  hasRecipient={hasRecipient}
+                  formatDisplayedAmountText={formatDisplayedAmountText}
+                  onSent={scrollToLatest}
+                  commandsRef={commands}
+                  payment={payment}
+                  getCashuTokenMessageInfo={getCashuTokenMessageInfo}
+                  getMintIconUrl={getMintIconUrl}
+                  getNpubMessageContactInfo={getNpubMessageContactInfo}
+                />
+              </>
+            }
           />
-        </KeyboardSticky>
-      </Stack>
-      {pickAttachments.sheet}
-      {actionsFor && selected ? (
-        <SelectedMessageActions
-          viewModel={selected}
-          lifted={
-            actionsFor.anchor && {
-              anchor: actionsFor.anchor,
-              measureReturnAnchor: actionsFor.measureReturnAnchor,
-              outgoing: selected.message.direction === "out",
-              preview: renderMessageRow(selected, true),
-            }
+        </Stack>
+        <Dialog
+          open={confirmBlock}
+          onOpenChange={setConfirmBlock}
+          title={t("chatUnknownContactBlockConfirm")}
+          actions={
+            <>
+              <Button
+                variant="danger"
+                testID="chat-unknown-block-confirm"
+                onPress={() => {
+                  setConfirmBlock(false);
+                  commands.current?.clearDraft();
+                  void blockUnknownContactFromChat();
+                }}
+              >
+                {t("blockContact")}
+              </Button>
+              <Button
+                variant="secondary"
+                onPress={() => setConfirmBlock(false)}
+              >
+                {t("cancel")}
+              </Button>
+            </>
           }
-          catalogOpen={actionsFor.catalogOpen}
-          onOpenCatalog={openCatalog}
-          onLift={cover}
-          onReleaseLift={uncover}
-          onClose={closeActions}
-          actions={actions}
-          onEdit={startEdit}
-          onReply={startReply}
         />
-      ) : null}
-      <Dialog
-        open={confirmBlock}
-        onOpenChange={setConfirmBlock}
-        title={t("chatUnknownContactBlockConfirm")}
-        actions={
-          <>
-            <Button
-              variant="danger"
-              testID="chat-unknown-block-confirm"
-              onPress={() => {
-                setConfirmBlock(false);
-                composer.clear();
-                void blockUnknownContactFromChat();
-              }}
-            >
-              {t("blockContact")}
-            </Button>
-            <Button variant="secondary" onPress={() => setConfirmBlock(false)}>
-              {t("cancel")}
-            </Button>
-          </>
-        }
-      />
-    </AppScreen>
+      </AppScreen>
+    </ChatMessageMenuHost>
   );
 }
 
-/** The open actions of one message, with an attachment's save and share when it holds one. */
-function SelectedMessageActions({
-  viewModel,
-  lifted,
-  catalogOpen,
-  onOpenCatalog,
-  onLift,
-  onReleaseLift,
-  onClose,
-  actions,
-  onEdit,
-  onReply,
-}: Pick<
-  MessageActionsProps,
-  | "lifted"
-  | "catalogOpen"
-  | "onOpenCatalog"
-  | "onLift"
-  | "onReleaseLift"
-  | "onClose"
-> & {
-  readonly viewModel: ChatMessageViewModel;
-  readonly actions: ReturnType<typeof useChatActions>;
-  readonly onEdit: (message: LocalNostrMessage) => void;
-  readonly onReply: (message: LocalNostrMessage) => void;
+/** The peer's avatar and name in the top bar, opening a saved contact. */
+function ChatTitle({
+  name,
+  npub,
+  savedId,
+}: {
+  readonly name: string;
+  readonly npub: string | null;
+  readonly savedId: ContactId | null | undefined;
 }) {
-  const { message, privateImageInfo } = viewModel;
-  const props = {
-    canCopy: !privateImageInfo,
-    canDelete: viewModel.canDelete,
-    canEdit: viewModel.canEdit,
-    canReplyOrReact: viewModel.canReplyOrReact,
-    reactedWith: viewModel.reactions
-      .filter((reaction) => reaction.reactedByMe)
-      .map((reaction) => reaction.emoji),
-    lifted,
-    catalogOpen,
-    onOpenCatalog,
-    onLift,
-    onReleaseLift,
-    onClose,
-    onCopy: () => actions.copy(message),
-    onDelete: () => void actions.deleteMessage(message),
-    onEdit: () => onEdit(message),
-    onReact: (emoji: string) => actions.react(message, emoji),
-    onReply: () => onReply(message),
-  };
-  return privateImageInfo ? (
-    <AttachmentMessageActions
-      {...props}
-      payload={privateImageInfo}
-      rumorId={(message.rumorId ?? "").trim() || null}
+  const { t } = useTranslation();
+  const pictures = useNostrPictureByNpub();
+  const { push } = useNavigate();
+  return (
+    <Pressable
+      gap="$sm"
+      flexShrink={1}
+      testID="open-contact"
+      aria-label={savedId ? t("contact") : t("messagesTitle")}
+      disabled={!savedId}
+      onPress={() => {
+        if (savedId) push({ kind: "contact", id: savedId });
+      }}
+    >
+      <Avatar
+        name={name}
+        uri={contactPictureUrl(npub ?? "", pictures) ?? undefined}
+        size="sm"
+      />
+      <Text variant="title" color="$colorStrong" numberOfLines={1}>
+        {name || t("messagesTitle")}
+      </Text>
+    </Pressable>
+  );
+}
+
+function ChatEditContactButton({ savedId }: { readonly savedId: ContactId }) {
+  const { t } = useTranslation();
+  const { push } = useNavigate();
+  const editTarget = useTourTarget("contact-edit");
+  return (
+    <IconButton
+      icon="Pencil"
+      size="sm"
+      accessibilityLabel={t("edit")}
+      testID="chat-edit-contact"
+      ref={editTarget}
+      onPress={() => push({ kind: "contactEdit", id: savedId })}
     />
-  ) : (
-    <MessageActions {...props} />
+  );
+}
+
+/** Scrolls back to the newest message once the list is scrolled away from it. */
+function ScrollToLatestButton({
+  away,
+  onPress,
+}: {
+  readonly away: ValueStore<boolean>;
+  readonly onPress: () => void;
+}) {
+  const { t } = useTranslation();
+  const isAway = useStoreValue(away);
+  // Android reports the keyboard's padding as scroll while it animates, which reads as scrolled away.
+  const keyboardMoving = useKeyboardMoving();
+  if (!isAway || keyboardMoving) return null;
+  return (
+    <Stack
+      position="absolute"
+      right="$lg"
+      top="$none"
+      y={-(size.control + space.md)}
+      zIndex="$sticky"
+    >
+      <IconButton
+        icon="ChevronDown"
+        variant="secondary"
+        accessibilityLabel={t("chatScrollToLatest")}
+        testID="chat-scroll-latest"
+        boxShadow={shadow.raised}
+        onPress={onPress}
+      />
+    </Stack>
   );
 }

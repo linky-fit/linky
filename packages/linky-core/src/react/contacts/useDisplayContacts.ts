@@ -176,13 +176,13 @@ export const useNpubMessageContactInfo = () => {
   );
 };
 
-/** The contacts a message can mention, with their groups and offered currencies. */
-export const useMentionContacts = () => {
+/** The contacts a message can mention, with their groups and offered currencies; none while not `enabled`, which skips the work. */
+export const useMentionContacts = (enabled: boolean) => {
   const contacts = useContacts();
   const currenciesOf = useProxyPaymentCurrenciesOf();
   return React.useMemo(
     () =>
-      contacts.flatMap((contact) => {
+      (enabled ? contacts : []).flatMap((contact) => {
         const name = (contact.name ?? "").trim();
         const npub = normalizeNpubIdentifier(contact.npub ?? "");
         if (!name || !npub) return [];
@@ -198,7 +198,7 @@ export const useMentionContacts = () => {
           },
         ];
       }),
-    [contacts, currenciesOf],
+    [contacts, currenciesOf, enabled],
   );
 };
 

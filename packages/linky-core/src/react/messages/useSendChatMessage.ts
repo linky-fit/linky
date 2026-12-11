@@ -18,7 +18,7 @@ import { Cause, Result, Exit, Schema } from "effect";
 import React from "react";
 import { diag, msSince } from "../../diagnostics/diagnosticsLog";
 import { reportAppLog } from "../../inspector/appLog";
-import { nowSeconds } from "../../utils/time";
+import { nextFrame, nowSeconds } from "../../utils/time";
 import { makeLocalId } from "../../utils/validation";
 import {
   chatAttachmentErrorKey,
@@ -160,7 +160,41 @@ export const useSendChatMessage = <
       const startedAt = performance.now();
       diag("send.start", { contact: String(selectedContact.id) });
 
+      const activeReplyContext =
+        options?.replyContext ?? readReplyContext() ?? replyContext ?? null;
+      const activeReplyToId = (activeReplyContext?.replyToId ?? "").trim();
+      const clearDraft = options?.clearDraft !== false;
+      const clearReply =
+        (options?.clearReplyContext ?? clearDraft) && activeReplyToId !== "";
+      // The draft and the reply leave the composer at the tap and come back unless the message gets stored; whatever was typed or picked since stays.
+      let draftTaken = false;
+      let replyTaken = false;
+      if (clearDraft)
+        setChatDraft((current) => {
+          draftTaken = chatDraft !== "" && current === chatDraft;
+          return draftTaken ? "" : current;
+        });
+      if (clearReply)
+        setReplyContext((previous) => {
+          replyTaken = (previous?.replyToId ?? "").trim() === activeReplyToId;
+          return replyTaken ? null : previous;
+        });
+      const giveBack = () => {
+        if (clearDraft)
+          setChatDraft((current) => {
+            if (!draftTaken) return current;
+            return current.trim() ? `${chatDraft}\n${current}` : chatDraft;
+          });
+        if (clearReply)
+          setReplyContext((previous) =>
+            replyTaken && previous === null ? activeReplyContext : previous,
+          );
+      };
+      let stored = false;
+
       try {
+        // The emptied composer paints and starts its animations before the send's work takes the thread.
+        if (draftTaken || replyTaken) await nextFrame();
         const identity = await resolveNostrChatIdentity(
           currentNsec,
           selectedContact,
@@ -177,9 +211,6 @@ export const useSendChatMessage = <
             ? await privateImages.upload(imageFile, { privateKey: privBytes })
             : null;
         const messageContent = image ? privateImageMessageContent(image) : text;
-        const activeReplyContext =
-          options?.replyContext ?? readReplyContext() ?? replyContext ?? null;
-        const activeReplyToId = (activeReplyContext?.replyToId ?? "").trim();
         const replyTo = isRumorId(activeReplyToId)
           ? activeReplyToId
           : undefined;
@@ -187,13 +218,6 @@ export const useSendChatMessage = <
           (activeReplyContext?.rootMessageId ?? "").trim() || replyTo;
         const root =
           replyTo !== undefined && isRumorId(rootId) ? rootId : undefined;
-        const clearReplyContextIfCurrent = () => {
-          if (!activeReplyToId) return;
-          setReplyContext((previous) => {
-            const previousReplyToId = (previous?.replyToId ?? "").trim();
-            return previousReplyToId === activeReplyToId ? null : previous;
-          });
-        };
         const createdAtSec = UnixSeconds.make(nowSeconds());
 
         let draft: TextMessageDraft | ImageMessageDraft;
@@ -256,17 +280,15 @@ export const useSendChatMessage = <
             ...fields,
           });
         sendStage("appended", { image: image !== null });
+        triggerChatScrollToBottom(pendingId);
         const written = await appended.written;
         sendStage("localWritten", { ok: written.ok });
         if (!written.ok) throw new Error(written.error);
-        const enqueueStartedAt = performance.now();
-        triggerChatScrollToBottom(pendingId);
-        const clearDraft = options?.clearDraft !== false;
-        if (clearDraft) setChatDraft("");
+        stored = true;
         if (sharedListing) clearAttachedListing();
-        if (options?.clearReplyContext ?? clearDraft) {
-          clearReplyContextIfCurrent();
-        }
+        // The outbox gift-wraps on this thread; the emptied composer and the new message paint first.
+        await nextFrame();
+        const enqueueStartedAt = performance.now();
 
         const exit = await enqueueOutbox({
           op,
@@ -317,6 +339,7 @@ export const useSendChatMessage = <
         );
         return "failed";
       } finally {
+        if (!stored) giveBack();
         setChatSendIsBusy(false);
       }
     },

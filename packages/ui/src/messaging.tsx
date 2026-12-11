@@ -1,270 +1,19 @@
 import { useState } from "react";
-import type { ReactNode, Ref } from "react";
-import { Platform } from "react-native";
-import {
-  Anchor,
-  Image,
-  isWeb,
-  ScrollView,
-  Theme,
-  useMedia,
-  View,
-} from "tamagui";
-import type { GetProps, TamaguiElement } from "tamagui";
+import type { ReactNode } from "react";
+import { Anchor, Image, ScrollView, useMedia, View } from "tamagui";
 import { busyControlLabel } from "./busy-label";
 import { IconButton, Pressable } from "./controls";
 import { TextField } from "./fields";
 import { keepInputFocus } from "./focus";
 import type { LabeledAction, PressableProps } from "./controls";
-import { textVariant, toneColors } from "./styles";
+import { toneColors } from "./styles";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
 import { Row, Stack, Text } from "./layout";
 import { Reveal } from "./reveal";
-import type { RevealProgress } from "./reveal-props";
-import { MessageGestures } from "./message-gestures";
+import type { RevealProgress, RevealSunk } from "./reveal-props";
 import type { Tone } from "./tokens";
-import { border, enterScale, opacity, radius, space } from "./tokens";
-
-/** Where a message sits in a run of messages from one sender; the corners facing its neighbours tighten. */
-export type MessageGroupPosition = "single" | "first" | "middle" | "last";
-
-/** Invisible inline width matching a bubble's timestamp (and optional seen icon), so an overlaid time never clips or collides with the last line of text. */
-export function MessageTimeReserve({
-  label,
-  withIcon = false,
-}: {
-  label?: string | undefined;
-  withIcon?: boolean | undefined;
-}) {
-  if (!label && !withIcon) return null;
-  // Render the exact label invisibly so the reserved width matches every locale and Dynamic Type scale; non-breaking spaces keep it together as one unbreakable unit after a single breakable lead space.
-  const exactLabel = (label ?? "").replace(/ /g, "\u00A0");
-  const iconSpace = withIcon ? "\u00A0\u2003\u00A0\u2060" : "";
-  // Android ignores Color.TRANSPARENT (0x00000000) on nested text spans and falls back to the parent color; 1/255 alpha applies invisibly on every surface.
-  const android = Platform.OS === "android";
-  return (
-    <Text
-      variant="caption"
-      color={android ? undefined : "$transparent"}
-      userSelect="none"
-      aria-hidden
-      {...(isWeb
-        ? { style: { visibility: "hidden" } }
-        : android
-          ? {
-              importantForAccessibility: "no" as const,
-              style: { color: "rgba(0,0,0,0.004)" },
-            }
-          : { importantForAccessibility: "no" as const })}
-    >
-      {` \u00A0\u00A0${exactLabel}${iconSpace}`}
-    </Text>
-  );
-}
-
-/** Other view props (handlers, a ref, data attributes) reach the message's outer view. */
-export interface MessageBubbleProps extends Omit<
-  GetProps<typeof Stack>,
-  "children" | "direction" | "testID"
-> {
-  ref?: Ref<TamaguiElement> | undefined;
-  direction: "incoming" | "outgoing";
-  children: ReactNode;
-  /** Sits at the bubble's end, beside short text and below long content; a string renders as a muted caption. */
-  time?: ReactNode;
-  /** Not yet delivered: dimmed. */
-  pending?: boolean | undefined;
-  /** Puts the time on its own line under the content, e.g. under a card's actions. */
-  timeBelow?: boolean | undefined;
-  /** Overlays the time in the bottom-right corner over inline space reserved by `MessageTimeReserve`. */
-  timeOverlay?: boolean | undefined;
-  /** Defaults to a message on its own. */
-  groupPosition?: MessageGroupPosition | undefined;
-  /** Content below the bubble, e.g. reactions. */
-  footer?: ReactNode;
-  /** Shown beside the bubble on the inner side, outside its width, e.g. an actions button. */
-  accessory?: ReactNode;
-  /** Runs once the bubble is held long enough; on native the bubble shrinks under the finger first and the finger, still down, then steers `heldTouch`. */
-  onLongPress?: (() => void) | undefined;
-  /** Runs on native once a rightward swipe reaches `swipeReplyThreshold` and the finger lifts; disabled on the web. */
-  onSwipeReply?: (() => void) | undefined;
-  /** Runs once when a rightward swipe crosses `swipeReplyThreshold` (e.g. for haptic feedback). */
-  onSwipeArm?: (() => void) | undefined;
-  /** Runs when a swipe or a held long press takes the touch from the list around the bubble. */
-  onGestureStart?: (() => void) | undefined;
-  /** Runs when that gesture lets the touch go. */
-  onGestureEnd?: (() => void) | undefined;
-  testID?: string | undefined;
-}
-
-/** Each corner is set on its own: a shorthand radius would override the joined corners. */
-const groupedCorners = (outgoing: boolean, position: MessageGroupPosition) => {
-  const joinsAbove = position === "middle" || position === "last";
-  const joinsBelow = position === "first" || position === "middle";
-  const top = joinsAbove ? radius.messageJoin : radius.message;
-  const bottom = joinsBelow ? radius.messageJoin : radius.message;
-  return {
-    borderTopLeftRadius: outgoing ? radius.message : top,
-    borderBottomLeftRadius: outgoing ? radius.message : bottom,
-    borderTopRightRadius: outgoing ? top : radius.message,
-    borderBottomRightRadius: outgoing ? bottom : radius.message,
-  };
-};
-
-export function MessageBubble({
-  direction,
-  children,
-  time,
-  pending = false,
-  timeBelow = false,
-  timeOverlay = false,
-  groupPosition = "single",
-  footer,
-  accessory,
-  onLongPress,
-  onSwipeReply,
-  onSwipeArm,
-  onGestureStart,
-  onGestureEnd,
-  testID,
-  ...props
-}: MessageBubbleProps) {
-  const outgoing = direction === "outgoing";
-  const startsGroup = groupPosition === "single" || groupPosition === "first";
-  const corners = groupedCorners(outgoing, groupPosition);
-  const bubbleFill = outgoing ? "$background" : "$bubble";
-  const bubbleOpacity = pending ? opacity.dimmed : 1;
-  const timeNode =
-    typeof time === "string" ? (
-      <Text variant="caption" color="$colorMuted">
-        {time}
-      </Text>
-    ) : (
-      time
-    );
-  const autoOverlay =
-    !timeBelow &&
-    !timeOverlay &&
-    typeof children === "string" &&
-    typeof time === "string"
-      ? { text: children, time }
-      : null;
-  const overlaid =
-    Boolean(time) && !timeBelow && (timeOverlay || autoOverlay !== null);
-  const surfaceProps = {
-    testID,
-    paddingHorizontal: "$md",
-    paddingVertical: "$sm",
-    ...corners,
-    backgroundColor: bubbleFill,
-    opacity: bubbleOpacity,
-  } as const;
-  const content =
-    typeof children === "string" ? (
-      <Text userSelect="text">{children}</Text>
-    ) : (
-      children
-    );
-
-  const renderSurface = () => {
-    if (!time) {
-      return (
-        <Stack {...surfaceProps} gap="$xs">
-          {content}
-        </Stack>
-      );
-    }
-    if (overlaid) {
-      return (
-        <Stack {...surfaceProps} position="relative" gap="$xs">
-          {autoOverlay ? (
-            <Text
-              userSelect="text"
-              {...(isWeb ? {} : { "aria-label": autoOverlay.text })}
-            >
-              {autoOverlay.text}
-              <MessageTimeReserve label={autoOverlay.time} />
-            </Text>
-          ) : (
-            content
-          )}
-          <View
-            position="absolute"
-            right="$md"
-            bottom="$sm"
-            pointerEvents="none"
-          >
-            {timeNode}
-          </View>
-        </Stack>
-      );
-    }
-    if (timeBelow) {
-      return (
-        <Stack {...surfaceProps} gap="$xs">
-          {content}
-          <Row justifyContent="flex-end">{timeNode}</Row>
-        </Stack>
-      );
-    }
-    // Non-text compact rows (tokens, deleted placeholders): nowrap avoids Yoga's shrink-to-fit wrap height mismatch.
-    return (
-      <Row {...surfaceProps} flexWrap="nowrap" alignItems="flex-end" gap="$sm">
-        <Stack gap="$xs" flexShrink={1}>
-          {content}
-        </Stack>
-        <Row flexShrink={0} justifyContent="flex-end">
-          {timeNode}
-        </Row>
-      </Row>
-    );
-  };
-
-  return (
-    <MessageGestures
-      onLongPress={onLongPress}
-      onSwipeReply={onSwipeReply}
-      onSwipeArm={onSwipeArm}
-      onGestureStart={onGestureStart}
-      onGestureEnd={onGestureEnd}
-    >
-      {({ renderBubble }) => (
-        <Stack
-          {...props}
-          alignSelf={outgoing ? "flex-end" : "flex-start"}
-          alignItems={outgoing ? "flex-end" : "flex-start"}
-          maxWidth="85%"
-          gap="$xs"
-          marginTop={startsGroup ? "$sm" : "$none"}
-        >
-          {renderBubble(
-            <>
-              <Theme name={outgoing ? "outgoing" : null}>
-                {renderSurface()}
-              </Theme>
-              {accessory ? (
-                // A zero-width anchor on the bubble's edge lets the accessory overflow outward.
-                <Row
-                  position="absolute"
-                  top="$none"
-                  bottom="$none"
-                  width="$none"
-                  gap="$none"
-                  justifyContent={outgoing ? "flex-end" : "flex-start"}
-                  {...(outgoing ? { left: "$none" } : { right: "$none" })}
-                >
-                  {accessory}
-                </Row>
-              ) : null}
-            </>,
-          )}
-          {footer}
-        </Stack>
-      )}
-    </MessageGestures>
-  );
-}
+import { border, space } from "./tokens";
 
 export function DaySeparator({ label }: { label: string }) {
   return (
@@ -368,6 +117,10 @@ export interface MessageComposerFrameProps {
   headerOpenProgress?: RevealProgress | undefined;
   /** Beside the input on wide screens and in a row below it on phones, e.g. payment actions; each action fills its share of the phone row. */
   actions?: ReactNode;
+  /** False hides `actions` while keeping them laid out to come back. */
+  actionsShown?: boolean | undefined;
+  /** Native phones: the row of `actions` sinks instead of resizing, see `Reveal`'s `sunk`. */
+  actionsSunk?: RevealSunk | undefined;
   /** A + left of the input that opens its items above it, e.g. the actions moved out of the way of a draft. */
   menu?: MessageComposerMenu | undefined;
 }
@@ -378,6 +131,8 @@ export function MessageComposerFrame({
   header,
   headerOpenProgress,
   actions,
+  actionsShown = true,
+  actionsSunk,
   menu,
 }: MessageComposerFrameProps) {
   const { wide } = useMedia();
@@ -422,7 +177,6 @@ export function MessageComposerFrame({
                     // Turned 45°, the + reads as the × that closes the menu.
                     rotate={menu.open ? "45deg" : "0deg"}
                     transition="base"
-                    enterStyle={{ opacity: 0, scale: enterScale.pop }}
                     onMouseDown={keepInputFocus}
                     onPress={() => menu.onOpenChange(!menu.open)}
                   />
@@ -435,16 +189,15 @@ export function MessageComposerFrame({
           </Row>
           <Reveal
             key={wide ? "beside" : "below"}
-            shown={Boolean(actions)}
+            shown={Boolean(actions) && actionsShown}
             axis={wide ? "x" : "y"}
+            sunk={wide ? undefined : actionsSunk}
           >
             {actions ? (
               <Row
                 gap="$sm"
                 paddingTop="$sm"
                 $wide={{ paddingTop: "$none", paddingLeft: "$sm" }}
-                transition="base"
-                enterStyle={{ opacity: 0 }}
               >
                 {actions}
               </Row>
@@ -589,28 +342,6 @@ export function LinkPreview({
           ) : null}
         </Stack>
       </Row>
-    </Anchor>
-  );
-}
-
-export function MessageLink({
-  href,
-  children,
-}: {
-  href: string;
-  children: ReactNode;
-}) {
-  return (
-    <Anchor
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      color="$infoText"
-      textDecorationLine="underline"
-      fontFamily="$body"
-      {...textVariant("body")}
-    >
-      {children}
     </Anchor>
   );
 }

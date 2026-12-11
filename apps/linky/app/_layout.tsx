@@ -19,6 +19,7 @@ import { diag } from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
 import { failBootstrap, signalAppMounted } from "../src/platform/bootGuard";
 import { KeyboardRoot } from "../src/navigation/keyboard";
 import { DesktopSafeArea } from "../src/platform/DesktopSafeArea";
+import { GestureRoot } from "../src/platform/GestureRoot";
 import { SecretsUnavailableScreen } from "../src/SecretsUnavailableScreen";
 import { TopEdgeColor } from "../src/shell/TopEdgeColor";
 
@@ -29,11 +30,13 @@ boot().then((booted) => {
 
 export default function RootLayout() {
   const root = (
-    <KeyboardRoot>
-      <DesktopSafeArea>
-        <Root />
-      </DesktopSafeArea>
-    </KeyboardRoot>
+    <GestureRoot>
+      <KeyboardRoot>
+        <DesktopSafeArea>
+          <Root />
+        </DesktopSafeArea>
+      </KeyboardRoot>
+    </GestureRoot>
   );
   return (
     <AppErrorBoundary>
