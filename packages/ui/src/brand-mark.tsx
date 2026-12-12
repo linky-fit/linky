@@ -30,7 +30,6 @@ export function BrandMark({
   );
 }
 
-/** The brand mark at full size, fading in, for screens that introduce the app. */
 export function BrandHero() {
   return (
     <Stack

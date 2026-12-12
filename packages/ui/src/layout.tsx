@@ -5,28 +5,40 @@ import {
   Separator,
   styled,
   Text as TamaguiText,
+  View,
   XStack,
   YStack,
+  type GetProps,
 } from "tamagui";
-import type { GetProps } from "tamagui";
-import { GroupedSectionContext } from "./grouped-section";
-import { textVariant } from "./styles";
+import { GroupedSectionContext, textVariant } from "./styles";
 import { letterSpacing, shadow, space } from "./tokens";
 
 export const Stack = styled(YStack, { name: "Stack", gap: "$md", minWidth: 0 });
-
 export const Row = styled(XStack, {
   name: "Row",
   gap: "$md",
   alignItems: "center",
   minWidth: 0,
 });
+export const Center = styled(View, {
+  alignItems: "center",
+  justifyContent: "center",
+});
+export const Circle = ({
+  size,
+  ...p
+}: GetProps<typeof Center> & { size?: GetProps<typeof Center>["width"] }) => (
+  <Center
+    borderRadius="$pill"
+    {...(size !== undefined ? { width: size, height: size } : {})}
+    {...p}
+  />
+);
 
 export const Text = styled(TamaguiText, {
   name: "Text",
   fontFamily: "$body",
   color: "$color",
-  // Web buttons center their text; rows and labels read from the start.
   textAlign: "left",
   ...textVariant("body"),
   variants: {
@@ -57,48 +69,46 @@ export const Text = styled(TamaguiText, {
   } as const,
 });
 
+export const Caption = styled(Text, {
+  variant: "caption",
+  color: "$colorMuted",
+});
+
 export interface TextLinkProps {
   href: string;
   children: ReactNode;
 }
-
-/** A link inside body text; links to other sites open in a new tab on the web. */
-export function TextLink({ href, children }: TextLinkProps) {
-  const external = /^https?:/u.test(href);
-  return (
-    <Anchor
-      href={href}
-      {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-      color="$accentText"
-      textDecorationLine="underline"
-      fontFamily="$body"
-      {...textVariant("body")}
-      hoverStyle={{ color: "$accentHover" }}
-    >
-      {children}
-    </Anchor>
-  );
-}
+export const TextLink = ({ href, children }: TextLinkProps) => (
+  <Anchor
+    href={href}
+    {...(/^https?:/u.test(href)
+      ? { target: "_blank", rel: "noopener noreferrer" }
+      : {})}
+    color="$accentText"
+    textDecorationLine="underline"
+    fontFamily="$body"
+    {...textVariant("body")}
+    hoverStyle={{ color: "$accentHover" }}
+  >
+    {children}
+  </Anchor>
+);
 
 export interface BulletListProps {
   items: readonly ReactNode[];
 }
-
-/** A bulleted list of body text, e.g. the points of an article. */
-export function BulletList({ items }: BulletListProps) {
-  return (
-    <Stack render="ul" gap="$xs" margin="$none" padding="$none">
-      {items.map((item, index) => (
-        <Row key={index} render="li" gap="$sm" alignItems="flex-start">
-          <Text color="$colorMuted" aria-hidden>
-            •
-          </Text>
-          <Text flex={1}>{item}</Text>
-        </Row>
-      ))}
-    </Stack>
-  );
-}
+export const BulletList = ({ items }: BulletListProps) => (
+  <Stack render="ul" gap="$xs" margin="$none" padding="$none">
+    {items.map((item, i) => (
+      <Row key={i} render="li" gap="$sm" alignItems="flex-start">
+        <Text color="$colorMuted" aria-hidden>
+          •
+        </Text>
+        <Text flex={1}>{item}</Text>
+      </Row>
+    ))}
+  </Stack>
+);
 
 export const Card = styled(YStack, {
   name: "Card",
@@ -107,17 +117,12 @@ export const Card = styled(YStack, {
   borderRadius: "$card",
   backgroundColor: "$surface",
   minWidth: 0,
-  variants: {
-    elevated: { true: { boxShadow: shadow.floating } },
-  } as const,
+  variants: { elevated: { true: { boxShadow: shadow.floating } } } as const,
 });
-
 export const Divider = styled(Separator, {
   name: "Divider",
   borderColor: "$borderColor",
 });
-
-/** A page body with the app gutter. */
 export const Screen = styled(YStack, {
   name: "Screen",
   flexGrow: 1,
@@ -127,22 +132,16 @@ export const Screen = styled(YStack, {
   backgroundColor: "$background",
   minWidth: 0,
 });
+const GroupedPanel = styled(YStack, {
+  name: "GroupedPanel",
+  gap: "$none",
+  paddingHorizontal: "$md",
+  backgroundColor: "$surface",
+  overflow: "hidden",
+});
 
-export interface SectionProps {
-  title?: string | undefined;
-  children: ReactNode;
-  /** Sets the rows on a panel, e.g. one group of settings among others. */
-  grouped?: boolean | undefined;
-}
-
-function SectionTitle({
-  title,
-  grouped,
-}: {
-  readonly title: string;
-  readonly grouped: boolean;
-}) {
-  return (
+const sectionTitle = (title: string | undefined, grouped: boolean) =>
+  title ? (
     <Text
       eyebrow
       role="heading"
@@ -151,75 +150,62 @@ function SectionTitle({
     >
       {title}
     </Text>
-  );
-}
+  ) : null;
 
-const GroupedPanel = styled(YStack, {
-  name: "GroupedPanel",
-  gap: "$none",
-  paddingHorizontal: "$md",
-  backgroundColor: "$surface",
-  // Row highlights reach the panel's edge; its corners clip them.
-  overflow: "hidden",
-});
-
-export function Section({ title, children, grouped = false }: SectionProps) {
-  return (
-    <Stack gap="$xs">
-      {title ? <SectionTitle title={title} grouped={grouped} /> : null}
-      {grouped ? (
-        <GroupedPanel borderRadius="$card">
-          <GroupedSectionContext value>{children}</GroupedSectionContext>
-        </GroupedPanel>
-      ) : (
-        children
-      )}
-    </Stack>
-  );
+export interface SectionProps {
+  title?: string | undefined;
+  children: ReactNode;
+  grouped?: boolean | undefined;
 }
+export const Section = ({ title, children, grouped = false }: SectionProps) => (
+  <Stack gap="$xs">
+    {sectionTitle(title, grouped)}
+    {grouped ? (
+      <GroupedPanel borderRadius="$card">
+        <GroupedSectionContext value>{children}</GroupedSectionContext>
+      </GroupedPanel>
+    ) : (
+      children
+    )}
+  </Stack>
+);
 
 export interface GroupedSectionRowProps {
-  /** Heads the row, as a grouped `Section`'s title heads its first row. */
   title?: string | undefined;
   first: boolean;
   last: boolean;
   children: ReactNode;
 }
-
-/** One row of a grouped `Section`, for lists that render each row as its own item, like `VirtualList`. */
-export function GroupedSectionRow({
+export const GroupedSectionRow = ({
   title,
   first,
   last,
   children,
-}: GroupedSectionRowProps) {
-  const corner = (rounded: boolean) => (rounded ? "$card" : "$none");
+}: GroupedSectionRowProps) => {
+  const top = first ? "$card" : "$none";
+  const bottom = last ? "$card" : "$none";
   return (
     <Stack gap="$xs">
-      {title ? <SectionTitle title={title} grouped /> : null}
+      {sectionTitle(title, true)}
       <GroupedPanel
-        borderTopLeftRadius={corner(first)}
-        borderTopRightRadius={corner(first)}
-        borderBottomLeftRadius={corner(last)}
-        borderBottomRightRadius={corner(last)}
+        borderTopLeftRadius={top}
+        borderTopRightRadius={top}
+        borderBottomLeftRadius={bottom}
+        borderBottomRightRadius={bottom}
       >
         <GroupedSectionContext value>{children}</GroupedSectionContext>
       </GroupedPanel>
     </Stack>
   );
-}
+};
 
-/** Scrolls a column of `ListRow`s vertically without clipping their highlights. */
-export function ScrollList(props: GetProps<typeof ScrollView>) {
-  return (
-    <ScrollView
-      // Outset by `$md`, the reach of ListRow highlights, and inset the content back.
-      marginHorizontal={-space.md}
-      contentContainerStyle={{ paddingHorizontal: space.md }}
-      keyboardShouldPersistTaps="handled"
-      {...props}
-    />
-  );
-}
+export const ScrollList = (props: GetProps<typeof ScrollView>) => (
+  <ScrollView
+    marginHorizontal={-space.md}
+    contentContainerStyle={{ paddingHorizontal: space.md }}
+    keyboardShouldPersistTaps="handled"
+    {...props}
+  />
+);
 
 export { Image, ScrollView, Spacer } from "tamagui";
