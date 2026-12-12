@@ -30,8 +30,7 @@ export const appConfig: AppConfig = appConfigFromEnv(
     isE2e: process.env.EXPO_PUBLIC_E2E === "1",
     isDev: __DEV__,
     appVersion: Constants.expoConfig?.version ?? "0.0.0",
-    // The web build is served next to the proxy; the phone apps reach Linky's.
-    lnurlProxyOrigin: Platform.OS === "web" ? "" : "https://app.linky.fit",
+    lnurlProxyOrigin: Platform.OS === "web" ? "" : null,
     recommendedRelays: Schema.decodeUnknownSync(RecommendedRelayLists)(
       bundledRecommendedRelays,
     ),
@@ -43,8 +42,8 @@ export const pushServerUrl = pushServerUrlFromEnv(
   process.env.EXPO_PUBLIC_PUSH_SERVER_URL,
 );
 
-/** The origin of Linky's own API (link previews, the upload proxy): the page's on the web, the hosted app's on phones, as in the Vite app and its shell. */
-export const appApiOrigin = appConfig.lnurlProxyOrigin ?? "";
+export const appApiOrigin =
+  Platform.OS === "web" ? "" : "https://app.linky.fit";
 
 const blossomUrl = blossomServerUrlFromEnv(
   process.env.EXPO_PUBLIC_BLOSSOM_SERVER_URL,
