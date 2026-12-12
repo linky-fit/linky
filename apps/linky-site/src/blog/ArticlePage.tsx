@@ -1,154 +1,110 @@
-import {
-  Avatar,
-  Button,
-  Divider,
-  Image,
-  opacity,
-  Row,
-  Stack,
-  Text,
-} from "@linky-fit/ui";
+import * as UI from "@linky-fit/ui";
 import { useEffect } from "react";
-import { SiteLayout } from "../SiteLayout";
-import { useSiteLocale } from "../useSiteLocale";
-import { translateArticle, type Author } from "./article";
+import { Heading, SiteLayout } from "../SiteLayout";
+import { useSiteLocale } from "../sitePreferences";
+import { blogCopy, translateArticle } from "./article";
 import type { articles } from "./articles";
-import { copy } from "./copy";
+import { ArticleBody } from "./prose";
 
-const blogLink = { render: <a href="/blog/" />, role: "link" } as const;
+const [S, R, T] = [UI.Stack, UI.Row, UI.Text];
 
-function AuthorProfile({
-  author,
-  bio,
-  label,
+export default function ArticlePage({
+  article,
 }: {
-  author: Author;
-  bio: string;
-  label: string;
+  article: (typeof articles)[number];
 }) {
-  const socials = [
-    ...(author.linky
-      ? [
-          {
-            name: "Linky",
-            icon: "/icon.svg",
-            href: `https://linky.fit/p/${author.linky}`,
-          },
-        ]
-      : []),
-    ...(author.nostr
-      ? [
-          {
-            name: "Nostr",
-            icon: "/nostr.svg",
-            href: `https://njump.me/${author.nostr}`,
-          },
-        ]
-      : []),
-    ...(author.x
-      ? [{ name: "X", icon: "/x.svg", href: `https://x.com/${author.x}` }]
-      : []),
-  ];
-  return (
-    <Stack alignItems="center" gap="$md">
-      <Avatar name={author.name} uri={author.avatar} size="lg" />
-      <Stack alignItems="center" gap="$xs">
-        <Text eyebrow>{label}</Text>
-        <Text variant="heading" color="$colorStrong">
-          {author.name}
-        </Text>
-      </Stack>
-      <Text color="$colorMuted" textAlign="center" maxWidth="$sheetWidth">
-        {bio}
-      </Text>
-      <Row gap="$md">
-        {socials.map(({ name, icon, href }) => (
-          <Stack
-            key={name}
-            render={
-              <a
-                href={href}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={`${author.name} · ${name}`}
-              />
-            }
-            hoverStyle={{ opacity: opacity.dimmed }}
-          >
-            <Image src={icon} width="$iconXl" height="$iconXl" aria-hidden />
-          </Stack>
-        ))}
-      </Row>
-    </Stack>
-  );
-}
-
-function ArticlePage({ article }: { article: (typeof articles)[number] }) {
   const [locale, setLocale] = useSiteLocale();
-  const activeCopy = copy[locale];
-  const { title, description, coverAlt, publishedOn, bio, language, Body } =
+  const c = blogCopy(locale);
+  const { title, description, coverAlt, publishedOn, bio, language, body } =
     translateArticle(article, locale);
   const { author } = article;
-
   useEffect(() => {
-    document.title = `${title} · Linky ${activeCopy.title}`;
-  }, [title, activeCopy.title]);
+    document.title = `${title} · Linky ${c.title}`;
+  }, [title, c.title]);
+
+  const socials = [
+    author.linky && [
+      "Linky",
+      "/icon.svg",
+      `https://linky.fit/p/${author.linky}`,
+    ],
+    author.nostr && ["Nostr", "/nostr.svg", `https://njump.me/${author.nostr}`],
+    author.x && ["X", "/x.svg", `https://x.com/${author.x}`],
+  ].filter((x): x is [string, string, string] => Boolean(x));
 
   return (
-    <SiteLayout locale={locale} onLocaleChange={setLocale}>
-      <Stack
-        render={<article lang={language} />}
-        width="100%"
-        maxWidth="$contentWidth"
-        alignSelf="center"
-        gap="$lg"
-        paddingVertical="$xxl"
+    <SiteLayout
+      locale={locale}
+      onLocaleChange={setLocale}
+      content="article"
+      lang={language}
+    >
+      <UI.Button
+        render={<a href="/blog/" />}
+        role="link"
+        variant="ghost"
+        size="sm"
+        icon="ArrowLeft"
+        alignSelf="flex-start"
       >
-        <Button
-          {...blogLink}
-          variant="ghost"
-          size="sm"
-          icon="ArrowLeft"
-          alignSelf="flex-start"
-        >
-          {activeCopy.allArticlesLabel}
-        </Button>
-        <Stack gap="$sm">
-          <Text eyebrow>{publishedOn}</Text>
-          <Text
-            variant="display"
-            color="$colorStrong"
-            role="heading"
-            aria-level={1}
-          >
-            {title}
-          </Text>
-          <Text variant="title" fontWeight="$regular" color="$colorSubtle">
-            {description}
-          </Text>
-        </Stack>
-        <Row gap="$sm">
-          <Avatar name={author.name} uri={author.avatar} size="sm" />
-          <Text variant="label">{author.name}</Text>
-        </Row>
-        <Image
-          src={article.cover}
-          alt={coverAlt}
-          width="100%"
-          aspectRatio={16 / 9}
-          objectFit="cover"
-          borderRadius="$card"
-        />
-        <Body />
-        <Divider marginVertical="$xxl" />
-        <AuthorProfile
-          author={author}
-          bio={bio}
-          label={activeCopy.writtenByLabel}
-        />
-      </Stack>
+        {c.allArticlesLabel}
+      </UI.Button>
+      <S gap="$sm">
+        <T eyebrow>{publishedOn}</T>
+        <Heading>{title}</Heading>
+        <T variant="title" fontWeight="$regular" color="$colorSubtle">
+          {description}
+        </T>
+      </S>
+      <R gap="$sm">
+        <UI.Avatar name={author.name} uri={author.avatar} size="sm" />
+        <T variant="label">{author.name}</T>
+      </R>
+      <UI.Image
+        src={article.cover}
+        alt={coverAlt}
+        width="100%"
+        aspectRatio={16 / 9}
+        objectFit="cover"
+        borderRadius="$card"
+      />
+      <ArticleBody body={body} />
+      <UI.Divider marginVertical="$xxl" />
+      <S alignItems="center" gap="$md">
+        <UI.Avatar name={author.name} uri={author.avatar} size="lg" />
+        <S alignItems="center" gap="$xs">
+          <T eyebrow>{c.writtenByLabel}</T>
+          <T variant="heading" color="$colorStrong">
+            {author.name}
+          </T>
+        </S>
+        <T color="$colorMuted" textAlign="center" maxWidth="$sheetWidth">
+          {bio}
+        </T>
+        <R gap="$md">
+          {socials.map(([name, icon, href]) => (
+            <S
+              key={name}
+              render={
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`${author.name} · ${name}`}
+                />
+              }
+              hoverStyle={{ opacity: UI.opacity.dimmed }}
+            >
+              <UI.Image
+                src={icon}
+                width="$iconXl"
+                height="$iconXl"
+                aria-hidden
+              />
+            </S>
+          ))}
+        </R>
+      </S>
     </SiteLayout>
   );
 }
-
-export default ArticlePage;

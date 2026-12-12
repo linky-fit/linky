@@ -1,75 +1,53 @@
-/**
- * What the contact form sends, and what the site's function forwards: how to
- * reach the sender, an email or a phone, and what they wrote. The contact is
- * the point of the form, so one of the two is required.
- */
 export interface ContactMessage {
   readonly email?: string;
   readonly phone?: string;
   readonly message?: string;
-  /** A honeypot the form never shows, so only a bot fills it. */
   readonly website?: string;
 }
 
-const limits = { email: 254, phone: 40, message: 4000, website: 500 } as const;
+const LIMITS = { email: 254, phone: 40, message: 4000, website: 500 } as const;
+export const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null;
+export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(v);
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
-
-export const isEmail = (value: string): boolean =>
-  /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value);
-
-type Field = keyof typeof limits;
-
-/** The field trimmed, `undefined` when left out or empty, `null` when it is not a text within its limit. */
-const text = (
-  body: Record<string, unknown>,
-  field: Field,
-): string | undefined | null => {
-  const value = body[field];
-  if (value === undefined) return undefined;
-  if (typeof value !== "string" || value.length > limits[field]) return null;
-  const trimmed = value.trim();
-  return trimmed === "" ? undefined : trimmed;
+const field = (b: Record<string, unknown>, k: keyof typeof LIMITS) => {
+  const v = b[k];
+  return v === undefined
+    ? undefined
+    : typeof v === "string" && v.length <= LIMITS[k]
+      ? v.trim() || undefined
+      : null;
 };
 
-/** Reads a contact message out of a request body; `null` when it is not one. */
-export const parseContactMessage = (value: unknown): ContactMessage | null => {
-  if (!isRecord(value)) return null;
-  const email = text(value, "email");
-  const phone = text(value, "phone");
-  const message = text(value, "message");
-  const website = text(value, "website");
+export const parseContactMessage = (v: unknown): ContactMessage | null => {
+  if (!isRecord(v)) return null;
+  const email = field(v, "email");
+  const phone = field(v, "phone");
+  const message = field(v, "message");
+  const website = field(v, "website");
   if (
-    email === null ||
-    phone === null ||
-    message === null ||
-    website === null
-  ) {
+    [email, phone, message, website].includes(null) ||
+    (email && !isEmail(email)) ||
+    (phone && phone.length < 3) ||
+    (!email && !phone)
+  )
     return null;
-  }
-  if (email !== undefined && !isEmail(email)) return null;
-  if (phone !== undefined && phone.length < 3) return null;
-  if (email === undefined && phone === undefined) return null;
   return {
-    ...(email === undefined ? {} : { email }),
-    ...(phone === undefined ? {} : { phone }),
-    ...(message === undefined ? {} : { message }),
-    ...(website === undefined ? {} : { website }),
+    ...(email ? { email } : {}),
+    ...(phone ? { phone } : {}),
+    ...(message ? { message } : {}),
+    ...(website ? { website } : {}),
   };
 };
 
-const line = (label: string, value: string | undefined): string[] =>
-  value === undefined ? [] : [`${label}: ${value}`];
-
-/** The message as one chat message: how to reach the sender first, what they wrote below. */
-export const formatContactMessage = (contact: ContactMessage): string =>
+export const formatContactMessage = (c: ContactMessage) =>
   [
-    ...line("Email", contact.email),
-    ...line("Phone", contact.phone),
-    ...(contact.message === undefined ? [] : ["", contact.message]),
-  ].join("\n");
+    c.email && `Email: ${c.email}`,
+    c.phone && `Phone: ${c.phone}`,
+    ...(c.message ? ["", c.message] : []),
+  ]
+    .filter((s): s is string => typeof s === "string")
+    .join("\n");
 
-/** The chat's name in a Nostr client: the site and who wrote. */
-export const contactMessageSubject = (contact: ContactMessage): string =>
-  `fazole.fit: ${contact.email ?? contact.phone ?? ""}`;
+export const contactMessageSubject = (c: ContactMessage) =>
+  `fazole.fit: ${c.email ?? c.phone ?? ""}`;

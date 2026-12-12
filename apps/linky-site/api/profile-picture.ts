@@ -1,20 +1,17 @@
 import { getFirstQueryValue, type ApiRequest } from "./_npubcash.js";
 import { loadProfilePicture } from "./_profilePage.js";
 
-interface PictureResponse {
-  status: (code: number) => { send: (body: string | Buffer) => void };
-  setHeader: (name: string, value: string) => void;
-}
-
-export default async function handler(req: ApiRequest, res: PictureResponse) {
+export default async function handler(
+  req: ApiRequest,
+  res: {
+    status: (c: number) => { send: (b: string | Buffer) => void };
+    setHeader: (n: string, v: string) => void;
+  },
+) {
   const picture = await loadProfilePicture(
     getFirstQueryValue(req.query?.id) ?? "",
   );
-  if (!picture) {
-    res.status(404).send("Profile picture not found");
-    return;
-  }
-
+  if (!picture) return res.status(404).send("Profile picture not found");
   res.setHeader("Content-Type", picture.contentType);
   res.setHeader(
     "Cache-Control",

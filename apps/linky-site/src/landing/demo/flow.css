@@ -1,197 +1,245 @@
-/* Each scene stacks its own sticky bars, so they stay under the scene above. */
+.demo-screen,
+.flow-fill {
+  position: absolute;
+  inset: 0;
+}
+.demo-screen {
+  display: flex;
+  flex-direction: column;
+}
+.demo-screen,
 .flow-scene {
   isolation: isolate;
 }
-
-.flow-fade-in {
-  animation: flow-fade-in 220ms ease-out both;
+.flow-stage {
+  position: relative;
+  width: 390px;
+  height: 844px;
+  transform-origin: top left;
 }
-
-@keyframes flow-fade-in {
-  from {
-    opacity: 0;
-  }
+.flow-status {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 48px;
+  display: flex;
+  align-items: center;
 }
-
+.flow-home {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  translate: -50% 0;
+  width: 134px;
+  height: 5px;
+  border-radius: 99px;
+}
+.guide-layer {
+  position: absolute;
+  inset: -48px 0 0;
+  z-index: 1;
+}
+.guide-spot {
+  position: absolute;
+  border: 2px solid var(--accent, #22c55e);
+  border-radius: 16px;
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 52%);
+}
+.guide-card {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+}
+.flow-fade-in,
+.flow-sheet-backdrop {
+  animation: fade 240ms ease-out both;
+}
+.flow-overlay-out,
+.flow-sheet-closing .flow-sheet-backdrop {
+  animation: fade 240ms ease-in reverse both;
+}
 .flow-modal-in {
-  animation: flow-modal-in 260ms ease-out both;
+  animation: modal 260ms ease-out both;
 }
-
-@keyframes flow-modal-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-}
-
-.flow-push-in {
-  animation: flow-push-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+.flow-push-in,
+.flow-back-out {
   box-shadow: -12px 0 32px rgb(0 0 0 / 12%);
 }
-
-@keyframes flow-push-in {
-  from {
-    transform: translateX(100%);
-  }
+.flow-push-in {
+  animation: slide-x 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
-
 .flow-push-out {
-  animation: flow-push-out 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: shift-x 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
-
-@keyframes flow-push-out {
-  to {
-    transform: translateX(-30%);
-  }
+.flow-back-in {
+  animation: shift-x 420ms cubic-bezier(0.2, 0.8, 0.2, 1) reverse both;
 }
-
-/* A touch as screen recordings show it: lands, presses, lifts. */
+.flow-back-out {
+  animation: slide-x 420ms cubic-bezier(0.2, 0.8, 0.2, 1) reverse both;
+}
+.flow-sheet {
+  animation: slide-y 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.flow-sheet-closing .flow-sheet {
+  animation: slide-y 260ms ease-in reverse both;
+}
 .flow-tap {
   position: absolute;
   top: 50%;
   left: 50%;
+  width: 48px;
+  height: 48px;
+  border-radius: 99px;
   translate: -50% -50%;
   opacity: 0;
   pointer-events: none;
-  animation: flow-tap 650ms ease-out both;
+  animation: tap 650ms ease-out both;
 }
-
-@keyframes flow-tap {
-  0% {
-    opacity: 0;
-    transform: scale(1.5);
-  }
-  25% {
-    opacity: 0.5;
-    transform: scale(1);
-  }
-  45% {
-    opacity: 0.5;
-    transform: scale(0.85);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.1);
-  }
-}
-
-/* A long press: the finger lands and stays until the menu opens. */
 .flow-tap-hold {
-  animation: flow-tap-hold 900ms ease-out both;
+  animation-duration: 900ms;
 }
-
-@keyframes flow-tap-hold {
-  0% {
+.flow-press {
+  animation: press 300ms ease-out 100ms;
+}
+.flow-arrive {
+  animation: arrive 260ms ease-out both;
+}
+.flow-scroll {
+  top: 0;
+  transition: all 800ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.flow-scroll.flow-scroll-end {
+  top: 100%;
+  translate: 0 -100%;
+}
+.recurring-added {
+  clip-path: inset(0 -24px);
+  animation: grow 450ms cubic-bezier(0.2, 0.8, 0.2, 1) 500ms both;
+}
+.recurring-highlight {
+  position: absolute;
+  inset: 0 -12px;
+  border-radius: 10px;
+  animation: fade 600ms ease-out 700ms both;
+}
+.proxy-finder {
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 3px #fff;
+}
+.proxy-lock {
+  box-shadow: inset 0 0 0 4px var(--accent, #22c55e);
+  animation: lock 420ms cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+.proxy-scanline {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  height: 2px;
+  background: var(--accent, #22c55e);
+  animation: scan 1400ms ease-in-out infinite alternate;
+}
+.proxy-camera {
+  background-image: radial-gradient(
+    circle at 50% 42%,
+    rgb(255 255 255 / 14%),
+    rgb(0 0 0 / 55%) 75%
+  );
+}
+.proxy-handheld {
+  animation: handheld 2600ms ease-in-out infinite alternate;
+}
+.proxy-progress [role="progressbar"] > * {
+  transition: background-color 500ms ease-out;
+}
+@keyframes fade {
+  from {
     opacity: 0;
-    transform: scale(1.5);
+    visibility: hidden;
   }
-  15% {
-    opacity: 0.5;
-    transform: scale(1);
+}
+@keyframes modal {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
   }
-  80% {
-    opacity: 0.5;
-    transform: scale(0.85);
+}
+@keyframes slide-x {
+  from {
+    transform: translateX(100%);
   }
+}
+@keyframes shift-x {
+  to {
+    transform: translateX(-30%);
+  }
+}
+@keyframes slide-y {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes tap {
+  0%,
   100% {
     opacity: 0;
-    transform: scale(1.1);
+    transform: scale(1.3);
+  }
+  35% {
+    opacity: 0.5;
+    transform: scale(0.9);
   }
 }
-
-.flow-press {
-  animation: flow-press 300ms ease-out 100ms;
-}
-
-@keyframes flow-press {
+@keyframes press {
   40% {
     transform: scale(0.96);
   }
 }
-
-/* Back navigation: the page slides away to the right and the previous one returns from the left. */
-.flow-back-in {
-  animation: flow-back-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-@keyframes flow-back-in {
-  from {
-    transform: translateX(-30%);
-  }
-}
-
-.flow-back-out {
-  animation: flow-back-out 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  box-shadow: -12px 0 32px rgb(0 0 0 / 12%);
-}
-
-@keyframes flow-back-out {
-  to {
-    transform: translateX(100%);
-  }
-}
-
-.flow-arrive {
-  animation: flow-arrive 260ms ease-out both;
-}
-
-@keyframes flow-arrive {
+@keyframes arrive {
   from {
     opacity: 0;
     transform: translateY(8px);
   }
 }
-
-.flow-sheet-backdrop {
-  animation: flow-fade-in 260ms ease-out both;
-}
-
-.flow-sheet {
-  animation: flow-sheet-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-@keyframes flow-sheet-in {
+@keyframes grow {
   from {
-    transform: translateY(100%);
-  }
-}
-
-.flow-sheet-closing .flow-sheet-backdrop {
-  animation: flow-overlay-out 260ms ease-in both;
-}
-
-.flow-sheet-closing .flow-sheet {
-  animation: flow-sheet-out 260ms ease-in both;
-}
-
-@keyframes flow-sheet-out {
-  to {
-    transform: translateY(100%);
-    visibility: hidden;
-  }
-}
-
-.flow-overlay-out {
-  animation: flow-overlay-out 260ms ease-in both;
-}
-
-@keyframes flow-overlay-out {
-  to {
+    max-height: 0;
     opacity: 0;
-    visibility: hidden;
+  }
+  to {
+    max-height: 96px;
+    opacity: 1;
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .flow-fade-in,
-  .flow-modal-in,
-  .flow-push-in,
-  .flow-push-out,
-  .flow-press {
-    animation: none;
+@keyframes scan {
+  from {
+    top: 6%;
   }
-
-  .flow-tap {
+  to {
+    top: 94%;
+  }
+}
+@keyframes handheld {
+  from {
+    transform: translate(-6px, 8px) rotate(-5deg);
+  }
+  to {
+    transform: translate(4px, -4px) rotate(-3deg);
+  }
+}
+@keyframes lock {
+  from {
+    transform: scale(1.12);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .demo-screen * {
+    animation: none;
+    transition: none;
+  }
+  .flow-tap,
+  .flow-back-out {
     display: none;
   }
 }

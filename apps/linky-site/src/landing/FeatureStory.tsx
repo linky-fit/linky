@@ -1,149 +1,125 @@
-import { DeviceFrame, Row, Stack, Text, useMedia } from "@linky-fit/ui";
+import * as UI from "@linky-fit/ui";
 import { useEffect, useRef, useState } from "react";
+import { Heading } from "../SiteLayout";
 import type { Feature, LandingCopy } from "./copy";
-import { ScaledScreen } from "./demo/ScaledScreen";
-import { DemoScreen } from "./demo/screens";
+import { DemoScreen, ScaledScreen } from "./demo/specs";
 import { Glow, Phone, Reveal } from "./parts";
 
-const stepNumber = (index: number) => String(index + 1).padStart(2, "0");
+const [S, R, T] = [UI.Stack, UI.Row, UI.Text];
 
-function FeatureText({ feature, index }: { feature: Feature; index: number }) {
-  return (
-    <Stack gap="$lg" maxWidth="$sheetWidth">
-      <Text variant="label" mono color="$accent">
-        {stepNumber(index)}
-      </Text>
-      <Text variant="amount" color="$colorStrong" role="heading" aria-level={3}>
-        {feature.title}
-      </Text>
-      <Text variant="title" fontWeight="$regular" color="$colorMuted">
-        {feature.description}
-      </Text>
-    </Stack>
-  );
-}
+const FeatureText = ({
+  feature,
+  index,
+}: {
+  feature: Feature;
+  index: number;
+}) => (
+  <S gap="$lg" maxWidth="$sheetWidth">
+    <T variant="label" mono color="$accent">
+      {String(index + 1).padStart(2, "0")}
+    </T>
+    <Heading level={3} variant="amount">
+      {feature.title}
+    </Heading>
+    <T variant="title" fontWeight="$regular" color="$colorMuted">
+      {feature.description}
+    </T>
+  </S>
+);
 
-/** Tracks which step crosses the middle of the viewport. */
-function useActiveStep(count: number) {
+export function FeatureStory({ copy }: { copy: LandingCopy }) {
+  const { wide } = UI.useMedia();
   const steps = useRef<(HTMLDivElement | null)[]>([]);
   const [active, setActive] = useState(0);
   useEffect(() => {
-    const observer = new IntersectionObserver(
+    if (!wide) return;
+    const obs = new IntersectionObserver(
       (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setActive(steps.current.findIndex((step) => step === entry.target));
-          }
-        }
+        for (const e of entries)
+          if (e.isIntersecting)
+            setActive(
+              steps.current.indexOf(
+                e.target instanceof HTMLDivElement ? e.target : null,
+              ),
+            );
       },
       { rootMargin: "-50% 0px -50% 0px" },
     );
-    for (const step of steps.current) if (step) observer.observe(step);
-    return () => observer.disconnect();
-  }, [count]);
-  return { steps, active };
-}
+    for (const s of steps.current) if (s) obs.observe(s);
+    return () => obs.disconnect();
+  }, [wide, copy.features.length]);
 
-function StickyStory({ features }: { features: Feature[] }) {
-  const { steps, active } = useActiveStep(features.length);
   return (
-    <Row alignItems="flex-start" gap="$huge">
-      <Stack flex={1} gap="$none">
-        {features.map((feature, index) => (
-          <div
-            key={feature.screen}
-            ref={(element) => {
-              steps.current[index] = element;
-            }}
-            className={
-              index === active ? "landing-step is-active" : "landing-step"
-            }
-          >
-            <FeatureText feature={feature} index={index} />
-          </div>
-        ))}
-      </Stack>
-      <Stack flex={1} alignSelf="stretch" gap="$none">
-        <div className="landing-sticky">
-          <Row justifyContent="center" position="relative" gap="$xxl">
-            <Glow size="140%" top="50%" left="50%" />
-            <DeviceFrame width="$device">
-              <ScaledScreen>
-                {features.map((feature, index) => (
-                  <div
-                    key={feature.screen}
-                    className={
-                      index === active
-                        ? "landing-screen is-active"
-                        : "landing-screen"
-                    }
-                  >
-                    <DemoScreen
-                      screen={feature.screen}
-                      active={index === active}
-                    />
-                  </div>
-                ))}
-              </ScaledScreen>
-            </DeviceFrame>
-            <Stack gap="$sm" aria-hidden>
-              {features.map((feature, index) => (
-                <Stack
-                  key={feature.screen}
-                  width="$track"
-                  height={index === active ? "$avatar" : "$iconSm"}
-                  borderRadius="$pill"
-                  backgroundColor={
-                    index === active ? "$accent" : "$neutralSoft"
-                  }
-                  transition="slow"
-                />
-              ))}
-            </Stack>
-          </Row>
-        </div>
-      </Stack>
-    </Row>
-  );
-}
-
-function StackedStory({ features }: { features: Feature[] }) {
-  return (
-    <Stack gap="$huge">
-      {features.map((feature, index) => (
-        <Reveal key={feature.screen}>
-          <Stack gap="$xxxl">
-            <FeatureText feature={feature} index={index} />
-            <Stack alignItems="center" position="relative" gap="$none">
-              <Glow size="120%" top="50%" left="50%" />
-              <Phone screen={feature.screen} width="$qr" />
-            </Stack>
-          </Stack>
-        </Reveal>
-      ))}
-    </Stack>
-  );
-}
-
-export function FeatureStory({ copy }: { copy: LandingCopy }) {
-  const { wide } = useMedia();
-  return (
-    <Stack gap={wide ? "$none" : "$huge"} paddingVertical="$huge">
+    <S gap={wide ? "$none" : "$huge"} paddingVertical="$huge">
       <Reveal>
-        <Text
-          variant={wide ? "headline" : "amount"}
-          color="$colorStrong"
-          role="heading"
-          aria-level={2}
-        >
+        <Heading level={2} variant={wide ? "headline" : "amount"}>
           {copy.featuresTitle}
-        </Text>
+        </Heading>
       </Reveal>
       {wide ? (
-        <StickyStory features={copy.features} />
+        <R alignItems="flex-start" gap="$huge">
+          <S flex={1} gap="$none">
+            {copy.features.map((f, i) => (
+              <div
+                key={f.screen}
+                ref={(el) => {
+                  steps.current[i] = el;
+                }}
+                className={`landing-step${i === active ? " is-active" : ""}`}
+              >
+                <FeatureText feature={f} index={i} />
+              </div>
+            ))}
+          </S>
+          <S flex={1} alignSelf="stretch" gap="$none">
+            <div className="landing-sticky">
+              <R justifyContent="center" position="relative" gap="$xxl">
+                <Glow size="140%" top="50%" left="50%" />
+                <UI.DeviceFrame width="$device">
+                  <ScaledScreen>
+                    {copy.features.map((f, i) => (
+                      <div
+                        key={f.screen}
+                        className={`landing-screen${i === active ? " is-active" : ""}`}
+                      >
+                        <DemoScreen screen={f.screen} active={i === active} />
+                      </div>
+                    ))}
+                  </ScaledScreen>
+                </UI.DeviceFrame>
+                <S gap="$sm" aria-hidden>
+                  {copy.features.map((f, i) => (
+                    <S
+                      key={f.screen}
+                      width="$track"
+                      height={i === active ? "$avatar" : "$iconSm"}
+                      borderRadius="$pill"
+                      backgroundColor={
+                        i === active ? "$accent" : "$neutralSoft"
+                      }
+                      transition="slow"
+                    />
+                  ))}
+                </S>
+              </R>
+            </div>
+          </S>
+        </R>
       ) : (
-        <StackedStory features={copy.features} />
+        <S gap="$huge">
+          {copy.features.map((f, i) => (
+            <Reveal key={f.screen}>
+              <S gap="$xxxl">
+                <FeatureText feature={f} index={i} />
+                <S alignItems="center" position="relative" gap="$none">
+                  <Glow size="120%" top="50%" left="50%" />
+                  <Phone screen={f.screen} width="$qr" />
+                </S>
+              </S>
+            </Reveal>
+          ))}
+        </S>
       )}
-    </Stack>
+    </S>
   );
 }

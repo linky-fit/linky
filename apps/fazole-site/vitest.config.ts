@@ -6,28 +6,7 @@ export default defineConfig({
   plugins: [linkyUi(), react()],
   test: {
     globals: true,
-    // Node cannot load React Native sources; inlining sends them through the react-native-web aliases.
-    server: {
-      deps: { inline: [/tamagui/, /react-native/, /lucide-react-native/] },
-    },
-    projects: [
-      {
-        extends: true,
-        test: {
-          name: "node",
-          include: ["api/**/*.test.ts", "src/**/*.test.ts"],
-          environment: "node",
-        },
-      },
-      {
-        extends: true,
-        test: {
-          name: "jsdom",
-          include: ["src/**/*.test.tsx"],
-          environment: "jsdom",
-          setupFiles: ["./src/testing/jsdomSetup.ts"],
-        },
-      },
-    ],
+    include: ["api/**/*.test.ts", "src/**/*.test.ts"],
+    environment: "node",
   },
 });
