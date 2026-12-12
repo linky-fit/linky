@@ -1,0 +1,84 @@
+name: Linky store build
+
+on:
+  workflow_call:
+    inputs:
+      platform:
+        required: true
+        type: string
+      release_tag:
+        required: true
+        type: string
+    secrets:
+      EXPO_TOKEN:
+        required: true
+    outputs:
+      id:
+        value: ${{ jobs.build.outputs.id }}
+      number:
+        value: ${{ jobs.build.outputs.number }}
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+  RELEASE_TAG: ${{ inputs.release_tag }}
+  PLATFORM: ${{ inputs.platform }}
+  APP_VARIANT: production
+  RELEASE_CHANNEL: production
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    outputs:
+      id: ${{ steps.build.outputs.id }}
+      number: ${{ steps.build.outputs.number }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: |
+          bun install --frozen-lockfile
+          bun install --global eas-cli@28.2.0
+          bun pm bin -g >> "$GITHUB_PATH"
+      - name: Check release before starting EAS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/linky/current.sh
+      - name: Build the release commit
+        id: build
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: .github/linky/build.sh "$PLATFORM"
+      - name: Verify the direct APK
+        if: inputs.platform == 'android'
+        run: .github/linky/apk.sh
+      - uses: actions/upload-artifact@v7
+        if: inputs.platform == 'android'
+        with:
+          name: android-release-apk
+          path: dist/linky.apk
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+      - name: Check release again after the build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          .github/linky/current.sh
+          .github/linky/notes.sh "$RELEASE_TAG" "$RUNNER_TEMP/notes"
+      - name: Submit to TestFlight
+        if: inputs.platform == 'ios'
+        env:
+          BUILD_ID: ${{ steps.build.outputs.id }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: .github/linky/submit.sh ios

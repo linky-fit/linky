@@ -61,6 +61,11 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Validate Linky release notes and version
+        run: |
+          .github/linky/notes.sh "linky-v$(jq -r .version apps/linky/package.json)" "$RUNNER_TEMP/notes"
+          python3 -B -m unittest discover -s .github/linky
+
       # check-code fixes what it can, so a diff means the code was not lint-clean.
       - name: Typecheck, lint and format
         run: bun run check-code && git diff --exit-code

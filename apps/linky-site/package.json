@@ -15,6 +15,7 @@
     "test": "vitest run",
     "typecheck": "tsc -b",
     "preview": "vite preview",
+    "zapstore:screenshots": "bun scripts/zapstore-screenshots.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

@@ -25,6 +25,8 @@ jobs:
       contents: read
       checks: read
     outputs:
+      # Only an automatic main release can ship to phones. Retry failed jobs in that run.
+      mobile: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && steps.release.outputs.publish == 'true' }}
       release_tag: ${{ steps.release.outputs.release-tag }}
       publish: ${{ steps.release.outputs.publish }}
       sha: ${{ steps.release.outputs.sha }}
@@ -64,12 +66,22 @@ jobs:
           ref: ${{ needs.resolve.outputs.sha }}
 
       - name: Prepare release notes
-        run: scripts/extract-release-notes.sh "$RELEASE_TAG" "$RUNNER_TEMP/release-notes.md"
+        run: .github/linky/notes.sh "$RELEASE_TAG" "$RUNNER_TEMP"
 
       - name: Create or update GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            if [[ $(printf '%s\n' "$latest" "$RELEASE_TAG" | sort -V | tail -1) != "$RELEASE_TAG" ]]; then
+              echo "Refusing to replace $latest with $RELEASE_TAG" >&2
+              exit 1
+            fi
+            if [[ "$latest" == "$RELEASE_TAG" ]]; then
+              .github/linky/current.sh
+            fi
+          fi
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release edit "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
           else
@@ -98,7 +110,7 @@ jobs:
       # The linky-production ruleset lets only this app push; GITHUB_TOKEN can't bypass rulesets.
       - name: Create release app token
         id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
@@ -145,3 +157,222 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$RELEASE_TAG" apps/desktop/release/linky-mac-arm64.dmg --clobber
+
+  production-ota:
+    needs: [resolve, publish]
+    if: needs.resolve.outputs.mobile == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/linky-ota.yml
+    with:
+      release_tag: ${{ needs.resolve.outputs.release_tag }}
+    secrets:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
+  testflight:
+    needs: [resolve, publish]
+    if: needs.resolve.outputs.mobile == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/linky-native.yml
+    with:
+      platform: ios
+      release_tag: ${{ needs.resolve.outputs.release_tag }}
+    secrets:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
+  android:
+    needs: [resolve, publish]
+    if: needs.resolve.outputs.mobile == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/linky-native.yml
+    with:
+      platform: android
+      release_tag: ${{ needs.resolve.outputs.release_tag }}
+    secrets:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
+  github-apk:
+    needs: [resolve, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: android-release-apk
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+        run: gh release upload "$RELEASE_TAG" linky.apk --repo "$GITHUB_REPOSITORY" --clobber
+
+  play-draft:
+    name: Stage the signed AAB on Google Play
+    needs: [resolve, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+      RELEASE_SHA: ${{ needs.resolve.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: |
+          bun install --frozen-lockfile
+          bun install --global eas-cli@28.2.0
+          bun pm bin -g >> "$GITHUB_PATH"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/linky/current.sh
+      - name: Submit the exact build to the production track as a draft
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          APP_VARIANT: production
+          RELEASE_CHANNEL: production
+          BUILD_ID: ${{ needs.android.outputs.id }}
+        run: .github/linky/submit.sh android
+
+  google-play:
+    name: Publish to Google Play production
+    needs: [resolve, android, play-draft]
+    runs-on: ubuntu-latest
+    environment: Production
+    concurrency: linky-google-play-production
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+      RELEASE_SHA: ${{ needs.resolve.outputs.sha }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          .github/linky/current.sh
+          .github/linky/notes.sh "$RELEASE_TAG" "$RUNNER_TEMP/notes"
+      - name: Install Google authentication outside the app
+        run: |
+          python3 -m venv "$RUNNER_TEMP/play"
+          "$RUNNER_TEMP/play/bin/pip" install 'google-auth[requests]==2.50.0'
+      - name: Add localized notes and roll out to everyone
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          VERSION_CODE: ${{ needs.android.outputs.number }}
+        run: '"$RUNNER_TEMP/play/bin/python" .github/linky/play.py'
+
+  zapstore-screenshots:
+    name: Render Zapstore screenshots
+    needs: resolve
+    if: needs.resolve.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install Playwright browsers
+        working-directory: apps/linky-site
+        run: bunx playwright install --with-deps --only-shell chromium
+
+      - name: Render screenshots
+        run: bun run --cwd apps/linky-site zapstore:screenshots
+
+      - name: Upload screenshots artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: zapstore-screenshots
+          path: apps/linky-site/zapstore-screenshots
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+  zapstore:
+    name: Publish to Zapstore
+    needs: [resolve, github-apk, zapstore-screenshots]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: zapstore
+    concurrency: linky-zapstore
+    permissions:
+      contents: read
+    env:
+      RELEASE_SHA: ${{ needs.resolve.outputs.sha }}
+      RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+      ZSP_VERSION: 2.0.0
+      ZSP_LINUX_AMD64_SHA256: 5483806beafde1b5deaa16f5efbead35a211b7d6015752f86d099e0faecc4a66
+
+    steps:
+      - name: Checkout Zapstore metadata
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ needs.resolve.outputs.sha }}
+
+      - name: Download signed APK
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: android-release-apk
+          path: dist
+
+      - name: Download screenshots
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: zapstore-screenshots
+          path: apps/linky-site/zapstore-screenshots
+
+      - name: Install verified Zapstore publisher
+        run: |
+          zsp_path="$RUNNER_TEMP/zsp"
+          curl --fail --location --silent --show-error \
+            --output "$zsp_path" \
+            "https://github.com/zapstore/zsp/releases/download/v${ZSP_VERSION}/zsp-${ZSP_VERSION}-linux-amd64"
+          echo "${ZSP_LINUX_AMD64_SHA256}  ${zsp_path}" | sha256sum --check --status
+          chmod 700 "$zsp_path"
+
+      - name: Check release and prepare Zapstore notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          .github/linky/current.sh
+          .github/linky/notes.sh "$RELEASE_TAG" dist
+
+      - name: Publish signed APK to Zapstore
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SIGN_WITH: ${{ secrets.ZAPSTORE_NSEC }}
+        run: |
+          if [[ "${SIGN_WITH}" != nsec1* ]]; then
+            echo "Missing or invalid ZAPSTORE_NSEC environment secret" >&2
+            exit 1
+          fi
+
+          "$RUNNER_TEMP/zsp" publish zapstore.yaml \
+            --quiet \
+            --skip-preview \
+            --commit "$RELEASE_SHA"
