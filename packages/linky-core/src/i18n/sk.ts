@@ -57,9 +57,9 @@ export const sk = {
   otaNightlyWarning:
     "Nightly môže spadnúť alebo spôsobiť stratu dát. Pracuje s vašou skutočnou peňaženkou a správami. Pri návrate na Production možno budete musieť počkať na novšiu verziu.",
   otaNightlyConfirm: "Prejsť na Nightly",
-  otaLog: "Záznam aktualizácií za posledných 24 hodín",
-  otaLogEmpty: "Žiadne záznamy",
-  otaCopyReport: "Skopírovať prehľad",
+  otaShareReport: "Zdieľať prehľad",
+  otaShareReportHint:
+    "Obsahuje záznamy o aktualizáciách za posledných 24 hodín.",
   back: "Späť",
   menu: "Menu",
   transactionsTitle: "Transakcie",

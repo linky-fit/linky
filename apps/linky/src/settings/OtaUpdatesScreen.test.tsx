@@ -1,12 +1,23 @@
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { toastsAtom } from "@linky-fit/linky-core/state/shell/toasts";
+import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import { setStringAsync } from "expo-clipboard";
 import { expect, it, vi } from "vitest";
 import { byTestId, press } from "../../test/dom";
 import { render } from "../../test/render";
+import { shareFile } from "../platform/fileExport";
 import { UpdateBanner } from "../push/UpdateBanner.native";
 import { OtaUpdatesScreen } from "./OtaUpdatesScreen.native";
 
-const { override, check, useUpdates } = vi.hoisted(() => ({
+const { override, check, useUpdates, readLog } = vi.hoisted(() => ({
+  readLog: vi.fn(async () => [
+    {
+      timestamp: 0,
+      level: "info",
+      code: "Check",
+      message: "Finished checking",
+    },
+  ]),
   override: vi.fn(),
   useUpdates: vi.fn(() => ({})),
   check: vi.fn(async () => ({
@@ -15,6 +26,10 @@ const { override, check, useUpdates } = vi.hoisted(() => ({
   })),
 }));
 
+vi.mock(import("../platform/fileExport"), async (original) => ({
+  ...(await original()),
+  shareFile: vi.fn(async () => undefined),
+}));
 vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
   reportAppLog: vi.fn(),
 }));
@@ -31,7 +46,7 @@ vi.mock("expo-updates", () => ({
   createdAt: null,
   launchDuration: 0,
   useUpdates,
-  readLogEntriesAsync: async () => [],
+  readLogEntriesAsync: readLog,
   setUpdateRequestHeadersOverride: override,
   checkForUpdateAsync: check,
   fetchUpdateAsync: async () => ({
@@ -89,14 +104,30 @@ it("asks before following Nightly and keeps the running Production version until
   expect(running).toContain("abcdef0");
   await press(byTestId(screen, "ota-running"));
   expect(setStringAsync).toHaveBeenLastCalledWith("abcdef0");
-  await press(byTestId(screen, "ota-copy-report"));
-  const report = vi.mocked(setStringAsync).mock.lastCall?.[0] ?? "";
-  expect(JSON.parse(report)).toMatchObject({
+  expect(byTestId(screen, "ota-log")).toBeNull();
+  expect(readLog).not.toHaveBeenCalled();
+  await press(byTestId(screen, "ota-share-report"));
+  expect(readLog).toHaveBeenCalledWith(86_400_000);
+  expect(setStringAsync).toHaveBeenLastCalledWith("abcdef0");
+  const file = vi.mocked(shareFile).mock.lastCall?.[0];
+  expect(file).toMatchObject({
+    title: "Share report",
+    type: "application/json",
+    fileName: "linky-ota-report.json",
+  });
+  expect(JSON.parse(String(file?.bytes))).toMatchObject({
     channel: "nightly",
     runningChannel: "production",
     version: "26.12.1",
     commit: "abcdef0",
+    lastCheck: { isAvailable: true, updateId: "new-update" },
+    log: [expect.stringContaining("Finished checking")],
   });
+  expect(String(file?.bytes)).not.toContain('"manifest"');
+  expect(screen.textContent).not.toContain("Finished checking");
+  expect(reportAppLog).toHaveBeenCalledWith(
+    expect.objectContaining({ tag: "otaUpdate.shareRequested" }),
+  );
 
   await press(production);
   expect(override).toHaveBeenLastCalledWith({
@@ -106,6 +137,22 @@ it("asks before following Nightly and keeps the running Production version until
   expect(check).toHaveBeenCalledTimes(2);
   await press(byTestId(screen, "ota-check"));
   expect(check).toHaveBeenCalledTimes(3);
+});
+
+it("shares without logs if unavailable and only flags real share failures", async () => {
+  const registry = makeTestAppRegistry();
+  const screen = await render(<OtaUpdatesScreen />, registry);
+  const share = byTestId(screen, "ota-share-report");
+  readLog.mockRejectedValueOnce(new Error("No logs"));
+  vi.mocked(shareFile).mockRejectedValueOnce(new Error("Cancelled"));
+  await press(share);
+  expect(
+    JSON.parse(String(vi.mocked(shareFile).mock.lastCall?.[0].bytes)),
+  ).toMatchObject({ log: [] });
+  expect(registry.get(toastsAtom)).toHaveLength(0);
+  vi.mocked(shareFile).mockRejectedValueOnce(new Error("Cannot export"));
+  await press(share);
+  expect(registry.get(toastsAtom)[0]?.message).toBe("Sharing failed.");
 });
 
 it("identifies a pending Nightly download even when following Production", async () => {

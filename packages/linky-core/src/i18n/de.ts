@@ -56,9 +56,8 @@ export const de = {
   otaNightlyWarning:
     "Nightly kann abstürzen oder Datenverlust verursachen. Die App verwendet deine echte Wallet und deine Nachrichten. Für die Rückkehr zu Production musst du eventuell auf eine neuere Version warten.",
   otaNightlyConfirm: "Zu Nightly wechseln",
-  otaLog: "Update-Protokoll der letzten 24 Stunden",
-  otaLogEmpty: "Keine Einträge",
-  otaCopyReport: "Bericht kopieren",
+  otaShareReport: "Bericht teilen",
+  otaShareReportHint: "Enthält die Update-Protokolle der letzten 24 Stunden.",
   back: "Zurück",
   menu: "Menü",
   transactionsTitle: "Transaktionen",

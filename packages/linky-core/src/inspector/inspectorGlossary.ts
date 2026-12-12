@@ -346,6 +346,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The user took the downloaded over-the-air update. The app reloads into it once no wallet work runs, and starts no new wallet work meanwhile.",
   "otaUpdate.channelChanged":
     "The user picked the over-the-air update channel the phone follows, under Settings, Advanced, Over-the-air updates. Every later check asks that channel, across restarts; the payload has the channel before and after.",
+  "otaUpdate.shareRequested":
+    "The user tapped Share report in Over-the-air updates. The event records the selected channel and links to the running update. The user can still cancel the share dialog.",
   "otaUpdate.failed":
     "Checking for, downloading or reloading into an over-the-air update failed (network, signature, storage). The payload's stage says which. A failed reload falls back to reloading the running bundle; the app keeps its current bundle and checks again later.",
   "pwa.updateWaitsForWalletWork":

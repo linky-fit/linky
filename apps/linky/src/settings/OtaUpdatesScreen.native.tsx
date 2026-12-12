@@ -1,8 +1,9 @@
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { usePushToast } from "@linky-fit/linky-core/react/shell";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { formatDateTime } from "@linky-fit/linky-core/utils/formatting";
 import {
   Button,
-  CodeBlock,
   Dialog,
   ListRow,
   Notice,
@@ -14,9 +15,10 @@ import {
 } from "@linky-fit/ui";
 import Constants from "expo-constants";
 import * as Updates from "expo-updates";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { useCopyText } from "../contacts/clipboard";
 import { AppScreen } from "../navigation/AppScreen";
+import { isCancelledShareError, shareFile } from "../platform/fileExport";
 import { appCommit, runningChannel } from "../platform/buildInfo.native";
 import {
   followOtaChannel,
@@ -51,18 +53,6 @@ const readUpdatesLog = async (): Promise<Updates.UpdatesLogEntry[]> => {
   return entries.sort((a, b) => b.timestamp - a.timestamp);
 };
 
-const useUpdatesLog = () => {
-  const [entries, setEntries] = useState<readonly Updates.UpdatesLogEntry[]>(
-    [],
-  );
-  const reload = useCallback(() => readUpdatesLog().then(setEntries), []);
-  useEffect(() => {
-    void readUpdatesLog().then(setEntries);
-  }, []);
-  return { entries, reload };
-};
-
-/** Advanced, Over-the-air updates: what the phone runs, which channel it follows, its last check and expo-updates' log. */
 export function OtaUpdatesScreen() {
   const { t } = useTranslation();
   return (
@@ -83,7 +73,7 @@ function OtaUpdatesStatus() {
   const { t, lang } = useTranslation();
   const copyText = useCopyText();
   const updates = Updates.useUpdates();
-  const log = useUpdatesLog();
+  const pushToast = usePushToast();
   const [channel, setChannel] = useState(followedOtaChannel);
   const [confirming, setConfirming] = useState(false);
   const [lastCheck, setLastCheck] = useState<Updates.UpdateCheckResult | null>(
@@ -96,7 +86,6 @@ function OtaUpdatesStatus() {
 
   const checkNow = async () => {
     setLastCheck(await fetchOtaUpdate());
-    await log.reload();
   };
   const follow = (next: OtaChannel) => {
     followOtaChannel(next);
@@ -129,8 +118,14 @@ function OtaUpdatesStatus() {
     ? t("otaRunningEmbedded")
     : (Updates.updateId?.slice(0, 8) ?? "");
   const serverUrl = Constants.expoConfig?.updates?.url ?? "";
-  const report = JSON.stringify(
-    {
+  const shareReport = async () => {
+    reportAppLog({
+      tag: "otaUpdate.shareRequested",
+      summary: "Requested the over-the-air update report",
+      links: Updates.updateId ? { otaUpdate: Updates.updateId } : {},
+      payload: { channel },
+    });
+    const report = {
       channel,
       runningChannel: running,
       version,
@@ -147,17 +142,27 @@ function OtaUpdatesStatus() {
       emergencyLaunchReason: Updates.emergencyLaunchReason,
       launchDurationMs: Updates.launchDuration,
       lastCheckAt: updates.lastCheckForUpdateTimeSinceRestart?.toISOString(),
-      lastCheck,
+      lastCheck: lastCheck?.isAvailable
+        ? { isAvailable: true, updateId: lastCheck.manifest.id }
+        : lastCheck,
       checkError: updates.checkError?.message,
       downloadError: updates.downloadError?.message,
       availableUpdateId: updates.availableUpdate?.updateId,
       downloadedUpdateId: updates.downloadedUpdate?.updateId,
       isUpdatePending: updates.isUpdatePending,
-      log: log.entries.map(formatLogEntry),
-    },
-    null,
-    2,
-  );
+      log: (await readUpdatesLog()).map(formatLogEntry),
+    };
+    try {
+      await shareFile({
+        fileName: "linky-ota-report.json",
+        type: "application/json",
+        title: t("otaShareReport"),
+        bytes: JSON.stringify(report, null, 2),
+      });
+    } catch (error) {
+      if (!isCancelledShareError(error)) pushToast(t("shareFailed"));
+    }
+  };
 
   return (
     <Stack gap="$xl">
@@ -304,18 +309,12 @@ function OtaUpdatesStatus() {
           testID="ota-server"
         />
         <ListRow
-          icon="Copy"
-          title={t("otaCopyReport")}
-          testID="ota-copy-report"
-          onPress={() => void copyText(report)}
+          icon="Share2"
+          title={t("otaShareReport")}
+          description={t("otaShareReportHint")}
+          testID="ota-share-report"
+          onPress={() => void shareReport()}
         />
-      </Section>
-      <Section title={t("otaLog")}>
-        <CodeBlock testID="ota-log">
-          {log.entries.length > 0
-            ? log.entries.map(formatLogEntry).join("\n")
-            : t("otaLogEmpty")}
-        </CodeBlock>
       </Section>
     </Stack>
   );
