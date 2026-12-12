@@ -11,21 +11,18 @@ vi.mock("@noble/hashes/hmac.js", async (importOriginal) => {
 
 const appOwner = appOwnerFromMnemonic(
   "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
-);
-if (appOwner === null) throw new Error("invalid test mnemonic");
-
-const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
+)!;
+const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const keysOf = (path: ReadonlyArray<string | number>) => {
-  const owner = deriveShardOwner(appOwner, path);
+  const o = deriveShardOwner(appOwner, path);
   return {
-    type: owner.type,
-    id: owner.id,
-    encryptionKey: hex(owner.encryptionKey),
-    writeKey: hex(owner.writeKey),
+    type: o.type,
+    id: o.id,
+    encryptionKey: hex(o.encryptionKey),
+    writeKey: hex(o.writeKey),
   };
 };
 
-// Recorded from Evolu 8.29's deriveShardOwner; every release derives these.
 const vectors = [
   {
     path: ["identity", 0],
@@ -79,31 +76,21 @@ const vectors = [
 ] as const;
 
 const paths = ["identity", "contacts", "messages", "cashu", "ü/ščř"].flatMap(
-  (scope) => [0, 1, 9, 10, 255].map((index) => [scope, index] as const),
+  (s) => [0, 1, 9, 10, 255].map((i) => [s, i] as const),
 );
 
 describe("deriveShardOwner", () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each(vectors)("derives pinned owner of $path", ({ path, ...expected }) => {
+    expect(keysOf(path)).toEqual({ type: "ShardOwner", ...expected });
   });
 
-  it.each(vectors)("derives the pinned owner of $path", (vector) => {
-    expect(keysOf(vector.path)).toEqual({
-      type: "ShardOwner",
-      id: vector.id,
-      encryptionKey: vector.encryptionKey,
-      writeKey: vector.writeKey,
-    });
-  });
-
-  it("derives what Evolu derives", () => {
-    for (const path of paths)
-      expect(deriveShardOwner(appOwner, path)).toEqual(
-        evoluDeriveShardOwner(appOwner, path),
+  it("matches Evolu and native createHmac", () => {
+    for (const p of paths)
+      expect(deriveShardOwner(appOwner, p)).toEqual(
+        evoluDeriveShardOwner(appOwner, p),
       );
-  });
-
-  it("derives the same owners through a native createHmac", () => {
     const allPaths = [...vectors.map((v) => v.path), ...paths];
     const noble = allPaths.map(keysOf);
     const nativeHmac = vi.fn(createHmac);

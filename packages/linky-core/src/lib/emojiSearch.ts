@@ -1,41 +1,33 @@
 import type { Lang } from "../utils/lang";
 import { REACTION_EMOJIS } from "./reactionEmojis";
 
-/** Emoji → its `|`-joined name, shortcodes and keywords. */
-type EmojiKeywords = Readonly<Record<string, string>>;
-
-// Generated for REACTION_EMOJIS from emojibase-data 18.0.0 (English names,
-// tags, GitHub and Slack shortcodes) and CLDR 49 annotations (other languages).
-// Each language is its own chunk, loaded on the first search.
-const keywordLoaders: Record<Lang, () => Promise<EmojiKeywords>> = {
-  cs: () => import("./emojiKeywords/cs.json").then((data) => data.default),
-  de: () => import("./emojiKeywords/de.json").then((data) => data.default),
-  en: () => import("./emojiKeywords/en.json").then((data) => data.default),
-  pt: () => import("./emojiKeywords/pt.json").then((data) => data.default),
-  sk: () => import("./emojiKeywords/sk.json").then((data) => data.default),
+const keywordLoaders: Record<Lang, () => Promise<readonly string[]>> = {
+  cs: () => import("./emojiKeywords/cs").then((m) => m.default.split("\n")),
+  de: () => import("./emojiKeywords/de").then((m) => m.default.split("\n")),
+  en: () => import("./emojiKeywords/en").then((m) => m.default.split("\n")),
+  pt: () => import("./emojiKeywords/pt").then((m) => m.default.split("\n")),
+  sk: () => import("./emojiKeywords/sk").then((m) => m.default.split("\n")),
 };
 
 export interface EmojiSearchEntry {
   readonly emoji: string;
-  /** Lowercased, without diacritics. */
   readonly terms: readonly string[];
 }
 
-/** The searchable emojis in catalog order. */
 export type EmojiSearchIndex = readonly EmojiSearchEntry[];
 
 const normalizeEmojiSearchText = (value: string): string =>
   value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase().trim();
 
-export const buildEmojiSearchIndex = (
-  keywordSets: readonly EmojiKeywords[],
+const buildEmojiSearchIndex = (
+  keywordSets: readonly (readonly string[])[],
 ): EmojiSearchIndex =>
-  REACTION_EMOJIS.map((emoji) => ({
+  REACTION_EMOJIS.map((emoji, i) => ({
     emoji,
     terms: [
       ...new Set(
-        keywordSets.flatMap((keywords) =>
-          (keywords[emoji] ?? "").split("|").map(normalizeEmojiSearchText),
+        keywordSets.flatMap((rows) =>
+          (rows[i] ?? "").split("|").map(normalizeEmojiSearchText),
         ),
       ),
     ].filter(Boolean),

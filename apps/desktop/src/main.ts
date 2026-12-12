@@ -1,71 +1,55 @@
-import {
-  app,
-  BrowserWindow,
-  dialog,
-  ipcMain,
-  Menu,
-  Notification,
-  shell,
-  session,
-  Tray,
-} from "electron";
+import { Schema as S } from "effect";
+import * as E from "electron";
 import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import {
-  type AvailableUpdate,
-  fetchAvailableUpdate,
-  watchForUpdates,
-} from "./updater";
 
 const appUrl = new URL(
   process.env.LINKY_DESKTOP_URL ?? "https://app.linky.fit",
 );
-const externalProtocols = new Set([
-  "http:",
-  "https:",
-  "mailto:",
-  "lightning:",
-  "bitcoin:",
-  "cashu:",
-  "nostr:",
-]);
-
-let mainWindow: BrowserWindow | null = null;
-let tray: Tray | null = null;
-let isQuitting = false;
-let availableUpdate: AvailableUpdate | null = null;
+const extProtos = new Set(
+  "http: https: mailto: lightning: bitcoin: cashu: nostr:".split(" "),
+);
+const Release = S.Struct({
+  tag_name: S.String,
+  assets: S.Array(S.Struct({ name: S.String, browser_download_url: S.String })),
+});
+let win: E.BrowserWindow | null = null;
+let tray: E.Tray | null = null;
+let quitting = false;
+let available: { version: string; downloadUrl: string } | null = null;
 // Electron drops click handlers of garbage-collected notifications.
-const shownNotifications = new Set<Notification>();
+const shown = new Set<E.Notification>();
 
-const showWindow = () => {
-  mainWindow ??= createWindow();
-  void app.dock?.show();
-  mainWindow.show();
-  mainWindow.focus();
+const openExt = (u: string) => {
+  const p = URL.parse(u);
+  if (p && extProtos.has(p.protocol)) void E.shell.openExternal(u);
 };
-
-const hideWindow = () => {
-  mainWindow?.hide();
-  app.dock?.hide();
+const notify = (title: string, body: string, onClick: () => void) => {
+  const n = new E.Notification({ title, body });
+  shown.add(n);
+  n.on("click", onClick);
+  n.on("close", () => shown.delete(n));
+  n.show();
 };
-
-const parseUrl = (url: string): URL | null => {
-  try {
-    return new URL(url);
-  } catch {
-    return null;
-  }
-};
-
-const openExternally = (url: string) => {
-  const parsed = parseUrl(url);
-  if (parsed && externalProtocols.has(parsed.protocol)) {
-    void shell.openExternal(url);
-  }
-};
-
-const createWindow = () => {
-  const window = new BrowserWindow({
+async function fetchUpdate() {
+  const url = "https://api.github.com/repos/linky-fit/linky/releases/latest";
+  const res = await fetch(url, {
+    headers: { Accept: "application/vnd.github+json" },
+  });
+  if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+  const rel = S.decodeUnknownSync(Release)(await res.json());
+  const version = rel.tag_name.replace(/^linky-v/, "");
+  const dmg = rel.assets.find((a) => a.name === "linky-mac-arm64.dmg");
+  // Numeric collation orders CalVer parts as numbers, so 26.10.1 > 26.9.21.
+  const newer =
+    version.localeCompare(E.app.getVersion(), "en", { numeric: true }) > 0;
+  return dmg && newer
+    ? { version, downloadUrl: dmg.browser_download_url }
+    : null;
+}
+function createWindow() {
+  const preload = path.join(E.app.getAppPath(), "dist", "preload.cjs");
+  const w = new E.BrowserWindow({
     width: 1024,
     height: 820,
     minWidth: 360,
@@ -74,152 +58,134 @@ const createWindow = () => {
     title: "Linky",
     titleBarStyle: "hidden",
     backgroundColor: "#0b1222",
-    webPreferences: {
-      preload: path.join(app.getAppPath(), "dist", "preload.cjs"),
-      // Hidden in the tray, the page must keep its relay subscriptions alive.
-      backgroundThrottling: false,
-    },
+    // Hidden in the tray, the page must keep its relay subscriptions alive.
+    webPreferences: { preload, backgroundThrottling: false },
   });
-
-  window.on("close", (event) => {
-    if (isQuitting) return;
-    event.preventDefault();
-    hideWindow();
+  w.on("close", (ev) => {
+    if (quitting) return;
+    ev.preventDefault();
+    w.hide();
+    E.app.dock?.hide();
   });
-  // A renderer-initiated window.close() destroys the window without "close".
-  window.on("closed", () => {
-    mainWindow = null;
-    app.dock?.hide();
+  w.on("closed", () => {
+    win = null;
+    E.app.dock?.hide();
   });
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    openExternally(url);
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    openExt(url);
     return { action: "deny" };
   });
-  window.webContents.on("will-navigate", (event, url) => {
-    if (parseUrl(url)?.origin === appUrl.origin) return;
-    event.preventDefault();
-    openExternally(url);
+  w.webContents.on("will-navigate", (ev, url) => {
+    if (URL.parse(url)?.origin === appUrl.origin) return;
+    ev.preventDefault();
+    openExt(url);
   });
-
-  void window.loadURL(appUrl.href);
-  return window;
+  void w.loadURL(appUrl.href);
+  return w;
+}
+const showWin = () => {
+  win ??= createWindow();
+  void E.app.dock?.show();
+  win.show();
+  win.focus();
 };
-
-const downloadUpdate = ({ downloadUrl }: AvailableUpdate) => {
-  void shell.openExternal(downloadUrl);
-};
-
-const offerUpdate = (update: AvailableUpdate) => {
-  availableUpdate = update;
-  refreshTrayMenu();
+const offer = (u: { version: string; downloadUrl: string }) => {
+  available = u;
+  refreshTray();
+  const body = "Click to download it, then replace Linky in Applications.";
   notify(
-    `Linky ${update.version} is available`,
-    "Click to download it, then replace Linky in Applications.",
-    () => downloadUpdate(update),
+    `Linky ${u.version} is available`,
+    body,
+    () => void E.shell.openExternal(u.downloadUrl),
   );
 };
-
-const checkForUpdatesManually = async () => {
+async function checkManual() {
   try {
-    const update = await fetchAvailableUpdate();
-    if (update) {
-      offerUpdate(update);
-      return;
-    }
-    await dialog.showMessageBox({
-      message: `Linky ${app.getVersion()} is the latest version.`,
+    const u = await fetchUpdate();
+    if (u) return offer(u);
+    await E.dialog.showMessageBox({
+      message: `Linky ${E.app.getVersion()} is the latest version.`,
     });
-  } catch (error) {
-    await dialog.showMessageBox({
+  } catch (err) {
+    await E.dialog.showMessageBox({
       type: "error",
       message: "Could not check for updates.",
-      detail: String(error),
+      detail: String(err),
     });
   }
-};
-
-const updateMenuItem = (): Electron.MenuItemConstructorOptions => {
-  const update = availableUpdate;
-  return update
-    ? {
-        label: `Download Linky ${update.version}`,
-        click: () => downloadUpdate(update),
-      }
-    : {
-        label: "Check for updates…",
-        click: () => void checkForUpdatesManually(),
-      };
-};
-
-const refreshTrayMenu = () => {
-  tray?.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: `Linky ${app.getVersion()} (beta)`, enabled: false },
-      { type: "separator" },
-      { label: "Open Linky", click: showWindow },
-      updateMenuItem(),
-      { type: "separator" },
-      {
-        label: "Open at login",
-        type: "checkbox",
-        checked: app.getLoginItemSettings().openAtLogin,
-        click: ({ checked }) =>
-          app.setLoginItemSettings({ openAtLogin: checked }),
-      },
-      { type: "separator" },
-      { label: "Quit Linky", click: () => app.quit() },
-    ]),
-  );
-};
-
-const notify = (title: string, body: string, onClick: () => void) => {
-  const notification = new Notification({ title, body });
-  shownNotifications.add(notification);
-  notification.on("click", onClick);
-  notification.on("close", () => shownNotifications.delete(notification));
-  notification.show();
-};
-
-// Notifications arrive only while Linky runs, so it starts at login unless the
-// user opts out. Outside /Applications the path could be a translocated copy.
-const enableOpenAtLoginOnFirstLaunch = () => {
-  const marker = path.join(app.getPath("userData"), "open-at-login-defaulted");
-  if (!app.isInApplicationsFolder() || existsSync(marker)) return;
-  app.setLoginItemSettings({ openAtLogin: true });
-  writeFileSync(marker, "");
-};
-
-const start = () => {
-  enableOpenAtLoginOnFirstLaunch();
-
-  session.defaultSession.setPermissionRequestHandler(
-    (_webContents, _permission, callback, { requestingUrl }) => {
-      callback(parseUrl(requestingUrl)?.origin === appUrl.origin);
-    },
-  );
-
-  ipcMain.on("notify", (event, title: unknown, body: unknown) => {
-    if (event.senderFrame?.origin !== appUrl.origin) return;
-    if (typeof title !== "string" || typeof body !== "string") return;
-    notify(title, body, showWindow);
-  });
-
-  mainWindow = createWindow();
-  if (!app.getLoginItemSettings().wasOpenedAtLogin) showWindow();
-  tray = new Tray(path.join(app.getAppPath(), "assets", "trayTemplate.png"));
-  tray.setToolTip("Linky (beta)");
-  refreshTrayMenu();
-
-  watchForUpdates(offerUpdate);
-};
-
-if (app.requestSingleInstanceLock()) {
-  app.on("second-instance", showWindow);
-  app.on("activate", showWindow);
-  app.on("before-quit", () => {
-    isQuitting = true;
-  });
-  void app.whenReady().then(start);
-} else {
-  app.quit();
 }
+const refreshTray = () => {
+  const u = available;
+  const upd: E.MenuItemConstructorOptions = u
+    ? {
+        label: `Download Linky ${u.version}`,
+        click: () => void E.shell.openExternal(u.downloadUrl),
+      }
+    : { label: "Check for updates…", click: () => void checkManual() };
+  const sep: E.MenuItemConstructorOptions = { type: "separator" };
+  const login: E.MenuItemConstructorOptions = {
+    label: "Open at login",
+    type: "checkbox",
+    checked: E.app.getLoginItemSettings().openAtLogin,
+    click: ({ checked }) =>
+      E.app.setLoginItemSettings({ openAtLogin: checked }),
+  };
+  const items: E.MenuItemConstructorOptions[] = [
+    { label: `Linky ${E.app.getVersion()} (beta)`, enabled: false },
+    sep,
+    { label: "Open Linky", click: showWin },
+    upd,
+    sep,
+    login,
+    sep,
+    { label: "Quit Linky", click: () => E.app.quit() },
+  ];
+  tray?.setContextMenu(E.Menu.buildFromTemplate(items));
+};
+function start() {
+  const marker = path.join(
+    E.app.getPath("userData"),
+    "open-at-login-defaulted",
+  );
+  if (E.app.isInApplicationsFolder() && !existsSync(marker)) {
+    E.app.setLoginItemSettings({ openAtLogin: true });
+    writeFileSync(marker, "");
+  }
+  E.session.defaultSession.setPermissionRequestHandler((_w, _p, cb, d) =>
+    cb(URL.parse(d.requestingUrl)?.origin === appUrl.origin),
+  );
+  E.ipcMain.on("notify", (ev, t: unknown, b: unknown) => {
+    const same = ev.senderFrame?.origin === appUrl.origin;
+    if (same && typeof t === "string" && typeof b === "string")
+      notify(t, b, showWin);
+  });
+  win = createWindow();
+  if (!E.app.getLoginItemSettings().wasOpenedAtLogin) showWin();
+  tray = new E.Tray(
+    path.join(E.app.getAppPath(), "assets", "trayTemplate.png"),
+  );
+  tray.setToolTip("Linky (beta)");
+  refreshTray();
+  if (E.app.isPackaged) {
+    let reported: string | null = null;
+    const check = () =>
+      fetchUpdate().then(
+        (u) => {
+          if (!u || u.version === reported) return;
+          reported = u.version;
+          offer(u);
+        },
+        (e: unknown) => console.warn("[linky][desktop] update check failed", e),
+      );
+    void check();
+    setInterval(() => void check(), 4 * 60 * 60 * 1000);
+  }
+}
+if (E.app.requestSingleInstanceLock()) {
+  E.app.on("second-instance", showWin);
+  E.app.on("activate", showWin);
+  E.app.on("before-quit", () => {
+    quitting = true;
+  });
+  void E.app.whenReady().then(start);
+} else E.app.quit();

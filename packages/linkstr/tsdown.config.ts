@@ -12,6 +12,7 @@ export default defineConfig({
   target: "es2023",
   tsconfig: "tsconfig.app.json",
   dts: true,
+  unbundle: true,
   deps: { neverBundle: true },
   onSuccess: () => prepareNpmPackage(manifest),
 });

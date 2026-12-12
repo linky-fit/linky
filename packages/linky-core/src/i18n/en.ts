@@ -12,7 +12,6 @@ export const en = {
   settingsPayments: "Payments",
   settingsNetwork: "Network",
   settingsSecurity: "Security",
-  settingsDebug: "Debug",
   settingsAdvanced: "Advanced",
   nostrInspector: "Inspector",
   nostrInspectorLogs: "Collect inspector logs",
@@ -127,7 +126,6 @@ export const en = {
   recurringStatusPaused: "paused",
   recurringPause: "Pause",
   recurringResume: "Resume",
-  recurringNotFound: "Recurring payment not found.",
   recurringOnlyWhileOpen:
     "Any of your devices running Linky sends the payment, also in the background. If none has sent it a minute after it is due, you get a reminder to open Linky; with the app open you see the payment go out.",
   recurringRepeatAction: "Repeat regularly",
@@ -206,7 +204,6 @@ export const en = {
   onboardingReturnTooManyWords: "Too many words.",
   onboardingReturnUnknownWords: "Unknown word: {words}",
   onboardingReturnSuggestions: "Word suggestions",
-  onboardingStep1: "Picking a name for you… You will be {name}",
   onboardingStep2: "Imagining what you look like… Got it",
   onboardingNameTitle: "What do people call you?",
   onboardingNameHint: "Enter the name your friends will recognize you by.",
@@ -214,7 +211,6 @@ export const en = {
   onboardingTakePhoto: "Take a photo",
   shuffleAvatar: "New avatar",
   onboardingCapturePhoto: "Capture",
-  onboardingAvatarRequired: "Choose an avatar or upload your own photo.",
   onboardingBackupSave: "Save to passwords",
   onboardingBackupSaveRequested: "Password manager save requested.",
   onboardingBackupSaveUnavailable:
@@ -222,7 +218,6 @@ export const en = {
   onboardingBackupSaveFailed: "Password manager save failed.",
   onboardingConfirmProfile: "Confirm profile",
   onboardingNameRequired: "Enter a name.",
-  onboardingRetry: "Try again",
   secretsUnavailableTitle: "Secure storage could not be read",
   secretsUnavailableBody:
     "This device's secure storage did not return your account keys. Nothing was changed. Unlock the device and try again.",
@@ -425,8 +420,6 @@ export const en = {
   evoluServerRemove: "Remove server",
   evoluNoBackupWarning:
     "No Evolu servers are enabled. Your app data is not being backed up or synced via Evolu. Losing or clearing this device can lose data. Add or enable a server to resume backups.",
-  evoluRawDbSize: "SQLite file size",
-  evoluRawDbSizeOfLimit: "{size} / 1 MiB",
   evoluRowCounts: "Row counts",
   chatStorage: "Chat storage",
   chatStoragePolicy:
@@ -457,20 +450,13 @@ export const en = {
   evoluStorage: "Storage",
   evoluHistory: "History",
   filterByTable: "Filter by table",
-  evoluSizeEstimateHint:
-    "Table size is estimated based on row ratio to total database size.",
-  evoluUserTables: "User data",
-  evoluSystemTables: "System tables",
   evoluClearDatabase: "Clear SQLite file",
   evoluShowSectionDetail: "Show all remaining rows ({count})",
   evoluHideSectionDetail: "Hide detail",
   evoluShowingPreviewRows: "Showing preview of {count} rows",
   evoluShowingAllRows: "Showing all rows",
-  evoluCurrentDataJson: "Current data",
-  evoluHistoryDataJson: "Change history",
   evoluTotalRows: "Total rows",
   evoluRowCount: "{count} rows",
-  evoluUsageOfLimit: "{percent}% of the 1 MiB limit",
   evoluTable: "Table",
   evoluColumn: "Column",
   evoluId: "ID",
@@ -520,7 +506,6 @@ export const en = {
   mintUpdating: "Updating mint…",
 
   unknown: "Unknown",
-  mintNotFound: "Mint not found.",
   mintFees: "Fees",
   mintRefresh: "Refresh info",
   mintDelete: "Delete mint",
@@ -576,11 +561,8 @@ export const en = {
   scanAnimatedQrProgress:
     "Animated QR code — {received} of {expected} parts ({percent} %)",
   cashuShowTokenQr: "Show token QR code",
-  cashuTokenAnimateQr: "Animate QR code",
   cashuTokenStaticQrUnavailable:
     "This token cannot fit in a single QR code. Enable animation or use Copy or Share.",
-  cashuTokenAnimatedQrHint:
-    "The token is sent in {frames} parts to make it easier to scan. Hold the camera on it until it completes.",
   chatIdentityChangedNotice: "My identity changed.",
   chatPlaceholder: "Message",
   chatMissingContactNpub: "Missing contact npub.",
@@ -864,7 +846,6 @@ export const en = {
   lightningAddressPlaceholder: "e.g. linky@linky.fit",
   groupPlaceholder: "e.g. Friends",
   chatMentionGroupCount: "{count} contacts",
-  chatRemoveContactFromDraft: "Remove contact from message",
 
   all: "All",
   noGroup: "No group",
@@ -1078,7 +1059,6 @@ export const en = {
   scanSwitchCamera: "Switch camera",
   scanCameraPreview: "Camera preview",
   scanImageUnsupported: "No readable QR code found in the selected image.",
-  scanPastePrompt: "Paste an LN invoice, Cashu token, LNURL, or npub.",
   scanReceiveUnsupportedPayment:
     "Receive mode does not accept payment QR codes. Use a Cashu token, LNURL-withdraw, or set an amount instead.",
   scanTypeManually: "Type",
@@ -1159,7 +1139,6 @@ export const en = {
     "Available shows the largest single mint because one token cannot be issued from several mints at once.",
   cashuInventoryHint:
     "The 'At mint' column is the mint's current answer; the wallet acts on the stored state.",
-  cashuProofsTable: "Proofs",
   cashuProofStateAvailable: "Available",
   cashuProofStateHeld: "Held",
   cashuProofStateHandedOut: "Handed out",
@@ -1167,9 +1146,7 @@ export const en = {
   cashuMintStatePending: "pending",
   cashuMintStateSpent: "spent",
   cashuMintStateUnknown: "unknown",
-  cashuProofsColumnAmount: "Amount",
   cashuProofsColumnMint: "Mint",
-  cashuProofsColumnMintState: "At mint",
   cashuHeldProofsHint:
     "Set aside for a recurring payment until it goes out, or inputs of a Lightning payment the mint has not settled yet.",
   cashuHeldUnknownHint:
@@ -1550,7 +1527,6 @@ export const en = {
   onchainTransferUpdateRequired:
     "Update Linky to version {version} or newer to use on-chain transactions.",
   onchainTransferRequestFailed: "The transaction couldn't be started.",
-  onchainTransferNotFound: "Transaction not found",
   onchainTransferPhaseWaitingForDetails: "Waiting for details",
   onchainTransferPhaseReadyToSend: "Ready to send",
   onchainTransferPhaseSent: "On its way",

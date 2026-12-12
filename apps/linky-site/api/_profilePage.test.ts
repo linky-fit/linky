@@ -1,9 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  loadProfilePicture,
-  loadSharedProfile,
-  renderProfilePage,
-} from "./_profilePage";
+import * as P from "./_profilePage";
 
 const relayProfile = vi.hoisted(() => ({ picture: "" }));
 vi.mock("nostr-tools/pool", () => ({
@@ -19,31 +15,30 @@ vi.mock("nostr-tools/pool", () => ({
 const NPUB = "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
 const TEMPLATE =
   "<html><head><title>Linky</title></head><body><div id=root></div></body></html>";
-const EMPTY = { lightningAddress: null, status: null };
-const PAGE_URL = `https://linky.fit/p/${NPUB}`;
 
 describe("profile picture", () => {
   it("drops a picture the page can't show safely", async () => {
     relayProfile.picture = "http://example.com/me.jpg";
-    expect((await loadSharedProfile(NPUB))?.picture).toBeNull();
+    expect((await P.loadSharedProfile(NPUB))?.picture).toBeNull();
     relayProfile.picture = "data:text/html;base64,PHNjcmlwdD4=";
-    expect((await loadSharedProfile(NPUB))?.picture).toBeNull();
-    expect(await loadProfilePicture(NPUB)).toBeNull();
+    expect((await P.loadSharedProfile(NPUB))?.picture).toBeNull();
+    expect(await P.loadProfilePicture(NPUB)).toBeNull();
   });
 });
 
 describe("renderProfilePage", () => {
   it("escapes profile text in the preview tags and the embedded data", () => {
-    const html = renderProfilePage(
+    const html = P.renderProfilePage(
       TEMPLATE,
       {
-        ...EMPTY,
         npub: NPUB,
         name: 'Eve "</script><script>alert(1)</script>',
         picture: null,
         about: null,
+        lightningAddress: null,
+        status: null,
       },
-      PAGE_URL,
+      `https://linky.fit/p/${NPUB}`,
     );
     expect(html).not.toContain("<script>alert(1)");
     expect(html).toContain(

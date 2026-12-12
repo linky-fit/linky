@@ -1,91 +1,63 @@
 import type { ReactNode } from "react";
 import { Pressable } from "./controls";
-import { Icon } from "./icons";
-import type { IconName } from "./icons";
+import { Icon, type IconName } from "./icons";
 import { Row, Stack, Text } from "./layout";
 import { useTourTarget } from "./tour-hooks";
 
 export interface TopBarProps {
   title?: string | undefined;
-  /** Replaces the title, e.g. with a contact button. */
   content?: ReactNode;
   leading?: ReactNode;
   trailing?: ReactNode;
-  /** A main section's bar: the title as a heading at the start, both actions at the end. */
   large?: boolean | undefined;
 }
+const sentenceCase = (s: string) =>
+  s.slice(0, 1).toUpperCase() + s.slice(1).toLowerCase();
 
-const sentenceCase = (text: string) =>
-  text.slice(0, 1).toUpperCase() + text.slice(1).toLowerCase();
-
-export function TopBar({
-  title,
-  content,
-  leading,
-  trailing,
-  large = false,
-}: TopBarProps) {
-  if (large) {
-    return (
-      <Row
-        role="banner"
-        minHeight="$controlLg"
-        paddingLeft="$xl"
-        paddingRight="$md"
-        paddingVertical="$sm"
-        gap="$xs"
-        backgroundColor="$background"
-        zIndex="$sticky"
+export function TopBar(p: TopBarProps) {
+  const heading =
+    p.content ??
+    (p.title ? (
+      <Text
+        variant={p.large ? "heading" : "title"}
+        color="$colorStrong"
+        role="heading"
+        aria-label={p.title}
+        numberOfLines={1}
       >
-        <Row flex={1}>
-          {content ??
-            (title ? (
-              <Text
-                variant="heading"
-                color="$colorStrong"
-                role="heading"
-                aria-label={title}
-                numberOfLines={1}
-              >
-                {sentenceCase(title)}
-              </Text>
-            ) : null)}
-        </Row>
-        {leading}
-        {trailing}
-      </Row>
-    );
-  }
+        {sentenceCase(p.title)}
+      </Text>
+    ) : null);
   return (
     <Row
       role="banner"
-      minHeight="$control"
-      paddingHorizontal="$xl"
+      minHeight={p.large ? "$controlLg" : "$control"}
+      paddingLeft="$xl"
+      paddingRight={p.large ? "$md" : "$xl"}
       paddingVertical="$sm"
-      gap="$sm"
+      gap={p.large ? "$xs" : "$sm"}
       backgroundColor="$background"
       zIndex="$sticky"
     >
-      <Row minWidth="$control" justifyContent="flex-start">
-        {leading}
-      </Row>
-      <Row flex={1} justifyContent="center">
-        {content ??
-          (title ? (
-            <Text
-              variant="title"
-              color="$colorStrong"
-              role="heading"
-              aria-label={title}
-              numberOfLines={1}
-            >
-              {sentenceCase(title)}
-            </Text>
-          ) : null)}
-      </Row>
-      <Row minWidth="$control" justifyContent="flex-end">
-        {trailing}
-      </Row>
+      {p.large ? (
+        <>
+          <Row flex={1}>{heading}</Row>
+          {p.leading}
+          {p.trailing}
+        </>
+      ) : (
+        <>
+          <Row minWidth="$control" justifyContent="flex-start">
+            {p.leading}
+          </Row>
+          <Row flex={1} justifyContent="center">
+            {heading}
+          </Row>
+          <Row minWidth="$control" justifyContent="flex-end">
+            {p.trailing}
+          </Row>
+        </>
+      )}
     </Row>
   );
 }
@@ -94,12 +66,72 @@ export interface NavItem<T extends string = string> {
   value: T;
   label: string;
   icon?: IconName | undefined;
-  /** Replaces the icon, e.g. with the profile avatar. */
   leading?: ReactNode;
   disabled?: boolean | undefined;
   testID?: string | undefined;
-  /** Registers the item as this tour target. */
   tourTarget?: string | undefined;
+}
+
+function NavButton<T extends string>({
+  item,
+  active,
+  onValueChange,
+  variant,
+}: {
+  readonly item: NavItem<T>;
+  readonly active: boolean;
+  readonly onValueChange: (v: T) => void;
+  readonly variant: "tab" | "rail";
+}) {
+  const glyph =
+    item.leading ??
+    (item.icon ? (
+      <Icon name={item.icon} color={active ? "$accentText" : "$colorMuted"} />
+    ) : null);
+  const common = {
+    ref: useTourTarget(item.tourTarget),
+    "aria-label": item.label,
+    testID: item.testID,
+    disabled: item.disabled,
+    onPress: () => onValueChange(item.value),
+    justifyContent: "center" as const,
+  };
+  if (variant === "tab") {
+    return (
+      <Pressable
+        {...common}
+        role="tab"
+        aria-selected={active}
+        flex={1}
+        minHeight="$control"
+      >
+        <Row
+          justifyContent="center"
+          width="$controlLg"
+          height="$controlSm"
+          borderRadius="$pill"
+          backgroundColor={active ? "$accentSoft" : "$transparent"}
+        >
+          {glyph}
+        </Row>
+      </Pressable>
+    );
+  }
+  return (
+    <Pressable
+      {...common}
+      aria-current={active ? "page" : undefined}
+      tooltip={item.label}
+      width="$avatar"
+      height="$avatar"
+      borderRadius="$control"
+      backgroundColor={active ? "$accentSoft" : "$transparent"}
+      hoverStyle={{ backgroundColor: active ? "$accentSoft" : "$neutralSoft" }}
+      transition="fast"
+    >
+      {glyph}
+    </Pressable>
+  );
 }
 
 export interface TabBarProps<T extends string> {
@@ -108,117 +140,56 @@ export interface TabBarProps<T extends string> {
   value: T | undefined;
   onValueChange: (value: T) => void;
 }
-
-/** The bar of main sections docked at the bottom of phone screens: an icon tab per section, named by its accessible label. */
-export function TabBar<T extends string>({
-  accessibilityLabel,
-  items,
-  value,
-  onValueChange,
-}: TabBarProps<T>) {
-  return (
+export const TabBar = <T extends string>(p: TabBarProps<T>) => (
+  <Row
+    justifyContent="center"
+    paddingHorizontal="$xs"
+    paddingTop="$sm"
+    paddingBottom="$xs"
+    backgroundColor="$surface"
+  >
     <Row
-      justifyContent="center"
-      paddingHorizontal="$xs"
-      paddingTop="$sm"
-      paddingBottom="$xs"
-      backgroundColor="$surface"
-    >
-      <Row
-        role="tablist"
-        aria-label={accessibilityLabel}
-        flex={1}
-        maxWidth="$sheetWidth"
-        gap="$none"
-      >
-        {items.map((item) => (
-          <TabBarItem
-            key={item.value}
-            item={item}
-            active={item.value === value}
-            onValueChange={onValueChange}
-          />
-        ))}
-      </Row>
-    </Row>
-  );
-}
-
-interface NavItemProps<T extends string> {
-  readonly item: NavItem<T>;
-  readonly active: boolean;
-  readonly onValueChange: (value: T) => void;
-}
-
-function TabBarItem<T extends string>({
-  item,
-  active,
-  onValueChange,
-}: NavItemProps<T>) {
-  return (
-    <Pressable
-      ref={useTourTarget(item.tourTarget)}
-      role="tab"
-      aria-selected={active}
-      aria-label={item.label}
-      testID={item.testID}
-      disabled={item.disabled}
-      onPress={() => onValueChange(item.value)}
+      role="tablist"
+      aria-label={p.accessibilityLabel}
       flex={1}
-      justifyContent="center"
-      minHeight="$control"
+      maxWidth="$sheetWidth"
+      gap="$none"
     >
-      <Row
-        justifyContent="center"
-        width="$controlLg"
-        height="$controlSm"
-        borderRadius="$pill"
-        backgroundColor={active ? "$accentSoft" : "$transparent"}
-      >
-        {item.leading ??
-          (item.icon ? (
-            <Icon
-              name={item.icon}
-              color={active ? "$accentText" : "$colorMuted"}
-            />
-          ) : null)}
-      </Row>
-    </Pressable>
-  );
-}
+      {p.items.map((item) => (
+        <NavButton
+          key={item.value}
+          item={item}
+          active={item.value === p.value}
+          onValueChange={p.onValueChange}
+          variant="tab"
+        />
+      ))}
+    </Row>
+  </Row>
+);
 
 export interface NavigationRailProps<T extends string> {
   accessibilityLabel: string;
   items: readonly NavItem<T>[];
-  /** Pinned to the bottom of the rail, e.g. settings. */
   footerItems?: readonly NavItem<T>[] | undefined;
   value: T | undefined;
   onValueChange: (value: T) => void;
-  /** Centered above the items, e.g. the profile avatar. */
   header?: ReactNode;
 }
-
-/** The full-height column of main sections on wide screens: an icon tile per section, named by its tooltip. */
-export function NavigationRail<T extends string>({
-  accessibilityLabel,
-  items,
-  footerItems = [],
-  value,
-  onValueChange,
-  header,
-}: NavigationRailProps<T>) {
-  const renderItem = (item: NavItem<T>) => (
-    <RailItem
+export function NavigationRail<T extends string>(p: NavigationRailProps<T>) {
+  const render = (item: NavItem<T>) => (
+    <NavButton
       key={item.value}
       item={item}
-      active={item.value === value}
-      onValueChange={onValueChange}
+      active={item.value === p.value}
+      onValueChange={p.onValueChange}
+      variant="rail"
     />
   );
   return (
     <Stack
       role="navigation"
-      aria-label={accessibilityLabel}
+      aria-label={p.accessibilityLabel}
       flexShrink={0}
       alignItems="center"
       gap="$sm"
@@ -227,46 +198,11 @@ export function NavigationRail<T extends string>({
       paddingBottom="$md"
       backgroundColor="$surface"
     >
-      {header ? <Stack marginBottom="$lg">{header}</Stack> : null}
+      {p.header ? <Stack marginBottom="$lg">{p.header}</Stack> : null}
       <Stack flex={1} gap="$sm">
-        {items.map(renderItem)}
+        {p.items.map(render)}
       </Stack>
-      {footerItems.map(renderItem)}
+      {p.footerItems?.map(render)}
     </Stack>
-  );
-}
-
-function RailItem<T extends string>({
-  item,
-  active,
-  onValueChange,
-}: NavItemProps<T>) {
-  return (
-    <Pressable
-      ref={useTourTarget(item.tourTarget)}
-      aria-current={active ? "page" : undefined}
-      aria-label={item.label}
-      tooltip={item.label}
-      testID={item.testID}
-      disabled={item.disabled}
-      onPress={() => onValueChange(item.value)}
-      justifyContent="center"
-      width="$avatar"
-      height="$avatar"
-      borderRadius="$control"
-      backgroundColor={active ? "$accentSoft" : "$transparent"}
-      hoverStyle={{
-        backgroundColor: active ? "$accentSoft" : "$neutralSoft",
-      }}
-      transition="fast"
-    >
-      {item.leading ??
-        (item.icon ? (
-          <Icon
-            name={item.icon}
-            color={active ? "$accentText" : "$colorMuted"}
-          />
-        ) : null)}
-    </Pressable>
   );
 }

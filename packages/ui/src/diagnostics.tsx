@@ -1,57 +1,47 @@
-import { useState } from "react";
-import type { ReactNode } from "react";
-import { ScrollView } from "tamagui";
+import { useState, type ReactNode } from "react";
+import { isWeb, ScrollView, View } from "tamagui";
 import { Pressable } from "./controls";
 import { Icon } from "./icons";
-import { Row, Stack, Text } from "./layout";
-import { border, size } from "./tokens";
+import { Caption, Row, Stack, Text } from "./layout";
+import { toneColors } from "./styles";
+import { border, size, type Tone } from "./tokens";
 
 export interface DataColumn {
   key: string;
   label: string;
-  /** In columns of the default width, or the share of the width with `fill`. */
   span?: number | undefined;
 }
-
 export interface DataRow {
   key: string;
   cells: readonly ReactNode[];
 }
-
 export interface DataTableProps {
   accessibilityLabel: string;
   columns: readonly DataColumn[];
   rows: readonly DataRow[];
-  /** Shares the available width between the columns instead of scrolling sideways. */
   fill?: boolean | undefined;
 }
-
-export function DataTable({
-  accessibilityLabel,
-  columns,
-  rows,
-  fill = false,
-}: DataTableProps) {
-  const width = (column: DataColumn) =>
-    fill
-      ? { flex: column.span ?? 1, flexBasis: 0 }
-      : { width: (column.span ?? 1) * size.column };
+export function DataTable(p: DataTableProps) {
+  const colW = (c: DataColumn) =>
+    p.fill
+      ? { flex: c.span ?? 1, flexBasis: 0 }
+      : { width: (c.span ?? 1) * size.column };
   const table = (
-    <Stack role="table" aria-label={accessibilityLabel} gap="$none">
+    <Stack role="table" aria-label={p.accessibilityLabel} gap="$none">
       <Row role="row" gap="$none" backgroundColor="$neutralSoft">
-        {columns.map((column) => (
+        {p.columns.map((c) => (
           <Text
-            key={column.key}
+            key={c.key}
             role="columnheader"
             variant="label"
-            {...width(column)}
+            {...colW(c)}
             padding="$sm"
           >
-            {column.label}
+            {c.label}
           </Text>
         ))}
       </Row>
-      {rows.map((row) => (
+      {p.rows.map((row) => (
         <Row
           key={row.key}
           role="row"
@@ -60,20 +50,15 @@ export function DataTable({
           borderBottomWidth={border.hairline}
           borderColor="$borderColor"
         >
-          {columns.map((column, index) => (
-            <Stack
-              key={column.key}
-              role="cell"
-              {...width(column)}
-              padding="$sm"
-            >
-              {typeof row.cells[index] === "string" ||
-              typeof row.cells[index] === "number" ? (
+          {p.columns.map((c, i) => (
+            <Stack key={c.key} role="cell" {...colW(c)} padding="$sm">
+              {typeof row.cells[i] === "string" ||
+              typeof row.cells[i] === "number" ? (
                 <Text variant="caption" userSelect="text">
-                  {row.cells[index]}
+                  {row.cells[i]}
                 </Text>
               ) : (
-                row.cells[index]
+                row.cells[i]
               )}
             </Stack>
           ))}
@@ -81,7 +66,7 @@ export function DataTable({
       ))}
     </Stack>
   );
-  return fill ? (
+  return p.fill ? (
     table
   ) : (
     <ScrollView horizontal width="100%">
@@ -95,13 +80,8 @@ export interface DisclosureProps {
   children: ReactNode;
   defaultOpen?: boolean | undefined;
 }
-
-export function Disclosure({
-  title,
-  children,
-  defaultOpen = false,
-}: DisclosureProps) {
-  const [open, setOpen] = useState(defaultOpen);
+export function Disclosure(p: DisclosureProps) {
+  const [open, setOpen] = useState(Boolean(p.defaultOpen));
   return (
     <Stack gap="$sm" minWidth={0} maxWidth="100%">
       <Pressable
@@ -118,36 +98,165 @@ export function Disclosure({
           color="$colorMuted"
         />
         <Text variant="label" flexShrink={1} numberOfLines={1}>
-          {title}
+          {p.title}
         </Text>
       </Pressable>
-      {open ? children : null}
+      {open ? p.children : null}
     </Stack>
   );
 }
 
-/** Selectable monospace text: keys, tokens, invoices and logs. */
-export function CodeBlock({
-  children,
-  testID,
-}: {
+export const CodeBlock = (p: {
   children: string;
   testID?: string | undefined;
-}) {
+}) => (
+  <Text
+    testID={p.testID}
+    mono
+    variant="caption"
+    userSelect="text"
+    $platform-web={{ wordBreak: "break-all" }}
+    padding="$md"
+    borderRadius="$control"
+    backgroundColor="$neutralSoft"
+    color="$colorStrong"
+  >
+    {p.children}
+  </Text>
+);
+
+export interface DataValueProps {
+  value: string;
+  previewLength?: number | undefined;
+}
+export function DataValue(p: DataValueProps) {
+  const len = p.previewLength ?? 40;
+  if (!isWeb && p.value.length > len) {
+    return (
+      <Disclosure title={p.value.slice(0, len)}>
+        <CodeBlock>{p.value}</CodeBlock>
+      </Disclosure>
+    );
+  }
   return (
     <Text
-      testID={testID}
-      mono
       variant="caption"
       userSelect="text"
-      // Breaking inside long tokens keeps a wrapped line's indentation; Tamagui has no wordBreak prop.
-      $platform-web={{ wordBreak: "break-all" }}
-      padding="$md"
-      borderRadius="$control"
-      backgroundColor="$neutralSoft"
-      color="$colorStrong"
+      numberOfLines={1}
+      flexShrink={1}
+      {...(isWeb ? { title: p.value } : {})}
     >
-      {children}
+      {isWeb ? p.value.slice(0, len) : p.value}
     </Text>
+  );
+}
+
+export interface TimelineRowProps {
+  time: string;
+  channel: string;
+  tag: string;
+  summary: string;
+  clientLabel?: string | undefined;
+  tone?: Tone | undefined;
+  selected?: boolean | undefined;
+  related?: boolean | undefined;
+  onPress: () => void;
+  id?: string | undefined;
+  testID?: string | undefined;
+}
+const compactFull = {
+  flexGrow: 0,
+  flexShrink: 0,
+  flexBasis: "auto",
+  width: "100%",
+} as const;
+const monoCol = {
+  mono: true,
+  variant: "caption",
+  flexShrink: 0,
+  $compact: { width: "auto" },
+} as const;
+
+export function TimelineRow(p: TimelineRowProps) {
+  const c = toneColors[p.tone ?? "neutral"];
+  return (
+    <Pressable
+      {...(p.id ? { id: p.id } : {})}
+      testID={p.testID}
+      onPress={p.onPress}
+      aria-pressed={Boolean(p.selected)}
+      minWidth="$contentWidth"
+      gap="$sm"
+      paddingHorizontal="$sm"
+      paddingVertical="$xs"
+      $compact={{
+        minWidth: 0,
+        width: "100%",
+        flexDirection: "column",
+        alignItems: "stretch",
+        gap: "$xs",
+        paddingVertical: "$sm",
+      }}
+      backgroundColor={
+        p.selected ? "$infoSoft" : p.related ? "$warningSoft" : "$transparent"
+      }
+      hoverStyle={{ backgroundColor: "$neutralSoft" }}
+    >
+      <View
+        width={border.emphasis}
+        alignSelf="stretch"
+        $compact={{ display: "none" }}
+        backgroundColor={
+          p.selected ? "$infoText" : p.related ? "$warningText" : "$transparent"
+        }
+      />
+      <Row gap="$sm" flexShrink={0} $compact={{ flexWrap: "wrap", gap: "$xs" }}>
+        <Text {...monoCol} color="$colorMuted" width="$hero">
+          {p.time}
+        </Text>
+        {p.clientLabel ? (
+          <Text {...monoCol} color="$colorMuted" width="$row">
+            {p.clientLabel}
+          </Text>
+        ) : null}
+        <Text
+          {...monoCol}
+          bold
+          color={c.color}
+          backgroundColor={c.background}
+          borderRadius="$sm"
+          paddingHorizontal="$xs"
+          width="$hero"
+          numberOfLines={1}
+        >
+          {p.channel}
+        </Text>
+      </Row>
+      <Row
+        gap="$sm"
+        flex={1}
+        minWidth={0}
+        $compact={{
+          ...compactFull,
+          flexDirection: "column",
+          alignItems: "flex-start",
+          gap: "$xxs",
+        }}
+      >
+        <Text
+          mono
+          variant="caption"
+          width="$column"
+          $compact={{ width: "100%" }}
+          flexShrink={0}
+          numberOfLines={1}
+        >
+          {p.tag}
+        </Text>
+        <Caption flex={1} $compact={compactFull} numberOfLines={2}>
+          {p.summary}
+        </Caption>
+      </Row>
+    </Pressable>
   );
 }

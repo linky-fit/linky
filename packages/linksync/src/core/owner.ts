@@ -14,29 +14,21 @@ import { sha512 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 
 const mnemonicSecret = (mnemonic: string): OwnerSecret | null => {
-  // Evolu's Mnemonic takes only lowercase words split by single spaces.
   const parsed = Mnemonic.fromUnknown(
     mnemonic.normalize("NFKD").trim().toLowerCase().split(/\s+/u).join(" "),
   );
   return parsed.ok ? mnemonicToOwnerSecret(parsed.value) : null;
 };
 
-/** The Evolu app owner a BIP-39 mnemonic names; null when the text is not a mnemonic. */
 export const appOwnerFromMnemonic = (mnemonic: string): AppOwner | null => {
   const secret = mnemonicSecret(mnemonic);
   return secret === null ? null : createAppOwner(secret);
 };
 
-/**
- * The owner a mnemonic names, typed as one this database syncs beside its app
- * owner, as Evolu 7's lanes were; Evolu refuses another app owner.
- */
 export const laneOwnerFromMnemonic = (mnemonic: string): ShardOwner | null => {
   const secret = mnemonicSecret(mnemonic);
   return secret === null ? null : createShardOwner(secret);
 };
-
-type HmacSha512 = (key: Uint8Array, message: Uint8Array) => Uint8Array;
 
 type CreateHmac = (
   algorithm: "sha512",
@@ -46,26 +38,20 @@ type CreateHmac = (
 const isCreateHmac = (value: unknown): value is CreateHmac =>
   typeof value === "function";
 
-// react-native-quick-crypto installs OpenSSL's createHmac on globalThis.crypto,
-// about 40 times faster on Hermes than pure JS; web and Node fall back to noble.
-const hmacSha512 = (): HmacSha512 => {
-  const cryptoObj: unknown = globalThis.crypto;
-  const createHmac: unknown =
-    typeof cryptoObj === "object" && cryptoObj !== null
-      ? Reflect.get(cryptoObj, "createHmac")
+// react-native-quick-crypto installs OpenSSL's createHmac on globalThis.crypto.
+const hmacSha512 = (): ((key: Uint8Array, msg: Uint8Array) => Uint8Array) => {
+  const c: unknown = globalThis.crypto;
+  const fn: unknown =
+    typeof c === "object" && c !== null
+      ? Reflect.get(c, "createHmac")
       : undefined;
-  return isCreateHmac(createHmac)
-    ? (key, message) =>
-        new Uint8Array(createHmac("sha512", key).update(message).digest())
-    : (key, message) => hmac(sha512, key, message);
+  return isCreateHmac(fn)
+    ? (key, msg) => new Uint8Array(fn("sha512", key).update(msg).digest())
+    : (key, msg) => hmac(sha512, key, msg);
 };
 
 const slip21MasterKey = utf8ToBytes("Symmetric key seed");
 
-/**
- * Evolu's `deriveShardOwner` (SLIP-21 over HMAC-SHA512), byte for byte, with
- * the node every owner key shares derived once instead of three times.
- */
 export const deriveShardOwner = (
   appOwner: AppOwner,
   path: ReadonlyArray<string | number>,
@@ -75,8 +61,9 @@ export const deriveShardOwner = (
     mac(node.subarray(0, 32), utf8ToBytes(`\0${label}`));
   const slip21 = (seed: Uint8Array, labels: ReadonlyArray<string | number>) =>
     labels.reduce(child, mac(slip21MasterKey, seed));
-  const secret = slip21(appOwner.encryptionKey, path).subarray(32);
-  const evolu = slip21(secret, ["Evolu"]);
+  const evolu = slip21(slip21(appOwner.encryptionKey, path).subarray(32), [
+    "Evolu",
+  ]);
   const key = (label: string) => child(evolu, label).slice(32);
   return {
     type: "ShardOwner",

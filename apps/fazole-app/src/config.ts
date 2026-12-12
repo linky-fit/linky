@@ -1,46 +1,25 @@
 import recommendedRelays from "@linky-fit/linky-site/recommended-relays.json";
 import { RelayUrl } from "@linky-fit/linkstr";
-import { Schema } from "effect";
+import { Schema as S } from "effect";
 
-const RecommendedRelays = Schema.Struct({
-  nostr: Schema.Array(Schema.String),
-  evolu: Schema.Array(Schema.String),
-});
-const recommended =
-  Schema.decodeUnknownSync(RecommendedRelays)(recommendedRelays);
-
-const list = (value: string | undefined): readonly string[] =>
-  (value ?? "")
+const rec = S.decodeUnknownSync(
+  S.Struct({ nostr: S.Array(S.String), evolu: S.Array(S.String) }),
+)(recommendedRelays);
+const list = (v?: string) =>
+  (v ?? "")
     .split(",")
-    .map((item) => item.trim())
+    .map((s) => s.trim())
     .filter(Boolean);
-
 const env = import.meta.env;
-const envNostrRelays = list(env.VITE_NOSTR_RELAYS);
-
-/** Fresh-origin defaults, Linky's own; `.env.development` points them at the local services. */
-export interface AppConfig {
-  readonly nostrRelays: readonly RelayUrl[];
-  /** Replaces Linky's recommended Evolu relays when non-empty. */
-  readonly evoluRelayDefaults: readonly string[];
-  readonly recommendedEvoluRelays: readonly string[];
-  /** The mint payments are received at. */
-  readonly mintUrl: string;
-  readonly allowInsecureLocalhostRelays: boolean;
-  /** The Blossom server pictures are uploaded to. */
-  readonly blossomServerUrl: string;
-}
-
-export const appConfig: AppConfig = {
-  nostrRelays: (envNostrRelays.length > 0
-    ? envNostrRelays
-    : recommended.nostr
-  ).filter(Schema.is(RelayUrl)),
+const envNostr = list(env.VITE_NOSTR_RELAYS);
+export const appConfig = {
+  nostrRelays: (envNostr.length ? envNostr : rec.nostr).filter(S.is(RelayUrl)),
   evoluRelayDefaults: list(env.VITE_EVOLU_SERVER_URLS),
-  recommendedEvoluRelays: recommended.evolu,
+  recommendedEvoluRelays: rec.evolu,
   mintUrl: env.VITE_MAIN_MINT_URL?.trim() || "https://cashu.cz",
   allowInsecureLocalhostRelays:
     env.VITE_ALLOW_INSECURE_LOCALHOST_RELAYS === "1",
   blossomServerUrl:
     env.VITE_BLOSSOM_SERVER_URL?.trim() || "https://blossom.primal.net",
 };
+export type AppConfig = typeof appConfig;

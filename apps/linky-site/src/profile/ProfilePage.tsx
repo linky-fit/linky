@@ -1,155 +1,110 @@
 import { parseProfileGeneralStatus } from "@linky-fit/proxy-payment";
-import {
-  Avatar,
-  Button,
-  EmptyState,
-  Icon,
-  Pill,
-  Row,
-  Stack,
-  Text,
-} from "@linky-fit/ui";
+import * as UI from "@linky-fit/ui";
+import { Option, Schema } from "effect";
 import { useEffect } from "react";
-import { SiteLayout } from "../SiteLayout";
-import type { SiteLocale } from "../sitePreferences";
-import { useSiteLocale } from "../useSiteLocale";
+import { Heading, SiteLayout } from "../SiteLayout";
 import {
-  buildAddContactUrl,
-  formatShortNpub,
-  readSharedProfile,
-  type SharedProfile,
-} from "./sharedProfile";
+  linkyWebAppUrl,
+  useSiteLocale,
+  type SiteLocale,
+} from "../sitePreferences";
 
-interface ProfileCopy {
-  openInLinky: string;
-  provides: string;
-  notFound: string;
-  notFoundDetail: string;
-}
-
-const copy: Record<SiteLocale, ProfileCopy> = {
-  cs: {
-    openInLinky: "Otevřít v Linky",
-    provides: "Poskytne",
-    notFound: "Profil nenalezen",
-    notFoundDetail: "Zkontrolujte odkaz, který jste dostali.",
-  },
-  en: {
-    openInLinky: "Open in Linky",
-    provides: "Provides",
-    notFound: "Profile not found",
-    notFoundDetail: "Check the link you received.",
-  },
-  de: {
-    openInLinky: "In Linky öffnen",
-    provides: "Bietet",
-    notFound: "Profil nicht gefunden",
-    notFoundDetail: "Prüfe den Link, den du bekommen hast.",
-  },
-  sk: {
-    openInLinky: "Otvoriť v Linky",
-    provides: "Poskytne",
-    notFound: "Profil sa nenašiel",
-    notFoundDetail: "Skontrolujte odkaz, ktorý ste dostali.",
-  },
+const [S, R, T] = [UI.Stack, UI.Row, UI.Text];
+const NS = Schema.NullOr(Schema.String);
+const profile = Option.getOrNull(
+  Schema.decodeUnknownOption(
+    Schema.fromJsonString(
+      Schema.NullOr(
+        Schema.Struct({
+          npub: Schema.String,
+          name: NS,
+          picture: NS,
+          about: NS,
+          lightningAddress: NS,
+          status: NS,
+        }),
+      ),
+    ),
+  )(document.getElementById("shared-profile")?.textContent ?? ""),
+);
+const status = parseProfileGeneralStatus(profile?.status);
+const copy: Record<SiteLocale, string> = {
+  cs: "Otevřít v Linky|Poskytne|Profil nenalezen|Zkontrolujte odkaz, který jste dostali.",
+  en: "Open in Linky|Provides|Profile not found|Check the link you received.",
+  de: "In Linky öffnen|Bietet|Profil nicht gefunden|Prüfe den Link, den du bekommen hast.",
+  sk: "Otvoriť v Linky|Poskytne|Profil sa nenašiel|Skontrolujte odkaz, ktorý ste dostali.",
 };
 
-const profile = readSharedProfile();
-const status = parseProfileGeneralStatus(profile?.status);
-
-function ProfileView({
-  copy,
-  profile,
-}: {
-  copy: ProfileCopy;
-  profile: SharedProfile;
-}) {
-  const name = profile.name ?? formatShortNpub(profile.npub);
-  return (
-    <Stack testID="shared-profile" alignItems="center" gap="$xxl">
-      <Stack alignItems="center" gap="$md">
-        <Avatar name={name} uri={profile.picture ?? undefined} size="lg" />
-        <Stack alignItems="center" gap="$xs">
-          <Text
-            variant="display"
-            color="$colorStrong"
-            textAlign="center"
-            role="heading"
-            aria-level={1}
-          >
-            {name}
-          </Text>
-          {profile.lightningAddress ? (
-            <Row gap="$xs">
-              <Icon name="Zap" size="sm" color="$colorMuted" />
-              <Text variant="label" color="$colorMuted">
-                {profile.lightningAddress}
-              </Text>
-            </Row>
-          ) : null}
-        </Stack>
-        {status.text ? (
-          <Text variant="title" color="$color" textAlign="center">
-            {status.text}
-          </Text>
-        ) : null}
-        {status.currencies.length > 0 ? (
-          <Row gap="$sm" flexWrap="wrap" justifyContent="center">
-            <Text variant="label" color="$colorMuted">
-              {copy.provides}
-            </Text>
-            {status.currencies.map((currency) => (
-              <Pill key={currency} label={currency} tone="accent" size="sm" />
-            ))}
-          </Row>
-        ) : null}
-      </Stack>
-      {profile.about ? (
-        <Text color="$colorMuted" textAlign="center">
-          {profile.about}
-        </Text>
-      ) : null}
-      <Button
-        icon="MessageCircle"
-        alignSelf="stretch"
-        onPress={() => window.location.assign(buildAddContactUrl(profile.npub))}
-      >
-        {copy.openInLinky}
-      </Button>
-    </Stack>
-  );
-}
-
-function ProfilePage() {
+export default function ProfilePage() {
   const [locale, setLocale] = useSiteLocale();
-  const activeCopy = copy[locale];
-
+  const [openInLinky = "", provides = "", notFound = "", notFoundDetail = ""] =
+    copy[locale].split("|");
+  const name = profile
+    ? (profile.name ?? `${profile.npub.slice(0, 10)}…${profile.npub.slice(-4)}`)
+    : null;
   useEffect(() => {
-    document.title = profile
-      ? `${profile.name ?? formatShortNpub(profile.npub)} · Linky`
-      : activeCopy.notFound;
-  }, [activeCopy.notFound]);
+    document.title = name ? `${name} · Linky` : notFound;
+  }, [name, notFound]);
 
   return (
-    <SiteLayout locale={locale} onLocaleChange={setLocale}>
-      <Stack
-        width="100%"
-        maxWidth="$sheetWidth"
-        alignSelf="center"
-        paddingVertical="$huge"
-      >
-        {profile ? (
-          <ProfileView copy={activeCopy} profile={profile} />
-        ) : (
-          <EmptyState
-            icon="UserRound"
-            title={activeCopy.notFound}
-            description={activeCopy.notFoundDetail}
-          />
-        )}
-      </Stack>
+    <SiteLayout locale={locale} onLocaleChange={setLocale} content="sheet">
+      {profile && name ? (
+        <S testID="shared-profile" alignItems="center" gap="$xxl">
+          <S alignItems="center" gap="$md">
+            <UI.Avatar
+              name={name}
+              uri={profile.picture ?? undefined}
+              size="lg"
+            />
+            <S alignItems="center" gap="$xs">
+              <Heading textAlign="center">{name}</Heading>
+              {profile.lightningAddress ? (
+                <R gap="$xs">
+                  <UI.Icon name="Zap" size="sm" color="$colorMuted" />
+                  <T variant="label" color="$colorMuted">
+                    {profile.lightningAddress}
+                  </T>
+                </R>
+              ) : null}
+            </S>
+            {status.text ? (
+              <T variant="title" color="$color" textAlign="center">
+                {status.text}
+              </T>
+            ) : null}
+            {status.currencies.length > 0 ? (
+              <R gap="$sm" flexWrap="wrap" justifyContent="center">
+                <T variant="label" color="$colorMuted">
+                  {provides}
+                </T>
+                {status.currencies.map((c) => (
+                  <UI.Pill key={c} label={c} tone="accent" size="sm" />
+                ))}
+              </R>
+            ) : null}
+          </S>
+          {profile.about ? (
+            <T color="$colorMuted" textAlign="center">
+              {profile.about}
+            </T>
+          ) : null}
+          <UI.Button
+            icon="MessageCircle"
+            alignSelf="stretch"
+            onPress={() =>
+              window.location.assign(`${linkyWebAppUrl}/#add/${profile.npub}`)
+            }
+          >
+            {openInLinky}
+          </UI.Button>
+        </S>
+      ) : (
+        <UI.EmptyState
+          icon="UserRound"
+          title={notFound}
+          description={notFoundDetail}
+        />
+      )}
     </SiteLayout>
   );
 }
-
-export default ProfilePage;

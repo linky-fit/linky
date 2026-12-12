@@ -1,65 +1,33 @@
-import {
-  Button,
-  DeviceFrame,
-  Icon,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-  type DeviceFrameProps,
-  type IconName,
-} from "@linky-fit/ui";
+import * as UI from "@linky-fit/ui";
 import { themes } from "@linky-fit/ui/tokens";
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { useColorMode } from "../colorMode";
+import { useColorMode, useReveal } from "../sitePreferences";
 import type { CtaMode, LandingCopy, Screen } from "./copy";
-import { ScaledScreen } from "./demo/ScaledScreen";
-import { DemoScreen } from "./demo/screens";
-import { percent, useInView, type Point } from "./stage";
+import { DemoScreen, ScaledScreen } from "./demo/specs";
 
-interface PlatformCtas {
-  primary: CtaMode;
-  secondary: CtaMode[];
-  others: CtaMode[];
+export interface Point {
+  x: number;
+  y: number;
 }
-
-const androidCtas: PlatformCtas = {
-  primary: "google-play",
-  secondary: ["zapstore"],
-  others: ["web"],
+const cta: Record<CtaMode, [UI.IconName, string]> = {
+  "google-play": [
+    "Play",
+    "https://play.google.com/store/apps/details?id=fit.linky.app",
+  ],
+  web: ["Monitor", "https://app.linky.fit"],
+  zapstore: ["Zap", "https://zapstore.dev/apps/fit.linky.app"],
 };
+const android = /android/i.test(navigator.userAgent);
+const modes: [CtaMode, CtaMode[], CtaMode[]] = android
+  ? ["google-play", ["zapstore"], ["web"]]
+  : ["web", [], ["google-play", "zapstore"]];
+const launchApp = (mode: CtaMode) =>
+  mode === "google-play" && android
+    ? window.location.assign(
+        `intent://play.google.com/store/apps/details?id=fit.linky.app#Intent;scheme=https;package=com.android.vending;S.browser_fallback_url=${encodeURIComponent(cta.web[1])};end`,
+      )
+    : window.open(cta[mode][1], "_blank", "noopener,noreferrer");
 
-const defaultCtas: PlatformCtas = {
-  primary: "web",
-  secondary: [],
-  others: ["google-play", "zapstore"],
-};
-
-const ctaIcons: Record<CtaMode, IconName> = {
-  "google-play": "Play",
-  web: "Monitor",
-  zapstore: "Zap",
-};
-
-const ctaUrls: Record<CtaMode, string> = {
-  "google-play": "https://play.google.com/store/apps/details?id=fit.linky.app",
-  web: "https://app.linky.fit",
-  zapstore: "https://zapstore.dev/apps/fit.linky.app",
-};
-
-const isAndroid = () => /android/i.test(navigator.userAgent);
-
-const launchApp = (mode: CtaMode) => {
-  if (mode === "google-play" && isAndroid()) {
-    window.location.assign(
-      `intent://play.google.com/store/apps/details?id=fit.linky.app#Intent;scheme=https;package=com.android.vending;S.browser_fallback_url=${encodeURIComponent(ctaUrls.web)};end`,
-    );
-    return;
-  }
-  window.open(ctaUrls[mode], "_blank", "noopener,noreferrer");
-};
-
-/** The platform's recommended apps, with the other platforms one tap away. */
 export function AppLaunch({
   copy,
   centered = false,
@@ -67,57 +35,51 @@ export function AppLaunch({
   copy: Pick<LandingCopy, "ctaLabels" | "showAllLabel">;
   centered?: boolean;
 }) {
-  const [{ primary, secondary, others }] = useState(() =>
-    isAndroid() ? androidCtas : defaultCtas,
-  );
+  const [primary, secondary, others] = modes;
   const [showOthers, setShowOthers] = useState(false);
+  const align = centered ? "center" : "flex-start";
   return (
-    <Stack gap="$lg" alignItems={centered ? "center" : "flex-start"}>
-      <Row
-        gap="$sm"
-        flexWrap="wrap"
-        justifyContent={centered ? "center" : "flex-start"}
-      >
-        <Button
-          icon={ctaIcons[primary]}
+    <UI.Stack gap="$lg" alignItems={align}>
+      <UI.Row gap="$sm" flexWrap="wrap" justifyContent={align}>
+        <UI.Button
+          icon={cta[primary][0]}
           paddingHorizontal="$xxl"
           onPress={() => launchApp(primary)}
         >
           {copy.ctaLabels[primary]}
-        </Button>
+        </UI.Button>
         {[...secondary, ...(showOthers ? others : [])].map((mode) => (
-          <Button
+          <UI.Button
             key={mode}
             variant="secondary"
-            icon={ctaIcons[mode]}
+            icon={cta[mode][0]}
             onPress={() => launchApp(mode)}
           >
             {copy.ctaLabels[mode]}
-          </Button>
+          </UI.Button>
         ))}
-      </Row>
+      </UI.Row>
       {showOthers ? null : (
-        <Pressable
+        <UI.Pressable
           gap="$xs"
           paddingVertical="$xs"
           borderRadius="$sm"
           onPress={() => setShowOthers(true)}
         >
-          <Text
+          <UI.Text
             variant="label"
             color="$colorMuted"
             hoverStyle={{ color: "$color" }}
           >
             {copy.showAllLabel}
-          </Text>
-          <Icon name="ChevronDown" size="sm" color="$colorMuted" />
-        </Pressable>
+          </UI.Text>
+          <UI.Icon name="ChevronDown" size="sm" color="$colorMuted" />
+        </UI.Pressable>
       )}
-    </Stack>
+    </UI.Stack>
   );
 }
 
-/** A soft pool of accent light behind the product. */
 export function Glow({
   size,
   top,
@@ -145,7 +107,6 @@ export function Glow({
   );
 }
 
-/** A spark of accent light travelling from one percent position to another. */
 export function Pulse({
   from,
   to,
@@ -159,10 +120,10 @@ export function Pulse({
 }) {
   const { accent } = themes[useColorMode()];
   const style: CSSProperties & Record<`--${string}`, string> = {
-    "--from-x": percent(from.x),
-    "--from-y": percent(from.y),
-    "--to-x": percent(to.x),
-    "--to-y": percent(to.y),
+    "--from-x": `${from.x}%`,
+    "--from-y": `${from.y}%`,
+    "--to-x": `${to.x}%`,
+    "--to-y": `${to.y}%`,
     animationDelay: `${delay}s`,
     animationDuration: duration ? `${duration}s` : undefined,
     background: accent,
@@ -171,28 +132,21 @@ export function Pulse({
   return <div aria-hidden className="landing-pulse" style={style} />;
 }
 
-/** A live app screen in a phone. */
-export function Phone({
+export const Phone = ({
   screen,
   ...props
-}: Omit<DeviceFrameProps, "children"> & { screen: Screen }) {
-  return (
-    <DeviceFrame {...props}>
-      <ScaledScreen>
-        <DemoScreen screen={screen} />
-      </ScaledScreen>
-    </DeviceFrame>
-  );
-}
+}: Omit<UI.DeviceFrameProps, "children"> & { screen: Screen }) => (
+  <UI.DeviceFrame {...props}>
+    <ScaledScreen>
+      <DemoScreen screen={screen} />
+    </ScaledScreen>
+  </UI.DeviceFrame>
+);
 
-/** Fades its content in the first time it scrolls into view. */
 export function Reveal({ children }: { children: ReactNode }) {
-  const { ref, visible } = useInView();
+  const { ref, visible } = useReveal();
   return (
-    <div
-      ref={ref}
-      className={visible ? "landing-reveal is-visible" : "landing-reveal"}
-    >
+    <div ref={ref} className={`landing-reveal${visible ? " is-visible" : ""}`}>
       {children}
     </div>
   );

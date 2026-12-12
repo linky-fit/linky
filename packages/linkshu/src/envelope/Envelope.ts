@@ -1,399 +1,566 @@
-import { Context, Effect, Layer, Result } from "effect";
+import { Amount as CashuAmount, OutputData } from "@cashu/cashu-ts";
+import { hmac } from "@noble/hashes/hmac.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
+import { Context, Effect, Layer, Order, Result, Schema as S } from "effect";
+import * as D from "../domain";
+import type { InspectorService } from "../inspector/Inspector";
+import * as Core from "../internal/core";
+import { fastBlindMessage } from "../internal/fastBlind";
+import * as Spend from "../internal/spend";
+import * as Mints from "../mint/Mints";
+import * as P from "../ports";
+import { acceptAtMint } from "../receive/Receive";
 import {
-  AmountConsumedByFee,
-  EnvelopeBusy,
-  EnvelopeNotFound,
-  InsufficientFunds,
-  MintRejected,
-} from "../domain/errors";
-import { Amount, NonNegativeAmount } from "../domain/primitives";
-import { Inspector } from "../inspector/Inspector";
-import {
-  inspectOperation,
-  inspectOperationWith,
-  patchOperation,
-  redactReceipt,
-} from "../internal/operations";
-import { setProofState, toDomainProof } from "../internal/proofs";
-import {
-  answerAt,
-  checkProofStates,
-  unspentProofs,
-} from "../internal/proofStates";
-import type { ProofAnswer } from "../internal/proofStates";
-import {
-  malformedSwapProofs,
-  selectSpendableProofs,
-  settleSwap,
-  swapProofsForAmount,
-} from "../internal/spend";
-import { sat } from "../internal/units";
-import { inputFeeForAmount } from "../mint/internal/keysetFees";
-import {
-  boundKeysetId,
-  WalletInstances,
-} from "../mint/internal/WalletInstances";
-import type { LoadedWallet } from "../mint/internal/WalletInstances";
-import { CashuSeed } from "../ports/CashuSeed";
-import { KeyValueStore } from "../ports/KeyValueStore";
-import { OperationStore } from "../ports/OperationStore";
-import { ProofStore } from "../ports/ProofStore";
-import type { StoredProof } from "../ports/ProofStore";
-import { acceptAtMint } from "../receive/internal/acceptFlow";
-import { encodeProofs, toDomainProofs } from "../token/internal/cashuProofs";
-import {
-  EnvelopeOpened,
-  EnvelopeReleased,
-  EnvelopeState,
-  EnvelopeToken,
-} from "./domain";
-import type {
-  EnvelopeOpenDraft,
-  EnvelopeOpenError,
-  EnvelopeRef,
-  EnvelopeReleaseError,
-  EnvelopeSendDraft,
-  EnvelopeSendError,
-  EnvelopeStateError,
-  EnvelopeStatus,
-} from "./domain";
-import { envelopeOutputs, firstEnvelopeSecret } from "./internal/derivation";
-import {
-  closeIfSpent,
-  heldRowsOf,
-  isHandedOut,
-  loadEnvelope,
-  probeEnvelope,
-  storedRowsOf,
-  storeEnvelope,
-  withEnvelopeLease,
-} from "./internal/envelopes";
-import type { LocalEnvelope } from "./internal/envelopes";
+  decodeTokenText,
+  encodeProofs,
+  toDomainProofs,
+  type Proof,
+} from "../token/codec";
 
-/**
- * Open here, or already out as a token (`issued`, or rows `handedOut` under
- * an operation a crash or a sync left `pending`). Rows a melt holds or the
- * mint spent rule it out.
- */
-const isSendable = (
-  envelope: LocalEnvelope,
-  rows: ReadonlyArray<StoredProof>,
-): boolean => {
-  const { status, id } = envelope.operation;
-  return (
-    status === "issued" ||
-    (status === "pending" &&
-      rows.every(
-        (proof) =>
-          proof.state === "handedOut" ||
-          (proof.state === "held" && proof.operationId === id),
-      ))
+export class EnvelopeRef extends S.Class<EnvelopeRef>("EnvelopeRef")({
+  mint: D.MintUrl,
+  key: D.EnvelopeKey,
+}) {}
+export class EnvelopeSendDraft extends S.Class<EnvelopeSendDraft>(
+  "EnvelopeSendDraft",
+)({
+  mint: D.MintUrl,
+  key: D.EnvelopeKey,
+  memo: S.optional(S.NonEmptyString),
+}) {}
+export class EnvelopeOpenDraft extends S.Class<EnvelopeOpenDraft>(
+  "EnvelopeOpenDraft",
+)({ mint: D.MintUrl, key: D.EnvelopeKey, amount: D.Amount }) {}
+export class EnvelopeOpened extends S.Class<EnvelopeOpened>("EnvelopeOpened")({
+  outcome: S.Literals(["created", "adopted"]),
+  operationId: D.OperationId,
+  amount: D.Amount,
+}) {}
+export const EnvelopeStatus = S.Literals([
+  "absent",
+  "unspent",
+  "pending",
+  "spent",
+  "mixed",
+]);
+export type EnvelopeStatus = typeof EnvelopeStatus.Type;
+export class EnvelopeState extends S.Class<EnvelopeState>("EnvelopeState")({
+  status: EnvelopeStatus,
+  amount: D.NonNegativeAmount,
+  operationId: S.NullOr(D.OperationId),
+}) {}
+export class EnvelopeToken extends S.Class<EnvelopeToken>("EnvelopeToken")({
+  operationId: D.OperationId,
+  tokenText: D.TokenText,
+  amount: D.Amount,
+}) {}
+export class EnvelopeReleased extends S.Class<EnvelopeReleased>(
+  "EnvelopeReleased",
+)({ amount: D.NonNegativeAmount }) {}
+export const EnvelopeOpenError = S.Union([
+  D.InsufficientFunds,
+  D.AmountConsumedByFee,
+  D.MintUnreachable,
+  D.MintRejected,
+  D.CounterLockTimeout,
+  D.EnvelopeBusy,
+]);
+export type EnvelopeOpenError = typeof EnvelopeOpenError.Type;
+export const EnvelopeSendError = S.Union([D.EnvelopeNotFound, D.EnvelopeBusy]);
+export type EnvelopeSendError = typeof EnvelopeSendError.Type;
+export const EnvelopeStateError = S.Union([D.MintUnreachable, D.MintRejected]);
+export type EnvelopeStateError = typeof EnvelopeStateError.Type;
+export const EnvelopeReleaseError = S.Union([
+  D.MintUnreachable,
+  D.MintRejected,
+  D.TokenAlreadySpent,
+  D.CounterLockTimeout,
+  D.EnvelopeBusy,
+]);
+export type EnvelopeReleaseError = typeof EnvelopeReleaseError.Type;
+// Deterministic envelope derivation (seed + key only; never counter/keyset/amount).
+export const ENVELOPE_SLOTS = 64;
+const DOMAIN = utf8ToBytes("linkshu/envelope/v1");
+const ORDER =
+  0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+const slotMsg = (label: string, slot: number) => {
+  const i = new Uint8Array(4);
+  new DataView(i.buffer).setUint32(0, slot);
+  return concatBytes(utf8ToBytes(label), i);
+};
+const slotDeriver = (seed: Uint8Array, key: D.EnvelopeKey) => {
+  const root = hmac(sha256, seed, concatBytes(DOMAIN, utf8ToBytes(key)));
+  return (slot: number) => ({
+    secret: bytesToHex(hmac(sha256, root, slotMsg("secret", slot))),
+    r:
+      BigInt(`0x${bytesToHex(hmac(sha256, root, slotMsg("r", slot)))}`) % ORDER,
+  });
+};
+const outputOf = (
+  slot: { readonly secret: string; readonly r: bigint },
+  amount: number,
+  ksId: string,
+) => {
+  const secret = utf8ToBytes(slot.secret);
+  const { B_ } = fastBlindMessage(secret, slot.r);
+  return new OutputData(
+    { amount: CashuAmount.from(amount), B_: B_.toHex(true), id: ksId },
+    slot.r,
+    secret,
   );
 };
-
-const statusOf = (
-  answers: ReadonlyArray<ProofAnswer>,
-): EnvelopeStatus | null => {
-  if (answers.includes("unknown")) return null;
-  if (answers.every((answer) => answer === "unspent")) return "unspent";
-  if (answers.includes("pending")) return "pending";
-  if (answers.every((answer) => answer === "spent")) return "spent";
-  return "mixed";
+export const envelopeOutputs = (
+  seed: Uint8Array,
+  key: D.EnvelopeKey,
+  amount: number,
+  ksId: string,
+) => {
+  const at = slotDeriver(seed, key);
+  const denoms: number[] = [];
+  for (let d = 1, rest = amount; rest > 0; d *= 2) {
+    if (rest % (d * 2) !== 0) {
+      denoms.push(d);
+      rest -= d;
+    }
+  }
+  return denoms.map((d, i) => outputOf(at(i), d, ksId));
 };
-
-/**
- * Envelopes: proofs a caller's key reserves, derived from the seed and the
- * key alone. Every device funding one key builds the same outputs, the mint
- * signs them once, and the losers adopt what the winner funded, so a key
- * pays at most once. Open envelopes hold their proofs `held` under an
- * `envelope` operation, out of the balance.
- */
-export class Envelope extends Context.Service<Envelope>()("linkshu/Envelope", {
-  make: Effect.gen(function* () {
-    const kv = yield* KeyValueStore;
-    const proofStore = yield* ProofStore;
-    const operationStore = yield* OperationStore;
-    const instances = yield* WalletInstances;
-    const inspector = yield* Inspector.orNoop;
-    const { bip39Seed } = yield* CashuSeed;
-    const ctx = { proofStore, operationStore, inspector };
-
-    const findLocal = (ref: EnvelopeRef) =>
-      loadEnvelope(ctx, ref.mint, firstEnvelopeSecret(bip39Seed, ref.key));
-
-    /** Stores what the mint signed for the key; null when it signed nothing. */
-    const adoptSigned = (wallet: LoadedWallet, ref: EnvelopeRef) =>
-      Effect.flatMap(probeEnvelope(wallet, bip39Seed, ref), (signed) =>
-        signed.length === 0
-          ? Effect.succeed(null)
-          : storeEnvelope(ctx, ref.mint, signed, "envelope-adopt"),
+export const envelopeProbeOutputs = (
+  seed: Uint8Array,
+  key: D.EnvelopeKey,
+  ksId: string,
+) => {
+  const at = slotDeriver(seed, key);
+  return Array.from({ length: ENVELOPE_SLOTS }, (_, i) =>
+    outputOf(at(i), 0, ksId),
+  );
+};
+export const firstEnvelopeSecret = (seed: Uint8Array, key: D.EnvelopeKey) =>
+  slotDeriver(seed, key)(0).secret;
+type EnvCtx = {
+  readonly proofStore: P.ProofStoreService;
+  readonly operationStore: P.OperationStoreService;
+  readonly inspector: InspectorService;
+};
+type RefLike = { readonly mint: D.MintUrl; readonly key: D.EnvelopeKey };
+type LocalEnv = {
+  readonly operation: P.StoredOperation;
+  readonly tokenText: D.TokenText;
+  readonly proofs: ReadonlyArray<Proof>;
+};
+export interface MeltOfEnvelope {
+  readonly mint: D.MintUrl;
+  readonly envelope: D.TokenText | null;
+}
+export const withEnvelopeLease =
+  (kv: P.KeyValueStoreService, ref: RefLike) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Core.withKeyLease(
+      kv,
+      "linkshu.envelopeLock." +
+        [ref.mint, ref.key].map(encodeURIComponent).join("."),
+    )(effect).pipe(
+      Effect.catchTag(
+        "LeaseLockTimeout",
+        () => new D.EnvelopeBusy({ mint: ref.mint, key: ref.key }),
+      ),
+    );
+const envOf = (op: P.StoredOperation): LocalEnv | null => {
+  if (op.kind !== "envelope" || !op.tokenText) return null;
+  const d = decodeTokenText(op.tokenText, op.keysetId ? [op.keysetId] : []);
+  return d
+    ? { operation: op, tokenText: op.tokenText, proofs: d.proofs }
+    : null;
+};
+const rowsOf = (ps: ReadonlyArray<P.StoredProof>, e: LocalEnv) => {
+  const s = new Set(e.proofs.map((p) => p.secret));
+  return ps.filter((p) => s.has(p.secret));
+};
+export const storedRowsOf = (ps: P.ProofStoreService, e: LocalEnv) =>
+  ps.findBySecrets(e.proofs.map((p) => p.secret));
+export const heldRowsOf = (ps: ReadonlyArray<P.StoredProof>, e: LocalEnv) =>
+  rowsOf(ps, e).filter(
+    (p) => p.state === "held" && p.operationId === e.operation.id,
+  );
+const rowState = (s: P.OperationStatus): P.ProofState =>
+  s === "pending" ? "held" : s === "issued" ? "handedOut" : "spent";
+const reconcileRows = (ctx: EnvCtx, e: LocalEnv, reason: string) =>
+  Effect.gen(function* () {
+    const stored = yield* storedRowsOf(ctx.proofStore, e);
+    const known = Core.storedSecrets(stored);
+    yield* Core.bookProofs(
+      ctx,
+      [
+        {
+          proofs: Core.domainToNewProofs(
+            e.proofs.filter((p) => !known.has(p.secret)),
+            e.operation.mint,
+            Core.sat,
+            rowState(e.operation.status),
+            e.operation.id,
+          ),
+          reason,
+        },
+      ],
+      [
+        {
+          proofs: stored.filter(
+            (p) => p.state === "held" && p.operationId === null,
+          ),
+          state: "held",
+          reason,
+          operationId: e.operation.id,
+        },
+      ],
+    );
+  });
+export const loadEnvelope = (
+  ctx: EnvCtx,
+  mint: D.MintUrl,
+  firstSecret: string,
+): Effect.Effect<LocalEnv | null> =>
+  Effect.gen(function* () {
+    const env =
+      (yield* ctx.operationStore.loadAll)
+        .filter((o) => o.mint === mint)
+        .flatMap((o) => envOf(o) ?? [])
+        .find((e) => e.proofs.some((p) => p.secret === firstSecret)) ?? null;
+    if (env) yield* reconcileRows(ctx, env, "envelope-reconcile");
+    return env;
+  });
+const probeEnvelope = (w: Mints.LoadedWallet, seed: Uint8Array, ref: RefLike) =>
+  Effect.gen(function* () {
+    const outs = envelopeProbeOutputs(seed, ref.key, w.keysetId);
+    const restored = yield* Mints.mintCall(ref.mint, () =>
+      w.mint.restore({ outputs: outs.map((o) => o.blindedMessage) }),
+    );
+    const sigOf = new Map(
+      restored.outputs.map((o, i) => [o.B_, restored.signatures[i]]),
+    );
+    const signed = yield* Mints.mintCall(ref.mint, async () => {
+      const ps = [];
+      for (const o of outs) {
+        const sig = sigOf.get(o.blindedMessage.B_);
+        if (sig)
+          ps.push(o.toProof(sig, await w.keyChain.ensureKeysetKeys(sig.id)));
+      }
+      return ps;
+    });
+    return (
+      toDomainProofs(signed) ??
+      (yield* Mints.mintRejected(
+        ref.mint,
+        "mint returned malformed envelope proofs",
+      ))
+    );
+  });
+const bySlot = Order.mapInput(Order.Number, (p: Proof) => p.amount);
+const storeEnvelope = (
+  ctx: EnvCtx,
+  mint: D.MintUrl,
+  proofs: ReadonlyArray<Proof>,
+  reason: string,
+): Effect.Effect<LocalEnv, D.MintRejected> =>
+  Effect.gen(function* () {
+    const ordered = [...proofs].sort(bySlot);
+    const enc = encodeProofs({
+      mint,
+      unit: Core.sat,
+      memo: null,
+      proofs: ordered,
+    });
+    const first = ordered[0];
+    if (!enc || !first)
+      return yield* Mints.mintRejected(
+        mint,
+        "envelope proofs could not be encoded",
       );
-
-    const loadOrAdopt = (wallet: LoadedWallet, ref: EnvelopeRef) =>
-      Effect.flatMap(findLocal(ref), (local) =>
-        local === null ? adoptSigned(wallet, ref) : Effect.succeed(local),
+    const op = yield* Core.insertOperation(
+      ctx,
+      Core.makeNewOperation({
+        kind: "envelope",
+        status: "pending",
+        mint,
+        unit: Core.sat,
+        keysetId: first.id,
+        amount: enc.amount,
+        createdAt: D.UnixSeconds.make(yield* Core.nowSeconds),
+        tokenText: enc.tokenText,
+      }),
+      reason,
+    );
+    const env = { operation: op, tokenText: enc.tokenText, proofs: ordered };
+    yield* reconcileRows(ctx, env, reason);
+    return env;
+  });
+export const envelopeOfMelt = (
+  ctx: EnvCtx,
+  melt: MeltOfEnvelope,
+  ins: ReadonlyArray<P.StoredProof>,
+): Effect.Effect<LocalEnv | null, D.MintRejected> =>
+  Effect.gen(function* () {
+    if (!melt.envelope) return null;
+    const stored = (yield* ctx.operationStore.loadAll).find(
+      (o) => o.kind === "envelope" && o.tokenText === melt.envelope,
+    );
+    const local = stored ? envOf(stored) : null;
+    if (local) return local;
+    const d = decodeTokenText(
+      melt.envelope,
+      ins.map((p) => p.keysetId),
+    );
+    return d
+      ? yield* storeEnvelope(ctx, melt.mint, d.proofs, "envelope-adopt")
+      : yield* Mints.mintRejected(
+          melt.mint,
+          "the melt's envelope text does not decode",
+        );
+  });
+export const returnToEnvelope = (
+  ctx: EnvCtx,
+  melt: MeltOfEnvelope,
+  ins: ReadonlyArray<P.StoredProof>,
+  reason: string,
+) =>
+  Effect.gen(function* () {
+    const env = yield* envelopeOfMelt(ctx, melt, ins);
+    if (!env) return ins;
+    const rows = rowsOf(ins, env);
+    yield* Core.setProofState(ctx, rows, "held", reason, env.operation.id);
+    return ins.filter((p) => !rows.includes(p));
+  });
+export const closeIfSpent = (ctx: EnvCtx, e: LocalEnv, reason: string) =>
+  Effect.gen(function* () {
+    const { status } = e.operation;
+    const rows = yield* storedRowsOf(ctx.proofStore, e);
+    if (
+      (status === "pending" || status === "issued") &&
+      rows.length === e.proofs.length &&
+      rows.every((p) => p.state === "spent")
+    )
+      yield* Core.patchOperation(ctx, e.operation, { status: "done" }, reason);
+  });
+const statusOf = (
+  as: ReadonlyArray<Core.ProofAnswer>,
+): EnvelopeStatus | null =>
+  as.includes("unknown")
+    ? null
+    : as.every((a) => a === "unspent")
+      ? "unspent"
+      : as.includes("pending")
+        ? "pending"
+        : as.every((a) => a === "spent")
+          ? "spent"
+          : "mixed";
+const makeEnvelope = Effect.gen(function* () {
+  const deps = yield* Mints.walletDeps;
+  const { kv, proofStore, instances, inspector } = deps;
+  const { bip39Seed } = yield* P.CashuSeed;
+  const findLocal = (ref: RefLike) =>
+    loadEnvelope(deps, ref.mint, firstEnvelopeSecret(bip39Seed, ref.key));
+  const adoptSigned = (w: Mints.LoadedWallet, ref: RefLike) =>
+    Effect.flatMap(probeEnvelope(w, bip39Seed, ref), (s) =>
+      s.length === 0
+        ? Effect.succeed(null)
+        : storeEnvelope(deps, ref.mint, s, "envelope-adopt"),
+    );
+  const loadOrAdopt = (w: Mints.LoadedWallet, ref: RefLike) =>
+    Effect.flatMap(findLocal(ref), (l) =>
+      l ? Effect.succeed(l) : adoptSigned(w, ref),
+    );
+  const opened = (outcome: EnvelopeOpened["outcome"], e: LocalEnv) =>
+    new EnvelopeOpened({
+      outcome,
+      operationId: e.operation.id,
+      amount: e.operation.amount,
+    });
+  const settleSpent = (e: LocalEnv, answers: ReadonlyArray<Core.ProofAnswer>) =>
+    Effect.gen(function* () {
+      const spent = new Set(
+        e.proofs.filter((_, i) => answers[i] === "spent").map((p) => p.secret),
       );
-
-    const opened = (
-      outcome: EnvelopeOpened["outcome"],
-      envelope: LocalEnvelope,
-    ): EnvelopeOpened =>
-      new EnvelopeOpened({
-        outcome,
-        operationId: envelope.operation.id,
-        amount: envelope.operation.amount,
-      });
-
-    /**
-     * Swaps `amount` into the envelope's outputs, change on the counter.
-     * The swap stops on outputs the mint already signed, which only another
-     * funding of the same key can have done.
-     */
-    const fund = (
-      wallet: LoadedWallet,
-      draft: EnvelopeOpenDraft,
-    ): Effect.Effect<EnvelopeOpened, EnvelopeOpenError> =>
-      Effect.gen(function* () {
-        const keysetId = yield* boundKeysetId(draft.mint, wallet);
-        // Whoever redeems or melts the envelope pays the input fee on it.
-        const fee = inputFeeForAmount(wallet, draft.amount);
-        if (draft.amount <= fee) {
-          return yield* new AmountConsumedByFee({
-            mint: draft.mint,
-            amount: draft.amount,
-            fee: Amount.make(fee),
-          });
-        }
-        const spendContext = {
-          kv,
-          proofStore,
-          inspector,
-          wallet,
-          mint: draft.mint,
-          unit: sat,
-          reason: "envelope",
-        };
-        const { spendable, available } =
-          yield* selectSpendableProofs(spendContext);
-        if (available < draft.amount) {
-          return yield* new InsufficientFunds({
-            mint: draft.mint,
-            required: draft.amount,
-            available: NonNegativeAmount.make(available),
-          });
-        }
-        const swapped = yield* swapProofsForAmount(
-          {
-            kv,
-            proofStore,
-            inspector,
-            wallet,
-            scope: { mint: draft.mint, unit: sat, keysetId },
+      const rows = (yield* storedRowsOf(proofStore, e)).filter(
+        (p) => p.state !== "spent" && spent.has(p.secret),
+      );
+      yield* Core.setProofState(deps, rows, "spent", "envelope-spent");
+      yield* closeIfSpent(deps, e, "envelope-spent");
+    });
+  const fundEnvelope = (w: Mints.LoadedWallet, d: EnvelopeOpenDraft) =>
+    Effect.gen(function* () {
+      const scope = yield* Mints.scopeOf(d.mint, w);
+      const fee = Mints.inputFeeForAmount(w, d.amount);
+      if (d.amount <= fee)
+        return yield* new D.AmountConsumedByFee({
+          mint: d.mint,
+          amount: d.amount,
+          fee: D.Amount.make(fee),
+        });
+      const spendCtx = Spend.spendCtxOf(deps, w, d.mint, "envelope");
+      const { spendable, available } =
+        yield* Spend.selectSpendableProofs(spendCtx);
+      if (available < d.amount)
+        return yield* new D.InsufficientFunds({
+          mint: d.mint,
+          required: d.amount,
+          available: D.NonNegativeAmount.make(available),
+        });
+      const swapped = yield* Spend.swapProofsForAmount(
+        { kv, proofStore, inspector, wallet: w, scope },
+        {
+          amount: d.amount,
+          proofs: spendable.map(Core.toDomainProof),
+          available,
+          fixedSend: {
+            outputs: envelopeOutputs(
+              bip39Seed,
+              d.key,
+              d.amount,
+              scope.keysetId,
+            ),
+            alreadySigned: probeEnvelope(w, bip39Seed, d).pipe(
+              Effect.map((s) => s.length > 0),
+              Effect.orElseSucceed(() => false),
+            ),
           },
-          {
-            amount: draft.amount,
-            proofs: spendable.map(toDomainProof),
-            available,
-            fixedSend: {
-              outputs: envelopeOutputs(
-                bip39Seed,
-                draft.key,
-                draft.amount,
-                keysetId,
-              ),
-              alreadySigned: probeEnvelope(wallet, bip39Seed, draft).pipe(
-                Effect.map((signed) => signed.length > 0),
-                Effect.orElseSucceed(() => false),
-              ),
-            },
-          },
-        );
-        const proofs = toDomainProofs(swapped.send);
-        if (proofs === null) return yield* malformedSwapProofs(draft.mint);
-        // The envelope lands before the change and the consumed inputs are
-        // booked, so a crash anywhere leaves every sat accounted for.
-        const envelope = yield* storeEnvelope(
-          ctx,
-          draft.mint,
-          proofs,
-          "envelope",
-        );
-        const settled = yield* settleSwap(
-          spendContext,
+        },
+      );
+      const proofs = toDomainProofs(swapped.send);
+      if (!proofs) return yield* Spend.malformedSwapProofs(d.mint);
+      const env = yield* storeEnvelope(deps, d.mint, proofs, "envelope");
+      if (
+        !(yield* Spend.settleSwap(
+          spendCtx,
           spendable,
           swapped,
           "envelope-change",
-        );
-        if (settled === null) return yield* malformedSwapProofs(draft.mint);
-        return opened("created", envelope);
-      });
-
-    const open = (
-      draft: EnvelopeOpenDraft,
+        ))
+      )
+        return yield* Spend.malformedSwapProofs(d.mint);
+      return opened("created", env);
+    });
+  return {
+    open: (
+      d: EnvelopeOpenDraft,
     ): Effect.Effect<EnvelopeOpened, EnvelopeOpenError> =>
       withEnvelopeLease(
         kv,
-        draft,
+        d,
       )(
         Effect.gen(function* () {
-          const local = yield* findLocal(draft);
-          if (local !== null) return opened("adopted", local);
-          const wallet = yield* instances.get(draft.mint, sat);
-          const signed = yield* adoptSigned(wallet, draft);
-          if (signed !== null) return opened("adopted", signed);
-          const funded = yield* Effect.result(fund(wallet, draft));
+          const local = yield* findLocal(d);
+          if (local) return opened("adopted", local);
+          const w = yield* instances.get(d.mint, Core.sat);
+          const signed = yield* adoptSigned(w, d);
+          if (signed) return opened("adopted", signed);
+          const funded = yield* Effect.result(fundEnvelope(w, d));
           if (Result.isSuccess(funded)) return funded.success;
-          // Another device funding the key in the meantime makes this swap
-          // fail on its outputs or on synced inputs; the envelope is theirs.
           const raced = yield* Effect.orElseSucceed(
-            adoptSigned(wallet, draft),
+            adoptSigned(w, d),
             () => null,
           );
-          return raced === null
-            ? yield* Effect.fail(funded.failure)
-            : opened("adopted", raced);
+          return raced
+            ? opened("adopted", raced)
+            : yield* Effect.fail(funded.failure);
         }),
       ).pipe(
-        inspectOperation(inspector, "envelope.open", {
-          mint: draft.mint,
-          key: draft.key,
-          amount: draft.amount,
+        Core.inspectOperation(inspector, "envelope.open", {
+          mint: d.mint,
+          key: d.key,
+          amount: d.amount,
         }),
-      );
-
-    /** Marks the envelope's rows the mint reported spent; closes it when all are. */
-    const settleSpent = (
-      envelope: LocalEnvelope,
-      answers: ReadonlyArray<ProofAnswer>,
-    ) =>
-      Effect.gen(function* () {
-        const spentSecrets = new Set(
-          envelope.proofs
-            .filter((_, index) => answers[index] === "spent")
-            .map((proof) => proof.secret),
-        );
-        const rows = (yield* storedRowsOf(proofStore, envelope)).filter(
-          (proof) => proof.state !== "spent" && spentSecrets.has(proof.secret),
-        );
-        yield* setProofState(ctx, rows, "spent", "envelope-spent");
-        yield* closeIfSpent(ctx, envelope, "envelope-spent");
-      });
-
-    const stateOf = (
-      wallet: LoadedWallet,
+      ),
+    state: (
       ref: EnvelopeRef,
     ): Effect.Effect<EnvelopeState, EnvelopeStateError> =>
       Effect.gen(function* () {
-        const envelope = yield* loadOrAdopt(wallet, ref);
-        if (envelope === null) {
+        const w = yield* instances.get(ref.mint, Core.sat);
+        const env = yield* loadOrAdopt(w, ref);
+        if (!env)
           return new EnvelopeState({
             status: "absent",
-            amount: NonNegativeAmount.make(0),
+            amount: D.NonNegativeAmount.make(0),
             operationId: null,
           });
-        }
-        const states = yield* checkProofStates(
-          wallet,
-          ref.mint,
-          envelope.proofs,
-        );
-        const answers = envelope.proofs.map((_, index) =>
-          answerAt(states, index),
-        );
-        const status = statusOf(answers);
-        if (status === null) {
-          return yield* new MintRejected({
-            mint: ref.mint,
-            code: null,
-            detail: "mint did not report the state of every envelope proof",
-          });
-        }
-        yield* settleSpent(envelope, answers);
+        const st = yield* Core.checkProofStates(w, ref.mint, env.proofs);
+        const ans = env.proofs.map((_, i) => Core.answerAt(st, i));
+        const status = statusOf(ans);
+        if (!status)
+          return yield* Mints.mintRejected(
+            ref.mint,
+            "mint did not report the state of every envelope proof",
+          );
+        yield* settleSpent(env, ans);
         return new EnvelopeState({
           status,
-          amount: NonNegativeAmount.make(envelope.operation.amount),
-          operationId: envelope.operation.id,
+          amount: D.NonNegativeAmount.make(env.operation.amount),
+          operationId: env.operation.id,
         });
-      });
-
-    const state = (
-      ref: EnvelopeRef,
-    ): Effect.Effect<EnvelopeState, EnvelopeStateError> =>
-      Effect.flatMap(instances.get(ref.mint, sat), (wallet) =>
-        stateOf(wallet, ref),
-      ).pipe(
-        inspectOperation(inspector, "envelope.state", {
+      }).pipe(
+        Core.inspectOperation(inspector, "envelope.state", {
           mint: ref.mint,
           key: ref.key,
         }),
-      );
-
-    /**
-     * The envelope as token text, carrying `memo`; its proofs become
-     * `handedOut`. Every device produces the same text for the same memo,
-     * and sending it again returns it again, also after a crash halfway
-     * through.
-     */
-    const send = (
-      draft: EnvelopeSendDraft,
+      ),
+    send: (
+      d: EnvelopeSendDraft,
     ): Effect.Effect<EnvelopeToken, EnvelopeSendError> =>
       withEnvelopeLease(
         kv,
-        draft,
+        d,
       )(
         Effect.gen(function* () {
-          const ref = { mint: draft.mint, key: draft.key };
-          const envelope = yield* findLocal(ref);
-          if (envelope === null) return yield* new EnvelopeNotFound(ref);
-          const rows = yield* storedRowsOf(proofStore, envelope);
-          if (!isSendable(envelope, rows)) {
-            return yield* new EnvelopeNotFound(ref);
-          }
-          const { operation } = envelope;
-          yield* setProofState(
-            ctx,
-            heldRowsOf(rows, envelope),
+          const ref = { mint: d.mint, key: d.key };
+          const env = yield* findLocal(ref);
+          if (!env) return yield* new D.EnvelopeNotFound(ref);
+          const rows = yield* storedRowsOf(proofStore, env);
+          const ok =
+            env.operation.status === "issued" ||
+            (env.operation.status === "pending" &&
+              rows.every(
+                (p) =>
+                  p.state === "handedOut" ||
+                  (p.state === "held" && p.operationId === env.operation.id),
+              ));
+          if (!ok) return yield* new D.EnvelopeNotFound(ref);
+          const { operation: op } = env;
+          yield* Core.setProofState(
+            deps,
+            heldRowsOf(rows, env),
             "handedOut",
             "envelope-send",
           );
-          if (operation.status !== "issued") {
-            yield* patchOperation(
-              ctx,
-              operation,
+          if (op.status !== "issued")
+            yield* Core.patchOperation(
+              deps,
+              op,
               { status: "issued" },
               "envelope-send",
             );
-          }
           const withMemo =
-            draft.memo === undefined
+            d.memo === undefined
               ? null
               : encodeProofs({
-                  mint: draft.mint,
-                  unit: sat,
-                  memo: draft.memo,
-                  proofs: envelope.proofs,
+                  mint: d.mint,
+                  unit: Core.sat,
+                  memo: d.memo,
+                  proofs: env.proofs,
                 });
           return new EnvelopeToken({
-            operationId: operation.id,
-            tokenText: withMemo?.tokenText ?? envelope.tokenText,
-            amount: operation.amount,
+            operationId: op.id,
+            tokenText: withMemo?.tokenText ?? env.tokenText,
+            amount: op.amount,
           });
         }),
       ).pipe(
-        inspectOperationWith(
+        Core.inspectOperationWith(
           inspector,
           "envelope.send",
-          { mint: draft.mint, key: draft.key },
-          redactReceipt,
+          { mint: d.mint, key: d.key },
+          Core.redactReceipt,
         ),
-      );
-
-    /**
-     * Swaps the envelope's unspent proofs back into the balance; its
-     * proofs die at the mint and it closes `returned`. An envelope handed
-     * out as a token is its recipient's, so it releases nothing.
-     */
-    const release = (
+      ),
+    release: (
       ref: EnvelopeRef,
     ): Effect.Effect<EnvelopeReleased, EnvelopeReleaseError> =>
       withEnvelopeLease(
@@ -401,74 +568,69 @@ export class Envelope extends Context.Service<Envelope>()("linkshu/Envelope", {
         ref,
       )(
         Effect.gen(function* () {
-          const nothing = new EnvelopeReleased({
-            amount: NonNegativeAmount.make(0),
+          const zero = new EnvelopeReleased({
+            amount: D.NonNegativeAmount.make(0),
           });
-          const wallet = yield* instances.get(ref.mint, sat);
-          const envelope = yield* loadOrAdopt(wallet, ref);
+          const w = yield* instances.get(ref.mint, Core.sat);
+          const env = yield* loadOrAdopt(w, ref);
+          if (!env) return zero;
+          const rows = yield* storedRowsOf(proofStore, env);
           if (
-            envelope === null ||
-            isHandedOut(envelope, yield* storedRowsOf(proofStore, envelope))
-          ) {
-            return nothing;
-          }
-          const states = yield* checkProofStates(
-            wallet,
-            ref.mint,
-            envelope.proofs,
-          );
-          const answers = envelope.proofs.map((_, index) =>
-            answerAt(states, index),
-          );
-          if (answers.includes("pending")) {
-            return yield* new EnvelopeBusy(ref);
-          }
-          yield* settleSpent(envelope, answers);
-          const unspent = unspentProofs(envelope.proofs, states);
-          const encoded = encodeProofs({
+            env.operation.status === "issued" ||
+            rows.some((p) => p.state === "handedOut")
+          )
+            return zero;
+          const st = yield* Core.checkProofStates(w, ref.mint, env.proofs);
+          const ans = env.proofs.map((_, i) => Core.answerAt(st, i));
+          if (ans.includes("pending")) return yield* new D.EnvelopeBusy(ref);
+          yield* settleSpent(env, ans);
+          const unspent = Core.unspentProofs(env.proofs, st);
+          const enc = encodeProofs({
             mint: ref.mint,
-            unit: sat,
+            unit: Core.sat,
             memo: null,
             proofs: unspent,
           });
-          if (encoded === null) return nothing;
-          const accepted = yield* acceptAtMint(
-            { kv, proofStore, operationStore, instances, inspector },
-            wallet,
-            { ...encoded, mint: ref.mint, unit: sat, memo: null },
+          if (!enc) return zero;
+          const acc = yield* acceptAtMint(
+            deps,
+            w,
+            { ...enc, mint: ref.mint, unit: Core.sat, memo: null },
             "envelope-release",
           );
-          const released = new Set(unspent.map((proof) => proof.secret));
-          yield* setProofState(
-            ctx,
-            (yield* storedRowsOf(proofStore, envelope)).filter((proof) =>
-              released.has(proof.secret),
+          const rel = new Set(unspent.map((p) => p.secret));
+          yield* Core.setProofState(
+            deps,
+            (yield* storedRowsOf(proofStore, env)).filter((p) =>
+              rel.has(p.secret),
             ),
             "spent",
             "envelope-release",
           );
-          yield* patchOperation(
-            ctx,
-            envelope.operation,
+          yield* Core.patchOperation(
+            deps,
+            env.operation,
             { status: "returned" },
             "envelope-release",
           );
           return new EnvelopeReleased({
-            amount: NonNegativeAmount.make(accepted.amount),
+            amount: D.NonNegativeAmount.make(acc.amount),
           });
         }),
       ).pipe(
-        inspectOperation(inspector, "envelope.release", {
+        Core.inspectOperation(inspector, "envelope.release", {
           mint: ref.mint,
           key: ref.key,
         }),
-      );
-
-    return { open, state, send, release } as const;
-  }),
+      ),
+  } as const;
+});
+/** Deterministic keyed envelopes funded once across devices. */
+export class Envelope extends Context.Service<Envelope>()("linkshu/Envelope", {
+  make: makeEnvelope,
 }) {
   static readonly layerWithoutDependencies = Layer.effect(this, this.make);
   static readonly layer = this.layerWithoutDependencies.pipe(
-    Layer.provide(WalletInstances.layer),
+    Layer.provide(Mints.WalletInstances.layer),
   );
 }

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { ScopeDefinition } from "../core";
-import { linkyScopes } from "./scopes";
+import { linkyScopes } from "./index";
 
 const code = (text: string) => `\`${text}\``;
 

@@ -1,81 +1,120 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
-import { View as NativeView, PanResponder, StyleSheet } from "react-native";
-import type {
-  GestureResponderEvent,
-  PanResponderGestureState,
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
+import {
+  PanResponder,
+  StyleSheet,
+  View as NativeView,
+  type GestureResponderEvent,
+  type PanResponderGestureState,
 } from "react-native";
-import { Image, ScrollView, View } from "tamagui";
-import type { GetProps } from "tamagui";
+import { Image, isWeb, ScrollView, View, type GetProps } from "tamagui";
 import { Stack } from "./layout";
 import { border, radius, shadow, size, space } from "./tokens";
 
 export interface MediaFrameProps {
   accessibilityLabel: string;
   aspectRatio?: number | undefined;
-  /** Takes the free height of its column instead of keeping `aspectRatio`, e.g. a full-screen camera. */
   fill?: boolean | undefined;
   children: ReactNode;
 }
+export const MediaFrame = (p: MediaFrameProps) => (
+  <Stack
+    aria-label={p.accessibilityLabel}
+    position="relative"
+    width="100%"
+    maxWidth="$sheetWidth"
+    {...(p.fill
+      ? { flex: 1, minHeight: 0 }
+      : { aspectRatio: p.aspectRatio ?? 1 })}
+    alignSelf="center"
+    overflow="hidden"
+    borderRadius="$card"
+    backgroundColor="$neutralSoft"
+  >
+    {p.children}
+  </Stack>
+);
 
-/** A rounded, clipped frame for camera previews and images. */
-export function MediaFrame({
-  accessibilityLabel,
-  aspectRatio = 1,
-  fill = false,
-  children,
-}: MediaFrameProps) {
-  return (
+export type DeviceFrameProps = GetProps<typeof Stack> & { children: ReactNode };
+export const DeviceFrame = ({ children, ...rest }: DeviceFrameProps) => (
+  <Stack
+    width="$device"
+    padding="$sm"
+    borderRadius="$device"
+    backgroundColor="$bezel"
+    boxShadow={shadow.floating}
+    {...rest}
+  >
     <Stack
-      aria-label={accessibilityLabel}
       position="relative"
+      aspectRatio={390 / 844}
+      overflow="hidden"
+      borderRadius={radius.device - space.sm}
+      backgroundColor="$background"
+    >
+      {children}
+    </Stack>
+  </Stack>
+);
+
+export interface CameraPreviewProps {
+  videoRef?: Ref<HTMLVideoElement> | undefined;
+  mirrored?: boolean | undefined;
+}
+export const CameraPreview = ({ videoRef, mirrored }: CameraPreviewProps) =>
+  isWeb ? (
+    <video
+      ref={videoRef}
+      autoPlay
+      muted
+      playsInline
+      style={{
+        position: "absolute",
+        inset: 0,
+        width: "100%",
+        height: "100%",
+        objectFit: "cover",
+        borderRadius: "inherit",
+        transform: mirrored ? "scaleX(-1)" : undefined,
+      }}
+    />
+  ) : null;
+
+export interface VideoEmbedProps {
+  src: string;
+  title: string;
+}
+export const VideoEmbed = (p: VideoEmbedProps) =>
+  isWeb ? (
+    <Stack
       width="100%"
-      maxWidth="$sheetWidth"
-      {...(fill ? { flex: 1, minHeight: 0 } : { aspectRatio })}
-      alignSelf="center"
+      aspectRatio={16 / 9}
       overflow="hidden"
       borderRadius="$card"
       backgroundColor="$neutralSoft"
     >
-      {children}
+      <iframe
+        src={p.src}
+        title={p.title}
+        allow="encrypted-media; fullscreen; picture-in-picture"
+        loading="lazy"
+        referrerPolicy="strict-origin-when-cross-origin"
+        style={{ width: "100%", height: "100%", border: 0 }}
+      />
     </Stack>
-  );
-}
-
-export type DeviceFrameProps = GetProps<typeof Stack> & {
-  /** The screen, e.g. a screenshot that fills the frame. */
-  children: ReactNode;
-};
-
-/** A phone around a screen, for showing the app in context; `$device` wide unless sized. */
-export function DeviceFrame({ children, ...props }: DeviceFrameProps) {
-  return (
-    <Stack
-      width="$device"
-      padding="$sm"
-      borderRadius="$device"
-      backgroundColor="$bezel"
-      boxShadow={shadow.floating}
-      {...props}
-    >
-      <Stack
-        position="relative"
-        aspectRatio={390 / 844}
-        overflow="hidden"
-        borderRadius={radius.device - space.sm}
-        backgroundColor="$background"
-      >
-        {children}
-      </Stack>
-    </Stack>
-  );
-}
+  ) : null;
 
 export interface ImageCropCenter {
   x: number;
   y: number;
 }
-
 export interface ImageCropPreviewProps {
   uri: string;
   accessibilityLabel: string;
@@ -86,79 +125,66 @@ export interface ImageCropPreviewProps {
   onCenterChange: (center: ImageCropCenter) => void;
   disabled?: boolean | undefined;
 }
-
-/** A circular avatar crop: drag the image to move the center, zoom from outside. */
-export function ImageCropPreview({
-  uri,
-  accessibilityLabel,
-  imageWidth,
-  imageHeight,
-  center,
-  zoom,
-  onCenterChange,
-  disabled,
-}: ImageCropPreviewProps) {
+export function ImageCropPreview(p: ImageCropPreviewProps) {
+  const { imageWidth, imageHeight, zoom, onCenterChange, disabled } = p;
   const [viewport, setViewport] = useState(size.qr);
-  const dragStart = useRef(center);
-  const latest = useRef(center);
+  const dragStart = useRef(p.center);
+  const latest = useRef(p.center);
   useLayoutEffect(() => {
-    latest.current = center;
-  }, [center]);
+    latest.current = p.center;
+  }, [p.center]);
   const scale = Math.max(viewport / imageWidth, viewport / imageHeight) * zoom;
-  const beginDrag = useCallback(() => {
-    dragStart.current = latest.current;
-  }, []);
   const moveDrag = useCallback(
-    (_event: GestureResponderEvent, gesture: PanResponderGestureState) => {
+    (_e: GestureResponderEvent, g: PanResponderGestureState) => {
       if (scale <= 0) return;
       const half = Math.min(imageWidth, imageHeight) / zoom / 2;
-      const clamp = (value: number, extent: number) =>
-        Math.min(extent - half, Math.max(half, value));
+      const clamp = (v: number, max: number) =>
+        Math.min(max - half, Math.max(half, v));
       onCenterChange({
-        x: clamp(dragStart.current.x - gesture.dx / scale, imageWidth),
-        y: clamp(dragStart.current.y - gesture.dy / scale, imageHeight),
+        x: clamp(dragStart.current.x - g.dx / scale, imageWidth),
+        y: clamp(dragStart.current.y - g.dy / scale, imageHeight),
       });
     },
     [imageWidth, imageHeight, onCenterChange, scale, zoom],
   );
   const responder = useMemo(
     () =>
-      // PanResponder stores these callbacks; it does not call them during render.
       // eslint-disable-next-line react-hooks/refs
       PanResponder.create({
         onStartShouldSetPanResponder: () => !disabled,
         onMoveShouldSetPanResponder: () => !disabled,
         onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: beginDrag,
+        onPanResponderGrant: () => {
+          dragStart.current = latest.current;
+        },
         onPanResponderMove: moveDrag,
       }),
-    [beginDrag, disabled, moveDrag],
+    [disabled, moveDrag],
   );
   return (
     <View
-      aria-label={accessibilityLabel}
+      aria-label={p.accessibilityLabel}
       position="relative"
       width="100%"
       maxWidth="$qr"
-      // The measured width sets the height: a dialog's column stretches an aspect ratio on phones.
       height={viewport}
       alignSelf="center"
       overflow="hidden"
       borderRadius="$card"
       backgroundColor="$neutralSoft"
-      onLayout={(event) => {
-        const width = event.nativeEvent.layout.width;
-        if (width > 0) setViewport(width);
+      onLayout={(e) => {
+        if (e.nativeEvent.layout.width > 0)
+          setViewport(e.nativeEvent.layout.width);
       }}
     >
       <Image
-        src={uri}
+        src={p.uri}
         pointerEvents="none"
         position="absolute"
         width={imageWidth * scale}
         height={imageHeight * scale}
-        left={viewport / 2 - center.x * scale}
-        top={viewport / 2 - center.y * scale}
+        left={viewport / 2 - p.center.x * scale}
+        top={viewport / 2 - p.center.y * scale}
         aria-hidden
       />
       <View
@@ -169,7 +195,6 @@ export function ImageCropPreview({
         borderColor="$accent"
         pointerEvents="none"
       />
-      {/* Tamagui views ignore responder props on the web; React Native views take them everywhere. */}
       <NativeView {...responder.panHandlers} style={StyleSheet.absoluteFill} />
     </View>
   );
@@ -181,30 +206,31 @@ export interface DocumentPage {
   width: number;
   height: number;
 }
-
-export function DocumentPages({ pages }: { pages: readonly DocumentPage[] }) {
-  return (
-    <ScrollView
-      width="100%"
-      maxWidth="$contentWidth"
-      alignSelf="center"
-      contentContainerStyle={{
-        gap: space.md,
-        flexGrow: 1,
-        justifyContent: "center",
-      }}
-    >
-      {pages.map((page) => (
-        <Image
-          key={page.uri}
-          src={page.uri}
-          aria-label={page.accessibilityLabel}
-          width="100%"
-          aspectRatio={page.width / page.height}
-          objectFit="contain"
-          borderRadius="$sm"
-        />
-      ))}
-    </ScrollView>
-  );
-}
+export const DocumentPages = ({
+  pages,
+}: {
+  pages: readonly DocumentPage[];
+}) => (
+  <ScrollView
+    width="100%"
+    maxWidth="$contentWidth"
+    alignSelf="center"
+    contentContainerStyle={{
+      gap: space.md,
+      flexGrow: 1,
+      justifyContent: "center",
+    }}
+  >
+    {pages.map((p) => (
+      <Image
+        key={p.uri}
+        src={p.uri}
+        aria-label={p.accessibilityLabel}
+        width="100%"
+        aspectRatio={p.width / p.height}
+        objectFit="contain"
+        borderRadius="$sm"
+      />
+    ))}
+  </ScrollView>
+);

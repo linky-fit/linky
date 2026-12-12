@@ -1,107 +1,75 @@
-import {
-  createId as createEvoluId,
-  createIdFromString,
-  createRandomBytes,
-  id,
-  type Brand,
-  type Id,
-} from "@evolu/common";
+import * as Evolu from "@evolu/common";
 
-export const ContactId = id("Contact");
+export const ContactId = Evolu.id("Contact");
 export type ContactId = typeof ContactId.Output;
-
-export const ConversationId = id("Conversation");
+export const ConversationId = Evolu.id("Conversation");
 export type ConversationId = typeof ConversationId.Output;
-
-export const MessageId = id("Message");
+export const MessageId = Evolu.id("Message");
 export type MessageId = typeof MessageId.Output;
-
-export const ReactionId = id("Reaction");
+export const ReactionId = Evolu.id("Reaction");
 export type ReactionId = typeof ReactionId.Output;
-
-export const CashuProofId = id("CashuProof");
+export const CashuProofId = Evolu.id("CashuProof");
 export type CashuProofId = typeof CashuProofId.Output;
-
-export const CashuOperationId = id("CashuOperation");
+export const CashuOperationId = Evolu.id("CashuOperation");
 export type CashuOperationId = typeof CashuOperationId.Output;
-
-export const TransactionId = id("Transaction");
+export const TransactionId = Evolu.id("Transaction");
 export type TransactionId = typeof TransactionId.Output;
-
-export const RecurringPaymentId = id("RecurringPayment");
+export const RecurringPaymentId = Evolu.id("RecurringPayment");
 export type RecurringPaymentId = typeof RecurringPaymentId.Output;
-
-export const ListingId = id("Listing");
+export const ListingId = Evolu.id("Listing");
 export type ListingId = typeof ListingId.Output;
-
-export const HiddenListingId = id("HiddenListing");
+export const HiddenListingId = Evolu.id("HiddenListing");
 export type HiddenListingId = typeof HiddenListingId.Output;
-
-export const PinnedListingId = id("PinnedListing");
+export const PinnedListingId = Evolu.id("PinnedListing");
 export type PinnedListingId = typeof PinnedListingId.Output;
-
-export const PeerListingsId = id("PeerListings");
+export const PeerListingsId = Evolu.id("PeerListings");
 export type PeerListingsId = typeof PeerListingsId.Output;
-
-export const OnchainTransferId = id("OnchainTransfer");
+export const OnchainTransferId = Evolu.id("OnchainTransfer");
 export type OnchainTransferId = typeof OnchainTransferId.Output;
-
-export const OnchainTransferMessageId = id("OnchainTransferMessage");
+export const OnchainTransferMessageId = Evolu.id("OnchainTransferMessage");
 export type OnchainTransferMessageId = typeof OnchainTransferMessageId.Output;
-
-export const NostrIdentityId = id("NostrIdentity");
+export const NostrIdentityId = Evolu.id("NostrIdentity");
 export type NostrIdentityId = typeof NostrIdentityId.Output;
-
-export const ShardPointerId = id("ShardPointer");
+export const ShardPointerId = Evolu.id("ShardPointer");
 export type ShardPointerId = typeof ShardPointerId.Output;
-
-export const SettingId = id("Setting");
+export const SettingId = Evolu.id("Setting");
 export type SettingId = typeof SettingId.Output;
 
-/** Deterministic ids: every device that derives the same key lands on one row. */
+// Evolu 7 string column types kept for sync compatibility with Evolu 7 devices.
+export const NonEmptyString = Evolu.minLength(1)(Evolu.String);
+export type NonEmptyString = typeof NonEmptyString.Output;
+export const NonEmptyString100 = Evolu.maxLength(100)(NonEmptyString);
+export type NonEmptyString100 = typeof NonEmptyString100.Output;
+export const NonEmptyString1000 = Evolu.maxLength(1000)(NonEmptyString);
+export type NonEmptyString1000 = typeof NonEmptyString1000.Output;
 
-/** The proof id hashes the secret, so a synced or restored proof never duplicates. */
+const hashId = Evolu.createIdFromString;
 export const cashuProofIdFor = (secret: string): CashuProofId =>
-  createIdFromString<"CashuProof">(secret);
-
-/** The operation id hashes linkshu's `operationKeyOf`. */
-export const cashuOperationIdFor = (operationKey: string): CashuOperationId =>
-  createIdFromString<"CashuOperation">(operationKey);
-
-/** A replayed or synced on-chain transfer message lands on the row of its rumor. */
+  hashId<"CashuProof">(secret);
+export const cashuOperationIdFor = (key: string): CashuOperationId =>
+  hashId<"CashuOperation">(key);
 export const onchainTransferMessageIdFor = (
   rumorId: string,
 ): OnchainTransferMessageId =>
-  createIdFromString<"OnchainTransferMessage">(
-    `onchainTransferMessage/${rumorId}`,
-  );
+  hashId<"OnchainTransferMessage">(`onchainTransferMessage/${rumorId}`);
 
-const directConversationIdCache = new Map<ContactId, ConversationId>();
-
-/** A direct chat has one conversation per contact, derivable without a lookup. */
-export const directConversationIdFor = (
-  contactId: ContactId,
-): ConversationId => {
-  const cached = directConversationIdCache.get(contactId);
+const directCache = new Map<ContactId, ConversationId>();
+export const directConversationIdFor = (id: ContactId): ConversationId => {
+  const cached = directCache.get(id);
   if (cached !== undefined) return cached;
-  const derived = createIdFromString<"Conversation">(
-    `conversation/direct/${contactId}`,
-  );
-  if (directConversationIdCache.size >= 4_000)
-    directConversationIdCache.clear();
-  directConversationIdCache.set(contactId, derived);
+  const derived = hashId<"Conversation">(`conversation/direct/${id}`);
+  if (directCache.size >= 4_000) directCache.clear();
+  directCache.set(id, derived);
   return derived;
 };
 
-/** One row mirrors the active identity; older clients wrote random ids. */
-export const activeNostrIdentityId: NostrIdentityId =
-  createIdFromString<"NostrIdentity">("nostrIdentity/active");
+export const activeNostrIdentityId = hashId<"NostrIdentity">(
+  "nostrIdentity/active",
+);
 
-const randomBytes = createRandomBytes();
-
-/** A fresh random id for a new row, branded by table (`createId<"Contact">()`). */
-export function createId<B extends string>(): Id & Brand<B>;
+const randomBytes = Evolu.createRandomBytes();
+export function createId<B extends string>(): Evolu.Id & Evolu.Brand<B>;
 // Evolu checks the brand only for a literal B, which this wrapper cannot pass on.
-export function createId(): Id {
-  return createEvoluId({ randomBytes });
+export function createId(): Evolu.Id {
+  return Evolu.createId({ randomBytes });
 }

@@ -6,22 +6,16 @@ export type {
   FailedWrite,
 } from "./evoluShardDb";
 export {
-  makeEvoluRelaySettings,
-  normalizeEvoluRelayUrl,
-} from "./evoluRelaySettings";
-export type { EvoluRelaySettings } from "./evoluRelaySettings";
-export {
-  isAwaitingFirstHydration,
-  markAwaitingFirstHydration,
-} from "./firstHydration";
-export type { KeyValueStorage } from "./keyValueStorage";
-export {
   awaitDatabaseReady,
   classifyEvoluOpenError,
   DeviceStorageUnavailableError,
   EvoluDatabaseRefusedError,
   generateDbNameFromMnemonic,
   InvalidAppMnemonic,
+  isAwaitingFirstHydration,
+  makeEvoluRelaySettings,
+  markAwaitingFirstHydration,
+  normalizeEvoluRelayUrl,
   openLinkyDatabase,
   openLinkyEvolu,
   openLinkyStore,
@@ -30,7 +24,9 @@ export {
 } from "./linkyEvolu";
 export type {
   EvoluOpenFailureReason,
+  EvoluRelaySettings,
   EvoluRun,
+  KeyValueStorage,
   LinkyEvolu,
   LinkyEvoluEvent,
 } from "./linkyEvolu";

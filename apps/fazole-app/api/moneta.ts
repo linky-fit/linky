@@ -1,24 +1,9 @@
-/**
- * Relays the app's calls to MONETA's business API, which answers no browser
- * directly (no CORS): GET only, the two account-information paths the app
- * reads, the merchant's token passed through in the header as it came and
- * never logged. `vercel.json` rewrites `/api/moneta/<path>` here; the dev
- * server proxies the same prefix itself (vite.config.ts).
- */
-
-const UPSTREAM = "https://api.moneta.cz/api/v4/vip/aisp/my/";
-const PATH = /^accounts(?:\/[A-Za-z0-9._~-]{1,100}\/transactions)?$/u;
-const QUERY_KEYS = ["fromDate", "toDate", "page", "size", "currency"] as const;
-const QUERY_VALUE = /^[A-Za-z0-9:+.-]{1,40}$/u;
-const TOKEN = /^Bearer \S{8,800}$/u;
-const TIMEOUT_MS = 12_000;
-
+type StrMap = Record<string, string | readonly string[] | undefined>;
 interface RelayRequest {
-  method?: string | undefined;
-  query?: Record<string, string | string[] | undefined> | undefined;
-  headers?: Record<string, string | string[] | undefined> | undefined;
+  readonly method?: string | undefined;
+  readonly query?: StrMap | undefined;
+  readonly headers: StrMap;
 }
-
 interface RelayResponse {
   setHeader: (name: string, value: string) => void;
   status: (code: number) => {
@@ -26,53 +11,45 @@ interface RelayResponse {
     send: (body: string) => void;
   };
 }
-
-const first = (value: string | string[] | undefined): string | undefined =>
-  Array.isArray(value) ? value[0] : value;
-
+const ALLOWED = /^(?:accounts|accounts\/[A-Za-z0-9_-]{1,128}\/transactions)$/u;
+const PARAMS = ["fromDate", "toDate", "page", "size"] as const;
+const first = (v: string | readonly string[] | undefined) =>
+  Array.isArray(v) ? v[0] : v;
 export const createMonetaRelay =
-  (fetchFn: typeof fetch) =>
-  async (req: RelayRequest, res: RelayResponse): Promise<void> => {
+  (fetchFn: typeof fetch = fetch) =>
+  async (req: RelayRequest, res: RelayResponse) => {
     res.setHeader("Cache-Control", "no-store");
-    if (req.method !== undefined && req.method !== "GET") {
-      res.status(405).json({ error: "Method not allowed" });
-      return;
+    if (req.method !== "GET")
+      return res.status(405).json({ error: "method_not_allowed" });
+    const raw = req.query?.path;
+    const path = (
+      typeof raw === "string" ? raw : Array.isArray(raw) ? raw.join("/") : ""
+    ).replace(/^\/+|\/+$/gu, "");
+    if (!ALLOWED.test(path))
+      return res.status(404).json({ error: "not_found" });
+    const auth = first(req.headers.authorization)?.trim() ?? "";
+    if (!/^Bearer\s+\S{8,800}$/iu.test(auth))
+      return res.status(401).json({ error: "unauthorized" });
+    const orig = (
+      process.env.MONETA_API_ORIGIN ?? "https://api.moneta.cz"
+    ).replace(/\/+$/u, "");
+    const url = new URL(`/api/v4/vip/aisp/my/${path}`, orig);
+    for (const k of PARAMS) {
+      const v = first(req.query?.[k]);
+      if (v !== undefined) url.searchParams.set(k, v);
     }
-    const path = first(req.query?.path) ?? "";
-    if (!PATH.test(path)) {
-      res.status(404).json({ error: "Not found" });
-      return;
-    }
-    const authorization = first(req.headers?.authorization) ?? "";
-    if (!TOKEN.test(authorization)) {
-      res.status(401).json({ error: "Missing token" });
-      return;
-    }
-    const url = new URL(path, UPSTREAM);
-    for (const key of QUERY_KEYS) {
-      const value = first(req.query?.[key]);
-      if (value !== undefined && QUERY_VALUE.test(value)) {
-        url.searchParams.set(key, value);
-      }
-    }
-    let upstream: Response;
-    let body: string;
     try {
-      upstream = await fetchFn(url, {
-        headers: { Authorization: authorization, Accept: "application/json" },
-        redirect: "manual",
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+      const up = await fetchFn(url, {
+        headers: { Authorization: auth, Accept: "application/json" },
+        signal: AbortSignal.timeout(12_000),
       });
-      body = await upstream.text();
+      res.setHeader(
+        "Content-Type",
+        up.headers.get("content-type") ?? "application/json",
+      );
+      res.status(up.status).send(await up.text());
     } catch {
-      res.status(502).json({ error: "Bank unreachable" });
-      return;
+      res.status(502).json({ error: "upstream_unreachable" });
     }
-    res.setHeader(
-      "Content-Type",
-      upstream.headers.get("content-type") ?? "application/json",
-    );
-    res.status(upstream.status).send(body);
   };
-
-export default createMonetaRelay(fetch);
+export default createMonetaRelay();

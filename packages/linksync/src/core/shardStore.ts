@@ -1,370 +1,197 @@
-import type { AppOwner, OwnerId, ShardOwner, Owner } from "@evolu/common";
+import type * as Ev from "@evolu/common";
 import { createIdFromString } from "@evolu/common";
 import { Clock, Duration, Effect, Schema, Semaphore } from "effect";
 import { deriveShardOwner } from "./owner";
-import {
-  forgottenIndexes,
-  visibleIndexes,
-  type ScopeDefinition,
-  type ScopeRegistry,
-} from "./scope";
-import type {
-  Columns,
-  CopiesWhereOptions,
-  DbSchema,
-  Mutation,
-  Patch,
-  Row,
-  ShardDb,
-  ShardDbError,
-  SystemColumns,
-  WriteRow,
-} from "./ShardDb";
-import { valueBytes } from "./ShardDb";
+import * as Sc from "./scope";
+import * as DB from "./ShardDb";
 
-/** One synced row per scope in the app owner: which shard index is active. */
+type Eff<A, E = never> = Effect.Effect<A, E>;
+type K<R> = keyof R & string;
+type Tbl<
+  R extends Sc.ScopeRegistry,
+  A extends keyof R,
+> = R[A]["tables"][number];
+type RO<T> = ReadonlyArray<T>;
+type Res<C extends DB.Columns> = Eff<RO<DB.Row<C>>>;
+type Err = DB.ShardDbError;
+type Cb = () => void;
+type WhereF<S extends CoreSchema, T extends K<S>> = {
+  readonly table: T;
+  readonly column: K<S[T]>;
+  readonly values: RO<string>;
+} & DB.CopiesWhereOptions;
+
 export type ShardPointerColumns = {
   readonly id: string;
   readonly scope: string;
   readonly index: number;
   readonly rotatedAtMs: number | null;
 };
-
-export type CoreSchema = DbSchema & {
+export type CoreSchema = DB.DbSchema & {
   readonly shardPointer: ShardPointerColumns;
 };
-
-/** Every device upserts the same pointer row, so the pointer never duplicates. */
 export const shardPointerId = (scope: string): string =>
   createIdFromString(`shardPointer/${scope}`);
 
 export interface Shard {
   readonly index: number;
-  readonly owner: Owner;
+  readonly owner: Ev.Owner;
 }
-
 export type RotationOutcome =
   | { readonly rotated: true; readonly index: number }
   | {
       readonly rotated: false;
       readonly reason: "fixed" | "belowThreshold" | "cooldown";
     };
-
-/** A scope whose active index moved, on this device or another. */
 export interface ShardRotation<Scope extends string = string> {
   readonly scope: Scope;
   readonly index: number;
 }
-
-/** A scope whose pointer a repair moved up to the newest shard holding rows. */
 export interface PointerRepair<Scope extends string = string> {
   readonly scope: Scope;
   readonly from: number;
   readonly to: number;
 }
-
 export interface ForgottenShard {
   readonly scope: string;
   readonly index: number;
 }
-
 export class RowNotFound extends Schema.TaggedError<RowNotFound>()(
   "RowNotFound",
   { scope: Schema.String, table: Schema.String, id: Schema.String },
 ) {}
-
 export class UnknownScope extends Schema.TaggedError<UnknownScope>()(
   "UnknownScope",
   { scope: Schema.String },
 ) {}
-
-/** One row of a `write` batch, written as `insert` (no revive) or `update` would. */
-export type RowWrite<C extends Columns> =
-  | { readonly kind: "insert"; readonly row: WriteRow<C> }
+export type RowWrite<C extends DB.Columns> =
+  | { readonly kind: "insert"; readonly row: DB.WriteRow<C> }
   | {
       readonly kind: "update";
       readonly id: C["id"];
-      readonly patch: Patch<C>;
+      readonly patch: DB.Patch<C>;
     };
 
-type TableOf<
-  R extends ScopeRegistry,
-  Scope extends keyof R,
-> = R[Scope]["tables"][number];
+type ReadSc<S extends CoreSchema, R extends Sc.ScopeRegistry<K<S>>> = <
+  A extends K<R>,
+  T extends Tbl<R, A>,
+>(
+  s: A,
+  t: T,
+) => Res<S[T]>;
 
 export interface ShardStore<
   S extends CoreSchema,
-  R extends ScopeRegistry<keyof S & string>,
+  R extends Sc.ScopeRegistry<K<S>>,
 > {
-  readonly appOwner: AppOwner;
-  /** The pointer's index, or a higher one this store wrote or read before. */
-  readonly activeIndex: (scope: keyof R & string) => Effect.Effect<number>;
-  readonly shardOwner: (scope: keyof R & string, index: number) => Owner;
-  readonly visibleShards: (
-    scope: keyof R & string,
-  ) => Effect.Effect<ReadonlyArray<Shard>>;
-  /** Live rows across the visible shards, one per id, the newest shard's copy. */
-  readonly rows: <Scope extends keyof R & string, T extends TableOf<R, Scope>>(
-    scope: Scope,
-    table: T,
-  ) => Effect.Effect<ReadonlyArray<Row<S[T]>>>;
-  /**
-   * Every copy of every row in the visible shards, tombstones and duplicate
-   * ids included, highest shard first: for a repository whose domain has a
-   * rule that beats "highest shard wins" (a spent proof anywhere is spent).
-   */
-  readonly copies: <
-    Scope extends keyof R & string,
-    T extends TableOf<R, Scope>,
-  >(
-    scope: Scope,
-    table: T,
-  ) => Effect.Effect<ReadonlyArray<Row<S[T]>>>;
-  /** The copies of one row in the visible shards, tombstones included, highest shard first. */
-  readonly copiesOf: <
-    Scope extends keyof R & string,
-    T extends TableOf<R, Scope>,
-  >(
-    scope: Scope,
-    table: T,
+  readonly appOwner: Ev.AppOwner;
+  readonly activeIndex: (s: K<R>) => Eff<number>;
+  readonly shardOwner: (s: K<R>, i: number) => Ev.Owner;
+  readonly visibleShards: (s: K<R>) => Eff<RO<Shard>>;
+  readonly rows: ReadSc<S, R>;
+  readonly copies: ReadSc<S, R>;
+  readonly copiesOf: <A extends K<R>, T extends Tbl<R, A>>(
+    s: A,
+    t: T,
     id: S[T]["id"],
-  ) => Effect.Effect<ReadonlyArray<Row<S[T]>>>;
-  /** `copiesOf` for several rows at once. */
-  readonly copiesOfIds: <
-    Scope extends keyof R & string,
-    T extends TableOf<R, Scope>,
-  >(
-    scope: Scope,
-    table: T,
-    ids: ReadonlyArray<S[T]["id"]>,
-  ) => Effect.Effect<ReadonlyArray<Row<S[T]>>>;
-  /**
-   * `copies` narrowed to the ids with a live copy (any copy with
-   * `matchTombstones`) whose `column` holds one of `values`; every copy of
-   * such an id comes back, tombstones included.
-   */
-  readonly copiesWhere: <
-    Scope extends keyof R & string,
-    T extends TableOf<R, Scope>,
-  >(
-    scope: Scope,
-    table: T,
-    column: keyof S[T] & string,
-    values: ReadonlyArray<string>,
-    options?: CopiesWhereOptions,
-  ) => Effect.Effect<ReadonlyArray<Row<S[T]>>>;
-  /**
-   * Per value, the earliest created copy in the visible shards whose
-   * `column` holds it, tombstones included, ties going to the lowest
-   * `thenBy`; a value no copy holds is absent.
-   */
-  readonly oldestWhere: <
-    Scope extends keyof R & string,
-    T extends TableOf<R, Scope>,
-  >(
-    scope: Scope,
-    table: T,
-    column: keyof S[T] & string,
-    values: ReadonlyArray<string>,
-    thenBy: keyof S[T] & string,
-  ) => Effect.Effect<ReadonlyArray<Row<S[T]>>>;
-  /** `ShardDb.readHighest` over the visible shards of the scope. */
-  readonly highest: <
-    Scope extends keyof R & string,
-    T extends TableOf<R, Scope>,
-  >(
-    scope: Scope,
-    table: T,
-    column: keyof S[T] & string,
-  ) => Effect.Effect<ReadonlyMap<string, number>>;
-  /**
-   * Writes the row's columns into the active shard. A tombstone there stays
-   * unless `revive` is set, so a row fetched again cannot undo a removal.
-   */
-  readonly insert: <
-    Scope extends keyof R & string,
-    T extends TableOf<R, Scope>,
-  >(
-    scope: Scope,
-    table: T,
-    row: WriteRow<S[T]>,
-    options?: { readonly revive?: boolean },
-  ) => Effect.Effect<void, ShardDbError>;
-  /**
-   * Writes the columns given into the active shard as a tombstone: the
-   * removal of a row that has not arrived yet. Required columns may be absent.
-   */
-  readonly insertRemoved: <
-    Scope extends keyof R & string,
-    T extends TableOf<R, Scope>,
-  >(
-    scope: Scope,
-    table: T,
-    row: { readonly id: S[T]["id"] } & Patch<S[T]>,
-  ) => Effect.Effect<void, ShardDbError>;
-  /**
-   * Copy-on-write: a row in the active shard is patched in place; a row in
-   * an older shard is copied whole into the active shard and tombstoned
-   * where it was. Old shards therefore stop growing once they retire.
-   */
-  readonly update: <
-    Scope extends keyof R & string,
-    T extends TableOf<R, Scope>,
-  >(
-    scope: Scope,
-    table: T,
+  ) => Res<S[T]>;
+  readonly copiesOfIds: <A extends K<R>, T extends Tbl<R, A>>(
+    s: A,
+    t: T,
+    ids: RO<S[T]["id"]>,
+  ) => Res<S[T]>;
+  readonly copiesWhere: <A extends K<R>, T extends Tbl<R, A>>(
+    s: A,
+    t: T,
+    c: K<S[T]>,
+    v: RO<string>,
+    o?: DB.CopiesWhereOptions,
+  ) => Res<S[T]>;
+  readonly oldestWhere: <A extends K<R>, T extends Tbl<R, A>>(
+    s: A,
+    t: T,
+    c: K<S[T]>,
+    v: RO<string>,
+    by: K<S[T]>,
+  ) => Res<S[T]>;
+  readonly highest: <A extends K<R>, T extends Tbl<R, A>>(
+    s: A,
+    t: T,
+    c: K<S[T]>,
+  ) => Eff<ReadonlyMap<string, number>>;
+  readonly insert: <A extends K<R>, T extends Tbl<R, A>>(
+    s: A,
+    t: T,
+    r: DB.WriteRow<S[T]>,
+    o?: { readonly revive?: boolean },
+  ) => Eff<void, Err>;
+  readonly insertRemoved: <A extends K<R>, T extends Tbl<R, A>>(
+    s: A,
+    t: T,
+    r: { readonly id: S[T]["id"] } & DB.Patch<S[T]>,
+  ) => Eff<void, Err>;
+  readonly update: <A extends K<R>, T extends Tbl<R, A>>(
+    s: A,
+    t: T,
     id: S[T]["id"],
-    patch: Patch<S[T]>,
-  ) => Effect.Effect<void, ShardDbError | RowNotFound>;
-  /**
-   * `insert` and `update` for many rows of one table in one `mutate`, so
-   * they land together or not at all. Writes apply in order, so an update
-   * may follow the insert of its row; an update of an id with no live copy
-   * is skipped. Like the single writes it does not rotate: run `maybeRotate`
-   * once after it.
-   */
-  readonly write: <Scope extends keyof R & string, T extends TableOf<R, Scope>>(
-    scope: Scope,
-    table: T,
-    writes: ReadonlyArray<RowWrite<S[T]>>,
-  ) => Effect.Effect<void, ShardDbError>;
-  /** Tombstones the row where it lives; nothing is copied forward. */
-  readonly remove: <
-    Scope extends keyof R & string,
-    T extends TableOf<R, Scope>,
-  >(
-    scope: Scope,
-    table: T,
+    p: DB.Patch<S[T]>,
+  ) => Eff<void, Err | RowNotFound>;
+  readonly write: <A extends K<R>, T extends Tbl<R, A>>(
+    s: A,
+    t: T,
+    w: RO<RowWrite<S[T]>>,
+  ) => Eff<void, Err>;
+  readonly remove: <A extends K<R>, T extends Tbl<R, A>>(
+    s: A,
+    t: T,
     id: S[T]["id"],
-  ) => Effect.Effect<void, ShardDbError | RowNotFound>;
-  /**
-   * Copies rows from outside the scope's shards (a legacy lane, an older
-   * app version's owner) into the active shard. Idempotent: a row already
-   * present with the same or a newer `updatedAt` is skipped, and a row the
-   * shards have tombstoned is not resurrected. Rows wait for hydration,
-   * so they are compared with the account's copies, not a partial sync.
-   * Each shard fills only up to the scope's rule, then rotates regardless
-   * of the cooldown.
-   */
-  readonly ingest: <
-    Scope extends keyof R & string,
-    T extends TableOf<R, Scope>,
-  >(
-    scope: Scope,
-    table: T,
-    rows: ReadonlyArray<Row<S[T]>>,
-  ) => Effect.Effect<{ readonly ingested: number }, ShardDbError>;
-  /** Rows of one owner that is not part of the scope's shards. */
-  readonly foreignRows: <T extends keyof S & string>(
-    table: T,
-    ownerId: OwnerId,
-  ) => Effect.Effect<ReadonlyArray<Row<S[T]>>>;
-  /** Moves the pointer to the next shard unconditionally. */
-  readonly rotate: (
-    scope: keyof R & string,
-  ) => Effect.Effect<number, ShardDbError | UnknownScope>;
-  /** Rotates when the scope's rule says so and the cooldown has passed. */
-  readonly maybeRotate: (
-    scope: keyof R & string,
-  ) => Effect.Effect<RotationOutcome, ShardDbError | UnknownScope>;
-  /** The app owner plus every visible shard of every scope. */
-  readonly syncOwners: () => Effect.Effect<ReadonlyArray<Owner>>;
-  /** The owners required to finish a sync round before `hydrated` turns true. */
-  readonly hydrationOwners: () => Effect.Effect<ReadonlyArray<Owner>>;
-  /** The owner ids currently subscribed for sync. */
-  readonly subscribedOwners: () => ReadonlyArray<OwnerId>;
-  /** Uses the owners currently needed for sync and unuses the rest. */
-  readonly reconcileSync: () => Effect.Effect<void>;
-  /**
-   * Whether the store is hydrated: the app owner, and after it every shard
-   * its pointers make visible, finished a sync round with a relay, so reads
-   * show the account's data. Once true it stays true for the store's life.
-   */
-  readonly hydrated: Effect.Effect<boolean>;
-  /** Fires once, when the store becomes hydrated. */
-  readonly subscribeHydration: (listener: () => void) => () => void;
-  /**
-   * Once hydrated, moves each rotating scope's pointer up to the store's
-   * active index and then while the shard above it holds rows, tombstones
-   * included: a pointer written back to a lower index hides the shards above
-   * it. Each probe waits for the relay to answer for that shard; offline it
-   * waits. Never moves a pointer down.
-   */
-  readonly repairPointers: () => Effect.Effect<
-    ReadonlyArray<PointerRepair<keyof R & string>>,
-    ShardDbError
-  >;
-  /** Shards outside a forgettable scope's window: unsubscribed and deleted locally. */
-  readonly forget: (
-    scope?: keyof R & string,
-  ) => Effect.Effect<ReadonlyArray<ForgottenShard>, ShardDbError>;
-  /** Fires after any change to a table of the scope. */
-  readonly subscribe: (
-    scope: keyof R & string,
-    listener: () => void,
-  ) => () => void;
-  /** Fires after any change to one table of the scope or to the scope's visible shards. */
-  readonly subscribeTable: <
-    Scope extends keyof R & string,
-    T extends TableOf<R, Scope>,
-  >(
-    scope: Scope,
-    table: T,
-    listener: () => void,
-  ) => () => void;
-  /**
-   * `subscribe`, except that the filtered table fires only on a change to
-   * what `copiesWhere` with the filter returns.
-   */
-  readonly subscribeWhere: <
-    Scope extends keyof R & string,
-    T extends TableOf<R, Scope>,
-  >(
-    scope: Scope,
-    filter: {
-      readonly table: T;
-      readonly column: keyof S[T] & string;
-      readonly values: ReadonlyArray<string>;
-    } & CopiesWhereOptions,
-    listener: () => void,
-  ) => () => void;
-  /** Fires after any change to the pointers, local or synced. */
-  readonly subscribePointers: (listener: () => void) => () => void;
-  /**
-   * Keeps the sync set in step with the pointers: a rotation on another
-   * device arrives as a pointer change and subscribes the new shard here.
-   * Reports every scope whose active index moved, local rotations included.
-   */
-  readonly followPointers: (
-    onRotated: (rotation: ShardRotation<keyof R & string>) => void,
-  ) => () => void;
+  ) => Eff<void, Err | RowNotFound>;
+  readonly ingest: <A extends K<R>, T extends Tbl<R, A>>(
+    s: A,
+    t: T,
+    rows: RO<DB.Row<S[T]>>,
+  ) => Eff<{ readonly ingested: number }, Err>;
+  readonly foreignRows: <T extends K<S>>(t: T, o: Ev.OwnerId) => Res<S[T]>;
+  readonly rotate: (s: K<R>) => Eff<number, Err | UnknownScope>;
+  readonly maybeRotate: (s: K<R>) => Eff<RotationOutcome, Err | UnknownScope>;
+  readonly syncOwners: () => Eff<RO<Ev.Owner>>;
+  readonly hydrationOwners: () => Eff<RO<Ev.Owner>>;
+  readonly subscribedOwners: () => RO<Ev.OwnerId>;
+  readonly reconcileSync: () => Eff<void>;
+  readonly hydrated: Eff<boolean>;
+  readonly subscribeHydration: (fn: Cb) => Cb;
+  readonly repairPointers: () => Eff<RO<PointerRepair<K<R>>>, Err>;
+  readonly forget: (s?: K<R>) => Eff<RO<ForgottenShard>, Err>;
+  readonly subscribe: (s: K<R>, fn: Cb) => Cb;
+  readonly subscribeTable: <A extends K<R>, T extends Tbl<R, A>>(
+    s: A,
+    t: T,
+    fn: Cb,
+  ) => Cb;
+  readonly subscribeWhere: <A extends K<R>, T extends Tbl<R, A>>(
+    s: A,
+    f: WhereF<S, T>,
+    fn: Cb,
+  ) => Cb;
+  readonly subscribePointers: (fn: Cb) => Cb;
+  readonly followPointers: (fn: (r: ShardRotation<K<R>>) => void) => Cb;
 }
 
-/** Retention state is device-local and must never sync. */
 export interface ShardRetention {
   readonly get: (scope: string) => number | undefined;
   readonly set: (scope: string, firstIndex: number) => void;
 }
-
 export interface BackgroundSubscribeBatch {
   readonly batchSize: number;
   readonly delayMs: number;
-  readonly onBatchSubscribed?: (owners: ReadonlyArray<OwnerId>) => void;
+  readonly onBatchSubscribed?: (owners: RO<Ev.OwnerId>) => void;
 }
-
-/** Why the store reconciled which owners it syncs. */
 export type ReconcileTrigger = "start" | "pointers" | "rotation" | "forget";
-
-/**
- * What the store did and how long it took, for diagnostics; only a store
- * created with `onTrace` builds these.
- */
 export type StoreTrace =
   | {
       readonly _tag: "ReconcileSync";
       readonly trigger: ReconcileTrigger;
       readonly hydrated: boolean;
-      /** Whether it synced only the owners that block hydration. */
       readonly priorityOnly: boolean;
       readonly owners: number;
       readonly ms: number;
@@ -373,9 +200,7 @@ export type StoreTrace =
       readonly _tag: "RowsRead";
       readonly scope: string;
       readonly table: string;
-      /** Rows the database returned for the table, every shard included. */
       readonly sqlRows: number;
-      /** One copy per id from the visible shards. */
       readonly merged: number;
       readonly live: number;
       readonly mergeMs: number;
@@ -386,7 +211,7 @@ export type StoreTrace =
       readonly _tag: "RepairProbed";
       readonly scope: string;
       readonly index: number;
-      readonly owner: OwnerId;
+      readonly owner: Ev.OwnerId;
       readonly holdsRows: boolean;
       readonly ms: number;
     }
@@ -399,1397 +224,875 @@ export type StoreTrace =
   | {
       readonly _tag: "UsageRead";
       readonly scope: string;
-      readonly owner: OwnerId;
+      readonly owner: Ev.OwnerId;
       readonly ms: number;
     };
-
 export interface ShardStoreOptions<
   S extends CoreSchema,
-  R extends ScopeRegistry<keyof S & string>,
+  R extends Sc.ScopeRegistry<K<S>>,
 > {
-  readonly db: ShardDb<S>;
-  readonly appOwner: AppOwner;
+  readonly db: DB.ShardDb<S>;
+  readonly appOwner: Ev.AppOwner;
   readonly scopes: R;
   readonly retention?: ShardRetention;
-  /**
-   * Every row write waits until the store is hydrated, for a device that has
-   * never seen the account's pointers: a write before them lands in shard 0.
-   */
   readonly holdWritesUntilHydrated?: boolean;
-  /**
-   * When set, retired background shards added after hydration subscribe in
-   * small timed batches instead of one burst, preventing single-threaded
-   * Evolu queues from stalling the UI on accounts with dozens of shards.
-   */
   readonly backgroundSubscribe?: BackgroundSubscribeBatch;
-  /** Hears a `StoreTrace` for each reconciliation, table read, pointer repair step, held write and usage read. */
   readonly onTrace?: (trace: StoreTrace) => void;
 }
 
-const HYDRATION_NEWEST_SHARDS = 2;
-
-const SYSTEM_COLUMNS = new Set([
-  "ownerId",
-  "createdAt",
-  "updatedAt",
-  "isDeleted",
-]);
-
-/** The row without Evolu's system columns: what a copy into another shard writes. */
-const columnsOf = (row: Row<Columns>): Columns => {
+const SYS = new Set(["ownerId", "createdAt", "updatedAt", "isDeleted"]);
+const isLive = (r: Pick<DB.SystemColumns, "isDeleted">) => r.isDeleted !== 1;
+const colsOf = (row: DB.Row<DB.Columns>): DB.Columns => {
   const out: Record<string, unknown> & { id: string } = { id: row.id };
-  for (const column in row) {
-    if (!SYSTEM_COLUMNS.has(column)) out[column] = row[column];
-  }
+  for (const c in row) if (!SYS.has(c)) out[c] = row[c];
   return out;
 };
-
-/** The column-value bytes a copy adds to a shard's history, as `ownerUsage` counts them. */
-const rowBytes = (row: Row<Columns>): number => {
-  let total = 0;
-  for (const column in row) {
-    if (column !== "id" && !SYSTEM_COLUMNS.has(column))
-      total += valueBytes(row[column]);
-  }
-  return total;
+const rowBytes = (row: DB.Row<DB.Columns>) =>
+  Object.entries(row).reduce(
+    (n, [c, v]) => (c !== "id" && !SYS.has(c) ? n + DB.valueBytes(v) : n),
+    0,
+  );
+const mkMut = (
+  kind: "upsert" | "update",
+  table: string,
+  owner: Ev.Owner,
+  row: DB.Mutation["row"],
+): DB.Mutation => ({ kind, table, owner, row });
+const serial = (fn: () => Promise<void>) => {
+  let q = Promise.resolve();
+  return () => void (q = q.then(fn));
+};
+const addSub = (set: Set<Cb>, fn: Cb): Cb => {
+  const w = () => fn();
+  set.add(w);
+  return () => void set.delete(w);
 };
 
-const isLive = (row: Pick<SystemColumns, "isDeleted">): boolean =>
-  row.isDeleted !== 1;
-
-/** One copy per id from the visible shards: the highest shard index wins. */
-export const mergeShardRows = <C extends Columns>(
-  rows: ReadonlyArray<Row<C>>,
-  indexByOwner: ReadonlyMap<OwnerId, number>,
-): ReadonlyArray<Row<C>> => {
-  const newestRow = new Map<string, Row<C>>();
-  const newestIndex = new Map<string, number>();
-  for (let i = 0; i < rows.length; i += 1) {
-    const row = rows[i]!;
-    const index = indexByOwner.get(row.ownerId);
-    if (index === undefined) continue;
-    const currentIndex = newestIndex.get(row.id);
-    if (currentIndex === undefined || index > currentIndex) {
-      newestRow.set(row.id, row);
-      newestIndex.set(row.id, index);
-    }
+export const mergeShardRows = <C extends DB.Columns>(
+  rows: RO<DB.Row<C>>,
+  idxMap: ReadonlyMap<Ev.OwnerId, number>,
+): RO<DB.Row<C>> => {
+  const win = new Map<string, { row: DB.Row<C>; i: number }>();
+  for (const row of rows) {
+    const i = idxMap.get(row.ownerId);
+    if (i === undefined) continue;
+    const prev = win.get(row.id);
+    if (!prev || i > prev.i) win.set(row.id, { row, i });
   }
-  return [...newestRow.values()];
+  return [...win.values()].map((e) => e.row);
 };
 
 export const createShardStore = <
   S extends CoreSchema,
-  R extends ScopeRegistry<keyof S & string>,
+  R extends Sc.ScopeRegistry<K<S>>,
 >(
-  options: ShardStoreOptions<S, R>,
+  opts: ShardStoreOptions<S, R>,
 ): ShardStore<S, R> => {
-  const { db, appOwner, scopes, onTrace } = options;
-  /** Runs `effect`, then hands its result and duration to `trace` when tracing. */
+  const { db, appOwner, scopes, onTrace } = opts;
   const traced = <A, E, Req>(
-    effect: Effect.Effect<A, E, Req>,
-    trace: (result: A, ms: number) => StoreTrace,
-  ): Effect.Effect<A, E, Req> =>
-    onTrace === undefined
-      ? effect
-      : Effect.map(Effect.timed(effect), ([took, result]) => {
-          onTrace(trace(result, Math.round(Duration.toMillis(took))));
-          return result;
-        });
-  const retainedFrom = new Map<string, number>();
-  const persistedRetention = new Map<string, number>();
-  const initialized = new Set<string>();
-  const pointerListeners = new Set<() => void>();
-  const scopeVisibilityListeners = new Map<string, Set<() => void>>();
-  const notifyVisibility = (onlyScopes?: Iterable<string>): void => {
-    for (const listener of [...pointerListeners]) listener();
-    if (onlyScopes === undefined) {
-      for (const listeners of scopeVisibilityListeners.values()) {
-        for (const listener of [...listeners]) listener();
-      }
-      return;
-    }
-    for (const scope of onlyScopes) {
-      const listeners = scopeVisibilityListeners.get(scope);
-      if (listeners === undefined) continue;
-      for (const listener of [...listeners]) listener();
-    }
-  };
-  const addScopeVisibilityListener = (
-    scope: string,
-    listener: () => void,
-  ): (() => void) => {
-    if (definition(scope).owner === "app") return () => {};
-    let listeners = scopeVisibilityListeners.get(scope);
-    if (listeners === undefined) {
-      listeners = new Set();
-      scopeVisibilityListeners.set(scope, listeners);
-    }
-    const notify = () => listener();
-    listeners.add(notify);
-    return () => {
-      listeners.delete(notify);
-    };
-  };
-  const appShards: ReadonlyArray<Shard> = [{ index: 0, owner: appOwner }];
-  const retain = (scope: string, first: number) => {
-    // Another tab may have forgotten shards and advanced retention in storage; never move it back down.
-    const saved = options.retention?.get(scope);
-    const effective = saved === undefined ? first : Math.max(first, saved);
-    retainedFrom.set(scope, effective);
-    if (persistedRetention.get(scope) === effective) return;
-    persistedRetention.set(scope, effective);
-    if (saved !== effective) options.retention?.set(scope, effective);
-  };
-  // The highest index this store wrote or read per scope: it never writes below, whatever the pointer reads.
-  const activeFloor = new Map<string, number>();
-  const rotatedLocallyAtMs = new Map<string, number>();
-  const rotationInFlight = new Set<string>();
-  const shardOwners = new Map<string, ShardOwner>();
-  const shardLocationById = new Map<
-    OwnerId,
-    { readonly scope: string; readonly index: number }
+    eff: Effect.Effect<A, E, Req>,
+    mk: (a: A, ms: number) => StoreTrace,
+  ) =>
+    !onTrace
+      ? eff
+      : Effect.map(
+          Effect.timed(eff),
+          ([t, a]) => (onTrace(mk(a, Math.round(Duration.toMillis(t)))), a),
+        );
+  const mut = (
+    kind: "upsert" | "update",
+    t: string,
+    o: Ev.Owner,
+    row: DB.Mutation["row"],
+  ) => db.mutate([mkMut(kind, t, o, row)]);
+
+  const retained = new Map<string, number>();
+  const initScopes = new Set<string>();
+  const ptrFns = new Set<Cb>();
+  const scopeFns = new Map<string, Set<Cb>>();
+  const floor = new Map<string, number>();
+  const localRot = new Map<string, number>();
+  const rotNow = new Set<string>();
+  const byKey = new Map<string, Ev.ShardOwner>();
+  const byId = new Map<
+    Ev.OwnerId,
+    { owner: Ev.ShardOwner; scope: string; index: number }
   >();
-  const ownersById = new Map<OwnerId, Owner>([[appOwner.id, appOwner]]);
-  const usedOwners = new Map<OwnerId, () => void>();
+  const used = new Map<Ev.OwnerId, Cb>();
+  const pendingBg = new Map<Ev.OwnerId, Ev.Owner>();
+  const scopeNames = Object.keys(scopes).filter((s): s is K<R> => s in scopes);
 
-  const definition = (scope: string): ScopeDefinition<keyof S & string> => {
-    const found = scopes[scope];
-    if (found === undefined) throw new UnknownScope({ scope });
-    return found;
+  const def = (s: string): Sc.ScopeDefinition<K<S>> => {
+    const d = scopes[s];
+    if (!d) throw new UnknownScope({ scope: s });
+    return d;
+  };
+  const isForget = (s: string) => {
+    const d = def(s);
+    return d.owner === "shard" && d.forget !== "never";
+  };
+  const isRot = (s: string) => {
+    const d = def(s);
+    return d.owner === "shard" && d.rotation !== null;
+  };
+  const derived = (s: string, i: number): Ev.ShardOwner => {
+    const k = `${s}/${i}`;
+    let o = byKey.get(k);
+    if (!o) {
+      o = deriveShardOwner(appOwner, [s, i]);
+      byKey.set(k, o);
+      byId.set(o.id, { owner: o, scope: s, index: i });
+    }
+    return o;
+  };
+  const shardOwner = (s: string, i: number): Ev.Owner =>
+    def(s).owner === "app" ? appOwner : derived(s, i);
+  const ownerOf = (id: Ev.OwnerId): Ev.Owner => {
+    if (id === appOwner.id) return appOwner;
+    const h = byId.get(id);
+    if (!h) throw new Error(`Unknown owner ${id}`);
+    return h.owner;
+  };
+  const dropUsed = (id: Ev.OwnerId, stop = true) => {
+    pendingBg.delete(id);
+    if (stop) used.get(id)?.();
+    used.delete(id);
   };
 
-  const derivedShardOwner = (scope: string, index: number): ShardOwner => {
-    const key = `${scope}/${index}`;
-    const cached = shardOwners.get(key);
-    if (cached !== undefined) return cached;
-    const derived = deriveShardOwner(appOwner, [scope, index]);
-    shardOwners.set(key, derived);
-    shardLocationById.set(derived.id, { scope, index });
-    ownersById.set(derived.id, derived);
-    return derived;
+  const notifyVis = (only?: Iterable<string>) => {
+    for (const fn of [...ptrFns]) fn();
+    const sets = only
+      ? [...only].flatMap((s) => (scopeFns.has(s) ? [scopeFns.get(s)!] : []))
+      : scopeFns.values();
+    for (const set of sets) for (const fn of [...set]) fn();
+  };
+  const addScopeFn = (s: string, fn: Cb): Cb => {
+    if (def(s).owner === "app") return () => {};
+    let set = scopeFns.get(s);
+    if (!set) scopeFns.set(s, (set = new Set()));
+    return addSub(set, fn);
+  };
+  const retOf = (s: string) => opts.retention?.get(s);
+  const syncRet = (s: string) => {
+    const v = retOf(s);
+    if (v !== undefined && v > (retained.get(s) ?? -1)) retained.set(s, v);
+    return v;
+  };
+  const retain = (s: string, first: number) => {
+    const saved = retOf(s);
+    const eff = saved === undefined ? first : Math.max(first, saved);
+    retained.set(s, eff);
+    if (saved !== eff) opts.retention?.set(s, eff);
+  };
+  const retStart = (s: string, active: number) => {
+    const d = def(s);
+    const win0 = Sc.visibleIndexes(d, active)[0] ?? 0;
+    if (d.owner !== "shard" || d.forget === "never") return win0;
+    syncRet(s);
+    return Math.min(retained.get(s) ?? active, win0);
   };
 
-  const shardOwner = (scope: string, index: number): Owner =>
-    definition(scope).owner === "app"
-      ? appOwner
-      : derivedShardOwner(scope, index);
-
-  const syncSavedRetention = (scope: string): number | undefined => {
-    const saved = options.retention?.get(scope);
-    if (saved === undefined) return undefined;
-    const current = retainedFrom.get(scope);
-    if (current === undefined || saved > current)
-      retainedFrom.set(scope, saved);
-    return saved;
-  };
-
-  // Sync cross-tab owner deletions: Evolu only emits `onOwnerDeleted` once a
-  // shard's local data is deleted, and `retention` only stores confirmed
-  // deletions, so advancing past either never hides a surviving shard.
   db.onOwnerDeleted?.((ownerId) => {
-    usedOwners.delete(ownerId);
-    pendingBackgroundOwners.delete(ownerId);
-    const affectedScopes = new Set<string>();
-    const location = shardLocationById.get(ownerId);
-    if (location !== undefined) {
-      affectedScopes.add(location.scope);
-      const policy = definition(location.scope);
-      if (policy.owner === "shard" && policy.forget !== "never") {
-        const current = retainedFrom.get(location.scope);
-        const next = location.index + 1;
-        if (current === undefined || next > current) {
-          retainedFrom.set(location.scope, next);
-          initialized.add(location.scope);
-        }
+    dropUsed(ownerId, false);
+    const aff = new Set<string>();
+    const loc = byId.get(ownerId);
+    if (loc) {
+      aff.add(loc.scope);
+      if (
+        isForget(loc.scope) &&
+        (retained.get(loc.scope) ?? -1) < loc.index + 1
+      ) {
+        retained.set(loc.scope, loc.index + 1);
+        initScopes.add(loc.scope);
       }
     }
-    for (const scope of Object.keys(scopes)) {
-      const policy = definition(scope);
-      if (policy.owner !== "shard" || policy.forget === "never") continue;
-      const before = retainedFrom.get(scope);
-      if (syncSavedRetention(scope) !== undefined) {
-        initialized.add(scope);
-        if (retainedFrom.get(scope) !== before) affectedScopes.add(scope);
+    for (const s of scopeNames.filter(isForget)) {
+      const prev = retained.get(s);
+      if (syncRet(s) !== undefined) {
+        initScopes.add(s);
+        if (retained.get(s) !== prev) aff.add(s);
       }
     }
-    notifyVisibility(affectedScopes.size > 0 ? affectedScopes : undefined);
+    notifyVis(aff.size ? aff : undefined);
   });
-
-  // Every row the store writes was read from a shard it derived the owner of.
-  const ownerOf = (ownerId: OwnerId): Owner => {
-    const owner = ownersById.get(ownerId);
-    if (owner === undefined) throw new Error(`Unknown owner ${ownerId}`);
-    return owner;
-  };
-
-  const scopeNames = Object.keys(scopes).filter(
-    (scope): scope is keyof R & string => scope in scopes,
-  );
 
   let bootActive: Map<string, number> | null = null;
   let syncActive = false;
-
-  // The one pointer subscription; every reader takes the rows loaded since its last change.
-  let pointerVersion = 0;
-  let loadedPointers: {
-    readonly rows: ReadonlyArray<Row<S["shardPointer"]>>;
-    readonly version: number;
-    readonly appOwnerSynced: boolean;
-  } | null = null;
+  let ptrVer = 0;
   db.subscribe("shardPointer", () => {
-    pointerVersion += 1;
-    notifyVisibility();
+    ptrVer += 1;
+    notifyVis();
   });
-
-  const raiseFloor = (scope: string, index: number): void => {
-    activeFloor.set(scope, Math.max(activeFloor.get(scope) ?? 0, index));
-  };
-
-  /**
-   * Loads again after a pointer change, and once the app owner's first round
-   * brought its pointers; a load the table changed under is retried, so no
-   * reader gets rows older than a change the store heard of.
-   */
-  const readPointers: Effect.Effect<ReadonlyArray<Row<S["shardPointer"]>>> =
-    Effect.suspend(() => {
-      const appOwnerSynced = db.isOwnerSynced(appOwner.id);
-      const loaded = loadedPointers;
-      if (
-        loaded !== null &&
-        loaded.version === pointerVersion &&
-        (loaded.appOwnerSynced || !appOwnerSynced)
-      )
-        return Effect.succeed(loaded.rows);
-      const version = pointerVersion;
+  const ptrOf = (ptrs: RO<DB.Row<S["shardPointer"]>>, s: string) =>
+    ptrs.find((r) => r.ownerId === appOwner.id && r.scope === s && isLive(r));
+  const activeOf = (ptrs: RO<DB.Row<S["shardPointer"]>>, s: string) =>
+    Math.max(ptrOf(ptrs, s)?.index ?? 0, floor.get(s) ?? 0);
+  const readPointers: Eff<RO<DB.Row<S["shardPointer"]>>> = Effect.suspend(
+    () => {
+      const ver = ptrVer;
       return Effect.flatMap(db.readTable("shardPointer"), (rows) => {
-        if (version !== pointerVersion) return readPointers;
-        loadedPointers = { rows, version, appOwnerSynced };
-        for (const scope of scopeNames)
-          raiseFloor(scope, syncedIndexFrom(rows, scope));
+        if (ver !== ptrVer) return readPointers;
+        for (const s of scopeNames)
+          floor.set(s, Math.max(floor.get(s) ?? 0, ptrOf(rows, s)?.index ?? 0));
         return Effect.succeed(rows);
       });
-    });
+    },
+  );
+  const activeIndex = (s: string) =>
+    Effect.map(readPointers, (p) => activeOf(p, s));
 
-  const pointerFrom = (
-    pointers: ReadonlyArray<Row<S["shardPointer"]>>,
-    scope: string,
-  ) =>
-    pointers.find(
-      (row) =>
-        row.ownerId === appOwner.id && row.scope === scope && isLive(row),
-    );
-
-  const readPointer = (scope: string) =>
-    Effect.map(readPointers, (pointers) => pointerFrom(pointers, scope));
-
-  const syncedIndexFrom = (
-    pointers: ReadonlyArray<Row<S["shardPointer"]>>,
-    scope: string,
-  ): number => pointerFrom(pointers, scope)?.index ?? 0;
-
-  const activeIndexFrom = (
-    pointers: ReadonlyArray<Row<S["shardPointer"]>>,
-    scope: string,
-  ): number =>
-    Math.max(syncedIndexFrom(pointers, scope), activeFloor.get(scope) ?? 0);
-
-  // Capture each scope's local active shard before the app owner syncs so a
-  // returning device blocks hydration only on its newest shards plus any
-  // rotations that happened while it was offline.
-  const captureBootActive = (
-    pointers: ReadonlyArray<Row<S["shardPointer"]>>,
-  ): void => {
-    if (bootActive !== null) return;
-    bootActive = new Map();
-    if (options.holdWritesUntilHydrated || db.isOwnerSynced(appOwner.id))
-      return;
-    for (const scope of Object.keys(scopes)) {
-      const pointer = pointerFrom(pointers, scope);
-      if (pointer?.index !== undefined && pointer.index !== null)
-        bootActive.set(scope, pointer.index);
+  const shardsWith = (s: string, active: number): Eff<RO<Shard>> => {
+    const d = def(s);
+    if (d.owner === "app")
+      return Effect.succeed([{ index: 0, owner: appOwner }]);
+    const build = (): RO<Shard> => {
+      const first = retStart(s, active);
+      return Array.from({ length: active - first + 1 }, (_, i) => ({
+        index: first + i,
+        owner: shardOwner(s, first + i),
+      }));
+    };
+    if (d.forget === "never" || initScopes.has(s)) return Effect.sync(build);
+    if (retOf(s) !== undefined) {
+      initScopes.add(s);
+      return Effect.sync(build);
     }
-  };
-
-  const activeIndex = (scope: string): Effect.Effect<number> =>
-    Effect.map(readPointers, (pointers) => activeIndexFrom(pointers, scope));
-
-  const shardWindowCache = new Map<
-    string,
-    { readonly key: string; readonly shards: ReadonlyArray<Shard> }
-  >();
-
-  const buildShardWindow = (
-    scope: string,
-    first: number,
-    active: number,
-  ): ReadonlyArray<Shard> => {
-    const key = `${first}:${active}`;
-    const cached = shardWindowCache.get(scope);
-    if (cached !== undefined && cached.key === key) return cached.shards;
-    const shards = Array.from({ length: active - first + 1 }, (_, offset) => {
-      const index = first + offset;
-      return { index, owner: shardOwner(scope, index) };
-    });
-    shardWindowCache.set(scope, { key, shards });
-    return shards;
-  };
-
-  const visibleShardsWith = (
-    scope: string,
-    active: number,
-  ): Effect.Effect<ReadonlyArray<Shard>> =>
-    Effect.gen(function* () {
-      const policy = definition(scope);
-      if (policy.owner === "app") return appShards;
-      const window = visibleIndexes(policy, active);
-      if (policy.forget === "never")
-        return buildShardWindow(scope, window[0] ?? 0, active);
-      if (!initialized.has(scope)) {
-        const saved = options.retention?.get(scope);
-        if (saved !== undefined) {
-          initialized.add(scope);
-        } else {
-          const localRows = yield* Effect.forEach(
-            policy.tables,
-            (table) => db.readTable(table),
-            { concurrency: "unbounded" },
-          );
-          if (!initialized.has(scope)) {
-            initialized.add(scope);
-            if (options.retention?.get(scope) === undefined) {
-              const localOwners = new Set(
-                localRows.flat().map((row) => row.ownerId),
-              );
-              for (let index = 0; index <= active; index += 1) {
-                if (localOwners.has(shardOwner(scope, index).id)) {
-                  retain(scope, index);
-                  break;
-                }
-              }
+    return Effect.map(
+      Effect.forEach(d.tables, db.readTable, { concurrency: "unbounded" }),
+      (local) => {
+        if (!initScopes.has(s) && retOf(s) === undefined) {
+          const owners = new Set(local.flat().map((r) => r.ownerId));
+          for (let i = 0; i <= active; i++)
+            if (owners.has(shardOwner(s, i).id)) {
+              retain(s, i);
+              break;
             }
-          }
         }
-      }
-      syncSavedRetention(scope);
-      const first = Math.min(retainedFrom.get(scope) ?? active, window[0] ?? 0);
-
-      return buildShardWindow(scope, first, active);
-    });
-
-  const visibleShards = (scope: string): Effect.Effect<ReadonlyArray<Shard>> =>
-    Effect.flatMap(activeIndex(scope), (active) =>
-      visibleShardsWith(scope, active),
+        initScopes.add(s);
+        return build();
+      },
     );
-
-  const retainForShards = (
-    scope: string,
-    shards: ReadonlyArray<Shard>,
-  ): void => {
-    const policy = definition(scope);
-    if (policy.owner === "shard" && policy.forget !== "never")
-      retain(scope, shards[0]?.index ?? 0);
   };
 
-  const activeOwnerOf = (scope: string, shards: ReadonlyArray<Shard>): Owner =>
-    shards[shards.length - 1]?.owner ?? shardOwner(scope, 0);
-
-  const retainBeforeWrite = (scope: string) =>
-    Effect.map(visibleShards(scope), (shards) => {
-      retainForShards(scope, shards);
-    });
-
-  const shardKey = (shards: ReadonlyArray<Shard>): string => {
-    const first = shards[0]?.index ?? -1;
-    const last = shards[shards.length - 1]?.index ?? -1;
-    return `${first}:${last}:${shards.length}`;
+  const visibleShards = (s: string) =>
+    Effect.flatMap(activeIndex(s), (a) => shardsWith(s, a));
+  const retainShards = (s: string, sh: RO<Shard>) =>
+    void (isForget(s) && retain(s, sh[0]?.index ?? 0));
+  const activeOwner = (s: string, sh: RO<Shard>) =>
+    sh[sh.length - 1]?.owner ?? shardOwner(s, 0);
+  const idxMap = (sh: RO<Shard>) =>
+    new Map(sh.map((x) => [x.owner.id, x.index]));
+  const newestFirst = <C extends DB.Columns>(
+    sh: RO<Shard>,
+    all: RO<DB.Row<C>>,
+  ) => {
+    const idx = idxMap(sh);
+    return all
+      .filter((r) => idx.has(r.ownerId))
+      .sort((a, b) => (idx.get(b.ownerId) ?? 0) - (idx.get(a.ownerId) ?? 0));
   };
-
-  const indexByOwner = (shards: ReadonlyArray<Shard>): Map<OwnerId, number> => {
-    const map = new Map<OwnerId, number>();
-    for (let i = 0; i < shards.length; i += 1) {
-      const shard = shards[i]!;
-      map.set(shard.owner.id, shard.index);
-    }
-    return map;
-  };
-
-  const shardCopies = <T extends keyof S & string>(scope: string, table: T) =>
-    Effect.map(
-      Effect.all([visibleShards(scope), db.readTable(table)]),
-      ([shards, all]) => ({
-        shards,
-        copies: mergeShardRows(all, indexByOwner(shards)),
-      }),
+  const readVis = <C extends DB.Columns>(s: string, q: Eff<RO<DB.Row<C>>>) =>
+    Effect.map(Effect.all([visibleShards(s), q]), ([sh, all]) =>
+      newestFirst(sh, all),
     );
+  const withOwnerIds = <A>(s: string, fn: (ids: RO<Ev.OwnerId>) => Eff<A>) =>
+    Effect.flatMap(visibleShards(s), (sh) => fn(sh.map((x) => x.owner.id)));
 
-  const liveRowsMemo: {
-    [T in keyof S & string]?: {
-      readonly scope: string;
-      readonly all: ReadonlyArray<Row<S[T]>>;
-      readonly shardsKey: string;
-      readonly live: ReadonlyArray<Row<S[T]>>;
-      readonly mergedCount: number;
+  const liveMemo: {
+    [T in K<S>]?: {
+      s: string;
+      all: RO<DB.Row<S[T]>>;
+      k: string;
+      live: RO<DB.Row<S[T]>>;
+      m: number;
     };
   } = {};
-
-  const rows = <T extends keyof S & string>(scope: string, table: T) => {
-    const mergeLive = (
-      shards: ReadonlyArray<Shard>,
-      all: ReadonlyArray<Row<S[T]>>,
-    ): { readonly live: ReadonlyArray<Row<S[T]>>; readonly merged: number } => {
-      const key = shardKey(shards);
-      const cached = liveRowsMemo[table];
-      if (
-        cached !== undefined &&
-        cached.scope === scope &&
-        cached.all === all &&
-        cached.shardsKey === key
-      ) {
-        return {
-          live: cached.live,
-          merged: cached.mergedCount,
-        };
-      }
-      let live: Row<S[T]>[];
-      let mergedCount: number;
-      if (shards.length === 1) {
-        const onlyOwnerId = shards[0]!.owner.id;
-        live = [];
-        mergedCount = 0;
-        for (let i = 0; i < all.length; i += 1) {
-          const row = all[i]!;
-          if (row.ownerId !== onlyOwnerId) continue;
-          mergedCount += 1;
-          if (isLive(row)) live.push(row);
-        }
-      } else {
-        const merged = mergeShardRows(all, indexByOwner(shards));
-        mergedCount = merged.length;
-        live = [];
-        for (let i = 0; i < merged.length; i += 1) {
-          const row = merged[i]!;
-          if (isLive(row)) live.push(row);
-        }
-      }
-      liveRowsMemo[table] = {
-        scope,
-        all,
-        shardsKey: key,
-        live,
-        mergedCount,
-      };
-      return { live, merged: mergedCount };
-    };
-    return onTrace === undefined
-      ? Effect.map(
-          Effect.all([visibleShards(scope), db.readTable(table)]),
-          ([shards, all]) => mergeLive(shards, all).live,
-        )
-      : Effect.map(
-          Effect.timed(Effect.all([visibleShards(scope), db.readTable(table)])),
-          ([took, [shards, all]]) => {
-            const mergeStart = performance.now();
-            const { live: result, merged } = mergeLive(shards, all);
-            onTrace({
-              _tag: "RowsRead",
-              scope,
-              table,
-              sqlRows: all.length,
-              merged,
-              live: result.length,
-              mergeMs: Math.round(performance.now() - mergeStart),
-              ms: Math.round(
-                Duration.toMillis(took) + performance.now() - mergeStart,
-              ),
-            });
-            return result;
-          },
-        );
-  };
-
-  const visibleNewestFirst = <C extends Columns>(
-    shards: ReadonlyArray<Shard>,
-    all: ReadonlyArray<Row<C>>,
-  ): ReadonlyArray<Row<C>> => {
-    const index = indexByOwner(shards);
-    return all
-      .filter((row) => index.has(row.ownerId))
-      .sort(
-        (a, b) => (index.get(b.ownerId) ?? 0) - (index.get(a.ownerId) ?? 0),
-      );
-  };
-
-  const copies = <T extends keyof S & string>(scope: string, table: T) =>
-    Effect.map(
-      Effect.all([visibleShards(scope), db.readTable(table)]),
-      ([shards, all]) => visibleNewestFirst(shards, all),
-    );
-
-  const copiesOfIds = <T extends keyof S & string>(
-    scope: string,
-    table: T,
-    ids: ReadonlyArray<string>,
-  ) =>
-    Effect.map(
-      Effect.all([visibleShards(scope), db.readCopies(table, ids)]),
-      ([shards, all]) => visibleNewestFirst(shards, all),
-    );
-
-  const copiesOf = <T extends keyof S & string>(
-    scope: string,
-    table: T,
-    id: string,
-  ) => copiesOfIds(scope, table, [id]);
-
-  const copiesWhere = <T extends keyof S & string>(
-    scope: string,
-    table: T,
-    column: keyof S[T] & string,
-    values: ReadonlyArray<string>,
-    options?: CopiesWhereOptions,
-  ) =>
-    Effect.map(
-      Effect.all([
-        visibleShards(scope),
-        db.readCopiesWhere(table, column, values, options),
-      ]),
-      ([shards, all]) => visibleNewestFirst(shards, all),
-    );
-
-  const oldestWhere = <T extends keyof S & string>(
-    scope: string,
-    table: T,
-    column: keyof S[T] & string,
-    values: ReadonlyArray<string>,
-    thenBy: keyof S[T] & string,
-  ) =>
-    Effect.flatMap(visibleShards(scope), (shards) =>
-      db.readOldest(
-        table,
-        column,
-        values,
-        shards.map((shard) => shard.owner.id),
-        thenBy,
-      ),
-    );
-
-  const highest = <T extends keyof S & string>(
-    scope: string,
-    table: T,
-    column: keyof S[T] & string,
-  ) =>
-    Effect.flatMap(visibleShards(scope), (shards) =>
-      db.readHighest(
-        table,
-        column,
-        shards.map((shard) => shard.owner.id),
-      ),
-    );
-
-  const activeOwner = (scope: string): Effect.Effect<Owner> =>
-    Effect.map(activeIndex(scope), (index) => shardOwner(scope, index));
-
-  const upsertInto = (
-    table: string,
-    owner: Owner,
-    row: Mutation["row"],
-  ): Effect.Effect<void, ShardDbError> =>
-    db.mutate([{ kind: "upsert", table, owner, row }]);
-
-  const upsertRows = (
-    table: string,
-    owner: Owner,
-    rows: ReadonlyArray<Row<Columns>>,
-  ): Effect.Effect<void, ShardDbError> =>
-    rows.length === 0
-      ? Effect.void
-      : db.mutate(
-          rows.map((row) => ({
-            kind: "upsert",
-            table,
-            owner,
-            row: columnsOf(row),
-          })),
-        );
-
-  /**
-   * Copy-on-write of `patch` onto `current`, the row's newest live copy; the
-   * whole patch, so its columns win together, or nothing when the copy
-   * already holds every value.
-   */
-  const patchMutations = (
-    table: string,
-    current: Row<Columns>,
-    active: Owner,
+  const patchMuts = (
+    t: string,
+    cur: DB.Row<DB.Columns>,
+    active: Ev.Owner,
     patch: Readonly<Record<string, unknown>>,
-  ): ReadonlyArray<Mutation> => {
-    const id = current.id;
-    let changed = false;
-    for (const column in patch) {
-      if (current[column] !== patch[column]) {
-        changed = true;
-        break;
+  ) =>
+    !Object.keys(patch).some((c) => cur[c] !== patch[c])
+      ? []
+      : cur.ownerId === active.id
+        ? [mkMut("update", t, active, { ...patch, id: cur.id })]
+        : [
+            mkMut("upsert", t, active, {
+              ...colsOf(cur),
+              ...patch,
+              id: cur.id,
+            }),
+            mkMut("update", t, ownerOf(cur.ownerId), {
+              id: cur.id,
+              isDeleted: true,
+            }),
+          ];
+
+  const perScopeShards = () =>
+    Effect.flatMap(readPointers, (ptrs) => {
+      if (!bootActive) {
+        bootActive = new Map();
+        if (!opts.holdWritesUntilHydrated && !db.isOwnerSynced(appOwner.id))
+          for (const s of scopeNames) {
+            const idx = ptrOf(ptrs, s)?.index;
+            if (idx != null) bootActive.set(s, idx);
+          }
       }
-    }
-    if (!changed) return [];
-    if (current.ownerId === active.id)
-      return [{ kind: "update", table, owner: active, row: { ...patch, id } }];
-    return [
-      {
-        kind: "upsert",
-        table,
-        owner: active,
-        row: { ...columnsOf(current), ...patch, id },
-      },
-      {
-        kind: "update",
-        table,
-        owner: ownerOf(current.ownerId),
-        row: { id, isDeleted: true },
-      },
-    ];
-  };
-
-  const update = <T extends keyof S & string>(
-    scope: string,
-    table: T,
-    id: string,
-    patch: Readonly<Record<string, unknown>>,
-  ): Effect.Effect<void, ShardDbError | RowNotFound> =>
-    Effect.gen(function* () {
-      yield* beforeWrite;
-      // Shards after the copies, so a rotation during the read moves the write to the new shard.
-      const all = yield* db.readCopies(table, [id]);
-      const shards = yield* visibleShards(scope);
-      const [current] = visibleNewestFirst(shards, all);
-      if (current === undefined || !isLive(current))
-        return yield* Effect.fail(new RowNotFound({ scope, table, id }));
-      retainForShards(scope, shards);
-      const active = activeOwnerOf(scope, shards);
-      const mutations = patchMutations(table, current, active, patch);
-      if (mutations.length > 0) yield* db.mutate(mutations);
-    });
-
-  const write = <T extends keyof S & string>(
-    scope: string,
-    table: T,
-    writes: ReadonlyArray<RowWrite<Columns>>,
-  ): Effect.Effect<void, ShardDbError> =>
-    Effect.gen(function* () {
-      if (writes.length === 0) return;
-      yield* beforeWrite;
-      const updatedIds = writes.flatMap((entry) =>
-        entry.kind === "update" ? [entry.id] : [],
-      );
-      const all =
-        updatedIds.length > 0 ? yield* db.readCopies(table, updatedIds) : [];
-      const shards = yield* visibleShards(scope);
-      const newest = new Map<string, Row<Columns>>();
-      for (const copy of visibleNewestFirst(shards, all))
-        if (!newest.has(copy.id)) newest.set(copy.id, copy);
-      retainForShards(scope, shards);
-      const active = activeOwnerOf(scope, shards);
-      const writtenHere = new Set<string>();
-      const mutations: Mutation[] = [];
-      for (const entry of writes) {
-        if (entry.kind === "insert") {
-          mutations.push({
-            kind: "upsert",
-            table,
-            owner: active,
-            row: entry.row,
-          });
-          writtenHere.add(entry.row.id);
-          continue;
-        }
-        const current = newest.get(entry.id);
-        if (writtenHere.has(entry.id)) {
-          mutations.push({
-            kind: "update",
-            table,
-            owner: active,
-            row: { ...entry.patch, id: entry.id },
-          });
-        } else if (current !== undefined && isLive(current)) {
-          const patched = patchMutations(table, current, active, entry.patch);
-          mutations.push(...patched);
-          if (patched.length > 0) writtenHere.add(entry.id);
-        }
-      }
-      if (mutations.length > 0) yield* db.mutate(mutations);
-    });
-
-  const remove = <T extends keyof S & string>(
-    scope: string,
-    table: T,
-    id: string,
-  ): Effect.Effect<void, ShardDbError | RowNotFound> =>
-    Effect.gen(function* () {
-      yield* beforeWrite;
-      const [current] = yield* copiesOf(scope, table, id);
-      if (current === undefined)
-        return yield* Effect.fail(new RowNotFound({ scope, table, id }));
-      if (!isLive(current)) return;
-      yield* db.mutate([
-        {
-          kind: "update",
-          table,
-          owner: ownerOf(current.ownerId),
-          row: { id, isDeleted: true },
-        },
-      ]);
-    });
-
-  const ingest = <T extends keyof S & string>(
-    scope: string,
-    table: T,
-    incoming: ReadonlyArray<Row<S[T]>>,
-  ): Effect.Effect<{ readonly ingested: number }, ShardDbError> =>
-    Effect.gen(function* () {
-      if (incoming.length === 0) return { ingested: 0 };
-      yield* whenHydrated;
-      for (const shard of yield* visibleShards(scope))
-        yield* whenOwnerSynced(shard.owner.id);
-      const { copies } = yield* shardCopies(scope, table);
-      const known = new Map(copies.map((row) => [row.id, row]));
-      const active = yield* activeOwner(scope);
-      const fresh = incoming.filter((row) => {
-        if (!isLive(row)) return false;
-        const existing = known.get(row.id);
-        return (
-          existing === undefined ||
-          (isLive(existing) && existing.updatedAt < row.updatedAt)
-        );
-      });
-      if (fresh.length === 0) return { ingested: 0 };
-      yield* retainBeforeWrite(scope);
-      const scopeDefinition = definition(scope);
-      const rule =
-        scopeDefinition.owner === "shard" ? scopeDefinition.rotation : null;
-      if (rule === null) {
-        yield* upsertRows(table, active, fresh);
-        return { ingested: fresh.length };
-      }
-      // A legacy history can hold many shards' worth of rows, so it fills each
-      // shard up to the rule and rotates past the cooldown, a bulk copy being
-      // no concurrent rotation.
-      let owner = active;
-      let { mutations, bytes } = yield* db.ownerUsage(owner.id);
-      let chunk: Array<Row<S[T]>> = [];
-      for (const row of fresh) {
-        const size = rowBytes(row);
-        while (
-          mutations > 0 &&
-          (mutations + 1 > rule.maxMutations || bytes + size > rule.maxBytes)
-        ) {
-          yield* upsertRows(table, owner, chunk);
-          chunk = [];
-          const next = yield* rotate(scope).pipe(
-            // `definition` above already resolved the scope.
-            Effect.catchTag("UnknownScope", (error) => Effect.die(error)),
-          );
-          owner = shardOwner(scope, next);
-          ({ mutations, bytes } = yield* db.ownerUsage(owner.id));
-        }
-        chunk.push(row);
-        mutations += 1;
-        bytes += size;
-      }
-      yield* upsertRows(table, owner, chunk);
-      return { ingested: fresh.length };
-    });
-
-  const writePointer = (
-    scope: string,
-    index: number,
-    nowMs: number,
-  ): Effect.Effect<void, ShardDbError> =>
-    upsertInto("shardPointer", appOwner, {
-      id: shardPointerId(scope),
-      scope,
-      index,
-      rotatedAtMs: nowMs,
-    });
-
-  const visibleShardsByScope = (): Effect.Effect<
-    ReadonlyArray<readonly [string, ReadonlyArray<Shard>]>
-  > =>
-    Effect.flatMap(readPointers, (pointers) => {
-      captureBootActive(pointers);
       return Effect.forEach(
-        Object.keys(scopes),
-        (scope) =>
+        scopeNames,
+        (s) =>
           Effect.map(
-            visibleShardsWith(scope, activeIndexFrom(pointers, scope)),
-            (shards) => [scope, shards] as const,
+            shardsWith(s, activeOf(ptrs, s)),
+            (sh) => [s, sh] as const,
           ),
         { concurrency: "unbounded" },
       );
     });
-
-  // Revalidate against persisted retention synchronously after all async reads
-  // finish, so a sibling-tab forget that landed mid-pass cannot be re-subscribed.
-  const currentSyncOwners = (
-    perScope: ReadonlyArray<readonly [string, ReadonlyArray<Shard>]>,
-  ): ReadonlyArray<Owner> => {
-    const byId = new Map<OwnerId, Owner>([[appOwner.id, appOwner]]);
-    for (const [scope, shards] of perScope) {
-      const policy = definition(scope);
-      let first = 0;
-      if (policy.owner === "shard" && policy.forget !== "never") {
-        syncSavedRetention(scope);
-        const active = shards[shards.length - 1]?.index ?? 0;
-        first = Math.min(
-          retainedFrom.get(scope) ?? active,
-          visibleIndexes(policy, active)[0] ?? 0,
+  const selectOwners = (
+    per: RO<readonly [string, RO<Shard>]>,
+    prio: boolean,
+  ) => {
+    const by = new Map<Ev.OwnerId, Ev.Owner>([[appOwner.id, appOwner]]);
+    const block = prio && !opts.holdWritesUntilHydrated;
+    for (const [s, sh] of per) {
+      const active = sh[sh.length - 1]?.index ?? 0;
+      let first = isForget(s) ? retStart(s, active) : 0;
+      if (block && isRot(s))
+        first = Math.max(
+          first,
+          Math.min(Math.max(0, active - 1), bootActive?.get(s) ?? 0),
         );
-      }
-      for (const shard of shards)
-        if (shard.index >= first) byId.set(shard.owner.id, shard.owner);
+      for (const x of sh) if (x.index >= first) by.set(x.owner.id, x.owner);
     }
-    return [...byId.values()];
+    return [...by.values()];
   };
 
-  // On a returning device whose local DB already holds retired shards, only the
-  // app owner, non-rotating scopes, the newest shards of each rotating scope
-  // and any shards created while offline block hydration. Restored and fresh
-  // devices still wait for every visible shard.
-  const blockingOwners = (
-    perScope: ReadonlyArray<readonly [string, ReadonlyArray<Shard>]>,
-  ): ReadonlyArray<Owner> => {
-    if (options.holdWritesUntilHydrated) return currentSyncOwners(perScope);
-    const byId = new Map<OwnerId, Owner>([[appOwner.id, appOwner]]);
-    for (const [scope, shards] of perScope) {
-      const policy = definition(scope);
-      const active = shards[shards.length - 1]?.index ?? 0;
-      let first = 0;
-      if (policy.owner === "shard" && policy.forget !== "never") {
-        syncSavedRetention(scope);
-        first = Math.min(
-          retainedFrom.get(scope) ?? active,
-          visibleIndexes(policy, active)[0] ?? 0,
-        );
+  let bgTimer: ReturnType<typeof setTimeout> | null = null;
+  const drainBg = () => {
+    bgTimer = null;
+    const b = opts.backgroundSubscribe;
+    if (!b || !pendingBg.size) return;
+    let n = 0;
+    for (const [id, o] of pendingBg) {
+      pendingBg.delete(id);
+      if (!used.has(id)) {
+        used.set(id, db.useOwner(o));
+        if (++n >= b.batchSize) break;
       }
-      if (policy.owner === "shard" && policy.rotation !== null) {
-        const prevActive = bootActive?.get(scope) ?? 0;
-        const newestWindowStart = Math.max(
-          0,
-          active - (HYDRATION_NEWEST_SHARDS - 1),
-        );
-        first = Math.max(first, Math.min(newestWindowStart, prevActive));
-      }
-      for (const shard of shards)
-        if (shard.index >= first) byId.set(shard.owner.id, shard.owner);
     }
-    return [...byId.values()];
+    if (pendingBg.size) bgTimer = setTimeout(drainBg, b.delayMs);
+    else if (n) b.onBatchSubscribed?.([...used.keys()]);
   };
-
-  const syncOwners = (): Effect.Effect<ReadonlyArray<Owner>> =>
-    Effect.map(visibleShardsByScope(), currentSyncOwners);
-
-  const hydrationOwners = (): Effect.Effect<ReadonlyArray<Owner>> =>
-    Effect.map(visibleShardsByScope(), blockingOwners);
-
-  const subscribedOwners = (): ReadonlyArray<OwnerId> => [...usedOwners.keys()];
-
-  const pendingBackgroundOwners = new Map<OwnerId, Owner>();
-  let backgroundTimer: ReturnType<typeof setTimeout> | null = null;
-  const clearBackgroundTimer = () => {
-    if (backgroundTimer !== null) {
-      clearTimeout(backgroundTimer);
-      backgroundTimer = null;
-    }
-  };
-  const drainBackgroundOwners = () => {
-    backgroundTimer = null;
-    const batch = options.backgroundSubscribe;
-    if (batch === undefined || pendingBackgroundOwners.size === 0) return;
-    let added = 0;
-    for (const [id, owner] of pendingBackgroundOwners) {
-      pendingBackgroundOwners.delete(id);
-      if (usedOwners.has(id)) continue;
-      usedOwners.set(id, db.useOwner(owner));
-      added += 1;
-      if (added >= batch.batchSize) break;
-    }
-    if (pendingBackgroundOwners.size > 0) {
-      backgroundTimer = setTimeout(drainBackgroundOwners, batch.delayMs);
-    } else if (added > 0) {
-      batch.onBatchSubscribed?.(subscribedOwners());
-    }
-  };
-
-  const applyUsedOwners = (
-    wanted: ReadonlyArray<Owner>,
-    immediate: ReadonlyArray<Owner>,
-  ): void => {
-    const wantedIds = new Set(wanted.map((owner) => owner.id));
-    const immediateIds = new Set(immediate.map((owner) => owner.id));
-    const batch = options.backgroundSubscribe;
-    for (const id of [...pendingBackgroundOwners.keys()])
-      if (!wantedIds.has(id)) pendingBackgroundOwners.delete(id);
-    for (const owner of wanted) {
-      if (usedOwners.has(owner.id)) continue;
-      if (batch !== undefined && !immediateIds.has(owner.id)) {
-        pendingBackgroundOwners.set(owner.id, owner);
-        continue;
-      }
-      pendingBackgroundOwners.delete(owner.id);
-      usedOwners.set(owner.id, db.useOwner(owner));
-    }
-    for (const [id, unuse] of usedOwners)
-      if (!wantedIds.has(id)) {
-        unuse();
-        usedOwners.delete(id);
-      }
-    if (pendingBackgroundOwners.size === 0) clearBackgroundTimer();
-    else if (batch !== undefined && backgroundTimer === null)
-      backgroundTimer = setTimeout(drainBackgroundOwners, batch.delayMs);
-  };
-
-  let isHydrated = false;
-  const hydrationListeners = new Set<() => void>();
-  let watchingHydration = false;
-
-  const reconcile = (trigger: ReconcileTrigger): Effect.Effect<void> =>
-    traced(
-      Effect.map(visibleShardsByScope(), (perScope) => {
-        syncActive = true;
-        const priority = blockingOwners(perScope);
-        if (
-          isHydrated ||
-          priority.every((owner) => db.isOwnerSynced(owner.id))
-        ) {
-          applyUsedOwners(currentSyncOwners(perScope), priority);
-          return false;
+  const applyUsed = (wanted: RO<Ev.Owner>, imm: RO<Ev.Owner>) => {
+    const wIds = new Set(wanted.map((o) => o.id));
+    const iIds = new Set(imm.map((o) => o.id));
+    const b = opts.backgroundSubscribe;
+    for (const id of [...pendingBg.keys()])
+      if (!wIds.has(id)) pendingBg.delete(id);
+    for (const o of wanted)
+      if (!used.has(o.id)) {
+        if (b && !iIds.has(o.id)) pendingBg.set(o.id, o);
+        else {
+          pendingBg.delete(o.id);
+          used.set(o.id, db.useOwner(o));
         }
-        applyUsedOwners(priority, priority);
-        watchHydration();
-        return true;
+      }
+    for (const id of [...used.keys()]) if (!wIds.has(id)) dropUsed(id);
+    if (!pendingBg.size && bgTimer) {
+      clearTimeout(bgTimer);
+      bgTimer = null;
+    } else if (pendingBg.size && b && !bgTimer)
+      bgTimer = setTimeout(drainBg, b.delayMs);
+  };
+
+  let isHyd = false;
+  let watching = false;
+  const hydFns = new Set<Cb>();
+  const checkHyd: Eff<boolean> = Effect.gen(function* () {
+    if (isHyd) return true;
+    if (!db.isOwnerSynced(appOwner.id)) return false;
+    const per = yield* perScopeShards();
+    const req = selectOwners(per, true);
+    if (!req.every((o) => db.isOwnerSynced(o.id))) return false;
+    if (isHyd) return true;
+    isHyd = true;
+    for (const [s, sh] of per) retainShards(s, sh);
+    hydFns.forEach((fn) => fn());
+    hydFns.clear();
+    if (syncActive) applyUsed(selectOwners(per, false), req);
+    return true;
+  });
+  const watchHyd = () => {
+    if (watching) return;
+    watching = true;
+    const stop = db.subscribeOwnerSync(
+      serial(async () => {
+        if (await Effect.runPromise(checkHyd)) stop();
+      }),
+    );
+  };
+  const subHyd = (fn: Cb): Cb => {
+    if (isHyd) return () => {};
+    hydFns.add(fn);
+    watchHyd();
+    void Effect.runPromise(checkHyd);
+    return () => void hydFns.delete(fn);
+  };
+  const whenHyd: Eff<void> = Effect.flatMap(checkHyd, (ok) =>
+    ok
+      ? Effect.void
+      : Effect.callback<void>((res) =>
+          Effect.sync(subHyd(() => res(Effect.void))),
+        ),
+  );
+  const beforeWrite: Eff<void> = opts.holdWritesUntilHydrated
+    ? Effect.suspend(() =>
+        isHyd
+          ? Effect.void
+          : traced(whenHyd, (_, ms) => ({ _tag: "WriteHeld", ms })),
+      )
+    : Effect.void;
+
+  const reconcile = (trigger: ReconcileTrigger): Eff<void> =>
+    traced(
+      Effect.map(perScopeShards(), (per) => {
+        syncActive = true;
+        const prio = selectOwners(per, true);
+        const ready = isHyd || prio.every((o) => db.isOwnerSynced(o.id));
+        applyUsed(ready ? selectOwners(per, false) : prio, prio);
+        if (!ready) watchHyd();
+        return !ready;
       }),
       (priorityOnly, ms) => ({
         _tag: "ReconcileSync",
         trigger,
-        hydrated: isHydrated,
+        hydrated: isHyd,
         priorityOnly,
-        owners: usedOwners.size,
+        owners: used.size,
         ms,
       }),
     ).pipe(Effect.asVoid);
 
-  const reconcileSync = (): Effect.Effect<void> => reconcile("start");
-
-  // Retention waits for hydration: before it, a fresh device's windows are provisional.
-  const checkHydration: Effect.Effect<boolean> = Effect.gen(function* () {
-    if (isHydrated) return true;
-    if (!db.isOwnerSynced(appOwner.id)) return false;
-    const perScope = yield* visibleShardsByScope();
-    const required = blockingOwners(perScope);
-    if (!required.every((owner) => db.isOwnerSynced(owner.id))) return false;
-    if (isHydrated) return true;
-    isHydrated = true;
-    for (const [scope, shards] of perScope) {
-      const policy = definition(scope);
-      if (policy.owner === "shard" && policy.forget !== "never")
-        retain(scope, shards[0]?.index ?? 0);
-    }
-    for (const listener of hydrationListeners) listener();
-    hydrationListeners.clear();
-    if (syncActive) applyUsedOwners(currentSyncOwners(perScope), required);
-    return true;
-  });
-
-  const watchHydration = (): void => {
-    if (watchingHydration) return;
-    watchingHydration = true;
-    // Checks run one after another, like `followPointers`.
-    let queue = Promise.resolve();
-    const stop = db.subscribeOwnerSync(() => {
-      queue = queue.then(() =>
-        Effect.runPromise(checkHydration).then((done) => {
-          if (done) stop();
+  const lock = Semaphore.makeUnsafe(1);
+  const movePtr = (s: string, index: number): Eff<void, Err> =>
+    Effect.flatMap(Clock.currentTimeMillis, (now) =>
+      Effect.andThen(
+        mut("upsert", "shardPointer", appOwner, {
+          id: shardPointerId(s),
+          scope: s,
+          index,
+          rotatedAtMs: now,
         }),
-      );
-    });
-  };
-
-  const subscribeHydration = (listener: () => void): (() => void) => {
-    if (isHydrated) return () => {};
-    hydrationListeners.add(listener);
-    watchHydration();
-    void Effect.runPromise(checkHydration);
-    return () => {
-      hydrationListeners.delete(listener);
-    };
-  };
-
-  const whenHydrated: Effect.Effect<void> = Effect.flatMap(
-    checkHydration,
-    (done) =>
-      done
-        ? Effect.void
-        : Effect.callback<void>((resume) => {
-            const stop = subscribeHydration(() => resume(Effect.void));
-            return Effect.sync(stop);
-          }),
-  );
-
-  const beforeWrite: Effect.Effect<void> = options.holdWritesUntilHydrated
-    ? Effect.suspend(() =>
-        isHydrated
-          ? Effect.void
-          : traced(whenHydrated, (_, ms) => ({ _tag: "WriteHeld", ms })),
-      )
-    : Effect.void;
-
-  // Every local pointer write reads the index it raises under this lock.
-  const pointerLock = Semaphore.makeUnsafe(1);
-
-  const movePointer = (
-    scope: string,
-    index: number,
-  ): Effect.Effect<void, ShardDbError> =>
-    Effect.gen(function* () {
-      const nowMs = yield* Clock.currentTimeMillis;
-      yield* writePointer(scope, index, nowMs);
-      // The cached rows predate this write, whether or not its change notice came first.
-      pointerVersion += 1;
-      raiseFloor(scope, index);
-      rotatedLocallyAtMs.set(scope, nowMs);
-      yield* reconcile("rotation");
-    });
-
-  const isRotating = (scope: string): boolean => {
-    const scopeDefinition = definition(scope);
-    return (
-      scopeDefinition.owner === "shard" && scopeDefinition.rotation !== null
+        Effect.suspend(() => {
+          ptrVer += 1;
+          floor.set(s, Math.max(floor.get(s) ?? 0, index));
+          localRot.set(s, now);
+          return reconcile("rotation");
+        }),
+      ),
     );
-  };
-
-  const rotate = (
-    scope: string,
-  ): Effect.Effect<number, ShardDbError | UnknownScope> =>
-    pointerLock.withPermits(1)(
+  const rotate = (s: string): Eff<number, Err | UnknownScope> =>
+    lock.withPermits(1)(
       Effect.gen(function* () {
-        if (!isRotating(scope)) return yield* activeIndex(scope);
-        yield* retainBeforeWrite(scope);
-        const next = (yield* activeIndex(scope)) + 1;
-        yield* movePointer(scope, next);
+        if (!isRot(s)) return yield* activeIndex(s);
+        retainShards(s, yield* visibleShards(s));
+        const next = (yield* activeIndex(s)) + 1;
+        yield* movePtr(s, next);
         return next;
       }),
     );
 
-  const whenOwnerSynced = (ownerId: OwnerId): Effect.Effect<void> =>
-    Effect.callback<void>((resume) => {
+  const whenSynced = (id: Ev.OwnerId): Eff<void> =>
+    Effect.callback<void>((res) => {
       const check = () => {
-        if (!db.isOwnerSynced(ownerId)) return;
-        stop();
-        resume(Effect.void);
+        if (db.isOwnerSynced(id)) {
+          stop();
+          res(Effect.void);
+        }
       };
       const stop = db.subscribeOwnerSync(check);
       check();
       return Effect.sync(stop);
     });
-
-  /** Syncs the shard's owner until the scope closes and tells whether it holds rows. */
-  const probeHoldsRows = (scope: string, index: number) =>
-    traced(
-      probeShard(scope, index),
-      (holdsRows, ms): StoreTrace => ({
-        _tag: "RepairProbed",
-        scope,
-        index,
-        owner: shardOwner(scope, index).id,
-        holdsRows,
-        ms,
+  const writeOne = (
+    s: string,
+    t: string,
+    kind: "upsert" | "update",
+    row: DB.Mutation["row"],
+  ) =>
+    Effect.andThen(
+      beforeWrite,
+      Effect.flatMap(visibleShards(s), (sh) => {
+        retainShards(s, sh);
+        return mut(kind, t, activeOwner(s, sh), row);
       }),
     );
-
-  const probeShard = (scope: string, index: number) =>
-    Effect.gen(function* () {
-      const owner = shardOwner(scope, index);
-      yield* Effect.acquireRelease(
-        Effect.sync(() => db.useOwner(owner)),
-        (unuse) => Effect.sync(unuse),
-      );
-      yield* whenOwnerSynced(owner.id);
-      const tables = yield* Effect.forEach(definition(scope).tables, (table) =>
-        db.readTable(table),
-      );
-      return tables.some((rows) =>
-        rows.some((row) => row.ownerId === owner.id),
-      );
-    });
-
-  const repairPointer = (
-    scope: keyof R & string,
-  ): Effect.Effect<PointerRepair<keyof R & string> | null, ShardDbError> =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        let top = yield* activeIndex(scope);
-        while (yield* probeHoldsRows(scope, top + 1)) top += 1;
-        return yield* pointerLock.withPermits(1)(
-          Effect.gen(function* () {
-            const to = Math.max(top, yield* activeIndex(scope));
-            const from = syncedIndexFrom(yield* readPointers, scope);
-            if (to <= from) return null;
-            yield* movePointer(scope, to);
-            return { scope, from, to };
-          }),
-        );
-      }),
+  const readNewest = <T extends K<S>>(s: string, t: T, ids: RO<string>) =>
+    Effect.andThen(
+      beforeWrite,
+      Effect.map(
+        Effect.all([
+          ids.length ? db.readCopies(t, ids) : Effect.succeed([]),
+          visibleShards(s),
+        ]),
+        ([all, sh]) => {
+          const newest = new Map<string, DB.Row<DB.Columns>>();
+          for (const c of newestFirst(sh, all))
+            if (!newest.has(c.id)) newest.set(c.id, c);
+          return { sh, active: activeOwner(s, sh), newest };
+        },
+      ),
     );
 
-  const repairPointers = (): Effect.Effect<
-    ReadonlyArray<PointerRepair<keyof R & string>>,
-    ShardDbError
-  > =>
-    Effect.gen(function* () {
-      yield* whenHydrated;
-      onTrace?.({ _tag: "RepairStarted" });
-      const repairs = yield* traced(
-        Effect.forEach(scopeNames.filter(isRotating), repairPointer, {
-          concurrency: "unbounded",
-        }),
-        (all, ms): StoreTrace => ({
-          _tag: "RepairFinished",
-          moved: all.filter((repair) => repair !== null).length,
-          ms,
-        }),
-      );
-      return repairs.filter((repair) => repair !== null);
-    });
-
-  const maybeRotate = (
-    scope: string,
-  ): Effect.Effect<RotationOutcome, ShardDbError | UnknownScope> =>
-    Effect.gen(function* () {
-      const scopeDefinition = definition(scope);
-      if (scopeDefinition.owner === "app" || scopeDefinition.rotation === null)
-        return { rotated: false, reason: "fixed" };
-      const rule = scopeDefinition.rotation;
-      const active = yield* activeOwner(scope);
-      const usage = yield* traced(
-        db.ownerUsage(active.id),
-        (_, ms): StoreTrace => ({
-          _tag: "UsageRead",
-          scope,
-          owner: active.id,
-          ms,
-        }),
-      );
-      if (usage.bytes < rule.maxBytes && usage.mutations < rule.maxMutations)
-        return { rotated: false, reason: "belowThreshold" };
-      const pointer = yield* readPointer(scope);
-      const rotatedAt = [
-        pointer?.rotatedAtMs,
-        rotatedLocallyAtMs.get(scope),
-      ].filter((at): at is number => typeof at === "number");
-      const nowMs = yield* Clock.currentTimeMillis;
-      if (rotatedAt.some((at) => nowMs - at < rule.cooldownMs))
-        return { rotated: false, reason: "cooldown" };
-      // Concurrent writes each check the rule; only the first one rotates.
-      if (rotationInFlight.has(scope))
-        return { rotated: false, reason: "cooldown" };
-      rotationInFlight.add(scope);
-      return yield* Effect.ensuring(
-        Effect.map(
-          rotate(scope),
-          (index): RotationOutcome => ({
-            rotated: true,
-            index,
-          }),
-        ),
-        Effect.sync(() => rotationInFlight.delete(scope)),
-      );
-    });
-
-  const forget = (
-    onlyScope?: string,
-  ): Effect.Effect<ReadonlyArray<ForgottenShard>, ShardDbError> =>
-    Effect.gen(function* () {
-      const forgotten: ForgottenShard[] = [];
-      for (const scope of onlyScope === undefined
-        ? Object.keys(scopes)
-        : [onlyScope]) {
-        const policy = definition(scope);
-        if (policy.owner !== "shard" || policy.forget === "never") continue;
-        const visible = yield* visibleShards(scope);
-        const active = yield* activeIndex(scope);
-        const firstVisible = visible[0]?.index ?? 0;
-        const localRows = yield* Effect.forEach(policy.tables, (table) =>
-          db.readTable(table),
-        );
-        const localOwners = new Set(localRows.flat().map((row) => row.ownerId));
-        const indexes = forgottenIndexes(policy, active).filter(
-          (index) =>
-            index >= firstVisible ||
-            localOwners.has(derivedShardOwner(scope, index).id),
-        );
-        for (const index of indexes) {
-          const owner = derivedShardOwner(scope, index);
-          pendingBackgroundOwners.delete(owner.id);
-          usedOwners.get(owner.id)?.();
-          usedOwners.delete(owner.id);
-          const deleted = yield* Effect.result(db.deleteOwner(owner));
-          if (deleted._tag === "Failure") {
-            yield* reconcile("forget");
-            notifyVisibility(
-              new Set([scope, ...forgotten.map((item) => item.scope)]),
-            );
-            return yield* Effect.fail(deleted.failure);
-          }
-          // Advance persisted retention only after Evolu confirms deletion.
-          retain(scope, index + 1);
-          initialized.add(scope);
-          forgotten.push({ scope, index });
-        }
-      }
-      if (forgotten.length > 0) {
-        notifyVisibility(new Set(forgotten.map((item) => item.scope)));
-      }
-      return forgotten;
-    });
-
-  const subscribeWhere = <T extends keyof S & string>(
-    scope: string,
-    filter:
-      | ({
-          readonly table: T;
-          readonly column: keyof S[T] & string;
-          readonly values: ReadonlyArray<string>;
-        } & CopiesWhereOptions)
-      | null,
-    listener: () => void,
-  ): (() => void) => {
-    const unsubscribeVisibility = addScopeVisibilityListener(scope, listener);
-    const unsubscribes = [
-      ...definition(scope).tables.map((table) =>
-        table === filter?.table
-          ? db.subscribeWhere(
-              filter.table,
-              filter.column,
-              filter.values,
-              listener,
-              filter,
-            )
-          : db.subscribe(table, listener),
+  const subTables = <T extends K<S>>(
+    s: string,
+    tables: RO<K<S>>,
+    fn: Cb,
+    f?: WhereF<S, T>,
+  ): Cb => {
+    const uns = [
+      addScopeFn(s, fn),
+      ...tables.map((t) =>
+        t === f?.table
+          ? db.subscribeWhere(f.table, f.column, f.values, fn, f)
+          : db.subscribe(t, fn),
       ),
     ];
-    return () => {
-      unsubscribeVisibility();
-      for (const unsubscribe of unsubscribes) unsubscribe();
-    };
+    return () => uns.forEach((u) => u());
   };
+  const subPtrs = (fn: Cb): Cb => addSub(ptrFns, fn);
 
-  const subscribeTable = <T extends keyof S & string>(
-    scope: string,
-    table: T,
-    listener: () => void,
-  ): (() => void) => {
-    const unsubscribeVisibility = addScopeVisibilityListener(scope, listener);
-    const unsubscribeTable = db.subscribe(table, listener);
-    return () => {
-      unsubscribeVisibility();
-      unsubscribeTable();
-    };
-  };
-
-  const subscribePointers = (listener: () => void): (() => void) => {
-    const notify = () => listener();
-    pointerListeners.add(notify);
-    return () => {
-      pointerListeners.delete(notify);
-    };
-  };
-
-  const followPointers = (
-    onRotated: (rotation: ShardRotation<keyof R & string>) => void,
-  ): (() => void) => {
-    const seen = new Map<string, number>();
-    const check = Effect.gen(function* () {
-      yield* reconcile("pointers");
-      const pointers = yield* readPointers;
-      for (const scope of scopeNames) {
-        if (definition(scope).owner === "app") continue;
-        const index = activeIndexFrom(pointers, scope);
-        const previous = seen.get(scope);
-        seen.set(scope, index);
-        if (previous === undefined || previous === index) continue;
-        onRotated({ scope, index });
-      }
-    });
-    // Checks run one after another so two pointer changes cannot interleave.
-    let queue = Promise.resolve();
-    const enqueue = () => {
-      queue = queue.then(() => Effect.runPromise(check));
-    };
-    enqueue();
-    return subscribePointers(enqueue);
-  };
+  const probeScope = (s: K<R>) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        let top = yield* activeIndex(s);
+        const probe = (i: number) =>
+          traced(
+            Effect.gen(function* () {
+              const o = shardOwner(s, i);
+              yield* Effect.acquireRelease(
+                Effect.sync(() => db.useOwner(o)),
+                (u) => Effect.sync(u),
+              );
+              yield* whenSynced(o.id);
+              return (yield* Effect.forEach(def(s).tables, db.readTable)).some(
+                (l) => l.some((r) => r.ownerId === o.id),
+              );
+            }),
+            (holdsRows, ms): StoreTrace => ({
+              _tag: "RepairProbed",
+              scope: s,
+              index: i,
+              owner: shardOwner(s, i).id,
+              holdsRows,
+              ms,
+            }),
+          );
+        while (yield* probe(top + 1)) top += 1;
+        return yield* lock.withPermits(1)(
+          Effect.gen(function* () {
+            const to = Math.max(top, yield* activeIndex(s));
+            const from = ptrOf(yield* readPointers, s)?.index ?? 0;
+            if (to <= from) return null;
+            yield* movePtr(s, to);
+            return { scope: s, from, to };
+          }),
+        );
+      }),
+    );
 
   return {
     appOwner,
     activeIndex,
     shardOwner,
     visibleShards,
-    rows,
-    copies,
-    copiesOf,
-    copiesOfIds,
-    copiesWhere,
-    oldestWhere,
-    highest,
-    insert: (scope, table, row, options) =>
+    rows: (s, t) =>
+      Effect.map(
+        Effect.timed(Effect.all([visibleShards(s), db.readTable(t)])),
+        ([took, [sh, all]]) => {
+          const t0 = onTrace ? performance.now() : 0;
+          const k = `${sh[0]?.index ?? -1}:${sh[sh.length - 1]?.index ?? -1}:${sh.length}`;
+          let c = liveMemo[t];
+          if (!c || c.s !== s || c.all !== all || c.k !== k) {
+            const merged =
+              sh.length === 1
+                ? all.filter((r) => r.ownerId === sh[0]!.owner.id)
+                : mergeShardRows(all, idxMap(sh));
+            c = liveMemo[t] = {
+              s,
+              all,
+              k,
+              live: merged.filter(isLive),
+              m: merged.length,
+            };
+          }
+          if (onTrace) {
+            const mergeMs = performance.now() - t0;
+            onTrace({
+              _tag: "RowsRead",
+              scope: s,
+              table: t,
+              sqlRows: all.length,
+              merged: c.m,
+              live: c.live.length,
+              mergeMs: Math.round(mergeMs),
+              ms: Math.round(Duration.toMillis(took) + mergeMs),
+            });
+          }
+          return c.live;
+        },
+      ),
+    copies: (s, t) => readVis(s, db.readTable(t)),
+    copiesOf: (s, t, id) => readVis(s, db.readCopies(t, [id])),
+    copiesOfIds: (s, t, ids) => readVis(s, db.readCopies(t, ids)),
+    copiesWhere: (s, t, c, v, o) => readVis(s, db.readCopiesWhere(t, c, v, o)),
+    oldestWhere: (s, t, c, v, by) =>
+      withOwnerIds(s, (ids) => db.readOldest(t, c, v, ids, by)),
+    highest: (s, t, c) => withOwnerIds(s, (ids) => db.readHighest(t, c, ids)),
+    insert: (s, t, r, o) =>
+      writeOne(s, t, "upsert", o?.revive ? { ...r, isDeleted: false } : r),
+    insertRemoved: (s, t, r) =>
+      writeOne(s, t, "update", { ...r, isDeleted: true }),
+    update: (s, t, id, p) =>
+      Effect.flatMap(
+        readNewest(s, t, [id]),
+        ({ sh, active, newest }): Eff<void, Err | RowNotFound> => {
+          const cur = newest.get(id);
+          if (!cur || !isLive(cur))
+            return Effect.fail(new RowNotFound({ scope: s, table: t, id }));
+          retainShards(s, sh);
+          const ms = patchMuts(t, cur, active, p);
+          return ms.length ? db.mutate(ms) : Effect.void;
+        },
+      ),
+    write: (s, t, ws) =>
+      !ws.length
+        ? Effect.void
+        : Effect.flatMap(
+            readNewest(
+              s,
+              t,
+              ws.flatMap((w) => (w.kind === "update" ? [w.id] : [])),
+            ),
+            ({ sh, active, newest }) => {
+              retainShards(s, sh);
+              const here = new Set<string>();
+              const ms: DB.Mutation[] = [];
+              for (const w of ws) {
+                if (w.kind === "insert") {
+                  ms.push(mkMut("upsert", t, active, w.row));
+                  here.add(w.row.id);
+                } else if (here.has(w.id))
+                  ms.push(mkMut("update", t, active, { ...w.patch, id: w.id }));
+                else {
+                  const cur = newest.get(w.id);
+                  const p =
+                    cur && isLive(cur)
+                      ? patchMuts(t, cur, active, w.patch)
+                      : [];
+                  if (p.length) {
+                    ms.push(...p);
+                    here.add(w.id);
+                  }
+                }
+              }
+              return ms.length ? db.mutate(ms) : Effect.void;
+            },
+          ),
+    remove: (s, t, id) =>
+      Effect.flatMap(
+        readNewest(s, t, [id]),
+        ({ newest }): Eff<void, Err | RowNotFound> => {
+          const cur = newest.get(id);
+          if (!cur)
+            return Effect.fail(new RowNotFound({ scope: s, table: t, id }));
+          return isLive(cur)
+            ? mut("update", t, ownerOf(cur.ownerId), { id, isDeleted: true })
+            : Effect.void;
+        },
+      ),
+    ingest: (s, t, incoming) =>
       Effect.gen(function* () {
-        yield* beforeWrite;
-        const shards = yield* visibleShards(scope);
-        retainForShards(scope, shards);
-        const owner = activeOwnerOf(scope, shards);
-        yield* upsertInto(
-          table,
-          owner,
-          options?.revive === true ? { ...row, isDeleted: false } : row,
+        if (!incoming.length) return { ingested: 0 };
+        yield* whenHyd;
+        const sh = yield* visibleShards(s);
+        for (const x of sh) yield* whenSynced(x.owner.id);
+        const known = new Map(
+          mergeShardRows(yield* db.readTable(t), idxMap(sh)).map((r) => [
+            r.id,
+            r,
+          ]),
+        );
+        const fresh = incoming.filter((r) => {
+          const prev = known.get(r.id);
+          return (
+            isLive(r) &&
+            (!prev || (isLive(prev) && prev.updatedAt < r.updatedAt))
+          );
+        });
+        if (!fresh.length) return { ingested: 0 };
+        retainShards(s, yield* visibleShards(s));
+        const d = def(s);
+        const rule = d.owner === "shard" ? d.rotation : null;
+        let owner = shardOwner(s, yield* activeIndex(s));
+        const flush = (rows: RO<DB.Row<DB.Columns>>) =>
+          rows.length
+            ? db.mutate(rows.map((r) => mkMut("upsert", t, owner, colsOf(r))))
+            : Effect.void;
+        let { mutations, bytes } = rule
+          ? yield* db.ownerUsage(owner.id)
+          : { mutations: 0, bytes: 0 };
+        let chunk: Array<DB.Row<DB.Columns>> = [];
+        for (const row of fresh) {
+          const size = rule ? rowBytes(row) : 0;
+          while (
+            rule &&
+            mutations > 0 &&
+            (mutations + 1 > rule.maxMutations || bytes + size > rule.maxBytes)
+          ) {
+            yield* flush(chunk);
+            chunk = [];
+            owner = shardOwner(
+              s,
+              yield* rotate(s).pipe(
+                Effect.catchTag("UnknownScope", (e) => Effect.die(e)),
+              ),
+            );
+            ({ mutations, bytes } = yield* db.ownerUsage(owner.id));
+          }
+          chunk.push(row);
+          mutations += 1;
+          bytes += size;
+        }
+        yield* flush(chunk);
+        return { ingested: fresh.length };
+      }),
+    foreignRows: (t, o) =>
+      Effect.map(db.readTable(t), (all) => all.filter((r) => r.ownerId === o)),
+    rotate,
+    maybeRotate: (s) =>
+      Effect.gen(function* () {
+        const d = def(s);
+        if (d.owner === "app" || !d.rotation)
+          return { rotated: false, reason: "fixed" };
+        const active = shardOwner(s, yield* activeIndex(s));
+        const u = yield* traced(
+          db.ownerUsage(active.id),
+          (_, ms): StoreTrace => ({
+            _tag: "UsageRead",
+            scope: s,
+            owner: active.id,
+            ms,
+          }),
+        );
+        if (
+          u.bytes < d.rotation.maxBytes &&
+          u.mutations < d.rotation.maxMutations
+        )
+          return { rotated: false, reason: "belowThreshold" };
+        const now = yield* Clock.currentTimeMillis;
+        const recent = [
+          ptrOf(yield* readPointers, s)?.rotatedAtMs,
+          localRot.get(s),
+        ].some(
+          (at) => typeof at === "number" && now - at < d.rotation!.cooldownMs,
+        );
+        if (recent || rotNow.has(s))
+          return { rotated: false, reason: "cooldown" };
+        rotNow.add(s);
+        return yield* Effect.ensuring(
+          Effect.map(
+            rotate(s),
+            (index): RotationOutcome => ({ rotated: true, index }),
+          ),
+          Effect.sync(() => rotNow.delete(s)),
         );
       }),
-    insertRemoved: (scope, table, row) =>
-      Effect.gen(function* () {
-        yield* beforeWrite;
-        const shards = yield* visibleShards(scope);
-        retainForShards(scope, shards);
-        const owner = activeOwnerOf(scope, shards);
-        // An update of an unknown row creates it, without the insert's required columns.
-        yield* db.mutate([
-          {
-            kind: "update",
-            table,
-            owner,
-            row: { ...row, isDeleted: true },
-          },
-        ]);
-      }),
-    update,
-    write,
-    remove,
-    ingest,
-    foreignRows: (table, ownerId) =>
-      Effect.map(db.readTable(table), (all) =>
-        all.filter((row) => row.ownerId === ownerId),
+    syncOwners: () =>
+      Effect.map(perScopeShards(), (p) => selectOwners(p, false)),
+    hydrationOwners: () =>
+      Effect.map(perScopeShards(), (p) => selectOwners(p, true)),
+    subscribedOwners: () => [...used.keys()],
+    reconcileSync: () => reconcile("start"),
+    hydrated: checkHyd,
+    subscribeHydration: subHyd,
+    repairPointers: () =>
+      Effect.andThen(
+        whenHyd,
+        Effect.suspend(() => {
+          onTrace?.({ _tag: "RepairStarted" });
+          return Effect.map(
+            traced(
+              Effect.forEach(scopeNames.filter(isRot), probeScope, {
+                concurrency: "unbounded",
+              }),
+              (all, ms): StoreTrace => ({
+                _tag: "RepairFinished",
+                moved: all.filter((r) => r !== null).length,
+                ms,
+              }),
+            ),
+            (all) => all.filter((r) => r !== null),
+          );
+        }),
       ),
-    rotate,
-    maybeRotate,
-    syncOwners,
-    hydrationOwners,
-    subscribedOwners,
-    reconcileSync,
-    hydrated: checkHydration,
-    subscribeHydration,
-    repairPointers,
-    forget,
-    subscribe: (scope, listener) => subscribeWhere(scope, null, listener),
-    subscribeTable,
-    subscribeWhere,
-    subscribePointers,
-    followPointers,
+    forget: (only) =>
+      Effect.gen(function* () {
+        const out: ForgottenShard[] = [];
+        for (const s of only === undefined ? scopeNames : [only]) {
+          const d = def(s);
+          if (d.owner !== "shard" || d.forget === "never") continue;
+          const [vis, active, tables] = yield* Effect.all([
+            visibleShards(s),
+            activeIndex(s),
+            Effect.forEach(d.tables, db.readTable),
+          ]);
+          const local = new Set(tables.flat().map((r) => r.ownerId));
+          for (const index of Sc.forgottenIndexes(d, active).filter(
+            (i) => i >= (vis[0]?.index ?? 0) || local.has(derived(s, i).id),
+          )) {
+            const owner = derived(s, index);
+            dropUsed(owner.id);
+            const del = yield* Effect.result(db.deleteOwner(owner));
+            if (del._tag === "Failure") {
+              yield* reconcile("forget");
+              notifyVis(new Set([s, ...out.map((f) => f.scope)]));
+              return yield* Effect.fail(del.failure);
+            }
+            retain(s, index + 1);
+            initScopes.add(s);
+            out.push({ scope: s, index });
+          }
+        }
+        if (out.length) notifyVis(new Set(out.map((f) => f.scope)));
+        return out;
+      }),
+    subscribe: (s, fn) => subTables(s, def(s).tables, fn),
+    subscribeTable: (s, t, fn) => subTables(s, [t], fn),
+    subscribeWhere: (s, f, fn) => subTables(s, def(s).tables, fn, f),
+    subscribePointers: subPtrs,
+    followPointers: (onRot) => {
+      const seen = new Map<string, number>();
+      const enqueue = serial(() =>
+        Effect.runPromise(
+          Effect.andThen(
+            reconcile("pointers"),
+            Effect.map(readPointers, (ptrs) => {
+              for (const s of scopeNames) {
+                if (def(s).owner === "app") continue;
+                const index = activeOf(ptrs, s);
+                const prev = seen.get(s);
+                seen.set(s, index);
+                if (prev !== undefined && prev !== index)
+                  onRot({ scope: s, index });
+              }
+            }),
+          ),
+        ),
+      );
+      enqueue();
+      return subPtrs(enqueue);
+    },
   };
 };

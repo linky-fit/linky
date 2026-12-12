@@ -1,1250 +1,793 @@
-import type {
-  MeltProofsResponse,
-  MeltQuoteBolt11Response,
-  SendResponse,
-} from "@cashu/cashu-ts";
-import { Context, Duration, Effect, Layer, Result, Schema } from "effect";
-import {
-  EnvelopeNotFound,
-  InsufficientFunds,
-  MintRejected,
-  MintUnreachable,
-  MaxTotalExceeded,
-  PaymentFailed,
-  PaymentPending,
-  QuoteExpired,
-} from "../domain/errors";
-import type { CounterLockTimeout } from "../domain/errors";
-import { Amount, NonNegativeAmount, UnixSeconds } from "../domain/primitives";
-import type {
-  Bolt11Invoice,
-  MintUrl,
-  QuoteId,
-  TokenText,
-} from "../domain/primitives";
-import type { EnvelopeMeltDraft, EnvelopeMeltError } from "../envelope/domain";
-import { firstEnvelopeSecret } from "../envelope/internal/derivation";
-import {
-  closeIfSpent,
-  envelopeOfMelt,
-  heldRowsOf,
-  loadEnvelope,
-  returnToEnvelope,
-  storedRowsOf,
-  withEnvelopeLease,
-} from "../envelope/internal/envelopes";
-import type { MeltOfEnvelope } from "../envelope/internal/envelopes";
-import { Inspector } from "../inspector/Inspector";
-import { cashuAmountToNumber } from "../internal/cashuAmounts";
-import { recoverFromCollision } from "../internal/collisionRecovery";
-import { errorMessage } from "../internal/errorMessage";
-import {
-  advanceCounterTo,
-  readCounter,
-  withCounterLock,
-} from "../internal/counters";
-import type { CounterScope } from "../internal/counters";
-import type { KeyLeaseOptions } from "../internal/lease";
-import { LeaseLockTimeout, withKeyLease } from "../internal/lease";
-import { inspectOperation } from "../internal/operations";
-import { isRecoverableOutputCollision } from "../internal/outputCollisions";
-import {
-  domainToNewProofs,
-  bookProofs,
-  proofsAt,
-  setProofState,
-  knownSecretsOf,
-  toDomainProof,
-  toNewProofs,
-  totalAmount,
-} from "../internal/proofs";
-import { checkProofStates, unspentProofs } from "../internal/proofStates";
-import { pollUntil } from "../internal/poll";
-import { decodeQuoteId, emitQuoteState } from "../internal/quotes";
-import {
-  malformedSwapProofs,
-  selectSpendableProofs,
-  settleSwap,
-  swapProofsForAmount,
-} from "../internal/spend";
-import type { SpendContext, SpendSelection } from "../internal/spend";
-import { nowSeconds } from "../internal/time";
-import { sat } from "../internal/units";
-import {
-  feeInclusiveTotal,
-  inputFeeForProofs,
-} from "../mint/internal/keysetFees";
-import {
-  boundKeysetId,
-  classifyMintError,
-  WalletInstances,
-} from "../mint/internal/WalletInstances";
-import type { LoadedWallet } from "../mint/internal/WalletInstances";
-import { CashuSeed } from "../ports/CashuSeed";
-import { KeyValueStore } from "../ports/KeyValueStore";
-import { OperationStore } from "../ports/OperationStore";
-import { ProofStore } from "../ports/ProofStore";
-import type { StoredOperation } from "../ports/OperationStore";
-import type { StoredProof } from "../ports/ProofStore";
-import type { Proof } from "../token/domain";
-import { toDomainProofs } from "../token/internal/cashuProofs";
-import { MeltCost, MeltQuote, MeltReceipt, MeltResumeResult } from "./domain";
-import type { MeltDraft, MeltError } from "./domain";
-import { blankOutputCount } from "./internal/blankOutputs";
-import { meltRecords } from "./internal/meltRecords";
-import type { PendingMelt } from "./internal/meltRecords";
+import type { MeltQuoteBolt11Response, SendResponse } from "@cashu/cashu-ts";
+import { Context, Duration, Effect, Layer, Result, Schema as S } from "effect";
+import * as D from "../domain";
+import * as Env from "../envelope/Envelope";
+import * as Core from "../internal/core";
+import * as Quotes from "../internal/quotes";
+import * as Spend from "../internal/spend";
+import * as Mints from "../mint/Mints";
+import { CashuSeed, type StoredOperation, type StoredProof } from "../ports";
+import { toDomainProofs, type Proof } from "../token/codec";
 
-const MAX_MELT_ATTEMPTS = 5;
-/**
- * Blind advance past a collision the NUT-09 probe cannot locate: orphaned
- * *unsigned* blanks at the mint (NUT 11004) never restore, so the jump must
- * clear a whole run of them, not just this melt's own blank range.
- */
-const MELT_COLLISION_FALLBACK_BUMP = 64;
-/** Bounded wait for a PENDING Lightning payment before handing off to resume. */
-const PENDING_POLL_ATTEMPTS = 6;
-const PENDING_POLL_INTERVAL = Duration.millis(500);
-/** One unresponsive mint must not hold up the melts after it in a resume pass. */
-const MINT_READ_TIMEOUT = Duration.seconds(30);
-/**
- * The mint answers UNPAID until the melt request reaches it, and the record
- * syncs to other devices before that, so a resume releases the inputs on
- * UNPAID only once the record is older than this.
- */
-const UNPAID_GRACE_SECONDS = 120;
-const MELT_LOCK_KEY_PREFIX = "linkshu.meltLock.";
-
-const decodeAmount = Schema.decodeUnknownOption(Amount);
-const decodeReserve = Schema.decodeUnknownOption(NonNegativeAmount);
-const decodeExpiry = Schema.decodeUnknownOption(UnixSeconds);
-const decodeQuoteState = Schema.decodeUnknownOption(
-  Schema.Literals(["UNPAID", "PENDING", "PAID"]),
+export class MeltDraft extends S.Class<MeltDraft>("MeltDraft")({
+  mint: D.MintUrl,
+  invoice: D.Bolt11Invoice,
+  quoteId: S.optional(D.QuoteId),
+  amount: S.optional(D.Amount),
+  maxTotal: S.optional(D.Amount),
+}) {}
+export class MeltQuote extends S.Class<MeltQuote>("MeltQuote")({
+  quoteId: D.QuoteId,
+  mint: D.MintUrl,
+  amount: D.Amount,
+  feeReserve: D.NonNegativeAmount,
+  expiresAt: S.NullOr(D.UnixSeconds),
+}) {}
+export class MeltReceipt extends S.Class<MeltReceipt>("MeltReceipt")({
+  mint: D.MintUrl,
+  quoteId: D.QuoteId,
+  paidAmount: D.Amount,
+  feeReserve: D.NonNegativeAmount,
+  feePaid: D.NonNegativeAmount,
+  changeAmount: D.NonNegativeAmount,
+  swapFee: D.NonNegativeAmount.pipe(
+    S.withDecodingDefaultType(Effect.succeed(D.NonNegativeAmount.make(0))),
+    S.withConstructorDefault(Effect.succeed(D.NonNegativeAmount.make(0))),
+  ),
+}) {}
+export class MeltCost extends S.Class<MeltCost>("MeltCost")({
+  quote: MeltQuote,
+  inputFee: D.NonNegativeAmount,
+  maxTotal: D.Amount,
+}) {}
+export class MeltResumeResult extends S.Class<MeltResumeResult>(
+  "MeltResumeResult",
+)({
+  quoteId: D.QuoteId,
+  mint: D.MintUrl,
+  operationId: D.OperationId,
+  amount: D.Amount,
+  status: S.Literals(["paid", "unpaid", "pending", "unresolved"]),
+  receipt: S.NullOr(MeltReceipt),
+}) {}
+export const MeltError = S.Union([
+  D.InsufficientFunds,
+  D.MaxTotalExceeded,
+  D.MintUnreachable,
+  D.MintRejected,
+  D.PaymentFailed,
+  D.PaymentPending,
+  D.QuoteExpired,
+  D.CounterLockTimeout,
+]);
+export type MeltError = typeof MeltError.Type;
+export class EnvelopeMeltDraft extends S.Class<EnvelopeMeltDraft>(
+  "EnvelopeMeltDraft",
+)({
+  mint: D.MintUrl,
+  key: D.EnvelopeKey,
+  invoice: D.Bolt11Invoice,
+  quoteId: S.optional(D.QuoteId),
+}) {}
+export const EnvelopeMeltError = S.Union([
+  MeltError,
+  D.EnvelopeNotFound,
+  D.EnvelopeBusy,
+]);
+export type EnvelopeMeltError = typeof EnvelopeMeltError.Type;
+// Mirrors cashu-ts prepareMelt NUT-08 blank output count so counters advance before response.
+export const blankOutputCount = (excess: number): number => {
+  const v = Number.isFinite(excess) && excess > 0 ? Math.trunc(excess) : 0;
+  return v <= 0 ? 0 : Math.max(0, Math.ceil(Math.log2(v)) || 1);
+};
+const POLL = Duration.millis(500);
+const TIMEOUT = Duration.seconds(30);
+// Mint reports UNPAID until the melt request arrives; guard synced records.
+const UNPAID_GRACE = 120;
+const decAmt = S.decodeUnknownOption(D.Amount);
+const decRes = S.decodeUnknownOption(D.NonNegativeAmount);
+const decExp = S.decodeUnknownOption(D.UnixSeconds);
+const decState = S.decodeUnknownOption(
+  S.Literals(["UNPAID", "PENDING", "PAID"]),
 );
-
-type QuoteState = "UNPAID" | "PENDING" | "PAID" | null;
-
-/** Serialized onto a melt record the mint rejected. */
-const encodeMeltError = Schema.encodeSync(
-  Schema.fromJsonString(Schema.Union([MintRejected, MintUnreachable])),
+type QState = "UNPAID" | "PENDING" | "PAID" | null;
+const encErr = S.encodeSync(
+  S.fromJsonString(S.Union([D.MintRejected, D.MintUnreachable])),
 );
-
 const toMeltQuote = (
-  mint: MintUrl,
+  mint: D.MintUrl,
   raw: MeltQuoteBolt11Response,
-): Effect.Effect<MeltQuote, MintRejected> => {
-  const quoteId = decodeQuoteId(raw.quote);
-  const amount = decodeAmount(cashuAmountToNumber(raw.amount));
-  const feeReserve = decodeReserve(cashuAmountToNumber(raw.fee_reserve));
-  if (
-    quoteId._tag === "None" ||
-    amount._tag === "None" ||
-    feeReserve._tag === "None"
-  ) {
+): Effect.Effect<MeltQuote, D.MintRejected> => {
+  const qid = Quotes.decodeQuoteId(raw.quote);
+  const amt = decAmt(Core.cashuAmountToNumber(raw.amount));
+  const res = decRes(Core.cashuAmountToNumber(raw.fee_reserve));
+  if (qid._tag === "None" || amt._tag === "None" || res._tag === "None")
     return Effect.fail(
-      new MintRejected({
-        mint,
-        code: null,
-        detail: "mint returned a malformed melt quote",
-      }),
+      Mints.mintRejected(mint, "mint returned a malformed melt quote"),
     );
-  }
-  const expiry = decodeExpiry(raw.expiry);
+  const exp = decExp(raw.expiry);
   return Effect.succeed(
     new MeltQuote({
-      quoteId: quoteId.value,
+      quoteId: qid.value,
       mint,
-      amount: amount.value,
-      feeReserve: feeReserve.value,
-      expiresAt: expiry._tag === "Some" ? expiry.value : null,
+      amount: amt.value,
+      feeReserve: res.value,
+      expiresAt: exp._tag === "Some" ? exp.value : null,
     }),
   );
 };
-
-/** Runtime-validated quote state; anything unrecognized reads as unknown. */
-const quoteStateOf = (raw: MeltQuoteBolt11Response): QuoteState => {
-  const decoded = decodeQuoteState(
+const stateOf = (raw: MeltQuoteBolt11Response): QState => {
+  const d = decState(
     typeof raw.state === "string" ? raw.state.trim().toUpperCase() : raw.state,
   );
-  return decoded._tag === "Some" ? decoded.value : null;
+  return d._tag === "Some" ? d.value : null;
 };
-
-/** Held while this context pays or resumes the quote, so no other does it at once. */
-const meltLockKey = (quote: {
-  readonly mint: MintUrl;
-  readonly quoteId: QuoteId;
-}): string =>
-  MELT_LOCK_KEY_PREFIX +
-  [quote.mint, quote.quoteId].map(encodeURIComponent).join(".");
-
-const counterScopeOf = (pending: PendingMelt): CounterScope => ({
-  mint: pending.mint,
-  unit: pending.unit,
-  keysetId: pending.keysetId,
-});
-
-/** Another device can sync a pending record before the attempt naming its blank slot. */
-const changeSlotKnown = (pending: PendingMelt): boolean =>
-  pending.counter !== null ||
-  blankOutputCount(pending.inputsTotal - pending.amount) === 0;
-
-/** Bounds a read-only mint call, so interrupting it never cuts a local write short. */
-const boundedRead =
-  (mint: MintUrl) =>
-  <A, E, R>(
-    read: Effect.Effect<A, E, R>,
-  ): Effect.Effect<A, E | MintUnreachable, R> =>
-    Effect.timeoutOrElse(read, {
-      duration: MINT_READ_TIMEOUT,
-      orElse: () =>
-        Effect.fail(
-          new MintUnreachable({
-            mint,
-            detail: "the mint did not answer in time",
-          }),
-        ),
-    });
-
-const paymentPendingOf = (pending: PendingMelt): PaymentPending =>
-  new PaymentPending({
-    mint: pending.mint,
-    quoteId: pending.quoteId,
-    operationId: pending.id,
-    amount: pending.amount,
+const lockKey = (q: {
+  readonly mint: D.MintUrl;
+  readonly quoteId: D.QuoteId;
+}) =>
+  "linkshu.meltLock." + [q.mint, q.quoteId].map(encodeURIComponent).join(".");
+const pendingOf = (p: Quotes.PendingMelt) =>
+  new D.PaymentPending({
+    mint: p.mint,
+    quoteId: p.quoteId,
+    operationId: p.id,
+    amount: p.amount,
   });
-
-/** Everything the post-swap melt steps need to settle one payment. */
-interface MeltExecution {
-  readonly wallet: LoadedWallet;
-  readonly raw: MeltQuoteBolt11Response;
-  readonly inputs: ReadonlyArray<Proof>;
-  readonly pending: PendingMelt;
-}
-
-/** Fresh melt inputs swapped out of the balance, not yet booked. */
-interface FundedInputs {
-  readonly spendContext: SpendContext;
+type Target = {
+  readonly mint: D.MintUrl;
+  readonly invoice: D.Bolt11Invoice;
+  readonly quoteId?: D.QuoteId | undefined;
+  readonly amount?: D.Amount | undefined;
+};
+type Funded = {
+  readonly spendCtx: Spend.SpendContext;
   readonly spendable: ReadonlyArray<StoredProof>;
   readonly swapped: SendResponse;
   readonly inputs: ReadonlyArray<Proof>;
-}
-
-/** What `melt` and `meltEnvelope` pay: an invoice at a mint, maybe already quoted. */
-interface MeltTarget {
-  readonly mint: MintUrl;
-  readonly invoice: Bolt11Invoice;
-  readonly quoteId?: QuoteId | undefined;
-  /** The amount an amountless invoice is paid with. */
-  readonly amount?: Amount | undefined;
-}
-
-/**
- * Paying a bolt11 invoice from the wallet: quote, swap `amount + feeReserve`
- * out (fee-inclusive), melt, and account NUT-08 blank outputs by advancing
- * the deterministic counter past the full blank range — not just the change
- * actually returned — so orphaned blind signatures at the mint can never
- * collide with later derivations. Change and any post-swap remainder are
- * persisted as `available` proofs before the receipt resolves; a failure
- * after the swap loses no funds. A melt the mint has not settled leaves a
- * `melt` operation `held` over its inputs, and `resumePending` finishes it.
- * An envelope's proofs that a melt did not spend go back to the envelope.
- */
-export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
-  make: Effect.gen(function* () {
-    const kv = yield* KeyValueStore;
-    const proofStore = yield* ProofStore;
-    const operationStore = yield* OperationStore;
-    const instances = yield* WalletInstances;
-    const inspector = yield* Inspector.orNoop;
-    const { bip39Seed } = yield* CashuSeed;
-    const ctx = { proofStore, inspector };
-    const envelopeCtx = { proofStore, operationStore, inspector };
-    const records = meltRecords({ kv, operationStore, inspector });
-
-    const createQuoteAt = (
-      wallet: LoadedWallet,
-      draft: MeltTarget,
-    ): Effect.Effect<
-      { raw: MeltQuoteBolt11Response; quote: MeltQuote },
-      MintUnreachable | MintRejected
-    > =>
-      Effect.gen(function* () {
-        const raw = yield* Effect.tryPromise({
-          try: () =>
-            draft.amount === undefined
-              ? wallet.createMeltQuoteBolt11(draft.invoice)
-              : wallet.createMeltQuoteBolt11(
-                  draft.invoice,
-                  draft.amount * 1000,
-                ),
-          catch: (error) => classifyMintError(draft.mint, error),
-        });
-        const quote = yield* toMeltQuote(draft.mint, raw);
-        if (draft.amount !== undefined && quote.amount !== draft.amount)
-          return yield* new MintRejected({
-            mint: draft.mint,
-            code: null,
-            detail: "melt quote does not match the requested amount",
-          });
-        emitQuoteState(inspector, "melt", quote, raw.state);
-        return { raw, quote };
-      });
-
-    const checkQuote = (
-      wallet: LoadedWallet,
-      quote: { readonly quoteId: QuoteId; readonly mint: MintUrl },
-    ): Effect.Effect<MeltQuoteBolt11Response, MintUnreachable | MintRejected> =>
-      Effect.tryPromise({
-        try: () => wallet.checkMeltQuoteBolt11(quote.quoteId),
-        catch: (error) => classifyMintError(quote.mint, error),
-      });
-
-    const heldInputs = (
-      pending: PendingMelt,
-    ): Effect.Effect<ReadonlyArray<StoredProof>> =>
-      Effect.map(proofStore.findByOperation(pending.id), (proofs) =>
-        proofs.filter((proof) => proof.state === "held"),
+};
+const makeMelt = Effect.gen(function* () {
+  const deps = yield* Mints.walletDeps;
+  const { kv, proofStore, operationStore, instances, inspector } = deps;
+  const { bip39Seed } = yield* CashuSeed;
+  const records = Quotes.meltRecords(deps);
+  const emit = (
+    q: { readonly quoteId: D.QuoteId; readonly mint: D.MintUrl },
+    s: string,
+  ) => Quotes.emitQuoteState(inspector, "melt", q, s);
+  const checkQ = (
+    w: Mints.LoadedWallet,
+    q: { readonly quoteId: D.QuoteId; readonly mint: D.MintUrl },
+  ) => Mints.mintCall(q.mint, () => w.checkMeltQuoteBolt11(q.quoteId));
+  const heldOf = (p: Quotes.PendingMelt) =>
+    Effect.map(proofStore.findByOperation(p.id), (ps) =>
+      ps.filter((x) => x.state === "held"),
+    );
+  const returnIns = (
+    m: Env.MeltOfEnvelope,
+    ins: ReadonlyArray<StoredProof>,
+    reason: string,
+  ) =>
+    Effect.flatMap(Env.returnToEnvelope(deps, m, ins, reason), (r) =>
+      Core.setProofState(deps, r, "available", reason, null),
+    );
+  const releaseIns = (
+    p: Quotes.PendingMelt,
+    st: "unpaid" | "failed",
+    reason: string,
+    err?: string,
+  ) =>
+    Effect.andThen(
+      Effect.flatMap(heldOf(p), (ins) => returnIns(p, ins, reason)),
+      records.settle(p, st, err),
+    );
+  const createQuoteAt = (w: Mints.LoadedWallet, t: Target) =>
+    Effect.gen(function* () {
+      const raw = yield* Mints.mintCall(t.mint, () =>
+        t.amount === undefined
+          ? w.createMeltQuoteBolt11(t.invoice)
+          : w.createMeltQuoteBolt11(t.invoice, t.amount * 1000),
       );
-
-    /** Inputs of a melt the mint did not execute: back to their envelope or the balance. */
-    const returnInputs = (
-      melt: MeltOfEnvelope,
-      inputs: ReadonlyArray<StoredProof>,
-      reason: string,
-    ): Effect.Effect<void, MintRejected> =>
-      Effect.gen(function* () {
-        const rest = yield* returnToEnvelope(envelopeCtx, melt, inputs, reason);
-        yield* setProofState(ctx, rest, "available", reason, null);
-      });
-
-    /**
-     * The mint never executed (or reversed) the melt: the inputs return to
-     * their envelope or the balance, and the record is closed.
-     */
-    const releaseInputs = (
-      pending: PendingMelt,
-      status: "unpaid" | "failed",
-      reason: string,
-      error?: string,
-    ): Effect.Effect<void, MintRejected> =>
-      Effect.gen(function* () {
-        yield* returnInputs(pending, yield* heldInputs(pending), reason);
-        yield* records.settle(pending, status, error);
-      });
-
-    /** Inputs of a closed melt follow its outcome: spent when it paid, else returned. */
-    const settleClosedInputs = (
-      melt: StoredOperation,
-      inputs: ReadonlyArray<StoredProof>,
-    ): Effect.Effect<void, MintRejected> =>
-      melt.status === "paid"
-        ? setProofState(ctx, inputs, "spent", "melt-late-input")
-        : returnInputs(
-            { mint: melt.mint, envelope: melt.tokenText },
-            inputs,
-            "melt-late-input",
-          );
-
-    /**
-     * Proofs still `held` under a closed melt: they synced in after the
-     * melt settled, here or on another device.
-     */
-    const lateInputs = Effect.gen(function* () {
-      const closed = new Map(
-        (yield* operationStore.loadAll)
-          .filter(
-            (operation) =>
-              operation.kind === "melt" && operation.status !== "pending",
-          )
-          .map((operation) => [operation.id, operation]),
-      );
-      const late = new Map<StoredOperation, StoredProof[]>();
-      for (const proof of yield* proofStore.loadUnspent) {
-        const melt =
-          proof.state === "held" && proof.operationId !== null
-            ? closed.get(proof.operationId)
-            : undefined;
-        if (melt !== undefined)
-          late.set(melt, [...(late.get(melt) ?? []), proof]);
-      }
-      return late;
+      const q = yield* toMeltQuote(t.mint, raw);
+      if (t.amount !== undefined && q.amount !== t.amount)
+        return yield* Mints.mintRejected(
+          t.mint,
+          "melt quote does not match the requested amount",
+        );
+      emit(q, raw.state);
+      return { raw, quote: q };
     });
-
-    /**
-     * Re-derives the melt's blank range via NUT-09 when the change proofs did
-     * not arrive with the response (deferred change, lost response, resume).
-     * Only proofs the mint explicitly reports unspent and that the inventory
-     * does not hold count, so a crash between persisting change and closing
-     * the record cannot import it twice.
-     */
-    const reclaimBlankChange = (
-      wallet: LoadedWallet,
-      pending: PendingMelt,
-    ): Effect.Effect<ReadonlyArray<Proof>, MintUnreachable | MintRejected> =>
-      Effect.gen(function* () {
-        const blanks = blankOutputCount(pending.inputsTotal - pending.amount);
-        const blankStart = pending.counter;
-        if (blankStart === null || blanks === 0) return [];
-        const restored = yield* Effect.tryPromise({
-          try: () =>
-            wallet.restore(blankStart, blanks, { keysetId: pending.keysetId }),
-          catch: (error) => classifyMintError(pending.mint, error),
-        });
-        const proofs = toDomainProofs(restored.proofs);
-        if (proofs === null) {
-          return yield* new MintRejected({
-            mint: pending.mint,
-            code: null,
-            detail: "mint returned malformed proofs from the change reclaim",
-          });
-        }
-        const known = yield* knownSecretsOf(proofStore, proofs);
-        const unstored = proofs.filter((proof) => !known.has(proof.secret));
-        const states = yield* checkProofStates(wallet, pending.mint, unstored);
-        return unspentProofs(unstored, states);
-      });
-
-    /**
-     * The payment settled: NUT-08 change becomes `available` in the same
-     * write that marks the held inputs `spent`, then the record closes, so
-     * the funds are never outside the store; the actual fee is what the inputs lost beyond
-     * invoice + change.
-     */
-    const finishPaid = (
-      pending: PendingMelt,
-      change: ReadonlyArray<Proof>,
-    ): Effect.Effect<MeltReceipt, MintRejected> =>
-      Effect.gen(function* () {
-        const changeAmount = totalAmount(change);
-        const feePaid = pending.inputsTotal - pending.amount - changeAmount;
-        if (feePaid < 0) {
-          return yield* new MintRejected({
-            mint: pending.mint,
-            code: null,
-            detail: "mint returned more change than the melt inputs held",
-          });
-        }
-        const inputs = yield* heldInputs(pending);
-        // A concurrent restore may already have imported these change proofs.
-        const known = yield* knownSecretsOf(proofStore, change);
-        const freshChange = change.filter((proof) => !known.has(proof.secret));
-        yield* bookProofs(
-          ctx,
-          [
-            {
-              proofs: domainToNewProofs(
-                freshChange,
-                pending.mint,
-                pending.unit,
-                "available",
-                null,
-              ),
-              reason: "melt-change",
-            },
-          ],
-          [{ proofs: inputs, state: "spent", reason: "melt-paid" }],
-        );
-        const envelope = yield* envelopeOfMelt(envelopeCtx, pending, inputs);
-        if (envelope !== null) {
-          yield* closeIfSpent(envelopeCtx, envelope, "melt-paid");
-        }
-        yield* records.settle(pending, "paid");
-        return new MeltReceipt({
-          mint: pending.mint,
-          quoteId: pending.quoteId,
-          paidAmount: pending.amount,
-          feeReserve: pending.feeReserve,
-          feePaid: NonNegativeAmount.make(feePaid),
-          changeAmount: NonNegativeAmount.make(changeAmount),
-        });
-      });
-
-    /**
-     * The one decision every post-request path shares: PAID finishes the
-     * melt (change via NUT-09), UNPAID hands the inputs back, and anything
-     * else leaves the inputs `held` under the record for `resumePending`.
-     */
-    const settleQuoteState = (
-      wallet: LoadedWallet,
-      pending: PendingMelt,
-      state: QuoteState,
-    ): Effect.Effect<MeltReceipt, MeltError> =>
-      Effect.gen(function* () {
-        if (state === "PAID" && !changeSlotKnown(pending)) {
-          return yield* Effect.fail(paymentPendingOf(pending));
-        }
-        if (state === "PAID") {
-          const change = yield* reclaimBlankChange(wallet, pending);
-          return yield* finishPaid(pending, change);
-        }
-        if (state === "UNPAID") {
-          yield* releaseInputs(pending, "unpaid", "melt-unpaid");
-          return yield* new PaymentFailed({
-            mint: pending.mint,
-            quoteId: pending.quoteId,
-            detail: "the lightning payment failed at the mint",
-          });
-        }
-        return yield* Effect.fail(paymentPendingOf(pending));
-      });
-
-    /**
-     * A quote check with no melt answer behind it: the mint answers UNPAID
-     * until the melt request reaches it, so a young UNPAID keeps the inputs held.
-     */
-    const settleCheckedState = (
-      wallet: LoadedWallet,
-      pending: PendingMelt,
-      state: QuoteState,
-    ): Effect.Effect<MeltReceipt, MeltError> =>
-      Effect.gen(function* () {
-        const young =
-          (yield* nowSeconds) - pending.createdAt < UNPAID_GRACE_SECONDS;
-        if (state === "UNPAID" && young) {
-          return yield* Effect.fail(paymentPendingOf(pending));
-        }
-        return yield* settleQuoteState(wallet, pending, state);
-      });
-
-    /** Bounded wait on a PENDING payment; the record outlives the wait. */
-    const awaitPendingSettlement = (
-      exec: MeltExecution,
-    ): Effect.Effect<MeltReceipt, MeltError> =>
-      Effect.gen(function* () {
-        let lastState: QuoteState = "PENDING";
-        // A missed poll is no information; the bounded poll decides.
-        const pollState = Effect.map(
-          Effect.result(checkQuote(exec.wallet, exec.pending)),
-          Result.match({
-            onFailure: (): QuoteState => null,
-            onSuccess: (checked) => {
-              const state = quoteStateOf(checked);
-              if (state !== null && state !== lastState) {
-                lastState = state;
-                emitQuoteState(inspector, "melt", exec.pending, state);
-              }
-              return state;
-            },
-          }),
-        );
-        yield* Effect.sleep(PENDING_POLL_INTERVAL);
-        const state = yield* pollUntil(pollState, {
-          attempts: PENDING_POLL_ATTEMPTS,
-          interval: PENDING_POLL_INTERVAL,
-          settled: (state) => state === "PAID" || state === "UNPAID",
-        });
-        return yield* settleQuoteState(exec.wallet, exec.pending, state);
-      });
-
-    const settleMeltResponse = (
-      exec: MeltExecution,
-      response: MeltProofsResponse<MeltQuoteBolt11Response>,
-    ): Effect.Effect<MeltReceipt, MeltError> =>
-      Effect.gen(function* () {
-        const state = quoteStateOf(response.quote);
-        if (state !== null)
-          emitQuoteState(inspector, "melt", exec.pending, state);
-        if (state === "PAID") {
-          const change = Array.isArray(response.change)
-            ? toDomainProofs(response.change)
-            : null;
-          return yield* finishPaid(
-            exec.pending,
-            change ??
-              // Malformed inline change never drops funds: the blank range
-              // is deterministic, so the signed change restores from seed.
-              (yield* reclaimBlankChange(exec.wallet, exec.pending)),
-          );
-        }
-        if (state === "UNPAID") {
-          return yield* settleQuoteState(exec.wallet, exec.pending, state);
-        }
-        return yield* awaitPendingSettlement(exec);
-      });
-
-    /**
-     * The melt response was lost in transit; the payment may have happened.
-     * The quote is asked once: PAID or an aged UNPAID decides, anything else
-     * leaves the inputs `held` under the record.
-     */
-    const resolveLostMeltResponse = (
-      exec: MeltExecution,
-    ): Effect.Effect<MeltReceipt, MeltError> =>
-      Effect.gen(function* () {
-        const checked = yield* Effect.result(
-          checkQuote(exec.wallet, exec.pending),
-        );
-        const state = Result.isSuccess(checked)
-          ? quoteStateOf(checked.success)
-          : null;
-        if (state !== null)
-          emitQuoteState(inspector, "melt", exec.pending, state);
-        return yield* settleCheckedState(exec.wallet, exec.pending, state);
-      });
-
-    /**
-     * Burns `blanks` slots from the counter `start` yields, under the
-     * counter lock, and returns the first: the mint keeps every blank it
-     * saw — signed or not — so later derivations must never revisit them.
-     */
-    const reserveBlanks = (
-      scope: CounterScope,
-      blanks: number,
-      start: Effect.Effect<number>,
-      options?: KeyLeaseOptions,
-    ): Effect.Effect<number, CounterLockTimeout> =>
-      withCounterLock(
-        kv,
-        scope,
-        options,
-      )(
-        Effect.tap(start, (counter) =>
-          advanceCounterTo(kv, inspector, scope, counter + blanks, "used"),
-        ),
+  const reclaimChange = (w: Mints.LoadedWallet, p: Quotes.PendingMelt) =>
+    Effect.gen(function* () {
+      const blanks = blankOutputCount(p.inputsTotal - p.amount);
+      if (p.counter === null || blanks === 0) return [];
+      const { proofs } = yield* Core.restoreRange(
+        w,
+        p.mint,
+        p.counter,
+        blanks,
+        p.keysetId,
+        "mint returned malformed proofs from the change reclaim",
       );
-
-    /**
-     * Each attempt's blank slot is in the record and its full blank range
-     * burnt before the request reaches the mint, so a restore after the
-     * melt reproduces exactly this accounting. `createRecord` reserved the
-     * first attempt's range; a collision retry reserves past it.
-     */
-    const executeMelt = (
-      started: MeltExecution,
-    ): Effect.Effect<MeltReceipt, MeltError> =>
-      Effect.gen(function* () {
-        const scope = counterScopeOf(started.pending);
-        const blanks = blankOutputCount(
-          started.pending.inputsTotal - started.pending.amount,
+      return yield* Core.unspentFromRestore(proofStore, w, p.mint, proofs);
+    });
+  const finishPaid = (
+    p: Quotes.PendingMelt,
+    chg: ReadonlyArray<Proof>,
+  ): Effect.Effect<MeltReceipt, D.MintRejected> =>
+    Effect.gen(function* () {
+      const chgAmt = Core.totalAmount(chg);
+      const feePaid = p.inputsTotal - p.amount - chgAmt;
+      if (feePaid < 0)
+        return yield* Mints.mintRejected(
+          p.mint,
+          "mint returned more change than the melt inputs held",
         );
-        let exec = started;
-        let nextCounter: number | null = exec.pending.counter;
-        let lastCollision: unknown = null;
-        for (let attempt = 0; attempt < MAX_MELT_ATTEMPTS; attempt += 1) {
-          const counter =
-            nextCounter ??
-            (yield* reserveBlanks(scope, blanks, readCounter(kv, scope)));
-          if (counter !== exec.pending.counter) {
-            exec = {
-              ...exec,
-              pending: yield* records.withCounter(exec.pending, counter),
-            };
-          }
-          const outcome = yield* Effect.result(
-            Effect.tryPromise({
-              try: () =>
-                exec.wallet.meltProofsBolt11(
-                  exec.raw,
-                  [...exec.inputs],
-                  undefined,
-                  { type: "deterministic", counter },
-                ),
-              catch: (error): unknown => error,
-            }),
-          );
-          if (Result.isSuccess(outcome)) {
-            return yield* settleMeltResponse(exec, outcome.success);
-          }
-          const raw = outcome.failure;
-          if (isRecoverableOutputCollision(raw)) {
-            lastCollision = raw;
-            if (attempt + 1 === MAX_MELT_ATTEMPTS) break;
-            const retryCounter = yield* Effect.result(
-              reserveBlanks(
-                scope,
-                blanks,
-                recoverFromCollision(
-                  {
-                    kv,
-                    inspector,
-                    wallet: exec.wallet,
-                    scope,
-                    fallbackBump: MELT_COLLISION_FALLBACK_BUMP,
-                  },
-                  counter,
-                  raw,
-                ),
+      const ins = yield* heldOf(p);
+      const fresh = yield* Core.filterUnknown(proofStore, chg);
+      yield* Core.bookProofs(
+        deps,
+        [
+          {
+            proofs: Core.domainToNewProofs(
+              fresh,
+              p.mint,
+              p.unit,
+              "available",
+              null,
+            ),
+            reason: "melt-change",
+          },
+        ],
+        [{ proofs: ins, state: "spent", reason: "melt-paid" }],
+      );
+      const env = yield* Env.envelopeOfMelt(deps, p, ins);
+      if (env) yield* Env.closeIfSpent(deps, env, "melt-paid");
+      yield* records.settle(p, "paid");
+      return new MeltReceipt({
+        mint: p.mint,
+        quoteId: p.quoteId,
+        paidAmount: p.amount,
+        feeReserve: p.feeReserve,
+        feePaid: D.NonNegativeAmount.make(feePaid),
+        changeAmount: D.NonNegativeAmount.make(chgAmt),
+      });
+    });
+  const settleState = (
+    w: Mints.LoadedWallet,
+    p: Quotes.PendingMelt,
+    st: QState,
+    grace = false,
+    timeout?: Duration.Input,
+  ): Effect.Effect<MeltReceipt, MeltError> =>
+    Effect.gen(function* () {
+      if (
+        st === "PAID" &&
+        (p.counter !== null || blankOutputCount(p.inputsTotal - p.amount) === 0)
+      ) {
+        const rec = reclaimChange(w, p);
+        const chg = yield* timeout === undefined
+          ? rec
+          : rec.pipe(
+              Mints.boundedMintCall(
+                p.mint,
+                timeout,
+                "the mint did not answer in time",
               ),
             );
-            if (Result.isFailure(retryCounter)) {
-              // The last attempt was definitively rejected by the mint.
-              yield* releaseInputs(exec.pending, "failed", "melt-rejected");
-              return yield* Effect.fail(retryCounter.failure);
-            }
-            nextCounter = retryCounter.success;
-            continue;
+        return yield* finishPaid(p, chg);
+      }
+      if (st === "UNPAID") {
+        if (grace && (yield* Core.nowSeconds) - p.createdAt < UNPAID_GRACE)
+          return yield* Effect.fail(pendingOf(p));
+        yield* releaseIns(p, "unpaid", "melt-unpaid");
+        return yield* new D.PaymentFailed({
+          mint: p.mint,
+          quoteId: p.quoteId,
+          detail: "the lightning payment failed at the mint",
+        });
+      }
+      return yield* Effect.fail(pendingOf(p));
+    });
+  const reserveBlanks = (
+    scope: Core.CounterScope,
+    blanks: number,
+    start: Effect.Effect<number>,
+    opts?: Core.KeyLeaseOptions,
+  ) =>
+    Core.withCounterLock(
+      kv,
+      scope,
+      opts,
+    )(
+      Effect.tap(start, (c) =>
+        Core.advanceCounterTo(kv, inspector, scope, c + blanks, "used"),
+      ),
+    );
+  const execMelt = (
+    w: Mints.LoadedWallet,
+    raw: MeltQuoteBolt11Response,
+    inputs: ReadonlyArray<Proof>,
+    started: Quotes.PendingMelt,
+  ): Effect.Effect<MeltReceipt, MeltError> =>
+    Effect.gen(function* () {
+      const scope: Core.CounterScope = {
+        mint: started.mint,
+        unit: started.unit,
+        keysetId: started.keysetId,
+      };
+      const blanks = blankOutputCount(started.inputsTotal - started.amount);
+      let p = started;
+      let nextC = p.counter;
+      let lastCol: unknown = null;
+      const failRej = (f: D.MintRejected | D.MintUnreachable) =>
+        Effect.andThen(
+          releaseIns(p, "failed", "melt-rejected", encErr(f)),
+          Effect.fail(f),
+        );
+      for (let i = 0; i < 5; i += 1) {
+        const c =
+          nextC ??
+          (yield* reserveBlanks(scope, blanks, Core.readCounter(kv, scope)));
+        if (c !== p.counter) p = yield* records.withCounter(p, c);
+        const res = yield* Effect.result(
+          Core.tryRaw(() =>
+            w.meltProofsBolt11(raw, [...inputs], undefined, {
+              type: "deterministic",
+              counter: c,
+            }),
+          ),
+        );
+        if (Result.isSuccess(res)) {
+          const st = stateOf(res.success.quote);
+          if (st) emit(p, st);
+          if (st === "PAID") {
+            const chg = Array.isArray(res.success.change)
+              ? toDomainProofs(res.success.change)
+              : null;
+            return yield* finishPaid(p, chg ?? (yield* reclaimChange(w, p)));
           }
-          const failure = classifyMintError(scope.mint, raw);
-          if (failure._tag === "MintUnreachable") {
-            return yield* resolveLostMeltResponse(exec);
-          }
-          // A definitive rejection means the mint never executed the melt.
-          yield* releaseInputs(
-            exec.pending,
-            "failed",
-            "melt-rejected",
-            encodeMeltError(failure),
+          if (st === "UNPAID") return yield* settleState(w, p, st);
+          let last: QState = "PENDING";
+          yield* Effect.sleep(POLL);
+          const polled = yield* Core.pollUntil(
+            Effect.map(
+              Effect.result(checkQ(w, p)),
+              Result.match({
+                onFailure: (): QState => null,
+                onSuccess: (x) => {
+                  const s = stateOf(x);
+                  if (s && s !== last) emit(p, (last = s));
+                  return s;
+                },
+              }),
+            ),
+            {
+              attempts: 6,
+              interval: POLL,
+              settled: (s) => s === "PAID" || s === "UNPAID",
+            },
           );
-          return yield* Effect.fail(failure);
+          return yield* settleState(w, p, polled);
         }
-        const failure = classifyMintError(scope.mint, lastCollision);
-        yield* releaseInputs(
-          exec.pending,
-          "failed",
-          "melt-rejected",
-          encodeMeltError(failure),
-        );
-        return yield* Effect.fail(failure);
-      });
-
-    /** A melt this store sent for the quote, which paying again would overwrite. */
-    const sentBefore = (quote: MeltQuote): Effect.Effect<boolean> =>
-      Effect.gen(function* () {
-        if (yield* records.hasLegacy(quote.mint, quote.quoteId)) return true;
-        return (yield* operationStore.loadAll).some(
-          (operation) =>
-            operation.kind === "melt" &&
-            operation.mint === quote.mint &&
-            operation.quoteId === quote.quoteId &&
-            (operation.status === "pending" || operation.status === "paid"),
-        );
-      });
-
-    /**
-     * Pays `quote` holding its lease from before the record exists until
-     * the melt settles or is handed over, so a resume pass in this context,
-     * woken by the new record, leaves it alone. A quote the caller supplied
-     * may already have a melt here that still reads UNPAID at the mint; only
-     * a fresh quote is sure to have none.
-     */
-    const withQuoteLease =
-      (target: MeltTarget, quote: MeltQuote) =>
-      <A, E, R>(
-        pay: Effect.Effect<A, E, R>,
-      ): Effect.Effect<A, E | PaymentFailed, R> => {
-        const notSent = (detail: string) =>
-          new PaymentFailed({
-            mint: quote.mint,
-            quoteId: quote.quoteId,
-            detail,
-          });
-        return Effect.gen(function* () {
-          if (target.quoteId !== undefined && (yield* sentBefore(quote))) {
+        const err = res.failure;
+        if (Core.isRecoverableOutputCollision(err)) {
+          lastCol = err;
+          if (i === 4) break;
+          const retry = yield* Effect.result(
+            reserveBlanks(
+              scope,
+              blanks,
+              Core.recoverFromCollision(
+                { kv, inspector, wallet: w, scope, fallbackBump: 64 },
+                c,
+                err,
+              ),
+            ),
+          );
+          if (Result.isFailure(retry)) {
+            yield* releaseIns(p, "failed", "melt-rejected");
+            return yield* Effect.fail(retry.failure);
+          }
+          nextC = retry.success;
+          continue;
+        }
+        const fail = Mints.classifyMintError(scope.mint, err);
+        if (fail._tag === "MintUnreachable") {
+          const chk = yield* Effect.result(checkQ(w, p));
+          const st = Result.isSuccess(chk) ? stateOf(chk.success) : null;
+          if (st) emit(p, st);
+          return yield* settleState(w, p, st, true);
+        }
+        return yield* failRej(fail);
+      }
+      return yield* failRej(Mints.classifyMintError(scope.mint, lastCol));
+    });
+  const withQuoteLease =
+    (t: Target, q: MeltQuote) =>
+    <A, E, R>(
+      pay: Effect.Effect<A, E, R>,
+    ): Effect.Effect<A, E | D.PaymentFailed, R> => {
+      const notSent = (detail: string) =>
+        new D.PaymentFailed({ mint: q.mint, quoteId: q.quoteId, detail });
+      return Effect.gen(function* () {
+        if (t.quoteId !== undefined) {
+          const sent =
+            (yield* records.hasLegacy(q.mint, q.quoteId)) ||
+            (yield* operationStore.loadAll).some(
+              (o) =>
+                o.kind === "melt" &&
+                o.mint === q.mint &&
+                o.quoteId === q.quoteId &&
+                (o.status === "pending" || o.status === "paid"),
+            );
+          if (sent)
             return yield* notSent(
               "the melt quote was already sent; nothing was sent",
             );
-          }
-          return yield* pay;
-        }).pipe(
-          withKeyLease(kv, meltLockKey(quote)),
-          Effect.catchIf(
-            (error) => error instanceof LeaseLockTimeout,
-            () =>
-              Effect.fail(
-                notSent("the melt quote is being settled; nothing was sent"),
-              ),
-          ),
-        );
-      };
-
-    /** Price the payment without touching any stored proof. */
-    const quote = (draft: MeltDraft): Effect.Effect<MeltQuote, MeltError> =>
-      Effect.gen(function* () {
-        const wallet = yield* instances.get(draft.mint, sat);
-        return (yield* createQuoteAt(wallet, draft)).quote;
+        }
+        return yield* pay;
       }).pipe(
-        // The invoice never reaches the inspector; the quote holds no secrets.
-        inspectOperation(inspector, "melt.quote", { mint: draft.mint }),
+        Core.withKeyLease(kv, lockKey(q)),
+        Effect.catchIf(
+          (e) => e instanceof Core.LeaseLockTimeout,
+          () =>
+            Effect.fail(
+              notSent("the melt quote is being settled; nothing was sent"),
+            ),
+        ),
       );
-
-    /** The quote to pay: fetched or re-checked, unexpired and `UNPAID`. */
-    const payableQuote = (
-      wallet: LoadedWallet,
-      target: MeltTarget,
-    ): Effect.Effect<
-      { raw: MeltQuoteBolt11Response; quote: MeltQuote },
-      MeltError
-    > =>
-      Effect.gen(function* () {
-        const quoteId = target.quoteId;
-        const priced =
-          quoteId === undefined
-            ? yield* createQuoteAt(wallet, target)
-            : yield* Effect.gen(function* () {
-                const raw = yield* Effect.tryPromise({
-                  try: () => wallet.checkMeltQuoteBolt11(quoteId),
-                  catch: (error) => classifyMintError(target.mint, error),
-                });
-                // BOLT11 is bech32, so case-insensitive; mints may return it lowercased.
-                if (raw.request.toLowerCase() !== target.invoice.toLowerCase())
-                  return yield* new MintRejected({
-                    mint: target.mint,
-                    code: null,
-                    detail: "melt quote does not match invoice",
-                  });
-                return { raw, quote: yield* toMeltQuote(target.mint, raw) };
-              });
-        const { quote } = priced;
-        if (quoteStateOf(priced.raw) !== "UNPAID") {
-          return yield* new PaymentFailed({
-            mint: quote.mint,
-            quoteId: quote.quoteId,
-            detail: "the melt quote is not unpaid; nothing was sent",
-          });
-        }
-        if (quote.expiresAt !== null && (yield* nowSeconds) > quote.expiresAt) {
-          return yield* new QuoteExpired({
-            quoteId: quote.quoteId,
-            mint: target.mint,
-          });
-        }
-        return priced;
-      });
-
-    /**
-     * The proofs a swap of `amount` spends, chosen up front so its input fee
-     * is known: the swap picks among these alone, so it pays at most their
-     * fee. Fails before anything moves: with `MaxTotalExceeded` when the
-     * inputs it mints plus that fee exceed `limit.maxTotal`, with
-     * `PaymentFailed` when a proof's keyset fee is unknown.
-     */
-    const offerWithin = (
-      wallet: LoadedWallet,
-      spendable: ReadonlyArray<StoredProof>,
-      amount: number,
-      limit: { readonly maxTotal: number; readonly quoteId: QuoteId },
-      mint: MintUrl,
-    ): Effect.Effect<
-      ReadonlyArray<StoredProof>,
-      PaymentFailed | MaxTotalExceeded
-    > =>
-      Effect.gen(function* () {
-        const notSent = (detail: string) =>
-          new PaymentFailed({ mint, quoteId: limit.quoteId, detail });
-        const required = feeInclusiveTotal(wallet, amount);
+    };
+  const payableQuote = (w: Mints.LoadedWallet, t: Target) =>
+    Effect.gen(function* () {
+      const { quoteId } = t;
+      const priced =
+        quoteId === undefined
+          ? yield* createQuoteAt(w, t)
+          : yield* Effect.gen(function* () {
+              const raw = yield* checkQ(w, { mint: t.mint, quoteId });
+              if (raw.request.toLowerCase() !== t.invoice.toLowerCase())
+                return yield* Mints.mintRejected(
+                  t.mint,
+                  "melt quote does not match invoice",
+                );
+              return { raw, quote: yield* toMeltQuote(t.mint, raw) };
+            });
+      const { quote: q } = priced;
+      if (stateOf(priced.raw) !== "UNPAID")
+        return yield* new D.PaymentFailed({
+          mint: q.mint,
+          quoteId: q.quoteId,
+          detail: "the melt quote is not unpaid; nothing was sent",
+        });
+      if (q.expiresAt !== null && (yield* Core.nowSeconds) > q.expiresAt)
+        return yield* new D.QuoteExpired({ quoteId: q.quoteId, mint: t.mint });
+      return priced;
+    });
+  const fundIns = (
+    w: Mints.LoadedWallet,
+    scope: Core.CounterScope,
+    amount: number,
+    sel: Spend.SpendSelection,
+    limit?: { readonly maxTotal: number; readonly quoteId: D.QuoteId },
+  ): Effect.Effect<Funded, MeltError> =>
+    Effect.gen(function* () {
+      const spendCtx = Spend.spendCtxOf(deps, w, scope.mint, "melt");
+      if (sel.available < amount)
+        return yield* new D.InsufficientFunds({
+          mint: scope.mint,
+          required: D.Amount.make(amount),
+          available: D.NonNegativeAmount.make(sel.available),
+        });
+      let offered = sel.spendable;
+      if (limit) {
+        const req = Mints.feeInclusiveTotal(w, amount);
         const { send } = yield* Effect.try({
           try: () =>
-            wallet.selectProofsToSend(
-              spendable.map(toDomainProof),
-              required,
+            w.selectProofsToSend(
+              sel.spendable.map(Core.toDomainProof),
+              req,
               true,
             ),
-          catch: (error) =>
-            notSent(
-              `the melt inputs could not be priced (${errorMessage(error, "unknown keyset")}); nothing was sent`,
-            ),
+          catch: (e) =>
+            new D.PaymentFailed({
+              mint: scope.mint,
+              quoteId: limit.quoteId,
+              detail: `the melt inputs could not be priced (${Core.errorMessage(e, "unknown keyset")}); nothing was sent`,
+            }),
         });
-        const chosen = new Set(send.map((proof) => proof.secret));
-        const offered = spendable.filter((proof) => chosen.has(proof.secret));
-        if (offered.length === 0) return spendable;
-        const total = required + inputFeeForProofs(wallet, send);
-        if (total > limit.maxTotal) {
-          return yield* new MaxTotalExceeded({
-            mint,
-            total: Amount.make(total),
-            maxTotal: Amount.make(limit.maxTotal),
-          });
+        const chosen = new Set(send.map((p) => p.secret));
+        const picked = sel.spendable.filter((p) => chosen.has(p.secret));
+        if (picked.length > 0) {
+          const total = req + Mints.inputFeeForProofs(w, send);
+          if (total > limit.maxTotal)
+            return yield* new D.MaxTotalExceeded({
+              mint: scope.mint,
+              total: D.Amount.make(total),
+              maxTotal: D.Amount.make(limit.maxTotal),
+            });
+          offered = picked;
         }
-        return offered;
-      });
-
-    const spendContextAt = (
-      wallet: LoadedWallet,
-      mint: MintUrl,
-    ): SpendContext => ({
-      kv,
-      proofStore,
-      inspector,
-      wallet,
-      mint,
-      unit: sat,
-      reason: "melt",
+      }
+      const swapped = yield* Spend.swapProofsForAmount(
+        { kv, proofStore, inspector, wallet: w, scope },
+        {
+          amount: D.Amount.make(amount),
+          proofs: offered.map(Core.toDomainProof),
+          available: Core.totalAmount(offered),
+          includeFees: true,
+        },
+      );
+      const inputs = toDomainProofs(swapped.send);
+      if (!inputs || inputs.length === 0)
+        return yield* Spend.malformedSwapProofs(scope.mint);
+      return { spendCtx, spendable: offered, swapped, inputs };
     });
-
-    /**
-     * Swaps `amount` out of the balance at the scope's mint, fee-inclusive:
-     * melt inputs must also cover their own cashu input fee, or the mint
-     * rejects them as short.
-     */
-    const fundInputs = (
-      wallet: LoadedWallet,
-      scope: CounterScope,
-      amount: number,
-      limit?: { readonly maxTotal: number; readonly quoteId: QuoteId },
-      selection?: SpendSelection,
-    ): Effect.Effect<FundedInputs, MeltError> =>
-      Effect.gen(function* () {
-        const spendContext = spendContextAt(wallet, scope.mint);
-        const { spendable, available } =
-          selection ?? (yield* selectSpendableProofs(spendContext));
-        if (available < amount) {
-          return yield* new InsufficientFunds({
-            mint: scope.mint,
-            required: Amount.make(amount),
-            available: NonNegativeAmount.make(available),
-          });
-        }
-        const offered =
-          limit === undefined
-            ? spendable
-            : yield* offerWithin(wallet, spendable, amount, limit, scope.mint);
-        const swapped = yield* swapProofsForAmount(
-          { kv, proofStore, inspector, wallet, scope },
-          {
-            amount: Amount.make(amount),
-            proofs: offered.map(toDomainProof),
-            available: totalAmount(offered),
-            includeFees: true,
-          },
-        );
-        const inputs = toDomainProofs(swapped.send);
-        if (inputs === null || inputs.length === 0) {
-          return yield* malformedSwapProofs(scope.mint);
-        }
-        return { spendContext, spendable: offered, swapped, inputs };
+  const runFunded = (
+    w: Mints.LoadedWallet,
+    scope: Core.CounterScope,
+    target: Target,
+    raw: MeltQuoteBolt11Response,
+    q: MeltQuote,
+    funded: Funded | null,
+    env?: {
+      readonly proofs: ReadonlyArray<Proof>;
+      readonly held: ReadonlyArray<StoredProof>;
+      readonly tokenText: D.TokenText;
+    },
+  ): Effect.Effect<MeltReceipt, MeltError> =>
+    Effect.gen(function* () {
+      const inputs = [...(env?.proofs ?? []), ...(funded?.inputs ?? [])];
+      const inputsTotal = Core.totalAmount(inputs);
+      const counter = yield* reserveBlanks(
+        scope,
+        blankOutputCount(inputsTotal - q.amount),
+        Core.readCounter(kv, scope),
+        { acquireTimeoutMs: 0 },
+      ).pipe(Effect.catchTag("CounterLockTimeout", () => Effect.succeed(null)));
+      const p = yield* records.create({
+        quoteId: q.quoteId,
+        mint: scope.mint,
+        unit: Core.sat,
+        keysetId: scope.keysetId,
+        invoice: target.invoice,
+        amount: q.amount,
+        feeReserve: q.feeReserve,
+        inputsTotal: D.Amount.make(inputsTotal),
+        expiresAt: q.expiresAt,
+        createdAt: D.UnixSeconds.make(yield* Core.nowSeconds),
+        counter,
+        envelope: env?.tokenText ?? null,
       });
-
-    /**
-     * Books funded inputs under the melt record in one write: the inputs
-     * `held`, the remainder `available`, the consumed sources `spent`.
-     */
-    const holdFunded = (
-      funded: FundedInputs,
-      pending: PendingMelt,
-    ): Effect.Effect<number, MintRejected> =>
-      Effect.gen(function* () {
-        const held = toNewProofs(
+      if (env) yield* Core.setProofState(deps, env.held, "held", "melt", p.id);
+      let swapFee = 0;
+      if (funded) {
+        const held = Core.toNewProofs(
           funded.swapped.send,
-          pending.mint,
-          sat,
+          p.mint,
+          Core.sat,
           "held",
-          pending.id,
+          p.id,
         );
-        if (held === null) return yield* malformedSwapProofs(pending.mint);
-        const outcome = yield* settleSwap(
-          funded.spendContext,
+        if (!held) return yield* Spend.malformedSwapProofs(p.mint);
+        const out = yield* Spend.settleSwap(
+          funded.spendCtx,
           funded.spendable,
           funded.swapped,
           "melt-keep",
           [{ proofs: held, reason: "melt" }],
         );
-        if (outcome === null) return yield* malformedSwapProofs(pending.mint);
-        // What the swap consumed beyond the inputs and change it minted.
-        return (
-          totalAmount(outcome.consumed) -
-          totalAmount(funded.inputs) -
-          totalAmount(outcome.freshKeep)
-        );
+        if (!out) return yield* Spend.malformedSwapProofs(p.mint);
+        swapFee =
+          Core.totalAmount(out.consumed) -
+          Core.totalAmount(funded.inputs) -
+          Core.totalAmount(out.freshKeep);
+      }
+      const receipt = yield* execMelt(w, raw, inputs, p);
+      return new MeltReceipt({
+        ...receipt,
+        swapFee: D.NonNegativeAmount.make(swapFee),
       });
-
-    /** The record names the first attempt's blank range, reserved before it lands. */
-    const createRecord = (
-      scope: CounterScope,
-      target: MeltTarget,
-      quote: MeltQuote,
-      inputs: ReadonlyArray<Proof>,
-      envelope: TokenText | null,
-    ) =>
-      Effect.gen(function* () {
-        const inputsTotal = totalAmount(inputs);
-        const counter = yield* reserveBlanks(
-          scope,
-          blankOutputCount(inputsTotal - quote.amount),
-          readCounter(kv, scope),
-          // Do not wait on a busy lock before booking the swapped inputs.
-          { acquireTimeoutMs: 0 },
-        ).pipe(
-          Effect.catchTag("CounterLockTimeout", () => Effect.succeed(null)),
-        );
-        return yield* records.create({
-          quoteId: quote.quoteId,
-          mint: scope.mint,
-          unit: sat,
-          keysetId: scope.keysetId,
-          invoice: target.invoice,
-          amount: quote.amount,
-          feeReserve: quote.feeReserve,
-          inputsTotal: Amount.make(inputsTotal),
-          expiresAt: quote.expiresAt,
-          createdAt: UnixSeconds.make(yield* nowSeconds),
-          counter,
-          envelope,
-        });
-      });
-
-    const scopeAt = (wallet: LoadedWallet, mint: MintUrl) =>
-      Effect.map(
-        boundKeysetId(mint, wallet),
-        (keysetId): CounterScope => ({ mint, unit: sat, keysetId }),
+    });
+  const resOf = (
+    p: Quotes.PendingMelt,
+    status: MeltResumeResult["status"],
+    receipt: MeltReceipt | null = null,
+  ) =>
+    new MeltResumeResult({
+      quoteId: p.quoteId,
+      mint: p.mint,
+      operationId: p.id,
+      amount: p.amount,
+      status,
+      receipt,
+    });
+  const resumeOne = (
+    listed: Quotes.PendingMelt,
+  ): Effect.Effect<MeltResumeResult | null> =>
+    Effect.gen(function* () {
+      const p = yield* records.read(listed.mint, listed.quoteId);
+      if (!p) return null;
+      const w = yield* instances.get(p.mint, p.unit);
+      const st = stateOf(
+        yield* checkQ(w, p).pipe(
+          Mints.boundedMintCall(
+            p.mint,
+            TIMEOUT,
+            "the mint did not answer in time",
+          ),
+        ),
       );
-
-    const melt = (draft: MeltDraft): Effect.Effect<MeltReceipt, MeltError> =>
+      if (st) emit(p, st);
+      const settled = yield* Effect.result(
+        settleState(w, p, st, true, TIMEOUT),
+      );
+      if (Result.isSuccess(settled)) return resOf(p, "paid", settled.success);
+      if (settled.failure._tag === "PaymentFailed") return resOf(p, "unpaid");
+      if (settled.failure._tag === "PaymentPending") return resOf(p, "pending");
+      return yield* Effect.fail(settled.failure);
+    }).pipe(
+      Core.inspectOperation(inspector, "melt.resume", {
+        mint: listed.mint,
+        quoteId: listed.quoteId,
+        operationId: listed.id,
+      }),
+      Effect.catch(() => Effect.succeed(resOf(listed, "unresolved"))),
+      Core.withKeyLease(kv, lockKey(listed), { acquireTimeoutMs: 0 }),
+      Effect.catchTag("LeaseLockTimeout", () =>
+        Effect.succeed(resOf(listed, "pending")),
+      ),
+    );
+  const resumePending: Effect.Effect<ReadonlyArray<MeltResumeResult>> =
+    Effect.gen(function* () {
+      const out: MeltResumeResult[] = [];
+      for (const l of yield* records.readAll) {
+        const r = yield* resumeOne(l);
+        if (r) out.push(r);
+      }
+      const closed = new Map(
+        (yield* operationStore.loadAll)
+          .filter((o) => o.kind === "melt" && o.status !== "pending")
+          .map((o) => [o.id, o]),
+      );
+      const late = new Map<StoredOperation, StoredProof[]>();
+      for (const p of yield* proofStore.loadUnspent) {
+        const m =
+          p.state === "held" && p.operationId
+            ? closed.get(p.operationId)
+            : undefined;
+        if (m) late.set(m, [...(late.get(m) ?? []), p]);
+      }
+      for (const [m, ins] of late)
+        yield* Effect.ignore(
+          m.status === "paid"
+            ? Core.setProofState(deps, ins, "spent", "melt-late-input")
+            : returnIns(
+                { mint: m.mint, envelope: m.tokenText },
+                ins,
+                "melt-late-input",
+              ),
+        );
+      return out;
+    }).pipe(Core.inspectOperation(inspector, "melt.resumePending", {}));
+  return {
+    quote: (d: MeltDraft): Effect.Effect<MeltQuote, MeltError> =>
+      Effect.flatMap(instances.get(d.mint, Core.sat), (w) =>
+        Effect.map(createQuoteAt(w, d), (r) => r.quote),
+      ).pipe(Core.inspectOperation(inspector, "melt.quote", { mint: d.mint })),
+    cost: (
+      q: MeltQuote,
+    ): Effect.Effect<MeltCost, D.MintUnreachable | D.MintRejected> =>
       Effect.gen(function* () {
-        const wallet = yield* instances.get(draft.mint, sat);
-        const scope = yield* scopeAt(wallet, draft.mint);
-        const [{ raw, quote }, selection] = yield* Effect.all(
+        const w = yield* instances.get(q.mint, Core.sat);
+        const avail = yield* Core.availableAt(proofStore, q.mint);
+        const invTotal = q.amount + q.feeReserve;
+        const maxTotal =
+          Mints.feeInclusiveTotal(w, invTotal) +
+          Mints.inputFeeForProofs(w, avail.map(Core.toDomainProof));
+        return new MeltCost({
+          quote: q,
+          inputFee: D.NonNegativeAmount.make(maxTotal - invTotal),
+          maxTotal: D.Amount.make(maxTotal),
+        });
+      }).pipe(Core.inspectOperation(inspector, "melt.cost", { mint: q.mint })),
+    status: (q: MeltQuote) =>
+      Effect.gen(function* () {
+        const st = stateOf(
+          yield* checkQ(yield* instances.get(q.mint, Core.sat), q),
+        );
+        if (st) emit(q, st);
+        return st;
+      }),
+    melt: (d: MeltDraft): Effect.Effect<MeltReceipt, MeltError> =>
+      Effect.gen(function* () {
+        const w = yield* instances.get(d.mint, Core.sat);
+        const scope = yield* Mints.scopeOf(d.mint, w);
+        const [{ raw, quote: q }, sel] = yield* Effect.all(
           [
-            payableQuote(wallet, draft),
-            selectSpendableProofs(spendContextAt(wallet, scope.mint)),
+            payableQuote(w, d),
+            Spend.selectSpendableProofs(
+              Spend.spendCtxOf(deps, w, d.mint, "melt"),
+            ),
           ],
           { concurrency: 2 },
         );
-        return yield* Effect.gen(function* () {
-          const funded = yield* fundInputs(
-            wallet,
-            scope,
-            quote.amount + quote.feeReserve,
-            draft.maxTotal === undefined
-              ? undefined
-              : { maxTotal: draft.maxTotal, quoteId: quote.quoteId },
-            selection,
-          );
-          // The record, its held inputs, and the remainder all land before
-          // the consumed sources are marked spent, so the funds are never
-          // outside the store and a crash from here on is resumable.
-          const pending = yield* createRecord(
-            scope,
-            draft,
-            quote,
-            funded.inputs,
-            null,
-          );
-          const swapFee = yield* holdFunded(funded, pending);
-          const receipt = yield* executeMelt({
-            wallet,
-            raw,
-            inputs: funded.inputs,
-            pending,
-          });
-          return new MeltReceipt({
-            ...receipt,
-            swapFee: NonNegativeAmount.make(swapFee),
-          });
-        }).pipe(withQuoteLease(draft, quote));
-      }).pipe(
-        // The invoice never reaches the inspector; the receipt holds no secrets.
-        inspectOperation(inspector, "melt.melt", { mint: draft.mint }),
-      );
-
-    /**
-     * Pays an invoice for exactly the envelope's amount with the envelope's
-     * proofs; balance at the same mint covers only the fee reserve and input
-     * fees. A melt that does not pay leaves the proofs in the envelope.
-     */
-    const meltEnvelope = (
-      draft: EnvelopeMeltDraft,
+        const lim =
+          d.maxTotal === undefined
+            ? undefined
+            : { maxTotal: d.maxTotal, quoteId: q.quoteId };
+        return yield* Effect.flatMap(
+          fundIns(w, scope, q.amount + q.feeReserve, sel, lim),
+          (f) => runFunded(w, scope, d, raw, q, f),
+        ).pipe(withQuoteLease(d, q));
+      }).pipe(Core.inspectOperation(inspector, "melt.melt", { mint: d.mint })),
+    meltEnvelope: (
+      d: EnvelopeMeltDraft,
     ): Effect.Effect<MeltReceipt, EnvelopeMeltError> =>
-      withEnvelopeLease(
+      Env.withEnvelopeLease(
         kv,
-        draft,
+        d,
       )(
         Effect.gen(function* () {
-          const notFound = new EnvelopeNotFound({
-            mint: draft.mint,
-            key: draft.key,
-          });
-          const envelope = yield* loadEnvelope(
-            envelopeCtx,
-            draft.mint,
-            firstEnvelopeSecret(bip39Seed, draft.key),
+          const nf = new D.EnvelopeNotFound({ mint: d.mint, key: d.key });
+          const env = yield* Env.loadEnvelope(
+            deps,
+            d.mint,
+            Env.firstEnvelopeSecret(bip39Seed, d.key),
           );
-          if (envelope === null || envelope.operation.status !== "pending") {
-            return yield* notFound;
-          }
-          const held = heldRowsOf(
-            yield* storedRowsOf(proofStore, envelope),
-            envelope,
+          if (!env || env.operation.status !== "pending") return yield* nf;
+          const held = Env.heldRowsOf(
+            yield* Env.storedRowsOf(proofStore, env),
+            env,
           );
-          if (held.length !== envelope.proofs.length) return yield* notFound;
-
-          const wallet = yield* instances.get(draft.mint, sat);
-          const scope = yield* scopeAt(wallet, draft.mint);
-          const [{ raw, quote }, selection] = yield* Effect.all(
+          if (held.length !== env.proofs.length) return yield* nf;
+          const w = yield* instances.get(d.mint, Core.sat);
+          const scope = yield* Mints.scopeOf(d.mint, w);
+          const [{ raw, quote: q }, sel] = yield* Effect.all(
             [
-              payableQuote(wallet, draft),
+              payableQuote(w, d),
               Effect.result(
-                selectSpendableProofs(spendContextAt(wallet, scope.mint)),
+                Spend.selectSpendableProofs(
+                  Spend.spendCtxOf(deps, w, d.mint, "melt"),
+                ),
               ),
             ],
             { concurrency: 2 },
           );
-          if (quote.amount !== envelope.operation.amount) {
-            return yield* new PaymentFailed({
-              mint: draft.mint,
-              quoteId: quote.quoteId,
+          if (q.amount !== env.operation.amount)
+            return yield* new D.PaymentFailed({
+              mint: d.mint,
+              quoteId: q.quoteId,
               detail: "the invoice does not ask for the envelope's amount",
             });
-          }
           return yield* Effect.gen(function* () {
-            const extra =
-              quote.feeReserve + inputFeeForProofs(wallet, envelope.proofs);
+            const extra = q.feeReserve + Mints.inputFeeForProofs(w, env.proofs);
             const funded =
               extra > 0
-                ? yield* fundInputs(
-                    wallet,
-                    scope,
-                    extra,
-                    undefined,
-                    yield* Effect.fromResult(selection),
-                  )
+                ? yield* fundIns(w, scope, extra, yield* Effect.fromResult(sel))
                 : null;
-            const inputs = [...envelope.proofs, ...(funded?.inputs ?? [])];
-            const pending = yield* createRecord(
-              scope,
-              draft,
-              quote,
-              inputs,
-              envelope.tokenText,
-            );
-            yield* setProofState(ctx, held, "held", "melt", pending.id);
-            const swapFee =
-              funded === null ? 0 : yield* holdFunded(funded, pending);
-            const receipt = yield* executeMelt({
-              wallet,
-              raw,
-              inputs,
-              pending,
+            return yield* runFunded(w, scope, d, raw, q, funded, {
+              proofs: env.proofs,
+              held,
+              tokenText: env.tokenText,
             });
-            return new MeltReceipt({
-              ...receipt,
-              swapFee: NonNegativeAmount.make(swapFee),
-            });
-          }).pipe(withQuoteLease(draft, quote));
+          }).pipe(withQuoteLease(d, q));
         }),
       ).pipe(
-        inspectOperation(inspector, "melt.meltEnvelope", {
-          mint: draft.mint,
-          key: draft.key,
+        Core.inspectOperation(inspector, "melt.meltEnvelope", {
+          mint: d.mint,
+          key: d.key,
         }),
-      );
-
-    /**
-     * The most paying `priced` can take from the balance. Reads the stored
-     * `available` proofs without a NUT-07 check, so no proof changes state.
-     */
-    const cost = (
-      priced: MeltQuote,
-    ): Effect.Effect<MeltCost, MintUnreachable | MintRejected> =>
-      Effect.gen(function* () {
-        const wallet = yield* instances.get(priced.mint, sat);
-        const available = proofsAt(
-          yield* proofStore.loadUnspent,
-          priced.mint,
-          sat,
-        ).filter((proof) => proof.state === "available");
-        const invoiceTotal = priced.amount + priced.feeReserve;
-        const maxTotal =
-          feeInclusiveTotal(wallet, invoiceTotal) +
-          inputFeeForProofs(wallet, available.map(toDomainProof));
-        return new MeltCost({
-          quote: priced,
-          inputFee: NonNegativeAmount.make(maxTotal - invoiceTotal),
-          maxTotal: Amount.make(maxTotal),
-        });
-      }).pipe(inspectOperation(inspector, "melt.cost", { mint: priced.mint }));
-
-    const status = (priced: MeltQuote) =>
-      Effect.gen(function* () {
-        const wallet = yield* instances.get(priced.mint, sat);
-        const raw = yield* checkQuote(wallet, priced);
-        const state = quoteStateOf(raw);
-        if (state !== null) emitQuoteState(inspector, "melt", priced, state);
-        return state;
-      });
-
-    const resultOf = (
-      pending: PendingMelt,
-      status: MeltResumeResult["status"],
-      receipt: MeltReceipt | null,
-    ): MeltResumeResult =>
-      new MeltResumeResult({
-        quoteId: pending.quoteId,
-        mint: pending.mint,
-        operationId: pending.id,
-        amount: pending.amount,
-        status,
-        receipt,
-      });
-
-    /**
-     * One persisted record. Only the mint's own answer moves it: PAID
-     * finishes the melt, UNPAID past the grace window returns the inputs,
-     * PENDING keeps both. A mint that will not load or answer says nothing
-     * about the payment, so the record is kept — quote expiry is not an
-     * unlock deadline. A quote another context holds is skipped as pending,
-     * and a record it closed meanwhile yields no result.
-     */
-    const resumeOne = (
-      listed: PendingMelt,
-    ): Effect.Effect<MeltResumeResult | null> =>
-      Effect.gen(function* () {
-        const pending = yield* records.read(listed.mint, listed.quoteId);
-        if (pending === null) return null;
-        const wallet = yield* instances.get(pending.mint, pending.unit);
-        const state = quoteStateOf(
-          yield* checkQuote(wallet, pending).pipe(boundedRead(pending.mint)),
-        );
-        if (state !== null) emitQuoteState(inspector, "melt", pending, state);
-        if (state === "PAID" && changeSlotKnown(pending)) {
-          const change = yield* reclaimBlankChange(wallet, pending).pipe(
-            boundedRead(pending.mint),
-          );
-          return resultOf(pending, "paid", yield* finishPaid(pending, change));
-        }
-        const settled = yield* Effect.result(
-          settleCheckedState(wallet, pending, state),
-        );
-        if (Result.isSuccess(settled)) {
-          return resultOf(pending, "paid", settled.success);
-        }
-        switch (settled.failure._tag) {
-          case "PaymentFailed":
-            return resultOf(pending, "unpaid", null);
-          case "PaymentPending":
-            return resultOf(pending, "pending", null);
-          default:
-            return yield* Effect.fail(settled.failure);
-        }
-      }).pipe(
-        inspectOperation(inspector, "melt.resume", {
-          mint: listed.mint,
-          quoteId: listed.quoteId,
-          operationId: listed.id,
-        }),
-        Effect.catch(() =>
-          Effect.succeed(resultOf(listed, "unresolved", null)),
-        ),
-        withKeyLease(kv, meltLockKey(listed), { acquireTimeoutMs: 0 }),
-        Effect.catchTag("LeaseLockTimeout", () =>
-          Effect.succeed(resultOf(listed, "pending", null)),
-        ),
-      );
-
-    const resumePending: Effect.Effect<ReadonlyArray<MeltResumeResult>> =
-      Effect.gen(function* () {
-        const results: MeltResumeResult[] = [];
-        for (const listed of yield* records.readAll) {
-          const result = yield* resumeOne(listed);
-          if (result !== null) results.push(result);
-        }
-        for (const [melt, inputs] of yield* lateInputs) {
-          // An envelope text that does not decode leaves its inputs held.
-          yield* Effect.ignore(settleClosedInputs(melt, inputs));
-        }
-        return results;
-      }).pipe(inspectOperation(inspector, "melt.resumePending", {}));
-
-    return {
-      quote,
-      cost,
-      melt,
-      meltEnvelope,
-      status,
-      resumePending,
-    } as const;
-  }),
+      ),
+    resumePending,
+  } as const;
+});
+/** Pays BOLT11 invoices from wallet balance or envelopes with NUT-08 change recovery. */
+export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
+  make: makeMelt,
 }) {
   static readonly layerWithoutDependencies = Layer.effect(this, this.make);
   static readonly layer = this.layerWithoutDependencies.pipe(
-    Layer.provide(WalletInstances.layer),
+    Layer.provide(Mints.WalletInstances.layer),
   );
 }

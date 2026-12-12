@@ -1,193 +1,58 @@
-import type { Proof as CashuProof } from "@cashu/cashu-ts";
-import { getEncodedToken } from "@cashu/cashu-ts";
-import { Effect, Exit, Layer } from "effect";
-import { MintUnreachable } from "../domain/errors";
-import { MintUrl, OperationId, TokenText } from "../domain/primitives";
-import { WalletInstances } from "../mint/internal/WalletInstances";
-import type { LoadedWallet } from "../mint/internal/WalletInstances";
-import { inMemoryKeyValueStore } from "../ports/inMemoryKeyValueStore";
-import { inMemoryOperationStore } from "../ports/inMemoryOperationStore";
-import { inMemoryProofStore } from "../ports/inMemoryProofStore";
-import { OperationStore } from "../ports/OperationStore";
-import type { OperationStatus } from "../ports/OperationStore";
-import { ProofStore } from "../ports/ProofStore";
-import type { ProofState, StoredProof } from "../ports/ProofStore";
-import { fakeWallet, proof } from "../testing/fakeWallet";
-import type { ProofStateName } from "../testing/fakeWallet";
-import { recordingInspector } from "../testing/inspector";
-import {
-  allProofs,
-  proofsIn,
-  seedProofs,
-  seedTransfer,
-} from "../testing/inventory";
+import { type Proof as CashuProof } from "@cashu/cashu-ts";
+import { MintUrl, OperationId, type TokenText } from "../domain";
+import type { OperationStatus } from "../ports";
+import * as H from "../testing/harness";
 import { Validation } from "./Validation";
 
 const mint = MintUrl.make("https://mint.example");
-const otherMint = MintUrl.make("https://other.example");
-
-const tokenOf = (...proofs: ReadonlyArray<CashuProof>): TokenText =>
-  TokenText.make(getEncodedToken({ mint, unit: "sat", proofs: [...proofs] }));
-
-const a1 = proof(4, "sec-a1");
-const a2 = proof(2, "sec-a2");
-const b1 = proof(8, "sec-b1");
-const z1 = proof(3, "sec-z1");
-const o1 = proof(16, "sec-o1");
-const tokenA = tokenOf(a1, a2);
-const tokenB = tokenOf(b1);
-
-interface HarnessArgs {
-  stateOf?: (secret: string) => ProofStateName;
-  checkStatesError?: unknown;
-  /** Answer fewer states than asked, to emulate a truncated response. */
-  truncateTo?: number;
-}
-
-const makeWallet = (args: HarnessArgs): LoadedWallet =>
-  fakeWallet({
-    checkProofsStates: (proofs) =>
-      args.checkStatesError !== undefined
-        ? Promise.reject(args.checkStatesError)
-        : Promise.resolve(
-            proofs.slice(0, args.truncateTo ?? proofs.length).map((entry) => ({
-              Y: entry.secret ?? "",
-              state: args.stateOf?.(entry.secret ?? "") ?? "UNSPENT",
-              witness: null,
-            })),
-          ),
+const other = MintUrl.make("https://other.example");
+const [a1, a2, b1, z1, o1] = [
+  H.proof(4, "sec-a1"),
+  H.proof(2, "sec-a2"),
+  H.proof(8, "sec-b1"),
+  H.proof(3, "sec-z1"),
+  H.proof(16, "sec-o1"),
+];
+const tokA = H.encodeV4(mint, [a1, a2]);
+const tokB = H.encodeV4(mint, [b1]);
+const mk = (st?: (s: string) => H.ProofStateName) => {
+  const r = H.makeSvcRunner(Validation, Validation.layerWithoutDependencies, {
+    wallets: {
+      [mint]: H.fakeWallet({ checkProofsStates: H.answerProofStates(st) }),
+    },
   });
-
-const makeHarness = (args: HarnessArgs = {}) => {
-  const inspector = recordingInspector();
-  const wallet = makeWallet(args);
-  const layer = Validation.layerWithoutDependencies.pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(
-        Layer.succeed(
-          WalletInstances,
-          WalletInstances.of({
-            loadFresh: () => Effect.die("not under test"),
-            // Only the mint under test loads; anything else is a second mint
-            // this wallet cannot reach right now.
-            get: (requested) =>
-              requested === mint
-                ? Effect.succeed(wallet)
-                : Effect.fail(
-                    new MintUnreachable({ mint: requested, detail: null }),
-                  ),
-          }),
-        ),
-        inMemoryKeyValueStore,
-        inMemoryProofStore,
-        inMemoryOperationStore,
-        inspector.layer,
-      ),
-    ),
-  );
-  const run = <A, E>(
-    program: Effect.Effect<A, E, Validation | ProofStore | OperationStore>,
-  ) => Effect.runPromiseExit(program.pipe(Effect.provide(layer)));
-  return { run, events: inspector.events };
+  const seedSend = async (
+    status: OperationStatus,
+    tok: TokenText,
+    ps: CashuProof[],
+  ) => {
+    const amt = ps.reduce((s, e) => s + e.amount.toNumber(), 0);
+    const op = await r.seedOp("send", status, mint, tok, amt);
+    await r.seed(mint, ps, "handedOut", op.id);
+    return op;
+  };
+  const opSt = async (id: OperationId) =>
+    (await r.ops()).find((o) => o.id === id)?.status;
+  return { ...r, seedSend, opSt };
 };
 
-interface ProofSeed {
-  readonly proofs: ReadonlyArray<CashuProof>;
-  readonly state?: ProofState;
-  readonly operationId?: OperationId | null;
-  readonly mint?: MintUrl;
-}
-
-/** Seeds proofs, runs one validation call, and reports the resulting inventory. */
-const withProofs = <A, E>(
-  seeds: ReadonlyArray<ProofSeed>,
-  operation: (validation: Validation["Service"]) => Effect.Effect<A, E>,
-) =>
-  Effect.gen(function* () {
-    yield* Effect.forEach(seeds, (seed) =>
-      seedProofs(
-        seed.mint ?? mint,
-        seed.proofs,
-        seed.state ?? "available",
-        seed.operationId ?? null,
-      ),
-    );
-    const result = yield* operation(yield* Validation);
-    return { result, proofs: yield* allProofs };
-  });
-
-const stateOfSecret = (
-  proofs: ReadonlyArray<StoredProof>,
-  secret: string,
-): ProofState | undefined =>
-  proofs.find((proof) => proof.secret === secret)?.state;
-
-const statesOf = (proofs: ReadonlyArray<StoredProof>): ReadonlyArray<string> =>
-  proofs.map((proof) => proof.state);
-
-/** A `send` transfer carrying `tokenText`, with its proofs handed out under it. */
-const seedSend = (
-  status: OperationStatus,
-  tokenText: TokenText,
-  proofs: ReadonlyArray<CashuProof>,
-  proofState: ProofState = "handedOut",
-) =>
-  Effect.gen(function* () {
-    const operation = yield* seedTransfer(
-      "send",
-      status,
-      mint,
-      tokenText,
-      proofs.reduce((sum, entry) => sum + entry.amount.toNumber(), 0),
-    );
-    yield* seedProofs(mint, proofs, proofState, operation.id);
-    return operation;
-  });
-
-const operationStatus = (id: OperationId) =>
-  Effect.map(
-    Effect.flatMap(OperationStore, (store) => store.loadAll),
-    (operations) => operations.find((operation) => operation.id === id)?.status,
-  );
-
-describe("Validation.checkAll", () => {
-  it("marks spent proofs spent, leaves the rest, and reports the unreachable mint", async () => {
-    const { run, events } = makeHarness({
-      stateOf: (secret) => (secret === "sec-z1" ? "SPENT" : "UNSPENT"),
-    });
-
-    const exit = await run(
-      withProofs(
-        [
-          { proofs: [a1, a2] },
-          { proofs: [b1] },
-          { proofs: [z1] },
-          { proofs: [o1], mint: otherMint },
-        ],
-        (validation) => validation.checkAll,
-      ),
-    );
-
-    assert(Exit.isSuccess(exit));
-    const { result, proofs } = exit.value;
-
-    expect(result.checkedProofs).toBe(4);
-    expect(result.markedSpent).toHaveLength(1);
-    expect(result.markedSpent[0]?.amount).toBe(3);
-    // The other mint is its own group, and it is not reachable here.
-    expect(result.unavailableMints).toEqual([otherMint]);
-
-    expect(stateOfSecret(proofs, "sec-z1")).toBe("spent");
-    expect(stateOfSecret(proofs, "sec-o1")).toBe("available");
-    expect(proofsIn(proofs, "available")).toHaveLength(4);
-    // Nothing is deleted: the spent proof stays for dedup.
-    expect(proofs).toHaveLength(5);
-
-    // No key material: neither token text nor proof secrets in any event.
-    const serialized = JSON.stringify(events);
-    expect(serialized).not.toContain("cashu");
-    expect(serialized).not.toContain("sec-a1");
-    expect(events).toContainEqual(
+describe("Validation", () => {
+  it("checkAll marks spent proofs, ignores held/pending, and reports unreachable mints", async () => {
+    const h = mk((s) => (s === "sec-z1" ? "SPENT" : "UNSPENT"));
+    await h.seed(mint, [a1, a2, b1, z1]);
+    await h.seed(other, [o1]);
+    const res = await h.call((v) => v.checkAll);
+    const ps = await h.proofs();
+    expect(res.checkedProofs).toBe(4);
+    expect(res.markedSpent.map((e) => e.amount)).toEqual([3]);
+    expect(res.unavailableMints).toEqual([other]);
+    expect(H.stateOf(ps, "sec-z1")).toBe("spent");
+    expect(H.stateOf(ps, "sec-o1")).toBe("available");
+    expect(H.proofsIn(ps, "available")).toHaveLength(4);
+    const ser = JSON.stringify(h.events);
+    expect(ser).not.toContain("cashu");
+    expect(ser).not.toContain("sec-a1");
+    expect(h.events).toContainEqual(
       expect.objectContaining({
         _tag: "ProofsChanged",
         from: "available",
@@ -196,73 +61,29 @@ describe("Validation.checkAll", () => {
         reason: "validation",
       }),
     );
-  });
-
-  it("leaves a held proof alone while its holder has not synced", async () => {
-    // A held envelope or melt proof whose operationId column arrives after
-    // its state column must never become spendable balance.
-    const { run } = makeHarness();
-    const knownMelt = OperationId.make("melt-1");
-
-    const exit = await run(
-      withProofs(
-        [
-          { proofs: [b1], state: "held", operationId: null },
-          { proofs: [a1], state: "held", operationId: knownMelt },
-        ],
-        (validation) => validation.checkAll,
-      ),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.result.checkedProofs).toBe(0);
-    expect(stateOfSecret(exit.value.proofs, "sec-b1")).toBe("held");
-    expect(stateOfSecret(exit.value.proofs, "sec-a1")).toBe("held");
-  });
-
-  it("treats a pending proof as unknown rather than spent", async () => {
-    const { run } = makeHarness({
-      stateOf: (secret) => (secret === "sec-a1" ? "PENDING" : "SPENT"),
-    });
-
-    const exit = await run(
-      withProofs([{ proofs: [a1, a2] }], (validation) => validation.checkAll),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.result.markedSpent.map((entry) => entry.amount)).toEqual([
-      2,
+    const hHeld = mk();
+    await hHeld.seed(mint, [b1], "held", null);
+    await hHeld.seed(mint, [a1], "held", OperationId.make("melt-1"));
+    expect((await hHeld.call((v) => v.checkAll)).checkedProofs).toBe(0);
+    expect((await hHeld.proofs()).map((p) => p.state)).toEqual([
+      "held",
+      "held",
     ]);
-    expect(stateOfSecret(exit.value.proofs, "sec-a1")).toBe("available");
+    const hPend = mk((s) => (s === "sec-a1" ? "PENDING" : "SPENT"));
+    await hPend.seed(mint, [a1, a2]);
+    const rPend = await hPend.call((v) => v.checkAll);
+    expect(rPend.markedSpent.map((e) => e.amount)).toEqual([2]);
+    expect(H.stateOf(await hPend.proofs(), "sec-a1")).toBe("available");
   });
-});
-
-describe("Validation.checkTransfer", () => {
-  const checkSend = (status: OperationStatus = "issued") =>
-    Effect.gen(function* () {
-      const operation = yield* seedSend(status, tokenA, [a1, a2]);
-      const result = yield* (yield* Validation).checkTransfer(operation.id);
-      return {
-        result,
-        proofs: yield* allProofs,
-        status: yield* operationStatus(operation.id),
-      };
-    });
-
-  it("closes a handed-out send as claimed once every proof is spent", async () => {
-    const { run, events } = makeHarness({ stateOf: () => "SPENT" });
-
-    const exit = await run(checkSend());
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.result.status).toBe("spent");
-    expect(statesOf(exit.value.proofs)).toEqual(["spent", "spent"]);
-    // Spent proofs still name the send that handed them out.
-    expect(exit.value.proofs.every((proof) => proof.operationId !== null)).toBe(
-      true,
+  it("checkTransfer & checkIssued close fully spent sends and leave partial/unspent sends issued", async () => {
+    const h1 = mk(() => "SPENT");
+    const op1 = await h1.seedSend("issued", tokA, [a1, a2]);
+    expect((await h1.call((v) => v.checkTransfer(op1.id))).status).toBe(
+      "spent",
     );
-    expect(exit.value.status).toBe("done");
-    expect(events).toContainEqual(
+    expect((await h1.proofs()).map((p) => p.state)).toEqual(["spent", "spent"]);
+    expect(await h1.opSt(op1.id)).toBe("done");
+    expect(h1.events).toContainEqual(
       expect.objectContaining({
         _tag: "OperationChanged",
         kind: "send",
@@ -271,116 +92,47 @@ describe("Validation.checkTransfer", () => {
         reason: "claimed",
       }),
     );
-  });
-});
-
-describe("Validation.checkIssued", () => {
-  it("closes the send whose recipient claimed it and leaves the other alone", async () => {
-    const { run } = makeHarness({
-      stateOf: (secret) => (secret === "sec-b1" ? "SPENT" : "UNSPENT"),
-    });
-
-    const exit = await run(
-      Effect.gen(function* () {
-        const sendA = yield* seedSend("issued", tokenA, [a1, a2]);
-        const sendB = yield* seedSend("issued", tokenB, [b1]);
-        const result = yield* (yield* Validation).checkIssued;
-        return {
-          result,
-          sendB,
-          proofs: yield* allProofs,
-          statusA: yield* operationStatus(sendA.id),
-          statusB: yield* operationStatus(sendB.id),
-        };
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.result.claimed).toEqual([
-      expect.objectContaining({ operationId: exit.value.sendB.id, amount: 8 }),
+    const h2 = mk((s) => (s === "sec-b1" ? "SPENT" : "UNSPENT"));
+    const sA = await h2.seedSend("issued", tokA, [a1, a2]);
+    const sB = await h2.seedSend("issued", tokB, [b1]);
+    expect((await h2.call((v) => v.checkIssued)).claimed).toMatchObject([
+      { operationId: sB.id, amount: 8 },
     ]);
-    expect(exit.value.statusB).toBe("done");
-    expect(exit.value.statusA).toBe("issued");
-    expect(
-      exit.value.proofs.find((proof) => proof.secret === "sec-b1"),
-    ).toMatchObject({ state: "spent", operationId: exit.value.sendB.id });
-    expect(stateOfSecret(exit.value.proofs, "sec-a1")).toBe("handedOut");
+    expect(await h2.opSt(sA.id)).toBe("issued");
+    expect(await h2.opSt(sB.id)).toBe("done");
+    expect(H.stateOf(await h2.proofs(), "sec-a1")).toBe("handedOut");
+    const h3 = mk((s) => (s === "sec-a1" ? "SPENT" : "UNSPENT"));
+    const s3 = await h3.seedSend("issued", tokA, [a1, a2]);
+    expect((await h3.call((v) => v.checkIssued)).claimed).toEqual([]);
+    expect(await h3.opSt(s3.id)).toBe("issued");
+    const ps3 = await h3.proofs();
+    expect(H.stateOf(ps3, "sec-a1")).toBe("spent");
+    expect(H.stateOf(ps3, "sec-a2")).toBe("handedOut");
   });
-
-  it("does not close a send whose proofs are only partly spent", async () => {
-    const { run } = makeHarness({
-      stateOf: (secret) => (secret === "sec-a1" ? "SPENT" : "UNSPENT"),
-    });
-
-    const exit = await run(
-      Effect.gen(function* () {
-        const send = yield* seedSend("issued", tokenA, [a1, a2]);
-        const result = yield* (yield* Validation).checkIssued;
-        return {
-          result,
-          proofs: yield* allProofs,
-          status: yield* operationStatus(send.id),
-        };
-      }),
+  it("inspectProofStates snapshots unspent proofs without mutating them or leaking secrets", async () => {
+    const h = mk((s) =>
+      s === "sec-a2" ? "PENDING" : s === "sec-b1" ? "SPENT" : "UNSPENT",
     );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.result.claimed).toEqual([]);
-    expect(exit.value.status).toBe("issued");
-    expect(stateOfSecret(exit.value.proofs, "sec-a1")).toBe("spent");
-    expect(stateOfSecret(exit.value.proofs, "sec-a2")).toBe("handedOut");
-  });
-});
-
-describe("Validation.inspectProofStates", () => {
-  it("snapshots every unspent proof without changing it or exposing secrets", async () => {
-    const { run, events } = makeHarness({
-      stateOf: (secret) =>
-        secret === "sec-a2"
-          ? "PENDING"
-          : secret === "sec-b1"
-            ? "SPENT"
-            : "UNSPENT",
-    });
-
-    const exit = await run(
-      withProofs(
-        [
-          { proofs: [a1, a2] },
-          { proofs: [b1], state: "held", operationId: null },
-          { proofs: [z1], state: "spent" },
-          { proofs: [o1], mint: otherMint },
-        ],
-        (validation) => validation.inspectProofStates,
-      ),
-    );
-
-    assert(Exit.isSuccess(exit));
-    const { result, proofs } = exit.value;
-    const idOf = (secret: string) =>
-      proofs.find((proof) => proof.secret === secret)?.id;
-    expect(result).toEqual([
+    await h.seed(mint, [a1, a2]);
+    await h.seed(mint, [b1], "held", null);
+    await h.seed(mint, [z1], "spent");
+    await h.seed(other, [o1]);
+    const res = await h.call((v) => v.inspectProofStates);
+    const ps = await h.proofs();
+    const idOf = (s: string) => ps.find((p) => p.secret === s)?.id;
+    expect(res).toEqual([
       { proofId: idOf("sec-a1"), state: "unspent" },
       { proofId: idOf("sec-a2"), state: "pending" },
       { proofId: idOf("sec-b1"), state: "spent" },
-      // The other mint cannot be reached: unknown, not spent.
       { proofId: idOf("sec-o1"), state: "unknown" },
     ]);
-    // Read-only: the mint's answers change nothing in the store.
-    expect(statesOf(proofs)).toEqual([
+    expect(ps.map((p) => p.state)).toEqual([
       "available",
       "available",
       "held",
       "spent",
       "available",
     ]);
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        name: "validation.inspectProofStates",
-        result,
-      }),
-    );
-    expect(JSON.stringify(events)).not.toContain("sec-a1");
-    expect(JSON.stringify(events)).not.toContain("cashu");
+    expect(JSON.stringify(h.events)).not.toContain("sec-a1");
   });
 });

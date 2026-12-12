@@ -1,176 +1,103 @@
-import {
-  Amount as CashuAmount,
-  getEncodedToken,
-  Mint,
-  Wallet,
-} from "@cashu/cashu-ts";
-import type { Proof } from "@cashu/cashu-ts";
+import * as C from "@cashu/cashu-ts";
 import { Effect, Layer } from "effect";
-import {
-  Bip39Seed,
-  Bolt11Invoice,
-  CurrencyUnit,
-  KeyValueStore,
-  makeInMemoryKeyValueStore,
-  makeInMemoryOperationStore,
-  makeInMemoryProofStore,
-  MintUrl,
-  OperationStore,
-  ProofStore,
-  Receive,
-  ReceiveDraft,
-  runLinkshu,
-} from "../../src";
-import type {
-  NewProof,
-  OperationKind,
-  OperationStoreService,
-  StoredOperation,
-  StoredProof,
-} from "../../src";
-import { toNewProofs } from "../../src/internal/proofs";
-import { allProofs } from "../../src/testing/inventory";
+import * as S from "../../src";
+import { toNewProofs } from "../../src/internal/core";
+import { allProofs } from "../../src/testing/harness";
 
-/**
- * The dev-stack Nutshell FakeWallet mint (docker-compose.dev.yml
- * `cashu-mint`). It auto-settles every bolt11 invoice it issues and can "pay"
- * any invoice with fake sats, so a mint quote's `request` doubles as a
- * payable invoice.
- */
-export const mintUrl = MintUrl.make(
+export const mintUrl = S.MintUrl.make(
   process.env.LINKSHU_MINT_URL ?? "http://localhost:3338",
 );
-
-export const targetMintUrl = MintUrl.make(
+export const targetMintUrl = S.MintUrl.make(
   process.env.LINKSHU_TARGET_MINT_URL ?? "http://localhost:3339",
 );
-
-/** Nutshell's default input_fee_ppk; the dev mint keeps it (docker-compose.dev.yml). */
 export const INPUT_FEE_PPK = 100;
-export const inputFee = (proofCount: number): number =>
-  Math.ceil((proofCount * INPUT_FEE_PPK) / 1000);
-
-/**
- * Fresh seed per run: deterministic counters live at the mint, so a reused
- * seed would start every run inside an already-signed counter range.
- */
-export const randomSeed = (): Bip39Seed =>
-  Bip39Seed.make(crypto.getRandomValues(new Uint8Array(64)));
-
-/** A plain cashu-ts wallet at the mint, outside linkshu. */
-export const loadMintWallet = async (mint = mintUrl): Promise<Wallet> => {
-  const wallet = new Wallet(new Mint(mint), { unit: "sat" });
-  await wallet.loadMint();
-  return wallet;
+export const inputFee = (n: number) => Math.ceil((n * INPUT_FEE_PPK) / 1000);
+export const randomSeed = () =>
+  S.Bip39Seed.make(crypto.getRandomValues(new Uint8Array(64)));
+export const loadMintWallet = async (mint = mintUrl) => {
+  const w = new C.Wallet(new C.Mint(mint), { unit: "sat" });
+  await w.loadMint();
+  return w;
 };
-
-/** Mints fresh sats via a bolt11 quote the FakeWallet backend auto-settles. */
 export const fundProofs = async (
-  amountSat: number,
+  amt: number,
   mint = mintUrl,
-): Promise<Proof[]> => {
-  const wallet = await loadMintWallet(mint);
-  const quote = await wallet.createMintQuoteBolt11(amountSat);
-  return wallet.mintProofsBolt11(amountSat, quote, undefined, {
-    type: "random",
-  });
+): Promise<C.Proof[]> => {
+  const w = await loadMintWallet(mint);
+  return w.mintProofsBolt11(
+    amt,
+    await w.createMintQuoteBolt11(amt),
+    undefined,
+    {
+      type: "random",
+    },
+  );
 };
-
-export const tokenOf = (proofs: Proof[], mint: MintUrl = mintUrl): string =>
-  getEncodedToken({ mint, unit: "sat", proofs });
-
-export const fundToken = async (
-  amountSat: number,
-  mint = mintUrl,
-): Promise<string> => tokenOf(await fundProofs(amountSat, mint), mint);
-
-/** A different mint's invoice avoids Nutshell's internal self-payment path. */
-export const invoiceFor = async (amountSat: number): Promise<Bolt11Invoice> => {
-  const wallet = await loadMintWallet(targetMintUrl);
-  const quote = await wallet.createMintQuoteBolt11(amountSat);
-  return Bolt11Invoice.make(quote.request);
+export const tokenOf = (proofs: C.Proof[], mint: S.MintUrl = mintUrl) =>
+  C.getEncodedToken({ mint, unit: "sat", proofs });
+export const fundToken = async (amt: number, mint = mintUrl) =>
+  tokenOf(await fundProofs(amt, mint), mint);
+export const invoiceFor = async (amt: number) =>
+  S.Bolt11Invoice.make(
+    (await (await loadMintWallet(targetMintUrl)).createMintQuoteBolt11(amt))
+      .request,
+  );
+export const claimExternally = async (tokenText: string) => {
+  await (
+    await loadMintWallet()
+  ).receive(tokenText, undefined, { type: "random" });
 };
-
-/** Somebody else claims the token: its proofs are spent at the mint. */
-export const claimExternally = async (tokenText: string): Promise<void> => {
-  const wallet = await loadMintWallet();
-  await wallet.receive(tokenText, undefined, { type: "random" });
-};
-
-/** The spendable balance the inventory holds. */
-export const availableTotalOf = (proofs: ReadonlyArray<StoredProof>): number =>
-  proofs
-    .filter((proof) => proof.state === "available")
-    .reduce((sum, proof) => sum + proof.amount, 0);
-
-/** Stored proofs as cashu-ts proofs, for talking to a mint outside linkshu. */
-export const toCashuProofs = (proofs: ReadonlyArray<StoredProof>): Proof[] =>
-  proofs.map((proof) => ({
-    id: proof.keysetId,
-    amount: CashuAmount.from(proof.amount),
-    secret: proof.secret,
-    C: proof.C,
+export const availableTotalOf = (ps: ReadonlyArray<S.StoredProof>) =>
+  ps.filter((p) => p.state === "available").reduce((s, p) => s + p.amount, 0);
+export const toCashuProofs = (ps: ReadonlyArray<S.StoredProof>): C.Proof[] =>
+  ps.map((p) => ({
+    id: p.keysetId,
+    amount: C.Amount.from(p.amount),
+    secret: p.secret,
+    C: p.C,
   }));
-
-/**
- * Inventory rows for proofs minted outside linkshu, as a balance synced from
- * another device would land: `available`, owned by no operation.
- */
-export const availableRowsOf = (proofs: Proof[]): ReadonlyArray<NewProof> => {
+export const availableRowsOf = (ps: C.Proof[]): ReadonlyArray<S.NewProof> => {
   const rows = toNewProofs(
-    proofs,
+    ps,
     mintUrl,
-    CurrencyUnit.make("sat"),
+    S.CurrencyUnit.make("sat"),
     "available",
     null,
   );
-  if (rows === null) throw new Error("malformed mint proofs");
+  if (!rows) throw new Error("malformed mint proofs");
   return rows;
 };
-
-/** Operations of `kind` a resumer would still pick up. */
 export const pendingOperations = (
-  store: OperationStoreService,
-  kind: OperationKind,
-): Promise<ReadonlyArray<StoredOperation>> =>
+  store: S.OperationStoreService,
+  kind: S.OperationKind,
+) =>
   Effect.runPromise(
-    Effect.map(store.loadAll, (operations) =>
-      operations.filter(
-        (operation) =>
-          operation.kind === kind && operation.status === "pending",
-      ),
+    Effect.map(store.loadAll, (ops) =>
+      ops.filter((o) => o.kind === kind && o.status === "pending"),
     ),
   );
-
-/**
- * Storage that outlives the runtime using it. Two `runLinkshu` calls over one
- * of these are a process restart: nothing survives in memory, everything
- * survives in the ports.
- */
 export const durableStorage = () => {
-  const kv = makeInMemoryKeyValueStore();
-  const proofs = makeInMemoryProofStore();
-  const operations = makeInMemoryOperationStore();
+  const kv = S.makeInMemoryKeyValueStore();
+  const proofs = S.makeInMemoryProofStore();
+  const operations = S.makeInMemoryOperationStore();
   return {
     kv,
     proofs,
     operations,
     layers: {
-      keyValueStore: Layer.succeed(KeyValueStore, kv),
-      proofStore: Layer.succeed(ProofStore, proofs),
-      operationStore: Layer.succeed(OperationStore, operations),
+      keyValueStore: Layer.succeed(S.KeyValueStore, kv),
+      proofStore: Layer.succeed(S.ProofStore, proofs),
+      operationStore: Layer.succeed(S.OperationStore, operations),
     },
   };
 };
-
-/** One runtime with in-memory ports: receive `text`, report the receipt and inventory. */
-export const receiveOnce = (seed: Bip39Seed, text: string) =>
-  runLinkshu(
+export const receiveOnce = (seed: S.Bip39Seed, text: string) =>
+  S.runLinkshu(
     { bip39Seed: seed },
     Effect.gen(function* () {
-      const receive = yield* Receive;
-      const receipt = yield* receive.receive(new ReceiveDraft({ text }));
-      const proofs = yield* allProofs;
-      return { receipt, proofs };
+      const receipt = yield* (yield* S.Receive).receive(
+        new S.ReceiveDraft({ text }),
+      );
+      return { receipt, proofs: yield* allProofs };
     }),
   );

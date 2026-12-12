@@ -1,13 +1,12 @@
 import { Schema } from "effect";
 import type { SafeFetchResult } from "./_safeFetch.js";
 
-interface ApiRequest {
+export interface ApiRequest {
   method?: string;
   query?: Record<string, string | string[] | undefined>;
   headers?: Record<string, string | string[] | undefined>;
 }
-
-interface ApiResponse {
+export interface ApiResponse {
   status: (code: number) => {
     json: (body: Record<string, unknown>) => void;
     send: (body: string) => void;
@@ -15,25 +14,18 @@ interface ApiResponse {
   setHeader: (name: string, value: string) => void;
 }
 
-const defaultNpubcashBaseUrl = "https://npub.linky.fit";
-
-export const getFirstQueryValue = (
-  value: string | string[] | undefined,
-): string | null => {
-  const first = Array.isArray(value) ? value[0] : value;
-  const trimmed = first?.trim();
-  return trimmed ? trimmed : null;
-};
-
-const JsonObject = Schema.fromJsonString(
+const defaultBase = "https://npub.linky.fit";
+const JsonObj = Schema.fromJsonString(
   Schema.Record(Schema.String, Schema.Unknown),
 );
 
-export const parseJsonObject = (
-  value: string,
-): Record<string, unknown> | null => {
-  const parsed = Schema.decodeUnknownOption(JsonObject)(value);
-  return parsed._tag === "Some" ? parsed.value : null;
+export const getFirstQueryValue = (
+  v: string | string[] | undefined,
+): string | null => (Array.isArray(v) ? v[0] : v)?.trim() || null;
+
+export const parseJsonObject = (v: string): Record<string, unknown> | null => {
+  const p = Schema.decodeUnknownOption(JsonObj)(v);
+  return p._tag === "Some" ? p.value : null;
 };
 
 export const setJsonProxyHeaders = (res: ApiResponse): void => {
@@ -50,25 +42,12 @@ export const requireProxyGet = (req: ApiRequest, res: ApiResponse): boolean => {
   return false;
 };
 
-export const getNpubcashBaseUrl = (): URL => {
-  const rawValue = (
-    process.env.NPUBCASH_BASE_URL ?? defaultNpubcashBaseUrl
-  ).trim();
+export const getNpubcashBaseUrl = (): URL =>
+  URL.parse((process.env.NPUBCASH_BASE_URL ?? defaultBase).trim()) ??
+  new URL(defaultBase);
 
-  try {
-    return new URL(rawValue);
-  } catch {
-    return new URL(defaultNpubcashBaseUrl);
-  }
-};
-
-export const getPublicOrigin = (req: ApiRequest): string => {
-  const hostHeader = getFirstQueryValue(req.headers?.host);
-  const forwardedProto = getFirstQueryValue(req.headers?.["x-forwarded-proto"]);
-  const protocol = forwardedProto ?? "https";
-  const host = hostHeader ?? "linky.fit";
-  return `${protocol}://${host}`;
-};
+export const getPublicOrigin = (req: ApiRequest): string =>
+  `${getFirstQueryValue(req.headers?.["x-forwarded-proto"]) ?? "https"}://${getFirstQueryValue(req.headers?.host) ?? "linky.fit"}`;
 
 export const sendProxyResult = (
   res: ApiResponse,
@@ -76,10 +55,10 @@ export const sendProxyResult = (
 ): void => {
   setJsonProxyHeaders(res);
   const body = parseJsonObject(result.text);
-  if (!body) {
-    res.status(502).json({ error: "Upstream response is not a JSON object" });
-    return;
-  }
+  if (!body)
+    return res
+      .status(502)
+      .json({ error: "Upstream response is not a JSON object" });
   res.status(result.status).send(JSON.stringify(body));
 };
 
@@ -94,5 +73,3 @@ export const sendPublicProxyResult = (
 export const sendProxyFailure = (res: ApiResponse): void => {
   res.status(502).json({ error: "Proxy fetch failed" });
 };
-
-export type { ApiRequest, ApiResponse };

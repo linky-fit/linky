@@ -7,31 +7,29 @@ const [keyPath, certPath] = process.argv.slice(2);
 assert(keyPath && certPath);
 const server = createServer(
   { key: readFileSync(keyPath), cert: readFileSync(certPath) },
-  (request, response) => {
-    response.setHeader("Content-Type", "application/json");
-    response.end(JSON.stringify({ host: request.headers.host }));
+  (req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ host: req.headers.host }));
   },
 );
-await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
 try {
-  const address = server.address();
-  assert(address && typeof address !== "string");
-  const host = `pinning.invalid:${address.port}`;
-  const response = await pinnedTransport.request(new URL(`https://${host}/`), [
-    { address: "127.0.0.1", family: 4 },
-  ]);
-  assert.equal(response.status, 200);
-  assert.deepEqual(JSON.parse(response.text), { host });
+  const addr = server.address();
+  assert(addr && typeof addr !== "string");
+  const host = `pinning.invalid:${addr.port}`;
+  const pin = [{ address: "127.0.0.1", family: 4 }];
+  const res = await pinnedTransport.request(new URL(`https://${host}/`), pin);
+  assert.equal(res.status, 200);
+  assert.deepEqual(JSON.parse(res.text), { host });
   await assert.rejects(
-    pinnedTransport.request(new URL(`https://wrong.invalid:${address.port}/`), [
-      { address: "127.0.0.1", family: 4 },
-    ]),
+    pinnedTransport.request(
+      new URL(`https://wrong.invalid:${addr.port}/`),
+      pin,
+    ),
   );
   process.stdout.write(
     "Connected to the pinned TLS address with the original hostname verified.\n",
   );
 } finally {
-  await new Promise<void>((resolve, reject) => {
-    server.close((error) => (error ? reject(error) : resolve()));
-  });
+  await new Promise<void>((r, j) => server.close((e) => (e ? j(e) : r())));
 }

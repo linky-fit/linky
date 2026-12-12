@@ -1,7 +1,0 @@
-.demo-screen {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  isolation: isolate;
-}

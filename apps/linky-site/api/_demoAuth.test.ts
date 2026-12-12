@@ -16,73 +16,59 @@ import { signedNonce, type DemoAuthRequest } from "./_demoAuth.js";
 import type { ApiResponse } from "./_npubcash.js";
 
 const LOCAL = "localhost:5180";
-const LOCAL_ORIGIN = `http://${LOCAL}`;
+const ORIGIN = `http://${LOCAL}`;
+const [rKey, key] = [generateSecretKey(), generateSecretKey()];
 
 interface Sent {
   status: number;
   body: Record<string, unknown>;
   headers: Record<string, string>;
 }
-
 const run = async (
-  handler: (req: DemoAuthRequest, res: ApiResponse) => unknown,
+  fn: (req: DemoAuthRequest, res: ApiResponse) => unknown,
   req: DemoAuthRequest,
 ): Promise<Sent> => {
-  const sent: Sent = { status: 0, body: {}, headers: {} };
-  await handler(req, {
-    setHeader: (name, value) => {
-      sent.headers[name] = value;
-    },
-    status: (code) => {
-      sent.status = code;
-      return {
-        json: (body) => {
-          sent.body = body;
-        },
-        send: () => undefined,
-      };
-    },
+  const s: Sent = { status: 0, body: {}, headers: {} };
+  await fn(req, {
+    setHeader: (n, v) => void (s.headers[n] = v),
+    status: (code) => ({
+      json: (b) => void ((s.status = code), (s.body = b)),
+      send: () => void (s.status = code),
+    }),
   });
-  return sent;
+  return s;
 };
-
-const receiverKey = generateSecretKey();
-
-const issueChallenge = (host = LOCAL) =>
+const issue = (host = LOCAL) =>
   run(challenge, { method: "GET", headers: { host } });
-
-const cookieOf = (sent: Sent): string =>
-  (sent.headers["Set-Cookie"] ?? "").split(";")[0] ?? "";
-
-const key = generateSecretKey();
-// structuredClone drops nostr-tools' cached `verified` marker, as JSON on the wire does.
-const signedFor = (audience: string, nonce: string) =>
+const cookieOf = (s: Sent) =>
+  (s.headers["Set-Cookie"] ?? "").split(";")[0] ?? "";
+const nowSec = () => Math.floor(Date.now() / 1000);
+const signedFor = (audience: string, nonce: string, createdAt = nowSec()) =>
   structuredClone(
     finalizeEvent(
-      {
-        ...authTemplate({ audience, nonce }),
-        created_at: Math.floor(Date.now() / 1000),
-      },
+      { ...authTemplate({ audience, nonce }), created_at: createdAt },
       key,
     ),
   );
-
+const hdrs = (host: string, cookie: string | null) => ({
+  host,
+  ...(cookie === null ? {} : { cookie }),
+});
 const submit = (assertion: unknown, cookie: string | null, host = LOCAL) =>
   run(verify, {
     method: "POST",
-    headers: { host, ...(cookie === null ? {} : { cookie }) },
+    headers: hdrs(host, cookie),
     body: { assertion },
   });
 
 beforeEach(() => {
-  vi.stubEnv("LINKY_DEMO_AUTH_SECRET_KEY", bytesToHex(receiverKey));
-  vi.stubEnv("LINKY_DEMO_AUTH_RELAYS", undefined);
-  vi.stubEnv("LINKY_DEMO_AUTH_AUDIENCE", undefined);
-  vi.stubEnv("VERCEL_ENV", undefined);
-  vi.stubEnv("VERCEL_URL", undefined);
+  vi.stubEnv("LINKY_DEMO_AUTH_SECRET_KEY", bytesToHex(rKey));
+  for (const n of "LINKY_DEMO_AUTH_RELAYS LINKY_DEMO_AUTH_AUDIENCE VERCEL_ENV VERCEL_URL".split(
+    " ",
+  ))
+    vi.stubEnv(n, undefined);
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
-
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -90,72 +76,67 @@ afterEach(() => {
 
 describe("demo auth challenge", () => {
   it("returns a fresh nonce and stores it in a short-lived HttpOnly cookie", async () => {
-    const first = await issueChallenge();
-    const second = await issueChallenge();
-
-    expect(first.status).toBe(200);
-    expect(first.body.nonce).not.toBe(second.body.nonce);
-    expect(first.headers["Set-Cookie"]).toBe(
-      `linky_demo_auth_nonce=${signedNonce(receiverKey, String(first.body.nonce))}; Path=/api/demo-auth; Max-Age=300; HttpOnly; SameSite=Lax`,
+    const [a, b] = [await issue(), await issue()];
+    expect([a.status, a.headers["Cache-Control"]]).toEqual([200, "no-store"]);
+    expect(a.body.nonce).not.toBe(b.body.nonce);
+    expect(a.headers["Set-Cookie"]).toBe(
+      `linky_demo_auth_nonce=${signedNonce(rKey, String(a.body.nonce))}; Path=/api/demo-auth; Max-Age=300; HttpOnly; SameSite=Lax`,
     );
-    expect(first.headers["Cache-Control"]).toBe("no-store");
   });
 
   it("marks the cookie Secure everywhere but on a loopback host", async () => {
-    const production = await issueChallenge("linky.fit");
-
-    expect(production.headers["Set-Cookie"]).toContain("; Secure");
+    expect((await issue("linky.fit")).headers["Set-Cookie"]).toContain(
+      "; Secure",
+    );
   });
 });
 
 describe("demo auth verify", () => {
   it("accepts an assertion for this origin and clears the cookie", async () => {
-    const issued = await issueChallenge();
-    const assertion = signedFor(LOCAL_ORIGIN, String(issued.body.nonce));
-
-    const sent = await submit(assertion, cookieOf(issued));
-
-    expect(sent.status).toBe(200);
-    expect(sent.body.pubkey).toMatch(/^[0-9a-f]{64}$/u);
-    expect(sent.headers["Set-Cookie"]).toContain("Max-Age=0");
+    const ch = await issue();
+    const s = await submit(
+      signedFor(ORIGIN, String(ch.body.nonce)),
+      cookieOf(ch),
+    );
+    expect(s.status).toBe(200);
+    expect(s.body.pubkey).toMatch(/^[0-9a-f]{64}$/u);
+    expect(s.headers["Set-Cookie"]).toContain("Max-Age=0");
   });
 
+  const n43 = "n".repeat(43);
   it.each([
-    ["unsigned", `linky_demo_auth_nonce=${"n".repeat(43)}`],
+    ["unsigned", `linky_demo_auth_nonce=${n43}`],
     [
       "signed with another key",
-      `linky_demo_auth_nonce=${signedNonce(generateSecretKey(), "n".repeat(43))}`,
+      `linky_demo_auth_nonce=${signedNonce(generateSecretKey(), n43)}`,
     ],
     [
       "signed for another nonce",
-      `linky_demo_auth_nonce=${"m".repeat(43)}.${signedNonce(receiverKey, "n".repeat(43)).split(".")[1]}`,
+      `linky_demo_auth_nonce=${"m".repeat(43)}.${signedNonce(rKey, n43).split(".")[1]}`,
     ],
-  ])("rejects a %s nonce cookie", async (_name, cookie) => {
-    const sent = await submit(signedFor(LOCAL_ORIGIN, "n".repeat(43)), cookie);
-
-    expect(sent.status).toBe(401);
-    expect(sent.headers["Set-Cookie"]).toBeUndefined();
+  ])("rejects a %s nonce cookie", async (_, cookie) => {
+    const s = await submit(signedFor(ORIGIN, n43), cookie);
+    expect([s.status, s.headers["Set-Cookie"]]).toEqual([401, undefined]);
   });
 
   it("rejects a NIP-98 HTTP auth event", async () => {
-    const issued = await issueChallenge();
+    const ch = await issue();
     const foreign = structuredClone(
       finalizeEvent(
         {
           kind: 27235,
           tags: [
-            ["u", `${LOCAL_ORIGIN}/api/demo-auth/verify`],
+            ["u", `${ORIGIN}/api/demo-auth/verify`],
             ["method", "POST"],
-            ["nonce", String(issued.body.nonce)],
+            ["nonce", String(ch.body.nonce)],
           ],
           content: "",
-          created_at: Math.floor(Date.now() / 1000),
+          created_at: nowSec(),
         },
         key,
       ),
     );
-
-    expect((await submit(foreign, cookieOf(issued))).status).toBe(401);
+    expect((await submit(foreign, cookieOf(ch))).status).toBe(401);
     expect(console.warn).toHaveBeenCalledWith(
       "demo login rejected",
       "wrong-kind",
@@ -163,131 +144,100 @@ describe("demo auth verify", () => {
   });
 
   it("rejects an assertion for the Host header's origin on a public host", async () => {
-    const issued = await issueChallenge("evil.example");
-    const assertion = signedFor(
-      "https://evil.example",
-      String(issued.body.nonce),
-    );
-
+    const ch = await issue("evil.example");
     expect(
-      (await submit(assertion, cookieOf(issued), "evil.example")).status,
+      (
+        await submit(
+          signedFor("https://evil.example", String(ch.body.nonce)),
+          cookieOf(ch),
+          "evil.example",
+        )
+      ).status,
     ).toBe(401);
   });
 
   it("binds to the Vercel preview host on a preview deployment only", async () => {
     const host = "linky-site-git-demo.vercel.app";
     const loginAt = async () => {
-      const issued = await issueChallenge(host);
-      const sent = await submit(
-        signedFor(`https://${host}`, String(issued.body.nonce)),
-        cookieOf(issued),
-        host,
-      );
-      return sent.status;
+      const ch = await issue(host);
+      return (
+        await submit(
+          signedFor(`https://${host}`, String(ch.body.nonce)),
+          cookieOf(ch),
+          host,
+        )
+      ).status;
     };
     vi.stubEnv("VERCEL_URL", host);
     expect(await loginAt()).toBe(401);
-
     vi.stubEnv("VERCEL_ENV", "preview");
     expect(await loginAt()).toBe(200);
   });
 });
 
 describe("demo auth domain document", () => {
-  const fetchDocument = (host = LOCAL) =>
-    run(linkauthDocument, { method: "GET", headers: { host } });
-
   it("keeps at most five relays and only those the document accepts", async () => {
     vi.stubEnv(
       "LINKY_DEMO_AUTH_RELAYS",
       "https://web.example,ws://insecure.example,wss://a.example,wss://user:pw@b.example,wss://c.example,wss://d.example,wss://e.example,wss://f.example,wss://g.example",
     );
-
     vi.stubEnv("LINKY_DEMO_AUTH_AUDIENCE", "https://preview.example");
-
-    const sent = await fetchDocument("preview.example");
-
-    expect(sent.status).toBe(200);
-    expect(sent.body.relays).toEqual([
-      "wss://a.example",
-      "wss://c.example",
-      "wss://d.example",
-      "wss://e.example",
-      "wss://f.example",
-    ]);
+    const s = await run(linkauthDocument, {
+      method: "GET",
+      headers: { host: "preview.example" },
+    });
+    expect(s.status).toBe(200);
+    expect(s.body.relays).toEqual(
+      ["a", "c", "d", "e", "f"].map((x) => `wss://${x}.example`),
+    );
   });
 });
 
 describe("demo auth receive", () => {
   const delivered: Event[] = [];
-  const pool = { querySync: () => Promise.resolve(delivered) };
   const receive = (cookie: string | null, host = LOCAL) =>
-    run(createReceiveHandler(pool), {
+    run(createReceiveHandler({ querySync: () => Promise.resolve(delivered) }), {
       method: "POST",
-      headers: { host, ...(cookie === null ? {} : { cookie }) },
+      headers: hdrs(host, cookie),
     });
-
-  const deliver = (audience: string, nonce: string) => {
+  const deliver = (audience: string, nonce: string, createdAt?: number) =>
     delivered.push(
-      wrapAssertion(signedFor(audience, nonce), getPublicKey(receiverKey)),
+      wrapAssertion(signedFor(audience, nonce, createdAt), getPublicKey(rKey)),
     );
-  };
 
   beforeEach(() => {
     delivered.length = 0;
   });
 
   it("verifies a delivered login and clears the cookie", async () => {
-    const issued = await issueChallenge();
-    deliver(LOCAL_ORIGIN, String(issued.body.nonce));
-
-    const sent = await receive(cookieOf(issued));
-
-    expect(sent.status).toBe(200);
-    expect(sent.body.pubkey).toBe(getPublicKey(key));
-    expect(sent.headers["Set-Cookie"]).toContain("Max-Age=0");
+    const ch = await issue();
+    deliver(ORIGIN, String(ch.body.nonce));
+    const s = await receive(cookieOf(ch));
+    expect([s.status, s.body.pubkey]).toEqual([200, getPublicKey(key)]);
+    expect(s.headers["Set-Cookie"]).toContain("Max-Age=0");
   });
 
   it("ignores a login for another nonce", async () => {
-    const issued = await issueChallenge();
-    deliver(LOCAL_ORIGIN, "x".repeat(43));
-
-    expect((await receive(cookieOf(issued))).status).toBe(202);
+    const ch = await issue();
+    deliver(ORIGIN, "x".repeat(43));
+    expect((await receive(cookieOf(ch))).status).toBe(202);
   });
 
   it("rejects an expired login", async () => {
-    const issued = await issueChallenge();
-    const stale = structuredClone(
-      finalizeEvent(
-        {
-          ...authTemplate({
-            audience: LOCAL_ORIGIN,
-            nonce: String(issued.body.nonce),
-          }),
-          created_at: Math.floor(Date.now() / 1000) - 3600,
-        },
-        key,
-      ),
-    );
-    delivered.push(wrapAssertion(stale, getPublicKey(receiverKey)));
-
-    const sent = await receive(cookieOf(issued));
-
-    expect(sent.status).toBe(401);
+    const ch = await issue();
+    deliver(ORIGIN, String(ch.body.nonce), nowSec() - 3600);
+    expect((await receive(cookieOf(ch))).status).toBe(401);
     expect(console.warn).toHaveBeenCalledWith("demo login rejected", "expired");
   });
 
   it("rejects a request without a valid nonce cookie before asking any relay", async () => {
     const querySync = vi.fn(() => Promise.resolve([]));
-    const forged = `linky_demo_auth_nonce=${"n".repeat(43)}`;
-
-    for (const cookie of [null, forged]) {
-      const sent = await run(createReceiveHandler({ querySync }), {
+    for (const cookie of [null, `linky_demo_auth_nonce=${"n".repeat(43)}`]) {
+      const s = await run(createReceiveHandler({ querySync }), {
         method: "POST",
-        headers: { host: LOCAL, ...(cookie === null ? {} : { cookie }) },
+        headers: hdrs(LOCAL, cookie),
       });
-      expect(sent.status).toBe(401);
-      expect(sent.headers["Set-Cookie"]).toBeUndefined();
+      expect([s.status, s.headers["Set-Cookie"]]).toEqual([401, undefined]);
     }
     expect(querySync).not.toHaveBeenCalled();
   });

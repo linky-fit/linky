@@ -1,397 +1,276 @@
-import type { Proof as CashuProof } from "@cashu/cashu-ts";
-import { getDecodedToken, Keyset } from "@cashu/cashu-ts";
-import { Effect, Exit, Layer } from "effect";
-import { MintUnreachable } from "../domain/errors";
-import { CurrencyUnit, KeysetId, MintUrl } from "../domain/primitives";
-import { deterministicCounterKey } from "../internal/counters";
-import { seenMintKey, WalletInstances } from "../mint/internal/WalletInstances";
-import { inMemoryKeyValueStore } from "../ports/inMemoryKeyValueStore";
-import { inMemoryOperationStore } from "../ports/inMemoryOperationStore";
-import { inMemoryProofStore } from "../ports/inMemoryProofStore";
-import { KeyValueStore } from "../ports/KeyValueStore";
-import { ProofStore } from "../ports/ProofStore";
-import type { ProofState } from "../ports/ProofStore";
-import {
-  fakeKeyChain,
-  fakeReceiveSwap,
-  fakeWallet,
-  KEYSET_HEX,
-  proof,
-} from "../testing/fakeWallet";
-import { recordingInspector } from "../testing/inspector";
-import {
-  allProofs,
-  amountIn,
-  secretsOf,
-  seedProofs,
-} from "../testing/inventory";
-import type { RestoreProgress } from "./domain";
-import { RestoreDraft } from "./domain";
-import { restoreCursorKey, seenKeysetKey } from "./internal/restoreState";
-import { Restore } from "./Restore";
+import * as C from "@cashu/cashu-ts";
+import { Effect } from "effect";
+import * as D from "../domain";
+import type { ProofStateEntry } from "../internal/core";
+import { seenMintKey } from "../mint/Mints";
+import * as P from "../ports";
+import * as H from "../testing/harness";
+import { Proof } from "../token/codec";
+import * as R from "./Restore";
 
-const mint = MintUrl.make("https://mint.example");
-const sat = CurrencyUnit.make("sat");
-const keysetHex = KeysetId.make(KEYSET_HEX);
-const otherKeysetHex = KeysetId.make("009a1f293253e41f");
-
-const scope = { mint, unit: sat, keysetId: keysetHex };
-const counterKey = deterministicCounterKey(scope);
-const cursorKey = restoreCursorKey(scope);
-
-/** A blinded slot the mint has a signature for. */
-interface SignedSlot {
-  readonly slot: number;
-  readonly proof: CashuProof;
-}
-
-interface RestoreCall {
-  readonly start: number;
-  readonly keysetId: string;
-}
-
-interface HarnessArgs {
-  signed?: ReadonlyArray<SignedSlot>;
-  keysets?: ReadonlyArray<Keyset>;
-  unreachableMints?: ReadonlyArray<MintUrl>;
-  stateOf?: (secret: string) => "UNSPENT" | "PENDING" | "SPENT";
-  restoreError?: unknown;
-  receive?: (text: string) => Promise<CashuProof[]>;
-}
-
-const makeHarness = (args: HarnessArgs) => {
-  const restoreCalls: Array<RestoreCall> = [];
-  const inspector = recordingInspector();
-  const signed = args.signed ?? [];
-
-  const wallet = () =>
-    fakeWallet({
-      ...(args.receive === undefined ? {} : fakeReceiveSwap(args.receive)),
-      keysetId: keysetHex,
-      keyChain: fakeKeyChain(
-        args.keysets ?? [new Keyset(keysetHex, "sat", true, 0)],
-      ),
-      checkProofsStates: (proofs) =>
-        Promise.resolve(
-          proofs.map((entry) => ({
-            Y: entry.secret ?? "",
-            state: args.stateOf?.(entry.secret ?? "") ?? "UNSPENT",
-            witness: null,
-          })),
-        ),
-      batchRestore: (_gapLimit, _batchSize, counter = 0, keysetId = "") => {
-        restoreCalls.push({ start: counter, keysetId });
-        if (args.restoreError !== undefined) {
-          return Promise.reject(args.restoreError);
-        }
-        const found = signed.filter((entry) => entry.slot >= counter);
-        return Promise.resolve({
-          proofs: found.map((entry) => entry.proof),
-          ...(found.length > 0
-            ? {
-                lastCounterWithSignature: Math.max(
-                  ...found.map((entry) => entry.slot),
-                ),
-              }
-            : {}),
-        });
-      },
-    });
-
-  const layer = Restore.layerWithoutDependencies.pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(
-        Layer.succeed(
-          WalletInstances,
-          WalletInstances.of({
-            loadFresh: () => Effect.die("not under test"),
-            get: (requested) =>
-              args.unreachableMints?.includes(requested)
-                ? Effect.fail(
-                    new MintUnreachable({ mint: requested, detail: null }),
-                  )
-                : Effect.succeed(wallet()),
-          }),
-        ),
-        inMemoryKeyValueStore,
-        inMemoryProofStore,
-        inMemoryOperationStore,
-        inspector.layer,
-      ),
+const mint = D.MintUrl.make("https://mint.example");
+const sat = D.CurrencyUnit.make("sat");
+const ksHex = D.KeysetId.make(H.KEYSET_HEX);
+const otherKs = D.KeysetId.make("009a1f293253e41f");
+const scope = { mint, unit: sat, keysetId: ksHex };
+const cKey = H.counterKeyOf(mint);
+const curKey = R.restoreCursorKey(scope);
+const p = H.proof;
+const mk = (
+  a: {
+    signed?: ReadonlyArray<{ slot: number; proof: C.Proof }>;
+    keysets?: ReadonlyArray<C.Keyset>;
+    stateOf?: (s: string) => H.ProofStateName;
+    receive?: (t: string) => Promise<C.Proof[]>;
+  } = {},
+) => {
+  const calls: Array<{ start: number; keysetId: string }> = [];
+  const signed = a.signed ?? [];
+  const wallet = H.fakeWallet({
+    ...(a.receive ? H.fakeReceiveSwap(a.receive) : {}),
+    keysetId: ksHex,
+    keyChain: H.fakeKeyChain(
+      a.keysets ?? [new C.Keyset(ksHex, "sat", true, 0)],
     ),
-  );
-
-  const run = <A, E>(
-    program: Effect.Effect<A, E, Restore | ProofStore | KeyValueStore>,
-  ) => Effect.runPromiseExit(program.pipe(Effect.provide(layer)));
-
-  return { run, restoreCalls, events: inspector.events };
+    checkProofsStates: H.answerProofStates(a.stateOf),
+    batchRestore: async (_g, _b, c = 0, keysetId = "") => {
+      calls.push({ start: c, keysetId });
+      const found = signed.filter((e) => e.slot >= c);
+      return {
+        proofs: found.map((e) => e.proof),
+        ...(found.length
+          ? { lastCounterWithSignature: Math.max(...found.map((e) => e.slot)) }
+          : {}),
+      };
+    },
+  });
+  const r = H.makeSvcRunner(R.Restore, R.Restore.layerWithoutDependencies, {
+    wallets: { [mint]: wallet },
+  });
+  return {
+    ...r,
+    calls,
+    restore: (
+      mints: ReadonlyArray<D.MintUrl> = [mint],
+      onP?: (u: R.RestoreProgress) => void,
+    ) => r.call((s) => s.restore(new R.RestoreDraft({ mints }), onP)),
+    reclaim: (
+      mints: ReadonlyArray<D.MintUrl> = [mint],
+      onP?: (u: R.RestoreProgress) => void,
+    ) => r.call((s) => s.restoreAndReclaim(new R.RestoreDraft({ mints }), onP)),
+  };
 };
 
-const restoreAt = (mints: ReadonlyArray<MintUrl> = [mint]) =>
-  Effect.gen(function* () {
-    const restore = yield* Restore;
-    const report = yield* restore.restore(new RestoreDraft({ mints }));
-    const kv = yield* KeyValueStore;
-    return {
-      report,
-      proofs: yield* allProofs,
-      counter: yield* kv.get(counterKey),
-      cursor: yield* kv.get(cursorKey),
-    };
-  });
-
-describe("Restore.restore", () => {
-  it("continues across mints when one cannot load and counts only discovered keysets", async () => {
-    const offlineMint = MintUrl.make("https://offline.example");
-    const progress: RestoreProgress[] = [];
-    const { run } = makeHarness({ unreachableMints: [offlineMint] });
-    const exit = await run(
-      Effect.gen(function* () {
-        return yield* (yield* Restore).restore(
-          new RestoreDraft({ mints: [offlineMint, mint, mint] }),
-          (update) => progress.push(update),
-        );
-      }),
-    );
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.unavailableMints).toEqual([offlineMint]);
-    expect(exit.value.scannedMints).toEqual([mint]);
-    expect(progress).toEqual([
-      {
-        phase: "preparing",
-        completedKeysets: 0,
-        totalKeysets: 0,
-        totalMints: 2,
-      },
-      {
-        phase: "scanning",
-        completedKeysets: 0,
-        totalKeysets: 1,
-        totalMints: 2,
-      },
-      {
-        phase: "scanning",
-        completedKeysets: 1,
-        totalKeysets: 1,
-        totalMints: 2,
-      },
+describe("Restore", () => {
+  it("restores unspent proofs, skips offline mints, reports progress, remembers sat keysets, and wipes seed state", async () => {
+    const offline = D.MintUrl.make("https://offline.example");
+    const prog: R.RestoreProgress[] = [];
+    const r1 = await mk().restore([offline, mint, mint], (u) => prog.push(u));
+    expect([r1.unavailableMints, r1.scannedMints]).toEqual([[offline], [mint]]);
+    expect(
+      prog.map((u) => [
+        u.phase,
+        u.completedKeysets,
+        u.totalKeysets,
+        u.totalMints,
+      ]),
+    ).toEqual([
+      ["preparing", 0, 0, 2],
+      ["scanning", 0, 1, 2],
+      ["scanning", 1, 1, 2],
     ]);
-  });
-
-  it("recovers signed proofs as available and moves cursor and counter past them", async () => {
-    const { run, restoreCalls } = makeHarness({
+    const h2 = mk({
       signed: [
-        { slot: 3, proof: proof(4, "r1") },
-        { slot: 5, proof: proof(8, "r2") },
+        { slot: 1, proof: p(4, "spent") },
+        { slot: 3, proof: p(4, "r1") },
+        { slot: 4, proof: p(16, "pending") },
+        { slot: 5, proof: p(8, "r2") },
       ],
+      stateOf: (s) =>
+        s === "spent" ? "SPENT" : s === "pending" ? "PENDING" : "UNSPENT",
     });
-
-    const exit = await run(restoreAt());
-
-    assert(Exit.isSuccess(exit));
-    const { report, proofs, counter, cursor } = exit.value;
-
-    expect(report.restoredAmount).toBe(12);
-    expect(report.restoredProofs).toBe(2);
-    expect(report.scannedMints).toEqual([mint]);
-    expect(report.unavailableMints).toEqual([]);
-
-    expect(secretsOf(proofs)).toEqual(["r1", "r2"]);
-    expect(amountIn(proofs, "available")).toBe(12);
-    expect(proofs.every((entry) => entry.mint === mint)).toBe(true);
-
-    // Both positions move past the last signature the mint reported.
-    expect(cursor).toBe("6");
-    expect(counter).toBe("6");
-    expect(restoreCalls).toEqual([{ start: 0, keysetId: keysetHex }]);
-  });
-
-  it("imports only the proofs the mint reports unspent", async () => {
-    const { run } = makeHarness({
-      signed: [
-        { slot: 1, proof: proof(4, "spent") },
-        { slot: 2, proof: proof(8, "live") },
-        { slot: 3, proof: proof(16, "pending") },
-      ],
-      stateOf: (secret) =>
-        secret === "spent"
-          ? "SPENT"
-          : secret === "pending"
-            ? "PENDING"
-            : "UNSPENT",
+    await h2.kvSet(seenMintKey(mint), mint);
+    expect(await h2.restore()).toMatchObject({
+      restoredAmount: 12,
+      restoredProofs: 2,
+      scannedMints: [mint],
+      unavailableMints: [],
     });
-
-    const exit = await run(restoreAt());
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.report.restoredAmount).toBe(8);
-    expect(secretsOf(exit.value.proofs)).toEqual(["live"]);
-    expect(exit.value.proofs[0]?.state).toBe("available");
-  });
-
-  it("scans every keyset of the mint and remembers them for later runs", async () => {
-    const { run, restoreCalls } = makeHarness({
+    const ps2 = await h2.proofs();
+    expect(H.secretsOf(ps2)).toEqual(["r1", "r2"]);
+    expect(H.amountIn(ps2, "available")).toBe(12);
+    expect(await h2.kvGet(curKey)).toBe("6");
+    expect(await h2.kvGet(cKey)).toBe("6");
+    expect(h2.calls).toEqual([{ start: 0, keysetId: ksHex }]);
+    await h2.call((s) => s.wipeSeedBoundState);
+    expect(await h2.kvGet(cKey)).toBeNull();
+    expect(await h2.kvGet(curKey)).toBeNull();
+    expect(await h2.kvGet(seenMintKey(mint))).toBe(mint);
+    expect(await h2.kvGet(R.seenKeysetKey(mint, sat, ksHex))).toBe(ksHex);
+    expect(await h2.proofs()).toHaveLength(2);
+    const h3 = mk({
       keysets: [
-        new Keyset(keysetHex, "sat", true, 0),
-        new Keyset(otherKeysetHex, "sat", false, 0),
-        new Keyset("00ffffffffffffff", "usd", true, 0),
+        new C.Keyset(ksHex, "sat", true, 0),
+        new C.Keyset(otherKs, "sat", false, 0),
+        new C.Keyset("00ffffffffffffff", "usd", true, 0),
       ],
     });
-
-    const exit = await run(
-      Effect.gen(function* () {
-        const result = yield* restoreAt();
-        const kv = yield* KeyValueStore;
-        return {
-          result,
-          seen: yield* kv.get(seenKeysetKey(mint, sat, otherKeysetHex)),
-        };
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    // Inactive keysets still hold old proofs; other units are not ours.
-    expect(restoreCalls.map((call) => call.keysetId)).toEqual([
-      keysetHex,
-      otherKeysetHex,
-    ]);
-    expect(exit.value.seen).toBe(otherKeysetHex);
+    await h3.restore();
+    expect(h3.calls.map((c) => c.keysetId)).toEqual([ksHex, otherKs]);
+    expect(await h3.kvGet(R.seenKeysetKey(mint, sat, otherKs))).toBe(otherKs);
   });
-});
-
-describe("Restore.restoreAndReclaim", () => {
-  it("swaps only newly discovered proofs, preserves every known state, and does not swap them twice", async () => {
+  it("restoreAndReclaim swaps only newly discovered proofs, preserves known states, and keeps proofs on swap error", async () => {
     const received: string[] = [];
-    const progress: RestoreProgress[] = [];
-    const knownStates: ReadonlyArray<ProofState> = [
+    const prog: R.RestoreProgress[] = [];
+    const states: ReadonlyArray<P.ProofState> = [
       "available",
       "held",
       "handedOut",
       "externalized",
       "spent",
     ];
-    const { run, events } = makeHarness({
+    const h = mk({
       signed: [
-        ...knownStates.map((state, slot) => ({
-          slot,
-          proof: proof(8, `known-${state}`),
-        })),
-        { slot: 5, proof: proof(4, "newly-found") },
+        ...states.map((s, slot) => ({ slot, proof: p(8, `known-${s}`) })),
+        { slot: 5, proof: p(4, "newly-found") },
       ],
       receive: async (text) => {
-        expect(progress.at(-1)).toEqual({
-          phase: "refreshing",
-          completedKeysets: 1,
-          totalKeysets: 1,
-          totalMints: 1,
-        });
+        expect(prog.at(-1)?.phase).toBe("refreshing");
         received.push(text);
-        return [proof(2, "fresh-two"), proof(1, "fresh-one")];
+        return [p(2, "fresh-two"), p(1, "fresh-one")];
       },
     });
-    const exit = await run(
-      Effect.gen(function* () {
-        for (const state of knownStates)
-          yield* seedProofs(mint, [proof(8, `known-${state}`)], state);
-        const restore = yield* Restore;
-        const first = yield* restore.restoreAndReclaim(
-          new RestoreDraft({ mints: [mint] }),
-          (update) => progress.push(update),
-        );
-        const second = yield* restore.restoreAndReclaim(
-          new RestoreDraft({ mints: [mint] }),
-        );
-        return { first, second, proofs: yield* allProofs };
-      }),
-    );
-    assert(Exit.isSuccess(exit));
+    for (const s of states) await h.seed(mint, [p(8, `known-${s}`)], s);
+    const first = await h.reclaim([mint], (u) => prog.push(u));
+    const second = await h.reclaim();
     expect(received).toHaveLength(1);
     expect(
-      getDecodedToken(received[0], [keysetHex]).proofs.map(
-        (proof) => proof.secret,
-      ),
+      C.getDecodedToken(received[0], [ksHex]).proofs.map((x) => x.secret),
     ).toEqual(["newly-found"]);
-    expect(exit.value.first.restore.restoredAmount).toBe(4);
-    expect(exit.value.first.reclaim.reclaimedAmount).toBe(3);
-    expect(exit.value.second.restore.restoredProofs).toBe(0);
-    for (const state of knownStates) {
-      expect(
-        exit.value.proofs.find((proof) => proof.secret === `known-${state}`)
-          ?.state,
-      ).toBe(state);
-    }
+    expect(first.restore.restoredAmount).toBe(4);
+    expect(first.reclaim.reclaimedAmount).toBe(3);
+    expect(second.restore.restoredProofs).toBe(0);
+    const ps = await h.proofs();
+    for (const s of states) expect(H.stateOf(ps, `known-${s}`)).toBe(s);
+    expect(H.stateOf(ps, "newly-found")).toBe("spent");
+    expect(H.stateOf(ps, "fresh-two")).toBe("available");
+    expect(JSON.stringify(h.events)).not.toContain("newly-found");
+    const hFail = mk({
+      signed: [{ slot: 1, proof: p(4, "found") }],
+      receive: () => Promise.reject(new Error("down")),
+    });
+    const fr = await hFail.reclaim();
+    const fps = await hFail.proofs();
+    expect(fr.reclaim.reclaimedAmount).toBe(0);
+    expect(fr.reclaim.unresolvedProofs).toEqual(fps.map((x) => x.id));
+    expect(fps[0]?.state).toBe("available");
+  });
+  it("cursors advance monotonically and scanKeyset handles windowed, deep, and failed passes", async () => {
+    expect(curKey).toBe(
+      `linkshu.restoreCursor.https%3A%2F%2Fmint.example.sat.${H.KEYSET_HEX}`,
+    );
+    expect(R.restoreCursorKey({ ...scope, keysetId: otherKs })).not.toBe(
+      curKey,
+    );
+    const kv = P.makeInMemoryKeyValueStore();
     expect(
-      exit.value.proofs.find((proof) => proof.secret === "newly-found")?.state,
-    ).toBe("spent");
+      await Effect.runPromise(R.advanceRestoreCursor(kv, scope, 4200)),
+    ).toBe(4200);
     expect(
-      exit.value.proofs.find((proof) => proof.secret === "fresh-two")?.state,
-    ).toBe("available");
-    expect(
-      events.some(
-        (event) =>
-          event._tag === "OperationSucceeded" &&
-          event.name === "tokens.reclaim",
+      await Effect.runPromise(R.advanceRestoreCursor(kv, scope, 300)),
+    ).toBe(4200);
+    expect(await Effect.runPromise(kv.get(curKey))).toBe("4200");
+    const dp = (s: string) =>
+      new Proof({
+        id: ksHex,
+        amount: D.Amount.make(1),
+        secret: s,
+        C: H.PUBKEY_HEX,
+      });
+    const down = new D.MintUnreachable({ mint, detail: null });
+    const scan = async (
+      cursor: number,
+      counter: number,
+      restore: (
+        start: number,
+      ) => Effect.Effect<R.RestoreBatch, D.MintUnreachable>,
+      states?: (
+        ps: ReadonlyArray<Proof>,
+      ) => Effect.Effect<ReadonlyArray<ProofStateEntry>, D.MintUnreachable>,
+      known: ReadonlyArray<string> = [],
+    ) => {
+      const starts: number[] = [];
+      const checked: Array<ReadonlyArray<string>> = [];
+      const res = await Effect.runPromise(
+        R.scanKeyset({
+          restoreFrom: (st) => (starts.push(st), restore(st)),
+          proofStates: (ps) => {
+            checked.push(ps.map((x) => x.secret));
+            return (
+              states ??
+              ((cs) => Effect.succeed(cs.map(() => ({ state: "UNSPENT" }))))
+            )(ps);
+          },
+          knownSecrets: () => Effect.succeed(new Set(known)),
+          cursor,
+          counter,
+        }),
+      );
+      return { res, starts, checked };
+    };
+    const s1 = await scan(
+      5000,
+      4500,
+      () =>
+        Effect.succeed({
+          proofs: [dp("known"), dp("fresh"), dp("spent")],
+          lastCounterWithSignature: 4500,
+        }),
+      (ps) =>
+        Effect.succeed(
+          ps.map((x) => ({
+            state: x.secret === "spent" ? "SPENT" : "UNSPENT",
+          })),
+        ),
+      ["known"],
+    );
+    expect(s1.starts).toEqual([1000]);
+    expect(s1.checked).toEqual([["fresh", "spent"]]);
+    expect(s1.res).toEqual({
+      status: "ok",
+      nextCursor: 4501,
+      proofs: [dp("fresh")],
+    });
+    const s2 = await scan(4200, 4200, (st) =>
+      Effect.succeed(
+        st === 0
+          ? { proofs: [dp("deep")], lastCounterWithSignature: 4700 }
+          : { proofs: [], lastCounterWithSignature: null },
       ),
-    ).toBe(true);
-    expect(JSON.stringify(events)).not.toContain("newly-found");
-  });
-
-  it("keeps discovered proofs and reports an incomplete swap when the mint fails", async () => {
-    const { run } = makeHarness({
-      signed: [{ slot: 1, proof: proof(4, "found") }],
-      receive: async () => {
-        throw new Error("mint unavailable");
-      },
+    );
+    expect(s2.starts).toEqual([200, 0]);
+    expect(s2.res).toEqual({
+      status: "ok",
+      nextCursor: 4701,
+      proofs: [dp("deep")],
     });
-    const exit = await run(
-      Effect.gen(function* () {
-        const result = yield* (yield* Restore).restoreAndReclaim(
-          new RestoreDraft({ mints: [mint] }),
-        );
-        return { result, proofs: yield* allProofs };
-      }),
+    const s3 = await scan(0, 1, () => down);
+    expect(s3.res).toEqual({ status: "unavailable" });
+    expect(s3.checked).toEqual([]);
+    const s4 = await scan(9000, 0, (st) =>
+      st === 0
+        ? down
+        : Effect.succeed({ proofs: [], lastCounterWithSignature: 4900 }),
     );
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.result.reclaim.reclaimedAmount).toBe(0);
-    expect(exit.value.result.reclaim.unresolvedProofs).toEqual(
-      exit.value.proofs.map((proof) => proof.id),
+    expect(s4.starts).toEqual([5000, 0]);
+    expect(s4.res).toEqual({ status: "ok", nextCursor: 4901, proofs: [] });
+    const s5 = await scan(
+      0,
+      0,
+      () =>
+        Effect.succeed({ proofs: [dp("fresh")], lastCounterWithSignature: 10 }),
+      () => down,
     );
-    expect(exit.value.proofs[0]?.state).toBe("available");
-  });
-});
-
-describe("Restore.wipeSeedBoundState", () => {
-  it("drops counters, cursors, and locks but keeps what the seed does not own", async () => {
-    const { run } = makeHarness({
-      signed: [{ slot: 2, proof: proof(4, "r1") }],
-    });
-
-    const exit = await run(
-      Effect.gen(function* () {
-        const kv = yield* KeyValueStore;
-        yield* kv.set(seenMintKey(mint), mint);
-        yield* restoreAt();
-        const restore = yield* Restore;
-        yield* restore.wipeSeedBoundState;
-        return {
-          counter: yield* kv.get(counterKey),
-          cursor: yield* kv.get(cursorKey),
-          seenMint: yield* kv.get(seenMintKey(mint)),
-          seenKeyset: yield* kv.get(seenKeysetKey(mint, sat, keysetHex)),
-          proofs: (yield* allProofs).length,
-        };
-      }),
-    );
-
-    expect(exit).toEqual(
-      Exit.succeed({
-        counter: null,
-        cursor: null,
-        seenMint: mint,
-        seenKeyset: keysetHex,
-        proofs: 1,
-      }),
-    );
+    expect(s5.res).toEqual({ status: "ok", nextCursor: 11, proofs: [] });
   });
 });

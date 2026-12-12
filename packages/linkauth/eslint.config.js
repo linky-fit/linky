@@ -18,15 +18,10 @@ export default defineConfig([
           patterns: [
             ...testHelperImportPatterns,
             ...platformIndependentImportPatterns,
-            {
-              group: ["node:*"],
-              message:
-                "linkauth runs in browsers and edge runtimes: no Node built-ins.",
-            },
+            { group: ["node:*"], message: "No Node built-ins in linkauth." },
             {
               group: ["effect", "@linky-fit/linkstr", "@linky-fit/linkstr/*"],
-              message:
-                "linkauth has no Effect and stays independent of linkstr.",
+              message: "No Effect or linkstr in linkauth.",
             },
           ],
         },

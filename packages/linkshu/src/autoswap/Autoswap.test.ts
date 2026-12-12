@@ -1,611 +1,565 @@
-import type {
-  MintQuoteBolt11Response,
-  Proof as CashuProof,
-} from "@cashu/cashu-ts";
-import {
-  Amount as CashuAmount,
-  Keyset,
-  MintOperationError,
-} from "@cashu/cashu-ts";
-import { Effect, Exit, Layer } from "effect";
-import { InsufficientFunds } from "../domain/errors";
-import {
-  Amount,
-  Bolt11Invoice,
-  CurrencyUnit,
-  KeysetId,
-  MintUrl,
-  NonNegativeAmount,
-  QuoteId,
-  UnixSeconds,
-} from "../domain/primitives";
-import { MeltQuote, MeltReceipt } from "../melt/domain";
-import type { MeltDraft } from "../melt/domain";
-import { Melt } from "../melt/Melt";
-import { WalletInstances } from "../mint/internal/WalletInstances";
-import type { LoadedWallet } from "../mint/internal/WalletInstances";
-import { KeyValueStore } from "../ports/KeyValueStore";
-import { OperationStore } from "../ports/OperationStore";
-import type { StoredOperation } from "../ports/OperationStore";
-import { ProofStore } from "../ports/ProofStore";
-import {
-  answerProofStates,
-  fakeKeyChain,
-  fakeWallet,
-  KEYSET_HEX,
-  proof,
-} from "../testing/fakeWallet";
-import { recordingInspector } from "../testing/inspector";
-import { seedProofs } from "../testing/inventory";
-import { freshStorage } from "../testing/storage";
-import type { Storage } from "../testing/storage";
-import { Autoswap } from "./Autoswap";
-import { AutoswapDraft } from "./domain";
-import { autoswapRecords } from "./internal/autoswapRecords";
+import * as C from "@cashu/cashu-ts";
+import { Effect, Layer } from "effect";
+import * as D from "../domain";
+import { autoswapRecords } from "../internal/quotes";
+import * as M from "../melt/Melt";
+import * as H from "../testing/harness";
+import * as A from "./Autoswap";
 
-const sourceMint = MintUrl.make("https://source.example");
-const targetMint = MintUrl.make("https://target.example");
-const sat = CurrencyUnit.make("sat");
-const draft = new AutoswapDraft({ sourceMint, targetMint });
-
-const invoice = "lnbc1pexampleinvoice";
-const targetQuoteId = "target-quote-1";
-
-const LEGACY_PENDING_CLAIM_KEY_PREFIX = "linkshu.pendingAutoswapClaim.";
-
-/** 100 sat sitting at the source mint. */
-const sourceProofs = [
-  proof(64, "src-a"),
-  proof(32, "src-b"),
-  proof(4, "src-c"),
-];
-
-const mintedProofs = [proof(64, "tgt-a"), proof(32, "tgt-b")];
-
-const mintQuoteResponse = (
-  state: "UNPAID" | "PAID" | "ISSUED",
-  quote: string = targetQuoteId,
-): MintQuoteBolt11Response => ({
-  quote,
-  request: invoice,
-  unit: "sat",
-  amount: CashuAmount.from(96),
-  state,
-  expiry: null,
-});
-
-interface FakeWalletArgs {
-  /** One entry per `checkMintQuoteBolt11` call; the last one repeats. */
-  readonly states?: ReadonlyArray<"UNPAID" | "PAID" | "ISSUED">;
-  /** Replaces the state sequence entirely when set. */
-  readonly check?: (quote: string) => Promise<MintQuoteBolt11Response>;
-  readonly mintProofs?: (counter: number) => Promise<CashuProof[]>;
-  readonly restore?: () => Promise<{
-    proofs: CashuProof[];
-    lastCounterWithSignature?: number;
-  }>;
-  /** Input fee of the bound keyset at both mints; none published when unset. */
-  readonly inputFeePpk?: number;
-  /** Awaited before a mint quote or NUT-07 check answers. */
-  readonly beforeQuoteOrCheck?: () => Promise<void>;
-}
-
-const makeWallets = (args: FakeWalletArgs) => {
-  const quotedAmounts: number[] = [];
-  const mintCounters: number[] = [];
-  const restoreCalls: Array<{ start: number; count: number }> = [];
-  let checks = 0;
-  const beforeQuoteOrCheck = () =>
-    args.beforeQuoteOrCheck?.() ?? Promise.resolve();
-  const answerStates = answerProofStates();
-  const wallet = (): LoadedWallet =>
-    fakeWallet({
-      keysetId: KEYSET_HEX,
-      keyChain: fakeKeyChain(
-        args.inputFeePpk === undefined
-          ? []
-          : [new Keyset(KEYSET_HEX, "sat", true, args.inputFeePpk)],
-      ),
-      checkProofsStates: (proofs) =>
-        beforeQuoteOrCheck().then(() => answerStates(proofs)),
-      // Every quote gets its own id, so each sizing attempt is its own
-      // operation: target-quote-1, target-quote-2, ...
-      createMintQuoteBolt11: (amount) => {
-        quotedAmounts.push(typeof amount === "number" ? amount : -1);
-        const quoteId = `target-quote-${quotedAmounts.length}`;
-        return beforeQuoteOrCheck().then(() =>
-          mintQuoteResponse("UNPAID", quoteId),
-        );
-      },
-      checkMintQuoteBolt11: (quote) => {
-        if (args.check !== undefined) return args.check(quote);
-        const states = args.states ?? ["PAID"];
-        const state = states[Math.min(checks, states.length - 1)] ?? "PAID";
-        checks += 1;
-        return Promise.resolve(mintQuoteResponse(state));
-      },
-      mintProofsBolt11: (_amount, _quote, _config, outputType) => {
-        const counter =
-          outputType?.type === "deterministic" ? outputType.counter : -1;
-        mintCounters.push(counter);
-        return args.mintProofs
-          ? args.mintProofs(counter)
-          : Promise.resolve(mintedProofs);
-      },
-      restore: (start, count) => {
-        restoreCalls.push({ start, count });
-        return args.restore
-          ? args.restore()
-          : Promise.reject(new Error("restore unavailable"));
-      },
-    });
-  return { wallet, quotedAmounts, mintCounters, restoreCalls };
-};
-
-/** The melt vertical stands in for the source-side payment under test. */
-const makeMelt = (
-  outcomes: ReadonlyArray<
-    (amountPaid: number) => Effect.Effect<MeltReceipt, InsufficientFunds>
-  >,
+const srcMint = D.MintUrl.make("https://source.example");
+const tgtMint = D.MintUrl.make("https://target.example");
+const sat = D.CurrencyUnit.make("sat");
+const inv = "lnbc1pexampleinvoice";
+const qid = "target-quote-1";
+const LEGACY = "linkshu.pendingAutoswapClaim.";
+const srcPs = [H.proof(64, "a"), H.proof(32, "b"), H.proof(4, "c")];
+const minted = [H.proof(64, "t1"), H.proof(32, "t2")];
+const now = () => Math.floor(Date.now() / 1000);
+const draft = (
+  f: { amount?: number | undefined; maxFromSource?: number | undefined } = {},
+) =>
+  new A.AutoswapDraft({
+    sourceMint: srcMint,
+    targetMint: tgtMint,
+    ...(f.amount !== undefined ? { amount: D.Amount.make(f.amount) } : {}),
+    ...(f.maxFromSource !== undefined
+      ? { maxFromSource: D.Amount.make(f.maxFromSource) }
+      : {}),
+  });
+const paid: Effect.Effect<M.MeltReceipt, M.MeltError> = Effect.succeed(
+  new M.MeltReceipt({
+    mint: srcMint,
+    quoteId: D.QuoteId.make("mq-1"),
+    paidAmount: D.Amount.make(96),
+    feeReserve: D.NonNegativeAmount.make(4),
+    feePaid: D.NonNegativeAmount.make(2),
+    changeAmount: D.NonNegativeAmount.make(0),
+  }),
+);
+const short = (req: number): Effect.Effect<M.MeltReceipt, M.MeltError> =>
+  Effect.fail(
+    new D.InsufficientFunds({
+      mint: srcMint,
+      required: D.Amount.make(req),
+      available: D.NonNegativeAmount.make(100),
+    }),
+  );
+const setup = async (
+  a: {
+    states?: ReadonlyArray<"UNPAID" | "PAID" | "ISSUED">;
+    check?: (q: string) => Promise<C.MintQuoteBolt11Response>;
+    mintProofs?: (c: number) => Promise<C.Proof[]>;
+    restore?: C.Proof[];
+    feePpk?: number;
+    melts?: ReadonlyArray<Effect.Effect<M.MeltReceipt, M.MeltError>>;
+    storage?: H.Storage;
+    seed?: boolean;
+  } = {},
 ) => {
-  const invoices: string[] = [];
-  const quotedInvoices: string[] = [];
-  const service = Melt.of({
+  const quoted: number[] = [];
+  const restores: Array<{ start: number; count: number }> = [];
+  const drafts: M.MeltDraft[] = [];
+  let [checks, amt] = [0, 50];
+  const states = a.states ?? ["PAID"];
+  const melts = a.melts ?? [paid];
+  const meltSvc = M.Melt.of({
     status: () => Effect.succeed("UNPAID"),
-    cost: () => Effect.die("not under test"),
-    quote: (draft: MeltDraft) => {
-      quotedInvoices.push(draft.invoice);
-      return Effect.succeed(
-        new MeltQuote({
-          quoteId: QuoteId.make("melt-quote-1"),
-          mint: draft.mint,
-          amount: Amount.make(50),
-          feeReserve: NonNegativeAmount.make(4),
+    cost: () => Effect.die("unused"),
+    resumePending: Effect.succeed([]),
+    meltEnvelope: () => Effect.die("unused"),
+    quote: (d) =>
+      Effect.succeed(
+        new M.MeltQuote({
+          quoteId: D.QuoteId.make("mq-1"),
+          mint: d.mint,
+          amount: D.Amount.make(amt),
+          feeReserve: D.NonNegativeAmount.make(4),
           expiresAt: null,
         }),
-      );
+      ),
+    melt: (d) => (
+      drafts.push(d),
+      melts[Math.min(drafts.length - 1, melts.length - 1)] ?? Effect.die("none")
+    ),
+  });
+  const mq = (quote: string, state: "UNPAID" | "PAID" | "ISSUED" = "UNPAID") =>
+    H.mintQuoteRes({
+      quote,
+      request: inv,
+      amount: C.Amount.from(96),
+      state,
+      expiry: null,
+    });
+  const wallet = H.fakeWallet({
+    keyChain: H.fakeKeyChain(
+      a.feePpk !== undefined
+        ? [new C.Keyset(H.KEYSET_HEX, "sat", true, a.feePpk)]
+        : [],
+    ),
+    checkProofsStates: H.answerProofStates(),
+    createMintQuoteBolt11: async (v) => {
+      amt = typeof v === "number" ? v : -1;
+      quoted.push(amt);
+      return mq(`target-quote-${quoted.length}`);
     },
-    resumePending: Effect.succeed([]),
-    meltEnvelope: () => Effect.die("not under test"),
-    melt: (draft: MeltDraft) => {
-      const index = invoices.length;
-      invoices.push(draft.invoice);
-      const outcome = outcomes[Math.min(index, outcomes.length - 1)];
-      if (outcome === undefined) return Effect.die("no melt outcome");
-      return outcome(index);
+    checkMintQuoteBolt11: (q) =>
+      a.check
+        ? a.check(q)
+        : Promise.resolve(
+            mq(q, states[Math.min(checks++, states.length - 1)] ?? "PAID"),
+          ),
+    mintProofsBolt11: (_a, _q, _c, out) =>
+      a.mintProofs
+        ? a.mintProofs(out?.type === "deterministic" ? out.counter : -1)
+        : Promise.resolve(minted),
+    restore: (start, count) => {
+      restores.push({ start, count });
+      return a.restore
+        ? Promise.resolve({ proofs: a.restore, lastCounterWithSignature: 2 })
+        : Promise.reject(new Error("no restore"));
     },
   });
-  return { service, invoices, quotedInvoices };
+  const layer = A.Autoswap.layerWithoutDependencies.pipe(
+    Layer.provideMerge(Layer.succeed(M.Melt, meltSvc)),
+  );
+  const r = H.makeSvcRunner(A.Autoswap, layer, { wallet, storage: a.storage });
+  if (a.seed) await r.seed(srcMint, srcPs);
+  return {
+    ...r,
+    quoted,
+    restores,
+    drafts,
+    claim: (f?: Parameters<typeof draft>[0]) =>
+      r.call((s) => s.claim(draft(f))),
+    claimErr: (f?: Parameters<typeof draft>[0]) =>
+      r.callErr((s) => s.claim(draft(f))),
+    resume: () => r.call((s) => s.resumePendingClaims),
+    asOps: () => r.ops().then((os) => os.filter((o) => o.kind === "autoswap")),
+  };
 };
-
-const paidReceipt = (): Effect.Effect<MeltReceipt, InsufficientFunds> =>
-  Effect.succeed(
-    new MeltReceipt({
-      mint: sourceMint,
-      quoteId: QuoteId.make("melt-quote-1"),
-      paidAmount: Amount.make(96),
-      feeReserve: NonNegativeAmount.make(4),
-      feePaid: NonNegativeAmount.make(2),
-      changeAmount: NonNegativeAmount.make(0),
-    }),
-  );
-
-/** What `Melt` reports when the invoice is priced above the balance. */
-const short = (
-  required: number,
-): Effect.Effect<MeltReceipt, InsufficientFunds> =>
-  Effect.fail(
-    new InsufficientFunds({
-      mint: sourceMint,
-      required: Amount.make(required),
-      available: NonNegativeAmount.make(100),
-    }),
-  );
-
-/** One runtime over the given storage — a second one models a restart. */
-const makeHarness = (
-  storage: Storage,
-  walletArgs: FakeWalletArgs,
-  melt: ReturnType<typeof makeMelt>,
-) => {
-  const inspector = recordingInspector();
-  const wallets = makeWallets(walletArgs);
-  const layer = Autoswap.layerWithoutDependencies.pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(
-        Layer.succeed(
-          WalletInstances,
-          WalletInstances.of({
-            loadFresh: () => Effect.die("not under test"),
-            get: () => Effect.succeed(wallets.wallet()),
-          }),
-        ),
-        Layer.succeed(Melt, melt.service),
-        Layer.succeed(KeyValueStore, storage.kv),
-        Layer.succeed(ProofStore, storage.proofs),
-        Layer.succeed(OperationStore, storage.operations),
-        inspector.layer,
-      ),
-    ),
-  );
-  const run = <A, E>(program: Effect.Effect<A, E, Autoswap>) =>
-    Effect.runPromiseExit(program.pipe(Effect.provide(layer)));
-  return { run, ...wallets };
-};
-
-const seedSource = (storage: Storage) =>
-  Effect.runPromise(
-    seedProofs(sourceMint, sourceProofs).pipe(
-      Effect.provide(Layer.succeed(ProofStore, storage.proofs)),
-    ),
-  );
-
-const claimOperations = (storage: Storage) =>
-  Effect.runPromise(storage.operations.loadAll).then((operations) =>
-    operations.filter((operation) => operation.kind === "autoswap"),
-  );
-
-const pendingClaims = (storage: Storage) =>
-  claimOperations(storage).then((operations) =>
-    operations.filter((operation) => operation.status === "pending"),
-  );
-
-const onlyClaim = async (storage: Storage): Promise<StoredOperation> => {
-  const operations = await claimOperations(storage);
-  expect(operations).toHaveLength(1);
-  const [only] = operations;
-  assert(only !== undefined);
-  return only;
-};
-
-const targetProofs = (storage: Storage) =>
-  Effect.runPromise(storage.proofs.all).then((proofs) =>
-    proofs.filter((proof) => proof.mint === targetMint),
-  );
-
-/** A pending `autoswap` operation written the way the flow writes its own. */
-const writePendingClaim = (
-  storage: Storage,
+const writePending = (
+  s: H.Storage,
   counter: number | null,
-  createdAt: number = Math.floor(Date.now() / 1000),
-  quoteId: string = targetQuoteId,
+  createdAt = now(),
 ) =>
   Effect.runPromise(
     autoswapRecords({
-      kv: storage.kv,
-      operationStore: storage.operations,
-      inspector: recordingInspector().service,
+      kv: s.kv,
+      operationStore: s.operations,
+      inspector: H.recordingInspector().service,
     }).create({
-      quoteId: QuoteId.make(quoteId),
-      mint: targetMint,
+      quoteId: D.QuoteId.make(qid),
+      mint: tgtMint,
       unit: sat,
-      keysetId: KeysetId.make(KEYSET_HEX),
-      amount: Amount.make(96),
-      invoice: Bolt11Invoice.make(invoice),
-      sourceMint,
+      keysetId: D.KeysetId.make(H.KEYSET_HEX),
+      amount: D.Amount.make(96),
+      invoice: D.Bolt11Invoice.make(inv),
+      sourceMint: srcMint,
       expiresAt: null,
-      createdAt: UnixSeconds.make(createdAt),
+      createdAt: D.UnixSeconds.make(createdAt),
       counter,
     }),
   );
 
-const claimDraft = Effect.flatMap(Autoswap, (autoswap) =>
-  autoswap.claim(draft),
-);
-const claimAmount = (amount: number) =>
-  Effect.flatMap(Autoswap, (autoswap) =>
-    autoswap.claim(
-      new AutoswapDraft({
-        sourceMint,
-        targetMint,
-        amount: Amount.make(amount),
-      }),
-    ),
-  );
-const resume = Effect.flatMap(
-  Autoswap,
-  (autoswap) => autoswap.resumePendingClaims,
-);
-
-describe("Autoswap.claim", () => {
-  it("melts the source balance into available proofs at the target mint", async () => {
-    const storage = freshStorage();
-    await seedSource(storage);
-    const melt = makeMelt([paidReceipt]);
-    const harness = makeHarness(storage, { states: ["PAID"] }, melt);
-
-    const exit = await harness.run(claimDraft);
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.sourceMint).toBe(sourceMint);
-    expect(exit.value.targetMint).toBe(targetMint);
-    expect(exit.value.movedAmount).toBe(96);
-    expect(exit.value.feePaid).toBe(2);
-
-    // The whole spendable balance was quoted at the target, and the invoice
-    // it produced is the one the melt paid.
-    expect(harness.quotedAmounts).toEqual([100]);
-    expect(melt.invoices).toEqual([invoice]);
-
-    const proofs = await targetProofs(storage);
-    expect(proofs).toHaveLength(2);
-    expect(proofs.every((proof) => proof.state === "available")).toBe(true);
-    // A finished claim leaves no pending work behind.
-    expect(await onlyClaim(storage)).toMatchObject({
-      id: exit.value.operationId,
-      status: "done",
-      sourceMint,
-      counter: 1,
+describe("Autoswap", () => {
+  it("planMintMove & mintMoveCovers pick the largest other mint", () => {
+    const [main, small, large] = [
+      "https://main.example",
+      "https://small.example",
+      "https://large.example",
+    ].map((u) => D.MintUrl.make(u));
+    const plan = A.planMintMove({
+      toMint: main,
+      balances: [
+        { mint: main, amount: 40 },
+        { mint: small, amount: 20 },
+        { mint: large, amount: 80 },
+      ],
     });
+    expect(plan).toEqual({
+      fromMint: large,
+      toMint: main,
+      sourceBalance: 80,
+      targetBalance: 40,
+      maxBalanceAfterMove: 120,
+    });
+    const cov = (p: typeof plan, amount: number) =>
+      A.mintMoveCovers({ plan: p, amount, spendable: 80 });
+    expect(cov(plan, 100)).toBe(true);
+    expect(cov(plan, 70)).toBe(false);
+    expect(cov(plan, 121)).toBe(false);
+    expect(cov(null, 100)).toBe(false);
   });
-
-  it("steps the amount down by the shortfall the melt reports", async () => {
-    const storage = freshStorage();
-    await seedSource(storage);
-    // The first attempt learns the mint's 5 sat fee reserve the hard way.
-    const melt = makeMelt([() => short(105), paidReceipt]);
-    const harness = makeHarness(storage, { states: ["PAID"] }, melt);
-
-    const exit = await harness.run(claimDraft);
-
-    assert(Exit.isSuccess(exit));
-    expect(harness.quotedAmounts).toEqual([100, 95]);
-    expect(melt.invoices).toHaveLength(2);
-    // The abandoned attempt's operation is closed: nothing was ever paid
-    // for it. The second one carried the funds.
-    expect(await claimOperations(storage)).toMatchObject([
-      { quoteId: "target-quote-1", amount: 100, status: "failed" },
-      { quoteId: "target-quote-2", amount: 95, status: "done" },
-    ]);
-  });
-});
-
-describe("Autoswap.claim with an explicit amount", () => {
-  it("surfaces the melt's shortage without stepping down", async () => {
-    const storage = freshStorage();
-    await seedSource(storage);
-    const melt = makeMelt([() => short(105)]);
-    const harness = makeHarness(storage, { states: ["PAID"] }, melt);
-
-    const exit = await harness.run(Effect.result(claimAmount(100)));
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Failure");
-    expect(exit.value.failure).toMatchObject({
+  it("melts, steps down on shortfall, enforces explicit amount & maxFromSource", async () => {
+    const h1 = await setup({ seed: true });
+    expect(await h1.claim()).toMatchObject({ movedAmount: 96, feePaid: 2 });
+    expect(h1.quoted).toEqual([100]);
+    expect(await h1.asOps()).toMatchObject([{ status: "done", counter: 1 }]);
+    const h2 = await setup({ seed: true, melts: [short(105), paid] });
+    await h2.claim();
+    expect(h2.quoted).toEqual([100, 95]);
+    const h3 = await setup({ seed: true, melts: [short(105)] });
+    expect(await h3.claimErr({ amount: 100 })).toMatchObject({
       _tag: "InsufficientFunds",
       required: 105,
     });
-    expect(harness.quotedAmounts).toEqual([100]);
-    expect(await pendingClaims(storage)).toEqual([]);
-  });
-});
-
-describe("Autoswap.resumePendingClaims", () => {
-  it("finishes an interrupted claim on a fresh runtime without minting twice", async () => {
-    const storage = freshStorage();
-    await seedSource(storage);
-
-    // Run one: the melt pays, then the mint response is lost in transit.
-    const first = makeHarness(
-      storage,
-      {
-        states: ["PAID"],
-        mintProofs: () => Promise.reject(new TypeError("Failed to fetch")),
-      },
-      makeMelt([paidReceipt]),
-    );
-    assert(Exit.isSuccess(await first.run(Effect.result(claimDraft))));
-    expect(first.mintCounters).toEqual([1]);
-    expect(await pendingClaims(storage)).toHaveLength(1);
-
-    // Run two: nothing in memory, the same storage. The mint already issued
-    // the quote, so the reserved slots restore instead of minting again.
-    const second = makeHarness(
-      storage,
-      {
-        states: ["ISSUED"],
-        restore: () =>
-          Promise.resolve({
-            proofs: mintedProofs,
-            lastCounterWithSignature: 2,
-          }),
-      },
-      makeMelt([paidReceipt]),
-    );
-    const exit = await second.run(resume);
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value).toHaveLength(1);
-    expect(exit.value[0]).toMatchObject({ status: "claimed", amount: 96 });
-    expect(second.mintCounters).toEqual([]);
-    expect(second.restoreCalls).toEqual([{ start: 1, count: 64 }]);
-
-    expect(await targetProofs(storage)).toHaveLength(2);
-    expect(await onlyClaim(storage)).toMatchObject({
-      id: exit.value[0]?.operationId,
-      status: "done",
+    const h4 = await setup({ seed: true, feePpk: 300 });
+    const e4 = await h4.claimErr({ maxFromSource: 54, amount: 50 });
+    expect(e4).toMatchObject({
+      _tag: "InsufficientFunds",
+      required: 54,
+      available: 54,
     });
-
-    // Run three: the operation is closed, so there is nothing left to claim.
-    const third = makeHarness(storage, { states: ["ISSUED"] }, makeMelt([]));
-    const again = await third.run(resume);
-    assert(Exit.isSuccess(again));
-    expect(again.value).toEqual([]);
-    expect(await targetProofs(storage)).toHaveLength(2);
-  });
-
-  it("keeps a claim past its deadline while the mint is unreachable", async () => {
-    const storage = freshStorage();
-    const dayOld = Math.floor(Date.now() / 1000) - 25 * 3600;
-    await writePendingClaim(storage, 1, dayOld);
-
-    const harness = makeHarness(
-      storage,
-      { check: () => Promise.reject(new TypeError("Failed to fetch")) },
-      makeMelt([]),
+    expect(h4.drafts).toEqual([]);
+    const over = Effect.fail(
+      new D.MaxTotalExceeded({
+        mint: srcMint,
+        total: D.Amount.make(55),
+        maxTotal: D.Amount.make(54),
+      }),
     );
-    const exit = await harness.run(resume);
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value[0]?.status).toBe("not-claimable-yet");
-    // No answer from the mint says nothing about the quote; only a
-    // mint-confirmed UNPAID may retire an operation on the local clock.
-    expect(await pendingClaims(storage)).toHaveLength(1);
-  });
-
-  it("retires an unpaid claim once it outlives its deadline", async () => {
-    const storage = freshStorage();
-    const dayOld = Math.floor(Date.now() / 1000) - 25 * 3600;
-    await writePendingClaim(storage, null, dayOld);
-
-    const harness = makeHarness(storage, { states: ["UNPAID"] }, makeMelt([]));
-    const exit = await harness.run(resume);
-
-    assert(Exit.isSuccess(exit));
-    // The melt that should have paid this invoice never happened.
-    expect(exit.value[0]?.status).toBe("dropped");
-    expect((await onlyClaim(storage)).status).toBe("failed");
-  });
-
-  it("keeps a fresh claim through a rejection, drops it past the deadline", async () => {
-    const rejecting = (storage: Storage) =>
-      makeHarness(
-        storage,
-        {
-          states: ["PAID"],
-          mintProofs: () =>
-            Promise.reject(
-              new MintOperationError(20002, "quote already issued"),
-            ),
-        },
-        makeMelt([]),
-      );
-
-    // A rejection may be transient (a 4xx classifies the same way), so a
-    // fresh operation survives it for the next pass.
-    const fresh = freshStorage();
-    await writePendingClaim(fresh, 1);
-    const kept = await rejecting(fresh).run(resume);
-    assert(Exit.isSuccess(kept));
-    expect(kept.value[0]?.status).toBe("not-claimable-yet");
-    expect(await pendingClaims(fresh)).toHaveLength(1);
-
-    // After a day of the mint rejecting the claim, deterministic recovery is
-    // exhausted; retrying forever would only repeat the same rejection.
-    const aged = freshStorage();
-    const dayOld = Math.floor(Date.now() / 1000) - 25 * 3600;
-    await writePendingClaim(aged, 1, dayOld);
-    const exit = await rejecting(aged).run(resume);
-    assert(Exit.isSuccess(exit));
-    expect(exit.value[0]).toMatchObject({ status: "dropped", amount: null });
-    expect((await onlyClaim(aged)).status).toBe("failed");
-  });
-
-  it("carries a legacy key-value record over into an autoswap operation", async () => {
-    const storage = freshStorage();
-    const legacyKey =
-      LEGACY_PENDING_CLAIM_KEY_PREFIX +
-      [targetMint, targetQuoteId].map(encodeURIComponent).join(".");
-    // Written by a claim that reserved slot 1 and lost the mint's response;
-    // the legacy shape carried no expiry.
-    await Effect.runPromise(
-      storage.kv.set(
-        legacyKey,
-        JSON.stringify({
-          quoteId: targetQuoteId,
-          mint: targetMint,
-          unit: "sat",
-          keysetId: KEYSET_HEX,
-          amount: 96,
-          invoice,
-          sourceMint,
-          createdAt: Math.floor(Date.now() / 1000),
-          mintCounter: 1,
-        }),
-      ),
+    const h5 = await setup({ seed: true, states: ["UNPAID"], melts: [over] });
+    expect((await h5.claimErr({ maxFromSource: 54, amount: 50 }))._tag).toBe(
+      "MaxTotalExceeded",
     );
-
-    const harness = makeHarness(
-      storage,
-      {
-        states: ["ISSUED"],
-        restore: () =>
-          Promise.resolve({
-            proofs: mintedProofs,
-            lastCounterWithSignature: 2,
-          }),
-      },
-      makeMelt([]),
-    );
-    const exit = await harness.run(resume);
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value[0]).toMatchObject({
-      status: "claimed",
-      targetMint,
-      quoteId: targetQuoteId,
-      amount: 96,
+    expect((await h5.asOps())[0]?.status).toBe("failed");
+    const h6 = await setup({ seed: true });
+    await h6.claim({ maxFromSource: 54, amount: 50 });
+    expect(h6.drafts).toMatchObject([{ quoteId: "mq-1", maxTotal: 54 }]);
+  });
+  it("resumes interrupted claims, retires expired/rejected claims, carries legacy KV, and dedupes concurrent resumes", async () => {
+    const s1 = H.freshStorage();
+    await (
+      await setup({ seed: true, mintProofs: H.failNet, storage: s1 })
+    ).claimErr();
+    const h1 = await setup({
+      states: ["ISSUED"],
+      restore: minted,
+      storage: s1,
     });
-    // The carried-over slot is reclaimed, never minted again.
-    expect(harness.mintCounters).toEqual([]);
-    expect(harness.restoreCalls).toEqual([{ start: 1, count: 64 }]);
-    expect(await targetProofs(storage)).toHaveLength(2);
-    expect(await onlyClaim(storage)).toMatchObject({
-      id: exit.value[0]?.operationId,
-      kind: "autoswap",
-      status: "done",
-      mint: targetMint,
-      sourceMint,
-      quoteId: targetQuoteId,
-      amount: 96,
-      counter: 1,
-      expiresAt: null,
-    });
-    expect(
-      await Effect.runPromise(
-        storage.kv.listKeys(LEGACY_PENDING_CLAIM_KEY_PREFIX),
-      ),
-    ).toEqual([]);
-  });
-});
-
-describe("Autoswap claims in flight", () => {
-  /** A target mint whose quote reads PAID until minted, then ISSUED. */
-  const issuingMint = () => {
-    const minted: number[] = [];
-    const args: FakeWalletArgs = {
-      check: () =>
-        Promise.resolve(
-          mintQuoteResponse(minted.length === 0 ? "PAID" : "ISSUED"),
-        ),
-      mintProofs: (counter) => {
-        minted.push(counter);
-        return Promise.resolve(mintedProofs);
-      },
-    };
-    return { args, minted };
-  };
-
-  it("claims a pending record once however many resume passes overlap", async () => {
-    const storage = freshStorage();
-    // Past its deadline, so a pass that lost the race would retire it failed.
-    await writePendingClaim(
-      storage,
-      null,
-      Math.floor(Date.now() / 1000) - 2 * 24 * 60 * 60,
-    );
-    const mint = issuingMint();
-    const { run } = makeHarness(storage, mint.args, makeMelt([]));
-
-    const exit = await run(
-      Effect.all([resume, resume, resume], { concurrency: "unbounded" }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.flat().map((result) => result.status)).toEqual([
-      "claimed",
+    expect(await h1.resume()).toMatchObject([
+      { status: "claimed", amount: 96 },
     ]);
-    expect(mint.minted).toHaveLength(1);
-    expect(await onlyClaim(storage)).toMatchObject({ status: "done" });
+    expect(h1.restores).toEqual([{ start: 1, count: 64 }]);
+    expect(await h1.resume()).toEqual([]);
+    const dayOld = now() - 25 * 3600;
+    const rej = {
+      states: ["PAID"] as const,
+      mintProofs: () => H.failMint(20002, "already issued"),
+    };
+    for (const [counter, at, wArgs, want] of [
+      [1, dayOld, { check: H.failNet }, "not-claimable-yet"],
+      [null, dayOld, { states: ["UNPAID"] as const }, "dropped"],
+      [1, now(), rej, "not-claimable-yet"],
+      [1, dayOld, rej, "dropped"],
+    ] as const) {
+      const storage = H.freshStorage();
+      await writePending(storage, counter, at);
+      expect(
+        (await (await setup({ ...wArgs, storage })).resume())[0]?.status,
+      ).toBe(want);
+    }
+    const sLeg = H.freshStorage();
+    await H.putLegacy(sLeg, LEGACY, tgtMint, qid, {
+      quoteId: qid,
+      mint: tgtMint,
+      unit: "sat",
+      keysetId: H.KEYSET_HEX,
+      amount: 96,
+      invoice: inv,
+      sourceMint: srcMint,
+      createdAt: now(),
+      mintCounter: 1,
+    });
+    const hLeg = await setup({
+      states: ["ISSUED"],
+      restore: minted,
+      storage: sLeg,
+    });
+    expect(await hLeg.resume()).toMatchObject([
+      { status: "claimed", amount: 96 },
+    ]);
+    expect(await Effect.runPromise(sLeg.kv.listKeys(LEGACY))).toEqual([]);
+    const sConc = H.freshStorage();
+    await writePending(sConc, null, dayOld - 86_400);
+    const calls: number[] = [];
+    const hConc = await setup({
+      storage: sConc,
+      check: async () =>
+        H.mintQuoteRes({
+          quote: qid,
+          request: inv,
+          amount: C.Amount.from(96),
+          state: calls.length === 0 ? "PAID" : "ISSUED",
+          expiry: null,
+        }),
+      mintProofs: (c) => (calls.push(c), Promise.resolve(minted)),
+    });
+    const res = Effect.flatMap(A.Autoswap, (a) => a.resumePendingClaims);
+    const all = await hConc.run(
+      Effect.all([res, res, res], { concurrency: "unbounded" }),
+    );
+    expect(all.flat().map((r) => r.status)).toEqual(["claimed"]);
+    expect(calls).toHaveLength(1);
+  });
+  it("matches exact fee estimates across single, mixed-fee, and full-sweep balances, and enforces maxFromSource", async () => {
+    const OLD = "00ffee0011223344";
+    const split = (a: number): number[] =>
+      a === 0
+        ? []
+        : C.splitAmount(a, H.feeKeyset(0).keys).map((p) => p.toNumber());
+    const sum = (ps: ReadonlyArray<C.ProofLike>) =>
+      ps.reduce((t, e) => t + C.Amount.from(e.amount).toNumber(), 0);
+    const old = (amount: number) => ({ amount, keyset: OLD });
+    const setUp = async (
+      amounts: ReadonlyArray<number | { amount: number; keyset: string }>,
+      sched: { ppk: number; oldPpk?: number } = { ppk: 200 },
+    ) => {
+      const oldPpk = sched.oldPpk ?? 0;
+      const feeOf = (ins: ReadonlyArray<{ id: string }>) =>
+        Math.ceil(
+          ins.reduce((s, i) => s + (i.id === OLD ? oldPpk : sched.ppk), 0) /
+            1000,
+        );
+      const keysets = [
+        H.feeKeyset(sched.ppk),
+        new C.Keyset(OLD, "sat", false, oldPpk),
+      ];
+      const chain = C.KeyChain.fromCache(
+        srcMint,
+        "sat",
+        C.KeyChain.mintToCacheDTO(
+          srcMint,
+          keysets.map((k) => ({
+            id: k.id,
+            unit: "sat",
+            active: k.isActive,
+            input_fee_ppk: k.fee,
+          })),
+          [],
+        ),
+      );
+      let seq = 0;
+      const fresh = (as: ReadonlyArray<number>) =>
+        as.map((a) => H.proof(a, `f-${++seq}`));
+      const qs: Array<{
+        id: number;
+        amount: number;
+        state: "UNPAID" | "PAID" | "ISSUED";
+        melt?: C.MeltQuoteBolt11Response;
+      }> = [];
+      const reqs: string[] = [];
+      const fees = {
+        reserveOf: (a: number) => Math.max(2, Math.ceil(a / 100)),
+      };
+      const byQ = (k: string) => {
+        const e = qs[Number(k.split("-")[1]) - 1];
+        assert(e !== undefined);
+        return e;
+      };
+      const mqRes = (e: (typeof qs)[number]) =>
+        H.mintQuoteRes({
+          quote: `mint-${e.id}`,
+          request: `lnbc-${e.id}`,
+          amount: C.Amount.from(e.amount),
+          state: e.state,
+          expiry: null,
+        });
+      const feeInc = (a: number) => {
+        const base = split(a);
+        const outF = (n: number) => Math.ceil((n * sched.ppk) / 1000);
+        let f = outF(base.length);
+        while (outF(base.length + split(f).length) > f) f += 1;
+        return [...base, ...split(f)];
+      };
+      const source = H.fakeWallet({
+        keyChain: H.fakeKeyChain(keysets),
+        checkProofsStates: H.answerProofStates(),
+        selectProofsToSend: (ps, a, inc) =>
+          C.selectProofsRGLI(ps, a, chain, inc),
+        send: async (amount, ps, cfg) => {
+          const n = C.Amount.from(amount).toNumber();
+          const send = cfg?.includeFees ? feeInc(n) : split(n);
+          const total = send.reduce((o, v) => o + v, 0);
+          const { send: ins, keep: unsel } = C.selectProofsRGLI(
+            ps,
+            total,
+            chain,
+            true,
+          );
+          const chg = sum(ins) - total - feeOf(ins);
+          if (ins.length === 0 || chg < 0) throw new Error("Not enough funds");
+          reqs.push("source swap");
+          return {
+            send: fresh(send),
+            keep: [
+              ...fresh(split(chg)),
+              ...unsel.map((e) =>
+                H.proof(C.Amount.from(e.amount).toNumber(), e.secret),
+              ),
+            ],
+          };
+        },
+        createMeltQuoteBolt11: async (i) => {
+          reqs.push("source melt quote");
+          const e = byQ(i);
+          return (e.melt = H.meltQuoteRes({
+            quote: `melt-${e.id}`,
+            amount: C.Amount.from(e.amount),
+            expiry: now() + 600,
+            request: i,
+            fee_reserve: C.Amount.from(fees.reserveOf(e.amount)),
+          }));
+        },
+        checkMeltQuoteBolt11: async (q) => {
+          const st = byQ(typeof q === "string" ? q : q.quote).melt;
+          assert(st !== undefined);
+          return st;
+        },
+        meltProofsBolt11: async (q, ins) => {
+          reqs.push("source melt");
+          const owed =
+            q.amount.toNumber() + q.fee_reserve.toNumber() + feeOf(ins);
+          if (sum(ins) < owed) return H.failMint(11000, "below fees");
+          const e = byQ(q.request);
+          e.state = "PAID";
+          e.melt = { ...q, state: "PAID", payment_preimage: "00" };
+          return {
+            quote: e.melt,
+            change: fresh(split(sum(ins) - owed)),
+            outputData: [],
+          };
+        },
+      });
+      const target = H.fakeWallet({
+        keyChain: H.fakeKeyChain([H.feeKeyset(sched.ppk)]),
+        checkProofsStates: H.answerProofStates(),
+        createMintQuoteBolt11: async (amount) => {
+          reqs.push("target mint quote");
+          const e = {
+            id: qs.length + 1,
+            amount: C.Amount.from(amount).toNumber(),
+            state: "UNPAID" as const,
+          };
+          qs.push(e);
+          return mqRes(e);
+        },
+        checkMintQuoteBolt11: async (q) => mqRes(byQ(q)),
+        mintProofsBolt11: async (amount, q) => {
+          reqs.push("target mint");
+          const e = byQ(q);
+          assert(e.state === "PAID");
+          e.state = "ISSUED";
+          return fresh(split(C.Amount.from(amount).toNumber()));
+        },
+      });
+      const layer = A.Autoswap.layerWithoutDependencies.pipe(
+        Layer.provideMerge(M.Melt.layerWithoutDependencies),
+      );
+      const r = H.makeSvcRunner(A.Autoswap, layer, {
+        wallets: { [srcMint]: source, [tgtMint]: target },
+      });
+      await r.seed(
+        srcMint,
+        amounts.map((e, i) =>
+          typeof e === "number"
+            ? H.proof(e, `s-${i}`)
+            : H.proof(e.amount, `s-${i}`, e.keyset),
+        ),
+      );
+      const bal = async (m: D.MintUrl) =>
+        H.amountIn(
+          (await r.proofs()).filter((e) => e.mint === m),
+          "available",
+        );
+      return {
+        fees,
+        reqs,
+        bal,
+        est: (amount?: number) =>
+          r.call((s) => s.estimate(draft({ amount }), { exact: true })),
+        estRes: (amount?: number) =>
+          r.callRes((s) => s.estimate(draft({ amount }), { exact: true })),
+        claim: (f?: Parameters<typeof draft>[0]) =>
+          r.call((s) => s.claim(draft(f))),
+        claimErr: (f?: Parameters<typeof draft>[0]) =>
+          r.callErr((s) => s.claim(draft(f))),
+      };
+    };
+    const estAndMove = async (
+      s: Awaited<ReturnType<typeof setUp>>,
+      amount?: number,
+    ) => {
+      const estimate = await s.est(amount);
+      const before = await s.bal(srcMint);
+      await s.claim({
+        amount: estimate.amount,
+        maxFromSource: estimate.totalFromSource,
+      });
+      return {
+        estimate,
+        debited: before - (await s.bal(srcMint)),
+        arrived: await s.bal(tgtMint),
+      };
+    };
+    const r1 = await estAndMove(await setUp([512]), 300);
+    expect(r1.estimate).toMatchObject({
+      amount: 300,
+      lightningFeeReserve: 3,
+      inputFee: 3,
+      totalFromSource: 306,
+    });
+    expect(r1.debited).toBe(306);
+    expect(r1.arrived).toBe(300);
+    const s2 = await setUp([64, old(1)], { ppk: 0, oldPpk: 10_000 });
+    s2.fees.reserveOf = () => 2;
+    const r2 = await estAndMove(s2, 56);
+    expect(r2.debited).toBe(58);
+    expect(r2.arrived).toBe(56);
+    const mix = [old(256), 128, old(64), 32, 16, old(8), 4, 2, old(1), 1];
+    for (const amt of [5, 37, 120, 333, 401]) {
+      const r = await estAndMove(
+        await setUp(mix, { ppk: 200, oldPpk: 1500 }),
+        amt,
+      );
+      expect(r.debited).toBeLessThanOrEqual(r.estimate.totalFromSource);
+      expect(r.arrived).toBe(amt);
+    }
+    for (const bal of [[64, 32, 4, 1], [512], [1000, 400, 81]]) {
+      for (const ppk of [0, 200, 1000]) {
+        const s = await setUp(bal, { ppk });
+        s.fees.reserveOf = (a) => Math.max(2, Math.ceil(a / 50));
+        const worth = bal
+          .filter((a) => a > ppk / 1000)
+          .reduce((t, a) => t + a, 0);
+        const sweep = await s.est();
+        const plus1 = await s.estRes(sweep.amount + 1);
+        expect(sweep.totalFromSource).toBeLessThanOrEqual(worth);
+        if (plus1._tag === "Success")
+          expect(plus1.success.totalFromSource).toBeGreaterThan(worth);
+        const moved = await estAndMove(s);
+        expect(moved.debited).toBeLessThanOrEqual(sweep.totalFromSource);
+        expect(moved.arrived).toBe(sweep.amount);
+      }
+    }
+    const sCap = await setUp([256, 128, 64, 64, 32, 16, 16, 8, 8, 4, 2, 1, 1]);
+    await sCap.claim({ maxFromSource: 512 });
+    expect(600 - (await sCap.bal(srcMint))).toBeLessThanOrEqual(512);
+    const sAbort = await setUp([512]);
+    const est = await sAbort.est(300);
+    sAbort.fees.reserveOf = () => 10;
+    sAbort.reqs.length = 0;
+    const eAbort = await sAbort.claimErr({
+      amount: 300,
+      maxFromSource: est.totalFromSource,
+    });
+    expect(eAbort._tag).toBe("InsufficientFunds");
+    expect(sAbort.reqs).toEqual(["target mint quote", "source melt quote"]);
+    const sNoMax = await setUp(
+      Array.from({ length: 20 }, () => old(2)),
+      { ppk: 1000, oldPpk: 0 },
+    );
+    sNoMax.fees.reserveOf = () => 2;
+    expect((await sNoMax.claim()).movedAmount).toBe(20);
   });
 });

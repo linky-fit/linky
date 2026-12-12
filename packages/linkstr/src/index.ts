@@ -1,105 +1,97 @@
-export * from "./appData/AppData";
-export * from "./appData/domain";
-export { APP_DATA_KIND } from "./appData/codec";
-export * from "./appMessages/AppMessages";
-export { APP_MESSAGE_KIND, APP_MESSAGE_VALUE } from "./appMessages/codec";
-export * from "./appMessages/domain";
-export * from "./appMessages/events";
-export {
-  BANK_OFFER_KIND,
-  BANK_OFFER_VALUE,
-  encodeBankOfferContent,
-} from "./bankOffers/codec";
-export * from "./bankOffers/domain";
-export * from "./bankOffers/events";
-export * from "./bankOffers/BankOffers";
-export * from "./chat/Chat";
-export * from "./composition";
-export * from "./chat/cashuToken";
-export * from "./chat/domain";
-export * from "./chat/events";
-export * from "./domain/delivery";
-export * from "./domain/errors";
-export * from "./domain/primitives";
-export * from "./headless";
-export * from "./identity/codec";
-export {
-  makeBlossomUploadAuthHeader,
-  makeNip98AuthHeader,
-  makePushOwnershipProof,
-  verifyPushOwnershipProof,
-} from "./httpAuth/codec";
-export type {
-  PushOwnershipProofFailure,
-  VerifiedPushOwnershipProof,
-} from "./httpAuth/codec";
-export * from "./httpAuth/domain";
-export * from "./inbox/events";
-export * from "./inbox/HandledWrapStore";
-export * from "./inbox/InboxCursorStore";
-export * from "./inbox/WrapInbox";
-export { decodeWrapForIdentity } from "./inbox/decodeWrapEvent";
-export * from "./inspector/events";
-export * from "./inspector/Inspector";
-export * from "./inspector/inspectTransport";
-export { SignedPlainEvent } from "./internal/nostrEvent";
-export type { PlainEventTemplate } from "./internal/plainEvent";
-export type { StringStorage } from "./internal/stringStorage";
-export {
-  LISTINGS_CHUNKS_TAG,
-  LISTINGS_D_TAG,
-  LISTINGS_KIND,
-  LISTINGS_MAX_EVENT_BYTES,
-  LISTINGS_SLOT_TAG,
-  LISTINGS_VALUE,
-  listingsChunkOf,
-  listingsSlotId,
-} from "./listings/codec";
-export * from "./listings/domain";
-export * from "./listings/events";
-export * from "./listings/Listings";
-export * from "./listings/sharedListing";
-export * from "./muteList/MuteList";
-export {
-  DEVICE_AUTHORIZATION_KIND,
-  DEVICE_AUTHORIZATION_PERMISSION,
-  deviceAuthorizationTemplate,
-  linkauthAudience,
-  NOSTR_CONNECT_KIND,
-  parseNostrConnectUri,
-  requestsDeviceAuthorization,
-  verifyDeviceAuthorization,
-} from "./nostrConnect/codec";
-export * from "./nostrConnect/client";
-export * from "./nostrConnect/NostrConnectClient";
-export * from "./nostrConnect/domain";
-export * from "./nostrConnect/NostrConnect";
-export * from "./outbox/domain";
-export * from "./outbox/Outbox";
-export * from "./outbox/OutboxStore";
-export * from "./paymentNotices/domain";
-export * from "./paymentNotices/events";
-export * from "./paymentNotices/PaymentNotices";
-export * from "./profiles/domain";
-export * from "./profiles/events";
-export * from "./profiles/Profiles";
-export * from "./profiles/ProfileWatch";
-export * from "./profiles/search";
-export * from "./push/codec";
-export * from "./push/headless";
-export * from "./push/PushInbox";
-export * from "./reactions/domain";
-export * from "./reactions/events";
-export * from "./reactions/Reactions";
-export * from "./seenReceipts/domain";
-export * from "./seenReceipts/events";
-export * from "./seenReceipts/SeenReceipts";
-export * from "./relayHealth/observeTransport";
-export * from "./relayHealth/RelayHealth";
-export * from "./relayLists/domain";
-export * from "./relayLists/RelayLists";
-export * from "./services/LinkstrIdentity";
-export * from "./services/NostrTransport";
-export * from "./services/RelayPolicy";
+import { Effect, Layer } from "effect";
+import type { NostrSecretKey, RelayUrl } from "./domain";
+import * as NC from "./nostrConnect";
+import * as P from "./plain";
+import * as Svc from "./services";
+import * as W from "./wraps";
 
-export * from "./defaultRelays";
+export * from "./diagnostics";
+export * from "./domain";
+export * from "./httpAuth";
+export {
+  SignedPlainEvent,
+  type PlainEventTemplate,
+  type StringStorage,
+} from "./internal/plainEvent";
+export * from "./nostrConnect";
+export * from "./plain";
+export * from "./push";
+export * from "./services";
+export * from "./wraps";
+
+export interface LinkstrServicesConfig {
+  readonly secretKey: NostrSecretKey;
+  readonly readRelays: ReadonlyArray<RelayUrl>;
+  readonly writeRelays: ReadonlyArray<RelayUrl>;
+  readonly transport: Layer.Layer<Svc.NostrTransport>;
+  readonly outboxStore?: Layer.Layer<W.OutboxStore> | undefined;
+  readonly inboxCursorStore?: Layer.Layer<W.InboxCursorStore> | undefined;
+  readonly handledWrapStore?: Layer.Layer<W.HandledWrapStore> | undefined;
+}
+export const linkstrServices = (c: LinkstrServicesConfig) =>
+  Layer.mergeAll(
+    P.AppData.layer,
+    W.AppMessages.layer,
+    W.BankOffers.layer,
+    W.Chat.layer,
+    W.Outbox.layer.pipe(
+      Layer.provide([
+        W.Chat.layer,
+        W.Reactions.layer,
+        W.AppMessages.layer,
+        c.outboxStore ?? W.OutboxStore.inMemory,
+      ]),
+    ),
+    W.PaymentNotices.layer,
+    W.Reactions.layer,
+    W.SeenReceipts.layer,
+    W.WrapInbox.layer.pipe(
+      Layer.provide(c.inboxCursorStore ?? W.InboxCursorStore.inMemory),
+      Layer.provide(c.handledWrapStore ?? Layer.empty),
+    ),
+    P.Profiles.layer,
+    P.ProfileWatch.layer,
+    P.Listings.layer,
+    P.RelayLists.layer,
+    P.MuteList.layer,
+    NC.NostrConnect.layer,
+    NC.NostrConnectClient.layer,
+  ).pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        Svc.LinkstrIdentity.fromSecretKey(c.secretKey),
+        Svc.RelayPolicy.fixed({
+          readRelays: c.readRelays,
+          writeRelays: c.writeRelays,
+        }),
+        c.transport,
+      ),
+    ),
+  );
+export type LinkstrServices = Layer.Success<ReturnType<typeof linkstrServices>>;
+export interface LinkstrHeadlessConfig extends Omit<
+  LinkstrServicesConfig,
+  "writeRelays" | "transport"
+> {
+  readonly allowInsecureLocalhost?: boolean | undefined;
+  readonly writeRelays?: ReadonlyArray<RelayUrl> | undefined;
+  readonly transport?: Layer.Layer<Svc.NostrTransport> | undefined;
+}
+export const runLinkstr = <A, E>(
+  c: LinkstrHeadlessConfig,
+  effect: Effect.Effect<A, E, LinkstrServices>,
+): Promise<A> =>
+  Effect.runPromise(
+    Effect.provide(
+      effect,
+      linkstrServices({
+        ...c,
+        writeRelays: c.writeRelays ?? [],
+        transport:
+          c.transport ??
+          Svc.makeNostrTransportSimplePool({
+            allowInsecureLocalhost: c.allowInsecureLocalhost,
+          }),
+      }),
+    ),
+  );

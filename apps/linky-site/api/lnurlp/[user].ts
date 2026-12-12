@@ -1,89 +1,61 @@
 import { Option, Schema } from "effect";
-import {
-  getFirstQueryValue,
-  getNpubcashBaseUrl,
-  getPublicOrigin,
-  parseJsonObject,
-  sendProxyFailure,
-  sendPublicProxyResult,
-  type ApiRequest,
-  type ApiResponse,
-} from "../_npubcash.js";
+import * as N from "../_npubcash.js";
 import { safeFetch } from "../_safeFetch.js";
 
 const LnurlMetadata = Schema.fromJsonString(
   Schema.Array(Schema.Array(Schema.Unknown)),
 );
 
-const IDENTIFIER_TYPE = "text/identifier";
-
-// Safe only while upstream invoices carry no description hash committing to the metadata.
-const rewriteIdentifier = (
-  metadata: unknown,
-  user: string,
-  publicOrigin: string,
-): unknown => {
-  const entries = Option.getOrNull(
-    Schema.decodeUnknownOption(LnurlMetadata)(metadata),
-  );
-  const host = URL.parse(publicOrigin)?.host;
-  if (!host || !entries?.some(([type]) => type === IDENTIFIER_TYPE)) {
-    return metadata;
-  }
-  return JSON.stringify(
-    entries.map((entry) =>
-      entry[0] === IDENTIFIER_TYPE
-        ? [IDENTIFIER_TYPE, `${user.toLowerCase()}@${host}`]
-        : entry,
-    ),
-  );
-};
-
 const rewritePayRequest = (
-  payRequestText: string,
-  publicOrigin: string,
+  text: string,
+  origin: string,
   user: string,
 ): string => {
-  const payload = parseJsonObject(payRequestText);
-  if (!payload) return payRequestText;
+  const payload = N.parseJsonObject(text);
+  if (!payload) return text;
+  const entries = Option.getOrNull(
+    Schema.decodeUnknownOption(LnurlMetadata)(payload.metadata),
+  );
+  const host = URL.parse(origin)?.host;
+  const metadata =
+    host && entries?.some(([t]) => t === "text/identifier")
+      ? JSON.stringify(
+          entries.map((e) =>
+            e[0] === "text/identifier"
+              ? ["text/identifier", `${user.toLowerCase()}@${host}`]
+              : e,
+          ),
+        )
+      : payload.metadata;
   return JSON.stringify({
     ...payload,
-    callback: `${publicOrigin}/.well-known/lnurlp/${encodeURIComponent(user)}`,
-    metadata: rewriteIdentifier(payload.metadata, user, publicOrigin),
+    callback: `${origin}/.well-known/lnurlp/${encodeURIComponent(user)}`,
+    metadata,
   });
 };
 
-export default async function handler(req: ApiRequest, res: ApiResponse) {
+export default async function handler(req: N.ApiRequest, res: N.ApiResponse) {
   try {
-    const user = getFirstQueryValue(req.query?.user);
-    if (!user) {
-      res.status(400).json({ error: "Missing user" });
-      return;
-    }
-
-    const targetUrl = new URL(
+    const user = N.getFirstQueryValue(req.query?.user);
+    if (!user) return res.status(400).json({ error: "Missing user" });
+    const url = new URL(
       `/.well-known/lnurlp/${encodeURIComponent(user)}`,
-      getNpubcashBaseUrl(),
+      N.getNpubcashBaseUrl(),
     );
-
-    const amount = getFirstQueryValue(req.query?.amount);
-    const nostr = getFirstQueryValue(req.query?.nostr);
-    if (amount) {
-      targetUrl.searchParams.set("amount", amount);
-    }
-    if (nostr) {
-      targetUrl.searchParams.set("nostr", nostr);
-    }
-
-    const proxyResult = await safeFetch(targetUrl);
-    const isPayRequest = !amount;
-    sendPublicProxyResult(res, {
-      ...proxyResult,
-      text: isPayRequest
-        ? rewritePayRequest(proxyResult.text, getPublicOrigin(req), user)
-        : proxyResult.text,
+    const [amount, nostr] = [
+      N.getFirstQueryValue(req.query?.amount),
+      N.getFirstQueryValue(req.query?.nostr),
+    ];
+    if (amount) url.searchParams.set("amount", amount);
+    if (nostr) url.searchParams.set("nostr", nostr);
+    const result = await safeFetch(url);
+    N.sendPublicProxyResult(res, {
+      ...result,
+      text: amount
+        ? result.text
+        : rewritePayRequest(result.text, N.getPublicOrigin(req), user),
     });
   } catch {
-    sendProxyFailure(res);
+    N.sendProxyFailure(res);
   }
 }

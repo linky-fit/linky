@@ -10,7 +10,6 @@ export const cs = {
   settingsPayments: "Platby",
   settingsNetwork: "Síť",
   settingsSecurity: "Zabezpečení",
-  settingsDebug: "Debug",
   settingsAdvanced: "Pokročilé",
   nostrInspector: "Inspector",
   nostrInspectorLogs: "Ukládat logy inspectoru",
@@ -126,7 +125,6 @@ export const cs = {
   recurringStatusPaused: "pozastaveno",
   recurringPause: "Pozastavit",
   recurringResume: "Obnovit",
-  recurringNotFound: "Pravidelná platba nenalezena.",
   recurringOnlyWhileOpen:
     "Platbu odešle kterékoli vaše zařízení, na kterém běží Linky, i na pozadí. Pokud ji žádné neodešle do minuty po splatnosti, dostanete připomínku, abyste Linky otevřeli; při otevřené aplikaci uvidíte, jak platba odchází.",
   recurringRepeatAction: "Opakovat pravidelně",
@@ -205,7 +203,6 @@ export const cs = {
   onboardingReturnTooManyWords: "Zadali jste příliš mnoho slov.",
   onboardingReturnUnknownWords: "Neznámé slovo: {words}",
   onboardingReturnSuggestions: "Návrhy slov",
-  onboardingStep1: "Vymýšlím pro vás správné jméno… Budete {name}",
   onboardingStep2: "Zkouším si představit jak vypadáte… Už to mám",
   onboardingNameTitle: "Jak ti říkají?",
   onboardingNameHint: "Napiš jméno, podle kterého tě kamarádi poznají.",
@@ -213,7 +210,6 @@ export const cs = {
   onboardingTakePhoto: "Vyfotit se",
   shuffleAvatar: "Nový avatar",
   onboardingCapturePhoto: "Vyfotit",
-  onboardingAvatarRequired: "Vyberte avatar nebo nahrajte vlastní fotku.",
   onboardingBackupSave: "Uložit do hesel",
   onboardingBackupSaveRequested:
     "Požadavek na uložení do správce hesel byl odeslán.",
@@ -222,7 +218,6 @@ export const cs = {
   onboardingBackupSaveFailed: "Uložení do správce hesel se nepovedlo.",
   onboardingConfirmProfile: "Potvrdit profil",
   onboardingNameRequired: "Zadejte jméno.",
-  onboardingRetry: "Zkusit znovu",
   secretsUnavailableTitle: "Zabezpečené úložiště nejde přečíst",
   secretsUnavailableBody:
     "Zabezpečené úložiště zařízení nevrátilo klíče vašeho účtu. Nic se nezměnilo. Odemkněte zařízení a zkuste to znovu.",
@@ -428,8 +423,6 @@ export const cs = {
   evoluServerRemove: "Odebrat server",
   evoluNoBackupWarning:
     "Žádný Evolu server není zapnutý. Data aplikace se přes Evolu nezálohují ani nesynchronizují. Při ztrátě zařízení nebo smazání jeho dat o ně můžete přijít. Pro obnovení zálohování přidejte nebo zapněte server.",
-  evoluRawDbSize: "Velikost SQLite souboru",
-  evoluRawDbSizeOfLimit: "{size} / 1 MiB",
   evoluRowCounts: "Počty řádků",
   chatStorage: "Úložiště chatů",
   chatStoragePolicy:
@@ -461,20 +454,13 @@ export const cs = {
   evoluStorage: "Úložiště",
   evoluHistory: "Historie",
   filterByTable: "Filtrovat podle tabulky",
-  evoluSizeEstimateHint:
-    "Velikost tabulky je odhad na základě poměru řádků k celkové velikosti databáze.",
-  evoluUserTables: "Uživatelská data",
-  evoluSystemTables: "Systémové tabulky",
   evoluClearDatabase: "Smazat SQLite soubor",
   evoluShowSectionDetail: "Zobrazit všechny zbývající řádky ({count})",
   evoluHideSectionDetail: "Skrýt detail",
   evoluShowingPreviewRows: "Zobrazuji ukázku {count} řádků",
   evoluShowingAllRows: "Zobrazuji všechny řádky",
-  evoluCurrentDataJson: "Aktuální data",
-  evoluHistoryDataJson: "Historie změn",
   evoluTotalRows: "Celkem řádků",
   evoluRowCount: "Řádky: {count}",
-  evoluUsageOfLimit: "{percent} % z 1 MiB limitu",
   evoluTable: "Tabulka",
   evoluColumn: "Sloupec",
   evoluId: "ID",
@@ -524,7 +510,6 @@ export const cs = {
   mintUpdating: "Aktualizuji mint…",
 
   unknown: "Neznámé",
-  mintNotFound: "Mint nenalezen.",
   mintFees: "Poplatky",
   mintRefresh: "Obnovit info",
   mintDelete: "Odstranit mint",
@@ -579,11 +564,8 @@ export const cs = {
   scanAnimatedQrProgress:
     "Animovaný QR kód — {received} z {expected} dílů ({percent} %)",
   cashuShowTokenQr: "Zobrazit QR kód tokenu",
-  cashuTokenAnimateQr: "Animovat QR kód",
   cashuTokenStaticQrUnavailable:
     "Tento token se nevejde do jednoho QR kódu. Zapněte animaci nebo použijte Kopírovat či Sdílet.",
-  cashuTokenAnimatedQrHint:
-    "Token se pro snazší skenování posílá po částech ({frames}). Podrž na něm kameru, dokud se nenačte celý.",
   chatIdentityChangedNotice: "Došlo ke změně mojí identity.",
   chatPlaceholder: "Zpráva",
   chatMissingContactNpub: "Chybí npub u kontaktu.",
@@ -867,7 +849,6 @@ export const cs = {
   lightningAddressPlaceholder: "např. alice@zapsat.cz",
   groupPlaceholder: "např. Friends",
   chatMentionGroupCount: "{count} kontaktů",
-  chatRemoveContactFromDraft: "Odebrat kontakt ze zprávy",
 
   all: "Vše",
   noGroup: "Bez skupiny",
@@ -1085,7 +1066,6 @@ export const cs = {
   scanSwitchCamera: "Přepnout kameru",
   scanCameraPreview: "Náhled kamery",
   scanImageUnsupported: "Ve vybraném obrázku jsem nenašel čitelný QR kód.",
-  scanPastePrompt: "Vložte LN fakturu, Cashu token, LNURL nebo npub.",
   scanReceiveUnsupportedPayment:
     "V režimu Přijmout nelze vložit platební QR. Použijte Cashu token, LNURL-withdraw nebo nastavte částku.",
   scanTypeManually: "Zapsat ručně",
@@ -1168,7 +1148,6 @@ export const cs = {
     "Dostupné ukazuje největší jeden mint, protože jeden token nejde emitovat z více mintů najednou.",
   cashuInventoryHint:
     "Sloupec „U mincovny“ je aktuální odpověď mincovny; peněženka jedná podle uloženého stavu.",
-  cashuProofsTable: "Důkazy",
   cashuProofStateAvailable: "Dostupné",
   cashuProofStateHeld: "Zadržené",
   cashuProofStateHandedOut: "Předané",
@@ -1176,9 +1155,7 @@ export const cs = {
   cashuMintStatePending: "čekající",
   cashuMintStateSpent: "utracený",
   cashuMintStateUnknown: "neznámý",
-  cashuProofsColumnAmount: "Částka",
   cashuProofsColumnMint: "Mincovna",
-  cashuProofsColumnMintState: "U mincovny",
   cashuHeldProofsHint:
     "Vyhrazeno pro pravidelnou platbu, dokud neodejde, nebo vstupy Lightning platby, kterou mincovna ještě nevyřídila.",
   cashuHeldUnknownHint:
@@ -1557,7 +1534,6 @@ export const cs = {
   onchainTransferUpdateRequired:
     "Pro on-chain transakce aktualizujte Linky na verzi {version} nebo novější.",
   onchainTransferRequestFailed: "Transakci se nepodařilo zahájit.",
-  onchainTransferNotFound: "Transakce nenalezena",
   onchainTransferPhaseWaitingForDetails: "Čeká na podrobnosti",
   onchainTransferPhaseReadyToSend: "Připraveno k odeslání",
   onchainTransferPhaseSent: "Na cestě",

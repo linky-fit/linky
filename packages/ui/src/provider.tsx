@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { TamaguiProvider } from "tamagui";
 import { config } from "./config";
-import { BaseThemeContext } from "./theme-name";
+import { BaseThemeContext, type BaseThemeName } from "./styles";
 import type { ColorMode } from "./tokens";
 
 export type UIProviderProps = { children: ReactNode } & (
@@ -10,7 +10,7 @@ export type UIProviderProps = { children: ReactNode } & (
 );
 
 export function UIProvider({ mode, brand, children }: UIProviderProps) {
-  const theme = brand === "fazole" ? "dark_fazole" : mode;
+  const theme: BaseThemeName = brand === "fazole" ? "dark_fazole" : mode;
   return (
     <TamaguiProvider config={config} defaultTheme={theme}>
       <BaseThemeContext value={theme}>{children}</BaseThemeContext>

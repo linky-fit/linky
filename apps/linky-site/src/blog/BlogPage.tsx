@@ -1,85 +1,55 @@
-import { Card, Image, opacity, Stack, Text } from "@linky-fit/ui";
+import * as UI from "@linky-fit/ui";
 import { useEffect } from "react";
-import { SiteLayout } from "../SiteLayout";
-import type { SiteLocale } from "../sitePreferences";
-import { useSiteLocale } from "../useSiteLocale";
-import { translateArticle } from "./article";
+import { PageHeader, SiteLayout } from "../SiteLayout";
+import { useSiteLocale } from "../sitePreferences";
+import { blogCopy, translateArticle } from "./article";
 import { articleHref, articles } from "./articles";
-import { copy } from "./copy";
 
-function ArticleCard({
-  article,
-  locale,
-}: {
-  article: (typeof articles)[number];
-  locale: SiteLocale;
-}) {
-  const { title, description, coverAlt, publishedOn } = translateArticle(
-    article,
-    locale,
-  );
-  return (
-    <Card
-      render={<a href={articleHref(article.slug)} />}
-      padding="$none"
-      gap="$none"
-      overflow="hidden"
-      hoverStyle={{ opacity: opacity.dimmed }}
-    >
-      <Image
-        src={article.cover}
-        alt={coverAlt}
-        width="100%"
-        aspectRatio={16 / 9}
-        objectFit="cover"
-      />
-      <Stack padding="$lg" gap="$sm">
-        <Text variant="caption" color="$colorMuted">
-          {publishedOn} · {article.author.name}
-        </Text>
-        <Text variant="heading" color="$colorStrong">
-          {title}
-        </Text>
-        <Text color="$colorMuted">{description}</Text>
-      </Stack>
-    </Card>
-  );
-}
+const [S, T] = [UI.Stack, UI.Text];
 
-function BlogPage() {
+export default function BlogPage() {
   const [locale, setLocale] = useSiteLocale();
-  const activeCopy = copy[locale];
-
+  const c = blogCopy(locale);
   useEffect(() => {
-    document.title = `Linky ${activeCopy.title}`;
-  }, [activeCopy.title]);
+    document.title = `Linky ${c.title}`;
+  }, [c.title]);
 
   return (
-    <SiteLayout locale={locale} onLocaleChange={setLocale}>
-      <Stack
-        width="100%"
-        maxWidth="$contentWidth"
-        alignSelf="center"
-        gap="$xxl"
-        paddingVertical="$xxl"
-      >
-        <Stack gap="$sm">
-          <Text
-            variant="display"
-            color="$colorStrong"
-            role="heading"
-            aria-level={1}
+    <SiteLayout locale={locale} onLocaleChange={setLocale} content>
+      <PageHeader title={c.title} subtitle={c.description} />
+      {articles.map((article) => {
+        const { title, description, coverAlt, publishedOn } = translateArticle(
+          article,
+          locale,
+        );
+        return (
+          <UI.Card
+            key={article.slug}
+            render={<a href={articleHref(article.slug)} />}
+            padding="$none"
+            gap="$none"
+            overflow="hidden"
+            hoverStyle={{ opacity: UI.opacity.dimmed }}
           >
-            {activeCopy.title}
-          </Text>
-          <Text color="$colorMuted">{activeCopy.description}</Text>
-        </Stack>
-        {articles.map((article) => (
-          <ArticleCard key={article.slug} article={article} locale={locale} />
-        ))}
-      </Stack>
+            <UI.Image
+              src={article.cover}
+              alt={coverAlt}
+              width="100%"
+              aspectRatio={16 / 9}
+              objectFit="cover"
+            />
+            <S padding="$lg" gap="$sm">
+              <T variant="caption" color="$colorMuted">
+                {publishedOn} · {article.author.name}
+              </T>
+              <T variant="heading" color="$colorStrong">
+                {title}
+              </T>
+              <T color="$colorMuted">{description}</T>
+            </S>
+          </UI.Card>
+        );
+      })}
     </SiteLayout>
   );
 }
-
-export default BlogPage;

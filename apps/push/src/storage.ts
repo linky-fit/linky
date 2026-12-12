@@ -1,907 +1,339 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-
 import { Database, type SQLQueryBindings } from "bun:sqlite";
 
-import type {
-  ChallengeRecord,
-  NativePushPlatform,
-  NativePushSubscriptionData,
-  ProofAction,
-  StoredNativeSubscription,
-  StoredSubscription,
-  WebPushSubscriptionData,
-  StoredReminder,
-} from "./types";
-
-interface SubscriptionAssociationParams {
-  cleanupLegacySubscriptions: boolean;
-  installationId: string | null;
-  recipientPubkeys: string[];
-  consumedChallengeNonces: string[];
-  maxPubkeysPerSubscription: number;
-  maxSubscriptionsPerPubkey: number;
-  nowMs: number;
-}
-
-interface RegisterSubscriptionParams extends SubscriptionAssociationParams {
-  subscription: WebPushSubscriptionData;
-}
-
-interface RegisterNativeSubscriptionParams extends SubscriptionAssociationParams {
-  device: NativePushSubscriptionData;
-}
-
-interface UnregisterPubkeysParams {
-  recipientPubkeys: string[];
-  consumedChallengeNonces: string[];
-  nowMs: number;
-}
-
-interface UnregisterSubscriptionPubkeysParams extends UnregisterPubkeysParams {
+export type ProofAction = "subscribe" | "unsubscribe";
+export type NativePlatform = "android" | "expo";
+export type WebPushSub = {
   endpoint: string;
-}
-
-interface UnregisterNativeSubscriptionPubkeysParams extends UnregisterPubkeysParams {
-  token: string;
-}
-
-interface UnregisterSubscriptionPubkeysResult {
-  removedPubkeys: number;
-  removedSubscription: boolean;
-}
-
-interface SubscriptionTables {
-  association: string;
-  subscription: string;
-  key: string;
-  columns: readonly string[];
-}
-
-interface SubscriptionRow {
-  pubkey: string;
-  id: number;
-  endpoint: string;
-  p256dh: string;
-  auth: string;
   expirationTime: number | null;
-}
-
-interface NativeSubscriptionRow {
-  pubkey: string;
-  id: number;
-  platform: NativePushPlatform;
+  keys: { p256dh: string; auth: string };
+};
+export type NativePushSub = {
+  platform: NativePlatform;
   token: string;
-  dataOnly: number;
-}
-
-interface IdRow {
-  id: number;
-}
-
-interface CountRow {
-  total: number;
-}
-
-const WEB_TABLES: SubscriptionTables = {
-  association: "subscription_pubkeys",
-  subscription: "subscriptions",
-  key: "endpoint",
-  columns: ["endpoint", "p256dh", "auth", "expiration_time"],
+  dataOnly: boolean;
 };
-
-const NATIVE_TABLES: SubscriptionTables = {
-  association: "native_subscription_pubkeys",
-  subscription: "native_subscriptions",
-  key: "token",
-  columns: ["token", "platform", "data_only"],
-};
-
-interface ReplaceRemindersParams {
+export type StoredSub = WebPushSub & { id: number };
+export type StoredNativeSub = NativePushSub & { id: number };
+export type ChallengeRecord = {
+  nonce: string;
   pubkey: string;
-  notifyAtSecs: number[];
-  consumedChallengeNonces: string[];
-  maxRemindersPerPubkey: number;
-  nowMs: number;
-}
+  action: ProofAction;
+  expiresAt: number;
+  usedAt: number | null;
+};
+export type RegOpts = {
+  cleanupLegacy?: boolean;
+  installationId?: string | null;
+  maxPubkeys?: number;
+  maxSubs?: number;
+  nowMs?: number;
+};
 
-export type DeliveryOutcome = "sent" | "failed";
+type Tbl = { a: string; s: string; k: string; c: readonly string[] };
+const WEB: Tbl = {
+  a: "subscription_pubkeys",
+  s: "subscriptions",
+  k: "endpoint",
+  c: ["endpoint", "p256dh", "auth", "expiration_time"],
+};
+const NATIVE: Tbl = {
+  a: "native_subscription_pubkeys",
+  s: "native_subscriptions",
+  k: "token",
+  c: ["token", "platform", "data_only"],
+};
 
 export class StorageLimitError extends Error {
   readonly status = 409;
   readonly code = "subscription_limit";
 }
-
 export class StorageConflictError extends Error {
   readonly status = 409;
   readonly code = "storage_conflict";
 }
 
-function readSafeInteger(value: number | bigint): number | null {
-  const asNumber = Number(value);
-  return Number.isSafeInteger(asNumber) ? asNumber : null;
-}
+const INIT = `PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS subscriptions (id INTEGER PRIMARY KEY AUTOINCREMENT, endpoint TEXT NOT NULL UNIQUE, installation_id TEXT, p256dh TEXT NOT NULL, auth TEXT NOT NULL, expiration_time INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS subscription_pubkeys (subscription_id INTEGER NOT NULL, pubkey TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (subscription_id, pubkey), FOREIGN KEY (subscription_id) REFERENCES subscriptions(id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS idx_subscription_pubkeys_pubkey ON subscription_pubkeys (pubkey);
+CREATE TABLE IF NOT EXISTS native_subscriptions (id INTEGER PRIMARY KEY AUTOINCREMENT, token TEXT NOT NULL UNIQUE, installation_id TEXT, platform TEXT NOT NULL CHECK (platform IN ('android', 'expo')), data_only INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS native_subscription_pubkeys (subscription_id INTEGER NOT NULL, pubkey TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (subscription_id, pubkey), FOREIGN KEY (subscription_id) REFERENCES native_subscriptions(id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS idx_native_subscription_pubkeys_pubkey ON native_subscription_pubkeys (pubkey);
+CREATE TABLE IF NOT EXISTS challenges (nonce TEXT PRIMARY KEY, pubkey TEXT NOT NULL, action TEXT NOT NULL CHECK (action IN ('subscribe', 'unsubscribe')), expires_at INTEGER NOT NULL, used_at INTEGER, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_challenges_pubkey_action ON challenges (pubkey, action);
+CREATE TABLE IF NOT EXISTS seen_events (event_id TEXT PRIMARY KEY, first_seen_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_seen_events_first_seen_at ON seen_events (first_seen_at);
+CREATE TABLE IF NOT EXISTS recurring_reminders (pubkey TEXT NOT NULL, notify_at INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (pubkey, notify_at));
+CREATE INDEX IF NOT EXISTS idx_recurring_reminders_notify_at ON recurring_reminders (notify_at);
+CREATE TABLE IF NOT EXISTS push_stats (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
+INSERT OR IGNORE INTO push_stats (name, value) VALUES ('sent', 0), ('failed', 0);`;
 
-function hasSafeId(row: IdRow): boolean {
-  return Number.isSafeInteger(row.id);
-}
+const MIGRATE_NATIVE = `CREATE TABLE native_subscriptions_new (id INTEGER PRIMARY KEY AUTOINCREMENT, token TEXT NOT NULL UNIQUE, installation_id TEXT, platform TEXT NOT NULL CHECK (platform IN ('android', 'expo')), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+INSERT INTO native_subscriptions_new (id, token, installation_id, platform, created_at, updated_at) SELECT id, token, installation_id, platform, created_at, updated_at FROM native_subscriptions;
+DROP TABLE native_subscriptions; ALTER TABLE native_subscriptions_new RENAME TO native_subscriptions;`;
 
-function createNonce(): string {
-  const bytes = new Uint8Array(24);
-  crypto.getRandomValues(bytes);
-  return Buffer.from(bytes).toString("base64url");
-}
+export function createStorage(path: string) {
+  mkdirSync(dirname(path), { recursive: true });
+  const db = new Database(path, { create: true });
+  const run = (q: string, a: SQLQueryBindings[] = []) => db.query(q).run(...a);
+  const get = <T>(q: string, a: SQLQueryBindings[] = []) =>
+    db.query<T, SQLQueryBindings[]>(q).get(...a);
+  const all = <T>(q: string, a: SQLQueryBindings[] = []) =>
+    db.query<T, SQLQueryBindings[]>(q).all(...a);
+  const tx = <T>(fn: () => T) => db.transaction(fn)();
 
-function groupByPubkey<Row extends IdRow & { pubkey: string }, Stored>(
-  rows: Row[],
-  toStored: (row: Row) => Stored,
-): Map<string, Stored[]> {
-  const out = new Map<string, Stored[]>();
-  for (const row of rows.filter(hasSafeId)) {
-    const stored = toStored(row);
-    const existing = out.get(row.pubkey);
-    if (existing) {
-      existing.push(stored);
-    } else {
-      out.set(row.pubkey, [stored]);
-    }
-  }
-  return out;
-}
-
-export class PushStorage {
-  private readonly db: Database;
-
-  constructor(path: string) {
-    mkdirSync(dirname(path), { recursive: true });
-
-    this.db = new Database(path, { create: true });
-    this.db.exec("PRAGMA journal_mode = WAL;");
-    this.db.exec("PRAGMA foreign_keys = ON;");
-    this.db.exec(`
-      CREATE TABLE IF NOT EXISTS subscriptions (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        endpoint TEXT NOT NULL UNIQUE,
-        installation_id TEXT,
-        p256dh TEXT NOT NULL,
-        auth TEXT NOT NULL,
-        expiration_time INTEGER,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS subscription_pubkeys (
-        subscription_id INTEGER NOT NULL,
-        pubkey TEXT NOT NULL,
-        created_at INTEGER NOT NULL,
-        PRIMARY KEY (subscription_id, pubkey),
-        FOREIGN KEY (subscription_id) REFERENCES subscriptions(id) ON DELETE CASCADE
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_subscription_pubkeys_pubkey
-      ON subscription_pubkeys (pubkey);
-
-      CREATE TABLE IF NOT EXISTS native_subscriptions (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        token TEXT NOT NULL UNIQUE,
-        installation_id TEXT,
-        platform TEXT NOT NULL CHECK (platform IN ('android', 'expo')),
-        data_only INTEGER NOT NULL DEFAULT 0,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS native_subscription_pubkeys (
-        subscription_id INTEGER NOT NULL,
-        pubkey TEXT NOT NULL,
-        created_at INTEGER NOT NULL,
-        PRIMARY KEY (subscription_id, pubkey),
-        FOREIGN KEY (subscription_id) REFERENCES native_subscriptions(id) ON DELETE CASCADE
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_native_subscription_pubkeys_pubkey
-      ON native_subscription_pubkeys (pubkey);
-
-      CREATE TABLE IF NOT EXISTS challenges (
-        nonce TEXT PRIMARY KEY,
-        pubkey TEXT NOT NULL,
-        action TEXT NOT NULL CHECK (action IN ('subscribe', 'unsubscribe')),
-        expires_at INTEGER NOT NULL,
-        used_at INTEGER,
-        created_at INTEGER NOT NULL
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_challenges_pubkey_action
-      ON challenges (pubkey, action);
-
-      CREATE TABLE IF NOT EXISTS seen_events (
-        event_id TEXT PRIMARY KEY,
-        first_seen_at INTEGER NOT NULL
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_seen_events_first_seen_at
-      ON seen_events (first_seen_at);
-
-      CREATE TABLE IF NOT EXISTS recurring_reminders (
-        pubkey TEXT NOT NULL,
-        notify_at INTEGER NOT NULL,
-        created_at INTEGER NOT NULL,
-        PRIMARY KEY (pubkey, notify_at)
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_recurring_reminders_notify_at
-      ON recurring_reminders (notify_at);
-
-      CREATE TABLE IF NOT EXISTS push_stats (
-        name TEXT PRIMARY KEY,
-        value INTEGER NOT NULL
-      );
-
-      INSERT OR IGNORE INTO push_stats (name, value)
-      VALUES ('sent', 0), ('failed', 0);
-    `);
-    this.ensureSubscriptionsInstallationIdColumn();
-    this.ensureNativeSubscriptionsAllowExpo();
-    this.ensureNativeSubscriptionsDataOnlyColumn();
-    this.db.exec(`
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_subscriptions_installation_id
-      ON subscriptions (installation_id)
-      WHERE installation_id IS NOT NULL;
-
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_native_subscriptions_installation_id
-      ON native_subscriptions (installation_id)
-      WHERE installation_id IS NOT NULL;
-    `);
-  }
-
-  // Databases created before installation ids existed lack the column; CREATE
-  // TABLE IF NOT EXISTS does not add it.
-  private ensureSubscriptionsInstallationIdColumn(): void {
-    const columns = this.db
-      .query<{ name: string }, []>("PRAGMA table_info(subscriptions)")
-      .all();
-    if (columns.some((column) => column.name === "installation_id")) {
-      return;
-    }
-    this.db.exec("ALTER TABLE subscriptions ADD COLUMN installation_id TEXT;");
-  }
-
-  private ensureNativeSubscriptionsDataOnlyColumn(): void {
-    const columns = this.db
-      .query<{ name: string }, []>("PRAGMA table_info(native_subscriptions)")
-      .all();
-    if (columns.some((column) => column.name === "data_only")) {
-      return;
-    }
-    this.db.exec(
-      "ALTER TABLE native_subscriptions ADD COLUMN data_only INTEGER NOT NULL DEFAULT 0;",
-    );
-  }
-
-  // Databases created before Expo support constrain platform to 'android';
-  // SQLite cannot alter a CHECK, so the table is rebuilt.
-  private ensureNativeSubscriptionsAllowExpo(): void {
-    const table = this.db
-      .query<
-        { sql: string },
-        []
-      >("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'native_subscriptions'")
-      .get();
-    if (table === null || table.sql.includes("'expo'")) {
-      return;
-    }
-
-    this.db.exec("PRAGMA foreign_keys = OFF;");
+  db.exec(INIT);
+  const addCol = (tbl: string, col: string, def: string) => {
+    const cols = all<{ name: string }>(`PRAGMA table_info(${tbl})`);
+    if (!cols.some((c) => c.name === col))
+      db.exec(`ALTER TABLE ${tbl} ADD COLUMN ${col} ${def};`);
+  };
+  addCol("subscriptions", "installation_id", "TEXT");
+  const metaQ =
+    "SELECT sql FROM sqlite_master WHERE type='table' AND name='native_subscriptions'";
+  if (get<{ sql: string }>(metaQ)?.sql.includes("'expo'") === false) {
+    // SQLite cannot alter a CHECK constraint in place, so older DBs rebuild native_subscriptions.
+    db.exec("PRAGMA foreign_keys = OFF;");
     try {
-      this.transaction(() => {
-        this.db.exec(`
-          CREATE TABLE native_subscriptions_new (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            token TEXT NOT NULL UNIQUE,
-            installation_id TEXT,
-            platform TEXT NOT NULL CHECK (platform IN ('android', 'expo')),
-            created_at INTEGER NOT NULL,
-            updated_at INTEGER NOT NULL
-          );
-          INSERT INTO native_subscriptions_new
-            (id, token, installation_id, platform, created_at, updated_at)
-          SELECT id, token, installation_id, platform, created_at, updated_at
-          FROM native_subscriptions;
-          DROP TABLE native_subscriptions;
-          ALTER TABLE native_subscriptions_new RENAME TO native_subscriptions;
-        `);
-        const violations = this.db
-          .query("PRAGMA foreign_key_check(native_subscription_pubkeys)")
-          .all();
-        if (violations.length > 0) {
-          throw new Error(
-            "native_subscriptions rebuild broke native_subscription_pubkeys foreign keys",
-          );
-        }
+      tx(() => {
+        db.exec(MIGRATE_NATIVE);
+        if (all("PRAGMA foreign_key_check(native_subscription_pubkeys)").length)
+          throw new Error("native_subscriptions rebuild broke foreign keys");
       });
     } finally {
-      this.db.exec("PRAGMA foreign_keys = ON;");
+      db.exec("PRAGMA foreign_keys = ON;");
     }
   }
+  addCol("native_subscriptions", "data_only", "INTEGER NOT NULL DEFAULT 0");
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_subscriptions_installation_id ON subscriptions (installation_id) WHERE installation_id IS NOT NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_native_subscriptions_installation_id ON native_subscriptions (installation_id) WHERE installation_id IS NOT NULL;`);
 
-  close(): void {
-    this.db.close();
-  }
-
-  private transaction<T>(run: () => T): T {
-    return this.db.transaction(run)();
-  }
-
-  createChallenge(
-    pubkey: string,
-    action: ProofAction,
-    expiresAt: number,
-    nowMs: number,
-  ): string {
-    this.pruneChallenges(nowMs);
-
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      const nonce = createNonce();
-      const result = this.db
-        .query(
-          `
-            INSERT OR IGNORE INTO challenges (
-              nonce,
-              pubkey,
-              action,
-              expires_at,
-              used_at,
-              created_at
-            ) VALUES (?, ?, ?, ?, NULL, ?)
-          `,
-        )
-        .run(nonce, pubkey, action, expiresAt, nowMs);
-
-      if (result.changes === 1) {
-        return nonce;
-      }
-    }
-
-    throw new StorageConflictError(
-      "Failed to allocate a unique challenge nonce",
-    );
-  }
-
-  getChallenge(nonce: string): ChallengeRecord | null {
-    return this.db
-      .query<ChallengeRecord, [string]>(
-        `
-          SELECT nonce, pubkey, action, expires_at AS expiresAt, used_at AS usedAt
-          FROM challenges
-          WHERE nonce = ?
-        `,
-      )
-      .get(nonce);
-  }
-
-  pruneChallenges(nowMs: number): void {
-    this.db
-      .query(
-        `
-          DELETE FROM challenges
-          WHERE expires_at <= ? OR (used_at IS NOT NULL AND used_at <= ?)
-        `,
-      )
-      .run(nowMs, nowMs - 24 * 60 * 60 * 1000);
-  }
-
-  registerSubscription(params: RegisterSubscriptionParams): void {
-    const { subscription } = params;
-    this.transaction(() =>
-      this.registerAssociations(WEB_TABLES, params, [
-        subscription.endpoint,
-        subscription.keys.p256dh,
-        subscription.keys.auth,
-        subscription.expirationTime,
-      ]),
-    );
-  }
-
-  registerNativeSubscription(params: RegisterNativeSubscriptionParams): void {
-    const { device } = params;
-    this.transaction(() =>
-      this.registerAssociations(NATIVE_TABLES, params, [
-        device.token,
-        device.platform,
-        device.dataOnly ? 1 : 0,
-      ]),
-    );
-  }
-
-  unregisterSubscriptionPubkeys(
-    params: UnregisterSubscriptionPubkeysParams,
-  ): UnregisterSubscriptionPubkeysResult {
-    return this.transaction(() =>
-      this.unregisterAssociations(WEB_TABLES, params, params.endpoint),
-    );
-  }
-
-  unregisterNativeSubscriptionPubkeys(
-    params: UnregisterNativeSubscriptionPubkeysParams,
-  ): UnregisterSubscriptionPubkeysResult {
-    return this.transaction(() =>
-      this.unregisterAssociations(NATIVE_TABLES, params, params.token),
-    );
-  }
-
-  removeSubscriptionById(subscriptionId: number): void {
-    this.removeSubscription(WEB_TABLES, subscriptionId);
-  }
-
-  removeNativeSubscriptionById(subscriptionId: number): void {
-    this.removeSubscription(NATIVE_TABLES, subscriptionId);
-  }
-
-  getSubscriptionsForPubkeys(
-    pubkeys: string[],
-  ): Map<string, StoredSubscription[]> {
-    return groupByPubkey(
-      this.getSubscriptionRows<SubscriptionRow>(
-        WEB_TABLES,
-        "s.endpoint AS endpoint, s.p256dh AS p256dh, s.auth AS auth, s.expiration_time AS expirationTime",
-        pubkeys,
-      ),
-      (row) => ({
-        id: row.id,
-        endpoint: row.endpoint,
-        expirationTime: row.expirationTime,
-        keys: { p256dh: row.p256dh, auth: row.auth },
-      }),
-    );
-  }
-
-  getNativeSubscriptionsForPubkeys(
-    pubkeys: string[],
-  ): Map<string, StoredNativeSubscription[]> {
-    return groupByPubkey(
-      this.getSubscriptionRows<NativeSubscriptionRow>(
-        NATIVE_TABLES,
-        "s.platform AS platform, s.token AS token, s.data_only AS dataOnly",
-        pubkeys,
-      ),
-      (row) => ({
-        id: row.id,
-        platform: row.platform,
-        token: row.token,
-        dataOnly: row.dataOnly === 1,
-      }),
-    );
-  }
-
-  /** Every pubkey with a web or native subscription, sorted. */
-  getSubscribedPubkeys(): string[] {
-    return this.db
-      .query<{ pubkey: string }, []>(
-        `
-          SELECT pubkey FROM ${WEB_TABLES.association}
-          UNION
-          SELECT pubkey FROM ${NATIVE_TABLES.association}
-          ORDER BY pubkey
-        `,
-      )
-      .all()
-      .map((row) => row.pubkey);
-  }
-
-  /**
-   * Replaces the pubkey's whole reminder set: the client sends every upcoming
-   * due time it knows, so a paid, paused, edited or deleted payment simply
-   * disappears from the next set. Times already in the past are not stored.
-   */
-  replaceReminders(params: ReplaceRemindersParams): void {
-    if (params.notifyAtSecs.length > params.maxRemindersPerPubkey) {
-      throw new StorageLimitError(
-        `A pubkey may register at most ${params.maxRemindersPerPubkey} reminders`,
-      );
-    }
-    const nowSec = Math.floor(params.nowMs / 1000);
-    this.transaction(() => {
-      this.consumeChallenges(params.consumedChallengeNonces, params.nowMs);
-      this.db
-        .query("DELETE FROM recurring_reminders WHERE pubkey = ?")
-        .run(params.pubkey);
-      for (const notifyAtSec of params.notifyAtSecs) {
-        if (notifyAtSec < nowSec) continue;
-        this.db
-          .query(
-            `
-              INSERT OR IGNORE INTO recurring_reminders (pubkey, notify_at, created_at)
-              VALUES (?, ?, ?)
-            `,
-          )
-          .run(params.pubkey, notifyAtSec, params.nowMs);
-      }
-    });
-  }
-
-  getReminders(pubkey: string): number[] {
-    return this.db
-      .query<{ notifyAtSec: number }, [string]>(
-        `
-          SELECT notify_at AS notifyAtSec
-          FROM recurring_reminders
-          WHERE pubkey = ?
-          ORDER BY notify_at ASC
-        `,
-      )
-      .all(pubkey)
-      .map((row) => row.notifyAtSec);
-  }
-
-  /**
-   * Removes and returns the reminders due by `nowSec`. Ones older than
-   * `staleBeforeSec` are dropped unsent: a reminder the service could not
-   * deliver for that long is about a payment the user already dealt with.
-   */
-  takeDueReminders(nowSec: number, staleBeforeSec: number): StoredReminder[] {
-    return this.transaction(() => {
-      this.db
-        .query("DELETE FROM recurring_reminders WHERE notify_at < ?")
-        .run(staleBeforeSec);
-      const due = this.db
-        .query<StoredReminder, [number]>(
-          `
-            SELECT pubkey, notify_at AS notifyAtSec
-            FROM recurring_reminders
-            WHERE notify_at <= ?
-            ORDER BY notify_at ASC
-          `,
-        )
-        .all(nowSec);
-      this.db
-        .query("DELETE FROM recurring_reminders WHERE notify_at <= ?")
-        .run(nowSec);
-      return due;
-    });
-  }
-
-  recordSeenEvent(eventId: string, firstSeenAt: number): boolean {
-    const result = this.db
-      .query(
-        `
-          INSERT OR IGNORE INTO seen_events (
-            event_id,
-            first_seen_at
-          ) VALUES (?, ?)
-        `,
-      )
-      .run(eventId, firstSeenAt);
-    return result.changes === 1;
-  }
-
-  pruneSeenEvents(nowMs: number, maxAgeMs: number): void {
-    this.db
-      .query(
-        `
-          DELETE FROM seen_events
-          WHERE first_seen_at <= ?
-        `,
-      )
-      .run(nowMs - maxAgeMs);
-  }
-
-  /** Running totals for monitoring; they only grow, so readers diff them over time. */
-  countDelivery(outcome: DeliveryOutcome): void {
-    this.db
-      .query("UPDATE push_stats SET value = value + 1 WHERE name = ?")
-      .run(outcome);
-  }
-
-  private getSubscriptionRows<Row extends IdRow & { pubkey: string }>(
-    tables: SubscriptionTables,
-    selectColumns: string,
-    pubkeys: string[],
-  ): Row[] {
-    const uniquePubkeys = [...new Set(pubkeys)];
-    if (uniquePubkeys.length === 0) {
-      return [];
-    }
-
-    const placeholders = uniquePubkeys.map(() => "?").join(", ");
-    return this.db
-      .query<Row, string[]>(
-        `
-          SELECT sp.pubkey AS pubkey, s.id AS id, ${selectColumns}
-          FROM ${tables.association} sp
-          INNER JOIN ${tables.subscription} s ON s.id = sp.subscription_id
-          WHERE sp.pubkey IN (${placeholders})
-        `,
-      )
-      .all(...uniquePubkeys);
-  }
-
-  private registerAssociations(
-    tables: SubscriptionTables,
-    params: SubscriptionAssociationParams,
-    columnValues: SQLQueryBindings[],
-  ): void {
-    if (params.recipientPubkeys.length > params.maxPubkeysPerSubscription) {
-      throw new StorageLimitError(
-        `Subscriptions may track at most ${params.maxPubkeysPerSubscription} pubkeys`,
-      );
-    }
-
-    const [key] = columnValues;
-    const existingSubscriptionId = this.findSubscriptionId(
-      tables,
-      key,
-      params.installationId,
-    );
-    const currentPubkeys =
-      existingSubscriptionId === null
-        ? new Set<string>()
-        : this.getSubscriptionPubkeys(tables, existingSubscriptionId);
-
-    for (const pubkey of params.recipientPubkeys) {
-      if (currentPubkeys.has(pubkey)) continue;
-      const currentCount = this.countSubscriptionsForPubkey(
-        tables,
-        pubkey,
-        existingSubscriptionId,
-      );
-      if (currentCount >= params.maxSubscriptionsPerPubkey) {
-        throw new StorageLimitError(
-          `Pubkey ${pubkey} already has the maximum ${params.maxSubscriptionsPerPubkey} subscriptions`,
-        );
-      }
-    }
-
-    this.consumeChallenges(params.consumedChallengeNonces, params.nowMs);
-
-    const subscriptionId = this.upsertSubscription(
-      tables,
-      existingSubscriptionId,
-      params.installationId,
-      columnValues,
-      params.nowMs,
-    );
-    if (params.cleanupLegacySubscriptions) {
-      this.pruneLegacySubscriptionsForPubkeys(
-        tables,
-        params.recipientPubkeys,
-        subscriptionId,
-      );
-    }
-
-    this.db
-      .query(`DELETE FROM ${tables.association} WHERE subscription_id = ?`)
-      .run(subscriptionId);
-
-    for (const pubkey of params.recipientPubkeys) {
-      this.db
-        .query(
-          `
-            INSERT INTO ${tables.association} (
-              subscription_id,
-              pubkey,
-              created_at
-            ) VALUES (?, ?, ?)
-          `,
-        )
-        .run(subscriptionId, pubkey, params.nowMs);
-    }
-  }
-
-  private unregisterAssociations(
-    tables: SubscriptionTables,
-    params: UnregisterPubkeysParams,
-    key: string,
-  ): UnregisterSubscriptionPubkeysResult {
-    const subscriptionId = this.findSubscriptionId(tables, key, null);
-    if (subscriptionId === null) {
-      return { removedPubkeys: 0, removedSubscription: false };
-    }
-
-    this.consumeChallenges(params.consumedChallengeNonces, params.nowMs);
-
-    let removedPubkeys = 0;
-    for (const pubkey of params.recipientPubkeys) {
-      const result = this.db
-        .query(
-          `
-            DELETE FROM ${tables.association}
-            WHERE subscription_id = ? AND pubkey = ?
-          `,
-        )
-        .run(subscriptionId, pubkey);
-      removedPubkeys += result.changes;
-    }
-
-    const removedSubscription = this.removeSubscriptionIfOrphaned(
-      tables,
-      subscriptionId,
-    );
-    return { removedPubkeys, removedSubscription };
-  }
-
-  private consumeChallenges(nonces: string[], nowMs: number): void {
-    for (const nonce of nonces) {
-      const result = this.db
-        .query(
-          `
-            UPDATE challenges
-            SET used_at = ?
-            WHERE nonce = ? AND used_at IS NULL AND expires_at > ?
-          `,
-        )
-        .run(nowMs, nonce, nowMs);
-      if (result.changes !== 1) {
-        throw new StorageConflictError("Challenge is expired or already used");
-      }
-    }
-  }
-
-  private upsertSubscription(
-    tables: SubscriptionTables,
-    existingId: number | null,
-    installationId: string | null,
-    columnValues: SQLQueryBindings[],
-    nowMs: number,
-  ): number {
-    if (existingId !== null) {
-      const assignments = tables.columns.map((column) => `${column} = ?`);
-      this.db
-        .query(
-          `
-            UPDATE ${tables.subscription}
-            SET ${assignments.join(", ")}, installation_id = ?, updated_at = ?
-            WHERE id = ?
-          `,
-        )
-        .run(...columnValues, installationId, nowMs, existingId);
-      return existingId;
-    }
-
-    const columns = [
-      ...tables.columns,
-      "installation_id",
-      "created_at",
-      "updated_at",
-    ];
-    const placeholders = columns.map(() => "?").join(", ");
-    const result = this.db
-      .query(
-        `
-          INSERT INTO ${tables.subscription} (${columns.join(", ")})
-          VALUES (${placeholders})
-        `,
-      )
-      .run(...columnValues, installationId, nowMs, nowMs);
-
-    const subscriptionId = readSafeInteger(result.lastInsertRowid);
-    if (subscriptionId === null) {
-      throw new Error("Subscription rowid exceeds Number.MAX_SAFE_INTEGER");
-    }
-    return subscriptionId;
-  }
-
-  private findSubscriptionId(
-    tables: SubscriptionTables,
-    key: SQLQueryBindings,
-    installationId: string | null,
-  ): number | null {
-    const byKey = this.db
-      .query<
-        IdRow,
-        [SQLQueryBindings]
-      >(`SELECT id FROM ${tables.subscription} WHERE ${tables.key} = ?`)
-      .get(key);
-    if (byKey !== null) {
-      return byKey.id;
-    }
-    if (installationId === null) {
-      return null;
-    }
-    return (
-      this.db
-        .query<
-          IdRow,
-          [string]
-        >(`SELECT id FROM ${tables.subscription} WHERE installation_id = ?`)
-        .get(installationId)?.id ?? null
-    );
-  }
-
-  private getSubscriptionPubkeys(
-    tables: SubscriptionTables,
-    subscriptionId: number,
-  ): Set<string> {
-    const rows = this.db
-      .query<
-        { pubkey: string },
-        [number]
-      >(`SELECT pubkey FROM ${tables.association} WHERE subscription_id = ?`)
-      .all(subscriptionId);
-    return new Set(rows.map((row) => row.pubkey));
-  }
-
-  private pruneLegacySubscriptionsForPubkeys(
-    tables: SubscriptionTables,
-    pubkeys: readonly string[],
-    keepSubscriptionId: number,
-  ): void {
-    const affectedSubscriptionIds = new Set<number>();
-
-    for (const pubkey of pubkeys) {
-      const rows = this.db
-        .query<{ subscriptionId: number }, [string, number]>(
-          `
-            SELECT sp.subscription_id AS subscriptionId
-            FROM ${tables.association} sp
-            INNER JOIN ${tables.subscription} s ON s.id = sp.subscription_id
-            WHERE sp.pubkey = ?
-              AND sp.subscription_id != ?
-              AND s.installation_id IS NULL
-          `,
-        )
-        .all(pubkey, keepSubscriptionId);
-
-      for (const { subscriptionId } of rows) {
-        const result = this.db
-          .query(
-            `
-              DELETE FROM ${tables.association}
-              WHERE subscription_id = ? AND pubkey = ?
-            `,
-          )
-          .run(subscriptionId, pubkey);
-        if (result.changes > 0) {
-          affectedSubscriptionIds.add(subscriptionId);
-        }
-      }
-    }
-
-    for (const subscriptionId of affectedSubscriptionIds) {
-      this.removeSubscriptionIfOrphaned(tables, subscriptionId);
-    }
-  }
-
-  private removeSubscriptionIfOrphaned(
-    tables: SubscriptionTables,
-    subscriptionId: number,
-  ): boolean {
-    const remaining = this.db
-      .query<
-        CountRow,
-        [number]
-      >(`SELECT COUNT(*) AS total FROM ${tables.association} WHERE subscription_id = ?`)
-      .get(subscriptionId);
-    if (remaining !== null && remaining.total > 0) {
-      return false;
-    }
-    this.removeSubscription(tables, subscriptionId);
+  const findId = (t: Tbl, key: SQLQueryBindings, inst: string | null) => {
+    const q1 = `SELECT id FROM ${t.s} WHERE ${t.k}=?`;
+    const id = get<{ id: number }>(q1, [key])?.id;
+    if (id !== undefined) return id;
+    if (!inst) return null;
+    const q2 = `SELECT id FROM ${t.s} WHERE installation_id=?`;
+    return get<{ id: number }>(q2, [inst])?.id ?? null;
+  };
+  const consume = (nonces: string[], now: number) => {
+    const q =
+      "UPDATE challenges SET used_at=? WHERE nonce=? AND used_at IS NULL AND expires_at>?";
+    for (const n of nonces)
+      if (run(q, [now, n, now]).changes !== 1)
+        throw new StorageConflictError("Challenge expired or used");
+  };
+  const pruneOrphan = (t: Tbl, id: number) => {
+    const q = `SELECT COUNT(*) AS n FROM ${t.a} WHERE subscription_id=?`;
+    if ((get<{ n: number }>(q, [id])?.n ?? 0) > 0) return false;
+    run(`DELETE FROM ${t.s} WHERE id=?`, [id]);
     return true;
-  }
+  };
+  const pruneChallenges = (now: number) => {
+    const q =
+      "DELETE FROM challenges WHERE expires_at<=? OR (used_at IS NOT NULL AND used_at<=?)";
+    run(q, [now, now - 86_400_000]);
+  };
 
-  private removeSubscription(
-    tables: SubscriptionTables,
-    subscriptionId: number,
-  ): void {
-    this.db
-      .query(`DELETE FROM ${tables.subscription} WHERE id = ?`)
-      .run(subscriptionId);
-  }
-
-  private countSubscriptionsForPubkey(
-    tables: SubscriptionTables,
-    pubkey: string,
-    excludedSubscriptionId: number | null,
-  ): number {
-    const row = this.db
-      .query<CountRow, { $pubkey: string; $excluded: number | null }>(
-        `
-          SELECT COUNT(*) AS total
-          FROM ${tables.association}
-          WHERE pubkey = $pubkey
-            AND ($excluded IS NULL OR subscription_id != $excluded)
-        `,
+  function register(
+    t: Tbl,
+    vals: SQLQueryBindings[],
+    pks: string[],
+    nonces: string[],
+    o: RegOpts = {},
+  ) {
+    const {
+      cleanupLegacy = false,
+      installationId: inst = null,
+      maxPubkeys = 8,
+      maxSubs = 16,
+      nowMs: now = Date.now(),
+    } = o;
+    if (pks.length > maxPubkeys)
+      throw new StorageLimitError(`At most ${maxPubkeys} pubkeys`);
+    const exId = findId(t, vals[0], inst);
+    const curQ = `SELECT pubkey FROM ${t.a} WHERE subscription_id=?`;
+    const cur = new Set(
+      exId === null
+        ? []
+        : all<{ pubkey: string }>(curQ, [exId]).map((r) => r.pubkey),
+    );
+    const cntQ = `SELECT COUNT(*) AS n FROM ${t.a} WHERE pubkey=? AND (? IS NULL OR subscription_id!=?)`;
+    for (const pk of pks)
+      if (
+        !cur.has(pk) &&
+        (get<{ n: number }>(cntQ, [pk, exId, exId])?.n ?? 0) >= maxSubs
       )
-      .get({ $pubkey: pubkey, $excluded: excludedSubscriptionId });
-    return row?.total ?? 0;
+        throw new StorageLimitError(`Pubkey ${pk} reached max ${maxSubs}`);
+
+    consume(nonces, now);
+    let subId = exId ?? 0;
+    if (exId !== null) {
+      const sets = t.c.map((c) => `${c}=?`).join(",");
+      run(
+        `UPDATE ${t.s} SET ${sets},installation_id=?,updated_at=? WHERE id=?`,
+        [...vals, inst, now, exId],
+      );
+    } else {
+      const cols = [...t.c, "installation_id", "created_at", "updated_at"];
+      const iq = `INSERT INTO ${t.s} (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`;
+      subId = Number(run(iq, [...vals, inst, now, now]).lastInsertRowid);
+      if (!Number.isSafeInteger(subId)) throw new Error("Rowid overflow");
+    }
+    if (cleanupLegacy) {
+      const affected = new Set<number>();
+      const fq = `SELECT sp.subscription_id AS id FROM ${t.a} sp JOIN ${t.s} s ON s.id=sp.subscription_id WHERE sp.pubkey=? AND sp.subscription_id!=? AND s.installation_id IS NULL`;
+      const dq = `DELETE FROM ${t.a} WHERE subscription_id=? AND pubkey=?`;
+      for (const pk of pks)
+        for (const { id } of all<{ id: number }>(fq, [pk, subId]))
+          if (run(dq, [id, pk]).changes > 0) affected.add(id);
+      for (const id of affected) pruneOrphan(t, id);
+    }
+    run(`DELETE FROM ${t.a} WHERE subscription_id=?`, [subId]);
+    const iq = `INSERT INTO ${t.a} (subscription_id,pubkey,created_at) VALUES (?,?,?)`;
+    for (const pk of pks) run(iq, [subId, pk, now]);
   }
+
+  function unregister(
+    t: Tbl,
+    key: string,
+    pks: string[],
+    nonces: string[],
+    now: number,
+  ) {
+    const id = findId(t, key, null);
+    if (id === null) return { removedPubkeys: 0, removedSubscription: false };
+    consume(nonces, now);
+    const dq = `DELETE FROM ${t.a} WHERE subscription_id=? AND pubkey=?`;
+    let removedPubkeys = 0;
+    for (const pk of pks) removedPubkeys += run(dq, [id, pk]).changes;
+    return { removedPubkeys, removedSubscription: pruneOrphan(t, id) };
+  }
+
+  return {
+    close: () => db.close(),
+    pruneChallenges,
+    createChallenge(pk: string, act: ProofAction, exp: number, now: number) {
+      pruneChallenges(now);
+      const q =
+        "INSERT OR IGNORE INTO challenges (nonce,pubkey,action,expires_at,used_at,created_at) VALUES (?,?,?,?,NULL,?)";
+      for (let i = 0; i < 5; i += 1) {
+        const rnd = crypto.getRandomValues(new Uint8Array(24));
+        const nonce = Buffer.from(rnd).toString("base64url");
+        if (run(q, [nonce, pk, act, exp, now]).changes === 1) return nonce;
+      }
+      throw new StorageConflictError("Failed to allocate challenge nonce");
+    },
+    getChallenge(n: string) {
+      const q =
+        "SELECT nonce,pubkey,action,expires_at AS expiresAt,used_at AS usedAt FROM challenges WHERE nonce=?";
+      return get<ChallengeRecord>(q, [n]);
+    },
+    registerWeb(s: WebPushSub, pks: string[], ns: string[], o?: RegOpts) {
+      const v = [s.endpoint, s.keys.p256dh, s.keys.auth, s.expirationTime];
+      tx(() => register(WEB, v, pks, ns, o));
+    },
+    registerNative(d: NativePushSub, pks: string[], ns: string[], o?: RegOpts) {
+      const v = [d.token, d.platform, d.dataOnly ? 1 : 0];
+      tx(() => register(NATIVE, v, pks, ns, o));
+    },
+    unregister(
+      k: "web" | "native",
+      key: string,
+      pks: string[],
+      ns: string[],
+      now = Date.now(),
+    ) {
+      return tx(() =>
+        unregister(k === "web" ? WEB : NATIVE, key, pks, ns, now),
+      );
+    },
+    removeSub(k: "web" | "native", id: number) {
+      run(`DELETE FROM ${k === "web" ? WEB.s : NATIVE.s} WHERE id=?`, [id]);
+    },
+    webSubs(pk: string): StoredSub[] {
+      const q =
+        "SELECT s.id,s.endpoint,s.p256dh,s.auth,s.expiration_time AS exp FROM subscription_pubkeys sp JOIN subscriptions s ON s.id=sp.subscription_id WHERE sp.pubkey=?";
+      type R = {
+        id: number;
+        endpoint: string;
+        p256dh: string;
+        auth: string;
+        exp: number | null;
+      };
+      return all<R>(q, [pk])
+        .filter((r) => Number.isSafeInteger(r.id))
+        .map(({ id, endpoint, exp, p256dh, auth }) => ({
+          id,
+          endpoint,
+          expirationTime: exp,
+          keys: { p256dh, auth },
+        }));
+    },
+    nativeSubs(pk: string): StoredNativeSub[] {
+      const q =
+        "SELECT s.id,s.platform,s.token,s.data_only AS d FROM native_subscription_pubkeys sp JOIN native_subscriptions s ON s.id=sp.subscription_id WHERE sp.pubkey=?";
+      type R = {
+        id: number;
+        platform: NativePlatform;
+        token: string;
+        d: number;
+      };
+      return all<R>(q, [pk])
+        .filter((r) => Number.isSafeInteger(r.id))
+        .map(({ id, platform, token, d }) => ({
+          id,
+          platform,
+          token,
+          dataOnly: d === 1,
+        }));
+    },
+    getSubscribedPubkeys() {
+      const q =
+        "SELECT pubkey FROM subscription_pubkeys UNION SELECT pubkey FROM native_subscription_pubkeys ORDER BY pubkey";
+      return all<{ pubkey: string }>(q).map((r) => r.pubkey);
+    },
+    replaceReminders(
+      pk: string,
+      secs: number[],
+      nonces: string[],
+      max = 32,
+      now = Date.now(),
+    ) {
+      if (secs.length > max)
+        throw new StorageLimitError(`At most ${max} reminders`);
+      const nowSec = Math.floor(now / 1000);
+      const iq =
+        "INSERT OR IGNORE INTO recurring_reminders (pubkey,notify_at,created_at) VALUES (?,?,?)";
+      tx(() => {
+        consume(nonces, now);
+        run("DELETE FROM recurring_reminders WHERE pubkey=?", [pk]);
+        for (const s of secs) if (s >= nowSec) run(iq, [pk, s, now]);
+      });
+    },
+    takeDueReminders(nowSec: number, staleBefore: number) {
+      const sq =
+        "SELECT pubkey,notify_at AS notifyAtSec FROM recurring_reminders WHERE notify_at<=? ORDER BY notify_at";
+      return tx(() => {
+        run("DELETE FROM recurring_reminders WHERE notify_at<?", [staleBefore]);
+        const due = all<{ pubkey: string; notifyAtSec: number }>(sq, [nowSec]);
+        run("DELETE FROM recurring_reminders WHERE notify_at<=?", [nowSec]);
+        return due;
+      });
+    },
+    recordSeenEvent(id: string, ts: number) {
+      const q =
+        "INSERT OR IGNORE INTO seen_events (event_id,first_seen_at) VALUES (?,?)";
+      return run(q, [id, ts]).changes === 1;
+    },
+    pruneSeenEvents: (now: number, maxAge: number) =>
+      void run("DELETE FROM seen_events WHERE first_seen_at<=?", [
+        now - maxAge,
+      ]),
+    countDelivery: (o: "sent" | "failed") =>
+      void run("UPDATE push_stats SET value=value+1 WHERE name=?", [o]),
+  };
 }
+export type PushStorage = ReturnType<typeof createStorage>;

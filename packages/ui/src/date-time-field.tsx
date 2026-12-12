@@ -9,31 +9,34 @@ import { Icon } from "./icons";
 import { Row, Text } from "./layout";
 import { Sheet } from "./overlays";
 import { fieldStyle } from "./styles";
-import {
-  dateTimeFieldDate,
-  dateTimeFieldValue,
-  type DateTimeFieldMode,
-} from "./date-time-value";
+
+type DateTimeFieldMode = "date" | "datetime";
 
 export interface DateTimeFieldProps {
   label: string;
-  /** `datetime` (the default) picks a date and a time, `date` the date alone. */
   mode?: DateTimeFieldMode | undefined;
-  /** Local `YYYY-MM-DDTHH:MM`, or `YYYY-MM-DD` in date mode: the value of the web's input of that type. */
   value: string;
   onChangeText: (value: string) => void;
-  /** The earliest value the picker offers, in the same format. */
   min?: string | undefined;
-  /** Shown while the value names no date. */
   placeholder?: string | undefined;
-  /** The label of a button that clears the value; without it the field cannot be emptied. */
   clearLabel?: string | undefined;
-  /** The label of the button that takes the date the iOS picker shows for an empty field. */
   confirmLabel: string;
   hint?: string | undefined;
   error?: string | undefined;
   testID?: string | undefined;
 }
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const formatValue = (d: Date, mode: DateTimeFieldMode) => {
+  const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return mode === "date"
+    ? day
+    : `${day}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+const parseValue = (value: string | undefined, mode: DateTimeFieldMode) => {
+  const d = new Date(mode === "date" ? `${value}T00:00` : (value ?? ""));
+  return Number.isNaN(d.getTime()) ? undefined : d;
+};
 
 const DISPLAY: Record<DateTimeFieldMode, Intl.DateTimeFormatOptions> = {
   date: { year: "numeric", month: "short", day: "numeric" },
@@ -46,14 +49,6 @@ const DISPLAY: Record<DateTimeFieldMode, Intl.DateTimeFormatOptions> = {
   },
 };
 
-/**
- * A date, and a time unless in date mode, picked with the platform picker:
- * compact on iOS, a date then a time dialog on Android. Without a value it
- * shows `placeholder`, and a tap opens the picker at today; the value
- * changes only once the user picks a date or, on iOS, confirms the one the
- * picker shows. A touch on the field closes the
- * keyboard of the text field focused before it.
- */
 export function DateTimeField({
   label,
   mode = "datetime",
@@ -68,17 +63,17 @@ export function DateTimeField({
   testID,
 }: DateTimeFieldProps) {
   const id = useId();
-  const date = dateTimeFieldDate(value, mode);
-  const minimumDate = dateTimeFieldDate(min, mode);
-  const [iosPickerStart, setIosPickerStart] = useState<Date | null>(null);
+  const date = parseValue(value, mode);
+  const minimumDate = parseValue(min, mode);
+  const [iosStart, setIosStart] = useState<Date | null>(null);
   const background = error ? "$dangerSoft" : "$neutralSoft";
   const pick = (_event: unknown, picked: Date) =>
-    onChangeText(dateTimeFieldValue(picked, mode));
+    onChangeText(formatValue(picked, mode));
   const pickFromSheet = (picked: Date) => {
-    setIosPickerStart(null);
+    setIosStart(null);
     pick(null, picked);
   };
-  const openAndroidPicker = () =>
+  const openAndroid = () =>
     DateTimePickerAndroid.open({
       mode: "date",
       value: date ?? new Date(),
@@ -92,50 +87,6 @@ export function DateTimeField({
               onValueChange: pick,
             }),
     });
-  const field =
-    Platform.OS === "ios" && date ? (
-      <Row
-        flex={1}
-        minHeight="$control"
-        paddingHorizontal="$md"
-        borderRadius="$control"
-        backgroundColor={background}
-        alignItems="center"
-      >
-        <DateTimePicker
-          testID={testID}
-          accessibilityLabel={label}
-          mode={mode}
-          display="compact"
-          value={date}
-          {...(minimumDate ? { minimumDate } : {})}
-          onValueChange={pick}
-        />
-      </Row>
-    ) : (
-      <Pressable
-        id={id}
-        testID={testID}
-        aria-label={label}
-        {...fieldStyle}
-        flex={1}
-        backgroundColor={background}
-        justifyContent="space-between"
-        onPress={() =>
-          Platform.OS === "ios"
-            ? setIosPickerStart(new Date())
-            : openAndroidPicker()
-        }
-      >
-        <Text numberOfLines={1} {...(date ? {} : { color: "$colorMuted" })}>
-          {date ? date.toLocaleString([], DISPLAY[mode]) : (placeholder ?? "")}
-        </Text>
-        <Icon
-          name={mode === "date" ? "Calendar" : "Clock"}
-          color="$colorMuted"
-        />
-      </Pressable>
-    );
   return (
     <FieldFrame id={id} label={label} hint={hint} error={error}>
       <Row
@@ -143,7 +94,48 @@ export function DateTimeField({
         alignItems="center"
         onTouchStart={() => Keyboard.dismiss()}
       >
-        {field}
+        {Platform.OS === "ios" && date ? (
+          <Row
+            flex={1}
+            minHeight="$control"
+            paddingHorizontal="$md"
+            borderRadius="$control"
+            backgroundColor={background}
+          >
+            <DateTimePicker
+              testID={testID}
+              accessibilityLabel={label}
+              mode={mode}
+              display="compact"
+              value={date}
+              {...(minimumDate ? { minimumDate } : {})}
+              onValueChange={pick}
+            />
+          </Row>
+        ) : (
+          <Pressable
+            id={id}
+            testID={testID}
+            aria-label={label}
+            {...fieldStyle}
+            flex={1}
+            backgroundColor={background}
+            justifyContent="space-between"
+            onPress={() =>
+              Platform.OS === "ios" ? setIosStart(new Date()) : openAndroid()
+            }
+          >
+            <Text numberOfLines={1} {...(date ? {} : { color: "$colorMuted" })}>
+              {date
+                ? date.toLocaleString([], DISPLAY[mode])
+                : (placeholder ?? "")}
+            </Text>
+            <Icon
+              name={mode === "date" ? "Calendar" : "Clock"}
+              color="$colorMuted"
+            />
+          </Pressable>
+        )}
         {clearLabel && date ? (
           <IconButton
             icon="X"
@@ -152,11 +144,11 @@ export function DateTimeField({
           />
         ) : null}
       </Row>
-      {iosPickerStart ? (
+      {iosStart ? (
         <Sheet
           open
           onOpenChange={(open) => {
-            if (!open) setIosPickerStart(null);
+            if (!open) setIosStart(null);
           }}
           title={label}
         >
@@ -164,11 +156,11 @@ export function DateTimeField({
             accessibilityLabel={label}
             mode={mode}
             display="inline"
-            value={iosPickerStart}
+            value={iosStart}
             {...(minimumDate ? { minimumDate } : {})}
-            onValueChange={(_event, picked) => pickFromSheet(picked)}
+            onValueChange={(_e, picked) => pickFromSheet(picked)}
           />
-          <Button onPress={() => pickFromSheet(iosPickerStart)}>
+          <Button onPress={() => pickFromSheet(iosStart)}>
             {confirmLabel}
           </Button>
         </Sheet>

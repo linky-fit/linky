@@ -1,25 +1,15 @@
-import {
-  NostrTransport,
-  RelayPublishResult,
-  RelayUrl,
-} from "@linky-fit/linkstr";
-import type {
-  LinkstrIdentityService,
-  NostrTransportService,
-} from "@linky-fit/linkstr";
+import * as L from "@linky-fit/linkstr";
 import { Effect, Layer } from "effect";
 import type { Event as NostrToolsEvent, Filter } from "nostr-tools";
-import type { LinkstrConfig } from "../config";
+import type { LinkstrConfig } from "../index";
 
 export { makeIdentity } from "@linky-fit/linkstr/testing";
 
-export const relayA = RelayUrl.make("wss://relay-a.test");
-export const relayB = RelayUrl.make("wss://relay-b.test");
-
-/** One-relay config over `transport`; `overrides` win. */
+export const relayA = L.RelayUrl.make("wss://relay-a.test");
+export const relayB = L.RelayUrl.make("wss://relay-b.test");
 export const configWith = (
-  identity: LinkstrIdentityService,
-  transport: Layer.Layer<NostrTransport>,
+  identity: L.LinkstrIdentityService,
+  transport: Layer.Layer<L.NostrTransport>,
   overrides?: Partial<LinkstrConfig>,
 ): LinkstrConfig => ({
   secretKey: identity.secretKey,
@@ -28,49 +18,41 @@ export const configWith = (
   transport,
   ...overrides,
 });
-
-export type PublishedEvent = Parameters<NostrTransportService["publish"]>[1];
-
+export type PublishedEvent = Parameters<L.NostrTransportService["publish"]>[1];
 export interface FakeSubscription {
-  readonly relay: RelayUrl;
+  readonly relay: L.RelayUrl;
   readonly filters: ReadonlyArray<Filter>;
   readonly onEvent: (event: NostrToolsEvent) => void;
-  /** Ends the stored events, as the relay's EOSE would. */
   readonly eose: () => void;
 }
-
-/**
- * Accepts every publish, records subscriptions until they are interrupted,
- * and serves `stored` to every fetch.
- */
 export const fakeTransport = (
   published: Array<PublishedEvent>,
   subscriptions: Array<FakeSubscription>,
   stored: ReadonlyArray<NostrToolsEvent> = [],
   fetchedFilters: Array<Filter> = [],
-): NostrTransportService => ({
+): L.NostrTransportService => ({
   publish: (relays, event) =>
     Effect.sync(() => {
       published.push(event);
       return relays.map(
         (relay) =>
-          new RelayPublishResult({ relay, accepted: true, detail: null }),
+          new L.RelayPublishResult({ relay, accepted: true, detail: null }),
       );
     }),
   subscribe: (relay, filters, onEvent, options) =>
     Effect.suspend(() => {
-      const subscription: FakeSubscription = {
+      const sub: FakeSubscription = {
         relay,
         filters,
         onEvent,
         eose: () => options?.onEose?.(),
       };
-      subscriptions.push(subscription);
+      subscriptions.push(sub);
       return Effect.never.pipe(
         Effect.ensuring(
           Effect.sync(() => {
-            const index = subscriptions.indexOf(subscription);
-            if (index >= 0) subscriptions.splice(index, 1);
+            const idx = subscriptions.indexOf(sub);
+            if (idx >= 0) subscriptions.splice(idx, 1);
           }),
         ),
       );
@@ -81,8 +63,7 @@ export const fakeTransport = (
       return [...stored];
     }),
 });
-
 export const fakeTransportLayer = (
   ...args: Parameters<typeof fakeTransport>
-): Layer.Layer<NostrTransport> =>
-  Layer.succeed(NostrTransport, fakeTransport(...args));
+): Layer.Layer<L.NostrTransport> =>
+  Layer.succeed(L.NostrTransport, fakeTransport(...args));

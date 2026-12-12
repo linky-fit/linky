@@ -1,6 +1,6 @@
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { SiteRoot } from "./SiteRoot";
+import { SiteRoot } from "./SiteLayout";
 
 export const renderSitePage = (page: ReactNode) => {
   const container = document.getElementById("root");

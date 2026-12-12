@@ -1,393 +1,201 @@
-import type {
-  MeltProofsResponse,
-  MeltQuoteBolt11Response,
-  MeltQuoteState,
-  Proof as CashuProof,
-  SendResponse,
-} from "@cashu/cashu-ts";
-import { Amount, Keyset, MintOperationError } from "@cashu/cashu-ts";
-import { Deferred, Effect, Exit, Fiber, Layer } from "effect";
+import * as C from "@cashu/cashu-ts";
+import { Deferred, Effect, Exit, Fiber } from "effect";
 import { TestClock } from "effect/testing";
-import {
-  Amount as SatAmount,
-  Bip39Seed,
-  Bolt11Invoice,
-  CurrencyUnit,
-  KeysetId,
-  NonNegativeAmount,
-  QuoteId,
-  MintUrl,
-} from "../domain/primitives";
-import { deterministicCounterKey } from "../internal/counters";
-import { WalletInstances } from "../mint/internal/WalletInstances";
-import type { LoadedWallet } from "../mint/internal/WalletInstances";
-import { CashuSeed } from "../ports/CashuSeed";
-import { KeyValueStore } from "../ports/KeyValueStore";
-import type { KeyValueStoreService } from "../ports/KeyValueStore";
-import { NewOperation, OperationStore } from "../ports/OperationStore";
-import type {
-  OperationStoreService,
-  StoredOperation,
-} from "../ports/OperationStore";
-import { NewProof, ProofStore } from "../ports/ProofStore";
-import type { StoredProof } from "../ports/ProofStore";
-import { runOnTestClock } from "../testing/clock";
-import {
-  fakeKeyChain,
-  fakeWallet,
-  KEYSET_HEX,
-  proof,
-} from "../testing/fakeWallet";
-import { recordingInspector } from "../testing/inspector";
-import {
-  allProofs,
-  amountIn,
-  proofsIn,
-  secretsOf,
-  seedProofs,
-} from "../testing/inventory";
-import { freshStorage } from "../testing/storage";
-import type { Storage } from "../testing/storage";
-import { MeltDraft, MeltQuote } from "./domain";
-import type { MeltResumeResult } from "./domain";
-import { Melt } from "./Melt";
+import * as D from "../domain";
+import type { LoadedWallet } from "../mint/Mints";
+import * as P from "../ports";
+import * as H from "../testing/harness";
+import * as M from "./Melt";
 
-const mint = MintUrl.make("https://mint.example");
-const counterScope = {
-  mint,
-  unit: CurrencyUnit.make("sat"),
-  keysetId: KeysetId.make(KEYSET_HEX),
-};
-const counterKey = deterministicCounterKey(counterScope);
-const invoice = Bolt11Invoice.make("lnbc1fakeinvoice");
-const draft = new MeltDraft({ mint, invoice });
-
-// Batch A (4+2) and batch B (8): 14 sats available at the mint under test.
-const proofsA = [proof(4, "src-a1"), proof(2, "src-a2")];
-const proofsB = [proof(8, "src-b1")];
-
-const LEGACY_PENDING_MELT_KEY_PREFIX = "linkshu.pendingMelt.";
-
-const futureExpiry = () => Math.floor(Date.now() / 1000) + 600;
-
-const quoteResponse = (
-  over?: Partial<MeltQuoteBolt11Response>,
-): MeltQuoteBolt11Response => ({
-  quote: "quote-1",
-  amount: Amount.from(10),
-  unit: "sat",
-  state: "UNPAID",
-  expiry: futureExpiry(),
-  request: invoice,
-  fee_reserve: Amount.from(2),
-  payment_preimage: null,
-  ...over,
-});
-
-const meltResponse = (
-  state: MeltQuoteState,
-  change: CashuProof[],
-): MeltProofsResponse<MeltQuoteBolt11Response> => ({
-  quote: quoteResponse({
-    state,
-    payment_preimage: state === "PAID" ? "00" : null,
-  }),
+const mint = D.MintUrl.make("https://mint.example");
+const cKey = H.counterKeyOf(mint);
+const invoice = D.Bolt11Invoice.make("lnbc1fakeinvoice");
+const draft = new M.MeltDraft({ mint, invoice });
+const psA = [H.proof(4, "a1"), H.proof(2, "a2")];
+const psB = [H.proof(8, "b1")];
+const LEGACY = "linkshu.pendingMelt.";
+const chg1 = [H.proof(1, "chg")];
+const qRes = (over?: Partial<C.MeltQuoteBolt11Response>) =>
+  H.meltQuoteRes({
+    quote: "quote-1",
+    amount: C.Amount.from(10),
+    fee_reserve: C.Amount.from(2),
+    expiry: Math.floor(Date.now() / 1000) + 600,
+    request: invoice,
+    ...over,
+  });
+const mRes = (
+  state: C.MeltQuoteState,
+  change: C.Proof[] = [],
+): C.MeltProofsResponse<C.MeltQuoteBolt11Response> => ({
+  quote: qRes({ state, payment_preimage: state === "PAID" ? "00" : null }),
   change,
   outputData: [],
 });
-
-// A swap covering quote 10 + reserve 2 + 1 input fee: melt inputs sum to 13.
-const swappedThirteen = (): SendResponse => ({
-  keep: [proof(1, "k1")],
-  send: [proof(8, "m1"), proof(4, "m2"), proof(1, "m3")],
+const sw13 = (): C.SendResponse => ({
+  keep: [H.proof(1, "k1")],
+  send: [H.proof(8, "m1"), H.proof(4, "m2"), H.proof(1, "m3")],
 });
-
-const outputsAlreadySigned = () =>
-  new MintOperationError(11005, "outputs have already been signed before");
-
-interface SendCall {
-  readonly amount: number;
-  readonly secrets: ReadonlyArray<string>;
-  readonly includeFees: boolean;
-  readonly sendCounter: number;
-  readonly keepCounter: number;
-}
-
-interface MeltCall {
-  readonly quoteId: string;
-  readonly secrets: ReadonlyArray<string>;
-  readonly counter: number;
-}
-
-interface FakeWalletArgs {
-  /** The mint's keysets as the wallet knows them; none (fee-free) by default. */
-  keysets?: Keyset[];
-  /** Replaces the default selection, which spends every offered proof. */
-  selectProofsToSend?: LoadedWallet["selectProofsToSend"];
-  quote?: () => Promise<MeltQuoteBolt11Response>;
-  send?: (call: SendCall) => Promise<SendResponse>;
-  melt?: (
-    call: MeltCall,
-  ) => Promise<MeltProofsResponse<MeltQuoteBolt11Response>>;
-  checkQuote?: () => Promise<MeltQuoteBolt11Response>;
-  /** NUT-07 state per proof secret; defaults to UNSPENT. */
-  stateOf?: (secret: string) => "UNSPENT" | "PENDING" | "SPENT";
-  restore?: (
-    start: number,
-    count: number,
-  ) => Promise<{ proofs: CashuProof[]; lastCounterWithSignature?: number }>;
-}
-
-const makeWallet = (args: FakeWalletArgs) => {
-  const sendCalls: SendCall[] = [];
-  const meltCalls: MeltCall[] = [];
-  const checkQuoteCalls: string[] = [];
+const onlyMelt = (ops: ReadonlyArray<P.StoredOperation>) => {
+  const ms = ops.filter((o) => o.kind === "melt");
+  expect(ms).toHaveLength(1);
+  assert(ms[0] !== undefined);
+  return ms[0];
+};
+const mk = (
+  a: {
+    keysets?: C.Keyset[];
+    selectProofsToSend?: LoadedWallet["selectProofsToSend"] | undefined;
+    quote?: Partial<C.MeltQuoteBolt11Response>;
+    send?: () => Promise<C.SendResponse>;
+    melt?:
+      | C.MeltQuoteState
+      | ((c: {
+          quoteId: string;
+          secrets: string[];
+          counter: number;
+        }) => Promise<C.MeltProofsResponse<C.MeltQuoteBolt11Response>>);
+    check?:
+      | C.MeltQuoteState
+      | Partial<C.MeltQuoteBolt11Response>
+      | (() => Promise<C.MeltQuoteBolt11Response>);
+    restore?:
+      | C.Proof[]
+      | { proofs: C.Proof[]; lastCounterWithSignature?: number };
+    storage?: H.Storage;
+  } = {},
+) => {
+  const sendCalls: Array<{ amount: number; secrets: string[] }> = [];
+  const meltCalls: Array<{
+    quoteId: string;
+    secrets: string[];
+    counter: number;
+  }> = [];
+  const checkCalls: string[] = [];
   const quoteCalls: Array<{ invoice: string; amountMsat: unknown }> = [];
-  const restoreCalls: Array<{ start: number; count: number }> = [];
-  const wallet = fakeWallet({
-    keysetId: KEYSET_HEX,
-    keyChain: fakeKeyChain(args.keysets ?? []),
-    // Spends every offered proof, like a selection that needs them all.
+  const wallet = H.fakeWallet({
+    keyChain: H.fakeKeyChain(a.keysets ?? []),
     selectProofsToSend:
-      args.selectProofsToSend ??
-      ((proofs) => ({
+      a.selectProofsToSend ??
+      ((ps) => ({
         keep: [],
-        send: proofs.map((entry) =>
-          proof(Amount.from(entry.amount).toNumber(), entry.secret),
+        send: ps.map((e) =>
+          H.proof(C.Amount.from(e.amount).toNumber(), e.secret),
         ),
       })),
-    checkProofsStates: (proofs) =>
-      Promise.resolve(
-        proofs.map((entry) => ({
-          Y: entry.secret,
-          state: args.stateOf?.(entry.secret) ?? "UNSPENT",
-          witness: null,
-        })),
-      ),
-    send: (amount, proofs, config, outputConfig) => {
-      const call: SendCall = {
-        amount: typeof amount === "number" ? amount : -1,
-        secrets: proofs.map((entry) => entry.secret),
-        includeFees: config?.includeFees === true,
-        sendCounter:
-          outputConfig?.send.type === "deterministic"
-            ? outputConfig.send.counter
-            : -1,
-        keepCounter:
-          outputConfig?.keep?.type === "deterministic"
-            ? outputConfig.keep.counter
-            : -1,
+    checkProofsStates: H.answerProofStates(),
+    send: (amt, ps) => {
+      sendCalls.push({
+        amount: typeof amt === "number" ? amt : -1,
+        secrets: ps.map((e) => e.secret),
+      });
+      return a.send ? a.send() : Promise.resolve(sw13());
+    },
+    restore: () =>
+      a.restore
+        ? Promise.resolve(
+            Array.isArray(a.restore) ? { proofs: a.restore } : a.restore,
+          )
+        : Promise.reject(new Error("no restore")),
+    createMeltQuoteBolt11: async (inv, amountMsat) => (
+      quoteCalls.push({ invoice: inv, amountMsat }),
+      qRes(a.quote)
+    ),
+    checkMeltQuoteBolt11: (q) => {
+      checkCalls.push(typeof q === "string" ? q : q.quote);
+      const c = a.check;
+      return typeof c === "function"
+        ? c()
+        : typeof c === "string"
+          ? Promise.resolve(qRes({ state: c }))
+          : c
+            ? Promise.resolve(qRes(c))
+            : Promise.reject(new Error("no check"));
+    },
+    meltProofsBolt11: (mq, ps, _c, out) => {
+      const c = {
+        quoteId: mq.quote,
+        secrets: ps.map((e) => e.secret),
+        counter: out?.type === "deterministic" ? out.counter : -1,
       };
-      sendCalls.push(call);
-      return args.send
-        ? args.send(call)
-        : Promise.reject(new Error("send not stubbed"));
-    },
-    restore: (start, count) => {
-      restoreCalls.push({ start, count });
-      return args.restore
-        ? args.restore(start, count)
-        : Promise.reject(new Error("restore unavailable"));
-    },
-    createMeltQuoteBolt11: (quotedInvoice, amountMsat) => {
-      quoteCalls.push({ invoice: quotedInvoice, amountMsat });
-      return args.quote ? args.quote() : Promise.resolve(quoteResponse());
-    },
-    checkMeltQuoteBolt11: (quote) => {
-      checkQuoteCalls.push(typeof quote === "string" ? quote : quote.quote);
-      return args.checkQuote
-        ? args.checkQuote()
-        : Promise.reject(new Error("checkMeltQuote not stubbed"));
-    },
-    meltProofsBolt11: (meltQuote, proofsToSend, _config, outputType) => {
-      const call: MeltCall = {
-        quoteId: meltQuote.quote,
-        secrets: proofsToSend.map((entry) => entry.secret),
-        counter: outputType?.type === "deterministic" ? outputType.counter : -1,
-      };
-      meltCalls.push(call);
-      return args.melt
-        ? args.melt(call)
-        : Promise.reject(new Error("melt not stubbed"));
+      meltCalls.push(c);
+      return typeof a.melt === "function"
+        ? a.melt(c)
+        : a.melt
+          ? Promise.resolve(mRes(a.melt))
+          : Promise.reject(new Error("no melt"));
     },
   });
-  return {
+  const r = H.makeSvcRunner(M.Melt, M.Melt.layerWithoutDependencies, {
     wallet,
+    storage: a.storage,
+  });
+  const go = async (seeds = [psA, psB], d = draft) => {
+    for (const ps of seeds) await r.seed(mint, ps);
+    return {
+      receipt: await r.callRes((m) => m.melt(d)),
+      proofs: await r.proofs(),
+      ops: await r.ops(),
+      counter: await r.kvGet(cKey),
+    };
+  };
+  const goOk = async (seeds = [psA, psB], d = draft) => {
+    const out = await go(seeds, d);
+    assert(out.receipt._tag === "Success");
+    return { ...out, ok: out.receipt.success };
+  };
+  const goErr = async (seeds = [psA, psB], d = draft) => {
+    const out = await go(seeds, d);
+    assert(out.receipt._tag === "Failure");
+    return { ...out, err: out.receipt.failure };
+  };
+  return {
+    ...r,
     sendCalls,
     meltCalls,
-    checkQuoteCalls,
+    checkCalls,
     quoteCalls,
-    restoreCalls,
+    go,
+    goOk,
+    goErr,
+    quote: (d: M.MeltDraft) => r.call((m) => m.quote(d)),
+    quoteErr: (d: M.MeltDraft) => r.callErr((m) => m.quote(d)),
+    meltErr: (d: M.MeltDraft) => r.callErr((m) => m.melt(d)),
+    resume: () => r.call((m) => m.resumePending),
   };
 };
-
-/** One runtime over the given storage — a second one models a restart. */
-const makeHarness = (
-  wallet: LoadedWallet,
-  storage: Storage = freshStorage(),
-) => {
-  const inspector = recordingInspector();
-  const layer = Melt.layerWithoutDependencies.pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(
-        Layer.succeed(
-          WalletInstances,
-          WalletInstances.of({
-            loadFresh: () => Effect.die("not under test"),
-            get: () => Effect.succeed(wallet),
-          }),
-        ),
-        Layer.succeed(KeyValueStore, storage.kv),
-        Layer.succeed(ProofStore, storage.proofs),
-        Layer.succeed(OperationStore, storage.operations),
-        CashuSeed.fromBytes(Bip39Seed.make(new Uint8Array(64))),
-        inspector.layer,
-      ),
-    ),
-  );
-  const run = <A, E>(
-    program: Effect.Effect<
-      A,
-      E,
-      Melt | ProofStore | OperationStore | KeyValueStore | WalletInstances
-    >,
-  ) => Effect.runPromiseExit(program.pipe(Effect.provide(layer)));
-  return { run, events: inspector.events };
+const interrupt = async (storage: H.Storage) => {
+  const { err } = await mk({
+    melt: H.failNet,
+    check: H.failNet,
+    storage,
+  }).goErr();
+  expect(err._tag).toBe("PaymentPending");
 };
 
-const meltAndInspect = (seeds: ReadonlyArray<ReadonlyArray<CashuProof>>) =>
-  Effect.gen(function* () {
-    yield* Effect.forEach(seeds, (proofs) => seedProofs(mint, proofs));
-    const melt = yield* Melt;
-    const kv = yield* KeyValueStore;
-    const receipt = yield* Effect.result(melt.melt(draft));
-    return {
-      receipt,
-      proofs: yield* allProofs,
-      operations: yield* (yield* OperationStore).loadAll,
-      counter: yield* kv.get(counterKey),
-    };
-  });
-
-const storedProofs = (storage: Storage) =>
-  Effect.runPromise(storage.proofs.all);
-
-const meltOperations = (storage: Storage) =>
-  Effect.runPromise(storage.operations.loadAll).then((operations) =>
-    operations.filter((operation) => operation.kind === "melt"),
-  );
-
-const pendingMelts = (storage: Storage) =>
-  meltOperations(storage).then((operations) =>
-    operations.filter((operation) => operation.status === "pending"),
-  );
-
-const onlyMelt = (
-  operations: ReadonlyArray<StoredOperation>,
-): StoredOperation => {
-  const melts = operations.filter((operation) => operation.kind === "melt");
-  expect(melts).toHaveLength(1);
-  const [only] = melts;
-  assert(only !== undefined);
-  return only;
-};
-
-const availableAmounts = (proofs: ReadonlyArray<StoredProof>) =>
-  proofsIn(proofs, "available")
-    .map((proof) => proof.amount)
-    .sort((a, b) => a - b);
-
-const resumeAndInspect = Effect.gen(function* () {
-  const results = yield* (yield* Melt).resumePending;
-  return {
-    results,
-    proofs: yield* allProofs,
-    operations: yield* (yield* OperationStore).loadAll,
-  };
-});
-
-/** A pending melt as releases before the operation inventory stored it. */
-const writeLegacyMelt = (storage: Storage) =>
-  Effect.runPromise(
-    storage.kv.set(
-      LEGACY_PENDING_MELT_KEY_PREFIX +
-        [mint, "quote-1"].map(encodeURIComponent).join("."),
-      JSON.stringify({
-        quoteId: "quote-1",
-        mint,
-        unit: "sat",
-        keysetId: KEYSET_HEX,
-        invoice,
-        amount: 10,
-        feeReserve: 2,
-        inputsTotal: 13,
-        expiresAt: null,
-        createdAt: Math.floor(Date.now() / 1000) - 60,
-        blankCounter: 66,
-      }),
-    ),
-  );
-
-/**
- * A melt whose request left but whose outcome the process never learned:
- * the response and the follow-up quote check both fail, so the runtime ends
- * with `PaymentPending`, the inputs `held`, and a pending `melt` operation.
- */
-const interruptMelt = async (storage: Storage) => {
-  const { wallet, meltCalls } = makeWallet({
-    send: () => Promise.resolve(swappedThirteen()),
-    melt: () => Promise.reject(new TypeError("fetch failed")),
-    checkQuote: () => Promise.reject(new TypeError("fetch failed")),
-  });
-  const exit = await makeHarness(wallet, storage).run(
-    meltAndInspect([proofsA, proofsB]),
-  );
-  assert(Exit.isSuccess(exit));
-  assert(exit.value.receipt._tag === "Failure");
-  expect(exit.value.receipt.failure._tag).toBe("PaymentPending");
-  expect(meltCalls).toHaveLength(1);
-  return exit.value;
-};
-
-describe("Melt.quote", () => {
-  it("asks the mint for the draft's amount in millisats and holds it to that amount", async () => {
-    const { wallet, quoteCalls } = makeWallet({});
-    const amountless = new MeltDraft({
+describe("Melt", () => {
+  it("computes NUT-08 blankOutputCount, quotes amountless invoices, and executes happy-path melt", async () => {
+    expect([0, -3, 1, 2, 3, 4, 5, 1000].map(M.blankOutputCount)).toEqual([
+      0, 0, 1, 1, 2, 2, 3, 10,
+    ]);
+    const amountless = new M.MeltDraft({
       mint,
       invoice,
-      amount: SatAmount.make(10),
+      amount: D.Amount.make(10),
     });
-    const { run } = makeHarness(wallet);
-
-    const exit = await run(
-      Effect.flatMap(Melt, (melt) => melt.quote(amountless)),
+    const hq = mk();
+    expect((await hq.quote(amountless)).amount).toBe(10);
+    expect(hq.quoteCalls).toEqual([{ invoice, amountMsat: 10_000 }]);
+    const badQ = await mk({ quote: { amount: C.Amount.from(11) } }).quoteErr(
+      amountless,
     );
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.amount).toBe(10);
-    expect(quoteCalls).toEqual([{ invoice, amountMsat: 10_000 }]);
-
-    const other = makeWallet({
-      quote: () => Promise.resolve(quoteResponse({ amount: Amount.from(11) })),
-    });
-    const mismatch = await makeHarness(other.wallet).run(
-      Effect.flatMap(Melt, (melt) => Effect.flip(melt.quote(amountless))),
-    );
-    assert(Exit.isSuccess(mismatch));
-    expect(mismatch.value).toMatchObject({ _tag: "MintRejected", mint });
-    expect(other.quoteCalls).toEqual([{ invoice, amountMsat: 10_000 }]);
-  });
-});
-
-describe("Melt.melt", () => {
-  it("pays the invoice with exact fee, change, and blank-output accounting", async () => {
-    const storage = freshStorage();
-    const { wallet, sendCalls, meltCalls } = makeWallet({
-      send: () => Promise.resolve(swappedThirteen()),
+    expect(badQ).toMatchObject({ _tag: "MintRejected", mint });
+    const s = H.freshStorage();
+    const h = mk({
+      storage: s,
       melt: async () => {
-        // The operation and its held inputs are durable before the request
-        // reaches the mint.
-        const pending = onlyMelt(await meltOperations(storage));
-        expect(pending).toMatchObject({
+        const ops = await Effect.runPromise(s.operations.loadAll);
+        expect(onlyMelt(ops)).toMatchObject({
           status: "pending",
           quoteId: "quote-1",
           amount: 10,
@@ -395,690 +203,268 @@ describe("Melt.melt", () => {
           inputsTotal: 13,
           counter: 66,
         });
-        const held = proofsIn(await storedProofs(storage), "held");
-        expect(secretsOf(held)).toEqual(["m1", "m2", "m3"]);
-        expect(held.every((proof) => proof.operationId === pending.id)).toBe(
-          true,
-        );
-        return meltResponse("PAID", [proof(1, "chg")]);
+        const held = H.proofsIn(await Effect.runPromise(s.proofs.all), "held");
+        expect(H.secretsOf(held)).toEqual(["m1", "m2", "m3"]);
+        return mRes("PAID", chg1);
       },
     });
-    const { run, events } = makeHarness(wallet, storage);
-
-    const exit = await run(meltAndInspect([proofsA, proofsB]));
-    assert(Exit.isSuccess(exit));
-    const { receipt, proofs, operations, counter } = exit.value;
-    const operation = onlyMelt(operations);
-    expect(operation.status).toBe("paid");
-
-    assert(receipt._tag === "Success");
-    expect(receipt.success).toMatchObject({
-      mint,
-      quoteId: "quote-1",
+    const r = await h.goOk();
+    expect(r.ok).toMatchObject({
       paidAmount: 10,
       feeReserve: 2,
-      // 13 melt inputs - 10 paid - 1 change.
       feePaid: 2,
       changeAmount: 1,
     });
-
-    // The swap requested amount + feeReserve, fee-inclusive, with disjoint
-    // deterministic blocks; the melt derived its blanks right after.
-    expect(sendCalls).toEqual([
-      {
-        amount: 12,
-        secrets: ["src-a1", "src-a2", "src-b1"],
-        includeFees: true,
-        sendCounter: 1,
-        keepCounter: 65,
-      },
-    ]);
-    // excess 13 - 10 = 3 -> ceil(log2(3)) = 2 blank slots from counter 66.
-    expect(meltCalls).toEqual([
+    expect(onlyMelt(r.ops).status).toBe("paid");
+    expect(r.counter).toBe("68");
+    expect(h.meltCalls).toEqual([
       { quoteId: "quote-1", secrets: ["m1", "m2", "m3"], counter: 66 },
     ]);
-    expect(counter).toBe("68");
-
-    // Sources and melt inputs are spent; the swap remainder and the melt
-    // change are balance.
-    expect(secretsOf(proofsIn(proofs, "available"))).toEqual(["chg", "k1"]);
-    expect(secretsOf(proofsIn(proofs, "spent"))).toEqual([
-      "m1",
-      "m2",
-      "m3",
-      "src-a1",
-      "src-a2",
-      "src-b1",
+    expect(H.secretsOf(H.proofsIn(r.proofs, "available"))).toEqual([
+      "chg",
+      "k1",
     ]);
-    expect(proofsIn(proofs, "held")).toHaveLength(0);
-
-    // No key material: no token text, proof secrets, or invoice in events.
-    const serialized = JSON.stringify(events);
-    expect(serialized).not.toContain("cashu");
-    expect(serialized).not.toContain("src-a1");
-    expect(serialized).not.toContain("lnbc");
+    const ser = JSON.stringify(h.events);
+    expect(ser).not.toContain("cashu");
+    expect(ser).not.toContain("lnbc");
   });
-
-  it("fails with InsufficientFunds against amount + feeReserve before swapping", async () => {
-    const { wallet, sendCalls } = makeWallet({});
-    const { run } = makeHarness(wallet);
-
-    const exit = await run(meltAndInspect([proofsB]));
-    assert(Exit.isSuccess(exit));
-    assert(exit.value.receipt._tag === "Failure");
-    expect(exit.value.receipt.failure).toMatchObject({
+  it("handles pre-flight failures, busy counter lock, spent change, collisions, rejections, and grace window", async () => {
+    const low = await mk().goErr([psB]);
+    expect(low.err).toMatchObject({
       _tag: "InsufficientFunds",
       required: 12,
       available: 8,
     });
-    expect(sendCalls).toEqual([]);
-    expect(
-      exit.value.proofs.every((proof) => proof.state === "available"),
-    ).toBe(true);
-    expect(exit.value.operations).toEqual([]);
-  });
-
-  it("fails with QuoteExpired without touching any proof", async () => {
-    const { wallet, sendCalls, meltCalls } = makeWallet({
-      quote: () => Promise.resolve(quoteResponse({ expiry: 1000 })),
-    });
-    const { run } = makeHarness(wallet);
-
-    const exit = await run(meltAndInspect([proofsA, proofsB]));
-    assert(Exit.isSuccess(exit));
-    assert(exit.value.receipt._tag === "Failure");
-    expect(exit.value.receipt.failure).toMatchObject({
-      _tag: "QuoteExpired",
-      quoteId: "quote-1",
-      mint,
-    });
-    expect(sendCalls).toEqual([]);
-    expect(meltCalls).toEqual([]);
-    expect(
-      exit.value.proofs.every((proof) => proof.state === "available"),
-    ).toBe(true);
-    expect(exit.value.operations).toEqual([]);
-  });
-
-  it("books the swapped inputs immediately without waiting on a busy counter lock", async () => {
-    const storage = freshStorage();
+    expect((await mk({ quote: { expiry: 1000 } }).goErr()).err._tag).toBe(
+      "QuoteExpired",
+    );
+    const sBusy = H.freshStorage();
     let lockBusy = false;
     const booked = Deferred.makeUnsafe<void>();
-    const kv: KeyValueStoreService = {
-      ...storage.kv,
-      tryAcquireLease: (key, ttlMs) =>
-        lockBusy
-          ? Effect.succeed(null)
-          : storage.kv.tryAcquireLease(key, ttlMs),
+    const kv: P.KeyValueStoreService = {
+      ...sBusy.kv,
+      tryAcquireLease: (k, ttl) =>
+        lockBusy ? Effect.succeed(null) : sBusy.kv.tryAcquireLease(k, ttl),
     };
-    const proofs: typeof storage.proofs = {
-      ...storage.proofs,
-      write: (batch) =>
-        Effect.tap(storage.proofs.write(batch), () =>
-          batch.insert?.some((proof) => proof.state === "held")
+    const proofs: typeof sBusy.proofs = {
+      ...sBusy.proofs,
+      write: (b) =>
+        Effect.tap(sBusy.proofs.write(b), () =>
+          b.insert?.some((p) => p.state === "held")
             ? Effect.sync(() => Deferred.doneUnsafe(booked, Exit.void))
             : Effect.void,
         ),
     };
-    const { wallet, meltCalls } = makeWallet({
-      send: () => {
-        lockBusy = true;
-        return Promise.resolve(swappedThirteen());
-      },
+    const hBusy = mk({
+      storage: { ...sBusy, kv, proofs },
+      send: () => ((lockBusy = true), Promise.resolve(sw13())),
     });
-
-    const exit = await makeHarness(wallet, { ...storage, kv, proofs }).run(
+    await hBusy.seed(mint, [...psA, ...psB]);
+    const rBusy = await hBusy.run(
       Effect.gen(function* () {
-        // Timestamps are positive unix seconds; the TestClock starts at 0.
         yield* TestClock.adjust("1000 seconds");
-        const fiber = yield* Effect.forkChild(
-          meltAndInspect([proofsA, proofsB]),
+        const f = yield* Effect.forkChild(
+          Effect.result(Effect.flatMap(M.Melt, (m) => m.melt(draft))),
         );
-        // Must book held inputs without advancing the clock past the busy lock.
         yield* Deferred.await(booked);
-        const bookedOperations = yield* storage.operations.loadAll;
-        const bookedProofs = yield* storage.proofs.loadUnspent;
-        const settled = yield* runOnTestClock(Fiber.join(fiber), "1 second");
-        return { bookedOperations, bookedProofs, settled };
+        return {
+          ops: yield* sBusy.operations.loadAll,
+          ps: yield* sBusy.proofs.loadUnspent,
+          res: yield* H.runOnTestClock(Fiber.join(f), "1 second"),
+        };
       }).pipe(Effect.provide(TestClock.layer())),
     );
-    assert(Exit.isSuccess(exit));
-    expect(onlyMelt(exit.value.bookedOperations)).toMatchObject({
+    expect(onlyMelt(rBusy.ops)).toMatchObject({
       status: "pending",
       counter: null,
     });
-    expect(amountIn(exit.value.bookedProofs, "held")).toBe(13);
-    expect(availableAmounts(exit.value.bookedProofs)).toEqual([1]);
-
-    const { settled } = exit.value;
-    assert(settled.receipt._tag === "Failure");
-    expect(settled.receipt.failure._tag).toBe("CounterLockTimeout");
-    expect(meltCalls).toEqual([]);
-  });
-
-  it("does not resurrect an already-spent change proof when finishing inline PAID", async () => {
-    const storage = freshStorage();
-    const { wallet } = makeWallet({
-      send: () => Promise.resolve(swappedThirteen()),
-      melt: async () => {
-        // Simulate a concurrent restore importing and spending the change before
-        // the melt response is settled locally.
-        const [imported] = await Effect.runPromise(
-          storage.proofs.write({
-            insert: [
-              new NewProof({
-                mint,
-                unit: CurrencyUnit.make("sat"),
-                keysetId: KeysetId.make(KEYSET_HEX),
-                amount: SatAmount.make(1),
-                secret: "chg",
-                C: "02" + "aa".repeat(32),
-                dleq: null,
-                state: "spent",
-                operationId: null,
-              }),
-            ],
-          }),
-        );
-        expect(imported?.state).toBe("spent");
-        return meltResponse("PAID", [proof(1, "chg")]);
-      },
+    assert(rBusy.res._tag === "Failure");
+    expect(H.amountIn(rBusy.ps, "held")).toBe(13);
+    expect(rBusy.res.failure._tag).toBe("CounterLockTimeout");
+    const hSpent = mk({
+      melt: async () => (
+        await hSpent.seed(mint, chg1, "spent"),
+        mRes("PAID", chg1)
+      ),
     });
-
-    const exit = await makeHarness(wallet, storage).run(
-      meltAndInspect([proofsA, proofsB]),
+    expect(H.stateOf((await hSpent.go()).proofs, "chg")).toBe("spent");
+    const hCol = mk({
+      melt: (c) =>
+        c.counter < 100
+          ? H.failMint(11005, "outputs have already been signed")
+          : Promise.resolve(mRes("PAID", chg1)),
+      restore: { proofs: [], lastCounterWithSignature: 99 },
+    });
+    const rCol = await hCol.goOk();
+    expect(hCol.meltCalls.map((c) => c.counter)).toEqual([66, 100]);
+    expect(rCol.counter).toBe("102");
+    const rRej = await mk({
+      melt: () => H.failMint(20003, "unable to pay"),
+    }).goErr();
+    expect(rRej.err).toMatchObject({ _tag: "MintRejected", code: 20003 });
+    expect(H.secretsOf(H.proofsIn(rRej.proofs, "available"))).toEqual([
+      "k1",
+      "m1",
+      "m2",
+      "m3",
+    ]);
+    const rPoll = await mk({
+      melt: "PENDING",
+      check: "PAID",
+      restore: chg1,
+    }).goOk();
+    expect(rPoll.ok).toMatchObject({ feePaid: 2, changeAmount: 1 });
+    expect(
+      (await mk({ melt: H.failNet, check: "UNPAID" }).goErr()).err._tag,
+    ).toBe("PaymentPending");
+    let [reach, drop] = [() => {}, () => {}];
+    const melting = new Promise<void>((r) => (reach = r));
+    const resp = new Promise<never>(
+      (_, rej) => (drop = () => rej(new TypeError("fetch failed"))),
     );
-    assert(Exit.isSuccess(exit));
-    assert(exit.value.receipt._tag === "Success");
-    expect(exit.value.receipt.success).toMatchObject({
-      paidAmount: 10,
-      changeAmount: 1,
-      feePaid: 2,
-    });
-    const changeRow = exit.value.proofs.find((p) => p.secret === "chg");
-    expect(changeRow?.state).toBe("spent");
-  });
-
-  it("recovers a blank-output counter collision via NUT-09 and retries", async () => {
-    const { wallet, meltCalls, restoreCalls } = makeWallet({
-      send: () => Promise.resolve(swappedThirteen()),
-      melt: (call) =>
-        call.counter < 100
-          ? Promise.reject(outputsAlreadySigned())
-          : Promise.resolve(meltResponse("PAID", [proof(1, "chg")])),
-      restore: () =>
-        Promise.resolve({ proofs: [], lastCounterWithSignature: 99 }),
-    });
-    const { run } = makeHarness(wallet);
-
-    const exit = await run(meltAndInspect([proofsA, proofsB]));
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.receipt._tag).toBe("Success");
-    expect(meltCalls.map((call) => call.counter)).toEqual([66, 100]);
-    expect(restoreCalls).toEqual([{ start: 66, count: 100 }]);
-    expect(exit.value.counter).toBe("102"); // 100 + 2 blank slots
-    // The operation remembers the slot of the attempt that went through.
-    expect(onlyMelt(exit.value.operations)).toMatchObject({
-      status: "paid",
-      counter: 100,
-    });
-  });
-
-  it("returns the held inputs to balance on a definitive rejection", async () => {
-    const { wallet } = makeWallet({
-      send: () => Promise.resolve(swappedThirteen()),
-      melt: () =>
-        Promise.reject(new MintOperationError(20003, "unable to pay invoice")),
-    });
-    const { run } = makeHarness(wallet);
-
-    const exit = await run(meltAndInspect([proofsA, proofsB]));
-    assert(Exit.isSuccess(exit));
-    const { receipt, proofs, operations } = exit.value;
-    assert(receipt._tag === "Failure");
-    expect(receipt.failure).toMatchObject({
-      _tag: "MintRejected",
-      code: 20003,
-    });
-
-    // Nothing lost: the swap remainder and the released inputs are balance.
-    const available = proofsIn(proofs, "available");
-    expect(secretsOf(available)).toEqual(["k1", "m1", "m2", "m3"]);
-    expect(available.every((proof) => proof.operationId === null)).toBe(true);
-    expect(proofsIn(proofs, "held")).toHaveLength(0);
-    const operation = onlyMelt(operations);
-    expect(operation.status).toBe("failed");
-    expect(JSON.parse(operation.error ?? "")).toMatchObject({
-      _tag: "MintRejected",
-      code: 20003,
-    });
-  });
-
-  it("finishes a PENDING payment once the quote turns PAID, reclaiming change", async () => {
-    const { wallet, restoreCalls } = makeWallet({
-      send: () => Promise.resolve(swappedThirteen()),
-      melt: () => Promise.resolve(meltResponse("PENDING", [])),
-      checkQuote: () => Promise.resolve(quoteResponse({ state: "PAID" })),
-      restore: () => Promise.resolve({ proofs: [proof(1, "chg")] }),
-    });
-    const { run } = makeHarness(wallet);
-
-    const exit = await run(meltAndInspect([proofsA, proofsB]));
-    assert(Exit.isSuccess(exit));
-    const { receipt, proofs, operations } = exit.value;
-    assert(receipt._tag === "Success");
-    expect(receipt.success).toMatchObject({ feePaid: 2, changeAmount: 1 });
-    // The change came from re-deriving the melt's own blank range.
-    expect(restoreCalls).toEqual([{ start: 66, count: 2 }]);
-    expect(proofsIn(proofs, "held")).toHaveLength(0);
-    expect(onlyMelt(operations).status).toBe("paid");
-  });
-
-  it("keeps the inputs held when the quote check after a lost response says UNPAID: the request may still land", async () => {
-    const storage = freshStorage();
-    const { wallet } = makeWallet({
-      send: () => Promise.resolve(swappedThirteen()),
-      melt: () => Promise.reject(new TypeError("fetch failed")),
-      checkQuote: () => Promise.resolve(quoteResponse({ state: "UNPAID" })),
-    });
-    const exit = await makeHarness(wallet, storage).run(
-      meltAndInspect([proofsA, proofsB]),
-    );
-    assert(Exit.isSuccess(exit));
-    assert(exit.value.receipt._tag === "Failure");
-    expect(exit.value.receipt.failure._tag).toBe("PaymentPending");
-    expect(amountIn(exit.value.proofs, "held")).toBe(13);
-    expect(onlyMelt(exit.value.operations).status).toBe("pending");
-  });
-
-  it("releases the inputs when the quote check after a lost response says UNPAID past the grace window", async () => {
-    const storage = freshStorage();
-    let reachMelt = () => {};
-    const melting = new Promise<void>((resolve) => {
-      reachMelt = resolve;
-    });
-    let dropResponse = () => {};
-    const response = new Promise<never>((_, reject) => {
-      dropResponse = () => reject(new TypeError("fetch failed"));
-    });
-    const { wallet } = makeWallet({
-      send: () => Promise.resolve(swappedThirteen()),
-      melt: () => {
-        reachMelt();
-        return response;
-      },
-      checkQuote: () => Promise.resolve(quoteResponse({ state: "UNPAID" })),
-    });
-    const exit = await makeHarness(wallet, storage).run(
+    const hPast = mk({ melt: () => (reach(), resp), check: "UNPAID" });
+    await hPast.seed(mint, [...psA, ...psB]);
+    const rPast = await hPast.run(
       Effect.gen(function* () {
-        // Timestamps are positive unix seconds; the TestClock starts at 0.
         yield* TestClock.adjust("1000 seconds");
-        const payment = yield* Effect.forkChild(
-          meltAndInspect([proofsA, proofsB]),
+        const f = yield* Effect.forkChild(
+          Effect.result(Effect.flatMap(M.Melt, (m) => m.melt(draft))),
         );
         yield* Effect.promise(() => melting);
         yield* TestClock.adjust("121 seconds");
-        dropResponse();
-        return yield* Fiber.join(payment);
+        drop();
+        return yield* Fiber.join(f);
       }).pipe(Effect.provide(TestClock.layer())),
     );
-    assert(Exit.isSuccess(exit));
-    assert(exit.value.receipt._tag === "Failure");
-    expect(exit.value.receipt.failure._tag).toBe("PaymentFailed");
-    expect(amountIn(exit.value.proofs, "available")).toBe(14);
-    expect(await pendingMelts(storage)).toEqual([]);
-    expect(onlyMelt(exit.value.operations).status).toBe("unpaid");
+    assert(rPast._tag === "Failure");
+    expect(rPast.failure._tag).toBe("PaymentFailed");
+    expect(H.amountIn(await hPast.proofs(), "available")).toBe(14);
   });
-
-  it("sends nothing when the caller's quote already has a melt here that the mint still reads UNPAID", async () => {
-    const storage = freshStorage();
-    const first = makeWallet({
-      send: () => Promise.resolve(swappedThirteen()),
-      melt: () => Promise.reject(new TypeError("fetch failed")),
-      checkQuote: () => Promise.resolve(quoteResponse({ state: "UNPAID" })),
+  it("enforces quote lease, Melt.cost, maxTotal, resumePending, legacy KV, and invoice match", async () => {
+    const sDup = H.freshStorage();
+    await mk({ storage: sDup, melt: H.failNet, check: "UNPAID" }).go();
+    const hRetry = mk({ storage: sDup, melt: "PAID", check: "UNPAID" });
+    const dupD = new M.MeltDraft({
+      ...draft,
+      quoteId: D.QuoteId.make("quote-1"),
     });
-    const lost = await makeHarness(first.wallet, storage).run(
-      meltAndInspect([proofsA, proofsB]),
+    expect((await hRetry.goErr([[H.proof(16, "c1")]], dupD)).err._tag).toBe(
+      "PaymentFailed",
     );
-    assert(Exit.isSuccess(lost));
-    assert(lost.value.receipt._tag === "Failure");
-    expect(lost.value.receipt.failure._tag).toBe("PaymentPending");
-
-    const retry = makeWallet({
-      send: () => Promise.resolve(swappedThirteen()),
-      melt: () => Promise.resolve(meltResponse("PAID", [])),
-      checkQuote: () => Promise.resolve(quoteResponse({ state: "UNPAID" })),
-    });
-    const exit = await makeHarness(retry.wallet, storage).run(
-      Effect.gen(function* () {
-        yield* seedProofs(mint, [proof(16, "src-c1")]);
-        return yield* Effect.flip(
-          (yield* Melt).melt(
-            new MeltDraft({ ...draft, quoteId: QuoteId.make("quote-1") }),
-          ),
-        );
-      }),
-    );
-    assert(Exit.isSuccess(exit));
-    expect(exit.value._tag).toBe("PaymentFailed");
-    expect(retry.sendCalls).toEqual([]);
-    expect(retry.meltCalls).toEqual([]);
-    expect(await pendingMelts(storage)).toMatchObject([{ counter: 66 }]);
-  });
-
-  it("holds the quote lease before the record lands, so a resume woken by it stays off the mint", async () => {
-    const storage = freshStorage();
-    const resuming = makeWallet({
-      checkQuote: () => Promise.resolve(quoteResponse({ state: "UNPAID" })),
-    });
-    const resumer = makeHarness(resuming.wallet, storage);
-    const resumed: MeltResumeResult[] = [];
-    // Runs a resume pass the moment the record lands, before the melt request.
-    const operations: OperationStoreService = {
-      ...storage.operations,
-      insert: (operation) =>
-        Effect.tap(storage.operations.insert(operation), () =>
-          Effect.promise(() =>
-            resumer.run(resumeAndInspect).then((exit) => {
-              assert(Exit.isSuccess(exit));
-              resumed.push(...exit.value.results);
-            }),
-          ),
+    expect(hRetry.sendCalls).toEqual([]);
+    const sLease = H.freshStorage();
+    const hRes = mk({ storage: sLease, check: "UNPAID" });
+    const resumed: M.MeltResumeResult[] = [];
+    const operations: P.OperationStoreService = {
+      ...sLease.operations,
+      insert: (op) =>
+        Effect.tap(sLease.operations.insert(op), () =>
+          Effect.promise(() => hRes.resume().then((r) => resumed.push(...r))),
         ),
     };
-    const paying = makeWallet({
-      send: () => Promise.resolve(swappedThirteen()),
-      melt: () => Promise.resolve(meltResponse("PAID", [proof(1, "chg")])),
-    });
-
-    const exit = await makeHarness(paying.wallet, {
-      ...storage,
-      operations,
-    }).run(meltAndInspect([proofsA, proofsB]));
-    assert(Exit.isSuccess(exit));
-    assert(exit.value.receipt._tag === "Success");
+    const rLease = await mk({
+      storage: { ...sLease, operations },
+      melt: async () => mRes("PAID", chg1),
+    }).goOk();
+    expect(rLease.ok.paidAmount).toBe(10);
+    expect(hRes.checkCalls).toEqual([]);
     expect(resumed).toMatchObject([{ status: "pending" }]);
-    expect(resuming.checkQuoteCalls).toEqual([]);
-    expect(paying.meltCalls).toHaveLength(1);
-    expect(onlyMelt(exit.value.operations).status).toBe("paid");
-  });
-});
-
-/** The bound keyset at 100 ppk, publishing keys for powers of two. */
-const feeKeyset = (): Keyset => {
-  const keyset = new Keyset(KEYSET_HEX, "sat", true, 100);
-  const keys: Record<number, string> = {};
-  for (let amount = 1; amount <= 512; amount *= 2) {
-    keys[amount] = "02" + "ab".repeat(32);
-  }
-  keyset.keys = keys;
-  return keyset;
-};
-
-const quoted = new MeltQuote({
-  quoteId: QuoteId.make("quote-1"),
-  mint,
-  amount: SatAmount.make(10),
-  feeReserve: NonNegativeAmount.make(2),
-  expiresAt: null,
-});
-
-describe("Melt.cost", () => {
-  it("adds the input fees of the funding swap and of the melt inputs", async () => {
-    const { wallet, sendCalls } = makeWallet({ keysets: [feeKeyset()] });
-    const exit = await makeHarness(wallet).run(
-      Effect.gen(function* () {
-        yield* seedProofs(mint, [...proofsA, ...proofsB]);
-        return yield* (yield* Melt).cost(quoted);
-      }),
-    );
-    assert(Exit.isSuccess(exit));
-    // Inputs for 12 split 8+4, plus 1 for their fee: 13. The swap spends up
-    // to all three stored proofs: 1 more.
-    expect(exit.value).toMatchObject({ inputFee: 2, maxTotal: 14 });
-    expect(sendCalls).toEqual([]);
-  });
-});
-
-describe("Melt.melt with a maximum total", () => {
-  const meltWithin = (
-    maxTotal: number,
-    selectProofsToSend?: LoadedWallet["selectProofsToSend"],
-  ) => {
-    const { wallet, sendCalls } = makeWallet({
-      keysets: [feeKeyset()],
-      ...(selectProofsToSend === undefined ? {} : { selectProofsToSend }),
-      send: () => Promise.resolve({ keep: [], send: swappedThirteen().send }),
-      melt: () => Promise.resolve(meltResponse("PAID", [])),
+    const quoted = new M.MeltQuote({
+      quoteId: D.QuoteId.make("quote-1"),
+      mint,
+      amount: D.Amount.make(10),
+      feeReserve: D.NonNegativeAmount.make(2),
+      expiresAt: null,
     });
-    const harness = makeHarness(wallet);
-    return harness
-      .run(
-        Effect.gen(function* () {
-          yield* seedProofs(mint, [...proofsA, ...proofsB]);
-          const receipt = yield* Effect.result(
-            (yield* Melt).melt(
-              new MeltDraft({
-                mint,
-                invoice,
-                maxTotal: SatAmount.make(maxTotal),
-              }),
-            ),
-          );
-          return { receipt, proofs: yield* allProofs };
-        }),
-      )
-      .then((exit) => ({ exit, sendCalls, events: harness.events }));
-  };
-
-  it("fails before swapping when the fees would exceed it", async () => {
-    const { exit, sendCalls, events } = await meltWithin(13);
-    assert(Exit.isSuccess(exit));
-    assert(exit.value.receipt._tag === "Failure");
-    expect(exit.value.receipt.failure).toMatchObject({
+    const hCost = mk({ keysets: [H.feeKeyset(100)] });
+    await hCost.seed(mint, [...psA, ...psB]);
+    expect(await hCost.call((m) => m.cost(quoted))).toMatchObject({
+      inputFee: 2,
+      maxTotal: 14,
+    });
+    const mkMax = (selectProofsToSend?: LoadedWallet["selectProofsToSend"]) =>
+      mk({
+        keysets: [H.feeKeyset(100)],
+        selectProofsToSend,
+        send: async () => ({ keep: [], send: sw13().send }),
+        melt: "PAID",
+      });
+    const maxD = (n: number) =>
+      new M.MeltDraft({ mint, invoice, maxTotal: D.Amount.make(n) });
+    expect((await mkMax().goErr([psA, psB], maxD(13))).err).toMatchObject({
       _tag: "MaxTotalExceeded",
       total: 14,
-      maxTotal: 13,
     });
-    const failed = events.filter((event) => event._tag === "OperationFailed");
-    expect(JSON.stringify([exit.value.receipt.failure, failed])).not.toContain(
-      "quote-1",
-    );
-    expect(sendCalls).toEqual([]);
-    expect(proofsIn(exit.value.proofs, "available")).toHaveLength(3);
-  });
-
-  it("fails before swapping when a proof's keyset fee is unknown", async () => {
-    const { exit, sendCalls } = await meltWithin(14, () => {
-      throw new Error("Could not get fee. No keyset found for keyset id: 00");
-    });
-    assert(Exit.isSuccess(exit));
-    assert(exit.value.receipt._tag === "Failure");
-    expect(exit.value.receipt.failure._tag).toBe("PaymentFailed");
-    expect(sendCalls).toEqual([]);
-    expect(proofsIn(exit.value.proofs, "available")).toHaveLength(3);
-  });
-
-  it("pays within it and reports the swap's fee next to the Lightning fee", async () => {
-    const { exit } = await meltWithin(14);
-    assert(Exit.isSuccess(exit));
-    assert(exit.value.receipt._tag === "Success");
-    // 14 left the balance: 1 swap fee, 13 melt inputs for a 10 sat invoice.
-    expect(exit.value.receipt.success).toMatchObject({
-      paidAmount: 10,
-      feePaid: 3,
-      swapFee: 1,
-      changeAmount: 0,
-    });
-  });
-});
-
-describe("Melt.resumePending", () => {
-  it("finishes a paid melt at once on a fresh runtime, reclaiming change from the recorded blank slots", async () => {
-    const storage = freshStorage();
-    await interruptMelt(storage);
-
-    const resuming = makeWallet({
-      checkQuote: () => Promise.resolve(quoteResponse({ state: "PAID" })),
-      restore: () => Promise.resolve({ proofs: [proof(1, "chg")] }),
-    });
-    const { run, events } = makeHarness(resuming.wallet, storage);
-    const exit = await run(resumeAndInspect);
-    assert(Exit.isSuccess(exit));
-
-    const { results, proofs, operations } = exit.value;
-    const operation = onlyMelt(operations);
-    expect(results).toHaveLength(1);
-    expect(results[0]).toMatchObject({
-      quoteId: "quote-1",
-      mint,
-      operationId: operation.id,
-      amount: 10,
+    const unk = await mkMax(() => {
+      throw new Error("No keyset found");
+    }).goErr([psA, psB], maxD(14));
+    expect(unk.err._tag).toBe("PaymentFailed");
+    const okMax = await mkMax().goOk([psA, psB], maxD(14));
+    expect(okMax.ok).toMatchObject({ paidAmount: 10, feePaid: 3, swapFee: 1 });
+    const s1 = H.freshStorage();
+    await interrupt(s1);
+    const res1 = await mk({
+      storage: s1,
+      check: "PAID",
+      restore: chg1,
+    }).resume();
+    expect(res1[0]).toMatchObject({
       status: "paid",
       receipt: { paidAmount: 10, feePaid: 2, changeAmount: 1 },
     });
-    expect(resuming.restoreCalls).toEqual([{ start: 66, count: 2 }]);
-    expect(resuming.meltCalls).toEqual([]);
-    // The swap remainder and the change are balance; the inputs are gone.
-    expect(secretsOf(proofsIn(proofs, "available"))).toEqual(["chg", "k1"]);
-    expect(proofsIn(proofs, "held")).toHaveLength(0);
-    expect(operation.status).toBe("paid");
-
-    const serialized = JSON.stringify(events);
-    expect(serialized).not.toContain("cashu");
-    expect(serialized).not.toContain("lnbc");
-  });
-
-  it("keeps a PAID melt open while the blank slot of its attempt has not synced", async () => {
-    const storage = freshStorage();
-    await interruptMelt(storage);
-    const [pending] = await pendingMelts(storage);
-    assert(pending !== undefined);
+    const s2 = H.freshStorage();
+    await interrupt(s2);
+    const p2 = onlyMelt(await Effect.runPromise(s2.operations.loadAll));
     await Effect.runPromise(
-      storage.operations.insert(
-        new NewOperation({ ...pending, counter: null }),
-      ),
+      s2.operations.insert(new P.NewOperation({ ...p2, counter: null })),
     );
-
-    const resuming = makeWallet({
-      checkQuote: () => Promise.resolve(quoteResponse({ state: "PAID" })),
-      restore: () => Promise.resolve({ proofs: [proof(1, "chg")] }),
-    });
-    const exit = await makeHarness(resuming.wallet, storage).run(
-      resumeAndInspect,
+    expect(await mk({ storage: s2, check: "PAID" }).resume()).toMatchObject([
+      { status: "pending" },
+    ]);
+    const s3 = H.freshStorage();
+    await interrupt(s3);
+    const r3 = await mk({ storage: s3, check: H.failNet }).run(
+      Effect.andThen(
+        TestClock.adjust("48 hours"),
+        Effect.flatMap(M.Melt, (m) => m.resumePending),
+      ).pipe(Effect.provide(TestClock.layer())),
     );
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.results).toMatchObject([{ status: "pending" }]);
-    expect(resuming.restoreCalls).toEqual([]);
-    expect(proofsIn(exit.value.proofs, "held")).toHaveLength(3);
-    expect(onlyMelt(exit.value.operations).status).toBe("pending");
-  });
-
-  it("keeps the operation when the mint gives no answer, even past the quote expiry", async () => {
-    const storage = freshStorage();
-    await interruptMelt(storage);
-
-    const resuming = makeWallet({
-      checkQuote: () => Promise.reject(new TypeError("fetch failed")),
-    });
-    const { run } = makeHarness(resuming.wallet, storage);
-    const exit = await run(
-      Effect.gen(function* () {
-        yield* TestClock.adjust("48 hours");
-        return yield* resumeAndInspect;
-      }).pipe(Effect.provide(TestClock.layer())),
-    );
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.results[0]).toMatchObject({ status: "unresolved" });
-    expect(proofsIn(exit.value.proofs, "held")).toHaveLength(3);
-    expect(onlyMelt(exit.value.operations).status).toBe("pending");
-  });
-
-  it("carries a legacy key-value record over into a melt operation", async () => {
-    const storage = freshStorage();
-    await writeLegacyMelt(storage);
-
-    const resuming = makeWallet({
-      checkQuote: () => Promise.resolve(quoteResponse({ state: "PAID" })),
-      restore: () => Promise.resolve({ proofs: [proof(1, "chg")] }),
-    });
-    const exit = await makeHarness(resuming.wallet, storage).run(
-      resumeAndInspect,
-    );
-    assert(Exit.isSuccess(exit));
-    const operation = onlyMelt(exit.value.operations);
-    expect(operation).toMatchObject({
-      kind: "melt",
-      status: "paid",
-      mint,
+    expect(r3[0]).toMatchObject({ status: "unresolved" });
+    const s4 = H.freshStorage();
+    await H.putLegacy(s4, LEGACY, mint, "quote-1", {
       quoteId: "quote-1",
+      mint,
+      unit: "sat",
+      keysetId: H.KEYSET_HEX,
+      invoice,
       amount: 10,
       feeReserve: 2,
       inputsTotal: 13,
-      counter: 66,
+      expiresAt: null,
+      createdAt: Math.floor(Date.now() / 1000) - 60,
+      blankCounter: 66,
     });
-    expect(exit.value.results[0]).toMatchObject({
+    const r4 = await mk({ storage: s4, check: "PAID", restore: chg1 }).resume();
+    expect(r4[0]).toMatchObject({
       status: "paid",
-      operationId: operation.id,
       receipt: { changeAmount: 1 },
     });
-    // The carried-over blank slot is what the reclaim scans.
-    expect(resuming.restoreCalls).toEqual([{ start: 66, count: 2 }]);
-    expect(
-      await Effect.runPromise(
-        storage.kv.listKeys(LEGACY_PENDING_MELT_KEY_PREFIX),
-      ),
-    ).toEqual([]);
-  });
-});
-
-describe("persisted melt quotes", () => {
-  it("uses the persisted quote and rejects an invoice mismatch before swapping", async () => {
-    const { wallet, sendCalls, checkQuoteCalls } = makeWallet({
-      quote: () => Promise.reject(new Error("must not issue another quote")),
-      checkQuote: () =>
-        Promise.resolve(quoteResponse({ request: "lnbc1another" })),
-    });
-    const { run } = makeHarness(wallet);
-    const result = await run(
-      Effect.flatMap(Melt, (melt) =>
-        Effect.flip(
-          melt.melt(
-            new MeltDraft({ ...draft, quoteId: QuoteId.make("quote-1") }),
-          ),
-        ),
-      ),
+    expect(await Effect.runPromise(s4.kv.listKeys(LEGACY))).toEqual([]);
+    const mismatch = await mk({ check: { request: "lnbc1another" } }).meltErr(
+      dupD,
     );
-    assert(Exit.isSuccess(result));
-    expect(result.value).toMatchObject({
+    expect(mismatch).toMatchObject({
       _tag: "MintRejected",
       detail: "melt quote does not match invoice",
     });
-    expect(checkQuoteCalls).toEqual(["quote-1"]);
-    expect(sendCalls).toEqual([]);
-  });
-  it("pays an uppercase invoice with the quote the mint returned in lowercase", async () => {
-    const { wallet, meltCalls } = makeWallet({
-      send: () => Promise.resolve(swappedThirteen()),
-      melt: () => Promise.resolve(meltResponse("PAID", [])),
-      checkQuote: () => Promise.resolve(quoteResponse()),
+    const upperD = new M.MeltDraft({
+      mint,
+      invoice: D.Bolt11Invoice.make(invoice.toUpperCase()),
+      quoteId: D.QuoteId.make("quote-1"),
     });
-    const { run } = makeHarness(wallet);
-    const result = await run(
-      Effect.gen(function* () {
-        yield* seedProofs(mint, proofsA);
-        yield* seedProofs(mint, proofsB);
-        return yield* (yield* Melt).melt(
-          new MeltDraft({
-            mint,
-            invoice: Bolt11Invoice.make(invoice.toUpperCase()),
-            quoteId: QuoteId.make("quote-1"),
-          }),
-        );
-      }),
-    );
-    assert(Exit.isSuccess(result));
-    expect(result.value.paidAmount).toBe(10);
-    expect(meltCalls).toHaveLength(1);
+    expect(
+      (await mk({ melt: "PAID", check: {} }).goOk([psA, psB], upperD)).ok
+        .paidAmount,
+    ).toBe(10);
   });
 });

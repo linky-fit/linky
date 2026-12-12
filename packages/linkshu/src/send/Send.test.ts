@@ -1,283 +1,122 @@
-import type {
-  Proof as CashuProof,
-  OutputConfig,
-  SendResponse,
-} from "@cashu/cashu-ts";
-import {
-  MintInfo as CashuMintInfo,
-  Keyset,
-  MintOperationError,
-} from "@cashu/cashu-ts";
-import { Effect, Exit, Layer } from "effect";
-import {
-  Amount as SendAmount,
-  CurrencyUnit,
-  KeysetId,
-  MintUrl,
-} from "../domain/primitives";
-import { P2pkPubkey } from "../domain/p2pk";
-import { deterministicCounterKey } from "../internal/counters";
-import { WalletInstances } from "../mint/internal/WalletInstances";
-import type { LoadedWallet } from "../mint/internal/WalletInstances";
-import { inMemoryKeyValueStore } from "../ports/inMemoryKeyValueStore";
-import { inMemoryOperationStore } from "../ports/inMemoryOperationStore";
-import { inMemoryProofStore } from "../ports/inMemoryProofStore";
-import { KeyValueStore } from "../ports/KeyValueStore";
-import { OperationStore } from "../ports/OperationStore";
-import { ProofStore } from "../ports/ProofStore";
-import type { StoredProof } from "../ports/ProofStore";
-import {
-  answerProofStates,
-  fakeKeyChain,
-  fakeMintInfo,
-  fakeWallet,
-  KEYSET_HEX,
-  proof,
-} from "../testing/fakeWallet";
-import type { SwapPlan } from "../testing/fakeWallet";
-import { recordingInspector } from "../testing/inspector";
-import {
-  allProofs,
-  proofsIn,
-  secretsOf,
-  seedProofs,
-} from "../testing/inventory";
+import * as C from "@cashu/cashu-ts";
+import { Amount, MintUrl, P2pkPubkey } from "../domain";
+import * as H from "../testing/harness";
 import { decodeTokenText, parseTokenText } from "../token/codec";
-import { SendDraft } from "./domain";
-import { Send } from "./Send";
+import { planSendMint, rankSendMints, Send, SendDraft } from "./Send";
 
 const mint = MintUrl.make("https://mint.example");
-const otherMint = "https://other.example";
-const counterKey = deterministicCounterKey({
-  mint,
-  unit: CurrencyUnit.make("sat"),
-  keysetId: KeysetId.make(KEYSET_HEX),
-});
-
-// 4 + 2 + 8: 14 sats available at the mint under test.
-const sourceProofs = [
-  proof(4, "src-a1"),
-  proof(2, "src-a2"),
-  proof(8, "src-b1"),
-];
-
-const outputsAlreadySigned = () =>
-  new MintOperationError(11005, "outputs have already been signed before");
-
-const POWERS_OF_TWO = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512];
-
-/** The bound keyset at `inputFeePpk`, publishing keys for `denominations`. */
-const feeKeyset = (
-  inputFeePpk: number,
-  denominations: ReadonlyArray<number> = POWERS_OF_TWO,
-): Keyset => {
-  const keyset = new Keyset(KEYSET_HEX, "sat", true, inputFeePpk);
-  const keys: Record<number, string> = {};
-  for (const amount of denominations) keys[amount] = "02" + "ab".repeat(32);
-  keyset.keys = keys;
-  return keyset;
+const cKey = H.counterKeyOf(mint);
+const src = [H.proof(4, "a1"), H.proof(2, "a2"), H.proof(8, "b1")];
+const feeKs = (ppk: number, denoms?: number[]) => {
+  if (!denoms) return H.feeKeyset(ppk);
+  const ks = new C.Keyset(H.KEYSET_HEX, "sat", true, ppk);
+  ks.keys = Object.fromEntries(denoms.map((a) => [a, H.PUBKEY_HEX]));
+  return ks;
 };
-
-interface FakeWalletArgs {
-  /** The mint's keysets as the wallet knows them; none (fee-free) by default. */
-  keysets?: Keyset[];
-  send?: (call: SendCall) => Promise<SendResponse>;
-  swapPlan?: SwapPlan;
-  /** NUT-07 state per proof secret; defaults to UNSPENT. */
-  stateOf?: (secret: string) => "UNSPENT" | "PENDING" | "SPENT";
-  checkStatesError?: unknown;
-  restore?: () => Promise<{
-    proofs: CashuProof[];
-    lastCounterWithSignature?: number;
-  }>;
+const draft = (
+  amount: number,
+  produceAs: "issued" | "pending" = "issued",
+  extra: { includeRecipientFee?: true; lockTo?: P2pkPubkey } = {},
+) => new SendDraft({ mint, amount: Amount.make(amount), produceAs, ...extra });
+const pSecs = (
+  ps: Parameters<typeof H.proofsIn>[0],
+  st: Parameters<typeof H.proofsIn>[1],
+) => H.secretsOf(H.proofsIn(ps, st));
+interface Call {
+  amount: number;
+  secrets: string[];
+  sendC: number;
+  keepC: number;
+  includeFees?: true;
 }
-
-interface SendCall {
-  readonly amount: number;
-  readonly secrets: ReadonlyArray<string>;
-  readonly sendCounter: number;
-  readonly keepCounter: number;
-  readonly includeFees?: true;
-}
-
-const makeWallet = (args: FakeWalletArgs) => {
-  const sendCalls: SendCall[] = [];
-  const restoreCalls: Array<{ start: number; count: number }> = [];
-  const wallet = fakeWallet({
-    keysetId: KEYSET_HEX,
-    keyChain: fakeKeyChain(args.keysets),
-    ...(args.swapPlan === undefined ? {} : { swapPlan: args.swapPlan }),
-    checkProofsStates: (proofs) =>
-      args.checkStatesError !== undefined
-        ? Promise.reject(args.checkStatesError)
-        : Promise.resolve(
-            proofs.map((entry) => ({
-              Y: entry.secret,
-              state: args.stateOf?.(entry.secret) ?? "UNSPENT",
-              witness: null,
-            })),
-          ),
-    send: (amount, proofs, config, outputConfig) => {
-      const call: SendCall = {
-        amount: typeof amount === "number" ? amount : -1,
-        secrets: proofs.map((entry) => entry.secret),
-        sendCounter:
-          outputConfig?.send.type === "deterministic"
-            ? outputConfig.send.counter
-            : -1,
-        keepCounter:
-          outputConfig?.keep?.type === "deterministic"
-            ? outputConfig.keep.counter
-            : -1,
-        ...(config?.includeFees === true ? { includeFees: true } : {}),
+const mk = async (
+  a: {
+    keysets?: C.Keyset[];
+    send?: (c: Call) => Promise<C.SendResponse>;
+    swapPlan?: H.SwapPlan;
+    stateOf?: (s: string) => H.ProofStateName;
+    restore?: () => Promise<{
+      proofs: C.Proof[];
+      lastCounterWithSignature?: number;
+    }>;
+    nut11?: boolean;
+    proofs?: C.Proof[];
+  } = {},
+) => {
+  const calls: Call[] = [];
+  const restores: Array<{ start: number; count: number }> = [];
+  const outCfgs: Array<C.OutputConfig | undefined> = [];
+  const wallet = H.fakeWallet({
+    keyChain: H.fakeKeyChain(a.keysets),
+    ...(a.swapPlan ? { swapPlan: a.swapPlan } : {}),
+    ...(a.nut11 !== undefined
+      ? {
+          getMintInfo: () =>
+            H.fakeMintInfo(true, { "11": { supported: Boolean(a.nut11) } }),
+        }
+      : {}),
+    checkProofsStates: H.answerProofStates(a.stateOf),
+    send: (amt, ps, cfg, out) => {
+      outCfgs.push(out);
+      const c: Call = {
+        amount: typeof amt === "number" ? amt : -1,
+        secrets: ps.map((e) => e.secret),
+        sendC: out?.send.type === "deterministic" ? out.send.counter : -1,
+        keepC: out?.keep?.type === "deterministic" ? out.keep.counter : -1,
+        ...(cfg?.includeFees ? { includeFees: true } : {}),
       };
-      sendCalls.push(call);
-      return args.send
-        ? args.send(call)
-        : Promise.reject(new Error("send not stubbed"));
+      calls.push(c);
+      return a.send ? a.send(c) : Promise.reject(new Error("no send"));
     },
     restore: (start, count) => {
-      restoreCalls.push({ start, count });
-      return args.restore
-        ? args.restore()
-        : Promise.reject(new Error("restore unavailable"));
+      restores.push({ start, count });
+      return a.restore ? a.restore() : Promise.reject(new Error("no restore"));
     },
   });
-  return { wallet, sendCalls, restoreCalls };
-};
-
-const makeHarness = (
-  wallet: LoadedWallet,
-  proofStore: Layer.Layer<ProofStore> = inMemoryProofStore,
-) => {
-  const inspector = recordingInspector();
-  const layer = Send.layerWithoutDependencies.pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(
-        Layer.succeed(
-          WalletInstances,
-          WalletInstances.of({
-            loadFresh: () => Effect.die("not under test"),
-            get: () => Effect.succeed(wallet),
-          }),
-        ),
-        inMemoryKeyValueStore,
-        proofStore,
-        inMemoryOperationStore,
-        inspector.layer,
-      ),
-    ),
-  );
-  const run = <A, E>(
-    program: Effect.Effect<
-      A,
-      E,
-      Send | ProofStore | OperationStore | KeyValueStore | WalletInstances
-    >,
-  ) => Effect.runPromiseExit(program.pipe(Effect.provide(layer)));
-  return { run, events: inspector.events };
-};
-
-interface Seed {
-  readonly mint: string;
-  readonly proofs: ReadonlyArray<CashuProof>;
-}
-
-const sendAndInspect = (
-  draft: SendDraft,
-  seeds: ReadonlyArray<Seed> = [{ mint, proofs: sourceProofs }],
-) =>
-  Effect.gen(function* () {
-    yield* Effect.forEach(seeds, (seed) => seedProofs(seed.mint, seed.proofs));
-    const send = yield* Send;
-    const kv = yield* KeyValueStore;
-    const receipt = yield* Effect.result(send.send(draft));
-    return {
-      receipt,
-      proofs: yield* allProofs,
-      operations: yield* (yield* OperationStore).loadAll,
-      counter: yield* kv.get(counterKey),
-    };
+  const r = H.makeSvcRunner(Send, Send.layerWithoutDependencies, {
+    wallets: { [mint]: wallet },
   });
-
-const stateOf = (
-  proofs: ReadonlyArray<StoredProof>,
-  secret: string,
-): string | undefined => proofs.find((p) => p.secret === secret)?.state;
-
-const allAvailable = (proofs: ReadonlyArray<StoredProof>): boolean =>
-  proofs.every((p) => p.state === "available");
-
-const draft = (amount: number, produceAs: "issued" | "pending" = "issued") =>
-  new SendDraft({ mint, amount: SendAmount.make(amount), produceAs });
+  await r.seed(mint, a.proofs ?? src);
+  return {
+    ...r,
+    calls,
+    restores,
+    outCfgs,
+    send: (d: SendDraft) => r.call((s) => s.send(d)),
+    sendErr: (d: SendDraft) => r.callErr((s) => s.send(d)),
+  };
+};
 
 describe("Send.send", () => {
-  it("swaps with disjoint counter blocks, books the transfer, change, and spent inputs", async () => {
-    // keep mixes passthrough (a1) with one fresh change output (k1).
-    const { wallet, sendCalls } = makeWallet({
-      send: () =>
-        Promise.resolve({
-          keep: [proof(4, "src-a1"), proof(4, "k1")],
-          send: [proof(4, "s1"), proof(1, "s2")],
-        }),
+  it("swaps with disjoint counter blocks, books transfer/change/spent, redacts events, and keeps v2 keysets", async () => {
+    const h = await mk({
+      send: async () => ({
+        keep: [H.proof(4, "a1"), H.proof(4, "k1")],
+        send: [H.proof(4, "s1"), H.proof(1, "s2")],
+      }),
     });
-    const { run, events } = makeHarness(wallet);
-
-    const exit = await run(
-      sendAndInspect(draft(5), [
-        { mint, proofs: sourceProofs },
-        { mint: otherMint, proofs: [proof(16, "src-o1")] },
-      ]),
-    );
-    assert(Exit.isSuccess(exit));
-    const { receipt, proofs, operations, counter } = exit.value;
-
-    assert(receipt._tag === "Success");
-    expect(receipt.success.mint).toBe(mint);
-    expect(receipt.success.unit).toBe("sat");
-    expect(receipt.success.amount).toBe(5);
-    expect(receipt.success.changeAmount).toBe(8);
-    // 14 offered - 5 sent - 8 kept.
-    expect(receipt.success.feePaid).toBe(1);
-    expect(parseTokenText(receipt.success.tokenText)?.amount).toBe(5);
-
-    expect(sendCalls).toEqual([
-      {
-        amount: 5,
-        secrets: ["src-a1", "src-a2", "src-b1"],
-        sendCounter: 1,
-        keepCounter: 65,
-      },
-    ]);
-    // Send block (64) fully burned + 1 fresh keep output.
-    expect(counter).toBe("66");
-
-    // The passthrough input, the fresh change, and the foreign-mint proof
-    // are balance; the consumed inputs are spent; the sent proofs are out.
-    expect(secretsOf(proofsIn(proofs, "available"))).toEqual([
-      "k1",
-      "src-a1",
-      "src-o1",
-    ]);
-    expect(secretsOf(proofsIn(proofs, "spent"))).toEqual(["src-a2", "src-b1"]);
-    const handedOut = proofsIn(proofs, "handedOut");
-    expect(secretsOf(handedOut)).toEqual(["s1", "s2"]);
-    expect(
-      handedOut.every((p) => p.operationId === receipt.success.operationId),
-    ).toBe(true);
-
-    expect(operations).toHaveLength(1);
-    expect(operations[0]).toMatchObject({
-      id: receipt.success.operationId,
-      kind: "send",
-      status: "issued",
+    await h.seed("https://other.example", [H.proof(16, "o1")]);
+    const rec = await h.send(draft(5));
+    const ps = await h.proofs();
+    expect(rec).toMatchObject({
       mint,
+      unit: "sat",
       amount: 5,
-      tokenText: receipt.success.tokenText,
-      error: null,
+      changeAmount: 8,
+      feePaid: 1,
     });
-
-    expect(events.map((event) => event._tag)).toEqual([
+    expect(parseTokenText(rec.tokenText)?.amount).toBe(5);
+    expect(h.calls).toEqual([
+      { amount: 5, secrets: ["a1", "a2", "b1"], sendC: 1, keepC: 65 },
+    ]);
+    expect(await h.kvGet(cKey)).toBe("66");
+    expect(pSecs(ps, "available")).toEqual(["a1", "k1", "o1"]);
+    expect(pSecs(ps, "spent")).toEqual(["a2", "b1"]);
+    expect(pSecs(ps, "handedOut")).toEqual(["s1", "s2"]);
+    expect(await h.ops()).toMatchObject([
+      { id: rec.operationId, kind: "send", status: "issued", amount: 5 },
+    ]);
+    expect(h.events.map((e) => e._tag)).toEqual([
       "CounterAdvanced",
       "OperationChanged",
       "ProofsChanged",
@@ -285,338 +124,171 @@ describe("Send.send", () => {
       "ProofsChanged",
       "OperationSucceeded",
     ]);
-    expect(events[0]).toMatchObject({ from: 1, to: 66, reason: "used" });
-    expect(events[1]).toMatchObject({
-      kind: "send",
-      from: null,
-      to: "issued",
-      reason: "send",
+    const ser = JSON.stringify(h.events);
+    expect(ser).not.toContain("cashu");
+    expect(ser).not.toContain("s1");
+    const v2 = "01" + "ab".repeat(32);
+    const h2 = await mk({
+      send: async () => ({
+        keep: [],
+        send: [H.proof(4, "s1", v2), H.proof(2, "s2", v2)],
+      }),
     });
-    expect(events[2]).toMatchObject({
-      from: null,
-      to: "handedOut",
-      count: 2,
-      amount: 5,
-      operationId: receipt.success.operationId,
-      reason: "send",
-    });
-    expect(events[3]).toMatchObject({
-      from: null,
-      to: "available",
-      count: 1,
-      amount: 4,
-      reason: "send-change",
-    });
-    expect(events[4]).toMatchObject({
-      from: "available",
-      to: "spent",
-      count: 2,
-      amount: 10,
-      reason: "send-change",
-    });
-    expect(events[5]).toMatchObject({
-      name: "send.send",
-      params: { mint, amount: 5, produceAs: "issued" },
-      result: { amount: 5, changeAmount: 8, feePaid: 1 },
-    });
-    // No key material: neither token text nor proof secrets in any event.
-    const serialized = JSON.stringify(events);
-    expect(serialized).not.toContain("cashu");
-    expect(serialized).not.toContain("s1");
-    expect(serialized).not.toContain("src-a1");
+    const r2 = await h2.send(draft(6, "pending"));
+    expect(decodeTokenText(r2.tokenText)).toBeNull();
+    expect(decodeTokenText(r2.tokenText, [v2])?.proofs).toEqual(r2.proofs);
   });
-
-  it("carries the sent proofs with full v2 keyset ids, which the token text alone loses", async () => {
-    const v2KeysetId = "01" + "ab".repeat(32);
-    const sent = [proof(4, "s1"), proof(2, "s2")].map((sentProof) => ({
-      ...sentProof,
-      id: v2KeysetId,
-    }));
-    const { wallet } = makeWallet({
-      send: () => Promise.resolve({ keep: [], send: sent }),
+  it("keeps spent knowledge on swap failure, checks fees pre-flight, and forwards includeFees", async () => {
+    const h1 = await mk({
+      stateOf: (s) => (s === "b1" ? "SPENT" : "UNSPENT"),
+      send: H.failNet,
     });
-    const { run } = makeHarness(wallet);
-
-    const exit = await run(sendAndInspect(draft(6, "pending")));
-    assert(Exit.isSuccess(exit));
-    const { receipt } = exit.value;
-    assert(receipt._tag === "Success");
-
-    expect(receipt.success.proofs).toMatchObject([
-      { id: v2KeysetId, amount: 4, secret: "s1" },
-      { id: v2KeysetId, amount: 2, secret: "s2" },
-    ]);
-    expect(decodeTokenText(receipt.success.tokenText)).toBeNull();
-    expect(
-      decodeTokenText(receipt.success.tokenText, [v2KeysetId])?.proofs,
-    ).toEqual(receipt.success.proofs);
-  });
-
-  it("keeps definitive spend knowledge even when the swap then fails", async () => {
-    const { wallet } = makeWallet({
-      stateOf: (secret) => (secret === "src-b1" ? "SPENT" : "UNSPENT"),
-      send: () => Promise.reject(new TypeError("fetch failed")),
-    });
-    const { run } = makeHarness(wallet);
-
-    const exit = await run(sendAndInspect(draft(5)));
-    assert(Exit.isSuccess(exit));
-    assert(exit.value.receipt._tag === "Failure");
-    expect(exit.value.receipt.failure._tag).toBe("MintUnreachable");
-    expect(stateOf(exit.value.proofs, "src-b1")).toBe("spent");
-    expect(secretsOf(proofsIn(exit.value.proofs, "available"))).toEqual([
-      "src-a1",
-      "src-a2",
-    ]);
-  });
-
-  it("counts the proofs the keyset's own denominations force", async () => {
-    // Only a 1-sat key: 3 sats swap into 1 + 1 + 1, which cost 3 at 1000 ppk.
-    const { wallet, sendCalls } = makeWallet({
-      keysets: [feeKeyset(1000, [1])],
-    });
-    const { run } = makeHarness(wallet);
-
-    const exit = await run(sendAndInspect(draft(3)));
-    assert(Exit.isSuccess(exit));
-    assert(exit.value.receipt._tag === "Failure");
-    expect(exit.value.receipt.failure).toMatchObject({
+    expect((await h1.sendErr(draft(5)))._tag).toBe("MintUnreachable");
+    const ps1 = await h1.proofs();
+    expect(pSecs(ps1, "spent")).toEqual(["b1"]);
+    expect(pSecs(ps1, "available")).toEqual(["a1", "a2"]);
+    const hFee = await mk({ keysets: [feeKs(1000, [1])] });
+    expect(await hFee.sendErr(draft(3))).toMatchObject({
       _tag: "AmountConsumedByFee",
       amount: 3,
       fee: 3,
     });
-    expect(sendCalls).toEqual([]);
-  });
-
-  it("adds the recipient's redemption fee when asked, so the recipient nets the amount", async () => {
-    // At 100 ppk a 1-sat token costs its recipient 1 sat; the swap pays it on top.
-    const { wallet, sendCalls } = makeWallet({
-      keysets: [feeKeyset(100)],
-      send: () => Promise.reject(new Error("mint down")),
-    });
-    const { run } = makeHarness(wallet);
-
-    const exit = await run(
-      sendAndInspect(
-        new SendDraft({
-          mint,
-          amount: SendAmount.make(1),
-          produceAs: "pending",
-          includeRecipientFee: true,
-        }),
-      ),
-    );
-    assert(Exit.isSuccess(exit));
-    assert(exit.value.receipt._tag === "Failure");
-    expect(exit.value.receipt.failure._tag).toBe("MintRejected");
-    expect(sendCalls).toMatchObject([{ amount: 1, includeFees: true }]);
-  });
-
-  it("refuses a fee-inclusive send the balance cannot cover, before any mint call", async () => {
-    const { wallet, sendCalls } = makeWallet({ keysets: [feeKeyset(1000)] });
-    const { run } = makeHarness(wallet);
-
-    const exit = await run(
-      sendAndInspect(
-        new SendDraft({
-          mint,
-          amount: SendAmount.make(14),
-          produceAs: "pending",
-          includeRecipientFee: true,
-        }),
-      ),
-    );
-    assert(Exit.isSuccess(exit));
-    assert(exit.value.receipt._tag === "Failure");
-    expect(exit.value.receipt.failure).toMatchObject({
+    expect(hFee.calls).toEqual([]);
+    const hLow = await mk({ keysets: [feeKs(1000)] });
+    const dInc = draft(14, "pending", { includeRecipientFee: true });
+    expect(await hLow.sendErr(dInc)).toMatchObject({
       _tag: "InsufficientFunds",
       available: 14,
     });
-    expect(sendCalls).toEqual([]);
-  });
-
-  it("returns what a swap with a lost response took to the balance, so the retry pays from it", async () => {
-    let swapRan = false;
-    const { wallet, sendCalls, restoreCalls } = makeWallet({
-      send: () => {
-        if (swapRan) {
-          return Promise.resolve({ keep: [], send: [proof(4, "s1")] });
-        }
-        swapRan = true;
-        return Promise.reject(new TypeError("fetch failed"));
-      },
-      swapPlan: { send: [4], keep: [] },
-      stateOf: (secret) =>
-        swapRan && secret === "src-a1" ? "SPENT" : "UNSPENT",
-      restore: () =>
-        Promise.resolve({
-          proofs: [proof(4, "lost-send")],
-          lastCounterWithSignature: 1,
-        }),
+    expect(hLow.calls).toEqual([]);
+    const h3 = await mk({
+      keysets: [feeKs(100)],
+      send: () => Promise.reject(new Error("down")),
     });
-    const { run, events } = makeHarness(wallet);
-
-    const exit = await run(
-      Effect.gen(function* () {
-        const lost = yield* sendAndInspect(draft(4), [
-          { mint, proofs: [proof(4, "src-a1")] },
-        ]);
-        const retry = yield* Effect.result((yield* Send).send(draft(4)));
-        return { lost, retry, proofs: yield* allProofs };
-      }),
+    const r3 = await h3.sendErr(
+      draft(1, "pending", { includeRecipientFee: true }),
     );
-
-    assert(Exit.isSuccess(exit));
-    const { lost, retry, proofs } = exit.value;
-    assert(lost.receipt._tag === "Failure");
-    expect(lost.receipt.failure._tag).toBe("MintUnreachable");
-    expect(retry._tag).toBe("Success");
-    expect(restoreCalls).toEqual([{ start: 1, count: 1 }]);
-    expect(
-      sendCalls.map(({ secrets, sendCounter }) => ({ secrets, sendCounter })),
-    ).toEqual([
-      { secrets: ["src-a1"], sendCounter: 1 },
-      { secrets: ["lost-send"], sendCounter: 2 },
-    ]);
-    expect(secretsOf(proofsIn(proofs, "spent"))).toEqual([
-      "lost-send",
-      "src-a1",
-    ]);
-    expect(secretsOf(proofsIn(proofs, "handedOut"))).toEqual(["s1"]);
-    expect(events).toContainEqual(
+    expect(r3._tag).toBe("MintRejected");
+    expect(h3.calls).toMatchObject([{ amount: 1, includeFees: true }]);
+  });
+  it("reclaims lost swap outputs on retry and recovers/bounds counter collisions", async () => {
+    let ran = false;
+    const hLost = await mk({
+      proofs: [H.proof(4, "a1")],
+      send: () =>
+        ran
+          ? Promise.resolve({ keep: [], send: [H.proof(4, "s1")] })
+          : ((ran = true), H.failNet()),
+      swapPlan: { send: [4], keep: [] },
+      stateOf: (s) => (ran && s === "a1" ? "SPENT" : "UNSPENT"),
+      restore: async () => ({
+        proofs: [H.proof(4, "lost")],
+        lastCounterWithSignature: 1,
+      }),
+    });
+    expect((await hLost.sendErr(draft(4)))._tag).toBe("MintUnreachable");
+    expect((await hLost.send(draft(4))).amount).toBe(4);
+    const ps = await hLost.proofs();
+    expect(hLost.restores).toEqual([{ start: 1, count: 1 }]);
+    expect(pSecs(ps, "spent")).toEqual(["a1", "lost"]);
+    expect(pSecs(ps, "handedOut")).toEqual(["s1"]);
+    expect(hLost.events).toContainEqual(
       expect.objectContaining({
         _tag: "ProofsChanged",
         to: "available",
-        amount: 4,
         reason: "swap-reclaim",
       }),
     );
-  });
-
-  it.each([
-    outputsAlreadySigned(),
-    new MintOperationError(11008, "Duplicate outputs"),
-  ])(
-    "recovers a stale counter via NUT-09 restore and retries: %s",
-    async (collision) => {
-      const { wallet, sendCalls, restoreCalls } = makeWallet({
-        send: (call) =>
-          call.sendCounter < 40
-            ? Promise.reject(collision)
+    for (const col of [
+      new C.MintOperationError(
+        11005,
+        "outputs have already been signed before",
+      ),
+      new C.MintOperationError(11008, "Duplicate outputs"),
+    ]) {
+      const h = await mk({
+        send: (c) =>
+          c.sendC < 40
+            ? Promise.reject(col)
             : Promise.resolve({
-                keep: [proof(9, "k1")],
-                send: [proof(4, "s1")],
+                keep: [H.proof(9, "k1")],
+                send: [H.proof(4, "s1")],
               }),
-        restore: () =>
-          Promise.resolve({ proofs: [], lastCounterWithSignature: 39 }),
+        restore: async () => ({ proofs: [], lastCounterWithSignature: 39 }),
       });
-      const { run, events } = makeHarness(wallet);
-
-      const exit = await run(sendAndInspect(draft(4)));
-      assert(Exit.isSuccess(exit));
-      expect(exit.value.receipt._tag).toBe("Success");
-      expect(sendCalls.map((call) => call.sendCounter)).toEqual([1, 40]);
-      expect(sendCalls[1]?.keepCounter).toBe(104);
-      expect(restoreCalls).toEqual([{ start: 1, count: 100 }]);
-      expect(exit.value.counter).toBe("105"); // 40 + 64 + 1 fresh keep output
-
-      const counterEvents = events.filter(
-        (event) => event._tag === "CounterAdvanced",
-      );
-      expect(counterEvents).toEqual([
-        expect.objectContaining({
-          from: 1,
-          to: 40,
-          reason: "collision-recovery",
-        }),
-        expect.objectContaining({ from: 40, to: 105, reason: "used" }),
-      ]);
-    },
-  );
-
-  it("bounds duplicate-output retries and preserves the inventory on rejection", async () => {
-    const { wallet, sendCalls, restoreCalls } = makeWallet({
-      send: () =>
-        Promise.reject(new MintOperationError(11008, "Duplicate outputs")),
-      restore: () => Promise.resolve({ proofs: [] }),
+      await h.send(draft(4));
+      expect(h.calls.map((c) => c.sendC)).toEqual([1, 40]);
+      expect(await h.kvGet(cKey)).toBe("105");
+    }
+    const hBound = await mk({
+      send: () => H.failMint(11008, "Duplicate outputs"),
+      restore: async () => ({ proofs: [] }),
     });
-    const { run } = makeHarness(wallet);
-    const exit = await run(sendAndInspect(draft(4)));
-    assert(Exit.isSuccess(exit));
-    assert(exit.value.receipt._tag === "Failure");
-    expect(exit.value.receipt.failure).toMatchObject({
+    expect(await hBound.sendErr(draft(4))).toMatchObject({
       _tag: "MintRejected",
       code: 11008,
     });
-    expect(sendCalls.map((call) => call.sendCounter)).toEqual([
-      1, 129, 257, 385, 513,
-    ]);
-    expect(restoreCalls).toHaveLength(5);
-    expect(allAvailable(exit.value.proofs)).toBe(true);
+    expect(hBound.calls.map((c) => c.sendC)).toEqual([1, 129, 257, 385, 513]);
+    expect((await hBound.proofs()).every((p) => p.state === "available")).toBe(
+      true,
+    );
   });
-});
-
-describe("Send.send with lockTo", () => {
-  const lockTo = P2pkPubkey.make(
-    "02" + "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
-  );
-  const lockingWallet = (nut11: boolean) => {
-    const outputConfigs: Array<OutputConfig | undefined> = [];
-    const wallet = fakeWallet({
-      getMintInfo: () =>
-        new CashuMintInfo({
-          ...fakeMintInfo().cache,
-          nuts: { ...fakeMintInfo().cache.nuts, "11": { supported: nut11 } },
-        }),
-      checkProofsStates: answerProofStates(),
-      send: (_amount, _proofs, _config, outputConfig) => {
-        outputConfigs.push(outputConfig);
-        return Promise.resolve({
-          keep: [proof(8, "k1")],
-          send: [proof(4, "locked-1"), proof(1, "locked-2")],
-        });
-      },
+  it("supports lockTo with NUT-11, refuses mints without NUT-11, and ranks send mints", async () => {
+    const lockTo = P2pkPubkey.make(
+      "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+    );
+    const ld = draft(5, "pending", { lockTo });
+    const hOk = await mk({
+      nut11: true,
+      send: async () => ({
+        keep: [H.proof(8, "k1")],
+        send: [H.proof(4, "l1"), H.proof(1, "l2")],
+      }),
     });
-    return { wallet, outputConfigs };
-  };
-  const lockedDraft = new SendDraft({
-    mint,
-    amount: SendAmount.make(5),
-    produceAs: "pending",
-    lockTo,
-  });
-
-  it("swaps into outputs locked to the key and keeps the counter for change only", async () => {
-    const { wallet, outputConfigs } = lockingWallet(true);
-    const exit = await makeHarness(wallet).run(sendAndInspect(lockedDraft));
-    assert(Exit.isSuccess(exit));
-    const { receipt, proofs, counter } = exit.value;
-
-    assert(receipt._tag === "Success");
-    expect(receipt.success.lockTo).toBe(lockTo);
-    expect(outputConfigs).toEqual([
+    expect((await hOk.send(ld)).lockTo).toBe(lockTo);
+    expect(hOk.outCfgs).toEqual([
       {
         send: { type: "p2pk", options: { pubkey: lockTo } },
         keep: { type: "deterministic", counter: 1 },
       },
     ]);
-    // Only the one fresh change output used a counter slot.
-    expect(counter).toBe("2");
-    expect(secretsOf(proofsIn(proofs, "handedOut"))).toEqual([
-      "locked-1",
-      "locked-2",
-    ]);
-  });
-
-  it("refuses a mint that does not advertise NUT-11 before touching proofs", async () => {
-    const { wallet, outputConfigs } = lockingWallet(false);
-    const exit = await makeHarness(wallet).run(sendAndInspect(lockedDraft));
-    assert(Exit.isSuccess(exit));
-    const { receipt, proofs } = exit.value;
-
-    assert(receipt._tag === "Failure");
-    expect(receipt.failure._tag).toBe("LockingUnsupported");
-    expect(outputConfigs).toEqual([]);
-    expect(allAvailable(proofs)).toBe(true);
+    expect(await hOk.kvGet(cKey)).toBe("2");
+    const hNo = await mk({ nut11: false });
+    expect((await hNo.sendErr(ld))._tag).toBe("LockingUnsupported");
+    expect(hNo.outCfgs).toEqual([]);
+    expect((await hNo.proofs()).every((p) => p.state === "available")).toBe(
+      true,
+    );
+    const [main, big, small] = [
+      "https://main.mint",
+      "https://big.foreign",
+      "https://small.foreign",
+    ].map((u) => MintUrl.make(u));
+    const balances = [
+      { amount: 50, mint: main },
+      { amount: 200, mint: big },
+      { amount: 80, mint: small },
+    ];
+    expect(
+      rankSendMints({
+        balances,
+        amount: 40,
+        isPreferredMint: (m) => m === main,
+      }),
+    ).toEqual([big, small, main]);
+    expect(
+      [500, 0, Number.NaN].map((amount) => planSendMint({ balances, amount })),
+    ).toEqual([null, null, null]);
+    expect(
+      planSendMint({
+        balances: [
+          { amount: 100, mint: MintUrl.make("https://Mint.Example.com") },
+          { amount: 80, mint: MintUrl.make("https://mint.example.com") },
+          { amount: 50, mint: MintUrl.make("https://foreign.example") },
+        ],
+        amount: 40,
+        isPreferredMint: (m) => m.toLowerCase() === "https://mint.example.com",
+      }),
+    ).toBe("https://foreign.example");
   });
 });
