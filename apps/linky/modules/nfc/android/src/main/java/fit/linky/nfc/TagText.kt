@@ -1,6 +1,6 @@
 package fit.linky.nfc
 
-private val linkPrefixes = listOf("nostr://", "cashu://", "nostrconnect://")
+private val linkPrefixes = listOf("https://linky.fit/p/npub1", "nostr://", "cashu://", "nostrconnect://")
 
 internal fun linkOf(text: String?): String? =
   text?.trim()?.takeIf { trimmed -> linkPrefixes.any { trimmed.startsWith(it, ignoreCase = true) } }

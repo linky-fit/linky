@@ -31,6 +31,9 @@ class TagTextTest {
     assertEquals("NOSTR://npub1x", linkOf("  NOSTR://npub1x\n"))
     assertEquals("cashu://token", linkOf("cashu://token"))
     assertEquals("nostrconnect://x", linkOf("nostrconnect://x"))
+    val profile = "https://linky.fit/p/npub1x?nfc=1"
+    assertEquals(profile, linkOf(profile))
+    assertNull(linkOf("https://linky.fit.example/p/npub1x"))
     assertNull(linkOf("https://linky.fit"))
     assertNull(linkOf("nostr:npub1x"))
     assertNull(linkOf(null))

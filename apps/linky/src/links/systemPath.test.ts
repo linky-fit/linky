@@ -12,10 +12,32 @@ const DEV_CLIENT_LAUNCH =
 const release = systemPathRedirect(false);
 const development = systemPathRedirect(true);
 
+const AndroidIntentFilter = Schema.Struct({
+  action: Schema.Array(
+    Schema.Struct({
+      $: Schema.Struct({ "android:name": Schema.String }),
+    }),
+  ),
+  data: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        $: Schema.Struct({
+          "android:scheme": Schema.optional(Schema.String),
+          "android:host": Schema.optional(Schema.String),
+          "android:pathPrefix": Schema.optional(Schema.String),
+        }),
+      }),
+    ),
+  ),
+});
+
 const NativeProjects = Schema.Struct({
   _internal: Schema.Struct({
     modResults: Schema.Struct({
       ios: Schema.Struct({
+        entitlements: Schema.Struct({
+          "com.apple.developer.associated-domains": Schema.Array(Schema.String),
+        }),
         infoPlist: Schema.Struct({
           CFBundleURLTypes: Schema.Array(
             Schema.Struct({ CFBundleURLSchemes: Schema.Array(Schema.String) }),
@@ -30,21 +52,7 @@ const NativeProjects = Schema.Struct({
                 activity: Schema.Array(
                   Schema.Struct({
                     "intent-filter": Schema.optional(
-                      Schema.Array(
-                        Schema.Struct({
-                          data: Schema.optional(
-                            Schema.Array(
-                              Schema.Struct({
-                                $: Schema.Struct({
-                                  "android:scheme": Schema.optional(
-                                    Schema.String,
-                                  ),
-                                }),
-                              }),
-                            ),
-                          ),
-                        }),
-                      ),
+                      Schema.Array(AndroidIntentFilter),
                     ),
                   }),
                 ),
@@ -89,13 +97,32 @@ const nativeProjects = readNativeProjects();
 const iosSchemes = nativeProjects.ios.infoPlist.CFBundleURLTypes.flatMap(
   (type) => type.CFBundleURLSchemes,
 );
-const androidSchemes = nativeProjects.android.manifest.manifest.application
+const androidFilters = nativeProjects.android.manifest.manifest.application
   .flatMap((application) => application.activity)
-  .flatMap((activity) => activity["intent-filter"] ?? [])
+  .flatMap((activity) => activity["intent-filter"] ?? []);
+const androidSchemes = androidFilters
   .flatMap((filter) => filter.data ?? [])
   .flatMap((data) => data.$["android:scheme"] ?? []);
 
 describe("a URL the system opens the app with", () => {
+  it("registers Linky for NFC profile links on both platforms", () => {
+    expect(
+      nativeProjects.ios.entitlements["com.apple.developer.associated-domains"],
+    ).toContain("applinks:linky.fit");
+    expect(androidFilters).toContainEqual({
+      action: [{ $: { "android:name": "android.nfc.action.NDEF_DISCOVERED" } }],
+      data: [
+        {
+          $: {
+            "android:scheme": "https",
+            "android:host": "linky.fit",
+            "android:pathPrefix": "/p/npub1",
+          },
+        },
+      ],
+    });
+  });
+
   it.each([...new Set([...iosSchemes, ...androidSchemes])].flatMap(malformed))(
     "never reaches the router through a scheme the native projects register: %#",
     expectConsumed,

@@ -15,7 +15,7 @@ export interface NfcWriteResult {
 
 export const canWriteNfc = (): boolean => false;
 
-/** Writes a `nostr://`, `cashu://` or `nostrconnect://` link to the next tag held to the phone. */
+/** Writes a profile or token link to the next tag held to the phone. */
 export const writeNfcUri: (url: string) => Promise<NfcWriteResult> = () =>
   Promise.resolve({ status: "unsupported" });
 

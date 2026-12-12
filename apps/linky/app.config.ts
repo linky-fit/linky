@@ -190,6 +190,11 @@ const withNfc: ConfigPlugin = (config) =>
               ),
           ),
           ...[
+            {
+              "android:scheme": "https",
+              "android:host": "linky.fit",
+              "android:pathPrefix": "/p/npub1",
+            },
             { "android:scheme": "nostr" },
             { "android:scheme": "cashu" },
             { "android:mimeType": "text/plain" },
@@ -437,6 +442,7 @@ const config: ExpoConfig = {
   icon: "./assets/icon.png",
   ios: {
     bundleIdentifier: appId,
+    associatedDomains: ["applinks:linky.fit"],
     // Standard algorithms need Apple's export documentation only in France, where Linky is not on sale; selling there makes this true with an ITSEncryptionExportComplianceCode.
     config: { usesNonExemptEncryption: false },
     // As the Capacitor shell: `orientation: "portrait"` alone also allows upside down on iOS.

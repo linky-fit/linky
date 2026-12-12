@@ -34,7 +34,7 @@ public final class NfcModule: Module {
   private static func uriMessage(_ rawUrl: String) -> NFCNDEFMessage? {
     let trimmed = rawUrl.trimmingCharacters(in: .whitespacesAndNewlines)
     let lowercased = trimmed.lowercased()
-    guard ["nostr://", "cashu://", "nostrconnect://"].contains(where: lowercased.hasPrefix),
+    guard ["https://linky.fit/p/npub1", "nostr://", "cashu://", "nostrconnect://"].contains(where: lowercased.hasPrefix),
           let url = URL(string: trimmed),
           let record = NFCNDEFPayload.wellKnownTypeURIPayload(url: url) else {
       return nil

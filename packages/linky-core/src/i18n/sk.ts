@@ -1227,10 +1227,11 @@ export const sk = {
   nfcWriteReadySubtitle: "Priložte NFC tag",
   nfcWriteProfileLabel: "Zapisuje sa profil",
   nfcWriteTokenLabel: "Zapisuje sa token",
-  nfcWriteReadyProfileBody: "Na tag sa zapíše váš profil ako nostr://npub...",
+  nfcWriteReadyProfileBody:
+    "Na tag sa zapíše odkaz na váš profil na linky.fit.",
   nfcWriteReadyTokenBody: "Na tag sa zapíše token ako cashu://cashu...",
   nfcWriteTokenSuccess: "Token bol nahraný na NFC.",
-  nfcWriteProfileSuccess: "npub bol nahraný na NFC.",
+  nfcWriteProfileSuccess: "Odkaz na profil bol zapísaný na NFC tag.",
 
   pay: "Zaplatiť",
   decline: "Odmietnuť",

@@ -1,5 +1,4 @@
 import type { CashuOperationId } from "@linky-fit/linksync";
-import { useAtomValue } from "@linky-fit/linkstr-react";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import type { InspectorRow } from "@linky-fit/linky-core/inspector/inspector";
@@ -7,9 +6,8 @@ import {
   usePushToast,
   useTranslation,
 } from "@linky-fit/linky-core/react/shell";
-import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { buildCashuDeepLink } from "@linky-fit/linky-core/utils/deepLinks";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
+import { buildNfcProfileUrl } from "@linky-fit/linky-core/utils/profileShareUrl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   cancelNfcWrite,
@@ -94,18 +92,12 @@ export const useNfcWrite = (kind: NfcWriteKind) => {
   return { write, dialog };
 };
 
-/** Writes the user's npub as `nostr://<npub>`. */
 export const useWriteProfileToNfc = () => {
   const { write, dialog } = useNfcWrite("profile");
-  const currentNpub = useAtomValue(currentNpubAtom);
-  const pushToast = usePushToast();
-  const { t } = useTranslation();
-  const writeProfile = useCallback(async () => {
-    const npub = normalizeNpubIdentifier(currentNpub ?? "");
-    if (npub) await write(`nostr://${npub}`);
-    else pushToast(t("profileMissingNpub"));
-  }, [currentNpub, pushToast, t, write]);
-  return { writeProfile, dialog };
+  return {
+    writeProfile: (npub: string) => write(buildNfcProfileUrl(npub)),
+    dialog,
+  };
 };
 
 /** Writes an open send's token as a `cashu://` link; the token counts as on NFC only once a tag holds it. */

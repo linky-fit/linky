@@ -10,6 +10,10 @@ const PROFILE_SHARE_URL =
 export const buildProfileShareUrl = (npubOrName: string): string =>
   `https://linky.fit/p/${encodeURIComponent(npubOrName)}`;
 
+/** A physical tag stays tied to the same identity even if its owner changes names. */
+export const buildNfcProfileUrl = (npub: string): string =>
+  `${buildProfileShareUrl(npub)}?nfc=1`;
+
 export type ProfileShareUrlTarget =
   | { kind: "npub"; npub: string }
   | { kind: "name"; identifier: string };

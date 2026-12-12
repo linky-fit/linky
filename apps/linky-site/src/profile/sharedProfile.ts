@@ -24,8 +24,13 @@ export const readSharedProfile = (): SharedProfile | null =>
     ),
   );
 
-export const buildAddContactUrl = (npub: string): string =>
-  `${linkyWebAppUrl}/#add/${npub}`;
+export const profileLinks = (npub: string, search: string) => ({
+  app:
+    new URLSearchParams(search).get("nfc") === "1"
+      ? `linky://add/${npub}`
+      : null,
+  web: `${linkyWebAppUrl}/#add/${npub}`,
+});
 
 export const formatShortNpub = (npub: string): string =>
   `${npub.slice(0, 10)}…${npub.slice(-4)}`;

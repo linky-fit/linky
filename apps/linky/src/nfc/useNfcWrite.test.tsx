@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { testTokenText } from "../../test/cashuToken";
 import { buttonNamed, press } from "../../test/dom";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
-import type { NfcWriteResult } from "./nfc";
-import { useWriteTokenToNfc } from "./useNfcWrite";
+import { writeNfcUri, type NfcWriteResult } from "./nfc";
+import { useWriteProfileToNfc, useWriteTokenToNfc } from "./useNfcWrite";
 
 interface NfcModule {
   armed: (() => void) | null;
@@ -24,10 +24,12 @@ const nfc = vi.hoisted(
   }),
 );
 vi.mock("./nfc", () => ({
-  writeNfcUri: () =>
-    new Promise<NfcWriteResult>((resolve) => {
-      nfc.settle = resolve;
-    }),
+  writeNfcUri: vi.fn(
+    () =>
+      new Promise<NfcWriteResult>((resolve) => {
+        nfc.settle = resolve;
+      }),
+  ),
   onNfcWriteArmed: (listener: () => void) => {
     nfc.armed = listener;
     return () => {
@@ -73,6 +75,24 @@ const renderTokenWrite = async () => {
 
 afterEach(() => {
   vi.clearAllMocks();
+});
+
+it("writes a Linky profile link tied to the npub", async () => {
+  const npub =
+    "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
+  function Probe() {
+    const { writeProfile } = useWriteProfileToNfc();
+    return <button onClick={() => void writeProfile(npub)}>Write</button>;
+  }
+  await renderIntoDocument(<Probe />);
+  await press(buttonNamed(document.body, "Write"));
+  await act(async () => nfc.settle?.({ status: "success" }));
+  expect(writeNfcUri).toHaveBeenCalledExactlyOnceWith(
+    `https://linky.fit/p/${npub}?nfc=1`,
+  );
+  expect(nfc.pushToast).toHaveBeenCalledExactlyOnceWith(
+    "nfcWriteProfileSuccess",
+  );
 });
 
 describe("useWriteTokenToNfc", () => {

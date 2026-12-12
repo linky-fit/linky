@@ -36,7 +36,7 @@ export const onNfcWriteArmed = (listener: () => void): (() => void) => {
   return () => subscription?.remove();
 };
 
-/** The `nostr:`, `cashu:` or `nostrconnect:` link of a tag's text record, kept natively until cleared, as expo-linking keeps its URL. */
+/** The link of a tag's text record, kept natively until cleared, as expo-linking keeps its URL. */
 export const pendingNfcLink = (): string | null =>
   androidNfc?.getPendingLink() ?? null;
 
