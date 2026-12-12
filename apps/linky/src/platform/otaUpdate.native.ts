@@ -2,6 +2,7 @@ import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import * as Updates from "expo-updates";
 import { AppState } from "react-native";
+import { followedOtaChannel } from "./otaChannel.native";
 
 type UpdateCheck = Updates.UpdateCheckResult;
 
@@ -18,10 +19,14 @@ export const reportOtaFailure = (
   reportAppLog({
     tag: "otaUpdate.failed",
     summary: `Over-the-air update ${stage} failed`,
-    payload: { stage, error: errorMessage(error), channel: Updates.channel },
+    payload: {
+      stage,
+      error: errorMessage(error),
+      channel: followedOtaChannel(),
+    },
   });
 
-/** Asks the update server for a newer update on this build's channel and downloads it; it applies on the next reload. Null when the check failed or updates are off. */
+/** Asks the update server for a newer update on the selected channel and downloads it; it applies on the next reload. Null when the check failed or updates are off. */
 export const fetchOtaUpdate = async (): Promise<UpdateCheck | null> => {
   if (!otaUpdatesEnabled()) return null;
   let stage: "check" | "download" = "check";
@@ -40,7 +45,7 @@ export const fetchOtaUpdate = async (): Promise<UpdateCheck | null> => {
         isAvailable: check.isAvailable,
         isRollBackToEmbedded: check.isRollBackToEmbedded,
         reason: "reason" in check ? check.reason : undefined,
-        channel: Updates.channel,
+        channel: followedOtaChannel(),
         runningUpdateId: Updates.updateId,
       },
     });
@@ -57,7 +62,7 @@ export const fetchOtaUpdate = async (): Promise<UpdateCheck | null> => {
       payload: {
         isNew: fetched.isNew,
         isRollBackToEmbedded: fetched.isRollBackToEmbedded,
-        channel: Updates.channel,
+        channel: followedOtaChannel(),
       },
     });
     return check;
