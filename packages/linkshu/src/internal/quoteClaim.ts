@@ -19,13 +19,19 @@ import {
   type LoadedWallet,
 } from "../mint/internal/WalletInstances";
 import type { KeyValueStoreService } from "../ports/KeyValueStore";
+import type { OperationStoreService } from "../ports/OperationStore";
 import type { ProofStoreService } from "../ports/ProofStore";
 import {
   encodeCashuProofs,
   toDomainProofs,
 } from "../token/internal/cashuProofs";
 import { recoverFromCollision } from "./collisionRecovery";
-import { advanceCounterTo, readCounter, withCounterLock } from "./counters";
+import {
+  advanceCounterTo,
+  nextCounter,
+  QUOTE_OUTPUT_BLOCK,
+  withCounterLock,
+} from "./counters";
 import type { CounterScope } from "./counters";
 import { isRecoverableOutputCollision } from "./outputCollisions";
 import { insertProofs, knownSecretsOf, toNewProofs } from "./proofs";
@@ -41,11 +47,6 @@ import type { QuoteRecord, QuoteRecordStore } from "./quoteRecords";
  * mint already reports ISSUED is reclaimed via NUT-09 instead of minted twice.
  */
 
-/**
- * Deterministic slots reserved per mint attempt, and therefore the NUT-09
- * window a reclaim scans: the outputs of one claim always fall inside it.
- */
-const QUOTE_OUTPUT_BLOCK = 64;
 const MAX_MINT_ATTEMPTS = 5;
 
 export const QUOTE_UNPAID = "UNPAID";
@@ -87,6 +88,7 @@ export interface QuoteClaimContext<R extends ClaimableQuote> {
   readonly kv: KeyValueStoreService;
   readonly inspector: InspectorService;
   readonly proofStore: ProofStoreService;
+  readonly operationStore: OperationStoreService;
   readonly wallet: LoadedWallet;
   /** Inspector reason recorded on the proofs the claim stores. */
   readonly reason: string;
@@ -258,7 +260,8 @@ export const claimMintQuote = <R extends ClaimableQuote>(
           return yield* new UnpaidMintQuote(record.mint);
         }
 
-        const counter = record.counter ?? (yield* readCounter(ctx.kv, scope));
+        const counter =
+          record.counter ?? (yield* nextCounter(ctx, ctx.wallet, scope));
         // Both writes land before the outputs are derived: a crash now
         // resumes onto the same slots instead of burning a second block.
         record = yield* ctx.records.withCounter(record, counter);

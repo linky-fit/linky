@@ -84,6 +84,8 @@ const operationFields = {
    * outputs on resume.
    */
   counter: Schema.NullOr(Schema.Natural),
+  /** Next counter after a send or envelope funding swap, including fresh change. */
+  counterAfterSwap: Schema.optionalKey(Schema.Natural),
   /** `topup`: NUT-20 locked quote, minting needs the owner's key. */
   locked: Schema.NullOr(Schema.Boolean),
   /** Mint-stated quote expiry. */

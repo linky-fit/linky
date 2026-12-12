@@ -273,6 +273,9 @@ describe("Send.send", () => {
       status: "issued",
       mint,
       amount: 5,
+      keysetId: KEYSET_HEX,
+      counter: null,
+      counterAfterSwap: 66,
       tokenText: receipt.success.tokenText,
       error: null,
     });
@@ -602,6 +605,7 @@ describe("Send.send with lockTo", () => {
     ]);
     // Only the one fresh change output used a counter slot.
     expect(counter).toBe("2");
+    expect(exit.value.operations[0]?.counterAfterSwap).toBe(2);
     expect(secretsOf(proofsIn(proofs, "handedOut"))).toEqual([
       "locked-1",
       "locked-2",

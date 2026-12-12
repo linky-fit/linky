@@ -12,6 +12,7 @@ import {
 import { Effect, Exit } from "effect";
 import { Amount, CurrencyUnit, KeysetId, MintUrl } from "../domain/primitives";
 import type { LoadedWallet } from "../mint/internal/WalletInstances";
+import { makeInMemoryOperationStore } from "../ports/inMemoryOperationStore";
 import { makeInMemoryKeyValueStore } from "../ports/inMemoryKeyValueStore";
 import { ProofStore } from "../ports/ProofStore";
 import type { ProofWrite } from "../ports/ProofStore";
@@ -361,6 +362,7 @@ describe("lost spend swaps", () => {
           proofStore,
           inspector: inspector.service,
           wallet,
+          operationStore: makeInMemoryOperationStore(),
         };
         return program({
           swap: (secret) =>

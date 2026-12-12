@@ -382,6 +382,7 @@ describe("Envelope.open", () => {
     expect(envelopeOperation(operations)).toMatchObject({
       id: opened.operationId,
       status: "pending",
+      counterAfterSwap: 2,
       amount: 10,
     });
     expect(

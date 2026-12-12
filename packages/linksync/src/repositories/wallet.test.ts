@@ -65,6 +65,25 @@ const statesOf = (proofs: ReadonlyArray<{ readonly state: string }>) =>
   proofs.map((p) => p.state);
 
 describe("wallet repository", () => {
+  it("keeps a send's last output separate from a later return attempt across rotation", () => {
+    const { store } = linkyStore();
+    const { operations } = makeWalletRepository(store);
+    const sent = runNow(
+      operations.insert(
+        new NewOperation({
+          ...operation("cashuBsend"),
+          keysetId: KeysetId.make("00ab"),
+          counterAfterSwap: 50_000,
+        }),
+      ),
+    );
+    runNow(store.rotate("cashu"));
+    runNow(operations.update(sent.id, { counter: 50_001 }));
+    expect(runNow(operations.loadAll)).toMatchObject([
+      { keysetId: "00ab", counterAfterSwap: 50_000, counter: 50_001 },
+    ]);
+  });
+
   describe("proof store", () => {
     it("derives the id from the secret and upserts onto the same row, keeping its createdAt", () => {
       const { store } = linkyStore();

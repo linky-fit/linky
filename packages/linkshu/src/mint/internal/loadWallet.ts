@@ -1,4 +1,10 @@
-import type { Mint, RequestFn, Wallet } from "@cashu/cashu-ts";
+import {
+  deriveSecretAndBlindingFactor,
+  type Mint,
+  type RequestFn,
+  type Wallet,
+} from "@cashu/cashu-ts";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import {
   createFastDeterministicOutput,
   makeFastOutputDataCreator,
@@ -37,6 +43,7 @@ const abortableRequestFor = (
 };
 
 export type WalletWithProbe = Wallet & {
+  secretAt?: (keysetId: string, counter: number) => string;
   probeLastSignedCounter?: (
     start: number,
     count: number,
@@ -54,12 +61,15 @@ export const loadWallet = async (
   const fastCreator = makeFastOutputDataCreator();
   if (fastCreator !== undefined) options.outputDataCreator = fastCreator;
   const mint = new args.Mint(args.mintUrl);
-  const baseWallet = new args.Wallet(mint, options);
+  const wallet: WalletWithProbe = new args.Wallet(mint, options);
+  const seed = args.bip39seed;
+  if (seed !== undefined) {
+    wallet.secretAt = (keysetId, counter) =>
+      bytesToHex(deriveSecretAndBlindingFactor(seed, keysetId, counter).secret);
+  }
   const probeLastSignedCounter =
-    args.bip39seed !== undefined && typeof mint.restore === "function"
+    seed !== undefined && typeof mint.restore === "function"
       ? async (start: number, count: number, keysetId: string) => {
-          const seed = args.bip39seed;
-          if (seed === undefined) return null;
           const outputs = Array.from(
             { length: count },
             (_, offset) =>
@@ -78,10 +88,8 @@ export const loadWallet = async (
           return null;
         }
       : undefined;
-  const wallet: WalletWithProbe =
-    probeLastSignedCounter === undefined
-      ? baseWallet
-      : Object.assign(baseWallet, { probeLastSignedCounter });
+  if (probeLastSignedCounter !== undefined)
+    wallet.probeLastSignedCounter = probeLastSignedCounter;
 
   const timeoutMs = args.timeoutMs ?? WALLET_LOAD_TIMEOUT_MS;
   const controller = new AbortController();

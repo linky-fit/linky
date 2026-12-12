@@ -1,11 +1,27 @@
 import { Effect, Exit } from "effect";
-import { CurrencyUnit, KeysetId, MintUrl } from "../domain/primitives";
-import { inMemoryKeyValueStore } from "../ports/inMemoryKeyValueStore";
+import {
+  Amount,
+  CurrencyUnit,
+  KeysetId,
+  MintUrl,
+  TokenText,
+} from "../domain/primitives";
+import { NewOperation, OperationStore } from "../ports/OperationStore";
+import { makeInMemoryOperationStore } from "../ports/inMemoryOperationStore";
+import { makeInMemoryProofStore } from "../ports/inMemoryProofStore";
+import { ProofStore } from "../ports/ProofStore";
+import { fakeWallet, proof } from "../testing/fakeWallet";
+import { seedProofs, seedTransfer } from "../testing/inventory";
+import {
+  inMemoryKeyValueStore,
+  makeInMemoryKeyValueStore,
+} from "../ports/inMemoryKeyValueStore";
 import { KeyValueStore } from "../ports/KeyValueStore";
 import { recordingInspector } from "../testing/inspector";
 import {
   advanceCounterTo,
   deterministicCounterKey,
+  nextCounter,
   readCounter,
 } from "./counters";
 import type { CounterScope } from "./counters";
@@ -49,5 +65,70 @@ describe("advanceCounterTo", () => {
       }).pipe(Effect.provide(inMemoryKeyValueStore)),
     );
     expect(exit).toEqual(Exit.succeed(5));
+  });
+});
+
+describe("nextCounter", () => {
+  it("only follows a higher position backed by this seed, mint, unit and keyset", async () => {
+    const kv = makeInMemoryKeyValueStore();
+    const operationStore = makeInMemoryOperationStore();
+    const proofStore = makeInMemoryProofStore();
+    const wallet = fakeWallet({ secretAt: (_, slot) => String(slot) });
+    const next = nextCounter({ kv, operationStore, proofStore }, wallet, scope);
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const row = yield* seedTransfer(
+          "send",
+          "issued",
+          scope.mint,
+          TokenText.make("cashuBsend"),
+          8,
+        );
+        const add = (fields: Partial<NewOperation>) =>
+          operationStore.insert(
+            new NewOperation({
+              ...row,
+              ...scope,
+              tokenText: TokenText.make(
+                "cashuB" + (fields.counterAfterSwap ?? fields.counter),
+              ),
+              ...fields,
+            }),
+          );
+        yield* seedProofs(
+          scope.mint,
+          [9, 19, 29, 39, 49].map((n) => proof(1, String(n))),
+        );
+        yield* add({
+          counterAfterSwap: 20,
+          mint: MintUrl.make("https://other.example"),
+        });
+        yield* add({ counterAfterSwap: 30, unit: CurrencyUnit.make("usd") });
+        yield* add({ counterAfterSwap: 40, keysetId: KeysetId.make("00aa") });
+        yield* add({ counterAfterSwap: 50, keysetId: null });
+        yield* add({ counterAfterSwap: 60 });
+        yield* seedProofs(scope.mint, [proof(1, "other-seed-59")]);
+        expect(yield* next).toBe(1);
+        yield* add({ counterAfterSwap: 10 });
+        expect(yield* next).toBe(10);
+        const exact = yield* add({ counterAfterSwap: 73 });
+        expect(yield* next).toBe(10);
+        yield* seedProofs(scope.mint, [proof(1, "9")], "handedOut", exact.id);
+        expect(yield* next).toBe(73);
+        yield* kv.set(deterministicCounterKey(scope), "100");
+        expect(yield* next).toBe(100);
+        yield* add({
+          kind: "melt",
+          amount: Amount.make(8),
+          inputsTotal: Amount.make(11),
+          counter: 101,
+        });
+        yield* seedProofs(scope.mint, [proof(1, "100")]);
+        expect(yield* next).toBe(103);
+      }).pipe(
+        Effect.provideService(OperationStore, operationStore),
+        Effect.provideService(ProofStore, proofStore),
+      ),
+    );
   });
 });

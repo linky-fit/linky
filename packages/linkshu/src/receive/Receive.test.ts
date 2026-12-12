@@ -1,10 +1,12 @@
 import type { Proof } from "@cashu/cashu-ts";
 import {
   createP2PKsecret,
+  deriveSecretAndBlindingFactor,
   getEncodedToken,
   Keyset,
   MintOperationError,
 } from "@cashu/cashu-ts";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import { Effect, Exit, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { MintRejected, MintUnreachable } from "../domain/errors";
@@ -650,6 +652,56 @@ describe("Receive.receive", () => {
       ["failed", "pending"],
       ["pending", "done"],
     ]);
+  });
+
+  it("receives once on a fresh device with an older device's synced multi-output receive", async () => {
+    const seed = new Uint8Array(64);
+    const secretAt = (keyset: string, slot: number) =>
+      bytesToHex(deriveSecretAndBlindingFactor(seed, keyset, slot).secret);
+    const { wallet, receiveCounters } = makeWallet({
+      receive: (counter) =>
+        counter <= 50_000
+          ? Promise.reject(outputsAlreadySigned())
+          : Promise.resolve(receivedProofs),
+    });
+    const probe = vi.fn(async (start: number, count: number) =>
+      start > 50_000 ? null : Math.min(start + count - 1, 50_000),
+    );
+    const { run } = makeHarness({
+      ...wallet,
+      secretAt,
+      probeLastSignedCounter: probe,
+    });
+    const exit = await run(
+      Effect.gen(function* () {
+        const old = yield* seedTransfer(
+          "receive",
+          "done",
+          mint,
+          TokenText.make(
+            getEncodedToken({ mint, unit: "sat", proofs: [proof(8, "old")] }),
+          ),
+          8,
+        );
+        yield* (yield* OperationStore).update(old.id, {
+          keysetId: KeysetId.make(KEYSET_HEX),
+          counter: 49_998,
+        });
+        yield* seedProofs(
+          mint,
+          [4, 2, 1].map((amount, index) =>
+            proof(amount, secretAt(KEYSET_HEX, 49_998 + index)),
+          ),
+          "spent",
+        );
+        return yield* receiveAndInspect(sourceToken);
+      }),
+    );
+    assert(Exit.isSuccess(exit));
+    expect(receiveCounters).toEqual([49_999, 50_001]);
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(exit.value.receipt._tag).toBe("Success");
+    expect(exit.value.counter).toBe("50003");
   });
 
   it("recovers a stale counter via NUT-09 restore", async () => {

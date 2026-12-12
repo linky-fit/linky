@@ -94,6 +94,8 @@ The same shape for operations, read whole through `loadAll`, with the same read-
 
 `operationKeyOf` is the natural key: a quote operation is `kind|mint|quoteId`, even a `melt` that carries its envelope's token text; any other operation with token text (a transfer, a `deferredReceive` or an `envelope`) is `kind|tokenText`. Hash it with `deriveStoreId` (or your own scheme); the key contains token text, so it must not become the id as is. Inserting an existing key replaces every field of that row. Inputs are never stored on the operation: they are the proofs whose `operationId` points at it. `StoredOperation.tokenText` carries proof secrets.
 
+Persist the optional `counterAfterSwap` on insert when present. It lets another device pick up after a send or envelope funding swap. Keep it separate from `counter`, which a later attempt to return the token needs. Older rows and adapters that omit the hint still work.
+
 `applyOperationPatch` is exported for `update`.
 
 ## `CashuSeed`

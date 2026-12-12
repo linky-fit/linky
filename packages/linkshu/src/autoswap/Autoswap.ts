@@ -98,6 +98,7 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
       kv,
       inspector,
       proofStore,
+      operationStore,
       wallet,
       reason: "autoswap",
       records,

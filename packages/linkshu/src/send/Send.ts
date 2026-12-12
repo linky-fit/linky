@@ -99,7 +99,7 @@ export class Send extends Context.Service<Send>()("linkshu/Send", {
         }
 
         const swapped = yield* swapProofsForAmount(
-          { kv, proofStore, inspector, wallet, scope },
+          { kv, proofStore, operationStore, inspector, wallet, scope },
           {
             amount: draft.amount,
             proofs: spendable.map(toDomainProof),
@@ -130,7 +130,10 @@ export class Send extends Context.Service<Send>()("linkshu/Send", {
             status: draft.produceAs,
             mint: draft.mint,
             unit: sat,
-            keysetId: null,
+            keysetId,
+            ...(swapped.counterAfterSwap !== undefined
+              ? { counterAfterSwap: swapped.counterAfterSwap }
+              : {}),
             amount: sendEncoded.amount,
             feeReserve: null,
             inputsTotal: null,
