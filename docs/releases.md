@@ -8,7 +8,7 @@ How each Linky and Fazole target ships, what you do for it, and how to recover w
 | Fazole nightly                                                        | every push to `main`                   | nothing                               |
 | Linky app: `app.linky.fit`, macOS DMG                                 | a new version merged to `main`         | [release PR](#linky-app)              |
 | Fazole app                                                            | a new version merged to `main`         | [release PR](#fazole-app)             |
-| Linky production OTA, Play, TestFlight, GitHub APK and Zapstore         | a new version merged to `main`         | [release PR](#linky-app)              |
+| Linky production OTA, Play open testing, TestFlight, APK and Zapstore  | a new version merged to `main`         | [release PR](#linky-app)              |
 | Linky phone nightly OTA                                               | compatible pushes to `main` after CI   | [enable once](#nightly-phone-updates) |
 | Linky phone manual OTA                                                | a manual run                           | [`bun run ota`](#phone-app-updates)   |
 | Site `linky.fit`, site `fazole.fit`                                   | every push to `main`, after its checks | nothing                               |
@@ -29,13 +29,13 @@ No workflow clicks through the apps the way a user does. Before a Linky or Fazol
 
 ## Linky app
 
-A new Linky version on `main` releases the web app, macOS DMG, signed production OTA, Android APK, Zapstore listing, Google Play production build and iOS TestFlight build. It never submits to App Review. Versions are CalVer `YY.M.MICRO`, with MICRO starting at 1 each month.
+A new Linky version on `main` releases the web app, macOS DMG, signed production OTA, Android APK, Zapstore listing, Google Play open testing build and iOS TestFlight build. It never submits to App Review. Versions are CalVer `YY.M.MICRO`, with MICRO starting at 1 each month.
 
 ### Release
 
 1. On a branch from `main`, summarize `[Unreleased]` in `apps/linky/CHANGELOG.md` under `## [<version>] - <date>`. Leave an empty `## [Unreleased]` above. Include `### en-US` then `### cs-CZ`, each at most 500 characters including line breaks.
 2. Set `version` in `apps/linky/package.json` and the `apps/linky` entry of `bun.lock`, which `bun install` leaves alone. CI checks the two versions and the release notes.
-3. Run the journey tests, open a PR and merge once checks pass. Merging authorizes public distribution, including a full Google Play rollout.
+3. Run the journey tests, open a PR and merge once checks pass. Google Play releases go only to open testing. Production OTA, GitHub and Zapstore still publish independently.
 
 After CI passes on the merged commit, **Release · linky** creates the `linky-v<version>` tag and latest GitHub release with the version's notes. The web job moves `linky-production` to the tag for Vercel to deploy to `app.linky.fit`. The desktop job uploads the macOS DMG. An already tagged version starts no new release.
 
@@ -44,12 +44,12 @@ Only an automatic release from `main` starts the following jobs. Each uses the c
 - **Production OTA** exports each platform whose fingerprint matches its latest finished EAS store submission. A mismatch skips that platform. Its new native build already contains the release. A compatible production OTA can reach existing phones before either store finishes processing.
 - **TestFlight** builds the iOS production profile on EAS and submits that build ID to App Store Connect with both translations in What to Test. Manage tester groups and external beta review in App Store Connect.
 - **Android** runs both Gradle tasks in one EAS production build so the AAB and APK use the same version code and signing key. The workflow verifies the APK's signature, package, version and code before uploading `linky.apk` to the GitHub release. Zapstore uses the same file, localized notes and six screenshots rendered from the site's demos.
-- **Google Play** uses the dedicated `play-release` submission profile to stage that AAB as a production draft. A separate job adds both translations and commits a 100% rollout to the production track. It stops on a conflicting draft, staged rollout or higher version code. Google may still require review. Local `eas submit --profile production` retains its existing default track.
+- **Google Play** uses the dedicated `play-release` submission profile to stage the AAB as an open testing draft on the `beta` track. A separate job adds both translations and publishes to open testers on that same track. It stops on a conflicting draft, staged rollout or higher version code. Google may still review an open testing release. Local `eas submit --profile production` retains its existing default track.
 
 ### One-time mobile setup
 
 - **Expo** needs a repo `EXPO_TOKEN` that can build and submit, production environment variables and working remote credentials for both platforms. Keep the existing Android upload key. The APK certificate digest is pinned in `.github/linky/apk.sh`.
-- **Play Console** needs production access for the app. In Users and permissions grant the EAS submission account and the account in GitHub's `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` the app permission **Release to production, exclude devices, and use Play App Signing**. They can be the same account. Turn off managed publishing in Publishing overview to release automatically after approval.
+- **Play Console** needs open testing set up for Linky, including the countries and regions where testers can join. In Users and permissions, grant **Release apps to testing tracks** to both the EAS submission account and the account in GitHub’s `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`. They can be the same account. Neither needs production release permission for this workflow.
 - **Production OTA** needs a `production-ota` GitHub environment restricted to `main`, with an `EOO_TOKEN` allowed to publish to the production branch and `OTA_SIGNING_KEY` matching the embedded certificate. Keep signing secrets out of the export job.
 - **Zapstore** needs `ZAPSTORE_NSEC` in the `zapstore` GitHub environment and an active ownership proof for the APK certificate and the public key in `zapstore.yaml`. Check with `zsp check zapstore.yaml -s /path/to/linky.apk`. Renew the proof before 2028-10-30. Run `bun run --cwd apps/linky-site zapstore:screenshots` to inspect the images locally.
 

@@ -45,7 +45,7 @@
   },
   "submit": {
     "play-release": {
-      "android": { "track": "production", "releaseStatus": "draft" }
+      "android": { "track": "beta", "releaseStatus": "draft" }
     },
     "production": {
       "ios": {

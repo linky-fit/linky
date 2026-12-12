@@ -1,14 +1,15 @@
-"""Publish only the production draft staged by EAS, with both translations."""
+"""Publish only the open testing draft staged by EAS, with both translations."""
 
 import json
 import os
 from pathlib import Path
 
+TRACK = "beta"
 EDITS = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/fit.linky.app/edits"
 
 
-def production_release(track, code, version, notes):
-    if track["track"] != "production":
+def open_testing_release(track, code, version, notes):
+    if track["track"] != TRACK:
         raise ValueError("Unexpected Google Play track")
     drafts = []
     for release in track["releases"]:
@@ -20,7 +21,7 @@ def production_release(track, code, version, notes):
         else:
             drafts.append((release["status"], release["versionCodes"]))
     if drafts != [("draft", [code])]:
-        raise ValueError("Expected the matching production draft and no concurrent rollout")
+        raise ValueError("Expected the matching open testing draft and no concurrent rollout")
     return {
         "name": version,
         "status": "completed",
@@ -39,12 +40,12 @@ def publish(session, code, version, notes):
         return response
 
     edit = EDITS + "/" + request("POST", EDITS, json={}).json()["id"]
-    url = edit + "/tracks/production"
-    release = production_release(request("GET", url).json(), code, version, notes)
+    url = f"{edit}/tracks/{TRACK}"
+    release = open_testing_release(request("GET", url).json(), code, version, notes)
     if release is None:
         request("DELETE", edit)
         return
-    request("PUT", url, json={"track": "production", "releases": [release]})
+    request("PUT", url, json={"track": TRACK, "releases": [release]})
     request("POST", edit + ":commit")
 
 
