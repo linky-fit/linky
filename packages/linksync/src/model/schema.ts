@@ -290,6 +290,7 @@ export const LinkySchema = {
     sourceMint: nullOr(NonEmptyString1000),
     // First deterministic output slot of the latest attempt.
     counter: nullOr(NonNegativeInt),
+    counterAfterSwap: nullOr(NonNegativeInt),
     locked: nullOr(SqliteBoolean),
     expiresAtSec: nullOr(PositiveInt),
     // Event time, separate from Evolu's updatedAt like `transaction`.

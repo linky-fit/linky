@@ -260,6 +260,7 @@ export const storeEnvelope = (
   mint: MintUrl,
   proofs: ReadonlyArray<Proof>,
   reason: string,
+  counterAfterSwap?: number,
 ): Effect.Effect<LocalEnvelope, MintRejected> =>
   Effect.gen(function* () {
     const ordered = [...proofs].sort(bySlot);
@@ -288,6 +289,7 @@ export const storeEnvelope = (
         invoice: null,
         sourceMint: null,
         counter: null,
+        ...(counterAfterSwap === undefined ? {} : { counterAfterSwap }),
         locked: null,
         expiresAt: null,
         createdAt: UnixSeconds.make(yield* nowSeconds),

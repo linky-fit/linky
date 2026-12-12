@@ -53,6 +53,8 @@ export const seenMintKey = (mint: MintUrl): string =>
  */
 export interface LoadedWallet {
   readonly keysetId: string;
+  /** Local NUT-13 derivation for checking synced counters against stored proofs. */
+  secretAt?(keysetId: string, counter: number): string;
   readonly keyChain: Pick<KeyChain, "getKeysets" | "ensureKeysetKeys">;
   getMintInfo(): CashuMintInfo;
   /** `forceRefresh` re-fetches the mint's info and keysets in place. */

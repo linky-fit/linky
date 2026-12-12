@@ -186,6 +186,7 @@ export class Envelope extends Context.Service<Envelope>()("linkshu/Envelope", {
           {
             kv,
             proofStore,
+            operationStore,
             inspector,
             wallet,
             scope: { mint: draft.mint, unit: sat, keysetId },
@@ -217,6 +218,7 @@ export class Envelope extends Context.Service<Envelope>()("linkshu/Envelope", {
           draft.mint,
           proofs,
           "envelope",
+          swapped.counterAfterSwap,
         );
         const settled = yield* settleSwap(
           spendContext,

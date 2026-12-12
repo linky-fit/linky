@@ -1,10 +1,22 @@
 import { Effect } from "effect";
 import { CounterLockTimeout } from "../domain/errors";
 import { DeterministicCounter } from "../domain/primitives";
-import type { CurrencyUnit, KeysetId, MintUrl } from "../domain/primitives";
+import type {
+  CurrencyUnit,
+  KeysetId,
+  MintUrl,
+  OperationId,
+} from "../domain/primitives";
 import { CounterAdvanced } from "../inspector/events";
 import type { InspectorService } from "../inspector/Inspector";
 import type { KeyValueStoreService } from "../ports/KeyValueStore";
+import type {
+  OperationStoreService,
+  StoredOperation,
+} from "../ports/OperationStore";
+import type { ProofStoreService } from "../ports/ProofStore";
+import type { LoadedWallet } from "../mint/internal/WalletInstances";
+import { blankOutputCount } from "../melt/internal/blankOutputs";
 import { withKeyLease } from "./lease";
 import type { KeyLeaseOptions } from "./lease";
 
@@ -73,6 +85,107 @@ export const readCounter = (
   scope: CounterScope,
 ): Effect.Effect<number> =>
   readStoredInteger(kv, deterministicCounterKey(scope), 1);
+
+/** Slots reserved by a mint quote and searched when its response was lost. */
+export const QUOTE_OUTPUT_BLOCK = 64;
+/** A deterministic send reserves this whole block before its change. */
+export const SWAP_OUTPUT_BLOCK = 64;
+
+interface CounterStores {
+  readonly kv: KeyValueStoreService;
+  readonly operationStore: OperationStoreService;
+  readonly proofStore: ProofStoreService;
+}
+
+const inScope = (
+  row: Pick<StoredOperation, keyof CounterScope>,
+  scope: CounterScope,
+) =>
+  row.mint === scope.mint &&
+  row.unit === scope.unit &&
+  row.keysetId === scope.keysetId;
+
+/**
+ * For new reservations only, under the lease. Operations survive a seed
+ * change, so a position must also derive a stored proof (even a spent one).
+ * A receive records its start, not its length: let collision recovery find
+ * the rest rather than guessing how many outputs the mint signed.
+ */
+export const nextCounter = (
+  ctx: CounterStores,
+  wallet: LoadedWallet,
+  scope: CounterScope,
+): Effect.Effect<number> =>
+  Effect.gen(function* () {
+    const local = yield* readCounter(ctx.kv, scope);
+    if (wallet.secretAt === undefined) return local;
+    const candidates: Array<{
+      slot: number;
+      next: number;
+      operationId: OperationId | undefined;
+    }> = [];
+    const consider = (
+      slot: number,
+      next: number,
+      operationId?: OperationId,
+    ) => {
+      if (slot > 0 && next > local && Number.isSafeInteger(next))
+        candidates.push({ slot, next, operationId });
+    };
+    for (const op of yield* ctx.operationStore.loadAll) {
+      if (!inScope(op, scope)) continue;
+      if (
+        (op.kind === "send" || op.kind === "envelope") &&
+        op.counterAfterSwap !== undefined
+      ) {
+        consider(op.counterAfterSwap - 1, op.counterAfterSwap);
+        // With no change, check the first proof handed out by this send.
+        if (op.kind === "send")
+          consider(
+            op.counterAfterSwap - SWAP_OUTPUT_BLOCK,
+            op.counterAfterSwap,
+            op.id,
+          );
+      }
+      const start = op.counter;
+      if (start === null) continue;
+      if (op.kind === "topup" || op.kind === "autoswap") {
+        consider(start, start + QUOTE_OUTPUT_BLOCK);
+      } else if (op.kind === "melt" && op.inputsTotal !== null) {
+        const next = start + blankOutputCount(op.inputsTotal - op.amount);
+        consider(start, next);
+        // When no blank was signed, the funding swap may have made change.
+        consider(start - 1, next);
+        consider(start - SWAP_OUTPUT_BLOCK, next, op.id);
+      } else if (op.kind === "receive" || op.kind === "send") {
+        consider(start, start + 1);
+      }
+    }
+    // Bound derivation work even with a long history from a different seed.
+    const positions = candidates.sort((a, b) => b.next - a.next).slice(0, 8);
+    const secretAt = wallet.secretAt;
+    const hints = positions.flatMap(({ slot, next, operationId }) => {
+      try {
+        return [{ secret: secretAt(scope.keysetId, slot), next, operationId }];
+      } catch {
+        return [];
+      }
+    });
+    if (hints.length === 0) return local;
+    const proofs = yield* ctx.proofStore.findBySecrets(
+      hints.map((hint) => hint.secret),
+    );
+    const verified = hints.find((hint) =>
+      proofs.some(
+        (proof) =>
+          inScope(proof, scope) &&
+          proof.secret === hint.secret &&
+          (hint.operationId === undefined ||
+            proof.operationId === hint.operationId),
+      ),
+    );
+    return verified?.next ?? local;
+  });
 
 /**
  * Advances the stored counter to `target`, never backwards (a gap costs a

@@ -17,7 +17,7 @@ import type { InspectorService } from "../../inspector/Inspector";
 import { recoverFromCollision } from "../../internal/collisionRecovery";
 import {
   advanceCounterTo,
-  readCounter,
+  nextCounter,
   withCounterLock,
 } from "../../internal/counters";
 import type { CounterScope } from "../../internal/counters";
@@ -189,9 +189,9 @@ const swapAtMint = (
   onAttempt: (counter: number) => Effect.Effect<void>,
 ): Effect.Effect<ReadonlyArray<CashuProof>, AcceptFailure> =>
   Effect.gen(function* () {
+    let counter = yield* nextCounter(ctx, wallet, scope);
     let lastCollision: unknown = null;
     for (let attempt = 0; attempt < MAX_SWAP_ATTEMPTS; attempt += 1) {
-      const counter = yield* readCounter(ctx.kv, scope);
       const preview = yield* prepareSwap(
         wallet,
         scope.mint,
@@ -224,7 +224,7 @@ const swapAtMint = (
         return yield* Effect.fail(classifyMintError(scope.mint, raw));
       }
       lastCollision = raw;
-      yield* recoverFromCollision(
+      counter = yield* recoverFromCollision(
         {
           kv: ctx.kv,
           inspector: ctx.inspector,

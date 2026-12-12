@@ -12,10 +12,16 @@ import {
 } from "../mint/internal/WalletInstances";
 import type { LoadedWallet } from "../mint/internal/WalletInstances";
 import type { KeyValueStoreService } from "../ports/KeyValueStore";
+import type { OperationStoreService } from "../ports/OperationStore";
 import type { ProofStoreService, StoredProof } from "../ports/ProofStore";
 import type { Proof } from "../token/domain";
 import { recoverFromCollision } from "./collisionRecovery";
-import { advanceCounterTo, readCounter, withCounterLock } from "./counters";
+import {
+  advanceCounterTo,
+  nextCounter,
+  SWAP_OUTPUT_BLOCK,
+  withCounterLock,
+} from "./counters";
 import type { CounterScope } from "./counters";
 import type { CounterLockTimeout } from "../domain/errors";
 import {
@@ -47,12 +53,6 @@ import { checkProofStates, spentSecrets, unspentProofs } from "./proofStates";
  */
 
 const MAX_SWAP_ATTEMPTS = 5;
-/**
- * Deterministic counter block reserved for the swap's send outputs; keep
- * outputs start right after it. Advancing past `block + freshKeepCount`
- * therefore clears every counter either side could have used.
- */
-const SWAP_OUTPUT_BLOCK = 64;
 /** A failed attempt may have burned both blocks. */
 const COLLISION_FALLBACK_BUMP = SWAP_OUTPUT_BLOCK * 2;
 
@@ -64,6 +64,7 @@ export const malformedSwapProofs = (mint: MintUrl): MintRejected =>
   });
 
 export interface SwapContext {
+  readonly operationStore: OperationStoreService;
   readonly kv: KeyValueStoreService;
   readonly proofStore: ProofStoreService;
   readonly inspector: InspectorService;
@@ -179,7 +180,7 @@ export const swapProofsForAmount = (
   ctx: SwapContext,
   request: SwapRequest,
 ): Effect.Effect<
-  SendResponse,
+  SendResponse & { readonly counterAfterSwap?: number },
   InsufficientFunds | MintUnreachable | MintRejected | CounterLockTimeout
 > =>
   withCounterLock(
@@ -192,7 +193,7 @@ export const swapProofsForAmount = (
       );
       const { fixedSend } = request;
       let guarded = yield* reclaimLostSwap(ctx);
-      let counter = yield* readCounter(ctx.kv, ctx.scope);
+      let counter = yield* nextCounter(ctx, ctx.wallet, ctx.scope);
       let lastCollision: unknown = null;
       for (let attempt = 0; attempt < MAX_SWAP_ATTEMPTS; attempt += 1) {
         const send = sendOutputType(request, counter);
@@ -238,15 +239,18 @@ export const swapProofsForAmount = (
           const freshKeepCount = swapped.keep.filter(
             (proof) => !offeredSecrets.has(proof.secret),
           ).length;
+          const counterAfterSwap = keepCounter + freshKeepCount;
           yield* advanceCounterTo(
             ctx.kv,
             ctx.inspector,
             ctx.scope,
-            keepCounter + freshKeepCount,
+            counterAfterSwap,
             "used",
           );
           if (guarded) yield* removeSwapAttempt(ctx);
-          return swapped;
+          return sendCounter === null && freshKeepCount === 0
+            ? swapped
+            : { ...swapped, counterAfterSwap };
         }
         const raw = outcome.failure;
         // A cashu error means the mint processed the request (a cashu-ts retry

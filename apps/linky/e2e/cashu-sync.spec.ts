@@ -19,6 +19,7 @@ import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates } from "./helpers/network";
 import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
 import { openRoute } from "./helpers/routes";
+import { shown } from "./helpers/targets";
 import { topUp } from "./helpers/wallet";
 
 declare global {
@@ -164,6 +165,16 @@ test("restored Cashu funds sync to an open second device and survive an owner ro
         await expectNoBootErrorPanel(device.page, device.label);
         device.errors.assertClean();
       }
+      expect(secondDeviceRestores).toEqual([]);
+    });
+
+    await test.step("a fresh device receives after the synced topups without probing the mint", async () => {
+      const token = await fundToken(16);
+      await openRoute(second.page, "wallet/token/new");
+      await shown(second.page.locator("textarea")).fill(token);
+      await expect
+        .poll(() => readBalanceSat(source.page))
+        .toBe(expectedBalance + 15);
       expect(secondDeviceRestores).toEqual([]);
     });
   } finally {

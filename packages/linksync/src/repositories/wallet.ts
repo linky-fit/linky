@@ -111,6 +111,9 @@ export const toStoredOperation = (
     invoice: row.invoice,
     sourceMint: row.sourceMint,
     counter: row.counter,
+    ...(row.counterAfterSwap != null
+      ? { counterAfterSwap: row.counterAfterSwap }
+      : {}),
     locked: row.locked === null ? null : row.locked === sqliteTrue,
     expiresAt: row.expiresAtSec,
     createdAt: row.createdAtSec,
@@ -226,6 +229,9 @@ const toOperationColumns = (
     : {}),
   ...(operation.counter !== null
     ? { counter: NonNegativeInt.orThrow(operation.counter) }
+    : {}),
+  ...(operation.counterAfterSwap !== undefined
+    ? { counterAfterSwap: NonNegativeInt.orThrow(operation.counterAfterSwap) }
     : {}),
   ...(operation.locked !== null
     ? { locked: operation.locked ? sqliteTrue : sqliteFalse }

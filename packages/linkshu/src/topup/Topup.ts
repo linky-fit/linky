@@ -220,6 +220,7 @@ export class Topup extends Context.Service<Topup>()("linkshu/Topup", {
       kv,
       inspector,
       proofStore,
+      operationStore,
       wallet,
       reason: "topup",
       mintConfig,

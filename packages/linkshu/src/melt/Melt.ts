@@ -40,7 +40,7 @@ import { recoverFromCollision } from "../internal/collisionRecovery";
 import { errorMessage } from "../internal/errorMessage";
 import {
   advanceCounterTo,
-  readCounter,
+  nextCounter,
   withCounterLock,
 } from "../internal/counters";
 import type { CounterScope } from "../internal/counters";
@@ -256,8 +256,7 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
     const instances = yield* WalletInstances;
     const inspector = yield* Inspector.orNoop;
     const { bip39Seed } = yield* CashuSeed;
-    const ctx = { proofStore, inspector };
-    const envelopeCtx = { proofStore, operationStore, inspector };
+    const ctx = { kv, proofStore, operationStore, inspector };
     const records = meltRecords({ kv, operationStore, inspector });
 
     const createQuoteAt = (
@@ -312,7 +311,7 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
       reason: string,
     ): Effect.Effect<void, MintRejected> =>
       Effect.gen(function* () {
-        const rest = yield* returnToEnvelope(envelopeCtx, melt, inputs, reason);
+        const rest = yield* returnToEnvelope(ctx, melt, inputs, reason);
         yield* setProofState(ctx, rest, "available", reason, null);
       });
 
@@ -443,9 +442,9 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
           ],
           [{ proofs: inputs, state: "spent", reason: "melt-paid" }],
         );
-        const envelope = yield* envelopeOfMelt(envelopeCtx, pending, inputs);
+        const envelope = yield* envelopeOfMelt(ctx, pending, inputs);
         if (envelope !== null) {
-          yield* closeIfSpent(envelopeCtx, envelope, "melt-paid");
+          yield* closeIfSpent(ctx, envelope, "melt-paid");
         }
         yield* records.settle(pending, "paid");
         return new MeltReceipt({
@@ -617,12 +616,16 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
           started.pending.inputsTotal - started.pending.amount,
         );
         let exec = started;
-        let nextCounter: number | null = exec.pending.counter;
+        let reservedCounter: number | null = exec.pending.counter;
         let lastCollision: unknown = null;
         for (let attempt = 0; attempt < MAX_MELT_ATTEMPTS; attempt += 1) {
           const counter =
-            nextCounter ??
-            (yield* reserveBlanks(scope, blanks, readCounter(kv, scope)));
+            reservedCounter ??
+            (yield* reserveBlanks(
+              scope,
+              blanks,
+              nextCounter(ctx, exec.wallet, scope),
+            ));
           if (counter !== exec.pending.counter) {
             exec = {
               ...exec,
@@ -670,7 +673,7 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
               yield* releaseInputs(exec.pending, "failed", "melt-rejected");
               return yield* Effect.fail(retryCounter.failure);
             }
-            nextCounter = retryCounter.success;
+            reservedCounter = retryCounter.success;
             continue;
           }
           const failure = classifyMintError(scope.mint, raw);
@@ -888,7 +891,7 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
             ? spendable
             : yield* offerWithin(wallet, spendable, amount, limit, scope.mint);
         const swapped = yield* swapProofsForAmount(
-          { kv, proofStore, inspector, wallet, scope },
+          { ...ctx, wallet, scope },
           {
             amount: Amount.make(amount),
             proofs: offered.map(toDomainProof),
@@ -938,6 +941,7 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
 
     /** The record names the first attempt's blank range, reserved before it lands. */
     const createRecord = (
+      wallet: LoadedWallet,
       scope: CounterScope,
       target: MeltTarget,
       quote: MeltQuote,
@@ -949,7 +953,7 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
         const counter = yield* reserveBlanks(
           scope,
           blankOutputCount(inputsTotal - quote.amount),
-          readCounter(kv, scope),
+          nextCounter(ctx, wallet, scope),
           // Do not wait on a busy lock before booking the swapped inputs.
           { acquireTimeoutMs: 0 },
         ).pipe(
@@ -1002,6 +1006,7 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
           // the consumed sources are marked spent, so the funds are never
           // outside the store and a crash from here on is resumable.
           const pending = yield* createRecord(
+            wallet,
             scope,
             draft,
             quote,
@@ -1043,7 +1048,7 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
             key: draft.key,
           });
           const envelope = yield* loadEnvelope(
-            envelopeCtx,
+            ctx,
             draft.mint,
             firstEnvelopeSecret(bip39Seed, draft.key),
           );
@@ -1089,6 +1094,7 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
                 : null;
             const inputs = [...envelope.proofs, ...(funded?.inputs ?? [])];
             const pending = yield* createRecord(
+              wallet,
               scope,
               draft,
               quote,
