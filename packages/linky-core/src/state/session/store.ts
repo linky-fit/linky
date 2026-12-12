@@ -1,21 +1,4 @@
-import {
-  linkyScopes,
-  makeContactsRepository,
-  makeConversationsRepository,
-  makeHiddenListingsRepository,
-  makeIdentityRepository,
-  makeInboxCursorsRepository,
-  makeOnchainTransfersRepository,
-  makeListingsRepository,
-  makePeerListingsRepository,
-  makePinnedListingsRepository,
-  makeRecurringPaymentsRepository,
-  makeSettingsRepository,
-  makeTransactionsRepository,
-  makeUnknownSendersRepository,
-  makeWalletRepository,
-  type LinkyStore,
-} from "@linky-fit/linksync";
+import * as S from "@linky-fit/linksync";
 import { openLinkyStore } from "@linky-fit/linksync/evolu";
 import { Effect, Schema } from "effect";
 import { Atom, AtomRegistry } from "effect/reactivity";
@@ -24,26 +7,17 @@ import { diagStoreOpened } from "../../diagnostics/evoluDiagnostics";
 import { platformAtom } from "../platform";
 import { evoluAtom } from "./evolu";
 import { reportLinkyEvoluEvent } from "./evoluInspector";
-
 export class SessionSignedOut extends Schema.TaggedError<SessionSignedOut>()(
   "SessionSignedOut",
   {},
 ) {}
-
 // The store keeps this object, so the e2e rotation switch below reaches a running store.
-const appScopes = {
-  ...linkyScopes,
-  messages: { ...linkyScopes.messages },
-};
-
-/** Test-only: rotates the messages shard after a few writes instead of at the production limits. */
+const appScopes = { ...S.linkyScopes, messages: { ...S.linkyScopes.messages } };
 export const setMessagesRotation = (enabled: boolean): void => {
   appScopes.messages.rotation = enabled
     ? { maxBytes: 256 * 1024, maxMutations: 8, cooldownMs: 0 }
-    : linkyScopes.messages.rotation;
+    : S.linkyScopes.messages.rotation;
 };
-
-/** The session's shard store; see `openLinkyStore`. */
 export const linkyStoreAtom = Atom.keepAlive(
   Atom.make((get) => {
     const opened = get.once(evoluAtom);
@@ -62,57 +36,38 @@ export const linkyStoreAtom = Atom.keepAlive(
         onOwnerDeleted: opened.onOwnerDeleted,
         onEvent: reportLinkyEvoluEvent,
         trace: diagnosticsEnabled(),
-      }).then((store) => {
-        diagStoreOpened(store, startedAt);
-        return store;
-      }),
+      }).then((store) => (diagStoreOpened(store, startedAt), store)),
     );
   }),
 );
-
-/** The store for code outside React, such as the e2e hooks. */
 export const readLinkyStore = (
-  registry: AtomRegistry.AtomRegistry,
-): Promise<LinkyStore> =>
-  Effect.runPromise(AtomRegistry.getResult(registry, linkyStoreAtom));
-
-/** The session's app owner id; it scopes the owner's device-local storage keys. */
-export const appOwnerIdAtom = Atom.keepAlive(
-  Atom.mapResult(linkyStoreAtom, (store) => store.appOwner.id),
-);
-
-const repositoryAtom = <R>(make: (store: LinkyStore) => R) =>
+  reg: AtomRegistry.AtomRegistry,
+): Promise<S.LinkyStore> =>
+  Effect.runPromise(AtomRegistry.getResult(reg, linkyStoreAtom));
+const repo = <R>(make: (s: S.LinkyStore) => R) =>
   Atom.keepAlive(Atom.mapResult(linkyStoreAtom, make));
-
-export const contactsRepositoryAtom = repositoryAtom(makeContactsRepository);
-export const conversationsRepositoryAtom = repositoryAtom(
-  makeConversationsRepository,
+export const appOwnerIdAtom = repo((s) => s.appOwner.id);
+export const contactsRepositoryAtom = repo(S.makeContactsRepository);
+export const conversationsRepositoryAtom = repo(S.makeConversationsRepository);
+export const identityRepositoryAtom = repo(S.makeIdentityRepository);
+export const inboxCursorsRepositoryAtom = repo(S.makeInboxCursorsRepository);
+export const onchainTransfersRepositoryAtom = repo(
+  S.makeOnchainTransfersRepository,
 );
-export const identityRepositoryAtom = repositoryAtom(makeIdentityRepository);
-export const inboxCursorsRepositoryAtom = repositoryAtom(
-  makeInboxCursorsRepository,
+export const recurringPaymentsRepositoryAtom = repo(
+  S.makeRecurringPaymentsRepository,
 );
-export const onchainTransfersRepositoryAtom = repositoryAtom(
-  makeOnchainTransfersRepository,
+export const listingsRepositoryAtom = repo(S.makeListingsRepository);
+export const hiddenListingsRepositoryAtom = repo(
+  S.makeHiddenListingsRepository,
 );
-export const recurringPaymentsRepositoryAtom = repositoryAtom(
-  makeRecurringPaymentsRepository,
+export const pinnedListingsRepositoryAtom = repo(
+  S.makePinnedListingsRepository,
 );
-export const listingsRepositoryAtom = repositoryAtom(makeListingsRepository);
-export const hiddenListingsRepositoryAtom = repositoryAtom(
-  makeHiddenListingsRepository,
+export const peerListingsRepositoryAtom = repo(S.makePeerListingsRepository);
+export const settingsRepositoryAtom = repo(S.makeSettingsRepository);
+export const transactionsRepositoryAtom = repo(S.makeTransactionsRepository);
+export const unknownSendersRepositoryAtom = repo(
+  S.makeUnknownSendersRepository,
 );
-export const pinnedListingsRepositoryAtom = repositoryAtom(
-  makePinnedListingsRepository,
-);
-export const peerListingsRepositoryAtom = repositoryAtom(
-  makePeerListingsRepository,
-);
-export const settingsRepositoryAtom = repositoryAtom(makeSettingsRepository);
-export const transactionsRepositoryAtom = repositoryAtom(
-  makeTransactionsRepository,
-);
-export const unknownSendersRepositoryAtom = repositoryAtom(
-  makeUnknownSendersRepository,
-);
-export const walletRepositoryAtom = repositoryAtom(makeWalletRepository);
+export const walletRepositoryAtom = repo(S.makeWalletRepository);

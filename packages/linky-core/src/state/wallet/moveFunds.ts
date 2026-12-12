@@ -1,359 +1,220 @@
-import {
-  planMintMove,
-  type AutoswapEstimate,
-  type AutoswapReceipt,
-  type MintMovePlan,
-  type MintUrl,
-  type WalletBalances,
-} from "@linky-fit/linkshu";
-import { Option, Result } from "effect";
-import { AsyncResult, Atom } from "effect/reactivity";
-import { normalizeMintUrl, toMintUrl } from "../../utils/mint";
-import { getUnknownErrorMessage } from "../../utils/unknown";
-import { describeTaggedCashuError } from "../../lib/cashuStoredError";
+import * as L from "@linky-fit/linkshu";
+import { Result } from "effect";
 import { visibleWalletBalances } from "../../lib/testMintGate";
+import { normalizeMintUrl, toMintUrl } from "../../utils/mint";
 import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
+import { mapAsync2, platformAtom, tag } from "../platform";
 import { allowTestMintsAtom } from "../session/settings";
-import { platformAtom } from "../platform";
 import { defaultMintAtom } from "./defaultMint";
-import { walletOpsAtom, type WalletOps } from "./opQueue";
+import {
+  runExclusiveOrBusy as runExcl,
+  walletOpsAtom,
+  type WalletOps,
+} from "./opQueue";
 import { ownerStorageAtom } from "./ownerStorage";
-
+import { describeCashuError as errOf } from "./paymentLog";
 export interface MintMove {
   readonly sourceMint: string;
   readonly targetMint: string;
-  /** What arrives at the target mint; absent sweeps the whole balance. */
   readonly amountSat?: number;
 }
-
-/** A move as the user saw and confirmed it. */
 export interface ConfirmedMintMove extends MintMove {
-  /** The source balance on screen. */
   readonly sourceBalance: number;
-  /**
-   * The most the source may give, as shown. A move allowed all of
-   * `sourceBalance` runs only while the balance is still exactly that.
-   */
   readonly maxFromSource: number;
-  /**
-   * Set when the user confirmed a sweep, shown what it leaves at the source:
-   * it runs only while the source still holds `sourceBalance`.
-   */
   readonly sweep?: boolean;
-  /**
-   * Set when a payment offered the move into the default mint: the target
-   * balance on screen. That move must still be the one planned, over the
-   * same two balances.
-   */
   readonly targetBalance?: number;
 }
-
+type MoveOutcome =
+  | { readonly _tag: "Moved"; readonly receipt: L.AutoswapReceipt }
+  | { readonly _tag: "ClaimPending" | "Unavailable" | "Busy" }
+  | { readonly _tag: "Failed"; readonly detail: string };
 export type MoveConfirmedMintFundsOutcome =
-  | MoveMintFundsOutcome
-  /** Balances, fees or settings changed since the user confirmed; nothing moved, ask again over `balances`. */
-  | { readonly _tag: "Changed"; readonly balances: WalletBalances };
-
+  | MoveOutcome
+  | { readonly _tag: "Changed"; readonly balances: L.WalletBalances };
 export type EstimateMintMoveOutcome =
-  | { readonly _tag: "Estimated"; readonly estimate: AutoswapEstimate }
-  /** The source cannot pay the move and its fees. */
-  | { readonly _tag: "Insufficient"; readonly detail: string }
-  | { readonly _tag: "Unavailable" }
-  | { readonly _tag: "Failed"; readonly detail: string };
-
-export type MoveMintFundsOutcome =
-  | { readonly _tag: "Moved"; readonly receipt: AutoswapReceipt }
-  /** The source paid the target's invoice; the persisted claim finishes the move. */
-  | { readonly _tag: "ClaimPending" }
-  | { readonly _tag: "Unavailable" }
-  | { readonly _tag: "Busy" }
-  | { readonly _tag: "Failed"; readonly detail: string };
-
-export type MeltToDefaultMintOutcome =
-  | {
-      readonly _tag: "Moved";
-      readonly movedAmount: number;
-      readonly targetMint: string;
-    }
-  | { readonly _tag: "ClaimPending"; readonly amount: number }
-  | { readonly _tag: "InvalidTarget" }
-  | { readonly _tag: "Unavailable" }
-  | { readonly _tag: "Busy" }
-  | { readonly _tag: "Failed"; readonly detail: string };
-
-export interface EstimateOptions {
-  /**
-   * Price by linkshu's exact rules, as a confirmed move held to the
-   * estimate's `totalFromSource` needs. Omitted: the default estimate, for a
-   * move without that limit.
-   */
-  readonly exact?: boolean;
-}
-
-interface MoveOptions {
-  /** Runs once the wallet queue admitted the move, before any mint call. */
-  readonly onStarted?: () => void;
-}
-
-export interface MoveFundsCommands {
-  /** Prices a move; the estimate's `sourceMint` is the spelling a following move must use. */
-  readonly estimateMintMove: (
-    move: MintMove,
-    options?: EstimateOptions,
-  ) => Promise<EstimateMintMoveOutcome>;
-  /** Moves from `move.sourceMint` as given, the spelling its estimate priced. */
-  readonly moveMintFunds: (
-    move: MintMove,
-    options?: MoveOptions,
-  ) => Promise<MoveMintFundsOutcome>;
-  /**
-   * Moves exactly the confirmed source, target and amount, or nothing and
-   * `Changed` once current balances and settings no longer allow or need it.
-   */
-  readonly moveConfirmedMintFunds: (
-    move: ConfirmedMintMove,
-    options?: MoveOptions,
-  ) => Promise<MoveConfirmedMintFundsOutcome>;
-  /** Sweeps the largest other mint into the default mint, on the user's confirmation. */
-  readonly meltToDefaultMint: (
-    options?: MoveOptions,
-  ) => Promise<MeltToDefaultMintOutcome>;
-}
-
-const describeError = (error: unknown): string =>
-  describeTaggedCashuError(error) ?? getUnknownErrorMessage(error, "unknown");
-
-/**
- * The move that sweeps the largest other mint into the default mint, over
- * balances keyed by the app's mint spelling.
- */
+  | { readonly _tag: "Estimated"; readonly estimate: L.AutoswapEstimate }
+  | { readonly _tag: "Insufficient" | "Failed"; readonly detail: string }
+  | { readonly _tag: "Unavailable" };
+type MoveOpts = { readonly onStarted?: () => void };
 export const planDefaultMintMove = (
-  perMint: ReadonlyArray<{ readonly mint: string; readonly amount: number }>,
+  perMint: readonly { readonly mint: string; readonly amount: number }[],
   defaultMint: string | null,
   mainMintUrl: string,
-): MintMovePlan | null => {
+): L.MintMovePlan | null => {
   const toMint = toMintUrl(defaultMint ?? mainMintUrl);
   if (toMint === null) return null;
-  const balances = new Map<MintUrl, number>();
+  const bal = new Map<L.MintUrl, number>();
   for (const { amount, mint } of perMint) {
-    const key = toMintUrl(mint);
-    if (key !== null) balances.set(key, (balances.get(key) ?? 0) + amount);
+    const k = toMintUrl(mint);
+    if (k !== null) bal.set(k, (bal.get(k) ?? 0) + amount);
   }
-  return planMintMove({
+  return L.planMintMove({
     toMint,
-    balances: Array.from(balances, ([mint, amount]) => ({ mint, amount })),
+    balances: Array.from(bal, ([mint, amount]) => ({ mint, amount })),
   });
 };
-
-const balanceAt = (balances: WalletBalances, mint: string): number =>
-  balances.perMint
-    .filter((entry) => normalizeMintUrl(entry.mint) === normalizeMintUrl(mint))
-    .reduce((sum, entry) => sum + entry.amount, 0);
-
-/** Whether `current` balances and the default mint still allow and call for the confirmed move. */
-export const isStillConfirmable = (
-  move: ConfirmedMintMove,
-  current: WalletBalances,
+const isStillConfirmable = (
+  m: ConfirmedMintMove,
+  cur: L.WalletBalances,
   defaultMint: string | null,
   mainMintUrl: string,
-): boolean => {
-  const balance = balanceAt(current, move.sourceMint);
+) => {
+  const bal = cur.perMint
+    .filter((e) => normalizeMintUrl(e.mint) === normalizeMintUrl(m.sourceMint))
+    .reduce((s, e) => s + e.amount, 0);
   const fits =
-    move.maxFromSource >= move.sourceBalance
-      ? balance === move.sourceBalance
-      : balance >=
-        (move.sweep === true ? move.sourceBalance : move.maxFromSource);
+    m.maxFromSource >= m.sourceBalance
+      ? bal === m.sourceBalance
+      : bal >= (m.sweep === true ? m.sourceBalance : m.maxFromSource);
   if (!fits) return false;
-  if (move.targetBalance === undefined) return true;
-  const plan = planDefaultMintMove(current.perMint, defaultMint, mainMintUrl);
+  if (m.targetBalance === undefined) return true;
+  const p = planDefaultMintMove(cur.perMint, defaultMint, mainMintUrl);
   return (
-    plan !== null &&
-    plan.fromMint === toMintUrl(move.sourceMint) &&
-    plan.toMint === toMintUrl(move.targetMint) &&
-    plan.sourceBalance === move.sourceBalance &&
-    plan.targetBalance === move.targetBalance
+    p !== null &&
+    p.fromMint === toMintUrl(m.sourceMint) &&
+    p.toMint === toMintUrl(m.targetMint) &&
+    p.sourceBalance === m.sourceBalance &&
+    p.targetBalance === m.targetBalance
   );
 };
-
-export const makeMoveFundsCommands = ({
-  allowTestMints,
-  defaultMint,
-  linkshu,
-  mainMintUrl,
-  ops,
-  rememberSeenMint,
-}: {
-  readonly allowTestMints: boolean;
-  readonly defaultMint: string | null;
-  readonly mainMintUrl: string;
-  readonly linkshu: Pick<
-    LinkshuCommands,
-    | "autoswapCashu"
-    | "estimateAutoswapCashu"
-    | "readWalletBalances"
-    | "resolveAutoswapSource"
-  >;
-  readonly ops: Pick<WalletOps, "runExclusiveTask">;
-  readonly rememberSeenMint: (mint: string) => void;
-}): MoveFundsCommands => {
-  /**
-   * `PaymentFailed` at the target means the melt paid and only the claim is
-   * left; `InsufficientFunds` and `MaxTotalExceeded` moved nothing.
-   */
+export const makeMoveFundsCommands = (
+  d: Readonly<{
+    allowTestMints: boolean;
+    defaultMint: string | null;
+    mainMintUrl: string;
+    linkshu: Pick<
+      LinkshuCommands,
+      | "autoswapCashu"
+      | "estimateAutoswapCashu"
+      | "readWalletBalances"
+      | "resolveAutoswapSource"
+    >;
+    ops: Pick<WalletOps, "runExclusiveTask">;
+    rememberSeenMint: (mint: string) => void;
+  }>,
+) => {
+  const { linkshu: ls, ops } = d;
+  const visBal = async () =>
+    visibleWalletBalances(await ls.readWalletBalances(), d.allowTestMints);
   const claimAttempt = async (
     move: MintMove & { readonly maxFromSourceSat?: number },
-  ): Promise<
-    | { readonly _tag: "Moved"; readonly receipt: AutoswapReceipt }
-    | { readonly _tag: "ClaimPending" }
-    | { readonly _tag: "Insufficient"; readonly detail: string }
-    | { readonly _tag: "Failed"; readonly detail: string }
-  > => {
+  ) => {
     try {
-      rememberSeenMint(move.targetMint);
-      const outcome = await linkshu.autoswapCashu(move);
-      if (Result.isSuccess(outcome))
-        return { _tag: "Moved", receipt: outcome.success };
-      const error = outcome.failure;
+      d.rememberSeenMint(move.targetMint);
+      const o = await ls.autoswapCashu(move);
+      if (Result.isSuccess(o))
+        return { _tag: "Moved", receipt: o.success } as const;
+      const e = o.failure;
       if (
-        error._tag === "PaymentFailed" &&
-        normalizeMintUrl(error.mint) === normalizeMintUrl(move.targetMint)
+        e._tag === "PaymentFailed" &&
+        normalizeMintUrl(e.mint) === normalizeMintUrl(move.targetMint)
       )
-        return { _tag: "ClaimPending" };
-      if (
-        error._tag === "InsufficientFunds" ||
-        error._tag === "MaxTotalExceeded"
-      )
-        return { _tag: "Insufficient", detail: describeError(error) };
-      return { _tag: "Failed", detail: describeError(error) };
-    } catch (error) {
-      return { _tag: "Failed", detail: describeError(error) };
+        return tag("ClaimPending");
+      const detail = errOf(e);
+      return e._tag === "InsufficientFunds" || e._tag === "MaxTotalExceeded"
+        ? ({ _tag: "Insufficient", detail } as const)
+        : ({ _tag: "Failed", detail } as const);
+    } catch (e) {
+      return { _tag: "Failed", detail: errOf(e) } as const;
     }
   };
-
-  const claim = async (move: MintMove) => {
-    const outcome = await claimAttempt(move);
-    return outcome._tag === "Insufficient"
-      ? ({ _tag: "Failed", detail: outcome.detail } as const)
-      : outcome;
+  const claim = async (m: MintMove) => {
+    const o = await claimAttempt(m);
+    return o._tag === "Insufficient"
+      ? ({ _tag: "Failed", detail: o.detail } as const)
+      : o;
   };
-
+  const resolveSrc = async (mint: string) => {
+    try {
+      return Result.succeed(await ls.resolveAutoswapSource(mint));
+    } catch (e) {
+      return Result.fail({ _tag: "Failed", detail: errOf(e) } as const);
+    }
+  };
   return {
-    estimateMintMove: async (move, options) => {
+    estimateMintMove: async (
+      move: MintMove,
+      opts?: { readonly exact?: boolean },
+    ): Promise<EstimateMintMoveOutcome> => {
       try {
-        const outcome = await linkshu.estimateAutoswapCashu({
+        const o = await ls.estimateAutoswapCashu({
           ...move,
-          ...options,
-          sourceMint: await linkshu.resolveAutoswapSource(move.sourceMint),
+          ...opts,
+          sourceMint: await ls.resolveAutoswapSource(move.sourceMint),
         });
-        if (Result.isSuccess(outcome))
-          return { _tag: "Estimated", estimate: outcome.success };
+        if (Result.isSuccess(o))
+          return { _tag: "Estimated", estimate: o.success };
         return {
           _tag:
-            outcome.failure._tag === "InsufficientFunds"
-              ? "Insufficient"
-              : "Failed",
-          detail: describeError(outcome.failure),
+            o.failure._tag === "InsufficientFunds" ? "Insufficient" : "Failed",
+          detail: errOf(o.failure),
         };
-      } catch (error) {
-        return { _tag: "Failed", detail: describeError(error) };
+      } catch (e) {
+        return { _tag: "Failed", detail: errOf(e) };
       }
     },
-    moveMintFunds: async (move, options) => {
-      const moved = await ops.runExclusiveTask(() => {
-        options?.onStarted?.();
-        return claim(move);
-      });
-      return Option.getOrElse(moved, () => ({ _tag: "Busy" }) as const);
-    },
-    moveConfirmedMintFunds: async (move, options) => {
-      const visibleBalances = async () =>
-        visibleWalletBalances(
-          await linkshu.readWalletBalances(),
-          allowTestMints,
-        );
-      const moved = await ops.runExclusiveTask(
-        async (): Promise<MoveConfirmedMintFundsOutcome> => {
-          const current = await visibleBalances();
-          if (!isStillConfirmable(move, current, defaultMint, mainMintUrl))
-            return { _tag: "Changed", balances: current };
-          options?.onStarted?.();
-          let sourceMint: string;
-          try {
-            sourceMint = await linkshu.resolveAutoswapSource(move.sourceMint);
-          } catch (error) {
-            return { _tag: "Failed", detail: describeError(error) };
-          }
-          const outcome = await claimAttempt({
-            sourceMint,
-            targetMint: move.targetMint,
-            maxFromSourceSat: move.maxFromSource,
-            ...(move.amountSat === undefined
-              ? {}
-              : { amountSat: move.amountSat }),
-          });
-          return outcome._tag === "Insufficient"
-            ? { _tag: "Changed", balances: await visibleBalances() }
-            : outcome;
-        },
-      );
-      return Option.getOrElse(moved, () => ({ _tag: "Busy" }) as const);
-    },
-    meltToDefaultMint: async (options) => {
-      const targetMint = normalizeMintUrl(defaultMint ?? mainMintUrl);
-      if (!targetMint) return { _tag: "InvalidTarget" };
-      const balances = visibleWalletBalances(
-        await linkshu.readWalletBalances(),
-        allowTestMints,
-      );
+    moveMintFunds: (move: MintMove, opts?: MoveOpts): Promise<MoveOutcome> =>
+      runExcl(ops, () => (opts?.onStarted?.(), claim(move))),
+    moveConfirmedMintFunds: (
+      move: ConfirmedMintMove,
+      opts?: MoveOpts,
+    ): Promise<MoveConfirmedMintFundsOutcome> =>
+      runExcl(ops, async () => {
+        const cur = await visBal();
+        if (!isStillConfirmable(move, cur, d.defaultMint, d.mainMintUrl))
+          return { _tag: "Changed", balances: cur } as const;
+        opts?.onStarted?.();
+        const src = await resolveSrc(move.sourceMint);
+        if (Result.isFailure(src)) return src.failure;
+        const o = await claimAttempt({
+          sourceMint: src.success,
+          targetMint: move.targetMint,
+          maxFromSourceSat: move.maxFromSource,
+          ...(move.amountSat === undefined
+            ? {}
+            : { amountSat: move.amountSat }),
+        });
+        return o._tag === "Insufficient"
+          ? ({ _tag: "Changed", balances: await visBal() } as const)
+          : o;
+      }),
+    meltToDefaultMint: async (opts?: MoveOpts) => {
+      const targetMint = normalizeMintUrl(d.defaultMint ?? d.mainMintUrl);
+      if (!targetMint) return tag("InvalidTarget");
       const plan = planDefaultMintMove(
-        balances.perMint,
-        defaultMint,
-        mainMintUrl,
+        (await visBal()).perMint,
+        d.defaultMint,
+        d.mainMintUrl,
       );
-      if (plan === null) return { _tag: "Unavailable" };
-      const melted = await ops.runExclusiveTask(
-        async (): Promise<MeltToDefaultMintOutcome> => {
-          options?.onStarted?.();
-          let sourceMint: string;
-          try {
-            sourceMint = await linkshu.resolveAutoswapSource(plan.fromMint);
-          } catch (error) {
-            return { _tag: "Failed", detail: describeError(error) };
-          }
-          const outcome = await claim({ sourceMint, targetMint });
-          switch (outcome._tag) {
-            case "Moved":
-              return {
-                _tag: "Moved",
-                movedAmount: outcome.receipt.movedAmount,
-                targetMint,
-              };
-            case "ClaimPending":
-              return { _tag: "ClaimPending", amount: plan.sourceBalance };
-            case "Failed":
-              return outcome;
-          }
-        },
-      );
-      return Option.getOrElse(melted, () => ({ _tag: "Busy" }) as const);
+      if (plan === null) return tag("Unavailable");
+      return runExcl(ops, async () => {
+        opts?.onStarted?.();
+        const src = await resolveSrc(plan.fromMint);
+        if (Result.isFailure(src)) return src.failure;
+        const o = await claim({ sourceMint: src.success, targetMint });
+        return o._tag === "Moved"
+          ? ({
+              _tag: "Moved",
+              movedAmount: o.receipt.movedAmount,
+              targetMint,
+            } as const)
+          : o._tag === "ClaimPending"
+            ? ({ _tag: "ClaimPending", amount: plan.sourceBalance } as const)
+            : o;
+      });
     },
   };
 };
-
-/** Moving funds between mints over the current linkshu runtime. */
-export const moveFundsCommandsAtom = Atom.readable((get) =>
-  AsyncResult.map(
-    AsyncResult.all({
-      linkshu: get(linkshuCommandsAtom),
-      storage: get(ownerStorageAtom),
+export const moveFundsCommandsAtom = mapAsync2(
+  linkshuCommandsAtom,
+  ownerStorageAtom,
+  (linkshu, storage, get) =>
+    makeMoveFundsCommands({
+      allowTestMints: get(allowTestMintsAtom),
+      defaultMint: get(defaultMintAtom),
+      linkshu,
+      mainMintUrl: get(platformAtom).config.mainMintUrl,
+      ops: get(walletOpsAtom),
+      rememberSeenMint: storage.rememberSeenMint,
     }),
-    ({ linkshu, storage }) =>
-      makeMoveFundsCommands({
-        allowTestMints: get(allowTestMintsAtom),
-        defaultMint: get(defaultMintAtom),
-        linkshu,
-        mainMintUrl: get(platformAtom).config.mainMintUrl,
-        ops: get(walletOpsAtom),
-        rememberSeenMint: storage.rememberSeenMint,
-      }),
-  ),
 );

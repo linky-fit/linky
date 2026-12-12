@@ -1,93 +1,65 @@
-import {
-  NonNegativeAmount,
-  Tokens,
-  WalletBalances,
-  type OperationId,
-  type StoredOperation,
-  type StoredProof,
-  type TokenTransfer,
-} from "@linky-fit/linkshu";
+import * as L from "@linky-fit/linkshu";
 import { Cause, Effect } from "effect";
 import { Atom } from "effect/reactivity";
 import { pendingTokenTransfers } from "../../lib/pendingTokenTransfers";
 import { changesAtom } from "../session/live";
 import { walletRepositoryAtom } from "../session/store";
 import { linkshuRuntimeAtom } from "./runtime";
-
-export interface LinkshuReadModel {
-  readonly balances: WalletBalances;
-  /** The working set: every proof not yet spent. */
-  readonly unspentProofs: ReadonlyArray<StoredProof>;
-  readonly operations: ReadonlyArray<StoredOperation>;
-  readonly transfers: ReadonlyArray<TokenTransfer>;
-}
-
-export const emptyReadModel: LinkshuReadModel = {
-  balances: new WalletBalances({
-    total: NonNegativeAmount.make(0),
-    spendable: NonNegativeAmount.make(0),
+export const emptyReadModel: {
+  readonly balances: L.WalletBalances;
+  readonly unspentProofs: ReadonlyArray<L.StoredProof>;
+  readonly operations: ReadonlyArray<L.StoredOperation>;
+  readonly transfers: ReadonlyArray<L.TokenTransfer>;
+} = {
+  balances: new L.WalletBalances({
+    total: L.NonNegativeAmount.make(0),
+    spendable: L.NonNegativeAmount.make(0),
     perMint: [],
   }),
   unspentProofs: [],
   operations: [],
   transfers: [],
 };
-
-const walletChangesAtom = changesAtom(
-  walletRepositoryAtom,
-  (wallet) => wallet.subscribe,
-);
-
-/** Spent-only changes too, which the unspent subscription above misses. */
-const operationChangesAtom = Atom.family((operationId: OperationId) =>
+const walletChangesAtom = changesAtom(walletRepositoryAtom, (w) => w.subscribe);
+const opChangesAtom = Atom.family((id: L.OperationId) =>
   changesAtom(
     walletRepositoryAtom,
-    (wallet) => (listener) =>
-      wallet.subscribeOperations([operationId], listener),
+    (w) => (fn) => w.subscribeOperations([id], fn),
   ),
 );
-
-const warnOnFailure = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  effect.pipe(
-    Effect.tapCause((cause) =>
-      Cause.hasInterruptsOnly(cause)
+const warn = <A, E, R>(eff: Effect.Effect<A, E, R>) =>
+  eff.pipe(
+    Effect.tapCause((c) =>
+      Cause.hasInterruptsOnly(c)
         ? Effect.void
         : Effect.sync(() =>
-            console.warn("[linky] linkshu wallet read failed", cause),
+            console.warn("[linky] linkshu wallet read failed", c),
           ),
     ),
   );
-
-/** The wallet inventory through linkshu `Tokens`, re-read whenever the wallet repository reports a change. */
 export const walletReadModelAtom = Atom.keepAlive(
   linkshuRuntimeAtom.atom((get) =>
     Effect.gen(function* () {
       get(walletChangesAtom);
-      return yield* (yield* Tokens).snapshot;
-    }).pipe(warnOnFailure),
+      return yield* (yield* L.Tokens).snapshot;
+    }).pipe(warn),
   ),
 );
-
-/** One operation's proofs, spent ones included, for the screen showing it. */
-export const operationProofsAtom = Atom.family((operationId: OperationId) =>
+export const operationProofsAtom = Atom.family((id: L.OperationId) =>
   linkshuRuntimeAtom.atom((get) =>
     Effect.gen(function* () {
-      get(operationChangesAtom(operationId));
-      return yield* (yield* Tokens).proofsOf(operationId);
-    }).pipe(warnOnFailure),
+      get(opChangesAtom(id));
+      return yield* (yield* L.Tokens).proofsOf(id);
+    }).pipe(warn),
   ),
 );
-
-/** The spent proofs of the sends the tokens screen lists, which the working set leaves out. */
 export const pendingSendsSpentProofsAtom = linkshuRuntimeAtom.atom((get) =>
   Effect.gen(function* () {
     const model = yield* get.result(walletReadModelAtom);
-    const tokens = yield* Tokens;
+    const tokens = yield* L.Tokens;
     const sends = pendingTokenTransfers(model.transfers, model.unspentProofs);
-    for (const send of sends) get(operationChangesAtom(send.id));
-    const linked = yield* Effect.forEach(sends, (send) =>
-      tokens.proofsOf(send.id),
-    );
-    return linked.flat().filter((proof) => proof.state === "spent");
-  }).pipe(warnOnFailure),
+    for (const s of sends) get(opChangesAtom(s.id));
+    const linked = yield* Effect.forEach(sends, (s) => tokens.proofsOf(s.id));
+    return linked.flat().filter((p) => p.state === "spent");
+  }).pipe(warn),
 );

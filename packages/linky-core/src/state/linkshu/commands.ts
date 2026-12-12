@@ -1,86 +1,4 @@
-import {
-  Autoswap,
-  AutoswapDraft,
-  Envelope,
-  EnvelopeMeltDraft,
-  EnvelopeOpenDraft,
-  EnvelopeRef,
-  EnvelopeSendDraft,
-  FeeProbe,
-  FeeProbeDraft,
-  Melt,
-  MeltDraft,
-  Mints,
-  MintUnreachable,
-  MintUrl,
-  OperationId,
-  PaidQuoteDraft,
-  Receive,
-  ReceiveDraft,
-  Restore,
-  RestoreDraft,
-  SendDraft,
-  Send,
-  Tokens,
-  Topup,
-  TopupDraft,
-  Validation,
-} from "@linky-fit/linkshu";
-import type {
-  Amount,
-  AutoswapClaimResult,
-  AutoswapError,
-  AutoswapEstimate,
-  AutoswapEstimateError,
-  AutoswapReceipt,
-  CounterLockTimeout,
-  DeferredReceiveResult,
-  EnvelopeMeltError,
-  EnvelopeOpened,
-  EnvelopeOpenError,
-  EnvelopeReleased,
-  EnvelopeReleaseError,
-  EnvelopeSendError,
-  EnvelopeState,
-  EnvelopeStateError,
-  EnvelopeToken,
-  FeeProbeError,
-  ImportProofDraft,
-  InvalidTransferTransition,
-  IssuedClaimReport,
-  LegacyIngestReport,
-  LegacyTokenRow,
-  LightningFeeProbeResult,
-  MeltCost,
-  MeltError,
-  MeltReceipt,
-  MeltResumeResult,
-  MintInfo,
-  MintRejected,
-  NewOperation,
-  P2pkPubkey,
-  OperationNotFound,
-  ProofStateSnapshot,
-  QuoteId,
-  ReceiveError,
-  ReceiveReceipt,
-  ReceiveUnlockOptions,
-  ReclaimReport,
-  RestoreReport,
-  RestoreProgress,
-  SendError,
-  StoredOperation,
-  SendReceipt,
-  TopupAdoptError,
-  TopupError,
-  TopupHandle,
-  TopupQuote,
-  TopupLockingOptions,
-  TopupReceipt,
-  TransferCheckResult,
-  ValidationReport,
-  WalletBalances,
-} from "@linky-fit/linkshu";
+import * as L from "@linky-fit/linkshu";
 import { Effect, Result, Schema, Scope } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { storedMintSpelling } from "../../lib/mintSpelling";
@@ -91,537 +9,194 @@ import {
   WalletScope,
   type LinkshuEnv,
 } from "./runtime";
-
-/**
- * linkshu Receive; resolves with the typed outcome, only defects reject.
- * `automatic` when the app, not the user, started it.
- */
-export type ReceiveCashuToken = (
-  text: string,
-  options?: { readonly automatic?: boolean },
-) => Promise<Result.Result<ReceiveReceipt, ReceiveError>>;
-
-interface SendCashuTokenArgs {
-  readonly amountSat: number;
-  /** The token's memo (NUT-00), shown to whoever receives it. */
-  readonly memo?: string | null;
-  readonly mint: string;
-  /** `issued` for QR/share (claim-watched), `pending` for messenger sends. */
-  readonly produceAs: "issued" | "pending";
-  /** NUT-11 key the sent proofs are locked to. */
-  readonly lockTo?: P2pkPubkey | null;
-  /** Adds the recipient's redemption fee, so it nets `amountSat` (NUT-18). */
-  readonly includeRecipientFee?: boolean;
-}
-
-/** linkshu Send; invalid mint/amount input and defects reject. */
-export type SendCashuToken = (
-  args: SendCashuTokenArgs,
-) => Promise<Result.Result<SendReceipt, SendError>>;
-
-interface QuoteCashuMeltArgs {
+export interface MeltCashuInvoiceArgs {
   readonly invoice: string;
   readonly mint: string;
-  /** The amount to pay an amountless invoice with; never given for an invoice with its own amount. */
   readonly amountSat?: number | undefined;
-}
-
-export interface MeltCashuInvoiceArgs extends QuoteCashuMeltArgs {
-  /** The quote the user confirmed and its `MeltCost.maxTotal`; without it the melt requests a fresh quote. */
   readonly confirmed?:
-    | { readonly quoteId: QuoteId; readonly maxTotal: Amount }
+    | { readonly quoteId: L.QuoteId; readonly maxTotal: L.Amount }
     | undefined;
 }
-
-/** linkshu Melt; invalid mint/invoice input and defects reject. */
-export type MeltCashuInvoice = (
-  args: MeltCashuInvoiceArgs,
-) => Promise<Result.Result<MeltReceipt, MeltError>>;
-
-/** linkshu `Melt.quote` then `Melt.cost`: the most paying the invoice from `mint` can take; nothing moves. */
-export type QuoteCashuMelt = (
-  args: QuoteCashuMeltArgs,
-) => Promise<Result.Result<MeltCost, MeltError>>;
-
 export interface CashuEnvelopeRef {
   readonly mint: string;
   readonly key: string;
 }
-
-/**
- * linkshu `Envelope` and `Melt.meltEnvelope`; invalid mint/key input and
- * defects reject.
- */
-export interface CashuEnvelopes {
-  readonly open: (
-    args: CashuEnvelopeRef & { readonly amountSat: number },
-  ) => Promise<Result.Result<EnvelopeOpened, EnvelopeOpenError>>;
-  readonly state: (
-    ref: CashuEnvelopeRef,
-  ) => Promise<Result.Result<EnvelopeState, EnvelopeStateError>>;
-  readonly send: (
-    args: CashuEnvelopeRef & { readonly memo: string | null },
-  ) => Promise<Result.Result<EnvelopeToken, EnvelopeSendError>>;
-  readonly melt: (
-    args: CashuEnvelopeRef & { readonly invoice: string },
-  ) => Promise<Result.Result<MeltReceipt, EnvelopeMeltError>>;
-  readonly release: (
-    ref: CashuEnvelopeRef,
-  ) => Promise<Result.Result<EnvelopeReleased, EnvelopeReleaseError>>;
-}
-
-/** Retries tokens kept for an unreachable mint (linkshu `Receive.resumeDeferred`). */
-export type ResumeDeferredCashuReceives = () => Promise<
-  ReadonlyArray<DeferredReceiveResult>
->;
-
-/** Settles persisted unsettled melts (linkshu `Melt.resumePending`). */
-export type ResumePendingCashuMelts = () => Promise<
-  ReadonlyArray<MeltResumeResult>
->;
-
-interface ProbeLightningFeeArgs {
-  readonly mint: string;
-  /** A different, Lightning-backed mint that issues the probe invoice. */
-  readonly probeMint: string;
-}
-
-/** linkshu FeeProbe; invalid mint input and defects reject. */
-export type ProbeLightningFee = (
-  args: ProbeLightningFeeArgs,
-) => Promise<Result.Result<LightningFeeProbeResult, FeeProbeError>>;
-
-/**
- * linkshu `Mints.fetchInfo`, given up after 8 s; the mint stays out of the
- * wallet's known mints. Invalid mint input and defects reject.
- */
-export type FetchMintInfo = (
-  mint: string,
-) => Promise<Result.Result<MintInfo, MintUnreachable | MintRejected>>;
-
-/**
- * Preloads a mint's wallet instance into the current runtime via `Mints.info`
- * so the first payment skips keyset/key fetches. Never rejects; warmed mints
- * stay cached for this runtime so repeat calls are no-ops.
- */
-export type WarmCashuMint = (mint: string) => Promise<void>;
-
-interface StartCashuTopupArgs {
-  readonly amountSat: number;
-  /** The invoice's bolt11 description, when the mint supports one. */
-  readonly description?: string | null;
-  readonly mint: string;
-}
-
-/**
- * A running topup: `quote` carries the invoice to display immediately;
- * `completion` resolves with the typed outcome. It rejects only when the
- * runtime shuts down mid-flight — the persisted quote then resumes on the
- * next launch.
- */
 export interface CashuTopupHandle {
-  readonly quote: TopupQuote;
-  readonly completion: Promise<Result.Result<TopupReceipt, TopupError>>;
+  readonly quote: L.TopupQuote;
+  readonly completion: Promise<Result.Result<L.TopupReceipt, L.TopupError>>;
 }
-
-/** linkshu Topup start; invalid mint/amount input and defects reject. */
-export type StartCashuTopup = (
-  args: StartCashuTopupArgs,
-) => Promise<Result.Result<CashuTopupHandle, MintUnreachable | MintRejected>>;
-
-/** Re-attaches every persisted pending topup (linkshu `Topup.resumePending`). */
-export type ResumePendingCashuTopups = () => Promise<
-  ReadonlyArray<CashuTopupHandle>
->;
-
-export interface AdoptPaidCashuQuoteArgs {
-  readonly mint: string;
-  readonly quoteId: string;
-  readonly amountSat: number;
-  readonly invoice: string;
-  readonly expiresAt: number | null;
-  readonly locked: boolean;
-}
-
-/**
- * linkshu `Topup.adopt`: mints a quote a lightning-address server created
- * and reports paid. Invalid input and defects reject.
- */
-export type AdoptPaidCashuQuote = (
-  args: AdoptPaidCashuQuoteArgs,
-) => Promise<Result.Result<TopupReceipt, TopupAdoptError>>;
-
-interface AutoswapCashuArgs {
+type SwapArgs = {
   readonly sourceMint: string;
   readonly targetMint: string;
-  /** What the target mint issues; omitted sweeps the whole source balance. */
   readonly amountSat?: number;
-}
-
-interface AutoswapCashuClaimArgs extends AutoswapCashuArgs {
-  /** linkshu `AutoswapDraft.maxFromSource`: the most the source may give. */
   readonly maxFromSourceSat?: number;
-}
-
-/**
- * The spelling linkshu holds a mint's funds under. A move resolves it once
- * and hands the same source to the estimate and the claim.
- */
-export type ResolveAutoswapSource = (mint: string) => Promise<string>;
-
-/** linkshu Autoswap claim; invalid mint/amount input and defects reject. */
-export type AutoswapCashu = (
-  args: AutoswapCashuClaimArgs,
-) => Promise<Result.Result<AutoswapReceipt, AutoswapError>>;
-
-interface EstimateAutoswapCashuArgs extends AutoswapCashuArgs {
-  /** linkshu `AutoswapEstimateOptions.exact`: the estimate a claim with `maxFromSourceSat` is held to. */
-  readonly exact?: boolean;
-}
-
-/**
- * linkshu Autoswap estimate; pays nothing. Without `amountSat` it prices the
- * sweep's first attempt, or exact, the largest amount whose fees fit.
- * Invalid input and defects reject.
- */
-export type EstimateAutoswapCashu = (
-  args: EstimateAutoswapCashuArgs,
-) => Promise<Result.Result<AutoswapEstimate, AutoswapEstimateError>>;
-
-/** Drains persisted pending claims (linkshu `Autoswap.resumePendingClaims`). */
-export type ResumePendingCashuAutoswapClaims = () => Promise<
-  ReadonlyArray<AutoswapClaimResult>
->;
-
-/** The wallet's balances as stored now (`Tokens.balances`), test mints included. */
-export type ReadWalletBalances = () => Promise<WalletBalances>;
-
-/** The stored melts that paid or tried to pay `invoice`, read from the store now. */
-export type ReadCashuMeltOperations = (
-  invoice: string,
-) => Promise<ReadonlyArray<StoredOperation>>;
-
-/** The stored topup operation of a mint's quote, in any status; null when none. */
-export type ReadCashuTopupOperation = (
-  mint: string,
-  quoteId: string,
-) => Promise<StoredOperation | null>;
-
-/** Read-only mint status of every unspent proof, for the Tokens page. */
-export type InspectCashuProofStates = () => Promise<
-  ReadonlyArray<ProofStateSnapshot>
->;
-
-/** linkshu `Validation.checkAll` over the inventory; only defects reject. */
-export type CheckAllCashuTokens = () => Promise<ValidationReport>;
-
-/** NUT-07 check of one transfer (linkshu `Validation.checkTransfer`). */
-export type CheckCashuTransfer = (
-  operationId: string,
-) => Promise<Result.Result<TransferCheckResult, OperationNotFound>>;
-
-/** Scan the given mints and swap only newly discovered proofs. */
-export type RestoreCashuTokens = (
-  mints: ReadonlyArray<string>,
-  onProgress?: (progress: RestoreProgress) => void,
-) => Promise<{ restore: RestoreReport; reclaim: ReclaimReport }>;
-
-export type ReclaimCashuTokens = (mints?: ReadonlyArray<string>) => Promise<{
-  restore: RestoreReport | null;
-  reclaim: ReclaimReport;
-}>;
-
-type TransferTransitionError = OperationNotFound | InvalidTransferTransition;
-
-/**
- * Lifecycle operations over stored transfers, keyed by the operation id
- * linkshu reports (`String(CashuOperationId)`). Only typed failures come
- * back as Left; defects reject.
- */
-export interface CashuTransferLifecycle {
-  /** Reclaims only this transfer's remaining handed-out proofs, including delivered sends. */
-  readonly reclaim: (operationId: string) => Promise<ReclaimReport>;
-  readonly checkIssuedClaims: () => Promise<IssuedClaimReport>;
-  /**
-   * Closes a transfer the caller has nothing left to do about (a `pending`
-   * messenger send once the message is confirmed published). Not a refund:
-   * the handed-over encoding stays valid for its recipient.
-   */
-  readonly forget: (
-    operationId: string,
-  ) => Promise<
-    Result.Result<void, TransferTransitionError | CounterLockTimeout>
-  >;
-  /** Restores backup proofs as-is; returns how many were new. */
-  readonly importProofs: (
-    drafts: ReadonlyArray<ImportProofDraft>,
-  ) => Promise<number>;
-  /** Restores a backup operation as-is. */
-  readonly importOperation: (draft: NewOperation) => Promise<OperationId>;
-  /** Ingests token rows of a pre-inventory backup, like the legacy table. */
-  readonly importLegacyRows: (
-    rows: ReadonlyArray<LegacyTokenRow>,
-  ) => Promise<LegacyIngestReport>;
-  readonly markExternalized: (
-    operationId: string,
-  ) => Promise<Result.Result<void, TransferTransitionError>>;
-  readonly markIssued: (
-    operationId: string,
-  ) => Promise<Result.Result<void, TransferTransitionError>>;
-  /** Re-receives a handed-out token, or retries a failed receive. */
-  readonly returnToWallet: (
-    operationId: string,
-  ) => Promise<
-    Result.Result<ReceiveReceipt, ReceiveError | TransferTransitionError>
-  >;
-}
-
-const decodeAutoswapDraft = Schema.decodeUnknownSync(AutoswapDraft);
-const decodeSendDraft = Schema.decodeUnknownSync(SendDraft);
-const decodeMeltDraft = Schema.decodeUnknownSync(MeltDraft);
-const decodeFeeProbeDraft = Schema.decodeUnknownSync(FeeProbeDraft);
-const decodeRestoreDraft = Schema.decodeUnknownSync(RestoreDraft);
-const decodeTopupDraft = Schema.decodeUnknownSync(TopupDraft);
-const decodePaidQuoteDraft = Schema.decodeUnknownSync(PaidQuoteDraft);
-const decodeEnvelopeRef = Schema.decodeUnknownSync(EnvelopeRef);
-const decodeMintUrl = Schema.decodeUnknownSync(MintUrl);
-const decodeMintUrlOption = Schema.decodeUnknownOption(MintUrl);
-const decodeEnvelopeOpenDraft = Schema.decodeUnknownSync(EnvelopeOpenDraft);
-const decodeEnvelopeMeltDraft = Schema.decodeUnknownSync(EnvelopeMeltDraft);
-const decodeEnvelopeSendDraft = Schema.decodeUnknownSync(EnvelopeSendDraft);
-
-/** `mint` as the spelling linkshu stored its funds under (`storedMintSpelling`). */
+};
+const dec = Schema.decodeUnknownSync;
+const decMintOpt = Schema.decodeUnknownOption(L.MintUrl);
+const opId = L.OperationId.make;
+const isHanded = (p: L.StoredProof) =>
+  p.state === "handedOut" || p.state === "externalized";
 export const storedSourceMint = (mint: string) =>
   Effect.map(
-    Effect.flatMap(Tokens, (tokens) => tokens.balances),
+    Effect.flatMap(L.Tokens, (t) => t.balances),
     ({ perMint }) => storedMintSpelling(perMint, mint),
   );
-
-/**
- * Runs an operation on the linkshu runtime, detached from whoever called it:
- * concurrent calls each get their own outcome, and nothing a screen does
- * (unmounting included) interrupts one.
- */
-type LinkshuRun = <A, E>(
-  operation: Effect.Effect<A, E, LinkshuEnv>,
-) => Promise<A>;
-
-/** The wallet operations the app runs, as promises over `run`. */
-const makeLinkshuCommands = (run: LinkshuRun) => {
-  const runResult = <A, E>(
-    effect: Effect.Effect<A, E, LinkshuEnv>,
-  ): Promise<Result.Result<A, E>> => run(Effect.result(effect));
-  const withTopup = <A, E>(
+type Run = <A, E>(op: Effect.Effect<A, E, LinkshuEnv>) => Promise<A>;
+const makeLinkshuCommands = (run: Run) => {
+  const runRes = <A, E>(e: Effect.Effect<A, E, LinkshuEnv>) =>
+    run(Effect.result(e));
+  const svc = <S, A, E>(
+    tag: Effect.Effect<S, never, LinkshuEnv>,
+    fn: (s: S) => Effect.Effect<A, E>,
+  ) => run(Effect.flatMap(tag, fn));
+  const res = <S, A, E>(
+    tag: Effect.Effect<S, never, LinkshuEnv>,
+    fn: (s: S) => Effect.Effect<A, E>,
+  ) => runRes(Effect.suspend(() => Effect.flatMap(tag, fn)));
+  const topup = <A, E>(
     use: (
-      topup: Topup["Service"],
-      locking: TopupLockingOptions,
-      pollingScope: Scope.Scope,
+      t: L.Topup["Service"],
+      l: L.TopupLockingOptions,
+      s: Scope.Scope,
     ) => Effect.Effect<A, E>,
   ) =>
     Effect.gen(function* () {
       const { lockingOptions } = yield* NostrKeyOptions;
-      return yield* use(yield* Topup, lockingOptions, yield* WalletScope);
+      return yield* use(yield* L.Topup, lockingOptions, yield* WalletScope);
     });
-  const operationId = (id: string) => OperationId.make(id);
-
-  const toHandle = (handle: TopupHandle): CashuTopupHandle => {
-    const completion = runResult(handle.result);
-    // Rejection means the runtime shut down mid-poll; an unwatched handle
-    // must not surface that as an unhandled rejection.
-    completion.catch(() => {});
-    return { quote: handle.quote, completion };
-  };
-
-  const withUnlockOptions = <A, E, R>(
-    use: (unlockOptions: ReceiveUnlockOptions) => Effect.Effect<A, E, R>,
+  const unlock = <A, E, R>(
+    use: (u: L.ReceiveUnlockOptions) => Effect.Effect<A, E, R>,
   ) =>
     Effect.flatMap(NostrKeyOptions, ({ unlockOptions }) => use(unlockOptions));
-
-  const receiveCashuToken: ReceiveCashuToken = (text, options) =>
-    runResult(
-      withUnlockOptions((unlockOptions) =>
-        Effect.flatMap(Receive, (receive) =>
-          receive.receive(
-            new ReceiveDraft({ text, automatic: options?.automatic === true }),
-            unlockOptions,
+  const toHandle = (h: L.TopupHandle): CashuTopupHandle => {
+    const completion = runRes(h.result);
+    completion.catch(() => {});
+    return { quote: h.quote, completion };
+  };
+  const meltDraft = (a: MeltCashuInvoiceArgs) =>
+    dec(L.MeltDraft)({
+      invoice: a.invoice,
+      mint: a.mint,
+      ...(a.amountSat === undefined ? {} : { amount: a.amountSat }),
+      ...a.confirmed,
+    });
+  const swapDraft = (a: SwapArgs) =>
+    dec(L.AutoswapDraft)({
+      sourceMint: a.sourceMint,
+      targetMint: a.targetMint,
+      ...(a.amountSat === undefined ? {} : { amount: a.amountSat }),
+      ...(a.maxFromSourceSat === undefined
+        ? {}
+        : { maxFromSource: a.maxFromSourceSat }),
+    });
+  const warmed = new Set<string>();
+  const warming = new Map<string, Promise<void>>();
+  return {
+    receiveCashuToken: (
+      text: string,
+      opts?: { readonly automatic?: boolean },
+    ) =>
+      runRes(
+        unlock((u) =>
+          Effect.flatMap(L.Receive, (r) =>
+            r.receive(
+              new L.ReceiveDraft({ text, automatic: opts?.automatic === true }),
+              u,
+            ),
           ),
         ),
       ),
-    );
-
-  const resumeDeferredCashuReceives: ResumeDeferredCashuReceives = () =>
-    run(
-      withUnlockOptions((unlockOptions) =>
-        Effect.flatMap(Receive, (receive) =>
-          receive.resumeDeferred(unlockOptions),
+    resumeDeferredCashuReceives: () =>
+      run(unlock((u) => Effect.flatMap(L.Receive, (r) => r.resumeDeferred(u)))),
+    sendCashuToken: (
+      a: Readonly<{
+        amountSat: number;
+        memo?: string | null;
+        mint: string;
+        produceAs: "issued" | "pending";
+        lockTo?: L.P2pkPubkey | null;
+        includeRecipientFee?: boolean;
+      }>,
+    ) =>
+      res(L.Send, (s) =>
+        s.send(
+          dec(L.SendDraft)({
+            amount: a.amountSat,
+            mint: a.mint,
+            produceAs: a.produceAs,
+            ...(a.memo ? { memo: a.memo } : {}),
+            ...(a.lockTo ? { lockTo: a.lockTo } : {}),
+            ...(a.includeRecipientFee ? { includeRecipientFee: true } : {}),
+          }),
         ),
       ),
-    );
-
-  const sendCashuToken: SendCashuToken = ({
-    amountSat,
-    includeRecipientFee,
-    lockTo,
-    memo,
-    mint,
-    produceAs,
-  }) =>
-    runResult(
-      Effect.suspend(() => {
-        const draft = decodeSendDraft({
-          amount: amountSat,
-          mint,
-          produceAs,
-          ...(memo ? { memo } : {}),
-          ...(lockTo ? { lockTo } : {}),
-          ...(includeRecipientFee ? { includeRecipientFee } : {}),
-        });
-        return Effect.flatMap(Send, (send) => send.send(draft));
-      }),
-    );
-
-  const meltDraft = ({
-    invoice,
-    mint,
-    amountSat,
-    confirmed,
-  }: MeltCashuInvoiceArgs) =>
-    decodeMeltDraft({
-      invoice,
-      mint,
-      ...(amountSat === undefined ? {} : { amount: amountSat }),
-      ...confirmed,
-    });
-
-  const meltCashuInvoice: MeltCashuInvoice = (args) =>
-    runResult(
-      Effect.suspend(() =>
-        Effect.flatMap(Melt, (melt) => melt.melt(meltDraft(args))),
+    meltCashuInvoice: (a: MeltCashuInvoiceArgs) =>
+      res(L.Melt, (m) => m.melt(meltDraft(a))),
+    quoteCashuMelt: (a: Omit<MeltCashuInvoiceArgs, "confirmed">) =>
+      res(L.Melt, (m) =>
+        Effect.flatMap(m.quote(meltDraft(a)), (q) => m.cost(q)),
       ),
-    );
-
-  const quoteCashuMelt: QuoteCashuMelt = (args) =>
-    runResult(
-      Effect.suspend(() => {
-        const draft = meltDraft(args);
-        return Effect.flatMap(Melt, (melt) =>
-          Effect.flatMap(melt.quote(draft), (quote) => melt.cost(quote)),
-        );
-      }),
-    );
-
-  const resumePendingCashuMelts: ResumePendingCashuMelts = () =>
-    run(Effect.flatMap(Melt, (melt) => melt.resumePending));
-
-  const startCashuTopup: StartCashuTopup = ({ amountSat, description, mint }) =>
-    runResult(
-      Effect.suspend(() => {
-        const draft = decodeTopupDraft({
-          mint,
-          amount: amountSat,
-          ...(description ? { description } : {}),
-        });
-        return withTopup((topup, locking, scope) =>
-          Scope.provide(topup.start(draft, locking), scope),
-        );
-      }).pipe(Effect.map(toHandle)),
-    );
-
-  const resumePendingCashuTopups: ResumePendingCashuTopups = () =>
-    run(
-      withTopup((topup, locking, scope) =>
-        Scope.provide(topup.resumePending(locking), scope),
-      ).pipe(Effect.map((handles) => handles.map(toHandle))),
-    );
-
-  const adoptPaidCashuQuote: AdoptPaidCashuQuote = ({
-    mint,
-    quoteId,
-    amountSat,
-    invoice,
-    expiresAt,
-    locked,
-  }) =>
-    runResult(
-      Effect.suspend(() => {
-        const draft = decodePaidQuoteDraft({
-          mint,
-          quoteId,
-          amount: amountSat,
-          invoice,
-          expiresAt,
-          locked,
-        });
-        return withTopup((topup, locking) => topup.adopt(draft, locking));
-      }),
-    );
-
-  const resolveAutoswapSource: ResolveAutoswapSource = (mint) =>
-    run(storedSourceMint(mint));
-
-  const autoswapCashu: AutoswapCashu = ({
-    sourceMint,
-    targetMint,
-    amountSat,
-    maxFromSourceSat,
-  }) =>
-    runResult(
-      Effect.suspend(() => {
-        const draft = decodeAutoswapDraft({
-          sourceMint,
-          targetMint,
-          ...(amountSat === undefined ? {} : { amount: amountSat }),
-          ...(maxFromSourceSat === undefined
-            ? {}
-            : { maxFromSource: maxFromSourceSat }),
-        });
-        return Effect.flatMap(Autoswap, (autoswap) => autoswap.claim(draft));
-      }),
-    );
-
-  const estimateAutoswapCashu: EstimateAutoswapCashu = ({
-    sourceMint,
-    targetMint,
-    amountSat,
-    exact,
-  }) =>
-    runResult(
-      Effect.suspend(() => {
-        const draft = decodeAutoswapDraft({
-          sourceMint,
-          targetMint,
-          ...(amountSat === undefined ? {} : { amount: amountSat }),
-        });
-        return Effect.flatMap(Autoswap, (autoswap) =>
-          autoswap.estimate(draft, { exact: exact === true }),
-        );
-      }),
-    );
-
-  const resumePendingCashuAutoswapClaims: ResumePendingCashuAutoswapClaims =
-    () =>
-      run(Effect.flatMap(Autoswap, (autoswap) => autoswap.resumePendingClaims));
-
-  const probeLightningFee: ProbeLightningFee = ({ mint, probeMint }) =>
-    runResult(
-      Effect.suspend(() => {
-        const draft = decodeFeeProbeDraft({ mint, probeMint });
-        return Effect.flatMap(FeeProbe, (feeProbe) =>
-          feeProbe.probeLightningFee(draft),
-        );
-      }),
-    );
-
-  const fetchMintInfo: FetchMintInfo = (mint) =>
-    runResult(
-      Effect.suspend(() => {
-        const url = decodeMintUrl(mint);
-        return Effect.flatMap(Mints, (mints) => mints.fetchInfo(url)).pipe(
+    resumePendingCashuMelts: () => svc(L.Melt, (m) => m.resumePending),
+    startCashuTopup: (
+      a: Readonly<{
+        amountSat: number;
+        description?: string | null;
+        mint: string;
+      }>,
+    ) =>
+      runRes(
+        Effect.suspend(() => {
+          const d = dec(L.TopupDraft)({
+            mint: a.mint,
+            amount: a.amountSat,
+            ...(a.description ? { description: a.description } : {}),
+          });
+          return topup((t, l, s) => Scope.provide(t.start(d, l), s));
+        }).pipe(Effect.map(toHandle)),
+      ),
+    resumePendingCashuTopups: () =>
+      run(
+        topup((t, l, s) => Scope.provide(t.resumePending(l), s)).pipe(
+          Effect.map((hs) => hs.map(toHandle)),
+        ),
+      ),
+    adoptPaidCashuQuote: (
+      a: Readonly<{
+        mint: string;
+        quoteId: string;
+        amountSat: number;
+        invoice: string;
+        expiresAt: number | null;
+        locked: boolean;
+      }>,
+    ) =>
+      runRes(
+        Effect.suspend(() =>
+          topup((t, l) =>
+            t.adopt(dec(L.PaidQuoteDraft)({ ...a, amount: a.amountSat }), l),
+          ),
+        ),
+      ),
+    resolveAutoswapSource: (mint: string) => run(storedSourceMint(mint)),
+    autoswapCashu: (a: SwapArgs) =>
+      res(L.Autoswap, (s) => s.claim(swapDraft(a))),
+    estimateAutoswapCashu: (a: SwapArgs & { readonly exact?: boolean }) =>
+      res(L.Autoswap, (s) =>
+        s.estimate(swapDraft(a), { exact: a.exact === true }),
+      ),
+    resumePendingCashuAutoswapClaims: () =>
+      svc(L.Autoswap, (s) => s.resumePendingClaims),
+    probeLightningFee: (a: Readonly<{ mint: string; probeMint: string }>) =>
+      res(L.FeeProbe, (f) => f.probeLightningFee(dec(L.FeeProbeDraft)(a))),
+    fetchMintInfo: (mint: string) =>
+      res(L.Mints, (m) => {
+        const url = dec(L.MintUrl)(mint);
+        return m.fetchInfo(url).pipe(
           Effect.timeoutOrElse({
             duration: "8 seconds",
             orElse: () =>
               Effect.fail(
-                new MintUnreachable({
+                new L.MintUnreachable({
                   mint: url,
                   detail: "mint info did not arrive within 8 s",
                 }),
@@ -629,246 +204,150 @@ const makeLinkshuCommands = (run: LinkshuRun) => {
           }),
         );
       }),
-    );
-
-  const warmedMints = new Set<string>();
-  const warmingMints = new Map<string, Promise<void>>();
-
-  const warmCashuMint: WarmCashuMint = (mint) => {
-    const url = decodeMintUrlOption(mint);
-    if (url._tag === "None") return Promise.resolve();
-    if (warmedMints.has(url.value)) return Promise.resolve();
-    const inFlight = warmingMints.get(url.value);
-    if (inFlight !== undefined) return inFlight;
-
-    const warming = runResult(
-      Effect.flatMap(Mints, (mints) => mints.info(url.value)),
-    )
-      .then((outcome) => {
-        if (Result.isSuccess(outcome)) warmedMints.add(url.value);
-      })
-      .catch(() => {})
-      .finally(() => {
-        warmingMints.delete(url.value);
-      });
-    warmingMints.set(url.value, warming);
-    return warming;
-  };
-
-  const readWalletBalances: ReadWalletBalances = () =>
-    run(Effect.flatMap(Tokens, (tokens) => tokens.balances));
-
-  const readCashuMeltOperations: ReadCashuMeltOperations = (invoice) =>
-    run(
-      Effect.map(
-        Effect.flatMap(Tokens, (tokens) => tokens.operations),
-        (operations) =>
-          operations.filter(
-            (operation) =>
-              operation.kind === "melt" &&
-              operation.invoice?.trim().toLowerCase() ===
-                invoice.trim().toLowerCase(),
+    warmCashuMint: (mint: string): Promise<void> => {
+      const url = decMintOpt(mint);
+      if (url._tag === "None" || warmed.has(url.value))
+        return Promise.resolve();
+      const hit = warming.get(url.value);
+      if (hit !== undefined) return hit;
+      const p = res(L.Mints, (m) => m.info(url.value))
+        .then((o) => {
+          if (Result.isSuccess(o)) warmed.add(url.value);
+        })
+        .catch(() => {})
+        .finally(() => warming.delete(url.value));
+      warming.set(url.value, p);
+      return p;
+    },
+    readWalletBalances: () => svc(L.Tokens, (t) => t.balances),
+    readCashuMeltOperations: (inv: string) => {
+      const low = inv.trim().toLowerCase();
+      return svc(L.Tokens, (t) =>
+        Effect.map(t.operations, (ops) =>
+          ops.filter(
+            (o) => o.kind === "melt" && o.invoice?.trim().toLowerCase() === low,
           ),
+        ),
+      );
+    },
+    readCashuTopupOperation: (mint: string, quoteId: string) => {
+      const norm = normalizeMintUrl(mint);
+      return svc(L.Tokens, (t) =>
+        Effect.map(
+          t.operations,
+          (ops) =>
+            ops.find(
+              (o) =>
+                o.kind === "topup" &&
+                o.quoteId === quoteId &&
+                normalizeMintUrl(o.mint) === norm,
+            ) ?? null,
+        ),
+      );
+    },
+    inspectCashuProofStates: () =>
+      svc(L.Validation, (v) => v.inspectProofStates),
+    checkAllCashuTokens: () => svc(L.Validation, (v) => v.checkAll),
+    checkCashuTransfer: (id: string) =>
+      res(L.Validation, (v) => v.checkTransfer(opId(id))),
+    restoreCashuTokens: (
+      mints: readonly string[],
+      onProgress?: (p: L.RestoreProgress) => void,
+    ) =>
+      run(
+        Effect.suspend(() =>
+          Effect.flatMap(L.Restore, (r) =>
+            r.restoreAndReclaim(dec(L.RestoreDraft)({ mints }), onProgress),
+          ),
+        ),
       ),
-    );
-
-  const readCashuTopupOperation: ReadCashuTopupOperation = (mint, quoteId) =>
-    run(
-      Effect.map(
-        Effect.flatMap(Tokens, (tokens) => tokens.operations),
-        (operations) =>
-          operations.find(
-            (operation) =>
-              operation.kind === "topup" &&
-              operation.quoteId === quoteId &&
-              normalizeMintUrl(operation.mint) === normalizeMintUrl(mint),
-          ) ?? null,
-      ),
-    );
-
-  const inspectCashuProofStates: InspectCashuProofStates = () =>
-    run(
-      Effect.flatMap(Validation, (validation) => validation.inspectProofStates),
-    );
-
-  const checkAllCashuTokens: CheckAllCashuTokens = () =>
-    run(Effect.flatMap(Validation, (validation) => validation.checkAll));
-
-  const checkCashuTransfer: CheckCashuTransfer = (id) =>
-    runResult(
-      Effect.flatMap(Validation, (validation) =>
-        validation.checkTransfer(operationId(id)),
-      ),
-    );
-
-  const restoreCashuTokens: RestoreCashuTokens = (mints, onProgress) =>
-    run(
-      Effect.suspend(() => {
-        const draft = decodeRestoreDraft({ mints });
-        return Effect.flatMap(Restore, (restore) =>
-          restore.restoreAndReclaim(draft, onProgress),
-        );
-      }),
-    );
-
-  const reclaimCashuTokens: ReclaimCashuTokens = (mints) =>
-    run(
-      Effect.gen(function* () {
-        const tokens = yield* Tokens;
-        const restore =
-          mints === undefined
-            ? null
-            : yield* Effect.flatMap(Restore, (service) =>
-                service.restore(decodeRestoreDraft({ mints })),
-              );
-        const ids = (yield* tokens.unspentProofs)
-          .filter(
-            (proof) =>
-              proof.state === "handedOut" ||
-              proof.state === "externalized" ||
-              (mints !== undefined && proof.state === "available"),
-          )
-          .map((proof) => proof.id);
-        return { restore, reclaim: yield* tokens.reclaim(ids) };
-      }),
-    );
-
-  const withEnvelope = <A, E>(
-    ref: CashuEnvelopeRef,
-    use: (
-      envelope: Envelope["Service"],
-      decoded: EnvelopeRef,
-    ) => Effect.Effect<A, E>,
-  ): Promise<Result.Result<A, E>> =>
-    runResult(
-      Effect.suspend(() => {
-        const decoded = decodeEnvelopeRef(ref);
-        return Effect.flatMap(Envelope, (envelope) => use(envelope, decoded));
-      }),
-    );
-
-  const cashuEnvelopes: CashuEnvelopes = {
-    open: ({ mint, key, amountSat }) =>
-      runResult(
-        Effect.suspend(() => {
-          const draft = decodeEnvelopeOpenDraft({
-            mint,
-            key,
-            amount: amountSat,
-          });
-          return Effect.flatMap(Envelope, (envelope) => envelope.open(draft));
-        }),
-      ),
-    state: (ref) =>
-      withEnvelope(ref, (envelope, decoded) => envelope.state(decoded)),
-    send: ({ mint, key, memo }) =>
-      runResult(
-        Effect.suspend(() => {
-          const draft = decodeEnvelopeSendDraft({
-            mint,
-            key,
-            ...(memo === null ? {} : { memo }),
-          });
-          return Effect.flatMap(Envelope, (envelope) => envelope.send(draft));
-        }),
-      ),
-    melt: ({ mint, key, invoice }) =>
-      runResult(
-        Effect.suspend(() => {
-          const draft = decodeEnvelopeMeltDraft({ mint, key, invoice });
-          return Effect.flatMap(Melt, (melt) => melt.meltEnvelope(draft));
-        }),
-      ),
-    release: (ref) =>
-      withEnvelope(ref, (envelope, decoded) => envelope.release(decoded)),
-  };
-
-  const cashuTransferLifecycle: CashuTransferLifecycle = {
-    reclaim: (id) =>
+    reclaimCashuTokens: (mints?: readonly string[]) =>
       run(
         Effect.gen(function* () {
-          const tokens = yield* Tokens;
-          const transferId = operationId(id);
-          const ids = (yield* tokens.proofsOf(transferId))
+          const tokens = yield* L.Tokens;
+          const restore =
+            mints === undefined
+              ? null
+              : yield* Effect.flatMap(L.Restore, (s) =>
+                  s.restore(dec(L.RestoreDraft)({ mints })),
+                );
+          const ids = (yield* tokens.unspentProofs)
             .filter(
-              (proof) =>
-                proof.state === "handedOut" || proof.state === "externalized",
+              (p) =>
+                isHanded(p) || (mints !== undefined && p.state === "available"),
             )
-            .map((proof) => proof.id);
-          return yield* tokens.reclaim(ids);
+            .map((p) => p.id);
+          return { restore, reclaim: yield* tokens.reclaim(ids) };
         }),
       ),
-    checkIssuedClaims: () =>
-      run(Effect.flatMap(Validation, (validation) => validation.checkIssued)),
-    forget: (id) =>
-      runResult(
-        Effect.flatMap(Tokens, (tokens) => tokens.forget(operationId(id))),
-      ),
-    importProofs: (drafts) =>
-      run(Effect.flatMap(Tokens, (tokens) => tokens.importProofs(drafts))),
-    importOperation: (draft) =>
-      run(Effect.flatMap(Tokens, (tokens) => tokens.importOperation(draft))),
-    importLegacyRows: (rows) =>
-      run(Effect.flatMap(Tokens, (tokens) => tokens.ingestLegacyRows(rows))),
-    markExternalized: (id) =>
-      runResult(
-        Effect.flatMap(Tokens, (tokens) =>
-          tokens.markExternalized(operationId(id)),
+    cashuEnvelopes: {
+      open: (a: CashuEnvelopeRef & { readonly amountSat: number }) =>
+        res(L.Envelope, (e) =>
+          e.open(dec(L.EnvelopeOpenDraft)({ ...a, amount: a.amountSat })),
         ),
-      ),
-    markIssued: (id) =>
-      runResult(
-        Effect.flatMap(Tokens, (tokens) => tokens.markIssued(operationId(id))),
-      ),
-    returnToWallet: (id) =>
-      runResult(
-        withUnlockOptions((unlockOptions) =>
-          Effect.flatMap(Tokens, (tokens) =>
-            tokens.returnToWallet(operationId(id), unlockOptions),
+      state: (ref: CashuEnvelopeRef) =>
+        res(L.Envelope, (e) => e.state(dec(L.EnvelopeRef)(ref))),
+      send: (a: CashuEnvelopeRef & { readonly memo: string | null }) =>
+        res(L.Envelope, (e) =>
+          e.send(
+            dec(L.EnvelopeSendDraft)({
+              mint: a.mint,
+              key: a.key,
+              ...(a.memo === null ? {} : { memo: a.memo }),
+            }),
           ),
         ),
-      ),
-  };
-
-  return {
-    adoptPaidCashuQuote,
-    autoswapCashu,
-    cashuEnvelopes,
-    cashuTransferLifecycle,
-    checkAllCashuTokens,
-    inspectCashuProofStates,
-    checkCashuTransfer,
-    estimateAutoswapCashu,
-    fetchMintInfo,
-    meltCashuInvoice,
-    probeLightningFee,
-    quoteCashuMelt,
-    readCashuMeltOperations,
-    readCashuTopupOperation,
-    readWalletBalances,
-    receiveCashuToken,
-    restoreCashuTokens,
-    reclaimCashuTokens,
-    resolveAutoswapSource,
-    resumeDeferredCashuReceives,
-    resumePendingCashuAutoswapClaims,
-    resumePendingCashuMelts,
-    resumePendingCashuTopups,
-    sendCashuToken,
-    startCashuTopup,
-    warmCashuMint,
+      melt: (a: CashuEnvelopeRef & { readonly invoice: string }) =>
+        res(L.Melt, (m) => m.meltEnvelope(dec(L.EnvelopeMeltDraft)(a))),
+      release: (ref: CashuEnvelopeRef) =>
+        res(L.Envelope, (e) => e.release(dec(L.EnvelopeRef)(ref))),
+    },
+    cashuTransferLifecycle: {
+      reclaim: (id: string) =>
+        svc(L.Tokens, (t) =>
+          Effect.flatMap(t.proofsOf(opId(id)), (ps) =>
+            t.reclaim(ps.filter(isHanded).map((p) => p.id)),
+          ),
+        ),
+      checkIssuedClaims: () => svc(L.Validation, (v) => v.checkIssued),
+      forget: (id: string) => res(L.Tokens, (t) => t.forget(opId(id))),
+      importProofs: (d: readonly L.ImportProofDraft[]) =>
+        svc(L.Tokens, (t) => t.importProofs(d)),
+      importOperation: (d: L.NewOperation) =>
+        svc(L.Tokens, (t) => t.importOperation(d)),
+      importLegacyRows: (r: readonly L.LegacyTokenRow[]) =>
+        svc(L.Tokens, (t) => t.ingestLegacyRows(r)),
+      markExternalized: (id: string) =>
+        res(L.Tokens, (t) => t.markExternalized(opId(id))),
+      markIssued: (id: string) => res(L.Tokens, (t) => t.markIssued(opId(id))),
+      returnToWallet: (id: string) =>
+        runRes(
+          unlock((u) =>
+            Effect.flatMap(L.Tokens, (t) => t.returnToWallet(opId(id), u)),
+          ),
+        ),
+    },
   };
 };
-
-/**
- * The commands over the current linkshu runtime. These are not `Atom.fn`
- * atoms: a concurrent fn atom hands every caller the oldest running call's
- * result, and it re-runs its last call when the runtime rebuilds.
- */
+// Plain readable atom (not Atom.fn): concurrent calls settle independently and do not replay on rebuild.
 export const linkshuCommandsAtom = Atom.readable((get) =>
-  AsyncResult.map(get(linkshuRuntimeAtom), (context) =>
-    makeLinkshuCommands(Effect.runPromiseWith(context)),
+  AsyncResult.map(get(linkshuRuntimeAtom), (ctx) =>
+    makeLinkshuCommands(Effect.runPromiseWith(ctx)),
   ),
 );
-
 export type LinkshuCommands = ReturnType<typeof makeLinkshuCommands>;
+type C = LinkshuCommands;
+export type AdoptPaidCashuQuote = C["adoptPaidCashuQuote"];
+export type CashuEnvelopes = C["cashuEnvelopes"];
+export type CashuTransferLifecycle = C["cashuTransferLifecycle"];
+export type InspectCashuProofStates = C["inspectCashuProofStates"];
+export type ProbeLightningFee = C["probeLightningFee"];
+export type ReadCashuTopupOperation = C["readCashuTopupOperation"];
+export type ReceiveCashuToken = C["receiveCashuToken"];
+export type ResumeDeferredCashuReceives = C["resumeDeferredCashuReceives"];
+export type ResumePendingCashuAutoswapClaims =
+  C["resumePendingCashuAutoswapClaims"];
+export type ResumePendingCashuMelts = C["resumePendingCashuMelts"];
+export type ResumePendingCashuTopups = C["resumePendingCashuTopups"];
+export type StartCashuTopup = C["startCashuTopup"];
+export type WarmCashuMint = C["warmCashuMint"];

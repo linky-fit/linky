@@ -1,20 +1,9 @@
 import { isRumorId } from "@linky-fit/linkstr";
-import {
-  ContactId,
-  createId,
-  directConversationIdFor,
-  MessageId,
-  nostrMessageIdFor,
-  RowNotFound,
-  type ConversationsRepository,
-  type UnknownSendersRepository,
-} from "@linky-fit/linksync";
+import * as S from "@linky-fit/linksync";
 import { Effect } from "effect";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { AsyncResult } from "effect/reactivity";
 import { diag, msSince } from "../../diagnostics/diagnosticsLog";
 import { diagEffect } from "../../diagnostics/evoluDiagnostics";
-import { reportAppLog } from "../../inspector/appLog";
-import { makeLocalId, trimString } from "../../utils/validation";
 import {
   isUnknownContactId,
   readUnknownContactIdPubkey,
@@ -23,12 +12,7 @@ import {
   compareMessagesByTime,
   getLocalNostrMessageClientKey,
 } from "../../lib/messageHelpers";
-import {
-  localMessageFrom,
-  toMessagePatch,
-  toMessageWriteRow,
-  toUnknownSenderWriteRow,
-} from "../../lib/messageRows";
+import * as MR from "../../lib/messageRows";
 import { buildMessageUpdate } from "../../lib/messageUpdates";
 import {
   FOR_NOW,
@@ -36,90 +20,63 @@ import {
   runWrite,
   type WriteOutcome,
 } from "../../lib/storeWrite";
-import type {
-  AppendedRow,
-  AppendLocalNostrMessage,
-  LocalNostrMessage,
-  NewLocalNostrMessage,
-  UpdateLocalNostrMessage,
-} from "../../types/appTypes";
+import type * as T from "../../types/appTypes";
+import { makeLocalId, trimString as tr } from "../../utils/validation";
+import { keepRead, logApp } from "../platform";
 import { sessionAtom, sessionSecrets } from "../session/session";
 import {
   conversationsRepositoryAtom,
   SessionSignedOut,
   unknownSendersRepositoryAtom,
 } from "../session/store";
-
-export interface StoredMessage {
-  readonly message: LocalNostrMessage;
-  readonly written: Promise<WriteOutcome>;
-}
-
-/** Local message writes, shared by the messaging hooks and the wallet commands. */
-export interface ChatWrites {
-  /** Stores a message unless the latest messages already hold it. */
-  readonly appendLocalNostrMessage: AppendLocalNostrMessage;
-  /**
-   * How a latest message's row is stored: an incoming row's insert outcome
-   * while that is pending (for now if it fails), otherwise final.
-   */
-  readonly writtenOf: (messageId: string) => Promise<WriteOutcome>;
-  readonly updateLocalNostrMessage: UpdateLocalNostrMessage;
-  /** Stores a message as it is, without checking for a stored copy; null when it is not storable. */
-  readonly storeMessage: (
-    message: NewLocalNostrMessage,
-  ) => StoredMessage | null;
-  /** Runs a message or reaction write after every write queued before it. */
-  readonly queueWrite: (
-    what: string,
-    effect: Effect.Effect<void, unknown>,
-  ) => Promise<WriteOutcome>;
-  /** The last read of the stored messages plus what was appended since. */
-  readonly latestMessages: () => readonly LocalNostrMessage[];
-  /** Replaces the latest messages with a fresh read of the store. */
-  readonly syncLatestMessages: (messages: readonly LocalNostrMessage[]) => void;
-  /** Calls the listener with the contact id of every message appended from now on. */
-  readonly onMessageAppended: (
-    listener: (contactId: string) => void,
-  ) => () => void;
-}
-
-const NOT_APPENDED: AppendedRow = { id: "", written: NO_WRITE };
-
-const toText = (value: unknown): string =>
-  typeof value === "string" ? value : "";
-
-const parseContactId = (value: string): ContactId | null => {
-  const result = ContactId.fromUnknown(value);
-  return result.ok ? result.value : null;
+const NOT_APPENDED: T.AppendedRow = { id: "", written: NO_WRITE };
+const toText = (v: unknown) => (typeof v === "string" ? v : "");
+const msgKeys = (m: T.LocalNostrMessage | T.NewLocalNostrMessage) => {
+  const ks: string[] = [];
+  const ck = getLocalNostrMessageClientKey(m);
+  if (ck) ks.push(`c:${ck}`);
+  const w = tr(m.wrapId);
+  if (w) ks.push(`w:${w}`);
+  const r = tr(m.rumorId);
+  if (r) ks.push(`r:${r}`);
+  ks.push(
+    `b:${tr(m.contactId)}\0${tr(m.direction)}\0${m.createdAtSec}\0${toText(m.content)}`,
+  );
+  return ks;
 };
-
-const parseMessageId = (value: string): MessageId | null => {
-  const result = MessageId.fromUnknown(value);
-  return result.ok ? result.value : null;
+const insertSorted = (
+  list: readonly T.LocalNostrMessage[],
+  m: T.LocalNostrMessage,
+) => {
+  const n = list.length;
+  if (n === 0 || compareMessagesByTime(list[n - 1]!, m) <= 0)
+    return [...list, m];
+  let lo = 0;
+  let hi = n;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (compareMessagesByTime(list[mid]!, m) <= 0) lo = mid + 1;
+    else hi = mid;
+  }
+  const next = list.slice();
+  next.splice(lo, 0, m);
+  return next;
 };
-
-/** The id every device gives a message from Nostr; null for a send that has no rumor yet. */
-const nostrMessageIdOf = (message: NewLocalNostrMessage): MessageId | null => {
-  const rumorId = trimString(message.rumorId);
-  return isRumorId(rumorId) ? nostrMessageIdFor(rumorId) : null;
-};
-
 export const makeChatWrites = ({
   conversations,
   unknownSenders,
-}: {
-  readonly conversations: ConversationsRepository;
-  readonly unknownSenders: UnknownSendersRepository;
-}): ChatWrites => {
-  // One write at a time, so an update finds a row inserted just before it
-  // and skips what an earlier update wrote (a send's echo and outbox result).
+}: Readonly<{
+  conversations: S.ConversationsRepository;
+  unknownSenders: S.UnknownSendersRepository;
+}>) => {
   let writeQueue: Promise<void> = Promise.resolve();
   let queuedWrites = 0;
-  const queueWrite: ChatWrites["queueWrite"] = (what, effect) => {
+  const queueWrite = (
+    what: string,
+    effect: Effect.Effect<void, unknown>,
+  ): Promise<WriteOutcome> => {
     const queuedAt = performance.now();
-    const queuedBehind = queuedWrites;
-    queuedWrites += 1;
+    const queuedBehind = queuedWrites++;
     const outcome = writeQueue.then(async () => {
       const startedAt = performance.now();
       const settled = await runWrite(effect);
@@ -133,100 +90,81 @@ export const makeChatWrites = ({
       });
       return settled;
     });
-    writeQueue = outcome.then((settled) => {
-      if (settled.ok) return;
-      console.warn(`[linky][messages] ${what} write failed`, settled);
+    writeQueue = outcome.then((s) => {
+      if (!s.ok) console.warn(`[linky][messages] ${what} write failed`, s);
     });
     return outcome;
   };
-
-  let latest: readonly LocalNostrMessage[] = [];
-  let indexBuiltFor: readonly LocalNostrMessage[] | null = null;
-  const byClientKey = new Map<string, LocalNostrMessage>();
-  const byWrapId = new Map<string, LocalNostrMessage>();
-  const byRumorId = new Map<string, LocalNostrMessage>();
-  const byContentKey = new Map<string, LocalNostrMessage>();
-
-  const contentKeyOf = (
-    contactId: string,
-    direction: string,
-    createdAtSec: number,
-    content: string,
-  ): string => `${contactId}\0${direction}\0${createdAtSec}\0${content}`;
-
-  const indexMessage = (message: LocalNostrMessage): void => {
-    const clientKey = getLocalNostrMessageClientKey(message);
-    if (clientKey && !byClientKey.has(clientKey))
-      byClientKey.set(clientKey, message);
-    const wrapId = trimString(message.wrapId);
-    if (wrapId && !byWrapId.has(wrapId)) byWrapId.set(wrapId, message);
-    const rumorId = trimString(message.rumorId);
-    if (rumorId && !byRumorId.has(rumorId)) byRumorId.set(rumorId, message);
-    const cKey = contentKeyOf(
-      trimString(message.contactId),
-      trimString(message.direction),
-      message.createdAtSec,
-      toText(message.content),
-    );
-    if (!byContentKey.has(cKey)) byContentKey.set(cKey, message);
+  let latest: readonly T.LocalNostrMessage[] = [];
+  let indexedFor: readonly T.LocalNostrMessage[] | null = null;
+  const index = new Map<string, T.LocalNostrMessage>();
+  const indexMsg = (m: T.LocalNostrMessage) => {
+    for (const k of msgKeys(m)) if (!index.has(k)) index.set(k, m);
   };
-
-  const ensureIndex = (): void => {
-    if (indexBuiltFor === latest) return;
-    byClientKey.clear();
-    byWrapId.clear();
-    byRumorId.clear();
-    byContentKey.clear();
-    for (let i = 0; i < latest.length; i += 1) indexMessage(latest[i]!);
-    indexBuiltFor = latest;
+  const ensureIndex = () => {
+    if (indexedFor === latest) return;
+    index.clear();
+    for (const m of latest) indexMsg(m);
+    indexedFor = latest;
   };
-
-  const insertSorted = (
-    list: readonly LocalNostrMessage[],
-    message: LocalNostrMessage,
-  ): readonly LocalNostrMessage[] => {
-    const len = list.length;
-    if (len === 0 || compareMessagesByTime(list[len - 1]!, message) <= 0) {
-      return [...list, message];
-    }
-    let lo = 0;
-    let hi = len;
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1;
-      if (compareMessagesByTime(list[mid]!, message) <= 0) lo = mid + 1;
-      else hi = mid;
-    }
-    const next = list.slice();
-    next.splice(lo, 0, message);
-    return next;
-  };
-
   const pendingInserts = new Map<string, Promise<WriteOutcome>>();
-  const appendedListeners = new Set<(contactId: string) => void>();
-
-  const insertNostrMessage = (
-    message: NewLocalNostrMessage,
-    id: MessageId,
-    wrapId: string,
-  ): StoredMessage | null => {
-    const contactId = parseContactId(trimString(message.contactId));
-    if (!contactId) return null;
-    const row = toMessageWriteRow(
+  const listeners = new Set<(contactId: string) => void>();
+  const writtenOf = (id: string) => pendingInserts.get(id) ?? NO_WRITE;
+  const storeMessage = (
+    msg: T.NewLocalNostrMessage,
+  ): {
+    readonly message: T.LocalNostrMessage;
+    readonly written: Promise<WriteOutcome>;
+  } | null => {
+    const rumor = tr(msg.rumorId);
+    const id = isRumorId(rumor)
+      ? S.nostrMessageIdFor(rumor)
+      : S.createId<"Message">();
+    const wrapId = tr(msg.wrapId) || `pending:${makeLocalId()}`;
+    if (isUnknownContactId(msg.contactId)) {
+      const pubkey = readUnknownContactIdPubkey(msg.contactId);
+      const row = pubkey && MR.toUnknownSenderWriteRow(id, pubkey, msg, wrapId);
+      if (!pubkey || !row) return null;
+      return {
+        message: MR.localMessageFrom(msg, id, wrapId),
+        written: queueWrite(
+          "unknown sender message",
+          Effect.flatMap(unknownSenders.insertIfAbsent(row), (stored) =>
+            Effect.sync(() => {
+              if (stored)
+                logApp(
+                  "unknownSenders.messageStored",
+                  `Stored ${row.direction === "in" ? "a message from" : "a message to"} an unknown sender`,
+                  { direction: row.direction, status: row.status ?? null },
+                  {
+                    message: id,
+                    pubkey,
+                    ...(row.rumorId ? { rumor: row.rumorId } : {}),
+                  },
+                );
+            }),
+          ),
+        ),
+      };
+    }
+    const parsed = S.ContactId.fromUnknown(tr(msg.contactId));
+    if (!parsed.ok) return null;
+    const row = MR.toMessageWriteRow(
       id,
-      directConversationIdFor(contactId),
-      message,
+      S.directConversationIdFor(parsed.value),
+      msg,
       wrapId,
     );
     if (!row) return null;
     return {
-      message: localMessageFrom(message, id, wrapId),
+      message: MR.localMessageFrom(msg, id, wrapId),
       written: queueWrite(
         "message",
         Effect.flatMap(
           diagEffect(
             "chatWrite.ensureDirect",
             { message: id },
-            conversations.ensureDirect(contactId),
+            conversations.ensureDirect(parsed.value),
           ),
           () =>
             diagEffect(
@@ -238,156 +176,85 @@ export const makeChatWrites = ({
       ),
     };
   };
-
-  const insertUnknownSenderMessage = (
-    message: NewLocalNostrMessage,
-    id: MessageId,
-    wrapId: string,
-  ): StoredMessage | null => {
-    const peerPubkey = readUnknownContactIdPubkey(message.contactId);
-    if (!peerPubkey) return null;
-    const row = toUnknownSenderWriteRow(id, peerPubkey, message, wrapId);
-    if (!row) return null;
-    const written = queueWrite(
-      "unknown sender message",
-      Effect.flatMap(unknownSenders.insertIfAbsent(row), (stored) =>
-        Effect.sync(() => {
-          if (!stored) return;
-          reportAppLog({
-            tag: "unknownSenders.messageStored",
-            summary: `Stored ${row.direction === "in" ? "a message from" : "a message to"} an unknown sender`,
-            links: {
-              message: id,
-              pubkey: peerPubkey,
-              ...(row.rumorId ? { rumor: row.rumorId } : {}),
-            },
-            payload: { direction: row.direction, status: row.status ?? null },
-          });
-        }),
-      ),
-    );
-    return { message: localMessageFrom(message, id, wrapId), written };
-  };
-
-  const storeMessage: ChatWrites["storeMessage"] = (message) => {
-    const id = nostrMessageIdOf(message) ?? createId<"Message">();
-    const wrapId = trimString(message.wrapId) || `pending:${makeLocalId()}`;
-    return isUnknownContactId(message.contactId)
-      ? insertUnknownSenderMessage(message, id, wrapId)
-      : insertNostrMessage(message, id, wrapId);
-  };
-
-  const trackIncomingInsert = (
-    id: string,
-    written: Promise<WriteOutcome>,
-  ): void => {
-    pendingInserts.set(
-      id,
-      written.then((outcome) => {
-        pendingInserts.delete(id);
-        if (outcome.ok) return outcome;
-        // A copy delivered again must store the message instead of matching this row.
-        latest = latest.filter((current) => current.id !== id);
-        return FOR_NOW;
-      }),
-    );
-  };
-
-  const appendLocalNostrMessage: AppendLocalNostrMessage = (message) => {
-    const contactId = trimString(message.contactId);
-    const direction = trimString(message.direction);
-    const content = toText(message.content);
-    if (!contactId || !direction || !content.trim()) return NOT_APPENDED;
-    const wrapId = trimString(message.wrapId);
-    const clientKey = getLocalNostrMessageClientKey(message);
-    const rumorId = trimString(message.rumorId);
-
+  const appendLocalNostrMessage: T.AppendLocalNostrMessage = (msg) => {
+    const cid = tr(msg.contactId);
+    const dir = tr(msg.direction);
+    if (!cid || !dir || !toText(msg.content).trim()) return NOT_APPENDED;
     ensureIndex();
-    const existing =
-      (clientKey ? byClientKey.get(clientKey) : undefined) ??
-      (wrapId ? byWrapId.get(wrapId) : undefined) ??
-      (rumorId ? byRumorId.get(rumorId) : undefined) ??
-      byContentKey.get(
-        contentKeyOf(contactId, direction, message.createdAtSec, content),
-      );
-    if (existing) {
-      const id = trimString(existing.id);
-      return { id, written: writtenOf(id) };
+    for (const k of msgKeys(msg)) {
+      const hit = index.get(k);
+      if (hit) {
+        const id = tr(hit.id);
+        return { id, written: writtenOf(id) };
+      }
     }
-
-    const stored = storeMessage(message);
+    const stored = storeMessage(msg);
     if (!stored) return NOT_APPENDED;
     const { id } = stored.message;
-    // Messages arriving in one burst read this before the next store read.
     latest = insertSorted(latest, stored.message);
-    indexMessage(stored.message);
-    indexBuiltFor = latest;
-    if (direction === "in") trackIncomingInsert(id, stored.written);
-    for (const listener of appendedListeners) listener(contactId);
+    indexMsg(stored.message);
+    indexedFor = latest;
+    if (dir === "in")
+      pendingInserts.set(
+        id,
+        stored.written.then((o) => {
+          pendingInserts.delete(id);
+          if (o.ok) return o;
+          latest = latest.filter((m) => m.id !== id);
+          return FOR_NOW;
+        }),
+      );
+    for (const fn of listeners) fn(cid);
     return { id, written: stored.written };
   };
-
-  const writtenOf: ChatWrites["writtenOf"] = (messageId) =>
-    pendingInserts.get(messageId) ?? NO_WRITE;
-
-  const updateLocalNostrMessage: UpdateLocalNostrMessage = (id, updates) => {
-    const messageId = parseMessageId(trimString(id));
-    if (!messageId) return NO_WRITE;
+  const updateLocalNostrMessage: T.UpdateLocalNostrMessage = (id, updates) => {
+    const parsed = S.MessageId.fromUnknown(tr(id));
+    if (!parsed.ok) return NO_WRITE;
+    const mid = parsed.value;
     return queueWrite(
       "message update",
       Effect.gen(function* () {
-        const unknownSenderRow = yield* unknownSenders.byId(messageId);
-        const repository =
-          unknownSenderRow === null ? conversations.messages : unknownSenders;
-        const current =
-          unknownSenderRow ?? (yield* conversations.messages.byId(messageId));
-        if (current === null)
-          return yield* new RowNotFound({
+        const unk = yield* unknownSenders.byId(mid);
+        const repo = unk === null ? conversations.messages : unknownSenders;
+        const cur = unk ?? (yield* conversations.messages.byId(mid));
+        if (cur === null)
+          return yield* new S.RowNotFound({
             scope: "messages",
             table: "message",
-            id: messageId,
+            id: mid,
           });
-        const payload = buildMessageUpdate(messageId, updates, current);
-        if (payload === null) return;
-        yield* repository.update(messageId, toMessagePatch(payload));
+        const payload = buildMessageUpdate(mid, updates, cur);
+        if (payload !== null)
+          yield* repo.update(mid, MR.toMessagePatch(payload));
       }),
     );
   };
-
   return {
     appendLocalNostrMessage,
     latestMessages: () => latest,
-    onMessageAppended: (listener) => {
-      appendedListeners.add(listener);
-      return () => {
-        appendedListeners.delete(listener);
-      };
-    },
+    onMessageAppended: (fn: (contactId: string) => void) => (
+      listeners.add(fn),
+      () => void listeners.delete(fn)
+    ),
     queueWrite,
     storeMessage,
-    syncLatestMessages: (messages) => {
-      latest = messages;
+    syncLatestMessages: (ms: readonly T.LocalNostrMessage[]) => {
+      latest = ms;
     },
     updateLocalNostrMessage,
     writtenOf,
   };
 };
-
-/**
- * The message writes over the session's conversations, kept for the page: the
- * write queue and the latest messages outlive every screen. Signed out it
- * fails before reading the store, like `messagesCommandsAtom`.
- */
-export const chatWritesAtom = Atom.keepAlive(
-  Atom.readable((get) =>
-    sessionSecrets(get(sessionAtom)) === null
-      ? AsyncResult.fail(new SessionSignedOut())
-      : AsyncResult.map(
-          AsyncResult.all({
-            conversations: get(conversationsRepositoryAtom),
-            unknownSenders: get(unknownSendersRepositoryAtom),
-          }),
-          makeChatWrites,
-        ),
-  ),
+export type ChatWrites = ReturnType<typeof makeChatWrites>;
+export const chatWritesAtom = keepRead((get) =>
+  sessionSecrets(get(sessionAtom)) === null
+    ? AsyncResult.fail(new SessionSignedOut())
+    : AsyncResult.map(
+        AsyncResult.all([
+          get(conversationsRepositoryAtom),
+          get(unknownSendersRepositoryAtom),
+        ]),
+        ([conversations, unknownSenders]) =>
+          makeChatWrites({ conversations, unknownSenders }),
+      ),
 );

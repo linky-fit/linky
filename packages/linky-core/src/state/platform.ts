@@ -1,25 +1,51 @@
 import { Option } from "effect";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
+import { reportAppLog } from "../inspector/appLog";
 import type { KeyValuePort, PlatformPorts } from "../platform/ports";
-
-// Holds only the value `makeAppRegistry` seeds; reading it unseeded is a bug.
-const seededAtom = <A>(name: string): Atom.Atom<A> =>
-  Atom.keepAlive(
-    Atom.readable((get) =>
-      Option.getOrThrowWith(
-        get.self<A>(),
-        () => new Error(`${name} is seeded by makeAppRegistry`),
-      ),
+export const tag = <T extends string>(_tag: T) => ({ _tag });
+export const keep = <A>(v: A) => Atom.keepAlive(Atom.make(v));
+export const keepRead = <A>(f: (get: Atom.AtomContext) => A) =>
+  Atom.keepAlive(Atom.readable(f));
+export const selfOf = <A>(get: Atom.AtomContext) =>
+  Option.getOrUndefined(get.self<A>());
+export const asyncVal = <A, E>(r: AsyncResult.AsyncResult<A, E>) =>
+  Option.getOrNull(AsyncResult.value(r));
+export const logApp = (
+  t: string,
+  summary: string,
+  payload: unknown = null,
+  links?: Record<string, string | string[]>,
+) =>
+  reportAppLog(
+    links ? { tag: t, summary, links, payload } : { tag: t, summary, payload },
+  );
+export const mapAsync2 = <A, B, E1, E2, R>(
+  a: Atom.Atom<AsyncResult.AsyncResult<A, E1>>,
+  b: Atom.Atom<AsyncResult.AsyncResult<B, E2>>,
+  f: (a: A, b: B, get: Atom.AtomContext) => R,
+) =>
+  Atom.readable((get) =>
+    AsyncResult.map(AsyncResult.all([get(a), get(b)]), ([va, vb]) =>
+      f(va, vb, get),
     ),
   );
-
-export const platformAtom = seededAtom<PlatformPorts>("platformAtom");
-
-/**
- * Page-lifetime state that starts from what `read` finds in the device's
- * key-value storage; `persist`, when given, stores every write, and with
- * `persistSeed` also the seed, so storage holds the normalized value.
- */
+export const mapAsync3 = <A, B, C, E1, E2, E3, R>(
+  a: Atom.Atom<AsyncResult.AsyncResult<A, E1>>,
+  b: Atom.Atom<AsyncResult.AsyncResult<B, E2>>,
+  c: Atom.Atom<AsyncResult.AsyncResult<C, E3>>,
+  f: (a: A, b: B, c: C, get: Atom.AtomContext) => R,
+) =>
+  Atom.readable((get) =>
+    AsyncResult.map(AsyncResult.all([get(a), get(b), get(c)]), ([va, vb, vc]) =>
+      f(va, vb, vc, get),
+    ),
+  );
+export const platformAtom: Atom.Atom<PlatformPorts> = keepRead((get) =>
+  Option.getOrThrowWith(
+    get.self<PlatformPorts>(),
+    () => new Error("platformAtom is seeded by makeAppRegistry"),
+  ),
+);
 export const kvSeededAtom = <A>(
   read: (kv: KeyValuePort, ports: PlatformPorts) => A,
   persist?: (kv: KeyValuePort, value: A) => void,
@@ -29,26 +55,23 @@ export const kvSeededAtom = <A>(
     Atom.writable(
       (get) =>
         Option.getOrElse(get.self<A>(), () => {
-          const ports = get(platformAtom);
-          const kv = ports.kv;
-          const seed = read(kv, ports);
-          if (persistSeed) persist?.(kv, seed);
+          const p = get(platformAtom);
+          const seed = read(p.kv, p);
+          if (persistSeed) persist?.(p.kv, seed);
           return seed;
         }),
-      (ctx, value: A) => {
-        persist?.(ctx.get(platformAtom).kv, value);
-        ctx.setSelf(value);
+      (ctx, v: A) => {
+        persist?.(ctx.get(platformAtom).kv, v);
+        ctx.setSelf(v);
       },
     ),
   );
-
-/** Page-lifetime state that starts from what `init` computes on first read. */
 export const lazyStateAtom = <A>(
   init: (get: Atom.AtomContext) => A,
 ): Atom.Writable<A> =>
   Atom.keepAlive(
     Atom.writable(
       (get) => Option.getOrElse(get.self<A>(), () => init(get)),
-      (ctx, value: A) => ctx.setSelf(value),
+      (ctx, v: A) => ctx.setSelf(v),
     ),
   );

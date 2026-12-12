@@ -1,21 +1,13 @@
 import { Effect, Option } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { diagLiveRead } from "../../diagnostics/evoluDiagnostics";
-
+import { keepRead } from "../platform";
 type Subscribe = (listener: () => void) => () => void;
-
-/** A value read whole, and the subscription that reports it may have changed. */
 export interface LiveSource<A> {
   readonly all: Effect.Effect<A, unknown>;
   readonly subscribe: Subscribe;
 }
-
-/**
- * Counts the changes a repository's subscription reports, through one
- * subscription per repository. A read that re-subscribed on every change
- * would re-read on every unrelated database change too: an Evolu
- * subscription reports the first query change it sees, whichever query.
- */
+const NO_ROWS: ReadonlyArray<never> = [];
 export const changesAtom = <R, E>(
   repository: Atom.Atom<AsyncResult.AsyncResult<R, E>>,
   subscribe: (repository: R) => Subscribe,
@@ -33,21 +25,12 @@ export const changesAtom = <R, E>(
     );
     return 0;
   });
-
-/**
- * A store read kept current: re-read whenever the source reports a change,
- * like `useLiveValue`, and kept for the page so every screen shares it.
- * A `label` times each read into the diagnostics log.
- */
 export const liveAtom = <R, E, A>(
   repository: Atom.Atom<AsyncResult.AsyncResult<R, E>>,
   source: (repository: R) => LiveSource<A>,
   label?: string,
 ) => {
-  const changes = changesAtom(
-    repository,
-    (current) => source(current).subscribe,
-  );
+  const changes = changesAtom(repository, (r) => source(r).subscribe);
   return Atom.keepAlive(
     Atom.make((get) =>
       Effect.gen(function* () {
@@ -61,3 +44,15 @@ export const liveAtom = <R, E, A>(
     ),
   );
 };
+export const liveRowsAtom = <A>(
+  live: Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<A>, unknown>>,
+) =>
+  keepRead((get) =>
+    Option.getOrElse(AsyncResult.value(get(live)), () => NO_ROWS),
+  );
+export const liveTableAtom = <A, E>(
+  repository: Atom.Atom<
+    AsyncResult.AsyncResult<LiveSource<ReadonlyArray<A>>, E>
+  >,
+  label?: string,
+) => liveRowsAtom(liveAtom(repository, (r) => r, label));

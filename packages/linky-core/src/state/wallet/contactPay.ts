@@ -1,33 +1,17 @@
 import type { ContactId } from "@linky-fit/linksync";
-import { Atom } from "effect/reactivity";
-
-// The contact pay screen's draft; leaving the screen resets it.
-export const payAmountAtom = Atom.keepAlive(Atom.make(""));
-export const contactPaymentIntentAtom = Atom.keepAlive(
-  Atom.make<"pay" | "request">("pay"),
-);
-/** Null until the screen picks the method the contact can be paid with. */
-export const contactPayMethodAtom = Atom.keepAlive(
-  Atom.make<"cashu" | "lightning" | null>(null),
-);
-
-/** The lightning address pay screen's draft, and the contact it was opened for. */
+import { keep } from "../platform";
+export const payAmountAtom = keep("");
+export const contactPaymentIntentAtom = keep<"pay" | "request">("pay");
+export const contactPayMethodAtom = keep<"cashu" | "lightning" | null>(null);
 export interface LnAddressPayDraft {
   readonly amount: string;
   readonly note: string;
   readonly contactId: ContactId | null;
 }
-
-export const lnAddressPayAtom = Atom.keepAlive(
-  Atom.make<LnAddressPayDraft>({ amount: "", note: "", contactId: null }),
-);
-
-/** The lightning address the Expo pay screen pays, set by its opener before it navigates; null opens no payment. */
-export const lnAddressPayTargetAtom = Atom.keepAlive(
-  Atom.make<string | null>(null),
-);
-
-/** The invoice the Expo amount screen pays, set by its opener before it navigates; null opens no payment. */
-export const lnInvoicePayTargetAtom = Atom.keepAlive(
-  Atom.make<string | null>(null),
-);
+export const lnAddressPayAtom = keep<LnAddressPayDraft>({
+  amount: "",
+  note: "",
+  contactId: null,
+});
+export const lnAddressPayTargetAtom = keep<string | null>(null);
+export const lnInvoicePayTargetAtom = keep<string | null>(null);

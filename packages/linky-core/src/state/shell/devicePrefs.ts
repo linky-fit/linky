@@ -6,34 +6,22 @@ import {
   getInitialSeenReceiptsEnabledAtSec,
   getInitialShowProfileQrOnTiltEnabled,
 } from "../../utils/storage";
-import { Atom } from "effect/reactivity";
-import { kvSeededAtom } from "../platform";
-
-/**
- * When seen receipts were turned on, or null while they are off; only
- * messages newer than it are ever reported as seen.
- */
+import { keep, kvSeededAtom } from "../platform";
 export const seenReceiptsEnabledAtSecAtom = kvSeededAtom(
   getInitialSeenReceiptsEnabledAtSec,
-  // "0" (not key removal) persists the off state: an absent key means
-  // "never decided" and re-enables by default on the next launch.
-  (kv, enabledAtSec) =>
+  // "0" (not key removal) persists off; an absent key re-enables on next launch.
+  (kv, sec) =>
     kv.setItem(
       SEEN_RECEIPTS_ENABLED_AT_SEC_STORAGE_KEY,
-      enabledAtSec === null ? "0" : String(enabledAtSec),
+      sec === null ? "0" : String(sec),
     ),
   { persistSeed: true },
 );
-
-/** Flipping the phone top-down shows the profile card; off until motion access is granted. */
 export const showProfileQrOnTiltAtom = kvSeededAtom(
   (kv, { device }) =>
     !device.requiresMotionPermission() &&
     getInitialShowProfileQrOnTiltEnabled(kv),
-  (kv, enabled) =>
-    kv.setItem(SHOW_PROFILE_QR_ON_TILT_STORAGE_KEY, enabled ? "1" : "0"),
+  (kv, on) => kv.setItem(SHOW_PROFILE_QR_ON_TILT_STORAGE_KEY, on ? "1" : "0"),
   { persistSeed: true },
 );
-
-/** The motion permission prompt is open; a second tap meanwhile is ignored. */
-export const motionPermissionPendingAtom = Atom.keepAlive(Atom.make(false));
+export const motionPermissionPendingAtom = keep(false);

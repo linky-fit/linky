@@ -1,45 +1,29 @@
 import { Context, Effect, Option, Semaphore } from "effect";
-import { Atom } from "effect/reactivity";
-import { platformAtom } from "../platform";
-
-export interface WalletOps {
-  /**
-   * Runs `operation` unless any wallet operation is running; one started
-   * meanwhile is dropped (`None`), never queued. User-started payments,
-   * moves and checks run this way.
-   */
-  readonly runExclusive: <A, E, R>(
-    operation: Effect.Effect<A, E, R>,
-  ) => Effect.Effect<Option.Option<A>, E, R>;
-  /**
-   * Runs `operation` after the queued ones before it; it is never dropped
-   * and makes exclusive operations started meanwhile drop. Receives,
-   * reclaims and restores run this way; a `background` one (a retry pass)
-   * only waits its turn. Each holds back an app update until it settles.
-   */
-  readonly runQueued: <A, E, R>(
-    operation: Effect.Effect<A, E, R>,
-    options?: QueuedOptions,
-  ) => Effect.Effect<A, E, R>;
-  /** `runExclusive` over a promise; a rejection rejects. */
-  readonly runExclusiveTask: RunExclusiveTask;
-  /** `runQueued` over a promise; a rejection rejects. */
-  readonly runQueuedTask: RunQueuedTask;
-}
-
-export interface QueuedOptions {
-  readonly background?: boolean;
-}
-
-export type RunExclusiveTask = <A>(
-  task: () => Promise<A>,
-) => Promise<Option.Option<A>>;
-
+import { keep, keepRead, platformAtom } from "../platform";
+type QueuedOpts = { readonly background?: boolean };
 export type RunQueuedTask = <A>(
   task: () => Promise<A>,
-  options?: QueuedOptions,
+  options?: QueuedOpts,
 ) => Promise<A>;
-
+export interface WalletOps {
+  readonly runExclusive: <A, E, R>(
+    op: Effect.Effect<A, E, R>,
+  ) => Effect.Effect<Option.Option<A>, E, R>;
+  readonly runQueued: <A, E, R>(
+    op: Effect.Effect<A, E, R>,
+    options?: QueuedOpts,
+  ) => Effect.Effect<A, E, R>;
+  readonly runExclusiveTask: <A>(
+    task: () => Promise<A>,
+  ) => Promise<Option.Option<A>>;
+  readonly runQueuedTask: RunQueuedTask;
+}
+const BUSY = { _tag: "Busy" } as const;
+export const runExclusiveOrBusy = async <A>(
+  ops: Pick<WalletOps, "runExclusiveTask">,
+  task: () => Promise<A>,
+): Promise<A | typeof BUSY> =>
+  Option.getOrElse(await ops.runExclusiveTask(task), () => BUSY);
 export const makeWalletOps = (
   onRunningChange: (running: boolean) => void,
   deferUpdateWhile: (work: Promise<void>) => void = () => {},
@@ -48,12 +32,10 @@ export const makeWalletOps = (
   let running = 0;
   const queue = Semaphore.makeUnsafe(1);
   const enter = Effect.sync(() => {
-    running += 1;
-    if (running === 1) onRunningChange(true);
+    if (++running === 1) onRunningChange(true);
   });
   const leave = Effect.sync(() => {
-    running -= 1;
-    if (running === 0) onRunningChange(false);
+    if (--running === 0) onRunningChange(false);
   });
   const tryEnter = Effect.suspend(() =>
     running > 0 ? Effect.succeed(false) : Effect.as(enter, true),
@@ -62,34 +44,24 @@ export const makeWalletOps = (
     ? Effect.promise(acquireWalletWorkGuard)
     : Effect.sync(() => {
         let settle = () => {};
-        deferUpdateWhile(
-          new Promise<void>((resolve) => {
-            settle = resolve;
-          }),
-        );
+        deferUpdateWhile(new Promise<void>((r) => (settle = r)));
         return settle;
       });
-
-  const runExclusive: WalletOps["runExclusive"] = (operation) =>
+  const withGuard = <A, E, R>(eff: Effect.Effect<A, E, R>) =>
+    Effect.acquireUseRelease(
+      acquireGuard,
+      () => eff,
+      (release) => Effect.sync(release),
+    );
+  const runExclusive: WalletOps["runExclusive"] = (op) =>
     Effect.acquireUseRelease(
       tryEnter,
       (entered) =>
-        entered
-          ? Effect.acquireUseRelease(
-              acquireGuard,
-              () => Effect.asSome(operation),
-              (release) => Effect.sync(release),
-            )
-          : Effect.succeedNone,
+        entered ? withGuard(Effect.asSome(op)) : Effect.succeedNone,
       (entered) => (entered ? leave : Effect.void),
     );
-
-  const runQueued: WalletOps["runQueued"] = (operation, options) => {
-    const guarded = Effect.acquireUseRelease(
-      acquireGuard,
-      () => queue.withPermits(1)(operation),
-      (release) => Effect.sync(release),
-    );
+  const runQueued: WalletOps["runQueued"] = (op, options) => {
+    const guarded = withGuard(queue.withPermits(1)(op));
     return options?.background === true
       ? guarded
       : Effect.acquireUseRelease(
@@ -98,33 +70,23 @@ export const makeWalletOps = (
           () => leave,
         );
   };
-
   return {
     runExclusive,
     runQueued,
-    runExclusiveTask: (task) =>
-      Effect.runPromise(runExclusive(Effect.promise(task))),
-    runQueuedTask: (task, options) =>
-      Effect.runPromise(runQueued(Effect.promise(task), options)),
+    runExclusiveTask: (t) => Effect.runPromise(runExclusive(Effect.promise(t))),
+    runQueuedTask: (t, o) => Effect.runPromise(runQueued(Effect.promise(t), o)),
   };
 };
-
-/** True while any wallet operation runs; the top bar shows it as busy. */
-export const walletOpRunningAtom = Atom.keepAlive(Atom.make(false));
-
-/** The one wallet operation queue of the page, shared by every linkshu runtime build. */
-export const walletOpsAtom = Atom.keepAlive(
-  Atom.readable((get) => {
-    const { lifecycle } = get(platformAtom);
-    return makeWalletOps(
-      (running) => get.registry.set(walletOpRunningAtom, running),
-      lifecycle.deferUpdateWhile,
-      lifecycle.acquireWalletWorkGuard,
-    );
-  }),
-);
-
-/** The page's wallet operation queue inside the linkshu runtime; see `WalletOps`. */
+export const walletOpRunningAtom = keep(false);
+export const walletOpsAtom = keepRead((get) => {
+  const { deferUpdateWhile, acquireWalletWorkGuard } =
+    get(platformAtom).lifecycle;
+  return makeWalletOps(
+    (r) => get.registry.set(walletOpRunningAtom, r),
+    deferUpdateWhile,
+    acquireWalletWorkGuard,
+  );
+});
 export class WalletOpQueue extends Context.Service<WalletOpQueue, WalletOps>()(
   "linky/WalletOpQueue",
 ) {}

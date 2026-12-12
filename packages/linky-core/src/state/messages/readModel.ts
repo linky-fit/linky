@@ -1,431 +1,258 @@
 import type { MessageRecord, ReactionRecord } from "@linky-fit/linksync";
-import { Option } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import {
-  keepUnchangedLists,
-  keepUnchangedMap,
-  keepUnchangedRows,
-  keepUnchangedSet,
-  sameItems,
-} from "../../utils/structuralSharing";
-import { trimString } from "../../utils/validation";
 import { buildUnknownContactId } from "../../lib/contactIdentity";
+import { isIdentityChangeMessageContent } from "../../lib/identityChangeMessage";
 import {
   dedupeChatMessages,
   dedupeNostrMessagesByPriority,
 } from "../../lib/messageHelpers";
-import {
-  contactIdByConversationId,
-  toLocalNostrMessage,
-  toLocalNostrReaction,
-} from "../../lib/messageRows";
+import * as MR from "../../lib/messageRows";
+import { isOnchainTransferPaymentContent } from "../../lib/onchainOperator";
 import { storedReactionKey } from "../../lib/reactionInbox";
-import { isIdentityChangeMessageContent } from "../../lib/identityChangeMessage";
-import { platformAtom } from "../platform";
-import {
-  isOnchainTransferPaymentContent,
-  type OnchainOperator,
-} from "../../lib/onchainOperator";
-import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
 import type {
   LocalNostrMessage,
   LocalNostrReaction,
 } from "../../types/appTypes";
-import {
-  contactRowsAtom,
-  conversationRowsAtom,
-  liveRowsAtom,
-} from "../contacts/readModel";
-import { liveAtom } from "../session/live";
+import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import * as SS from "../../utils/structuralSharing";
+import { trimString as tr } from "../../utils/validation";
+import { contactRowsAtom, conversationRowsAtom } from "../contacts/readModel";
+import { asyncVal, keepRead, platformAtom, selfOf } from "../platform";
+import { liveAtom, liveRowsAtom, liveTableAtom } from "../session/live";
 import {
   conversationsRepositoryAtom,
   linkyStoreAtom,
   unknownSendersRepositoryAtom,
 } from "../session/store";
-
-const NO_ROWS: ReadonlyArray<never> = [];
-const NO_MESSAGES: LocalNostrMessage[] = [];
-
-/** The contact ids the operator's chat is stored under: its saved contacts' and, before one is saved, the unknown sender's. */
-export const onchainOperatorChatIds = (
-  operator: OnchainOperator | null,
-  contacts: ReadonlyArray<{
-    readonly id: string;
-    readonly npub: string | null;
-  }>,
-): ReadonlySet<string> => {
-  if (operator === null) return new Set();
-  const ids = new Set(
-    contacts.flatMap((contact) =>
-      normalizeNpubIdentifier(contact.npub ?? "") === operator.npub
-        ? [contact.id]
-        : [],
-    ),
-  );
-  const unknownId = buildUnknownContactId(operator.pubkey);
-  if (unknownId !== null) ids.add(unknownId);
-  return ids;
+const NO_ROWS: readonly never[] = [];
+const NO_MSGS: LocalNostrMessage[] = [];
+const pushTo = <V>(m: Map<string, V[]>, k: string, v: V) => {
+  const list = m.get(k);
+  if (list) list.push(v);
+  else m.set(k, [v]);
 };
-
-/**
- * Whether a message shows in the chat: the Cashu of an on-chain transfer with
- * the operator shows on the transfer instead. Only what the chat displays is
- * filtered; the wallet still claims it from the unfiltered messages.
- */
-export const isShownInChat =
-  (operatorChatIds: ReadonlySet<string>) =>
-  (message: Pick<LocalNostrMessage, "contactId" | "content">): boolean =>
-    !operatorChatIds.has(message.contactId.trim()) ||
-    !isOnchainTransferPaymentContent(message.content);
-
-const operatorChatIdsAtom = Atom.keepAlive(
-  Atom.readable((get): ReadonlySet<string> => {
-    const ids = onchainOperatorChatIds(
-      get(platformAtom).config.onchainOperator,
-      get(contactRowsAtom),
-    );
-    return keepUnchangedSet(
-      Option.getOrUndefined(get.self<ReadonlySet<string>>()),
-      ids instanceof Set ? ids : new Set(ids),
-    );
-  }),
-);
-
-export const isShownInChatAtom = Atom.keepAlive(
-  Atom.readable((get) => isShownInChat(get(operatorChatIdsAtom))),
-);
-
-const messageRowsResultAtom = liveAtom(
+const operatorChatIdsAtom = keepRead((get): ReadonlySet<string> => {
+  const op = get(platformAtom).config.onchainOperator;
+  const ids = new Set<string>();
+  if (op !== null) {
+    for (const c of get(contactRowsAtom))
+      if (normalizeNpubIdentifier(c.npub ?? "") === op.npub) ids.add(c.id);
+    const unk = buildUnknownContactId(op.pubkey);
+    if (unk !== null) ids.add(unk);
+  }
+  return SS.keepUnchangedSet(selfOf<ReadonlySet<string>>(get), ids);
+});
+export const isShownInChatAtom = keepRead((get) => {
+  const opIds = get(operatorChatIdsAtom);
+  return (m: Pick<LocalNostrMessage, "contactId" | "content">) =>
+    !opIds.has(m.contactId.trim()) ||
+    !isOnchainTransferPaymentContent(m.content);
+});
+const msgRowsRes = liveAtom(
   conversationsRepositoryAtom,
-  (conversations) => conversations.messages,
+  (c) => c.messages,
   "messages",
 );
-
-/** The stored messages of saved contacts; null until the first read answers. */
-export const messageRowsAtom = Atom.keepAlive(
-  Atom.readable((get): ReadonlyArray<MessageRecord> | null =>
-    Option.getOrNull(AsyncResult.value(get(messageRowsResultAtom))),
-  ),
+export const messageRowsAtom = keepRead(
+  (get): readonly MessageRecord[] | null => asyncVal(get(msgRowsRes)),
 );
-
-/** Whether the saved contacts' messages were read once. */
-export const messagesLoadedAtom = Atom.keepAlive(
-  Atom.readable((get): boolean => get(messageRowsAtom) !== null),
+export const messagesLoadedAtom = keepRead(
+  (get) => get(messageRowsAtom) !== null,
 );
-
 const reactionRowsAtom = liveRowsAtom(
-  liveAtom(
-    conversationsRepositoryAtom,
-    (conversations) => conversations.reactions,
-    "reactions",
-  ),
+  liveAtom(conversationsRepositoryAtom, (c) => c.reactions, "reactions"),
 );
-
 const removedReactionRowsAtom = liveRowsAtom(
   liveAtom(
     conversationsRepositoryAtom,
-    (conversations) => ({
-      all: conversations.removedReactions,
-      subscribe: conversations.reactions.subscribe,
-    }),
+    (c) => ({ all: c.removedReactions, subscribe: c.reactions.subscribe }),
     "removedReactions",
   ),
 );
-
-const unknownSenderRowsAtom = liveRowsAtom(
-  liveAtom(
-    unknownSendersRepositoryAtom,
-    (unknownSenders) => unknownSenders,
-    "unknownSenders",
-  ),
+const unknownSenderRowsAtom = liveTableAtom(
+  unknownSendersRepositoryAtom,
+  "unknownSenders",
 );
-
-const visibleSinceDepsAtom = Atom.keepAlive(
-  Atom.readable((get) =>
-    AsyncResult.all({
-      conversations: get(conversationsRepositoryAtom),
-      store: get(linkyStoreAtom),
-    }),
-  ),
+const visSinceDeps = keepRead((get) =>
+  AsyncResult.all([get(conversationsRepositoryAtom), get(linkyStoreAtom)]),
 );
-
-const visibleSinceSecResultAtom = liveAtom(
-  visibleSinceDepsAtom,
-  ({ conversations, store }) => ({
-    all: conversations.visibleSinceSec,
-    // `visibleSinceSec` only changes when the oldest visible messages shard changes or finishes hydrating.
-    subscribe: (listener) => {
-      const stopPointers = store.subscribePointers(listener);
-      const stopHydration = store.subscribeHydration(listener);
-      return () => {
-        stopPointers();
-        stopHydration();
-      };
+const visSinceRes = liveAtom(
+  visSinceDeps,
+  ([c, s]) => ({
+    all: c.visibleSinceSec,
+    subscribe: (fn) => {
+      const a = s.subscribePointers(fn);
+      const b = s.subscribeHydration(fn);
+      return () => (a(), b());
     },
   }),
   "messagesVisibleSinceSec",
 );
-
-/** See `ConversationsRepository.visibleSinceSec`; null until read. */
-export const messagesVisibleSinceSecAtom = Atom.keepAlive(
-  Atom.readable((get) =>
-    Option.getOrNull(AsyncResult.value(get(visibleSinceSecResultAtom))),
-  ),
+export const messagesVisibleSinceSecAtom = keepRead((get) =>
+  asyncVal(get(visSinceRes)),
 );
-
-const contactIdByConversationIdAtom = Atom.keepAlive(
-  Atom.readable((get): ReadonlyMap<string, string> => {
-    const next = contactIdByConversationId(
-      get(conversationRowsAtom),
-      get(contactRowsAtom),
-    );
-    return keepUnchangedMap(
-      Option.getOrUndefined(get.self<ReadonlyMap<string, string>>()),
-      next instanceof Map ? next : new Map(next),
-    );
-  }),
-);
-
-// Unchanged `MessageRecord` objects from the table cache reuse their parsed `LocalNostrMessage`.
-const localMessageCache = new WeakMap<
+const contactByConvAtom = keepRead((get): ReadonlyMap<string, string> => {
+  const next = MR.contactIdByConversationId(
+    get(conversationRowsAtom),
+    get(contactRowsAtom),
+  );
+  return SS.keepUnchangedMap(
+    selfOf<ReadonlyMap<string, string>>(get),
+    next instanceof Map ? next : new Map(next),
+  );
+});
+const msgCache = new WeakMap<
   Omit<MessageRecord, "conversationId">,
-  {
-    readonly contactId: string | undefined;
-    readonly value: LocalNostrMessage | null;
-  }
+  { cid: string | undefined; value: LocalNostrMessage | null }
 >();
-
-const cachedLocalMessage = (
+const cachedMsg = (
   row: Omit<MessageRecord, "conversationId">,
-  contactId: string | undefined,
-): LocalNostrMessage | null => {
-  const cached = localMessageCache.get(row);
-  if (cached !== undefined && cached.contactId === contactId)
-    return cached.value;
-  const value = toLocalNostrMessage(row, contactId);
-  localMessageCache.set(row, { contactId, value });
+  cid: string | undefined,
+) => {
+  const hit = msgCache.get(row);
+  if (hit !== undefined && hit.cid === cid) return hit.value;
+  const value = MR.toLocalNostrMessage(row, cid);
+  msgCache.set(row, { cid, value });
   return value;
 };
-
-/** The messages of saved contacts, oldest first. */
-export const contactMessagesAtom = Atom.keepAlive(
-  Atom.readable((get) => {
-    const contactByConversation = get(contactIdByConversationIdAtom);
-    const rows = get(messageRowsAtom) ?? NO_ROWS;
-    const parsed: LocalNostrMessage[] = [];
-    for (let i = 0; i < rows.length; i += 1) {
-      const row = rows[i]!;
-      const normalized = cachedLocalMessage(
-        row,
-        row.conversationId === null
-          ? undefined
-          : contactByConversation.get(row.conversationId),
-      );
-      if (normalized) parsed.push(normalized);
-    }
-    return dedupeNostrMessagesByPriority(parsed);
-  }),
-);
-
-/** Every local message, unknown senders' included, oldest first. */
-export const localMessagesAtom = Atom.keepAlive(
-  Atom.readable((get) => {
-    const contactMessages = get(contactMessagesAtom);
-    const unknownRows = get(unknownSenderRowsAtom);
-    const merged =
-      unknownRows.length === 0
-        ? contactMessages
-        : dedupeNostrMessagesByPriority([
-            ...contactMessages,
-            ...unknownRows.flatMap((row) => {
-              const message = cachedLocalMessage(
-                row,
-                buildUnknownContactId(row.peerPubkey) ?? undefined,
-              );
-              return message ? [message] : [];
-            }),
-          ]);
-    return keepUnchangedRows(
-      Option.getOrUndefined(get.self<LocalNostrMessage[]>()),
-      merged,
+export const contactMessagesAtom = keepRead((get) => {
+  const byConv = get(contactByConvAtom);
+  const parsed: LocalNostrMessage[] = [];
+  for (const r of get(messageRowsAtom) ?? NO_ROWS) {
+    const m = cachedMsg(
+      r,
+      r.conversationId === null ? undefined : byConv.get(r.conversationId),
     );
-  }),
+    if (m) parsed.push(m);
+  }
+  return dedupeNostrMessagesByPriority(parsed);
+});
+export const localMessagesAtom = keepRead((get) => {
+  const msgs = get(contactMessagesAtom);
+  const unks = get(unknownSenderRowsAtom);
+  const merged =
+    unks.length === 0
+      ? msgs
+      : dedupeNostrMessagesByPriority([
+          ...msgs,
+          ...unks.flatMap((r) => {
+            const m = cachedMsg(
+              r,
+              buildUnknownContactId(r.peerPubkey) ?? undefined,
+            );
+            return m ? [m] : [];
+          }),
+        ]);
+  return SS.keepUnchangedRows(selfOf<LocalNostrMessage[]>(get), merged);
+});
+const byIdAtom = keepRead(
+  (get) => new Map(get(localMessagesAtom).map((m) => [m.id, m])),
 );
-
-const localMessagesByIdAtom = Atom.keepAlive(
-  Atom.readable((get): ReadonlyMap<string, LocalNostrMessage> => {
-    const byId = new Map<string, LocalNostrMessage>();
-    const messages = get(localMessagesAtom);
-    for (let i = 0; i < messages.length; i += 1) {
-      const message = messages[i]!;
-      byId.set(message.id, message);
+const storedMsgFam = Atom.family((id: string) =>
+  Atom.readable((get) => get(byIdAtom).get(id) ?? null),
+);
+const nullMsgAtom = Atom.readable((): LocalNostrMessage | null => null);
+export const storedMessageAtom = (id: string | null) =>
+  id === null ? nullMsgAtom : storedMsgFam(id);
+export const storedReactionsAtom = keepRead((get) => {
+  const keyOf = (r: ReactionRecord) =>
+    storedReactionKey(r.reactorPubkey, r.wrapId);
+  const deletedKeys = new Set<string>();
+  const seenKeys = new Set<string>();
+  for (const r of get(removedReactionRowsAtom)) {
+    const k = keyOf(r);
+    if (k) {
+      deletedKeys.add(k);
+      seenKeys.add(k);
     }
-    return byId;
-  }),
-);
-
-const storedMessageFamily = Atom.family((messageId: string) =>
-  Atom.readable((get) => get(localMessagesByIdAtom).get(messageId) ?? null),
-);
-
-const noStoredMessageAtom = Atom.readable((): LocalNostrMessage | null => null);
-
-/** The local message with id `messageId`; null without an id or while there is none. */
-export const storedMessageAtom = (
-  messageId: string | null,
-): Atom.Atom<LocalNostrMessage | null> =>
-  messageId === null ? noStoredMessageAtom : storedMessageFamily(messageId);
-
-export interface StoredReactions {
-  /** Keys of reactions whose removal is stored, possibly before they arrived. */
-  readonly deletedKeys: ReadonlySet<string>;
-  readonly reactions: ReadonlyArray<LocalNostrReaction>;
-  /** Keys of every stored reaction and removal. */
-  readonly seenKeys: ReadonlySet<string>;
-}
-
-export const storedReactionsAtom = Atom.keepAlive(
-  Atom.readable((get): StoredReactions => {
-    const keyOf = (row: ReactionRecord): string | null =>
-      storedReactionKey(row.reactorPubkey, row.wrapId);
-    const deletedKeys = new Set<string>();
-    const seenKeys = new Set<string>();
-    for (const row of get(removedReactionRowsAtom)) {
-      const key = keyOf(row);
-      if (!key) continue;
-      deletedKeys.add(key);
-      seenKeys.add(key);
-    }
-    const reactions: LocalNostrReaction[] = [];
-    for (const row of get(reactionRowsAtom)) {
-      const key = keyOf(row);
-      if (key) seenKeys.add(key);
-      const normalized = toLocalNostrReaction(row);
-      if (normalized) reactions.push(normalized);
-    }
-    return { deletedKeys, reactions, seenKeys };
-  }),
-);
-
-/** The reactions still standing, one per wrap and client id, oldest first. */
-export const localReactionsAtom = Atom.keepAlive(
-  Atom.readable((get) => {
-    const stored = get(storedReactionsAtom);
-    const parsed: LocalNostrReaction[] = [];
-    const seenWrapIds = new Set<string>();
-    const seenClientIds = new Set<string>();
-    for (const normalized of stored.reactions) {
-      const wrapId = trimString(normalized.wrapId);
-      const key = storedReactionKey(normalized.reactorPubkey, wrapId);
-      if (key !== null && stored.deletedKeys.has(key)) continue;
-      if (wrapId && seenWrapIds.has(wrapId)) continue;
-      if (wrapId) seenWrapIds.add(wrapId);
-
-      const clientId = trimString(normalized.clientId);
-      if (clientId && seenClientIds.has(clientId)) continue;
-      if (clientId) seenClientIds.add(clientId);
-
-      parsed.push(normalized);
-    }
-    parsed.sort((a, b) => a.createdAtSec - b.createdAtSec);
-    return keepUnchangedRows(
-      Option.getOrUndefined(get.self<LocalNostrReaction[]>()),
-      parsed,
-    );
-  }),
-);
-
-export interface MessagesByContact {
-  readonly messagesByContactId: ReadonlyMap<string, LocalNostrMessage[]>;
-  /** The newest message per contact that is not an identity change notice. */
-  readonly lastMessageByContactId: ReadonlyMap<string, LocalNostrMessage>;
-  /** The newest hundred messages, newest first. */
-  readonly recentMessages: ReadonlyArray<LocalNostrMessage>;
-}
-
-export const messagesByContactAtom = Atom.keepAlive(
-  Atom.readable((get): MessagesByContact => {
-    const previous = Option.getOrUndefined(get.self<MessagesByContact>());
-    const messages = get(localMessagesAtom);
-    const isShownInChat = get(isShownInChatAtom);
-    const byContact = new Map<string, LocalNostrMessage[]>();
-    const lastBy = new Map<string, LocalNostrMessage>();
-
-    for (const message of messages) {
-      const id = trimString(message.contactId);
-      if (!id) continue;
-
-      const list = byContact.get(id);
-      if (list) list.push(message);
-      else byContact.set(id, [message]);
-
-      if (
-        !isIdentityChangeMessageContent(message.content) &&
-        isShownInChat(message)
-      ) {
-        lastBy.set(id, message);
-      }
-    }
-
-    const recentMessages = messages.slice(-100).reverse();
-
-    return {
-      messagesByContactId: keepUnchangedLists(
-        previous?.messagesByContactId,
-        byContact,
-      ),
-      lastMessageByContactId: lastBy,
-      recentMessages:
-        previous && sameItems(previous.recentMessages, recentMessages)
-          ? previous.recentMessages
-          : recentMessages,
-    };
-  }),
-);
-
-const contactMessagesFamily = Atom.family((contactId: string) =>
+  }
+  const reactions: LocalNostrReaction[] = [];
+  for (const r of get(reactionRowsAtom)) {
+    const k = keyOf(r);
+    if (k) seenKeys.add(k);
+    const n = MR.toLocalNostrReaction(r);
+    if (n) reactions.push(n);
+  }
+  return { deletedKeys, reactions, seenKeys };
+});
+export const localReactionsAtom = keepRead((get) => {
+  const stored = get(storedReactionsAtom);
+  const parsed: LocalNostrReaction[] = [];
+  const wraps = new Set<string>();
+  const clients = new Set<string>();
+  for (const r of stored.reactions) {
+    const w = tr(r.wrapId);
+    const k = storedReactionKey(r.reactorPubkey, w);
+    const c = tr(r.clientId);
+    if (
+      (k !== null && stored.deletedKeys.has(k)) ||
+      (w && wraps.has(w)) ||
+      (c && clients.has(c))
+    )
+      continue;
+    if (w) wraps.add(w);
+    if (c) clients.add(c);
+    parsed.push(r);
+  }
+  parsed.sort((a, b) => a.createdAtSec - b.createdAtSec);
+  return SS.keepUnchangedRows(selfOf<LocalNostrReaction[]>(get), parsed);
+});
+type ByContact = Readonly<{
+  messagesByContactId: ReadonlyMap<string, LocalNostrMessage[]>;
+  lastMessageByContactId: ReadonlyMap<string, LocalNostrMessage>;
+  recentMessages: readonly LocalNostrMessage[];
+}>;
+export const messagesByContactAtom = keepRead((get): ByContact => {
+  const prev = selfOf<ByContact>(get);
+  const msgs = get(localMessagesAtom);
+  const isShown = get(isShownInChatAtom);
+  const byContact = new Map<string, LocalNostrMessage[]>();
+  const lastBy = new Map<string, LocalNostrMessage>();
+  for (const m of msgs) {
+    const id = tr(m.contactId);
+    if (!id) continue;
+    pushTo(byContact, id, m);
+    if (!isIdentityChangeMessageContent(m.content) && isShown(m))
+      lastBy.set(id, m);
+  }
+  const recent = msgs.slice(-100).reverse();
+  return {
+    messagesByContactId: SS.keepUnchangedLists(
+      prev?.messagesByContactId,
+      byContact,
+    ),
+    lastMessageByContactId: lastBy,
+    recentMessages:
+      prev && SS.sameItems(prev.recentMessages, recent)
+        ? prev.recentMessages
+        : recent,
+  };
+});
+const contactMsgsFam = Atom.family((cid: string) =>
   Atom.readable(
-    (get) =>
-      get(messagesByContactAtom).messagesByContactId.get(contactId) ??
-      NO_MESSAGES,
+    (get) => get(messagesByContactAtom).messagesByContactId.get(cid) ?? NO_MSGS,
   ),
 );
-
-const chatMessagesFamily = Atom.family((contactId: string) =>
-  Atom.readable((get) => {
-    const isShownInChat = get(isShownInChatAtom);
-    return dedupeChatMessages(
-      get(contactMessagesFamily(contactId)).filter(isShownInChat),
-    );
-  }),
+const chatMsgsFam = Atom.family((cid: string) =>
+  Atom.readable((get) =>
+    dedupeChatMessages(get(contactMsgsFam(cid)).filter(get(isShownInChatAtom))),
+  ),
 );
-
-const noChatMessagesAtom = Atom.readable(() => NO_MESSAGES);
-
-/**
- * One contact's conversation, without duplicate copies of a message; it
- * changes only with that conversation.
- */
+const emptyChatAtom = Atom.readable(() => NO_MSGS);
 export const chatMessagesAtom = (
-  contactId: string | null,
+  cid: string | null,
 ): Atom.Atom<LocalNostrMessage[]> => {
-  const id = trimString(contactId);
-  return id ? chatMessagesFamily(id) : noChatMessagesAtom;
+  const id = tr(cid);
+  return id ? chatMsgsFam(id) : emptyChatAtom;
 };
-
-export const reactionsByMessageIdAtom = Atom.keepAlive(
-  Atom.readable((get) => {
-    const previous = Option.getOrUndefined(
-      get.self<ReadonlyMap<string, LocalNostrReaction[]>>(),
-    );
-    const byMessage = new Map<string, LocalNostrReaction[]>();
-    for (const reaction of get(localReactionsAtom)) {
-      const messageId = trimString(reaction.messageId);
-      if (!messageId) continue;
-      const list = byMessage.get(messageId);
-      if (list) list.push(reaction);
-      else byMessage.set(messageId, [reaction]);
-    }
-    return keepUnchangedLists(previous, byMessage);
-  }),
-);
+export const reactionsByMessageIdAtom = keepRead((get) => {
+  const byMsg = new Map<string, LocalNostrReaction[]>();
+  for (const r of get(localReactionsAtom)) {
+    const id = tr(r.messageId);
+    if (id) pushTo(byMsg, id, r);
+  }
+  return SS.keepUnchangedLists(
+    selfOf<ReadonlyMap<string, LocalNostrReaction[]>>(get),
+    byMsg,
+  );
+});

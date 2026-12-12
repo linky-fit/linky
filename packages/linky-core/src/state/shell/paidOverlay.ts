@@ -1,49 +1,27 @@
-import { Atom, type AtomRegistry } from "effect/reactivity";
 import type {
   PaidOverlayDetails,
   PaidOverlayPhase,
 } from "../../lib/paidOverlay";
-
+import { keep, keepRead } from "../platform";
 export interface PaidOverlay {
   readonly id: number;
   readonly details: PaidOverlayDetails | null;
   readonly phase: PaidOverlayPhase;
   readonly title: string | null;
 }
-
-export interface PaidOverlayCommands {
-  /** Opens the overlay in the `sending` phase as soon as a payment starts. */
-  readonly showPaymentSending: (details: PaidOverlayDetails) => void;
-  /** Closes a `sending` overlay when the payment ends without a confirmation. */
-  readonly dismissPaymentSending: () => void;
-  /** Turns the overlay into the `done` confirmation, which closes itself. */
-  readonly showPaid: (
-    title: string,
-    details: PaidOverlayDetails | null,
-  ) => void;
-  /** Closes a `done` confirmation before its time runs out; a `sending` one stays. */
-  readonly dismissPaid: () => void;
-}
-
 const PAID_OVERLAY_DURATION_MS = 2000;
-
-/** The paid overlay on screen, or null. */
-export const paidOverlayAtom = Atom.keepAlive(
-  Atom.make<PaidOverlay | null>(null),
-);
-
-const makePaidOverlayCommands = (
-  registry: AtomRegistry.AtomRegistry,
-): PaidOverlayCommands & { readonly clearTimer: () => void } => {
+export const paidOverlayAtom = keep<PaidOverlay | null>(null);
+export const paidOverlayCommandsAtom = keepRead((get) => {
+  const { registry } = get;
   let nextId = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const clearTimer = () => {
     if (timer !== null) clearTimeout(timer);
     timer = null;
   };
+  get.addFinalizer(clearTimer);
   return {
-    clearTimer,
-    showPaymentSending: (details) => {
+    showPaymentSending: (details: PaidOverlayDetails) => {
       clearTimer();
       registry.set(paidOverlayAtom, {
         id: ++nextId,
@@ -53,18 +31,18 @@ const makePaidOverlayCommands = (
       });
     },
     dismissPaymentSending: () =>
-      registry.update(paidOverlayAtom, (current) =>
-        current?.phase === "sending" ? null : current,
+      registry.update(paidOverlayAtom, (cur) =>
+        cur?.phase === "sending" ? null : cur,
       ),
     dismissPaid: () => {
       if (registry.get(paidOverlayAtom)?.phase !== "done") return;
       clearTimer();
       registry.set(paidOverlayAtom, null);
     },
-    showPaid: (title, details) => {
+    showPaid: (title: string, details: PaidOverlayDetails | null) => {
       clearTimer();
-      const current = registry.get(paidOverlayAtom);
-      const id = current?.phase === "sending" ? current.id : ++nextId;
+      const cur = registry.get(paidOverlayAtom);
+      const id = cur?.phase === "sending" ? cur.id : ++nextId;
       registry.set(paidOverlayAtom, { id, details, phase: "done", title });
       timer = setTimeout(() => {
         registry.set(paidOverlayAtom, null);
@@ -72,12 +50,4 @@ const makePaidOverlayCommands = (
       }, PAID_OVERLAY_DURATION_MS);
     },
   };
-};
-
-export const paidOverlayCommandsAtom = Atom.keepAlive(
-  Atom.readable((get): PaidOverlayCommands => {
-    const commands = makePaidOverlayCommands(get.registry);
-    get.addFinalizer(commands.clearTimer);
-    return commands;
-  }),
-);
+});

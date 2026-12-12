@@ -1,138 +1,82 @@
-import {
-  ChatMessageReceived,
-  Pubkey,
-  RumorId,
-  TextBody,
-  UnixSeconds,
-} from "@linky-fit/linkstr";
-import {
-  createId,
-  makeConversationsRepository,
-  makeUnknownSendersRepository,
-  type ConversationsRepository,
-} from "@linky-fit/linksync";
+import * as N from "@linky-fit/linkstr";
+import * as S from "@linky-fit/linksync";
 import { Effect } from "effect";
 import { getPublicKey } from "nostr-tools";
 import { describe, expect, it } from "vitest";
 import { applyChatMessageReceived } from "../../lib/chatInbox";
-import { createSecretKey } from "../../testing/nostrKeys";
 import { makeTestLinkyStore } from "../../testing/linkyStore";
+import { createSecretKey } from "../../testing/nostrKeys";
 import { makeChatWrites } from "./chatWrites";
-
-const contactId = createId<"Contact">();
-const peerPubkey = getPublicKey(createSecretKey(2));
-
-const message = new ChatMessageReceived({
-  messageId: RumorId.make("a".repeat(64)),
-  from: Pubkey.make(peerPubkey),
-  body: new TextBody({ text: "hello" }),
-  replyTo: null,
-  root: null,
-  editOf: null,
-  clientId: null,
-  sentAt: UnixSeconds.make(1_700_000_100),
-});
-
-/** Chat writes over an in-memory store whose next `failures` message inserts fail. */
-const chatWritesFailing = (failures: number) => {
-  const { store } = makeTestLinkyStore();
-  const real = makeConversationsRepository(store);
-  let left = failures;
-  const conversations: ConversationsRepository = {
-    ...real,
-    messages: {
-      ...real.messages,
-      insertIfAbsent: (row) =>
-        left-- > 0
-          ? Effect.die(new Error("quota exceeded"))
-          : real.messages.insertIfAbsent(row),
-    },
-  };
-  const writes = makeChatWrites({
-    conversations,
-    unknownSenders: makeUnknownSendersRepository(store),
-  });
-  const deliver = () =>
-    applyChatMessageReceived(message, {
-      appendLocalNostrMessage: writes.appendLocalNostrMessage,
-      identitySinceSec: null,
-      isBlockedPubkey: () => false,
-      logPayStep: () => {},
-      markLocalNostrMessageDeleted: () => Promise.resolve({ ok: true }),
-      messages: writes.latestMessages(),
-      resolveContactId: () => contactId,
-      updateLocalNostrMessage: writes.updateLocalNostrMessage,
-      visibleSinceSec: null,
-      writtenOf: writes.writtenOf,
-    });
-  const stored = () => Effect.runPromise(real.messages.all);
-  const send = (content: string) =>
-    writes.appendLocalNostrMessage({
-      contactId,
-      content,
-      createdAtSec: 1_700_000_200,
-      direction: "out",
-      pubkey: peerPubkey,
-      rumorId: null,
-      status: "pending",
-      wrapId: "",
-    });
-  return { deliver, send, stored, writes };
-};
-
-describe("a message delivered again", () => {
-  it("is stored when its first insert failed, instead of matching the row that never got written", async () => {
-    const { deliver, stored } = chatWritesFailing(1);
-    expect((await deliver().written).ok).toBe(false);
-
-    const again = deliver();
-
-    expect(await again.written).toEqual({ ok: true });
-    expect(await stored()).toHaveLength(1);
-  });
-});
-
-describe("burst inserts in chatWrites", () => {
-  it("maintains sorted order and deduplicates incoming messages across out-of-order timestamps", async () => {
+const cid = S.createId<"Contact">();
+const pk = getPublicKey(createSecretKey(2));
+describe("chatWrites", () => {
+  it("stores a redelivered message whose first insert failed", async () => {
     const { store } = makeTestLinkyStore();
-    const conversations = makeConversationsRepository(store);
-    const writes = makeChatWrites({
+    const real = S.makeConversationsRepository(store);
+    let fail = true;
+    const conversations: S.ConversationsRepository = {
+      ...real,
+      messages: {
+        ...real.messages,
+        insertIfAbsent: (r) =>
+          fail
+            ? ((fail = false), Effect.die(new Error("quota")))
+            : real.messages.insertIfAbsent(r),
+      },
+    };
+    const w = makeChatWrites({
       conversations,
-      unknownSenders: makeUnknownSendersRepository(store),
+      unknownSenders: S.makeUnknownSendersRepository(store),
     });
-
-    const timestamps = [
-      1_700_000_500, 1_700_000_100, 1_700_000_300, 1_700_000_200, 1_700_000_400,
-    ];
-    const results = timestamps.map((ts, index) =>
-      writes.appendLocalNostrMessage({
-        contactId,
-        content: `msg-${index}`,
-        createdAtSec: ts,
+    const msg = new N.ChatMessageReceived({
+      messageId: N.RumorId.make("a".repeat(64)),
+      from: N.Pubkey.make(pk),
+      body: new N.TextBody({ text: "hello" }),
+      replyTo: null,
+      root: null,
+      editOf: null,
+      clientId: null,
+      sentAt: N.UnixSeconds.make(1_700_000_100),
+    });
+    const deliver = () =>
+      applyChatMessageReceived(msg, {
+        appendLocalNostrMessage: w.appendLocalNostrMessage,
+        identitySinceSec: null,
+        isBlockedPubkey: () => false,
+        logPayStep: () => {},
+        markLocalNostrMessageDeleted: () => Promise.resolve({ ok: true }),
+        messages: w.latestMessages(),
+        resolveContactId: () => cid,
+        updateLocalNostrMessage: w.updateLocalNostrMessage,
+        visibleSinceSec: null,
+        writtenOf: w.writtenOf,
+      });
+    expect((await deliver().written).ok).toBe(false);
+    expect(await deliver().written).toEqual({ ok: true });
+    expect(await Effect.runPromise(real.messages.all)).toHaveLength(1);
+  });
+  it("maintains sorted order and deduplicates burst inserts across out-of-order timestamps", async () => {
+    const { store } = makeTestLinkyStore();
+    const w = makeChatWrites({
+      conversations: S.makeConversationsRepository(store),
+      unknownSenders: S.makeUnknownSendersRepository(store),
+    });
+    const add = (i: number, s: number) =>
+      w.appendLocalNostrMessage({
+        contactId: cid,
+        content: `m-${i}`,
+        createdAtSec: 1_700_000_000 + s,
         direction: "in",
-        pubkey: peerPubkey,
-        rumorId: `${String(index).repeat(64)}`,
+        pubkey: pk,
+        rumorId: String(i).repeat(64),
         status: "sent",
-        wrapId: `${String(index).repeat(64)}`,
-      }),
+        wrapId: String(i).repeat(64),
+      });
+    const res = [500, 100, 300, 200, 400].map((s, i) => add(i, s));
+    expect(add(2, 300).id).toBe(res[2]!.id);
+    await Promise.all(res.map((r) => r.written));
+    expect(w.latestMessages().map((m) => m.createdAtSec)).toEqual(
+      [100, 200, 300, 400, 500].map((s) => 1_700_000_000 + s),
     );
-    // Duplicate of an earlier message returns the existing id without duplicating.
-    const dup = writes.appendLocalNostrMessage({
-      contactId,
-      content: "msg-2",
-      createdAtSec: 1_700_000_300,
-      direction: "in",
-      pubkey: peerPubkey,
-      rumorId: "2".repeat(64),
-      status: "sent",
-      wrapId: "2".repeat(64),
-    });
-    expect(dup.id).toBe(results[2]!.id);
-    await Promise.all(results.map((r) => r.written));
-
-    const latest = writes.latestMessages();
-    expect(latest.map((m) => m.createdAtSec)).toEqual([
-      1_700_000_100, 1_700_000_200, 1_700_000_300, 1_700_000_400, 1_700_000_500,
-    ]);
   });
 });

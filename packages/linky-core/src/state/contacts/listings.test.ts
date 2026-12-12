@@ -8,49 +8,39 @@ import {
   PeerListings,
   peerListingsOfRecords,
 } from "./listings";
-
-const memoryKv = (): KeyValuePort => {
-  const store = new Map<string, string>();
-  return {
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => void store.set(key, value),
-    removeItem: (key) => void store.delete(key),
-    keys: () => [...store.keys()],
-    trySetItem: (key, value) => {
-      store.set(key, value);
-      return true;
-    },
-  };
-};
-
 const me = Pubkey.make(
   "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d",
 );
 const alice = Pubkey.make(
   "32e1827635450ebb3c5a7d12c1f8e7b2b514439ac10a67eef3d9fd9c5c68e245",
 );
-const wanting = new ListingsDocument({ cash: "want" });
-
-describe("stored peer listings", () => {
-  it("leaves out a stored document this release cannot decode", () => {
+describe("peer listings", () => {
+  it("skips undecodable docs and reads/forgets legacy cache", () => {
     expect(
       peerListingsOfRecords(
         [{ reader: me, author: alice, document: "{", publishedAtSec: 100 }],
         me,
       ),
     ).toEqual({});
-  });
-});
-
-describe("legacy peer listings cache", () => {
-  it("reads what an older release cached and forgets it", () => {
-    const kv = memoryKv();
-    const key = `linky.listings.peers.v1.${me}`;
+    const store = new Map<string, string>();
+    const kv: KeyValuePort = {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => void store.set(k, v),
+      removeItem: (k) => void store.delete(k),
+      keys: () => [...store.keys()],
+      trySetItem: (k, v) => (store.set(k, v), true),
+    };
+    const enc = Schema.encodeSync(
+      Schema.fromJsonString(Schema.Record(Pubkey, PeerListings)),
+    );
     kv.setItem(
-      key,
-      Schema.encodeSync(
-        Schema.fromJsonString(Schema.Record(Pubkey, PeerListings)),
-      )({ [alice]: { document: wanting, updatedAt: 1_754_000_000 } }),
+      `linky.listings.peers.v1.${me}`,
+      enc({
+        [alice]: {
+          document: new ListingsDocument({ cash: "want" }),
+          updatedAt: 1_754_000_000,
+        },
+      }),
     );
     expect(loadLegacyPeerListings(kv, me)?.[alice]?.updatedAt).toBe(
       1_754_000_000,

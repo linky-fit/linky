@@ -1,9 +1,4 @@
-import {
-  linkshuServices,
-  P2pkUnlockingKey,
-  QuoteLockingKey,
-  type LinkshuServices,
-} from "@linky-fit/linkshu";
+import * as L from "@linky-fit/linkshu";
 import { decodeNsec } from "@linky-fit/linkstr";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { Context, Effect, Exit, Layer, Schema, Scope } from "effect";
@@ -14,18 +9,10 @@ import { platformAtom } from "../platform";
 import { sessionAtom, sessionSecrets } from "../session/session";
 import { walletRepositoryAtom } from "../session/store";
 import { WalletOpQueue, walletOpsAtom } from "../wallet/opQueue";
-
 export class LinkshuNotConfigured extends Schema.TaggedError<LinkshuNotConfigured>()(
   "LinkshuNotConfigured",
   {},
 ) {}
-
-/**
- * The session's wallet seed. Computed once per page load: on an nsec-only
- * login it generates and persists a cashu mnemonic, which a second
- * resolution must not replace. Not configured while the session could not
- * read the mnemonic it would come from.
- */
 export const linkshuSeedAtom = Atom.keepAlive(
   Atom.make((get) => {
     const session = get.once(sessionAtom);
@@ -36,48 +23,34 @@ export const linkshuSeedAtom = Atom.keepAlive(
       wallet.prepareStorage?.();
       return Effect.promise(() => resolveLinkshuSeed(session, secrets));
     }).pipe(
-      Effect.flatMap((seed) =>
-        seed === null
+      Effect.flatMap((s) =>
+        s === null
           ? Effect.fail(new LinkshuNotConfigured())
-          : Effect.succeed(seed),
+          : Effect.succeed(s),
       ),
-      Effect.tapDefect((defect) =>
-        Effect.sync(() =>
-          console.warn("[linky] linkshu seed resolution failed", defect),
-        ),
+      Effect.tapDefect((d) =>
+        Effect.sync(() => console.warn("[linky] linkshu seed failed", d)),
       ),
     );
   }),
 );
-
-/** Topup polling fibers run here, so they die with the runtime, before its services. */
 export class WalletScope extends Context.Service<WalletScope, Scope.Scope>()(
   "linky/WalletScope",
 ) {
   static readonly layer = Layer.effect(
     WalletScope,
-    Effect.acquireRelease(Scope.make(), (scope) =>
-      Scope.close(scope, Exit.void),
-    ),
+    Effect.acquireRelease(Scope.make(), (s) => Scope.close(s, Exit.void)),
   );
 }
-
-/**
- * The nostr key locks NUT-20 quotes (topups and npub.cash lock theirs to it)
- * and signs for tokens P2PK-locked to the user's npub (NUT-11). It reaches
- * linkshu only as a mint-call argument.
- */
 export const nostrKeyOptionsOf = (nsec: string | null) => {
-  const secretKey = nsec ? decodeNsec(nsec) : null;
-  if (secretKey === null) return { lockingOptions: {}, unlockOptions: {} };
-  const hex = bytesToHex(secretKey);
+  const key = nsec ? decodeNsec(nsec) : null;
+  if (key === null) return { lockingOptions: {}, unlockOptions: {} };
+  const hex = bytesToHex(key);
   return {
-    lockingOptions: { lockingKey: QuoteLockingKey.make(hex) },
-    unlockOptions: { unlockingKey: P2pkUnlockingKey.make(hex) },
+    lockingOptions: { lockingKey: L.QuoteLockingKey.make(hex) },
+    unlockOptions: { unlockingKey: L.P2pkUnlockingKey.make(hex) },
   };
 };
-
-/** The session's nostr key as linkshu mint-call options; see `nostrKeyOptionsOf`. */
 export class NostrKeyOptions extends Context.Service<
   NostrKeyOptions,
   ReturnType<typeof nostrKeyOptionsOf>
@@ -85,32 +58,24 @@ export class NostrKeyOptions extends Context.Service<
   static readonly layer = (nsec: string | null) =>
     Layer.succeed(NostrKeyOptions, nostrKeyOptionsOf(nsec));
 }
-
 export type LinkshuEnv =
-  | LinkshuServices
+  | L.LinkshuServices
   | WalletScope
   | NostrKeyOptions
   | WalletOpQueue;
-
-/**
- * linkshu over the session's seed and the shard wallet repository, with the
- * app inspector bridged in. Kept alive so a running send or topup outlives
- * the screens that started it. `Layer.fresh` keeps a rebuild from reusing
- * services memoized for the previous seed or repository.
- */
 export const linkshuRuntimeAtom = Atom.keepAlive(
   Atom.runtime((get) =>
     Layer.unwrap(
       Effect.gen(function* () {
         const bip39Seed = yield* get.result(linkshuSeedAtom);
         const wallet = yield* get.result(walletRepositoryAtom);
-        const services = linkshuServices({
+        const services = L.linkshuServices({
           bip39Seed,
           keyValueStore: get.once(platformAtom).wallet.keyValueStore,
           proofStore: wallet.proofStore,
           operationStore: wallet.operationStore,
         }).pipe(Layer.provideMerge(linkshuAppInspector));
-        // Built over the services, so its scope closes before they shut down.
+        // Built over services so WalletScope closes before services shut down.
         return Layer.fresh(
           Layer.mergeAll(
             WalletScope.layer,

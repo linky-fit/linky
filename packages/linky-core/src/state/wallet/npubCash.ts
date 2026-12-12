@@ -1,101 +1,59 @@
-import { transactionIdForOperation } from "@linky-fit/linksync";
 import { parseTokenText, type OperationId } from "@linky-fit/linkshu";
-import {
-  decodeNsec,
-  makeNip98AuthHeader,
-  UnixSeconds,
-} from "@linky-fit/linkstr";
+import * as N from "@linky-fit/linkstr";
+import { transactionIdForOperation } from "@linky-fit/linksync";
 import { Option, Result, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { getInspectorEmissionEnabled } from "../../inspector/inspector";
-import { reportInspectorRows } from "../../inspector/inspector";
-import { JsonValue } from "../../types/json";
 import {
-  LOCAL_NPUB_CASH_ADOPTING_QUOTES_STORAGE_KEY_PREFIX,
-  LOCAL_NPUB_CASH_CLAIM_INBOX_STORAGE_KEY_PREFIX,
-  LOCAL_NPUB_CASH_CLAIM_LAST_ATTEMPT_STORAGE_KEY_PREFIX,
-  LOCAL_NPUB_CASH_CLAIM_LOCK_STORAGE_KEY_PREFIX,
-  LOCAL_NPUB_CASH_UPSTREAM_QUOTES_STORAGE_KEY_PREFIX,
-  LOCAL_NPUB_LINKY_QUOTES_STORAGE_KEY_PREFIX,
-  NPUB_CASH_REQUEST_TIMEOUT_MS,
-} from "../../utils/constants";
+  getInspectorEmissionEnabled,
+  reportInspectorRows,
+} from "../../inspector/inspector";
+import { describeTaggedCashuError } from "../../lib/cashuStoredError";
+import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
 import type {
   KeyValuePort,
   LifecyclePort,
   NpubCashServers,
 } from "../../platform/ports";
+import type { PaymentMethod } from "../../types/appTypes";
+import { JsonValue } from "../../types/json";
+import * as C from "../../utils/constants";
 import { isHiddenTestMint, normalizeMintUrl } from "../../utils/mint";
-import {
-  addToClaimInbox,
-  readClaimInbox,
-  removeFromClaimInbox,
-} from "../../utils/npubCashClaimInbox";
+import * as Inbox from "../../utils/npubCashClaimInbox";
 import { extractUniqueClaimTokens } from "../../utils/npubCashClaimResponse";
-import {
-  isUpstreamQuoteSettled,
-  listUpstreamPaidQuotes,
-  parseUpstreamQuoteLedger,
-  settleUpstreamQuotes,
-  type UpstreamPaidQuote,
-  type UpstreamPaidQuotesListing,
-} from "../../utils/npubCashUpstreamQuotes";
+import * as UQ from "../../utils/npubCashUpstreamQuotes";
 import { nowSeconds } from "../../utils/time";
 import { getUnknownErrorMessage } from "../../utils/unknown";
-import { describeTaggedCashuError } from "../../lib/cashuStoredError";
-import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
-import type {
-  LoggedPaymentEventParams,
-  PaymentMethod,
-} from "../../types/appTypes";
 import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
-import { platformAtom } from "../platform";
-import { allowTestMintsAtom } from "../session/settings";
+import { keep, keepRead, mapAsync3, platformAtom } from "../platform";
 import { currentNpubAtom, currentNsecAtom } from "../session/session";
+import { allowTestMintsAtom } from "../session/settings";
 import { walletOpRunningAtom, walletOpsAtom, type WalletOps } from "./opQueue";
 import { ownerStorageAtom } from "./ownerStorage";
-import { paymentLogAtom, type PaymentLog } from "./paymentLog";
-
-const CLAIM_IDLE_MIN_INTERVAL_MS = 25_000;
-const CLAIM_TOPUP_MIN_INTERVAL_MS = 5_000;
+import { paymentLogAtom, txEvent, type PaymentLog } from "./paymentLog";
+const CLAIM_IDLE_MS = 25_000;
+const CLAIM_FAST_MS = 5_000;
 const CLAIM_LOCK_TTL_MS = 20_000;
-
-/** A payment to the user's lightning address, received into the wallet. */
-export interface NpubCashReceived {
-  readonly amount: number;
-  readonly mint: string;
-  readonly operationId: OperationId;
-  readonly method: PaymentMethod;
-  /** Token texts the wallet now knows, to hide them from chat auto-claims. */
-  readonly knownTokens: ReadonlyArray<string>;
-}
-
-/** What one claim reports while it runs; the adapter turns it into UI. */
+const REPORTED_GRACE_SEC = 86_400;
+type Received = Readonly<{
+  amount: number;
+  mint: string;
+  operationId: OperationId;
+  method: PaymentMethod;
+  knownTokens: readonly string[];
+}>;
 export interface NpubCashClaimEvents {
-  readonly onReceived: (payment: NpubCashReceived) => void;
+  readonly onReceived: (p: Received) => void;
   readonly onReceiveFailed: (detail: string) => void;
-  /** A token storage refused and the wallet could not receive yet; offered once per token. */
   readonly onUnsaved: (token: string) => void;
 }
-
-export interface NpubCashCommands {
-  /**
-   * Collects payments made to the user's lightning addresses, on both hosts
-   * that resolve the same npub. Both list paid mint quotes (v2), which
-   * linkshu adopts on the quote's mint; Linky's own server also still hands
-   * over proofs its v1 compatibility service minted, as tokens (received
-   * like a pasted token). Runs in one tab at a time, at most every 25 s
-   * (5 s while `fast`), and never while another wallet operation runs.
-   * Claimed tokens wait in a device-local inbox until linkshu holds or
-   * settles them; quotes stay listed until adopted; the next poll retries
-   * both.
-   */
-  readonly claim: (
-    options: { readonly fast: boolean },
-    events: NpubCashClaimEvents,
-  ) => Promise<void>;
+export interface NpubCashAdoptingQuotes {
+  readonly start: (q: UQ.UpstreamPaidQuote) => void;
+  readonly markReported: (mint: string, quoteId: string) => void;
+  readonly isReported: (mint: string, quoteId: string) => boolean;
+  readonly remove: (mint: string, quoteId: string) => void;
+  readonly has: (mint: string, quoteId: string) => boolean;
 }
-
-/** A NIP-98 header for an npub.cash call, signed with the session's nostr key. */
+const decJson = Schema.decodeUnknownSync(JsonValue);
 export const makeNpubCashAuthHeader = async (
   nsec: string | null,
   url: string,
@@ -103,38 +61,33 @@ export const makeNpubCashAuthHeader = async (
   payload?: Record<string, string>,
 ): Promise<string> => {
   if (!nsec) throw new Error("Missing nsec");
-  const secretKey = decodeNsec(nsec);
-  if (!secretKey) throw new Error("Invalid nsec");
-  return makeNip98AuthHeader(
+  const sk = N.decodeNsec(nsec);
+  if (!sk) throw new Error("Invalid nsec");
+  return N.makeNip98AuthHeader(
     payload === undefined ? { url, method } : { url, method, payload },
-    secretKey,
-    UnixSeconds.make(nowSeconds()),
+    sk,
+    N.UnixSeconds.make(nowSeconds()),
   );
 };
-
-/** Stores the default mint at npub.cash; rejects when the server refuses it. */
-export const updateNpubCashMint = async ({
-  currentNpub,
-  currentNsec,
-  mint,
-  serverUrl,
-}: {
-  readonly currentNpub: string | null;
-  readonly currentNsec: string | null;
-  readonly mint: string;
-  readonly serverUrl: string;
-}): Promise<void> => {
-  if (!currentNpub) throw new Error("Missing npub");
-  if (!currentNsec) throw new Error("Missing nsec");
-  const cleaned = normalizeMintUrl(mint);
+export const updateNpubCashMint = async (
+  a: Readonly<{
+    currentNpub: string | null;
+    currentNsec: string | null;
+    mint: string;
+    serverUrl: string;
+  }>,
+): Promise<void> => {
+  if (!a.currentNpub) throw new Error("Missing npub");
+  if (!a.currentNsec) throw new Error("Missing nsec");
+  const cleaned = normalizeMintUrl(a.mint);
   if (!cleaned) return;
-  const url = `${serverUrl}/api/v2/user/mint`;
+  const url = `${a.serverUrl}/api/v2/user/mint`;
   const payload = { mint_url: cleaned };
-  const response = await fetch(url, {
+  const res = await fetch(url, {
     method: "PATCH",
     headers: {
       Authorization: await makeNpubCashAuthHeader(
-        currentNsec,
+        a.currentNsec,
         url,
         "PATCH",
         payload,
@@ -143,481 +96,349 @@ export const updateNpubCashMint = async ({
     },
     body: JSON.stringify(payload),
   });
-  if (!response.ok) throw new Error("npub.cash mint update failed");
+  if (!res.ok) throw new Error("npub.cash mint update failed");
 };
-
-/** The user's npub.cash profile JSON, or null when the server did not answer it. */
 export const fetchNpubCashInfo = async (
   serverUrl: string,
-  currentNsec: string | null,
+  nsec: string | null,
   signal: AbortSignal,
 ): Promise<JsonValue | null> => {
   const url = `${serverUrl}/api/v2/user/info`;
-  const response = await fetch(url, {
+  const res = await fetch(url, {
     method: "GET",
-    headers: {
-      Authorization: await makeNpubCashAuthHeader(currentNsec, url, "GET"),
-    },
+    headers: { Authorization: await makeNpubCashAuthHeader(nsec, url, "GET") },
     signal,
   });
-  if (!response.ok) return null;
-  return Schema.decodeUnknownSync(JsonValue)(await response.json());
+  return res.ok ? decJson(await res.json()) : null;
 };
-
-const reportClaimsUnsaved = (server: string, count: number): void => {
-  if (!getInspectorEmissionEnabled()) return;
-  reportInspectorRows([
-    {
-      at: Date.now(),
-      channel: "cashu",
-      tag: "npubCash.claimsUnsaved",
-      summary: `storage refused ${count} claimed npub.cash tokens; kept for this session only`,
-      links: {},
-      context: { server },
-      payload: { count },
-    },
-  ]);
-};
-
-const reportUpstreamQuotesListed = (
+const emitCashu = (
+  tag: string,
+  summary: string,
   server: string,
-  listing: UpstreamPaidQuotesListing,
-  fresh: readonly UpstreamPaidQuote[],
-  since: number | null,
-): void => {
-  if (!getInspectorEmissionEnabled()) return;
-  reportInspectorRows([
-    {
-      at: Date.now(),
-      channel: "cashu",
-      tag: "npubCash.upstreamQuotesListed",
-      summary: `${new URL(server).host} lists ${listing.paid.length} paid quotes, ${fresh.length} new`,
-      links: { quote: fresh.map((quote) => quote.quoteId) },
-      context: { server },
-      payload: {
-        since,
-        nextOffset: listing.nextOffset,
-        paid: listing.paid.length,
-        fresh: fresh.map(({ quoteId, mint, amountSat, locked }) => ({
-          quoteId,
-          mint,
-          amountSat,
-          locked,
-        })),
+  payload: unknown,
+  links: Record<string, string | string[]> = {},
+) => {
+  if (getInspectorEmissionEnabled())
+    reportInspectorRows([
+      {
+        at: Date.now(),
+        channel: "cashu",
+        tag,
+        summary,
+        links,
+        context: { server },
+        payload,
       },
-    },
-  ]);
+    ]);
 };
-
-/**
- * The lightning-address quotes this device started to adopt and has not
- * settled in the sweep's ledger. A topup resume can mint such a quote before
- * the sweep does; the sweep, not the topup flow, then records its receipt,
- * and `reported` keeps a restart before the ledger write from announcing it
- * again. An unreported mark stays until the ledger settles its quote, so it
- * holds one entry per quote the sweep began and its mint has not answered
- * definitively; a reported one, which only suppresses a repeat, also goes a
- * day after its quote expired.
- */
-export interface NpubCashAdoptingQuotes {
-  readonly start: (quote: UpstreamPaidQuote) => void;
-  readonly markReported: (mint: string, quoteId: string) => void;
-  readonly isReported: (mint: string, quoteId: string) => boolean;
-  readonly remove: (mint: string, quoteId: string) => void;
-  readonly has: (mint: string, quoteId: string) => boolean;
-}
-
 const AdoptingQuote = Schema.Struct({
   quote: Schema.String,
   expiresAt: Schema.NullOr(Schema.Number),
   reported: Schema.Boolean,
 });
 type AdoptingQuote = typeof AdoptingQuote.Type;
-
-const decodeAdoptingQuotes = Schema.decodeUnknownOption(
+const decAdopting = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Array(AdoptingQuote)),
 );
-
-/** How long a reported mark outlives its quote's expiry, for a sweep that settles it after a day offline. */
-const REPORTED_QUOTE_GRACE_SEC = 24 * 60 * 60;
-
 export const makeNpubCashAdoptingQuotes = (
   kv: KeyValuePort,
-  ownerKey: (prefix: string) => string,
+  ownerKey: (p: string) => string,
 ): NpubCashAdoptingQuotes => {
-  const key = ownerKey(LOCAL_NPUB_CASH_ADOPTING_QUOTES_STORAGE_KEY_PREFIX);
-  const entryOf = (mint: string, quoteId: string) =>
-    `${normalizeMintUrl(mint)} ${quoteId}`;
-  const read = (): ReadonlyArray<AdoptingQuote> => {
+  const key = ownerKey(C.LOCAL_NPUB_CASH_ADOPTING_QUOTES_STORAGE_KEY_PREFIX);
+  const idOf = (m: string, q: string) => `${normalizeMintUrl(m)} ${q}`;
+  const read = () => {
     const now = nowSeconds();
     return Option.getOrElse(
-      decodeAdoptingQuotes(kv.getItem(key) ?? ""),
+      decAdopting(kv.getItem(key) ?? ""),
       () => [],
     ).filter(
-      ({ expiresAt, reported }) =>
-        !reported ||
-        expiresAt === null ||
-        expiresAt + REPORTED_QUOTE_GRACE_SEC > now,
+      (e) =>
+        !e.reported ||
+        e.expiresAt === null ||
+        e.expiresAt + REPORTED_GRACE_SEC > now,
     );
   };
-  const find = (mint: string, quoteId: string) =>
-    read().find(({ quote }) => quote === entryOf(mint, quoteId));
-  const write = (entries: ReadonlyArray<AdoptingQuote>) => {
-    if (entries.length === 0) kv.removeItem(key);
-    // Refused storage leaves the receipt to whichever call mints the quote, as before the marks.
-    else kv.trySetItem(key, JSON.stringify(entries));
-  };
-  const without = (mint: string, quoteId: string) =>
-    read().filter(({ quote }) => quote !== entryOf(mint, quoteId));
+  const find = (m: string, q: string) =>
+    read().find((e) => e.quote === idOf(m, q));
+  const write = (es: readonly AdoptingQuote[]) =>
+    es.length === 0
+      ? kv.removeItem(key)
+      : void kv.trySetItem(key, JSON.stringify(es));
   return {
     start: ({ mint, quoteId, expiresAt }) => {
-      if (find(mint, quoteId) === undefined)
+      if (!find(mint, quoteId))
         write([
           ...read(),
-          { quote: entryOf(mint, quoteId), expiresAt, reported: false },
+          { quote: idOf(mint, quoteId), expiresAt, reported: false },
         ]);
     },
-    markReported: (mint, quoteId) =>
+    markReported: (m, q) =>
       write(
-        read().map((entry) =>
-          entry.quote === entryOf(mint, quoteId)
-            ? { ...entry, reported: true }
-            : entry,
+        read().map((e) =>
+          e.quote === idOf(m, q) ? { ...e, reported: true } : e,
         ),
       ),
-    isReported: (mint, quoteId) => find(mint, quoteId)?.reported === true,
-    remove: (mint, quoteId) => {
-      if (kv.getItem(key) !== null) write(without(mint, quoteId));
+    isReported: (m, q) => find(m, q)?.reported === true,
+    remove: (m, q) => {
+      if (kv.getItem(key) !== null)
+        write(read().filter((e) => e.quote !== idOf(m, q)));
     },
-    has: (mint, quoteId) => find(mint, quoteId) !== undefined,
+    has: (m, q) => find(m, q) !== undefined,
   };
 };
-
-/** The session owner's adopting quotes, once the owner is known. */
 export const npubCashAdoptingQuotesAtom = Atom.readable((get) =>
-  AsyncResult.map(get(ownerStorageAtom), (storage) =>
-    makeNpubCashAdoptingQuotes(get(platformAtom).kv, storage.key),
+  AsyncResult.map(get(ownerStorageAtom), (s) =>
+    makeNpubCashAdoptingQuotes(get(platformAtom).kv, s.key),
   ),
 );
-
-/** The default mint npub.cash last accepted from this device, so a choice is sent there once. */
-export const npubCashSyncedMintAtom = Atom.keepAlive(
-  Atom.make<string | null>(null),
-);
-
-/** Claim state of the page: tokens kept only in memory, and whether a claim runs. */
-export interface NpubCashSession {
+export const npubCashSyncedMintAtom = keep<string | null>(null);
+interface NpubCashSession {
   inFlight: boolean;
-  unsaved: ReadonlyArray<string>;
+  unsaved: readonly string[];
   readonly offeredCopies: Set<string>;
 }
-
 export const makeNpubCashSession = (): NpubCashSession => ({
   inFlight: false,
   unsaved: [],
   offeredCopies: new Set(),
 });
-
-// One per page: rebuilding the commands must not drop tokens storage refused.
-const npubCashSessionAtom = Atom.keepAlive(
-  Atom.readable(() => makeNpubCashSession()),
-);
-
-export interface NpubCashDeps {
-  readonly adoptingQuotes: NpubCashAdoptingQuotes;
-  readonly allowTestMints: boolean;
-  readonly currentNpub: string | null;
-  readonly currentNsec: string | null;
-  readonly isWalletBusy: () => boolean;
-  readonly kv: KeyValuePort;
-  readonly linkshu: Pick<
-    LinkshuCommands,
-    "adoptPaidCashuQuote" | "readCashuTopupOperation" | "receiveCashuToken"
-  >;
-  readonly logPaymentEvent: PaymentLog["logPaymentEvent"];
-  readonly writePaymentRow: PaymentLog["writePaymentRow"];
-  readonly ops: Pick<WalletOps, "runQueuedTask">;
-  readonly ownerKey: (prefix: string) => string;
-  readonly servers: NpubCashServers;
-  readonly session: NpubCashSession;
-  readonly withTabLockIfFree: LifecyclePort["withTabLockIfFree"];
-}
-
-export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
+const npubCashSessionAtom = keepRead(makeNpubCashSession);
+export const makeNpubCashCommands = (
+  d: Readonly<{
+    adoptingQuotes: NpubCashAdoptingQuotes;
+    allowTestMints: boolean;
+    currentNpub: string | null;
+    currentNsec: string | null;
+    isWalletBusy: () => boolean;
+    kv: KeyValuePort;
+    linkshu: Pick<
+      LinkshuCommands,
+      "adoptPaidCashuQuote" | "readCashuTopupOperation" | "receiveCashuToken"
+    >;
+    logPaymentEvent: PaymentLog["logPaymentEvent"];
+    writePaymentRow: PaymentLog["writePaymentRow"];
+    ops: Pick<WalletOps, "runQueuedTask">;
+    ownerKey: (prefix: string) => string;
+    servers: NpubCashServers;
+    session: NpubCashSession;
+    withTabLockIfFree: LifecyclePort["withTabLockIfFree"];
+  }>,
+) => {
   const {
-    adoptingQuotes,
+    adoptingQuotes: aq,
     kv,
-    linkshu,
-    logPaymentEvent,
+    linkshu: ls,
     ops,
     ownerKey,
     servers,
     session,
-    writePaymentRow,
-  } = deps;
-  const authHeader = (
+  } = d;
+  const auth = (
     url: string,
     method: string,
     payload?: Record<string, string>,
-  ) => makeNpubCashAuthHeader(deps.currentNsec, url, method, payload);
-
-  const receivedEvent = (
-    payment: NpubCashReceived & {
-      readonly unit: string | null;
-      readonly note?: string | null;
-      readonly details?: JsonValue;
-    },
-  ): LoggedPaymentEventParams => ({
-    direction: "in",
-    status: "ok",
-    transactionId: transactionIdForOperation(payment.operationId),
-    amount: payment.amount,
-    fee: null,
-    mint: payment.mint,
-    unit: payment.unit,
-    error: null,
-    contactId: null,
-    method: payment.method,
-    note: payment.note ?? null,
-    phase: "receive",
-    ...(payment.details === undefined ? {} : { details: payment.details }),
-  });
-
-  /** True once the token needs no copy here: received, kept by linkshu or refused for good. */
-  const receiveClaimedToken = async (
+  ) => makeNpubCashAuthHeader(d.currentNsec, url, method, payload);
+  const rxEvent = (
+    p: Received,
+    unit: string | null,
+    note: string | null,
+    details?: JsonValue,
+  ) =>
+    txEvent(
+      transactionIdForOperation(p.operationId),
+      p.amount,
+      p.mint,
+      p.method,
+      "receive",
+      {
+        direction: "in",
+        unit,
+        note,
+        ...(details === undefined ? {} : { details }),
+      },
+    );
+  const receiveToken = async (
     tokenText: string,
-    events: NpubCashClaimEvents,
+    ev: NpubCashClaimEvents,
   ): Promise<boolean> => {
-    const tokenRaw = tokenText.trim();
-    if (!tokenRaw) return true;
-    const parsed = parseTokenText(tokenRaw);
+    const raw = tokenText.trim();
+    if (!raw) return true;
+    const parsed = parseTokenText(raw);
     return ops.runQueuedTask(async () => {
       try {
-        // Left in the inbox: turning test mints back on receives it.
-        if (isHiddenTestMint(parsed?.mint ?? null, deps.allowTestMints))
+        if (isHiddenTestMint(parsed?.mint ?? null, d.allowTestMints))
           return false;
-        const outcome = await linkshu.receiveCashuToken(tokenRaw, {
-          automatic: true,
-        });
-        if (Result.isFailure(outcome)) {
-          const error = outcome.failure;
-          // A receive that waited out another one's turn wrote nothing.
-          if (error._tag === "CounterLockTimeout") return false;
-          // A deferred token is kept by linkshu and received on a later retry.
-          if (
-            error._tag === "TokenAlreadyKnown" ||
-            error._tag === "ReceiveDeferred"
-          )
-            return true;
-          events.onReceiveFailed(describeTaggedCashuError(error) ?? error._tag);
+        const o = await ls.receiveCashuToken(raw, { automatic: true });
+        if (Result.isFailure(o)) {
+          const e = o.failure;
+          if (e._tag === "CounterLockTimeout") return false;
+          if (e._tag !== "TokenAlreadyKnown" && e._tag !== "ReceiveDeferred")
+            ev.onReceiveFailed(describeTaggedCashuError(e) ?? e._tag);
           return true;
         }
-        const receipt = outcome.success;
-        const payment = {
-          amount: receipt.amount,
-          mint: receipt.mint,
-          operationId: receipt.operationId,
+        const r = o.success;
+        const p: Received = {
+          amount: r.amount,
+          mint: r.mint,
+          operationId: r.operationId,
           method: "cashu_receive",
-          knownTokens: [tokenRaw, receipt.tokenText],
-        } as const;
-        logPaymentEvent(
-          receivedEvent({
-            ...payment,
-            unit: receipt.unit,
-            note: readCashuTokenMemo(receipt.tokenText),
-          }),
-        );
-        events.onReceived(payment);
+          knownTokens: [raw, r.tokenText],
+        };
+        d.logPaymentEvent(rxEvent(p, r.unit, readCashuTokenMemo(r.tokenText)));
+        ev.onReceived(p);
         return true;
-      } catch (error) {
-        events.onReceiveFailed(getUnknownErrorMessage(error, "Accept failed"));
+      } catch (e) {
+        ev.onReceiveFailed(getUnknownErrorMessage(e, "Accept failed"));
         return false;
       }
     });
   };
-
-  /** Lets go of each token linkshu now holds or settled. */
   const receiveClaims = async (
     inboxKey: string,
     tokens: readonly string[],
-    events: NpubCashClaimEvents,
+    ev: NpubCashClaimEvents,
   ) => {
-    for (const tokenText of tokens) {
-      if (await receiveClaimedToken(tokenText, events)) {
-        removeFromClaimInbox(kv, inboxKey, tokenText);
-        session.unsaved = session.unsaved.filter(
-          (unsaved) => unsaved !== tokenText,
-        );
-      } else if (
-        session.unsaved.includes(tokenText) &&
-        !session.offeredCopies.has(tokenText)
-      ) {
-        session.offeredCopies.add(tokenText);
-        events.onUnsaved(tokenText);
+    for (const t of tokens) {
+      if (await receiveToken(t, ev)) {
+        Inbox.removeFromClaimInbox(kv, inboxKey, t);
+        session.unsaved = session.unsaved.filter((u) => u !== t);
+      } else if (session.unsaved.includes(t) && !session.offeredCopies.has(t)) {
+        session.offeredCopies.add(t);
+        ev.onUnsaved(t);
       }
     }
   };
-
-  const claimFromLinkyServer = async (): Promise<readonly string[]> => {
-    const url = `${servers.serverUrl}/api/v1/claim`;
-    const response = await fetch(url, {
-      method: "GET",
-      headers: {
-        Authorization: await authHeader(url, "GET"),
-        "X-Linky-Client": "v2",
-      },
-      signal: AbortSignal.timeout(NPUB_CASH_REQUEST_TIMEOUT_MS),
-    });
-    if (!response.ok) return [];
-    return extractUniqueClaimTokens(
-      Schema.decodeUnknownSync(JsonValue)(await response.json()),
-    );
-  };
-
-  /** Saved claims are received before the server is asked, so a stalled request never holds them back. */
-  const collectFromLinkyServer = async (events: NpubCashClaimEvents) => {
-    const inboxKey = ownerKey(LOCAL_NPUB_CASH_CLAIM_INBOX_STORAGE_KEY_PREFIX);
-    session.unsaved = addToClaimInbox(kv, inboxKey, session.unsaved);
+  const collectV1 = async (ev: NpubCashClaimEvents) => {
+    const inboxKey = ownerKey(C.LOCAL_NPUB_CASH_CLAIM_INBOX_STORAGE_KEY_PREFIX);
+    session.unsaved = Inbox.addToClaimInbox(kv, inboxKey, session.unsaved);
     await receiveClaims(
       inboxKey,
-      [...readClaimInbox(kv, inboxKey), ...session.unsaved],
-      events,
+      [...Inbox.readClaimInbox(kv, inboxKey), ...session.unsaved],
+      ev,
     );
-
-    const claimed = await claimFromLinkyServer();
-    const refused = addToClaimInbox(kv, inboxKey, claimed);
+    const url = `${servers.serverUrl}/api/v1/claim`;
+    const res = await fetch(url, {
+      method: "GET",
+      headers: {
+        Authorization: await auth(url, "GET"),
+        "X-Linky-Client": "v2",
+      },
+      signal: AbortSignal.timeout(C.NPUB_CASH_REQUEST_TIMEOUT_MS),
+    });
+    const claimed = res.ok
+      ? extractUniqueClaimTokens(decJson(await res.json()))
+      : [];
+    const refused = Inbox.addToClaimInbox(kv, inboxKey, claimed);
     if (refused.length > 0) {
-      reportClaimsUnsaved(servers.serverUrl, refused.length);
+      emitCashu(
+        "npubCash.claimsUnsaved",
+        `storage refused ${refused.length} claimed npub.cash tokens; kept for this session only`,
+        servers.serverUrl,
+        { count: refused.length },
+      );
       session.unsaved = [
         ...session.unsaved,
-        ...refused.filter((token) => !session.unsaved.includes(token)),
+        ...refused.filter((t) => !session.unsaved.includes(t)),
       ];
     }
-    await receiveClaims(inboxKey, claimed, events);
+    await receiveClaims(inboxKey, claimed, ev);
   };
-
-  /**
-   * One quote at a time through the wallet queue. A definitive answer —
-   * minted, minted elsewhere, or rejected by the mint — settles the quote in
-   * the ledger; a transient one leaves it for the next sweep.
-   */
-  const adoptUpstreamQuote = async (
-    quote: UpstreamPaidQuote,
-    events: NpubCashClaimEvents,
-  ): Promise<boolean> => {
-    // Left in the ledger: turning test mints back on adopts it.
-    if (isHiddenTestMint(quote.mint, deps.allowTestMints)) return false;
-    // Reported before the app exited ahead of the ledger write.
-    if (adoptingQuotes.isReported(quote.mint, quote.quoteId)) return true;
-    return adoptOnce(quote, events);
-  };
-
-  /**
-   * The history row first, which a retry rewrites onto the same row, then the
-   * mark, then the announcement: an exit before the mark only repeats the
-   * row, one after it loses at most the announcement. False when the row was
-   * not written, leaving the quote to the next sweep.
-   */
   const reportAdopted = async (
-    quote: UpstreamPaidQuote,
-    payment: NpubCashReceived,
-    events: NpubCashClaimEvents,
-  ): Promise<boolean> => {
-    const event = receivedEvent({
-      ...payment,
-      unit: "sat",
-      details: { lightningInvoice: quote.invoice, quoteId: quote.quoteId },
-    });
-    if (!(await writePaymentRow(event))) return false;
-    adoptingQuotes.markReported(quote.mint, quote.quoteId);
-    events.onReceived(payment);
+    q: UQ.UpstreamPaidQuote,
+    amount: number,
+    mint: string,
+    operationId: OperationId,
+    knownTokens: readonly string[],
+    ev: NpubCashClaimEvents,
+  ) => {
+    const p: Received = {
+      amount,
+      mint,
+      operationId,
+      method: "lightning_address",
+      knownTokens,
+    };
+    if (
+      !(await d.writePaymentRow(
+        rxEvent(p, "sat", null, {
+          lightningInvoice: q.invoice,
+          quoteId: q.quoteId,
+        }),
+      ))
+    )
+      return false;
+    aq.markReported(q.mint, q.quoteId);
+    ev.onReceived(p);
     return true;
   };
-
-  /** A quote an earlier sweep began adopting and a topup resume minted: its receipt is still to report. */
-  const mintedByResume = async (quote: UpstreamPaidQuote) => {
-    const operation = await linkshu.readCashuTopupOperation(
-      quote.mint,
-      quote.quoteId,
-    );
-    return operation?.status === "done" ? operation : null;
-  };
-
-  const adoptOnce = async (
-    quote: UpstreamPaidQuote,
-    events: NpubCashClaimEvents,
+  const adoptQuote = async (
+    q: UQ.UpstreamPaidQuote,
+    ev: NpubCashClaimEvents,
   ): Promise<boolean> => {
-    const startedEarlier = adoptingQuotes.has(quote.mint, quote.quoteId);
-    const outcome = await ops.runQueuedTask(() => {
-      adoptingQuotes.start(quote);
-      return linkshu.adoptPaidCashuQuote({
-        mint: quote.mint,
-        quoteId: quote.quoteId,
-        amountSat: quote.amountSat,
-        invoice: quote.invoice,
-        expiresAt: quote.expiresAt,
-        locked: quote.locked,
-      });
-    });
-    if (Result.isSuccess(outcome)) {
-      const receipt = outcome.success;
+    if (isHiddenTestMint(q.mint, d.allowTestMints)) return false;
+    if (aq.isReported(q.mint, q.quoteId)) return true;
+    const earlier = aq.has(q.mint, q.quoteId);
+    const o = await ops.runQueuedTask(
+      () => (aq.start(q), ls.adoptPaidCashuQuote(q)),
+    );
+    if (Result.isSuccess(o)) {
+      const r = o.success;
       return reportAdopted(
-        quote,
-        {
-          amount: receipt.amount,
-          mint: receipt.mint,
-          operationId: receipt.operationId,
-          method: "lightning_address",
-          knownTokens: [receipt.tokenText],
-        },
-        events,
+        q,
+        r.amount,
+        r.mint,
+        r.operationId,
+        [r.tokenText],
+        ev,
       );
     }
-    const error = outcome.failure;
-    if (error._tag === "QuoteAlreadyIssued") {
-      const minted = startedEarlier ? await mintedByResume(quote) : null;
-      if (minted === null) return true;
-      return reportAdopted(
-        quote,
-        {
-          amount: minted.amount,
-          mint: minted.mint,
-          operationId: minted.id,
-          method: "lightning_address",
-          knownTokens: [],
-        },
-        events,
-      );
+    if (o.failure._tag === "QuoteAlreadyIssued") {
+      const op = earlier
+        ? await ls.readCashuTopupOperation(q.mint, q.quoteId)
+        : null;
+      return op?.status === "done"
+        ? reportAdopted(q, op.amount, op.mint, op.id, [], ev)
+        : true;
     }
-    // Another call of this wallet is minting it; a later sweep settles it.
-    if (error._tag === "QuoteInProgress") return false;
-    return error._tag === "MintRejected";
+    return o.failure._tag === "MintRejected";
   };
-
-  const sweepPaidQuotes =
-    (baseUrl: string, ledgerPrefix: string) =>
-    async (events: NpubCashClaimEvents) => {
-      const ledgerKey = ownerKey(ledgerPrefix);
-      const ledger = parseUpstreamQuoteLedger(kv.getItem(ledgerKey));
-      const listing = await listUpstreamPaidQuotes({
+  const sweepQuotes =
+    (baseUrl: string, prefix: string) => async (ev: NpubCashClaimEvents) => {
+      const key = ownerKey(prefix);
+      const ledger = UQ.parseUpstreamQuoteLedger(kv.getItem(key));
+      const listing = await UQ.listUpstreamPaidQuotes({
         baseUrl,
         since: ledger.since,
         offset: ledger.offset,
-        makeNip98AuthHeader: authHeader,
+        makeNip98AuthHeader: auth,
       });
       if (listing === null) return;
       const fresh = listing.paid.filter(
-        (quote) => !isUpstreamQuoteSettled(ledger, quote.quoteId),
+        (q) => !UQ.isUpstreamQuoteSettled(ledger, q.quoteId),
       );
-      reportUpstreamQuotesListed(baseUrl, listing, fresh, ledger.since);
-      const settled: UpstreamPaidQuote[] = [];
-      for (const quote of fresh) {
-        if (await adoptUpstreamQuote(quote, events)) settled.push(quote);
-      }
+      emitCashu(
+        "npubCash.upstreamQuotesListed",
+        `${new URL(baseUrl).host} lists ${listing.paid.length} paid quotes, ${fresh.length} new`,
+        baseUrl,
+        {
+          since: ledger.since,
+          nextOffset: listing.nextOffset,
+          paid: listing.paid.length,
+          fresh: fresh.map(({ quoteId, mint, amountSat, locked }) => ({
+            quoteId,
+            mint,
+            amountSat,
+            locked,
+          })),
+        },
+        { quote: fresh.map((q) => q.quoteId) },
+      );
+      const settled: UQ.UpstreamPaidQuote[] = [];
+      for (const q of fresh) if (await adoptQuote(q, ev)) settled.push(q);
       kv.setItem(
-        ledgerKey,
+        key,
         JSON.stringify(
-          settleUpstreamQuotes(
+          UQ.settleUpstreamQuotes(
             ledger,
             settled,
             listing.nextOffset,
@@ -625,101 +446,95 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
           ),
         ),
       );
-      for (const quote of settled)
-        adoptingQuotes.remove(quote.mint, quote.quoteId);
+      for (const q of settled) aq.remove(q.mint, q.quoteId);
     };
-
+  const runPoll = async (fast: boolean, ev: NpubCashClaimEvents) => {
+    if (session.inFlight) return;
+    const lastKey = ownerKey(
+      C.LOCAL_NPUB_CASH_CLAIM_LAST_ATTEMPT_STORAGE_KEY_PREFIX,
+    );
+    const lastMs = Number(kv.getItem(lastKey));
+    const nowMs = Date.now();
+    if (
+      Number.isFinite(lastMs) &&
+      lastMs > 0 &&
+      nowMs - lastMs < (fast ? CLAIM_FAST_MS : CLAIM_IDLE_MS)
+    )
+      return;
+    kv.setItem(lastKey, String(nowMs));
+    session.inFlight = true;
+    try {
+      const jobs = [
+        collectV1,
+        sweepQuotes(
+          servers.serverUrl,
+          C.LOCAL_NPUB_LINKY_QUOTES_STORAGE_KEY_PREFIX,
+        ),
+        ...(servers.upstreamUrl
+          ? [
+              sweepQuotes(
+                servers.upstreamUrl,
+                C.LOCAL_NPUB_CASH_UPSTREAM_QUOTES_STORAGE_KEY_PREFIX,
+              ),
+            ]
+          : []),
+      ];
+      for (const job of jobs) {
+        try {
+          await job(ev);
+        } catch (e) {
+          console.warn("[linky][npubcash] collect failed", e);
+        }
+      }
+    } finally {
+      session.inFlight = false;
+    }
+  };
   return {
-    claim: async ({ fast }, events) => {
-      // Not while paying or receiving: a claim response consumed then could
-      // skip its tokens.
-      if (deps.isWalletBusy()) return;
-      if (!deps.currentNpub || !deps.currentNsec || session.inFlight) return;
+    claim: async (
+      { fast }: { readonly fast: boolean },
+      ev: NpubCashClaimEvents,
+    ) => {
+      if (
+        d.isWalletBusy() ||
+        !d.currentNpub ||
+        !d.currentNsec ||
+        session.inFlight
+      )
+        return;
       try {
-        await deps.withTabLockIfFree({
-          key: ownerKey(LOCAL_NPUB_CASH_CLAIM_LOCK_STORAGE_KEY_PREFIX),
+        await d.withTabLockIfFree({
+          key: ownerKey(C.LOCAL_NPUB_CASH_CLAIM_LOCK_STORAGE_KEY_PREFIX),
           ttlMs: CLAIM_LOCK_TTL_MS,
-          fn: async () => {
-            if (session.inFlight) return;
-            const lastAttemptKey = ownerKey(
-              LOCAL_NPUB_CASH_CLAIM_LAST_ATTEMPT_STORAGE_KEY_PREFIX,
-            );
-            const lastAttemptMs = Number(kv.getItem(lastAttemptKey));
-            const nowMs = Date.now();
-            const minIntervalMs = fast
-              ? CLAIM_TOPUP_MIN_INTERVAL_MS
-              : CLAIM_IDLE_MIN_INTERVAL_MS;
-            if (
-              Number.isFinite(lastAttemptMs) &&
-              lastAttemptMs > 0 &&
-              nowMs - lastAttemptMs < minIntervalMs
-            )
-              return;
-            kv.setItem(lastAttemptKey, String(nowMs));
-
-            session.inFlight = true;
-            try {
-              // Each host on its own: one being down must not starve the other.
-              for (const collect of [
-                collectFromLinkyServer,
-                sweepPaidQuotes(
-                  servers.serverUrl,
-                  LOCAL_NPUB_LINKY_QUOTES_STORAGE_KEY_PREFIX,
-                ),
-                ...(servers.upstreamUrl === null
-                  ? []
-                  : [
-                      sweepPaidQuotes(
-                        servers.upstreamUrl,
-                        LOCAL_NPUB_CASH_UPSTREAM_QUOTES_STORAGE_KEY_PREFIX,
-                      ),
-                    ]),
-              ]) {
-                try {
-                  await collect(events);
-                } catch (error) {
-                  console.warn("[linky][npubcash] collect failed", error);
-                }
-              }
-            } finally {
-              session.inFlight = false;
-            }
-          },
+          fn: () => runPoll(fast, ev),
         });
       } catch {
-        // A lock or storage failure skips this poll; the next one retries.
+        // Skip poll on lock/storage failure; next poll retries.
       }
     },
   };
 };
-
-/** npub.cash over the session's identity, the linkshu runtime and the wallet queue. */
-export const npubCashCommandsAtom = Atom.readable((get) =>
-  AsyncResult.map(
-    AsyncResult.all({
-      linkshu: get(linkshuCommandsAtom),
-      paymentLog: get(paymentLogAtom),
-      storage: get(ownerStorageAtom),
-    }),
-    ({ linkshu, paymentLog, storage }) =>
-      makeNpubCashCommands({
-        adoptingQuotes: makeNpubCashAdoptingQuotes(
-          get(platformAtom).kv,
-          storage.key,
-        ),
-        allowTestMints: get(allowTestMintsAtom),
-        currentNpub: get(currentNpubAtom),
-        currentNsec: get(currentNsecAtom),
-        isWalletBusy: () => get.registry.get(walletOpRunningAtom),
-        kv: get(platformAtom).kv,
-        linkshu,
-        logPaymentEvent: paymentLog.logPaymentEvent,
-        writePaymentRow: paymentLog.writePaymentRow,
-        ops: get(walletOpsAtom),
-        ownerKey: storage.key,
-        servers: get(platformAtom).config.npubCash,
-        session: get(npubCashSessionAtom),
-        withTabLockIfFree: get(platformAtom).lifecycle.withTabLockIfFree,
-      }),
-  ),
+export const npubCashCommandsAtom = mapAsync3(
+  linkshuCommandsAtom,
+  paymentLogAtom,
+  ownerStorageAtom,
+  (linkshu, paymentLog, storage, get) => {
+    const { config, kv, lifecycle } = get(platformAtom);
+    return makeNpubCashCommands({
+      adoptingQuotes: makeNpubCashAdoptingQuotes(kv, storage.key),
+      allowTestMints: get(allowTestMintsAtom),
+      currentNpub: get(currentNpubAtom),
+      currentNsec: get(currentNsecAtom),
+      isWalletBusy: () => get.registry.get(walletOpRunningAtom),
+      kv,
+      linkshu,
+      logPaymentEvent: paymentLog.logPaymentEvent,
+      writePaymentRow: paymentLog.writePaymentRow,
+      ops: get(walletOpsAtom),
+      ownerKey: storage.key,
+      servers: config.npubCash,
+      session: get(npubCashSessionAtom),
+      withTabLockIfFree: lifecycle.withTabLockIfFree,
+    });
+  },
 );

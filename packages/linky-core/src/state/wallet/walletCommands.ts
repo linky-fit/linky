@@ -1,42 +1,28 @@
+import type { LnurlPayPreview } from "@linky-fit/linkshu";
 import type { CashuPaymentRequestMessageInfo } from "../../lib/paymentRequestMessage";
 import type { LocalNostrMessage } from "../../types/appTypes";
-import type { LnurlPayPreview } from "@linky-fit/linkshu";
 import { ownerCommandsAtom } from "../shell/ownerCommands";
-
-/** What paying a transfer's request shows for review, checks while it runs and does once it is paid. */
 export interface OnchainTransferPaymentOptions {
   readonly isPaymentAuthorized: () => boolean;
   readonly onPaid: () => void;
-  /** Shown as the payee, ahead of a saved contact's name. */
   readonly recipientName: string;
   readonly summary: string;
 }
-
-/**
- * How a lightning invoice payment ended: `notSent` only when the wallet
- * refused it before any melt began; `unknown` when a melt may have reached
- * the mint (failed, pending or cut off).
- */
 export type LightningInvoicePayment = "paid" | "notSent" | "unknown";
-
 export interface WalletCommands {
   readonly payLightningInvoiceWithCashu: (
     invoice: string,
-    /** What an amountless invoice is paid with. */
     amountSat?: number,
   ) => Promise<LightningInvoicePayment>;
   readonly payLightningAddressWithCashu: (
     lnAddress: string,
     amountSat: number,
     comment: string | null,
-    /** The pay request the user confirmed; skips refetching it. */
     preview: LnurlPayPreview | null,
   ) => Promise<void>;
-  /** Pays the contact the pay screen shows, the amount its draft holds. */
   readonly paySelectedContact: (options: {
     note: string | null;
   }) => Promise<void>;
-  /** Asks the contact the pay screen shows for its draft amount. */
   readonly requestSelectedContact: (options: {
     note: string | null;
   }) => Promise<void>;
@@ -44,12 +30,10 @@ export interface WalletCommands {
     message: LocalNostrMessage,
     request: CashuPaymentRequestMessageInfo,
   ) => Promise<void>;
-  /** Pays the operator for an on-chain send while `isPaymentAuthorized` holds; `onPaid` runs once it is paid. */
   readonly payOnchainTransferPaymentRequest: (
     request: CashuPaymentRequestMessageInfo,
     options: OnchainTransferPaymentOptions,
   ) => Promise<void>;
-  /** Pays the payer of a proxy offer whose bank transfer arrived. */
   readonly settleBankPaymentOffer: (
     message: LocalNostrMessage,
   ) => Promise<void>;
@@ -58,7 +42,6 @@ export interface WalletCommands {
     options: {
       navigateToTokens?: boolean;
       navigateToWallet?: boolean;
-      /** Whether the attempt ended for good (saved, already saved, refused) or is worth a retry. */
       onResolved?: (resolution: "terminal" | "transient") => void;
     },
   ) => Promise<void>;
@@ -68,7 +51,6 @@ export interface WalletCommands {
   readonly confirmLightningInvoicePayment: () => Promise<void>;
   readonly closeLightningInvoiceConfirmation: () => void;
   readonly confirmCashuPaymentRequest: () => Promise<void>;
-  /** Prices the amount the user entered for an amountless payment request. */
   readonly enterCashuPaymentRequestAmount: (amountSat: number) => Promise<void>;
   readonly closeCashuPaymentRequestConfirmation: () => void;
   readonly confirmPaymentMintMelt: () => Promise<void>;
@@ -76,10 +58,4 @@ export interface WalletCommands {
   readonly confirmLnurlWithdraw: () => Promise<void>;
   readonly closeLnurlWithdrawConfirmation: () => void;
 }
-
-/**
- * The wallet composition's payments, token recovery and payment
- * confirmations: one instance, so a payment's exclusive run and its pending
- * confirmation stay single.
- */
 export const walletCommandsAtom = ownerCommandsAtom<WalletCommands>();
