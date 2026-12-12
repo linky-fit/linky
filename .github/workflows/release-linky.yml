@@ -208,7 +208,7 @@ jobs:
         run: gh release upload "$RELEASE_TAG" linky.apk --repo "$GITHUB_REPOSITORY" --clobber
 
   play-draft:
-    name: Stage the signed AAB on Google Play
+    name: Stage the signed AAB for Google Play open testing
     needs: [resolve, android]
     runs-on: ubuntu-latest
     permissions:
@@ -234,7 +234,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: .github/linky/current.sh
-      - name: Submit the exact build to the production track as a draft
+      - name: Submit the exact build as an open testing draft
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           APP_VARIANT: production
@@ -243,11 +243,11 @@ jobs:
         run: .github/linky/submit.sh android
 
   google-play:
-    name: Publish to Google Play production
+    name: Publish to Google Play open testing
     needs: [resolve, android, play-draft]
     runs-on: ubuntu-latest
     environment: Production
-    concurrency: linky-google-play-production
+    concurrency: linky-google-play-beta
     permissions:
       contents: read
     env:
@@ -267,7 +267,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/play"
           "$RUNNER_TEMP/play/bin/pip" install 'google-auth[requests]==2.50.0'
-      - name: Add localized notes and roll out to everyone
+      - name: Add localized notes and publish to open testers
         env:
           GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           VERSION_CODE: ${{ needs.android.outputs.number }}

@@ -1,3 +1,4 @@
+import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,7 +11,7 @@ class PlayRelease(unittest.TestCase):
     def setUp(self):
         self.session = Mock()
         self.edit = EDITS + "/123"
-        self.url = self.edit + "/tracks/production"
+        self.url = self.edit + "/tracks/beta"
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.notes = Path(directory.name)
@@ -19,13 +20,29 @@ class PlayRelease(unittest.TestCase):
 
     def release(self, *releases):
         track = {
-            "track": "production",
+            "track": "beta",
             "releases": [
                 {"status": status, "versionCodes": [code]} for status, code in releases
             ],
         }
         self.session.request.return_value.json.side_effect = [{"id": "123"}, track]
         publish(self.session, "42", "26.12.2", self.notes)
+
+    def test_eas_stages_only_an_open_testing_draft(self):
+        config = Path(__file__).resolve().parents[2] / "apps/linky/eas.json"
+        android = json.loads(config.read_text())["submit"]["play-release"]["android"]
+        self.assertEqual(android["track"], "beta")
+        self.assertEqual(android["releaseStatus"], "draft")
+
+    def test_rejects_production_even_if_the_version_matches(self):
+        track = {
+            "track": "production",
+            "releases": [{"status": "draft", "versionCodes": ["42"]}],
+        }
+        self.session.request.return_value.json.side_effect = [{"id": "123"}, track]
+        with self.assertRaisesRegex(ValueError, "Unexpected Google Play track"):
+            publish(self.session, "42", "26.12.2", self.notes)
+        self.assertEqual(self.session.request.call_count, 2)
 
     def test_completion(self):
         self.release(("completed", "40"), ("draft", "42"))
@@ -38,7 +55,7 @@ class PlayRelease(unittest.TestCase):
                 {"language": "cs-CZ", "text": "Notes cs-CZ"},
             ],
         }
-        track = {"track": "production", "releases": [release]}
+        track = {"track": "beta", "releases": [release]}
         self.assertEqual(
             self.session.request.call_args_list[-2:],
             [
