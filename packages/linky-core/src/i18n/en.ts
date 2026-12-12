@@ -56,9 +56,8 @@ export const en = {
   otaNightlyWarning:
     "Nightly can crash or cause data loss. It uses your real wallet and messages. Switching back to Production may require waiting for a newer release.",
   otaNightlyConfirm: "Switch to Nightly",
-  otaLog: "Update log, last 24 hours",
-  otaLogEmpty: "No entries",
-  otaCopyReport: "Copy report",
+  otaShareReport: "Share report",
+  otaShareReportHint: "Includes update logs from the last 24 hours.",
   back: "Back",
   menu: "Menu",
   transactionsTitle: "Transactions",

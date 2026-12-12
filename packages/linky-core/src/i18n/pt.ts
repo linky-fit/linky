@@ -58,9 +58,8 @@ export const pt = {
   otaNightlyWarning:
     "A versão Nightly pode falhar ou causar perda de dados. Usa a tua carteira real e as tuas mensagens. Para voltar a Production, poderás ter de esperar por uma versão mais recente.",
   otaNightlyConfirm: "Mudar para Nightly",
-  otaLog: "Registo de atualizações das últimas 24 horas",
-  otaLogEmpty: "Sem entradas",
-  otaCopyReport: "Copiar relatório",
+  otaShareReport: "Partilhar relatório",
+  otaShareReportHint: "Inclui o registo de atualizações das últimas 24 horas.",
   back: "Voltar",
   menu: "Menu",
   transactionsTitle: "Transações",
