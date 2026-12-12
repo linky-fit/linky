@@ -1,84 +1,44 @@
-import { loadConfig } from "./config";
-import { createHttpHandler, errorResponse } from "./http";
-import { OwnershipVerifier } from "./ownership";
-import { PushDeliveryService } from "./push";
-import { InMemoryRateLimiter } from "./rateLimit";
-import { MAX_REQUEST_BODY_BYTES } from "./requestSecurity";
-import { RelayWatcher } from "./relayWatcher";
-import { ReminderDispatcher } from "./reminderDispatcher";
-import { PushStorage } from "./storage";
+import { createPushDelivery, startWorkers } from "./delivery";
+import * as http from "./http";
+import { createStorage } from "./storage";
 
-const config = loadConfig(Bun.env);
-const storage = new PushStorage(config.storagePath);
-const ownershipVerifier = new OwnershipVerifier({
-  proofMaxAgeSeconds: config.proofMaxAgeSeconds,
-  loadChallenge: (nonce) => storage.getChallenge(nonce),
-});
-const rateLimiter = new InMemoryRateLimiter();
-const pushDelivery = new PushDeliveryService({
-  firebaseServiceAccountJson: config.firebaseServiceAccountJson,
-  expoAccessToken: config.expoAccessToken,
-  vapidSubject: config.vapidSubject,
-  vapidPublicKey: config.vapidPublicKey,
-  vapidPrivateKey: config.vapidPrivateKey,
-  storage,
-});
-const relayWatcher = new RelayWatcher({
-  allowInsecureLocalhost: config.allowInsecureLocalhostRelays,
-  relayUrls: config.defaultRelays,
-  storage,
-  pushDelivery,
-});
+const cfg = http.loadConfig(Bun.env);
+const storage = createStorage(cfg.storagePath);
+const rateLimiter = http.createRateLimiter();
+const push = createPushDelivery(cfg, storage);
+const workers = startWorkers(cfg, storage, push);
 
-const reminderDispatcher = new ReminderDispatcher({ storage, pushDelivery });
-
-relayWatcher.start();
-reminderDispatcher.start();
 const cleanupTimer = setInterval(() => {
-  const nowMs = Date.now();
-  storage.pruneChallenges(nowMs);
-  relayWatcher.pruneSeen(nowMs);
-  rateLimiter.prune(nowMs);
-}, 60 * 1000);
+  const now = Date.now();
+  storage.pruneChallenges(now);
+  workers.pruneSeen(now);
+  rateLimiter.prune(now);
+}, 60_000);
 
 const server = Bun.serve({
-  port: config.port,
-  maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
-  fetch: createHttpHandler({
-    config,
+  port: cfg.port,
+  maxRequestBodySize: http.MAX_REQUEST_BODY_BYTES,
+  fetch: http.createHttpHandler(
+    cfg,
     storage,
-    ownershipVerifier,
     rateLimiter,
-    pushDelivery,
-  }),
-  error(error: unknown) {
-    return errorResponse(config, null, error);
-  },
+    push.fcmDeliveryEnabled,
+  ),
+  error: (err: unknown) => http.errorResponse(cfg, null, err),
 });
 
 let shuttingDown = false;
-
-async function shutdown(signal: string): Promise<void> {
-  if (shuttingDown) {
-    return;
-  }
+const shutdown = async (sig: string) => {
+  if (shuttingDown) return;
   shuttingDown = true;
-  console.info(`[push] shutting down on ${signal}`);
+  console.info(`[push] shutting down on ${sig}`);
   clearInterval(cleanupTimer);
-  await relayWatcher.stop();
-  await reminderDispatcher.stop();
+  await workers.stop();
   storage.close();
   server.stop(true);
-}
-
-process.on("SIGINT", () => {
-  void shutdown("SIGINT");
-});
-
-process.on("SIGTERM", () => {
-  void shutdown("SIGTERM");
-});
-
+};
+process.on("SIGINT", () => void shutdown("SIGINT"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
 console.info(
-  `[push] listening on http://localhost:${server.port} with relays ${config.defaultRelays.join(", ")}`,
+  `[push] listening on http://localhost:${server.port} with relays ${cfg.defaultRelays.join(", ")}`,
 );

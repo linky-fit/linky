@@ -1,360 +1,237 @@
-import {
-  afterAll,
-  beforeAll,
-  describe,
-  expect,
-  setDefaultTimeout,
-  test,
-} from "bun:test";
+import * as T from "bun:test";
 import { Mint, MintQuoteState, Wallet } from "@cashu/cashu-ts";
 import { SQL } from "bun";
-import { Schema } from "effect";
+import { Schema as S } from "effect";
 import {
   finalizeEvent,
   generateSecretKey,
   getPublicKey,
   nip98,
 } from "nostr-tools";
-import type { ServiceConfig } from "../src/config";
-import { Database } from "../src/db";
-import { createHttpHandler } from "../src/http";
-import { Minter } from "../src/minter";
-import { deriveOutputs } from "../src/outputs";
-import { runWorkerTick } from "../src/worker";
+import { createDatabase, type Database } from "../src/db";
+import { createHttpHandler, type ServiceConfig } from "../src/http";
+import {
+  createMinter,
+  deriveOutputs,
+  type Minter,
+  runWorkerTick,
+} from "../src/minter";
 
-// Needs a Postgres server and the dev-stack nutshell FakeWallet mint, which
-// settles every invoice it issues: `docker compose -f docker-compose.dev.yml up -d --wait cashu-mint`.
+const { expect, test } = T;
+const eq = (a: unknown, b: unknown) => expect(a).toEqual(b);
 const adminUrl =
   Bun.env.NPUBCASH_V1_TEST_DATABASE_URL ??
   "postgres://postgres:postgres@localhost:55432/postgres";
 const mintUrl = Bun.env.NPUBCASH_V1_TEST_MINT_URL ?? "http://localhost:3338";
-setDefaultTimeout(30_000);
+T.setDefaultTimeout(30_000);
 
-const databaseName = `npubcash_v1_test_${Date.now()}`;
-
-const operatorKey = generateSecretKey();
+const dbName = `npubcash_v1_test_${Date.now()}`;
 const config: ServiceConfig = {
   port: 0,
-  databaseUrl: Object.assign(new URL(adminUrl), {
-    pathname: `/${databaseName}`,
-  }).href,
+  databaseUrl: Object.assign(new URL(adminUrl), { pathname: `/${dbName}` })
+    .href,
   seed: crypto.getRandomValues(new Uint8Array(32)),
   jwtSecret: "test-secret",
   defaultMintUrl: mintUrl,
-  operatorPubkey: getPublicKey(operatorKey),
+  operatorPubkey: getPublicKey(generateSecretKey()),
   workerIntervalMs: 1000,
   buildCommitSha: "test",
 };
-
 const admin = new SQL(adminUrl);
+const mint = new Mint(mintUrl);
 let db: Database;
 let minter: Minter;
-let handle: (request: Request) => Promise<Response>;
-const mint = new Mint(mintUrl);
-
+let handle: (req: Request) => Promise<Response>;
 const tick = () => runWorkerTick(db, minter);
+const claimOf = (q: string) => db.claim({ mint_url: mintUrl, quote_id: q });
+const newPk = () => getPublicKey(generateSecretKey());
 
-async function until<T>(read: () => Promise<T>, done: (value: T) => boolean) {
-  for (let attempt = 0; attempt < 60; attempt += 1) {
-    const value = await read();
-    if (done(value)) return value;
+async function until<V>(read: () => Promise<V>, done: (v: V) => boolean) {
+  for (let i = 0; i < 60; i += 1) {
+    const v = await read();
+    if (done(v)) return v;
     await Bun.sleep(250);
   }
   throw new Error("timed out");
 }
-
 const paidQuote = async (amount: number) => {
-  const quote = await mint.createMintQuoteBolt11({ amount, unit: "sat" });
-  await until(
-    () => mint.checkMintQuoteBolt11(quote.quote),
-    ({ state }) => state === MintQuoteState.PAID,
-  );
-  return quote;
+  const q = await mint.createMintQuoteBolt11({ amount, unit: "sat" });
+  const check = () => mint.checkMintQuoteBolt11(q.quote);
+  await until(check, (r) => r.state === MintQuoteState.PAID);
+  return q;
 };
-
-/** A paid quote as v3's poller leaves it. */
-const insertV3Quote = async (pubkey: string, amount: number) => {
-  const quote = await paidQuote(amount);
-  await db.sql`
-    INSERT INTO mint_quotes (unit, mint_url, payment_request, quote_id, expires_at, amount, pubkey, state)
-    VALUES ('sat', ${mintUrl}, ${quote.request}, ${quote.quote}, NOW() + interval '1 hour', ${amount}, ${pubkey}, 'PAID')`;
-  return quote.quote;
+const insertV3Quote = async (pk: string, amount: number) => {
+  const q = await paidQuote(amount);
+  await db.sql`INSERT INTO mint_quotes (unit,mint_url,payment_request,quote_id,expires_at,amount,pubkey,state) VALUES ('sat',${mintUrl},${q.request},${q.quote},NOW()+interval '1 hour',${amount},${pk},'PAID')`;
+  return q.quote;
 };
-
-const decodeBody = Schema.decodeUnknownSync(
-  Schema.NullOr(
-    Schema.Struct({
-      error: Schema.optional(Schema.Boolean),
-      message: Schema.optional(Schema.String),
-      username: Schema.optional(Schema.NullOr(Schema.String)),
-      mintUrl: Schema.optional(Schema.NullOr(Schema.String)),
-      data: Schema.optional(
-        Schema.Struct({
-          token: Schema.optional(Schema.String),
-          tokens: Schema.optional(Schema.Array(Schema.String)),
-          paymentToken: Schema.optional(Schema.String),
-        }),
-      ),
+const optStr = S.optional(S.String);
+const optNull = S.optional(S.NullOr(S.String));
+const DataS = S.Struct({
+  token: optStr,
+  tokens: S.optional(S.Array(S.String)),
+  paymentToken: optStr,
+});
+const decBody = S.decodeUnknownSync(
+  S.NullOr(
+    S.Struct({
+      error: S.optional(S.Boolean),
+      message: optStr,
+      username: optNull,
+      mintUrl: optNull,
+      data: S.optional(DataS),
     }),
   ),
 );
-
 const call = async (
-  secretKey: Uint8Array,
+  key: Uint8Array,
   method: string,
   path: string,
   body?: Record<string, string>,
 ) => {
-  const authorization = await nip98.getToken(
-    `https://npub.linky.fit${path}`,
-    method,
-    (event) => finalizeEvent(event, secretKey),
-    true,
-  );
-  const response = await handle(
-    new Request(`http://localhost${path}`, {
-      method,
-      headers: {
-        authorization,
-        host: "npub.linky.fit",
-        "x-forwarded-proto": "https",
-        "content-type": "application/json",
-      },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    }),
-  );
-  const text = await response.text();
-  return {
-    status: response.status,
-    body: decodeBody(text ? JSON.parse(text) : null),
+  const url = `https://npub.linky.fit${path}`;
+  const sign = (ev: Parameters<typeof finalizeEvent>[0]) =>
+    finalizeEvent(ev, key);
+  const auth = await nip98.getToken(url, method, sign, true);
+  const headers = {
+    authorization: auth,
+    host: "npub.linky.fit",
+    "x-forwarded-proto": "https",
+    "content-type": "application/json",
   };
+  const init = {
+    method,
+    headers,
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  };
+  const res = await handle(new Request(`http://localhost${path}`, init));
+  const txt = await res.text();
+  return { status: res.status, body: decBody(txt ? JSON.parse(txt) : null) };
 };
 
-const claimOf = async (quoteId: string) =>
-  db.claim({ mint_url: mintUrl, quote_id: quoteId });
-
-const v3QuoteState = async (quoteId: string) => {
-  const [row]: { state: string }[] =
-    await db.sql`SELECT state FROM mint_quotes WHERE quote_id = ${quoteId}`;
-  return row?.state;
-};
-
-beforeAll(async () => {
-  await admin.unsafe(`CREATE DATABASE ${databaseName}`);
-  db = new Database(config.databaseUrl);
-  // The part of v3's baseline migration this service touches.
-  await db.sql`
-    CREATE TABLE l_users (
-      id BIGINT PRIMARY KEY GENERATED BY DEFAULT AS IDENTITY,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      pubkey TEXT NOT NULL UNIQUE,
-      name TEXT UNIQUE,
-      mint_url TEXT,
-      lock_quote BOOLEAN DEFAULT FALSE
-    )`;
-  await db.sql`
-    CREATE TABLE mint_quotes (
-      id BIGINT PRIMARY KEY GENERATED BY DEFAULT AS IDENTITY,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      unit TEXT NOT NULL,
-      mint_url TEXT NOT NULL,
-      payment_request TEXT NOT NULL,
-      quote_id TEXT NOT NULL,
-      expires_at TIMESTAMPTZ NOT NULL,
-      amount INTEGER NOT NULL,
-      pubkey TEXT NOT NULL,
-      state TEXT NOT NULL,
-      paid_at TIMESTAMPTZ,
-      serialized_zap_request TEXT,
-      locked BOOLEAN NOT NULL DEFAULT FALSE
-    )`;
+T.beforeAll(async () => {
+  await admin.unsafe(`CREATE DATABASE ${dbName}`);
+  db = createDatabase(config.databaseUrl);
+  await db.sql`CREATE TABLE l_users (id BIGINT PRIMARY KEY GENERATED BY DEFAULT AS IDENTITY, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), pubkey TEXT NOT NULL UNIQUE, name TEXT UNIQUE, mint_url TEXT, lock_quote BOOLEAN DEFAULT FALSE)`;
+  await db.sql`CREATE TABLE mint_quotes (id BIGINT PRIMARY KEY GENERATED BY DEFAULT AS IDENTITY, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), unit TEXT NOT NULL, mint_url TEXT NOT NULL, payment_request TEXT NOT NULL, quote_id TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL, amount INTEGER NOT NULL, pubkey TEXT NOT NULL, state TEXT NOT NULL, paid_at TIMESTAMPTZ, serialized_zap_request TEXT, locked BOOLEAN NOT NULL DEFAULT FALSE)`;
   await db.migrate();
-  minter = new Minter(db, config.seed);
+  minter = createMinter(db, config.seed);
   handle = createHttpHandler({ config, db, minter });
 });
-
-afterAll(async () => {
+T.afterAll(async () => {
   await db.close();
-  await admin.unsafe(`DROP DATABASE IF EXISTS ${databaseName} WITH (FORCE)`);
+  await admin.unsafe(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
   await admin.close();
 });
 
-describe("worker and claim", () => {
-  test("mints a paid v3 quote, offers its proofs until they are spent", async () => {
-    const userKey = generateSecretKey();
-    const quoteId = await insertV3Quote(getPublicKey(userKey), 21);
-
-    await tick();
-    expect((await claimOf(quoteId))?.status).toBe("ready");
-    expect(await v3QuoteState(quoteId)).toBe("ISSUED");
-
-    const first = await call(userKey, "GET", "/api/v1/claim");
-    const again = await call(userKey, "GET", "/api/v1/claim");
-    const token = first.body?.data?.token ?? "";
-    expect(first.body).toEqual({
-      error: false,
-      data: { token, tokens: [token] },
-    });
-    expect(again.body?.data?.token).toBe(token);
-
-    const wallet = new Wallet(mintUrl);
-    await wallet.loadMint();
-    const received = await wallet.receive(token);
-    expect(received.length).toBeGreaterThan(0);
-
-    expect(await call(userKey, "GET", "/api/v1/claim")).toEqual({
-      status: 200,
-      body: { error: true, message: "No proofs to claim" },
-    });
-    expect((await claimOf(quoteId))?.status).toBe("spent");
+test("mints paid quotes, offers proofs until spent, skips locked, restores lost mint, handles races", async () => {
+  const key = generateSecretKey();
+  const qId = await insertV3Quote(getPublicKey(key), 21);
+  await tick();
+  eq((await claimOf(qId))?.status, "ready");
+  const [qRow]: { state: string }[] =
+    await db.sql`SELECT state FROM mint_quotes WHERE quote_id = ${qId}`;
+  eq(qRow?.state, "ISSUED");
+  const claim = () => call(key, "GET", "/api/v1/claim");
+  const first = await claim();
+  const token = first.body?.data?.token ?? "";
+  eq(first.body, { error: false, data: { token, tokens: [token] } });
+  eq((await claim()).body?.data?.token, token);
+  const w = new Wallet(mintUrl);
+  await w.loadMint();
+  expect((await w.receive(token)).length).toBeGreaterThan(0);
+  eq(await claim(), {
+    status: 200,
+    body: { error: true, message: "No proofs to claim" },
   });
-
-  test("skips quotes locked to the user's key", async () => {
-    const quoteId = await insertV3Quote(getPublicKey(generateSecretKey()), 8);
-    await db.sql`UPDATE mint_quotes SET locked = true WHERE quote_id = ${quoteId}`;
-    await tick();
-    expect(await claimOf(quoteId)).toBeUndefined();
+  eq((await claimOf(qId))?.status, "spent");
+  const lockedId = await insertV3Quote(newPk(), 8);
+  await db.sql`UPDATE mint_quotes SET locked = true WHERE quote_id = ${lockedId}`;
+  await tick();
+  eq(await claimOf(lockedId), undefined);
+  const q = await paidQuote(13);
+  const amts = [1, 4, 8];
+  const base = { mint_url: mintUrl, status: "minting" as const };
+  await db.insertClaim({
+    ...base,
+    quote_id: q.quote,
+    pubkey: newPk(),
+    amount: 13,
+    output_amounts: amts,
   });
-
-  test("restores a mint whose response was lost", async () => {
-    const quote = await paidQuote(13);
-    const row = {
-      mint_url: mintUrl,
-      quote_id: quote.quote,
-      pubkey: getPublicKey(generateSecretKey()),
-      amount: 13,
-      output_amounts: [1, 4, 8],
-      status: "minting" as const,
-    };
-    await db.insertClaim(row);
-    const { keysets } = await mint.getKeySets();
-    const keysetId = keysets.find((keyset) => keyset.active)?.id ?? "";
-    await mint.mintBolt11({
-      quote: quote.quote,
-      outputs: deriveOutputs(
-        config.seed,
-        mintUrl,
-        quote.quote,
-        [1, 4, 8],
-        keysetId,
-      ).map((output) => output.blindedMessage),
-    });
-
-    await tick();
-    const restored = await claimOf(quote.quote);
-    expect(restored?.status).toBe("ready");
-    expect(restored?.proofs?.map((proof) => proof.amount)).toEqual([1, 4, 8]);
+  const ksId =
+    (await mint.getKeySets()).keysets.find((k) => k.active)?.id ?? "";
+  const outs = deriveOutputs(config.seed, mintUrl, q.quote, amts, ksId);
+  await mint.mintBolt11({
+    quote: q.quote,
+    outputs: outs.map((o) => o.blindedMessage),
   });
-
-  test("keeps the proofs of a mint that finished after a concurrent caller saw ISSUED", async () => {
-    const key = { mint_url: mintUrl, quote_id: "raced-quote" };
-    await db.insertClaim({
-      ...key,
-      pubkey: getPublicKey(generateSecretKey()),
-      amount: 1,
-      output_amounts: [1],
-      status: "minting",
-    });
-    await db.moveClaim(key, "minting", "issued_elsewhere");
-    await db.storeProofs(key, [{ id: "00", amount: 1, secret: "s", C: "c" }]);
-    expect((await claimOf(key.quote_id))?.status).toBe("ready");
+  await tick();
+  const rest = await claimOf(q.quote);
+  eq([rest?.status, rest?.proofs?.map((p) => p.amount)], ["ready", amts]);
+  const rk = { mint_url: mintUrl, quote_id: "raced-quote" };
+  await db.insertClaim({
+    ...base,
+    ...rk,
+    pubkey: newPk(),
+    amount: 1,
+    output_amounts: [1],
   });
+  await db.moveClaim(rk, "minting", "issued_elsewhere");
+  await db.storeProofs(rk, [{ id: "00", amount: 1, secret: "s", C: "c" }]);
+  eq((await claimOf(rk.quote_id))?.status, "ready");
 });
 
-describe("info", () => {
-  test("rejects a request signed for another host", async () => {
-    const userKey = generateSecretKey();
-    const authorization = await nip98.getToken(
-      "https://npub.cash/api/v1/info",
-      "GET",
-      (event) => finalizeEvent(event, userKey),
-      true,
-    );
-    const response = await handle(
-      new Request("http://localhost/api/v1/info", {
-        headers: {
-          authorization,
-          host: "npub.linky.fit",
-          "x-forwarded-proto": "https",
-        },
-      }),
-    );
-    expect(response.status).toBe(401);
-  });
-});
-
-describe("username purchase", () => {
-  const offer = async (userKey: Uint8Array, username: string) => {
-    const response = await call(userKey, "PUT", "/api/v1/info/username", {
-      username,
-    });
-    expect(response.status).toBe(402);
-    return response.body?.data?.paymentToken ?? "";
+test("checks NIP-98 host and handles username purchases and races", async () => {
+  const key = generateSecretKey();
+  const sign = (ev: Parameters<typeof finalizeEvent>[0]) =>
+    finalizeEvent(ev, key);
+  const badAuth = await nip98.getToken(
+    "https://npub.cash/api/v1/info",
+    "GET",
+    sign,
+    true,
+  );
+  const badHdr = {
+    authorization: badAuth,
+    host: "npub.linky.fit",
+    "x-forwarded-proto": "https",
   };
-
-  test("sets the name once the fee is minted, and keeps it", async () => {
-    const userKey = generateSecretKey();
-    const paymentToken = await offer(userKey, "Alice");
-
-    const result = await until(
-      () =>
-        call(userKey, "PUT", "/api/v1/info/username", {
-          username: "alice",
-          paymentToken,
-        }),
-      ({ status }) => status !== 402,
-    );
-    expect(result).toEqual({ status: 200, body: { error: false } });
-    expect((await call(userKey, "GET", "/api/v1/info")).body).toMatchObject({
-      username: "alice",
-      mintUrl,
-    });
-
-    const [fee] = await db
-      .claimsWithStatus("ready")
-      .then((rows) =>
-        rows.filter((row) => row.pubkey === config.operatorPubkey),
-      );
-    expect(fee?.amount).toBe(5000);
-
-    const retry = await call(userKey, "PUT", "/api/v1/info/username", {
-      username: "alice",
-      paymentToken,
-    });
-    expect(retry.body?.message).toBe("Username already set");
+  const badRes = await handle(
+    new Request("http://localhost/api/v1/info", { headers: badHdr }),
+  );
+  eq(badRes.status, 401);
+  const offer = async (k: Uint8Array, username: string) => {
+    const r = await call(k, "PUT", "/api/v1/info/username", { username });
+    eq(r.status, 402);
+    return r.body?.data?.paymentToken ?? "";
+  };
+  const put = (k: Uint8Array, username: string, paymentToken: string) =>
+    call(k, "PUT", "/api/v1/info/username", { username, paymentToken });
+  const bobTok = await offer(key, "bobby");
+  eq(await put(key, "satoshi", bobTok), {
+    status: 403,
+    body: { error: true, message: "Forbidden!" },
   });
-
-  test("refuses a token signed for another name", async () => {
-    const userKey = generateSecretKey();
-    const paymentToken = await offer(userKey, "bobby");
-    const response = await call(userKey, "PUT", "/api/v1/info/username", {
-      username: "satoshi",
-      paymentToken,
-    });
-    expect(response).toEqual({
-      status: 403,
-      body: { error: true, message: "Forbidden!" },
-    });
+  const aliceTok = await offer(key, "Alice");
+  const done = (r: { status: number }) => r.status !== 402;
+  eq(await until(() => put(key, "alice", aliceTok), done), {
+    status: 200,
+    body: { error: false },
   });
-
-  test("gives a contested name to one buyer", async () => {
-    const buyers = [generateSecretKey(), generateSecretKey()];
-    const tokens = await Promise.all(buyers.map((key) => offer(key, "carol")));
-    const results = await Promise.all(
-      buyers.map((key, index) =>
-        until(
-          () =>
-            call(key, "PUT", "/api/v1/info/username", {
-              username: "carol",
-              paymentToken: tokens[index] ?? "",
-            }),
-          ({ status }) => status !== 402,
-        ),
-      ),
-    );
-    expect(results.filter(({ status }) => status === 200)).toHaveLength(1);
-    const [owner]: { count: number }[] =
-      await db.sql`SELECT COUNT(*)::int AS count FROM l_users WHERE name = 'carol'`;
-    expect(owner?.count).toBe(1);
-  });
+  const info = (await call(key, "GET", "/api/v1/info")).body;
+  expect(info).toMatchObject({ username: "alice", mintUrl });
+  const ready = await db.claimsWithStatus("ready");
+  const [fee] = ready.filter((r) => r.pubkey === config.operatorPubkey);
+  eq(fee?.amount, 5000);
+  eq((await put(key, "alice", aliceTok)).body?.message, "Username already set");
+  const buyers = [generateSecretKey(), generateSecretKey()];
+  const toks = await Promise.all(buyers.map((k) => offer(k, "carol")));
+  const res = await Promise.all(
+    buyers.map((k, i) => until(() => put(k, "carol", toks[i] ?? ""), done)),
+  );
+  expect(res.filter((r) => r.status === 200)).toHaveLength(1);
+  const [own]: { count: number }[] =
+    await db.sql`SELECT COUNT(*)::int AS count FROM l_users WHERE name = 'carol'`;
+  eq(own?.count, 1);
 });

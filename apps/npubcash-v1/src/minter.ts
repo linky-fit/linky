@@ -1,206 +1,194 @@
-import {
-  Amount,
-  Mint,
-  MintOperationError,
-  MintQuoteState,
-  splitAmount,
-} from "@cashu/cashu-ts";
-import type {
-  HasKeysetKeys,
-  OutputData,
-  SerializedBlindedSignature,
-} from "@cashu/cashu-ts";
+import * as C from "@cashu/cashu-ts";
+import { hmac } from "@noble/hashes/hmac.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import type { ClaimRow, Database, PaidQuote, StoredProof } from "./db";
-import { deriveOutputs } from "./outputs";
 
-const QUOTE_EXPIRED_CODE = 20007;
+const SECP256K1_ORDER =
+  0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+const utf8 = new TextEncoder();
+type Signed = readonly [C.OutputData, C.SerializedBlindedSignature];
+const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-type SignedOutput = readonly [OutputData, SerializedBlindedSignature];
+// Keyset id is omitted from derivation so keyset rotation cannot strand NUT-09 restores.
+export function deriveOutputs(
+  seed: Uint8Array,
+  mintUrl: string,
+  quoteId: string,
+  amounts: readonly number[],
+  keysetId: string,
+) {
+  const der = (dom: "secret" | "blinding", i: number) => {
+    const msg = utf8.encode(JSON.stringify([dom, mintUrl, quoteId, i]));
+    return bytesToHex(hmac(sha256, seed, msg));
+  };
+  return amounts.map((amt, i) => {
+    const secret = utf8.encode(der("secret", i));
+    const blind = BigInt(`0x${der("blinding", i)}`) % SECP256K1_ORDER;
+    const { B_, r } = C.blindMessage(secret, blind);
+    const bm = { amount: C.Amount.from(amt), B_: B_.toHex(true), id: keysetId };
+    return new C.OutputData(bm, r, secret);
+  });
+}
 
-/**
- * Mints claims with outputs derived from the seed. Every step is safe to
- * repeat and to run concurrently: a second mint call with the same outputs
- * fails at the mint, and the next restore returns the signatures.
- */
-export class Minter {
-  private readonly mints = new Map<string, Mint>();
-  private readonly keysets = new Map<string, HasKeysetKeys>();
-  private readonly restoreSupport = new Map<string, boolean>();
-  private readonly db: Database;
-  private readonly seed: Uint8Array;
-
-  constructor(db: Database, seed: Uint8Array) {
-    this.db = db;
-    this.seed = seed;
-  }
-
-  mint(mintUrl: string): Mint {
-    let mint = this.mints.get(mintUrl);
-    if (!mint) {
-      mint = new Mint(mintUrl);
-      this.mints.set(mintUrl, mint);
+export function createMinter(db: Database, seed: Uint8Array) {
+  const mints = new Map<string, C.Mint>();
+  const keysets = new Map<string, C.HasKeysetKeys>();
+  const restoreOk = new Map<string, boolean>();
+  const mint = (url: string) => {
+    let m = mints.get(url);
+    if (!m) mints.set(url, (m = new C.Mint(url)));
+    return m;
+  };
+  const keyset = async (url: string, id: string) => {
+    const k = `${url} ${id}`;
+    let ks = keysets.get(k);
+    if (!ks) {
+      const keys = (await mint(url).getKeys(id)).keysets.find(
+        (c) => c.id === id,
+      )?.keys;
+      if (!keys) throw new Error(`${url} has no keys for keyset ${id}`);
+      keysets.set(k, (ks = { id, keys }));
     }
-    return mint;
-  }
-
-  /** Inserts the claim for a paid v3 quote and mints it, unless another worker took it first. */
-  async startClaim(quote: PaidQuote): Promise<void> {
-    const row = await this.db.insertClaim({
-      ...quote,
-      output_amounts: null,
-      status: "minting",
-    });
-    if (row) await this.finishMinting(row);
-  }
-
-  /** Moves an `unpaid` or `minting` claim toward an end state; other statuses are final here. */
-  async advance(row: ClaimRow): Promise<void> {
-    if (row.status === "unpaid") await this.advanceUnpaid(row);
-    if (row.status === "minting") await this.finishMinting(row);
-  }
-
-  private async advanceUnpaid(row: ClaimRow): Promise<void> {
-    const quote = await this.mint(row.mint_url).checkMintQuoteBolt11(
-      row.quote_id,
-    );
-    if (quote.state === MintQuoteState.ISSUED) {
-      await this.db.moveClaim(row, "unpaid", "issued_elsewhere");
-    } else if (quote.state === MintQuoteState.PAID) {
-      if (await this.db.moveClaim(row, "unpaid", "minting")) {
-        await this.finishMinting({ ...row, status: "minting" });
-      }
-    } else if (quote.expiry !== null && quote.expiry * 1000 < Date.now()) {
-      await this.db.deleteUnpaidClaim(row);
-    }
-  }
-
-  private async finishMinting(row: ClaimRow): Promise<void> {
-    const mint = this.mint(row.mint_url);
-    const keyset = await this.activeKeyset(row.mint_url);
-    const amounts =
-      row.output_amounts ??
-      (await this.db.fixOutputAmounts(row, outputAmounts(row.amount, keyset)));
-    const outputs = deriveOutputs(
-      this.seed,
-      row.mint_url,
-      row.quote_id,
-      amounts,
-      keyset.id,
-    );
-
-    const restored = await this.restore(row.mint_url, outputs);
-    if (restored?.length === outputs.length) {
-      return this.db.storeProofs(row, restored);
-    }
-    if (restored && restored.length > 0) {
-      throw new Error(`partial restore for quote ${row.quote_id}, retrying`);
-    }
-
-    const quote = await mint.checkMintQuoteBolt11(row.quote_id);
-    if (quote.state === MintQuoteState.ISSUED) {
-      await this.db.moveClaim(row, "minting", "issued_elsewhere");
-      return;
-    }
-    if (quote.state !== MintQuoteState.PAID) return;
-
-    try {
-      const { signatures } = await mint.mintBolt11({
-        quote: row.quote_id,
-        outputs: outputs.map((output) => output.blindedMessage),
-      });
-      const signed = outputs.flatMap((output, index): SignedOutput[] => {
-        const signature = signatures[index];
-        return signature ? [[output, signature]] : [];
-      });
-      await this.db.storeProofs(row, await this.toProofs(row.mint_url, signed));
-    } catch (error) {
-      if (
-        error instanceof MintOperationError &&
-        error.code === QUOTE_EXPIRED_CODE
-      ) {
-        await this.db.moveClaim(row, "minting", "expired");
-        return;
-      }
-      throw error;
-    }
-  }
-
-  /** The proofs the mint already signed for these outputs, or null when it has no NUT-09. */
-  private async restore(
-    mintUrl: string,
-    outputs: readonly OutputData[],
-  ): Promise<StoredProof[] | null> {
-    if (!(await this.supportsRestore(mintUrl))) return null;
-    const response = await this.mint(mintUrl).restore({
-      outputs: outputs.map((output) => output.blindedMessage),
-    });
-    const byBlindedMessage = new Map(
-      outputs.map((output) => [output.blindedMessage.B_, output]),
-    );
-    const signed = response.outputs.flatMap(
-      (restored, index): SignedOutput[] => {
-        const output = byBlindedMessage.get(restored.B_);
-        const signature = response.signatures[index];
-        return output && signature ? [[output, signature]] : [];
-      },
-    );
-    return this.toProofs(mintUrl, signed);
-  }
-
-  /** Amount and keyset come from each signature, so outputs signed on a rotated keyset still unblind. */
-  private async toProofs(
-    mintUrl: string,
-    signed: readonly SignedOutput[],
-  ): Promise<StoredProof[]> {
-    return Promise.all(
-      signed.map(async ([output, signature]) => {
-        const proof = output.toProof(
-          signature,
-          await this.keyset(mintUrl, signature.id),
-        );
+    return ks;
+  };
+  const activeKeyset = async (url: string) => {
+    const [best] = (await mint(url).getKeySets()).keysets
+      .filter((k) => k.active && k.unit === "sat")
+      .sort((a, b) => (a.input_fee_ppk ?? 0) - (b.input_fee_ppk ?? 0));
+    if (!best) throw new Error(`${url} has no active sat keyset`);
+    return keyset(url, best.id);
+  };
+  const toProofs = (
+    url: string,
+    signed: readonly Signed[],
+  ): Promise<StoredProof[]> =>
+    Promise.all(
+      signed.map(async ([out, sig]) => {
+        const {
+          id,
+          amount,
+          secret,
+          C: point,
+        } = out.toProof(sig, await keyset(url, sig.id));
         return {
-          id: proof.id,
-          amount: Amount.from(proof.amount).toNumber(),
-          secret: proof.secret,
-          C: proof.C,
+          id,
+          amount: C.Amount.from(amount).toNumber(),
+          secret,
+          C: point,
         };
       }),
     );
-  }
 
-  private async supportsRestore(mintUrl: string): Promise<boolean> {
-    let supported = this.restoreSupport.get(mintUrl);
-    if (supported === undefined) {
-      const info = await this.mint(mintUrl).getInfo();
-      supported = info.nuts["9"]?.supported === true;
-      this.restoreSupport.set(mintUrl, supported);
+  async function finishMinting(row: ClaimRow) {
+    const { mint_url: url, quote_id: qid } = row;
+    const m = mint(url);
+    const ks = await activeKeyset(url);
+    const split = C.splitAmount(row.amount, ks.keys).map((p) => p.toNumber());
+    const amounts =
+      row.output_amounts ?? (await db.fixOutputAmounts(row, split));
+    const outs = deriveOutputs(seed, url, qid, amounts, ks.id);
+    const outputs = outs.map((o) => o.blindedMessage);
+    let ok = restoreOk.get(url);
+    if (ok === undefined) {
+      ok = (await m.getInfo()).nuts["9"]?.supported === true;
+      restoreOk.set(url, ok);
     }
-    return supported;
-  }
-
-  private async activeKeyset(mintUrl: string): Promise<HasKeysetKeys> {
-    const { keysets } = await this.mint(mintUrl).getKeySets();
-    const [cheapest] = keysets
-      .filter((keyset) => keyset.active && keyset.unit === "sat")
-      .sort((a, b) => (a.input_fee_ppk ?? 0) - (b.input_fee_ppk ?? 0));
-    if (!cheapest) throw new Error(`${mintUrl} has no active sat keyset`);
-    return this.keyset(mintUrl, cheapest.id);
-  }
-
-  private async keyset(mintUrl: string, id: string): Promise<HasKeysetKeys> {
-    const cacheKey = `${mintUrl} ${id}`;
-    let keyset = this.keysets.get(cacheKey);
-    if (!keyset) {
-      const { keysets } = await this.mint(mintUrl).getKeys(id);
-      const keys = keysets.find((candidate) => candidate.id === id)?.keys;
-      if (!keys) throw new Error(`${mintUrl} has no keys for keyset ${id}`);
-      keyset = { id, keys };
-      this.keysets.set(cacheKey, keyset);
+    if (ok) {
+      const res = await m.restore({ outputs });
+      const byB = new Map(outs.map((o) => [o.blindedMessage.B_, o]));
+      const signed = res.outputs.flatMap((r, i): Signed[] => {
+        const o = byB.get(r.B_);
+        const sig = res.signatures[i];
+        return o && sig ? [[o, sig]] : [];
+      });
+      if (signed.length === outs.length)
+        return db.storeProofs(row, await toProofs(url, signed));
+      if (signed.length > 0)
+        throw new Error(`partial restore for quote ${qid}, retrying`);
     }
-    return keyset;
+    const q = await m.checkMintQuoteBolt11(qid);
+    if (q.state === C.MintQuoteState.ISSUED)
+      return void (await db.moveClaim(row, "minting", "issued_elsewhere"));
+    if (q.state !== C.MintQuoteState.PAID) return;
+    try {
+      const { signatures } = await m.mintBolt11({ quote: qid, outputs });
+      const signed = outs.flatMap((o, i): Signed[] =>
+        signatures[i] ? [[o, signatures[i]]] : [],
+      );
+      await db.storeProofs(row, await toProofs(url, signed));
+    } catch (err) {
+      if (err instanceof C.MintOperationError && err.code === 20007)
+        return void (await db.moveClaim(row, "minting", "expired"));
+      throw err;
+    }
   }
+
+  return {
+    mint,
+    async startClaim(quote: PaidQuote) {
+      const row = await db.insertClaim({
+        ...quote,
+        output_amounts: null,
+        status: "minting",
+      });
+      if (row) await finishMinting(row);
+    },
+    async advance(row: ClaimRow) {
+      if (row.status === "minting") return finishMinting(row);
+      if (row.status !== "unpaid") return;
+      const q = await mint(row.mint_url).checkMintQuoteBolt11(row.quote_id);
+      if (q.state === C.MintQuoteState.ISSUED)
+        await db.moveClaim(row, "unpaid", "issued_elsewhere");
+      else if (q.state === C.MintQuoteState.PAID) {
+        if (await db.moveClaim(row, "unpaid", "minting"))
+          await finishMinting({ ...row, status: "minting" });
+      } else if (q.expiry !== null && q.expiry * 1000 < Date.now())
+        await db.deleteUnpaidClaim(row);
+    },
+  };
+}
+export type Minter = ReturnType<typeof createMinter>;
+
+export async function runWorkerTick(db: Database, minter: Minter) {
+  const run = async (label: string, fn: () => Promise<void>) => {
+    try {
+      await fn();
+    } catch (e) {
+      console.warn(`[npubcash-v1] ${label}: ${errMsg(e)}`);
+    }
+  };
+  const adv = (r: ClaimRow) =>
+    run(`${r.status} claim ${r.quote_id} at ${r.mint_url}`, () =>
+      minter.advance(r),
+    );
+  for (const r of await db.claimsWithStatus("minting")) await adv(r);
+  for (const q of await db.unclaimedPaidQuotes(20))
+    await run(`paid quote ${q.quote_id} at ${q.mint_url}`, () =>
+      minter.startClaim(q),
+    );
+  for (const r of await db.claimsWithStatus("unpaid")) await adv(r);
 }
 
-/** A power-of-two split of the amount over the keyset's denominations. */
-const outputAmounts = (amount: number, keyset: HasKeysetKeys): number[] =>
-  splitAmount(amount, keyset.keys).map((part) => part.toNumber());
+export function startWorker(db: Database, minter: Minter, intervalMs: number) {
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let running = Promise.resolve();
+  const loop = () => {
+    running = runWorkerTick(db, minter)
+      .catch((e: unknown) =>
+        console.error(`[npubcash-v1] worker tick: ${errMsg(e)}`),
+      )
+      .finally(() => {
+        if (!stopped) timer = setTimeout(loop, intervalMs);
+      });
+  };
+  loop();
+  return {
+    stop: async () => {
+      stopped = true;
+      clearTimeout(timer);
+      await running;
+    },
+  };
+}
