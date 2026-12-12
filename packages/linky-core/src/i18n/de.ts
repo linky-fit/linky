@@ -11,7 +11,6 @@ export const de = {
   settingsPayments: "Zahlungen",
   settingsNetwork: "Netzwerk",
   settingsSecurity: "Sicherheit",
-  settingsDebug: "Debug",
   settingsAdvanced: "Erweitert",
   nostrInspector: "Inspektor",
   nostrInspectorLogs: "Inspektorprotokolle sammeln",
@@ -131,7 +130,6 @@ export const de = {
   recurringStatusPaused: "pausiert",
   recurringPause: "Pausieren",
   recurringResume: "Fortsetzen",
-  recurringNotFound: "Wiederkehrende Zahlung nicht gefunden.",
   recurringOnlyWhileOpen:
     "Jedes deiner Geräte, auf dem Linky läuft, sendet die Zahlung, auch im Hintergrund. Hat es eine Minute nach Fälligkeit keines gesendet, erinnern wir dich, Linky zu öffnen; bei geöffneter App siehst du, wie die Zahlung rausgeht.",
   recurringRepeatAction: "Regelmäßig wiederholen",
@@ -211,7 +209,6 @@ export const de = {
   onboardingReturnTooManyWords: "Zu viele Wörter.",
   onboardingReturnUnknownWords: "Unbekanntes Wort: {words}",
   onboardingReturnSuggestions: "Wortvorschläge",
-  onboardingStep1: "Wir wählen einen Namen… Du wirst {name} heißen",
   onboardingStep2: "Wir stellen uns vor, wie du aussiehst… Fertig",
   onboardingNameTitle: "Wie nennt man dich?",
   onboardingNameHint: "Gib den Namen ein, an dem dich deine Freunde erkennen.",
@@ -219,8 +216,6 @@ export const de = {
   onboardingTakePhoto: "Foto aufnehmen",
   shuffleAvatar: "Neuer Avatar",
   onboardingCapturePhoto: "Aufnehmen",
-  onboardingAvatarRequired:
-    "Wähle einen Avatar oder lade ein eigenes Foto hoch.",
   onboardingBackupSave: "In Passwörtern speichern",
   onboardingBackupSaveRequested: "Speichern im Passwortmanager angefordert.",
   onboardingBackupSaveUnavailable:
@@ -228,7 +223,6 @@ export const de = {
   onboardingBackupSaveFailed: "Speichern im Passwortmanager fehlgeschlagen.",
   onboardingConfirmProfile: "Profil bestätigen",
   onboardingNameRequired: "Gib einen Namen ein.",
-  onboardingRetry: "Erneut versuchen",
   secretsUnavailableTitle: "Sicherer Speicher nicht lesbar",
   secretsUnavailableBody:
     "Der sichere Speicher dieses Geräts hat die Schlüssel deines Kontos nicht zurückgegeben. Es wurde nichts geändert. Entsperre das Gerät und versuche es erneut.",
@@ -437,8 +431,6 @@ export const de = {
   evoluServerRemove: "Server entfernen",
   evoluNoBackupWarning:
     "Kein Evolu-Server ist aktiviert. Deine App-Daten werden über Evolu weder gesichert noch synchronisiert. Wenn du dieses Gerät verlierst oder seine Daten löschst, können Daten verloren gehen. Füge einen Server hinzu oder aktiviere ihn, um die Sicherung fortzusetzen.",
-  evoluRawDbSize: "Größe der SQLite-Datei",
-  evoluRawDbSizeOfLimit: "{size} / 1 MiB",
   evoluRowCounts: "Zeilenanzahl",
   chatStorage: "Chat-Speicher",
   chatStoragePolicy:
@@ -470,20 +462,13 @@ export const de = {
   evoluStorage: "Speicher",
   evoluHistory: "Verlauf",
   filterByTable: "Nach Tabelle filtern",
-  evoluSizeEstimateHint:
-    "Die Tabellengröße wird anhand ihres Zeilenanteils an der gesamten Datenbank geschätzt.",
-  evoluUserTables: "Benutzerdaten",
-  evoluSystemTables: "Systemtabellen",
   evoluClearDatabase: "SQLite-Datei leeren",
   evoluShowSectionDetail: "Alle verbleibenden Zeilen anzeigen ({count})",
   evoluHideSectionDetail: "Details ausblenden",
   evoluShowingPreviewRows: "Vorschau mit {count} Zeilen",
   evoluShowingAllRows: "Alle Zeilen werden angezeigt",
-  evoluCurrentDataJson: "Aktuelle Daten",
-  evoluHistoryDataJson: "Änderungsverlauf",
   evoluTotalRows: "Zeilen gesamt",
   evoluRowCount: "Zeilen: {count}",
-  evoluUsageOfLimit: "{percent} % des 1-MiB-Limits",
   evoluTable: "Tabelle",
   evoluColumn: "Spalte",
   evoluId: "ID",
@@ -532,7 +517,6 @@ export const de = {
   mintUpdateFailed: "Mint-Aktualisierung fehlgeschlagen.",
   mintUpdating: "Mint wird aktualisiert…",
   unknown: "Unbekannt",
-  mintNotFound: "Mint nicht gefunden.",
   mintFees: "Gebühren",
   mintRefresh: "Informationen aktualisieren",
   mintDelete: "Mint löschen",
@@ -591,11 +575,8 @@ export const de = {
   scanAnimatedQrProgress:
     "Animierter QR-Code — {received} von {expected} Teilen ({percent} %)",
   cashuShowTokenQr: "Token-QR-Code anzeigen",
-  cashuTokenAnimateQr: "QR-Code animieren",
   cashuTokenStaticQrUnavailable:
     "Dieses Token passt nicht in einen einzelnen QR-Code. Aktiviere die Animation oder nutze Kopieren oder Teilen.",
-  cashuTokenAnimatedQrHint:
-    "Das Token wird zum leichteren Scannen in {frames} Teilen gesendet. Halte die Kamera darauf, bis es vollständig ist.",
   chatIdentityChangedNotice: "Meine Identität hat sich geändert.",
   chatPlaceholder: "Nachricht",
   chatMissingContactNpub: "npub des Kontakts fehlt.",
@@ -880,7 +861,6 @@ export const de = {
   lightningAddressPlaceholder: "z. B. linky@linky.fit",
   groupPlaceholder: "z. B. Freunde",
   chatMentionGroupCount: "{count} Kontakte",
-  chatRemoveContactFromDraft: "Kontakt aus Nachricht entfernen",
   all: "Alle",
   noGroup: "Ohne Gruppe",
   saveChanges: "Änderungen speichern",
@@ -1096,8 +1076,6 @@ export const de = {
   scanCameraPreview: "Kameravorschau",
   scanImageUnsupported:
     "Im ausgewählten Bild wurde kein lesbarer QR-Code gefunden.",
-  scanPastePrompt:
-    "Füge eine LN-Rechnung, einen Cashu-Token, eine LNURL oder einen npub ein.",
   scanReceiveUnsupportedPayment:
     "Dieser Zahlungs-QR-Code kann nicht empfangen werden.",
   scanTypeManually: "Eingeben",
@@ -1179,7 +1157,6 @@ export const de = {
     "Eine Zahlung kann nur Token eines einzelnen Mints verwenden.",
   cashuInventoryHint:
     "Die Spalte „Bei der Mint“ ist die aktuelle Antwort der Mint; die Wallet handelt nach dem gespeicherten Zustand.",
-  cashuProofsTable: "Proofs",
   cashuProofStateAvailable: "Verfügbar",
   cashuProofStateHeld: "Gehalten",
   cashuProofStateHandedOut: "Ausgegeben",
@@ -1187,9 +1164,7 @@ export const de = {
   cashuMintStatePending: "ausstehend",
   cashuMintStateSpent: "ausgegeben",
   cashuMintStateUnknown: "unbekannt",
-  cashuProofsColumnAmount: "Betrag",
   cashuProofsColumnMint: "Mint",
-  cashuProofsColumnMintState: "Bei der Mint",
   cashuHeldProofsHint:
     "Für eine wiederkehrende Zahlung zurückgelegt, bis sie rausgeht, oder Eingaben einer Lightning-Zahlung, die die Mint noch nicht abgeschlossen hat.",
   cashuHeldUnknownHint:
@@ -1569,7 +1544,6 @@ export const de = {
     "Aktualisiere Linky auf Version {version} oder neuer, um On-Chain-Transaktionen zu nutzen.",
   onchainTransferRequestFailed:
     "Die Transaktion konnte nicht gestartet werden.",
-  onchainTransferNotFound: "Transaktion nicht gefunden",
   onchainTransferPhaseWaitingForDetails: "Warte auf Details",
   onchainTransferPhaseReadyToSend: "Bereit zum Senden",
   onchainTransferPhaseSent: "Unterwegs",

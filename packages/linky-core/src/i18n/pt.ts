@@ -13,7 +13,6 @@ export const pt = {
   settingsPayments: "Pagamentos",
   settingsNetwork: "Rede",
   settingsSecurity: "Segurança",
-  settingsDebug: "Depuração",
   settingsAdvanced: "Avançado",
   nostrInspector: "Inspetor",
   nostrInspectorLogs: "Coletar registros do inspetor",
@@ -131,7 +130,6 @@ export const pt = {
   recurringStatusPaused: "pausado",
   recurringPause: "Pausar",
   recurringResume: "Retomar",
-  recurringNotFound: "Pagamento recorrente não encontrado.",
   recurringOnlyWhileOpen:
     "Qualquer aparelho seu com o Linky em execução envia o pagamento, também em segundo plano. Se nenhum o enviar até um minuto após o vencimento, você recebe um lembrete para abrir o Linky; com o aplicativo aberto, vê o pagamento sair.",
   recurringRepeatAction: "Repetir regularmente",
@@ -210,7 +208,6 @@ export const pt = {
   onboardingReturnTooManyWords: "Palavras demais.",
   onboardingReturnUnknownWords: "Palavra desconhecida: {words}",
   onboardingReturnSuggestions: "Sugestões de palavras",
-  onboardingStep1: "Escolhendo um nome para você… Você será {name}",
   onboardingStep2: "Imaginando como você é… Pronto",
   onboardingNameTitle: "Como as pessoas chamam você?",
   onboardingNameHint: "Digite o nome pelo qual seus amigos reconhecem você.",
@@ -218,7 +215,6 @@ export const pt = {
   onboardingTakePhoto: "Tirar uma foto",
   shuffleAvatar: "Novo avatar",
   onboardingCapturePhoto: "Capturar",
-  onboardingAvatarRequired: "Escolha um avatar ou envie sua própria foto.",
   onboardingBackupSave: "Salvar nas senhas",
   onboardingBackupSaveRequested:
     "Salvamento no gerenciador de senhas solicitado.",
@@ -227,7 +223,6 @@ export const pt = {
   onboardingBackupSaveFailed: "O salvamento no gerenciador de senhas falhou.",
   onboardingConfirmProfile: "Confirmar perfil",
   onboardingNameRequired: "Digite um nome.",
-  onboardingRetry: "Tentar de novo",
   secretsUnavailableTitle: "Não foi possível ler o armazenamento seguro",
   secretsUnavailableBody:
     "O armazenamento seguro deste dispositivo não devolveu as chaves da sua conta. Nada foi alterado. Desbloqueie o dispositivo e tente de novo.",
@@ -437,8 +432,6 @@ export const pt = {
   evoluServerRemove: "Remover servidor",
   evoluNoBackupWarning:
     "Nenhum servidor Evolu está ativo. Os dados do aplicativo não estão sendo salvos nem sincronizados via Evolu. Perder ou limpar este aparelho pode perder dados. Adicione ou ative um servidor para retomar os backups.",
-  evoluRawDbSize: "Tamanho do arquivo SQLite",
-  evoluRawDbSizeOfLimit: "{size} / 1 MiB",
   evoluRowCounts: "Contagem de linhas",
   chatStorage: "Armazenamento do chat",
   chatStoragePolicy:
@@ -470,20 +463,13 @@ export const pt = {
   evoluStorage: "Armazenamento",
   evoluHistory: "Histórico",
   filterByTable: "Filtrar por tabela",
-  evoluSizeEstimateHint:
-    "O tamanho da tabela é estimado pela proporção de linhas em relação ao banco de dados inteiro.",
-  evoluUserTables: "Dados do usuário",
-  evoluSystemTables: "Tabelas do sistema",
   evoluClearDatabase: "Limpar arquivo SQLite",
   evoluShowSectionDetail: "Mostrar todas as linhas restantes ({count})",
   evoluHideSectionDetail: "Ocultar detalhe",
   evoluShowingPreviewRows: "Mostrando prévia de {count} linhas",
   evoluShowingAllRows: "Mostrando todas as linhas",
-  evoluCurrentDataJson: "Dados atuais",
-  evoluHistoryDataJson: "Histórico de alterações",
   evoluTotalRows: "Total de linhas",
   evoluRowCount: "{count} linhas",
-  evoluUsageOfLimit: "{percent}% do limite de 1 MiB",
   evoluTable: "Tabela",
   evoluColumn: "Coluna",
   evoluId: "ID",
@@ -533,7 +519,6 @@ export const pt = {
   mintUpdating: "Atualizando mint…",
 
   unknown: "Desconhecido",
-  mintNotFound: "Mint não encontrado.",
   mintFees: "Taxas",
   mintRefresh: "Atualizar informações",
   mintDelete: "Excluir mint",
@@ -590,11 +575,8 @@ export const pt = {
   scanAnimatedQrProgress:
     "QR code animado — {received} de {expected} partes ({percent} %)",
   cashuShowTokenQr: "Mostrar QR code do token",
-  cashuTokenAnimateQr: "Animar QR code",
   cashuTokenStaticQrUnavailable:
     "Este token não cabe em um único QR code. Ative a animação ou use Copiar ou Compartilhar.",
-  cashuTokenAnimatedQrHint:
-    "O token é enviado em {frames} partes para facilitar a leitura. Mantenha a câmera sobre ele até completar.",
   chatIdentityChangedNotice: "Minha identidade mudou.",
   chatPlaceholder: "Mensagem",
   chatMissingContactNpub: "npub do contato ausente.",
@@ -879,7 +861,6 @@ export const pt = {
   lightningAddressPlaceholder: "ex.: linky@linky.fit",
   groupPlaceholder: "ex.: Amigos",
   chatMentionGroupCount: "{count} contatos",
-  chatRemoveContactFromDraft: "Remover contato da mensagem",
 
   all: "Todos",
   noGroup: "Sem grupo",
@@ -1096,7 +1077,6 @@ export const pt = {
   scanCameraPreview: "Prévia da câmera",
   scanImageUnsupported:
     "Nenhum QR code legível encontrado na imagem escolhida.",
-  scanPastePrompt: "Cole uma fatura LN, token Cashu, LNURL ou npub.",
   scanReceiveUnsupportedPayment:
     "O modo Receber não aceita QR codes de pagamento. Use um token Cashu, LNURL-withdraw ou defina um valor.",
   scanTypeManually: "Digitar",
@@ -1179,7 +1159,6 @@ export const pt = {
     "Disponível mostra o maior mint sozinho, porque um token não pode ser emitido de vários mints ao mesmo tempo.",
   cashuInventoryHint:
     "A coluna 'No mint' é a resposta atual do mint; a carteira age pelo estado gravado.",
-  cashuProofsTable: "Provas",
   cashuProofStateAvailable: "Disponível",
   cashuProofStateHeld: "Retida",
   cashuProofStateHandedOut: "Entregue",
@@ -1187,9 +1166,7 @@ export const pt = {
   cashuMintStatePending: "pendente",
   cashuMintStateSpent: "gasta",
   cashuMintStateUnknown: "desconhecido",
-  cashuProofsColumnAmount: "Valor",
   cashuProofsColumnMint: "Mint",
-  cashuProofsColumnMintState: "No mint",
   cashuHeldProofsHint:
     "Reservadas para um pagamento recorrente até ele sair, ou entradas de um pagamento Lightning que o mint ainda não liquidou.",
   cashuHeldUnknownHint:
@@ -1572,7 +1549,6 @@ export const pt = {
   onchainTransferUpdateRequired:
     "Atualize o Linky para a versão {version} ou mais recente para usar transações on-chain.",
   onchainTransferRequestFailed: "Não foi possível iniciar a transação.",
-  onchainTransferNotFound: "Transação não encontrada",
   onchainTransferPhaseWaitingForDetails: "Aguardando detalhes",
   onchainTransferPhaseReadyToSend: "Pronto para enviar",
   onchainTransferPhaseSent: "A caminho",
