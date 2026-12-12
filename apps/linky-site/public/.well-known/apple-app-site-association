@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["2K8ST4234F.fit.linky.app"],
+        "components": [{ "/": "/p/npub1*", "?": { "nfc": "1" } }]
+      }
+    ]
+  }
+}

@@ -1268,10 +1268,11 @@ export const pt = {
   nfcWriteReadySubtitle: "Aproxime uma tag NFC",
   nfcWriteProfileLabel: "Gravando perfil",
   nfcWriteTokenLabel: "Gravando token",
-  nfcWriteReadyProfileBody: "Seu perfil será gravado como nostr://npub...",
+  nfcWriteReadyProfileBody:
+    "O link do seu perfil em linky.fit será gravado na etiqueta.",
   nfcWriteReadyTokenBody: "O token será gravado como cashu://cashu...",
   nfcWriteTokenSuccess: "Token gravado em NFC.",
-  nfcWriteProfileSuccess: "npub gravado em NFC.",
+  nfcWriteProfileSuccess: "Link do perfil gravado em NFC.",
 
   pay: "Pagar",
   decline: "Recusar",

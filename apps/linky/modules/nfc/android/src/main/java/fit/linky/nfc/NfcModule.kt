@@ -88,6 +88,8 @@ class NfcModule : Module() {
     if (!write.claimed.compareAndSet(false, true)) return
     try {
       writeMessage(tag, NdefMessage(NdefRecord.createUri(write.url)))
+      // A reread can open the browser before Linky gets a chance to suppress it.
+      runCatching { adapter?.ignore(tag, 500, null, null) }
       settle(write, "success")
     } catch (error: FormatException) {
       settle(write, "error", error.message ?: "Failed to encode NFC tag.")

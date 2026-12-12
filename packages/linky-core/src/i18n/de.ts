@@ -1268,10 +1268,11 @@ export const de = {
   nfcWriteReadySubtitle: "An einen NFC-Tag halten",
   nfcWriteProfileLabel: "Profil wird geschrieben",
   nfcWriteTokenLabel: "Token wird geschrieben",
-  nfcWriteReadyProfileBody: "Dein Profil wird als nostr://npub… geschrieben.",
+  nfcWriteReadyProfileBody:
+    "Der Link zu deinem Profil auf linky.fit wird auf den Tag geschrieben.",
   nfcWriteReadyTokenBody: "Der Token wird als cashu://cashu… geschrieben.",
   nfcWriteTokenSuccess: "Token auf NFC geschrieben.",
-  nfcWriteProfileSuccess: "npub auf NFC geschrieben.",
+  nfcWriteProfileSuccess: "Profillink auf NFC-Tag geschrieben.",
 
   pay: "Bezahlen",
   decline: "Ablehnen",

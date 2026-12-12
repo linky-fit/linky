@@ -1,6 +1,10 @@
 import { decodeNpub } from "@linky-fit/linkstr";
 import type { ScanDestination } from "../react/wallet/useScannedTextHandler";
 import { parseNativeDeepLinkUrl } from "../utils/deepLinks";
+import {
+  buildNfcProfileUrl,
+  parseProfileShareUrl,
+} from "../utils/profileShareUrl";
 import { ContactId } from "./evoluIds";
 import { readNostrConnectUriFromHash } from "./siteLogin";
 import { NOTIFICATION_OPEN_HASH_PARAM } from "./notificationOpenTarget";
@@ -130,7 +134,7 @@ export const readInboundFragment = (hash: string): InboundLink | null => {
 const LINKY_SCHEME = /^linky:\/*/i;
 
 /**
- * What a URL the system hands the app asks for: a `nostr:`, `cashu:` or
+ * What a URL the system hands the app asks for: an NFC profile, a `nostr:`, `cashu:` or
  * `nostrconnect:` link as the Capacitor shell passes it on, or a `linky://`
  * link carrying what a web link's fragment carries (`linky://add/<npub>`,
  * `linky://chat/<id>`). Null for a URL that is none of these.
@@ -140,6 +144,13 @@ export const readInboundUrl = (url: string): InboundLink | null => {
   if (LINKY_SCHEME.test(trimmed)) {
     const rest = trimmed.replace(LINKY_SCHEME, "");
     return readInboundFragment(rest.startsWith("#") ? rest : `#${rest}`);
+  }
+  const profile = parseProfileShareUrl(trimmed);
+  if (
+    profile?.kind === "npub" &&
+    trimmed === buildNfcProfileUrl(profile.npub)
+  ) {
+    return { _tag: "SharedProfile", npub: profile.npub };
   }
   const scanText = parseNativeDeepLinkUrl(trimmed);
   return scanText ? { _tag: "Text", text: scanText.text } : null;

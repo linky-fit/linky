@@ -114,7 +114,7 @@ export function ProfileView() {
           size="sm"
           icon="Radio"
           testID="profile-nfc"
-          onPress={() => void nfc.writeProfile()}
+          onPress={() => void nfc.writeProfile(npub)}
         >
           {t("uploadProfileToNfc")}
         </Button>

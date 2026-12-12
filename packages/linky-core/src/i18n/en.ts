@@ -1245,10 +1245,11 @@ export const en = {
   nfcWriteReadySubtitle: "Approach an NFC Tag",
   nfcWriteProfileLabel: "Writing profile",
   nfcWriteTokenLabel: "Writing token",
-  nfcWriteReadyProfileBody: "Your profile will be written as nostr://npub...",
+  nfcWriteReadyProfileBody:
+    "Your linky.fit profile link will be written to the tag.",
   nfcWriteReadyTokenBody: "The token will be written as cashu://cashu...",
   nfcWriteTokenSuccess: "Token written to NFC.",
-  nfcWriteProfileSuccess: "npub written to NFC.",
+  nfcWriteProfileSuccess: "Profile link written to NFC.",
 
   pay: "Pay",
   decline: "Decline",
