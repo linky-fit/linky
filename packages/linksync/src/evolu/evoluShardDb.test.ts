@@ -71,6 +71,7 @@ describe("evolu shard db", () => {
         queueMicrotask(() => opts.onSuccess?.());
         return { id: row.id };
       };
+    const stopOwner = vi.fn();
     const runtime: EvoluRuntime = {
       name,
       loadQuery: (q, opts) => {
@@ -86,13 +87,23 @@ describe("evolu shard db", () => {
       upsert: rec("upsert"),
       update: rec("update"),
       getMutationSize: () => 1,
-      useOwner: () => () => {},
+      useOwner: vi.fn(() => stopOwner),
       deleteOwner: () => Promise.resolve(Ev.ok()),
     };
 
     const syncState = syncStore();
     const db = createEvoluShardDb(runtime, { syncState, hasEvoluRelay: true });
     const owner = testAppOwner();
+    const offline = createEvoluShardDb(runtime, {
+      syncState,
+      hasEvoluRelay: false,
+    });
+    offline.useOwner(owner)();
+    expect(runtime.useOwner).not.toHaveBeenCalled();
+    const releaseOwner = db.useOwner(owner);
+    releaseOwner();
+    releaseOwner();
+    expect(stopOwner).toHaveBeenCalledOnce();
     const cid = idOf("contact/c1");
     const set = (k: string, value = "v") => ({
       id: idOf(`setting/${k}`),
@@ -558,6 +569,28 @@ describe("evolu shard db over real Evolu SQLite", () => {
       const [u1, sp1] = [idOf("p/u1"), idOf("p/sp1")];
       await mut("upsert", "cashuProof", appOwner, proofRow("p/u1", "ready"));
       await mut("upsert", "cashuProof", appOwner, proofRow("p/sp1", "spent"));
+      await mut("upsert", "cashuProof", cShard, proofRow("p/u1", "spent"));
+      const loaded: number[] = [];
+      const filtered = createEvoluShardDb(
+        {
+          ...evolu,
+          loadQuery: async (q, opts) => {
+            const rows = await evolu.loadQuery(q, opts);
+            if (
+              Ev.sqliteQueryStringToSqliteQuery(q).sql.includes('"cashuProof"')
+            )
+              loaded.push(rows.length);
+            return rows;
+          },
+        },
+        { syncState: syncStore(), hasEvoluRelay: false },
+      );
+      const copies = await runP(
+        filtered.readCopiesWhere("cashuProof", "state", ["ready"]),
+      );
+      expect(copies.map((r) => r.state).sort()).toEqual(["ready", "spent"]);
+      expect(loaded).toEqual([2]);
+
       let wEv = 0;
       stops.push(
         db.subscribeWhere(

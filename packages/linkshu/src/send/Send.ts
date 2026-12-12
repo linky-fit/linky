@@ -60,7 +60,7 @@ export const rankSendMints = ({
         )
         .map((b) => b.mint);
 /** First mint of `rankSendMints`; null when no single mint covers `amount`. */
-export const planSendMint = (args: PlanSendMintArgs) =>
+export const planSendMint = (args: PlanSendMintArgs): D.MintUrl | null =>
   rankSendMints(args)[0] ?? null;
 const makeSend = Effect.gen(function* () {
   const deps = yield* Mints.walletDeps;

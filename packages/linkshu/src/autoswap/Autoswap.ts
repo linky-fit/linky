@@ -470,7 +470,7 @@ const makeAutoswap = Effect.gen(function* () {
             Effect.succeed([]),
           ),
         ),
-        (rs) => rs.flat(),
+        (rs): ReadonlyArray<AutoswapClaimResult> => rs.flat(),
       ),
     ).pipe(
       Core.inspectOperation(inspector, "autoswap.resumePendingClaims", {}),

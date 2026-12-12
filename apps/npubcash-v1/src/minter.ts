@@ -8,7 +8,10 @@ const SECP256K1_ORDER =
   0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 const utf8 = new TextEncoder();
 type Signed = readonly [C.OutputData, C.SerializedBlindedSignature];
-const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+export const describeError = (e: unknown) =>
+  e instanceof C.MintOperationError
+    ? `mint error ${e.code}`
+    : "operation failed";
 
 // Keyset id is omitted from derivation so keyset rotation cannot strand NUT-09 restores.
 export function deriveOutputs(
@@ -84,11 +87,26 @@ export function createMinter(db: Database, seed: Uint8Array) {
     const { mint_url: url, quote_id: qid } = row;
     const m = mint(url);
     const ks = await activeKeyset(url);
-    const split = C.splitAmount(row.amount, ks.keys).map((p) => p.toNumber());
     const amounts =
-      row.output_amounts ?? (await db.fixOutputAmounts(row, split));
+      row.output_amounts ??
+      (await db.fixOutputAmounts(
+        row,
+        C.splitAmount(row.amount, ks.keys).map((p) => p.toNumber()),
+      ));
     const outs = deriveOutputs(seed, url, qid, amounts, ks.id);
     const outputs = outs.map((o) => o.blindedMessage);
+    const store = async (signed: Signed[]) => {
+      if (
+        signed.length !== outs.length ||
+        signed.some(
+          ([out, sig]) =>
+            C.Amount.from(sig.amount).toNumber() !==
+            out.blindedMessage.amount.toNumber(),
+        )
+      )
+        throw new Error("Incomplete or mismatched mint signatures");
+      await db.storeProofs(row, await toProofs(url, signed));
+    };
     let ok = restoreOk.get(url);
     if (ok === undefined) {
       ok = (await m.getInfo()).nuts["9"]?.supported === true;
@@ -97,15 +115,14 @@ export function createMinter(db: Database, seed: Uint8Array) {
     if (ok) {
       const res = await m.restore({ outputs });
       const byB = new Map(outs.map((o) => [o.blindedMessage.B_, o]));
-      const signed = res.outputs.flatMap((r, i): Signed[] => {
+      const signed = res.outputs.map((r, i): Signed => {
         const o = byB.get(r.B_);
         const sig = res.signatures[i];
-        return o && sig ? [[o, sig]] : [];
+        if (!o || !sig) throw new Error("Unexpected restore output");
+        byB.delete(r.B_);
+        return [o, sig];
       });
-      if (signed.length === outs.length)
-        return db.storeProofs(row, await toProofs(url, signed));
-      if (signed.length > 0)
-        throw new Error(`partial restore for quote ${qid}, retrying`);
+      if (signed.length) return store(signed);
     }
     const q = await m.checkMintQuoteBolt11(qid);
     if (q.state === C.MintQuoteState.ISSUED)
@@ -116,7 +133,7 @@ export function createMinter(db: Database, seed: Uint8Array) {
       const signed = outs.flatMap((o, i): Signed[] =>
         signatures[i] ? [[o, signatures[i]]] : [],
       );
-      await db.storeProofs(row, await toProofs(url, signed));
+      await store(signed);
     } catch (err) {
       if (err instanceof C.MintOperationError && err.code === 20007)
         return void (await db.moveClaim(row, "minting", "expired"));
@@ -155,18 +172,14 @@ export async function runWorkerTick(db: Database, minter: Minter) {
     try {
       await fn();
     } catch (e) {
-      console.warn(`[npubcash-v1] ${label}: ${errMsg(e)}`);
+      console.warn(`[npubcash-v1] ${label}: ${describeError(e)}`);
     }
   };
   const adv = (r: ClaimRow) =>
-    run(`${r.status} claim ${r.quote_id} at ${r.mint_url}`, () =>
-      minter.advance(r),
-    );
+    run(`${r.status} claim`, () => minter.advance(r));
   for (const r of await db.claimsWithStatus("minting")) await adv(r);
   for (const q of await db.unclaimedPaidQuotes(20))
-    await run(`paid quote ${q.quote_id} at ${q.mint_url}`, () =>
-      minter.startClaim(q),
-    );
+    await run("paid quote", () => minter.startClaim(q));
   for (const r of await db.claimsWithStatus("unpaid")) await adv(r);
 }
 
@@ -177,7 +190,7 @@ export function startWorker(db: Database, minter: Minter, intervalMs: number) {
   const loop = () => {
     running = runWorkerTick(db, minter)
       .catch((e: unknown) =>
-        console.error(`[npubcash-v1] worker tick: ${errMsg(e)}`),
+        console.error(`[npubcash-v1] worker tick: ${describeError(e)}`),
       )
       .finally(() => {
         if (!stopped) timer = setTimeout(loop, intervalMs);

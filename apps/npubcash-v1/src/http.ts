@@ -4,7 +4,7 @@ import { Schema as S } from "effect";
 import jwt from "jsonwebtoken";
 import { nip19, nip98 } from "nostr-tools";
 import type { ClaimRow, Database, StoredProof } from "./db";
-import type { Minter } from "./minter";
+import { describeError, type Minter } from "./minter";
 
 export const MAX_REQUEST_BODY_BYTES = 16 * 1024;
 const utf8 = new TextEncoder();
@@ -51,8 +51,7 @@ export const json = (status: number, body: unknown) =>
   Response.json(body, { status, headers: cors });
 export const failure = (status: number, message: string) =>
   json(status, { error: true, message });
-export const describeError = (e: unknown) =>
-  e instanceof Error ? e.message : String(e);
+
 export const normalizeMintUrl = (v: string) => {
   const u = new URL(v.trim());
   return `${u.origin}${u.pathname.replace(/\/+$/, "")}`;
@@ -121,9 +120,7 @@ async function getClaim({ db, minter }: Deps, pubkey: string) {
         tokens.push(C.getEncodedToken({ mint: url, proofs: ps }));
       } catch (e) {
         failed = true;
-        console.warn(
-          `[npubcash-v1] checking proofs at ${url}: ${describeError(e)}`,
-        );
+        console.warn(`[npubcash-v1] checking proofs: ${describeError(e)}`);
       }
     }),
   );
@@ -205,9 +202,7 @@ async function putUsername(
     try {
       await minter.advance(fee);
     } catch (e) {
-      console.warn(
-        `[npubcash-v1] username fee ${key.quote_id}: ${describeError(e)}`,
-      );
+      console.warn(`[npubcash-v1] username fee: ${describeError(e)}`);
     }
   if (!(await db.claim(key))?.proofs) return failure(402, "Invoice unpaid...");
   try {

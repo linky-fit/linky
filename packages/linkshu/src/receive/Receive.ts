@@ -364,6 +364,7 @@ const findKnown = (
   rep: P.StoredOperation | null,
   dec: Codec.DecodedToken | null,
   auto: boolean,
+  wallet?: Mints.LoadedWallet,
 ) => {
   if (auto && !rep) {
     const c = ops.find(
@@ -381,7 +382,20 @@ const findKnown = (
       o.id !== rep?.id &&
       !(o.kind === "receive" && o.status === "failed"),
   );
-  if (tr) return new D.TokenAlreadyKnown({ operationId: tr.id });
+  if (tr) {
+    if (tr.kind === "receive" && tr.status === "done" && wallet && dec) {
+      const ids = new Set(wallet.keyChain.getKeysets().map((k) => k.id));
+      if (dec.proofs.every((p) => ids.has(p.id))) {
+        const net = tr.amount - Mints.inputFeeForProofs(wallet, dec.proofs);
+        if (net > 0)
+          return new D.TokenAlreadyKnown({
+            operationId: tr.id,
+            receivedAmount: D.Amount.make(net),
+          });
+      }
+    }
+    return new D.TokenAlreadyKnown({ operationId: tr.id });
+  }
   if (!dec) return null;
   const secs = new Set(dec.proofs.map((p) => p.secret));
   const stored = ps.find(
@@ -440,6 +454,7 @@ export const withReceiveLock =
     );
 const dedup = (
   ctx: ReceiveContext,
+  wallet: Mints.LoadedWallet,
   p: Receivable,
   dec: Codec.DecodedToken,
   origin: Origin,
@@ -467,6 +482,7 @@ const dedup = (
       reopened,
       dec,
       origin._tag === "fresh" && origin.automatic,
+      wallet,
     );
     if (known) return yield* known;
     return { reopened, proofs: ps };
@@ -533,7 +549,7 @@ const acceptLocked = (
       });
     const patch = (op: P.StoredOperation, pt: P.OperationPatch) =>
       Core.patchOperation(ctx, op, pt, reason);
-    yield* dedup(ctx, p, dec, origin);
+    yield* dedup(ctx, w, p, dec, origin);
     const fee = Mints.inputFeeForProofs(w, dec.proofs);
     if (p.amount <= fee)
       return yield* new D.AmountConsumedByFee({
@@ -549,7 +565,7 @@ const acceptLocked = (
             within(p.mint, "the proof state check"),
             Effect.catch(unusable),
           );
-    const { reopened, proofs } = yield* dedup(ctx, p, dec, origin);
+    const { reopened, proofs } = yield* dedup(ctx, w, p, dec, origin);
     if (states && states.spent.size > 0) {
       const done = yield* finishFromRestore(
         ctx,
@@ -752,7 +768,9 @@ const makeReceive = Effect.gen(function* () {
           Core.redactReceipt,
         ),
       ),
-    resumeDeferred: (opts: ReceiveUnlockOptions = {}) =>
+    resumeDeferred: (
+      opts: ReceiveUnlockOptions = {},
+    ): Effect.Effect<ReadonlyArray<DeferredReceiveResult>> =>
       Effect.gen(function* () {
         const kCtx = keyed(opts);
         const defs = (yield* ctx.operationStore.loadAll).filter(isPendDef);

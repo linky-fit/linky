@@ -134,6 +134,10 @@ describe("Receive.receive", () => {
     const hNet = mk({ keysets, receive: async () => [H.proof(1, "rcv")] });
     const two1 = H.encodeV4(mint, [H.proof(1, "a"), H.proof(1, "b")]);
     expect((await hNet.recv(two1)).amount).toBe(1);
+    expect(await hNet.recvErr(two1)).toMatchObject({
+      _tag: "TokenAlreadyKnown",
+      receivedAmount: 1,
+    });
     const hSend = mk();
     const send = await hSend.seedOp(
       "send",

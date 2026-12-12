@@ -144,7 +144,7 @@ export class TokenParseFailed extends S.TaggedError<TokenParseFailed>()(
 ) {}
 export class TokenAlreadyKnown extends S.TaggedError<TokenAlreadyKnown>()(
   "TokenAlreadyKnown",
-  { operationId: S.NullOr(OperationId) },
+  { operationId: S.NullOr(OperationId), receivedAmount: S.optionalKey(Amount) },
 ) {}
 export class TokenAlreadySpent extends S.TaggedError<TokenAlreadySpent>()(
   "TokenAlreadySpent",

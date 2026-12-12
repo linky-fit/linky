@@ -135,8 +135,8 @@ export class Inspector extends Context.Service<Inspector, InspectorService>()(
         emit: (build) => {
           try {
             Queue.offerUnsafe(q, build());
-          } catch (error) {
-            console.warn("linkstr inspector emission failed", error);
+          } catch {
+            console.warn("linkstr inspector emission failed");
           }
         },
         events: Stream.fromQueue(q),

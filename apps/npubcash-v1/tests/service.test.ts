@@ -127,6 +127,16 @@ T.afterAll(async () => {
 test("mints paid quotes, offers proofs until spent, skips locked, restores lost mint, handles races", async () => {
   const key = generateSecretKey();
   const qId = await insertV3Quote(getPublicKey(key), 21);
+  const incomplete = T.spyOn(
+    minter.mint(mintUrl),
+    "mintBolt11",
+  ).mockResolvedValueOnce({ signatures: [] });
+  try {
+    await tick();
+    eq((await claimOf(qId))?.status, "minting");
+  } finally {
+    incomplete.mockRestore();
+  }
   await tick();
   eq((await claimOf(qId))?.status, "ready");
   const [qRow]: { state: string }[] =

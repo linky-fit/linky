@@ -217,10 +217,11 @@ export default function DemoAuthPage() {
           if (channels.signal.aborted) throw e;
           return null;
         });
-        if (poll?.status === 200 && win()) {
+        if (poll?.status === 200) {
           const { pubkey } = Schema.decodeUnknownSync(Verified)(
             await poll.text(),
           );
+          if (!win()) return;
           persistLogin(pubkey);
           return settle({ status: "loggedIn", pubkey });
         }

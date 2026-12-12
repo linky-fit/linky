@@ -1,3 +1,4 @@
+import { describeError } from "./minter";
 import * as C from "@cashu/cashu-ts";
 import { SQL } from "bun";
 import { Schema as S } from "effect";
@@ -208,8 +209,8 @@ export function buildPlan(
         : [],
   );
   const claims = [...forkClaims, ...revClaims];
-  for (const k of dups(claims.map((c) => `${c.mint_url} ${c.quote_id}`)))
-    err(`several claims share the key ${k}`);
+  if (dups(claims.map((c) => `${c.mint_url} ${c.quote_id}`)).size)
+    err("several claims share the same mint and quote id");
   return { users, quotes, claims, problems };
 }
 export type CutoverPlan = ReturnType<typeof buildPlan>;
@@ -283,7 +284,7 @@ async function audit(plan: CutoverPlan, opPk: string) {
       if (state === C.MintQuoteState.PAID) paid += 1;
       if (state === C.MintQuoteState.ISSUED && !q.fork_has_proofs) lost += 1;
     } catch (e) {
-      errors.push(`tx ${q.fork_transaction_id}: ${http.describeError(e)}`);
+      errors.push(`tx ${q.fork_transaction_id}: ${describeError(e)}`);
     }
   const byMint = groupBy(plan.claims, (c) => http.normalizeMintUrl(c.mint_url));
   for (const [url, claims] of byMint)
@@ -307,7 +308,7 @@ async function audit(plan: CutoverPlan, opPk: string) {
         unspent[c.pubkey === opPk ? "operator" : "users"] += sats;
       }
     } catch (e) {
-      errors.push(`${url}: ${http.describeError(e)}`);
+      errors.push(`checking proofs: ${describeError(e)}`);
     }
   return { states, paid, lost, unspent, settled, unknownKs, errors };
 }

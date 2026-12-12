@@ -37,6 +37,11 @@ const mk = (wallets: Record<string, M.LoadedWallet> = {}) => {
   return { ...r, insOp };
 };
 
+it("only overrides known mint hosts", () => {
+  expect(M.getMintIconOverride("CASHU.CZ")).toBe("https://cashu.cz/icon.webp");
+  expect(M.getMintIconOverride("constructor")).toBeNull();
+});
+
 describe("Mints", () => {
   it("builds MintInfo, collects knownMints, and guards removeKnownMint", async () => {
     const w = H.fakeWallet({

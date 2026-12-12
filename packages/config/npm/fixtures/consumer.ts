@@ -4,6 +4,7 @@ import {
   Receive,
   ReceiveDraft,
   Tokens,
+  planSendMint,
   runLinkshu,
 } from "@linky-fit/linkshu";
 import { getLightningAddressRequestUrl } from "@linky-fit/linkshu/lightning-address";
@@ -159,6 +160,9 @@ export async function checkConsumer() {
       const tokens = yield* Tokens;
       const balances = yield* tokens.balances;
       if (balances.total !== 0) throw new Error("Fresh wallet has a balance");
+      const noMint: ReturnType<typeof planSendMint> = null;
+      if (planSendMint({ balances: [], amount: 1 }) !== noMint)
+        throw new Error("An empty wallet cannot fund a send");
       const receive = yield* Receive;
       const result = yield* Effect.result(
         receive.receive(new ReceiveDraft({ text: "not a cashu token" })),

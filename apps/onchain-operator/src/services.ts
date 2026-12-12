@@ -45,8 +45,7 @@ const run = Effect.runPromise;
 const ok = Result.succeed;
 const err = Result.fail;
 const tryE = <A, E>(e: Effect.Effect<A, E>) => run(Effect.result(e));
-const warn = (l: string, e: unknown) =>
-  console.warn(`[onchain-operator] ${l}`, e);
+const warn = (label: string) => console.warn(`[onchain-operator] ${label}`);
 const addSub = <A>(set: Set<A>, x: A) => (set.add(x), () => void set.delete(x));
 const isPk = S.is(LS.Pubkey);
 const isDir = S.is(OT.OnchainTransferDirection);
@@ -477,7 +476,7 @@ const runAck = <E, R>(
       for (const r of await Promise.allSettled(tasks.map(async (t) => t())))
         if (r.status === "rejected") {
           allOk = false;
-          warn(lbl, r.reason);
+          warn(lbl);
         }
       return allOk;
     }),
@@ -486,7 +485,7 @@ const runAck = <E, R>(
 const logDeath = (lbl: string) =>
   Effect.catchCause((c: Cause.Cause<unknown>) =>
     Effect.sync(() => {
-      if (!Cause.hasInterruptsOnly(c)) warn(`${lbl} stopped`, Cause.pretty(c));
+      if (!Cause.hasInterruptsOnly(c)) warn(`${lbl} stopped`);
     }),
   );
 const createNostr = (
@@ -502,7 +501,7 @@ const createNostr = (
   const tryPub = <E>(lbl: string, eff: Effect.Effect<unknown, E, NostrSvc>) =>
     rp(eff).then(
       () => true,
-      (e: unknown) => (warn(lbl, e), false),
+      () => (warn(lbl), false),
     );
   let started = false;
   return {
@@ -553,7 +552,7 @@ const createNostr = (
       const d = new LS.PaymentNoticeDraft({ to });
       return rp(fm(LS.PaymentNotices, (n) => n.send(d))).then(
         () => undefined,
-        (e: unknown) => warn("payment notice not sent", e),
+        () => warn("payment notice not sent"),
       );
     },
     onInboxEvent: (h: InboxHandler) => addSub(inbox, h),
@@ -637,7 +636,7 @@ const createWallet = (
       if (tag === "TokenAlreadySpent") return "claimed";
       if (tag === "MintUnreachable" || tag === "CounterLockTimeout")
         return "mintUnreachable";
-      return (warn("token not taken back", tag), "failed");
+      return (warn("token not taken back"), "failed");
     },
     priceMelt: (mint: Mint, invoice: Inv) => {
       const d = new LSH.MeltDraft({ mint, invoice });
@@ -734,7 +733,7 @@ export const createLightningPayments = (
   resume: () =>
     wallet.resumeMelts().then(
       () => undefined,
-      (e: unknown) => warn("pending payments not resumed", e),
+      () => warn("pending payments not resumed"),
     ),
 });
 const SEND_REF = "wallet-send:";
@@ -774,9 +773,9 @@ export const createCashuSends = (
         if (!pubkey) return err({ reason: "nameNotFound" });
         const raw = body.value.relays?.[hex ?? ""] ?? [];
         return ok({ pubkey, relays: raw.filter(S.is(LS.RelayUrl)) });
-      } catch (e) {
+      } catch {
         return (
-          warn("Linky name not looked up", e),
+          warn("Linky name not looked up"),
           err({ reason: "lookupFailed" })
         );
       }
@@ -798,8 +797,8 @@ export const createCashuSends = (
           to.relays,
         );
         return ok(undefined);
-      } catch (e) {
-        warn("Cashu not queued", e);
+      } catch {
+        warn("Cashu not queued");
         await wallet.takeBack(op);
         return err({ reason: "notQueued" });
       }
@@ -974,7 +973,7 @@ export const createTransfers = (d: TransferDeps) => {
     if (reason !== null) return void (await move(t, "denied", { reason }));
     const f = await acceptNow(t);
     if (!f) return;
-    warn(`${t.direction} not accepted`, f);
+    warn(`${t.direction} not accepted`);
     if (t.direction === "receive" && ins)
       void d.alertWatchers({ _tag: "requested", transfer: t });
   };
@@ -1098,8 +1097,8 @@ export const createTransfers = (d: TransferDeps) => {
       try {
         await nostr.sendToken(to, msg, ref, relays);
         return null;
-      } catch (e) {
-        warn("ecash not queued", e);
+      } catch {
+        warn("ecash not queued");
         if ((await wallet.takeBack(r.operationId)) === "returned")
           await finishEcash(t.id, r.operationId, false);
         return sendFail("NotQueued");
@@ -1146,14 +1145,13 @@ export const createTransfers = (d: TransferDeps) => {
       maxReceiveAmount: p.maxReceiveAmount,
     };
     const tip = await tryE(esp.tipHeight());
-    if (Result.isFailure(tip))
-      return void warn("tip height unavailable", tip.failure);
+    if (Result.isFailure(tip)) return void warn("tip height unavailable");
     for (const t of watched) {
       const address = t.depositAddress;
       if (!address || (!lim && T.isAnyAmountReceive(t))) continue;
       const txs = await tryE(esp.addressTransactions(address));
       if (Result.isFailure(txs)) {
-        warn("deposit unavailable", txs.failure);
+        warn("deposit unavailable");
         continue;
       }
       const ds = OT.depositStatus({
@@ -1325,8 +1323,8 @@ const createAppServices = (
             }
             for (const fn of peerSubs) fn();
           },
-          (e: unknown) => {
-            warn("profiles not fetched", e);
+          () => {
+            warn("profiles not fetched");
             for (const k of pks) peerReq.delete(k);
           },
         );
@@ -1345,7 +1343,7 @@ const createAppServices = (
         const cid = LS.ClientId.make(Dom.createId());
         return nostr
           .sendText(w, text, cid, `watcher:${cid}`)
-          .catch((e: unknown) => warn("watcher not alerted", e));
+          .catch(() => warn("watcher not alerted"));
       }),
     );
   };
@@ -1396,8 +1394,8 @@ const createAppServices = (
           author: nostr.pubkey,
           clientId,
         };
-        await run(storeChatMessage(conv, rec, "pending")).catch((e: unknown) =>
-          warn("chat message not stored", e),
+        await run(storeChatMessage(conv, rec, "pending")).catch(() =>
+          warn("chat message not stored"),
         );
       }),
     markSeen: (peer: Pk, atSec: number) => {
@@ -1551,9 +1549,7 @@ export const createDevice = (config: AppConfig, platform: DevicePlatform) => {
   };
   const stored = loadStoredAccount(platform.kv);
   if (stored)
-    void open(stored).catch((e: unknown) =>
-      warn("could not open local database", e),
-    );
+    void open(stored).catch(() => warn("could not open local database"));
   return {
     session: () => session,
     subscribe: (fn: () => void) => addSub(subs, fn),

@@ -14,7 +14,7 @@ import { nowSeconds } from "./utils/time";
 const { Effect, Layer, ManagedRuntime, Result, Scope, Stream } = Ef;
 const { fail, succeed: ok, isFailure: isErr, isSuccess: isOk } = Result;
 const run = Effect.runPromise;
-const warn = (m: string) => (e: unknown) => console.warn(`[fazole] ${m}`, e);
+const warn = (m: string) => () => console.warn(`[fazole] ${m}`);
 const makeTimer = () => {
   let id: ReturnType<typeof setTimeout> | null = null;
   return {
@@ -46,7 +46,7 @@ const serialQueue = (label: string) => {
   const exec = exclusive();
   const w = warn(`${label} failed`);
   return <A>(task: () => Promise<A>): Promise<A | undefined> =>
-    exec(task).catch((e: unknown) => (w(e), undefined));
+    exec(task).catch(() => (w(), undefined));
 };
 export const makeLinkstrRuntime = (
   secretKey: LN.NostrSecretKey,
@@ -136,7 +136,7 @@ export const resolveContact = async (
     body = r.ok ? D.readNip05Document(await r.json()) : null;
   } catch (e) {
     if (opts.signal?.aborted) throw e;
-    warn("contact lookup failed")(e);
+    warn("contact lookup failed")();
     return fail("unreachable");
   }
   const pubkey = body ? D.readNip05Response(body, inp.name) : null;
@@ -220,7 +220,7 @@ const logDeath = (label: string) =>
     Effect.sync(
       () =>
         !Ef.Cause.hasInterruptsOnly(cause) &&
-        console.warn(`[fazole] ${label} stopped`, Ef.Cause.pretty(cause)),
+        console.warn(`[fazole] ${label} stopped`),
     ),
   );
 export const createNostr = (
@@ -251,7 +251,7 @@ export const createNostr = (
         for (const o of await Promise.allSettled(tasks.map(async (f) => f())))
           if (o.status === "rejected") {
             good = false;
-            console.warn(`[fazole] ${label}`, o.reason);
+            console.warn(`[fazole] ${label}`);
           }
         return good;
       }),
@@ -469,8 +469,8 @@ export const createBankPayments = (c: {
     let next: number | null = backoffMs;
     try {
       next = await lookOnce();
-    } catch (e) {
-      warn("bank history not read")(e);
+    } catch {
+      warn("bank history not read")();
       report("unreachable");
     } finally {
       polling = false;
@@ -574,8 +574,7 @@ export const createBitcoinPayments = (c: {
           });
         else if (tag === "MintUnreachable" || tag === "CounterLockTimeout")
           retry.set(30_000, () => void resume());
-        else
-          console.warn("[fazole] mint rejected a payment quote", out.failure);
+        else console.warn("[fazole] mint rejected a payment quote", tag);
       },
       () => undefined,
     );
@@ -663,20 +662,20 @@ export const createBitcoinPayments = (c: {
         f._tag === "CounterLockTimeout"
       )
         throw f;
-      if (
-        f._tag === "TokenAlreadyKnown" &&
-        f.operationId !== null &&
-        !(await ledger.hasReceipt(f.operationId)) &&
-        (await wallet.isReceived(f.operationId))
-      )
-        rec = { operationId: f.operationId, sats: inc.amount };
-      else return;
+      if (f._tag !== "TokenAlreadyKnown" || !f.operationId) return;
+      if (f.receivedAmount === undefined) {
+        if (
+          !(await ledger.hasReceipt(f.operationId)) &&
+          (await wallet.isReceived(f.operationId))
+        )
+          throw f;
+        return;
+      }
+      rec = { operationId: f.operationId, sats: f.receivedAmount };
     }
     await settling(async () => {
-      const { payments } = await ledger.records();
-      if (payments.some((p) => p.cashuReceive?.operationId === rec.operationId))
-        return;
-      const named = D.paymentNamedBy(inc, payments);
+      if (await ledger.hasReceipt(rec.operationId)) return;
+      const named = D.paymentNamedBy(inc, (await ledger.records()).payments);
       const payerPubkey = ev.from;
       if (
         named?.bitcoin &&
@@ -870,8 +869,8 @@ export const createWithdrawals = (
               amt,
             );
             inv = LS.Bolt11Invoice.make(pr);
-          } catch (e) {
-            warn("LNURL invoice failed")(e);
+          } catch {
+            warn("LNURL invoice failed")();
             return fail("lnurl-failed");
           }
           const cost = await priceMelt(src.mint, inv);
@@ -982,8 +981,8 @@ export const createWithdrawals = (
           });
           try {
             await nostr.sendToken(to, tokenText, refOf(w.id));
-          } catch (e) {
-            warn("Linky withdrawal not queued")(e);
+          } catch {
+            warn("Linky withdrawal not queued")();
             if (await wallet.returnSend(operationId))
               await failWd(w.id, "NotQueued");
             return fail("payment-failed");
@@ -1058,7 +1057,7 @@ export const createPledges = (c: {
         quoted = whole;
     }
     if (isErr(quoted)) {
-      console.warn("[fazole] pledge forward not quoted", quoted.failure);
+      console.warn("[fazole] pledge forward not quoted");
       return retryLater();
     }
     const czk = D.repaymentCzkFor(plan, quoted.success.amountSats, rate);
@@ -1066,7 +1065,7 @@ export const createPledges = (c: {
       pledge: { czk, sources: inflows.map((i) => i.id) },
     });
     if (isErr(exec)) {
-      console.warn("[fazole] pledge forward failed", exec.failure);
+      console.warn("[fazole] pledge forward failed");
       return retryLater();
     }
     const msg = D.pledgeRepaymentMessage(
@@ -1269,7 +1268,7 @@ const createAppServices = (
               ? null
               : (latestRate?.czkPerBtc ?? null);
           })
-          .catch((e: unknown) => (warn("fiat rates unavailable")(e), null))
+          .catch(() => (warn("fiat rates unavailable")(), null))
           .finally(() => void (rateReq = null)));
   const loadShop = () => run(D.readShop(settings));
   const mintUrl = D.readMintUrl(settings, config.mintUrl);

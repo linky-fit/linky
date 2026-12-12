@@ -606,17 +606,39 @@ describe("services", () => {
     );
     await d.h(nut(d.id), "live");
     eq((await d.ledger.records()).receipts[0]?.paymentId, d.id);
-    const known = fail(
-      new LS.TokenAlreadyKnown({ operationId: LS.OperationId.make("r1") }),
-    );
-    const k1 = await withH(known, { isReceived: async (o) => o === "r1" });
+    const known = (net?: number) =>
+      fail(
+        new LS.TokenAlreadyKnown({
+          operationId: LS.OperationId.make("r1"),
+          ...(net !== undefined && { receivedAmount: LS.Amount.make(net) }),
+        }),
+      );
+    const k1 = await withH(known(299), { isReceived: async () => true });
     await k1.h(dMsg(300, "Za kávu"), "backfill");
     await k1.h(dMsg(300, "Za kávu"), "backfill");
     eq(
       (await k1.ledger.records()).directTransfers.map((x) => x.sats),
-      [300],
+      [299],
     );
-    const k2 = await withH(known, { isReceived: async () => false });
+    const replay = await withH(known(99), { isReceived: async () => true });
+    await replay.h(nut(replay.id, 100), "backfill");
+    eq((await replay.ledger.payment(replay.id))?.status, "pending");
+    eq((await replay.ledger.records()).directTransfers[0]?.sats, 99);
+    const paid = await withH(known(100), { isReceived: async () => true });
+    await paid.h(nut(paid.id, 101), "backfill");
+    eq((await paid.ledger.payment(paid.id))?.method, "cashu");
+    const another = await paid.ledger.attachBitcoinLeg(
+      await paid.ledger.createPayment(czk(2500)),
+      leg(100),
+    );
+    await paid.h(nut(another.id, 101), "backfill");
+    eq((await paid.ledger.payment(another.id))?.status, "pending");
+    const unknownFee = await withH(known(), { isReceived: async () => true });
+    await expect(
+      unknownFee.h(nut(unknownFee.id), "backfill"),
+    ).rejects.toMatchObject({ _tag: "TokenAlreadyKnown" });
+    eq((await unknownFee.ledger.payment(unknownFee.id))?.status, "pending");
+    const k2 = await withH(known(), { isReceived: async () => false });
     await k2.h(nut(k2.id), "backfill");
     eq((await k2.ledger.payment(k2.id))?.status, "pending");
     const k3 = await withH(

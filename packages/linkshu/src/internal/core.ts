@@ -18,7 +18,7 @@ import {
   type InspectorService,
 } from "../inspector/Inspector";
 import { mintCall, mintRejected, type LoadedWallet } from "../mint/Mints";
-import * as P from "../ports";
+import * as Ports from "../ports";
 import { Proof, toDomainProofs } from "../token/codec";
 
 export const sat = D.CurrencyUnit.make("sat");
@@ -72,16 +72,16 @@ export interface KeyLeaseOptions {
   readonly pollMs?: number;
 }
 export const withKeyLease =
-  (kv: P.KeyValueStoreService, key: string, opts?: KeyLeaseOptions) =>
+  (kv: Ports.KeyValueStoreService, key: string, opts?: KeyLeaseOptions) =>
   <A, E, R>(
     effect: Effect.Effect<A, E, R>,
   ): Effect.Effect<A, E | LeaseLockTimeout, R> => {
     const ttl = opts?.ttlMs ?? 15_000;
     const timeout = opts?.acquireTimeoutMs ?? 15_000;
-    const attempt: Effect.Effect<P.LeaseId, LeaseLockTimeout> = Effect.flatMap(
-      kv.tryAcquireLease(key, ttl),
-      (l) => (l === null ? new LeaseLockTimeout({ key }) : Effect.succeed(l)),
-    );
+    const attempt: Effect.Effect<Ports.LeaseId, LeaseLockTimeout> =
+      Effect.flatMap(kv.tryAcquireLease(key, ttl), (l) =>
+        l === null ? new LeaseLockTimeout({ key }) : Effect.succeed(l),
+      );
     const acquire =
       timeout <= 0
         ? attempt
@@ -116,7 +116,11 @@ export const scopeSuffix = (s: CounterScope) =>
 export const deterministicCounterKey = (s: CounterScope) =>
   DETERMINISTIC_COUNTER_KEY_PREFIX + scopeSuffix(s);
 export const withCounterLock =
-  (kv: P.KeyValueStoreService, scope: CounterScope, opts?: KeyLeaseOptions) =>
+  (
+    kv: Ports.KeyValueStoreService,
+    scope: CounterScope,
+    opts?: KeyLeaseOptions,
+  ) =>
   <A, E, R>(
     effect: Effect.Effect<A, E, R>,
   ): Effect.Effect<A, E | D.CounterLockTimeout, R> =>
@@ -131,7 +135,7 @@ export const withCounterLock =
       ),
     );
 export const readStoredInteger = (
-  kv: P.KeyValueStoreService,
+  kv: Ports.KeyValueStoreService,
   key: string,
   floor: number,
 ) =>
@@ -140,10 +144,10 @@ export const readStoredInteger = (
     return Number.isFinite(v) && v > floor ? Math.floor(v) : floor;
   });
 // Floor 1: cashu-ts treats counter 0 as "auto-assign", ignoring explicit derivation.
-export const readCounter = (kv: P.KeyValueStoreService, s: CounterScope) =>
+export const readCounter = (kv: Ports.KeyValueStoreService, s: CounterScope) =>
   readStoredInteger(kv, deterministicCounterKey(s), 1);
 export const advanceCounterTo = (
-  kv: P.KeyValueStoreService,
+  kv: Ports.KeyValueStoreService,
   inspector: InspectorService,
   scope: CounterScope,
   target: number,
@@ -223,7 +227,7 @@ const probeLastSigned = (
 };
 export const recoverFromCollision = (
   ctx: {
-    readonly kv: P.KeyValueStoreService;
+    readonly kv: Ports.KeyValueStoreService;
     readonly inspector: InspectorService;
     readonly wallet: Pick<LoadedWallet, "restore" | "probeLastSignedCounter">;
     readonly scope: CounterScope;
@@ -293,17 +297,17 @@ export const redactReceipt = <
   r: R,
 ) => Struct.omit(r, ["tokenText", "proofs"]);
 type OpCtx = {
-  readonly operationStore: P.OperationStoreService;
+  readonly operationStore: Ports.OperationStoreService;
   readonly inspector: InspectorService;
 };
 type NewOpReq = Pick<
-  P.NewOperation,
+  Ports.NewOperation,
   "kind" | "status" | "mint" | "unit" | "amount" | "createdAt"
 >;
 export const makeNewOperation = (
-  f: NewOpReq & Partial<Omit<P.NewOperation, keyof NewOpReq>>,
+  f: NewOpReq & Partial<Omit<Ports.NewOperation, keyof NewOpReq>>,
 ) =>
-  new P.NewOperation({
+  new Ports.NewOperation({
     keysetId: null,
     feeReserve: null,
     inputsTotal: null,
@@ -320,9 +324,9 @@ export const makeNewOperation = (
 const emitOp = (
   inspector: InspectorService,
   operationId: D.OperationId,
-  kind: P.OperationKind,
-  from: P.OperationStatus | null,
-  to: P.OperationStatus,
+  kind: Ports.OperationKind,
+  from: Ports.OperationStatus | null,
+  to: Ports.OperationStatus,
   reason: string,
 ) =>
   inspector.emit(
@@ -334,7 +338,7 @@ const emitOp = (
   );
 export const insertOperation = (
   ctx: OpCtx,
-  op: P.NewOperation,
+  op: Ports.NewOperation,
   reason: string,
 ) =>
   Effect.tap(ctx.operationStore.insert(op), (s) =>
@@ -344,8 +348,8 @@ export const insertOperation = (
   );
 export const patchOperation = (
   ctx: OpCtx,
-  op: Pick<P.StoredOperation, "id" | "kind" | "status">,
-  patch: P.OperationPatch,
+  op: Pick<Ports.StoredOperation, "id" | "kind" | "status">,
+  patch: Ports.OperationPatch,
   reason: string,
 ) =>
   Effect.tap(ctx.operationStore.update(op.id, patch), () =>
@@ -354,22 +358,22 @@ export const patchOperation = (
         emitOp(ctx.inspector, op.id, op.kind, op.status, patch.status, reason);
     }),
   );
-export const isOlderProof = (a: P.StoredProof, b: P.StoredProof) =>
+export const isOlderProof = (a: Ports.StoredProof, b: Ports.StoredProof) =>
   a.createdAt < b.createdAt || (a.createdAt === b.createdAt && a.mint < b.mint);
 export const totalAmount = (ps: ReadonlyArray<{ readonly amount: number }>) =>
   ps.reduce((s, p) => s + p.amount, 0);
-export const amountOf = (ps: ReadonlyArray<P.StoredProof>) =>
+export const amountOf = (ps: ReadonlyArray<Ports.StoredProof>) =>
   D.Amount.make(totalAmount(ps));
 const decProof = Schema.decodeUnknownOption(Proof);
 const mkProof = (
   p: Proof,
   mint: D.MintUrl,
   unit: D.CurrencyUnit,
-  state: P.ProofState,
+  state: Ports.ProofState,
   operationId: D.OperationId | null,
   dleq: string | null = null,
 ) =>
-  new P.NewProof({
+  new Ports.NewProof({
     mint,
     unit,
     keysetId: p.id,
@@ -384,10 +388,10 @@ export const toNewProofs = (
   proofs: ReadonlyArray<CashuProof>,
   mint: D.MintUrl,
   unit: D.CurrencyUnit,
-  state: P.ProofState,
+  state: Ports.ProofState,
   opId: D.OperationId | null,
-): ReadonlyArray<P.NewProof> | null => {
-  const rows: P.NewProof[] = [];
+): ReadonlyArray<Ports.NewProof> | null => {
+  const rows: Ports.NewProof[] = [];
   for (const p of proofs) {
     const d = decProof({
       id: p.id,
@@ -413,31 +417,31 @@ export const domainToNewProofs = (
   ps: ReadonlyArray<Proof>,
   mint: D.MintUrl,
   unit: D.CurrencyUnit,
-  state: P.ProofState,
+  state: Ports.ProofState,
   opId: D.OperationId | null,
 ) => ps.map((p) => mkProof(p, mint, unit, state, opId));
-export const toDomainProof = (p: P.StoredProof) =>
+export const toDomainProof = (p: Ports.StoredProof) =>
   new Proof({ id: p.keysetId, amount: p.amount, secret: p.secret, C: p.C });
 export const proofsAt = (
-  ps: ReadonlyArray<P.StoredProof>,
+  ps: ReadonlyArray<Ports.StoredProof>,
   mint: D.MintUrl,
   unit: D.CurrencyUnit,
 ) => ps.filter((p) => p.mint === mint && p.unit === unit);
-export const storedSecrets = (ps: ReadonlyArray<P.StoredProof>) =>
+export const storedSecrets = (ps: ReadonlyArray<Ports.StoredProof>) =>
   new Set(ps.map((p) => p.secret));
 export const knownSecretsOf = (
-  store: P.ProofStoreService,
+  store: Ports.ProofStoreService,
   ps: ReadonlyArray<{ readonly secret: string }>,
 ) => Effect.map(store.findBySecrets(ps.map((p) => p.secret)), storedSecrets);
 export const filterUnknown = <T extends { readonly secret: string }>(
-  store: P.ProofStoreService,
+  store: Ports.ProofStoreService,
   ps: ReadonlyArray<T>,
 ) =>
   Effect.map(knownSecretsOf(store, ps), (known) =>
     ps.filter((p) => !known.has(p.secret)),
   );
 export const availableAt = (
-  store: P.ProofStoreService,
+  store: Ports.ProofStoreService,
   mint: D.MintUrl,
   unit = sat,
 ) =>
@@ -445,24 +449,24 @@ export const availableAt = (
     proofsAt(ps, mint, unit).filter((p) => p.state === "available"),
   );
 type ProofCtx = {
-  readonly proofStore: P.ProofStoreService;
+  readonly proofStore: Ports.ProofStoreService;
   readonly inspector: InspectorService;
 };
 export interface ProofInsert {
-  readonly proofs: ReadonlyArray<P.NewProof>;
+  readonly proofs: ReadonlyArray<Ports.NewProof>;
   readonly reason: string;
 }
 type ProofMove = {
-  readonly proofs: ReadonlyArray<P.StoredProof>;
-  readonly state: P.ProofState;
+  readonly proofs: ReadonlyArray<Ports.StoredProof>;
+  readonly state: Ports.ProofState;
   readonly reason: string;
   readonly operationId?: D.OperationId | null | undefined;
 };
 const emitProofs = (
   inspector: InspectorService,
-  ps: ReadonlyArray<P.NewProof | P.StoredProof>,
-  from: P.ProofState | null,
-  to: P.ProofState,
+  ps: ReadonlyArray<Ports.NewProof | Ports.StoredProof>,
+  from: Ports.ProofState | null,
+  to: Ports.ProofState,
   operationId: D.OperationId | null,
   reason: string,
 ) => {
@@ -514,7 +518,7 @@ export const bookProofs = (
       return g;
     });
     for (const { proofs, state, reason, operationId } of moves) {
-      const byFrom = new Map<P.ProofState, P.StoredProof[]>();
+      const byFrom = new Map<Ports.ProofState, Ports.StoredProof[]>();
       for (const p of proofs)
         byFrom.set(p.state, [...(byFrom.get(p.state) ?? []), p]);
       for (const [from, g] of byFrom)
@@ -531,13 +535,13 @@ export const bookProofs = (
   });
 export const insertProofs = (
   ctx: ProofCtx,
-  proofs: ReadonlyArray<P.NewProof>,
+  proofs: ReadonlyArray<Ports.NewProof>,
   reason: string,
 ) => Effect.map(bookProofs(ctx, [{ proofs, reason }]), ([s]) => s ?? []);
 export const setProofState = (
   ctx: ProofCtx,
-  proofs: ReadonlyArray<P.StoredProof>,
-  state: P.ProofState,
+  proofs: ReadonlyArray<Ports.StoredProof>,
+  state: Ports.ProofState,
   reason: string,
   operationId?: D.OperationId | null,
 ) =>
@@ -619,7 +623,7 @@ export const restoreRange = (
     },
   );
 export const unspentFromRestore = (
-  proofStore: P.ProofStoreService,
+  proofStore: Ports.ProofStoreService,
   w: LoadedWallet,
   mint: D.MintUrl,
   ps: ReadonlyArray<Proof>,

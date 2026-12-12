@@ -56,7 +56,7 @@ const handedOutOf = (ps: ReadonlyArray<StoredProof>, op: StoredOperation) =>
       (p.state === "handedOut" || p.state === "externalized"),
   );
 const makeValidation = Effect.gen(function* () {
-  const ctx = yield* Mints.walletDeps;
+  const ctx = yield* Effect.all(Mints.validationDeps);
   const { proofStore, operationStore, instances, inspector } = ctx;
   const askMint = (ps: ReadonlyArray<StoredProof>) => {
     const head = ps[0];
@@ -227,7 +227,7 @@ const makeValidation = Effect.gen(function* () {
           }),
         { concurrency: 4, discard: true },
       );
-      return [...snaps.values()];
+      return [...snaps.values()] as const;
     }).pipe(
       Core.inspectOperation(inspector, "validation.inspectProofStates", {}),
     ),

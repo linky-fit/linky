@@ -386,8 +386,9 @@ export function startWorkers(
       allowInsecureLocalhost: cfg.allowInsecureLocalhostRelays,
       lookbackSeconds: WRAP_LOOKBACK_SEC,
       onInvalidWrap: (f) => console.warn(`[push] invalid wrap=${f}`),
-      onRelayStatus: (e) => console.info(`[push] relay ${e.type} ${e.relay}`),
-      onFatal: (m) => console.error(`[push] relay fatal\n${m}`),
+      onRelayStatus: (e) =>
+        console.info(`[push] relay ${e.type} ${new URL(e.relay).host}`),
+      onFatal: () => console.error("[push] relay fatal"),
     },
     ({ delivery, wrap }) => {
       if (delivery === "backfill") return;

@@ -85,7 +85,9 @@ const forgettableFrom = (o: P.StoredOperation) =>
     : o.kind === "receive"
       ? ["pending", "failed"]
       : ["pending"];
-const transfersOf = (ops: ReadonlyArray<P.StoredOperation>) =>
+const transfersOf = (
+  ops: ReadonlyArray<P.StoredOperation>,
+): ReadonlyArray<TokenTransfer> =>
   ops.flatMap((o) =>
     (o.kind !== "send" && o.kind !== "receive") || !o.tokenText
       ? []
@@ -93,7 +95,7 @@ const transfersOf = (ops: ReadonlyArray<P.StoredOperation>) =>
   );
 const newestFirst = <T extends { readonly createdAt: number }>(
   rows: ReadonlyArray<T>,
-) => [...rows].sort((a, b) => b.createdAt - a.createdAt);
+): ReadonlyArray<T> => [...rows].sort((a, b) => b.createdAt - a.createdAt);
 const balancesOf = (ps: ReadonlyArray<P.StoredProof>) => {
   const m = new Map<D.MintUrl, number>();
   for (const p of ps)

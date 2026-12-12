@@ -20,7 +20,7 @@ export class MintInfo extends Schema.Class<MintInfo>("MintInfo")({
 }) {}
 export const GENERIC_MINT_ICON_DATA_URL =
   "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0%' stop-color='%2314b8a6'/><stop offset='100%' stop-color='%230ea5e9'/></linearGradient></defs><rect width='64' height='64' rx='32' fill='url(%23g)'/><path d='M21 44V20h6l5 10 5-10h6v24h-5V29l-4.5 8h-3L26 29v15z' fill='white'/></svg>";
-const ICON_OVERRIDES: Readonly<Record<string, string>> = {
+const ICON_OVERRIDES = {
   "cashu.cz": "https://cashu.cz/icon.webp",
   "testnut.cashu.space":
     "https://image.nostr.build/46ee47763c345d2cfa3317f042d332003f498ee281fb42808d47a7d3b9585911.png",
@@ -31,9 +31,10 @@ const ICON_OVERRIDES: Readonly<Record<string, string>> = {
     "https://image.nostr.build/ca72a338d053ffa0f283a1399ebc772bef43814e4998c1fff8aa143b1ea6f29e.jpg",
   "cashu.21m.lol":
     "https://em-content.zobj.net/source/apple/391/zany-face_1f92a.png",
-};
+} as const;
+const icons = new Map(Object.entries(ICON_OVERRIDES));
 export const getMintIconOverride = (host: string | null) =>
-  host ? (ICON_OVERRIDES[host.toLowerCase()] ?? null) : null;
+  host ? (icons.get(host.toLowerCase()) ?? null) : null;
 const ICON_KEYS = [
   "icon_url",
   "iconUrl",
@@ -251,7 +252,7 @@ export const collectKnownMints = (
   kv: P.KeyValueStoreService,
   ps: P.ProofStoreService,
   ops: P.OperationStoreService,
-) =>
+): Effect.Effect<ReadonlyArray<D.MintUrl>> =>
   Effect.gen(function* () {
     const mints = new Set<D.MintUrl>();
     for (const p of yield* ps.loadUnspent) mints.add(p.mint);
@@ -463,12 +464,15 @@ const buildMintInfo = (mint: D.MintUrl, w: LoadedWallet) => {
     iconUrl,
   });
 };
-export const walletDeps = Effect.all({
-  kv: P.KeyValueStore,
+export const validationDeps = {
   proofStore: P.ProofStore,
   operationStore: P.OperationStore,
   instances: WalletInstances,
   inspector: Inspector.orNoop,
+};
+export const walletDeps = Effect.all({
+  kv: P.KeyValueStore,
+  ...validationDeps,
 });
 const makeMints = Effect.gen(function* () {
   const { kv, proofStore, operationStore, instances, inspector } =

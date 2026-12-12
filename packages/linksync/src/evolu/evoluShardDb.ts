@@ -1,7 +1,6 @@
 import * as Ev from "@evolu/common";
 import { Duration, Effect } from "effect";
 import * as C from "../core";
-import { copiesMatching, derivedReads } from "../core/ShardDb";
 import { LinkySchema, type LinkyDbSchema } from "../model/schema";
 import { LinkyEvoluSchema } from "./linkyEvoluSchema";
 
@@ -11,6 +10,7 @@ type URow = Readonly<Record<string, unknown>>;
 type UQuery = Ev.Query<typeof LinkyEvoluSchema, Ev.Row>;
 type Head = { readonly rev: number; readonly ts: Uint8Array | null };
 type RO<T> = ReadonlyArray<T>;
+type FilteredRead = "copies" | "copiesWhere" | "oldest";
 
 export interface EvoluRuntime {
   readonly name: string;
@@ -50,7 +50,7 @@ export type EvoluDbTrace =
   | {
       readonly _tag: "Read";
       readonly table: string;
-      readonly kind: "table" | "copies" | "copiesWhere" | "oldest";
+      readonly kind: "table" | FilteredRead;
       readonly rows: number;
       readonly queryMs: number;
       readonly mapMs: number;
@@ -73,9 +73,10 @@ export interface EvoluShardDbOptions {
 }
 
 const schema: Ev.EvoluSchema = LinkyEvoluSchema;
-const isTable = (t: string): t is Tbl => t in LinkySchema;
-const isCol = (t: Tbl, c: string) => c in LinkySchema[t];
+const isTable = (t: string): t is Tbl => Object.hasOwn(LinkySchema, t);
+const isCol = (t: Tbl, c: string) => Object.hasOwn(LinkySchema[t], c);
 const createQuery = Ev.createQueryBuilder(LinkyEvoluSchema);
+const sql = Ev.kyselySql;
 const raw = <R extends Ev.Row>(
   sub: ReturnType<typeof Ev.kyselySql<R>>,
   alias: string,
@@ -152,9 +153,7 @@ const toEvoluRow = (row: C.Mutation["row"]): Record<string, unknown> => {
 };
 
 interface WhereSub {
-  readonly col: string;
-  readonly vals: RO<string>;
-  readonly opts: C.CopiesWhereOptions | undefined;
+  readonly query: UQuery;
   readonly fn: () => void;
   last: RO<C.Row<C.Columns>> | null;
   active: boolean;
@@ -214,11 +213,12 @@ export const createEvoluShardDb = (
     queryMs = 0,
     mapMs = 0,
     uncached = false,
+    kind: "table" | FilteredRead = "table",
   ) =>
     onTrace?.({
       _tag: "Read",
       table,
-      kind: "table",
+      kind,
       rows,
       queryMs,
       mapMs,
@@ -234,13 +234,11 @@ export const createEvoluShardDb = (
       return rows;
     });
   };
-  const loadTable = async (t: Tbl): Promise<RO<C.Row<C.Columns>>> => {
-    const cached = live ? tableCache.get(t) : undefined;
-    if (cached) {
-      emitRead(t, cached.length);
-      return cached;
-    }
-    const q = tQuery(t);
+  const loadRows = async (
+    t: Tbl,
+    q: UQuery,
+    kind: "table" | FilteredRead,
+  ): Promise<RO<C.Row<C.Columns>>> => {
     const uncached = live || (syncGen !== 0 && !freshGen.has(q));
     const t0 = performance.now();
     const rawRows = await loadRaw(q);
@@ -248,7 +246,7 @@ export const createEvoluShardDb = (
     const rows = mapRows(rawRows);
     const queryMs = Math.round(t1 - t0);
     const mapMs = Math.round(performance.now() - t1);
-    emitRead(t, rows.length, queryMs, mapMs, uncached);
+    emitRead(t, rows.length, queryMs, mapMs, uncached, kind);
     if (opts.onReadSlow && queryMs + mapMs >= 100)
       opts.onReadSlow({
         table: t,
@@ -257,8 +255,34 @@ export const createEvoluShardDb = (
         mapMs,
         durationMs: queryMs + mapMs,
       });
-    if (live) tableCache.set(t, rows);
     return rows;
+  };
+  const loadTable = async (t: Tbl) => {
+    const cached = tableCache.get(t);
+    if (cached) {
+      emitRead(t, cached.length);
+      return cached;
+    }
+    const head = applied;
+    const rows = await loadRows(t, tQuery(t), "table");
+    if (live && head === applied) tableCache.set(t, rows);
+    return rows;
+  };
+  const copiesQuery = (
+    t: Tbl,
+    col: string,
+    vals: RO<string>,
+    opts?: C.CopiesWhereOptions,
+  ) => {
+    const liveOnly = opts?.matchTombstones
+      ? sql``
+      : sql` and "isDeleted" is not 1`;
+    // A spent mark or tombstone can live in another shard than the matching copy.
+    return raw(
+      sql<Ev.Row>`(select * from ${sql.table(t)} where "id" in
+      (select "id" from ${sql.table(t)} where ${sql.ref(col)} in (${sql.join(vals)})${liveOnly}))`,
+      "copies",
+    );
   };
 
   const notify = async (tables: Iterable<Tbl>) => {
@@ -268,10 +292,9 @@ export const createEvoluShardDb = (
       list.map(async (t) => {
         const subs = [...(wSubs.get(t) ?? [])].filter((s) => s.active);
         if (!subs.length) return;
-        const rows = await loadTable(t);
         for (const s of subs) {
+          const next = await loadRows(t, s.query, "copiesWhere");
           if (!s.active) continue;
-          const next = copiesMatching(rows, s.col, s.vals, s.opts);
           const prev = s.last;
           s.last = next;
           if (!prev || !sameRows(prev, next)) call(s.fn);
@@ -280,33 +303,31 @@ export const createEvoluShardDb = (
     );
   };
 
-  const sync = (): Promise<void> =>
-    !live
-      ? Promise.resolve()
-      : (syncQ = syncQ.then(async () => {
-          const next = await readHead();
-          if (!headReady) {
-            applied = next;
-            headReady = true;
-            return;
-          }
-          if (next.rev === applied.rev && sameBytes(next.ts, applied.ts))
-            return;
-          const changed =
-            next.rev > applied.rev
-              ? await historyTables(
-                  Ev.kyselySql`rowid > ${applied.rev} and rowid <= ${next.rev}`,
-                )
-              : null;
-          applied = next;
-          if (changed) {
-            changed.forEach((t) => tableCache.delete(t));
-            await notify(changed);
-          } else {
-            tableCache.clear();
-            await notify(new Set([...tSubs.keys(), ...wSubs.keys()]));
-          }
-        }));
+  const syncHistory = async () => {
+    const next = await readHead();
+    if (!headReady) {
+      applied = next;
+      headReady = true;
+      return;
+    }
+    if (next.rev === applied.rev && sameBytes(next.ts, applied.ts)) return;
+    const changed =
+      next.rev > applied.rev
+        ? await historyTables(
+            Ev.kyselySql`rowid > ${applied.rev} and rowid <= ${next.rev}`,
+          )
+        : null;
+    applied = next;
+    if (changed) {
+      changed.forEach((t) => tableCache.delete(t));
+      await notify(changed);
+    } else {
+      tableCache.clear();
+      await notify(new Set([...tSubs.keys(), ...wSubs.keys()]));
+    }
+  };
+  const sync = () =>
+    live ? (syncQ = syncQ.then(syncHistory, syncHistory)) : Promise.resolve();
 
   const subHead = () => {
     if (!live || subbed) return;
@@ -345,6 +366,21 @@ export const createEvoluShardDb = (
   ): Effect.Effect<RO<C.Row<LinkyDbSchema[T]>>>;
   function readTable(t: string): Effect.Effect<RO<C.Row<C.Columns>>> {
     return isTable(t) ? synced(() => loadTable(t)) : Effect.succeed([]);
+  }
+
+  function filtered<T extends Tbl>(
+    t: T,
+    kind: FilteredRead,
+    queries: UQuery[],
+  ): Effect.Effect<RO<C.Row<LinkyDbSchema[T]>>>;
+  function filtered(
+    t: Tbl,
+    kind: FilteredRead,
+    queries: UQuery[],
+  ): Effect.Effect<RO<C.Row<C.Columns>>> {
+    return synced(async () =>
+      (await Promise.all(queries.map((q) => loadRows(t, q, kind)))).flat(),
+    );
   }
 
   const readable = new Set<Ev.OwnerId>();
@@ -402,7 +438,50 @@ export const createEvoluShardDb = (
 
   return {
     readTable,
-    ...derivedReads<LinkyDbSchema>(readTable),
+    readCopies: (t, ids) => {
+      if (!isTable(t) || !ids.length) return Effect.succeed([]);
+      const unique = [...new Set(ids)];
+      const chunks = Array.from(
+        { length: Math.ceil(unique.length / 500) },
+        (_, i) => unique.slice(i * 500, (i + 1) * 500),
+      );
+      return filtered(
+        t,
+        "copies",
+        chunks.map((chunk) =>
+          raw(
+            sql<Ev.Row>`(select * from ${sql.table(t)} where "id" in (${sql.join(chunk)}))`,
+            "copies",
+          ),
+        ),
+      );
+    },
+    readCopiesWhere: (t, col, vals, opts) =>
+      isTable(t) && isCol(t, col) && vals.length
+        ? filtered(t, "copiesWhere", [copiesQuery(t, col, vals, opts)])
+        : Effect.succeed([]),
+    readOldest: (t, col, vals, owners, by) => {
+      if (
+        !isTable(t) ||
+        !isCol(t, col) ||
+        !isCol(t, by) ||
+        !vals.length ||
+        !owners.length
+      )
+        return Effect.succeed([]);
+      return filtered(
+        t,
+        "oldest",
+        Array.from(new Set(vals), (v) =>
+          raw(
+            sql<Ev.Row>`(select * from ${sql.table(t)} where ${sql.ref(col)} = ${v}
+          and "ownerId" in (${sql.join(owners)}) and "createdAt" is not null
+          order by substr("createdAt", 1, 19), ${sql.ref(by)} limit 1)`,
+            "oldest",
+          ),
+        ),
+      );
+    },
     readHighest: (table, col, ownerIds) => {
       if (!isTable(table) || !isCol(table, col) || !ownerIds.length)
         return Effect.succeed(new Map());
@@ -540,16 +619,17 @@ export const createEvoluShardDb = (
       return () => void set.delete(fn);
     },
     subscribeWhere: (table, col, vals, fn, opts) => {
-      if (!isCol(table, col) || !vals.length) return () => {};
-      if (!live) return evolu.subscribeQuery(tQuery(table))(fn);
+      if (!isTable(table) || !isCol(table, col) || !vals.length)
+        return () => {};
+      const query = copiesQuery(table, col, vals, opts);
+      if (!live) return evolu.subscribeQuery(query)(fn);
       subHead();
-      const sub: WhereSub = { col, vals, opts, fn, last: null, active: true };
+      const sub: WhereSub = { query, fn, last: null, active: true };
       const set = getOr(wSubs, table, () => new Set());
       set.add(sub);
-      void loadTable(table)
+      void loadRows(table, query, "copiesWhere")
         .then((rows) => {
-          if (sub.active && !sub.last)
-            sub.last = copiesMatching(rows, col, vals, opts);
+          if (sub.active && !sub.last) sub.last = rows;
         })
         .catch(() => {});
       return () => {
@@ -558,10 +638,14 @@ export const createEvoluShardDb = (
       };
     },
     useOwner: (owner) => {
+      if (!hasEvoluRelay) return () => {};
       usedCounts.set(owner.id, (usedCounts.get(owner.id) ?? 0) + 1);
       const stop = evolu.useOwner(owner);
-      if (hasEvoluRelay) absorb();
+      absorb();
+      let active = true;
       return () => {
+        if (!active) return;
+        active = false;
         stop();
         const n = (usedCounts.get(owner.id) ?? 1) - 1;
         if (n <= 0) {

@@ -638,6 +638,38 @@ const makeMelt = Effect.gen(function* () {
         Effect.succeed(resOf(listed, "pending")),
       ),
     );
+  const resumePending: Effect.Effect<ReadonlyArray<MeltResumeResult>> =
+    Effect.gen(function* () {
+      const out: MeltResumeResult[] = [];
+      for (const l of yield* records.readAll) {
+        const r = yield* resumeOne(l);
+        if (r) out.push(r);
+      }
+      const closed = new Map(
+        (yield* operationStore.loadAll)
+          .filter((o) => o.kind === "melt" && o.status !== "pending")
+          .map((o) => [o.id, o]),
+      );
+      const late = new Map<StoredOperation, StoredProof[]>();
+      for (const p of yield* proofStore.loadUnspent) {
+        const m =
+          p.state === "held" && p.operationId
+            ? closed.get(p.operationId)
+            : undefined;
+        if (m) late.set(m, [...(late.get(m) ?? []), p]);
+      }
+      for (const [m, ins] of late)
+        yield* Effect.ignore(
+          m.status === "paid"
+            ? Core.setProofState(deps, ins, "spent", "melt-late-input")
+            : returnIns(
+                { mint: m.mint, envelope: m.tokenText },
+                ins,
+                "melt-late-input",
+              ),
+        );
+      return out;
+    }).pipe(Core.inspectOperation(inspector, "melt.resumePending", {}));
   return {
     quote: (d: MeltDraft): Effect.Effect<MeltQuote, MeltError> =>
       Effect.flatMap(instances.get(d.mint, Core.sat), (w) =>
@@ -747,38 +779,8 @@ const makeMelt = Effect.gen(function* () {
           key: d.key,
         }),
       ),
-    resumePending: Effect.gen(function* () {
-      const out: MeltResumeResult[] = [];
-      for (const l of yield* records.readAll) {
-        const r = yield* resumeOne(l);
-        if (r) out.push(r);
-      }
-      const closed = new Map(
-        (yield* operationStore.loadAll)
-          .filter((o) => o.kind === "melt" && o.status !== "pending")
-          .map((o) => [o.id, o]),
-      );
-      const late = new Map<StoredOperation, StoredProof[]>();
-      for (const p of yield* proofStore.loadUnspent) {
-        const m =
-          p.state === "held" && p.operationId
-            ? closed.get(p.operationId)
-            : undefined;
-        if (m) late.set(m, [...(late.get(m) ?? []), p]);
-      }
-      for (const [m, ins] of late)
-        yield* Effect.ignore(
-          m.status === "paid"
-            ? Core.setProofState(deps, ins, "spent", "melt-late-input")
-            : returnIns(
-                { mint: m.mint, envelope: m.tokenText },
-                ins,
-                "melt-late-input",
-              ),
-        );
-      return out;
-    }).pipe(Core.inspectOperation(inspector, "melt.resumePending", {})),
-  };
+    resumePending,
+  } as const;
 });
 /** Pays BOLT11 invoices from wallet balance or envelopes with NUT-08 change recovery. */
 export class Melt extends Context.Service<Melt>()("linkshu/Melt", {

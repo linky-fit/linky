@@ -277,7 +277,7 @@ export function errorResponse(
       error: err.code,
       message: err.message,
     });
-  console.error("[push] unhandled error", err);
+  console.error("[push] unhandled error");
   return respond(cfg, req, 500, {
     error: "internal_error",
     message: "Internal error",

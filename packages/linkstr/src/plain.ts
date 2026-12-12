@@ -27,6 +27,10 @@ import { nip44ConversationKey } from "./internal/secp256k1";
 import { NostrTransport, RelayPolicy } from "./services";
 import { PrivateImage } from "./wraps";
 
+type FetchMany<T> = Effect.Effect<
+  ReadonlyArray<T>,
+  D.AllRelaysUnreachable | D.NoReadRelaysConfigured
+>;
 const reqRelays = (rs: ReadonlyArray<D.RelayUrl>) =>
   rs.length === 0 ? new D.NoReadRelaysConfigured() : Effect.succeed(rs);
 const watchVerified = <A>(
@@ -156,7 +160,7 @@ const makeAppData = Effect.map(Del.makeDeliveryContext, (ctx) => {
           ),
         ),
       ),
-    fetch: (q: AppDataQuery) =>
+    fetch: (q: AppDataQuery): FetchMany<AppDataEvent> =>
       Effect.gen(function* () {
         const rs = yield* reqRelays(ctx.relayPolicy.readRelays);
         const { events } = yield* Del.fetchRawEvents(
@@ -877,7 +881,9 @@ const makeProfiles = Effect.gen(function* () {
           pubkey,
         ),
       ),
-    fetchProfiles: (pubkeys: ReadonlyArray<D.Pubkey>) =>
+    fetchProfiles: (
+      pubkeys: ReadonlyArray<D.Pubkey>,
+    ): FetchMany<ProfileFetchEntry> =>
       fetchEntries(pubkeys).pipe(
         Del.inspectPlainOperation(
           ctx.inspector,
@@ -885,7 +891,9 @@ const makeProfiles = Effect.gen(function* () {
           pubkeys,
         ),
       ),
-    discoverActiveProfiles: (o: DiscoverActiveProfilesOptions = {}) =>
+    discoverActiveProfiles: (
+      o: DiscoverActiveProfilesOptions = {},
+    ): FetchMany<DiscoveredProfile> =>
       Effect.gen(function* () {
         const relays = yield* readRelays();
         const act = yield* Del.fetchPlainEvents(ctx.transport, relays, {
@@ -933,7 +941,10 @@ const makeProfiles = Effect.gen(function* () {
           o,
         ),
       ),
-    searchProfiles: (query: string, o: SearchProfilesOptions = {}) =>
+    searchProfiles: (
+      query: string,
+      o: SearchProfilesOptions = {},
+    ): FetchMany<ProfileSearchHit> =>
       Effect.gen(function* () {
         const custom = [...new Set(o.searchRelays ?? [])];
         const relays = custom.length > 0 ? custom : yield* readRelays();
@@ -1422,7 +1433,12 @@ export class Listings extends Context.Service<Listings>()("linkstr/Listings", {
     const publications = Semaphore.makeUnsafe(1);
     let publishedAt: D.UnixSeconds | undefined;
     return {
-      publish: (draft: ListingsDraft) =>
+      publish: (
+        draft: ListingsDraft,
+      ): Effect.Effect<
+        ReadonlyArray<D.PlainEventReceipt>,
+        D.NoRelayAcceptedEvent
+      > =>
         publications.withPermit(
           Effect.gen(function* () {
             const sentAt = yield* Del.replacementDate(publishedAt);

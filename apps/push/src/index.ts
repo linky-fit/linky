@@ -40,5 +40,5 @@ const shutdown = async (sig: string) => {
 process.on("SIGINT", () => void shutdown("SIGINT"));
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 console.info(
-  `[push] listening on http://localhost:${server.port} with relays ${cfg.defaultRelays.join(", ")}`,
+  `[push] listening on http://localhost:${server.port} with relays ${cfg.defaultRelays.map((r) => new URL(r).host).join(", ")}`,
 );
