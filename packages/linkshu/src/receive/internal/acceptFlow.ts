@@ -1008,6 +1008,20 @@ const recordReceive = (
     return { transfer, proofs };
   });
 
+const completeReceive = (
+  ctx: ReceiveContext,
+  transfer: StoredOperation,
+  reason: string,
+) =>
+  Effect.flatMap(nowSeconds, (now) =>
+    patchOperation(
+      ctx,
+      transfer,
+      { status: "done", error: null, receivedAt: UnixSeconds.make(now) },
+      reason,
+    ),
+  );
+
 const RECEIVE_LOCK_KEY_PREFIX = "linkshu.receiveLock.";
 
 /**
@@ -1124,12 +1138,7 @@ const receiveParsed = (
           if (finished === null || reopened === null) {
             return yield* new TokenAlreadySpent({ mint: parsed.mint });
           }
-          yield* patchOperation(
-            ctx,
-            reopened,
-            { status: "done", error: null },
-            reason,
-          );
+          yield* completeReceive(ctx, reopened, reason);
           yield* closeDeferralsOf(ctx, parsed.tokenText);
           return receiptOf(reopened, parsed, finished);
         }
@@ -1191,12 +1200,7 @@ const receiveParsed = (
         }
 
         if (transfer.kind === "receive") {
-          yield* patchOperation(
-            ctx,
-            transfer,
-            { status: "done", error: null },
-            reason,
-          );
+          yield* completeReceive(ctx, transfer, reason);
         } else {
           yield* setProofState(
             ctx,

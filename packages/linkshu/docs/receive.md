@@ -70,14 +70,11 @@ The package runs no resumer for `receive` operations. On launch, receive the tex
 
 ## Two devices receiving the same token
 
-A receive's operation id derives from its token text, so two devices of one identity receiving the same token share one operation row, and a device that has not yet synced the other's `done` receive would write over it. That is why nothing is written before the mint has answered for every input: a restored device whose history has not synced yet gets `TokenAlreadySpent` for every token it already received, and writes nothing. The second dedup catches a receive that synced in while the mint answered, and a resumed receive writes `done` only from outputs its own recorded slot proves; it never writes `pending` or `failed` over a token another device spent.
+Two devices receiving the same token share one operation id derived from the text. The state check usually stops the second device with `TokenAlreadySpent` before it writes anything. Dedup runs again after the check to catch a receive that synced while the mint answered.
 
-What remains (#470):
+Both devices can still reach the swap, even on a mint with NUT-07. One succeeds and the other can record a failure. After storing the signed proofs, including on recovery, the winner sends the [operation store](./ports.md#operationstore) a success marker along with `done`. A store that syncs this marker reports one completed receive with no error once the marker arrives, regardless of which attempt wrote last. This also covers mints without NUT-07. The losing call still returns its own error.
 
-- When both devices pass the state check before either has synced, the swap that loses at the mint writes `failed` over the winner's `done`, and that `failed` can sync to every device. The funds are not lost, since the winner's proofs are stored, but history shows a failed receive for a token that arrived.
-- A mint that does not list NUT-07 is received without the check, so on such a mint a device that has not synced can write over another device's `done` the same way.
-- A `pending` receive another device finished at a slot this row never recorded stays `pending` until that device's `done` syncs in.
-- A device that has not yet synced another device's discard (`Tokens.forget`) of a deferral, and receives its text automatically while the mint is down, keeps it `pending` again, and that write can sync over the discard.
+Only a marked success has this protection. An older device can finish a receive without marking it, and `Tokens.forget` also writes `done` without receiving anything. A pending receive whose recorded slot cannot recover the winner's outputs still waits for sync. A device that has yet to learn of a discarded deferral can still defer that text again while the mint is down.
 
 ## Deferred receives
 

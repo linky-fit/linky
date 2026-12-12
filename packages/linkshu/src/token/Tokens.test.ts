@@ -29,7 +29,10 @@ import { WalletInstances } from "../mint/internal/WalletInstances";
 import type { LoadedWallet } from "../mint/internal/WalletInstances";
 import { inMemoryKeyValueStore } from "../ports/inMemoryKeyValueStore";
 import { KeyValueStore } from "../ports/KeyValueStore";
-import { inMemoryOperationStore } from "../ports/inMemoryOperationStore";
+import {
+  inMemoryOperationStore,
+  makeInMemoryOperationStore,
+} from "../ports/inMemoryOperationStore";
 import { inMemoryProofStore } from "../ports/inMemoryProofStore";
 import { NewOperation, OperationStore } from "../ports/OperationStore";
 import type {
@@ -340,7 +343,29 @@ describe("Tokens send transitions", () => {
   });
 });
 
-describe("Tokens.forget on a deferred receive", () => {
+describe("Tokens.forget", () => {
+  it("closes a failed receive without marking it as received", async () => {
+    const operationStore = makeInMemoryOperationStore();
+    const update = vi.spyOn(operationStore, "update");
+    const { run } = makeHarness({ operationStore });
+    const exit = await run(
+      Effect.gen(function* () {
+        const { id } = yield* seedTransfer(
+          "receive",
+          "failed",
+          mint,
+          tokenA,
+          6,
+          rejected,
+        );
+        yield* (yield* Tokens).forget(id);
+        return id;
+      }),
+    );
+    assert(Exit.isSuccess(exit));
+    expect(update).toHaveBeenCalledWith(exit.value, { status: "done" });
+  });
+
   /** Tokens and Receive over one set of stores, the mint as `wallet` loads. */
   const receiveHarness = (
     load: () => Effect.Effect<LoadedWallet, MintUnreachable>,

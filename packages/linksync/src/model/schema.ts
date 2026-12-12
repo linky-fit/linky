@@ -293,6 +293,7 @@ export const LinkySchema = {
     counterAfterSwap: nullOr(NonNegativeInt),
     locked: nullOr(SqliteBoolean),
     expiresAtSec: nullOr(PositiveInt),
+    receivedAtSec: nullOr(PositiveInt),
     // Event time, separate from Evolu's updatedAt like `transaction`.
     createdAtSec: PositiveInt,
     tokenText: nullOr(NonEmptyString),

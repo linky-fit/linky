@@ -24,7 +24,7 @@ import type {
   ProofStoreService,
 } from "@linky-fit/linkshu";
 import { Clock, Effect, Layer, Schema } from "effect";
-import type { Patch, Row, RowWrite, WriteRow } from "../core";
+import type { Patch, RowWrite, WriteRow } from "../core";
 import { oldestPerValue } from "../core/ShardDb";
 import {
   CashuOperationId,
@@ -92,15 +92,19 @@ export const toStoredProof = (row: CashuProofRow): StoredProof | null => {
   return value;
 };
 
+const received = (row: CashuOperationRow): boolean =>
+  row.kind === "receive" && (row.receivedAtSec ?? 0) > 0;
+
 export const toStoredOperation = (
   row: CashuOperationRow,
 ): StoredOperation | null => {
   const cached = storedOperationCache.get(row);
   if (cached !== undefined) return cached;
+  const done = received(row);
   const decoded = decodeStoredOperation({
     id: row.id,
     kind: row.kind,
-    status: row.status,
+    status: done ? "done" : row.status,
     mint: row.mint,
     unit: row.unit,
     keysetId: row.keysetId,
@@ -118,7 +122,7 @@ export const toStoredOperation = (
     expiresAt: row.expiresAtSec,
     createdAt: row.createdAtSec,
     tokenText: row.tokenText,
-    error: row.error,
+    error: done ? null : row.error,
   });
   const value = decoded._tag === "Some" ? decoded.value : null;
   storedOperationCache.set(row, value);
@@ -160,23 +164,24 @@ const toProofColumns = (proof: NewProof, id: CashuProofId): ProofColumns => ({
     : {}),
 });
 
-/** One row per id: the highest shard's copy as the core merges, unless any copy is spent. */
-const mergeProofCopies = (
-  copies: ReadonlyArray<Row<LinkyDbSchema["cashuProof"]>>,
-): ReadonlyArray<Row<LinkyDbSchema["cashuProof"]>> => {
-  const byId = new Map<string, Row<LinkyDbSchema["cashuProof"]>>();
+/** Newest shard first, unless any copy (even a tombstone) records a terminal outcome. */
+const mergeCopies = <R extends CashuProofRow | CashuOperationRow>(
+  copies: ReadonlyArray<R>,
+  terminal: (row: R) => boolean,
+): ReadonlyArray<R> => {
+  const byId = new Map<string, R>();
   for (const copy of copies) {
     const current = byId.get(copy.id);
-    if (
-      current === undefined ||
-      (copy.state === "spent" && current.state !== "spent")
-    )
+    if (current === undefined || (terminal(copy) && !terminal(current)))
       byId.set(copy.id, copy);
   }
   return [...byId.values()].filter(
-    (row) => row.state === "spent" || row.isDeleted !== 1,
+    (row) => row.isDeleted !== 1 || terminal(row),
   );
 };
+
+const mergeProofCopies = (copies: ReadonlyArray<CashuProofRow>) =>
+  mergeCopies(copies, (row) => row.state === "spent");
 
 const toProofPatch = (
   patch: ProofPatch,
@@ -248,6 +253,9 @@ const toOperationColumns = (
 const toOperationPatch = (
   patch: OperationPatch,
 ): Patch<LinkyDbSchema["cashuOperation"]> => ({
+  ...(patch.receivedAt !== undefined
+    ? { receivedAtSec: PositiveInt.orThrow(patch.receivedAt) }
+    : {}),
   ...(patch.status !== undefined
     ? { status: NonEmptyString100.orThrow(patch.status) }
     : {}),
@@ -463,8 +471,8 @@ export const makeWalletRepository = (store: LinkyStore): WalletRepository => {
       patchKnownRow(CashuOperationId.fromUnknown(id), (operationId) =>
         operationTable.update(operationId, toOperationPatch(patch)),
       ),
-    loadAll: Effect.map(operationTable.all, (rows) =>
-      rows.flatMap((row) => {
+    loadAll: Effect.map(store.copies("cashu", "cashuOperation"), (copies) =>
+      mergeCopies(copies, received).flatMap((row) => {
         const stored = toStoredOperation(row);
         return stored === null ? [] : [stored];
       }),

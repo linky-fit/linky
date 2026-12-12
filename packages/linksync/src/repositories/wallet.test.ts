@@ -1,4 +1,9 @@
-import { KeysetId, NewOperation, NewProof } from "@linky-fit/linkshu";
+import {
+  KeysetId,
+  NewOperation,
+  NewProof,
+  UnixSeconds,
+} from "@linky-fit/linkshu";
 import { Effect, Schema } from "effect";
 import type { ShardDb } from "../core";
 import { cashuProofIdFor } from "@linky-fit/domain";
@@ -82,6 +87,83 @@ describe("wallet repository", () => {
     expect(runNow(operations.loadAll)).toMatchObject([
       { keysetId: "00ab", counterAfterSwap: 50_000, counter: 50_001 },
     ]);
+  });
+
+  describe("receive operations", () => {
+    const receive = new NewOperation({
+      ...operation("cashuBreceive"),
+      kind: "receive",
+      status: "pending",
+    });
+    const success = {
+      status: "done",
+      receivedAt: UnixSeconds.make(1_700_000_001),
+      error: null,
+    } as const;
+
+    it("keeps a successful receive through a later insert and failed swap", () => {
+      const { store } = linkyStore();
+      const { operations } = makeWalletRepository(store);
+      const { id } = runNow(operations.insert(receive));
+      runNow(operations.update(id, success));
+      expect(runNow(operations.insert(receive)).id).toBe(id);
+      expect(runNow(operations.loadAll)).toMatchObject([
+        { id, status: "done" },
+      ]);
+      runNow(operations.update(id, { status: "failed", error: "spent" }));
+      expect(runNow(operations.loadAll)).toMatchObject([
+        { id, status: "done", error: null },
+      ]);
+    });
+
+    it("converges in both sync orders when both devices copy the receive into a new shard", () => {
+      const first = linkyStore();
+      const second = linkyStore(first.appOwner);
+      const winner = makeWalletRepository(first.store).operations;
+      const loser = makeWalletRepository(second.store).operations;
+      const { id } = runNow(winner.insert(receive));
+      runNow(loser.insert(receive));
+      runNow(first.store.rotate("cashu"));
+      runNow(second.store.rotate("cashu"));
+
+      const won = vi.spyOn(first.db, "mutate");
+      const lost = vi.spyOn(second.db, "mutate");
+      runNow(winner.update(id, success));
+      runNow(loser.update(id, { status: "failed", error: "spent" }));
+      expect(runNow(loser.loadAll)).toMatchObject([
+        { status: "failed", error: "spent" },
+      ]);
+
+      const winningWrites = won.mock.calls.flatMap(([batch]) => batch);
+      const losingWrites = lost.mock.calls.flatMap(([batch]) => batch);
+      runNow(first.db.mutate(losingWrites));
+      runNow(second.db.mutate(winningWrites));
+      for (const device of [winner, loser])
+        expect(runNow(device.loadAll)).toMatchObject([
+          { id, status: "done", error: null },
+        ]);
+    });
+
+    it("honors a success that syncs to a tombstoned copy after a failed retry", () => {
+      const { db, store } = linkyStore();
+      const { operations } = makeWalletRepository(store);
+      const { id } = runNow(operations.insert(receive));
+      runNow(store.rotate("cashu"));
+      runNow(operations.update(id, { status: "failed", error: "spent" }));
+      runNow(
+        db.mutate([
+          {
+            kind: "update",
+            table: "cashuOperation",
+            owner: store.shardOwner("cashu", 0),
+            row: { id, receivedAtSec: success.receivedAt },
+          },
+        ]),
+      );
+      expect(runNow(operations.loadAll)).toMatchObject([
+        { id, status: "done", error: null },
+      ]);
+    });
   });
 
   describe("proof store", () => {
