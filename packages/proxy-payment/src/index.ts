@@ -1,11 +1,3 @@
 export type { BankOfferStatus } from "@linky-fit/linkstr";
-export * from "./bankQr/bankAccount";
 export * from "./bankQr/bankPayment";
-export * from "./offers/content";
-export * from "./offers/drafts";
-export * from "./offers/offer";
-export * from "./offers/selectors";
-export * from "./offers/stagger";
-export * from "./offers/state";
-export * from "./offers/status";
-export * from "./offers/profileStatus";
+export * from "./offers/offers";

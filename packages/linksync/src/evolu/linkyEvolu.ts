@@ -1,71 +1,61 @@
-import type {
-  EvoluDeps,
-  EvoluError,
-  OwnerId,
-  OwnerWebSocketTransport,
-  ReadonlyStore,
-  Run,
-  SyncState,
-} from "@evolu/common";
+import * as Ev from "@evolu/common";
 import type { ProtocolQuotaError } from "@evolu/common/local-first";
-import {
-  AppName,
-  createAppOwner,
-  createEvolu,
-  createEvoluApp,
-  createOwnerSecret,
-  createQueryBuilder,
-  Name,
-  WebSocketUrlFromString,
-} from "@evolu/common";
-import { Effect, Schema } from "effect";
-import {
-  appOwnerFromMnemonic,
-  type BackgroundSubscribeBatch,
-  type PointerRepair,
-  type ShardRotation,
-  type StoreTrace,
-} from "../core";
-import type { LinkyScope, LinkyScopes, LinkyStore } from "../model";
-import { makeEvoluRelaySettings } from "./evoluRelaySettings";
-import {
-  createEvoluShardDb,
-  type AppliedWrite,
-  type EvoluDbTrace,
-  type EvoluRuntime,
-  type FailedWrite,
-  type LinkyEvolu,
-  type SlowRead,
-} from "./evoluShardDb";
-import { createAccountStore } from "./firstHydration";
-import { readJson, writeJson, type KeyValueStorage } from "./keyValueStorage";
+import { Effect, Option, Schema } from "effect";
+import * as C from "../core";
+import * as M from "../model";
+import * as ED from "./evoluShardDb";
 import { LinkyEvoluSchema, linkyIndexes } from "./linkyEvoluSchema";
 
 export type { LinkyEvolu } from "./evoluShardDb";
+export type EvoluRun = Ev.Run<Ev.EvoluDeps>;
+type RO<T> = ReadonlyArray<T>;
+type EvFn = (e: LinkyEvoluEvent) => void;
+type DelSub = (fn: (ownerId: Ev.OwnerId) => void) => () => void;
 
-/** The page's Evolu run, whose deps hold the shared `evoluError` and `syncState` stores. */
-export type EvoluRun = Run<EvoluDeps>;
+export interface KeyValueStorage {
+  readonly getItem: (key: string) => string | null;
+  readonly setItem: (key: string, value: string) => void;
+  readonly removeItem: (key: string) => void;
+}
+const readJson = <A, I>(
+  kv: KeyValueStorage,
+  key: string,
+  schema: Schema.Codec<A, I>,
+  fallback: A,
+): A => {
+  const raw = kv.getItem(key);
+  if (!raw) return fallback;
+  try {
+    return Option.getOrElse(
+      Schema.decodeUnknownOption(schema)(JSON.parse(raw)),
+      () => fallback,
+    );
+  } catch {
+    return fallback;
+  }
+};
+const writeJson = (kv: KeyValueStorage, key: string, value: unknown): void => {
+  try {
+    kv.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore
+  }
+};
 
-/** Thrown when a stored app mnemonic is present but cannot derive an Evolu owner. */
 export class InvalidAppMnemonic extends Error {
   override readonly name = "InvalidAppMnemonic";
-
   constructor() {
     super("Stored account key is invalid; refusing to open another database");
   }
 }
-
-/** Thrown when Evolu refuses to open the database (held by another tab, newer version, etc.). */
 export class EvoluDatabaseRefusedError extends Error {
   override readonly name = "EvoluDatabaseRefusedError";
-  readonly evoluError: EvoluError;
-  constructor(evoluError: EvoluError) {
+  readonly evoluError: Ev.EvoluError;
+  constructor(evoluError: Ev.EvoluError) {
     super(evoluError.type, { cause: evoluError });
     this.evoluError = evoluError;
   }
 }
-
-/** Thrown when persistent device storage is unavailable and `memoryOnly` was not requested. */
 export class DeviceStorageUnavailableError extends Error {
   override readonly name = "DeviceStorageUnavailableError";
   constructor() {
@@ -73,189 +63,304 @@ export class DeviceStorageUnavailableError extends Error {
   }
 }
 
-/** Coarse classification for UI recovery screens when opening a Linky database fails. */
 export type EvoluOpenFailureReason =
   | "otherTab"
   | "storageUnavailable"
   | "other";
+export const classifyEvoluOpenError = (err: unknown): EvoluOpenFailureReason =>
+  err instanceof EvoluDatabaseRefusedError &&
+  (err.evoluError.type === "DatabaseHeldError" ||
+    err.evoluError.type === "OtherBuildRunningError")
+    ? "otherTab"
+    : err instanceof DeviceStorageUnavailableError
+      ? "storageUnavailable"
+      : "other";
 
-export const classifyEvoluOpenError = (
-  error: unknown,
-): EvoluOpenFailureReason => {
-  if (
-    error instanceof EvoluDatabaseRefusedError &&
-    (error.evoluError.type === "DatabaseHeldError" ||
-      error.evoluError.type === "OtherBuildRunningError")
-  )
-    return "otherTab";
-  if (error instanceof DeviceStorageUnavailableError)
-    return "storageUnavailable";
-  return "other";
-};
-
-/** What the package reports for the inspector; the consumer turns each into a row. */
 export type LinkyEvoluEvent =
   | {
       readonly _tag: "OwnerSyncFailed";
-      readonly ownerId: OwnerId;
-      /** Evolu's error type, such as `ProtocolQuotaError`. */
+      readonly ownerId: Ev.OwnerId;
       readonly error: string;
     }
   | {
       readonly _tag: "ShardRotated";
-      readonly rotation: ShardRotation<LinkyScope>;
-      readonly owner: OwnerId;
+      readonly rotation: C.ShardRotation<M.LinkyScope>;
+      readonly owner: Ev.OwnerId;
     }
   | {
       readonly _tag: "ShardsSubscribed";
       readonly reason: "boot" | "rotation" | "background";
-      /** The app owner first, then every subscribed shard owner. */
-      readonly owners: ReadonlyArray<OwnerId>;
+      readonly owners: RO<Ev.OwnerId>;
     }
-  | {
-      readonly _tag: "AccountHydrated";
-      readonly owners: ReadonlyArray<OwnerId>;
-    }
-  | { readonly _tag: "OwnerDeleted"; readonly ownerId: OwnerId }
-  | { readonly _tag: "WriteFailed"; readonly write: FailedWrite }
-  | { readonly _tag: "WriteApplied"; readonly write: AppliedWrite }
-  | { readonly _tag: "ReadSlow"; readonly read: SlowRead }
+  | { readonly _tag: "AccountHydrated"; readonly owners: RO<Ev.OwnerId> }
+  | { readonly _tag: "OwnerDeleted"; readonly ownerId: Ev.OwnerId }
+  | { readonly _tag: "WriteFailed"; readonly write: ED.FailedWrite }
+  | { readonly _tag: "WriteApplied"; readonly write: ED.AppliedWrite }
+  | { readonly _tag: "ReadSlow"; readonly read: ED.SlowRead }
   | {
       readonly _tag: "ShardPointersRepaired";
-      readonly repairs: ReadonlyArray<{
-        readonly repair: PointerRepair<LinkyScope>;
-        readonly owner: OwnerId;
+      readonly repairs: RO<{
+        readonly repair: C.PointerRepair<M.LinkyScope>;
+        readonly owner: Ev.OwnerId;
       }>;
     }
   | { readonly _tag: "ShardPointerRepairFailed"; readonly error: unknown }
-  /** Only with `trace`: what the store and its database adapter did, with timings. */
-  | { readonly _tag: "Trace"; readonly trace: StoreTrace | EvoluDbTrace }
+  | { readonly _tag: "Trace"; readonly trace: C.StoreTrace | ED.EvoluDbTrace }
   | {
       readonly _tag: "UserRelaysMigrated";
-      readonly legacyServerUrls: ReadonlyArray<string>;
+      readonly legacyServerUrls: RO<string>;
       readonly defaultsRemoved: boolean;
       readonly isExistingInstall: boolean;
     };
 
-// Generate a valid Evolu `Name` (1-42 chars, alphanumeric + dash) from mnemonic
-// Each user gets their own SQLite database file
-const hashDbNameFromMnemonic = (mnemonic: string): string => {
-  // Simple hash function to create a short unique identifier
-  let hash = 0;
-  for (let i = 0; i < mnemonic.length; i++) {
-    const char = mnemonic.charCodeAt(i);
-    hash = ((hash << 5) - hash + char) | 0;
+const USER_KEY = "linky.evoluServers.user.v1";
+const LEGACY_KEY = "linky.evoluServers.v1";
+const LEGACY_REMOVED_KEY = "linky.evoluServers.defaultRemoved.v1";
+const DISABLED_KEY = "linky.evoluServers.disabled.v1";
+const LEGACY_DEFAULTS = ["wss://evolu.linky.fit", "wss://free.evoluhq.com"];
+const UrlList = Schema.Array(Schema.String);
+const lc = (s: string) => s.toLowerCase();
+
+export const normalizeEvoluRelayUrl = (
+  value: string | null | undefined,
+): string | null => {
+  const raw = (value ?? "").trim().replace(/\/+$/, "");
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "wss:" && u.protocol !== "ws:") return null;
+    const p = u.pathname.replace(/\/+$/, "");
+    return `${u.origin}${p === "/" ? "" : p}`.replace(/\/+$/, "");
+  } catch {
+    return null;
   }
-  // Convert to positive hex string, take first 8 chars for brevity
-  const hashHex = Math.abs(hash).toString(16).padStart(8, "0").slice(0, 8);
-  return `linky-${hashHex}`;
 };
-
-/**
- * The name Evolu 7 gave the device's database (and its OPFS directory
- * `.<name>`) for the stored mnemonic. Evolu 8 finds that database by it to
- * move its data in, so it never changes.
- */
-export const generateDbNameFromMnemonic = (mnemonic: string | null): Name =>
-  Name.orThrow(mnemonic ? hashDbNameFromMnemonic(mnemonic) : "linky-anon");
-
-const appName = AppName.orThrow("linky");
-const createQuery = createQueryBuilder(LinkyEvoluSchema);
-const readinessQuery = createQuery((db) =>
-  db.selectFrom("shardPointer").select("id").limit(1),
-);
-
-/** Parses and deduplicates relay URLs into Evolu WebSocket transports. */
-export const toEvoluTransports = (
-  urls: ReadonlyArray<string>,
-): ReadonlyArray<OwnerWebSocketTransport> => [
+const normList = (urls: RO<string>): RO<string> => [
   ...new Map(
-    urls.flatMap((url) => {
-      const parsed = WebSocketUrlFromString.fromUnknown(url);
-      return parsed.ok
-        ? [[parsed.value, { type: "WebSocket" as const, url: parsed.value }]]
-        : [];
+    urls.flatMap((raw) => {
+      const u = normalizeEvoluRelayUrl(raw);
+      return u ? [[lc(u), u] as const] : [];
     }),
   ).values(),
 ];
 
-const deferDispose = (run: EvoluRun, resource: AsyncDisposable): void => {
-  if ("defer" in run && typeof run.defer === "function") {
-    try {
-      run.defer(() => resource[Symbol.asyncDispose]());
-    } catch {
-      void Promise.resolve(resource[Symbol.asyncDispose]()).catch(() => {});
-    }
+export interface EvoluRelaySettings {
+  readonly configuredUrls: () => RO<string>;
+  readonly disabledUrls: () => RO<string>;
+  readonly activeUrls: () => RO<string>;
+  readonly isRecommended: (url: string) => boolean;
+  readonly setUrls: (urls: RO<string>) => void;
+  readonly setDisabled: (url: string, disabled: boolean) => void;
+}
+export const makeEvoluRelaySettings = (
+  kv: KeyValueStorage,
+  opts: {
+    readonly envDefaults: RO<string>;
+    readonly recommended: RO<string>;
+    readonly hasStoredAccount: boolean;
+    readonly onEvent?: EvFn;
+  },
+): EvoluRelaySettings => {
+  const rec = normList(
+    opts.envDefaults.length ? opts.envDefaults : opts.recommended,
+  );
+  const recSet = new Set(rec.map(lc));
+  const isRecommended = (u: string) => recSet.has(lc(u));
+  const disabledUrls = () => normList(readJson(kv, DISABLED_KEY, UrlList, []));
+  const configuredUrls = () =>
+    normList([...rec, ...readJson(kv, USER_KEY, UrlList, [])]);
+  const setUrls = (urls: RO<string>) =>
+    writeJson(
+      kv,
+      USER_KEY,
+      normList(urls).filter((u) => !isRecommended(u)),
+    );
+
+  if (kv.getItem(USER_KEY) === null) {
+    const legacyServerUrls = readJson(kv, LEGACY_KEY, UrlList, []);
+    const defaultsRemoved = readJson(
+      kv,
+      LEGACY_REMOVED_KEY,
+      Schema.Boolean,
+      false,
+    );
+    const isExistingInstall =
+      kv.getItem(LEGACY_KEY) !== null || opts.hasStoredAccount;
+    const defs = opts.envDefaults.length ? opts.envDefaults : LEGACY_DEFAULTS;
+    setUrls(
+      isExistingInstall && !defaultsRemoved
+        ? [...defs, ...legacyServerUrls]
+        : legacyServerUrls,
+    );
+    opts.onEvent?.({
+      _tag: "UserRelaysMigrated",
+      legacyServerUrls,
+      defaultsRemoved,
+      isExistingInstall,
+    });
   }
+  return {
+    configuredUrls,
+    disabledUrls,
+    activeUrls: () => {
+      const dis = new Set(disabledUrls().map(lc));
+      return configuredUrls().filter((u) => !dis.has(lc(u)));
+    },
+    isRecommended,
+    setUrls,
+    setDisabled: (url, disabled) => {
+      const norm = normalizeEvoluRelayUrl(url);
+      if (!norm) return;
+      const cur = disabledUrls();
+      writeJson(
+        kv,
+        DISABLED_KEY,
+        normList(
+          disabled ? [...cur, norm] : cur.filter((u) => lc(u) !== lc(norm)),
+        ),
+      );
+    },
+  };
 };
 
-/**
- * Opens the Linky database owned by the mnemonic's app owner; the first time,
- * Evolu moves the device's Evolu 7 database into it before it answers
- * anything. A session without an app mnemonic opens the app owner Evolu 7
- * created for it, unless `memoryOnly` is set, in which case an ephemeral
- * in-memory owner opens without touching persistent storage or `.linky-anon`.
- */
+const hydrationKey = (id: Ev.OwnerId) =>
+  `linky.shards.awaitingFirstHydration.${id}`;
+export const markAwaitingFirstHydration = (
+  kv: KeyValueStorage,
+  appMnemonic: string,
+): void => {
+  const owner = C.appOwnerFromMnemonic(appMnemonic);
+  if (owner)
+    kv.setItem(
+      hydrationKey(owner.id),
+      globalThis.crypto?.randomUUID?.() ??
+        `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
+    );
+};
+export const isAwaitingFirstHydration = (
+  kv: KeyValueStorage,
+  appOwnerId: Ev.OwnerId,
+): boolean => Boolean(kv.getItem(hydrationKey(appOwnerId)));
+
+export const createAccountStore = (
+  db: C.ShardDb<M.LinkyDbSchema>,
+  appOwner: ED.LinkyEvolu["appOwner"],
+  opts: {
+    readonly kv: KeyValueStorage;
+    readonly scopes?: M.LinkyScopes;
+    readonly retention?: C.ShardRetention;
+    readonly hasEvoluRelay: boolean;
+    readonly memoryOnly?: boolean;
+    readonly backgroundSubscribe?: C.BackgroundSubscribeBatch;
+    readonly onTrace?: (trace: C.StoreTrace) => void;
+  },
+): M.LinkyStore => {
+  const { kv, hasEvoluRelay, memoryOnly = false, retention, ...rest } = opts;
+  const key = hydrationKey(appOwner.id);
+  const marker = kv.getItem(key);
+  const awaiting = Boolean(marker);
+  const effDb: C.ShardDb<M.LinkyDbSchema> = hasEvoluRelay
+    ? db
+    : {
+        ...db,
+        isOwnerSynced: () => !awaiting,
+        subscribeOwnerSync: () => () => {},
+      };
+  const store = M.createLinkyStore(effDb, appOwner, {
+    ...rest,
+    ...(!memoryOnly && retention !== undefined ? { retention } : {}),
+    holdWritesUntilHydrated: awaiting || (memoryOnly && hasEvoluRelay),
+  });
+  if (awaiting && !memoryOnly)
+    store.subscribeHydration(
+      () => kv.getItem(key) === marker && kv.removeItem(key),
+    );
+  return store;
+};
+
+export const generateDbNameFromMnemonic = (
+  mnemonic: string | null,
+): Ev.Name => {
+  if (!mnemonic) return Ev.Name.orThrow("linky-anon");
+  let h = 0;
+  for (let i = 0; i < mnemonic.length; i++)
+    h = ((h << 5) - h + mnemonic.charCodeAt(i)) | 0;
+  return Ev.Name.orThrow(
+    `linky-${Math.abs(h).toString(16).padStart(8, "0").slice(0, 8)}`,
+  );
+};
+const appName = Ev.AppName.orThrow("linky");
+const readinessQuery = Ev.createQueryBuilder(LinkyEvoluSchema)((db) =>
+  db.selectFrom("shardPointer").select("id").limit(1),
+);
+
+export const toEvoluTransports = (
+  urls: RO<string>,
+): RO<Ev.OwnerWebSocketTransport> => [
+  ...new Map(
+    urls.flatMap((u) => {
+      const p = Ev.WebSocketUrlFromString.fromUnknown(u);
+      return p.ok
+        ? [[p.value, { type: "WebSocket" as const, url: p.value }]]
+        : [];
+    }),
+  ).values(),
+];
+const deferDispose = (run: EvoluRun, res: AsyncDisposable) => {
+  if ("defer" in run && typeof run.defer === "function")
+    try {
+      run.defer(() => res[Symbol.asyncDispose]());
+    } catch {
+      void Promise.resolve(res[Symbol.asyncDispose]()).catch(() => {});
+    }
+};
+
 export const openLinkyEvolu = async (
   run: EvoluRun,
-  {
-    mnemonic,
-    relayUrls,
-    memoryOnly,
-    onDatabaseDeleted,
-    onOwnerDeleted,
-  }: {
+  opts: {
     readonly mnemonic: string | null;
-    readonly relayUrls: ReadonlyArray<string>;
+    readonly relayUrls: RO<string>;
     readonly memoryOnly: boolean;
     readonly onDatabaseDeleted?: () => void;
-    readonly onOwnerDeleted?: (ownerId: OwnerId) => void;
+    readonly onOwnerDeleted?: (ownerId: Ev.OwnerId) => void;
   },
-): Promise<LinkyEvolu> => {
-  const transports = toEvoluTransports(relayUrls);
-  // Where the platform offers no storage, Evolu keeps the database in memory unasked.
-  if (!memoryOnly && (await run.deps.getDevicePersistence()) === "NotPersisted")
+): Promise<ED.LinkyEvolu> => {
+  if (
+    !opts.memoryOnly &&
+    (await run.deps.getDevicePersistence()) === "NotPersisted"
+  )
     throw new DeviceStorageUnavailableError();
-  const baseConfig = {
+  const base = {
     appName,
     indexes: linkyIndexes,
-    transports,
-    ...(onOwnerDeleted ? { onOwnerDeleted } : {}),
+    transports: toEvoluTransports(opts.relayUrls),
+    ...(opts.onOwnerDeleted ? { onOwnerDeleted: opts.onOwnerDeleted } : {}),
   };
-  if (mnemonic !== null) {
-    const appOwner = appOwnerFromMnemonic(mnemonic);
-    if (appOwner === null) throw new InvalidAppMnemonic();
+  if (opts.mnemonic !== null || opts.memoryOnly) {
+    const appOwner =
+      opts.mnemonic !== null
+        ? C.appOwnerFromMnemonic(opts.mnemonic)
+        : Ev.createAppOwner(Ev.createOwnerSecret(run.deps));
+    if (!appOwner) throw new InvalidAppMnemonic();
     const evolu = await run.ok(
-      createEvolu(LinkyEvoluSchema, {
-        ...baseConfig,
-        evolu7Name: generateDbNameFromMnemonic(mnemonic),
+      Ev.createEvolu(LinkyEvoluSchema, {
+        ...base,
+        ...(opts.mnemonic !== null
+          ? { evolu7Name: generateDbNameFromMnemonic(opts.mnemonic) }
+          : {}),
         appOwner,
-        memoryOnly,
-        ...(onDatabaseDeleted ? { onDatabaseDeleted } : {}),
-      }),
-    );
-    deferDispose(run, evolu);
-    return evolu;
-  }
-  if (memoryOnly) {
-    // `createEvoluApp` has no `memoryOnly` option and would touch/migrate
-    // `.linky-anon` if OPFS answered after a stalled probe. Open an ephemeral
-    // in-memory owner instead so temporary sessions never touch disk.
-    const appOwner = createAppOwner(createOwnerSecret(run.deps));
-    const evolu = await run.ok(
-      createEvolu(LinkyEvoluSchema, {
-        ...baseConfig,
-        appOwner,
-        memoryOnly: true,
-        ...(onDatabaseDeleted ? { onDatabaseDeleted } : {}),
+        memoryOnly: opts.memoryOnly,
+        ...(opts.onDatabaseDeleted
+          ? { onDatabaseDeleted: opts.onDatabaseDeleted }
+          : {}),
       }),
     );
     deferDispose(run, evolu);
     return evolu;
   }
   const app = await run.orThrow(
-    createEvoluApp(LinkyEvoluSchema, {
-      ...baseConfig,
+    Ev.createEvoluApp(LinkyEvoluSchema, {
+      ...base,
       evolu7Name: generateDbNameFromMnemonic(null),
       auth: { type: "InstantStart" },
       createFirstAppOwner: true,
@@ -263,170 +368,146 @@ export const openLinkyEvolu = async (
   );
   deferDispose(run, app);
   const current = app.current.get();
-  if (current === null) throw new Error("Evolu opened no app owner");
-  if (onDatabaseDeleted) {
-    // `createEvoluApp` handles `deleteDatabase()` by replacing `app.current`.
-    app.current.subscribe(() => {
-      if (app.current.get()?.evolu !== current.evolu) onDatabaseDeleted();
-    });
-  }
+  if (!current) throw new Error("Evolu opened no app owner");
+  if (opts.onDatabaseDeleted)
+    app.current.subscribe(
+      () =>
+        app.current.get()?.evolu !== current.evolu &&
+        opts.onDatabaseDeleted?.(),
+    );
   return current.evolu;
 };
 
-/**
- * Resolves once the database answers an uncached query (after any Evolu 7
- * import finishes), and rejects promptly if Evolu refuses startup or reports a
- * fatal `evoluError` (such as `DatabaseHeldError` or `OtherBuildRunningError`).
- */
 export const awaitDatabaseReady = (
-  evolu: Pick<LinkyEvolu, "loadQuery">,
-  evoluError: ReadonlyStore<EvoluError | null>,
+  evolu: Pick<ED.LinkyEvolu, "loadQuery">,
+  evoluError: Ev.ReadonlyStore<Ev.EvoluError | null>,
 ): Promise<void> =>
   new Promise((resolve, reject) => {
-    let settled = false;
+    let done = false;
     const finish = (fn: () => void) => {
-      if (settled) return;
-      settled = true;
-      unsubscribe();
+      if (done) return;
+      done = true;
+      unsub();
       fn();
     };
-    const checkError = () => {
-      const error = evoluError.get();
-      if (error !== null)
-        finish(() => reject(new EvoluDatabaseRefusedError(error)));
+    const check = () => {
+      const err = evoluError.get();
+      if (err) finish(() => reject(new EvoluDatabaseRefusedError(err)));
     };
-    const unsubscribe = evoluError.subscribe(checkError);
-    checkError();
-    if (settled) return;
-    void evolu.loadQuery(readinessQuery, { cache: false }).then(
-      () => finish(resolve),
-      (error: unknown) => {
-        const refused = evoluError.get();
-        finish(() =>
-          reject(
-            refused !== null
-              ? new EvoluDatabaseRefusedError(refused)
-              : error instanceof Error
-                ? error
-                : new Error(String(error)),
-          ),
-        );
-      },
-    );
+    const unsub = evoluError.subscribe(check);
+    check();
+    if (!done)
+      void evolu.loadQuery(readinessQuery, { cache: false }).then(
+        () => finish(resolve),
+        (e: unknown) => {
+          const ref = evoluError.get();
+          finish(() =>
+            reject(
+              ref
+                ? new EvoluDatabaseRefusedError(ref)
+                : e instanceof Error
+                  ? e
+                  : new Error(String(e)),
+            ),
+          );
+        },
+      );
   });
 
-/** Every owner currently failing a route with `ProtocolQuotaError` for this database. */
-export const syncStateQuotaErrors = (
-  state: SyncState | null,
-  name: string,
-): ReadonlyArray<{
-  readonly ownerId: OwnerId;
-  readonly error: ProtocolQuotaError;
-}> => {
+const writableOwners = (state: Ev.SyncState | null, name: string) => {
   const tenant = state?.tenants.find((t) => t.name === name);
-  if (tenant?.type !== "Active") return [];
-  const failures: Array<{
-    readonly ownerId: OwnerId;
-    readonly error: ProtocolQuotaError;
-  }> = [];
-  for (const owner of tenant.owners)
-    if (owner.type === "Writable")
-      for (const route of owner.routes)
-        if (
-          route.type === "Pending" &&
-          route.failure?.type === "ProtocolQuotaError"
-        ) {
-          failures.push({ ownerId: owner.ownerId, error: route.failure });
-          break;
-        }
-  return failures;
+  return tenant?.type === "Active"
+    ? tenant.owners.filter((o) => o.type === "Writable")
+    : [];
 };
-
-/** Reports each relay failure or skipped change of the database's owners once. */
-const reportSyncFailures = (
-  syncState: ReadonlyStore<SyncState | null>,
+export const syncStateQuotaErrors = (
+  state: Ev.SyncState | null,
   name: string,
-  onEvent: (event: LinkyEvoluEvent) => void,
-): void => {
+): RO<{ readonly ownerId: Ev.OwnerId; readonly error: ProtocolQuotaError }> =>
+  writableOwners(state, name).flatMap((o) => {
+    const r = o.routes.find(
+      (x) => x.type === "Pending" && x.failure?.type === "ProtocolQuotaError",
+    );
+    return r?.type === "Pending" && r.failure?.type === "ProtocolQuotaError"
+      ? [{ ownerId: o.ownerId, error: r.failure }]
+      : [];
+  });
+
+const reportSyncFailures = (
+  syncState: Ev.ReadonlyStore<Ev.SyncState | null>,
+  name: string,
+  onEvent: EvFn,
+) => {
   let reported = new Set<object>();
   const report = () => {
-    const tenant = syncState.get()?.tenants.find((t) => t.name === name);
-    if (tenant?.type !== "Active") return;
-    const current = new Set<object>();
-    for (const owner of tenant.owners)
-      if (owner.type === "Writable")
-        for (const route of owner.routes) {
-          const error =
-            route.type === "Pending"
-              ? route.failure
-              : route.type === "Settled"
-                ? route.skippedError
-                : null;
-          if (error !== null) {
-            current.add(error);
-            if (!reported.has(error))
-              onEvent({
-                _tag: "OwnerSyncFailed",
-                ownerId: owner.ownerId,
-                error: error.type,
-              });
-          }
+    const cur = new Set<object>();
+    for (const o of writableOwners(syncState.get(), name))
+      for (const r of o.routes) {
+        const err =
+          r.type === "Pending"
+            ? r.failure
+            : r.type === "Settled"
+              ? r.skippedError
+              : null;
+        if (err) {
+          cur.add(err);
+          if (!reported.has(err))
+            onEvent({
+              _tag: "OwnerSyncFailed",
+              ownerId: o.ownerId,
+              error: err.type,
+            });
         }
-    reported = current;
+      }
+    reported = cur;
   };
   syncState.subscribe(report);
   report();
 };
 
-/**
- * The account's shard store over this database. The store subscribes the app
- * owner and every visible shard for its lifetime and follows its pointers, so
- * a rotation here or on another device subscribes the new shard. Pointer
- * repair runs in the background. Retention is kept in `kv`, per app owner.
- */
 export const openLinkyStore = async (
-  evolu: EvoluRuntime & Pick<LinkyEvolu, "appOwner">,
-  {
+  evolu: ED.EvoluRuntime & Pick<ED.LinkyEvolu, "appOwner">,
+  opts: {
+    readonly syncState: Ev.ReadonlyStore<Ev.SyncState | null>;
+    readonly kv: KeyValueStorage;
+    readonly scopes: M.LinkyScopes;
+    readonly hasEvoluRelay: boolean;
+    readonly memoryOnly?: boolean;
+    readonly backgroundSubscribe?: Pick<
+      C.BackgroundSubscribeBatch,
+      "batchSize" | "delayMs"
+    >;
+    readonly onOwnerDeleted?: DelSub;
+    readonly onEvent?: EvFn;
+    readonly trace?: boolean;
+  },
+): Promise<M.LinkyStore> => {
+  const {
     syncState,
     kv,
     scopes,
     hasEvoluRelay,
     memoryOnly = false,
-    backgroundSubscribe,
     onOwnerDeleted,
     onEvent,
-    trace = false,
-  }: {
-    readonly syncState: ReadonlyStore<SyncState | null>;
-    readonly kv: KeyValueStorage;
-    readonly scopes: LinkyScopes;
-    readonly hasEvoluRelay: boolean;
-    readonly memoryOnly?: boolean;
-    readonly backgroundSubscribe?: Pick<
-      BackgroundSubscribeBatch,
-      "batchSize" | "delayMs"
-    >;
-    readonly onOwnerDeleted?: (
-      listener: (ownerId: OwnerId) => void,
-    ) => () => void;
-    readonly onEvent?: (event: LinkyEvoluEvent) => void;
-    /** Reports a `Trace` event for every reconciliation, read, cache generation, pointer repair step, held write and usage read. */
-    readonly trace?: boolean;
-  },
-): Promise<LinkyStore> => {
+  } = opts;
   const owner = evolu.appOwner;
   const onTrace =
-    trace && onEvent
-      ? (event: StoreTrace | EvoluDbTrace) =>
-          onEvent({ _tag: "Trace", trace: event })
+    opts.trace && onEvent
+      ? (t: C.StoreTrace | ED.EvoluDbTrace) =>
+          onEvent({ _tag: "Trace", trace: t })
       : undefined;
-  const key = (scope: string) =>
-    `linky.shards.retainedFrom.${owner.id}.${scope}`;
+  const retKey = (s: string) => `linky.shards.retainedFrom.${owner.id}.${s}`;
   if (onEvent) reportSyncFailures(syncState, evolu.name, onEvent);
   if (onOwnerDeleted && onEvent)
     onOwnerDeleted((ownerId) => onEvent({ _tag: "OwnerDeleted", ownerId }));
+  const emitSub = (
+    reason: "boot" | "rotation" | "background",
+    owners: RO<Ev.OwnerId>,
+  ) => onEvent?.({ _tag: "ShardsSubscribed", reason, owners });
+
   const store = createAccountStore(
-    createEvoluShardDb(evolu, {
+    ED.createEvoluShardDb(evolu, {
       syncState,
       hasEvoluRelay,
       ...(onOwnerDeleted ? { onOwnerDeleted } : {}),
@@ -442,134 +523,92 @@ export const openLinkyStore = async (
       hasEvoluRelay,
       memoryOnly,
       ...(onTrace ? { onTrace } : {}),
-      ...(backgroundSubscribe
+      ...(opts.backgroundSubscribe
         ? {
             backgroundSubscribe: {
-              ...backgroundSubscribe,
-              onBatchSubscribed: (owners) =>
-                onEvent?.({
-                  _tag: "ShardsSubscribed",
-                  reason: "background",
-                  owners,
-                }),
+              ...opts.backgroundSubscribe,
+              onBatchSubscribed: (o) => emitSub("background", o),
             },
           }
         : {}),
       retention: {
-        get: (scope) =>
-          readJson(kv, key(scope), Schema.NullOr(Schema.Natural), null) ??
+        get: (s) =>
+          readJson(kv, retKey(s), Schema.NullOr(Schema.Natural), null) ??
           undefined,
-        set: (scope, first) => writeJson(kv, key(scope), first),
+        set: (s, first) => writeJson(kv, retKey(s), first),
       },
     },
   );
-  const reportSubscribed = (reason: "boot" | "rotation" | "background") => {
-    if (onEvent)
-      onEvent({
-        _tag: "ShardsSubscribed",
-        reason,
-        owners: store.subscribedOwners(),
-      });
-  };
   await Effect.runPromise(store.reconcileSync());
-  reportSubscribed("boot");
+  emitSub("boot", store.subscribedOwners());
   store.followPointers((rotation) => {
     onEvent?.({
       _tag: "ShardRotated",
       rotation,
       owner: store.shardOwner(rotation.scope, rotation.index).id,
     });
-    reportSubscribed("rotation");
+    emitSub("rotation", store.subscribedOwners());
   });
   store.subscribeHydration(() => {
     if (!onEvent) return;
-    const hydratedOwners = store.subscribedOwners();
-    onEvent({
-      _tag: "AccountHydrated",
-      owners: hydratedOwners,
-    });
+    const hyd = store.subscribedOwners();
+    onEvent({ _tag: "AccountHydrated", owners: hyd });
     queueMicrotask(() => {
       const after = store.subscribedOwners();
-      if (after.length > hydratedOwners.length)
-        onEvent({
-          _tag: "ShardsSubscribed",
-          reason: "background",
-          owners: after,
-        });
+      if (after.length > hyd.length) emitSub("background", after);
     });
   });
   void Effect.runPromise(store.repairPointers()).then(
-    (repairs) => {
-      if (repairs.length > 0)
-        onEvent?.({
-          _tag: "ShardPointersRepaired",
-          repairs: repairs.map((repair) => ({
-            repair,
-            owner: store.shardOwner(repair.scope, repair.to).id,
-          })),
-        });
-    },
+    (repairs) =>
+      repairs.length &&
+      onEvent?.({
+        _tag: "ShardPointersRepaired",
+        repairs: repairs.map((repair) => ({
+          repair,
+          owner: store.shardOwner(repair.scope, repair.to).id,
+        })),
+      }),
     (error: unknown) => onEvent?.({ _tag: "ShardPointerRepairFailed", error }),
   );
   return store;
 };
 
-/**
- * Opens an app's sharded Linky database from relay settings, waits for SQLite
- * to answer (failing promptly on refusals like `DatabaseHeldError`), and
- * returns the initialized store. Shared by Fazole and onchain-operator.
- */
 export const openLinkyDatabase = async (
   run: EvoluRun,
-  {
-    mnemonic,
-    kv,
-    envDefaults,
-    recommended,
-    scopes,
-    hasStoredAccount = false,
-    onEvent,
-    onDatabaseDeleted,
-  }: {
+  opts: {
     readonly mnemonic: string;
     readonly kv: KeyValueStorage;
-    readonly envDefaults: ReadonlyArray<string>;
-    readonly recommended: ReadonlyArray<string>;
-    readonly scopes: LinkyScopes;
+    readonly envDefaults: RO<string>;
+    readonly recommended: RO<string>;
+    readonly scopes: M.LinkyScopes;
     readonly hasStoredAccount?: boolean;
-    readonly onEvent?: (event: LinkyEvoluEvent) => void;
+    readonly onEvent?: EvFn;
     readonly onDatabaseDeleted?: () => void;
   },
-): Promise<LinkyStore> => {
-  const relayUrls = makeEvoluRelaySettings(kv, {
-    envDefaults,
-    recommended,
-    hasStoredAccount,
-    ...(onEvent ? { onEvent } : {}),
+): Promise<M.LinkyStore> => {
+  const relayUrls = makeEvoluRelaySettings(opts.kv, {
+    envDefaults: opts.envDefaults,
+    recommended: opts.recommended,
+    hasStoredAccount: opts.hasStoredAccount ?? false,
+    ...(opts.onEvent ? { onEvent: opts.onEvent } : {}),
   }).activeUrls();
-  const hasEvoluRelay = toEvoluTransports(relayUrls).length > 0;
-  const ownerDeletedListeners = new Set<(ownerId: OwnerId) => void>();
+  const delFns = new Set<(id: Ev.OwnerId) => void>();
   const evolu = await openLinkyEvolu(run, {
-    mnemonic,
+    mnemonic: opts.mnemonic,
     relayUrls,
     memoryOnly: false,
-    onOwnerDeleted: (ownerId) => {
-      for (const listener of ownerDeletedListeners) listener(ownerId);
-    },
-    ...(onDatabaseDeleted ? { onDatabaseDeleted } : {}),
+    onOwnerDeleted: (id) => delFns.forEach((fn) => fn(id)),
+    ...(opts.onDatabaseDeleted
+      ? { onDatabaseDeleted: opts.onDatabaseDeleted }
+      : {}),
   });
   await awaitDatabaseReady(evolu, run.deps.evoluError);
   return openLinkyStore(evolu, {
     syncState: run.deps.syncState,
-    kv,
-    scopes,
-    hasEvoluRelay,
-    onOwnerDeleted: (listener) => {
-      ownerDeletedListeners.add(listener);
-      return () => {
-        ownerDeletedListeners.delete(listener);
-      };
-    },
-    ...(onEvent ? { onEvent } : {}),
+    kv: opts.kv,
+    scopes: opts.scopes,
+    hasEvoluRelay: toEvoluTransports(relayUrls).length > 0,
+    onOwnerDeleted: (fn) => (delFns.add(fn), () => void delFns.delete(fn)),
+    ...(opts.onEvent ? { onEvent: opts.onEvent } : {}),
   });
 };

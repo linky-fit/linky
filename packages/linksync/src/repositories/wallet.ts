@@ -1,377 +1,206 @@
-import {
-  NonNegativeInt,
-  PositiveInt,
-  sqliteFalse,
-  sqliteTrue,
-} from "@evolu/common";
-import {
-  OperationId,
-  operationKeyOf,
-  OperationStore,
-  ProofId,
-  ProofState,
-  ProofStore,
-  StoredOperation,
-  StoredProof,
-  UnixSeconds,
-} from "@linky-fit/linkshu";
-import type {
-  NewOperation,
-  NewProof,
-  OperationPatch,
-  OperationStoreService,
-  ProofPatch,
-  ProofStoreService,
-} from "@linky-fit/linkshu";
-import { Clock, Effect, Layer, Schema } from "effect";
+import * as Ev from "@evolu/common";
+import * as D from "@linky-fit/domain";
+import * as S from "@linky-fit/linkshu";
+import { Clock, Effect, Layer, Option, Schema } from "effect";
 import type { Patch, Row, RowWrite, WriteRow } from "../core";
 import { oldestPerValue } from "../core/ShardDb";
-import {
-  CashuOperationId,
-  cashuOperationIdFor,
-  CashuProofId,
-  cashuProofIdFor,
-  NonEmptyString,
-  NonEmptyString100,
-  NonEmptyString1000,
-} from "@linky-fit/domain";
-import type {
-  CashuOperationRow,
-  CashuProofRow,
-  LinkyDbSchema,
-} from "../model/schema";
-import type { LinkyStore } from "../model/store";
-import { tableRepository } from "./tableRepository";
+import type * as M from "../model";
+import { tableRepository } from "./base";
 
-/**
- * Linkshu's `ProofStore` and `OperationStore` ports over the cashu scope.
- * Ids derive from the proof secret and the operation key, so every device
- * converges on one row; the shard store keeps updates on the active shard
- * (copy-on-write), which is what makes an update of a proof born in an old
- * shard land where it belongs instead of creating a phantom row.
- *
- * Two devices can still leave two copies of one proof in different shards
- * (both wrote it while one of them had not yet seen a rotation), and a
- * copy-forward can tombstone a copy another device marks spent afterwards.
- * `spent` is terminal, so a proof reads as spent when any copy in any
- * visible shard says so, tombstoned or not; the next update patches the
- * copy that wins the ordinary merge and the copies agree again.
- */
-
-const decodeStoredProof = Schema.decodeUnknownOption(StoredProof);
-const decodeStoredOperation = Schema.decodeUnknownOption(StoredOperation);
-// Evolu keeps unchanged row objects across query reads, so decoding once per row object avoids re-validating every proof/operation on each wallet update.
-const storedProofCache = new WeakMap<CashuProofRow, StoredProof | null>();
-const storedOperationCache = new WeakMap<
-  CashuOperationRow,
-  StoredOperation | null
->();
-
-const isoToUnixSeconds = (iso: string): number =>
-  Math.max(1, Math.floor(Date.parse(iso) / 1000));
-
-/** A stored row in the port's shape; `null` for a row that does not validate. */
-export const toStoredProof = (row: CashuProofRow): StoredProof | null => {
-  const cached = storedProofCache.get(row);
-  if (cached !== undefined) return cached;
-  const decoded = decodeStoredProof({
-    id: row.id,
-    mint: row.mint,
-    unit: row.unit,
-    keysetId: row.keysetId,
-    amount: row.amount,
-    secret: row.secret,
-    C: row.c,
-    dleq: row.dleq,
-    state: row.state,
-    operationId: row.operationId,
-    createdAt: isoToUnixSeconds(row.createdAt),
+const memoDecode = <R extends object, A>(
+  decode: (input: unknown) => Option.Option<A>,
+  project: (row: R) => unknown,
+): ((row: R) => A | null) => {
+  const cache = new WeakMap<R, A | null>();
+  return (row) => {
+    const c = cache.get(row);
+    if (c !== undefined) return c;
+    const v = Option.getOrNull(decode(project(row)));
+    cache.set(row, v);
+    return v;
+  };
+};
+const compact = <A, B>(
+  xs: ReadonlyArray<A>,
+  fn: (a: A) => B | null,
+): ReadonlyArray<B> =>
+  xs.flatMap((x) => {
+    const v = fn(x);
+    return v === null ? [] : [v];
   });
-  const value = decoded._tag === "Some" ? decoded.value : null;
-  storedProofCache.set(row, value);
-  return value;
+const isoSec = (iso: string) => Math.max(1, Math.floor(Date.parse(iso) / 1000));
+const s100 = D.NonEmptyString100.orThrow;
+const s1k = D.NonEmptyString1000.orThrow;
+const sAny = D.NonEmptyString.orThrow;
+const pos = Ev.PositiveInt.orThrow;
+const nn = Ev.NonNegativeInt.orThrow;
+
+export const toStoredProof = memoDecode<M.CashuProofRow, S.StoredProof>(
+  Schema.decodeUnknownOption(S.StoredProof),
+  (r) => ({ ...r, C: r.c, createdAt: isoSec(r.createdAt) }),
+);
+export const toStoredOperation = memoDecode<
+  M.CashuOperationRow,
+  S.StoredOperation
+>(Schema.decodeUnknownOption(S.StoredOperation), (r) => ({
+  ...r,
+  locked: r.locked === null ? null : r.locked === Ev.sqliteTrue,
+  expiresAt: r.expiresAtSec,
+  createdAt: r.createdAtSec,
+}));
+
+const toOpId = (id: string): D.CashuOperationId => {
+  const d = D.CashuOperationId.fromUnknown(id);
+  if (!d.ok) throw new Error("cashu operationId is not an Evolu id");
+  return d.value;
 };
-
-export const toStoredOperation = (
-  row: CashuOperationRow,
-): StoredOperation | null => {
-  const cached = storedOperationCache.get(row);
-  if (cached !== undefined) return cached;
-  const decoded = decodeStoredOperation({
-    id: row.id,
-    kind: row.kind,
-    status: row.status,
-    mint: row.mint,
-    unit: row.unit,
-    keysetId: row.keysetId,
-    amount: row.amount,
-    feeReserve: row.feeReserve,
-    inputsTotal: row.inputsTotal,
-    quoteId: row.quoteId,
-    invoice: row.invoice,
-    sourceMint: row.sourceMint,
-    counter: row.counter,
-    locked: row.locked === null ? null : row.locked === sqliteTrue,
-    expiresAt: row.expiresAtSec,
-    createdAt: row.createdAtSec,
-    tokenText: row.tokenText,
-    error: row.error,
-  });
-  const value = decoded._tag === "Some" ? decoded.value : null;
-  storedOperationCache.set(row, value);
-  return value;
+const toErr = (error: string | null) => {
+  const t = (error ?? "").trim().slice(0, 1000);
+  return t ? s1k(t) : null;
 };
-
-const toOperationIdColumn = (
-  operationId: string | null,
-): CashuOperationId | null => {
-  if (operationId === null) return null;
-  const decoded = CashuOperationId.fromUnknown(operationId);
-  if (!decoded.ok) throw new Error("cashuProof operationId is not an Evolu id");
-  return decoded.value;
-};
-
-const toOperationIdOrThrow = (id: string): CashuOperationId => {
-  const decoded = CashuOperationId.fromUnknown(id);
-  if (!decoded.ok) throw new Error("cashuOperation id is not an Evolu id");
-  return decoded.value;
-};
-
-type ProofColumns = WriteRow<LinkyDbSchema["cashuProof"]>;
-type OperationColumns = WriteRow<LinkyDbSchema["cashuOperation"]>;
-
-const toProofColumns = (proof: NewProof, id: CashuProofId): ProofColumns => ({
+const toProofCols = (
+  p: S.NewProof,
+  id: D.CashuProofId,
+): WriteRow<M.LinkyDbSchema["cashuProof"]> => ({
   id,
-  mint: NonEmptyString1000.orThrow(proof.mint),
-  unit: NonEmptyString100.orThrow(proof.unit),
-  keysetId: NonEmptyString100.orThrow(proof.keysetId),
-  amount: PositiveInt.orThrow(proof.amount),
-  secret: NonEmptyString1000.orThrow(proof.secret),
-  c: NonEmptyString1000.orThrow(proof.C),
-  ...(proof.dleq !== null
-    ? { dleq: NonEmptyString1000.orThrow(proof.dleq) }
-    : {}),
-  state: NonEmptyString100.orThrow(proof.state),
-  ...(proof.operationId !== null
-    ? { operationId: toOperationIdOrThrow(proof.operationId) }
-    : {}),
+  mint: s1k(p.mint),
+  unit: s100(p.unit),
+  keysetId: s100(p.keysetId),
+  amount: pos(p.amount),
+  secret: s1k(p.secret),
+  c: s1k(p.C),
+  state: s100(p.state),
+  ...(p.dleq !== null && { dleq: s1k(p.dleq) }),
+  ...(p.operationId !== null && { operationId: toOpId(p.operationId) }),
+});
+const toOpCols = (
+  op: S.NewOperation,
+  id: D.CashuOperationId,
+): WriteRow<M.LinkyDbSchema["cashuOperation"]> => {
+  const err = toErr(op.error);
+  return {
+    id,
+    kind: s100(op.kind),
+    status: s100(op.status),
+    mint: s1k(op.mint),
+    unit: s100(op.unit),
+    amount: pos(op.amount),
+    createdAtSec: pos(op.createdAt),
+    ...(err !== null && { error: err }),
+    ...(op.keysetId !== null && { keysetId: s100(op.keysetId) }),
+    ...(op.feeReserve !== null && { feeReserve: nn(op.feeReserve) }),
+    ...(op.inputsTotal !== null && { inputsTotal: pos(op.inputsTotal) }),
+    ...(op.quoteId !== null && { quoteId: s1k(op.quoteId) }),
+    ...(op.invoice !== null && { invoice: sAny(op.invoice) }),
+    ...(op.sourceMint !== null && { sourceMint: s1k(op.sourceMint) }),
+    ...(op.counter !== null && { counter: nn(op.counter) }),
+    ...(op.locked !== null && {
+      locked: op.locked ? Ev.sqliteTrue : Ev.sqliteFalse,
+    }),
+    ...(op.expiresAt !== null && { expiresAtSec: pos(op.expiresAt) }),
+    ...(op.tokenText !== null && { tokenText: sAny(op.tokenText) }),
+  };
+};
+const toProofPatch = (
+  p: S.ProofPatch,
+): Patch<M.LinkyDbSchema["cashuProof"]> => ({
+  ...(p.state !== undefined && { state: s100(p.state) }),
+  ...(p.operationId !== undefined && {
+    operationId: p.operationId === null ? null : toOpId(p.operationId),
+  }),
+});
+const toOpPatch = (
+  p: S.OperationPatch,
+): Patch<M.LinkyDbSchema["cashuOperation"]> => ({
+  ...(p.status !== undefined && { status: s100(p.status) }),
+  ...(p.keysetId !== undefined && { keysetId: s100(p.keysetId) }),
+  ...(p.counter !== undefined && { counter: nn(p.counter) }),
+  ...(p.error !== undefined && { error: toErr(p.error) }),
 });
 
-/** One row per id: the highest shard's copy as the core merges, unless any copy is spent. */
-const mergeProofCopies = (
-  copies: ReadonlyArray<Row<LinkyDbSchema["cashuProof"]>>,
-): ReadonlyArray<Row<LinkyDbSchema["cashuProof"]>> => {
-  const byId = new Map<string, Row<LinkyDbSchema["cashuProof"]>>();
-  for (const copy of copies) {
-    const current = byId.get(copy.id);
-    if (
-      current === undefined ||
-      (copy.state === "spent" && current.state !== "spent")
-    )
-      byId.set(copy.id, copy);
+const mergeProofs = (
+  copies: ReadonlyArray<Row<M.LinkyDbSchema["cashuProof"]>>,
+) => {
+  const byId = new Map<string, Row<M.LinkyDbSchema["cashuProof"]>>();
+  for (const c of copies) {
+    const cur = byId.get(c.id);
+    if (!cur || (c.state === "spent" && cur.state !== "spent"))
+      byId.set(c.id, c);
   }
   return [...byId.values()].filter(
-    (row) => row.state === "spent" || row.isDeleted !== 1,
+    (r) => r.state === "spent" || r.isDeleted !== 1,
   );
 };
-
-const toProofPatch = (
-  patch: ProofPatch,
-): Patch<LinkyDbSchema["cashuProof"]> => ({
-  ...(patch.state !== undefined
-    ? { state: NonEmptyString100.orThrow(patch.state) }
-    : {}),
-  ...(patch.operationId !== undefined
-    ? { operationId: toOperationIdColumn(patch.operationId) }
-    : {}),
-});
-
-// The error column caps at 1000 chars; a longer serialized error is cut.
-const toErrorColumn = (error: string | null) => {
-  const text = (error ?? "").trim().slice(0, 1000);
-  return text ? NonEmptyString1000.orThrow(text) : null;
-};
-
-const withError = (error: ReturnType<typeof toErrorColumn>) =>
-  error === null ? {} : { error };
-
-const toOperationColumns = (
-  operation: NewOperation,
-  id: CashuOperationId,
-): OperationColumns => ({
-  id,
-  ...withError(toErrorColumn(operation.error)),
-  kind: NonEmptyString100.orThrow(operation.kind),
-  status: NonEmptyString100.orThrow(operation.status),
-  mint: NonEmptyString1000.orThrow(operation.mint),
-  unit: NonEmptyString100.orThrow(operation.unit),
-  ...(operation.keysetId !== null
-    ? { keysetId: NonEmptyString100.orThrow(operation.keysetId) }
-    : {}),
-  amount: PositiveInt.orThrow(operation.amount),
-  ...(operation.feeReserve !== null
-    ? { feeReserve: NonNegativeInt.orThrow(operation.feeReserve) }
-    : {}),
-  ...(operation.inputsTotal !== null
-    ? { inputsTotal: PositiveInt.orThrow(operation.inputsTotal) }
-    : {}),
-  ...(operation.quoteId !== null
-    ? { quoteId: NonEmptyString1000.orThrow(operation.quoteId) }
-    : {}),
-  ...(operation.invoice !== null
-    ? { invoice: NonEmptyString.orThrow(operation.invoice) }
-    : {}),
-  ...(operation.sourceMint !== null
-    ? { sourceMint: NonEmptyString1000.orThrow(operation.sourceMint) }
-    : {}),
-  ...(operation.counter !== null
-    ? { counter: NonNegativeInt.orThrow(operation.counter) }
-    : {}),
-  ...(operation.locked !== null
-    ? { locked: operation.locked ? sqliteTrue : sqliteFalse }
-    : {}),
-  ...(operation.expiresAt !== null
-    ? { expiresAtSec: PositiveInt.orThrow(operation.expiresAt) }
-    : {}),
-  createdAtSec: PositiveInt.orThrow(operation.createdAt),
-  ...(operation.tokenText !== null
-    ? { tokenText: NonEmptyString.orThrow(operation.tokenText) }
-    : {}),
-});
-
-const toOperationPatch = (
-  patch: OperationPatch,
-): Patch<LinkyDbSchema["cashuOperation"]> => ({
-  ...(patch.status !== undefined
-    ? { status: NonEmptyString100.orThrow(patch.status) }
-    : {}),
-  ...(patch.keysetId !== undefined
-    ? { keysetId: NonEmptyString100.orThrow(patch.keysetId) }
-    : {}),
-  ...(patch.counter !== undefined
-    ? { counter: NonNegativeInt.orThrow(patch.counter) }
-    : {}),
-  ...(patch.error !== undefined ? { error: toErrorColumn(patch.error) } : {}),
-});
-
-/** The ports say "unknown id: no-op"; an id that is not even an Evolu id cannot be stored, so it is unknown too. */
-const patchKnownRow = <Id, E extends { readonly _tag: string }>(
-  decoded: { readonly ok: true; readonly value: Id } | { readonly ok: false },
-  apply: (id: Id) => Effect.Effect<void, E>,
-): Effect.Effect<void> =>
-  !decoded.ok
-    ? Effect.void
-    : apply(decoded.value).pipe(
-        Effect.catchIf(
-          (error) => error._tag === "RowNotFound",
-          () => Effect.void,
-        ),
-        Effect.orDie,
-      );
+const decodeProofs = (rows: ReadonlyArray<M.CashuProofRow>) =>
+  compact(rows, toStoredProof);
+const unspentFilter = {
+  table: "cashuProof",
+  column: "state",
+  values: S.ProofState.literals.filter((s) => s !== "spent"),
+} as const;
+const opFilter = (values: ReadonlyArray<D.CashuOperationId>) =>
+  ({
+    table: "cashuProof",
+    column: "operationId",
+    values,
+    matchTombstones: true,
+  }) as const;
 
 export interface WalletRepository {
-  readonly proofs: ProofStoreService;
-  readonly operations: OperationStoreService;
-  readonly proofStore: Layer.Layer<ProofStore>;
-  readonly operationStore: Layer.Layer<OperationStore>;
-  /** Every proof in any state, spent included: a full read for backups, never for wallet decisions. */
-  readonly allProofs: Effect.Effect<ReadonlyArray<StoredProof>>;
+  readonly proofs: S.ProofStoreService;
+  readonly operations: S.OperationStoreService;
+  readonly proofStore: Layer.Layer<S.ProofStore>;
+  readonly operationStore: Layer.Layer<S.OperationStore>;
+  readonly allProofs: Effect.Effect<ReadonlyArray<S.StoredProof>>;
   readonly subscribe: (listener: () => void) => () => void;
-  /** Fires on changes to the proofs of these operations, spent ones included. */
   readonly subscribeOperations: (
-    operationIds: ReadonlyArray<OperationId>,
+    operationIds: ReadonlyArray<S.OperationId>,
     listener: () => void,
   ) => () => void;
 }
 
-/** A proof whose merged state is not spent has a live copy in one of these states. */
-const unspentFilter = {
-  table: "cashuProof",
-  column: "state",
-  values: ProofState.literals.filter((state) => state !== "spent"),
-} as const;
+export const makeWalletRepository = (store: M.LinkyStore): WalletRepository => {
+  const proofTbl = tableRepository(store, "cashu", "cashuProof");
+  const opTbl = tableRepository(store, "cashu", "cashuOperation");
 
-/**
- * The proofs any copy names an operation on: a spent mark may sit in a
- * tombstoned copy, so tombstones count, and the merge keeps the true owners.
- */
-const operationFilter = (operationIds: ReadonlyArray<CashuOperationId>) =>
-  ({
-    table: "cashuProof",
-    column: "operationId",
-    values: operationIds,
-    matchTombstones: true,
-  }) as const;
-
-const toCashuOperationIds = (
-  operationIds: ReadonlyArray<string>,
-): ReadonlyArray<CashuOperationId> =>
-  operationIds.flatMap((id) => {
-    const decoded = CashuOperationId.fromUnknown(id);
-    return decoded.ok ? [decoded.value] : [];
-  });
-
-const toStoredProofs = (
-  rows: ReadonlyArray<CashuProofRow>,
-): ReadonlyArray<StoredProof> =>
-  rows.flatMap((row) => {
-    const stored = toStoredProof(row);
-    return stored === null ? [] : [stored];
-  });
-
-export const makeWalletRepository = (store: LinkyStore): WalletRepository => {
-  const proofTable = tableRepository(store, "cashu", "cashuProof");
-  const operationTable = tableRepository(store, "cashu", "cashuOperation");
-
-  const proofs: ProofStoreService = {
-    // One mutate and one rotation check for the whole batch.
+  const proofs: S.ProofStoreService = {
     write: ({ insert = [], update = [] }) =>
       Effect.gen(function* () {
-        const inserted = insert.map((proof) => ({
-          proof,
-          id: cashuProofIdFor(proof.secret),
-        }));
-        const newest = new Map<string, CashuProofRow>();
-        if (inserted.length > 0)
-          for (const copy of yield* store.copiesOfIds(
+        const ins = insert.map((p) => ({ p, id: D.cashuProofIdFor(p.secret) }));
+        const newest = new Map<string, M.CashuProofRow>();
+        if (ins.length)
+          for (const c of yield* store.copiesOfIds(
             "cashu",
             "cashuProof",
-            inserted.map(({ id }) => id),
+            ins.map((x) => x.id),
           ))
-            if (!newest.has(copy.id)) newest.set(copy.id, copy);
+            if (!newest.has(c.id)) newest.set(c.id, c);
         const now = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-        const writes: Array<RowWrite<LinkyDbSchema["cashuProof"]>> = [];
-        const stored = inserted.map(({ proof, id }) => {
+        const writes: Array<RowWrite<M.LinkyDbSchema["cashuProof"]>> = [];
+        const stored = ins.map(({ p, id }) => {
           const copy = newest.get(id);
-          const previous = copy?.isDeleted === 1 ? undefined : copy;
-          const columns = toProofColumns(proof, id);
+          const prev = copy?.isDeleted === 1 ? undefined : copy;
+          const row = toProofCols(p, id);
           writes.push(
-            previous === undefined
-              ? { kind: "insert", row: columns }
-              : { kind: "update", id, patch: columns },
+            prev ? { kind: "update", id, patch: row } : { kind: "insert", row },
           );
-          return new StoredProof({
-            ...proof,
-            id: ProofId.make(id),
-            createdAt: UnixSeconds.make(
-              previous === undefined
-                ? now
-                : isoToUnixSeconds(previous.createdAt),
-            ),
+          return new S.StoredProof({
+            ...p,
+            id: S.ProofId.make(id),
+            createdAt: S.UnixSeconds.make(prev ? isoSec(prev.createdAt) : now),
           });
         });
         for (const { id, patch } of update) {
-          // An id that is not even an Evolu id cannot be stored, so it is unknown.
-          const decoded = CashuProofId.fromUnknown(id);
-          if (decoded.ok)
+          const d = D.CashuProofId.fromUnknown(id);
+          if (d.ok)
             writes.push({
               kind: "update",
-              id: decoded.value,
+              id: d.value,
               patch: toProofPatch(patch),
             });
         }
         yield* store.write("cashu", "cashuProof", writes);
-        yield* proofTable.maybeRotate;
+        yield* proofTbl.maybeRotate;
         return stored;
       }).pipe(Effect.orDie),
     loadUnspent: Effect.map(
@@ -381,33 +210,27 @@ export const makeWalletRepository = (store: LinkyStore): WalletRepository => {
         unspentFilter.column,
         unspentFilter.values,
       ),
-      (copies) =>
-        toStoredProofs(
-          mergeProofCopies(copies).filter((row) => row.state !== "spent"),
-        ),
+      (c) => decodeProofs(mergeProofs(c).filter((r) => r.state !== "spent")),
     ),
     findBySecrets: (secrets) =>
       Effect.map(
-        store.copiesOfIds("cashu", "cashuProof", secrets.map(cashuProofIdFor)),
-        (copies) => toStoredProofs(mergeProofCopies(copies)),
+        store.copiesOfIds(
+          "cashu",
+          "cashuProof",
+          secrets.map(D.cashuProofIdFor),
+        ),
+        (c) => decodeProofs(mergeProofs(c)),
       ),
-    findByOperation: (operationId) => {
-      const decoded = CashuOperationId.fromUnknown(operationId);
-      if (!decoded.ok) return Effect.succeed([]);
-      const { table, column, values, matchTombstones } = operationFilter([
-        decoded.value,
-      ]);
+    findByOperation: (opId) => {
+      const d = D.CashuOperationId.fromUnknown(opId);
+      if (!d.ok) return Effect.succeed([]);
+      const f = opFilter([d.value]);
       return Effect.map(
-        store.copiesWhere("cashu", table, column, values, { matchTombstones }),
-        (copies) =>
-          toStoredProofs(
-            mergeProofCopies(copies).filter(
-              (row) => row.operationId === decoded.value,
-            ),
-          ),
+        store.copiesWhere("cashu", f.table, f.column, f.values, f),
+        (c) =>
+          decodeProofs(mergeProofs(c).filter((r) => r.operationId === d.value)),
       );
     },
-    // Ties on `createdAt` go to the lowest mint, as linkshu binds keysets.
     findOldestByKeysets: (keysetIds) =>
       Effect.gen(function* () {
         const oldest = yield* store.oldestWhere(
@@ -417,69 +240,68 @@ export const makeWalletRepository = (store: LinkyStore): WalletRepository => {
           keysetIds,
           "mint",
         );
-        const undecodable = oldest.flatMap((row) =>
-          toStoredProof(row) === null && row.keysetId !== null
-            ? [row.keysetId]
-            : [],
+        const bad = oldest.flatMap((r) =>
+          toStoredProof(r) === null && r.keysetId !== null ? [r.keysetId] : [],
         );
-        if (undecodable.length === 0) return toStoredProofs(oldest);
+        if (!bad.length) return decodeProofs(oldest);
         const copies = yield* store.copiesWhere(
           "cashu",
           "cashuProof",
           "keysetId",
-          undecodable,
+          bad,
           { matchTombstones: true },
         );
-        return toStoredProofs([
+        return decodeProofs([
           ...oldest,
           ...oldestPerValue(
-            copies.filter((row) => toStoredProof(row) !== null),
+            copies.filter((r) => toStoredProof(r) !== null),
             "keysetId",
-            undecodable,
+            bad,
             "mint",
           ),
         ]);
       }),
   };
 
-  const operations: OperationStoreService = {
-    insert: (operation) =>
+  const operations: S.OperationStoreService = {
+    insert: (op) =>
       Effect.gen(function* () {
-        const id = cashuOperationIdFor(operationKeyOf(operation));
-        const previous = yield* operationTable.byId(id);
-        const columns = toOperationColumns(operation, id);
-        yield* previous === null
-          ? operationTable.insert(columns)
-          : operationTable.update(id, columns);
-        return new StoredOperation({ ...operation, id: OperationId.make(id) });
+        const id = D.cashuOperationIdFor(S.operationKeyOf(op));
+        const cols = toOpCols(op, id);
+        yield* (yield* opTbl.byId(id)) === null
+          ? opTbl.insert(cols)
+          : opTbl.update(id, cols);
+        return new S.StoredOperation({ ...op, id: S.OperationId.make(id) });
       }).pipe(Effect.orDie),
-    update: (id, patch) =>
-      patchKnownRow(CashuOperationId.fromUnknown(id), (operationId) =>
-        operationTable.update(operationId, toOperationPatch(patch)),
-      ),
-    loadAll: Effect.map(operationTable.all, (rows) =>
-      rows.flatMap((row) => {
-        const stored = toStoredOperation(row);
-        return stored === null ? [] : [stored];
-      }),
-    ),
+    update: (id, patch) => {
+      const d = D.CashuOperationId.fromUnknown(id);
+      return !d.ok
+        ? Effect.void
+        : opTbl.update(d.value, toOpPatch(patch)).pipe(
+            Effect.catchTag("RowNotFound", () => Effect.void),
+            Effect.orDie,
+          );
+    },
+    loadAll: Effect.map(opTbl.all, (rows) => compact(rows, toStoredOperation)),
   };
 
   return {
     proofs,
     operations,
-    proofStore: Layer.succeed(ProofStore, proofs),
-    operationStore: Layer.succeed(OperationStore, operations),
-    allProofs: Effect.map(store.copies("cashu", "cashuProof"), (copies) =>
-      toStoredProofs(mergeProofCopies(copies)),
+    proofStore: Layer.succeed(S.ProofStore, proofs),
+    operationStore: Layer.succeed(S.OperationStore, operations),
+    allProofs: Effect.map(store.copies("cashu", "cashuProof"), (c) =>
+      decodeProofs(mergeProofs(c)),
     ),
-    subscribe: (listener) =>
-      store.subscribeWhere("cashu", unspentFilter, listener),
-    subscribeOperations: (operationIds, listener) => {
-      const filter = operationFilter(toCashuOperationIds(operationIds));
-      return filter.values.length === 0
-        ? () => {}
-        : store.subscribeWhere("cashu", filter, listener);
+    subscribe: (fn) => store.subscribeWhere("cashu", unspentFilter, fn),
+    subscribeOperations: (opIds, fn) => {
+      const ids = opIds.flatMap((id) => {
+        const d = D.CashuOperationId.fromUnknown(id);
+        return d.ok ? [d.value] : [];
+      });
+      return ids.length
+        ? store.subscribeWhere("cashu", opFilter(ids), fn)
+        : () => {};
     },
   };
 };

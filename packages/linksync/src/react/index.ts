@@ -2,32 +2,26 @@ import { Effect } from "effect";
 import { useEffect, useMemo, useState } from "react";
 import type { CoreSchema, ScopeRegistry, ShardStore } from "../core";
 
-/**
- * React bindings for the store: a value read whole and re-read after every
- * change its source reports. Repositories are sources; so is a store query
- * paired with the matching subscription.
- */
 export interface LiveSource<A> {
   readonly all: Effect.Effect<A>;
   readonly subscribe: (listener: () => void) => () => void;
 }
 
-/** The source's current value; `initial` until the first read answers. */
 export const useLiveValue = <A>(source: LiveSource<A>, initial: A): A => {
   const [value, setValue] = useState(initial);
   useEffect(() => {
     let latest = 0;
     const read = () => {
-      const sequence = ++latest;
+      const seq = ++latest;
       void Effect.runPromise(source.all).then((next) => {
-        if (sequence === latest) setValue(next);
+        if (seq === latest) setValue(next);
       });
     };
     read();
-    const unsubscribe = source.subscribe(read);
+    const unsub = source.subscribe(read);
     return () => {
       latest += 1;
-      unsubscribe();
+      unsub();
     };
   }, [source]);
   return value;
@@ -35,21 +29,20 @@ export const useLiveValue = <A>(source: LiveSource<A>, initial: A): A => {
 
 const NO_ROWS: ReadonlyArray<never> = [];
 
-/** A repository's rows, merged across shards and kept current. Empty until the first read answers. */
 export const useRepositoryRows = <Row>(
   repository: LiveSource<ReadonlyArray<Row>>,
 ): ReadonlyArray<Row> => useLiveValue(repository, NO_ROWS);
 
-/** Whether the store is hydrated; `false` until the first read answers. */
 export const useHydrated = <
   S extends CoreSchema,
   R extends ScopeRegistry<keyof S & string>,
 >(
   store: ShardStore<S, R>,
-): boolean => {
-  const source = useMemo(
-    () => ({ all: store.hydrated, subscribe: store.subscribeHydration }),
-    [store],
+): boolean =>
+  useLiveValue(
+    useMemo(
+      () => ({ all: store.hydrated, subscribe: store.subscribeHydration }),
+      [store],
+    ),
+    false,
   );
-  return useLiveValue(source, false);
-};

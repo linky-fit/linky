@@ -1,20 +1,9 @@
 import type { Owner, OwnerId, ShardOwner, SqliteBoolean } from "@evolu/common";
 import { Effect, Schema } from "effect";
 
-/**
- * The storage port the shard store runs on. It mirrors what Evolu offers and
- * nothing more: rows partitioned by owner, column-level writes keyed by
- * `(ownerId, id)`, owners opted into sync, and per-owner history usage. The
- * port decides nothing; every shard rule lives in the store.
- *
- * Contract: every read reflects earlier `mutate` calls immediately, even when
- * the underlying database commits later. The store chains writes and reads
- * within one operation and caches only the pointer rows, which it loads again
- * after `subscribe` reports a pointer change and once the app owner's
- * `isOwnerSynced` turns true.
- */
+type Eff<A, E = never> = Effect.Effect<A, E>;
+type RO<T> = ReadonlyArray<T>;
 
-/** Evolu adds these to every row. `createdAt`/`updatedAt` are ISO strings. */
 export interface SystemColumns {
   readonly ownerId: OwnerId;
   readonly createdAt: string;
@@ -25,196 +14,162 @@ export interface SystemColumns {
 export type Columns = { readonly id: string } & Readonly<
   Record<string, unknown>
 >;
-
 export type DbSchema = Readonly<Record<string, Columns>>;
-
-/**
- * A row as read back. Evolu types every non-id column as nullable, because a
- * row can arrive column by column from sync; readers validate what they need.
- */
 export type Row<C extends Columns> = { readonly id: C["id"] } & {
   readonly [K in Exclude<keyof C, "id">]: C[K] | null;
 } & SystemColumns;
-
 type NullableKeys<C> = {
   [K in keyof C]: null extends C[K] ? K : never;
 }[keyof C];
-
-/** A full row for insert: nullable columns may be omitted (sparse payloads). */
 export type WriteRow<C extends Columns> = { readonly id: C["id"] } & {
   readonly [K in Exclude<keyof C, NullableKeys<C> | "id">]: C[K];
 } & { readonly [K in NullableKeys<C>]?: C[K] };
-
 export type Patch<C extends Columns> = {
   readonly [K in Exclude<keyof C, "id">]?: C[K];
 };
-
 export interface OwnerUsage {
-  /** Mutations in the owner's history. */
   readonly mutations: number;
-  /** Bytes of column values in the owner's history (`valueBytes`); a relay-quota estimate. */
   readonly bytes: number;
 }
-
 const utf8 = new TextEncoder();
-
-/** A column value's bytes as `ownerUsage` counts them: UTF-8 for text, the decimal text of a number. */
-export const valueBytes = (value: unknown): number => {
-  if (value === null || value === undefined) return 0;
-  return typeof value === "string"
-    ? utf8.encode(value).length
-    : String(value).length;
-};
+export const valueBytes = (v: unknown): number =>
+  v == null
+    ? 0
+    : typeof v === "string"
+      ? utf8.encode(v).length
+      : String(v).length;
 
 export interface Mutation {
   readonly kind: "upsert" | "update";
   readonly table: string;
-  /** With its write key, which Evolu needs to sign the change. */
   readonly owner: Owner;
   readonly row: Columns & { readonly isDeleted?: boolean };
 }
-
 export interface CopiesWhereOptions {
-  /** Match on tombstoned rows too, not only on live ones. */
   readonly matchTombstones?: boolean;
 }
 
-/** `readCopiesWhere` over rows already read: every copy of each id with a matching row. */
-export const copiesMatching = <R extends Row<Columns>>(
-  rows: ReadonlyArray<R>,
+export const copiesMatching = <
+  R extends SystemColumns & { readonly id: string },
+>(
+  rows: RO<R>,
   column: string,
-  values: ReadonlyArray<string>,
+  values: RO<string>,
   { matchTombstones = false }: CopiesWhereOptions = {},
-): ReadonlyArray<R> => {
+): RO<R> => {
   const wanted = new Set<unknown>(values);
   const matched = new Set(
     rows
       .filter(
-        (row) =>
-          (matchTombstones || row.isDeleted !== 1) && wanted.has(row[column]),
+        (r) =>
+          (matchTombstones || r.isDeleted !== 1) &&
+          wanted.has(Reflect.get(r, column)),
       )
-      .map((row) => row.id),
+      .map((r) => r.id),
   );
-  return rows.filter((row) => matched.has(row.id));
+  return rows.filter((r) => matched.has(r.id));
 };
 
-// SQLite sorts null first and compares text by code unit, as `String` and `<` do here.
-const sortKey = (value: unknown): string =>
-  value === null || value === undefined ? "" : String(value);
-
-/** `YYYY-MM-DDTHH:MM:SS`: rows created within one second tie and fall to `thenBy`. */
-const createdSecond = (row: Pick<SystemColumns, "createdAt">): string =>
-  row.createdAt.slice(0, 19);
-
-/** `readOldest` over rows already read and filtered by owner. */
-export const oldestPerValue = <R extends SystemColumns>(
-  rows: ReadonlyArray<R>,
-  column: keyof R & string,
-  values: ReadonlyArray<string>,
-  thenBy: keyof R & string,
-): ReadonlyArray<R> => {
+export const oldestPerValue = <
+  R extends SystemColumns & { readonly id: string },
+>(
+  rows: RO<R>,
+  column: string,
+  values: RO<string>,
+  thenBy: string,
+): RO<R> => {
   const wanted = new Set<unknown>(values);
   const oldest = new Map<unknown, R>();
-  const isOlder = (row: R, than: R): boolean =>
-    createdSecond(row) < createdSecond(than) ||
-    (createdSecond(row) === createdSecond(than) &&
-      sortKey(row[thenBy]) < sortKey(than[thenBy]));
-  for (const row of rows) {
-    const current = oldest.get(row[column]);
+  const key = (v: unknown) => (v == null ? "" : String(v));
+  for (const r of rows) {
+    const cv: unknown = Reflect.get(r, column);
+    if (!wanted.has(cv)) continue;
+    const cur = oldest.get(cv);
+    const rs = r.createdAt.slice(0, 19);
+    const cs = cur?.createdAt.slice(0, 19);
     if (
-      wanted.has(row[column]) &&
-      (current === undefined || isOlder(row, current))
+      !cur ||
+      rs < cs! ||
+      (rs === cs && key(Reflect.get(r, thenBy)) < key(Reflect.get(cur, thenBy)))
     )
-      oldest.set(row[column], row);
+      oldest.set(cv, r);
   }
   return [...oldest.values()];
 };
 
+export const derivedReads = <S extends DbSchema>(
+  readTable: ShardDb<S>["readTable"],
+): Pick<ShardDb<S>, "readCopies" | "readCopiesWhere" | "readOldest"> => ({
+  readCopies: (t, ids) => {
+    if (ids.length === 0) return Effect.succeed([]);
+    const wanted = new Set<string>(ids);
+    return Effect.map(readTable(t), (rows) =>
+      rows.filter((r) => wanted.has(r.id)),
+    );
+  },
+  readCopiesWhere: (t, c, vals, o) =>
+    vals.length === 0
+      ? Effect.succeed([])
+      : Effect.map(readTable(t), (rows) => copiesMatching(rows, c, vals, o)),
+  readOldest: (t, c, vals, ownerIds, by) => {
+    if (vals.length === 0 || ownerIds.length === 0) return Effect.succeed([]);
+    const owners = new Set(ownerIds);
+    return Effect.map(readTable(t), (rows) =>
+      oldestPerValue(
+        rows.filter((r) => owners.has(r.ownerId)),
+        c,
+        vals,
+        by,
+      ),
+    );
+  },
+});
+
 export class ShardDbError extends Schema.TaggedError<ShardDbError>()(
   "ShardDbError",
-  { table: Schema.String, message: Schema.String },
+  {
+    table: Schema.String,
+    message: Schema.String,
+  },
 ) {}
 
 export interface ShardDb<S extends DbSchema> {
-  /** Every row of the table across all owners, tombstones included. */
-  readonly readTable: <T extends keyof S & string>(
-    table: T,
-  ) => Effect.Effect<ReadonlyArray<Row<S[T]>>>;
-  /** Every owner's copy of the rows with these ids, tombstones included. */
+  readonly readTable: <T extends keyof S & string>(t: T) => Eff<RO<Row<S[T]>>>;
   readonly readCopies: <T extends keyof S & string>(
-    table: T,
-    ids: ReadonlyArray<string>,
-  ) => Effect.Effect<ReadonlyArray<Row<S[T]>>>;
-  /**
-   * Every owner's copy, tombstones included, of each id that has a live row
-   * (any row with `matchTombstones`) whose `column` holds one of `values`.
-   * All copies of a matched id come back, so a repository's own merge rule
-   * still sees every copy.
-   */
+    t: T,
+    ids: RO<string>,
+  ) => Eff<RO<Row<S[T]>>>;
   readonly readCopiesWhere: <T extends keyof S & string>(
-    table: T,
-    column: keyof S[T] & string,
-    values: ReadonlyArray<string>,
-    options?: CopiesWhereOptions,
-  ) => Effect.Effect<ReadonlyArray<Row<S[T]>>>;
-  /**
-   * For each of `values`, the earliest created row among `ownerIds` whose
-   * `column` holds it, tombstones included, compared by whole seconds with
-   * ties going to the lowest `thenBy`; a value no row holds is absent.
-   */
+    t: T,
+    col: keyof S[T] & string,
+    vals: RO<string>,
+    opts?: CopiesWhereOptions,
+  ) => Eff<RO<Row<S[T]>>>;
   readonly readOldest: <T extends keyof S & string>(
-    table: T,
-    column: keyof S[T] & string,
-    values: ReadonlyArray<string>,
-    ownerIds: ReadonlyArray<OwnerId>,
+    t: T,
+    col: keyof S[T] & string,
+    vals: RO<string>,
+    ownerIds: RO<OwnerId>,
     thenBy: keyof S[T] & string,
-  ) => Effect.Effect<ReadonlyArray<Row<S[T]>>>;
-  /**
-   * Per id, the highest number `column` ever held among `ownerIds`, read from
-   * the change history, so a value a later write replaced still counts; ids
-   * that never held a number are absent.
-   */
+  ) => Eff<RO<Row<S[T]>>>;
   readonly readHighest: <T extends keyof S & string>(
-    table: T,
-    column: keyof S[T] & string,
-    ownerIds: ReadonlyArray<OwnerId>,
-  ) => Effect.Effect<ReadonlyMap<string, number>>;
-  /**
-   * Column-level writes, applied all-or-nothing as one transaction; an
-   * `update` of an unknown `(ownerId, id)` creates a row.
-   */
-  readonly mutate: (
-    mutations: ReadonlyArray<Mutation>,
-  ) => Effect.Effect<void, ShardDbError>;
-  /** Fires after any change to the table, local or synced. */
-  readonly subscribe: (
-    table: keyof S & string,
-    listener: () => void,
-  ) => () => void;
-  /** Fires after a change to what `readCopiesWhere` with these arguments returns. */
+    t: T,
+    col: keyof S[T] & string,
+    ownerIds: RO<OwnerId>,
+  ) => Eff<ReadonlyMap<string, number>>;
+  readonly mutate: (mutations: RO<Mutation>) => Eff<void, ShardDbError>;
+  readonly subscribe: (table: keyof S & string, fn: () => void) => () => void;
   readonly subscribeWhere: <T extends keyof S & string>(
-    table: T,
-    column: keyof S[T] & string,
-    values: ReadonlyArray<string>,
-    listener: () => void,
-    options?: CopiesWhereOptions,
+    t: T,
+    col: keyof S[T] & string,
+    vals: RO<string>,
+    fn: () => void,
+    opts?: CopiesWhereOptions,
   ) => () => void;
-  /** Opts the owner into sync; returns the unuse function. */
   readonly useOwner: (owner: Owner) => () => void;
-  /**
-   * Whether the owner finished a sync round with a relay since the database
-   * opened, and `readTable` already returns what that round brought.
-   */
   readonly isOwnerSynced: (ownerId: OwnerId) => boolean;
-  /** Fires after more owners finished their sync round. */
-  readonly subscribeOwnerSync: (listener: () => void) => () => void;
-  readonly ownerUsage: (ownerId: OwnerId) => Effect.Effect<OwnerUsage>;
-  /** Deletes the shard owner's local rows and history and stops syncing it. */
-  readonly deleteOwner: (
-    owner: ShardOwner,
-  ) => Effect.Effect<void, ShardDbError>;
-  /** Fires when an owner is deleted locally, in this tab or another. */
-  readonly onOwnerDeleted?: (
-    listener: (ownerId: OwnerId) => void,
-  ) => () => void;
+  readonly subscribeOwnerSync: (fn: () => void) => () => void;
+  readonly ownerUsage: (ownerId: OwnerId) => Eff<OwnerUsage>;
+  readonly deleteOwner: (owner: ShardOwner) => Eff<void, ShardDbError>;
+  readonly onOwnerDeleted?: (fn: (ownerId: OwnerId) => void) => () => void;
 }

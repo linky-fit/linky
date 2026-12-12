@@ -1,30 +1,26 @@
 import {
-  platformIndependentEslintConfig,
-  restrictedSyntax,
+  platformIndependentEslintConfig as base,
+  restrictedSyntax as syn,
 } from "@linky-fit/config/eslint";
 import { defineConfig } from "eslint/config";
 
-const clockMessage =
+const message =
   "The package never reads a clock; take `nowSec` as an argument.";
-
+const dateCtor = {
+  selector: "NewExpression[callee.name='Date'][arguments.length=0]",
+  message,
+};
 export default defineConfig([
-  ...platformIndependentEslintConfig,
+  ...base,
   {
     files: ["src/**/*.ts"],
     ignores: ["**/*.test.ts"],
     rules: {
       "no-restricted-properties": [
         "error",
-        { object: "Date", property: "now", message: clockMessage },
+        { object: "Date", property: "now", message },
       ],
-      "no-restricted-syntax": [
-        "error",
-        ...restrictedSyntax,
-        {
-          selector: "NewExpression[callee.name='Date'][arguments.length=0]",
-          message: clockMessage,
-        },
-      ],
+      "no-restricted-syntax": ["error", ...syn, dateCtor],
     },
   },
 ]);
