@@ -7,21 +7,15 @@ import {
 } from "@linky-fit/linkstr";
 import { recipientOf } from "@linky-fit/linkstr/testing";
 import { Layer } from "effect";
-import { linkstrCommands } from "./commands";
-import { linkstrConfigAtom } from "./config";
-import { AtomRegistry } from "./index";
-import { configWith, fakeTransport, makeIdentity } from "./testing";
-import type { PublishedEvent } from "./testing";
+import { AtomRegistry, linkstrCommands, linkstrConfigAtom } from "./index";
+import {
+  configWith,
+  fakeTransport,
+  makeIdentity,
+  type PublishedEvent,
+} from "./testing";
 
-const alice = makeIdentity();
-const bob = makeIdentity();
-const carol = makeIdentity();
-
-/** Lets a rebuilt runtime run anything it would re-run on its own; callers assert that nothing happened, so this cannot poll. */
-const settleRebuild = async (registry: AtomRegistry.AtomRegistry) => {
-  await linkstrCommands(registry).fetchOwnMuteList();
-  await new Promise((resolve) => setTimeout(resolve, 50));
-};
+const [alice, bob, carol] = [makeIdentity(), makeIdentity(), makeIdentity()];
 
 describe("linkstrCommands", () => {
   it("sends nothing under a new key after an identity switch", async () => {
@@ -47,11 +41,10 @@ describe("linkstrCommands", () => {
     expect(published.map(recipientOf)).toContain(alice.pubkey);
 
     registry.set(linkstrConfigAtom, configWith(bob, transport));
-    await settleRebuild(registry);
+    await linkstrCommands(registry).fetchOwnMuteList();
+    await new Promise((resolve) => setTimeout(resolve, 50));
 
-    expect(published.filter((event) => event.pubkey === bob.pubkey)).toEqual(
-      [],
-    );
+    expect(published.filter((e) => e.pubkey === bob.pubkey)).toEqual([]);
     expect(published.map(recipientOf)).not.toContain(bob.pubkey);
   });
 });
