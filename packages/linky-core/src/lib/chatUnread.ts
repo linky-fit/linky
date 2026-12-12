@@ -1,111 +1,71 @@
-interface ConversationReadMessage {
-  createdAtSec: number;
-  direction: "in" | "out";
-}
-
-export interface ConversationReadTimes {
+type ReadMsg = { createdAtSec: number; direction: "in" | "out" };
+type Times = {
   newestAnyAtSec: number;
   newestIncomingAtSec: number;
   newestOutgoingAtSec: number;
-}
-
-const toPositiveSec = (value: number | null | undefined): number => {
-  const parsed = value ?? 0;
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 };
-
-const emptyTimes = (): ConversationReadTimes => ({
+const pos = (v: number | null | undefined) =>
+  v && Number.isFinite(v) && v > 0 ? v : 0;
+const add = (t: Times, m: ReadMsg) => {
+  const s = pos(m.createdAtSec);
+  if (!s) return;
+  if (s > t.newestAnyAtSec) t.newestAnyAtSec = s;
+  if (m.direction === "in") {
+    if (s > t.newestIncomingAtSec) t.newestIncomingAtSec = s;
+  } else if (s > t.newestOutgoingAtSec) t.newestOutgoingAtSec = s;
+};
+const zero = (): Times => ({
   newestAnyAtSec: 0,
   newestIncomingAtSec: 0,
   newestOutgoingAtSec: 0,
 });
-
-const addMessageToTimes = (
-  times: ConversationReadTimes,
-  message: ConversationReadMessage,
-): void => {
-  const atSec = toPositiveSec(message.createdAtSec);
-  if (atSec === 0) return;
-  if (atSec > times.newestAnyAtSec) times.newestAnyAtSec = atSec;
-  if (message.direction === "in") {
-    if (atSec > times.newestIncomingAtSec) times.newestIncomingAtSec = atSec;
-  } else if (atSec > times.newestOutgoingAtSec) {
-    times.newestOutgoingAtSec = atSec;
-  }
-};
-
 export const summarizeConversationReadTimes = (
-  messages: readonly ConversationReadMessage[],
-): ConversationReadTimes => {
-  const times = emptyTimes();
-  for (const message of messages) addMessageToTimes(times, message);
-  return times;
+  msgs: readonly ReadMsg[],
+): Times => {
+  const t = zero();
+  for (const m of msgs) add(t, m);
+  return t;
 };
-
-// Without a cursor (pre-upgrade or unknown contacts) a conversation counts as
-// read only when the last word is ours.
-export const isConversationUnread = (
-  times: ConversationReadTimes,
-  lastSeenAtSec: number | null,
-): boolean => {
-  if (times.newestIncomingAtSec === 0) return false;
-  const cursor = toPositiveSec(lastSeenAtSec);
-  if (cursor > 0) return times.newestIncomingAtSec > cursor;
-  if (times.newestOutgoingAtSec === 0) return true;
-  return times.newestIncomingAtSec > times.newestOutgoingAtSec;
+const isUnread = (t: Times, lastSeen: number | null): boolean => {
+  if (!t.newestIncomingAtSec) return false;
+  const c = pos(lastSeen);
+  return c > 0
+    ? t.newestIncomingAtSec > c
+    : !t.newestOutgoingAtSec || t.newestIncomingAtSec > t.newestOutgoingAtSec;
 };
-
 export const resolveChatLastSeenAdvance = (
-  times: ConversationReadTimes,
-  lastSeenAtSec: number | null,
-): number | null => {
-  if (!isConversationUnread(times, lastSeenAtSec)) return null;
-  const target = times.newestAnyAtSec;
-  return target > toPositiveSec(lastSeenAtSec) ? target : null;
-};
-
-// Messages up to `visibleSinceSec` count as read: their chat's read cursor may
-// sit in a forgotten shard, while reading anything newer would have written
-// the cursor into a shard this device sees.
+  t: Times,
+  lastSeen: number | null,
+): number | null =>
+  isUnread(t, lastSeen) && t.newestAnyAtSec > pos(lastSeen)
+    ? t.newestAnyAtSec
+    : null;
 export const collectUnreadNewestIncomingByContactId = (
-  messages: readonly (ConversationReadMessage & { contactId: string })[],
-  lastSeenAtSecByContactId: ReadonlyMap<string, number>,
+  msgs: readonly (ReadMsg & { contactId: string })[],
+  lastSeen: ReadonlyMap<string, number>,
   visibleSinceSec: number | null,
 ): Map<string, number> => {
-  const timesByContactId = new Map<string, ConversationReadTimes>();
-  for (const message of messages) {
-    const contactId = message.contactId.trim();
-    if (!contactId) continue;
-    if (message.createdAtSec <= (visibleSinceSec ?? 0)) continue;
-    let times = timesByContactId.get(contactId);
-    if (!times) {
-      times = emptyTimes();
-      timesByContactId.set(contactId, times);
-    }
-    addMessageToTimes(times, message);
+  const byC = new Map<string, Times>();
+  for (const m of msgs) {
+    const cid = m.contactId.trim();
+    if (!cid || m.createdAtSec <= (visibleSinceSec ?? 0)) continue;
+    let t = byC.get(cid);
+    if (!t) byC.set(cid, (t = zero()));
+    add(t, m);
   }
-
-  const unreadByContactId = new Map<string, number>();
-  for (const [contactId, times] of timesByContactId) {
-    const lastSeenAtSec = lastSeenAtSecByContactId.get(contactId) ?? null;
-    if (isConversationUnread(times, lastSeenAtSec)) {
-      unreadByContactId.set(contactId, times.newestIncomingAtSec);
-    }
-  }
-  return unreadByContactId;
+  const out = new Map<string, number>();
+  for (const [cid, t] of byC)
+    if (isUnread(t, lastSeen.get(cid) ?? null))
+      out.set(cid, t.newestIncomingAtSec);
+  return out;
 };
-
-/** Deleted contacts with an unread incoming message newer than the deletion. */
 export const contactsToRestore = <
   C extends { id: string; archivedAtSec: number | null },
 >(
   contacts: readonly C[],
-  unreadByContactId: ReadonlyMap<string, number>,
+  unread: ReadonlyMap<string, number>,
 ): C[] =>
-  contacts.filter((contact) => {
-    const archivedAtSec = toPositiveSec(contact.archivedAtSec);
-    return (
-      archivedAtSec > 0 &&
-      (unreadByContactId.get(contact.id.trim()) ?? 0) > archivedAtSec
-    );
+  contacts.filter((c) => {
+    const arch = pos(c.archivedAtSec);
+    return arch > 0 && (unread.get(c.id.trim()) ?? 0) > arch;
   });

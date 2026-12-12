@@ -1,63 +1,43 @@
 import type { ContactId } from "@linky-fit/linksync";
-
-/** A saved contact as the manual pay field matches it. */
-export interface ManualPayContact {
+interface ManualPayContact {
   id: ContactId;
   lnAddress?: string | null;
   name?: string | null;
   npub?: string | null;
 }
-
-const scanLikePrefix =
+const SCAN_PREFIX =
   /^(lnbc|lntb|lnbcrt|lnurl|cashu|creq|npub|nprofile|nevent|note|nostr)/i;
-const linkyAliasPattern = /^[a-z0-9._-]+$/i;
-
-export const normalizeSearch = (value: string | null | undefined): string =>
-  (value ?? "").trim().toLocaleLowerCase();
-
-const getLightningLocalPart = (
-  value: string | null | undefined,
-): string | null => {
-  const normalized = (value ?? "").trim();
-  const at = normalized.indexOf("@");
-  if (at <= 0) return null;
-  return normalized.slice(0, at);
-};
-
+export const normalizeSearch = (v: string | null | undefined): string =>
+  (v ?? "").trim().toLocaleLowerCase();
 export const shouldTryLinkyAlias = (raw: string): boolean => {
-  const value = raw.trim();
-  if (!value) return false;
-  if (value.includes("@") || value.includes(":") || value.includes("/")) {
-    return false;
-  }
-  if (scanLikePrefix.test(value)) return false;
-  return linkyAliasPattern.test(value);
+  const v = raw.trim();
+  return (
+    Boolean(v) &&
+    !/[@:/]/.test(v) &&
+    !SCAN_PREFIX.test(v) &&
+    /^[a-z0-9._-]+$/i.test(v)
+  );
 };
-
-export const contactSearchFields = (contact: ManualPayContact): string[] => {
-  const lnAddress = (contact.lnAddress ?? "").trim();
-  const lnLocal = getLightningLocalPart(lnAddress);
+export const contactSearchFields = (c: ManualPayContact): string[] => {
+  const ln = (c.lnAddress ?? "").trim();
+  const at = ln.indexOf("@");
   return [
-    (contact.name ?? "").trim(),
-    lnAddress,
-    (lnLocal ?? "").trim(),
-    (contact.npub ?? "").trim(),
-  ].filter((field) => field.length > 0);
+    (c.name ?? "").trim(),
+    ln,
+    at > 0 ? ln.slice(0, at) : "",
+    (c.npub ?? "").trim(),
+  ].filter(Boolean);
 };
-
-// A typed name or npub picks the contact; a lightning address is paid as itself.
 export const findExactContact = (
   contacts: readonly ManualPayContact[],
   query: string,
 ): ManualPayContact | null => {
   const needle = normalizeSearch(query);
-  if (!needle) return null;
-
-  return (
-    contacts.find((contact) =>
-      [contact.name, contact.npub].some(
-        (field) => normalizeSearch(field) === needle,
-      ),
-    ) ?? null
-  );
+  return needle
+    ? (contacts.find(
+        (c) =>
+          normalizeSearch(c.name) === needle ||
+          normalizeSearch(c.npub) === needle,
+      ) ?? null)
+    : null;
 };

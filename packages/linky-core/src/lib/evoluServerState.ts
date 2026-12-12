@@ -2,7 +2,6 @@ import type {
   ConnectionState,
   EvoluSyncState,
 } from "../utils/connectionStatus";
-
 interface DeriveEvoluServerStateOptions {
   evoluHasError: boolean;
   isOffline: boolean;
@@ -10,7 +9,6 @@ interface DeriveEvoluServerStateOptions {
   /** The app owner the store syncs; null before the session has one. */
   syncOwnerId: string | null;
 }
-
 export function deriveEvoluServerState({
   evoluHasError,
   isOffline,

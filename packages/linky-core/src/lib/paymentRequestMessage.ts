@@ -1,142 +1,71 @@
-import { parseP2pkPubkey, type P2pkPubkey } from "@linky-fit/linkshu";
-import { decodeNprofile, type Pubkey, type RelayUrl } from "@linky-fit/linkstr";
-import {
-  decodePaymentRequest,
-  decodePaymentRequestPayload,
-  encodeNostrPaymentRequest,
-  type PaymentRequestId,
-} from "@linky-fit/linkshu/payment-request";
-import { trimString } from "../utils/validation";
-
-export interface CashuPaymentRequestMessageInfo {
-  /** Sats asked for; null when the payer picks the amount. */
-  amount: number | null;
-  description: string | null;
-  encodedRequest: string;
-  /** Mints the payee accepts; empty means any mint. */
-  mintUrls: string[];
-  /** The payee also takes other mints, preferring `mintUrls` (`mp`). */
-  mintsAdvisory: boolean;
-  /** Sats the payer adds when paying from a mint outside `mintUrls` (`mf`). */
-  outsideMintFee: number;
-  /** The first transport Linky can use, in the request's order of preference. */
-  preferredTransport: "nostr" | "post" | null;
-  /** P2PK key the proofs must be locked to (NUT-10); null for bearer proofs. */
-  lockTo: P2pkPubkey | null;
-  /** NUT-18 `i`, echoed as the payment payload's `id`; not a Nostr event id. */
-  requestId: PaymentRequestId | null;
-  transportNprofile: string | null;
-  transportPostUrl: string | null;
-  transportPubkeyHex: Pubkey | null;
-  /** Relay hints of the nostr transport's nprofile. */
-  transportRelays: RelayUrl[];
-  unit: "sat";
-}
-
-const LINKY_PAYMENT_REQUEST_DECLINE_PREFIX = "linky:req-decline:v1";
-
-export const buildCashuPaymentRequestMessage = encodeNostrPaymentRequest;
-
-/** A transport naming no NIPs is taken to speak NIP-17, like Linky's own requests. */
-const acceptsNip17 = (tags: ReadonlyArray<ReadonlyArray<string>>) => {
-  const nips = tags
-    .filter(([key]) => key === "n")
-    .flatMap(([, ...values]) => values);
+import { parseP2pkPubkey } from "@linky-fit/linkshu";
+import * as PR from "@linky-fit/linkshu/payment-request";
+import { decodeNprofile } from "@linky-fit/linkstr";
+import { trimString as tr } from "../utils/validation";
+const DECLINE = "linky:req-decline:v1";
+export const buildCashuPaymentRequestMessage = PR.encodeNostrPaymentRequest;
+const hasNip17 = (tags: ReadonlyArray<ReadonlyArray<string>>) => {
+  const nips = tags.filter(([k]) => k === "n").flatMap(([, ...v]) => v);
   return nips.length === 0 || nips.includes("17");
 };
-
-/**
- * A NUT-18 request Linky can pay: sat, a positive amount or none, and at most
- * a plain P2PK lock (`lockTo` takes one key and no extra conditions). Linky
- * cannot build `nutroot` outputs, so a request asking for them is refused.
- */
-export const parseCashuPaymentRequestMessage = (
-  value: string,
-): CashuPaymentRequestMessageInfo | null => {
-  const decoded = decodePaymentRequest(value);
-  if (decoded === null || decoded.nutroot) return null;
-  if (
-    decoded.amount !== null &&
-    (!Number.isFinite(decoded.amount) || decoded.amount <= 0)
-  ) {
+export const parseCashuPaymentRequestMessage = (value: string) => {
+  const d = PR.decodePaymentRequest(value);
+  if (!d || d.nutroot || (d.unit ?? "sat") !== "sat") return null;
+  if (d.amount !== null && (!Number.isFinite(d.amount) || d.amount <= 0))
     return null;
-  }
-  if ((decoded.unit ?? "sat") !== "sat") return null;
   const lockTo =
-    decoded.lock === null
+    d.lock === null
       ? null
-      : decoded.lock.kind === "P2PK" && decoded.lock.tags.length === 0
-        ? parseP2pkPubkey(decoded.lock.data)
+      : d.lock.kind === "P2PK" && d.lock.tags.length === 0
+        ? parseP2pkPubkey(d.lock.data)
         : undefined;
-  if (lockTo === undefined || (decoded.lock !== null && lockTo === null)) {
-    return null;
-  }
-
-  const nostrTransport =
-    decoded.transports.find(
-      (transport) =>
-        transport.type === "nostr" &&
-        acceptsNip17(transport.tags) &&
-        decodeNprofile(transport.target) !== null,
+  if (lockTo === undefined || (d.lock !== null && lockTo === null)) return null;
+  const nt =
+    d.transports.find(
+      (t) =>
+        t.type === "nostr" &&
+        hasNip17(t.tags) &&
+        decodeNprofile(t.target) !== null,
     ) ?? null;
-  const nostrTarget = nostrTransport?.target ?? "";
-  const nprofile = nostrTarget ? decodeNprofile(nostrTarget) : null;
-  const postTransport =
-    decoded.transports.find((transport) => transport.type === "post") ?? null;
+  const np = nt ? decodeNprofile(nt.target) : null;
+  const pt = d.transports.find((t) => t.type === "post") ?? null;
   const preferredTransport =
-    decoded.transports.flatMap((transport) =>
-      transport === postTransport
-        ? ["post" as const]
-        : transport === nostrTransport
-          ? ["nostr" as const]
-          : [],
+    d.transports.flatMap((t) =>
+      t === pt ? ["post" as const] : t === nt ? ["nostr" as const] : [],
     )[0] ?? null;
-  // Linky's mints all melt over bolt11; any other method's support is unknown, so the dearest one is owed.
-  const outsideMintFee =
-    decoded.methods.find((method) => method.method === "bolt11")?.fee ??
-    Math.max(0, ...decoded.methods.map((method) => method.fee));
-
   return {
-    amount: decoded.amount === null ? null : Math.trunc(decoded.amount),
-    description: decoded.description,
-    encodedRequest: decoded.encoded,
+    amount: d.amount === null ? null : Math.trunc(d.amount),
+    description: d.description,
+    encodedRequest: d.encoded,
     lockTo,
-    mintUrls: [...decoded.mints],
-    mintsAdvisory: decoded.mintsAdvisory,
-    outsideMintFee,
+    mintUrls: [...d.mints],
+    mintsAdvisory: d.mintsAdvisory,
+    outsideMintFee:
+      d.methods.find((m) => m.method === "bolt11")?.fee ??
+      Math.max(0, ...d.methods.map((m) => m.fee)),
     preferredTransport,
-    requestId: decoded.id,
-    transportNprofile: nprofile ? nostrTarget : null,
-    transportPostUrl: postTransport ? postTransport.target : null,
-    transportPubkeyHex: nprofile?.pubkey ?? null,
-    transportRelays: nprofile ? [...nprofile.relays] : [],
-    unit: "sat",
+    requestId: d.id,
+    transportNprofile: np ? nt!.target : null,
+    transportPostUrl: pt?.target ?? null,
+    transportPubkeyHex: np?.pubkey ?? null,
+    transportRelays: np ? [...np.relays] : [],
+    unit: "sat" as const,
   };
 };
-
-/** The request a NUT-18 payment payload names; null for a bare token or text. */
+export type CashuPaymentRequestMessageInfo = NonNullable<
+  ReturnType<typeof parseCashuPaymentRequestMessage>
+>;
 export const paymentRequestIdOfPayment = (
-  content: string,
-): PaymentRequestId | null =>
-  decodePaymentRequestPayload(content)?.requestId ?? null;
-
-export const buildLinkyPaymentRequestDeclineMessage = (
-  requestRumorId: string,
-) => `${LINKY_PAYMENT_REQUEST_DECLINE_PREFIX}:${trimString(requestRumorId)}`;
-
+  c: string,
+): PR.PaymentRequestId | null =>
+  PR.decodePaymentRequestPayload(c)?.requestId ?? null;
+export const buildLinkyPaymentRequestDeclineMessage = (rid: string) =>
+  `${DECLINE}:${tr(rid)}`;
 export const parseLinkyPaymentRequestDeclineMessage = (
-  value: string,
+  v: string,
 ): { requestRumorId: string | null } | null => {
-  const normalized = trimString(value);
-  if (!normalized.startsWith(`${LINKY_PAYMENT_REQUEST_DECLINE_PREFIX}:`)) {
-    return null;
-  }
-
-  const requestRumorId = trimString(
-    normalized.slice(LINKY_PAYMENT_REQUEST_DECLINE_PREFIX.length + 1),
-  );
-
-  return {
-    requestRumorId: requestRumorId || null,
-  };
+  const n = tr(v);
+  return n.startsWith(`${DECLINE}:`)
+    ? { requestRumorId: tr(n.slice(DECLINE.length + 1)) || null }
+    : null;
 };

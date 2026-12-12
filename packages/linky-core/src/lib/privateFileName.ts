@@ -4,7 +4,6 @@ const EXT: Record<string, string> = {
   "image/webp": "webp",
   "application/pdf": "pdf",
 };
-
 export const sanitizeExportFileName = (
   fileName: string,
   extension: string,
@@ -25,7 +24,6 @@ export const sanitizeExportFileName = (
   ).slice(0, 120 - suffix.length);
   return stem ? `${stem}${suffix}` : null;
 };
-
 export const privateFileExportName = (
   type: string,
   fileName?: string,

@@ -1,75 +1,42 @@
-import type {
-  RecurringInterval,
-  RecurringIntervalUnit,
-  RecurringPaymentOrder,
-} from "@linky-fit/recurring-payment";
+import type * as RP from "@linky-fit/recurring-payment";
 import type { I18nKey, Translate } from "../i18n/index";
-
-const SINGLE_KEYS: Record<RecurringIntervalUnit, I18nKey> = {
-  hour: "recurringEveryHour",
-  day: "recurringEveryDay",
-  week: "recurringEveryWeek",
-  month: "recurringEveryMonth",
+const KEYS: Record<RP.RecurringIntervalUnit, readonly [I18nKey, I18nKey]> = {
+  hour: ["recurringEveryHour", "recurringEveryNHours"],
+  day: ["recurringEveryDay", "recurringEveryNDays"],
+  week: ["recurringEveryWeek", "recurringEveryNWeeks"],
+  month: ["recurringEveryMonth", "recurringEveryNMonths"],
 };
-
-const PLURAL_KEYS: Record<RecurringIntervalUnit, I18nKey> = {
-  hour: "recurringEveryNHours",
-  day: "recurringEveryNDays",
-  week: "recurringEveryNWeeks",
-  month: "recurringEveryNMonths",
-};
-
+const RUN = {
+  paid: "recurringRunPaid",
+  failed: "recurringRunFailed",
+  skipped: "recurringRunSkipped",
+} as const;
+const p2 = (n: number) => String(n).padStart(2, "0");
 export const describeRecurringInterval = (
-  interval: RecurringInterval,
+  i: RP.RecurringInterval,
   t: Translate,
 ): string =>
-  interval.count === 1
-    ? t(SINGLE_KEYS[interval.unit])
-    : t(PLURAL_KEYS[interval.unit]).replace("{count}", String(interval.count));
-
+  i.count === 1
+    ? t(KEYS[i.unit][0])
+    : t(KEYS[i.unit][1]).replace("{count}", String(i.count));
 export const recurringLastRunLabel = (
-  order: RecurringPaymentOrder,
+  o: RP.RecurringPaymentOrder,
   t: Translate,
-): string | null => {
-  switch (order.lastRunStatus) {
-    case "paid":
-      return t("recurringRunPaid");
-    case "failed":
-      return t("recurringRunFailed");
-    case "skipped":
-      return t("recurringRunSkipped");
-    case null:
-      return null;
-  }
+): string | null => (o.lastRunStatus ? t(RUN[o.lastRunStatus]) : null);
+export const epochToDateTimeLocal = (sec: number): string => {
+  const d = new Date(sec * 1000);
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
 };
-
-const pad2 = (value: number): string => String(value).padStart(2, "0");
-
-/** Epoch seconds → the local-time value a `datetime-local` input expects. */
-export const epochToDateTimeLocal = (epochSec: number): string => {
-  const date = new Date(epochSec * 1000);
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}T${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
-};
-
-/** `datetime-local` value (device local time) → epoch seconds, null if unparsable. */
-export const dateTimeLocalToEpoch = (value: string): number | null => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(
-    value.trim(),
+export const dateTimeLocalToEpoch = (v: string): number | null => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(
+    v.trim(),
   );
-  if (!match) return null;
-  const [, year, month, day, hour, minute, second] = match;
-  const date = new Date(
-    Number(year),
-    Number(month) - 1,
-    Number(day),
-    Number(hour),
-    Number(minute),
-    Number(second ?? "0"),
+  if (!m) return null;
+  const s = Math.floor(
+    new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0)).getTime() /
+      1000,
   );
-  const epochSec = Math.floor(date.getTime() / 1000);
-  return Number.isFinite(epochSec) ? epochSec : null;
+  return Number.isFinite(s) ? s : null;
 };
-
-/** Start of the next full hour, the default first run of a new order. */
-export const nextFullHourSec = (nowSec: number): number =>
-  (Math.floor(nowSec / 3600) + 1) * 3600;
+export const nextFullHourSec = (s: number): number =>
+  (Math.floor(s / 3600) + 1) * 3600;

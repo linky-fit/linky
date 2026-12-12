@@ -6,17 +6,14 @@ import {
   readRequestIdFromDetails,
   type TransactionItem,
 } from "./transactionHistory";
-
 export type HistoryEntry =
   | { readonly kind: "transaction"; readonly item: TransactionItem }
   | {
       readonly kind: "onchainTransfer";
       readonly transfer: OnchainTransferView;
     };
-
 export const historyEntryTime = (e: HistoryEntry): number =>
   e.kind === "transaction" ? e.item.createdAtSec : e.transfer.createdAtSec;
-
 export const withOnchainTransfers = (
   transactions: readonly TransactionItem[],
   transfers: readonly OnchainTransferView[],

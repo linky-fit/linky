@@ -1,5 +1,4 @@
 const MAX_TEXT_LENGTH = 1000;
-
 export const toContactText = (
   value: string | null | undefined,
 ): string | null => {
@@ -8,7 +7,6 @@ export const toContactText = (
     ? trimmed
     : null;
 };
-
 interface ContactTextFields {
   name?: string | null | undefined;
   npub?: string | null | undefined;
@@ -16,7 +14,6 @@ interface ContactTextFields {
   groupName?: string | null | undefined;
   groupNamesJson?: string | null | undefined;
 }
-
 export const toContactTextFields = (contact: ContactTextFields) => ({
   name: toContactText(contact.name),
   npub: toContactText(contact.npub),

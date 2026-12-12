@@ -1,105 +1,77 @@
 import type { SharedListing } from "@linky-fit/linkstr";
-
-interface MessageMentionContact {
+interface Contact {
   groupName: string | null;
   groupNames?: readonly string[];
   name: string;
   npub: string;
   statusNames: string[];
 }
-
 export interface MessageMentionListing {
   readonly authorName: string | null;
   readonly shared: SharedListing;
 }
-
-interface MessageMentionQuery {
-  end: number;
-  query: string;
-  start: number;
-}
-
+type Query = { end: number; query: string; start: number };
 export type MessageMentionSuggestion =
-  | { kind: "contact"; contact: MessageMentionContact }
-  | { kind: "group"; groupName: string; contacts: MessageMentionContact[] };
-
-const norm = (v: string): string => v.trim().toLocaleLowerCase();
-
+  | { kind: "contact"; contact: Contact }
+  | { kind: "group"; groupName: string; contacts: Contact[] };
+const norm = (v: string) => v.trim().toLocaleLowerCase();
 export const getMessageMentionQuery = (
-  value: string,
+  v: string,
   caret: number,
-): MessageMentionQuery | null => {
-  const end = Math.max(0, Math.min(caret, value.length));
-  const match = value.slice(0, end).match(/(?:^|\s)@([^\s@]*)$/u);
-  if (!match) return null;
-  const query = match[1] ?? "";
+): Query | null => {
+  const end = Math.max(0, Math.min(caret, v.length));
+  const m = v.slice(0, end).match(/(?:^|\s)@([^\s@]*)$/u);
+  if (!m) return null;
+  const query = m[1] ?? "";
   return { end, query, start: end - query.length - 1 };
 };
-
 export const getMessageMentionSuggestions = (
-  contacts: readonly MessageMentionContact[],
+  contacts: readonly Contact[],
   query: string,
-  groupExcludedNpub?: string | null,
+  excl?: string | null,
 ): MessageMentionSuggestion[] => {
   const q = norm(query);
-  const matches = (v: string) => !q || norm(v).includes(q);
-  const byGroup = new Map<string, MessageMentionContact[]>();
+  const ok = (v: string) => !q || norm(v).includes(q);
+  const groups = new Map<string, Contact[]>();
   for (const c of contacts) {
-    if (!c.npub || c.npub === groupExcludedNpub) continue;
+    if (!c.npub || c.npub === excl) continue;
     for (const raw of [...(c.groupNames ?? [c.groupName]), ...c.statusNames]) {
       const g = (raw ?? "").trim();
-      if (!g || !matches(g)) continue;
-      const list = byGroup.get(g) ?? [];
+      if (!g || !ok(g)) continue;
+      const list = groups.get(g) ?? [];
       if (!list.some((x) => x.npub === c.npub)) list.push(c);
-      byGroup.set(g, list);
+      groups.set(g, list);
     }
   }
-  return [
-    ...[...byGroup.entries()]
-      .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
-      .map(
-        ([groupName, list]): MessageMentionSuggestion => ({
-          kind: "group",
-          groupName,
-          contacts: list,
-        }),
-      ),
-    ...contacts
-      .filter((c) => c.name && c.npub && matches(c.name))
-      .map(
-        (contact): MessageMentionSuggestion => ({ kind: "contact", contact }),
-      ),
-  ].slice(0, 8);
+  const gItems: MessageMentionSuggestion[] = [...groups.entries()]
+    .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
+    .map(([groupName, list]) => ({ kind: "group", groupName, contacts: list }));
+  const cItems: MessageMentionSuggestion[] = contacts
+    .filter((c) => c.name && c.npub && ok(c.name))
+    .map((contact) => ({ kind: "contact", contact }));
+  return [...gItems, ...cItems].slice(0, 8);
 };
-
 export const getListingMentionSuggestions = (
   listings: readonly MessageMentionListing[],
   query: string,
-): MessageMentionListing[] => {
-  const q = norm(query);
-  return listings
-    .filter((l) => norm(l.shared.listing.title).includes(q))
+) =>
+  listings
+    .filter((l) => norm(l.shared.listing.title).includes(norm(query)))
     .slice(0, 3);
-};
-
-export const removeMessageMentionQuery = (
-  value: string,
-  m: MessageMentionQuery,
-): { caret: number; value: string } => ({
+export const removeMessageMentionQuery = (v: string, m: Query) => ({
   caret: m.start,
-  value: `${value.slice(0, m.start)}${value.slice(m.end)}`,
+  value: `${v.slice(0, m.start)}${v.slice(m.end)}`,
 });
-
 export const applyMessageMentionSuggestion = (
-  value: string,
-  m: MessageMentionQuery,
+  v: string,
+  m: Query,
   s: MessageMentionSuggestion,
-): { caret: number; value: string } => {
+) => {
   const npubs =
     s.kind === "contact" ? [s.contact.npub] : s.contacts.map((c) => c.npub);
   const rep = `${[...new Set(npubs)].join(" ")} `;
   return {
     caret: m.start + rep.length,
-    value: `${value.slice(0, m.start)}${rep}${value.slice(m.end)}`,
+    value: `${v.slice(0, m.start)}${rep}${v.slice(m.end)}`,
   };
 };

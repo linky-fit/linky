@@ -1,9 +1,7 @@
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
-
 export const BEACON_STATES = ["nearby", "buy", "sell"] as const;
 export type BeaconState = (typeof BEACON_STATES)[number];
-
 export const beaconEntry = (
   beaconKey: Uint8Array,
   slot: number,
@@ -16,7 +14,6 @@ export const beaconEntry = (
   const h = hmac(sha256, beaconKey, msg);
   return Uint8Array.of(h[0], h[1], BEACON_STATES.indexOf(state) ^ h[2]);
 };
-
 export const encodeBeaconPacket = ({
   nonce,
   entries,
@@ -24,7 +21,6 @@ export const encodeBeaconPacket = ({
   readonly nonce: number;
   readonly entries: ReadonlyArray<Uint8Array>;
 }) => Uint8Array.of(1, nonce, ...entries.flatMap((e) => [...e]));
-
 export const decodeBeaconPacket = (
   bytes: Uint8Array,
 ): {

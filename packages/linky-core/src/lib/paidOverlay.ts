@@ -1,23 +1,13 @@
-/** Which way the money went, so the paid overlay can show it at a glance. */
-export type PaidOverlayDirection = "in" | "out";
-
-/** `sending` while the payment is in flight, `done` once it settled. */
 export type PaidOverlayPhase = "sending" | "done";
-
-/** The other party, when known: their picture and name go on the overlay. */
 export interface PaidOverlayContact {
   name: string | null;
   npub: string | null;
 }
-
 export interface PaidOverlayDetails {
-  direction: PaidOverlayDirection;
-  /** Shown large under the headline; null when the amount is not known. */
+  direction: "in" | "out";
   amountSat?: number | null;
   contact?: PaidOverlayContact | null;
 }
-
-/** Trims a contact-like row down to what the overlay shows; null when nothing is known. */
 export const paidOverlayContact = (
   contact: { name?: unknown; npub?: unknown } | null | undefined,
 ): PaidOverlayContact | null => {

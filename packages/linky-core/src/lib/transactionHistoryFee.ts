@@ -1,5 +1,4 @@
 import { parseTokenText } from "@linky-fit/linkshu";
-
 const sumTokenAmounts = (tokens: readonly string[]): number | null => {
   let sum = 0;
   for (const token of tokens) {
@@ -9,7 +8,6 @@ const sumTokenAmounts = (tokens: readonly string[]): number | null => {
   }
   return sum;
 };
-
 export const calculateTransactionHistoryFee = ({
   amount,
   fallbackFee,

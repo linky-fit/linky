@@ -1,6 +1,6 @@
 import {
   ContactId,
-  type RecurringPaymentPatch as RepositoryPatch,
+  type RecurringPaymentPatch as RepoPatch,
 } from "@linky-fit/linksync";
 import {
   currentTimeZone,
@@ -8,52 +8,35 @@ import {
   type RecurringInterval,
   type RecurringPaymentPatch,
 } from "@linky-fit/recurring-payment";
-
 export interface RecurringPaymentInput {
   amount: RecurringAmount;
   contactId: string;
-  /** The next due time; also the anchor every later due time is counted from. */
   firstDueAtSec: number;
   interval: RecurringInterval;
-  /** Trimmed; null without one. */
   note: string | null;
 }
-
-/**
- * The schedule, amount and note columns a form writes, without an empty
- * note; the due time goes into `progress` through a patch.
- */
 export const recurringPaymentColumns = (
-  input: RecurringPaymentInput,
+  i: RecurringPaymentInput,
   contactId: ContactId,
 ) => ({
-  ...(input.note === null ? {} : { note: input.note }),
+  ...(i.note === null ? {} : { note: i.note }),
   contactId,
-  amount: input.amount.amount,
-  unit: input.amount.unit,
-  intervalUnit: input.interval.unit,
-  intervalCount: input.interval.count,
-  anchorAtSec: input.firstDueAtSec,
+  amount: i.amount.amount,
+  unit: i.amount.unit,
+  intervalUnit: i.interval.unit,
+  intervalCount: i.interval.count,
+  anchorAtSec: i.firstDueAtSec,
   timeZone: currentTimeZone(),
 });
-
 export const readContactId = (contactId: string): ContactId | null => {
-  const decoded = ContactId.fromUnknown(contactId);
-  return decoded.ok ? decoded.value : null;
+  const d = ContactId.fromUnknown(contactId);
+  return d.ok ? d.value : null;
 };
-
-/** Maps a package patch for the repository. */
 export const recurringPaymentUpdate = (
-  patch: RecurringPaymentPatch,
-): RepositoryPatch => ({
-  ...(patch.lastRunAtSec !== undefined
-    ? { lastRunAtSec: patch.lastRunAtSec }
-    : {}),
-  ...(patch.lastRunStatus !== undefined
-    ? { lastRunStatus: patch.lastRunStatus }
-    : {}),
-  ...(patch.pausedAtSec !== undefined
-    ? { pausedAtSec: patch.pausedAtSec }
-    : {}),
-  ...(patch.progress !== undefined ? { progress: patch.progress } : {}),
+  p: RecurringPaymentPatch,
+): RepoPatch => ({
+  ...(p.lastRunAtSec !== undefined ? { lastRunAtSec: p.lastRunAtSec } : {}),
+  ...(p.lastRunStatus !== undefined ? { lastRunStatus: p.lastRunStatus } : {}),
+  ...(p.pausedAtSec !== undefined ? { pausedAtSec: p.pausedAtSec } : {}),
+  ...(p.progress !== undefined ? { progress: p.progress } : {}),
 });

@@ -1,50 +1,32 @@
-import type {
-  ChatMessageDeleted,
-  ChatMessageReceived,
-  MessageBody,
-  OwnChatMessageConfirmed,
-  OwnChatMessageDeletionConfirmed,
-} from "@linky-fit/linkstr";
+import type * as LSTR from "@linky-fit/linkstr";
 import { reportAppLog } from "../inspector/appLog";
-import type {
-  AppendLocalNostrMessage,
-  LocalNostrMessage,
-  PaymentLogData,
-  UpdateLocalNostrMessage,
-} from "../types/appTypes";
-import { trimString } from "../utils/validation";
+import type * as T from "../types/appTypes";
+import { trimString as tr } from "../utils/validation";
 import { buildUnknownContactId, normalizePubkeyHex } from "./contactIdentity";
-import {
-  carriesPayment,
-  DELETED_MESSAGE_CONTENT,
-  isDeletedMessage,
-} from "./deletedMessage";
-import { parseCashuPaymentRequestMessage } from "./paymentRequestMessage";
+import * as DM from "./deletedMessage";
+import { parseCashuPaymentRequestMessage as parseReq } from "./paymentRequestMessage";
 import { privateImageMessageContent } from "./privateImageMessage";
 import { allWrites, FOR_NOW, NO_WRITE, type WriteOutcome } from "./storeWrite";
-
-const contentFromBody = (body: MessageBody): string =>
-  body._tag === "TextBody"
-    ? body.text
-    : body._tag === "TokenBody"
-      ? body.token
-      : privateImageMessageContent(body.image);
-
+const bodyText = (b: LSTR.MessageBody) =>
+  b._tag === "TextBody"
+    ? b.text
+    : b._tag === "TokenBody"
+      ? b.token
+      : privateImageMessageContent(b.image);
 export interface ChatInboxContext {
-  appendLocalNostrMessage: AppendLocalNostrMessage;
+  appendLocalNostrMessage: T.AppendLocalNostrMessage;
   identitySinceSec: number | null;
   isBlockedPubkey: (pubkey: string) => boolean;
-  logPayStep: (step: string, data?: PaymentLogData) => void;
-  messages: readonly LocalNostrMessage[];
+  logPayStep: (step: string, data?: T.PaymentLogData) => void;
+  messages: readonly T.LocalNostrMessage[];
   markLocalNostrMessageDeleted: (
-    message: LocalNostrMessage,
+    m: T.LocalNostrMessage,
   ) => Promise<WriteOutcome>;
   resolveContactId: (peerPubkey: string) => string | null;
-  updateLocalNostrMessage: UpdateLocalNostrMessage;
+  updateLocalNostrMessage: T.UpdateLocalNostrMessage;
   writtenOf: (messageId: string) => Promise<WriteOutcome>;
   visibleSinceSec: number | null;
 }
-
 export interface InsertedChatMessage {
   contactId: string;
   content: string;
@@ -52,247 +34,203 @@ export interface InsertedChatMessage {
   messageId: string;
   peerPubkey: string;
 }
-
 const NONE = { inserted: null, written: NO_WRITE };
 const LATER = { inserted: null, written: FOR_NOW };
-const updated = (written: Promise<WriteOutcome>) => ({
-  inserted: null,
-  written,
-});
-
-const isIncomingFrom = (
-  m: LocalNostrMessage,
-  contactId: string,
-  peerPubkey: string,
-): boolean =>
-  trimString(m.direction) === "in" &&
-  (trimString(m.contactId) === contactId ||
-    normalizePubkeyHex(m.pubkey) === peerPubkey);
-
+const upd = (written: Promise<WriteOutcome>) => ({ inserted: null, written });
+const isInFrom = (m: T.LocalNostrMessage, cid: string, pk: string) =>
+  tr(m.direction) === "in" &&
+  (tr(m.contactId) === cid || normalizePubkeyHex(m.pubkey) === pk);
 export const applyChatMessageReceived = (
-  event: ChatMessageReceived,
+  ev: LSTR.ChatMessageReceived,
   ctx: ChatInboxContext,
 ): { inserted: InsertedChatMessage | null; written: Promise<WriteOutcome> } => {
-  if (ctx.isBlockedPubkey(event.from)) return LATER;
-  if (ctx.identitySinceSec !== null && event.sentAt < ctx.identitySinceSec)
+  if (ctx.isBlockedPubkey(ev.from)) return LATER;
+  if (ctx.identitySinceSec !== null && ev.sentAt < ctx.identitySinceSec)
     return NONE;
-  if (ctx.visibleSinceSec !== null && event.sentAt < ctx.visibleSinceSec)
+  if (ctx.visibleSinceSec !== null && ev.sentAt < ctx.visibleSinceSec)
     return LATER;
-  const contactId =
-    ctx.resolveContactId(event.from) ?? buildUnknownContactId(event.from);
-  if (!contactId) return NONE;
-
-  const content = contentFromBody(event.body);
-  const scoped = ctx.messages.filter((m) =>
-    isIncomingFrom(m, contactId, event.from),
-  );
-
-  if (event.editOf !== null) {
-    const editOf = event.editOf;
-    const target = scoped.find(
-      (m) =>
-        trimString(m.rumorId) === editOf ||
-        trimString(m.editedFromId) === editOf,
+  const cid = ctx.resolveContactId(ev.from) ?? buildUnknownContactId(ev.from);
+  if (!cid) return NONE;
+  const content = bodyText(ev.body);
+  const scoped = ctx.messages.filter((m) => isInFrom(m, cid, ev.from));
+  if (ev.editOf !== null) {
+    const eo = ev.editOf;
+    const tgt = scoped.find(
+      (m) => tr(m.rumorId) === eo || tr(m.editedFromId) === eo,
     );
     if (
-      parseCashuPaymentRequestMessage(content) ||
-      (target &&
-        parseCashuPaymentRequestMessage(
-          target.originalContent || target.content,
-        ))
+      parseReq(content) ||
+      (tgt && parseReq(tgt.originalContent || tgt.content))
     ) {
       reportAppLog({
         tag: "paymentRequest.editRejected",
         summary: "Ignored an edit to an immutable payment request",
-        links: { rumor: event.messageId, message: editOf },
+        links: { rumor: ev.messageId, message: eo },
         payload: null,
       });
       return NONE;
     }
-    if (target) {
-      if (isDeletedMessage(target)) return NONE;
-      if (target.isEdited && (target.editedAtSec ?? 0) >= event.sentAt)
-        return updated(ctx.writtenOf(trimString(target.id)));
-      const targetId = trimString(target.id);
-      if (!targetId) return NONE;
-      return updated(
-        ctx.updateLocalNostrMessage(targetId, {
-          content,
-          status: "sent",
-          pubkey: event.from,
-          rumorId: editOf,
-          isEdited: true,
-          editedAtSec: event.sentAt,
-          editedFromId: editOf,
-          originalContent:
-            trimString(target.originalContent) || target.content || null,
-        }),
-      );
+    if (tgt) {
+      if (DM.isDeletedMessage(tgt)) return NONE;
+      const tid = tr(tgt.id);
+      if (tgt.isEdited && (tgt.editedAtSec ?? 0) >= ev.sentAt)
+        return upd(ctx.writtenOf(tid));
+      return tid
+        ? upd(
+            ctx.updateLocalNostrMessage(tid, {
+              content,
+              status: "sent",
+              pubkey: ev.from,
+              rumorId: eo,
+              isEdited: true,
+              editedAtSec: ev.sentAt,
+              editedFromId: eo,
+              originalContent: tr(tgt.originalContent) || tgt.content || null,
+            }),
+          )
+        : NONE;
     }
   } else {
-    const edited = scoped.find(
-      (m) => trimString(m.editedFromId) === event.messageId,
-    );
-    if (edited && parseCashuPaymentRequestMessage(content)) {
-      return updated(
-        ctx.updateLocalNostrMessage(edited.id, {
+    const ed = scoped.find((m) => tr(m.editedFromId) === ev.messageId);
+    if (ed && parseReq(content))
+      return upd(
+        ctx.updateLocalNostrMessage(ed.id, {
           content,
           originalContent: null,
           isEdited: false,
           editedAtSec: null,
           editedFromId: null,
-          createdAtSec: event.sentAt,
-          rumorId: event.messageId,
-          wrapId: event.messageId,
-          pubkey: event.from,
+          createdAtSec: ev.sentAt,
+          rumorId: ev.messageId,
+          wrapId: ev.messageId,
+          pubkey: ev.from,
         }),
       );
-    }
-    if (edited) {
-      const id = trimString(edited.id);
-      return !trimString(edited.originalContent) &&
-        !isDeletedMessage(edited) &&
-        id
-        ? updated(ctx.updateLocalNostrMessage(id, { originalContent: content }))
+    if (ed) {
+      const id = tr(ed.id);
+      return !tr(ed.originalContent) && !DM.isDeletedMessage(ed) && id
+        ? upd(ctx.updateLocalNostrMessage(id, { originalContent: content }))
         : NONE;
     }
   }
-
-  const stableRumorId = event.editOf ?? event.messageId;
-  const existing = scoped.find(
+  const rumorId = ev.editOf ?? ev.messageId;
+  const cur = scoped.find(
     (m) =>
-      trimString(m.rumorId) === stableRumorId ||
-      (event.clientId !== null && m.clientId === event.clientId),
+      tr(m.rumorId) === rumorId ||
+      (ev.clientId !== null && m.clientId === ev.clientId),
   );
-  if (existing) {
-    const id = trimString(existing.id);
-    return (existing.status ?? "sent") === "pending"
-      ? updated(ctx.updateLocalNostrMessage(id, { status: "sent" }))
-      : updated(ctx.writtenOf(id));
+  if (cur) {
+    const id = tr(cur.id);
+    return (cur.status ?? "sent") === "pending"
+      ? upd(ctx.updateLocalNostrMessage(id, { status: "sent" }))
+      : upd(ctx.writtenOf(id));
   }
-
-  const appended = ctx.appendLocalNostrMessage({
-    contactId,
+  const app = ctx.appendLocalNostrMessage({
+    contactId: cid,
     direction: "in",
     content,
-    wrapId: event.messageId,
-    rumorId: stableRumorId,
-    pubkey: event.from,
-    createdAtSec: event.sentAt,
+    wrapId: ev.messageId,
+    rumorId,
+    pubkey: ev.from,
+    createdAtSec: ev.sentAt,
     status: "sent",
-    ...(event.clientId !== null ? { clientId: event.clientId } : {}),
-    ...(event.replyTo !== null ? { replyToId: event.replyTo } : {}),
-    ...(event.root !== null ? { rootMessageId: event.root } : {}),
-    ...(event.editOf !== null
-      ? {
-          isEdited: true,
-          editedAtSec: event.sentAt,
-          editedFromId: event.editOf,
-        }
+    ...(ev.clientId !== null ? { clientId: ev.clientId } : {}),
+    ...(ev.replyTo !== null ? { replyToId: ev.replyTo } : {}),
+    ...(ev.root !== null ? { rootMessageId: ev.root } : {}),
+    ...(ev.editOf !== null
+      ? { isEdited: true, editedAtSec: ev.sentAt, editedFromId: ev.editOf }
       : {}),
   });
-  return appended.id
+  return app.id
     ? {
         inserted: {
-          contactId,
+          contactId: cid,
           content,
-          createdAtSec: event.sentAt,
-          messageId: appended.id,
-          peerPubkey: event.from,
+          createdAtSec: ev.sentAt,
+          messageId: app.id,
+          peerPubkey: ev.from,
         },
-        written: appended.written,
+        written: app.written,
       }
     : NONE;
 };
-
 export const applyOwnChatMessageConfirmed = (
-  event: OwnChatMessageConfirmed,
+  ev: LSTR.OwnChatMessageConfirmed,
   ctx: ChatInboxContext,
 ): Promise<WriteOutcome> => {
-  if (ctx.identitySinceSec !== null && event.sentAt < ctx.identitySinceSec)
+  if (ctx.identitySinceSec !== null && ev.sentAt < ctx.identitySinceSec)
     return NO_WRITE;
-  const outgoing = ctx.messages.filter(
-    (m) => trimString(m.direction) === "out",
-  );
+  const out = ctx.messages.filter((m) => tr(m.direction) === "out");
   const row =
-    (event.clientId !== null
-      ? outgoing.find((m) => trimString(m.clientId) === event.clientId)
-      : undefined) ??
-    outgoing.find((m) => trimString(m.rumorId) === event.messageId);
+    (ev.clientId !== null
+      ? out.find((m) => tr(m.clientId) === ev.clientId)
+      : undefined) ?? out.find((m) => tr(m.rumorId) === ev.messageId);
   if (!row) return FOR_NOW;
   if ((row.status ?? "sent") !== "pending") return NO_WRITE;
-  const written = ctx.updateLocalNostrMessage(trimString(row.id), {
+  const w = ctx.updateLocalNostrMessage(tr(row.id), {
     status: "sent",
-    ...(trimString(row.rumorId)
-      ? {}
-      : { rumorId: event.editOf ?? event.messageId }),
+    ...(tr(row.rumorId) ? {} : { rumorId: ev.editOf ?? ev.messageId }),
   });
   ctx.logPayStep("message-ack", {
-    contactId: trimString(row.contactId),
-    clientId: event.clientId,
-    rumorId: event.messageId,
+    contactId: tr(row.contactId),
+    clientId: ev.clientId,
+    rumorId: ev.messageId,
   });
-  return written;
+  return w;
 };
-
 export const applyChatMessageDeletion = (
-  event: ChatMessageDeleted | OwnChatMessageDeletionConfirmed,
+  ev: LSTR.ChatMessageDeleted | LSTR.OwnChatMessageDeletionConfirmed,
   ctx: ChatInboxContext,
 ): Promise<WriteOutcome> => {
-  const byPeer = event._tag === "ChatMessageDeleted";
-  const peer = byPeer ? event.from : event.to;
+  const byPeer = ev._tag === "ChatMessageDeleted";
+  const peer = byPeer ? ev.from : ev.to;
   if (byPeer && ctx.isBlockedPubkey(peer)) return FOR_NOW;
-  if (ctx.identitySinceSec !== null && event.sentAt < ctx.identitySinceSec)
+  if (ctx.identitySinceSec !== null && ev.sentAt < ctx.identitySinceSec)
     return NO_WRITE;
-  const contactId = ctx.resolveContactId(peer) ?? buildUnknownContactId(peer);
-  if (!contactId) return NO_WRITE;
-
+  const cid = ctx.resolveContactId(peer) ?? buildUnknownContactId(peer);
+  if (!cid) return NO_WRITE;
   const matches = ctx.messages.filter(
     (m) =>
-      (trimString(m.contactId) === contactId ||
-        isIncomingFrom(m, contactId, peer)) &&
-      (trimString(m.rumorId) === event.deleteOf ||
-        trimString(m.editedFromId) === event.deleteOf),
+      (tr(m.contactId) === cid || isInFrom(m, cid, peer)) &&
+      (tr(m.rumorId) === ev.deleteOf || tr(m.editedFromId) === ev.deleteOf),
   );
   if (!matches.length) {
-    if (!byPeer) return FOR_NOW;
-    if (ctx.visibleSinceSec !== null && event.sentAt < ctx.visibleSinceSec)
+    if (
+      !byPeer ||
+      (ctx.visibleSinceSec !== null && ev.sentAt < ctx.visibleSinceSec)
+    )
       return FOR_NOW;
     reportAppLog({
       tag: "messages.deletedBeforeArrival",
       summary:
         "Kept a placeholder for a message the peer deleted before it arrived",
-      links: {
-        rumor: event.deletionId,
-        message: event.deleteOf,
-        pubkey: event.from,
-      },
+      links: { rumor: ev.deletionId, message: ev.deleteOf, pubkey: ev.from },
       payload: null,
     });
     return ctx.appendLocalNostrMessage({
-      contactId,
+      contactId: cid,
       direction: "in",
-      content: DELETED_MESSAGE_CONTENT,
-      wrapId: event.deleteOf,
-      rumorId: event.deleteOf,
-      pubkey: event.from,
-      createdAtSec: event.sentAt,
-      deletedAtSec: event.sentAt,
+      content: DM.DELETED_MESSAGE_CONTENT,
+      wrapId: ev.deleteOf,
+      rumorId: ev.deleteOf,
+      pubkey: ev.from,
+      createdAtSec: ev.sentAt,
+      deletedAtSec: ev.sentAt,
       status: "sent",
     }).written;
   }
-  const targets = matches.filter(
-    (m) => !isDeletedMessage(m) && !carriesPayment(m.content),
+  const tgts = matches.filter(
+    (m) => !DM.isDeletedMessage(m) && !DM.carriesPayment(m.content),
   );
-  if (!targets.length)
-    return allWrites(matches.map((m) => ctx.writtenOf(trimString(m.id))));
+  if (!tgts.length)
+    return allWrites(matches.map((m) => ctx.writtenOf(tr(m.id))));
   reportAppLog({
     tag: byPeer ? "messages.deletedByPeer" : "messages.deletionConfirmed",
     summary: byPeer
       ? "Replaced a message the peer deleted with a placeholder"
       : "Replaced a message deleted from another device with a placeholder",
-    links: { rumor: event.deletionId, message: event.deleteOf, pubkey: peer },
-    payload: { deleted: targets.length },
+    links: { rumor: ev.deletionId, message: ev.deleteOf, pubkey: peer },
+    payload: { deleted: tgts.length },
   });
-  return allWrites(targets.map((m) => ctx.markLocalNostrMessageDeleted(m)));
+  return allWrites(tgts.map((m) => ctx.markLocalNostrMessageDeleted(m)));
 };

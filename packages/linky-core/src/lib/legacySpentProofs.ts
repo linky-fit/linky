@@ -1,14 +1,11 @@
 import type { CashuProofId, OwnerId } from "@linky-fit/linksync";
-
 interface ProofState {
   readonly id: CashuProofId;
   readonly state: string | null;
 }
-
 interface LegacyProofState extends ProofState {
   readonly ownerId: OwnerId;
 }
-
 export const legacyProofsToMarkSpent = <T extends LegacyProofState>(
   legacy: ReadonlyArray<T>,
   shardCopies: ReadonlyArray<ProofState>,

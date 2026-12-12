@@ -4,7 +4,6 @@ import {
   parseCashuPaymentRequestMessage,
   type CashuPaymentRequestMessageInfo,
 } from "./paymentRequestMessage";
-
 export const isCurrentChatPaymentRequest = (
   reviewed: LocalNostrMessage,
   request: CashuPaymentRequestMessageInfo,

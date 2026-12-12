@@ -1,100 +1,60 @@
 import type { OutboxRef, OutboxResult } from "@linky-fit/linkstr";
 import { diag } from "../diagnostics/diagnosticsLog";
-import type {
-  UpdateLocalNostrMessage,
-  UpdateLocalNostrReaction,
-} from "../types/appTypes";
-
-type ParsedOutboxRef =
-  | { id: string; kind: "deletion" }
-  | { id: string; kind: "message" }
-  | { id: string; kind: "reaction" };
-
-const parseOutboxRef = (ref: OutboxRef): ParsedOutboxRef | null => {
+import type * as T from "../types/appTypes";
+const parseRef = (ref: OutboxRef) => {
   for (const kind of ["deletion", "message", "reaction"] as const) {
-    const prefix = `${kind}:`;
-    if (!ref.startsWith(prefix)) continue;
-    const id = ref.slice(prefix.length).trim();
-    return id ? { id, kind } : null;
+    if (ref.startsWith(`${kind}:`)) {
+      const id = ref.slice(kind.length + 1).trim();
+      return id ? { id, kind } : null;
+    }
   }
   return null;
 };
-
-const messageJobFailedListeners = new Set<(messageRowId: string) => void>();
-
-/** Tells a sender that the outbox gave up on the job of a message row. */
-export const onMessageJobFailed = (
-  listener: (messageRowId: string) => void,
-): (() => void) => {
-  messageJobFailedListeners.add(listener);
-  return () => messageJobFailedListeners.delete(listener);
+const listeners = new Set<(id: string) => void>();
+export const onMessageJobFailed = (fn: (id: string) => void): (() => void) => {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
 };
-
-export interface OutboxFailureLog {
-  readonly detail: string;
-  readonly reason: string;
-  readonly ref: OutboxRef;
-}
-
-export interface OutboxResultTargets {
-  readonly updateLocalNostrMessage: UpdateLocalNostrMessage;
-  readonly updateLocalNostrReaction: UpdateLocalNostrReaction;
-  /** Records a job the outbox gave up on, e.g. in the push debug log. */
-  readonly logJobFailed?: ((failure: OutboxFailureLog) => void) | undefined;
-}
-
-/** Reconciles one outbox terminal into the local row its `ref` names. */
 export const applyOutboxResult = (
-  result: OutboxResult,
-  {
-    updateLocalNostrMessage,
-    updateLocalNostrReaction,
-    logJobFailed,
-  }: OutboxResultTargets,
+  res: OutboxResult,
+  deps: {
+    readonly updateLocalNostrMessage: T.UpdateLocalNostrMessage;
+    readonly updateLocalNostrReaction: T.UpdateLocalNostrReaction;
+    readonly logJobFailed?:
+      | ((f: {
+          readonly detail: string;
+          readonly reason: string;
+          readonly ref: OutboxRef;
+        }) => void)
+      | undefined;
+  },
 ): void => {
   diag("send.outboxResult", {
-    ref: result.ref,
-    result: result._tag,
-    receipt: result._tag === "OutboxJobSucceeded" ? result.receipt._tag : null,
-    reason: result._tag === "OutboxJobFailed" ? result.reason : null,
+    ref: res.ref,
+    result: res._tag,
+    receipt: res._tag === "OutboxJobSucceeded" ? res.receipt._tag : null,
+    reason: res._tag === "OutboxJobFailed" ? res.reason : null,
   });
-  const parsedRef = parseOutboxRef(result.ref);
-  if (!parsedRef) return;
-
-  if (result._tag === "OutboxJobFailed") {
-    logJobFailed?.({
-      detail: result.detail,
-      reason: result.reason,
-      ref: result.ref,
+  const p = parseRef(res.ref);
+  if (!p) return;
+  if (res._tag === "OutboxJobFailed") {
+    deps.logJobFailed?.({
+      detail: res.detail,
+      reason: res.reason,
+      ref: res.ref,
     });
-    if (parsedRef.kind === "message") {
-      for (const listener of messageJobFailedListeners) listener(parsedRef.id);
-    }
+    if (p.kind === "message") for (const l of listeners) l(p.id);
     return;
   }
-
-  const receipt = result.receipt;
-  switch (receipt._tag) {
-    case "ChatMessageReceipt":
-    case "MessageEditReceipt":
-      if (parsedRef.kind !== "message") return;
-      updateLocalNostrMessage(parsedRef.id, {
-        rumorId:
-          receipt._tag === "MessageEditReceipt"
-            ? receipt.editOf
-            : receipt.rumorId,
-        status: "sent",
-      });
-      return;
-    case "MessageDeletionReceipt":
-      // The row became a placeholder when the deletion was enqueued.
-      return;
-    case "ReactionReceipt":
-      if (parsedRef.kind !== "reaction") return;
-      updateLocalNostrReaction(parsedRef.id, {
-        status: "sent",
-        wrapId: receipt.rumorId,
-      });
-      return;
-  }
+  const r = res.receipt;
+  if (
+    (r._tag === "ChatMessageReceipt" || r._tag === "MessageEditReceipt") &&
+    p.kind === "message"
+  )
+    deps.updateLocalNostrMessage(p.id, {
+      rumorId: r._tag === "MessageEditReceipt" ? r.editOf : r.rumorId,
+      status: "sent",
+    });
+  else if (r._tag === "ReactionReceipt" && p.kind === "reaction")
+    deps.updateLocalNostrReaction(p.id, { status: "sent", wrapId: r.rumorId });
 };

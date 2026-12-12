@@ -1,93 +1,49 @@
-import {
-  isPubkey,
-  MuteListChange,
-  UnixSeconds,
-  type FetchedMuteList,
-  type Pubkey,
-} from "@linky-fit/linkstr";
+import * as LSTR from "@linky-fit/linkstr";
 import { Schema } from "effect";
-import { BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY } from "../utils/constants";
 import type { KeyValuePort } from "../platform/ports";
+import { BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY as BKEY } from "../utils/constants";
 import { readKvJson, writeKvJson } from "../utils/storage";
 import { nowSeconds } from "../utils/time";
-
-const muteListMergedKey = (pubkey: string): string =>
-  `linky.mute_list_merged.v1:${pubkey}`;
-
-/** Whether this device has merged the identity's mute list into its block list before. */
-export const hasMergedMuteList = (kv: KeyValuePort, pubkey: string): boolean =>
-  kv.getItem(muteListMergedKey(pubkey)) === "1";
-
-export const recordMuteListMerged = (kv: KeyValuePort, pubkey: string): void =>
-  kv.setItem(muteListMergedKey(pubkey), "1");
-
-const toPubkey = (value: string): Pubkey | null => {
-  const normalized = value.trim().toLowerCase();
-  return isPubkey(normalized) ? normalized : null;
+const mkey = (pk: string) => `linky.mute_list_merged.v1:${pk}`;
+export const hasMergedMuteList = (kv: KeyValuePort, pk: string): boolean =>
+  kv.getItem(mkey(pk)) === "1";
+export const recordMuteListMerged = (kv: KeyValuePort, pk: string): void =>
+  kv.setItem(mkey(pk), "1");
+const toPk = (v: string): LSTR.Pubkey | null => {
+  const n = v.trim().toLowerCase();
+  return LSTR.isPubkey(n) ? n : null;
 };
-
-export const readBlockList = (kv: KeyValuePort): ReadonlyArray<Pubkey> => [
+export const readBlockList = (kv: KeyValuePort): ReadonlyArray<LSTR.Pubkey> => [
   ...new Set(
-    readKvJson(
-      kv,
-      BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY,
-      Schema.Array(Schema.String),
-      [],
-    ).flatMap((entry) => toPubkey(entry) ?? []),
+    readKvJson(kv, BKEY, Schema.Array(Schema.String), []).flatMap(
+      (e) => toPk(e) ?? [],
+    ),
   ),
 ];
-
-export const isBlockedPubkey = (kv: KeyValuePort, pubkey: string): boolean => {
-  const normalized = toPubkey(pubkey);
-  return normalized !== null && readBlockList(kv).includes(normalized);
+export const isBlockedPubkey = (kv: KeyValuePort, pk: string): boolean => {
+  const n = toPk(pk);
+  return n !== null && readBlockList(kv).includes(n);
 };
-
-const blockListListeners = new Set<() => void>();
-
-/**
- * Calls `listener` after each write, in this tab or another, that changes the
- * block list; returns the unsubscribe.
- */
+const listeners = new Set<() => void>();
 export const subscribeBlockList = (
   kv: KeyValuePort,
-  listener: () => void,
+  fn: () => void,
 ): (() => void) => {
-  blockListListeners.add(listener);
-  const stopOtherTabs =
-    kv.onChangedElsewhere?.(BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY, listener) ??
-    (() => {});
+  listeners.add(fn);
+  const stop = kv.onChangedElsewhere?.(BKEY, fn) ?? (() => {});
   return () => {
-    blockListListeners.delete(listener);
-    stopOtherTabs();
+    listeners.delete(fn);
+    stop();
   };
 };
-
-const writeBlockList = (
-  kv: KeyValuePort,
-  blockList: ReadonlyArray<Pubkey>,
-): void => {
-  const previous = kv.getItem(BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY);
-  writeKvJson(kv, BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY, blockList);
-  if (kv.getItem(BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY) === previous) return;
-  for (const listener of blockListListeners) listener();
-};
-
-/**
- * A pubkey's newest block or unblock on this device; `at` is 0 for a block
- * older than these records, and `pending` marks a change made here that no
- * relay has confirmed yet.
- */
 export interface BlockChange {
   readonly blocked: boolean;
   readonly at: number;
   readonly pending?: boolean | undefined;
 }
-
-export type BlockChanges = ReadonlyMap<Pubkey, BlockChange>;
-
-const BLOCK_CHANGES_STORAGE_KEY = "linky.block_list_changes.v1";
-
-const StoredBlockChanges = Schema.Record(
+type Changes = ReadonlyMap<LSTR.Pubkey, BlockChange>;
+const CKEY = "linky.block_list_changes.v1";
+const Stored = Schema.Record(
   Schema.String,
   Schema.Struct({
     blocked: Schema.Boolean,
@@ -95,181 +51,116 @@ const StoredBlockChanges = Schema.Record(
     pending: Schema.optional(Schema.Boolean),
   }),
 );
-
-export const readBlockChanges = (kv: KeyValuePort): BlockChanges => {
-  const changes = new Map<Pubkey, BlockChange>();
-  const stored = readKvJson(
-    kv,
-    BLOCK_CHANGES_STORAGE_KEY,
-    StoredBlockChanges,
-    {},
-  );
-  for (const [key, change] of Object.entries(stored)) {
-    const pubkey = toPubkey(key);
-    if (pubkey) changes.set(pubkey, change);
+export const readBlockChanges = (kv: KeyValuePort): Changes => {
+  const m = new Map<LSTR.Pubkey, BlockChange>();
+  for (const [k, c] of Object.entries(readKvJson(kv, CKEY, Stored, {}))) {
+    const pk = toPk(k);
+    if (pk) m.set(pk, c);
   }
-  for (const pubkey of readBlockList(kv)) {
-    if (!changes.has(pubkey)) changes.set(pubkey, { blocked: true, at: 0 });
-  }
-  return changes;
+  for (const pk of readBlockList(kv))
+    if (!m.has(pk)) m.set(pk, { blocked: true, at: 0 });
+  return m;
 };
-
-const isBlockedIn = (changes: BlockChanges, pubkey: Pubkey): boolean =>
-  changes.get(pubkey)?.blocked ?? false;
-
-const writeBlockChanges = (kv: KeyValuePort, changes: BlockChanges): void => {
-  writeKvJson(kv, BLOCK_CHANGES_STORAGE_KEY, Object.fromEntries(changes));
-  writeBlockList(
+const isBlk = (m: Changes, pk: LSTR.Pubkey) => m.get(pk)?.blocked ?? false;
+const write = (kv: KeyValuePort, m: Changes): void => {
+  writeKvJson(kv, CKEY, Object.fromEntries(m));
+  const prev = kv.getItem(BKEY);
+  writeKvJson(
     kv,
-    [...changes.keys()].filter((pubkey) => isBlockedIn(changes, pubkey)),
+    BKEY,
+    [...m.keys()].filter((pk) => isBlk(m, pk)),
   );
+  if (kv.getItem(BKEY) !== prev) for (const l of listeners) l();
 };
-
-const changeBlock = (
-  kv: KeyValuePort,
-  pubkey: Pubkey,
-  blocked: boolean,
-): void => {
-  const changes = new Map(readBlockChanges(kv));
-  const previous = changes.get(pubkey);
-  if ((previous?.blocked ?? false) === blocked) return;
-  // Dated after the change it replaces, even on a clock that runs behind.
-  changes.set(pubkey, {
+const setBlk = (kv: KeyValuePort, pk: LSTR.Pubkey, blocked: boolean): void => {
+  const m = new Map(readBlockChanges(kv));
+  const prev = m.get(pk);
+  if ((prev?.blocked ?? false) === blocked) return;
+  m.set(pk, {
     blocked,
-    at: Math.max(nowSeconds(), (previous?.at ?? 0) + 1),
+    at: Math.max(nowSeconds(), (prev?.at ?? 0) + 1),
     pending: true,
   });
-  writeBlockChanges(kv, changes);
+  write(kv, m);
 };
-
-export const blockPubkey = (kv: KeyValuePort, pubkey: Pubkey): void =>
-  changeBlock(kv, pubkey, true);
-
-export const unblockPubkey = (kv: KeyValuePort, pubkey: Pubkey): void =>
-  changeBlock(kv, pubkey, false);
-
-/**
- * The changes a fetched list carries. A list without timed changes comes from
- * another client or an older Linky, so its `p` entries count as blocked when
- * it was signed; in a list with them, a `p` entry without one is a block older
- * than these records. Where a `p` entry and a timed change disagree, another
- * client edited the list, at the latest when it signed it.
- */
-const publishedChanges = (remote: FetchedMuteList): BlockChanges => {
-  const untimedAt = remote.changes.length === 0 ? remote.createdAt : 0;
-  const changes = new Map<Pubkey, BlockChange>();
-  for (const change of remote.changes) {
-    const listed = remote.pubkeys.includes(change.pubkey);
-    changes.set(
-      change.pubkey,
-      change.muted === listed
-        ? { blocked: change.muted, at: change.at }
-        : { blocked: listed, at: remote.createdAt },
+export const blockPubkey = (kv: KeyValuePort, pk: LSTR.Pubkey): void =>
+  setBlk(kv, pk, true);
+export const unblockPubkey = (kv: KeyValuePort, pk: LSTR.Pubkey): void =>
+  setBlk(kv, pk, false);
+const pubChanges = (rem: LSTR.FetchedMuteList): Changes => {
+  const untimed = rem.changes.length === 0 ? rem.createdAt : 0;
+  const m = new Map<LSTR.Pubkey, BlockChange>();
+  for (const c of rem.changes) {
+    const listed = rem.pubkeys.includes(c.pubkey);
+    m.set(
+      c.pubkey,
+      c.muted === listed
+        ? { blocked: c.muted, at: c.at }
+        : { blocked: listed, at: rem.createdAt },
     );
   }
-  for (const pubkey of remote.pubkeys) {
-    if (!changes.has(pubkey))
-      changes.set(pubkey, { blocked: true, at: untimedAt });
-  }
-  return changes;
+  for (const pk of rem.pubkeys)
+    if (!m.has(pk)) m.set(pk, { blocked: true, at: untimed });
+  return m;
 };
-
-export interface MuteListMerge {
-  readonly changes: BlockChanges;
-  readonly blockList: ReadonlyArray<Pubkey>;
-  readonly added: ReadonlyArray<Pubkey>;
-  readonly removed: ReadonlyArray<Pubkey>;
-  /** The merged changes differ from the published ones. */
-  readonly publish: boolean;
-}
-
-/**
- * Merges this device's changes with the published list's: per pubkey the
- * later change wins and a tie keeps the block, so lists published
- * concurrently on several devices lose nothing. A block still pending here
- * also beats a later-dated unblock, since a clock running ahead elsewhere
- * must not undo it. `remote` is null when every relay answered and none holds
- * a list.
- */
 export const mergeMuteList = (
-  local: BlockChanges,
-  remote: FetchedMuteList | null,
-): MuteListMerge => {
-  const published = remote === null ? new Map() : publishedChanges(remote);
+  local: Changes,
+  remote: LSTR.FetchedMuteList | null,
+) => {
+  const pub: Changes = remote === null ? new Map() : pubChanges(remote);
   const changes = new Map(local);
-  for (const [pubkey, change] of published) {
-    const mine = changes.get(pubkey);
-    if (mine?.pending && mine.blocked && !change.blocked) {
-      if (change.at >= mine.at)
-        changes.set(pubkey, { ...mine, at: change.at + 1 });
+  for (const [pk, c] of pub) {
+    const mine = changes.get(pk);
+    if (mine?.pending && mine.blocked && !c.blocked) {
+      if (c.at >= mine.at) changes.set(pk, { ...mine, at: c.at + 1 });
       continue;
     }
-    if (
-      !mine ||
-      change.at > mine.at ||
-      (change.at === mine.at && change.blocked)
-    )
-      changes.set(pubkey, change);
+    if (!mine || c.at > mine.at || (c.at === mine.at && c.blocked))
+      changes.set(pk, c);
   }
-  const blockList = [...changes.keys()].filter((pubkey) =>
-    isBlockedIn(changes, pubkey),
-  );
+  const blockList = [...changes.keys()].filter((pk) => isBlk(changes, pk));
   return {
     changes,
     blockList,
-    added: blockList.filter((pubkey) => !isBlockedIn(local, pubkey)),
+    added: blockList.filter((pk) => !isBlk(local, pk)),
     removed: [...local.keys()].filter(
-      (pubkey) => isBlockedIn(local, pubkey) && !isBlockedIn(changes, pubkey),
+      (pk) => isBlk(local, pk) && !isBlk(changes, pk),
     ),
     publish:
       remote === null
         ? changes.size > 0
-        : [...changes].some(([pubkey, change]) => {
-            const listed = published.get(pubkey);
-            return (
-              listed === undefined ||
-              listed.blocked !== change.blocked ||
-              listed.at !== change.at
-            );
+        : [...changes].some(([pk, c]) => {
+            const p = pub.get(pk);
+            return p === undefined || p.blocked !== c.blocked || p.at !== c.at;
           }),
   };
 };
-
-/** The timed changes to publish; a block from before these records has no time to share. */
 export const toMuteListChanges = (
-  changes: BlockChanges,
-): ReadonlyArray<MuteListChange> =>
-  [...changes].flatMap(([pubkey, change]) =>
-    change.at > 0
+  changes: Changes,
+): ReadonlyArray<LSTR.MuteListChange> =>
+  [...changes].flatMap(([pubkey, c]) =>
+    c.at > 0
       ? [
-          new MuteListChange({
+          new LSTR.MuteListChange({
             pubkey,
-            muted: change.blocked,
-            at: UnixSeconds.make(change.at),
+            muted: c.blocked,
+            at: LSTR.UnixSeconds.make(c.at),
           }),
         ]
       : [],
   );
-
-/**
- * Merges the mute list into the stored block changes; returns the merge. A
- * list that needs no publish holds every change, so none is pending anymore.
- */
 export const adoptMuteList = (
   kv: KeyValuePort,
-  remote: FetchedMuteList | null,
-): MuteListMerge => {
-  const merge = mergeMuteList(readBlockChanges(kv), remote);
-  writeBlockChanges(
+  remote: LSTR.FetchedMuteList | null,
+) => {
+  const m = mergeMuteList(readBlockChanges(kv), remote);
+  write(
     kv,
-    merge.publish
-      ? merge.changes
+    m.publish
+      ? m.changes
       : new Map(
-          [...merge.changes].map(([pubkey, { blocked, at }]) => [
-            pubkey,
-            { blocked, at },
-          ]),
+          [...m.changes].map(([pk, { blocked, at }]) => [pk, { blocked, at }]),
         ),
   );
-  return merge;
+  return m;
 };

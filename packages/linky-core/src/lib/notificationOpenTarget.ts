@@ -1,76 +1,48 @@
 import type { WrapInboxEvent } from "@linky-fit/linkstr";
-import { asNonEmptyString } from "../utils/validation";
-import { normalizePubkeyHex } from "./contactIdentity";
-import { unwrapNotificationOpenValue } from "./notificationOpen";
 import { readField } from "../utils/unknown";
-
-export interface NotificationOpenTarget {
-  outerEventId: string;
-  recipientPubkey: string;
-  senderPubkey: string | null;
-}
-
-/** The fragment parameter a notification click opens the app with: `#<route>?notificationOpen=<detail>`. */
+import { asNonEmptyString as ne } from "../utils/validation";
+import { normalizePubkeyHex as pk } from "./contactIdentity";
 export const NOTIFICATION_OPEN_HASH_PARAM = "notificationOpen";
-
-export const readNotificationOpenRoute = (value: unknown): string | null => {
-  const source = unwrapNotificationOpenValue(value);
-  if (typeof source === "string") {
-    const normalized = source.trim();
-    return normalized || null;
+const unwrap = (v: unknown): unknown => {
+  if (typeof v !== "string") return v;
+  const n = v.trim();
+  if (!n) return null;
+  if ((n[0] === "{" && n.endsWith("}")) || (n[0] === "[" && n.endsWith("]"))) {
+    try {
+      return JSON.parse(n);
+    } catch {
+      return n;
+    }
   }
-
-  const notification = unwrapNotificationOpenValue(
-    readField(source, "notification"),
-  );
-  const data = unwrapNotificationOpenValue(
-    readField(notification, "data") ?? readField(source, "data"),
-  );
-  const normalized = String(
-    readField(source, "route") ?? readField(data, "route") ?? "",
-  ).trim();
-  return normalized || null;
+  return n;
 };
-
-export const readNotificationOpenTarget = (
-  value: unknown,
-): NotificationOpenTarget | null => {
-  const source = unwrapNotificationOpenValue(value);
-  if (typeof source !== "object" || source === null) return null;
-
-  const outerEventId = String(readField(source, "outerEventId") ?? "").trim();
-  const recipientPubkey = normalizePubkeyHex(
-    asNonEmptyString(readField(source, "recipientPubkey")),
+export const readNotificationOpenRoute = (v: unknown): string | null => {
+  const s = unwrap(v);
+  if (typeof s === "string") return s.trim() || null;
+  const notif = unwrap(readField(s, "notification"));
+  const data = unwrap(readField(notif, "data") ?? readField(s, "data"));
+  return (
+    String(readField(s, "route") ?? readField(data, "route") ?? "").trim() ||
+    null
   );
-  const senderPubkey = normalizePubkeyHex(
-    asNonEmptyString(readField(source, "senderPubkey")),
-  );
-
+};
+export const readNotificationOpenTarget = (v: unknown) => {
+  const s = unwrap(v);
+  if (typeof s !== "object" || s === null) return null;
+  const outerEventId = String(readField(s, "outerEventId") ?? "").trim();
+  const recipientPubkey = pk(ne(readField(s, "recipientPubkey")));
   if (!outerEventId || !recipientPubkey) return null;
-
-  return { outerEventId, recipientPubkey, senderPubkey };
+  return {
+    outerEventId,
+    recipientPubkey,
+    senderPubkey: pk(ne(readField(s, "senderPubkey"))),
+  };
 };
-
-/** The other party of an inbox event, whose conversation a tapped notification opens. */
-export const inboxPeerPubkey = (event: WrapInboxEvent): string | null => {
-  switch (event._tag) {
-    case "ChatMessageReceived":
-    case "ChatMessageDeleted":
-    case "ReactionAdded":
-    case "ReactionRetracted":
-    case "PaymentNoticeReceived":
-    case "BankOfferSnapshotReceived":
-    case "SeenReceiptReceived":
-    case "AppMessageReceived":
-      return event.from;
-    case "OwnChatMessageConfirmed":
-    case "OwnChatMessageDeletionConfirmed":
-    case "OwnBankOfferSnapshotConfirmed":
-    case "OwnSeenReceiptConfirmed":
-      return event.to;
-    case "OwnReactionConfirmed":
-    case "OwnRetractionConfirmed":
-    case "WrapDropped":
-      return null;
-  }
-};
+export const inboxPeerPubkey = (e: WrapInboxEvent): string | null =>
+  e._tag === "OwnReactionConfirmed" ||
+  e._tag === "OwnRetractionConfirmed" ||
+  e._tag === "WrapDropped"
+    ? null
+    : "from" in e
+      ? e.from
+      : e.to;

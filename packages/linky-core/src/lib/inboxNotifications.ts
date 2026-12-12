@@ -1,28 +1,22 @@
-import {
-  encodeNpub,
-  parsePubkey,
-  type PaymentNoticeReceived,
-} from "@linky-fit/linkstr";
-import {
-  isTerminalBankPaymentOfferStatus,
-  type BankPaymentOffer,
-} from "@linky-fit/proxy-payment";
+import * as LSTR from "@linky-fit/linkstr";
+import * as PP from "@linky-fit/proxy-payment";
 import type { Translate } from "../i18n/index";
 import type { PushToastOptions } from "../state/shell/toasts";
-import type { LocalNostrMessage, RouteWithOptionalId } from "../types/appTypes";
+import type {
+  LocalNostrMessage,
+  RouteWithOptionalId as Route,
+} from "../types/appTypes";
 import { documentIsVisible } from "../utils/browserState";
 import { formatShortNpub } from "../utils/formatting";
-import { trimString } from "../utils/validation";
+import { trimString as tr } from "../utils/validation";
 import type { InsertedChatMessage } from "./chatInbox";
-import { formatChatMessagePreviewText } from "./chatMessageDisplay";
-import { extractCashuTokenFromText } from "./tokenText";
-
+import { formatChatMessagePreviewText as fmtPrev } from "./chatMessageDisplay";
+import { extractCashuTokenFromText as hasTok } from "./tokenText";
 export interface InboxContact {
   id: string;
   name: string | null;
   npub: string | null;
 }
-
 export interface InboxNotificationsContext {
   findContact: (pubkey: string) => InboxContact | null;
   formatDisplayedAmountText: (amountSat: number) => string;
@@ -32,172 +26,136 @@ export interface InboxNotificationsContext {
     tag?: string,
   ) => Promise<void>;
   messages: readonly LocalNostrMessage[];
-  onOpenInboxMessageToast: (params: {
+  onOpenInboxMessageToast: (p: {
     contactId: string;
     messageId?: string;
   }) => void;
   pushToast: (message: string, options?: PushToastOptions) => void;
-  route: RouteWithOptionalId;
+  route: Route;
   t: Translate;
   isAppVisible?: (() => boolean) | undefined;
 }
-
-const isOpenChat = (route: RouteWithOptionalId, contactId: string): boolean =>
-  route.kind === "chat" && Boolean(contactId) && (route.id ?? "") === contactId;
-
-const isOpenOffer = (route: RouteWithOptionalId, offerId: string): boolean =>
-  route.kind === "bankPaymentOffer" &&
-  Boolean(offerId) &&
-  (route.offerId ?? "") === offerId;
-
-const senderLabel = (
-  ctx: InboxNotificationsContext,
-  pubkey: string,
-): string => {
-  const c = ctx.findContact(pubkey);
-  const parsed = parsePubkey(pubkey);
+type Ctx = InboxNotificationsContext;
+const openChat = (r: Route, id: string) =>
+  r.kind === "chat" && Boolean(id) && (r.id ?? "") === id;
+const openOffer = (r: Route, id: string) =>
+  r.kind === "bankPaymentOffer" && Boolean(id) && (r.offerId ?? "") === id;
+const sender = (ctx: Ctx, pk: string) => {
+  const c = ctx.findContact(pk);
+  const p = LSTR.parsePubkey(pk);
   return (
     c?.name ??
-    formatShortNpub(c?.npub ?? (parsed ? encodeNpub(parsed) : pubkey)) ??
+    formatShortNpub(c?.npub ?? (p ? LSTR.encodeNpub(p) : pk)) ??
     ctx.t("unknownContactTitle")
   );
 };
-
-const notifTitle = (ctx: InboxNotificationsContext, pubkey: string): string => {
-  const c = ctx.findContact(pubkey);
+const title = (ctx: Ctx, pk: string) => {
+  const c = ctx.findContact(pk);
   return c?.name ?? (c ? ctx.t("appTitle") : ctx.t("unknownContactTitle"));
 };
-
+const toast = (ctx: Ctx, name: string, msg: string) =>
+  ctx
+    .t("chatIncomingMessageToast")
+    .replace("{name}", name)
+    .replace("{message}", msg);
 export const showVisibleToast = (
-  ctx: Pick<InboxNotificationsContext, "pushToast" | "isAppVisible">,
-  message: string,
-  options?: PushToastOptions,
+  ctx: Pick<Ctx, "pushToast" | "isAppVisible">,
+  msg: string,
+  opts?: PushToastOptions,
 ): void => {
   try {
     if (ctx.isAppVisible ? ctx.isAppVisible() : documentIsVisible()) {
-      if (options) ctx.pushToast(message, options);
-      else ctx.pushToast(message);
+      if (opts) ctx.pushToast(msg, opts);
+      else ctx.pushToast(msg);
     }
   } catch {
     // Non-browser environment.
   }
 };
-
-const toastMsg = (ctx: InboxNotificationsContext, name: string, msg: string) =>
-  ctx
-    .t("chatIncomingMessageToast")
-    .replace("{name}", name)
-    .replace("{message}", msg);
-
 export const notifyInsertedChatMessage = (
-  inserted: InsertedChatMessage,
-  ctx: InboxNotificationsContext,
+  ins: InsertedChatMessage,
+  ctx: Ctx,
 ): void => {
-  if (
-    extractCashuTokenFromText(inserted.content) !== null ||
-    isOpenChat(ctx.route, inserted.contactId)
-  )
+  if (hasTok(ins.content) !== null || openChat(ctx.route, ins.contactId))
     return;
-  const formatted = formatChatMessagePreviewText({
-    content: inserted.content,
+  const fmt = fmtPrev({
+    content: ins.content,
     direction: "in",
     formatDisplayedAmountText: ctx.formatDisplayedAmountText,
     t: ctx.t,
   });
-  const preview =
-    formatted.length > 80 ? `${formatted.slice(0, 80)}…` : formatted;
-  showVisibleToast(
-    ctx,
-    toastMsg(ctx, senderLabel(ctx, inserted.peerPubkey), preview),
-    {
-      onClick: () =>
-        ctx.onOpenInboxMessageToast({
-          contactId: inserted.contactId,
-          ...(inserted.messageId ? { messageId: inserted.messageId } : {}),
-        }),
-    },
-  );
+  const prev = fmt.length > 80 ? `${fmt.slice(0, 80)}…` : fmt;
+  showVisibleToast(ctx, toast(ctx, sender(ctx, ins.peerPubkey), prev), {
+    onClick: () =>
+      ctx.onOpenInboxMessageToast({
+        contactId: ins.contactId,
+        ...(ins.messageId ? { messageId: ins.messageId } : {}),
+      }),
+  });
   void ctx.maybeShowPwaNotification(
-    notifTitle(ctx, inserted.peerPubkey),
-    formatted,
-    `msg_${inserted.peerPubkey}`,
+    title(ctx, ins.peerPubkey),
+    fmt,
+    `msg_${ins.peerPubkey}`,
   );
 };
-
 export const handlePaymentNoticeReceived = (
-  event: PaymentNoticeReceived,
-  contactId: string,
+  ev: LSTR.PaymentNoticeReceived,
+  cid: string,
   delivery: "backfill" | "live",
-  ctx: InboxNotificationsContext,
+  ctx: Ctx,
 ): void => {
-  if (
-    delivery !== "live" ||
-    ctx.messages.some(
-      (m) =>
-        trimString(m.contactId) === contactId &&
-        trimString(m.direction) === "in" &&
-        Number.isFinite(m.createdAtSec) &&
-        Math.abs(m.createdAtSec - event.sentAt) <= 120 &&
-        extractCashuTokenFromText(m.content) !== null,
-    )
-  )
-    return;
-  const text = ctx.t(
-    event.context === "bank_payment_offer"
+  const dup = ctx.messages.some(
+    (m) =>
+      tr(m.contactId) === cid &&
+      tr(m.direction) === "in" &&
+      Number.isFinite(m.createdAtSec) &&
+      Math.abs(m.createdAtSec - ev.sentAt) <= 120 &&
+      hasTok(m.content) !== null,
+  );
+  if (delivery !== "live" || dup) return;
+  const txt = ctx.t(
+    ev.context === "bank_payment_offer"
       ? "notificationReceivedBankPaymentReimbursement"
       : "notificationReceivedMoney",
   );
-  if (
-    !isOpenChat(ctx.route, contactId) &&
-    !isOpenOffer(ctx.route, event.offerId ?? "")
-  )
-    showVisibleToast(ctx, toastMsg(ctx, senderLabel(ctx, event.from), text));
-  void ctx.maybeShowPwaNotification(
-    notifTitle(ctx, event.from),
-    text,
-    event.noticeId,
-  );
+  if (!openChat(ctx.route, cid) && !openOffer(ctx.route, ev.offerId ?? ""))
+    showVisibleToast(ctx, toast(ctx, sender(ctx, ev.from), txt));
+  void ctx.maybeShowPwaNotification(title(ctx, ev.from), txt, ev.noticeId);
 };
-
 export const notifyBankOfferSnapshot = (
-  offer: BankPaymentOffer,
-  scope: {
+  offer: PP.BankPaymentOffer,
+  sc: {
     contactId: string;
     delivery: "backfill" | "live";
     isOutgoing: boolean;
     isSelfAuthored: boolean;
     peerPubkey: string;
   },
-  ctx: InboxNotificationsContext,
+  ctx: Ctx,
 ): void => {
-  if (scope.delivery !== "live" || scope.isSelfAuthored) return;
-  const inactive =
-    !isOpenChat(ctx.route, scope.contactId) &&
-    !isOpenOffer(ctx.route, offer.offerId);
-  if (isTerminalBankPaymentOfferStatus(offer.status)) {
+  if (sc.delivery !== "live" || sc.isSelfAuthored) return;
+  const idle =
+    !openChat(ctx.route, sc.contactId) && !openOffer(ctx.route, offer.offerId);
+  if (PP.isTerminalBankPaymentOfferStatus(offer.status)) {
     const key =
-      inactive && offer.status === "accepted_by_other" && !scope.isOutgoing
+      idle && offer.status === "accepted_by_other" && !sc.isOutgoing
         ? "bankPaymentOfferAcceptedByOther"
-        : inactive && offer.status === "declined" && scope.isOutgoing
+        : idle && offer.status === "declined" && sc.isOutgoing
           ? "bankPaymentOfferDeclinedNotification"
           : null;
     if (!key) return;
-    const label = senderLabel(ctx, scope.peerPubkey);
-    const text = ctx.t(key);
-    showVisibleToast(ctx, toastMsg(ctx, label, text), {
-      onClick: () =>
-        ctx.onOpenInboxMessageToast({ contactId: scope.contactId }),
+    const lbl = sender(ctx, sc.peerPubkey);
+    const txt = ctx.t(key);
+    showVisibleToast(ctx, toast(ctx, lbl, txt), {
+      onClick: () => ctx.onOpenInboxMessageToast({ contactId: sc.contactId }),
     });
-    void ctx.maybeShowPwaNotification(label, text, offer.snapshotId);
+    void ctx.maybeShowPwaNotification(lbl, txt, offer.snapshotId);
     return;
   }
-  if (inactive)
-    showVisibleToast(
-      ctx,
-      toastMsg(ctx, senderLabel(ctx, scope.peerPubkey), offer.text),
-    );
+  if (idle)
+    showVisibleToast(ctx, toast(ctx, sender(ctx, sc.peerPubkey), offer.text));
   void ctx.maybeShowPwaNotification(
-    notifTitle(ctx, scope.peerPubkey),
+    title(ctx, sc.peerPubkey),
     offer.text,
     offer.snapshotId,
   );

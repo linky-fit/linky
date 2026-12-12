@@ -1,12 +1,8 @@
-import type {
-  UpdateLocalNostrMessage,
-  UpdateLocalNostrReaction,
-} from "../types/appTypes";
+import type * as T from "../types/appTypes";
 import { nowSeconds } from "../utils/time";
-import { asNonEmptyString, trimString } from "../utils/validation";
+import { asNonEmptyString as ne, trimString as tr } from "../utils/validation";
 import { isDeletedMessage } from "./deletedMessage";
 import { isSqliteTrueish } from "./messageRows";
-
 export interface NostrMessageUpdatePayload {
   clientId?: string | null;
   content?: string;
@@ -25,7 +21,6 @@ export interface NostrMessageUpdatePayload {
   status?: "pending" | "sent";
   wrapId?: string;
 }
-
 export interface NostrReactionUpdatePayload {
   clientId?: string | null;
   emoji?: string;
@@ -35,116 +30,87 @@ export interface NostrReactionUpdatePayload {
   status?: "pending" | "sent";
   wrapId?: string;
 }
-
-type StoredMessageFields = Readonly<
-  Record<
-    | "clientId"
-    | "content"
-    | "editedFromId"
-    | "isEdited"
-    | "localOnly"
-    | "originalContent"
-    | "pubkey"
-    | "replyToContent"
-    | "replyToId"
-    | "rootMessageId"
-    | "rumorId"
-    | "status"
-    | "wrapId",
-    string | null
-  > &
+type MsgStr = Exclude<
+  keyof NostrMessageUpdatePayload,
+  "id" | "createdAtSec" | "editedAtSec"
+>;
+type MsgFields = Readonly<
+  Record<MsgStr, string | null> &
     Record<"createdAtSec" | "deletedAtSec" | "editedAtSec", number | null>
 >;
-
-type StoredReactionFields = Readonly<
-  Record<
-    "clientId" | "emoji" | "messageId" | "reactorPubkey" | "status" | "wrapId",
-    string | null
-  >
+type ReactFields = Readonly<
+  Record<Exclude<keyof NostrReactionUpdatePayload, "id">, string | null>
 >;
-
-const posInt = (v: unknown, fb: number): number => {
-  const n = Number(v ?? 0);
-  return Number.isFinite(n) && Math.trunc(n) > 0 ? Math.trunc(n) : fb;
+const pos = (v: unknown, fb: number) => {
+  const n = Math.trunc(Number(v ?? 0));
+  return Number.isFinite(n) && n > 0 ? n : fb;
 };
-const toStatus = (v: unknown): "pending" | "sent" =>
+const st = (v: unknown): "pending" | "sent" =>
   v === "pending" ? "pending" : "sent";
-const PLAINTEXT = new Set(["content", "originalContent", "replyToContent"]);
-
+const PLAIN = new Set(["content", "originalContent", "replyToContent"]);
+const MSG_TXT = [
+  "pubkey",
+  "content",
+  "clientId",
+  "rumorId",
+  "replyToId",
+  "replyToContent",
+  "rootMessageId",
+  "editedFromId",
+  "originalContent",
+] as const;
+const RX_TXT = [
+  "messageId",
+  "reactorPubkey",
+  "emoji",
+  "wrapId",
+  "clientId",
+] as const;
 export const buildMessageUpdate = (
   id: string,
-  updates: Parameters<UpdateLocalNostrMessage>[1],
-  current: StoredMessageFields,
+  u: Parameters<T.UpdateLocalNostrMessage>[1],
+  cur: MsgFields,
 ): NostrMessageUpdatePayload | null => {
-  const payload: NostrMessageUpdatePayload = { id };
-  const curWrap = asNonEmptyString(current.wrapId) ?? "";
-  const curStatus = toStatus(current.status);
-  if (updates.wrapId !== undefined) {
-    const next = trimString(updates.wrapId);
-    const nextStatus =
-      updates.status !== undefined ? toStatus(updates.status) : curStatus;
-    const keepSent =
-      curWrap && !curWrap.startsWith("pending:") && nextStatus === "sent";
-    if (next && next !== curWrap && !keepSent) payload.wrapId = next;
+  const p: NostrMessageUpdatePayload = { id };
+  const cw = ne(cur.wrapId) ?? "";
+  const cs = st(cur.status);
+  if (u.wrapId !== undefined) {
+    const nw = tr(u.wrapId);
+    const ns = u.status !== undefined ? st(u.status) : cs;
+    if (nw && nw !== cw && !(cw && !cw.startsWith("pending:") && ns === "sent"))
+      p.wrapId = nw;
   }
-  if (updates.status !== undefined && toStatus(updates.status) !== curStatus)
-    payload.status = toStatus(updates.status);
-  const deleted = isDeletedMessage(current);
-  for (const field of [
-    "pubkey",
-    "content",
-    "clientId",
-    "rumorId",
-    "replyToId",
-    "replyToContent",
-    "rootMessageId",
-    "editedFromId",
-    "originalContent",
-  ] as const) {
-    if (updates[field] === undefined || (deleted && PLAINTEXT.has(field)))
-      continue;
-    const next =
-      field === "content" ? updates[field] : asNonEmptyString(updates[field]);
-    if (next?.trim() && next !== (asNonEmptyString(current[field]) ?? ""))
-      payload[field] = next;
+  if (u.status !== undefined && st(u.status) !== cs) p.status = st(u.status);
+  const del = isDeletedMessage(cur);
+  for (const f of MSG_TXT) {
+    if (u[f] === undefined || (del && PLAIN.has(f))) continue;
+    const nxt = f === "content" ? u[f] : ne(u[f]);
+    if (nxt?.trim() && nxt !== (ne(cur[f]) ?? "")) p[f] = nxt;
   }
-  for (const field of ["localOnly", "isEdited"] as const) {
-    if (updates[field] && !isSqliteTrueish(current[field]))
-      payload[field] = "1";
+  for (const f of ["localOnly", "isEdited"] as const)
+    if (u[f] && !isSqliteTrueish(cur[f])) p[f] = "1";
+  if (u.createdAtSec !== undefined) {
+    const n = pos(u.createdAtSec, nowSeconds());
+    if (n !== (cur.createdAtSec ?? 0)) p.createdAtSec = n;
   }
-  if (updates.createdAtSec !== undefined) {
-    const next = posInt(updates.createdAtSec, nowSeconds());
-    if (next !== (current.createdAtSec ?? 0)) payload.createdAtSec = next;
+  if (u.editedAtSec) {
+    const n = pos(u.editedAtSec, nowSeconds());
+    if (n !== cur.editedAtSec) p.editedAtSec = n;
   }
-  if (updates.editedAtSec) {
-    const next = posInt(updates.editedAtSec, nowSeconds());
-    if (next !== current.editedAtSec) payload.editedAtSec = next;
-  }
-  return Object.keys(payload).length > 1 ? payload : null;
+  return Object.keys(p).length > 1 ? p : null;
 };
-
 export const buildReactionUpdate = (
   id: string,
-  updates: Parameters<UpdateLocalNostrReaction>[1],
-  current: StoredReactionFields,
+  u: Parameters<T.UpdateLocalNostrReaction>[1],
+  cur: ReactFields,
 ): NostrReactionUpdatePayload | null => {
-  const payload: NostrReactionUpdatePayload = { id };
-  for (const field of [
-    "messageId",
-    "reactorPubkey",
-    "emoji",
-    "wrapId",
-    "clientId",
-  ] as const) {
-    if (updates[field] === undefined) continue;
-    const next = asNonEmptyString(updates[field]);
-    if (next && next !== asNonEmptyString(current[field]))
-      payload[field] = next;
+  const p: NostrReactionUpdatePayload = { id };
+  for (const f of RX_TXT) {
+    if (u[f] === undefined) continue;
+    const nxt = ne(u[f]);
+    if (nxt && nxt !== ne(cur[f])) p[f] = nxt;
   }
-  if (
-    updates.status !== undefined &&
-    toStatus(updates.status) !== toStatus(current.status)
-  )
-    payload.status = toStatus(updates.status);
-  return Object.keys(payload).length > 1 ? payload : null;
+  if (u.status !== undefined && st(u.status) !== st(cur.status))
+    p.status = st(u.status);
+  return Object.keys(p).length > 1 ? p : null;
 };

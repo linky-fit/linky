@@ -3,64 +3,43 @@ import {
   isAnimatedQrFrame,
   type AnimatedQrReader,
 } from "./animatedQr";
-
-/** What one decoded camera frame did to an open scan. */
-export type ScanFrameOutcome =
-  /** The scan already handed on its payload or was closed. */
+type Outcome =
   | { readonly _tag: "Ignored" }
   | {
       readonly _tag: "Collecting";
       readonly received: number;
       readonly expected: number | null;
     }
-  /** A frame of another animation, or one that broke this one. */
   | { readonly _tag: "Rejected"; readonly reason: string }
-  /** The scan's one result. */
   | { readonly _tag: "Payload"; readonly payload: string };
-
 export interface ScanSession {
-  /** Feeds one decoded frame; resolves to what it did. */
-  readonly receive: (value: string) => Promise<ScanFrameOutcome>;
-  /** Ignores every frame from now on. */
+  readonly receive: (value: string) => Promise<Outcome>;
   readonly close: () => void;
 }
-
-const IGNORED: ScanFrameOutcome = { _tag: "Ignored" };
-
-/**
- * One opening of the scanner. A camera decodes several frames a second, so
- * the first whole payload ends the scan and every later frame is ignored,
- * also frames decoded while that payload is still being handled. A NUT-16
- * animation's frames are collected until it completes.
- */
+const IGNORED: Outcome = { _tag: "Ignored" };
 export const createScanSession = (): ScanSession => {
   let finished = false;
-  // Shared, so frames arriving while the reader loads feed one reader.
   let reader: Promise<AnimatedQrReader> | null = null;
   return {
-    receive: async (rawValue) => {
-      const value = rawValue.trim();
-      if (finished || !value) return IGNORED;
-      if (!isAnimatedQrFrame(value)) {
+    receive: async (raw) => {
+      const v = raw.trim();
+      if (finished || !v) return IGNORED;
+      if (!isAnimatedQrFrame(v)) {
         finished = true;
-        return { _tag: "Payload", payload: value };
+        return { _tag: "Payload", payload: v };
       }
-      reader ??= createAnimatedQrReader();
-      const progress = (await reader).receive(value);
+      const p = (await (reader ??= createAnimatedQrReader())).receive(v);
       if (finished) return IGNORED;
-      switch (progress.status) {
-        case "collecting":
-          return {
-            _tag: "Collecting",
-            received: progress.received,
-            expected: progress.expected,
-          };
-        case "rejected":
-          return { _tag: "Rejected", reason: progress.reason };
-        case "done":
-          finished = true;
-          return { _tag: "Payload", payload: progress.payload };
-      }
+      if (p.status === "collecting")
+        return {
+          _tag: "Collecting",
+          received: p.received,
+          expected: p.expected,
+        };
+      if (p.status === "rejected")
+        return { _tag: "Rejected", reason: p.reason };
+      finished = true;
+      return { _tag: "Payload", payload: p.payload };
     },
     close: () => {
       finished = true;

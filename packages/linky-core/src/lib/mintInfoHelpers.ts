@@ -1,233 +1,123 @@
+import * as LSH from "@linky-fit/linkshu";
 import { Option, Schema } from "effect";
+import type { LocalMintInfoRow as Row } from "../types/appTypes";
 import { JsonValue } from "../types/json";
-import { findMintInfoIconValue } from "@linky-fit/linkshu";
-import type { MintInfo, StoredProof } from "@linky-fit/linkshu";
-import {
-  GENERIC_MINT_ICON_DATA_URL,
-  getMintIconOverride,
-  getMintOriginAndHost,
-  normalizeMintUrl,
-} from "../utils/mint";
-import type { MintIcon } from "../utils/mint";
-import type { LocalMintInfoRow } from "../types/appTypes";
+import * as MU from "../utils/mint";
 import { isRecord } from "../utils/unknown";
-
-interface MintInfoRowLike {
-  feesJson?: LocalMintInfoRow["feesJson"];
-  firstSeenAtSec?: LocalMintInfoRow["firstSeenAtSec"];
-  id?: string | null;
-  infoJson?: LocalMintInfoRow["infoJson"];
-  isDeleted?: LocalMintInfoRow["isDeleted"];
-  lastSeenAtSec?: LocalMintInfoRow["lastSeenAtSec"];
-  supportsMpp?: LocalMintInfoRow["supportsMpp"];
-  url?: string | null | undefined;
-}
-
-export const isMintDeletedRow = (row: MintInfoRowLike): boolean =>
-  row.isDeleted === 1 || row.isDeleted === "1";
-
-const getLastSeenAtSec = (row: MintInfoRowLike): number =>
-  (row.lastSeenAtSec ?? 0) || 0;
-
-const hasJsonText = (value: string | null | undefined): boolean =>
-  Boolean((value ?? "").trim().length);
-
-const compareMintRows = (
-  left: MintInfoRowLike,
-  right: MintInfoRowLike,
-): number => {
-  const recencyDifference = getLastSeenAtSec(left) - getLastSeenAtSec(right);
-  if (recencyDifference !== 0) return recencyDifference;
-
-  const infoDifference =
-    Number(hasJsonText(left.infoJson)) - Number(hasJsonText(right.infoJson));
-  if (infoDifference !== 0) return infoDifference;
-
-  return (
-    Number(hasJsonText(left.feesJson)) - Number(hasJsonText(right.feesJson))
-  );
-};
-
-const getCanonicalMintUrl = (row: MintInfoRowLike): string | null => {
-  const raw = row.url ?? "";
-  return normalizeMintUrl(raw);
-};
-
-export const getActiveMintInfoRows = (
-  mintInfoAll: LocalMintInfoRow[],
-): LocalMintInfoRow[] => {
-  return [...mintInfoAll]
-    .filter((row) => !isMintDeletedRow(row))
-    .sort((a, b) => getLastSeenAtSec(b) - getLastSeenAtSec(a));
-};
-
+type RowLike = Partial<
+  Pick<
+    Row,
+    "feesJson" | "id" | "infoJson" | "isDeleted" | "lastSeenAtSec" | "url"
+  >
+>;
+export const isMintDeletedRow = (r: RowLike): boolean =>
+  r.isDeleted === 1 || r.isDeleted === "1";
+const seen = (r: RowLike) => (r.lastSeenAtSec ?? 0) || 0;
+const has = (v: string | null | undefined) => Boolean((v ?? "").trim().length);
+const cmp = (a: RowLike, b: RowLike) =>
+  seen(a) - seen(b) ||
+  Number(has(a.infoJson)) - Number(has(b.infoJson)) ||
+  Number(has(a.feesJson)) - Number(has(b.feesJson));
+export const getActiveMintInfoRows = (rows: Row[]): Row[] =>
+  rows.filter((r) => !isMintDeletedRow(r)).sort((a, b) => seen(b) - seen(a));
 export const getMintInfoDedupedRows = (
-  mintInfo: LocalMintInfoRow[],
-  defaultMintUrl: string | null,
-  mainMintUrl: string,
-): Array<{ canonicalUrl: string; row: LocalMintInfoRow }> => {
-  const bestByUrl = new Map<string, LocalMintInfoRow>();
-
-  for (const row of mintInfo) {
-    const key = getCanonicalMintUrl(row);
-    if (!key) continue;
-
-    const existing = bestByUrl.get(key);
-    if (!existing) {
-      bestByUrl.set(key, row);
-      continue;
-    }
-
-    if (compareMintRows(row, existing) > 0) {
-      bestByUrl.set(key, row);
-    }
+  rows: Row[],
+  defUrl: string | null,
+  mainUrl: string,
+): { canonicalUrl: string; row: Row }[] => {
+  const best = new Map<string, Row>();
+  for (const r of rows) {
+    const k = MU.normalizeMintUrl(r.url ?? "");
+    if (!k) continue;
+    const p = best.get(k);
+    if (!p || cmp(r, p) > 0) best.set(k, r);
   }
-
-  const main = normalizeMintUrl(defaultMintUrl ?? mainMintUrl);
-
-  return Array.from(bestByUrl.entries())
-    .sort((a, b) => {
-      const aIsMain = main ? a[0] === main : false;
-      const bIsMain = main ? b[0] === main : false;
-      if (aIsMain !== bIsMain) return aIsMain ? -1 : 1;
-      return getLastSeenAtSec(b[1]) - getLastSeenAtSec(a[1]);
-    })
+  const main = MU.normalizeMintUrl(defUrl ?? mainUrl);
+  return [...best.entries()]
+    .sort(
+      ([ka, a], [kb, b]) =>
+        Number(kb === main) - Number(ka === main) || seen(b) - seen(a),
+    )
     .map(([canonicalUrl, row]) => ({ canonicalUrl, row }));
 };
-
-export const getMintInfoByUrlMap = (
-  mintInfoAll: LocalMintInfoRow[],
-): Map<string, LocalMintInfoRow> => {
-  const map = new Map<string, LocalMintInfoRow>();
-
-  for (const row of mintInfoAll) {
-    const url = getCanonicalMintUrl(row);
-    if (!url) continue;
-
-    const existing = map.get(url);
-    if (!existing) {
-      map.set(url, row);
-      continue;
-    }
-
-    const existingDeleted = isMintDeletedRow(existing);
-    const rowDeleted = isMintDeletedRow(row);
-    if (existingDeleted && !rowDeleted) {
-      map.set(url, row);
-    }
+export const getMintInfoByUrlMap = (rows: Row[]): Map<string, Row> => {
+  const map = new Map<string, Row>();
+  for (const r of rows) {
+    const u = MU.normalizeMintUrl(r.url ?? "");
+    if (!u) continue;
+    const p = map.get(u);
+    if (!p || (isMintDeletedRow(p) && !isMintDeletedRow(r))) map.set(u, r);
   }
-
   return map;
 };
-
-/** Mints the wallet currently holds available funds at. */
 export const getEncounteredMintUrls = (
-  walletProofs: readonly {
+  proofs: readonly {
     readonly mint: string;
-    readonly state: StoredProof["state"];
+    readonly state: LSH.StoredProof["state"];
   }[],
-): string[] => {
-  const set = new Set<string>();
-
-  for (const proof of walletProofs) {
-    if (proof.state !== "available") continue;
-    const normalized = normalizeMintUrl(proof.mint);
-    if (normalized) set.add(normalized);
-  }
-
-  return Array.from(set.values()).sort();
+): string[] =>
+  [
+    ...new Set(
+      proofs
+        .filter((p) => p.state === "available")
+        .flatMap((p) => MU.normalizeMintUrl(p.mint) || []),
+    ),
+  ].sort();
+const decJ = Schema.decodeUnknownOption(Schema.fromJsonString(JsonValue));
+const badJson = (v: string | null | undefined) =>
+  has(v) && Option.isNone(decJ(v));
+export const repairStoredMintInfoRow = (r: Row): Row => {
+  const ib = badJson(r.infoJson);
+  const fb = badJson(r.feesJson);
+  return !ib && !fb
+    ? r
+    : {
+        ...r,
+        feesJson: fb ? null : r.feesJson,
+        infoJson: ib ? null : r.infoJson,
+        lastCheckedAtSec: null,
+      };
 };
-
-const parseJsonText = Schema.decodeUnknownOption(
-  Schema.fromJsonString(JsonValue),
-);
-
-const isBrokenJsonText = (value: string | null | undefined): boolean =>
-  hasJsonText(value) && Option.isNone(parseJsonText(value));
-
-// Rows saved while infoJson/feesJson were cut at 1000 characters hold JSON
-// that no longer parses; drop such blobs and the check time so the refresh
-// gate fetches the complete mint info again.
-export const repairStoredMintInfoRow = (
-  row: LocalMintInfoRow,
-): LocalMintInfoRow => {
-  const infoBroken = isBrokenJsonText(row.infoJson);
-  const feesBroken = isBrokenJsonText(row.feesJson);
-  if (!infoBroken && !feesBroken) return row;
-
-  return {
-    ...row,
-    feesJson: feesBroken ? null : row.feesJson,
-    infoJson: infoBroken ? null : row.infoJson,
-    lastCheckedAtSec: null,
-  };
-};
-
-export const getMintInfoIconUrl = (
-  mintUrl: string | null | undefined,
-  infoJson: string | null | undefined,
+const iconUrl = (
+  mint: string | null | undefined,
+  info: string | null | undefined,
 ): string | null => {
-  const infoText = (infoJson ?? "").trim();
-  if (!infoText) return null;
-
-  const normalizedMintUrl = normalizeMintUrl(mintUrl);
-  if (!normalizedMintUrl) return null;
-
-  let info: unknown;
+  const t = (info ?? "").trim();
+  const base = MU.normalizeMintUrl(mint);
+  if (!t || !base) return null;
   try {
-    info = JSON.parse(infoText);
-  } catch {
-    return null;
-  }
-
-  const rawIcon = findMintInfoIconValue(info, new Set());
-  if (!rawIcon) return null;
-
-  try {
-    return new URL(rawIcon, normalizedMintUrl).toString();
+    const raw = LSH.findMintInfoIconValue(JSON.parse(t), new Set());
+    return raw ? new URL(raw, base).toString() : null;
   } catch {
     return null;
   }
 };
-
-// Candidates in order of preference; the first one not known to have failed
-// wins, so an icon arriving with refreshed mint info is tried as soon as it
-// appears, while a URL that already failed is never loaded again.
 export const resolveMintIcon = (
   mint: string | null | undefined,
-  infoJson: string | null | undefined,
-  failedIconUrls: ReadonlySet<string>,
-): MintIcon => {
-  const { origin, host } = getMintOriginAndHost(mint);
-  if (!origin) {
+  info: string | null | undefined,
+  failed: ReadonlySet<string>,
+): MU.MintIcon => {
+  const { origin, host } = MU.getMintOriginAndHost(mint);
+  if (!origin)
     return {
       origin: null,
-      url: GENERIC_MINT_ICON_DATA_URL,
+      url: MU.GENERIC_MINT_ICON_DATA_URL,
       host,
       failed: false,
     };
-  }
-
-  const candidates = [
-    getMintInfoIconUrl(mint, infoJson),
-    getMintIconOverride(host),
+  const cands = [
+    iconUrl(mint, info),
+    MU.getMintIconOverride(host),
     `${origin}/favicon.ico`,
-    GENERIC_MINT_ICON_DATA_URL,
+    MU.GENERIC_MINT_ICON_DATA_URL,
   ];
-  const isUsable = (candidate: string | null): candidate is string =>
-    candidate !== null && !failedIconUrls.has(candidate);
-  const url = candidates.find(isUsable) ?? null;
-
+  const url =
+    cands.find((c): c is string => c !== null && !failed.has(c)) ?? null;
   return { origin, url, host, failed: url === null };
 };
-
-/**
- * The stored row's fields for linkshu's mint info. `infoJson` keeps only the
- * NUT-06 keys the icon lookup reads; `feesJson` holds the keyset fee.
- */
 export const mintInfoRowFields = (
-  info: MintInfo,
-): Pick<LocalMintInfoRow, "feesJson" | "infoJson" | "supportsMpp"> => ({
+  info: LSH.MintInfo,
+): Pick<Row, "feesJson" | "infoJson" | "supportsMpp"> => ({
   supportsMpp: info.supportsMpp ? "1" : null,
   feesJson:
     info.inputFeePpk === null
@@ -235,110 +125,57 @@ export const mintInfoRowFields = (
       : JSON.stringify({ ppk: info.inputFeePpk }),
   infoJson: JSON.stringify({ name: info.name, icon_url: info.iconUrl }),
 });
-
-interface DuplicateRow extends MintInfoRowLike {
-  id: string;
-  url: string;
-}
-
-interface DuplicateGroup {
-  key: string;
-  rows: DuplicateRow[];
-}
-
-const getDuplicateGroups = (
-  mintInfoAll: LocalMintInfoRow[],
-): DuplicateGroup[] => {
-  const active = mintInfoAll.filter((row) => !isMintDeletedRow(row));
-  if (active.length < 2) return [];
-
-  const grouped = new Map<string, DuplicateRow[]>();
-  for (const row of active) {
-    const key = getCanonicalMintUrl(row);
-    const id = row.id;
-    if (!key || !id) continue;
-    const existing = grouped.get(key);
-    const withTypes = {
-      ...row,
-      id,
-      url: row.url,
-    };
-    if (existing) existing.push(withTypes);
-    else grouped.set(key, [withTypes]);
+const dupGroups = (rows: Row[]) => {
+  const act = rows.filter((r) => !isMintDeletedRow(r));
+  if (act.length < 2) return [];
+  const g = new Map<string, Row[]>();
+  for (const r of act) {
+    const k = MU.normalizeMintUrl(r.url ?? "");
+    if (k && r.id) g.set(k, [...(g.get(k) ?? []), r]);
   }
-
-  return Array.from(grouped.entries())
-    .filter(([, rows]) => rows.length > 1)
-    .map(([key, rows]) => ({ key, rows }));
+  return [...g.entries()].filter(([, l]) => l.length > 1);
 };
-
-const chooseBestDuplicateRow = (rows: DuplicateRow[]): DuplicateRow => {
-  return [...rows].sort((a, b) => compareMintRows(b, a))[0];
-};
-
-export const buildMintDedupeSignature = (
-  mintInfoAll: LocalMintInfoRow[],
-): string => {
-  const groups = getDuplicateGroups(mintInfoAll);
-  return groups
+export const buildMintDedupeSignature = (rows: Row[]): string =>
+  dupGroups(rows)
     .map(
-      ({ key, rows }) =>
-        `${key}:${rows
-          .map((row) => row.id)
+      ([k, g]) =>
+        `${k}:${g
+          .map((r) => r.id)
           .sort()
           .join(",")}`,
     )
     .sort()
     .join("|");
-};
-
-export const dedupeMintInfoRows = (
-  mintInfoAll: LocalMintInfoRow[],
-): LocalMintInfoRow[] | null => {
-  const groups = getDuplicateGroups(mintInfoAll);
-  if (groups.length === 0) return null;
-
-  const next = [...mintInfoAll];
-  let didChange = false;
-
-  const applyPatch = (patch: Partial<LocalMintInfoRow> & { id: string }) => {
-    const id = patch.id;
-    if (!id) return;
-
-    const idx = next.findIndex((row) => row.id === id);
-    if (idx < 0) return;
-
-    next[idx] = { ...next[idx], ...patch };
-    didChange = true;
+export const dedupeMintInfoRows = (rows: Row[]): Row[] | null => {
+  const gs = dupGroups(rows);
+  if (!gs.length) return null;
+  const next = [...rows];
+  let changed = false;
+  const patch = (id: string, p: Partial<Row>) => {
+    const i = next.findIndex((r) => r.id === id);
+    if (i >= 0) {
+      next[i] = { ...next[i], ...p };
+      changed = true;
+    }
   };
-
-  for (const { key, rows } of groups) {
-    const best = chooseBestDuplicateRow(rows);
-
-    const bestUrl = normalizeMintUrl(best.url);
-    if (bestUrl && bestUrl !== key) {
-      applyPatch({ id: best.id, url: key });
-    }
-
-    for (const row of rows) {
-      if (row.id === best.id) continue;
-      applyPatch({ id: row.id, isDeleted: 1 });
-    }
+  for (const [k, g] of gs) {
+    const best = [...g].sort((a, b) => cmp(b, a))[0];
+    const bu = MU.normalizeMintUrl(best.url);
+    if (bu && bu !== k) patch(best.id, { url: k });
+    for (const r of g) if (r.id !== best.id) patch(r.id, { isDeleted: 1 });
   }
-
-  return didChange ? next : null;
+  return changed ? next : null;
 };
-
 export const getMintFeePpk = (
   feesJson: string | null | undefined,
 ): number | null => {
-  const text = (feesJson ?? "").trim();
-  if (!text) return null;
+  const t = (feesJson ?? "").trim();
+  if (!t) return null;
   try {
-    const parsed: unknown = JSON.parse(text);
-    if (!isRecord(parsed)) return null;
-    const ppk = parsed.ppk;
-    return typeof ppk === "number" && Number.isFinite(ppk) ? ppk : null;
+    const p: unknown = JSON.parse(t);
+    return isRecord(p) && typeof p.ppk === "number" && Number.isFinite(p.ppk)
+      ? p.ppk
+      : null;
   } catch {
     return null;
   }

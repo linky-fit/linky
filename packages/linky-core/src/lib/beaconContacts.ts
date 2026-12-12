@@ -1,14 +1,5 @@
-import {
-  parsePubkey,
-  type NostrSecretKey,
-  type Pubkey,
-} from "@linky-fit/linkstr";
-import type {
-  ContactId,
-  ContactRecord,
-  ConversationRecord,
-  MessageRecord,
-} from "@linky-fit/linksync";
+import * as LSTR from "@linky-fit/linkstr";
+import type * as LS from "@linky-fit/linksync";
 import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
 import { isDeletedContact } from "../utils/contactName";
 import { formatShortNpub } from "../utils/formatting";
@@ -16,56 +7,53 @@ import { normalizeNpubIdentifier } from "../utils/nostrNpub";
 import { beaconKeysFor } from "./beaconKeys";
 import type { NativeBeaconKey } from "./beaconPort";
 import { contactIdByConversationId } from "./messageRows";
-
 export interface BeaconContact {
-  readonly id: ContactId;
-  readonly pubkey: Pubkey;
+  readonly id: LS.ContactId;
+  readonly pubkey: LSTR.Pubkey;
   readonly name: string;
 }
-
 export const beaconContactsFrom = (
   rows: ReadonlyArray<
-    Pick<ContactRecord, "id" | "npub" | "name" | "archivedAtSec">
+    Pick<LS.ContactRecord, "id" | "npub" | "name" | "archivedAtSec">
   >,
-  blockList: ReadonlyArray<Pubkey>,
-  ownPubkey: Pubkey | null,
+  blocked: ReadonlyArray<LSTR.Pubkey>,
+  own: LSTR.Pubkey | null,
 ): ReadonlyArray<BeaconContact> => {
-  const hidden = new Set(ownPubkey ? [...blockList, ownPubkey] : blockList);
-  return rows.flatMap((row) => {
-    if (isDeletedContact(row)) return [];
-    const npub = normalizeNpubIdentifier(row.npub ?? "");
-    const pubkey = npub ? parsePubkey(npub) : null;
-    return npub && pubkey && !hidden.has(pubkey)
-      ? [{ id: row.id, pubkey, name: row.name ?? formatShortNpub(npub) }]
+  const hide = new Set(own ? [...blocked, own] : blocked);
+  return rows.flatMap((r) => {
+    if (isDeletedContact(r)) return [];
+    const npub = normalizeNpubIdentifier(r.npub ?? "");
+    const pubkey = npub ? LSTR.parsePubkey(npub) : null;
+    return npub && pubkey && !hide.has(pubkey)
+      ? [{ id: r.id, pubkey, name: r.name ?? formatShortNpub(npub) }]
       : [];
   });
 };
-
 export const beaconKeyTableFor = (
   kv: KeyValueStorage,
-  secretKey: NostrSecretKey,
+  sk: LSTR.NostrSecretKey,
   contacts: ReadonlyArray<BeaconContact>,
-  conversations: ReadonlyArray<ConversationRecord>,
-  messages: ReadonlyArray<
-    Pick<MessageRecord, "conversationId" | "createdAtSec">
+  convs: ReadonlyArray<LS.ConversationRecord>,
+  msgs: ReadonlyArray<
+    Pick<LS.MessageRecord, "conversationId" | "createdAtSec">
   >,
 ): ReadonlyArray<NativeBeaconKey> => {
-  const contactByConv = contactIdByConversationId(conversations, contacts);
-  const lastAt = new Map<string, number>();
-  for (const { conversationId, createdAtSec } of messages) {
-    const cid = conversationId ? contactByConv.get(conversationId) : undefined;
-    if (cid && createdAtSec)
-      lastAt.set(cid, Math.max(lastAt.get(cid) ?? 0, createdAtSec));
+  const byC = contactIdByConversationId(convs, contacts);
+  const last = new Map<string, number>();
+  for (const m of msgs) {
+    const cid = m.conversationId ? byC.get(m.conversationId) : undefined;
+    if (cid && m.createdAtSec)
+      last.set(cid, Math.max(last.get(cid) ?? 0, m.createdAtSec));
   }
-  const ordered = [...contacts].sort(
-    (a, b) => (lastAt.get(b.id) ?? 0) - (lastAt.get(a.id) ?? 0),
+  const ord = [...contacts].sort(
+    (a, b) => (last.get(b.id) ?? 0) - (last.get(a.id) ?? 0),
   );
   const keys = beaconKeysFor(
     kv,
-    secretKey,
-    ordered.map((c) => c.pubkey),
+    sk,
+    ord.map((c) => c.pubkey),
   );
-  return ordered.flatMap((c, priority) => {
+  return ord.flatMap((c, priority) => {
     const beaconKeyHex = keys.get(c.pubkey);
     return beaconKeyHex
       ? [{ pubkey: c.pubkey, beaconKeyHex, priority, name: c.name }]

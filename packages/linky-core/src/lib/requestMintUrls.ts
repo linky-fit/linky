@@ -1,5 +1,4 @@
 import { isHiddenTestMint, normalizeMintUrl } from "../utils/mint";
-
 /** The user's mints a payment request offers the payer, the default mint first. */
 export const requestMintUrls = ({
   allowTestMints,

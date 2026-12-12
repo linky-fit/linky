@@ -10,12 +10,10 @@ import {
 import { Option } from "effect";
 import { normalizeNpubIdentifier } from "../utils/nostrNpub";
 import { paymentRequestIdOfPayment } from "./paymentRequestMessage";
-
 export interface OnchainOperator {
   readonly npub: string;
   readonly pubkey: Pubkey;
 }
-
 export const parseOnchainOperator = (
   value: string | undefined,
 ): OnchainOperator | null => {
@@ -23,7 +21,6 @@ export const parseOnchainOperator = (
   const pubkey = npub ? decodeNpub(npub) : null;
   return npub && pubkey ? { npub, pubkey } : null;
 };
-
 export const operatorTransferUpdate = (
   event: AppMessageReceived,
   operator: Pubkey | null,
@@ -32,6 +29,5 @@ export const operatorTransferUpdate = (
   const msg = onchainTransferChannel.decode(event);
   return Option.isSome(msg) && msg.value.type === "update" ? msg.value : null;
 };
-
 export const isOnchainTransferPaymentContent = (content: string): boolean =>
   paymentRequestIdOfPayment(content) !== null;

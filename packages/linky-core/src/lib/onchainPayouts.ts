@@ -2,35 +2,31 @@ import type { OnchainTransferId } from "@linky-fit/linksync";
 import { findPayout, type EsploraClient } from "@linky-fit/onchain-transfer";
 import { Effect, Result } from "effect";
 import type { OnchainTransferView } from "./onchainTransfers";
-
-type PayoutCheck =
+type Check =
   | { readonly _tag: "found"; readonly txid: string }
   | { readonly _tag: "notFound" }
   | { readonly _tag: "failed"; readonly message: string };
-
 export const checkOnchainPayouts = (
   transfers: readonly OnchainTransferView[],
-  payoutAddress: string,
+  addr: string,
   esplora: EsploraClient,
 ): Effect.Effect<
-  ReadonlyArray<{ readonly id: OnchainTransferId; readonly check: PayoutCheck }>
+  ReadonlyArray<{ readonly id: OnchainTransferId; readonly check: Check }>
 > =>
   Effect.gen(function* () {
-    const awaiting = transfers
+    const wait = transfers
       .filter(
         (t) =>
           t.direction === "send" &&
           t.phase === "sent" &&
-          t.payoutAddress === payoutAddress,
+          t.payoutAddress === addr,
       )
       .sort((a, b) => a.createdAtSec - b.createdAtSec);
-    if (!awaiting.length) return [];
-    const txs = yield* Effect.result(
-      esplora.addressTransactions(payoutAddress),
-    );
+    if (!wait.length) return [];
+    const txs = yield* Effect.result(esplora.addressTransactions(addr));
     if (Result.isFailure(txs)) {
       const message = txs.failure.message;
-      return awaiting.map(({ id }) => ({
+      return wait.map(({ id }) => ({
         id,
         check: { _tag: "failed", message } as const,
       }));
@@ -42,10 +38,10 @@ export const checkOnchainPayouts = (
           : [],
       ),
     );
-    return awaiting.map(({ id, amount, createdAtSec }) => {
+    return wait.map(({ id, amount, createdAtSec }) => {
       const txid = findPayout({
         transactions: txs.success,
-        payoutAddress,
+        payoutAddress: addr,
         amount,
         notBeforeSec: createdAtSec,
         claimedTxids: claimed,
