@@ -1,0 +1,13 @@
+{
+  "name": "linky-release",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "effect": "4.0.2",
+    "google-auth-library": "10.6.2"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.4",
+    "typescript": "7.0.2"
+  }
+}
