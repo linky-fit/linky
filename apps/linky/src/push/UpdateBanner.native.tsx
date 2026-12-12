@@ -19,10 +19,9 @@ function OtaUpdateBanner() {
   const { t } = useTranslation();
   const { top } = useSafeAreaInsets();
   const { isUpdatePending, downloadedUpdate } = Updates.useUpdates();
-  const pendingUpdateId = isUpdatePending
-    ? downloadedUpdate?.updateId
-    : undefined;
-  const { applying, take } = useTakeOtaUpdate(pendingUpdateId);
+  const pending = isUpdatePending ? downloadedUpdate : undefined;
+  const pendingUpdateId = pending?.updateId;
+  const { applying, take, pendingChannel } = useTakeOtaUpdate(pending);
   useEffect(checkOtaUpdateOnForeground, []);
   useEffect(() => {
     if (pendingUpdateId === undefined) return;
@@ -30,16 +29,20 @@ function OtaUpdateBanner() {
       tag: "otaUpdate.pending",
       summary: "A downloaded over-the-air update waits for the user to take it",
       links: { otaUpdate: pendingUpdateId },
-      payload: { channel: Updates.channel },
+      payload: { channel: pendingChannel },
     });
-  }, [pendingUpdateId]);
+  }, [pendingUpdateId, pendingChannel]);
 
   if (!isUpdatePending || applying) return null;
   return (
     <Stack flexShrink={0} gap="$none" paddingTop={top}>
       <Notice
         solid
-        title={t("pwaUpdateAvailable")}
+        title={t(
+          pendingChannel === "nightly"
+            ? "otaNightlyReady"
+            : "pwaUpdateAvailable",
+        )}
         icon="RefreshCcw"
         action={{ label: t("pwaUpdateButton"), onPress: take }}
       />

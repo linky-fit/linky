@@ -1,9 +1,12 @@
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { formatDateTime } from "@linky-fit/linky-core/utils/formatting";
 import {
+  Button,
   CodeBlock,
+  Dialog,
   ListRow,
   Notice,
+  Pill,
   Section,
   Spinner,
   Stack,
@@ -14,7 +17,7 @@ import * as Updates from "expo-updates";
 import { useCallback, useEffect, useState } from "react";
 import { useCopyText } from "../contacts/clipboard";
 import { AppScreen } from "../navigation/AppScreen";
-import { appCommit } from "../platform/buildInfo.native";
+import { appCommit, runningChannel } from "../platform/buildInfo.native";
 import {
   followOtaChannel,
   followedOtaChannel,
@@ -82,13 +85,13 @@ function OtaUpdatesStatus() {
   const updates = Updates.useUpdates();
   const log = useUpdatesLog();
   const [channel, setChannel] = useState(followedOtaChannel);
+  const [confirming, setConfirming] = useState(false);
   const [lastCheck, setLastCheck] = useState<Updates.UpdateCheckResult | null>(
     null,
   );
-  const pendingUpdateId = updates.isUpdatePending
-    ? updates.downloadedUpdate?.updateId
-    : undefined;
-  const takeUpdate = useTakeOtaUpdate(pendingUpdateId);
+  const takeUpdate = useTakeOtaUpdate(
+    updates.isUpdatePending ? updates.downloadedUpdate : undefined,
+  );
   const busy = updates.isChecking || updates.isDownloading;
 
   const checkNow = async () => {
@@ -114,8 +117,14 @@ function OtaUpdatesStatus() {
             : updates.lastCheckForUpdateTimeSinceRestart
               ? t("otaStateUpToDate")
               : undefined;
-  const lastCheckReason =
-    lastCheck && "reason" in lastCheck ? lastCheck.reason : undefined;
+  const running = runningChannel();
+  const channelLabel = (name: string | null) =>
+    name === "nightly"
+      ? "Nightly"
+      : name === "production"
+        ? "Production"
+        : name || t("unknown");
+  const version = Constants.expoConfig?.version;
   const runningId = Updates.isEmbeddedLaunch
     ? t("otaRunningEmbedded")
     : (Updates.updateId?.slice(0, 8) ?? "");
@@ -123,7 +132,10 @@ function OtaUpdatesStatus() {
   const report = JSON.stringify(
     {
       channel,
-      buildChannel: Updates.channel,
+      runningChannel: running,
+      version,
+      launchChannel: Updates.channel,
+      pendingChannel: takeUpdate.pendingChannel,
       runtimeVersion: Updates.runtimeVersion,
       updateId: Updates.updateId,
       isEmbeddedLaunch: Updates.isEmbeddedLaunch,
@@ -156,19 +168,122 @@ function OtaUpdatesStatus() {
           description={Updates.emergencyLaunchReason ?? undefined}
         />
       ) : null}
-      <Section grouped title={t("otaStatus")}>
+      <Section grouped title={t("otaRunning")}>
         <ListRow
-          title={t("otaRunning")}
+          title={[t("appTitle"), version].filter(Boolean).join(" ")}
+          description={appCommit ? `Commit ${appCommit}` : undefined}
+          trailing={
+            <Pill
+              label={channelLabel(running)}
+              tone={running === "nightly" ? "warning" : "accent"}
+            />
+          }
+          testID="ota-running"
+          chevron={false}
+          onPress={appCommit ? () => void copyText(appCommit) : undefined}
+        />
+      </Section>
+      <Stack gap="$sm">
+        <Section grouped title={t("otaChannel")}>
+          {OTA_CHANNELS.map((option) => (
+            <ListRow
+              key={option}
+              title={channelLabel(option)}
+              description={t(
+                option === "nightly" ? "otaNightlyHint" : "otaProductionHint",
+              )}
+              selected={channel === option}
+              disabled={busy || takeUpdate.applying}
+              chevron={false}
+              testID={`ota-channel-${option}`}
+              onPress={() => {
+                if (option === channel) return;
+                if (option === "nightly") setConfirming(true);
+                else follow(option);
+              }}
+            />
+          ))}
+        </Section>
+        <Text variant="caption" color="$colorMuted">
+          {t("otaChannelHint")}
+        </Text>
+      </Stack>
+      <Dialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={t("otaNightlyTitle")}
+        description={t("otaNightlyWarning")}
+        actions={
+          <>
+            <Button
+              variant="danger"
+              testID="ota-nightly-confirm"
+              disabled={busy || takeUpdate.applying}
+              onPress={() => {
+                setConfirming(false);
+                follow("nightly");
+              }}
+            >
+              {t("otaNightlyConfirm")}
+            </Button>
+            <Button
+              variant="secondary"
+              testID="ota-nightly-cancel"
+              onPress={() => setConfirming(false)}
+            >
+              {t("cancel")}
+            </Button>
+          </>
+        }
+      />
+      <Section grouped>
+        <ListRow
+          title={t("otaLastCheck")}
+          value={
+            updates.lastCheckForUpdateTimeSinceRestart
+              ? formatDateTime(
+                  updates.lastCheckForUpdateTimeSinceRestart.getTime(),
+                  lang,
+                )
+              : t("otaNotCheckedYet")
+          }
+          description={stateText}
+          testID="ota-last-check"
+        />
+        <ListRow
+          icon="RefreshCcw"
+          title={t("otaCheckNow")}
+          testID="ota-check"
+          trailing={busy ? <Spinner /> : null}
+          disabled={busy}
+          onPress={() => void checkNow()}
+        />
+        {updates.isUpdatePending ? (
+          <ListRow
+            icon="Download"
+            title={t("otaInstallNow")}
+            value={
+              takeUpdate.pendingChannel
+                ? channelLabel(takeUpdate.pendingChannel)
+                : undefined
+            }
+            testID="ota-install"
+            trailing={takeUpdate.applying ? <Spinner /> : null}
+            disabled={takeUpdate.applying}
+            onPress={takeUpdate.take}
+          />
+        ) : null}
+      </Section>
+      <Section grouped title={t("otaDiagnostics")}>
+        <ListRow
+          title={t("otaUpdateId")}
           value={runningId}
-          description={[
-            appCommit,
+          description={
             Updates.createdAt
               ? formatDateTime(Updates.createdAt.getTime(), lang)
-              : "",
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-          testID="ota-running"
+              : undefined
+          }
+          testID="ota-update-id"
           onPress={
             Updates.updateId
               ? () => void copyText(Updates.updateId ?? "")
@@ -189,59 +304,12 @@ function OtaUpdatesStatus() {
           testID="ota-server"
         />
         <ListRow
-          title={t("otaLastCheck")}
-          value={
-            updates.lastCheckForUpdateTimeSinceRestart
-              ? formatDateTime(
-                  updates.lastCheckForUpdateTimeSinceRestart.getTime(),
-                  lang,
-                )
-              : t("otaNotCheckedYet")
-          }
-          description={[stateText, lastCheckReason].filter(Boolean).join(" · ")}
-          testID="ota-last-check"
-        />
-      </Section>
-      <Section grouped>
-        <ListRow
-          icon="RefreshCcw"
-          title={t("otaCheckNow")}
-          testID="ota-check"
-          trailing={busy ? <Spinner /> : null}
-          disabled={busy}
-          onPress={() => void checkNow()}
-        />
-        {updates.isUpdatePending ? (
-          <ListRow
-            icon="Download"
-            title={t("otaInstallNow")}
-            testID="ota-install"
-            trailing={takeUpdate.applying ? <Spinner /> : null}
-            disabled={takeUpdate.applying}
-            onPress={takeUpdate.take}
-          />
-        ) : null}
-        <ListRow
           icon="Copy"
           title={t("otaCopyReport")}
           testID="ota-copy-report"
           onPress={() => void copyText(report)}
         />
       </Section>
-      <Section grouped title={t("otaChannel")}>
-        {OTA_CHANNELS.map((option) => (
-          <ListRow
-            key={option}
-            title={option}
-            selected={channel === option}
-            testID={`ota-channel-${option}`}
-            onPress={() => follow(option)}
-          />
-        ))}
-      </Section>
-      <Text variant="caption" color="$colorMuted">
-        {t("otaChannelHint")}
-      </Text>
       <Section title={t("otaLog")}>
         <CodeBlock testID="ota-log">
           {log.entries.length > 0

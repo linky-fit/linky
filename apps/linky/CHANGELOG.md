@@ -18,7 +18,7 @@ používá také v Google Play a musí se vejít do 500 znaků na jazyk.
 - Faster start, chat opening and payment history on iOS and Android; switching tabs in dark mode no longer flashes bright, and payments recover faster from a wallet counter conflict.
 - Chat on iOS and Android moves with the keyboard and the composer's buttons in one smooth motion, and a held message shrinks under the finger, then lifts with reactions above it and its actions below that the same finger can slide onto and pick.
 - Pays Cashu payment requests from Macadamia and other wallets using NUT-26.
-- On iOS and Android, Advanced settings show over-the-air updates: what the app runs, its last check and log, a manual check and the update channel.
+- On iOS and Android, Advanced settings show the running version and commit separately from the channel for future updates. Linky warns you before you switch to Nightly.
 - Chats you read on one device no longer turn unread again on another.
 - Notifications on iOS and Android show the contact's name and the message itself, decrypted on the phone, grouped by conversation like other chat apps.
 - NFC is back on iOS and Android: write your profile or a Cashu token to a tag, and on Android open the app from a tag with a contact, token or login link.
@@ -30,7 +30,7 @@ používá také v Google Play a musí se vejít do 500 znaků na jazyk.
 - Rychlejší start, otevírání chatů a historie plateb na iOS a Androidu; přepnutí karty v tmavém režimu už nebliká světle a platba se rychleji zotaví z konfliktu čítače peněženky.
 - Chat na iOS a Androidu se pohybuje s klávesnicí i tlačítky pod polem zprávy v jednom plynulém pohybu a podržená zpráva se pod prstem zmenší, pak se nadzvedne s reakcemi nad ní a akcemi pod ní, na které stejný prst sjede a vybere je.
 - Zaplatí Cashu žádosti o platbu z Macadamie a dalších peněženek s NUT-26.
-- Na iOS a Androidu ukazuje pokročilé nastavení aktualizace OTA: co aplikace běží, poslední kontrolu a záznam, ruční kontrolu a kanál aktualizací.
+- Na iOS a Androidu ukazuje pokročilé nastavení aktuální verzi a commit odděleně od kanálu pro další aktualizace. Před přechodem na Nightly vás Linky upozorní na rizika.
 - Chaty přečtené na jednom zařízení se už na jiném znovu neoznačí jako nepřečtené.
 - Oznámení na iOS a Androidu ukazují jméno kontaktu a samotnou zprávu, dešifrovanou v telefonu, seskupené podle konverzace jako v jiných chatovacích aplikacích.
 - NFC je zpět na iOS a Androidu: zapište svůj profil nebo Cashu token na štítek a na Androidu otevřete aplikaci ze štítku s odkazem na kontakt, token nebo přihlášení.

@@ -47,7 +47,7 @@ Every other push to `main` also starts `release-linky.yml`; it stops after `reso
 
 ### Phone app updates
 
-Store builds fetch signed updates from [xprem](https://github.com/kaladivo/xprem) at `ota.linky.fit`. Phones start on `production`. Users can switch to `nightly` in Settings → Advanced → Over-the-air updates. Both channels use the production EAS environment and native fingerprint. Only the destination branch changes. In xprem, point each channel to its namesake branch and keep external signing enabled.
+Store builds fetch signed updates from [xprem](https://github.com/kaladivo/xprem) at `ota.linky.fit`. Phones start on `production`. In Settings → Advanced → Over-the-air updates, users can confirm the Nightly warning or switch back to Production. Changing channels starts a check immediately. The running version and commit stay the same until a compatible update loads on restart. The running channel comes from the signed manifest’s branch, or the embedded app config for the built-in bundle. Both channels use the production EAS environment and native fingerprint. Only the destination branch changes. In xprem, point each channel to its namesake branch and keep external signing enabled.
 
 For a manual update or rollback, use `eoas` built from the fork, log in with `eas login` and set `EOO_TOKEN` to a Linky API token from xprem. From a clean checkout in `apps/linky` with `keys/private-key.pem` matching `certs/certificate.pem`, run the command for the desired branch and platform.
 
