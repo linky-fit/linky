@@ -8,6 +8,7 @@ How each Linky and Fazole target ships, what you do for it, and how to recover w
 | Fazole nightly                                                        | every push to `main`                   | nothing                               |
 | Linky app: `app.linky.fit`, macOS DMG                                 | a new version merged to `main`         | [release PR](#linky-app)              |
 | Fazole app                                                            | a new version merged to `main`         | [release PR](#fazole-app)             |
+| Linky production OTA, Play, TestFlight, GitHub APK and Zapstore         | a new version merged to `main`         | [release PR](#linky-app)              |
 | Linky phone nightly OTA                                               | compatible pushes to `main` after CI   | [enable once](#nightly-phone-updates) |
 | Linky phone manual OTA                                                | a manual run                           | [`bun run ota`](#phone-app-updates)   |
 | Site `linky.fit`, site `fazole.fit`                                   | every push to `main`, after its checks | nothing                               |
@@ -28,22 +29,29 @@ No workflow clicks through the apps the way a user does. Before a Linky or Fazol
 
 ## Linky app
 
-One release ships the web app to `app.linky.fit` and the macOS DMG. Versions are CalVer `YY.M.MICRO`; MICRO restarts at 1 each month.
-
-Native Android and iOS builds and store submissions run separately through EAS.
+A new Linky version on `main` releases the web app, macOS DMG, signed production OTA, Android APK, Zapstore listing, Google Play production build and iOS TestFlight build. It never submits to App Review. Versions are CalVer `YY.M.MICRO`, with MICRO starting at 1 each month.
 
 ### Release
 
-1. On a branch from `main`, move the `[Unreleased]` entries in `apps/linky/CHANGELOG.md` under `## [<version>] - <date>`, `en-US` first, then `cs-CZ`. Leave an empty `## [Unreleased]` above.
-2. Set `version` in `apps/linky/package.json` and in the `apps/linky` entry of `bun.lock`, which `bun install` leaves alone. The app, the desktop app and the site read it there.
-3. Open a PR and merge it once its checks pass.
+1. On a branch from `main`, summarize `[Unreleased]` in `apps/linky/CHANGELOG.md` under `## [<version>] - <date>`. Leave an empty `## [Unreleased]` above. Include `### en-US` then `### cs-CZ`, each at most 500 characters including line breaks.
+2. Set `version` in `apps/linky/package.json` and the `apps/linky` entry of `bun.lock`, which `bun install` leaves alone. CI checks the two versions and the release notes.
+3. Run the journey tests, open a PR and merge once checks pass. Merging authorizes public distribution, including a full Google Play rollout.
 
-`CI` runs on the merged commit. When it succeeds, `release-linky.yml` starts, confirms the six checks, and, because `linky-v<version>` has no tag yet:
+After CI passes on the merged commit, **Release · linky** creates the `linky-v<version>` tag and latest GitHub release with the version's notes. The web job moves `linky-production` to the tag for Vercel to deploy to `app.linky.fit`. The desktop job uploads the macOS DMG. An already tagged version starts no new release.
 
-1. `publish` creates the `linky-v<version>` tag and GitHub release on that commit, with the version's `CHANGELOG.md` entry as its notes, marked as the repository's latest release, which the desktop app updates from.
-2. In parallel: `web-production` moves `linky-production` to the tag and Vercel deploys `app.linky.fit`; `macos` builds the DMG and uploads it to the release.
+Only an automatic release from `main` starts the following jobs. Each uses the commit CI tested. A newer release blocks late submissions and OTA publication.
 
-Every other push to `main` also starts `release-linky.yml`; it stops after `resolve` because its version is already tagged. Settings > Advanced on `app.linky.fit` shows the new version once the deploy finishes; installed PWAs update through their update prompt.
+- **Production OTA** exports each platform whose fingerprint matches its latest finished EAS store submission. A mismatch skips that platform. Its new native build already contains the release. A compatible production OTA can reach existing phones before either store finishes processing.
+- **TestFlight** builds the iOS production profile on EAS and submits that build ID to App Store Connect with both translations in What to Test. Manage tester groups and external beta review in App Store Connect.
+- **Android** runs both Gradle tasks in one EAS production build so the AAB and APK use the same version code and signing key. The workflow verifies the APK's signature, package, version and code before uploading `linky.apk` to the GitHub release. Zapstore uses the same file, localized notes and six screenshots rendered from the site's demos.
+- **Google Play** uses the dedicated `play-release` submission profile to stage that AAB as a production draft. A separate job adds both translations and commits a 100% rollout to the production track. It stops on a conflicting draft, staged rollout or higher version code. Google may still require review. Local `eas submit --profile production` retains its existing default track.
+
+### One-time mobile setup
+
+- **Expo** needs a repo `EXPO_TOKEN` that can build and submit, production environment variables and working remote credentials for both platforms. Keep the existing Android upload key. The APK certificate digest is pinned in `.github/linky/apk.sh`.
+- **Play Console** needs production access for the app. In Users and permissions grant the EAS submission account and the account in GitHub's `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` the app permission **Release to production, exclude devices, and use Play App Signing**. They can be the same account. Turn off managed publishing in Publishing overview to release automatically after approval.
+- **Production OTA** needs a `production-ota` GitHub environment restricted to `main`, with an `EOO_TOKEN` allowed to publish to the production branch and `OTA_SIGNING_KEY` matching the embedded certificate. Keep signing secrets out of the export job.
+- **Zapstore** needs `ZAPSTORE_NSEC` in the `zapstore` GitHub environment and an active ownership proof for the APK certificate and the public key in `zapstore.yaml`. Check with `zsp check zapstore.yaml -s /path/to/linky.apk`. Renew the proof before 2028-10-30. Run `bun run --cwd apps/linky-site zapstore:screenshots` to inspect the images locally.
 
 ### Phone app updates
 
@@ -82,13 +90,14 @@ To pause publishing, set `LINKY_NIGHTLY_OTA` to `false` and cancel pending and a
 - `CI` fails: nothing ships. Fix it on `main` or re-run the failed jobs; the release starts when `CI` passes.
 - A job fails before `publish` creates the tag: re-run the failed jobs.
 - A job fails after the tag exists: fix the cause outside the code (a secret, an environment, a store setting) and re-run the failed jobs. The tag can't move, so a code fix ships as a new version, through a [hotfix](#hotfix) if `main` isn't ready.
-- To publish an existing tag again after its run is gone, run `Release · linky` from the tag (Run workflow → Use workflow from → `linky-v<version>`). A run started from a branch never republishes an existing tag.
+- For mobile jobs, use **Re-run failed jobs** on the original release run. The workflow reuses finished EAS builds for the release commit and skips completed submissions. A failed Play rollout can leave a draft. Resolve any conflicting rollout in Play Console before retrying.
+- To republish the web and desktop builds after the run is gone, run `Release · linky` from the tag (Run workflow → Use workflow from → `linky-v<version>`). A run started from a branch never republishes an existing tag.
 
 ### Hotfix
 
 1. Create `hotfix/<name>` from the release tag.
 2. Commit the fix, bump `version` as in a release, and push the branch.
-3. `CI` runs on the branch; once it passes, `release-linky.yml` ships it.
+3. `CI` runs on the branch; once it passes, `release-linky.yml` ships web and desktop. For phones, merge a new version on `main`.
 4. Cherry-pick the fix to `main`, or the next release drops it.
 
 Don't open a PR from a hotfix branch; the push already runs `CI`, and a PR would run it twice.

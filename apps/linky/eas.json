@@ -30,6 +30,13 @@
       "extends": "base",
       "environment": "production",
       "autoIncrement": true,
+      "android": {
+        "gradleCommand": ":app:bundleRelease :app:assembleRelease",
+        "applicationArchivePath": "android/app/build/outputs/bundle/release/app-release.aab",
+        "buildArtifactPaths": [
+          "android/app/build/outputs/apk/release/app-release.apk"
+        ]
+      },
       "env": {
         "APP_VARIANT": "production",
         "RELEASE_CHANNEL": "production"
@@ -37,6 +44,9 @@
     }
   },
   "submit": {
+    "play-release": {
+      "android": { "track": "production", "releaseStatus": "draft" }
+    },
     "production": {
       "ios": {
         "ascAppId": "6785295490"

@@ -18,10 +18,10 @@ import { readUpdateUUID } from "./src/lib/updateMetadata";
 import { RequestedPlatform } from "./src/lib/expoConfig";
 import mime from "mime";
 
-const branch = "nightly";
 const app = "https://ota.linky.fit/fc86886c-fd6f-440a-bbd2-8ffb104d938b";
 
 export async function publish({
+  branch,
   base,
   token,
   platform,
@@ -30,6 +30,7 @@ export async function publish({
   dir,
   privateKey,
 }: {
+  branch: "nightly" | "production";
   base: string;
   token: string;
   platform: RequestedPlatform.Android | RequestedPlatform.Ios;
@@ -108,7 +109,10 @@ export async function publish({
           "--slurpfile",
           "config",
           `${dir}/expoConfig.json`,
-          '.metadata.branch == "nightly" and .extra.branch == "nightly" and .extra.expoClient == $config[0]',
+          "--arg",
+          "branch",
+          branch,
+          ".metadata.branch == $branch and .extra.branch == $branch and .extra.expoClient == $config[0]",
         ],
         {
           env: { PATH: process.env.PATH },
@@ -133,8 +137,9 @@ export async function publish({
 if (import.meta.main) {
   const { EOO_TOKEN, OTA_SIGNING_KEY, RELEASE_SHA, GITHUB_STEP_SUMMARY } =
     process.env;
-  const [platform, runtime, dir, cert] = process.argv.slice(2);
+  const [branch, platform, runtime, dir, cert] = process.argv.slice(2);
   if (
+    (branch !== "nightly" && branch !== "production") ||
     !EOO_TOKEN ||
     !OTA_SIGNING_KEY ||
     !RELEASE_SHA ||
@@ -144,11 +149,12 @@ if (import.meta.main) {
     !/^[0-9a-f]{40}$/.test(runtime) ||
     !/^[0-9a-f]{40}$/.test(RELEASE_SHA)
   )
-    throw new Error("Invalid nightly publishing inputs");
+    throw new Error("Invalid OTA publishing inputs");
   const privateKey = createPrivateKey(OTA_SIGNING_KEY);
   if (!new X509Certificate(readFileSync(cert)).checkPrivateKey(privateKey))
     throw new Error("OTA key does not match Linky's certificate");
   const id = await publish({
+    branch,
     base: app,
     token: EOO_TOKEN,
     platform,

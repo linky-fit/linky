@@ -11,6 +11,7 @@ const { privateKey, publicKey } = generateKeyPairSync("rsa", {
 });
 const runtime = "a".repeat(40);
 const sha = "b".repeat(40);
+const branches = ["nightly", "production"] as const;
 
 for (const scenario of [
   "publish",
@@ -21,8 +22,8 @@ for (const scenario of [
   "wrong runtime",
   "unsigned",
 ]) {
-  test(scenario, async () => {
-    const dir = await mkdtemp(join(tmpdir(), "nightly-"));
+  test.each(branches)(`%s: ${scenario}`, async (branch) => {
+    const dir = await mkdtemp(join(tmpdir(), "ota-"));
     await writeFile(
       join(dir, "metadata.json"),
       JSON.stringify({
@@ -41,7 +42,7 @@ for (const scenario of [
       port: 0,
       async fetch(request) {
         const { pathname, origin } = new URL(request.url);
-        if (pathname === "/requestUploadUrl/nightly") {
+        if (pathname === `/requestUploadUrl/${branch}`) {
           if (scenario === "unchanged")
             return new Response(null, { status: 406 });
           const { files } = await request.json();
@@ -55,11 +56,11 @@ for (const scenario of [
             launchAsset,
             assets: [],
             metadata: {
-              branch: scenario === "wrong branch" ? "production" : "nightly",
+              branch: scenario === "wrong branch" ? "wrong" : branch,
             },
             extra: {
               expoClient: scenario === "wrong config" ? { changed: true } : {},
-              branch: "nightly",
+              branch,
             },
           });
           return Response.json({
@@ -80,7 +81,7 @@ for (const scenario of [
             file instanceof File && (await file.text()) === "test bundle";
           return new Response();
         }
-        if (pathname === "/markUpdateAsUploaded/nightly" && uploaded) {
+        if (pathname === `/markUpdateAsUploaded/${branch}` && uploaded) {
           if (scenario === "unsigned")
             return Response.json({ updateUUID: "test-id" });
           const text = await request.text();
@@ -105,6 +106,7 @@ for (const scenario of [
     });
     try {
       const result = publish({
+        branch,
         base: server.url.origin,
         token: "test",
         platform: RequestedPlatform.Android,

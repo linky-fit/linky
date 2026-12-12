@@ -4,6 +4,7 @@ logs
 
 node_modules
 dist
+apps/linky-site/zapstore-screenshots/
 apps/push/data
 dist-ssr
 dev-dist

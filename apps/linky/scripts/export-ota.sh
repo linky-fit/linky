@@ -9,7 +9,7 @@ for platform in android ios; do
     echo "$platform skipped at $RELEASE_SHA. Submit a compatible production build first." >> "$GITHUB_STEP_SUMMARY"
     continue
   fi
-  out="dist/nightly/$platform"
+  out="dist/ota/$platform"
   node_modules/.bin/expo export --platform "$platform" --output-dir "$out"
   node_modules/.bin/expo config --type public --json > "$out/expoConfig.json"
   targets=$(jq -c --arg platform "$platform" --arg runtime "$runtime" '. + [{$platform, $runtime}]' <<< "$targets")
