@@ -1,14 +1,12 @@
-import { isRecord } from "./unknown";
-import { asNonEmptyString } from "./validation";
 import { encodeNpub, parsePubkey, RelayUrl } from "@linky-fit/linkstr";
 import { Schema } from "effect";
 import { stripNostrUriPrefix } from "./nostrNpub";
+import { isRecord } from "./unknown";
+import { asNonEmptyString } from "./validation";
 
 export const DEFAULT_NIP05_DOMAIN = "linky.fit";
-
-const NIP05_LOCAL_PART_RE = /^[a-z0-9._-]+$/i;
-const NIP05_DOMAIN_RE = /^[a-z0-9.-]+$/i;
-
+const LOCAL_PART_RE = /^[a-z0-9._-]+$/i;
+const DOMAIN_RE = /^[a-z0-9.-]+$/i;
 const isRelayUrl = Schema.is(RelayUrl);
 
 interface Nip05Identifier {
@@ -30,28 +28,22 @@ type Nip05ResolutionResult =
 
 const looksLikeDirectNpub = (value: string): boolean => {
   const normalized = stripNostrUriPrefix(value);
-  const atIndex = normalized.lastIndexOf("@");
-  const candidate = atIndex >= 0 ? normalized.slice(0, atIndex) : normalized;
-  return /^npub1/i.test(candidate.trim());
+  const at = normalized.lastIndexOf("@");
+  return /^npub1/i.test(
+    (at >= 0 ? normalized.slice(0, at) : normalized).trim(),
+  );
 };
 
 const normalizeLocalPart = (value: string): string | null => {
-  const localPart = value.trim().toLowerCase();
-  if (!localPart) return null;
-  if (!NIP05_LOCAL_PART_RE.test(localPart)) return null;
-  return localPart;
+  const local = value.trim().toLowerCase();
+  return local && LOCAL_PART_RE.test(local) ? local : null;
 };
 
 const normalizeDomain = (value: string): string | null => {
   const domain = value.trim().toLowerCase();
-  if (!domain) return null;
-  if (!NIP05_DOMAIN_RE.test(domain)) return null;
-  if (domain.includes("..")) return null;
-
+  if (!domain || !DOMAIN_RE.test(domain) || domain.includes("..")) return null;
   try {
-    const url = new URL(`https://${domain}`);
-    if (url.hostname !== domain) return null;
-    return domain;
+    return new URL(`https://${domain}`).hostname === domain ? domain : null;
   } catch {
     return null;
   }
@@ -61,61 +53,48 @@ export const parseNip05IdentifierInput = (
   value: string,
 ): Nip05Identifier | null => {
   const input = stripNostrUriPrefix(value);
-  if (!input) return null;
-  if (looksLikeDirectNpub(input)) return null;
-
-  const atIndex = input.indexOf("@");
-  if (atIndex >= 0) {
-    if (atIndex !== input.lastIndexOf("@")) return null;
-
-    const localPart = normalizeLocalPart(input.slice(0, atIndex));
-    const domain = normalizeDomain(input.slice(atIndex + 1));
-    if (!localPart || !domain) return null;
-
-    return {
-      domain,
-      identifier: `${localPart}@${domain}`,
-      localPart,
-    };
+  if (!input || looksLikeDirectNpub(input)) return null;
+  const at = input.indexOf("@");
+  if (at >= 0) {
+    if (at !== input.lastIndexOf("@")) return null;
+    const localPart = normalizeLocalPart(input.slice(0, at));
+    const domain = normalizeDomain(input.slice(at + 1));
+    return localPart && domain
+      ? { domain, identifier: `${localPart}@${domain}`, localPart }
+      : null;
   }
-
   const localPart = normalizeLocalPart(input);
-  if (!localPart) return null;
-
-  return {
-    domain: DEFAULT_NIP05_DOMAIN,
-    identifier: `${localPart}@${DEFAULT_NIP05_DOMAIN}`,
-    localPart,
-  };
+  return localPart
+    ? {
+        domain: DEFAULT_NIP05_DOMAIN,
+        identifier: `${localPart}@${DEFAULT_NIP05_DOMAIN}`,
+        localPart,
+      }
+    : null;
 };
 
 const parseDefaultDomainLocalPart = (value: string): string | null => {
   const input = stripNostrUriPrefix(value);
-  const atIndex = input.indexOf("@");
-  if (atIndex < 0 || atIndex !== input.lastIndexOf("@")) return null;
-
-  const localPart = normalizeLocalPart(input.slice(0, atIndex));
-  const domain = normalizeDomain(input.slice(atIndex + 1));
-  return domain === DEFAULT_NIP05_DOMAIN ? localPart : null;
+  const at = input.indexOf("@");
+  if (at < 0 || at !== input.lastIndexOf("@")) return null;
+  const localPart = normalizeLocalPart(input.slice(0, at));
+  return normalizeDomain(input.slice(at + 1)) === DEFAULT_NIP05_DOMAIN
+    ? localPart
+    : null;
 };
 
-/** The handle of a bought linky.fit name; `npub…@linky.fit` addresses get none, as linky.fit verifies only bought names. */
-export const getDefaultNip05IdentifierFromAddress = (
-  value: string,
-): string | null => {
+const getDefaultNip05IdentifierFromAddress = (value: string): string | null => {
   const localPart = parseDefaultDomainLocalPart(value);
-  if (!localPart || looksLikeDirectNpub(localPart)) return null;
-
-  return `${localPart}@${DEFAULT_NIP05_DOMAIN}`;
+  return localPart && !looksLikeDirectNpub(localPart)
+    ? `${localPart}@${DEFAULT_NIP05_DOMAIN}`
+    : null;
 };
 
-/** Whether `nip05` is an `npub…@linky.fit` handle, which linky.fit never verifies. */
 export const isNpubDefaultNip05 = (nip05: string): boolean => {
   const localPart = parseDefaultDomainLocalPart(nip05);
   return localPart !== null && looksLikeDirectNpub(localPart);
 };
 
-/** The nip05 a profile publishes with this lightning address; a handle from another domain survives. */
 export const getProfileNip05 = (
   lightningAddress: string,
   previousNip05: string | undefined,
@@ -126,26 +105,20 @@ export const getProfileNip05 = (
     : undefined);
 
 const readRelays = (value: unknown, pubkeyHex: string): string[] => {
-  if (!isRecord(value)) return [];
-
-  const rawList = value[pubkeyHex];
+  const rawList = isRecord(value) ? value[pubkeyHex] : null;
   if (!Array.isArray(rawList)) return [];
-
-  const out: string[] = [];
   const seen = new Set<string>();
-
+  const out: string[] = [];
   for (const item of rawList) {
     const relay = asNonEmptyString(item);
-    if (!relay || !isRelayUrl(relay)) continue;
-    if (seen.has(relay)) continue;
-    seen.add(relay);
-    out.push(relay);
+    if (relay && isRelayUrl(relay) && !seen.has(relay)) {
+      seen.add(relay);
+      out.push(relay);
+    }
   }
-
   return out;
 };
 
-/** `proxyOrigin` is `AppConfig.lnurlProxyOrigin`: empty is the page's own origin, null has no proxy. */
 export interface Nip05ResolveOptions {
   readonly signal?: AbortSignal;
   readonly proxyOrigin?: string | null;
@@ -158,14 +131,12 @@ const fetchNostrJson = async (
   const init: RequestInit = {
     headers: { Accept: "application/json" },
     redirect: "manual",
+    ...(signal ? { signal } : {}),
   };
-  if (signal) init.signal = signal;
   try {
     return await fetch(url, init);
   } catch (error) {
     if (signal?.aborted || proxyOrigin === null) throw error;
-    // Some NIP-05 hosts send CORS headers browsers reject (e.g. primal.net's
-    // duplicated `*`), so retry through Linky's JSON proxy.
     return fetch(
       `${proxyOrigin}/api/lnurlp?url=${encodeURIComponent(url.toString())}`,
       init,
@@ -173,33 +144,30 @@ const fetchNostrJson = async (
   }
 };
 
-const resolveNip05Identifier = async (
-  identifier: Nip05Identifier,
+export const resolveNip05Input = async (
+  value: string,
   options: Nip05ResolveOptions = {},
 ): Promise<Nip05ResolutionResult> => {
-  if (options?.signal?.aborted) return { identifier, kind: "not_found" };
+  const identifier = parseNip05IdentifierInput(value);
+  if (!identifier) return { kind: "none" };
+  if (options.signal?.aborted) return { identifier, kind: "not_found" };
 
   const url = new URL(`https://${identifier.domain}/.well-known/nostr.json`);
   url.searchParams.set("name", identifier.localPart);
-
   try {
     const response = await fetchNostrJson(url, options);
     if (!response.ok || response.type === "opaqueredirect") {
       return { identifier, kind: "not_found" };
     }
-
     const body: unknown = await response.json();
-    if (!isRecord(body)) return { identifier, kind: "not_found" };
-
-    const names = body.names;
-    if (!isRecord(names)) return { identifier, kind: "not_found" };
-
-    const rawPubkey = asNonEmptyString(names[identifier.localPart]);
-    const pubkeyHex = parsePubkey(rawPubkey?.toLowerCase() ?? "");
-    if (!pubkeyHex) {
+    const names = isRecord(body) ? body.names : null;
+    if (!isRecord(body) || !isRecord(names)) {
       return { identifier, kind: "not_found" };
     }
-
+    const pubkeyHex = parsePubkey(
+      asNonEmptyString(names[identifier.localPart])?.toLowerCase() ?? "",
+    );
+    if (!pubkeyHex) return { identifier, kind: "not_found" };
     return {
       identifier,
       kind: "resolved",
@@ -207,22 +175,9 @@ const resolveNip05Identifier = async (
       relays: readRelays(body.relays, pubkeyHex),
     };
   } catch (error) {
-    if (options?.signal?.aborted) return { identifier, kind: "not_found" };
-    return {
-      identifier,
-      kind: "error",
-      message: String(error ?? "unknown"),
-    };
+    if (options.signal?.aborted) return { identifier, kind: "not_found" };
+    return { identifier, kind: "error", message: String(error ?? "unknown") };
   }
-};
-
-export const resolveNip05Input = async (
-  value: string,
-  options?: Nip05ResolveOptions,
-): Promise<Nip05ResolutionResult> => {
-  const identifier = parseNip05IdentifierInput(value);
-  if (!identifier) return { kind: "none" };
-  return resolveNip05Identifier(identifier, options);
 };
 
 export const resolveVerifiedNip05Identifier = async (
@@ -230,12 +185,10 @@ export const resolveVerifiedNip05Identifier = async (
   expectedNpub: string,
   options?: Nip05ResolveOptions,
 ): Promise<string | null> => {
-  const normalizedExpectedNpub = expectedNpub.trim().toLowerCase();
-  if (!normalizedExpectedNpub) return null;
-
+  const expected = expectedNpub.trim().toLowerCase();
+  if (!expected) return null;
   const result = await resolveNip05Input(value, options);
-  if (result.kind !== "resolved") return null;
-  if (result.npub.toLowerCase() !== normalizedExpectedNpub) return null;
-
-  return result.identifier.identifier;
+  return result.kind === "resolved" && result.npub.toLowerCase() === expected
+    ? result.identifier.identifier
+    : null;
 };

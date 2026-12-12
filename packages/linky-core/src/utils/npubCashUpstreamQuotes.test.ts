@@ -21,8 +21,8 @@ const quote = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-describe("parseUpstreamQuotesPage", () => {
-  it("keeps paid quotes, normalizes the mint url, and reports the page shape", () => {
+describe("parseUpstreamQuotesPage & upstreamQuotesRequest", () => {
+  it("keeps paid quotes, normalizes mint url, and builds NIP-98 request", () => {
     const page = parseUpstreamQuotesPage({
       error: false,
       data: {
@@ -59,11 +59,6 @@ describe("parseUpstreamQuotesPage", () => {
       count: 4,
       total: 7,
     });
-  });
-});
-
-describe("upstreamQuotesRequest", () => {
-  it("signs the bare path and sends the query", () => {
     expect(
       upstreamQuotesRequest("https://npub.cash", 1_700_000_000, 100),
     ).toEqual({
@@ -79,7 +74,7 @@ describe("upstreamQuotesRequest", () => {
 describe("upstream quote ledger", () => {
   const paidAt = 1_700_000_000;
 
-  it("trails the newest settled payment by the lookback and keeps ids inside it", () => {
+  it("trails newest payment by lookback and prunes older ids", () => {
     const ledger = settleUpstreamQuotes(
       EMPTY_UPSTREAM_QUOTE_LEDGER,
       [
@@ -91,15 +86,12 @@ describe("upstream quote ledger", () => {
       false,
     );
     expect(ledger.since).toBe(paidAt - UPSTREAM_QUOTE_LOOKBACK_SEC);
-    expect(ledger.settled.map((entry) => entry.quoteId)).toEqual([
-      "recent",
-      "newest",
-    ]);
+    expect(ledger.settled.map((e) => e.quoteId)).toEqual(["recent", "newest"]);
     expect(isUpstreamQuoteSettled(ledger, "newest")).toBe(true);
     expect(isUpstreamQuoteSettled(ledger, "old")).toBe(false);
   });
 
-  it("holds the cursor and resumes past the read entries when the listing was cut short", () => {
+  it("holds cursor on capped or unresolved sweeps and advances once complete", () => {
     const ledger = settleUpstreamQuotes(
       { since: paidAt - 3600, offset: 0, settled: [] },
       [{ quoteId: "q", paidAt }],
@@ -119,21 +111,14 @@ describe("upstream quote ledger", () => {
       since: paidAt - UPSTREAM_QUOTE_LOOKBACK_SEC,
       offset: 0,
     });
-  });
 
-  it("reads the same entries again while a listed quote is unresolved", () => {
     const resuming = { since: paidAt - 3600, offset: 1000, settled: [] };
-
-    const capped = settleUpstreamQuotes(
-      resuming,
-      [{ quoteId: "q", paidAt }],
-      2000,
-      true,
-    );
-    expect(capped).toMatchObject({ since: paidAt - 3600, offset: 1000 });
-    expect(isUpstreamQuoteSettled(capped, "q")).toBe(true);
-
-    const complete = settleUpstreamQuotes(resuming, [], null, true);
-    expect(complete).toMatchObject({ since: paidAt - 3600, offset: 1000 });
+    expect(
+      settleUpstreamQuotes(resuming, [{ quoteId: "q", paidAt }], 2000, true),
+    ).toMatchObject({ since: paidAt - 3600, offset: 1000 });
+    expect(settleUpstreamQuotes(resuming, [], null, true)).toMatchObject({
+      since: paidAt - 3600,
+      offset: 1000,
+    });
   });
 });

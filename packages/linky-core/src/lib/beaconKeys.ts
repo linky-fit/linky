@@ -19,7 +19,6 @@ const BeaconKeyCache = Schema.Struct({
   keys: Schema.Record(Hex64, Hex64),
 });
 
-/** The pairwise key both sides of a contact pair derive alike, as hex. */
 export const deriveBeaconKeyHex = (
   secretKey: NostrSecretKey,
   peer: Pubkey,
@@ -34,10 +33,6 @@ export const deriveBeaconKeyHex = (
     ),
   );
 
-/**
- * Beacon keys for `peers`, deriving only those the device-local cache lacks.
- * The cache keeps exactly `peers`, so removed contacts' keys do not linger.
- */
 export const beaconKeysFor = (
   kv: KeyValueStorage,
   secretKey: NostrSecretKey,
@@ -54,10 +49,7 @@ export const beaconKeysFor = (
     cached?.owner === owner ? Object.entries(cached.keys) : [],
   );
   const keys = new Map(
-    peers.map((peer) => [
-      peer,
-      known.get(peer) ?? deriveBeaconKeyHex(secretKey, peer),
-    ]),
+    peers.map((p) => [p, known.get(p) ?? deriveBeaconKeyHex(secretKey, p)]),
   );
   const next = { owner, keys: Object.fromEntries(keys) };
   if (JSON.stringify(next) !== JSON.stringify(cached))

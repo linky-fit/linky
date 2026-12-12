@@ -14,15 +14,14 @@ import {
   WrapDropped,
 } from "@linky-fit/linkstr";
 import { Option, Schema } from "effect";
-import { nostrKindLabel } from "./nostrKindNames";
 import type { InspectorRow } from "./inspector";
+import { nostrKindLabel } from "./nostrKindNames";
 
-const short = (id: string): string => id.slice(0, 8) + "…";
+const short = (id: string): string => `${id.slice(0, 8)}…`;
 
 const decodeRawEventSummary = Schema.decodeUnknownOption(
   Schema.Struct({ id: Schema.String, kind: Schema.Number }),
 );
-
 const decodeFilterKinds = Schema.decodeUnknownOption(
   Schema.Struct({ kinds: Schema.Array(Schema.Number) }),
 );
@@ -50,15 +49,6 @@ const errorTag = (error: unknown): string | null =>
   typeof error._tag === "string"
     ? error._tag
     : null;
-
-const failedOperationLinks = (error: unknown): InspectorRow["links"] =>
-  error instanceof NoRelayReachable || error instanceof RecipientNotReached
-    ? {
-        rumor: error.rumorId,
-        client: error.clientId,
-        wrap: [error.selfCopy.wrapId, error.recipientCopy.wrapId],
-      }
-    : {};
 
 const routedSummaryAndLinks = (
   routed: unknown,
@@ -119,66 +109,82 @@ export const linkstrEventToRow = (
   event: InspectorEvent,
   at: number,
 ): InspectorRow => {
+  const make = (
+    channel: string,
+    tag: string,
+    summary: string,
+    links: InspectorRow["links"] = {},
+    relay?: string,
+  ): InspectorRow => ({
+    at,
+    channel,
+    tag,
+    summary,
+    links,
+    ...(relay === undefined ? {} : { context: { relay } }),
+    payload: event,
+  });
+  const op = (
+    tag: string,
+    summary: string,
+    links?: InspectorRow["links"],
+    relay?: string,
+  ) => make("nostr.operation", tag, summary, links, relay);
+  const wire = (
+    summary: string,
+    links?: InspectorRow["links"],
+    relay?: string,
+  ) => make("nostr.wire", event._tag, summary, links, relay);
+
   switch (event._tag) {
     case "OperationSucceeded":
-      return {
-        at,
-        channel: "nostr.operation",
-        tag: event.name,
-        summary: operationSummary(event.name, event.params),
-        links: {
-          rumor: event.rumorId,
-          client: event.clientId,
-          wrap:
-            event.selfCopy === null
-              ? [event.recipientCopy.wrapId]
-              : [event.selfCopy.wrapId, event.recipientCopy.wrapId],
-        },
-        payload: event,
-      };
+      return op(event.name, operationSummary(event.name, event.params), {
+        rumor: event.rumorId,
+        client: event.clientId,
+        wrap:
+          event.selfCopy === null
+            ? [event.recipientCopy.wrapId]
+            : [event.selfCopy.wrapId, event.recipientCopy.wrapId],
+      });
     case "OperationFailed": {
       const reason = errorTag(event.error);
-      return {
-        at,
-        channel: "nostr.operation",
-        tag: event.name,
-        summary: `${operationSummary(event.name, event.params)} — failed${reason === null ? "" : `: ${reason}`}`,
-        links: failedOperationLinks(event.error),
-        payload: event,
-      };
+      const links: InspectorRow["links"] =
+        event.error instanceof NoRelayReachable ||
+        event.error instanceof RecipientNotReached
+          ? {
+              rumor: event.error.rumorId,
+              client: event.error.clientId,
+              wrap: [
+                event.error.selfCopy.wrapId,
+                event.error.recipientCopy.wrapId,
+              ],
+            }
+          : {};
+      return op(
+        event.name,
+        `${operationSummary(event.name, event.params)} — failed${reason === null ? "" : `: ${reason}`}`,
+        links,
+      );
     }
     case "WirePublished": {
-      const accepted = event.results.filter((result) => result.accepted);
-      return {
-        at,
-        channel: "nostr.wire",
-        tag: event._tag,
-        summary: `publish ${nostrKindLabel(1059)} ${short(event.wrapId)} → ${accepted.length}/${event.results.length} relays accepted`,
-        links: { wrap: [event.wrapId] },
-        payload: event,
-      };
+      const accepted = event.results.filter((r) => r.accepted).length;
+      return wire(
+        `publish ${nostrKindLabel(1059)} ${short(event.wrapId)} → ${accepted}/${event.results.length} relays accepted`,
+        { wrap: [event.wrapId] },
+      );
     }
     case "WireSubscribed":
-      return {
-        at,
-        channel: "nostr.wire",
-        tag: event._tag,
-        // A REQ holds filters of one kind, so its first filter names them all.
-        summary: `subscribe ${filterKindsLabel(event.filters[0])} @ ${event.relay}`,
-        links: {},
-        context: { relay: event.relay },
-        payload: event,
-      };
+      return wire(
+        `subscribe ${filterKindsLabel(event.filters[0])} @ ${event.relay}`,
+        {},
+        event.relay,
+      );
     case "WirePlainPublished": {
-      const accepted = event.results.filter((result) => result.accepted);
-      return {
-        at,
-        channel: "nostr.wire",
-        tag: event._tag,
-        summary: `publish ${nostrKindLabel(event.kind)} ${short(event.eventId)} → ${accepted.length}/${event.results.length} relays accepted`,
-        links: { wrap: [event.eventId] },
-        payload: event,
-      };
+      const accepted = event.results.filter((r) => r.accepted).length;
+      return wire(
+        `publish ${nostrKindLabel(event.kind)} ${short(event.eventId)} → ${accepted}/${event.results.length} relays accepted`,
+        { wrap: [event.eventId] },
+      );
     }
     case "WireFetched": {
       const ids = event.events.flatMap((fetched) =>
@@ -187,115 +193,74 @@ export const linkstrEventToRow = (
           onSome: ({ id }) => [id],
         }),
       );
-      return {
-        at,
-        channel: "nostr.wire",
-        tag: event._tag,
-        summary: `fetch ${filterKindsLabel(event.filter)} ← ${event.relay}: ${event.events.length} event(s)${event.detail === null ? "" : ` — ${event.detail}`}`,
-        links: ids.length === 0 ? {} : { wrap: ids },
-        context: { relay: event.relay },
-        payload: event,
-      };
+      return wire(
+        `fetch ${filterKindsLabel(event.filter)} ← ${event.relay}: ${event.events.length} event(s)${event.detail === null ? "" : ` — ${event.detail}`}`,
+        ids.length === 0 ? {} : { wrap: ids },
+        event.relay,
+      );
     }
     case "WireSubscriptionEnded":
-      return {
-        at,
-        channel: "nostr.wire",
-        tag: event._tag,
-        summary: `subscription ended @ ${event.relay}${event.detail === null ? "" : ` — ${event.detail}`}`,
-        links: {},
-        context: { relay: event.relay },
-        payload: event,
-      };
+      return wire(
+        `subscription ended @ ${event.relay}${event.detail === null ? "" : ` — ${event.detail}`}`,
+        {},
+        event.relay,
+      );
     case "WireRequestResent":
-      return {
-        at,
-        channel: "nostr.wire",
-        tag: event._tag,
-        summary: `REQ ${filterKindsLabel(event.filters[0])} resent @ ${event.relay} — no EOSE yet`,
-        links: {},
-        context: { relay: event.relay },
-        payload: event,
-      };
-    case "WireEventReceived":
-      return {
-        at,
-        channel: "nostr.wire",
-        tag: event._tag,
-        summary: Option.match(decodeRawEventSummary(event.event), {
-          onNone: () => `event ← ${event.relay}`,
-          onSome: ({ id, kind }) =>
-            `${nostrKindLabel(kind)} ${short(id)} ← ${event.relay}`,
-        }),
-        links: Option.match(decodeRawEventSummary(event.event), {
-          onNone: () => ({}),
-          onSome: ({ id }) => ({ wrap: [id] }),
-        }),
-        context: { relay: event.relay },
-        payload: event,
-      };
+      return wire(
+        `REQ ${filterKindsLabel(event.filters[0])} resent @ ${event.relay} — no EOSE yet`,
+        {},
+        event.relay,
+      );
+    case "WireEventReceived": {
+      const raw = Option.getOrNull(decodeRawEventSummary(event.event));
+      return wire(
+        raw
+          ? `${nostrKindLabel(raw.kind)} ${short(raw.id)} ← ${event.relay}`
+          : `event ← ${event.relay}`,
+        raw ? { wrap: [raw.id] } : {},
+        event.relay,
+      );
+    }
     case "InboxWrapDeduped":
-      return {
-        at,
-        channel: "nostr.operation",
-        tag: event._tag,
-        summary: `gift wrap ${short(event.wrapId)} deduped (already handled)`,
-        links: { wrap: [event.wrapId] },
-        payload: event,
-      };
+      return op(
+        event._tag,
+        `gift wrap ${short(event.wrapId)} deduped (already handled)`,
+        { wrap: [event.wrapId] },
+      );
     case "InboxWalkGivenUp":
-      return {
-        at,
-        channel: "nostr.operation",
-        tag: event._tag,
-        summary: `inbox stops waiting for ${event.relay}'s backfill walk after ${event.failedAttempts} failed attempts`,
-        links: {},
-        context: { relay: event.relay },
-        payload: event,
-      };
+      return op(
+        event._tag,
+        `inbox stops waiting for ${event.relay}'s backfill walk after ${event.failedAttempts} failed attempts`,
+        {},
+        event.relay,
+      );
     case "InboxEventUnconfirmed":
-      return {
-        at,
-        channel: "nostr.operation",
-        tag: event._tag,
-        summary: `${event.eventTag} left unconfirmed (${event.delivery}): ${event.error}`,
-        links: event.wrapId === null ? {} : { wrap: [event.wrapId] },
-        payload: event,
-      };
+      return op(
+        event._tag,
+        `${event.eventTag} left unconfirmed (${event.delivery}): ${event.error}`,
+        event.wrapId === null ? {} : { wrap: [event.wrapId] },
+      );
     case "InboxRouted": {
       const { links, summary } = routedSummaryAndLinks(
         event.event,
         event.rumorKind,
       );
-      return {
-        at,
-        channel: "nostr.operation",
-        tag: event._tag,
-        summary,
-        links: {
-          ...links,
-          ...(event.wrapId === null ? {} : { wrap: [event.wrapId] }),
-        },
-        payload: event,
-      };
+      return op(event._tag, summary, {
+        ...links,
+        ...(event.wrapId === null ? {} : { wrap: [event.wrapId] }),
+      });
     }
     case "PlainOperationSucceeded":
-      return {
-        at,
-        channel: "nostr.operation",
-        tag: event.name,
-        summary: event.name,
-        links: event.eventIds.length === 0 ? {} : { wrap: [...event.eventIds] },
-        payload: event,
-      };
+      return op(
+        event.name,
+        event.name,
+        event.eventIds.length === 0 ? {} : { wrap: [...event.eventIds] },
+      );
     case "ProfileWatchRouted":
-      return {
-        at,
-        channel: "nostr.operation",
-        tag: event._tag,
-        summary: profileWatchSummary(event.event, event.kind),
-        links: event.eventId === null ? {} : { wrap: [event.eventId] },
-        payload: event,
-      };
+      return op(
+        event._tag,
+        profileWatchSummary(event.event, event.kind),
+        event.eventId === null ? {} : { wrap: [event.eventId] },
+      );
   }
 };

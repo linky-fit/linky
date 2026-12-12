@@ -1,6 +1,6 @@
 import type { SharedListing } from "@linky-fit/linkstr";
 
-export interface MessageMentionContact {
+interface MessageMentionContact {
   groupName: string | null;
   groupNames?: readonly string[];
   name: string;
@@ -8,7 +8,6 @@ export interface MessageMentionContact {
   statusNames: string[];
 }
 
-/** A listing the `@` suggestions offer to attach; `authorName` is null for the user's own. */
 export interface MessageMentionListing {
   readonly authorName: string | null;
   readonly shared: SharedListing;
@@ -21,31 +20,20 @@ interface MessageMentionQuery {
 }
 
 export type MessageMentionSuggestion =
-  | {
-      kind: "contact";
-      contact: MessageMentionContact;
-    }
-  | {
-      kind: "group";
-      groupName: string;
-      contacts: MessageMentionContact[];
-    };
+  | { kind: "contact"; contact: MessageMentionContact }
+  | { kind: "group"; groupName: string; contacts: MessageMentionContact[] };
 
-const normalizeSearchText = (value: string): string =>
-  value.trim().toLocaleLowerCase();
+const norm = (v: string): string => v.trim().toLocaleLowerCase();
 
 export const getMessageMentionQuery = (
   value: string,
   caret: number,
 ): MessageMentionQuery | null => {
-  const safeCaret = Math.max(0, Math.min(caret, value.length));
-  const beforeCaret = value.slice(0, safeCaret);
-  const match = beforeCaret.match(/(?:^|\s)@([^\s@]*)$/u);
+  const end = Math.max(0, Math.min(caret, value.length));
+  const match = value.slice(0, end).match(/(?:^|\s)@([^\s@]*)$/u);
   if (!match) return null;
-
   const query = match[1] ?? "";
-  const start = safeCaret - query.length - 1;
-  return { end: safeCaret, query, start };
+  return { end, query, start: end - query.length - 1 };
 };
 
 export const getMessageMentionSuggestions = (
@@ -53,91 +41,65 @@ export const getMessageMentionSuggestions = (
   query: string,
   groupExcludedNpub?: string | null,
 ): MessageMentionSuggestion[] => {
-  const normalizedQuery = normalizeSearchText(query);
-  const matches = (value: string) =>
-    !normalizedQuery || normalizeSearchText(value).includes(normalizedQuery);
-
-  const contactSuggestions: MessageMentionSuggestion[] = contacts
-    .filter((contact) => contact.name && contact.npub && matches(contact.name))
-    .map((contact) => ({ kind: "contact", contact }));
-
-  const contactsByGroup = new Map<string, MessageMentionContact[]>();
-  for (const contact of contacts) {
-    const referenceNames = [
-      ...(contact.groupNames ?? [contact.groupName]),
-      ...contact.statusNames,
-    ];
-    for (const referenceName of referenceNames) {
-      const groupName = (referenceName ?? "").trim();
-      if (!groupName || !contact.npub || !matches(groupName)) continue;
-      if (contact.npub === groupExcludedNpub) continue;
-      const existing = contactsByGroup.get(groupName) ?? [];
-      if (!existing.some((candidate) => candidate.npub === contact.npub)) {
-        existing.push(contact);
-      }
-      contactsByGroup.set(groupName, existing);
+  const q = norm(query);
+  const matches = (v: string) => !q || norm(v).includes(q);
+  const byGroup = new Map<string, MessageMentionContact[]>();
+  for (const c of contacts) {
+    if (!c.npub || c.npub === groupExcludedNpub) continue;
+    for (const raw of [...(c.groupNames ?? [c.groupName]), ...c.statusNames]) {
+      const g = (raw ?? "").trim();
+      if (!g || !matches(g)) continue;
+      const list = byGroup.get(g) ?? [];
+      if (!list.some((x) => x.npub === c.npub)) list.push(c);
+      byGroup.set(g, list);
     }
   }
-
-  const groupSuggestions: MessageMentionSuggestion[] = Array.from(
-    contactsByGroup.entries(),
-  )
-    .sort((left, right) => {
-      if (right[1].length !== left[1].length) {
-        return right[1].length - left[1].length;
-      }
-      return left[0].localeCompare(right[0]);
-    })
-    .map(([groupName, groupContacts]) => ({
-      kind: "group",
-      groupName,
-      contacts: groupContacts,
-    }));
-
-  return [...groupSuggestions, ...contactSuggestions].slice(0, 8);
+  return [
+    ...[...byGroup.entries()]
+      .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
+      .map(
+        ([groupName, list]): MessageMentionSuggestion => ({
+          kind: "group",
+          groupName,
+          contacts: list,
+        }),
+      ),
+    ...contacts
+      .filter((c) => c.name && c.npub && matches(c.name))
+      .map(
+        (contact): MessageMentionSuggestion => ({ kind: "contact", contact }),
+      ),
+  ].slice(0, 8);
 };
 
-const LISTING_SUGGESTION_LIMIT = 3;
-
-/** The first listings, newest first, whose title contains `query`. */
 export const getListingMentionSuggestions = (
   listings: readonly MessageMentionListing[],
   query: string,
 ): MessageMentionListing[] => {
-  const normalizedQuery = normalizeSearchText(query);
+  const q = norm(query);
   return listings
-    .filter((candidate) =>
-      normalizeSearchText(candidate.shared.listing.title).includes(
-        normalizedQuery,
-      ),
-    )
-    .slice(0, LISTING_SUGGESTION_LIMIT);
+    .filter((l) => norm(l.shared.listing.title).includes(q))
+    .slice(0, 3);
 };
 
-/** The draft without the `@query`, for a pick that attaches instead of inserting text. */
 export const removeMessageMentionQuery = (
   value: string,
-  mention: MessageMentionQuery,
+  m: MessageMentionQuery,
 ): { caret: number; value: string } => ({
-  caret: mention.start,
-  value: `${value.slice(0, mention.start)}${value.slice(mention.end)}`,
+  caret: m.start,
+  value: `${value.slice(0, m.start)}${value.slice(m.end)}`,
 });
 
 export const applyMessageMentionSuggestion = (
   value: string,
-  mention: MessageMentionQuery,
-  suggestion: MessageMentionSuggestion,
+  m: MessageMentionQuery,
+  s: MessageMentionSuggestion,
 ): { caret: number; value: string } => {
   const npubs =
-    suggestion.kind === "contact"
-      ? [suggestion.contact.npub]
-      : suggestion.contacts.map((contact) => contact.npub);
-  const replacement = `${Array.from(new Set(npubs)).join(" ")} `;
-  const nextValue = `${value.slice(0, mention.start)}${replacement}${value.slice(
-    mention.end,
-  )}`;
+    s.kind === "contact" ? [s.contact.npub] : s.contacts.map((c) => c.npub);
+  const rep = `${[...new Set(npubs)].join(" ")} `;
   return {
-    caret: mention.start + replacement.length,
-    value: nextValue,
+    caret: m.start + rep.length,
+    value: `${value.slice(0, m.start)}${rep}${value.slice(m.end)}`,
   };
 };

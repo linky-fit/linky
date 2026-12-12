@@ -23,7 +23,6 @@ export interface BeaconContact {
   readonly name: string;
 }
 
-/** The contacts a beacon can be exchanged with: saved, with a valid npub, neither blocked nor the user. */
 export const beaconContactsFrom = (
   rows: ReadonlyArray<
     Pick<ContactRecord, "id" | "npub" | "name" | "archivedAtSec">
@@ -31,42 +30,17 @@ export const beaconContactsFrom = (
   blockList: ReadonlyArray<Pubkey>,
   ownPubkey: Pubkey | null,
 ): ReadonlyArray<BeaconContact> => {
-  const hidden = new Set(blockList);
-  if (ownPubkey) hidden.add(ownPubkey);
+  const hidden = new Set(ownPubkey ? [...blockList, ownPubkey] : blockList);
   return rows.flatMap((row) => {
     if (isDeletedContact(row)) return [];
     const npub = normalizeNpubIdentifier(row.npub ?? "");
     const pubkey = npub ? parsePubkey(npub) : null;
-    if (!npub || !pubkey || hidden.has(pubkey)) return [];
-    return [{ id: row.id, pubkey, name: row.name ?? formatShortNpub(npub) }];
+    return npub && pubkey && !hidden.has(pubkey)
+      ? [{ id: row.id, pubkey, name: row.name ?? formatShortNpub(npub) }]
+      : [];
   });
 };
 
-const byLastMessage = (
-  contacts: ReadonlyArray<BeaconContact>,
-  conversations: ReadonlyArray<ConversationRecord>,
-  messages: ReadonlyArray<
-    Pick<MessageRecord, "conversationId" | "createdAtSec">
-  >,
-): ReadonlyArray<BeaconContact> => {
-  const contactByConversation = contactIdByConversationId(
-    conversations,
-    contacts,
-  );
-  const lastAt = new Map<string, number>();
-  for (const { conversationId, createdAtSec } of messages) {
-    const contactId = conversationId
-      ? contactByConversation.get(conversationId)
-      : undefined;
-    if (!contactId || !createdAtSec) continue;
-    lastAt.set(contactId, Math.max(lastAt.get(contactId) ?? 0, createdAtSec));
-  }
-  return [...contacts].sort(
-    (a, b) => (lastAt.get(b.id) ?? 0) - (lastAt.get(a.id) ?? 0),
-  );
-};
-
-/** The table native advertises: one key per contact, the most recently messaged at priority 0. */
 export const beaconKeyTableFor = (
   kv: KeyValueStorage,
   secretKey: NostrSecretKey,
@@ -76,23 +50,25 @@ export const beaconKeyTableFor = (
     Pick<MessageRecord, "conversationId" | "createdAtSec">
   >,
 ): ReadonlyArray<NativeBeaconKey> => {
-  const ordered = byLastMessage(contacts, conversations, messages);
+  const contactByConv = contactIdByConversationId(conversations, contacts);
+  const lastAt = new Map<string, number>();
+  for (const { conversationId, createdAtSec } of messages) {
+    const cid = conversationId ? contactByConv.get(conversationId) : undefined;
+    if (cid && createdAtSec)
+      lastAt.set(cid, Math.max(lastAt.get(cid) ?? 0, createdAtSec));
+  }
+  const ordered = [...contacts].sort(
+    (a, b) => (lastAt.get(b.id) ?? 0) - (lastAt.get(a.id) ?? 0),
+  );
   const keys = beaconKeysFor(
     kv,
     secretKey,
-    ordered.map((contact) => contact.pubkey),
+    ordered.map((c) => c.pubkey),
   );
-  return ordered.flatMap((contact, priority): NativeBeaconKey[] => {
-    const beaconKeyHex = keys.get(contact.pubkey);
+  return ordered.flatMap((c, priority) => {
+    const beaconKeyHex = keys.get(c.pubkey);
     return beaconKeyHex
-      ? [
-          {
-            pubkey: contact.pubkey,
-            beaconKeyHex,
-            priority,
-            name: contact.name,
-          },
-        ]
+      ? [{ pubkey: c.pubkey, beaconKeyHex, priority, name: c.name }]
       : [];
   });
 };

@@ -2,8 +2,8 @@ import type {
   UpdateLocalNostrMessage,
   UpdateLocalNostrReaction,
 } from "../types/appTypes";
-import { asNonEmptyString, trimString } from "../utils/validation";
 import { nowSeconds } from "../utils/time";
+import { asNonEmptyString, trimString } from "../utils/validation";
 import { isDeletedMessage } from "./deletedMessage";
 import { isSqliteTrueish } from "./messageRows";
 
@@ -36,124 +36,106 @@ export interface NostrReactionUpdatePayload {
   wrapId?: string;
 }
 
-/** The columns of a stored message an update compares against. */
-export interface StoredMessageFields {
-  readonly clientId: string | null;
-  readonly content: string | null;
-  readonly createdAtSec: number | null;
-  readonly deletedAtSec: number | null;
-  readonly editedAtSec: number | null;
-  readonly editedFromId: string | null;
-  readonly isEdited: string | null;
-  readonly localOnly: string | null;
-  readonly originalContent: string | null;
-  readonly pubkey: string | null;
-  readonly replyToContent: string | null;
-  readonly replyToId: string | null;
-  readonly rootMessageId: string | null;
-  readonly rumorId: string | null;
-  readonly status: string | null;
-  readonly wrapId: string | null;
-}
+type StoredMessageFields = Readonly<
+  Record<
+    | "clientId"
+    | "content"
+    | "editedFromId"
+    | "isEdited"
+    | "localOnly"
+    | "originalContent"
+    | "pubkey"
+    | "replyToContent"
+    | "replyToId"
+    | "rootMessageId"
+    | "rumorId"
+    | "status"
+    | "wrapId",
+    string | null
+  > &
+    Record<"createdAtSec" | "deletedAtSec" | "editedAtSec", number | null>
+>;
 
-/** The columns of a stored reaction an update compares against. */
-export interface StoredReactionFields {
-  readonly clientId: string | null;
-  readonly emoji: string | null;
-  readonly messageId: string | null;
-  readonly reactorPubkey: string | null;
-  readonly status: string | null;
-  readonly wrapId: string | null;
-}
+type StoredReactionFields = Readonly<
+  Record<
+    "clientId" | "emoji" | "messageId" | "reactorPubkey" | "status" | "wrapId",
+    string | null
+  >
+>;
 
-const positiveInt = (value: unknown, fallback: number): number => {
-  const numeric = Number(value ?? 0);
-  return Number.isFinite(numeric) && Math.trunc(numeric) > 0
-    ? Math.trunc(numeric)
-    : fallback;
+const posInt = (v: unknown, fb: number): number => {
+  const n = Number(v ?? 0);
+  return Number.isFinite(n) && Math.trunc(n) > 0 ? Math.trunc(n) : fb;
 };
-const status = (value: unknown): "pending" | "sent" =>
-  value === "pending" ? "pending" : "sent";
+const toStatus = (v: unknown): "pending" | "sent" =>
+  v === "pending" ? "pending" : "sent";
+const PLAINTEXT = new Set(["content", "originalContent", "replyToContent"]);
 
-const MESSAGE_TEXT_FIELDS = [
-  "pubkey",
-  "content",
-  "clientId",
-  "rumorId",
-  "replyToId",
-  "replyToContent",
-  "rootMessageId",
-  "editedFromId",
-  "originalContent",
-] satisfies readonly (keyof StoredMessageFields)[];
-const MESSAGE_PLAINTEXT_FIELDS: ReadonlySet<keyof StoredMessageFields> =
-  new Set(["content", "originalContent", "replyToContent"]);
-const MESSAGE_BOOLEAN_FIELDS = [
-  "localOnly",
-  "isEdited",
-] satisfies readonly (keyof StoredMessageFields)[];
-const REACTION_TEXT_FIELDS = [
-  "messageId",
-  "reactorPubkey",
-  "emoji",
-  "wrapId",
-  "clientId",
-] satisfies readonly (keyof StoredReactionFields)[];
-
-/** The columns of `updates` that differ from the stored row; null when nothing changes. */
 export const buildMessageUpdate = (
   id: string,
   updates: Parameters<UpdateLocalNostrMessage>[1],
   current: StoredMessageFields,
 ): NostrMessageUpdatePayload | null => {
   const payload: NostrMessageUpdatePayload = { id };
-  const currentWrapId = asNonEmptyString(current.wrapId) ?? "";
-  const currentStatus = status(current.status);
+  const curWrap = asNonEmptyString(current.wrapId) ?? "";
+  const curStatus = toStatus(current.status);
   if (updates.wrapId !== undefined) {
     const next = trimString(updates.wrapId);
     const nextStatus =
-      updates.status !== undefined ? status(updates.status) : currentStatus;
-    const keepSentWrap =
-      currentWrapId &&
-      !currentWrapId.startsWith("pending:") &&
-      nextStatus === "sent";
-    if (next && next !== currentWrapId && !keepSentWrap) payload.wrapId = next;
+      updates.status !== undefined ? toStatus(updates.status) : curStatus;
+    const keepSent =
+      curWrap && !curWrap.startsWith("pending:") && nextStatus === "sent";
+    if (next && next !== curWrap && !keepSent) payload.wrapId = next;
   }
-  if (updates.status !== undefined && status(updates.status) !== currentStatus)
-    payload.status = status(updates.status);
-  // An update queued before a deletion landed must not bring the text back.
+  if (updates.status !== undefined && toStatus(updates.status) !== curStatus)
+    payload.status = toStatus(updates.status);
   const deleted = isDeletedMessage(current);
-  for (const field of MESSAGE_TEXT_FIELDS) {
-    if (updates[field] === undefined) continue;
-    if (deleted && MESSAGE_PLAINTEXT_FIELDS.has(field)) continue;
+  for (const field of [
+    "pubkey",
+    "content",
+    "clientId",
+    "rumorId",
+    "replyToId",
+    "replyToContent",
+    "rootMessageId",
+    "editedFromId",
+    "originalContent",
+  ] as const) {
+    if (updates[field] === undefined || (deleted && PLAINTEXT.has(field)))
+      continue;
     const next =
       field === "content" ? updates[field] : asNonEmptyString(updates[field]);
     if (next?.trim() && next !== (asNonEmptyString(current[field]) ?? ""))
       payload[field] = next;
   }
-  for (const field of MESSAGE_BOOLEAN_FIELDS) {
+  for (const field of ["localOnly", "isEdited"] as const) {
     if (updates[field] && !isSqliteTrueish(current[field]))
       payload[field] = "1";
   }
   if (updates.createdAtSec !== undefined) {
-    const next = positiveInt(updates.createdAtSec, nowSeconds());
+    const next = posInt(updates.createdAtSec, nowSeconds());
     if (next !== (current.createdAtSec ?? 0)) payload.createdAtSec = next;
   }
   if (updates.editedAtSec) {
-    const next = positiveInt(updates.editedAtSec, nowSeconds());
+    const next = posInt(updates.editedAtSec, nowSeconds());
     if (next !== current.editedAtSec) payload.editedAtSec = next;
   }
   return Object.keys(payload).length > 1 ? payload : null;
 };
 
-/** The columns of `updates` that differ from the stored row; null when nothing changes. */
 export const buildReactionUpdate = (
   id: string,
   updates: Parameters<UpdateLocalNostrReaction>[1],
   current: StoredReactionFields,
 ): NostrReactionUpdatePayload | null => {
   const payload: NostrReactionUpdatePayload = { id };
-  for (const field of REACTION_TEXT_FIELDS) {
+  for (const field of [
+    "messageId",
+    "reactorPubkey",
+    "emoji",
+    "wrapId",
+    "clientId",
+  ] as const) {
     if (updates[field] === undefined) continue;
     const next = asNonEmptyString(updates[field]);
     if (next && next !== asNonEmptyString(current[field]))
@@ -161,8 +143,8 @@ export const buildReactionUpdate = (
   }
   if (
     updates.status !== undefined &&
-    status(updates.status) !== status(current.status)
+    toStatus(updates.status) !== toStatus(current.status)
   )
-    payload.status = status(updates.status);
+    payload.status = toStatus(updates.status);
   return Object.keys(payload).length > 1 ? payload : null;
 };

@@ -1,124 +1,106 @@
 import type { LocalNostrMessage } from "../types/appTypes";
+import { trimString } from "../utils/validation";
 import {
   carriesPayment,
   DELETED_MESSAGE_CONTENT,
   isDeletedMessage,
 } from "./deletedMessage";
-import { trimString } from "../utils/validation";
 
-type ConversationScope = Pick<LocalNostrMessage, "contactId" | "direction">;
+type Scope = Pick<LocalNostrMessage, "contactId" | "direction">;
 
-const conversationKey = (
-  message: ConversationScope,
-  id: string | null | undefined,
-): string => {
-  const value = trimString(id);
-  if (!value) return "";
-
-  const contactId = trimString(message.contactId);
-  const direction = trimString(message.direction);
-  if (!contactId || (direction !== "in" && direction !== "out")) return "";
-
-  return `${contactId}|${direction}|${value}`;
+const convKey = (m: Scope, id: string | null | undefined): string => {
+  const v = trimString(id);
+  const cid = trimString(m.contactId);
+  const dir = trimString(m.direction);
+  return v && cid && (dir === "in" || dir === "out")
+    ? `${cid}|${dir}|${v}`
+    : "";
 };
 
 export const getLocalNostrMessageRumorKey = (
-  message: ConversationScope & Pick<LocalNostrMessage, "rumorId">,
-): string => conversationKey(message, message.rumorId);
+  m: Scope & Pick<LocalNostrMessage, "rumorId">,
+): string => convKey(m, m.rumorId);
 
-/** Senders pick client ids, so one is unique only per conversation and direction. */
 export const getLocalNostrMessageClientKey = (
-  message: ConversationScope & Pick<LocalNostrMessage, "clientId">,
-): string => conversationKey(message, message.clientId);
+  m: Scope & Pick<LocalNostrMessage, "clientId">,
+): string => convKey(m, m.clientId);
 
-const pickPreferredMessage = (
-  current: LocalNostrMessage,
-  candidate: LocalNostrMessage,
+const score = (m: LocalNostrMessage): number =>
+  (trimString(m.wrapId) ? 4 : 0) +
+  (trimString(m.clientId) ? 2 : 0) +
+  (getLocalNostrMessageRumorKey(m) ? 1 : 0) +
+  ((m.status ?? "sent") === "sent" ? 1 : 0);
+
+const pickPreferred = (
+  a: LocalNostrMessage,
+  b: LocalNostrMessage,
 ): LocalNostrMessage => {
-  const score = (message: LocalNostrMessage): number => {
-    const hasWrap = trimString(message.wrapId) ? 4 : 0;
-    const hasClient = trimString(message.clientId) ? 2 : 0;
-    const hasRumor = getLocalNostrMessageRumorKey(message) ? 1 : 0;
-    const sent = (message.status ?? "sent") === "sent" ? 1 : 0;
-    return hasWrap + hasClient + hasRumor + sent;
-  };
-
-  const currentScore = score(current);
-  const candidateScore = score(candidate);
-  if (candidateScore > currentScore) return candidate;
-  if (candidateScore < currentScore) return current;
-
-  return candidate.createdAtSec >= current.createdAtSec ? candidate : current;
+  const diff = score(b) - score(a);
+  if (diff !== 0) return diff > 0 ? b : a;
+  return b.createdAtSec >= a.createdAtSec ? b : a;
 };
 
 const preferText = (
-  primary: string | null | undefined,
-  fallback: string | null | undefined,
-): string | null | undefined => {
-  const primaryText = trimString(primary);
-  if (primaryText) return primaryText;
+  a: string | null | undefined,
+  b: string | null | undefined,
+): string | null | undefined =>
+  trimString(a) ||
+  trimString(b) ||
+  (a === null || b === null ? null : undefined);
 
-  const fallbackText = trimString(fallback);
-  if (fallbackText) return fallbackText;
-
-  if (primary === null || fallback === null) return null;
-  return undefined;
-};
-
-const mergeMessageMetadata = (
-  preferred: LocalNostrMessage,
-  alternate: LocalNostrMessage,
+const mergeMeta = (
+  p: LocalNostrMessage,
+  a: LocalNostrMessage,
 ): LocalNostrMessage => {
-  const mergedClientId = preferText(preferred.clientId, alternate.clientId);
-  const mergedRumorId = preferText(preferred.rumorId, alternate.rumorId);
-  const mergedPubkey = preferText(preferred.pubkey, alternate.pubkey);
-  const mergedReplyToId = preferText(preferred.replyToId, alternate.replyToId);
-  const mergedReplyToContent = preferText(
-    preferred.replyToContent,
-    alternate.replyToContent,
-  );
-  const mergedRootMessageId = preferText(
-    preferred.rootMessageId,
-    alternate.rootMessageId,
-  );
-  const mergedEditedFromId = preferText(
-    preferred.editedFromId,
-    alternate.editedFromId,
-  );
-  const mergedOriginalContent = preferText(
-    preferred.originalContent,
-    alternate.originalContent,
-  );
-  const mergedEditedAtSec =
-    preferred.editedAtSec ?? alternate.editedAtSec ?? null;
-  const mergedIsEdited =
-    preferred.isEdited === true || alternate.isEdited === true
-      ? true
-      : (preferred.isEdited ?? alternate.isEdited);
-  const mergedLocalOnly =
-    preferred.localOnly === true || alternate.localOnly === true
-      ? true
-      : (preferred.localOnly ?? alternate.localOnly);
-
+  const clientId = preferText(p.clientId, a.clientId);
+  const replyToId = preferText(p.replyToId, a.replyToId);
+  const replyToContent = preferText(p.replyToContent, a.replyToContent);
+  const rootMessageId = preferText(p.rootMessageId, a.rootMessageId);
+  const editedFromId = preferText(p.editedFromId, a.editedFromId);
+  const originalContent = preferText(p.originalContent, a.originalContent);
+  const isEdited = p.isEdited || a.isEdited ? true : (p.isEdited ?? a.isEdited);
+  const localOnly =
+    p.localOnly || a.localOnly ? true : (p.localOnly ?? a.localOnly);
   return {
-    ...preferred,
-    rumorId: mergedRumorId ?? null,
-    pubkey: mergedPubkey ?? preferred.pubkey,
-    editedAtSec: mergedEditedAtSec,
-    ...(mergedClientId ? { clientId: mergedClientId } : {}),
-    ...(mergedIsEdited !== undefined ? { isEdited: mergedIsEdited } : {}),
-    ...(mergedLocalOnly !== undefined ? { localOnly: mergedLocalOnly } : {}),
-    ...(mergedReplyToId ? { replyToId: mergedReplyToId } : {}),
-    ...(mergedReplyToContent ? { replyToContent: mergedReplyToContent } : {}),
-    ...(mergedRootMessageId ? { rootMessageId: mergedRootMessageId } : {}),
-    ...(mergedEditedFromId ? { editedFromId: mergedEditedFromId } : {}),
-    ...(mergedOriginalContent
-      ? { originalContent: mergedOriginalContent }
-      : {}),
+    ...p,
+    rumorId: preferText(p.rumorId, a.rumorId) ?? null,
+    pubkey: preferText(p.pubkey, a.pubkey) ?? p.pubkey,
+    editedAtSec: p.editedAtSec ?? a.editedAtSec ?? null,
+    ...(clientId ? { clientId } : {}),
+    ...(isEdited !== undefined ? { isEdited } : {}),
+    ...(localOnly !== undefined ? { localOnly } : {}),
+    ...(replyToId ? { replyToId } : {}),
+    ...(replyToContent ? { replyToContent } : {}),
+    ...(rootMessageId ? { rootMessageId } : {}),
+    ...(editedFromId ? { editedFromId } : {}),
+    ...(originalContent ? { originalContent } : {}),
   };
 };
 
-/** Oldest first; Nostr times are whole seconds, so the stored time orders messages of one second. */
+const asDeleted = (
+  m: LocalNostrMessage,
+  deletedAtSec: number,
+): LocalNostrMessage => ({
+  ...m,
+  content: DELETED_MESSAGE_CONTENT,
+  deletedAtSec,
+  originalContent: null,
+  replyToContent: null,
+});
+
+const mergeDeletion = (
+  merged: LocalNostrMessage,
+  a: LocalNostrMessage,
+  b: LocalNostrMessage,
+): LocalNostrMessage => {
+  const del = isDeletedMessage(a) ? a : isDeletedMessage(b) ? b : null;
+  if (!del) return merged;
+  const other = del === a ? b : a;
+  return !isDeletedMessage(other) && carriesPayment(other.content)
+    ? mergeMeta(other, del)
+    : asDeleted(merged, del.deletedAtSec ?? 0);
+};
+
 export const compareMessagesByTime = (
   a: LocalNostrMessage,
   b: LocalNostrMessage,
@@ -130,275 +112,145 @@ export const compareMessagesByTime = (
   return aAt < bAt ? -1 : aAt > bAt ? 1 : 0;
 };
 
+const convRumorKey = (m: LocalNostrMessage): string => {
+  const cid = trimString(m.contactId);
+  const rid = trimString(m.rumorId);
+  return cid && rid ? `${cid}|${rid}` : "";
+};
+
+const applyDeletions = (msgs: LocalNostrMessage[]): LocalNostrMessage[] => {
+  const deletedAt = new Map<string, number>();
+  for (const m of msgs) {
+    const k = convRumorKey(m);
+    if (k && isDeletedMessage(m)) deletedAt.set(k, m.deletedAtSec ?? 0);
+  }
+  if (!deletedAt.size) return msgs;
+  const protectedKeys = new Set<string>();
+  for (const m of msgs) {
+    const k = convRumorKey(m);
+    if (deletedAt.has(k) && !isDeletedMessage(m) && carriesPayment(m.content))
+      protectedKeys.add(k);
+  }
+  const shown = new Set<string>();
+  return msgs.flatMap((m) => {
+    const k = convRumorKey(m);
+    const delAt = deletedAt.get(k);
+    if (delAt === undefined) return [m];
+    if (protectedKeys.has(k)) return isDeletedMessage(m) ? [] : [m];
+    if (shown.has(k)) return [];
+    shown.add(k);
+    return [isDeletedMessage(m) ? m : asDeleted(m, delAt)];
+  });
+};
+
 export const dedupeNostrMessagesByPriority = (
   input: readonly LocalNostrMessage[],
 ): LocalNostrMessage[] => {
-  const rows = [...input];
-  rows.sort(compareMessagesByTime);
-
-  const deduped: LocalNostrMessage[] = [];
-  const indexByWrapId = new Map<string, number>();
-  const indexByClientKey = new Map<string, number>();
-  const indexByRumorKey = new Map<string, number>();
+  const rows = [...input].sort(compareMessagesByTime);
+  const out: LocalNostrMessage[] = [];
+  const byWrap = new Map<string, number>();
+  const byClient = new Map<string, number>();
+  const byRumor = new Map<string, number>();
   let mergedAny = false;
 
-  for (const message of rows) {
-    const wrapId = trimString(message.wrapId);
-    const clientKey = getLocalNostrMessageClientKey(message);
-    const rumorKey = getLocalNostrMessageRumorKey(message);
+  for (const msg of rows) {
+    const w = trimString(msg.wrapId);
+    const ck = getLocalNostrMessageClientKey(msg);
+    const rk = getLocalNostrMessageRumorKey(msg);
+    const wi = w ? byWrap.get(w) : undefined;
+    const ci = wi === undefined && ck ? byClient.get(ck) : undefined;
+    const ri =
+      wi === undefined && ci === undefined && rk ? byRumor.get(rk) : undefined;
+    const idx = wi ?? ci ?? ri;
 
-    let existingIndex: number | undefined;
-    let matchedBy: "wrap" | "client" | "rumor" | null = null;
-    if (wrapId) {
-      const byWrap = indexByWrapId.get(wrapId);
-      if (byWrap !== undefined) {
-        existingIndex = byWrap;
-        matchedBy = "wrap";
-      }
-    }
-    if (existingIndex === undefined && clientKey) {
-      const byClient = indexByClientKey.get(clientKey);
-      if (byClient !== undefined) {
-        existingIndex = byClient;
-        matchedBy = "client";
-      }
-    }
-    if (existingIndex === undefined && rumorKey) {
-      const byRumor = indexByRumorKey.get(rumorKey);
-      if (byRumor !== undefined) {
-        existingIndex = byRumor;
-        matchedBy = "rumor";
-      }
-    }
-
-    if (existingIndex === undefined) {
-      const nextIndex = deduped.push(message) - 1;
-      if (wrapId) indexByWrapId.set(wrapId, nextIndex);
-      if (clientKey) indexByClientKey.set(clientKey, nextIndex);
-      if (rumorKey) indexByRumorKey.set(rumorKey, nextIndex);
+    if (idx === undefined) {
+      const i = out.push(msg) - 1;
+      if (w) byWrap.set(w, i);
+      if (ck) byClient.set(ck, i);
+      if (rk) byRumor.set(rk, i);
       continue;
     }
 
     mergedAny = true;
-    const current = deduped[existingIndex];
-    const currentWrapId = trimString(current.wrapId);
-    const candidateWrapId = trimString(message.wrapId);
-    const currentClientId = trimString(current.clientId);
-    const candidateClientId = trimString(message.clientId);
+    const cur = out[idx];
+    const cw = trimString(cur.wrapId);
+    const cc = trimString(cur.clientId);
+    const mc = trimString(msg.clientId);
+    const keepCur =
+      (ci !== undefined && cw && w && cw !== w) ||
+      (ri !== undefined && ((cw && w && cw !== w) || (cc && mc && cc !== mc)));
+    const next = keepCur ? cur : pickPreferred(cur, msg);
+    const alt = next === cur ? msg : cur;
+    out[idx] = mergeDeletion(mergeMeta(next, alt), cur, msg);
 
-    let nextMessage = pickPreferredMessage(current, message);
-    if (matchedBy === "client") {
-      if (
-        currentWrapId &&
-        candidateWrapId &&
-        currentWrapId !== candidateWrapId
-      ) {
-        nextMessage = current;
-      }
-    } else if (matchedBy === "rumor") {
-      if (
-        currentWrapId &&
-        candidateWrapId &&
-        currentWrapId !== candidateWrapId
-      ) {
-        nextMessage = current;
-      } else if (
-        currentClientId &&
-        candidateClientId &&
-        currentClientId !== candidateClientId
-      ) {
-        nextMessage = current;
-      }
-    }
-
-    const alternateMessage = nextMessage === current ? message : current;
-    deduped[existingIndex] = mergeDeletion(
-      mergeMessageMetadata(nextMessage, alternateMessage),
-      current,
-      message,
-    );
-    const nextWrapId = trimString(nextMessage.wrapId);
-    const nextClientKey = getLocalNostrMessageClientKey(nextMessage);
-    const nextRumorKey = getLocalNostrMessageRumorKey(nextMessage);
-    if (nextWrapId) indexByWrapId.set(nextWrapId, existingIndex);
-    if (nextClientKey) indexByClientKey.set(nextClientKey, existingIndex);
-    if (nextRumorKey) indexByRumorKey.set(nextRumorKey, existingIndex);
-    // A later row naming the dropped copy's rumor id, like a deletion, still finds the message.
-    const droppedRumorKey = getLocalNostrMessageRumorKey(alternateMessage);
-    if (droppedRumorKey) indexByRumorKey.set(droppedRumorKey, existingIndex);
+    const nw = trimString(next.wrapId);
+    const nck = getLocalNostrMessageClientKey(next);
+    const nrk = getLocalNostrMessageRumorKey(next);
+    const ark = getLocalNostrMessageRumorKey(alt);
+    if (nw) byWrap.set(nw, idx);
+    if (nck) byClient.set(nck, idx);
+    if (nrk) byRumor.set(nrk, idx);
+    if (ark) byRumor.set(ark, idx);
   }
-
-  if (mergedAny) deduped.sort(compareMessagesByTime);
-  return applyDeletions(deduped);
+  if (mergedAny) out.sort(compareMessagesByTime);
+  return applyDeletions(out);
 };
 
-const asDeleted = (
-  message: LocalNostrMessage,
-  deletedAtSec: number,
-): LocalNostrMessage => ({
-  ...message,
-  content: DELETED_MESSAGE_CONTENT,
-  deletedAtSec,
-  originalContent: null,
-  replyToContent: null,
-});
-
-/** A deletion of either copy deletes the merged message, unless the other copy carries a payment. */
-const mergeDeletion = (
-  merged: LocalNostrMessage,
-  a: LocalNostrMessage,
-  b: LocalNostrMessage,
-): LocalNostrMessage => {
-  const deleted = isDeletedMessage(a) ? a : isDeletedMessage(b) ? b : null;
-  if (!deleted) return merged;
-  const other = deleted === a ? b : a;
-  if (!isDeletedMessage(other) && carriesPayment(other.content))
-    return mergeMessageMetadata(other, deleted);
-  return asDeleted(merged, deleted.deletedAtSec ?? 0);
-};
-
-const conversationRumorKey = (message: LocalNostrMessage): string => {
-  const contactId = trimString(message.contactId);
-  const rumorId = trimString(message.rumorId);
-  return contactId && rumorId ? `${contactId}|${rumorId}` : "";
-};
-
-/**
- * A peer's deletion can land on a device before the deleted row syncs to it,
- * leaving an incoming placeholder beside the own message it names. Every row
- * of a conversation under a deleted rumor id shows as one deleted message, at
- * the first row's place, unless a row under it carries a payment: then the
- * deletion is dropped.
- */
-const applyDeletions = (messages: LocalNostrMessage[]): LocalNostrMessage[] => {
-  const deletedAtByKey = new Map<string, number>();
-  for (const message of messages) {
-    const key = conversationRumorKey(message);
-    if (key && isDeletedMessage(message))
-      deletedAtByKey.set(key, message.deletedAtSec ?? 0);
-  }
-  if (deletedAtByKey.size === 0) return messages;
-
-  const protectedKeys = new Set<string>();
-  for (const message of messages) {
-    const key = conversationRumorKey(message);
-    if (
-      deletedAtByKey.has(key) &&
-      !isDeletedMessage(message) &&
-      carriesPayment(message.content)
-    )
-      protectedKeys.add(key);
-  }
-
-  const shown = new Set<string>();
-  return messages.flatMap((message) => {
-    const key = conversationRumorKey(message);
-    const deletedAtSec = deletedAtByKey.get(key);
-    if (deletedAtSec === undefined) return [message];
-    if (protectedKeys.has(key))
-      return isDeletedMessage(message) ? [] : [message];
-    if (shown.has(key)) return [];
-    shown.add(key);
-    return [
-      isDeletedMessage(message) ? message : asDeleted(message, deletedAtSec),
-    ];
-  });
-};
+const baseEditKey = (m: LocalNostrMessage): string =>
+  convKey(m, trimString(m.editedFromId) || trimString(m.rumorId));
 
 export const dedupeChatMessages = (
   list: LocalNostrMessage[],
 ): LocalNostrMessage[] => {
-  const seenWrapIds = new Set<string>();
-  const seenClientKeys = new Set<string>();
-  const seenRumorKeys = new Set<string>();
-  const seenFallbackKeys = new Set<string>();
+  const seenW = new Set<string>();
+  const seenC = new Set<string>();
+  const seenR = new Set<string>();
+  const seenF = new Set<string>();
   const deduped: LocalNostrMessage[] = [];
 
-  for (const message of dedupeNostrMessagesByPriority(list)) {
-    const wrapId = trimString(message.wrapId);
-    if (wrapId) {
-      if (seenWrapIds.has(wrapId)) continue;
-      seenWrapIds.add(wrapId);
-    }
-
-    const clientKey = getLocalNostrMessageClientKey(message);
-    if (clientKey) {
-      if (seenClientKeys.has(clientKey)) continue;
-      seenClientKeys.add(clientKey);
-    }
-
-    const rumorKey = getLocalNostrMessageRumorKey(message);
-    if (rumorKey) {
-      if (seenRumorKeys.has(rumorKey)) continue;
-      seenRumorKeys.add(rumorKey);
-    }
-
-    if (!wrapId && !clientKey) {
-      const content = trimString(message.content);
-      const createdAtSec = message.createdAtSec || 0;
-      const direction = trimString(message.direction);
-      const fallbackKey = `${direction}|${createdAtSec}|${content}`;
-
-      if (content && createdAtSec > 0) {
-        if (seenFallbackKeys.has(fallbackKey)) continue;
-        seenFallbackKeys.add(fallbackKey);
+  for (const m of dedupeNostrMessagesByPriority(list)) {
+    const w = trimString(m.wrapId);
+    const ck = getLocalNostrMessageClientKey(m);
+    const rk = getLocalNostrMessageRumorKey(m);
+    if ((w && seenW.has(w)) || (ck && seenC.has(ck)) || (rk && seenR.has(rk)))
+      continue;
+    if (!w && !ck) {
+      const c = trimString(m.content);
+      const fk = `${trimString(m.direction)}|${m.createdAtSec || 0}|${c}`;
+      if (c && (m.createdAtSec || 0) > 0) {
+        if (seenF.has(fk)) continue;
+        seenF.add(fk);
       }
     }
-
-    deduped.push(message);
+    if (w) seenW.add(w);
+    if (ck) seenC.add(ck);
+    if (rk) seenR.add(rk);
+    deduped.push(m);
   }
 
-  const visibleByBaseKey = new Map<string, LocalNostrMessage>();
-  for (const message of deduped) {
-    const contactId = trimString(message.contactId);
-    const direction = trimString(message.direction);
-    const baseRumorId =
-      trimString(message.editedFromId) || trimString(message.rumorId);
-    if (!contactId || !baseRumorId) continue;
-    if (direction !== "in" && direction !== "out") continue;
-
-    const baseKey = `${contactId}|${direction}|${baseRumorId}`;
-    const current = visibleByBaseKey.get(baseKey);
-    if (!current) {
-      visibleByBaseKey.set(baseKey, message);
+  const visible = new Map<string, LocalNostrMessage>();
+  for (const m of deduped) {
+    const k = baseEditKey(m);
+    if (!k) continue;
+    const cur = visible.get(k);
+    if (!cur) {
+      visible.set(k, m);
       continue;
     }
-
-    const currentEditedWeight =
-      trimString(current.editedFromId) || current.isEdited ? 1 : 0;
-    const candidateEditedWeight =
-      trimString(message.editedFromId) || message.isEdited ? 1 : 0;
-
-    if (candidateEditedWeight > currentEditedWeight) {
-      visibleByBaseKey.set(baseKey, message);
-      continue;
-    }
-    if (candidateEditedWeight < currentEditedWeight) continue;
-
-    const currentEditedAt = (current.editedAtSec ?? 0) || 0;
-    const candidateEditedAt = (message.editedAtSec ?? 0) || 0;
-    if (candidateEditedAt > currentEditedAt) {
-      visibleByBaseKey.set(baseKey, message);
-      continue;
-    }
-    if (candidateEditedAt < currentEditedAt) continue;
-
-    if (message.createdAtSec >= current.createdAtSec) {
-      visibleByBaseKey.set(baseKey, message);
-    }
+    const edDiff =
+      (trimString(m.editedFromId) || m.isEdited ? 1 : 0) -
+      (trimString(cur.editedFromId) || cur.isEdited ? 1 : 0);
+    const atDiff = (m.editedAtSec ?? 0) - (cur.editedAtSec ?? 0);
+    if (
+      edDiff > 0 ||
+      (edDiff === 0 &&
+        (atDiff > 0 || (atDiff === 0 && m.createdAtSec >= cur.createdAtSec)))
+    )
+      visible.set(k, m);
   }
 
-  const collapsed = deduped.filter((message) => {
-    const contactId = trimString(message.contactId);
-    const direction = trimString(message.direction);
-    const baseRumorId =
-      trimString(message.editedFromId) || trimString(message.rumorId);
-    if (!contactId || !baseRumorId) return true;
-    if (direction !== "in" && direction !== "out") return true;
-
-    const baseKey = `${contactId}|${direction}|${baseRumorId}`;
-    return visibleByBaseKey.get(baseKey)?.id === message.id;
+  return deduped.filter((m) => {
+    const k = baseEditKey(m);
+    return !k || visible.get(k)?.id === m.id;
   });
-
-  return collapsed;
 };

@@ -30,33 +30,29 @@ import {
   type LegacyLaneSnapshot,
 } from "./laneToShardMigration";
 
-const owner = (seed: number) =>
+const mkOwner = (seed: number) =>
   Evolu.createAppOwner(
     Evolu.OwnerSecret.orThrow(new Uint8Array(32).fill(seed)),
   );
-
-const appOwner = owner(1);
-const laneA = owner(2);
-const laneB = owner(3);
-const foreign = owner(9);
-
+const appOwner = mkOwner(1);
+const laneA = mkOwner(2);
+const laneB = mkOwner(3);
+const foreign = mkOwner(9);
 const iso = (sec: number) =>
   Evolu.DateIso.orThrow(new Date(sec * 1000).toISOString());
-
-const system = (owner: Evolu.AppOwner, atSec: number) => ({
-  ownerId: owner.id,
-  createdAt: iso(atSec),
-  updatedAt: iso(atSec),
+const sys = (o: Evolu.AppOwner, sec: number) => ({
+  ownerId: o.id,
+  createdAt: iso(sec),
+  updatedAt: iso(sec),
   isDeleted: null,
 });
-
-const text = (value: string) => NonEmptyString1000.orThrow(value);
-const short = (value: string) => NonEmptyString100.orThrow(value);
-const positive = (value: number) => Evolu.PositiveInt.orThrow(value);
+const text = (v: string) => NonEmptyString1000.orThrow(v);
+const short = (v: string) => NonEmptyString100.orThrow(v);
+const pos = (v: number) => Evolu.PositiveInt.orThrow(v);
 
 const contact = (
-  owner: Evolu.AppOwner,
-  overrides: Partial<LegacyContactRow> = {},
+  o: Evolu.AppOwner,
+  ov: Partial<LegacyContactRow> = {},
 ): LegacyContactRow => ({
   id: createId<"Contact">(),
   name: null,
@@ -71,14 +67,14 @@ const contact = (
   chatLastSeenAtSec: null,
   chatPeerSeenSinceSec: null,
   chatPeerSeenAtSec: null,
-  ...system(owner, 100),
-  ...overrides,
+  ...sys(o, 100),
+  ...ov,
 });
 
 const message = (
-  owner: Evolu.AppOwner,
+  o: Evolu.AppOwner,
   contactId: LegacyContactRow["id"],
-  overrides: Partial<NostrMessageRow> = {},
+  ov: Partial<NostrMessageRow> = {},
 ): NostrMessageRow => ({
   id: createId<"NostrMessage">(),
   contactId,
@@ -87,7 +83,7 @@ const message = (
   wrapId: text(`wrap-${Math.random()}`),
   rumorId: null,
   pubkey: null,
-  createdAtSec: positive(1_700_000_000),
+  createdAtSec: pos(1_700_000_000),
   clientId: null,
   status: null,
   localOnly: null,
@@ -98,34 +94,31 @@ const message = (
   editedFromId: null,
   isEdited: null,
   originalContent: null,
-  ...system(owner, 110),
-  ...overrides,
+  ...sys(o, 110),
+  ...ov,
 });
 
-const reaction = (
-  owner: Evolu.AppOwner,
-  messageId: string,
-): NostrReactionRow => ({
+const reaction = (o: Evolu.AppOwner, messageId: string): NostrReactionRow => ({
   id: createId<"NostrReaction">(),
   messageId: text(messageId),
   reactorPubkey: text("ab".repeat(32)),
   emoji: short("+"),
-  createdAtSec: positive(1_700_000_001),
+  createdAtSec: pos(1_700_000_001),
   wrapId: text(`wrap-${Math.random()}`),
   clientId: null,
   status: null,
-  ...system(owner, 120),
+  ...sys(o, 120),
 });
 
 const transaction = (
-  owner: Evolu.AppOwner,
-  overrides: Partial<TransactionRow> = {},
+  o: Evolu.AppOwner,
+  ov: Partial<TransactionRow> = {},
 ): TransactionRow => ({
   id: createId<"Transaction">(),
-  createdAtSec: positive(1_700_000_000),
+  createdAtSec: pos(1_700_000_000),
   direction: short("out"),
   status: short("ok"),
-  amount: positive(21),
+  amount: pos(21),
   fee: null,
   category: null,
   method: null,
@@ -138,27 +131,27 @@ const transaction = (
   unit: null,
   error: null,
   pendingLabel: null,
-  ...system(owner, 130),
-  ...overrides,
+  ...sys(o, 130),
+  ...ov,
 });
 
 const identity = (
-  owner: Evolu.AppOwner,
+  o: Evolu.AppOwner,
   nsec: string,
-  atSec: number,
+  sec: number,
 ): NostrIdentityRow => ({
   id: createId<"NostrIdentity">(),
   nsec: text(nsec),
   npub: null,
   source: short("derived"),
   switchedAtSec: null,
-  ...system(owner, atSec),
+  ...sys(o, sec),
 });
 
 const token = (
-  owner: Evolu.AppOwner,
+  o: Evolu.AppOwner,
   tokenText: string,
-  overrides: Partial<CashuTokenRow> = {},
+  ov: Partial<CashuTokenRow> = {},
 ): CashuTokenRow => ({
   id: createId<"CashuToken">(),
   token: NonEmptyString.orThrow(tokenText),
@@ -169,19 +162,19 @@ const token = (
   amount: null,
   state: null,
   error: null,
-  ...system(owner, 140),
-  ...overrides,
+  ...sys(o, 140),
+  ...ov,
 });
 
 const ownerMeta = (
-  owner: Evolu.AppOwner,
+  o: Evolu.AppOwner,
   scope: string,
   value: string,
 ): OwnerMetaRow => ({
   id: createId<"OwnerMeta">(),
   scope: short(scope),
   value: text(value),
-  ...system(owner, 150),
+  ...sys(o, 150),
 });
 
 const emptySnapshot: LegacyLaneSnapshot = {
@@ -226,12 +219,12 @@ const setup = (dbOptions: { readonly holdSync?: boolean } = {}) => {
 };
 
 describe("runLaneToShardMigration", () => {
-  it("keeps the archive on the contact and moves the chat state to the conversation", async () => {
+  it("keeps archive on contact and moves chat state to conversation", async () => {
     const { run, store } = setup();
     const chatted = contact(laneA, {
       name: text("Alice"),
-      chatLastSeenAtSec: positive(1_700_000_050),
-      archivedAtSec: positive(1_700_000_060),
+      chatLastSeenAtSec: pos(1_700_000_050),
+      archivedAtSec: pos(1_700_000_060),
     });
     const quiet = contact(laneB, { name: text("Bob") });
     const messaged = contact(laneB, { name: text("Carol") });
@@ -241,33 +234,28 @@ describe("runLaneToShardMigration", () => {
     });
 
     const contacts = Effect.runSync(store.rows("contacts", "contact"));
-    expect(contacts.map((row) => row.name).sort()).toEqual([
+    expect(contacts.map((r) => r.name).sort()).toEqual([
       "Alice",
       "Bob",
       "Carol",
     ]);
     expect(Object.keys(contacts[0] ?? {})).not.toContain("chatLastSeenAtSec");
-    expect(contacts.find((row) => row.id === chatted.id)?.archivedAtSec).toBe(
+    expect(contacts.find((r) => r.id === chatted.id)?.archivedAtSec).toBe(
       1_700_000_060,
     );
 
-    const conversations = Effect.runSync(
-      store.rows("messages", "conversation"),
-    );
-    expect(conversations).toHaveLength(2);
-    const alice = conversations.find(
-      (row) => row.id === directConversationIdFor(chatted.id),
-    );
-    expect(alice).toMatchObject({
+    const convs = Effect.runSync(store.rows("messages", "conversation"));
+    expect(convs).toHaveLength(2);
+    expect(
+      convs.find((r) => r.id === directConversationIdFor(chatted.id)),
+    ).toMatchObject({
       kind: "direct",
       contactId: chatted.id,
       lastSeenAtSec: 1_700_000_050,
       archivedAtSec: 1_700_000_060,
     });
     expect(
-      conversations.find(
-        (row) => row.id === directConversationIdFor(messaged.id),
-      ),
+      convs.find((r) => r.id === directConversationIdFor(messaged.id)),
     ).toMatchObject({ contactId: messaged.id, lastSeenAtSec: null });
     expect(report.counts).toContainEqual({
       scope: "messages",
@@ -277,7 +265,7 @@ describe("runLaneToShardMigration", () => {
     });
   });
 
-  it("points messages and reactions at the conversation and drops orphan reactions", async () => {
+  it("points messages/reactions at conversation and drops orphan reactions", async () => {
     const { run, rows } = setup();
     const peer = contact(laneA);
     const first = message(laneA, peer.id, { rumorId: text("rumor-1") });
@@ -286,7 +274,6 @@ describe("runLaneToShardMigration", () => {
       messages: [first],
       reactions: [reaction(laneB, "rumor-1"), reaction(laneB, "rumor-missing")],
     });
-
     const [stored] = rows("messages", "message");
     expect(stored).toMatchObject({
       id: first.id,
@@ -294,9 +281,10 @@ describe("runLaneToShardMigration", () => {
       content: "hello",
     });
     expect(Object.keys(stored ?? {})).not.toContain("contactId");
-    const reactions = rows("messages", "reaction");
-    expect(reactions).toHaveLength(1);
-    expect(reactions[0]?.conversationId).toBe(directConversationIdFor(peer.id));
+    expect(rows("messages", "reaction")).toHaveLength(1);
+    expect(rows("messages", "reaction")[0]?.conversationId).toBe(
+      directConversationIdFor(peer.id),
+    );
     expect(report.counts).toContainEqual({
       scope: "messages",
       table: "reaction",
@@ -305,13 +293,7 @@ describe("runLaneToShardMigration", () => {
     });
   });
 
-  it("ignores rows of owners outside the legacy set", async () => {
-    const { run, rows } = setup();
-    await run({ contacts: [contact(laneA), contact(foreign)] });
-    expect(rows("contacts", "contact")).toHaveLength(1);
-  });
-
-  it("merges copies of one id across lanes, newest columns winning without erasing older ones", async () => {
+  it("ignores foreign owners and coalesces copies across lanes", async () => {
     const { run, rows } = setup();
     const id = createId<"Contact">();
     const full = contact(laneA, {
@@ -322,16 +304,17 @@ describe("runLaneToShardMigration", () => {
     const phantom = contact(laneB, {
       id,
       name: text("New name"),
-      ...system(laneB, 200),
+      ...sys(laneB, 200),
     });
-    await run({ contacts: [phantom, full] });
-    const [stored] = rows("contacts", "contact");
-    expect(stored).toMatchObject({ name: "New name", npub: "npub1full" });
+    await run({ contacts: [phantom, full, contact(foreign)] });
+    const stored = rows("contacts", "contact");
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ name: "New name", npub: "npub1full" });
   });
 
-  it("fills the transaction method from the legacy category and drops the deprecated columns", async () => {
-    const { run, store } = setup();
-    await run({
+  it("fills method from legacy category, picks newest identity, and hands tokens to linkshu", async () => {
+    const { run, store, ingestLegacyTokens } = setup();
+    const report = await run({
       transactions: [
         transaction(laneA, { category: short("contacts") }),
         transaction(laneA, {
@@ -340,47 +323,36 @@ describe("runLaneToShardMigration", () => {
         }),
         transaction(laneA, { method: short("cashu_receive") }),
       ],
-    });
-    const stored = Effect.runSync(store.rows("transactions", "transaction"));
-    expect(stored.map((row) => row.method).sort()).toEqual([
-      "cashu_chat",
-      "cashu_receive",
-      "lightning_invoice",
-    ]);
-    for (const row of stored) {
-      expect(Object.keys(row)).not.toContain("category");
-      expect(Object.keys(row)).not.toContain("phase");
-    }
-  });
-
-  it("writes the newest identity row under the active id", async () => {
-    const { run, store } = setup();
-    await run({
       identities: [
         identity(laneA, "nsec1older", 100),
         identity(laneB, "nsec1newest", 300),
         identity(appOwner, "nsec1middle", 200),
       ],
-    });
-    const stored = Effect.runSync(store.rows("identity", "nostrIdentity"));
-    expect(stored).toHaveLength(1);
-    expect(stored[0]).toMatchObject({
-      id: activeNostrIdentityId,
-      nsec: "nsec1newest",
-    });
-  });
-
-  it("hands decodable cashuToken rows to linkshu and skips the rest", async () => {
-    const { run, ingestLegacyTokens } = setup();
-    const report = await run({
       tokens: [
         token(laneA, "cashuAfixture", { state: short("accepted") }),
         token(laneA, "cashuAdeleted", { isDeleted: 1 }),
       ],
     });
+    const txs = Effect.runSync(store.rows("transactions", "transaction"));
+    expect(txs.map((r) => r.method).sort()).toEqual([
+      "cashu_chat",
+      "cashu_receive",
+      "lightning_invoice",
+    ]);
+    for (const r of txs) {
+      expect(Object.keys(r)).not.toContain("category");
+      expect(Object.keys(r)).not.toContain("phase");
+    }
+    const ids = Effect.runSync(store.rows("identity", "nostrIdentity"));
+    expect(ids).toHaveLength(1);
+    expect(ids[0]).toMatchObject({
+      id: activeNostrIdentityId,
+      nsec: "nsec1newest",
+    });
     expect(ingestLegacyTokens).toHaveBeenCalledTimes(1);
-    const [rows] = ingestLegacyTokens.mock.calls[0] ?? [];
-    expect(rows?.map((row) => row.tokenText)).toEqual(["cashuAfixture"]);
+    expect(
+      ingestLegacyTokens.mock.calls[0]?.[0].map((r) => r.tokenText),
+    ).toEqual(["cashuAfixture"]);
     expect(report.counts).toContainEqual({
       scope: "cashu",
       table: "cashuToken",
@@ -389,30 +361,19 @@ describe("runLaneToShardMigration", () => {
     });
   });
 
-  it("is idempotent", async () => {
-    const { run } = setup();
-    const peer = contact(laneA);
-    await run({ contacts: [peer] });
-    const second = await run({ contacts: [peer] });
-    expect(
-      second.counts.find((count) => count.table === "contact")?.ingested,
-    ).toBe(0);
-  });
-
-  it("waits for hydration before comparing lane rows with the account's shard copies", async () => {
+  it("is idempotent and waits for hydration before comparing rows", async () => {
     const { db, run, store } = setup({ holdSync: true });
     const written: Array<Mutation> = [];
     const mutate = db.mutate;
-    vi.spyOn(db, "mutate").mockImplementation((mutations) => {
-      written.push(...mutations);
-      return mutate(mutations);
+    vi.spyOn(db, "mutate").mockImplementation((m) => {
+      written.push(...m);
+      return mutate(m);
     });
     const peer = contact(laneA, { name: text("Alice") });
     const migration = run({ contacts: [peer] });
-    await new Promise((resolve) => setTimeout(resolve));
+    await new Promise((r) => setTimeout(r));
     expect(written).toEqual([]);
 
-    // The account's copy, renamed on another device, syncs in before hydration completes.
     await Effect.runPromise(
       db.mutate([
         {
@@ -423,43 +384,38 @@ describe("runLaneToShardMigration", () => {
         },
       ]),
     );
-    for (const owner of Effect.runSync(store.syncOwners()))
-      db.finishSync(owner.id);
+    for (const o of Effect.runSync(store.syncOwners())) db.finishSync(o.id);
     const report = await migration;
-
+    expect(report.counts.find((c) => c.table === "contact")?.ingested).toBe(0);
     expect(
-      report.counts.find((count) => count.table === "contact")?.ingested,
-    ).toBe(0);
-    expect(
-      Effect.runSync(store.rows("contacts", "contact")).map((row) => row.name),
+      Effect.runSync(store.rows("contacts", "contact")).map((r) => r.name),
     ).toEqual(["Alice Edited"]);
+
+    const second = await run({ contacts: [peer] });
+    expect(second.counts.find((c) => c.table === "contact")?.ingested).toBe(0);
   });
 
-  it("leaves the account's rotated pointers alone when a fresh device runs before sync", async () => {
+  it("leaves rotated pointers alone on fresh device before sync", async () => {
     const migrated = setup();
-    for (let rotation = 0; rotation < 3; rotation += 1)
+    for (let i = 0; i < 3; i += 1)
       await Effect.runPromise(migrated.store.rotate("contacts"));
-
     const fresh = setup();
     const written: Array<Mutation> = [];
     const mutate = fresh.db.mutate;
-    vi.spyOn(fresh.db, "mutate").mockImplementation((mutations) => {
-      written.push(...mutations);
-      return mutate(mutations);
+    vi.spyOn(fresh.db, "mutate").mockImplementation((m) => {
+      written.push(...m);
+      return mutate(m);
     });
     await fresh.run({});
-
-    // The fresh device writes later, so Evolu's per-column last-writer-wins applies its columns everywhere.
     await Effect.runPromise(migrated.db.mutate(written));
     expect(Effect.runSync(migrated.store.activeIndex("contacts"))).toBe(3);
     expect(written).toEqual([]);
   });
 
-  it("re-ingests a lane row updated after the first run and leaves shard edits alone", async () => {
+  it("re-ingests newer lane edits and preserves newer shard edits", async () => {
     const { run, store, rows } = setup();
     const peer = contact(laneA, { name: text("First") });
     await run({ contacts: [peer] });
-    // An old-version edit made after the ingest carries a later timestamp.
     const laterEdit = {
       ...peer,
       name: text("Renamed"),
@@ -468,8 +424,7 @@ describe("runLaneToShardMigration", () => {
     await run({ contacts: [laterEdit] });
     expect(rows("contacts", "contact")[0]?.name).toBe("Renamed");
 
-    // A shard edit newer than the legacy edit is what the shard keeps.
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((r) => setTimeout(r, 50));
     await Effect.runPromise(
       store.update("contacts", "contact", peer.id, {
         name: text("Edited on shard"),
@@ -479,10 +434,9 @@ describe("runLaneToShardMigration", () => {
     expect(rows("contacts", "contact")[0]?.name).toBe("Edited on shard");
   });
 
-  it("leaves the forgettable scopes alone on a fresh device once the account recorded the lanes as ingested", async () => {
-    // A fresh device keeps only the newest 4 message and transaction shards, not the older ones an earlier ingest filled.
+  it("skips forgettable scopes when alreadyIngested is true", async () => {
     const { run, store, rows } = setup();
-    for (let rotation = 0; rotation < 4; rotation += 1) {
+    for (let i = 0; i < 4; i += 1) {
       await Effect.runPromise(store.rotate("messages"));
       await Effect.runPromise(store.rotate("transactions"));
     }
@@ -492,41 +446,35 @@ describe("runLaneToShardMigration", () => {
       messages: Array.from({ length: 200 }, () => message(laneA, peer.id)),
       transactions: [transaction(laneA)],
     };
-    const legacyOwnerIds = new Set([appOwner.id, laneA.id, laneB.id]);
+    const owners = new Set([appOwner.id, laneA.id, laneB.id]);
 
-    await run(snapshot, legacyOwnerIds, true);
-
+    await run(snapshot, owners, true);
     expect(rows("messages", "message")).toEqual([]);
     expect(rows("messages", "conversation")).toEqual([]);
     expect(Effect.runSync(store.rows("transactions", "transaction"))).toEqual(
       [],
     );
     expect(Effect.runSync(store.activeIndex("messages"))).toBe(4);
-    expect(rows("contacts", "contact").map((row) => row.id)).toEqual([peer.id]);
+    expect(rows("contacts", "contact").map((r) => r.id)).toEqual([peer.id]);
 
-    // Without the record the same rows look missing, are copied again and rotate the shared pointer.
-    await run(snapshot, legacyOwnerIds);
+    await run(snapshot, owners);
     expect(rows("messages", "message")).toHaveLength(200);
     expect(Effect.runSync(store.activeIndex("messages"))).toBe(5);
   });
 });
 
 describe("readLegacyLaneIndexes", () => {
-  it("reads the synced pointers of the meta owner and ignores the rest", () => {
-    const indexes = readLegacyLaneIndexes(
-      [
-        ownerMeta(appOwner, "contacts", JSON.stringify({ index: 2 })),
-        ownerMeta(appOwner, "cashu", "cashu-1"),
-        ownerMeta(appOwner, "messages", JSON.stringify({ index: 1 })),
-        ownerMeta(laneA, "transactions", JSON.stringify({ index: 7 })),
-      ],
-      appOwner.id,
-    );
-    expect(indexes).toEqual({
-      contacts: 2,
-      cashu: 1,
-      messages: 1,
-      transactions: 0,
-    });
+  it("reads synced pointers of meta owner and ignores others", () => {
+    expect(
+      readLegacyLaneIndexes(
+        [
+          ownerMeta(appOwner, "contacts", JSON.stringify({ index: 2 })),
+          ownerMeta(appOwner, "cashu", "cashu-1"),
+          ownerMeta(appOwner, "messages", JSON.stringify({ index: 1 })),
+          ownerMeta(laneA, "transactions", JSON.stringify({ index: 7 })),
+        ],
+        appOwner.id,
+      ),
+    ).toEqual({ contacts: 2, cashu: 1, messages: 1, transactions: 0 });
   });
 });

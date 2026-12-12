@@ -1,9 +1,6 @@
-import type { cs } from "./cs";
-
 export const en = {
   appTitle: "Linky",
   appCrashed: "The app crashed",
-
   settings: "Settings",
   detail: "Detail",
   settingsGeneral: "General",
@@ -183,7 +180,6 @@ export const en = {
   notificationReceivedMoney: "You received money",
   notificationReceivedBankPaymentReimbursement:
     "Your sats for the bank payment have arrived",
-
   onboardingTitle: "Linky",
   onboardingSubtitle: "Start building your bitcoin network.",
   onboardingCreate: "Create a profile",
@@ -229,10 +225,8 @@ export const en = {
   screenNotBuilt: "This screen is not built yet.",
   notBuiltYet: "Not built yet",
   notAvailableYet: "Not available yet",
-
   paymentsHistoryEmpty: "Payments you send and receive show up here.",
   paymentsHistoryFee: "Fee",
-
   logout: "Log out",
   logoutConfirmTitle: "Log out?",
   logoutConfirmBody:
@@ -243,7 +237,6 @@ export const en = {
   logoutConfirmBackUpFirst: "Back up keys first",
   logoutPendingAddressClaim:
     "A paid linky.fit address ({address}) is still being claimed for {identity}. Logging out now loses it. Try the claim again first, or log out anyway.",
-
   nostrIdentity: "Nostr identity",
   masterKeys: "Recovery seed",
   masterKeysShow: "Show",
@@ -375,7 +368,6 @@ export const en = {
   identityProfileChecking:
     "Checking this identity's profile and lightning address…",
   identityProfileSwitching: "Switching identity…",
-
   nostrRelay: "Nostr relay",
   nostrRelays: "Nostr relays",
   evoluServer: "Evolu server",
@@ -487,9 +479,7 @@ export const en = {
   transactionDetailLightningPreimage: "Lightning preimage",
   transactionDetailLnurlSuccessMessage: "Message from recipient",
   transactionDetailLnurlSuccessUrl: "Link from recipient",
-
   mints: "Mints",
-
   defaultMint: "Default mint",
   testMintBadge: "Test",
   recommendedMintBadge: "Recommended",
@@ -504,7 +494,6 @@ export const en = {
   mintSaved: "Mint saved.",
   mintUpdateFailed: "Mint update failed.",
   mintUpdating: "Updating mint…",
-
   unknown: "Unknown",
   mintFees: "Fees",
   mintRefresh: "Refresh info",
@@ -547,7 +536,6 @@ export const en = {
   cashuTestMintRejected:
     "This token is from a test mint; test mints are turned off.",
   cashuTestMintHiddenHint: "test mint off",
-
   chat: "Chat",
   sendMessage: "Messages",
   unknownContactTitle: "Unknown contact",
@@ -628,7 +616,6 @@ export const en = {
     "This message can no longer be edited. Your text is in the message field.",
   chatUnreadDivider: "New messages",
   send: "Send",
-
   profile: "Profile",
   profileEditTitle: "Edit profile",
   status: "Status",
@@ -637,19 +624,16 @@ export const en = {
   myNpubQr: "Your contact",
   profileMissingNpub: "Missing Nostr keys.",
   profileUploadPhoto: "Upload photo",
-
   language: "Language",
   czech: "Čeština",
   english: "English",
   german: "Deutsch",
   portuguese: "Português (Brasil)",
   slovak: "Slovenčina",
-
   appearance: "Appearance",
   appearanceAuto: "Automatic",
   appearanceLight: "Light",
   appearanceDark: "Dark",
-
   list: "List",
   contactsTitle: "Contacts",
   contactsSelectHint: "Pick a contact to chat or pay",
@@ -665,14 +649,11 @@ export const en = {
   contactsOnboardingShowHow: "Show how",
   contactsOnboardingCompletedTitle: "All set!",
   contactsOnboardingCompletedBody: "All tasks completed.",
-
   guideSkip: "Skip",
   guideBack: "Back",
   guideNext: "Next",
   guideDone: "Done",
-
   contactsScanContactQr: "Add contact",
-
   guideAddContactStep1Title: "Your QR code",
   guideAddContactStep1Body: "Open your profile from the bottom bar.",
   guideAddContactStep2Title: "Let them scan you",
@@ -683,7 +664,6 @@ export const en = {
   guideAddContactStep4Title: "Scan their QR code",
   guideAddContactStep4Body:
     "Tap Scan contact QR and scan the other person's QR code. You can also search by name, npub or NIP-05 below.",
-
   guideTopupStep1Title: "Wallet",
   guideTopupStep1Body: "Tap the wallet button below.",
   guideTopupStep2Title: "Receive",
@@ -696,7 +676,6 @@ export const en = {
   guideTopupStep5Title: "Request from a contact",
   guideTopupStep5Body:
     "In a conversation, tap Request and enter an amount. The contact gets a request they can pay with one tap.",
-
   guidePayStep1Title: "Pay",
   guidePayStep1Body: "Open any contact.",
   guidePayStep2Title: "Payment",
@@ -706,7 +685,6 @@ export const en = {
   guidePayStep4Title: "Pay anyone",
   guidePayStep4Body:
     "Outside your contacts, Wallet → Send scans a Lightning invoice or takes a Lightning address.",
-
   guideMessageStep1Title: "Send a message",
   guideMessageStep1Body: "Open any contact; its conversation opens.",
   guideMessageStep2Title: "Write and send",
@@ -801,7 +779,6 @@ export const en = {
   contactNewIntro: "Only add trusted contacts you know in person.",
   contactIdentifierInvalid: "Enter a valid npub or reserved name.",
   noContactsYet: "No contacts yet.",
-
   edit: "Edit",
   delete: "Delete",
   details: "Details",
@@ -820,7 +797,6 @@ export const en = {
   avatarCropHelp: "Move and zoom the photo to choose a square crop.",
   avatarCropZoom: "Zoom",
   avatarCropConfirm: "Use crop",
-
   contact: "Contact",
   editContact: "Edit contact",
   contactEditTitle: "Edit contact",
@@ -830,7 +806,6 @@ export const en = {
   close: "Close",
   continue: "Continue",
   done: "Done",
-
   pageNotFoundTitle: "This page does not exist",
   pageNotFoundBody:
     "The link may be mistyped or come from an older version of Linky.",
@@ -840,16 +815,13 @@ export const en = {
   npub: "Identifier",
   lightningAddress: "Lightning address",
   group: "Group",
-
   namePlaceholder: "E.g. Alice",
   npubPlaceholder: "npub or verified name (NIP-05)",
   lightningAddressPlaceholder: "e.g. linky@linky.fit",
   groupPlaceholder: "e.g. Friends",
   chatMentionGroupCount: "{count} contacts",
-
   all: "All",
   noGroup: "No group",
-
   saveChanges: "Save changes",
   saveContact: "Add",
   openContact: "Open",
@@ -857,7 +829,6 @@ export const en = {
   contactUsesNostr: "Nostr profile",
   contactsSearchNotSaved: "Not in your contacts",
   clearForm: "Clear form",
-
   fillAtLeastOne: "Fill in at least one field.",
   contactSaved: "Contact saved.",
   contactsSaved: "Contacts saved ({count}).",
@@ -871,7 +842,6 @@ export const en = {
   verifiedNip05: "Verified NIP-05 name",
   contactDeleted: "Contact deleted.",
   contactRestored: "Contact restored.",
-
   copiedToClipboard: "Copied to clipboard.",
   copyFailed: "Copy to clipboard failed.",
   copy: "Copy",
@@ -883,11 +853,9 @@ export const en = {
   shareViaWhatsApp: "Send via WhatsApp",
   shareViaSms: "Send as SMS",
   shareViaEmail: "Send by email",
-
   pasteNotAvailable: "Clipboard paste isn't available.",
   pasteEmpty: "Clipboard is empty.",
   errorPrefix: "Error",
-
   wallet: "Wallet",
   topup: "Top-up",
   topupTitle: "Top up",
@@ -1039,7 +1007,6 @@ export const en = {
   spdPaymentInvalidAmount: "Invalid amount.",
   spdPaymentMissingAmountTitle: "The QR code has no amount",
   spdPaymentFillAmount: "Add amount",
-
   scan: "Scan",
   scanUnsupported: "Unsupported QR code.",
   scanUnsupportedBitcoinUri:
@@ -1064,7 +1031,6 @@ export const en = {
   scanTypeManually: "Type",
   contactExists: "Contact already exists.",
   contactIsYou: "This is your own profile. It can't be saved as a contact.",
-
   unit: "Units",
   unitCurrent: "Active",
   unitHidden: "Hidden",
@@ -1076,7 +1042,6 @@ export const en = {
   sendReadReceipts: "Seen receipts",
   passOnListings: "Pass contacts' listings on",
   decimalPoint: ".",
-
   cashuBalance: "Available balance",
   cashuAccepting: "Accepting token…",
   cashuAccepted: "Token accepted.",
@@ -1196,7 +1161,6 @@ export const en = {
   nfcWriteReadyTokenBody: "The token will be written as cashu://cashu...",
   nfcWriteTokenSuccess: "Token written to NFC.",
   nfcWriteProfileSuccess: "npub written to NFC.",
-
   pay: "Pay",
   decline: "Decline",
   requestPayment: "Request",
@@ -1324,7 +1288,6 @@ export const en = {
   payPendingPaid: "Pending Lightning payment went through.",
   payPendingFailed:
     "Pending Lightning payment failed; the funds are back in the wallet.",
-
   paidSent: "Sent {amount} {unit}.",
   paidSentTo: "Sent {amount} {unit} to {name}.",
   paidQueuedTo: "Queued {amount} {unit} → {name}.",
@@ -1333,13 +1296,11 @@ export const en = {
   paidHeadlineSent: "Sent",
   paidHeadlineReceived: "Received",
   topupOverlay: "Topped up {amount} {unit}.",
-
   saveContactPromptTitle: "Save as contact?",
   saveContactPromptBody:
     "Paid {amount} {unit} to {lnAddress}. Save it as a contact?",
   saveContactPromptSave: "Save contact",
   saveContactPromptSkip: "Not now",
-
   // Locale-specific strings
   paid: "Paid",
   cashuTokenClaimed: "Token claimed",
@@ -1498,11 +1459,9 @@ export const en = {
   today: "Today",
   yesterday: "Yesterday",
   tomorrow: "Tomorrow",
-
   // Error and UI strings
   evoluWipeStorageFailed:
     "Missing stored mnemonic (cannot clear Evolu storage).",
-
   // On-chain transfers
   onchainSendTitle: "Send to on-chain wallet",
   onchainReceiveTitle: "Receive from on-chain wallet",
@@ -1594,4 +1553,4 @@ export const en = {
     "If we decline the deposit, it goes back to the address it came from.",
   onchainReceiveShowAddress: "Show address",
   onchainTransferPhaseDepositConfirming: "Processing",
-} satisfies Record<keyof typeof cs, string>;
+};

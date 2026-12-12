@@ -13,29 +13,20 @@ import {
 import { encodeNpub, encodeNsec } from "@linky-fit/linkstr";
 import { Effect, Layer } from "effect";
 
-interface DerivedNostrKeys {
-  npub: string;
-  nsec: string;
-}
-
 export interface EvoluOwnerMnemonicRequest {
   readonly index?: number;
   readonly role: OwnerRole;
 }
 
-interface PendingOwnerMnemonicRequest {
-  readonly index: number;
-  readonly resolve: (mnemonic: string | null) => void;
-  readonly role: OwnerRole;
-}
-
-const pendingOwnerMnemonicRequests = new Map<
+const pendingOwnerRequests = new Map<
   string,
-  PendingOwnerMnemonicRequest[]
+  Array<{
+    readonly index: number;
+    readonly resolve: (mnemonic: string | null) => void;
+    readonly role: OwnerRole;
+  }>
 >();
 
-// Recovery is deterministic PBKDF2 work and every derivation from one share
-// needs it, so the last share's result is reused.
 let lastRecovery: {
   readonly rawText: string;
   readonly masterSecret: Promise<MasterSecret>;
@@ -47,7 +38,7 @@ const recoverMasterSecret = (rawText: string): Promise<MasterSecret> => {
       rawText,
       masterSecret: Effect.runPromise(
         parseSlip39Share(rawText).pipe(
-          Effect.flatMap((share) => recoverMasterSecretFromSlip39Share(share)),
+          Effect.flatMap(recoverMasterSecretFromSlip39Share),
         ),
       ),
     };
@@ -61,7 +52,7 @@ export const forgetRecoveredMasterSecret = (): void => {
 
 export const deriveNostrKeysFromSlip39 = async (
   rawText: string,
-): Promise<DerivedNostrKeys | null> => {
+): Promise<{ npub: string; nsec: string } | null> => {
   try {
     const masterSecret = await recoverMasterSecret(rawText);
     const identity = await Effect.runPromise(
@@ -73,21 +64,17 @@ export const deriveNostrKeysFromSlip39 = async (
         ),
       ),
     );
-    const nsec = encodeNsec(identity.nostrSigningKey);
-    const npub = encodeNpub(identity.nostrPublicKey);
-    return { npub, nsec };
+    return {
+      npub: encodeNpub(identity.nostrPublicKey),
+      nsec: encodeNsec(identity.nostrSigningKey),
+    };
   } catch {
     return null;
   }
 };
 
-export const createSlip39Seed = async (): Promise<string | null> => {
-  try {
-    return await Effect.runPromise(createSlip39Share());
-  } catch {
-    return null;
-  }
-};
+export const createSlip39Seed = (): Promise<string | null> =>
+  Effect.runPromise(createSlip39Share()).catch(() => null);
 
 export const deriveCashuBip85MnemonicFromSlip39 = async (
   rawText: string,
@@ -109,14 +96,14 @@ export const deriveEvoluOwnerMnemonicsFromSlip39 = async (
   try {
     const masterSecret = await recoverMasterSecret(rawText);
     return await Effect.runPromise(
-      Effect.forEach(requests, (request) =>
-        Effect.map(parseOwnerLaneIndex(request.index ?? 0), (index) => ({
+      Effect.forEach(requests, (req) =>
+        Effect.map(parseOwnerLaneIndex(req.index ?? 0), (index) => ({
           index,
-          role: request.role,
+          role: req.role,
         })),
       ).pipe(
-        Effect.flatMap((parsedRequests) =>
-          deriveOwnerMnemonicsFromMasterSecret(masterSecret, parsedRequests),
+        Effect.flatMap((parsed) =>
+          deriveOwnerMnemonicsFromMasterSecret(masterSecret, parsed),
         ),
       ),
     );
@@ -125,35 +112,28 @@ export const deriveEvoluOwnerMnemonicsFromSlip39 = async (
   }
 };
 
-const flushOwnerMnemonicRequests = async (rawText: string): Promise<void> => {
-  const pending = pendingOwnerMnemonicRequests.get(rawText);
-  if (!pending) return;
-  pendingOwnerMnemonicRequests.delete(rawText);
-
-  const mnemonics = await deriveEvoluOwnerMnemonicsFromSlip39(
-    rawText,
-    pending.map(({ index, role }) => ({ index, role })),
-  );
-  pending.forEach((request, index) => {
-    request.resolve(mnemonics?.[index] ?? null);
-  });
-};
-
 export const deriveEvoluOwnerMnemonicFromSlip39 = (
   rawText: string,
   role: OwnerRole,
   index = 0,
 ): Promise<string | null> =>
   new Promise((resolve) => {
-    const pending = pendingOwnerMnemonicRequests.get(rawText);
-    const request = { index, resolve, role };
+    const pending = pendingOwnerRequests.get(rawText);
+    const req = { index, resolve, role };
     if (pending) {
-      pending.push(request);
+      pending.push(req);
       return;
     }
-
-    pendingOwnerMnemonicRequests.set(rawText, [request]);
+    pendingOwnerRequests.set(rawText, [req]);
     globalThis.queueMicrotask(() => {
-      void flushOwnerMnemonicRequests(rawText);
+      const batch = pendingOwnerRequests.get(rawText);
+      if (!batch) return;
+      pendingOwnerRequests.delete(rawText);
+      void deriveEvoluOwnerMnemonicsFromSlip39(
+        rawText,
+        batch.map(({ index: i, role: r }) => ({ index: i, role: r })),
+      ).then((mnemonics) => {
+        batch.forEach((entry, i) => entry.resolve(mnemonics?.[i] ?? null));
+      });
     });
   });

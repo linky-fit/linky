@@ -1,33 +1,19 @@
 import type { CollectedInspectorRow, InspectorRow } from "./inspectorRows";
 
-const INSPECTOR_LOG_MAX_AGE_MS = 24 * 60 * 60 * 1_000;
-const INSPECTOR_LOG_MAX_SIZE = 25 * 1024 * 1024;
-
 export interface IncomingPersistentInspectorRow {
   client: string;
   row: InspectorRow;
 }
 
-interface PersistentInspectorLogEntry {
+interface Entry {
   row: CollectedInspectorRow;
   size: number;
 }
 
 export interface PersistentInspectorLogState {
-  entries: PersistentInspectorLogEntry[];
+  entries: Entry[];
   nextId: number;
   totalSize: number;
-}
-
-interface PersistentInspectorLogMutation {
-  appendedRows: CollectedInspectorRow[];
-  deletedRows: CollectedInspectorRow[];
-  state: PersistentInspectorLogState;
-}
-
-interface PersistentInspectorLogLimits {
-  maxAgeMs: number;
-  maxSize: number;
 }
 
 export interface PersistentInspectorLogStats {
@@ -36,62 +22,59 @@ export interface PersistentInspectorLogStats {
   totalSize: number;
 }
 
-const defaultLimits: PersistentInspectorLogLimits = {
-  maxAgeMs: INSPECTOR_LOG_MAX_AGE_MS,
-  maxSize: INSPECTOR_LOG_MAX_SIZE,
+interface Limits {
+  maxAgeMs: number;
+  maxSize: number;
+}
+
+const DEFAULT_LIMITS: Limits = {
+  maxAgeMs: 24 * 60 * 60 * 1_000,
+  maxSize: 25 * 1024 * 1024,
 };
 
-export const inspectorLogRowSize = (row: CollectedInspectorRow): number =>
+const byOrder = (a: CollectedInspectorRow, b: CollectedInspectorRow): number =>
+  a.id - b.id || a.at - b.at;
+
+const rowSize = (row: CollectedInspectorRow): number =>
   JSON.stringify(row).length;
 
-const pruneEntries = (
-  entries: PersistentInspectorLogEntry[],
-  now: number,
-  limits: PersistentInspectorLogLimits,
-): PersistentInspectorLogEntry[] => {
-  const cutoff = now - limits.maxAgeMs;
-  const retained = entries.filter((entry) => entry.row.at >= cutoff);
-  let totalSize = retained.reduce((sum, entry) => sum + entry.size, 0);
-  let firstRetainedIndex = 0;
-
-  while (firstRetainedIndex < retained.length && totalSize > limits.maxSize) {
-    totalSize -= retained[firstRetainedIndex]?.size ?? 0;
-    firstRetainedIndex += 1;
+const prune = (entries: Entry[], now: number, limits: Limits): Entry[] => {
+  const retained = entries.filter((e) => e.row.at >= now - limits.maxAgeMs);
+  let totalSize = retained.reduce((sum, e) => sum + e.size, 0);
+  let start = 0;
+  while (start < retained.length && totalSize > limits.maxSize) {
+    totalSize -= retained[start++]?.size ?? 0;
   }
-
-  return retained.slice(firstRetainedIndex);
+  return retained.slice(start);
 };
 
 const makeState = (
-  entries: PersistentInspectorLogEntry[],
+  entries: Entry[],
   nextId: number,
 ): PersistentInspectorLogState => ({
   entries,
   nextId,
-  totalSize: entries.reduce((sum, entry) => sum + entry.size, 0),
+  totalSize: entries.reduce((sum, e) => sum + e.size, 0),
 });
 
 export const createPersistentInspectorLogState = (
   rows: CollectedInspectorRow[],
   now: number,
-  limits: PersistentInspectorLogLimits = defaultLimits,
-): PersistentInspectorLogMutation => {
-  const orderedRows = [...rows].sort(
-    (left, right) => left.id - right.id || left.at - right.at,
+  limits: Limits = DEFAULT_LIMITS,
+) => {
+  const ordered = [...rows].sort(byOrder);
+  const nextId = ordered.reduce((hi, r) => Math.max(hi, r.id), 0) + 1;
+  const retained = prune(
+    ordered.map((row) => ({ row, size: rowSize(row) })),
+    now,
+    limits,
   );
-  const nextId =
-    orderedRows.reduce((highest, row) => Math.max(highest, row.id), 0) + 1;
-  const entries = orderedRows.map((row) => ({
-    row,
-    size: inspectorLogRowSize(row),
-  }));
-  const retainedEntries = pruneEntries(entries, now, limits);
-  const retainedRows = new Set(retainedEntries.map((entry) => entry.row));
-
+  const kept = new Set(retained.map((e) => e.row));
+  const appendedRows: CollectedInspectorRow[] = [];
   return {
-    appendedRows: [],
-    deletedRows: orderedRows.filter((row) => !retainedRows.has(row)),
-    state: makeState(retainedEntries, nextId),
+    appendedRows,
+    deletedRows: ordered.filter((r) => !kept.has(r)),
+    state: makeState(retained, nextId),
   };
 };
 
@@ -99,46 +82,31 @@ export const appendPersistentInspectorLogRows = (
   state: PersistentInspectorLogState,
   incoming: IncomingPersistentInspectorRow[],
   now: number,
-  limits: PersistentInspectorLogLimits = defaultLimits,
-): PersistentInspectorLogMutation => {
+  limits: Limits = DEFAULT_LIMITS,
+) => {
   let nextId = state.nextId;
-  const newEntries = incoming.map(({ client, row }) => {
-    const collectedRow: CollectedInspectorRow = {
-      ...row,
-      client,
-      id: nextId,
-    };
-    nextId += 1;
-    return { row: collectedRow, size: inspectorLogRowSize(collectedRow) };
+  const added = incoming.map(({ client, row }) => {
+    const collected: CollectedInspectorRow = { ...row, client, id: nextId++ };
+    return { row: collected, size: rowSize(collected) };
   });
-  const retainedEntries = pruneEntries(
-    [...state.entries, ...newEntries],
-    now,
-    limits,
-  );
-  const retainedRows = new Set(retainedEntries.map((entry) => entry.row));
-
+  const retained = prune([...state.entries, ...added], now, limits);
+  const kept = new Set(retained.map((e) => e.row));
   return {
-    appendedRows: newEntries
-      .map((entry) => entry.row)
-      .filter((row) => retainedRows.has(row)),
-    deletedRows: state.entries
-      .map((entry) => entry.row)
-      .filter((row) => !retainedRows.has(row)),
-    state: makeState(retainedEntries, nextId),
+    appendedRows: added.map((e) => e.row).filter((r) => kept.has(r)),
+    deletedRows: state.entries.map((e) => e.row).filter((r) => !kept.has(r)),
+    state: makeState(retained, nextId),
   };
 };
 
 export const getPersistentInspectorLogRows = (
   state: PersistentInspectorLogState,
-): CollectedInspectorRow[] => state.entries.map((entry) => entry.row);
+): CollectedInspectorRow[] => state.entries.map((e) => e.row);
 
 export const getPersistentInspectorLogStats = (
   state: PersistentInspectorLogState,
 ): PersistentInspectorLogStats => ({
   oldestAt: state.entries.reduce<number | null>(
-    (oldest, entry) =>
-      oldest === null ? entry.row.at : Math.min(oldest, entry.row.at),
+    (oldest, e) => (oldest === null ? e.row.at : Math.min(oldest, e.row.at)),
     null,
   ),
   rowCount: state.entries.length,
@@ -151,6 +119,6 @@ export const serializeInspectorLogsNdjson = (
   rows.length === 0
     ? ""
     : `${[...rows]
-        .sort((left, right) => left.id - right.id || left.at - right.at)
-        .map((row) => JSON.stringify(row))
+        .sort(byOrder)
+        .map((r) => JSON.stringify(r))
         .join("\n")}\n`;

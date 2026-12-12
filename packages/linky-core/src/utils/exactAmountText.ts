@@ -7,12 +7,6 @@ import {
   type FiatRates,
 } from "./displayAmounts";
 
-/**
- * Amounts that must be exact, such as on-chain amounts and a payment's debit:
- * `sats` and `btc` always in that unit, `fiat` the display value beside the
- * sats when the display unit is fiat, `exact` in the display unit with the
- * sats beside a fiat value.
- */
 export const makeExactAmountText = ({
   displayCurrency,
   fiatRates,
@@ -24,33 +18,25 @@ export const makeExactAmountText = ({
   readonly formatDisplayedAmountText: (amountSat: number) => string;
   readonly lang: Lang;
 }) => {
-  const satOptions = {
-    displayCurrency: "sat",
-    fiatRates: null,
-    lang,
-  } as const;
-  const sats = (amountSat: number) =>
-    formatDisplayAmountText(amountSat, satOptions);
-  const fiat = (amountSat: number): string | null =>
+  const satOptions = { displayCurrency: "sat", fiatRates: null, lang } as const;
+  const sats = (n: number) => formatDisplayAmountText(n, satOptions);
+  const fiat = (n: number): string | null =>
     isFiatDisplayCurrency(displayCurrency) && fiatRates !== null
-      ? formatDisplayedAmountText(amountSat)
+      ? formatDisplayedAmountText(n)
       : null;
   return {
     sats,
-    satParts: (amountSat: number) =>
-      formatDisplayAmountParts(amountSat, satOptions),
-    btc: (amountSat: number) =>
-      formatDisplayAmountText(amountSat, {
+    satParts: (n: number) => formatDisplayAmountParts(n, satOptions),
+    btc: (n: number) =>
+      formatDisplayAmountText(n, {
         displayCurrency: "btc",
         fiatRates: null,
         lang,
       }),
     fiat,
-    exact: (amountSat: number) => {
-      const fiatText = fiat(amountSat);
-      return fiatText === null
-        ? formatDisplayedAmountText(amountSat)
-        : `${sats(amountSat)} (${fiatText})`;
+    exact: (n: number) => {
+      const f = fiat(n);
+      return f === null ? formatDisplayedAmountText(n) : `${sats(n)} (${f})`;
     },
   };
 };

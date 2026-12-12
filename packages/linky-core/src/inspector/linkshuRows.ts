@@ -1,29 +1,19 @@
 import type { LinkshuInspectorEvent } from "@linky-fit/linkshu";
-import type { InspectorRow } from "./inspector";
 import { isRecord } from "../utils/unknown";
+import type { InspectorRow } from "./inspector";
 
 const short = (id: string): string =>
   id.length > 9 ? `${id.slice(0, 8)}…` : id;
 
 const errorTag = (error: unknown): string | null =>
-  typeof error === "object" &&
-  error !== null &&
-  "_tag" in error &&
-  typeof error._tag === "string"
-    ? error._tag
-    : null;
+  isRecord(error) && typeof error._tag === "string" ? error._tag : null;
 
-const MAX_ID_SCAN_DEPTH = 3;
-
-// Operation params/results are linkshu's shapes; a shallow key scan lifts the
-// correlating ids wherever they sit (operationId, receipt.operationId,
-// quoteId, …).
 const scanForLinkIds = (
   value: unknown,
   depth: number,
   out: { operation: Set<string>; quote: Set<string>; proof: Set<string> },
 ): void => {
-  if (depth > MAX_ID_SCAN_DEPTH) return;
+  if (depth > 3) return;
   if (Array.isArray(value)) {
     for (const entry of value) scanForLinkIds(entry, depth + 1, out);
     return;
@@ -32,9 +22,7 @@ const scanForLinkIds = (
   for (const [key, entry] of Object.entries(value)) {
     if (key === "proofIds" && Array.isArray(entry)) {
       for (const id of entry) if (typeof id === "string") out.proof.add(id);
-      continue;
-    }
-    if (typeof entry === "string" && entry.length > 0) {
+    } else if (typeof entry === "string" && entry.length > 0) {
       if (key === "operationId") out.operation.add(entry);
       else if (
         key === "quoteId" ||
@@ -68,78 +56,69 @@ export const linkshuEventToRow = (
   event: LinkshuInspectorEvent,
   at: number,
 ): InspectorRow => {
+  const make = (
+    tag: string,
+    summary: string,
+    links: InspectorRow["links"],
+    context?: Record<string, string>,
+  ): InspectorRow => ({
+    at,
+    channel: "cashu",
+    tag,
+    summary,
+    links,
+    ...(context === undefined ? {} : { context }),
+    payload: event,
+  });
+
   switch (event._tag) {
     case "OperationSucceeded":
-      return {
-        at,
-        channel: "cashu",
-        tag: event.name,
-        summary: event.name,
-        links: operationLinks(event.params, event.result),
-        payload: event,
-      };
+      return make(
+        event.name,
+        event.name,
+        operationLinks(event.params, event.result),
+      );
     case "OperationFailed": {
       const reason = errorTag(event.error);
-      return {
-        at,
-        channel: "cashu",
-        tag: event.name,
-        summary: `${event.name} — failed${reason === null ? "" : `: ${reason}`}`,
-        links: operationLinks(event.params, event.error),
-        payload: event,
-      };
+      return make(
+        event.name,
+        `${event.name} — failed${reason === null ? "" : `: ${reason}`}`,
+        operationLinks(event.params, event.error),
+      );
     }
     case "ProofsChanged":
-      return {
-        at,
-        channel: "cashu",
-        tag: event._tag,
-        summary: `${event.count} proofs · ${event.amount} sat ${event.from ?? "(new)"} → ${event.to} (${event.reason})`,
-        links:
-          event.operationId === null ? {} : { operation: event.operationId },
-        context: { mint: event.mint },
-        payload: event,
-      };
+      return make(
+        event._tag,
+        `${event.count} proofs · ${event.amount} sat ${event.from ?? "(new)"} → ${event.to} (${event.reason})`,
+        event.operationId === null ? {} : { operation: event.operationId },
+        { mint: event.mint },
+      );
     case "OperationChanged":
-      return {
-        at,
-        channel: "cashu",
-        tag: event._tag,
-        summary: `${event.kind} ${short(event.operationId)} ${event.from ?? "(new)"} → ${event.to} (${event.reason})`,
-        links: { operation: event.operationId },
-        payload: event,
-      };
+      return make(
+        event._tag,
+        `${event.kind} ${short(event.operationId)} ${event.from ?? "(new)"} → ${event.to} (${event.reason})`,
+        { operation: event.operationId },
+      );
     case "CounterAdvanced":
-      return {
-        at,
-        channel: "cashu",
-        tag: event._tag,
-        summary: `counter ${event.keysetId} ${event.from} → ${event.to} (${event.reason})`,
-        links: { keyset: event.keysetId },
-        context: { mint: event.mint, unit: event.unit },
-        payload: event,
-      };
+      return make(
+        event._tag,
+        `counter ${event.keysetId} ${event.from} → ${event.to} (${event.reason})`,
+        { keyset: event.keysetId },
+        { mint: event.mint, unit: event.unit },
+      );
     case "QuoteStateChanged":
-      return {
-        at,
-        channel: "cashu",
-        tag: event._tag,
-        summary: `${event.flow} quote ${short(event.quoteId)} → ${event.state}${
-          event.via === "subscription" ? " (websocket)" : ""
-        }`,
-        links: { quote: event.quoteId },
-        context: { mint: event.mint },
-        payload: event,
-      };
+      return make(
+        event._tag,
+        `${event.flow} quote ${short(event.quoteId)} → ${event.state}${event.via === "subscription" ? " (websocket)" : ""}`,
+        { quote: event.quoteId },
+        { mint: event.mint },
+      );
     case "LightningFeeProbed":
-      return {
-        at,
-        channel: "cashu",
-        tag: event._tag,
-        summary: `${event.mint} melt fee_reserve ${event.feeReserve} sat on ${event.amount} sat (${event.percent.toFixed(2)} %)`,
-        links: { meltQuote: event.meltQuoteId, mintQuote: event.mintQuoteId },
-        context: { mint: event.mint, probeMint: event.probeMint },
-        payload: event,
-      };
+      return make(
+        event._tag,
+        `${event.mint} melt fee_reserve ${event.feeReserve} sat on ${event.amount} sat (${event.percent.toFixed(2)} %)`,
+        { meltQuote: event.meltQuoteId, mintQuote: event.mintQuoteId },
+        { mint: event.mint, probeMint: event.probeMint },
+      );
   }
 };

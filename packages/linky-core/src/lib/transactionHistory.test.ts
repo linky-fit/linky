@@ -1,6 +1,9 @@
 import { StoredOperation } from "@linky-fit/linkshu";
-import { OwnerId, transactionIdForOperation } from "@linky-fit/linksync";
-import type { TransactionRecord } from "@linky-fit/linksync";
+import {
+  OwnerId,
+  transactionIdForOperation,
+  type TransactionRecord,
+} from "@linky-fit/linksync";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { TransactionId } from "./evoluIds";
@@ -10,12 +13,9 @@ import {
   deriveDeclinedRequestIds,
 } from "./transactionHistory";
 
-const ownerId = OwnerId.orThrow("AAAAAAAAAAAAAAAAAAAAAA");
-const makeRow = (
-  overrides: Partial<TransactionRecord> = {},
-): TransactionRecord => ({
+const makeRow = (ov: Partial<TransactionRecord> = {}): TransactionRecord => ({
   id: TransactionId.orThrow("AAAAAAAAAAAAAAAAAAAAAA"),
-  ownerId,
+  ownerId: OwnerId.orThrow("AAAAAAAAAAAAAAAAAAAAAA"),
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
   createdAtSec: 1_700_000_000,
@@ -33,11 +33,11 @@ const makeRow = (
   unit: null,
   error: null,
   pendingLabel: null,
-  ...overrides,
+  ...ov,
 });
 
-const operation = (
-  overrides: Partial<typeof StoredOperation.Encoded> = {},
+const op = (
+  ov: Partial<typeof StoredOperation.Encoded> = {},
 ): StoredOperation =>
   Schema.decodeUnknownSync(StoredOperation)({
     id: "op-1",
@@ -58,63 +58,66 @@ const operation = (
     createdAt: 1_700_000_000,
     tokenText: null,
     error: null,
-    ...overrides,
+    ...ov,
   });
 
-const details = (value: object) => JSON.stringify(value);
-
-describe("buildTransactionHistory", () => {
-  it("settles a legacy pending melt row by mint and quote", () => {
-    const { transactions } = buildTransactionHistory(
+describe("transactionHistory", () => {
+  it("settles legacy pending melt, preserves confirmed receipts, and keeps pending sends pending", () => {
+    const melt = buildTransactionHistory(
       [
         makeRow({
           status: "pending",
           mint: "https://mint.example",
-          detailsJson: details({ meltQuoteId: "quote-1" }),
+          detailsJson: JSON.stringify({ meltQuoteId: "quote-1" }),
         }),
       ],
-      [operation({ status: "unpaid" })],
+      [op({ status: "unpaid" })],
     );
-    expect(transactions[0]).toMatchObject({
+    expect(melt.transactions[0]).toMatchObject({
       status: "error",
       hiddenReason: null,
     });
-  });
 
-  it("never downgrades a row a receipt confirmed", () => {
-    const receive = operation({
+    const receive = op({
       kind: "receive",
       status: "failed",
       quoteId: null,
       tokenText: "cashuBtoken",
     });
-    const { transactions } = buildTransactionHistory(
-      [makeRow({ id: transactionIdForOperation(receive.id), direction: "in" })],
-      [receive],
-    );
-    expect(transactions[0]).toMatchObject({ status: "ok", hiddenReason: null });
-  });
+    expect(
+      buildTransactionHistory(
+        [
+          makeRow({
+            id: transactionIdForOperation(receive.id),
+            direction: "in",
+          }),
+        ],
+        [receive],
+      ).transactions[0],
+    ).toMatchObject({ status: "ok", hiddenReason: null });
 
-  it("leaves a pending token send pending although its operation is done", () => {
-    const send = operation({
+    const send = op({
       kind: "send",
       status: "done",
       quoteId: null,
       tokenText: "cashuBsent",
     });
-    const { transactions } = buildTransactionHistory(
-      [makeRow({ id: transactionIdForOperation(send.id), status: "pending" })],
-      [send],
-    );
-    expect(transactions[0]).toMatchObject({ status: "pending" });
+    expect(
+      buildTransactionHistory(
+        [
+          makeRow({
+            id: transactionIdForOperation(send.id),
+            status: "pending",
+          }),
+        ],
+        [send],
+      ).transactions[0],
+    ).toMatchObject({ status: "pending" });
   });
-});
 
-describe("deriveDeclinedRequestIds", () => {
   it("names a declined NUT-26 creqb request by its id", () => {
     const request =
       "CREQB1QYQQSDNXV4JK2CMPVCPQQZQQQQQQQQQQQQ2SXQQPQQZQQQGQQUQGSQGQQYQQYQPQRUS58MCHZDDXUJUK58520V7JSJENVW3GNJD6N3TXASWG9GGLFJMSXQQMQ9EPSAMNWVAZ7TMJV4KXZ7FWWDHX7UN59EEK7CMFV9KQXQQNQ9EPQAMNWVAZ7TMWDAEHGU3WWA5KUEGRQQGQZUSDWAEHXW309AHX7UEWD3HKCQCQZUQHY9RHWDEN5TE0WFJKCCTE9EJXZMT4WVHXJMCDM3ZKJ";
-
     expect(
       deriveDeclinedRequestIds([
         { content: request, rumorId: "rumor-1", createdAtSec: 1 },

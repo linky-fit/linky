@@ -10,8 +10,6 @@ export const BeaconPermissionState = Schema.Literals([
 ]);
 export type BeaconPermissionState = typeof BeaconPermissionState.Type;
 
-export type NativeBeaconTrade = BeaconTrade;
-
 export const NativeBeaconStatus = Schema.Struct({
   running: Schema.Boolean,
   bluetoothOn: Schema.Boolean,
@@ -27,7 +25,6 @@ const NativeBeaconSighting = Schema.Struct({
 });
 export type NativeBeaconSighting = typeof NativeBeaconSighting.Type;
 
-/** One row of the table `setKeys` replaces; `priority` 0 is advertised first. */
 export interface NativeBeaconKey {
   readonly pubkey: Pubkey;
   readonly beaconKeyHex: string;
@@ -35,7 +32,6 @@ export interface NativeBeaconKey {
   readonly name: string;
 }
 
-/** The events native beacon code sends, by the name both shells give them. */
 export const BeaconPermissionEvent = Schema.Struct({
   state: BeaconPermissionState,
 });
@@ -47,26 +43,20 @@ export const BeaconIdentitiesEvent = Schema.Struct({
 });
 export const BeaconOpenConversationEvent = Schema.Struct({ pubkey: Pubkey });
 
-/** Identity packets come from anyone, so a malformed pubkey is dropped rather than failing the snapshot. */
 export const beaconIdentitiesOf = (
   pubkeys: ReadonlyArray<string>,
 ): ReadonlyArray<Pubkey> =>
-  [...new Set(pubkeys.map((pubkey) => pubkey.toLowerCase()))].filter(isPubkey);
+  [...new Set(pubkeys.map((p) => p.toLowerCase()))].filter(isPubkey);
 
 type Unsubscribe = () => void;
 
-/** The device's Bluetooth beacon, as the beacon store drives it; each app implements it over its native code. */
 export interface BeaconPort {
-  /** The last permission state the port knows; a port that learns it asynchronously reports the fresh one through `onPermission`. */
   readonly permissionState: () => BeaconPermissionState;
-  /** Whether the service's own Stop action ran since the last call; reading clears it. */
   readonly takeStoppedByUser: () => boolean;
-  /** Asks the user; the answer arrives through `onPermission`. False when there was nothing to ask. */
   readonly requestPermissions: () => boolean;
-  /** The own pubkey the identity set broadcasts while the app is in the foreground. */
   readonly setIdentity: (pubkey: Pubkey) => void;
   readonly setKeys: (keys: ReadonlyArray<NativeBeaconKey>) => void;
-  readonly setTrade: (trade: NativeBeaconTrade) => void;
+  readonly setTrade: (trade: BeaconTrade) => void;
   readonly start: () => void;
   readonly stop: () => void;
   readonly startIdentityScan: () => void;
@@ -86,14 +76,12 @@ export interface BeaconPort {
   readonly onOpenConversation: (
     listener: (pubkey: Pubkey) => void,
   ) => Unsubscribe;
-  /** Calls `listener` each time the app comes back to the foreground. */
   readonly onForeground: (listener: () => void) => Unsubscribe;
 }
 
 const ignore = (): void => {};
-const unsubscribed = (): Unsubscribe => ignore;
+const unsub = (): Unsubscribe => ignore;
 
-/** A device without a beacon: the web. */
 export const noBeaconPort: BeaconPort = {
   permissionState: () => "unsupported",
   takeStoppedByUser: () => false,
@@ -105,10 +93,10 @@ export const noBeaconPort: BeaconPort = {
   stop: ignore,
   startIdentityScan: ignore,
   stopIdentityScan: ignore,
-  onPermission: unsubscribed,
-  onStatus: unsubscribed,
-  onNearby: unsubscribed,
-  onIdentities: unsubscribed,
-  onOpenConversation: unsubscribed,
-  onForeground: unsubscribed,
+  onPermission: unsub,
+  onStatus: unsub,
+  onNearby: unsub,
+  onIdentities: unsub,
+  onOpenConversation: unsub,
+  onForeground: unsub,
 };

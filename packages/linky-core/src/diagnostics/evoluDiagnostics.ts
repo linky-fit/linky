@@ -32,12 +32,6 @@ import {
   toDiagnosticValue,
 } from "./diagnosticsLog";
 
-/**
- * Evolu's own console at `debug`, written into the diagnostics log. On the web
- * Evolu forwards its workers' entries to it, so socket, protocol and SQLite
- * driver events of the Db and Shared workers land here too. Warnings and
- * errors still reach the platform console. Undefined while diagnostics are off.
- */
 export const evoluDiagnosticsConsole = (): Console | undefined => {
   if (!diagnosticsEnabled()) return undefined;
   const platform = createNativeConsoleOutput();
@@ -53,8 +47,9 @@ export const evoluDiagnosticsConsole = (): Console | undefined => {
             ? { message, data: toDiagnosticValue(rest) }
             : { data: toDiagnosticValue(entry.args) }),
         });
-        if (entry.method === "warn" || entry.method === "error")
+        if (entry.method === "warn" || entry.method === "error") {
           platform.write(entry);
+        }
       },
     },
   });
@@ -63,19 +58,14 @@ export const evoluDiagnosticsConsole = (): Console | undefined => {
 const errorType = (error: { readonly type: string } | null): string | null =>
   error?.type ?? null;
 
-/**
- * Logs each change of a relay connection and of every owner's sync route:
- * each finished round (`completeAt`), failure (quota included) and skipped
- * change, and the first finished round per owner.
- */
 export const watchEvoluSync = (
   syncState: ReadonlyStore<SyncState | null>,
   name: string,
 ): void => {
   const seen = new Map<string, string>();
-  const changed = (key: string, state: string): boolean => {
-    if (seen.get(key) === state) return false;
-    seen.set(key, state);
+  const changed = (key: string, next: string): boolean => {
+    if (seen.get(key) === next) return false;
+    seen.set(key, next);
     return true;
   };
   const completed = new Set<string>();
@@ -83,22 +73,12 @@ export const watchEvoluSync = (
     const state = syncState.get();
     if (state === null) return;
     const relayOf = new Map(state.transports.map((t) => [t.id, t.label]));
-    for (const transport of state.transports) {
+    for (const { id, label, connection } of state.transports) {
       const error =
-        transport.connection.type === "Connecting"
-          ? null
-          : errorType(transport.connection.error);
-      if (
-        changed(
-          `transport:${transport.id}`,
-          `${transport.connection.type}|${error}`,
-        )
-      )
-        diag("sync.transport", {
-          relay: transport.label,
-          state: transport.connection.type,
-          error,
-        });
+        connection.type === "Connecting" ? null : errorType(connection.error);
+      if (changed(`t:${id}`, `${connection.type}|${error}`)) {
+        diag("sync.transport", { relay: label, state: connection.type, error });
+      }
     }
     const tenant = state.tenants.find((t) => t.name === name);
     if (tenant === undefined) return;
@@ -115,13 +95,15 @@ export const watchEvoluSync = (
           route.type === "Pending" ? errorType(route.failure) : null;
         const skipped =
           route.type === "Complete" ? null : errorType(route.skippedError);
+        const key = `r:${owner.ownerId}:${route.transportId}`;
         if (
           !changed(
-            `route:${owner.ownerId}:${route.transportId}`,
+            key,
             `${route.type}|${route.completeAt}|${failure}|${skipped}`,
           )
-        )
+        ) {
           continue;
+        }
         diag("sync.route", {
           owner: owner.ownerId,
           relay: relayOf.get(route.transportId) ?? route.transportId,
@@ -145,7 +127,6 @@ export const watchEvoluSync = (
   check();
 };
 
-/** Per query label: loads with their time, subscriptions and how often they fired. */
 interface QueryStats {
   loads: number;
   uncachedLoads: number;
@@ -156,23 +137,21 @@ interface QueryStats {
   fires: number;
 }
 
-const queryStats = new Map<string, QueryStats>();
-let activeSubscriptions = 0;
-/** The queries subscribed now, with how many subscribers each has; Evolu re-runs each once per mutation. */
 type LinkyQuery = Parameters<LinkyEvolu["subscribeQuery"]>[0];
+
+const queryStats = new Map<string, QueryStats>();
 const subscribedQueries = new Map<LinkyQuery, number>();
+const labels = new Map<string, string>();
+const loadsPerSecond = Array.from({ length: 30 }, () => ({
+  cached: 0,
+  uncached: 0,
+}));
+let activeSubscriptions = 0;
 let diagnosed: LinkyEvolu | null = null;
 
 export const evoluQueryStats = (): Readonly<Record<string, QueryStats>> =>
   Object.fromEntries(queryStats);
 
-const SLOW_QUERY_MS = 50;
-const labels = new Map<string, string>();
-
-/**
- * `<alias>:<first table>` from a query's SQL, such as `tableChange:message`,
- * `copiesWhere:cashuProof.state` or `select:contact`, unless `nameQuery` named it.
- */
 const queryLabel = (query: Query): string => {
   const known = labels.get(query);
   if (known !== undefined) return known;
@@ -190,33 +169,26 @@ const queryLabel = (query: Query): string => {
   return label;
 };
 
-/** Gives a query its name in the log, for queries whose SQL says too little. */
 export const nameQuery = <Q extends Query>(query: Q, name: string): Q => {
   if (diagnosticsEnabled()) labels.set(query, name);
   return query;
 };
 
-/** Query loads per second since start, for the first 30 s. */
-const BOOT_SECONDS = 30;
-const loadsPerSecond = Array.from({ length: BOOT_SECONDS }, () => ({
-  cached: 0,
-  uncached: 0,
-}));
-
 const statsOf = (label: string): QueryStats => {
-  const known = queryStats.get(label);
-  if (known !== undefined) return known;
-  const fresh: QueryStats = {
-    loads: 0,
-    uncachedLoads: 0,
-    totalMs: 0,
-    maxMs: 0,
-    lastRows: 0,
-    subscriptions: 0,
-    fires: 0,
-  };
-  queryStats.set(label, fresh);
-  return fresh;
+  let stats = queryStats.get(label);
+  if (!stats) {
+    stats = {
+      loads: 0,
+      uncachedLoads: 0,
+      totalMs: 0,
+      maxMs: 0,
+      lastRows: 0,
+      subscriptions: 0,
+      fires: 0,
+    };
+    queryStats.set(label, stats);
+  }
+  return stats;
 };
 
 const recordLoad = (
@@ -234,13 +206,12 @@ const recordLoad = (
   stats.maxMs = Math.max(stats.maxMs, ms);
   stats.lastRows = rows;
   const second = loadsPerSecond[Math.floor(diagnosticsNow() / 1000)];
-  if (second !== undefined)
-    if (uncached) second.uncached += 1;
-    else second.cached += 1;
-  if (stats.loads === 1)
+  if (second) second[uncached ? "uncached" : "cached"] += 1;
+  if (stats.loads === 1) {
     diag("query.first", { query: label, rows, ms, uncached });
-  else if (ms >= SLOW_QUERY_MS)
+  } else if (ms >= 50) {
     diag("query.slow", { query: label, rows, ms, uncached, load: stats.loads });
+  }
 };
 
 const observedMutation = (
@@ -276,11 +247,6 @@ const observedMutation = (
   };
 };
 
-/**
- * The database with its queries, mutations and owner registrations timed into
- * the diagnostics log; every call still goes to Evolu unchanged. The instance
- * itself while diagnostics are off.
- */
 export const diagnoseEvolu = (evolu: LinkyEvolu): LinkyEvolu => {
   if (!diagnosticsEnabled()) return evolu;
   diagnosed = evolu;
@@ -323,24 +289,12 @@ export const diagnoseEvolu = (evolu: LinkyEvolu): LinkyEvolu => {
         unsubscribe();
       };
     },
-    insert: (table, values, options) =>
-      evolu.insert(
-        table,
-        values,
-        observedMutation("insert", String(table), options),
-      ),
-    update: (table, values, options) =>
-      evolu.update(
-        table,
-        values,
-        observedMutation("update", String(table), options),
-      ),
-    upsert: (table, values, options) =>
-      evolu.upsert(
-        table,
-        values,
-        observedMutation("upsert", String(table), options),
-      ),
+    insert: (t, v, o) =>
+      evolu.insert(t, v, observedMutation("insert", String(t), o)),
+    update: (t, v, o) =>
+      evolu.update(t, v, observedMutation("update", String(t), o)),
+    upsert: (t, v, o) =>
+      evolu.upsert(t, v, observedMutation("upsert", String(t), o)),
     useOwner: (owner, transports) => {
       diag("evolu.useOwner", { owner: owner.id });
       const unuse = evolu.useOwner(owner, transports);
@@ -370,24 +324,21 @@ export const diagnoseEvolu = (evolu: LinkyEvolu): LinkyEvolu => {
   });
 };
 
-/** The last store and SQLite read of each table, which a labelled read borrows its split from. */
 const lastRowsRead = new Map<string, StoreTrace & { readonly at: number }>();
 const lastDbRead = new Map<string, EvoluDbTrace & { readonly at: number }>();
 
-const diagTrace = (trace: StoreTrace | EvoluDbTrace): void => {
-  const at = performance.now();
-  if (trace._tag === "RowsRead")
-    lastRowsRead.set(trace.table, { ...trace, at });
-  if (trace._tag === "Read") lastDbRead.set(trace.table, { ...trace, at });
-  const { _tag, ...fields } = trace;
-  diag(`trace.${_tag}`, fields);
-};
-
-/** Writes a linksync event into the log, with its owner ids for correlation. */
 export const diagLinksyncEvent = (event: LinkyEvoluEvent): void => {
   if (!diagnosticsEnabled()) return;
   if (event._tag === "Trace") {
-    diagTrace(event.trace);
+    const at = performance.now();
+    if (event.trace._tag === "RowsRead") {
+      lastRowsRead.set(event.trace.table, { ...event.trace, at });
+    }
+    if (event.trace._tag === "Read") {
+      lastDbRead.set(event.trace.table, { ...event.trace, at });
+    }
+    const { _tag, ...fields } = event.trace;
+    diag(`trace.${_tag}`, fields);
     return;
   }
   const { _tag, ...fields } = event;
@@ -402,7 +353,6 @@ const relaysOf = (delivery: {
   rejected: delivery.rejectedBy.map(({ relay }) => relay),
 });
 
-/** Writes the ids, relays and outcomes of a linkstr event into the log, never its content. */
 export const diagLinkstrEvent = (event: InspectorEvent): void => {
   if (!diagnosticsEnabled()) return;
   switch (event._tag) {
@@ -481,7 +431,6 @@ export const LINKY_SCOPES = Object.keys(linkyScopes).filter(
   (scope): scope is LinkyScope => Object.hasOwn(linkyScopes, scope),
 );
 
-/** Logs the opened store: how long opening took, the owners it syncs and each scope's visible shards. */
 export const diagStoreOpened = (store: LinkyStore, startedAt: number): void => {
   if (!diagnosticsEnabled()) return;
   diag("store.opened", {
@@ -500,8 +449,6 @@ export const diagStoreOpened = (store: LinkyStore, startedAt: number): void => {
 };
 
 const liveReads = new Map<string, number>();
-
-/** The table each labelled read merges, so it can borrow that table's store and SQLite split. */
 const LABEL_TABLES: Readonly<Record<string, string>> = {
   messages: "message",
   conversations: "conversation",
@@ -512,33 +459,6 @@ const LABEL_TABLES: Readonly<Record<string, string>> = {
   transactions: "transaction",
 };
 
-/** The table's store and SQLite read when one ran inside this read, split into SQL, mapping and merge time. */
-const splitOf = (table: string | undefined, startedAt: number) => {
-  const store = table === undefined ? undefined : lastRowsRead.get(table);
-  const sql = table === undefined ? undefined : lastDbRead.get(table);
-  return {
-    ...(store?._tag === "RowsRead" && store.at >= startedAt
-      ? {
-          sqlRows: store.sqlRows,
-          merged: store.merged,
-          live: store.live,
-          tombstones: store.merged - store.live,
-          storeMs: store.ms,
-          mergeMs: store.mergeMs,
-        }
-      : {}),
-    ...(sql?._tag === "Read" && sql.at >= startedAt
-      ? { sqlMs: sql.queryMs, mapMs: sql.mapMs, uncached: sql.uncached }
-      : {}),
-  };
-};
-
-/**
- * Logs every store read behind a screen: rows it returned and its time, and
- * when the read went through the store's merge, the SQLite round trip, row
- * mapping and merge times and rows before and after the merge. `groupMs` is
- * what the repository spent after the store.
- */
 export const diagLiveRead = (
   label: string,
   startedAt: number,
@@ -548,18 +468,35 @@ export const diagLiveRead = (
   const reads = (liveReads.get(label) ?? 0) + 1;
   liveReads.set(label, reads);
   const ms = msSince(startedAt);
-  const split = splitOf(LABEL_TABLES[label], startedAt);
+  const table = LABEL_TABLES[label];
+  const store = table === undefined ? undefined : lastRowsRead.get(table);
+  const sql = table === undefined ? undefined : lastDbRead.get(table);
+  const storeSplit =
+    store?._tag === "RowsRead" && store.at >= startedAt
+      ? {
+          sqlRows: store.sqlRows,
+          merged: store.merged,
+          live: store.live,
+          tombstones: store.merged - store.live,
+          storeMs: store.ms,
+          mergeMs: store.mergeMs,
+          groupMs: ms - store.ms,
+        }
+      : {};
+  const sqlSplit =
+    sql?._tag === "Read" && sql.at >= startedAt
+      ? { sqlMs: sql.queryMs, mapMs: sql.mapMs, uncached: sql.uncached }
+      : {};
   diag(reads === 1 ? "read.first" : "read", {
     read: label,
     reads,
     rows: Array.isArray(value) ? value.length : null,
     ms,
-    ...split,
-    ...(split.storeMs === undefined ? {} : { groupMs: ms - split.storeMs }),
+    ...storeSplit,
+    ...sqlSplit,
   });
 };
 
-/** Runs `effect` and, while diagnostics record, logs its duration as `ev`. */
 export const diagEffect = <A, E>(
   ev: string,
   fields: Readonly<Record<string, unknown>>,
@@ -572,7 +509,6 @@ export const diagEffect = <A, E>(
       })
     : effect;
 
-/** Evolu's serialized query: `[sql, parameters, options]`. */
 const SerializedQuery = Schema.fromJsonString(
   Schema.Tuple([
     Schema.String,
@@ -580,29 +516,23 @@ const SerializedQuery = Schema.fromJsonString(
     Schema.Array(Schema.Unknown),
   ]),
 );
-
-// A query is its serialized form; Evolu runs any well-formed one as given.
+const decodeSerializedQuery = Schema.decodeUnknownOption(SerializedQuery);
 const isLinkyQuery = (value: string): value is LinkyQuery =>
-  Option.isSome(Schema.decodeUnknownOption(SerializedQuery)(value));
+  Option.isSome(decodeSerializedQuery(value));
 
 const planQueryOf = (query: LinkyQuery): LinkyQuery | null =>
-  Option.match(Schema.decodeUnknownOption(SerializedQuery)(query), {
+  Option.match(decodeSerializedQuery(query), {
     onNone: () => null,
-    onSome: ([sql, parameters, options]) => {
+    onSome: ([sql, params, options]) => {
       const plan = JSON.stringify([
         `EXPLAIN QUERY PLAN ${sql}`,
-        parameters,
+        params,
         options,
       ]);
       return isLinkyQuery(plan) ? plan : null;
     },
   });
 
-/**
- * Runs every query subscribed now once uncached, with its query plan, so the
- * cost of the re-run each mutation pays is visible per query. SQL parameters
- * are neither run nor logged elsewhere: only labels, times, row counts and plans.
- */
 export const measureSubscribedQueries = async () => {
   const evolu = diagnosed;
   if (evolu === null) return null;
@@ -631,7 +561,6 @@ export const measureSubscribedQueries = async () => {
   };
 };
 
-/** The screens that hold the app back, as `useDiagnosticsState` logs them, with why each shows. */
 const GATES: Readonly<
   Record<
     string,
@@ -642,28 +571,27 @@ const GATES: Readonly<
   >
 > = {
   "ui.hydrationGate": {
-    shown: (entry) => entry.hydrated === false,
+    shown: (e) => e.hydrated === false,
     reason: "a restored account waits for its first hydration (phones)",
   },
   "ui.laneMigrationGate": {
-    shown: (entry) => entry.migrating === true,
+    shown: (e) => e.migrating === true,
     reason: "the device's first lane-to-shard migration run, up to 15 s",
   },
   "ui.evoluWaitBanner": {
-    shown: (entry) => entry.shown === true,
+    shown: (e) => e.shown === true,
     reason: "not hydrated 3 s after the device was online",
   },
   "ui.chat": {
-    shown: (entry) => entry.state === "Loading",
+    shown: (e) => e.state === "Loading",
     reason: "contacts or messages not read yet",
   },
   "boot.status": {
-    shown: (entry) => entry.status !== "Booting" && entry.status !== "Booted",
+    shown: (e) => e.status !== "Booting" && e.status !== "Booted",
     reason: "boot waits on storage, a data move or another tab",
   },
 };
 
-/** Each time a gate screen showed in this run: when, until when, and why. */
 export const gatesShown = (entries: ReadonlyArray<DiagnosticsEntry>) => {
   const shown: Array<{
     gate: string;
@@ -675,10 +603,10 @@ export const gatesShown = (entries: ReadonlyArray<DiagnosticsEntry>) => {
   const open = new Map<string, (typeof shown)[number]>();
   for (const entry of entries) {
     const gate = GATES[entry.ev];
-    if (gate === undefined) continue;
+    if (!gate) continue;
     const current = open.get(entry.ev);
     if (gate.shown(entry)) {
-      if (current !== undefined) continue;
+      if (current) continue;
       const opened = {
         gate: entry.ev,
         shownAt: entry.t,
@@ -688,7 +616,7 @@ export const gatesShown = (entries: ReadonlyArray<DiagnosticsEntry>) => {
       };
       open.set(entry.ev, opened);
       shown.push(opened);
-    } else if (current !== undefined) {
+    } else if (current) {
       current.hiddenAt = entry.t;
       open.delete(entry.ev);
     }
@@ -696,36 +624,31 @@ export const gatesShown = (entries: ReadonlyArray<DiagnosticsEntry>) => {
   return shown;
 };
 
-/**
- * Per second of the first 30, what competed for Evolu: sync messages applied
- * and created (Evolu's console), queries loaded cached and uncached, and
- * mutation batches with their changes.
- */
 export const bootQueueSummary = (entries: ReadonlyArray<DiagnosticsEntry>) =>
   loadsPerSecond.map(({ cached, uncached }, second) => {
-    const inSecond = entries.filter(
-      (entry) => Math.floor(entry.t / 1000) === second,
-    );
-    const console = (message: string) =>
-      inSecond.filter(
-        (entry) => entry.ev === "evolu.console" && entry.message === message,
+    const consoleEvents = (message: string) =>
+      entries.filter(
+        (e) =>
+          Math.floor(e.t / 1000) === second &&
+          e.ev === "evolu.console" &&
+          e.message === message,
       );
-    const changes = console("mutateBatch").reduce((total, entry) => {
-      const data = entry.data;
-      const count: unknown = Array.isArray(data)
-        ? readField(data[0], "changeCount")
+    const mutationBatches = consoleEvents("mutateBatch");
+    const mutationChanges = mutationBatches.reduce((total, e) => {
+      const count = Array.isArray(e.data)
+        ? readField(e.data[0], "changeCount")
         : undefined;
       return total + (typeof count === "number" ? count : 0);
     }, 0);
     return {
       second,
-      syncApplied: console("requestApplySyncMessage").length,
-      syncCreated: console("requestCreateSyncMessages").length,
-      queryBatches: console("queryBatch").length,
+      syncApplied: consoleEvents("requestApplySyncMessage").length,
+      syncCreated: consoleEvents("requestCreateSyncMessages").length,
+      queryBatches: consoleEvents("queryBatch").length,
       queriesCached: cached,
       queriesUncached: uncached,
-      mutationBatches: console("mutateBatch").length,
-      mutationChanges: changes,
+      mutationBatches: mutationBatches.length,
+      mutationChanges,
     };
   });
 
@@ -736,7 +659,6 @@ interface SyncTraffic {
   outBytes: number;
 }
 
-/** Protocol frames and bytes per owner, summed from Evolu's `transportProtocolMessage` (in) and `sendProtocolMessage` (out) entries. */
 export const evoluSyncTraffic = (
   entries: ReadonlyArray<DiagnosticsEntry>,
 ): Readonly<Record<string, SyncTraffic>> => {
@@ -745,8 +667,9 @@ export const evoluSyncTraffic = (
     if (entry.ev !== "evolu.console") continue;
     const incoming = entry.message === "transportProtocolMessage";
     if (!incoming && entry.message !== "sendProtocolMessage") continue;
-    const data = entry.data;
-    const frame: unknown = Array.isArray(data) ? data[0] : undefined;
+    const frame: unknown = Array.isArray(entry.data)
+      ? entry.data[0]
+      : undefined;
     const owner = readField(frame, "ownerId");
     const bytes = readField(frame, "byteLength");
     if (typeof owner !== "string" || typeof bytes !== "number") continue;

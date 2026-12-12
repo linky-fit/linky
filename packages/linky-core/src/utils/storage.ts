@@ -33,7 +33,6 @@ import {
 import { nowSeconds } from "./time";
 import { trimString } from "./validation";
 
-/** The JSON value at `key` decoded by `schema`, or `fallback`. */
 export const readKvJson = <A, I>(
   kv: KeyValueStorage,
   key: string,
@@ -42,16 +41,14 @@ export const readKvJson = <A, I>(
 ): A => {
   const raw = kv.getItem(key);
   if (!raw) return fallback;
-  let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    return Option.getOrElse(
+      Schema.decodeUnknownOption(schema)(JSON.parse(raw)),
+      () => fallback,
+    );
   } catch {
     return fallback;
   }
-  return Option.getOrElse(
-    Schema.decodeUnknownOption(schema)(parsed),
-    () => fallback,
-  );
 };
 
 export const writeKvJson = (
@@ -62,37 +59,32 @@ export const writeKvJson = (
   try {
     kv.setItem(key, JSON.stringify(value));
   } catch {
-    // Circular or non-serializable values are not persisted.
+    // Non-serializable values are not persisted.
   }
 };
 
-const readStoredInt = (key: string, kv: KeyValueStorage): number | null => {
+const readStoredInt = (
+  kv: KeyValueStorage,
+  key: string,
+  min: number,
+  fallback: number,
+): number => {
   const parsed = Number.parseInt(trimString(kv.getItem(key)), 10);
-  return Number.isFinite(parsed) ? parsed : null;
+  return Number.isFinite(parsed) && parsed >= min ? parsed : fallback;
 };
 
-const getLegacyDefaultDisplayCurrency = (
+const readFlagDefaultOn = (kv: KeyValueStorage, key: string): boolean => {
+  const stored = trimString(kv.getItem(key));
+  return !stored || stored === "1";
+};
+
+const legacyDefaultCurrency = (
   kv: KeyValueStorage,
   language: string,
 ): DisplayCurrency =>
   kv.getItem(UNIT_TOGGLE_STORAGE_KEY) === "1"
     ? "btc"
     : getDefaultDisplayCurrency(language);
-
-/** `language`: the device's first preferred language tag, lowercased. */
-export const getInitialDisplayCurrency = (
-  kv: KeyValueStorage,
-  language: string,
-): DisplayCurrency => {
-  const allowedCurrencies = getInitialAllowedDisplayCurrencies(kv, language);
-  const stored = parseDisplayCurrency(kv.getItem(DISPLAY_CURRENCY_STORAGE_KEY));
-  if (stored && allowedCurrencies.includes(stored)) return stored;
-
-  const legacyDefault = getLegacyDefaultDisplayCurrency(kv, language);
-  if (allowedCurrencies.includes(legacyDefault)) return legacyDefault;
-
-  return allowedCurrencies[0] ?? legacyDefault;
-};
 
 export const getInitialAllowedDisplayCurrencies = (
   kv: KeyValueStorage,
@@ -110,30 +102,30 @@ export const getInitialAllowedDisplayCurrencies = (
       getDefaultDisplayCurrency(language),
     );
   }
-
   const legacyDefault =
     parseDisplayCurrency(kv.getItem(DISPLAY_CURRENCY_STORAGE_KEY)) ??
-    getLegacyDefaultDisplayCurrency(kv, language);
-
+    legacyDefaultCurrency(kv, language);
   return normalizeAllowedDisplayCurrencies(
     getDefaultAllowedDisplayCurrencies(language).concat(legacyDefault),
     legacyDefault,
   );
 };
 
-// Default on: only an explicit "0" disables decimal places.
-export const getInitialDecimalAmountInputEnabled = (
+export const getInitialDisplayCurrency = (
   kv: KeyValueStorage,
-): boolean => {
-  const stored = trimString(kv.getItem(DECIMAL_AMOUNT_INPUT_STORAGE_KEY));
-  return !stored || stored === "1";
+  language: string,
+): DisplayCurrency => {
+  const allowed = getInitialAllowedDisplayCurrencies(kv, language);
+  const stored = parseDisplayCurrency(kv.getItem(DISPLAY_CURRENCY_STORAGE_KEY));
+  if (stored && allowed.includes(stored)) return stored;
+  const legacy = legacyDefaultCurrency(kv, language);
+  return allowed.includes(legacy) ? legacy : (allowed[0] ?? legacy);
 };
 
-// Default ON: an absent key self-initializes to "enabled now", so both fresh
-// installs and updated ones start sending receipts with a baseline of first
-// launch — history older than the feature is still never reported. "0" is the
-// explicit off state.
-// Only an explicit "0" disables seen receipts; removing the key re-enables them.
+export const getInitialDecimalAmountInputEnabled = (
+  kv: KeyValueStorage,
+): boolean => readFlagDefaultOn(kv, DECIMAL_AMOUNT_INPUT_STORAGE_KEY);
+
 export const getInitialSeenReceiptsEnabledAtSec = (
   kv: KeyValueStorage,
 ): number | null => {
@@ -143,10 +135,8 @@ export const getInitialSeenReceiptsEnabledAtSec = (
   return Number.isInteger(parsed) && parsed > 0 ? parsed : nowSeconds();
 };
 
-export const getInitialPayWithCashuEnabled = (kv: KeyValueStorage): boolean => {
-  const stored = trimString(kv.getItem(PAY_WITH_CASHU_STORAGE_KEY));
-  return !stored || stored === "1";
-};
+export const getInitialPayWithCashuEnabled = (kv: KeyValueStorage): boolean =>
+  readFlagDefaultOn(kv, PAY_WITH_CASHU_STORAGE_KEY);
 
 export const getInitialReceiveMethod = (kv: KeyValueStorage): ReceiveMethod =>
   parseReceiveMethod(kv.getItem(RECEIVE_METHOD_STORAGE_KEY)) ??
@@ -158,37 +148,35 @@ export const getInitialShowProfileQrOnTiltEnabled = (
 
 export const getInitialLightningInvoiceAutoPayLimit = (
   kv: KeyValueStorage,
-): number => {
-  const stored = readStoredInt(
-    LIGHTNING_INVOICE_AUTO_PAY_LIMIT_STORAGE_KEY,
+): number =>
+  readStoredInt(
     kv,
+    LIGHTNING_INVOICE_AUTO_PAY_LIMIT_STORAGE_KEY,
+    0,
+    LIGHTNING_INVOICE_AUTO_PAY_LIMIT_SAT,
   );
-  return stored !== null && stored >= 0
-    ? stored
-    : LIGHTNING_INVOICE_AUTO_PAY_LIMIT_SAT;
-};
 
 export const getInitialBankPaymentOfferRecipientCount = (
   fallback: number,
   kv: KeyValueStorage,
-): number => {
-  const stored = readStoredInt(
-    BANK_PAYMENT_OFFER_RECIPIENT_COUNT_STORAGE_KEY,
+): number =>
+  readStoredInt(
     kv,
+    BANK_PAYMENT_OFFER_RECIPIENT_COUNT_STORAGE_KEY,
+    1,
+    fallback,
   );
-  return stored !== null && stored > 0 ? stored : fallback;
-};
 
 export const getInitialBankPaymentOfferStaggerDelaySec = (
   fallback: number,
   kv: KeyValueStorage,
-): number => {
-  const stored = readStoredInt(
-    BANK_PAYMENT_OFFER_STAGGER_DELAY_SEC_STORAGE_KEY,
+): number =>
+  readStoredInt(
     kv,
+    BANK_PAYMENT_OFFER_STAGGER_DELAY_SEC_STORAGE_KEY,
+    0,
+    fallback,
   );
-  return stored !== null && stored >= 0 ? stored : fallback;
-};
 
 export const getInitialNostrIdentitySource = (
   kv: KeyValueStorage,
@@ -200,6 +188,11 @@ export const getInitialNostrIdentitySource = (
 export const getInitialNostrIdentitySwitchedAtSec = (
   kv: KeyValueStorage,
 ): number | null => {
-  const stored = readStoredInt(NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY, kv);
-  return stored !== null && stored > 0 ? stored : null;
+  const stored = readStoredInt(
+    kv,
+    NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY,
+    1,
+    0,
+  );
+  return stored > 0 ? stored : null;
 };

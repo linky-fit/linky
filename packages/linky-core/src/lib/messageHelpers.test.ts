@@ -1,20 +1,26 @@
 import { PaymentRequestId } from "@linky-fit/linkshu/payment-request";
+import { createId, directConversationIdFor } from "@linky-fit/linksync";
 import {
   derivePubkey,
   encodeNprofile,
   NostrSecretKey,
 } from "@linky-fit/linkstr";
 import { describe, expect, it } from "vitest";
-import { buildCashuPaymentRequestMessage } from "./paymentRequestMessage";
 import type { LocalNostrMessage } from "../types/appTypes";
 import {
   dedupeChatMessages,
   dedupeNostrMessagesByPriority,
 } from "./messageHelpers";
+import {
+  normalizeLegacyLocalMessage,
+  toMessagePatch,
+  toMessageWriteRow,
+} from "./messageRows";
+import { buildCashuPaymentRequestMessage } from "./paymentRequestMessage";
 
-const makeMessage = (
+const msg = (
   id: string,
-  overrides?: Partial<LocalNostrMessage>,
+  ov?: Partial<LocalNostrMessage>,
 ): LocalNostrMessage => ({
   id,
   contactId: "contact-1",
@@ -24,11 +30,11 @@ const makeMessage = (
   pubkey: "pub-1",
   rumorId: `rumor-${id}`,
   wrapId: `wrap-${id}`,
-  ...overrides,
+  ...ov,
 });
 
-describe("dedupeNostrMessagesByPriority", () => {
-  it("drops a deletion of a message carrying a payment", () => {
+describe("messageHelpers & messageRows", () => {
+  it("drops deletions of payment messages and scopes client id dedupe per conversation/direction", () => {
     const request = buildCashuPaymentRequestMessage({
       amount: 21,
       mintUrls: [],
@@ -38,40 +44,82 @@ describe("dedupeNostrMessagesByPriority", () => {
       ),
       requestId: PaymentRequestId.make("request-1"),
     });
-    const placeholder = (id: string, rumorId: string) =>
-      makeMessage(id, {
+    const del = (id: string, rumorId: string) =>
+      msg(id, {
         content: "[deleted]",
         deletedAtSec: 5,
         rumorId,
         wrapId: rumorId,
       });
-
-    const deduped = dedupeNostrMessagesByPriority([
-      makeMessage("1", { content: request, direction: "out" }),
-      makeMessage("2", { content: request }),
-      placeholder("3", "rumor-1"),
-      placeholder("4", "rumor-2"),
-    ]);
-
     expect(
-      deduped.map(({ content, deletedAtSec }) => ({ content, deletedAtSec })),
+      dedupeNostrMessagesByPriority([
+        msg("1", { content: request, direction: "out" }),
+        msg("2", { content: request }),
+        del("3", "rumor-1"),
+        del("4", "rumor-2"),
+      ]).map(({ content, deletedAtSec }) => ({ content, deletedAtSec })),
     ).toEqual([
       { content: request, deletedAtSec: undefined },
       { content: request, deletedAtSec: undefined },
     ]);
-  });
-});
 
-describe("dedupeChatMessages", () => {
-  it("collapses a client id only within one conversation and direction", () => {
     const shared = { clientId: "client-fixed" };
-    const deduped = dedupeChatMessages([
-      makeMessage("1", shared),
-      makeMessage("2", shared),
-      makeMessage("3", { ...shared, contactId: "contact-2" }),
-      makeMessage("4", { ...shared, direction: "out" }),
-    ]);
+    expect(
+      dedupeChatMessages([
+        msg("1", shared),
+        msg("2", shared),
+        msg("3", { ...shared, contactId: "contact-2" }),
+        msg("4", { ...shared, direction: "out" }),
+      ]).map((m) => m.id),
+    ).toEqual(["1", "3", "4"]);
+  });
 
-    expect(deduped.map((message) => message.id)).toEqual(["1", "3", "4"]);
+  it("drops unsafe integer timestamps and normalizes legacy local messages", () => {
+    const contactId = createId<"Contact">();
+    const convId = directConversationIdFor(contactId);
+    const unsafe = Number.MAX_SAFE_INTEGER + 2;
+    const base = {
+      contactId,
+      direction: "in" as const,
+      content: "hi",
+      wrapId: "w",
+      rumorId: null,
+      pubkey: "",
+    };
+    expect(
+      toMessageWriteRow(
+        createId<"Message">(),
+        convId,
+        { ...base, createdAtSec: unsafe },
+        "w",
+      ),
+    ).toBeNull();
+    const row = toMessageWriteRow(
+      createId<"Message">(),
+      convId,
+      {
+        ...base,
+        createdAtSec: 1_700_000_001,
+        editedAtSec: unsafe,
+        deletedAtSec: unsafe,
+      },
+      "w",
+    );
+    expect(row).not.toBeNull();
+    expect(row?.editedAtSec).toBeUndefined();
+    expect(row?.deletedAtSec).toBeUndefined();
+    expect(toMessagePatch({ id: "m", editedAtSec: unsafe })).toEqual({
+      editedAtSec: null,
+    });
+
+    const legacy = normalizeLegacyLocalMessage({
+      contactId,
+      direction: "out",
+      content: "old",
+      createdAtSec: "7",
+    });
+    expect(legacy?.wrapId.startsWith("legacy:")).toBe(true);
+    expect(legacy?.createdAtSec).toBe(7);
+    expect(normalizeLegacyLocalMessage({ direction: "out" })).toBeNull();
   });
 });

@@ -7,88 +7,63 @@ import {
   type OnchainTransferUpdate,
 } from "@linky-fit/onchain-transfer";
 import { Schema } from "effect";
-import type { Translate } from "../i18n/index";
 import type { RouteWithOptionalId } from "../types/appTypes";
 import {
   showVisibleToast,
   type InboxNotificationsContext,
 } from "./inboxNotifications";
 
-export type OnchainTransferNotificationsContext = Pick<
-  InboxNotificationsContext,
-  | "formatDisplayedAmountText"
-  | "isAppVisible"
-  | "maybeShowPwaNotification"
-  | "pushToast"
-  | "t"
-> & {
-  readonly route: RouteWithOptionalId;
-  readonly openOnchainTransfer: (id: OnchainTransferId) => void;
-};
-
-/** What an update means for the user: ready (what to pay or send, apart from what arrives), a send completed, declined or refunded; null for the steps in between and a receive the operator calls completed, which only its own ecash completes. */
-export const onchainTransferNotice = (
-  update: OnchainTransferUpdate,
-  direction: OnchainTransferDirection,
-  amount: number,
-  t: Translate,
-  amountText: (amountSat: number) => string,
-): string | null => {
-  const send = direction === "send";
-  switch (update.status) {
-    case "accepted":
-      return t(
-        send
-          ? "onchainSendReadyNotification"
-          : "onchainReceiveReadyNotification",
-      )
-        .replace("{total}", amountText(update.sendAmount))
-        .replace("{amount}", amountText(amount));
-    case "completed":
-      return send
-        ? t("onchainSendCompletedNotification").replace(
-            "{amount}",
-            amountText(amount),
-          )
-        : null;
-    case "denied":
-      return t("onchainTransferDeniedNotification");
-    case "refunded":
-      return t("onchainTransferRefundedNotification");
-    default:
-      return null;
-  }
-};
-
 const isDirection = Schema.is(OnchainTransferDirection);
 
-/** Tells the user about a live update with a toast and a PWA notification, unless the transfer is open; an acceptance of a send the user already paid is no news. */
 export const notifyOnchainTransferUpdate = (
   update: OnchainTransferUpdate,
   transfer: Pick<
     OnchainTransferStoredRow,
     "amount" | "direction" | "sentAtSec"
   >,
-  ctx: OnchainTransferNotificationsContext,
+  ctx: Pick<
+    InboxNotificationsContext,
+    | "formatDisplayedAmountText"
+    | "isAppVisible"
+    | "maybeShowPwaNotification"
+    | "pushToast"
+    | "t"
+  > & {
+    readonly route: RouteWithOptionalId;
+    readonly openOnchainTransfer: (id: OnchainTransferId) => void;
+  },
 ): void => {
-  const { route } = ctx;
-  if (route.kind === "onchainTransfer" && route.id === update.transferId) {
-    return;
-  }
-  if (!isDirection(transfer.direction) || transfer.amount === null) return;
   if (
-    update.status === "accepted" &&
-    transfer.direction === "send" &&
-    transfer.sentAtSec !== null
+    (ctx.route.kind === "onchainTransfer" &&
+      ctx.route.id === update.transferId) ||
+    !isDirection(transfer.direction) ||
+    transfer.amount === null ||
+    (update.status === "accepted" &&
+      transfer.direction === "send" &&
+      transfer.sentAtSec !== null)
   )
     return;
-  const text = onchainTransferNotice(
-    update,
-    transfer.direction,
-    transfer.amount,
-    ctx.t,
-    ctx.formatDisplayedAmountText,
-  );
+  const send = transfer.direction === "send";
+  const fmt = ctx.formatDisplayedAmountText;
+  const text =
+    update.status === "accepted"
+      ? ctx
+          .t(
+            send
+              ? "onchainSendReadyNotification"
+              : "onchainReceiveReadyNotification",
+          )
+          .replace("{total}", fmt(update.sendAmount))
+          .replace("{amount}", fmt(transfer.amount))
+      : update.status === "completed" && send
+        ? ctx
+            .t("onchainSendCompletedNotification")
+            .replace("{amount}", fmt(transfer.amount))
+        : update.status === "denied"
+          ? ctx.t("onchainTransferDeniedNotification")
+          : update.status === "refunded"
+            ? ctx.t("onchainTransferRefundedNotification")
+            : null;
   if (text === null) return;
   showVisibleToast(ctx, text, {
     onClick: () => ctx.openOnchainTransfer(update.transferId),

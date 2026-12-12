@@ -1,20 +1,19 @@
-import {
-  makeLightningInvoice,
-  invoiceTimestamp,
-} from "../testing/lightningInvoice";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PendingOwnAddressClaim } from "../state/contacts/ownAddressClaim";
+import type { LightningInvoicePayment } from "../state/wallet/walletCommands";
 import {
-  purchaseOwnLightningAddressClaim,
+  invoiceTimestamp,
+  makeLightningInvoice,
+} from "../testing/lightningInvoice";
+import {
   advanceOwnAddressClaim,
+  purchaseOwnLightningAddressClaim,
   type OwnLightningClaimAvailableResult,
 } from "./npubCashUsernameClaim";
-import type { LightningInvoicePayment } from "../state/wallet/walletCommands";
-import type { PendingOwnAddressClaim } from "../state/contacts/ownAddressClaim";
 
 const SERVER = "https://npub.linky.fit";
 const INVOICE = makeLightningInvoice();
 
-/** npub.cash: the claim PUT answers from `claims` in turn (the last repeats), `info` names the identity's username. */
 const serve = ({
   claims = [],
   info = () => Response.json({ username: null }),
@@ -34,6 +33,7 @@ const serve = ({
   vi.stubGlobal("fetch", fetcher);
   return fetcher;
 };
+
 const reply = (status: number, message?: string) => () =>
   Response.json(
     message === undefined ? { error: false } : { error: true, message },
@@ -72,15 +72,13 @@ const advance = (
 };
 
 describe("advanceOwnAddressClaim", () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ now: invoiceTimestamp * 1000 });
-  });
+  beforeEach(() => vi.useFakeTimers({ now: invoiceTimestamp * 1000 }));
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
-  it("claims with the stored token even when the wallet does not show it paid, then names the address in the profile", async () => {
+  it("claims with stored token even if wallet does not show it paid, then updates profile", async () => {
     const fetcher = serve({ claims: [reply(200)] });
     const { step, ensureProfileNames } = advance(claiming, { paid: false });
     expect(await step).toEqual({ kind: "done" });
@@ -100,7 +98,7 @@ describe("advanceOwnAddressClaim", () => {
     });
   });
 
-  it("takes an already set name as the claim when it is the claimed one", async () => {
+  it("takes an already set name as done when it matches the claimed one", async () => {
     serve({
       claims: [reply(400, "Username already set")],
       info: ownName("alice"),
@@ -108,7 +106,7 @@ describe("advanceOwnAddressClaim", () => {
     expect(await advance(claiming).step).toEqual({ kind: "done" });
   });
 
-  it("reports a claim the wallet shows paid lost when someone took it", async () => {
+  it("reports a paid claim lost when someone took it", async () => {
     serve({
       claims: [reply(400, "This username is already taken")],
       info: ownName(null),
@@ -119,7 +117,7 @@ describe("advanceOwnAddressClaim", () => {
     });
   });
 
-  it("keeps a refused claim not known to be paid, with the refusal, and asks again later", async () => {
+  it("keeps a refused claim not known to be paid, then reports lost once paid", async () => {
     serve({ claims: [reply(400, "This username is already taken")] });
     const refused = { ...claiming, refusal: "This username is already taken" };
     expect(await advance(claiming, { paid: false }).step).toEqual({
@@ -132,7 +130,7 @@ describe("advanceOwnAddressClaim", () => {
     });
   });
 
-  it("moves to named when the profile could not be read or saved, and then only finishes the profile", async () => {
+  it("moves to named when profile save fails, then only finishes the profile", async () => {
     const fetcher = serve({ claims: [reply(200)] });
     expect(await advance(claiming, { profile: false }).step).toEqual({
       kind: "keep",
@@ -145,9 +143,7 @@ describe("advanceOwnAddressClaim", () => {
 });
 
 describe("purchaseOwnLightningAddressClaim", () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ now: invoiceTimestamp * 1000 });
-  });
+  beforeEach(() => vi.useFakeTimers({ now: invoiceTimestamp * 1000 }));
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -215,7 +211,7 @@ describe("purchaseOwnLightningAddressClaim", () => {
     expect(pay).not.toHaveBeenCalled();
   });
 
-  it("asks npub.cash for the identity's name first, and pays nothing when that fails", async () => {
+  it("asks npub.cash for the identity's name first and pays nothing on failure", async () => {
     serve({ info: () => new Response("", { status: 502 }) });
     const { result, pay, remembered } = buy();
     expect(await result).toEqual({ kind: "refused", reason: "checkFailed" });
@@ -234,7 +230,7 @@ describe("purchaseOwnLightningAddressClaim", () => {
     expect(remembered).toEqual([]);
   });
 
-  it("pays nothing when another tab or device already bought this name, and only finishes the profile", async () => {
+  it("pays nothing when another device already bought this name", async () => {
     serve({ info: ownName("alice") });
     const { result, pay, remembered } = buy();
     expect(await result).toEqual({ kind: "started" });
@@ -242,18 +238,17 @@ describe("purchaseOwnLightningAddressClaim", () => {
     expect(remembered).toEqual([named]);
   });
 
-  it("stores the claim before paying and leaves it to the driver", async () => {
+  it("stores the claim before paying and refuses if storage rejects", async () => {
     serve({});
     const remembered: Array<PendingOwnAddressClaim | null> = [];
-    const pay = vi.fn(async (): Promise<LightningInvoicePayment> => {
-      expect(remembered).toEqual([claiming]);
-      return "paid";
-    });
     const run = purchaseOwnLightningAddressClaim({
       availableBalanceSat: 5000,
       isStillOffered: () => true,
       makeNip98AuthHeader: async () => "auth",
-      payLightningInvoiceWithCashu: pay,
+      payLightningInvoiceWithCashu: async () => {
+        expect(remembered).toEqual([claiming]);
+        return "paid";
+      },
       preview: offer(),
       rememberClaim: (claim) => {
         remembered.push(claim);
@@ -263,26 +258,22 @@ describe("purchaseOwnLightningAddressClaim", () => {
     });
     expect(await run).toEqual({ kind: "started" });
     expect(remembered).toEqual([claiming]);
-  });
 
-  it("pays nothing when the device refuses to store the claim", async () => {
-    serve({});
     const { result, pay } = buy({ store: false });
     expect(await result).toEqual({ kind: "refused", reason: "storage" });
     expect(pay).not.toHaveBeenCalled();
   });
 
-  it("keeps the claim when the payment may have reached the mint, even when it threw", async () => {
+  it("keeps the claim when payment outcome is unknown or throws", async () => {
     serve({});
-    const unknown = buy({
-      pay: vi.fn(async (): Promise<LightningInvoicePayment> => "unknown"),
-    });
+    const unknown = buy({ pay: async () => "unknown" });
     expect(await unknown.result).toEqual({ kind: "started" });
     expect(unknown.remembered).toEqual([claiming]);
+
     const threw = buy({
-      pay: vi.fn(async (): Promise<LightningInvoicePayment> => {
+      pay: async () => {
         throw new Error("melt response malformed");
-      }),
+      },
     });
     expect(await threw.result).toEqual({ kind: "started" });
     expect(threw.remembered).toEqual([claiming]);

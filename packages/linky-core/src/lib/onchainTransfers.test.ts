@@ -2,25 +2,25 @@ import {
   decodePaymentRequest,
   PaymentRequestId,
 } from "@linky-fit/linkshu/payment-request";
-import { createId, makeOnchainTransfersRepository } from "@linky-fit/linksync";
+import {
+  createId,
+  makeOnchainTransfersRepository,
+  type OnchainTransferId,
+} from "@linky-fit/linksync";
 import {
   AppDataEvent,
+  AppMessageReceived,
   EventId,
   Pubkey,
+  RumorId,
   SignedPlainEvent,
   UnixSeconds,
 } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-import {
-  encodeTransferUpdateColumn,
-  ONCHAIN_CONFIG_IDENTIFIER,
-  onchainConfigDraft,
-  type OnchainConfig,
-  type OnchainTransferUpdate,
-} from "@linky-fit/onchain-transfer";
+import * as OT from "@linky-fit/onchain-transfer";
 import { Effect } from "effect";
 import { nip19 } from "nostr-tools";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { makeTestLinkyStore } from "../testing/linkyStore";
 import {
   MAINNET_ADDRESS,
@@ -29,6 +29,9 @@ import {
   onchainTransferUpdateFixture,
   onchainTransferViewFixture,
 } from "../testing/onchainTransfers";
+import { checkOnchainPayouts } from "./onchainPayouts";
+import { withOnchainTransfers } from "./onchainTransferHistory";
+import { applyOnchainTransferAppMessage } from "./onchainTransferInbox";
 import {
   newestOnchainConfig,
   newOnchainTransferProblem,
@@ -38,11 +41,12 @@ import {
   type NewOnchainTransferDraft,
 } from "./onchainTransfers";
 import { buildCashuPaymentRequestMessage } from "./paymentRequestMessage";
+import type { TransactionItem } from "./transactionHistory";
 
-const operator = makeIdentity().pubkey;
+const operator = Pubkey.make(makeIdentity().pubkey);
+const me = makeIdentity().pubkey;
 const config = onchainConfigFixture();
 const NOW = 1_700_000_000;
-
 const send: NewOnchainTransferDraft = {
   direction: "send",
   amount: 100_000,
@@ -53,156 +57,111 @@ const receive: NewOnchainTransferDraft = {
   amount: null,
   payoutAddress: "",
 };
+const userNprofile = nip19.nprofileEncode({ pubkey: me, relays: [] });
 
-type OnchainTransferIdOf = ReturnType<typeof createId<"OnchainTransfer">>;
-
-const userNprofile = nip19.nprofileEncode({
-  pubkey: makeIdentity().pubkey,
-  relays: [],
-});
-
-interface StoredOnchainTransferOptions {
-  readonly update?: (id: OnchainTransferIdOf) => OnchainTransferUpdate;
-  /** The amount of the user's own request, for an on-chain receive of a fixed amount; none leaves it to the deposit. */
-  readonly requestAmount?: number;
-  readonly received?: number;
-  readonly sentAtSec?: number;
-  /** When the payment history paid the operator's request. */
-  readonly paidAtSec?: number;
-  readonly cancelledAtSec?: number;
-  /** The payout Linky found on chain itself. */
-  readonly payoutTxid?: string;
-  readonly peer?: Pubkey;
-}
-
-/** Stores the planned transfer with what happened to it since, and reads it back as a view. */
-const storedOnchainTransfer = (
+const stored = (
   draft: NewOnchainTransferDraft,
-  options: StoredOnchainTransferOptions = {},
+  opts: {
+    update?: (id: OnchainTransferId) => OT.OnchainTransferUpdate;
+    requestAmount?: number;
+    received?: number;
+    paidAtSec?: number;
+  } = {},
 ) => {
-  const transfers = makeOnchainTransfersRepository(makeTestLinkyStore().store);
+  const repo = makeOnchainTransfersRepository(makeTestLinkyStore().store);
   const id = createId<"OnchainTransfer">();
   const planned = planOnchainTransfer({
     draft,
     config,
     id,
     nowSec: NOW,
-    operator: options.peer ?? operator,
+    operator,
     userPaymentRequest:
       draft.direction === "receive"
         ? buildCashuPaymentRequestMessage({
-            amount: options.requestAmount ?? null,
+            amount: opts.requestAmount ?? null,
             mintUrls: [config.mintUrl],
             recipientNprofile: userNprofile,
             requestId: PaymentRequestId.make(id),
           })
         : null,
-  });
-  if (planned === null) throw new Error("unplannable draft");
-  Effect.runSync(transfers.insert(planned.row));
-  const { update, sentAtSec, cancelledAtSec, payoutTxid } = options;
-  Effect.runSync(
-    transfers.update(id, {
-      ...(update === undefined
-        ? {}
-        : {
-            updateJson: encodeTransferUpdateColumn(update(id)),
-          }),
-      ...(sentAtSec === undefined ? {} : { sentAtSec }),
-      ...(cancelledAtSec === undefined ? {} : { cancelledAtSec }),
-      ...(payoutTxid === undefined ? {} : { payoutTxid }),
-    }),
-  );
-  const [record] = Effect.runSync(transfers.all);
-  const byRequestId = (value: number | undefined) =>
-    new Map(value === undefined ? [] : [[PaymentRequestId.make(id), value]]);
+  })!;
+  Effect.runSync(repo.insert(planned.row));
+  if (opts.update)
+    Effect.runSync(
+      repo.update(id, {
+        updateJson: OT.encodeTransferUpdateColumn(opts.update(id)),
+      }),
+    );
+  const [record] = Effect.runSync(repo.all);
+  const mapOf = (v?: number) =>
+    new Map(v === undefined ? [] : [[PaymentRequestId.make(id), v]]);
   return onchainTransferView(record, operator, {
-    paidAtSec: byRequestId(options.paidAtSec),
-    received: byRequestId(options.received),
+    paidAtSec: mapOf(opts.paidAtSec),
+    received: mapOf(opts.received),
   });
 };
 
-const accepted = (id: OnchainTransferIdOf) => onchainTransferUpdateFixture(id);
-
-describe("onchainTransferView", () => {
-  it("waits for the operator until an update arrives, at the fee the request was made at, on top of the amount", () => {
-    expect(storedOnchainTransfer(send)).toMatchObject({
+describe("onchain transfers", () => {
+  it("computes send/receive views, fees, any-amount deposit terms, and NUT-18 receive completion", () => {
+    expect(stored(send)).toMatchObject({
       phase: "waitingForDetails",
       amount: 100_000,
       fee: 1_000,
       sendAmount: 101_000,
       payoutAddress: REGTEST_ADDRESS,
     });
-  });
-
-  it("is sent once the payment history paid the operator's request, though the sent time was never stored", () => {
     expect(
-      storedOnchainTransfer(send, { update: accepted, paidAtSec: NOW })?.phase,
+      stored(send, { update: onchainTransferUpdateFixture, paidAtSec: NOW })
+        ?.phase,
     ).toBe("sent");
-  });
-
-  it("holds a receive of any amount at the config's minimum until the deposit sets the terms", () => {
-    expect(storedOnchainTransfer(receive)).toMatchObject({
+    expect(stored(receive)).toMatchObject({
       phase: "waitingForDetails",
       anyAmount: true,
       amount: 100_000,
       fee: 1_000,
       sendAmount: 101_000,
     });
-    const deposited = storedOnchainTransfer(receive, {
-      update: (id) =>
+    const terms =
+      (status: "fundsSeen" | "fundsReceived") => (id: OnchainTransferId) =>
         onchainTransferUpdateFixture(id, {
-          status: "fundsSeen",
+          status,
           fee: 1_486,
           sendAmount: 150_000,
           receivedAmount: 150_000,
-        }),
-    });
-    expect(deposited).toMatchObject({
+        });
+    expect(stored(receive, { update: terms("fundsSeen") })).toMatchObject({
       phase: "depositSeen",
       amount: 148_514,
       fee: 1_486,
       sendAmount: 150_000,
     });
-  });
-
-  it("completes an on-chain receive once the request named by the transfer id received what the terms give", () => {
-    const update = (id: OnchainTransferIdOf) =>
-      onchainTransferUpdateFixture(id, {
-        status: "fundsReceived",
-        fee: 1_486,
-        sendAmount: 150_000,
-        receivedAmount: 150_000,
-      });
-    expect(storedOnchainTransfer(receive, { update })?.phase).toBe(
+    expect(stored(receive, { update: terms("fundsReceived") })?.phase).toBe(
       "waitingForEcash",
     );
     expect(
-      storedOnchainTransfer(receive, { update, received: 148_513 })?.phase,
+      stored(receive, { update: terms("fundsReceived"), received: 148_513 })
+        ?.phase,
     ).toBe("waitingForEcash");
     expect(
-      storedOnchainTransfer(receive, { update, received: 148_514 })?.phase,
+      stored(receive, { update: terms("fundsReceived"), received: 148_514 })
+        ?.phase,
     ).toBe("completed");
+    expect(
+      stored(receive, {
+        update: (id) =>
+          onchainTransferUpdateFixture(id, {
+            status: "fundsReceived",
+            fee: 0,
+            sendAmount: 1,
+          }),
+        requestAmount: 100_000,
+        received: 1,
+      }),
+    ).toMatchObject({ phase: "waitingForEcash", anyAmount: false });
   });
 
-  it("completes a receive of a fixed amount only at the amount of the user's own request", () => {
-    const update = (id: OnchainTransferIdOf) =>
-      onchainTransferUpdateFixture(id, {
-        status: "fundsReceived",
-        fee: 0,
-        sendAmount: 1,
-      });
-    const fixed = storedOnchainTransfer(receive, {
-      update,
-      requestAmount: 100_000,
-      received: 1,
-    });
-    expect(fixed).toMatchObject({ phase: "waitingForEcash", anyAmount: false });
-  });
-});
-
-describe("newOnchainTransferProblem", () => {
-  it("accepts a payout address of the config's network only", () => {
+  it("validates payout addresses, selects operator's newest config, and builds NUT-18 send requests", () => {
     expect(newOnchainTransferProblem(send, config)).toBeNull();
     expect(
       newOnchainTransferProblem(
@@ -213,59 +172,46 @@ describe("newOnchainTransferProblem", () => {
     expect(
       newOnchainTransferProblem({ ...send, payoutAddress: " " }, config),
     ).toBe("payoutAddressMissing");
-  });
-});
 
-const configEvent = (
-  author: Pubkey,
-  config: OnchainConfig,
-  createdAtSec: number,
-): AppDataEvent => {
-  const eventId = EventId.make(createdAtSec.toString(16).padStart(64, "0"));
-  const createdAt = UnixSeconds.make(createdAtSec);
-  const { content } = onchainConfigDraft(config);
-  const tags = [["d", ONCHAIN_CONFIG_IDENTIFIER]];
-  return new AppDataEvent({
-    eventId,
-    author,
-    identifier: ONCHAIN_CONFIG_IDENTIFIER,
-    tags,
-    content,
-    createdAt,
-    event: new SignedPlainEvent({
-      id: eventId,
-      pubkey: author,
-      created_at: createdAt,
-      kind: 30078,
-      tags,
-      content,
-      sig: "cd".repeat(64),
-    }),
-  });
-};
-
-describe("newestOnchainConfig", () => {
-  it("reads the operator's newest config and ignores anyone else's", () => {
+    const cfgEvent = (author: Pubkey, cfg: OT.OnchainConfig, sec: number) => {
+      const eventId = EventId.make(sec.toString(16).padStart(64, "0"));
+      const createdAt = UnixSeconds.make(sec);
+      const { content } = OT.onchainConfigDraft(cfg);
+      const tags = [["d", OT.ONCHAIN_CONFIG_IDENTIFIER]];
+      return new AppDataEvent({
+        eventId,
+        author,
+        identifier: OT.ONCHAIN_CONFIG_IDENTIFIER,
+        tags,
+        content,
+        createdAt,
+        event: new SignedPlainEvent({
+          id: eventId,
+          pubkey: author,
+          created_at: createdAt,
+          kind: 30078,
+          tags,
+          content,
+          sig: "cd".repeat(64),
+        }),
+      });
+    };
     const paused = onchainConfigFixture({ paused: true });
     const stranger = makeIdentity().pubkey;
     expect(
       newestOnchainConfig(
         [
-          configEvent(operator, config, 1),
-          configEvent(stranger, onchainConfigFixture({ feeBasisPoints: 0 }), 3),
-          configEvent(operator, paused, 2),
+          cfgEvent(operator, config, 1),
+          cfgEvent(stranger, onchainConfigFixture({ feeBasisPoints: 0 }), 3),
+          cfgEvent(operator, paused, 2),
         ],
         operator,
       ),
     ).toEqual(paused);
     expect(
-      newestOnchainConfig([configEvent(stranger, config, 1)], operator),
+      newestOnchainConfig([cfgEvent(stranger, config, 1)], operator),
     ).toBeNull();
-  });
-});
 
-describe("onchainSendPaymentRequest", () => {
-  it("asks for the amount plus the fee at the config's mint, to the operator, under the transfer id", () => {
     const transfer = onchainTransferViewFixture();
     const decoded = decodePaymentRequest(
       onchainSendPaymentRequest(transfer, config.mintUrl, operator),
@@ -281,6 +227,209 @@ describe("onchainSendPaymentRequest", () => {
         type: "nostr",
         target: nip19.nprofileEncode({ pubkey: operator, relays: [] }),
       }),
+    ]);
+  });
+
+  it("applies operator inbox updates by revision, checks trust, and defers unsynced rows", async () => {
+    let n = 0;
+    const msg = (m: OT.OnchainTransferMessage, from: Pubkey = operator) =>
+      new AppMessageReceived({
+        messageId: RumorId.make((n += 1).toString(16).padStart(64, "0")),
+        from,
+        app: OT.onchainTransferChannel.app,
+        content: OT.onchainTransferChannel.draft(me, m).content,
+        clientId: null,
+        sentAt: UnixSeconds.make(NOW),
+      });
+    const mk = (peer: Pubkey = operator) => {
+      const transfers = makeOnchainTransfersRepository(
+        makeTestLinkyStore().store,
+      );
+      const id = createId<"OnchainTransfer">();
+      Effect.runSync(
+        transfers.insert(
+          planOnchainTransfer({
+            draft: receive,
+            config,
+            id,
+            nowSec: NOW,
+            operator: peer,
+            userPaymentRequest: "creqAuser",
+          })!.row,
+        ),
+      );
+      return {
+        id,
+        transfers,
+        row: () => Effect.runSync(transfers.byId(id)),
+        apply: (e: AppMessageReceived) =>
+          applyOnchainTransferAppMessage(e, {
+            operator,
+            transfers,
+            onUpdated: vi.fn(),
+          }),
+      };
+    };
+    const rev = (r: { updateJson: string | null } | null) =>
+      OT.decodeTransferUpdateColumn(r?.updateJson ?? null)?.revision ?? null;
+
+    const a = mk();
+    const seen = onchainTransferUpdateFixture(a.id, {
+      revision: 2,
+      status: "fundsSeen",
+      confirmations: 1,
+    });
+    const acc = onchainTransferUpdateFixture(a.id, {
+      revision: 1,
+      depositAddress: REGTEST_ADDRESS,
+    });
+    await a.apply(msg(seen));
+    const snap = a.row();
+    await a.apply(msg(acc));
+    await a.apply(msg(seen));
+    expect(a.row()).toEqual(snap);
+    expect(rev(a.row())).toBe(2);
+    await a.apply(
+      msg(
+        onchainTransferUpdateFixture(a.id, {
+          revision: 3,
+          status: "fundsReceived",
+        }),
+      ),
+    );
+    expect(rev(a.row())).toBe(3);
+
+    const stranger = Pubkey.make(makeIdentity().pubkey);
+    const b = mk();
+    await b.apply(msg(onchainTransferUpdateFixture(b.id), stranger));
+    expect(b.row()?.updateJson).toBeNull();
+    const c = mk(stranger);
+    await c.apply(msg(onchainTransferUpdateFixture(c.id)));
+    expect(c.row()?.updateJson).toBeNull();
+
+    const d = mk();
+    const noSides = {
+      ...d.transfers,
+      byId: (tid: OnchainTransferId) =>
+        Effect.map(
+          d.transfers.byId(tid),
+          (s) => s && { ...s, role: null, peerPubkey: null },
+        ),
+    };
+    const upd = msg(
+      onchainTransferUpdateFixture(d.id, { depositAddress: REGTEST_ADDRESS }),
+    );
+    expect(
+      await applyOnchainTransferAppMessage(upd, {
+        operator,
+        transfers: noSides,
+      }),
+    ).toEqual({ ok: true, forNow: true });
+    expect(d.row()?.depositAddress).toBeNull();
+    expect(
+      await applyOnchainTransferAppMessage(upd, {
+        operator,
+        transfers: d.transfers,
+      }),
+    ).toEqual({ ok: true });
+    expect(d.row()).toMatchObject({ depositAddress: REGTEST_ADDRESS });
+  });
+
+  it("matches on-chain payouts oldest-first and filters history by NUT-18 request id alone", async () => {
+    const cid = createId<"OnchainTransfer">();
+    const completed = onchainTransferViewFixture({
+      id: cid,
+      phase: "completed",
+      payoutAddress: "bcrt1qshared",
+      update: onchainTransferUpdateFixture(cid, {
+        status: "completed",
+        txid: "settled",
+      }),
+    });
+    const newer = onchainTransferViewFixture({
+      phase: "sent",
+      payoutAddress: "bcrt1qshared",
+      createdAtSec: NOW + 50,
+    });
+    const older = onchainTransferViewFixture({
+      phase: "sent",
+      payoutAddress: "bcrt1qshared",
+      createdAtSec: NOW,
+    });
+    const other = onchainTransferViewFixture({
+      phase: "sent",
+      payoutAddress: "bcrt1qother",
+      createdAtSec: NOW,
+    });
+    const tx = (txid: string): OT.EsploraTransaction => ({
+      txid,
+      vout: [{ scriptpubkey_address: "bcrt1qshared", value: 100_000 }],
+      status: { confirmed: true, block_height: 10, block_time: NOW + 100 },
+    });
+    const esplora: OT.EsploraClient = {
+      addressTransactions: () => Effect.succeed([tx("settled"), tx("first")]),
+      addressStats: () => Effect.die("unused"),
+      tipHeight: () => Effect.die("unused"),
+      transaction: () => Effect.die("unused"),
+    };
+    expect(
+      await Effect.runPromise(
+        checkOnchainPayouts(
+          [completed, newer, older, other],
+          "bcrt1qshared",
+          esplora,
+        ),
+      ),
+    ).toEqual([
+      { id: older.id, check: { _tag: "found", txid: "first" } },
+      { id: newer.id, check: { _tag: "notFound" } },
+    ]);
+
+    const item = (
+      id: string,
+      sec: number,
+      requestId: string,
+      status: TransactionItem["status"] = "ok",
+    ): TransactionItem => ({
+      amount: 101_000,
+      category: "contacts",
+      contactId: "op",
+      createdAtSec: sec,
+      details: { requestId },
+      direction: "out",
+      error: null,
+      fee: null,
+      hiddenReason: null,
+      id,
+      isReturned: false,
+      method: "cashu_chat",
+      mint: null,
+      note: null,
+      pendingLabel: null,
+      status,
+      unit: "sat",
+    });
+    const tDone = onchainTransferViewFixture({
+      createdAtSec: 10,
+      phase: "completed",
+    });
+    const sameAmt = item("same", 20, "other-req");
+    expect(
+      withOnchainTransfers([item("pay", 20, tDone.id), sameAmt], [tDone]),
+    ).toEqual([
+      { kind: "transaction", item: sameAmt },
+      { kind: "onchainTransfer", transfer: tDone },
+    ]);
+
+    const tReady = onchainTransferViewFixture({
+      createdAtSec: 10,
+      phase: "readyToSend",
+    });
+    const pending = item("p", 20, tReady.id, "pending");
+    const failed = item("f", 15, tReady.id, "error");
+    expect(withOnchainTransfers([pending, failed], [tReady])).toEqual([
+      { kind: "transaction", item: pending },
+      { kind: "transaction", item: failed },
     ]);
   });
 });

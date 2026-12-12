@@ -4,19 +4,32 @@ import { NonEmptyString100 } from "@linky-fit/linksync";
 import { type LinkyEvolu, LinkyEvoluSchema } from "@linky-fit/linksync/evolu";
 import { rawQuery } from "../react/settings/evolu";
 
-const createQuery = Evolu.createQueryBuilder(LinkyEvoluSchema);
+const q = Evolu.createQueryBuilder(LinkyEvoluSchema);
 
-export const ownerMetaAllQuery = createQuery((db) =>
+export const ownerMetaAllQuery = q((db) =>
   db.selectFrom("ownerMeta").selectAll(),
 );
-export const nostrIdentitiesAllQuery = createQuery((db) =>
+export const nostrIdentitiesAllQuery = q((db) =>
   db.selectFrom("nostrIdentity").selectAll(),
 );
-export const cashuTokensAllQuery = createQuery((db) =>
+export const cashuTokensAllQuery = q((db) =>
   db.selectFrom("cashuToken").selectAll().orderBy("createdAt", "desc"),
 );
-export const cashuProofsAllQuery = createQuery((db) =>
+export const cashuProofsAllQuery = q((db) =>
   db.selectFrom("cashuProof").selectAll(),
+);
+export const cashuOperationsAllQuery = q((db) =>
+  db.selectFrom("cashuOperation").selectAll(),
+);
+export const contactsAllQuery = q((db) => db.selectFrom("contact").selectAll());
+export const nostrMessagesAllQuery = q((db) =>
+  db.selectFrom("nostrMessage").selectAll(),
+);
+export const nostrReactionsAllQuery = q((db) =>
+  db.selectFrom("nostrReaction").selectAll(),
+);
+export const transactionsAllQuery = q((db) =>
+  db.selectFrom("transaction").selectAll(),
 );
 
 const LEGACY_LANE_TABLES = [
@@ -31,12 +44,7 @@ const LEGACY_LANE_TABLES = [
   "ownerMeta",
 ];
 
-/**
- * How many changes the lanes of `ownerIds` hold; it grows with every lane
- * write, local or synced, however old its timestamp. Proof state changes are
- * left out: the lane migration writes them itself, and the wallet learns a
- * spend from the mint.
- */
+// Excludes proof state/updatedAt mutations written by migration itself.
 export const createLegacyChangeCountQuery = (
   ownerIds: ReadonlyArray<Evolu.OwnerId>,
 ) => {
@@ -52,11 +60,10 @@ export const createLegacyChangeCountQuery = (
   );
 };
 
-/** Every copy, in any owner, of a proof the lanes of `ownerIds` hold unspent. */
 export const createLegacyUnspentProofCopiesQuery = (
   ownerIds: ReadonlyArray<Evolu.OwnerId>,
 ) =>
-  createQuery((db) =>
+  q((db) =>
     db
       .selectFrom("cashuProof")
       .select(["id", "ownerId", "state"])
@@ -75,28 +82,12 @@ export const createLegacyUnspentProofCopiesQuery = (
           ),
       ),
   );
-export const cashuOperationsAllQuery = createQuery((db) =>
-  db.selectFrom("cashuOperation").selectAll(),
-);
-export const contactsAllQuery = createQuery((db) =>
-  db.selectFrom("contact").selectAll(),
-);
-export const nostrMessagesAllQuery = createQuery((db) =>
-  db.selectFrom("nostrMessage").selectAll(),
-);
-export const nostrReactionsAllQuery = createQuery((db) =>
-  db.selectFrom("nostrReaction").selectAll(),
-);
-export const transactionsAllQuery = createQuery((db) =>
-  db.selectFrom("transaction").selectAll(),
-);
-/** A row whose `updatedAt` falls back to `createdAt`, which Evolu leaves null until a later change. */
+
 type LegacyRow<R extends { readonly createdAt: string }> = Omit<
   R,
   "updatedAt"
 > & { readonly updatedAt: R["createdAt"] };
 
-/** The rows of a legacy query, read fresh with `updatedAt` always set as the lane migration reads it. */
 export const loadLegacyRows = async <
   R extends Evolu.Row & {
     readonly createdAt: Evolu.DateIso;
@@ -111,7 +102,6 @@ export const loadLegacyRows = async <
     updatedAt: row.updatedAt ?? row.createdAt,
   }));
 
-/** A `contact` row with its legacy chat columns; read only by the lane migration. */
 export type LegacyContactRow = LegacyRow<typeof contactsAllQuery.Row>;
 export type NostrMessageRow = LegacyRow<typeof nostrMessagesAllQuery.Row>;
 export type NostrReactionRow = LegacyRow<typeof nostrReactionsAllQuery.Row>;

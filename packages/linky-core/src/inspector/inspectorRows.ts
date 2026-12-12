@@ -1,12 +1,6 @@
 import { Option, Schema } from "effect";
-import type { InspectorRow } from "./inspector";
-// Relative, not the package: the Vite config bundles relative imports and leaves package ones to Node.
 import { isRecord } from "../utils/unknown";
-// Shared contract between the reporter (app side), the Vite collector
-// middleware (server/inspectorCollector.ts), and the standalone inspector page
-// (/inspector.html). Keep this file free of browser and Vite globals: it is
-// imported from both the app bundle and the Vite node config, which leaves
-// package imports to Node: import the package by type or by relative path.
+import type { InspectorRow } from "./inspector";
 
 export type { InspectorRow };
 
@@ -16,36 +10,35 @@ export const INSPECTOR_STREAM_PATH = "/__inspector/stream";
 export const INSPECTOR_CLEAR_PATH = "/__inspector/clear";
 
 export interface CollectedInspectorRow extends InspectorRow {
-  /** Monotonic id assigned by the collector, unique per dev-server run. */
   id: number;
-  /** Per-tab app instance id of the reporting tab. */
   client: string;
 }
 
 const InspectorChannel = Schema.String.check(
   Schema.isPattern(/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)*$/),
 );
-
 export const isInspectorChannel = Schema.is(InspectorChannel);
 
-const InspectorRowWire = Schema.Struct({
-  at: Schema.Finite,
-  channel: InspectorChannel,
-  context: Schema.optional(Schema.Unknown),
-  links: Schema.optional(Schema.Unknown),
-  payload: Schema.optional(Schema.Unknown),
-  summary: Schema.String,
-  tag: Schema.NonEmptyString,
-});
-const decodeInspectorRowWire = Schema.decodeUnknownOption(InspectorRowWire);
-
-const CollectedInspectorRowWire = Schema.Struct({
-  client: Schema.String,
-  id: Schema.Finite,
-});
-const decodeCollectedInspectorRowWire = Schema.decodeUnknownOption(
-  CollectedInspectorRowWire,
+const decodeInspectorRowWire = Schema.decodeUnknownOption(
+  Schema.Struct({
+    at: Schema.Finite,
+    channel: InspectorChannel,
+    context: Schema.optional(Schema.Unknown),
+    links: Schema.optional(Schema.Unknown),
+    payload: Schema.optional(Schema.Unknown),
+    summary: Schema.String,
+    tag: Schema.NonEmptyString,
+  }),
 );
+const decodeCollectedInspectorRowWire = Schema.decodeUnknownOption(
+  Schema.Struct({ client: Schema.String, id: Schema.Finite }),
+);
+
+const LEGACY_LINK_LABELS: Record<string, string> = {
+  wrapIds: "wrap",
+  rumorId: "rumor",
+  clientId: "client",
+};
 
 const parseLinkValue = (value: unknown): string | string[] | null => {
   if (typeof value === "string") return value.length > 0 ? value : null;
@@ -56,40 +49,24 @@ const parseLinkValue = (value: unknown): string | string[] | null => {
   return strings.length > 0 ? strings : null;
 };
 
-const appendLinkValue = (
-  links: Record<string, string | string[]>,
-  label: string,
-  value: string | string[],
-): void => {
-  const existing = links[label];
-  if (existing === undefined) {
-    links[label] = value;
-    return;
-  }
-  links[label] = [
-    ...(typeof existing === "string" ? [existing] : existing),
-    ...(typeof value === "string" ? [value] : value),
-  ];
-};
-
-const legacyLinkLabel = (label: string): string => {
-  if (label === "wrapIds") return "wrap";
-  if (label === "rumorId") return "rumor";
-  if (label === "clientId") return "client";
-  return label;
-};
-
 const parseInspectorRowLinks = (
   value: unknown,
 ): Record<string, string | string[]> => {
   if (!isRecord(value)) return {};
   const links: Record<string, string | string[]> = {};
-  for (const [label, rawValue] of Object.entries(value)) {
-    if (label === "relay") continue;
-    const parsedValue = parseLinkValue(rawValue);
-    if (parsedValue !== null) {
-      appendLinkValue(links, legacyLinkLabel(label), parsedValue);
-    }
+  for (const [rawLabel, rawValue] of Object.entries(value)) {
+    if (rawLabel === "relay") continue;
+    const parsed = parseLinkValue(rawValue);
+    if (parsed === null) continue;
+    const label = LEGACY_LINK_LABELS[rawLabel] ?? rawLabel;
+    const existing = links[label];
+    links[label] =
+      existing === undefined
+        ? parsed
+        : [
+            ...(typeof existing === "string" ? [existing] : existing),
+            ...(typeof parsed === "string" ? [parsed] : parsed),
+          ];
   }
   return links;
 };
@@ -118,16 +95,15 @@ const parseInspectorRowContext = (
 export const parseInspectorRow = (value: unknown): InspectorRow | null => {
   const wire = Option.getOrNull(decodeInspectorRowWire(value));
   if (!wire) return null;
-  const { at, channel, tag, summary, links, context, payload } = wire;
-  const parsedContext = parseInspectorRowContext(context, links);
+  const context = parseInspectorRowContext(wire.context, wire.links);
   return {
-    at,
-    channel,
-    tag,
-    summary,
-    links: parseInspectorRowLinks(links),
-    ...(parsedContext === undefined ? {} : { context: parsedContext }),
-    payload,
+    at: wire.at,
+    channel: wire.channel,
+    tag: wire.tag,
+    summary: wire.summary,
+    links: parseInspectorRowLinks(wire.links),
+    ...(context === undefined ? {} : { context }),
+    payload: wire.payload,
   };
 };
 
@@ -142,6 +118,4 @@ export const parseCollectedInspectorRow = (
 export const inspectorLinkIds = (
   links: Record<string, string | string[]>,
 ): string[] =>
-  Object.values(links).flatMap((value) =>
-    typeof value === "string" ? [value] : value,
-  );
+  Object.values(links).flatMap((v) => (typeof v === "string" ? [v] : v));
