@@ -1,55 +1,129 @@
 export * from "./autoswap/Autoswap";
-export * from "./autoswap/domain";
-export * from "./autoswap/planMintMove";
 export * from "./composition";
-export * from "./domain/errors";
-export * from "./domain/p2pk";
-export * from "./domain/primitives";
-export * from "./envelope/domain";
-export * from "./envelope/Envelope";
-export * from "./feeProbe/domain";
-export * from "./feeProbe/FeeProbe";
-export * from "./headless";
-export * from "./inspector/events";
-export * from "./inspector/Inspector";
-export * from "./invoice/preview";
-export * from "./invoice/payable";
-export * from "./melt/domain";
-export * from "./melt/Melt";
-export * from "./mint/domain";
-export * from "./mint/Mints";
-export * from "./ports/CashuSeed";
-export * from "./ports/ids";
-export * from "./ports/inMemoryKeyValueStore";
-export * from "./ports/inMemoryOperationStore";
-export * from "./ports/inMemoryProofStore";
-export * from "./ports/KeyValueStore";
-export * from "./ports/OperationStore";
-export * from "./ports/ProofStore";
-export * from "./receive/domain";
-export * from "./receive/Receive";
-export * from "./restore/domain";
-export * from "./restore/Restore";
-export * from "./send/domain";
-export * from "./send/planSendMint";
-export * from "./send/Send";
-export * from "./token/codec";
-export * from "./token/domain";
-export * from "./token/Tokens";
-export * from "./topup/domain";
-export * from "./topup/Topup";
-export * from "./validation/domain";
-export * from "./validation/Validation";
-
-export * from "./lnurl/lnurlAuth";
-export * from "./lnurl/lnurlPay";
-export { formatLightningDescription } from "./lnurl/metadata";
-export * from "./invoice/paymentAmountFallback";
-export * from "./mint/icons";
+export * from "./domain";
+export {
+  Envelope,
+  EnvelopeOpenDraft,
+  EnvelopeOpened,
+  EnvelopeOpenError,
+  EnvelopeRef,
+  EnvelopeReleased,
+  EnvelopeReleaseError,
+  EnvelopeSendDraft,
+  EnvelopeSendError,
+  EnvelopeState,
+  EnvelopeStateError,
+  EnvelopeStatus,
+  EnvelopeToken,
+} from "./envelope/Envelope";
+export {
+  FeeProbe,
+  FeeProbeDraft,
+  FeeProbeError,
+  LightningFeeProbeResult,
+} from "./feeProbe/FeeProbe";
 export * from "./fiatRates";
-export * from "./paymentRequest";
+export * from "./inspector/Inspector";
+export {
+  buildPaymentAmountAttempts,
+  buildPaymentFailureAmountAttempts,
+  formatLightningDescription,
+  getLightningInvoiceDescriptionHashHex,
+  getLightningInvoicePreview,
+  getPayableLightningInvoice,
+  getPaymentAmountShortage,
+  isRetryablePaymentAmountFailure,
+  parseBolt11AmountMsat,
+  type LightningInvoicePreview,
+  type PayableLightningInvoice,
+} from "./invoice";
+export {
+  fetchLnurlInvoiceForTarget,
+  fetchLnurlPayPreview,
+  fetchLnurlWithdrawPreview,
+  getLnurlPayDisplayText,
+  inferLightningAddressFromLnurlTarget,
+  isLnurlAuthTarget,
+  isLnurlPayTarget,
+  isLnurlWithdrawTarget,
+  LnurlTagMismatchError,
+  parseLnurlAuthTarget,
+  redeemLnurlWithdraw,
+  resolveLnurlPayRequestUrl,
+  submitLnurlAuth,
+  type LnurlAuthAction,
+  type LnurlAuthPreview,
+  type LnurlAuthSignature,
+  type LnurlAuthSigner,
+  type LnurlFallback,
+  type LnurlPayInvoiceResult,
+  type LnurlPayPreview,
+  type LnurlPaySuccessAction,
+  type LnurlWithdrawPreview,
+} from "./lnurl";
 export {
   getLightningAddressRequestUrl,
+  isLightningAddress,
   splitLightningAddress,
   stripLightningPrefix,
 } from "./lnurl/lightningAddress";
+export {
+  EnvelopeMeltDraft,
+  EnvelopeMeltError,
+  Melt,
+  MeltCost,
+  MeltDraft,
+  MeltError,
+  MeltQuote,
+  MeltReceipt,
+  MeltResumeResult,
+} from "./melt/Melt";
+export {
+  findMintInfoIconValue,
+  GENERIC_MINT_ICON_DATA_URL,
+  getMintIconOverride,
+  isTestMintUrl,
+  MintInfo,
+  Mints,
+} from "./mint/Mints";
+export * from "./paymentRequest";
+export * from "./ports";
+export {
+  DeferredReceiveResult,
+  Receive,
+  ReceiveDraft,
+  ReceiveError,
+  ReceiveReceipt,
+  type ReceiveUnlockOptions,
+} from "./receive/Receive";
+export {
+  Restore,
+  RestoreDraft,
+  RestoreReport,
+  type RestoreProgress,
+} from "./restore/Restore";
+export * from "./send/Send";
+export {
+  DecodedToken,
+  decodeTokenText,
+  encodeToken,
+  extractTokenText,
+  normalizeTokenText,
+  ParsedToken,
+  parseTokenText,
+  Proof,
+  tokenProofSecrets,
+} from "./token/codec";
+export {
+  ImportProofDraft,
+  InvalidTransferTransition,
+  LegacyIngestReport,
+  LegacyTokenRow,
+  MintBalance,
+  ReclaimReport,
+  Tokens,
+  TokenTransfer,
+  WalletBalances,
+} from "./token/Tokens";
+export * from "./topup/Topup";
+export * from "./validation/Validation";

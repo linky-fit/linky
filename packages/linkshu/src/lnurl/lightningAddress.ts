@@ -7,7 +7,6 @@ export interface LightningAddressParts {
   readonly domain: string;
   readonly user: string;
 }
-
 export const splitLightningAddress = (
   value: string,
 ): LightningAddressParts | null => {
@@ -23,7 +22,6 @@ const LIGHTNING_ADDRESS_PATTERN = /^[^@\s/:]+@[^@\s/:?#\\%]+\.[^@\s/:?#\\%]+$/;
 export const isLightningAddress = (value: string): boolean => {
   return LIGHTNING_ADDRESS_PATTERN.test(stripLightningPrefix(value));
 };
-
 export const getLightningAddressRequestUrl = (
   lightningAddress: string,
 ): string => {
@@ -33,7 +31,6 @@ export const getLightningAddressRequestUrl = (
   if (!parts) throw new Error("Invalid lightning address");
   const user = parts.user.toLowerCase();
   const domain = parts.domain.toLowerCase();
-
   // LNURL-pay well-known endpoint for lightning address.
   return `https://${domain}/.well-known/lnurlp/${encodeURIComponent(user)}`;
 };

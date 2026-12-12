@@ -1,350 +1,341 @@
-import type { OutputDataLike, OutputType, SendResponse } from "@cashu/cashu-ts";
-import { Effect, Result } from "effect";
-import { InsufficientFunds, MintRejected } from "../domain/errors";
-import type { MintUnreachable } from "../domain/errors";
-import { NonNegativeAmount } from "../domain/primitives";
-import type { Amount, CurrencyUnit, MintUrl } from "../domain/primitives";
-import type { P2pkPubkey } from "../domain/p2pk";
+import type {
+  OutputDataLike,
+  OutputType,
+  SendResponse,
+  SwapPreview,
+} from "@cashu/cashu-ts";
+import { Effect, Result, Schema } from "effect";
+import * as D from "../domain";
 import type { InspectorService } from "../inspector/Inspector";
-import {
-  boundKeysetId,
-  classifyMintError,
-} from "../mint/internal/WalletInstances";
-import type { LoadedWallet } from "../mint/internal/WalletInstances";
-import type { KeyValueStoreService } from "../ports/KeyValueStore";
-import type { ProofStoreService, StoredProof } from "../ports/ProofStore";
-import type { Proof } from "../token/domain";
-import { recoverFromCollision } from "./collisionRecovery";
-import { advanceCounterTo, readCounter, withCounterLock } from "./counters";
-import type { CounterScope } from "./counters";
-import type { CounterLockTimeout } from "../domain/errors";
-import {
-  isInsufficientBalanceError,
-  isRecoverableOutputCollision,
-} from "./outputCollisions";
-import {
-  hasSwapAttempt,
-  reclaimLostSwap,
-  recordSwapAttempt,
-  removeSwapAttempt,
-} from "./lostSwap";
-import {
-  bookProofs,
-  proofsAt,
-  setProofState,
-  toDomainProof,
-  toNewProofs,
-  totalAmount,
-} from "./proofs";
-import type { ProofInsert } from "./proofs";
-import { checkProofStates, spentSecrets, unspentProofs } from "./proofStates";
+import * as Mints from "../mint/Mints";
+import type * as P from "../ports";
+import type { Proof } from "../token/codec";
+import * as Core from "./core";
 
-/**
- * Shared machinery for operations that spend `available` proofs (send,
- * melt, autoswap): source selection with the NUT-07 pre-filter, the
- * deterministic swap that turns the pool into exact-amount proofs, and the
- * bookkeeping that settles the swap's inputs and change in the inventory.
- */
-
-const MAX_SWAP_ATTEMPTS = 5;
-/**
- * Deterministic counter block reserved for the swap's send outputs; keep
- * outputs start right after it. Advancing past `block + freshKeepCount`
- * therefore clears every counter either side could have used.
- */
-const SWAP_OUTPUT_BLOCK = 64;
-/** A failed attempt may have burned both blocks. */
-const COLLISION_FALLBACK_BUMP = SWAP_OUTPUT_BLOCK * 2;
-
-export const malformedSwapProofs = (mint: MintUrl): MintRejected =>
-  new MintRejected({
-    mint,
-    code: null,
-    detail: "mint returned malformed proofs from the swap",
-  });
-
-export interface SwapContext {
-  readonly kv: KeyValueStoreService;
-  readonly proofStore: ProofStoreService;
+export const LOST_SWAP_KEY_PREFIX = "linkshu.lostSwap.";
+const BLOCK = 64;
+export const malformedSwapProofs = (mint: D.MintUrl) =>
+  Mints.mintRejected(mint, "mint returned malformed proofs from the swap");
+const SlotRun = Schema.Struct({
+  counter: Schema.Finite,
+  amounts: Schema.Array(Schema.Finite),
+});
+type SlotRun = typeof SlotRun.Type;
+const SwapAttemptJson = Schema.fromJsonString(
+  Schema.Struct({
+    inputs: Schema.Array(
+      Schema.Struct({ id: D.KeysetId, secret: Schema.NonEmptyString }),
+    ),
+    outputs: Schema.Array(SlotRun),
+  }),
+);
+const encAttempt = Schema.encodeSync(SwapAttemptJson);
+const decAttempt = Schema.decodeUnknownOption(SwapAttemptJson);
+const attemptKey = (s: Core.CounterScope) =>
+  LOST_SWAP_KEY_PREFIX + Core.scopeSuffix(s);
+type SwapCtx = {
+  readonly kv: P.KeyValueStoreService;
+  readonly proofStore: P.ProofStoreService;
   readonly inspector: InspectorService;
-  readonly wallet: LoadedWallet;
-  readonly scope: CounterScope;
-}
-
+  readonly wallet: Mints.LoadedWallet;
+  readonly scope: Core.CounterScope;
+};
 export interface SpendContext {
-  readonly kv: KeyValueStoreService;
-  readonly proofStore: ProofStoreService;
+  readonly kv: P.KeyValueStoreService;
+  readonly proofStore: P.ProofStoreService;
   readonly inspector: InspectorService;
-  readonly wallet: LoadedWallet;
-  readonly mint: MintUrl;
-  readonly unit: CurrencyUnit;
-  /** Inspector reason for proofs the pre-filter marks spent. */
+  readonly wallet: Mints.LoadedWallet;
+  readonly mint: D.MintUrl;
+  readonly unit: D.CurrencyUnit;
   readonly reason: string;
 }
-
 export interface SpendSelection {
-  /** Confirmed-unspent `available` proofs, offered to the swap. */
-  readonly spendable: ReadonlyArray<StoredProof>;
-  /** Sum of `spendable`. */
+  readonly spendable: ReadonlyArray<P.StoredProof>;
   readonly available: number;
 }
-
-/**
- * The spendable pool at one mint: `available` proofs, NUT-07 checked, after
- * reclaiming a swap whose response was lost. Proofs the mint reports spent
- * are marked so — definitive spend knowledge sticks even when the operation
- * itself fails afterwards. `PENDING`, unanswered, and unrecognized proofs
- * stay `available` and are simply not offered.
- */
+export const spendCtxOf = (
+  deps: Pick<SpendContext, "kv" | "proofStore" | "inspector">,
+  wallet: Mints.LoadedWallet,
+  mint: D.MintUrl,
+  reason: string,
+): SpendContext => ({
+  kv: deps.kv,
+  proofStore: deps.proofStore,
+  inspector: deps.inspector,
+  wallet,
+  mint,
+  unit: Core.sat,
+  reason,
+});
+const slotRun = (
+  counter: number,
+  os: ReadonlyArray<OutputDataLike> = [],
+): SlotRun => ({
+  counter,
+  amounts: os.map((o) => o.blindedMessage.amount.toNumber()),
+});
+const sortedAmts = (ns: ReadonlyArray<number>) =>
+  [...ns].sort((a, b) => a - b).join(",");
+const restoreOutputs = (ctx: SwapCtx, outputs: ReadonlyArray<SlotRun>) =>
+  Effect.gen(function* () {
+    const { mint, keysetId } = ctx.scope;
+    const restored: Proof[] = [];
+    for (const run of outputs) {
+      const { proofs: dec } = yield* Core.restoreRange(
+        ctx.wallet,
+        mint,
+        run.counter,
+        run.amounts.length,
+        keysetId,
+        "mint returned malformed proofs from the restore",
+      );
+      if (sortedAmts(dec.map((p) => p.amount)) !== sortedAmts(run.amounts))
+        return [];
+      restored.push(...dec);
+    }
+    return restored;
+  });
+// Caller must hold counter lock. Returns false if inputs are still pending/unknown.
+const reclaimLostSwap = (
+  ctx: SwapCtx,
+): Effect.Effect<boolean, D.MintUnreachable> =>
+  Effect.gen(function* () {
+    const { mint, unit } = ctx.scope;
+    const key = attemptKey(ctx.scope);
+    const raw = yield* ctx.kv.get(key);
+    if (raw === null) return true;
+    const dec = decAttempt(raw);
+    if (dec._tag === "None") {
+      yield* ctx.kv.remove(key);
+      return true;
+    }
+    const { inputs, outputs } = dec.value;
+    const st = yield* Core.checkProofStates(ctx.wallet, mint, inputs);
+    const ans = inputs.map((_, i) => Core.answerAt(st, i));
+    if (ans.some((a) => a === "pending" || a === "unknown")) return false;
+    if (ans.length === 0 || ans.includes("unspent")) {
+      yield* ctx.kv.remove(key);
+      return true;
+    }
+    const owned = yield* restoreOutputs(ctx, outputs).pipe(
+      Effect.catchTag("MintRejected", () => Effect.succeed([])),
+    );
+    const unspent = yield* Core.unspentFromRestore(
+      ctx.proofStore,
+      ctx.wallet,
+      mint,
+      owned,
+    );
+    const spentIns = (yield* ctx.proofStore.findBySecrets(
+      inputs.map((i) => i.secret),
+    )).filter((p) => p.state === "available");
+    yield* Core.bookProofs(
+      ctx,
+      [
+        {
+          proofs: Core.domainToNewProofs(
+            unspent,
+            mint,
+            unit,
+            "available",
+            null,
+          ),
+          reason: "swap-reclaim",
+        },
+      ],
+      [
+        {
+          proofs: spentIns,
+          state: "spent",
+          reason: "swap-reclaim",
+          operationId: null,
+        },
+      ],
+    );
+    yield* Core.advanceCounterTo(
+      ctx.kv,
+      ctx.inspector,
+      ctx.scope,
+      Math.max(0, ...outputs.map((r) => r.counter + r.amounts.length)),
+      "restore",
+    );
+    yield* ctx.kv.remove(key);
+    return true;
+  }).pipe(Effect.catchTag("MintRejected", () => Effect.succeed(false)));
 export const selectSpendableProofs = (
   ctx: SpendContext,
 ): Effect.Effect<
   SpendSelection,
-  MintUnreachable | MintRejected | CounterLockTimeout
+  D.MintUnreachable | D.MintRejected | D.CounterLockTimeout
 > =>
   Effect.gen(function* () {
-    const scope: CounterScope = {
-      mint: ctx.mint,
-      unit: ctx.unit,
-      keysetId: yield* boundKeysetId(ctx.mint, ctx.wallet),
-    };
-    if (yield* hasSwapAttempt(ctx.kv, scope)) {
-      yield* withCounterLock(ctx.kv, scope)(reclaimLostSwap({ ...ctx, scope }));
-    }
-    const candidates = proofsAt(
+    const scope = yield* Mints.scopeOf(ctx.mint, ctx.wallet, ctx.unit);
+    if ((yield* ctx.kv.get(attemptKey(scope))) !== null)
+      yield* Core.withCounterLock(
+        ctx.kv,
+        scope,
+      )(reclaimLostSwap({ ...ctx, scope }));
+    const cands = Core.proofsAt(
       yield* ctx.proofStore.loadUnspent,
       ctx.mint,
       ctx.unit,
-    ).filter((proof) => proof.state === "available");
-    const domain = candidates.map(toDomainProof);
-    const states = yield* checkProofStates(ctx.wallet, ctx.mint, domain);
-    const spent = spentSecrets(domain, states);
-    const unspent = new Set(
-      unspentProofs(domain, states).map((proof) => proof.secret),
-    );
-    yield* setProofState(
+    ).filter((p) => p.state === "available");
+    const dom = cands.map(Core.toDomainProof);
+    const st = yield* Core.checkProofStates(ctx.wallet, ctx.mint, dom);
+    const spent = Core.spentSecrets(dom, st);
+    const unspent = new Set(Core.unspentProofs(dom, st).map((p) => p.secret));
+    yield* Core.setProofState(
       ctx,
-      candidates.filter((proof) => spent.has(proof.secret)),
+      cands.filter((p) => spent.has(p.secret)),
       "spent",
       ctx.reason,
       null,
     );
-    const spendable = candidates.filter((proof) => unspent.has(proof.secret));
-    return { spendable, available: totalAmount(spendable) };
+    const spendable = cands.filter((p) => unspent.has(p.secret));
+    return { spendable, available: Core.totalAmount(spendable) };
   });
-
-export interface SwapRequest {
-  readonly amount: Amount;
+type SwapReq = {
+  readonly amount: D.Amount;
   readonly proofs: ReadonlyArray<Proof>;
-  /** Sum of `proofs`; reported on `InsufficientFunds`. */
   readonly available: number;
-  /** Make the send outputs also cover their own input fee at the mint. */
   readonly includeFees?: boolean;
-  /**
-   * Send outputs the caller derived itself (an envelope) instead of counter
-   * ones. A collision on them, once the mint has signed them, is not the
-   * counter's, so the swap stops instead of moving the counter.
-   */
   readonly fixedSend?: {
     readonly outputs: ReadonlyArray<OutputDataLike>;
     readonly alreadySigned: Effect.Effect<boolean>;
   };
-  /**
-   * Locks the send outputs to this key (NUT-11). Their secrets are random,
-   * so they consume no counter slots and no restore finds them.
-   */
-  readonly lockSendTo?: P2pkPubkey;
-}
-
-const sendOutputType = (request: SwapRequest, counter: number): OutputType => {
-  if (request.fixedSend !== undefined) {
-    return { type: "custom", data: [...request.fixedSend.outputs] };
-  }
-  if (request.lockSendTo !== undefined) {
-    return { type: "p2pk", options: { pubkey: request.lockSendTo } };
-  }
-  return { type: "deterministic", counter };
+  readonly lockSendTo?: D.P2pkPubkey;
 };
-
-/**
- * Swaps `amount` out of the offered proofs with disjoint send/keep
- * deterministic counter blocks, recovering counter collisions under the
- * lease-locked counter. The counter is advanced past the full send block
- * plus every fresh keep output before the response is returned. Each
- * attempt is recorded before its request leaves and settled by the next
- * spend when no answer arrives; while an earlier unanswered attempt stays
- * unresolved, new attempts go out unrecorded instead of replacing it.
- */
+const sendOut = (req: SwapReq, c: number): OutputType =>
+  req.fixedSend
+    ? { type: "custom", data: [...req.fixedSend.outputs] }
+    : req.lockSendTo
+      ? { type: "p2pk", options: { pubkey: req.lockSendTo } }
+      : { type: "deterministic", counter: c };
 export const swapProofsForAmount = (
-  ctx: SwapContext,
-  request: SwapRequest,
+  ctx: SwapCtx,
+  req: SwapReq,
 ): Effect.Effect<
   SendResponse,
-  InsufficientFunds | MintUnreachable | MintRejected | CounterLockTimeout
+  | D.InsufficientFunds
+  | D.MintUnreachable
+  | D.MintRejected
+  | D.CounterLockTimeout
 > =>
-  withCounterLock(
+  Core.withCounterLock(
     ctx.kv,
     ctx.scope,
   )(
     Effect.gen(function* () {
-      const offeredSecrets = new Set(
-        request.proofs.map((proof) => proof.secret),
-      );
-      const { fixedSend } = request;
+      const offered = new Set(req.proofs.map((p) => p.secret));
       let guarded = yield* reclaimLostSwap(ctx);
-      let counter = yield* readCounter(ctx.kv, ctx.scope);
-      let lastCollision: unknown = null;
-      for (let attempt = 0; attempt < MAX_SWAP_ATTEMPTS; attempt += 1) {
-        const send = sendOutputType(request, counter);
-        const sendCounter = send.type === "deterministic" ? counter : null;
-        const keepCounter =
-          sendCounter === null ? counter : counter + SWAP_OUTPUT_BLOCK;
-        const outcome = yield* Effect.result(
-          Effect.tryPromise({
-            try: () =>
-              ctx.wallet.prepareSwapToSend(
-                request.amount,
-                [...request.proofs],
-                request.includeFees === true
-                  ? { includeFees: true }
-                  : undefined,
-                { send, keep: { type: "deterministic", counter: keepCounter } },
-              ),
-            catch: (error): unknown => error,
-          }).pipe(
-            Effect.tap((preview) =>
-              guarded
-                ? recordSwapAttempt(
-                    ctx,
-                    request.proofs,
-                    preview,
-                    sendCounter,
-                    keepCounter,
-                  )
-                : Effect.void,
+      let c = yield* Core.readCounter(ctx.kv, ctx.scope);
+      let lastCol: unknown = null;
+      const recAttempt = (p: SwapPreview, sc: number | null, kc: number) => {
+        const used = new Set(p.inputs.map((i) => i.secret));
+        const runs = [
+          ...(sc === null ? [] : [slotRun(sc, p.sendOutputs)]),
+          slotRun(kc, p.keepOutputs),
+        ];
+        return ctx.kv.set(
+          attemptKey(ctx.scope),
+          encAttempt({
+            inputs: req.proofs
+              .filter((x) => used.has(x.secret))
+              .map(({ id, secret }) => ({ id, secret })),
+            outputs: runs.filter((r) => r.amounts.length > 0),
+          }),
+        );
+      };
+      for (let i = 0; i < 5; i += 1) {
+        const send = sendOut(req, c);
+        const sc = send.type === "deterministic" ? c : null;
+        const kc = sc === null ? c : c + BLOCK;
+        const res = yield* Effect.result(
+          Core.tryRaw(() =>
+            ctx.wallet.prepareSwapToSend(
+              req.amount,
+              [...req.proofs],
+              req.includeFees ? { includeFees: true } : undefined,
+              { send, keep: { type: "deterministic", counter: kc } },
             ),
-            Effect.flatMap((preview) =>
-              Effect.tryPromise({
-                try: () => ctx.wallet.completeSwap(preview),
-                catch: (error): unknown => error,
-              }),
+          ).pipe(
+            Effect.tap((p) => (guarded ? recAttempt(p, sc, kc) : Effect.void)),
+            Effect.flatMap((p) =>
+              Core.tryRaw(() => ctx.wallet.completeSwap(p)),
             ),
           ),
         );
-        if (Result.isSuccess(outcome)) {
-          const swapped = outcome.success;
-          // Keep mixes fresh change with passthrough inputs; only the
-          // fresh ones consumed keep-block counters.
-          const freshKeepCount = swapped.keep.filter(
-            (proof) => !offeredSecrets.has(proof.secret),
-          ).length;
-          yield* advanceCounterTo(
+        if (Result.isSuccess(res)) {
+          const sw = res.success;
+          yield* Core.advanceCounterTo(
             ctx.kv,
             ctx.inspector,
             ctx.scope,
-            keepCounter + freshKeepCount,
+            kc + sw.keep.filter((p) => !offered.has(p.secret)).length,
             "used",
           );
-          if (guarded) yield* removeSwapAttempt(ctx);
-          return swapped;
+          if (guarded) yield* ctx.kv.remove(attemptKey(ctx.scope));
+          return sw;
         }
-        const raw = outcome.failure;
-        // A cashu error means the mint processed the request (a cashu-ts retry
-        // can return one after the first request ran), so its inputs tell
-        // whether the swap ran. Any other failure may precede a request still
-        // queued at the mint, so the next spend settles the record.
-        const failure = classifyMintError(ctx.scope.mint, raw);
-        if (
-          guarded &&
-          failure._tag === "MintRejected" &&
-          failure.code !== null
-        ) {
+        const raw = res.failure;
+        const fail = Mints.classifyMintError(ctx.scope.mint, raw);
+        if (guarded && fail._tag === "MintRejected" && fail.code !== null)
           guarded = yield* reclaimLostSwap(ctx).pipe(
             Effect.orElseSucceed(() => false),
           );
-        }
-        if (isInsufficientBalanceError(raw)) {
-          return yield* new InsufficientFunds({
+        if (Core.isInsufficientBalanceError(raw))
+          return yield* new D.InsufficientFunds({
             mint: ctx.scope.mint,
-            required: request.amount,
-            available: NonNegativeAmount.make(request.available),
+            required: req.amount,
+            available: D.NonNegativeAmount.make(req.available),
           });
-        }
         if (
-          !isRecoverableOutputCollision(raw) ||
-          (fixedSend !== undefined && (yield* fixedSend.alreadySigned))
-        ) {
-          return yield* Effect.fail(failure);
-        }
-        lastCollision = raw;
-        counter = yield* recoverFromCollision(
-          {
-            kv: ctx.kv,
-            inspector: ctx.inspector,
-            wallet: ctx.wallet,
-            scope: ctx.scope,
-            fallbackBump: COLLISION_FALLBACK_BUMP,
-          },
-          counter,
+          !Core.isRecoverableOutputCollision(raw) ||
+          (req.fixedSend && (yield* req.fixedSend.alreadySigned))
+        )
+          return yield* Effect.fail(fail);
+        lastCol = raw;
+        c = yield* Core.recoverFromCollision(
+          { ...ctx, fallbackBump: BLOCK * 2 },
+          c,
           raw,
         );
       }
       return yield* Effect.fail(
-        classifyMintError(ctx.scope.mint, lastCollision),
+        Mints.classifyMintError(ctx.scope.mint, lastCol),
       );
     }),
   );
-
-export interface SwapOutcome {
-  /** Fresh change the swap minted, now `available`. */
-  readonly freshKeep: ReadonlyArray<StoredProof>;
-  /** Offered proofs the swap consumed. */
-  readonly consumed: ReadonlyArray<StoredProof>;
-  /** Sum of every keep proof — fresh change plus passthrough inputs. */
-  readonly keepAmount: number;
-}
-
-/**
- * Books a swap in one write: fresh change `available`, the consumed inputs
- * `spent`, and the `alongside` proofs the swap produced for the caller, so
- * the funds are never outside the store. Passthrough inputs (offered but not
- * consumed) are untouched. `null` when the mint handed back malformed change;
- * the `alongside` proofs are then booked alone.
- */
 export const settleSwap = (
   ctx: SpendContext,
-  offered: ReadonlyArray<StoredProof>,
+  offered: ReadonlyArray<P.StoredProof>,
   swapped: SendResponse,
   reason: string,
-  alongside: ReadonlyArray<ProofInsert> = [],
-): Effect.Effect<SwapOutcome | null> =>
+  alongside: ReadonlyArray<Core.ProofInsert> = [],
+) =>
   Effect.gen(function* () {
-    const offeredSecrets = new Set(offered.map((proof) => proof.secret));
-    const keepSecrets = new Set(swapped.keep.map((proof) => proof.secret));
-    const fresh = toNewProofs(
-      swapped.keep.filter((proof) => !offeredSecrets.has(proof.secret)),
+    const offSec = new Set(offered.map((p) => p.secret));
+    const keepSec = new Set(swapped.keep.map((p) => p.secret));
+    const fresh = Core.toNewProofs(
+      swapped.keep.filter((p) => !offSec.has(p.secret)),
       ctx.mint,
       ctx.unit,
       "available",
       null,
     );
-    if (fresh === null) {
-      yield* bookProofs(ctx, alongside);
+    if (!fresh) {
+      yield* Core.bookProofs(ctx, alongside);
       return null;
     }
-    const consumed = offered.filter((proof) => !keepSecrets.has(proof.secret));
-    const booked = yield* bookProofs(
+    const consumed = offered.filter((p) => !keepSec.has(p.secret));
+    const booked = yield* Core.bookProofs(
       ctx,
       [...alongside, { proofs: fresh, reason }],
       [{ proofs: consumed, state: "spent", reason, operationId: null }],
     );
-    const freshKeep = booked.at(-1) ?? [];
     return {
-      freshKeep,
+      freshKeep: booked.at(-1) ?? [],
       consumed,
-      keepAmount: swapped.keep.reduce(
-        (sum, proof) => sum + proof.amount.toNumber(),
-        0,
-      ),
+      keepAmount: swapped.keep.reduce((s, p) => s + p.amount.toNumber(), 0),
     };
   });

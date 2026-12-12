@@ -1,37 +1,53 @@
 import {
-  Amount as CashuAmount,
+  Amount as CA,
   getDecodedToken,
   getEncodedToken,
   getTokenMetadata,
+  type Proof as CashuProof,
 } from "@cashu/cashu-ts";
 import { base64urlnopad } from "@scure/base";
 import { decode as decodeCbor } from "cbor-x";
-import { Schema } from "effect";
-import {
-  Amount,
-  CurrencyUnit,
-  parseMintUrl,
-  TokenText,
-} from "../domain/primitives";
-import { DecodedToken, ParsedToken } from "./domain";
-import {
-  decodeTokenFields,
-  decodeV3Payload,
-  legacyBundleToV3TokenText,
-} from "./internal/v3Json";
+import { Option, Schema } from "effect";
+import * as D from "../domain";
 
-/**
- * The one token codec in linky. Handles v3 (`cashuA`, base64url JSON), v4
- * (`cashuB`, base64url CBOR), and legacy cashu.me plain-JSON proof bundles,
- * which are normalized to standard token text.
- *
- * All functions are pure and total: malformed input yields `null`, never a
- * throw.
- */
-
-const V3_PREFIX = "cashuA";
-const V4_PREFIX = "cashuB";
-
+export class Proof extends Schema.Class<Proof>("Proof")({
+  id: D.KeysetId,
+  amount: D.Amount,
+  secret: Schema.NonEmptyString,
+  C: Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{2})+$/i)),
+}) {}
+export class DecodedToken extends Schema.Class<DecodedToken>("DecodedToken")({
+  mint: D.MintUrl,
+  unit: D.CurrencyUnit,
+  memo: Schema.NullOr(Schema.String),
+  proofs: Schema.NonEmptyArray(Proof),
+}) {}
+export class ParsedToken extends Schema.Class<ParsedToken>("ParsedToken")({
+  amount: D.Amount,
+  mint: Schema.NullOr(D.MintUrl),
+  unit: Schema.NullOr(D.CurrencyUnit),
+  memo: Schema.NullOr(Schema.String),
+}) {}
+const QKEYS = ["token", "cashu", "cashutoken", "cashu_token", "t"];
+type JsonRec = Record<string, unknown>;
+const isRec = (v: unknown): v is JsonRec =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const trim = (v: unknown) =>
+  typeof v === "string" && v.trim() ? v.trim() : null;
+const parseJson = (s: string): unknown => {
+  try {
+    return JSON.parse(s);
+  } catch {
+    return null;
+  }
+};
+const decUri = (v: string) => {
+  try {
+    return decodeURIComponent(v);
+  } catch {
+    return v;
+  }
+};
 const isV4Proofs = Schema.is(
   Schema.Struct({
     t: Schema.Array(
@@ -39,260 +55,241 @@ const isV4Proofs = Schema.is(
     ),
   }),
 );
-
-/** Normalizes any supported encoding (including legacy JSON) to token text. */
-export const normalizeTokenText = (raw: string): TokenText | null => {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  // Internal whitespace is rejected rather than passed through: cashu-ts's
-  // forgiving base64 would decode it, and whitespace-y text must not become
-  // the stored/dedup token identity. `extractTokenText` compacts and retries.
-  if (trimmed.startsWith("cashu")) {
-    return /\s/.test(trimmed) ? null : TokenText.make(trimmed);
+const decAmt = Schema.decodeUnknownOption(D.Amount);
+const decUnit = Schema.decodeUnknownOption(D.CurrencyUnit);
+const decTok = Schema.decodeUnknownOption(DecodedToken);
+const decProofs = Schema.decodeUnknownOption(Schema.Array(Proof));
+const b64uUtf8 = (s: string) => {
+  try {
+    return new TextDecoder().decode(
+      base64urlnopad.decode(
+        s.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, ""),
+      ),
+    );
+  } catch {
+    return null;
   }
-  const legacy = legacyBundleToV3TokenText(trimmed);
-  return legacy === null ? null : TokenText.make(legacy);
 };
-
-const decodeAmount = Schema.decodeUnknownOption(Amount);
-const decodeCurrencyUnit = Schema.decodeUnknownOption(CurrencyUnit);
-
+const isLegProof = (v: unknown): v is JsonRec =>
+  isRec(v) &&
+  trim(v.secret) !== null &&
+  trim(v.C) !== null &&
+  trim(v.id) !== null &&
+  typeof v.amount === "number" &&
+  Number.isFinite(v.amount);
+const flattenLeg = (v: unknown): JsonRec[] | null => {
+  if (!Array.isArray(v) || v.length === 0) return null;
+  const out: JsonRec[] = [];
+  const walk = (el: unknown): boolean =>
+    isLegProof(el) ? (out.push(el), true) : Array.isArray(el) && el.every(walk);
+  return v.every(walk) ? out : null;
+};
+const legacyToV3 = (raw: string) => {
+  if (!raw.startsWith("{")) return null;
+  const p = parseJson(raw);
+  if (!isRec(p)) return null;
+  const [mint, unit, proofs] = [
+    trim(p.mint),
+    trim(p.unit),
+    flattenLeg(p.proofs),
+  ];
+  if (!mint || !proofs?.length) return null;
+  const json = JSON.stringify({
+    token: [{ mint, proofs }],
+    ...(unit ? { unit } : {}),
+  });
+  return `cashuA${base64urlnopad.encode(new TextEncoder().encode(json))}`;
+};
+// Hand-parsed so full v2 keyset ids in v3 JSON stay decodable without mint keysets.
+const decodeV3 = (payload: string): DecodedToken | null => {
+  const json = b64uUtf8(payload);
+  const p = json === null ? null : parseJson(json);
+  if (!isRec(p) || !Array.isArray(p.token) || p.token.length !== 1) return null;
+  const e = p.token[0];
+  const mint =
+    isRec(e) && typeof e.mint === "string" ? D.parseMintUrl(e.mint) : null;
+  return mint === null || !isRec(e)
+    ? null
+    : Option.getOrNull(
+        decTok({
+          mint,
+          unit: trim(p.unit) ?? "sat",
+          memo: typeof p.memo === "string" ? p.memo : null,
+          proofs: e.proofs,
+        }),
+      );
+};
+/** Normalizes any supported token encoding (including legacy JSON) to token text. */
+export const normalizeTokenText = (raw: string): D.TokenText | null => {
+  const t = raw.trim();
+  if (!t) return null;
+  if (t.startsWith("cashu")) return /\s/.test(t) ? null : D.TokenText.make(t);
+  const leg = legacyToV3(t);
+  return leg === null ? null : D.TokenText.make(leg);
+};
 /** Summary metadata (amount, mint, unit, memo) without exposing proofs. */
 export const parseTokenText = (raw: string): ParsedToken | null => {
   const text = normalizeTokenText(raw);
-  if (text === null) return null;
+  if (!text) return null;
   try {
-    const metadata = getTokenMetadata(text);
-    const amount = decodeAmount(metadata.amount.toNumber());
+    const m = getTokenMetadata(text);
+    const amount = decAmt(m.amount.toNumber());
     if (amount._tag === "None") return null;
-    const unit = decodeCurrencyUnit(metadata.unit);
     return new ParsedToken({
       amount: amount.value,
-      mint: parseMintUrl(metadata.mint),
-      unit: unit._tag === "Some" ? unit.value : null,
-      memo: metadata.memo ?? null,
+      mint: D.parseMintUrl(m.mint),
+      unit: Option.getOrNull(decUnit(m.unit)),
+      memo: m.memo ?? null,
     });
   } catch {
     return null;
   }
 };
-
-/**
- * v4 tokens carrying short v2 keyset ids cannot be expanded without the
- * mint's keyset list; without `keysetIds` they parse (`parseTokenText`) but
- * decode to `null`.
- */
-const decodeViaCashuTs = (
-  text: string,
-  keysetIds: readonly string[],
-): DecodedToken | null => {
-  try {
-    const token = getDecodedToken(text, keysetIds);
-    const mint = parseMintUrl(token.mint);
-    if (mint === null) return null;
-    return decodeTokenFields({
-      mint,
-      unit: token.unit ?? "sat",
-      memo: token.memo ?? null,
-      proofs: token.proofs.map((proof) => ({
-        id: proof.id,
-        amount: proof.amount.toNumber(),
-        secret: proof.secret,
-        C: proof.C,
-      })),
-    });
-  } catch {
-    return null;
-  }
-};
-
-/**
- * Full decode; `null` for malformed, proof-less, or multi-mint tokens.
- * `keysetIds` (full keyset id strings from the mint) are only needed to
- * expand short v2 keyset ids in v4 tokens.
- */
+const plainProof = (p: CashuProof): unknown => ({
+  id: p.id,
+  amount: p.amount.toNumber(),
+  secret: p.secret,
+  C: p.C,
+});
+/** Full decode; `null` for malformed, proof-less, or multi-mint tokens. */
 export const decodeTokenText = (
   raw: string,
   keysetIds: readonly string[] = [],
 ): DecodedToken | null => {
   const text = normalizeTokenText(raw);
-  if (text === null) return null;
-  if (text.startsWith(V3_PREFIX)) {
-    return decodeV3Payload(text.slice(V3_PREFIX.length));
-  }
-  return decodeViaCashuTs(text, keysetIds);
-};
-
-/**
- * The secrets of a token's proofs, which name them whatever the encoding:
- * the same proofs as v3, v4 or a NUT-18 payment payload give the same set.
- * Needs no keysets; `null` for anything that is not a token.
- */
-export const tokenProofSecrets = (raw: string): ReadonlySet<string> | null => {
-  const text = normalizeTokenText(raw);
-  if (text === null) return null;
-  if (text.startsWith(V3_PREFIX)) {
-    const token = decodeV3Payload(text.slice(V3_PREFIX.length));
-    return token && new Set(token.proofs.map((proof) => proof.secret));
-  }
-  if (!text.startsWith(V4_PREFIX)) return null;
+  if (!text) return null;
+  if (text.startsWith("cashuA")) return decodeV3(text.slice(6));
   try {
-    const decoded: unknown = decodeCbor(
-      base64urlnopad.decode(text.slice(V4_PREFIX.length).replace(/=+$/, "")),
-    );
-    if (!isV4Proofs(decoded)) return null;
-    const secrets = decoded.t.flatMap((entry) => entry.p.map((p) => p.s));
-    return secrets.length === 0 ? null : new Set(secrets);
+    const t = getDecodedToken(text, keysetIds);
+    const mint = D.parseMintUrl(t.mint);
+    return mint === null
+      ? null
+      : Option.getOrNull(
+          decTok({
+            mint,
+            unit: t.unit ?? "sat",
+            memo: t.memo ?? null,
+            proofs: t.proofs.map(plainProof),
+          }),
+        );
   } catch {
     return null;
   }
 };
-
-/** Canonical v4 encoding; roundtrips with `decodeTokenText` by construction. */
-export const encodeToken = (token: DecodedToken): TokenText =>
-  TokenText.make(
+/** Proof secrets of a token without requiring mint keysets; `null` if not a token. */
+export const tokenProofSecrets = (raw: string): ReadonlySet<string> | null => {
+  const text = normalizeTokenText(raw);
+  if (!text) return null;
+  if (text.startsWith("cashuA")) {
+    const t = decodeV3(text.slice(6));
+    return t && new Set(t.proofs.map((p) => p.secret));
+  }
+  if (!text.startsWith("cashuB")) return null;
+  try {
+    const d: unknown = decodeCbor(
+      base64urlnopad.decode(text.slice(6).replace(/=+$/, "")),
+    );
+    if (!isV4Proofs(d)) return null;
+    const secs = d.t.flatMap((e) => e.p.map((p) => p.s));
+    return secs.length === 0 ? null : new Set(secs);
+  } catch {
+    return null;
+  }
+};
+/** Canonical v4 encoding. */
+export const encodeToken = (t: DecodedToken): D.TokenText =>
+  D.TokenText.make(
     getEncodedToken({
-      mint: token.mint,
-      unit: token.unit,
-      proofs: token.proofs.map((proof) => ({
-        id: proof.id,
-        amount: CashuAmount.from(proof.amount),
-        secret: proof.secret,
-        C: proof.C,
+      mint: t.mint,
+      unit: t.unit,
+      proofs: t.proofs.map((p) => ({
+        id: p.id,
+        amount: CA.from(p.amount),
+        secret: p.secret,
+        C: p.C,
       })),
-      ...(token.memo === null ? {} : { memo: token.memo }),
+      ...(t.memo === null ? {} : { memo: t.memo }),
     }),
   );
-
-const TOKEN_QUERY_KEYS = ["token", "cashu", "cashutoken", "cashu_token", "t"];
-const CASHU_SCHEME_PREFIX = /^(web\+)?cashu:(\/\/)?/i;
-const TOKEN_PATTERN = /cashu[0-9A-Za-z_-]+={0,2}/gi;
-
-const lowercaseCashuPrefix = (value: string): string =>
-  value.replace(/^cashu/i, "cashu");
-
-const decodeUriComponentSafe = (value: string): string => {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
+type EncodeArgs<P> = {
+  readonly mint: D.MintUrl;
+  readonly unit: D.CurrencyUnit;
+  readonly memo: string | null;
+  readonly proofs: ReadonlyArray<P>;
 };
-
-const tryTokenCandidate = (value: string): TokenText | null => {
-  const candidate = value.trim();
-  if (!candidate) return null;
-  const normalized = normalizeTokenText(lowercaseCashuPrefix(candidate));
-  if (normalized === null) return null;
-  return parseTokenText(normalized) === null ? null : normalized;
+const encodeVal = (args: EncodeArgs<unknown>) => {
+  const d = Option.getOrNull(decTok(args));
+  return d
+    ? {
+        tokenText: encodeToken(d),
+        proofs: d.proofs,
+        amount: D.Amount.make(d.proofs.reduce((s, p) => s + p.amount, 0)),
+      }
+    : null;
 };
-
-const searchTokenInText = (value: string): TokenText | null => {
-  const raw = value.trim();
-  if (!raw) return null;
-
-  const stripped = raw
-    .replace(CASHU_SCHEME_PREFIX, "")
-    .replace(/^nostr:/i, "")
-    .replace(/^lightning:/i, "")
-    .trim();
-
-  const direct = tryTokenCandidate(stripped);
+export const encodeCashuProofs = (args: EncodeArgs<CashuProof>) =>
+  encodeVal({ ...args, proofs: args.proofs.map(plainProof) });
+export const encodeProofs = (args: EncodeArgs<Proof>) => encodeVal(args);
+export const toDomainProofs = (
+  ps: ReadonlyArray<CashuProof>,
+): ReadonlyArray<Proof> | null =>
+  Option.getOrNull(decProofs(ps.map(plainProof)));
+const tryTok = (v: string): D.TokenText | null => {
+  const c = v.trim();
+  const n = c ? normalizeTokenText(c.replace(/^cashu/i, "cashu")) : null;
+  return n && parseTokenText(n) ? n : null;
+};
+const findPat = (v: string): D.TokenText | null => {
+  const direct = tryTok(v);
   if (direct) return direct;
-
-  for (const match of stripped.matchAll(TOKEN_PATTERN)) {
-    const candidate = tryTokenCandidate(match[0]);
-    if (candidate) return candidate;
+  for (const m of v.matchAll(/cashu[0-9A-Za-z_-]+={0,2}/gi)) {
+    const f = tryTok(m[0]);
+    if (f) return f;
   }
-
-  const compact = stripped.replace(/\s+/g, "");
-  if (compact && compact !== stripped) {
-    const compactDirect = tryTokenCandidate(compact);
-    if (compactDirect) return compactDirect;
-    for (const match of compact.matchAll(TOKEN_PATTERN)) {
-      const candidate = tryTokenCandidate(match[0]);
-      if (candidate) return candidate;
-    }
-  }
-
-  const queryIndex = stripped.indexOf("?");
-  if (queryIndex >= 0 && queryIndex < stripped.length - 1) {
-    const params = new URLSearchParams(stripped.slice(queryIndex + 1));
-    for (const key of TOKEN_QUERY_KEYS) {
-      const queryValue = params.get(key);
-      if (!queryValue) continue;
-      const found = searchTokenInText(queryValue);
-      if (found) return found;
-    }
-  }
-
-  if (/^https?:\/\//i.test(stripped)) {
-    try {
-      const url = new URL(stripped);
-      for (const key of TOKEN_QUERY_KEYS) {
-        const queryValue = url.searchParams.get(key);
-        if (!queryValue) continue;
-        const found = searchTokenInText(decodeUriComponentSafe(queryValue));
-        if (found) return found;
-      }
-
-      const hash = url.hash.replace(/^#/, "");
-      if (hash) {
-        const found = searchTokenInText(decodeUriComponentSafe(hash));
-        if (found) return found;
-      }
-
-      const host = decodeUriComponentSafe(url.host.trim());
-      if (host) {
-        const found = searchTokenInText(host);
-        if (found) return found;
-      }
-
-      for (const segment of url.pathname.split("/")) {
-        const decoded = decodeUriComponentSafe(segment.trim());
-        if (!decoded) continue;
-        const found = searchTokenInText(decoded);
-        if (found) return found;
-      }
-    } catch {
-      // not a parseable url; keep trying the remaining strategies
-    }
-  }
-
-  const tokenField = stripped.match(/"token"\s*:\s*"([^"]+)"/i);
-  if (tokenField?.[1]) {
-    const found = searchTokenInText(decodeUriComponentSafe(tokenField[1]));
-    if (found) return found;
-  }
-
-  const firstBrace = stripped.indexOf("{");
-  const lastBrace = stripped.lastIndexOf("}");
-  if (firstBrace >= 0 && lastBrace > firstBrace) {
-    const candidate = tryTokenCandidate(
-      stripped.slice(firstBrace, lastBrace + 1),
-    );
-    if (candidate) return candidate;
-  }
-
   return null;
 };
-
-/**
- * Finds a token inside arbitrary scanned/pasted text: bare tokens,
- * `cashu:`/`web+cashu:`/`lightning:` schemes, URLs carrying the token in
- * query parameters, hash, or path segments, and embedded legacy JSON.
- */
-export const extractTokenText = (text: string): TokenText | null => {
+const searchTok = (value: string): D.TokenText | null => {
+  const s = value
+    .trim()
+    .replace(/^(web\+)?cashu:(\/\/)?/i, "")
+    .replace(/^(nostr|lightning):/i, "")
+    .trim();
+  if (!s) return null;
+  const direct =
+    findPat(s) ?? (/\s/.test(s) ? findPat(s.replace(/\s+/g, "")) : null);
+  if (direct) return direct;
+  const cands: Array<string | null> = [];
+  const qIdx = s.indexOf("?");
+  if (qIdx >= 0 && qIdx < s.length - 1) {
+    const params = new URLSearchParams(s.slice(qIdx + 1));
+    cands.push(...QKEYS.map((k) => params.get(k)));
+  }
+  if (/^https?:\/\//i.test(s)) {
+    try {
+      const u = new URL(s);
+      cands.push(
+        u.hash.replace(/^#/, ""),
+        u.host.trim(),
+        ...u.pathname.split("/"),
+      );
+    } catch {
+      // Not a URL.
+    }
+  }
+  cands.push(s.match(/"token"\s*:\s*"([^"]+)"/i)?.[1] ?? null);
+  for (const item of cands) {
+    const f = item ? searchTok(decUri(item)) : null;
+    if (f) return f;
+  }
+  const [a, b] = [s.indexOf("{"), s.lastIndexOf("}")];
+  return a >= 0 && b > a ? tryTok(s.slice(a, b + 1)) : null;
+};
+/** Extracts a Cashu token from arbitrary text, schemes, URLs, or legacy JSON. */
+export const extractTokenText = (text: string): D.TokenText | null => {
   const raw = text.trim();
   if (!raw) return null;
-  const found = searchTokenInText(raw);
-  if (found) return found;
-  if (/%[0-9A-Fa-f]{2}/.test(raw)) {
-    try {
-      return searchTokenInText(decodeURIComponent(raw));
-    } catch {
-      return null;
-    }
-  }
-  return null;
+  return (
+    searchTok(raw) ??
+    (/%[0-9A-Fa-f]{2}/.test(raw) ? searchTok(decUri(raw)) : null)
+  );
 };

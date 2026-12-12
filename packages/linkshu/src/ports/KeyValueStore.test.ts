@@ -1,56 +1,39 @@
 import { Effect } from "effect";
 import { TestClock } from "effect/testing";
-import { inMemoryKeyValueStore } from "./inMemoryKeyValueStore";
-import { KeyValueStore } from "./KeyValueStore";
-
-const run = <A, E>(program: Effect.Effect<A, E, KeyValueStore>): Promise<A> =>
-  Effect.runPromise(program.pipe(Effect.provide(inMemoryKeyValueStore)));
+import { makeInMemoryKeyValueStore } from "./index";
 
 describe("inMemoryKeyValueStore", () => {
-  it("acquires a lease and refuses a second acquire while it is live", async () => {
-    await run(
-      Effect.gen(function* () {
-        const kv = yield* KeyValueStore;
-        const lease = yield* kv.tryAcquireLease("k", 60_000);
-        expect(lease).not.toBeNull();
-        expect(yield* kv.tryAcquireLease("k", 60_000)).toBeNull();
-      }),
+  it("enforces exclusive leases, ignores foreign release/renew, and expires after ttl", async () => {
+    const kv = makeInMemoryKeyValueStore();
+    const l1 = await Effect.runPromise(kv.tryAcquireLease("k", 60_000));
+    assert(l1 !== null);
+    expect(await Effect.runPromise(kv.tryAcquireLease("k", 60_000))).toBeNull();
+    const foreign = await Effect.runPromise(
+      kv.tryAcquireLease("other", 60_000),
     );
-  });
-
-  it("ignores release with a foreign lease id; the real id still releases", async () => {
-    await run(
+    assert(foreign !== null);
+    await Effect.runPromise(kv.releaseLease("k", foreign));
+    expect(await Effect.runPromise(kv.tryAcquireLease("k", 60_000))).toBeNull();
+    await Effect.runPromise(kv.releaseLease("k", l1));
+    expect(
+      await Effect.runPromise(kv.tryAcquireLease("k", 60_000)),
+    ).not.toBeNull();
+    const kv2 = makeInMemoryKeyValueStore();
+    const res = await Effect.runPromise(
       Effect.gen(function* () {
-        const kv = yield* KeyValueStore;
-        const lease = yield* kv.tryAcquireLease("k", 60_000);
-        if (lease === null) throw new Error("expected a lease");
-        const foreign = yield* kv.tryAcquireLease("other", 60_000);
-        if (foreign === null) throw new Error("expected a lease");
-        yield* kv.releaseLease("k", foreign);
-        expect(yield* kv.tryAcquireLease("k", 60_000)).toBeNull();
-        yield* kv.releaseLease("k", lease);
-        expect(yield* kv.tryAcquireLease("k", 60_000)).not.toBeNull();
-      }),
-    );
-  });
-
-  it("keeps a renewed lease past its first ttl, and only for its holder", async () => {
-    await run(
-      Effect.gen(function* () {
-        const kv = yield* KeyValueStore;
-        const lease = yield* kv.tryAcquireLease("k", 1_000);
-        const foreign = yield* kv.tryAcquireLease("other", 1_000);
-        if (lease === null || foreign === null) {
-          throw new Error("expected a lease");
-        }
+        const l = yield* kv2.tryAcquireLease("k", 1_000);
+        const f = yield* kv2.tryAcquireLease("other", 1_000);
+        assert(l !== null && f !== null);
         yield* TestClock.adjust("800 millis");
-        yield* kv.renewLease("k", foreign, 60_000);
-        yield* kv.renewLease("k", lease, 1_000);
+        yield* kv2.renewLease("k", f, 60_000);
+        yield* kv2.renewLease("k", l, 1_000);
         yield* TestClock.adjust("800 millis");
-        expect(yield* kv.tryAcquireLease("k", 1_000)).toBeNull();
+        const alive = yield* kv2.tryAcquireLease("k", 1_000);
         yield* TestClock.adjust("201 millis");
-        expect(yield* kv.tryAcquireLease("k", 1_000)).not.toBeNull();
+        const expired = yield* kv2.tryAcquireLease("k", 1_000);
+        return [alive, expired !== null];
       }).pipe(Effect.provide(TestClock.layer())),
     );
+    expect(res).toEqual([null, true]);
   });
 });

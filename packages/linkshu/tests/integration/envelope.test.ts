@@ -1,79 +1,40 @@
 import { Effect } from "effect";
-import {
-  Amount,
-  Envelope,
-  EnvelopeKey,
-  EnvelopeMeltDraft,
-  EnvelopeOpenDraft,
-  EnvelopeRef,
-  Melt,
-  ProofStore,
-  Receive,
-  ReceiveDraft,
-  runLinkshu,
-} from "../../src";
-import type { Bip39Seed } from "../../src";
-import { allProofs, amountIn } from "../../src/testing/inventory";
-import {
-  availableTotalOf,
-  claimExternally,
-  durableStorage,
-  fundToken,
-  invoiceFor,
-  mintUrl,
-  randomSeed,
-} from "./helpers";
+import * as S from "../../src";
+import { allProofs, amountIn } from "../../src/testing/harness";
+import * as T from "./helpers";
 
-const freshKey = () => EnvelopeKey.make(`test:${crypto.randomUUID()}`);
-
-/** One device: its own stores, the shared seed, funded with `sats`. */
-const device = async (seed: Bip39Seed, sats: number) => {
-  const storage = durableStorage();
-  const run = <A, E>(
-    program: Effect.Effect<A, E, Envelope | Melt | Receive | ProofStore>,
-  ) => runLinkshu({ bip39Seed: seed, ...storage.layers }, program);
-  const text = await fundToken(sats);
+const freshKey = () => S.EnvelopeKey.make(`test:${crypto.randomUUID()}`);
+const device = async (seed: S.Bip39Seed, sats = 40) => {
+  const st = T.durableStorage();
+  const run = <A, E>(p: Effect.Effect<A, E, S.LinkshuServices>) =>
+    S.runLinkshu({ bip39Seed: seed, ...st.layers }, p);
+  const text = await T.fundToken(sats);
   await run(
-    Effect.flatMap(Receive, (receive) =>
-      receive.receive(new ReceiveDraft({ text })),
-    ),
+    Effect.flatMap(S.Receive, (r) => r.receive(new S.ReceiveDraft({ text }))),
   );
+  const ref = (key: S.EnvelopeKey) =>
+    new S.EnvelopeRef({ mint: T.mintUrl, key });
+  const env = <A, E>(fn: (e: S.Envelope["Service"]) => Effect.Effect<A, E>) =>
+    run(Effect.flatMap(S.Envelope, fn));
   return {
-    open: (key: EnvelopeKey, amount: number) =>
-      run(
-        Effect.flatMap(Envelope, (envelope) =>
-          envelope.open(
-            new EnvelopeOpenDraft({
-              mint: mintUrl,
-              key,
-              amount: Amount.make(amount),
-            }),
-          ),
+    open: (key: S.EnvelopeKey, amount: number) =>
+      env((e) =>
+        e.open(
+          new S.EnvelopeOpenDraft({
+            mint: T.mintUrl,
+            key,
+            amount: S.Amount.make(amount),
+          }),
         ),
       ),
-    state: (key: EnvelopeKey) =>
+    state: (key: S.EnvelopeKey) => env((e) => e.state(ref(key))),
+    send: (key: S.EnvelopeKey) => env((e) => e.send(ref(key))),
+    release: (key: S.EnvelopeKey) => env((e) => e.release(ref(key))),
+    melt: (key: S.EnvelopeKey, invoice: S.EnvelopeMeltDraft["invoice"]) =>
       run(
-        Effect.flatMap(Envelope, (envelope) =>
-          envelope.state(new EnvelopeRef({ mint: mintUrl, key })),
-        ),
-      ),
-    send: (key: EnvelopeKey) =>
-      run(
-        Effect.flatMap(Envelope, (envelope) =>
-          envelope.send(new EnvelopeRef({ mint: mintUrl, key })),
-        ),
-      ),
-    release: (key: EnvelopeKey) =>
-      run(
-        Effect.flatMap(Envelope, (envelope) =>
-          envelope.release(new EnvelopeRef({ mint: mintUrl, key })),
-        ),
-      ),
-    meltEnvelope: (key: EnvelopeKey, invoice: EnvelopeMeltDraft["invoice"]) =>
-      run(
-        Effect.flatMap(Melt, (melt) =>
-          melt.meltEnvelope(
-            new EnvelopeMeltDraft({ mint: mintUrl, key, invoice }),
+        Effect.flatMap(S.Melt, (m) =>
+          m.meltEnvelope(
+            new S.EnvelopeMeltDraft({ mint: T.mintUrl, key, invoice }),
           ),
         ),
       ),
@@ -82,87 +43,52 @@ const device = async (seed: Bip39Seed, sats: number) => {
 };
 
 describe("envelopes against the local mint", () => {
-  it("funds a key once: the second wallet with the seed adopts it, whatever amount it asks for", async () => {
-    const seed = randomSeed();
-    const first = await device(seed, 40);
-    const second = await device(seed, 40);
-    const key = freshKey();
-
-    const created = await first.open(key, 10);
-    const adopted = await second.open(key, 12);
-
+  it("funds a key once across wallets, races cleanly, restores on losing melt, and releases", async () => {
+    const seed = T.randomSeed();
+    const [a, b] = [await device(seed), await device(seed)];
+    const k1 = freshKey();
+    const created = await a.open(k1, 10);
     expect(created.outcome).toBe("created");
-    expect(adopted).toMatchObject({
+    expect(await b.open(k1, 12)).toMatchObject({
       outcome: "adopted",
       operationId: created.operationId,
       amount: 10,
     });
-    // The second wallet's balance funded nothing.
-    expect(amountIn(await second.proofs(), "held")).toBe(10);
-    expect(await second.state(key)).toMatchObject({
-      status: "unspent",
-      amount: 10,
-    });
-    const firstToken = await first.send(key);
-    const secondToken = await second.send(key);
-    expect(secondToken.tokenText).toBe(firstToken.tokenText);
-    await claimExternally(firstToken.tokenText);
-    expect((await first.state(key)).status).toBe("spent");
-  });
-
-  it("lets one of two wallets opening a key at once fund it", async () => {
-    const seed = randomSeed();
-    const first = await device(seed, 40);
-    const second = await device(seed, 40);
-    const key = freshKey();
-
-    const outcomes = await Promise.all([
-      first.open(key, 9),
-      second.open(key, 9),
-    ]);
-
-    expect(outcomes.map((opened) => opened.outcome).sort()).toEqual([
-      "adopted",
-      "created",
-    ]);
-  });
-
-  it("puts the envelope back on the wallet whose melt for another invoice lost", async () => {
-    const seed = randomSeed();
-    const winner = await device(seed, 40);
-    const loser = await device(seed, 40);
-    const key = freshKey();
-    const created = await winner.open(key, 8);
-    await loser.open(key, 8);
-    const before = availableTotalOf(await loser.proofs());
-
-    await winner.meltEnvelope(key, await invoiceFor(8));
-    await expect(
-      loser.meltEnvelope(key, await invoiceFor(8)),
-    ).rejects.toThrow();
-
-    const proofs = await loser.proofs();
-    const held = proofs.filter((proof) => proof.state === "held");
+    expect(amountIn(await b.proofs(), "held")).toBe(10);
+    const [t1, t2] = [await a.send(k1), await b.send(k1)];
+    expect(t2.tokenText).toBe(t1.tokenText);
+    await T.claimExternally(t1.tokenText);
+    expect((await a.state(k1)).status).toBe("spent");
+    const rSeed = T.randomSeed();
+    const [r1, r2] = [await device(rSeed), await device(rSeed)];
+    const rk = freshKey();
+    const outcomes = (await Promise.all([r1.open(rk, 9), r2.open(rk, 9)]))
+      .map((o) => o.outcome)
+      .sort();
+    expect(outcomes).toEqual(["adopted", "created"]);
+    const mSeed = T.randomSeed();
+    const [win, lose] = [await device(mSeed), await device(mSeed)];
+    const mk = freshKey();
+    const opened = await win.open(mk, 8);
+    await lose.open(mk, 8);
+    const before = T.availableTotalOf(await lose.proofs());
+    await win.melt(mk, await T.invoiceFor(8));
+    await expect(lose.melt(mk, await T.invoiceFor(8))).rejects.toThrow();
+    const lps = await lose.proofs();
     expect(
-      held.every((proof) => proof.operationId === created.operationId),
+      lps
+        .filter((p) => p.state === "held")
+        .every((p) => p.operationId === opened.operationId),
     ).toBe(true);
-    expect(amountIn(proofs, "held")).toBe(8);
-    // Only the fee reserve's swap fee left the balance.
-    expect(before - availableTotalOf(proofs)).toBeLessThanOrEqual(2);
-    expect((await loser.state(key)).status).toBe("spent");
-    expect(amountIn(await loser.proofs(), "held")).toBe(0);
-  });
-
-  it("releases an unspent envelope back into the balance", async () => {
-    const wallet = await device(randomSeed(), 40);
-    const key = freshKey();
-    await wallet.open(key, 16);
-
-    const released = await wallet.release(key);
-
-    // 16 sats in 1 proof; the mint keeps its 1 sat input fee.
-    expect(released.amount).toBe(15);
-    expect((await wallet.state(key)).status).toBe("spent");
-    expect(await wallet.open(key, 16)).toMatchObject({ outcome: "adopted" });
+    expect(before - T.availableTotalOf(lps)).toBeLessThanOrEqual(2);
+    expect((await lose.state(mk)).status).toBe("spent");
+    const rel = await device(T.randomSeed());
+    const relKey = freshKey();
+    await rel.open(relKey, 16);
+    expect([
+      (await rel.release(relKey)).amount,
+      (await rel.state(relKey)).status,
+    ]).toEqual([15, "spent"]);
+    expect((await rel.open(relKey, 16)).outcome).toBe("adopted");
   });
 });

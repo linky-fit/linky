@@ -1,346 +1,245 @@
-import { Context, Effect, Layer } from "effect";
-import { OperationNotFound } from "../domain/errors";
-import type { CurrencyUnit, MintUrl, OperationId } from "../domain/primitives";
-import { Inspector } from "../inspector/Inspector";
-import { inspectOperation, patchOperation } from "../internal/operations";
-import { amountOf, setProofState, toDomainProof } from "../internal/proofs";
-import {
-  answerAt,
-  checkProofStates,
-  spentSecrets,
-} from "../internal/proofStates";
-import type { ProofStateEntry } from "../internal/proofStates";
-import { WalletInstances } from "../mint/internal/WalletInstances";
-import { OperationStore } from "../ports/OperationStore";
-import type { StoredOperation } from "../ports/OperationStore";
-import { ProofStore } from "../ports/ProofStore";
-import type { StoredProof } from "../ports/ProofStore";
+import { Context, Effect, Layer, Schema as S } from "effect";
+import * as D from "../domain";
+import * as Core from "../internal/core";
+import * as Mints from "../mint/Mints";
+import type { StoredOperation, StoredProof } from "../ports";
 import { decodeTokenText } from "../token/codec";
-import {
-  ClaimedTransferReport,
-  IssuedClaimReport,
-  ProofStateSnapshot,
-  SpentProofReport,
-  TransferCheckResult,
-  ValidationReport,
-} from "./domain";
 
-/** Proofs that share a mint and unit, and therefore one checkstate call. */
-interface MintGroup {
-  readonly mint: MintUrl;
-  readonly unit: CurrencyUnit;
-  readonly proofs: ReadonlyArray<StoredProof>;
-}
-
-const groupByMint = (
-  proofs: ReadonlyArray<StoredProof>,
-): ReadonlyArray<MintGroup> => {
-  const groups = new Map<string, MintGroup & { proofs: StoredProof[] }>();
-  for (const proof of proofs) {
-    const key = `${proof.mint}|${proof.unit}`;
-    const group = groups.get(key);
-    if (group === undefined) {
-      groups.set(key, { mint: proof.mint, unit: proof.unit, proofs: [proof] });
-    } else {
-      group.proofs.push(proof);
-    }
+export class SpentProofReport extends S.Class<SpentProofReport>(
+  "SpentProofReport",
+)({
+  proofId: D.ProofId,
+  amount: D.Amount,
+}) {}
+export class ValidationReport extends S.Class<ValidationReport>(
+  "ValidationReport",
+)({
+  checkedProofs: S.Int,
+  markedSpent: S.Array(SpentProofReport),
+  unavailableMints: S.Array(D.MintUrl),
+}) {}
+export class TransferCheckResult extends S.Class<TransferCheckResult>(
+  "TransferCheckResult",
+)({
+  operationId: D.OperationId,
+  status: S.Literals(["live", "spent", "unavailable"]),
+}) {}
+export class ClaimedTransferReport extends S.Class<ClaimedTransferReport>(
+  "ClaimedTransferReport",
+)({
+  operationId: D.OperationId,
+  amount: D.Amount,
+}) {}
+export class IssuedClaimReport extends S.Class<IssuedClaimReport>(
+  "IssuedClaimReport",
+)({
+  claimed: S.Array(ClaimedTransferReport),
+}) {}
+export class ProofStateSnapshot extends S.Class<ProofStateSnapshot>(
+  "ProofStateSnapshot",
+)({
+  proofId: D.ProofId,
+  state: S.Literals(["unspent", "pending", "spent", "unknown"]),
+}) {}
+const byMint = (ps: ReadonlyArray<StoredProof>) => {
+  const m = new Map<string, StoredProof[]>();
+  for (const p of ps) {
+    const k = `${p.mint}|${p.unit}`;
+    m.set(k, [...(m.get(k) ?? []), p]);
   }
-  return [...groups.values()];
+  return [...m.values()];
 };
-
-/** v4 text with short keyset ids needs the mint's list; try both ways. */
-const decodeWithKeysets = (text: string, keysetIds: readonly string[]) =>
-  decodeTokenText(text, keysetIds) ?? decodeTokenText(text);
-
-/**
- * NUT-07 proof-state validation of the inventory. One batched checkstate
- * call per mint+unit group; per proof, `SPENT` is persisted as the terminal
- * state, any other answer changes nothing — a missing answer is never a
- * guess. Mint unavailability is data in the reports, never a failure of the
- * operation.
- */
-export class Validation extends Context.Service<Validation>()(
-  "linkshu/Validation",
-  {
-    make: Effect.gen(function* () {
-      const proofStore = yield* ProofStore;
-      const operationStore = yield* OperationStore;
-      const instances = yield* WalletInstances;
-      const inspector = yield* Inspector.orNoop;
-      const ctx = { proofStore, operationStore, inspector };
-
-      /**
-       * One mint, one checkstate call. `null` means the mint gave no usable
-       * answer (unreachable, or it rejected the query) — that is information
-       * we do not have, never information that proofs are spent.
-       */
-      const askMint = (
-        group: MintGroup,
-      ): Effect.Effect<ReadonlyArray<ProofStateEntry> | null> =>
-        Effect.gen(function* () {
-          const wallet = yield* instances.get(group.mint, group.unit);
-          return yield* checkProofStates(
-            wallet,
-            group.mint,
-            group.proofs.map(toDomainProof),
-          );
-        }).pipe(Effect.catch(() => Effect.succeed(null)));
-
-      /** Persists the spent proofs of one mint answer and returns them. */
-      const applyAnswer = (
-        group: MintGroup,
-        states: ReadonlyArray<ProofStateEntry>,
-        reason: string,
-      ): Effect.Effect<ReadonlyArray<StoredProof>> =>
-        Effect.gen(function* () {
-          const spentSet = spentSecrets(
-            group.proofs.map(toDomainProof),
-            states,
-          );
-          const spent = group.proofs.filter((proof) =>
-            spentSet.has(proof.secret),
-          );
-          // Spent proofs keep their operation link: which send handed them
-          // out is history the transfer still reads.
-          yield* setProofState(ctx, spent, "spent", reason);
-          return spent;
-        });
-
-      /**
-       * Checks the balance: every `available` proof. A `held` proof belongs
-       * to its holder's resumer even while its holder has not synced here;
-       * handed-out proofs belong to `checkIssued`.
-       */
-      const checkAll: Effect.Effect<ValidationReport> = Effect.gen(
-        function* () {
-          const proofs = (yield* proofStore.loadUnspent).filter(
-            (proof) => proof.state === "available",
-          );
-          const markedSpent: SpentProofReport[] = [];
-          const unavailableMints: MintUrl[] = [];
-          let checkedProofs = 0;
-          for (const group of groupByMint(proofs)) {
-            const states = yield* askMint(group);
-            if (states === null) {
-              unavailableMints.push(group.mint);
-              continue;
-            }
-            checkedProofs += group.proofs.filter(
-              (_, index) => answerAt(states, index) !== "unknown",
-            ).length;
-            const spent = yield* applyAnswer(group, states, "validation");
-            markedSpent.push(
-              ...spent.map(
-                (proof) =>
-                  new SpentProofReport({
-                    proofId: proof.id,
-                    amount: proof.amount,
-                  }),
-              ),
-            );
-          }
-          return new ValidationReport({
-            checkedProofs,
-            markedSpent,
-            unavailableMints,
-          });
-        },
-      ).pipe(inspectOperation(inspector, "validation.checkAll", {}));
-
-      const handedOutOf = (
-        proofs: ReadonlyArray<StoredProof>,
-        operation: StoredOperation,
-      ): ReadonlyArray<StoredProof> =>
-        proofs.filter(
-          (proof) =>
-            proof.operationId === operation.id &&
-            (proof.state === "handedOut" || proof.state === "externalized"),
-        );
-
-      /** Transfers whose handed-out proofs are all spent are claimed. */
-      const closeClaimed = (
-        operations: ReadonlyArray<StoredOperation>,
-        proofsBefore: ReadonlyArray<StoredProof>,
-        spent: ReadonlyArray<StoredProof>,
-      ): Effect.Effect<ReadonlyArray<ClaimedTransferReport>> =>
-        Effect.gen(function* () {
-          const spentIds = new Set(spent.map((proof) => proof.id));
-          const claimed: ClaimedTransferReport[] = [];
-          for (const operation of operations) {
-            if (
-              operation.kind !== "send" ||
-              (operation.status !== "issued" &&
-                operation.status !== "pending" &&
-                operation.status !== "externalized")
-            )
-              continue;
-            const handedOut = handedOutOf(proofsBefore, operation);
-            if (
-              handedOut.length === 0 ||
-              !handedOut.every((proof) => spentIds.has(proof.id))
-            )
-              continue;
-            yield* patchOperation(
-              ctx,
-              operation,
-              { status: "done" },
-              "claimed",
-            );
-            claimed.push(
-              new ClaimedTransferReport({
-                operationId: operation.id,
-                amount: amountOf(handedOut),
-              }),
-            );
-          }
-          return claimed;
-        });
-
-      /** Detect handed-out tokens the recipient has claimed. */
-      const checkIssued: Effect.Effect<IssuedClaimReport> = Effect.gen(
-        function* () {
-          const proofs = yield* proofStore.loadUnspent;
-          const operations = yield* operationStore.loadAll;
-          const handedOut = proofs.filter(
-            (proof) =>
-              proof.state === "handedOut" || proof.state === "externalized",
-          );
-          const spent: StoredProof[] = [];
-          for (const group of groupByMint(handedOut)) {
-            const states = yield* askMint(group);
-            if (states === null) continue;
-            spent.push(...(yield* applyAnswer(group, states, "claimed")));
-          }
-          return new IssuedClaimReport({
-            claimed: yield* closeClaimed(operations, proofs, spent),
-          });
-        },
-      ).pipe(inspectOperation(inspector, "validation.checkIssued", {}));
-
-      /**
-       * One transfer: the proofs it handed out (a `send`), or the proofs its
-       * text carries (a `receive`, whose proofs are not the wallet's until
-       * accepted). `spent` closes a handed-out send as claimed.
-       */
-      const checkTransfer = (
-        operationId: OperationId,
-      ): Effect.Effect<TransferCheckResult, OperationNotFound> =>
-        Effect.gen(function* () {
-          const operations = yield* operationStore.loadAll;
-          const operation = operations.find(
-            (candidate) => candidate.id === operationId,
-          );
-          if (
-            operation === undefined ||
-            operation.tokenText === null ||
-            (operation.kind !== "send" && operation.kind !== "receive")
-          ) {
-            return yield* new OperationNotFound({ operationId });
-          }
-          const unavailable = new TransferCheckResult({
-            operationId,
-            status: "unavailable",
-          });
-          if (operation.kind === "send") {
-            const proofs = yield* proofStore.findByOperation(operationId);
-            const handedOut = handedOutOf(proofs, operation);
-            if (handedOut.length === 0) {
-              return new TransferCheckResult({
-                operationId,
-                status:
-                  operation.status === "done" || operation.status === "returned"
-                    ? "spent"
-                    : "unavailable",
-              });
-            }
-            const [group] = groupByMint(handedOut);
-            if (group === undefined) return unavailable;
-            const states = yield* askMint(group);
-            if (states === null) return unavailable;
-            const spent = yield* applyAnswer(group, states, "check");
-            if (spent.length === handedOut.length) {
-              yield* closeClaimed([operation], proofs, spent);
-              return new TransferCheckResult({ operationId, status: "spent" });
-            }
-            return group.proofs.every(
-              (_, index) => answerAt(states, index) !== "unknown",
-            )
-              ? new TransferCheckResult({ operationId, status: "live" })
-              : unavailable;
-          }
-          const wallet = yield* Effect.option(
-            instances.get(operation.mint, operation.unit),
-          );
-          if (wallet._tag === "None") return unavailable;
-          const decoded = decodeWithKeysets(
-            operation.tokenText,
-            wallet.value.keyChain.getKeysets().map((keyset) => keyset.id),
-          );
-          if (decoded === null) return unavailable;
-          const states = yield* Effect.option(
-            checkProofStates(wallet.value, operation.mint, decoded.proofs),
-          );
-          if (states._tag === "None") return unavailable;
-          const answers = decoded.proofs.map((_, index) =>
-            answerAt(states.value, index),
-          );
-          if (answers.some((answer) => answer === "unknown"))
-            return unavailable;
-          return new TransferCheckResult({
-            operationId,
-            status: answers.every((answer) => answer === "spent")
-              ? "spent"
-              : "live",
-          });
-        }).pipe(
-          inspectOperation(inspector, "validation.checkTransfer", {
-            operationId,
+const handedOutOf = (ps: ReadonlyArray<StoredProof>, op: StoredOperation) =>
+  ps.filter(
+    (p) =>
+      p.operationId === op.id &&
+      (p.state === "handedOut" || p.state === "externalized"),
+  );
+const makeValidation = Effect.gen(function* () {
+  const ctx = yield* Mints.walletDeps;
+  const { proofStore, operationStore, instances, inspector } = ctx;
+  const askMint = (ps: ReadonlyArray<StoredProof>) => {
+    const head = ps[0];
+    if (!head)
+      return Effect.succeed<ReadonlyArray<Core.ProofStateEntry> | null>([]);
+    return Effect.flatMap(instances.get(head.mint, head.unit), (w) =>
+      Core.checkProofStates(w, head.mint, ps.map(Core.toDomainProof)),
+    ).pipe(Effect.catch(() => Effect.succeed(null)));
+  };
+  const markSpent = (
+    ps: ReadonlyArray<StoredProof>,
+    st: ReadonlyArray<Core.ProofStateEntry>,
+    reason: string,
+  ) => {
+    const set = Core.spentSecrets(ps.map(Core.toDomainProof), st);
+    const spent = ps.filter((p) => set.has(p.secret));
+    return Effect.as(Core.setProofState(ctx, spent, "spent", reason), spent);
+  };
+  const closeClaimed = (
+    ops: ReadonlyArray<StoredOperation>,
+    before: ReadonlyArray<StoredProof>,
+    spent: ReadonlyArray<StoredProof>,
+  ) =>
+    Effect.gen(function* () {
+      const ids = new Set(spent.map((p) => p.id));
+      const claimed: ClaimedTransferReport[] = [];
+      for (const op of ops) {
+        if (
+          op.kind !== "send" ||
+          !["issued", "pending", "externalized"].includes(op.status)
+        )
+          continue;
+        const out = handedOutOf(before, op);
+        if (out.length === 0 || !out.every((p) => ids.has(p.id))) continue;
+        yield* Core.patchOperation(ctx, op, { status: "done" }, "claimed");
+        claimed.push(
+          new ClaimedTransferReport({
+            operationId: op.id,
+            amount: Core.amountOf(out),
           }),
         );
-
-      /** Read-only NUT-07 snapshot of every proof that is not yet spent. */
-      const inspectProofStates: Effect.Effect<
-        ReadonlyArray<ProofStateSnapshot>
-      > = Effect.gen(function* () {
-        const proofs = yield* proofStore.loadUnspent;
-        const snapshots = new Map<string, ProofStateSnapshot>(
-          proofs.map((proof) => [
-            proof.id,
-            new ProofStateSnapshot({ proofId: proof.id, state: "unknown" }),
-          ]),
+      }
+      return claimed;
+    });
+  return {
+    checkAll: Effect.gen(function* () {
+      const ps = (yield* proofStore.loadUnspent).filter(
+        (p) => p.state === "available",
+      );
+      const markedSpent: SpentProofReport[] = [];
+      const unavailableMints: D.MintUrl[] = [];
+      let checkedProofs = 0;
+      for (const g of byMint(ps)) {
+        const st = yield* askMint(g);
+        if (!st) {
+          if (g[0]) unavailableMints.push(g[0].mint);
+          continue;
+        }
+        checkedProofs += g.filter(
+          (_, i) => Core.answerAt(st, i) !== "unknown",
+        ).length;
+        const spent = yield* markSpent(g, st, "validation");
+        markedSpent.push(
+          ...spent.map(
+            (p) => new SpentProofReport({ proofId: p.id, amount: p.amount }),
+          ),
         );
-        yield* Effect.forEach(
-          groupByMint(proofs),
-          (group) =>
-            Effect.gen(function* () {
-              const states = yield* askMint(group);
-              if (states === null) return;
-              group.proofs.forEach((proof, index) => {
-                snapshots.set(
-                  proof.id,
-                  new ProofStateSnapshot({
-                    proofId: proof.id,
-                    state: answerAt(states, index),
-                  }),
-                );
-              });
-            }),
-          { concurrency: 4, discard: true },
+      }
+      return new ValidationReport({
+        checkedProofs,
+        markedSpent,
+        unavailableMints,
+      });
+    }).pipe(Core.inspectOperation(inspector, "validation.checkAll", {})),
+    checkIssued: Effect.gen(function* () {
+      const ps = yield* proofStore.loadUnspent;
+      const ops = yield* operationStore.loadAll;
+      const spent: StoredProof[] = [];
+      for (const g of byMint(
+        ps.filter((p) => p.state === "handedOut" || p.state === "externalized"),
+      )) {
+        const st = yield* askMint(g);
+        if (st) spent.push(...(yield* markSpent(g, st, "claimed")));
+      }
+      return new IssuedClaimReport({
+        claimed: yield* closeClaimed(ops, ps, spent),
+      });
+    }).pipe(Core.inspectOperation(inspector, "validation.checkIssued", {})),
+    checkTransfer: (
+      operationId: D.OperationId,
+    ): Effect.Effect<TransferCheckResult, D.OperationNotFound> =>
+      Effect.gen(function* () {
+        const op = (yield* operationStore.loadAll).find(
+          (c) => c.id === operationId,
         );
-        return [...snapshots.values()];
-      }).pipe(inspectOperation(inspector, "validation.inspectProofStates", {}));
-
-      return {
-        checkAll,
-        checkTransfer,
-        checkIssued,
-        inspectProofStates,
-      } as const;
-    }),
-  },
+        if (
+          !op ||
+          !op.tokenText ||
+          (op.kind !== "send" && op.kind !== "receive")
+        )
+          return yield* new D.OperationNotFound({ operationId });
+        const res = (status: TransferCheckResult["status"]) =>
+          new TransferCheckResult({ operationId, status });
+        if (op.kind === "send") {
+          const ps = yield* proofStore.findByOperation(operationId);
+          const out = handedOutOf(ps, op);
+          if (out.length === 0)
+            return res(
+              op.status === "done" || op.status === "returned"
+                ? "spent"
+                : "unavailable",
+            );
+          const [g] = byMint(out);
+          const st = g ? yield* askMint(g) : null;
+          if (!g || !st) return res("unavailable");
+          const spent = yield* markSpent(g, st, "check");
+          if (spent.length === out.length) {
+            yield* closeClaimed([op], ps, spent);
+            return res("spent");
+          }
+          return g.every((_, i) => Core.answerAt(st, i) !== "unknown")
+            ? res("live")
+            : res("unavailable");
+        }
+        const w = yield* Effect.option(instances.get(op.mint, op.unit));
+        if (w._tag === "None") return res("unavailable");
+        const dec =
+          decodeTokenText(
+            op.tokenText,
+            w.value.keyChain.getKeysets().map((k) => k.id),
+          ) ?? decodeTokenText(op.tokenText);
+        if (!dec) return res("unavailable");
+        const st = yield* Effect.option(
+          Core.checkProofStates(w.value, op.mint, dec.proofs),
+        );
+        if (st._tag === "None") return res("unavailable");
+        const ans = dec.proofs.map((_, i) => Core.answerAt(st.value, i));
+        return ans.includes("unknown")
+          ? res("unavailable")
+          : res(ans.every((a) => a === "spent") ? "spent" : "live");
+      }).pipe(
+        Core.inspectOperation(inspector, "validation.checkTransfer", {
+          operationId,
+        }),
+      ),
+    inspectProofStates: Effect.gen(function* () {
+      const ps = yield* proofStore.loadUnspent;
+      const snaps = new Map(
+        ps.map((p) => [
+          p.id,
+          new ProofStateSnapshot({ proofId: p.id, state: "unknown" }),
+        ]),
+      );
+      yield* Effect.forEach(
+        byMint(ps),
+        (g) =>
+          Effect.map(askMint(g), (st) => {
+            if (!st) return;
+            g.forEach((p, i) =>
+              snaps.set(
+                p.id,
+                new ProofStateSnapshot({
+                  proofId: p.id,
+                  state: Core.answerAt(st, i),
+                }),
+              ),
+            );
+          }),
+        { concurrency: 4, discard: true },
+      );
+      return [...snaps.values()];
+    }).pipe(
+      Core.inspectOperation(inspector, "validation.inspectProofStates", {}),
+    ),
+  } as const;
+});
+/** NUT-07 proof-state validation across available balance and handed-out sends. */
+export class Validation extends Context.Service<Validation>()(
+  "linkshu/Validation",
+  { make: makeValidation },
 ) {
   static readonly layerWithoutDependencies = Layer.effect(this, this.make);
   static readonly layer = this.layerWithoutDependencies.pipe(
-    Layer.provide(WalletInstances.layer),
+    Layer.provide(Mints.WalletInstances.layer),
   );
 }

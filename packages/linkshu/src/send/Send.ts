@@ -1,200 +1,176 @@
-import { Context, Effect, Layer } from "effect";
-import {
-  AmountConsumedByFee,
-  InsufficientFunds,
-  LockingUnsupported,
-} from "../domain/errors";
-import { Amount, NonNegativeAmount, UnixSeconds } from "../domain/primitives";
-import { Inspector } from "../inspector/Inspector";
-import type { CounterScope } from "../internal/counters";
-import {
-  insertOperation,
-  inspectOperationWith,
-  redactReceipt,
-} from "../internal/operations";
-import { toDomainProof, toNewProofs } from "../internal/proofs";
-import {
-  malformedSwapProofs,
-  selectSpendableProofs,
-  settleSwap,
-  swapProofsForAmount,
-} from "../internal/spend";
-import { nowSeconds } from "../internal/time";
-import { sat } from "../internal/units";
-import {
-  feeInclusiveTotal,
-  inputFeeForAmount,
-} from "../mint/internal/keysetFees";
-import {
-  boundKeysetId,
-  WalletInstances,
-} from "../mint/internal/WalletInstances";
-import { KeyValueStore } from "../ports/KeyValueStore";
-import { NewOperation, OperationStore } from "../ports/OperationStore";
-import { ProofStore } from "../ports/ProofStore";
-import { supportsP2pk } from "../mint/internal/nutSupport";
-import { encodeCashuProofs } from "../token/internal/cashuProofs";
-import { SendReceipt } from "./domain";
-import type { SendDraft, SendError } from "./domain";
+import { Context, Effect, Layer, Schema as S } from "effect";
+import * as D from "../domain";
+import * as Core from "../internal/core";
+import * as Spend from "../internal/spend";
+import * as Mints from "../mint/Mints";
+import { encodeCashuProofs, Proof } from "../token/codec";
 
-/**
- * Sending is one call: select confirmed-unspent `available` proofs, swap the
- * amount out with disjoint send/keep deterministic counter blocks, store a
- * `send` transfer in the drafted status, then book in one write the send
- * proofs `handedOut` under it, the change `available` and the consumed
- * inputs `spent`. Funds are never outside the store even when the caller
- * crashes mid-flow.
- */
-export class Send extends Context.Service<Send>()("linkshu/Send", {
-  make: Effect.gen(function* () {
-    const kv = yield* KeyValueStore;
-    const proofStore = yield* ProofStore;
-    const operationStore = yield* OperationStore;
-    const instances = yield* WalletInstances;
-    const inspector = yield* Inspector.orNoop;
-
-    const send = (draft: SendDraft): Effect.Effect<SendReceipt, SendError> =>
+export class SendDraft extends S.Class<SendDraft>("SendDraft")({
+  mint: D.MintUrl,
+  amount: D.Amount,
+  memo: S.optional(S.NonEmptyString),
+  produceAs: S.Literals(["issued", "pending"]),
+  lockTo: S.optional(D.P2pkPubkey),
+  includeRecipientFee: S.optional(S.Boolean),
+}) {}
+export class SendReceipt extends S.Class<SendReceipt>("SendReceipt")({
+  operationId: D.OperationId,
+  tokenText: D.TokenText,
+  proofs: S.Array(Proof),
+  mint: D.MintUrl,
+  unit: D.CurrencyUnit,
+  amount: D.Amount,
+  lockTo: S.NullOr(D.P2pkPubkey),
+  changeAmount: D.NonNegativeAmount,
+  feePaid: D.NonNegativeAmount,
+}) {}
+export const SendError = S.Union([
+  D.InsufficientFunds,
+  D.AmountConsumedByFee,
+  D.LockingUnsupported,
+  D.MintUnreachable,
+  D.MintRejected,
+  D.CounterLockTimeout,
+]);
+export type SendError = typeof SendError.Type;
+export interface PlanSendMintArgs {
+  readonly balances: ReadonlyArray<{
+    readonly mint: D.MintUrl;
+    readonly amount: number;
+  }>;
+  readonly amount: number;
+  readonly isPreferredMint?: (mint: D.MintUrl) => boolean;
+}
+/** Mints covering `amount`, non-preferred largest-first then preferred. */
+export const rankSendMints = ({
+  balances,
+  amount,
+  isPreferredMint = () => false,
+}: PlanSendMintArgs): ReadonlyArray<D.MintUrl> =>
+  !Number.isFinite(amount) || amount <= 0
+    ? []
+    : balances
+        .filter((b) => b.amount >= amount)
+        .sort((a, b) =>
+          isPreferredMint(a.mint) !== isPreferredMint(b.mint)
+            ? isPreferredMint(a.mint)
+              ? 1
+              : -1
+            : b.amount - a.amount,
+        )
+        .map((b) => b.mint);
+/** First mint of `rankSendMints`; null when no single mint covers `amount`. */
+export const planSendMint = (args: PlanSendMintArgs) =>
+  rankSendMints(args)[0] ?? null;
+const makeSend = Effect.gen(function* () {
+  const deps = yield* Mints.walletDeps;
+  const { kv, proofStore, instances, inspector } = deps;
+  return {
+    send: (d: SendDraft): Effect.Effect<SendReceipt, SendError> =>
       Effect.gen(function* () {
-        const wallet = yield* instances.get(draft.mint, sat);
-        if (draft.lockTo !== undefined && !supportsP2pk(wallet)) {
-          return yield* new LockingUnsupported({ mint: draft.mint });
-        }
-        const keysetId = yield* boundKeysetId(draft.mint, wallet);
-        const scope: CounterScope = { mint: draft.mint, unit: sat, keysetId };
-        // Whoever redeems the token pays the mint's input fee on its proofs;
-        // an amount that fee consumes would issue a token nobody can redeem.
-        const recipientFee = inputFeeForAmount(wallet, draft.amount);
-        if (
-          draft.includeRecipientFee !== true &&
-          draft.amount <= recipientFee
-        ) {
-          return yield* new AmountConsumedByFee({
-            mint: draft.mint,
-            amount: draft.amount,
-            fee: Amount.make(recipientFee),
+        const w = yield* instances.get(d.mint, Core.sat);
+        if (d.lockTo !== undefined && !Mints.supportsP2pk(w))
+          return yield* new D.LockingUnsupported({ mint: d.mint });
+        const scope = yield* Mints.scopeOf(d.mint, w);
+        const rFee = Mints.inputFeeForAmount(w, d.amount);
+        if (d.includeRecipientFee !== true && d.amount <= rFee)
+          return yield* new D.AmountConsumedByFee({
+            mint: d.mint,
+            amount: d.amount,
+            fee: D.Amount.make(rFee),
           });
-        }
-        const spendContext = {
-          kv,
-          proofStore,
-          inspector,
-          wallet,
-          mint: draft.mint,
-          unit: sat,
-          reason: "send",
-        };
-
+        const spendCtx = Spend.spendCtxOf(deps, w, d.mint, "send");
         const { spendable, available } =
-          yield* selectSpendableProofs(spendContext);
-        const required =
-          draft.includeRecipientFee === true
-            ? feeInclusiveTotal(wallet, draft.amount)
-            : draft.amount;
-        if (available < required) {
-          return yield* new InsufficientFunds({
-            mint: draft.mint,
-            required: Amount.make(required),
-            available: NonNegativeAmount.make(available),
+          yield* Spend.selectSpendableProofs(spendCtx);
+        const req = d.includeRecipientFee
+          ? Mints.feeInclusiveTotal(w, d.amount)
+          : d.amount;
+        if (available < req)
+          return yield* new D.InsufficientFunds({
+            mint: d.mint,
+            required: D.Amount.make(req),
+            available: D.NonNegativeAmount.make(available),
           });
-        }
-
-        const swapped = yield* swapProofsForAmount(
-          { kv, proofStore, inspector, wallet, scope },
+        const sw = yield* Spend.swapProofsForAmount(
+          { kv, proofStore, inspector, wallet: w, scope },
           {
-            amount: draft.amount,
-            proofs: spendable.map(toDomainProof),
+            amount: d.amount,
+            proofs: spendable.map(Core.toDomainProof),
             available,
-            ...(draft.lockTo === undefined ? {} : { lockSendTo: draft.lockTo }),
-            ...(draft.includeRecipientFee === true
-              ? { includeFees: true }
-              : {}),
+            ...(d.lockTo ? { lockSendTo: d.lockTo } : {}),
+            ...(d.includeRecipientFee ? { includeFees: true } : {}),
           },
         );
-        const sendEncoded = encodeCashuProofs({
-          mint: draft.mint,
-          unit: sat,
-          memo: draft.memo ?? null,
-          proofs: swapped.send,
+        const enc = encodeCashuProofs({
+          mint: d.mint,
+          unit: Core.sat,
+          memo: d.memo ?? null,
+          proofs: sw.send,
         });
-        if (sendEncoded === null) {
-          return yield* malformedSwapProofs(draft.mint);
-        }
-
-        // The transfer lands before its proofs, and its proofs land in one
-        // write with the change and the consumed inputs, so a crash anywhere
-        // leaves every sat accounted for.
-        const transfer = yield* insertOperation(
-          { operationStore, inspector },
-          new NewOperation({
+        if (!enc) return yield* Spend.malformedSwapProofs(d.mint);
+        const tr = yield* Core.insertOperation(
+          deps,
+          Core.makeNewOperation({
             kind: "send",
-            status: draft.produceAs,
-            mint: draft.mint,
-            unit: sat,
-            keysetId: null,
-            amount: sendEncoded.amount,
-            feeReserve: null,
-            inputsTotal: null,
-            quoteId: null,
-            invoice: null,
-            sourceMint: null,
-            counter: null,
-            locked: null,
-            expiresAt: null,
-            createdAt: UnixSeconds.make(yield* nowSeconds),
-            tokenText: sendEncoded.tokenText,
-            error: null,
+            status: d.produceAs,
+            mint: d.mint,
+            unit: Core.sat,
+            amount: enc.amount,
+            createdAt: D.UnixSeconds.make(yield* Core.nowSeconds),
+            tokenText: enc.tokenText,
           }),
           "send",
         );
-        const handedOut = toNewProofs(
-          swapped.send,
-          draft.mint,
-          sat,
+        const handedOut = Core.toNewProofs(
+          sw.send,
+          d.mint,
+          Core.sat,
           "handedOut",
-          transfer.id,
+          tr.id,
         );
-        if (handedOut === null) return yield* malformedSwapProofs(draft.mint);
-        const outcome = yield* settleSwap(
-          spendContext,
+        if (!handedOut) return yield* Spend.malformedSwapProofs(d.mint);
+        const out = yield* Spend.settleSwap(
+          spendCtx,
           spendable,
-          swapped,
+          sw,
           "send-change",
           [{ proofs: handedOut, reason: "send" }],
         );
-        if (outcome === null) return yield* malformedSwapProofs(draft.mint);
-        const feePaid = available - sendEncoded.amount - outcome.keepAmount;
-        if (feePaid < 0) return yield* malformedSwapProofs(draft.mint);
-
+        const feePaid = out ? available - enc.amount - out.keepAmount : -1;
+        if (!out || feePaid < 0)
+          return yield* Spend.malformedSwapProofs(d.mint);
         return new SendReceipt({
-          operationId: transfer.id,
-          tokenText: sendEncoded.tokenText,
-          proofs: sendEncoded.proofs,
-          mint: draft.mint,
-          unit: sat,
-          amount: sendEncoded.amount,
-          lockTo: draft.lockTo ?? null,
-          changeAmount: NonNegativeAmount.make(outcome.keepAmount),
-          feePaid: NonNegativeAmount.make(feePaid),
+          operationId: tr.id,
+          tokenText: enc.tokenText,
+          proofs: enc.proofs,
+          mint: d.mint,
+          unit: Core.sat,
+          amount: enc.amount,
+          lockTo: d.lockTo ?? null,
+          changeAmount: D.NonNegativeAmount.make(out.keepAmount),
+          feePaid: D.NonNegativeAmount.make(feePaid),
         });
       }).pipe(
-        inspectOperationWith(
+        Core.inspectOperationWith(
           inspector,
           "send.send",
           {
-            mint: draft.mint,
-            amount: draft.amount,
-            produceAs: draft.produceAs,
-            lockTo: draft.lockTo ?? null,
+            mint: d.mint,
+            amount: d.amount,
+            produceAs: d.produceAs,
+            lockTo: d.lockTo ?? null,
           },
-          redactReceipt,
+          Core.redactReceipt,
         ),
-      );
-
-    return { send } as const;
-  }),
+      ),
+  } as const;
+});
+/** Sends Cashu tokens by swapping exact-amount proofs with deterministic outputs. */
+export class Send extends Context.Service<Send>()("linkshu/Send", {
+  make: makeSend,
 }) {
   static readonly layerWithoutDependencies = Layer.effect(this, this.make);
   static readonly layer = this.layerWithoutDependencies.pipe(
-    Layer.provide(WalletInstances.layer),
+    Layer.provide(Mints.WalletInstances.layer),
   );
 }

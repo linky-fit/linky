@@ -1,17 +1,12 @@
-import { Layer } from "effect";
+import { Effect, Layer } from "effect";
 import { Autoswap } from "./autoswap/Autoswap";
-import type { Bip39Seed } from "./domain/primitives";
+import type { Bip39Seed } from "./domain";
 import { Envelope } from "./envelope/Envelope";
 import { FeeProbe } from "./feeProbe/FeeProbe";
+import { Inspector } from "./inspector/Inspector";
 import { Melt } from "./melt/Melt";
 import { Mints } from "./mint/Mints";
-import { CashuSeed } from "./ports/CashuSeed";
-import { inMemoryKeyValueStore } from "./ports/inMemoryKeyValueStore";
-import { inMemoryOperationStore } from "./ports/inMemoryOperationStore";
-import { inMemoryProofStore } from "./ports/inMemoryProofStore";
-import type { KeyValueStore } from "./ports/KeyValueStore";
-import type { OperationStore } from "./ports/OperationStore";
-import type { ProofStore } from "./ports/ProofStore";
+import * as P from "./ports";
 import { Receive } from "./receive/Receive";
 import { Restore } from "./restore/Restore";
 import { Send } from "./send/Send";
@@ -21,20 +16,14 @@ import { Validation } from "./validation/Validation";
 
 export interface LinkshuServicesConfig {
   readonly bip39Seed: Bip39Seed;
-  /** Durable locked key-value storage; defaults to non-durable in-memory. */
-  readonly keyValueStore?: Layer.Layer<KeyValueStore> | undefined;
-  /** Durable proof inventory; defaults to non-durable in-memory. */
-  readonly proofStore?: Layer.Layer<ProofStore> | undefined;
-  /** Durable operation records; defaults to non-durable in-memory. */
-  readonly operationStore?: Layer.Layer<OperationStore> | undefined;
+  readonly keyValueStore?: Layer.Layer<P.KeyValueStore> | undefined;
+  readonly proofStore?: Layer.Layer<P.ProofStore> | undefined;
+  readonly operationStore?: Layer.Layer<P.OperationStore> | undefined;
 }
-
-/**
- * The one place that knows how to assemble the vertical services over the
- * ports. Composition roots layer their own environment on top: a react
- * runtime merges the inspector, the headless runner provides the result per
- * call.
- */
+export interface LinkshuHeadlessConfig extends LinkshuServicesConfig {
+  readonly inspector?: Layer.Layer<Inspector> | undefined;
+}
+/** Assembles all wallet services over the configured ports (in-memory defaults when omitted). */
 export const linkshuServices = (config: LinkshuServicesConfig) =>
   Layer.mergeAll(
     Tokens.layer,
@@ -51,13 +40,23 @@ export const linkshuServices = (config: LinkshuServicesConfig) =>
   ).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
-        CashuSeed.fromBytes(config.bip39Seed),
-        config.keyValueStore ?? inMemoryKeyValueStore,
-        config.proofStore ?? inMemoryProofStore,
-        config.operationStore ?? inMemoryOperationStore,
+        P.CashuSeed.fromBytes(config.bip39Seed),
+        config.keyValueStore ?? P.inMemoryKeyValueStore,
+        config.proofStore ?? P.inMemoryProofStore,
+        config.operationStore ?? P.inMemoryOperationStore,
       ),
     ),
   );
-
-/** Everything `linkshuServices` provides. */
 export type LinkshuServices = Layer.Success<ReturnType<typeof linkshuServices>>;
+/** Promise-facing one-shot runner: builds services, runs `effect`, and tears down. */
+export const runLinkshu = <A, E>(
+  config: LinkshuHeadlessConfig,
+  effect: Effect.Effect<A, E, LinkshuServices>,
+): Promise<A> =>
+  Effect.runPromise(
+    // Outside the service layer so services read the inspector while building.
+    Effect.provide(
+      Effect.provide(effect, linkshuServices(config)),
+      config.inspector ?? Inspector.disabled,
+    ),
+  );

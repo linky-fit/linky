@@ -1,572 +1,500 @@
-import { Context, Effect, Layer, Schema } from "effect";
-import { decodeTokenText, parseTokenText } from "./codec";
-import {
-  InvalidTransferTransition,
-  MintBalance,
-  TokenTransfer,
-  WalletBalances,
-} from "./domain";
-import type { ImportProofDraft, LegacyTokenRow } from "./domain";
-import { OperationNotFound, TokenParseFailed } from "../domain/errors";
-import type { CounterLockTimeout } from "../domain/errors";
-import { Amount, NonNegativeAmount } from "../domain/primitives";
-import type { MintUrl, OperationId } from "../domain/primitives";
-import { Inspector } from "../inspector/Inspector";
-import {
-  insertOperation,
-  inspectOperation,
-  inspectOperationWith,
-  patchOperation,
-  redactReceipt,
-} from "../internal/operations";
-import {
-  bookProofs,
-  domainToNewProofs,
-  insertProofs,
-  knownSecretsOf,
-  setProofState,
-  totalAmount,
-} from "../internal/proofs";
-import { sat } from "../internal/units";
-import { meltRecords } from "../melt/internal/meltRecords";
-import { WalletInstances } from "../mint/internal/WalletInstances";
-import { KeyValueStore } from "../ports/KeyValueStore";
-import { NewOperation, OperationStore } from "../ports/OperationStore";
-import type { OperationStatus, StoredOperation } from "../ports/OperationStore";
-import { NewProof, ProofStore } from "../ports/ProofStore";
-import type { ProofState, StoredProof } from "../ports/ProofStore";
-import { ReceiveReceipt } from "../receive/domain";
-import type { ReceiveError, ReceiveUnlockOptions } from "../receive/domain";
-import {
-  parseReceivable,
-  receiveReplaced,
-  withReceiveLock,
-} from "../receive/internal/acceptFlow";
-import type { ReceiveContext } from "../receive/internal/acceptFlow";
-import type { DecodedToken } from "./domain";
-import type { ProofId } from "../domain/primitives";
-import { reclaimProofs } from "./internal/reclaim";
+import { Context, Effect, Layer, Result, Schema as S } from "effect";
+import * as D from "../domain";
+import * as Core from "../internal/core";
+import { meltRecords } from "../internal/quotes";
+import * as Mints from "../mint/Mints";
+import * as P from "../ports";
+import * as Recv from "../receive/Receive";
+import * as Codec from "./codec";
 
-export class LegacyIngestReport extends Schema.Class<LegacyIngestReport>(
+export class InvalidTransferTransition extends S.TaggedError<InvalidTransferTransition>()(
+  "InvalidTransferTransition",
+  {
+    operationId: D.OperationId,
+    from: P.OperationStatus,
+    to: P.OperationStatus,
+  },
+) {}
+export class TokenTransfer extends S.Class<TokenTransfer>("TokenTransfer")({
+  id: D.OperationId,
+  kind: S.Literals(["send", "receive"]),
+  status: P.OperationStatus,
+  tokenText: D.TokenText,
+  mint: D.MintUrl,
+  unit: D.CurrencyUnit,
+  amount: D.Amount,
+  error: S.NullOr(S.String),
+  createdAt: D.UnixSeconds,
+}) {}
+export class MintBalance extends S.Class<MintBalance>("MintBalance")({
+  mint: D.MintUrl,
+  amount: D.NonNegativeAmount,
+}) {}
+export class WalletBalances extends S.Class<WalletBalances>("WalletBalances")({
+  total: D.NonNegativeAmount,
+  spendable: D.NonNegativeAmount,
+  perMint: S.Array(MintBalance),
+}) {}
+export class ImportProofDraft extends S.Class<ImportProofDraft>(
+  "ImportProofDraft",
+)({
+  mint: D.MintUrl,
+  unit: D.CurrencyUnit,
+  keysetId: D.KeysetId,
+  amount: D.Amount,
+  secret: S.NonEmptyString,
+  C: S.String.check(S.isPattern(/^(?:[0-9a-f]{2})+$/i)),
+  dleq: S.NullOr(S.String),
+  state: P.ProofState,
+  operationId: S.NullOr(D.OperationId),
+}) {}
+export class ReclaimReport extends S.Class<ReclaimReport>("ReclaimReport")({
+  reclaimedAmount: D.NonNegativeAmount,
+  reclaimedProofs: S.Array(D.ProofId),
+  spentProofs: S.Array(D.ProofId),
+  unresolvedProofs: S.Array(D.ProofId),
+}) {}
+export class LegacyTokenRow extends S.Class<LegacyTokenRow>("LegacyTokenRow")({
+  id: S.Trimmed.check(S.isNonEmpty()),
+  originalTokenText: D.TokenText,
+  tokenText: D.TokenText,
+  state: S.Literals([
+    "pending",
+    "accepted",
+    "reserved",
+    "issued",
+    "externalized",
+    "error",
+  ]),
+  error: S.NullOr(S.String),
+  createdAt: D.UnixSeconds,
+}) {}
+export class LegacyIngestReport extends S.Class<LegacyIngestReport>(
   "LegacyIngestReport",
 )({
-  /** Rows whose proofs were not yet in the inventory and are now. */
-  ingestedRows: Schema.Int,
-  proofs: Schema.Int,
+  ingestedRows: S.Int,
+  proofs: S.Int,
 }) {}
-
-const isTransfer = (operation: StoredOperation): boolean =>
-  operation.kind === "send" || operation.kind === "receive";
-
-const isForgettable = (operation: StoredOperation): boolean =>
-  isTransfer(operation) || operation.kind === "deferredReceive";
-
-/** Statuses `forget` closes, per kind. */
-const forgettableFrom = (operation: StoredOperation): ReadonlyArray<string> => {
-  switch (operation.kind) {
-    case "send":
-      return ["issued", "pending", "externalized"];
-    case "receive":
-      return ["pending", "failed"];
-    default:
-      return ["pending"];
-  }
-};
-
-const toTransfer = (operation: StoredOperation): TokenTransfer | null => {
-  if (
-    (operation.kind !== "send" && operation.kind !== "receive") ||
-    operation.tokenText === null
-  )
-    return null;
-  return new TokenTransfer({
-    id: operation.id,
-    kind: operation.kind,
-    status: operation.status,
-    tokenText: operation.tokenText,
-    mint: operation.mint,
-    unit: operation.unit,
-    amount: operation.amount,
-    error: operation.error,
-    createdAt: operation.createdAt,
-  });
-};
-
-const transfersOf = (
-  operations: ReadonlyArray<StoredOperation>,
-): ReadonlyArray<TokenTransfer> =>
-  operations.flatMap((operation) => {
-    const transfer = toTransfer(operation);
-    return transfer === null ? [] : [transfer];
-  });
-
-const balancesOf = (proofs: ReadonlyArray<StoredProof>): WalletBalances => {
-  const perMint = new Map<MintUrl, number>();
-  for (const proof of proofs) {
-    if (proof.state !== "available") continue;
-    perMint.set(proof.mint, (perMint.get(proof.mint) ?? 0) + proof.amount);
-  }
-  const amounts = [...perMint.values()];
+const isTransfer = (o: P.StoredOperation) =>
+  o.kind === "send" || o.kind === "receive";
+const isForgettable = (o: P.StoredOperation) =>
+  isTransfer(o) || o.kind === "deferredReceive";
+const forgettableFrom = (o: P.StoredOperation) =>
+  o.kind === "send"
+    ? ["issued", "pending", "externalized"]
+    : o.kind === "receive"
+      ? ["pending", "failed"]
+      : ["pending"];
+const transfersOf = (ops: ReadonlyArray<P.StoredOperation>) =>
+  ops.flatMap((o) =>
+    (o.kind !== "send" && o.kind !== "receive") || !o.tokenText
+      ? []
+      : [new TokenTransfer({ ...o, kind: o.kind, tokenText: o.tokenText })],
+  );
+const newestFirst = <T extends { readonly createdAt: number }>(
+  rows: ReadonlyArray<T>,
+) => [...rows].sort((a, b) => b.createdAt - a.createdAt);
+const balancesOf = (ps: ReadonlyArray<P.StoredProof>) => {
+  const m = new Map<D.MintUrl, number>();
+  for (const p of ps)
+    if (p.state === "available") m.set(p.mint, (m.get(p.mint) ?? 0) + p.amount);
+  const vals = [...m.values()];
   return new WalletBalances({
-    total: NonNegativeAmount.make(amounts.reduce((a, b) => a + b, 0)),
-    spendable: NonNegativeAmount.make(Math.max(0, ...amounts)),
-    perMint: [...perMint].map(
+    total: D.NonNegativeAmount.make(vals.reduce((a, b) => a + b, 0)),
+    spendable: D.NonNegativeAmount.make(Math.max(0, ...vals)),
+    perMint: [...m].map(
       ([mint, amount]) =>
-        new MintBalance({ mint, amount: NonNegativeAmount.make(amount) }),
+        new MintBalance({ mint, amount: D.NonNegativeAmount.make(amount) }),
     ),
   });
 };
-
-const isTokenAlreadySpentError = (error: string | null): boolean => {
-  if (error === null) return false;
+const isSpentJson = (err: string | null) => {
+  if (!err) return false;
   try {
-    const parsed: unknown = JSON.parse(error);
+    const p: unknown = JSON.parse(err);
     return (
-      typeof parsed === "object" &&
-      parsed !== null &&
-      Reflect.get(parsed, "_tag") === "TokenAlreadySpent"
+      typeof p === "object" &&
+      p !== null &&
+      Reflect.get(p, "_tag") === "TokenAlreadySpent"
     );
   } catch {
     return false;
   }
 };
-
-/**
- * Read model over the inventory plus the transfer transitions callers are
- * allowed to make. Every state change outside the operation verticals goes
- * through here — platforms never write states themselves.
- */
-export class Tokens extends Context.Service<Tokens>()("linkshu/Tokens", {
-  make: Effect.gen(function* () {
-    const kv = yield* KeyValueStore;
-    const proofStore = yield* ProofStore;
-    const operationStore = yield* OperationStore;
-    const instances = yield* WalletInstances;
-    const inspector = yield* Inspector.orNoop;
-    const ctx = { proofStore, operationStore, inspector };
-    const receiveContext: ReceiveContext = { ...ctx, kv, instances };
-    const melts = meltRecords({ kv, operationStore, inspector });
-    const reclaim = (ids: ReadonlyArray<ProofId>) =>
-      reclaimProofs(receiveContext, ids);
-
-    const newestFirst = <T extends { readonly createdAt: number }>(
-      rows: ReadonlyArray<T>,
-    ): ReadonlyArray<T> => [...rows].sort((a, b) => b.createdAt - a.createdAt);
-
-    /** The working set: every proof not yet `spent`, newest first. */
-    const unspentProofs: Effect.Effect<ReadonlyArray<StoredProof>> = Effect.map(
-      proofStore.loadUnspent,
-      newestFirst,
+export const reclaimProofs = (
+  ctx: Recv.ReceiveContext,
+  ids: ReadonlyArray<D.ProofId>,
+) =>
+  Effect.gen(function* () {
+    const sel = new Set(ids);
+    const cands = (yield* ctx.proofStore.loadUnspent).filter((p) =>
+      sel.has(p.id),
     );
-
-    /** The proofs linked to the operation, any state, newest first. */
-    const proofsOf = (
-      operationId: OperationId,
-    ): Effect.Effect<ReadonlyArray<StoredProof>> =>
-      Effect.map(proofStore.findByOperation(operationId), newestFirst);
-
-    /** Every stored operation, newest first. */
-    const operations: Effect.Effect<ReadonlyArray<StoredOperation>> =
-      Effect.map(operationStore.loadAll, newestFirst);
-
-    /** Tokens that crossed the wallet boundary as text, newest first. */
-    const transfers: Effect.Effect<ReadonlyArray<TokenTransfer>> = Effect.map(
-      operations,
-      transfersOf,
-    );
-
-    const balances: Effect.Effect<WalletBalances> = Effect.map(
-      proofStore.loadUnspent,
-      balancesOf,
-    );
-
-    /** `unspentProofs`, `operations`, `balances` and `transfers` from one read of each store. */
-    const snapshot = Effect.map(
-      Effect.all([proofStore.loadUnspent, operations]),
-      ([unspent, operations]) => ({
-        unspentProofs: newestFirst(unspent),
-        operations,
-        balances: balancesOf(unspent),
-        transfers: transfersOf(operations),
-      }),
-    );
-
-    const requireTransfer = (
-      operationId: OperationId,
-      accepts: (operation: StoredOperation) => boolean = isTransfer,
-    ): Effect.Effect<StoredOperation, OperationNotFound> =>
-      Effect.flatMap(operationStore.loadAll, (rows) => {
-        const operation = rows.find(
-          (candidate) => candidate.id === operationId && accepts(candidate),
-        );
-        return operation === undefined
-          ? Effect.fail(new OperationNotFound({ operationId }))
-          : Effect.succeed(operation);
-      });
-
-    /**
-     * One transition of a `send` transfer: the status moves when legal, and
-     * its handed-out proofs follow when `proofState` is given.
-     */
-    const transitionSend = (
-      operationId: OperationId,
-      from: ReadonlyArray<OperationStatus>,
-      to: OperationStatus,
-      operation: string,
-      proofState?: ProofState,
-    ): Effect.Effect<void, OperationNotFound | InvalidTransferTransition> =>
-      Effect.gen(function* () {
-        const transfer = yield* requireTransfer(operationId);
-        if (transfer.kind !== "send" || !from.includes(transfer.status)) {
-          return yield* new InvalidTransferTransition({
-            operationId,
-            from: transfer.status,
-            to,
+    const groups = new Map<string, P.StoredProof[]>();
+    for (const p of cands) {
+      if (p.state === "held") continue;
+      const k = `${p.mint}|${p.unit}`;
+      groups.set(k, [...(groups.get(k) ?? []), p]);
+    }
+    const reclaimed = new Set<D.ProofId>();
+    const spent = new Set<D.ProofId>();
+    let amount = 0;
+    for (const g of groups.values()) {
+      const first = g[0];
+      if (!first) continue;
+      const res = yield* Effect.result(
+        Effect.gen(function* () {
+          const w = yield* ctx.instances.get(first.mint, first.unit);
+          const ps = g.map(Core.toDomainProof);
+          const st = yield* Core.checkProofStates(w, first.mint, ps);
+          const spentSet = Core.spentSecrets(ps, st);
+          const already = g.filter((p) => spentSet.has(p.secret));
+          yield* Core.setProofState(ctx, already, "spent", "reclaim");
+          already.forEach((p) => spent.add(p.id));
+          const unspent = Core.unspentProofs(ps, st);
+          if (unspent.length === 0) return 0;
+          const enc = Codec.encodeProofs({
+            mint: first.mint,
+            unit: first.unit,
+            memo: null,
+            proofs: unspent,
           });
-        }
-        if (proofState !== undefined) {
-          const held = (yield* proofsOf(transfer.id)).filter(
-            (proof) => proof.state !== "spent",
+          if (!enc)
+            return yield* Mints.mintRejected(
+              first.mint,
+              "stored proofs could not be encoded for reclaim",
+            );
+          const acc = yield* Recv.acceptAtMint(
+            ctx,
+            w,
+            { ...enc, mint: first.mint, unit: first.unit, memo: null },
+            "reclaim",
           );
-          yield* setProofState(ctx, held, proofState, operation);
-        }
-        yield* patchOperation(ctx, transfer, { status: to }, operation);
-      }).pipe(
-        inspectOperation(inspector, `tokens.${operation}`, { operationId }),
+          const secs = new Set(unspent.map((p) => p.secret));
+          const ret = g.filter((p) => secs.has(p.secret));
+          yield* Core.setProofState(ctx, ret, "spent", "reclaim");
+          ret.forEach((p) => reclaimed.add(p.id));
+          return acc.amount;
+        }).pipe(
+          Core.inspectOperation(ctx.inspector, "tokens.reclaimMint", {
+            mint: first.mint,
+            proofIds: g.map((p) => p.id),
+            operations: g.map((p) => ({ operationId: p.operationId })),
+          }),
+        ),
       );
-
-    /** `pending` → `issued`: a messenger token was shown as a QR after all. */
-    const markIssued = (operationId: OperationId) =>
-      transitionSend(operationId, ["pending"], "issued", "markIssued");
-
-    /** `issued` | `pending` → `externalized`: the token left the app entirely. */
-    const markExternalized = (operationId: OperationId) =>
+      if (Result.isSuccess(res)) amount += res.success;
+    }
+    const touched = new Set(
+      cands
+        .filter((p) => reclaimed.has(p.id) || spent.has(p.id))
+        .map((p) => p.operationId),
+    );
+    for (const op of yield* ctx.operationStore.loadAll) {
+      if (op.kind !== "send" || !touched.has(op.id)) continue;
+      const linked = yield* ctx.proofStore.findByOperation(op.id);
+      if (linked.every((p) => p.state === "spent"))
+        yield* Core.patchOperation(
+          ctx,
+          op,
+          {
+            status: linked.some((p) => reclaimed.has(p.id))
+              ? "returned"
+              : "done",
+            error: null,
+          },
+          "reclaim",
+        );
+    }
+    return new ReclaimReport({
+      reclaimedAmount: D.NonNegativeAmount.make(amount),
+      reclaimedProofs: [...reclaimed],
+      spentProofs: [...spent],
+      unresolvedProofs: cands
+        .filter((p) => !reclaimed.has(p.id) && !spent.has(p.id))
+        .map((p) => p.id),
+    });
+  }).pipe(
+    Core.inspectOperation(ctx.inspector, "tokens.reclaim", { proofIds: ids }),
+  );
+const makeTokens = Effect.gen(function* () {
+  const ctx = yield* Mints.walletDeps;
+  const { kv, proofStore, operationStore, instances, inspector } = ctx;
+  const melts = meltRecords(ctx);
+  const operations = Effect.map(operationStore.loadAll, newestFirst);
+  const proofsOf = (id: D.OperationId) =>
+    Effect.map(proofStore.findByOperation(id), newestFirst);
+  const requireOp = (
+    operationId: D.OperationId,
+    accepts: (op: P.StoredOperation) => boolean = isTransfer,
+  ) =>
+    Effect.flatMap(operationStore.loadAll, (rows) => {
+      const op = rows.find((c) => c.id === operationId && accepts(c));
+      return op
+        ? Effect.succeed(op)
+        : Effect.fail(new D.OperationNotFound({ operationId }));
+    });
+  const transitionSend = (
+    operationId: D.OperationId,
+    from: ReadonlyArray<P.OperationStatus>,
+    to: P.OperationStatus,
+    opName: string,
+    proofState?: P.ProofState,
+  ): Effect.Effect<void, D.OperationNotFound | InvalidTransferTransition> =>
+    Effect.gen(function* () {
+      const t = yield* requireOp(operationId);
+      if (t.kind !== "send" || !from.includes(t.status))
+        return yield* new InvalidTransferTransition({
+          operationId,
+          from: t.status,
+          to,
+        });
+      if (proofState)
+        yield* Core.setProofState(
+          ctx,
+          (yield* proofsOf(t.id)).filter((p) => p.state !== "spent"),
+          proofState,
+          opName,
+        );
+      yield* Core.patchOperation(ctx, t, { status: to }, opName);
+    }).pipe(
+      Core.inspectOperation(inspector, `tokens.${opName}`, { operationId }),
+    );
+  const close = (op: P.StoredOperation) =>
+    forgettableFrom(op).includes(op.status)
+      ? Core.patchOperation(ctx, op, { status: "done" }, "forget")
+      : new InvalidTransferTransition({
+          operationId: op.id,
+          from: op.status,
+          to: "done",
+        });
+  const decodeStored = (
+    text: string,
+  ): Effect.Effect<Codec.DecodedToken | null> =>
+    Effect.gen(function* () {
+      const dec = Codec.decodeTokenText(text);
+      if (dec) return dec;
+      const p = Codec.parseTokenText(text);
+      if (!p?.mint) return null;
+      const w = yield* Effect.option(instances.get(p.mint, p.unit ?? Core.sat));
+      return w._tag === "None"
+        ? null
+        : Codec.decodeTokenText(
+            text,
+            w.value.keyChain.getKeysets().map((k) => k.id),
+          );
+    });
+  return {
+    unspentProofs: Effect.map(proofStore.loadUnspent, newestFirst),
+    proofsOf,
+    operations,
+    transfers: Effect.map(operations, transfersOf),
+    balances: Effect.map(proofStore.loadUnspent, balancesOf),
+    snapshot: Effect.map(
+      Effect.all([proofStore.loadUnspent, operations]),
+      ([u, ops]) => ({
+        unspentProofs: newestFirst(u),
+        operations: ops,
+        balances: balancesOf(u),
+        transfers: transfersOf(ops),
+      }),
+    ),
+    markIssued: (id: D.OperationId) =>
+      transitionSend(id, ["pending"], "issued", "markIssued"),
+    markExternalized: (id: D.OperationId) =>
       transitionSend(
-        operationId,
+        id,
         ["issued", "pending"],
         "externalized",
         "markExternalized",
         "externalized",
-      );
-
-    const close = (
-      operation: StoredOperation,
-    ): Effect.Effect<void, InvalidTransferTransition> =>
-      forgettableFrom(operation).includes(operation.status)
-        ? patchOperation(ctx, operation, { status: "done" }, "forget")
-        : new InvalidTransferTransition({
-            operationId: operation.id,
-            from: operation.status,
-            to: "done",
-          });
-
-    /**
-     * Closes a transfer the caller has nothing left to do about: a `send`
-     * whose token verifiably reached its recipient, a `receive` that failed
-     * for good, or a pending `deferredReceive` the user gives up on. Not a
-     * refund — handed-out proofs stay handed out and are still reported
-     * spent once the recipient claims them, and a discarded deferral's token
-     * is gone unless its text is kept elsewhere.
-     */
-    const forget = (
-      operationId: OperationId,
+      ),
+    forget: (
+      operationId: D.OperationId,
     ): Effect.Effect<
       void,
-      OperationNotFound | InvalidTransferTransition | CounterLockTimeout
+      D.OperationNotFound | InvalidTransferTransition | D.CounterLockTimeout
     > =>
-      Effect.flatMap(
-        requireTransfer(operationId, isForgettable),
-        (operation) =>
-          operation.kind === "deferredReceive"
-            ? // Reread under the lease: a receive may have taken it over since.
-              Effect.flatMap(
-                requireTransfer(operationId, isForgettable),
-                close,
-              ).pipe(withReceiveLock(kv, operation))
-            : close(operation),
-      ).pipe(inspectOperation(inspector, "tokens.forget", { operationId }));
-
-    /**
-     * Bring a transfer's funds back: a handed-out `send` is re-received so
-     * the encoding somebody else may hold dies at the mint; a failed or
-     * interrupted `receive` is retried. See `receiveReplaced`.
-     */
-    const returnToWallet = (
-      operationId: OperationId,
-      options: ReceiveUnlockOptions = {},
+      Effect.flatMap(requireOp(operationId, isForgettable), (op) =>
+        op.kind === "deferredReceive"
+          ? Effect.flatMap(requireOp(operationId, isForgettable), close).pipe(
+              Recv.withReceiveLock(kv, op),
+            )
+          : close(op),
+      ).pipe(
+        Core.inspectOperation(inspector, "tokens.forget", { operationId }),
+      ),
+    returnToWallet: (
+      operationId: D.OperationId,
+      opts: Recv.ReceiveUnlockOptions = {},
     ): Effect.Effect<
-      ReceiveReceipt,
-      ReceiveError | OperationNotFound | InvalidTransferTransition
+      Recv.ReceiveReceipt,
+      Recv.ReceiveError | D.OperationNotFound | InvalidTransferTransition
     > =>
       Effect.gen(function* () {
-        const transfer = yield* requireTransfer(operationId);
-        const returnable =
-          transfer.kind === "send"
-            ? ["issued", "pending", "externalized"]
-            : ["pending", "failed"];
-        if (
-          !returnable.includes(transfer.status) ||
-          transfer.tokenText === null
-        ) {
+        const t = yield* requireOp(operationId);
+        if (!forgettableFrom(t).includes(t.status) || !t.tokenText)
           return yield* new InvalidTransferTransition({
             operationId,
-            from: transfer.status,
-            to: transfer.kind === "send" ? "returned" : "done",
+            from: t.status,
+            to: t.kind === "send" ? "returned" : "done",
           });
-        }
-        return yield* receiveReplaced(
-          { ...receiveContext, unlockingKey: options.unlockingKey ?? null },
-          transfer.tokenText,
-          { operation: transfer, reason: "returnToWallet" },
+        return yield* Recv.receiveReplaced(
+          { ...ctx, unlockingKey: opts.unlockingKey ?? null },
+          t.tokenText,
+          { operation: t, reason: "returnToWallet" },
         );
       }).pipe(
-        inspectOperationWith(
+        Core.inspectOperationWith(
           inspector,
           "tokens.returnToWallet",
           { operationId },
-          redactReceipt,
+          Core.redactReceipt,
         ),
-      );
-
-    /**
-     * Restores proofs from a backup exactly as it states them. Secrets the
-     * inventory already holds are skipped, so a backup imported twice adds
-     * nothing. Returns how many proofs were added.
-     */
-    const importProofs = (
-      drafts: ReadonlyArray<ImportProofDraft>,
-    ): Effect.Effect<number> =>
+      ),
+    reclaim: (ids: ReadonlyArray<D.ProofId>) => reclaimProofs(ctx, ids),
+    importProofs: (drafts: ReadonlyArray<ImportProofDraft>) =>
       Effect.gen(function* () {
-        const known = yield* knownSecretsOf(proofStore, drafts);
-        const fresh = drafts
-          .filter((draft) => !known.has(draft.secret))
-          .map((draft) => new NewProof({ ...draft }));
-        yield* insertProofs(ctx, fresh, "import");
+        const fresh = (yield* Core.filterUnknown(proofStore, drafts)).map(
+          (d) => new P.NewProof({ ...d }),
+        );
+        yield* Core.insertProofs(ctx, fresh, "import");
         return fresh.length;
       }).pipe(
-        inspectOperation(inspector, "tokens.importProofs", {
+        Core.inspectOperation(inspector, "tokens.importProofs", {
           count: drafts.length,
         }),
-      );
-
-    /** Restores an operation from a backup; an existing one is replaced. */
-    const importOperation = (draft: NewOperation): Effect.Effect<OperationId> =>
-      Effect.map(
-        insertOperation(ctx, draft, "import"),
-        (stored) => stored.id,
-      ).pipe(
-        inspectOperation(inspector, "tokens.importOperation", {
+      ),
+    importOperation: (draft: P.NewOperation) =>
+      Effect.map(Core.insertOperation(ctx, draft, "import"), (s) => s.id).pipe(
+        Core.inspectOperation(inspector, "tokens.importOperation", {
           kind: draft.kind,
         }),
-      );
-
-    /** Decodes stored token text, loading the mint's keysets only when needed. */
-    const decodeStored = (text: string): Effect.Effect<DecodedToken | null> =>
-      Effect.gen(function* () {
-        const decoded = decodeTokenText(text);
-        if (decoded !== null) return decoded;
-        const parsed = parseTokenText(text);
-        if (parsed === null || parsed.mint === null) return null;
-        const wallet = yield* Effect.option(
-          instances.get(parsed.mint, parsed.unit ?? sat),
-        );
-        if (wallet._tag === "None") return null;
-        return decodeTokenText(
-          text,
-          wallet.value.keyChain.getKeysets().map((keyset) => keyset.id),
-        );
-      });
-
-    /**
-     * Stores a token's proofs as `available` without re-signing them at the
-     * mint. Only for a wallet that exists to spend one token it already
-     * trusts (the site's redemption page); anything received from someone
-     * else goes through `Receive`, or the sender keeps a spendable copy.
-     * Secrets already stored are skipped. Returns the amount added.
-     */
-    const adoptToken = (
+      ),
+    adoptToken: (
       text: string,
-    ): Effect.Effect<NonNegativeAmount, TokenParseFailed> =>
+    ): Effect.Effect<D.NonNegativeAmount, D.TokenParseFailed> =>
       Effect.gen(function* () {
-        const parsed = yield* parseReceivable(text);
-        const decoded = yield* decodeStored(parsed.tokenText);
-        if (decoded === null) {
-          return yield* new TokenParseFailed({
+        const dec = yield* decodeStored(
+          (yield* Recv.parseReceivable(text)).tokenText,
+        );
+        if (!dec)
+          return yield* new D.TokenParseFailed({
             reason: "undecodable",
             detail: "token proofs could not be decoded",
           });
-        }
-        const known = yield* knownSecretsOf(proofStore, decoded.proofs);
-        const fresh = decoded.proofs.filter(
-          (proof) => !known.has(proof.secret),
-        );
-        yield* insertProofs(
+        const fresh = yield* Core.filterUnknown(proofStore, dec.proofs);
+        yield* Core.insertProofs(
           ctx,
-          domainToNewProofs(
-            fresh,
-            decoded.mint,
-            decoded.unit,
-            "available",
-            null,
-          ),
+          Core.domainToNewProofs(fresh, dec.mint, dec.unit, "available", null),
           "adopt",
         );
-        return NonNegativeAmount.make(totalAmount(fresh));
-      }).pipe(
-        // Params stay empty: the only input is token text (proof secrets).
-        inspectOperation(inspector, "tokens.adoptToken", {}),
-      );
-
-    /**
-     * Carries rows of the previous storage model into the inventory. A row
-     * is ingested when any of its proofs is not yet stored; `pending` rows
-     * are skipped, `accepted` becomes `available`, `reserved` is `held` by
-     * the pending melt already holding part of the row, else by the one
-     * whose inputs sum to the row (`available` when no melt matches),
-     * `issued`/`externalized` become a `send` transfer with
-     * handed-out proofs, and `error` is `spent` only when the recorded error
-     * says so — everything else is `available` for the next mint check to
-     * decide. A `reserved` row's proofs that older releases stored `held` by
-     * no operation are sorted the same way. Never drops funds; safe to run
-     * on every load and on every device, because ids derive from secrets.
-     */
-    const ingestLegacyRows = (
-      rows: ReadonlyArray<LegacyTokenRow>,
-    ): Effect.Effect<LegacyIngestReport> =>
+        return D.NonNegativeAmount.make(Core.totalAmount(fresh));
+      }).pipe(Core.inspectOperation(inspector, "tokens.adoptToken", {})),
+    ingestLegacyRows: (rows: ReadonlyArray<LegacyTokenRow>) =>
       Effect.gen(function* () {
         const stored = yield* proofStore.loadUnspent;
         const heldByNone = new Map(
           stored
-            .filter(
-              (proof) => proof.state === "held" && proof.operationId === null,
-            )
-            .map((proof) => [proof.secret, proof]),
+            .filter((p) => p.state === "held" && !p.operationId)
+            .map((p) => [p.secret, p]),
         );
         const pendingMelts = yield* melts.readAll;
         const holderOf = new Map(
           stored
-            .filter((proof) => proof.state === "held")
-            .map((proof) => [proof.secret, proof.operationId]),
+            .filter((p) => p.state === "held")
+            .map((p) => [p.secret, p.operationId]),
         );
-        const linkedMelts = new Set(holderOf.values());
-        let ingestedRows = 0;
-        let proofCount = 0;
+        const linked = new Set(holderOf.values());
+        let [ingestedRows, proofs] = [0, 0];
         for (const row of rows) {
           if (row.state === "pending") continue;
-          const decoded = yield* decodeStored(row.tokenText);
-          if (decoded === null) continue;
-          const known = yield* knownSecretsOf(proofStore, decoded.proofs);
-          const fresh = decoded.proofs.filter(
-            (proof) => !known.has(proof.secret),
-          );
+          const dec = yield* decodeStored(row.tokenText);
+          if (!dec) continue;
+          const fresh = yield* Core.filterUnknown(proofStore, dec.proofs);
           const stranded =
             row.state === "reserved"
-              ? decoded.proofs.flatMap(
-                  (proof) => heldByNone.get(proof.secret) ?? [],
-                )
+              ? dec.proofs.flatMap((p) => heldByNone.get(p.secret) ?? [])
               : [];
           if (fresh.length === 0 && stranded.length === 0) continue;
-          for (const proof of stranded) heldByNone.delete(proof.secret);
-
-          let state: ProofState = "available";
-          let operationId: OperationId | null = null;
+          stranded.forEach((p) => heldByNone.delete(p.secret));
+          let state: P.ProofState = "available";
+          let opId: D.OperationId | null = null;
           if (row.state === "reserved") {
-            const total = totalAmount(decoded.proofs);
-            const rowHolders = new Set(
-              decoded.proofs.map((proof) => holderOf.get(proof.secret)),
+            const total = Core.totalAmount(dec.proofs);
+            const holders = new Set(
+              dec.proofs.map((p) => holderOf.get(p.secret)),
             );
-            const melt =
-              pendingMelts.find((candidate) => rowHolders.has(candidate.id)) ??
+            const m =
+              pendingMelts.find((c) => holders.has(c.id)) ??
               pendingMelts.find(
-                (candidate) =>
-                  candidate.mint === decoded.mint &&
-                  candidate.inputsTotal === total &&
-                  !linkedMelts.has(candidate.id),
+                (c) =>
+                  c.mint === dec.mint &&
+                  c.inputsTotal === total &&
+                  !linked.has(c.id),
               );
-            if (melt !== undefined) {
+            if (m) {
               state = "held";
-              operationId = melt.id;
-              linkedMelts.add(melt.id);
+              opId = m.id;
+              linked.add(m.id);
             }
           } else if (row.state === "issued" || row.state === "externalized") {
             state = row.state === "issued" ? "handedOut" : "externalized";
-            const transfer = yield* insertOperation(
+            opId = (yield* Core.insertOperation(
               ctx,
-              new NewOperation({
+              Core.makeNewOperation({
                 kind: "send",
                 status: row.state,
-                mint: decoded.mint,
-                unit: decoded.unit,
-                keysetId: null,
-                amount: Amount.make(totalAmount(decoded.proofs)),
-                feeReserve: null,
-                inputsTotal: null,
-                quoteId: null,
-                invoice: null,
-                sourceMint: null,
-                counter: null,
-                locked: null,
-                expiresAt: null,
+                mint: dec.mint,
+                unit: dec.unit,
+                amount: D.Amount.make(Core.totalAmount(dec.proofs)),
                 createdAt: row.createdAt,
                 tokenText: row.tokenText,
-                error: null,
               }),
               "legacy-ingest",
-            );
-            operationId = transfer.id;
-          } else if (
-            row.state === "error" &&
-            isTokenAlreadySpentError(row.error)
-          ) {
+            )).id;
+          } else if (row.state === "error" && isSpentJson(row.error))
             state = "spent";
-          }
-          yield* bookProofs(
+          yield* Core.bookProofs(
             ctx,
             [
               {
-                proofs: domainToNewProofs(
+                proofs: Core.domainToNewProofs(
                   fresh,
-                  decoded.mint,
-                  decoded.unit,
+                  dec.mint,
+                  dec.unit,
                   state,
-                  operationId,
+                  opId,
                 ),
                 reason: "legacy-ingest",
               },
             ],
-            [{ proofs: stranded, state, reason: "legacy-ingest", operationId }],
+            [
+              {
+                proofs: stranded,
+                state,
+                reason: "legacy-ingest",
+                operationId: opId,
+              },
+            ],
           );
           ingestedRows += fresh.length > 0 ? 1 : 0;
-          proofCount += fresh.length;
+          proofs += fresh.length;
         }
-        return new LegacyIngestReport({ ingestedRows, proofs: proofCount });
+        return new LegacyIngestReport({ ingestedRows, proofs });
       }).pipe(
-        inspectOperation(inspector, "tokens.ingestLegacyRows", {
+        Core.inspectOperation(inspector, "tokens.ingestLegacyRows", {
           rows: rows.length,
         }),
-      );
-
-    return {
-      unspentProofs,
-      proofsOf,
-      operations,
-      transfers,
-      balances,
-      snapshot,
-      markIssued,
-      markExternalized,
-      forget,
-      returnToWallet,
-      reclaim,
-      importProofs,
-      importOperation,
-      adoptToken,
-      ingestLegacyRows,
-    } as const;
-  }),
+      ),
+  } as const;
+});
+/** Inventory read model and caller-initiated transfer state transitions. */
+export class Tokens extends Context.Service<Tokens>()("linkshu/Tokens", {
+  make: makeTokens,
 }) {
   static readonly layerWithoutDependencies = Layer.effect(this, this.make);
   static readonly layer = this.layerWithoutDependencies.pipe(
-    Layer.provide(WalletInstances.layer),
+    Layer.provide(Mints.WalletInstances.layer),
   );
 }
