@@ -114,6 +114,8 @@ export class NewOperation extends Schema.Class<NewOperation>("NewOperation")(
 ) {}
 
 export interface OperationPatch {
+  /** Sync stores keep this marker across attempts. Only a successful receive sets it. */
+  readonly receivedAt?: UnixSeconds;
   readonly status?: OperationStatus;
   readonly keysetId?: KeysetId;
   readonly counter?: number;

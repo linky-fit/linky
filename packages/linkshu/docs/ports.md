@@ -92,11 +92,13 @@ The platform never decides states. Do not default, normalize, or "fix" a state o
 
 The same shape for operations, read whole through `loadAll`, with the same read-after-write requirement.
 
-`operationKeyOf` is the natural key: a quote operation is `kind|mint|quoteId`, even a `melt` that carries its envelope's token text; any other operation with token text (a transfer, a `deferredReceive` or an `envelope`) is `kind|tokenText`. Hash it with `deriveStoreId` (or your own scheme); the key contains token text, so it must not become the id as is. Inserting an existing key replaces every field of that row. Inputs are never stored on the operation: they are the proofs whose `operationId` points at it. `StoredOperation.tokenText` carries proof secrets.
+`operationKeyOf` is the natural key: a quote operation is `kind|mint|quoteId`, even a `melt` that carries its envelope's token text; any other operation with token text (a transfer, a `deferredReceive` or an `envelope`) is `kind|tokenText`. Hash it with `deriveStoreId` (or your own scheme); the key contains token text, so it must not become the id as is. Inserting an existing key replaces the operation fields. Inputs are never stored on the operation: they are the proofs whose `operationId` points at it. `StoredOperation.tokenText` carries proof secrets.
 
 Persist the optional `counterAfterSwap` on insert when present. It lets another device pick up after a send or envelope funding swap. Keep it separate from `counter`, which a later attempt to return the token needs. Older rows and adapters that omit the hint still work.
 
-`applyOperationPatch` is exported for `update`.
+A store that syncs between devices should persist `OperationPatch.receivedAt` separately from the replaceable fields. Only a successful receive or its recovery supplies it. Preserve it across inserts, patches and sync. If any copy of a receive has the marker, return that receive from `loadAll` with status `done` and no error. Never infer the marker from `done`, since `Tokens.forget` also closes an unsuccessful receive.
+
+Single-device stores can use `applyOperationPatch` for `update`. They need no sync marker.
 
 ## `CashuSeed`
 

@@ -408,6 +408,8 @@ export interface ShardStoreOptions<
   R extends ScopeRegistry<keyof S & string>,
 > {
   readonly db: ShardDb<S>;
+  /** A stale copy must not clear a marker another device wrote in the destination shard. */
+  readonly omitNullOnCopy?: (table: string, column: string) => boolean;
   readonly appOwner: AppOwner;
   readonly scopes: R;
   readonly retention?: ShardRetention;
@@ -434,15 +436,6 @@ const SYSTEM_COLUMNS = new Set([
   "updatedAt",
   "isDeleted",
 ]);
-
-/** The row without Evolu's system columns: what a copy into another shard writes. */
-const columnsOf = (row: Row<Columns>): Columns => {
-  const out: Record<string, unknown> & { id: string } = { id: row.id };
-  for (const column in row) {
-    if (!SYSTEM_COLUMNS.has(column)) out[column] = row[column];
-  }
-  return out;
-};
 
 /** The column-value bytes a copy adds to a shard's history, as `ownerUsage` counts them. */
 const rowBytes = (row: Row<Columns>): number => {
@@ -996,6 +989,18 @@ export const createShardStore = <
   ): Effect.Effect<void, ShardDbError> =>
     db.mutate([{ kind: "upsert", table, owner, row }]);
 
+  /** The row without Evolu's system columns: what a copy into another shard writes. */
+  const columnsOf = (table: string, row: Row<Columns>): Columns => {
+    const out: Record<string, unknown> & { id: string } = { id: row.id };
+    for (const column in row) {
+      if (SYSTEM_COLUMNS.has(column)) continue;
+      if (row[column] === null && options.omitNullOnCopy?.(table, column))
+        continue;
+      out[column] = row[column];
+    }
+    return out;
+  };
+
   const upsertRows = (
     table: string,
     owner: Owner,
@@ -1008,7 +1013,7 @@ export const createShardStore = <
             kind: "upsert",
             table,
             owner,
-            row: columnsOf(row),
+            row: columnsOf(table, row),
           })),
         );
 
@@ -1039,7 +1044,7 @@ export const createShardStore = <
         kind: "upsert",
         table,
         owner: active,
-        row: { ...columnsOf(current), ...patch, id },
+        row: { ...columnsOf(table, current), ...patch, id },
       },
       {
         kind: "update",

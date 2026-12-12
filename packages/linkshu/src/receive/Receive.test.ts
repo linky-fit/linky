@@ -189,7 +189,9 @@ describe("Receive.receive", () => {
     const { wallet, receiveCounters } = makeWallet({
       receive: () => Promise.resolve(receivedProofs),
     });
-    const { run, events } = makeHarness(wallet);
+    const operationStore = makeInMemoryOperationStore();
+    const update = vi.spyOn(operationStore, "update");
+    const { run, events } = makeHarness(wallet, { operationStore });
 
     const exit = await run(receiveAndInspect(sourceToken));
     assert(Exit.isSuccess(exit));
@@ -212,6 +214,11 @@ describe("Receive.receive", () => {
       amount: 6,
       tokenText: sourceToken,
       error: null,
+    });
+    expect(update).toHaveBeenCalledWith(transfer?.id, {
+      status: "done",
+      error: null,
+      receivedAt: expect.any(Number),
     });
     expect(receipt.success.operationId).toBe(transfer?.id);
 
@@ -819,7 +826,9 @@ describe("Receive.receive of an unfinished receive", () => {
         return answerProofStates(sourceSpent)(proofs);
       },
     });
-    const { run } = makeHarness(wallet);
+    const operationStore = makeInMemoryOperationStore();
+    const update = vi.spyOn(operationStore, "update");
+    const { run } = makeHarness(wallet, { operationStore });
 
     const exit = await run(
       Effect.gen(function* () {
@@ -844,6 +853,11 @@ describe("Receive.receive of an unfinished receive", () => {
     expect(operations).toEqual([
       expect.objectContaining({ id: transfer.id, status: "done" }),
     ]);
+    expect(update).toHaveBeenCalledWith(transfer.id, {
+      status: "done",
+      error: null,
+      receivedAt: expect.any(Number),
+    });
     expect(counter).toBe("3");
   });
 
