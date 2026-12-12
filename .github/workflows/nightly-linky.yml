@@ -1,0 +1,133 @@
+name: Nightly · linky
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+
+jobs:
+  export:
+    if: >-
+      vars.LINKY_NIGHTLY_OTA == 'true' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_sha == github.sha
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.export.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: |
+          bun install --frozen-lockfile
+          bun install --global eas-cli@28.2.0
+          bun pm bin -g >> "$GITHUB_PATH"
+
+      - name: Export compatible store runtimes
+        id: export
+        working-directory: apps/linky
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          # Keep the embedded commit stable across unrelated pushes so xprem can deduplicate the export.
+          GIT_COMMIT_SHA=$(git log -1 --format=%H -- app assets src index.ts app.config.ts metro.config.cjs \
+            package.json CHANGELOG.md ../../packages ../../patches ../../bun.lock ../../package.json \
+            ':!*.test.*' ':!../../packages/**/*.md' ':!**/test/**')
+          export GIT_COMMIT_SHA
+          eas env:exec production --non-interactive 'bash scripts/export-nightly.sh'
+
+      - uses: actions/upload-artifact@v7
+        if: steps.export.outputs.targets != '[]'
+        with:
+          name: nightly-exports
+          path: apps/linky/dist/nightly
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: export
+    if: needs.export.outputs.targets != '[]'
+    environment: nightly-ota
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.export.outputs.targets) }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: nightly-linky-${{ matrix.platform }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/ota/
+            /apps/linky/certs/certificate.pem
+
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: kaladivo/xprem
+          ref: 1776535a25912c872dfb565b3e870dca78e90bfe
+          persist-credentials: false
+          path: xprem
+          sparse-checkout: apps/eoas
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Prepare and test the publisher without app dependencies
+        working-directory: xprem/apps/eoas
+        run: |
+          bun install --production --ignore-scripts --frozen-lockfile
+          cp "$GITHUB_WORKSPACE"/.github/ota/*.ts .
+          bun test ./publish.test.ts
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: nightly-exports
+          path: exports
+
+      - name: Check main again after waiting for the publisher
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$current" == "$RELEASE_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping superseded commit $RELEASE_SHA" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Sign and publish to nightly
+        if: steps.head.outputs.current == 'true'
+        working-directory: xprem/apps/eoas
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          RUNTIME: ${{ matrix.runtime }}
+          EOO_TOKEN: ${{ secrets.EOO_TOKEN }}
+          OTA_SIGNING_KEY: ${{ secrets.OTA_SIGNING_KEY }}
+        run: |
+          bun --no-env-file publish.ts "$PLATFORM" "$RUNTIME" \
+            "$GITHUB_WORKSPACE/exports/$PLATFORM" "$GITHUB_WORKSPACE/apps/linky/certs/certificate.pem"

@@ -2,16 +2,17 @@
 
 How each Linky and Fazole target ships, what you do for it, and how to recover when a run fails.
 
-| Target                                                                | Ships                                  | You do                              |
-| --------------------------------------------------------------------- | -------------------------------------- | ----------------------------------- |
-| Nightly `nightly.app.linky.fit`                                       | every push to `main`                   | nothing                             |
-| Fazole nightly                                                        | every push to `main`                   | nothing                             |
-| Linky app: `app.linky.fit`, macOS DMG                                 | a new version merged to `main`         | [release PR](#linky-app)            |
-| Fazole app                                                            | a new version merged to `main`         | [release PR](#fazole-app)           |
-| Linky phone app over the air                                          | a manual run                           | [`bun run ota`](#phone-app-updates) |
-| Site `linky.fit`, site `fazole.fit`                                   | every push to `main`, after its checks | nothing                             |
-| Push server `push.linky.fit`                                          | a manual run                           | [run Release · push](#push-server)  |
-| npm `@linky-fit/linkshu`, `@linky-fit/linkstr`, `@linky-fit/linkauth` | a `packages-v*` tag                    | [version PR and tag](#npm-packages) |
+| Target                                                                | Ships                                  | You do                                |
+| --------------------------------------------------------------------- | -------------------------------------- | ------------------------------------- |
+| Nightly `nightly.app.linky.fit`                                       | every push to `main`                   | nothing                               |
+| Fazole nightly                                                        | every push to `main`                   | nothing                               |
+| Linky app: `app.linky.fit`, macOS DMG                                 | a new version merged to `main`         | [release PR](#linky-app)              |
+| Fazole app                                                            | a new version merged to `main`         | [release PR](#fazole-app)             |
+| Linky phone nightly OTA                                               | compatible pushes to `main` after CI   | [enable once](#nightly-phone-updates) |
+| Linky phone manual OTA                                                | a manual run                           | [`bun run ota`](#phone-app-updates)   |
+| Site `linky.fit`, site `fazole.fit`                                   | every push to `main`, after its checks | nothing                               |
+| Push server `push.linky.fit`                                          | a manual run                           | [run Release · push](#push-server)    |
+| npm `@linky-fit/linkshu`, `@linky-fit/linkstr`, `@linky-fit/linkauth` | a `packages-v*` tag                    | [version PR and tag](#npm-packages)   |
 
 The desktop shell loads `app.linky.fit`, so it follows the Linky app release.
 
@@ -29,7 +30,7 @@ No workflow clicks through the apps the way a user does. Before a Linky or Fazol
 
 One release ships the web app to `app.linky.fit` and the macOS DMG. Versions are CalVer `YY.M.MICRO`; MICRO restarts at 1 each month.
 
-No release builds the Android or iOS app. Google Play and Zapstore keep the last Android build of the Capacitor shell (`fit.linky.app`) until a release builds the Android app from `apps/linky` under that package id and signing key.
+Native Android and iOS builds and store submissions run separately through EAS.
 
 ### Release
 
@@ -46,18 +47,35 @@ Every other push to `main` also starts `release-linky.yml`; it stops after `reso
 
 ### Phone app updates
 
-Phone builds fetch over-the-air JS updates from `ota.linky.fit`, an xprem server built from github.com/kaladivo/xprem, on the channel named after their build profile: `production` or `nightly`. Both profiles take their variables from the EAS `production` environment, as nightly on the web runs against production services. A build takes only updates for its own runtime version, the fingerprint of its native side, so a change to native code ships as a new build first.
+Store builds fetch signed updates from [xprem](https://github.com/kaladivo/xprem) at `ota.linky.fit`. Phones start on `production`. Users can switch to `nightly` in Settings → Advanced → Over-the-air updates. Both channels use the production EAS environment and native fingerprint. Only the destination branch changes. In xprem, point each channel to its namesake branch and keep external signing enabled.
 
-The server holds no signing key. `scripts/ota.sh` signs every update and rollback on your machine with `apps/linky/keys/private-key.pem`, the pair of `certs/certificate.pem`. It needs `eoas` built from that fork (the npm one cannot sign) and `eas login`, because it takes the bundle's variables from that environment.
-
-From `apps/linky`, on a clean tree at the commit to ship, with an API token of the Linky app from the server's dashboard (`nightly` in place of `production` for nightly builds):
+For a manual update or rollback, use `eoas` built from the fork, log in with `eas login` and set `EOO_TOKEN` to a Linky API token from xprem. From a clean checkout in `apps/linky` with `keys/private-key.pem` matching `certs/certificate.pem`, run the command for the desired branch and platform.
 
 ```bash
-EOO_TOKEN=<token> bun run ota publish production -m "<what changed>"
-EOO_TOKEN=<token> bun run ota rollback production   # back to the bundle built into the app
+bun run ota publish production -m "<what changed>"
+bun run ota rollback production --platform android
 ```
 
-A new branch serves no phone until the dashboard's Channels page points the channel at it. The dashboard cannot roll back, republish or roll out gradually, since it cannot sign.
+### Nightly phone updates
+
+After CI succeeds on a push to `main`, **Nightly · linky** compares each platform's fingerprint with the latest finished EAS submission of a production store build for `fit.linky.app`. A submission can finish before the store makes it available. A mismatch skips that platform until a compatible build is submitted. The workflow never builds or submits binaries.
+
+The export job runs Expo without signing credentials. On a separate runner the publisher uses a pinned version of the fork, checks that the commit is still at the head of `main`, verifies the manifest against the export and signs for `nightly` only. The run summary records skips or the commit, runtime and update ID. xprem skips identical uploads.
+
+To enable this once, from the repository root:
+
+1. Create a GitHub Actions environment named `nightly-ota` and restrict deployments to the `main` branch. Both channels trust the same key. Review changes to the workflow and `.github/ota/` as changes to production signing access.
+2. Keep `EXPO_TOKEN` as a repository secret with access to Linky's EAS environment and submissions. Use a dedicated xprem token restricted to nightly where supported. Add the token and the raw OTA private key to the environment, then turn on the repository variable.
+
+```bash
+gh secret set EOO_TOKEN --env nightly-ota
+gh secret set OTA_SIGNING_KEY --env nightly-ota < apps/linky/keys/private-key.pem
+gh variable set LINKY_NIGHTLY_OTA --body true
+```
+
+The next successful push CI run starts publishing. To pick up a newly finished submission without a new push, rerun **Nightly · linky** for the current `main` commit.
+
+To pause publishing, set `LINKY_NIGHTLY_OTA` to `false` and cancel pending and active runs. To return nightly phones to the embedded bundle, use a checkout matching the affected runtime and run `bun run ota rollback nightly --platform android` or its `ios` equivalent in `apps/linky`. This leaves the channel selection intact.
 
 ### When a run fails
 
