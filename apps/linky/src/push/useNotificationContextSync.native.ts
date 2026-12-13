@@ -19,6 +19,7 @@ export const useNotificationContextSync = (): void => {
   const blockedPubkeys = useAtomValue(blockListAtom);
   const relays = useAtomValue(nostrRelayUrlsAtom);
   const { dmRelays } = useAtomValue(relayPreferencesAtom);
+  const readRelays = dmRelays?.length ? dmRelays : relays;
   const { lang } = useAtomValue(displayPrefsAtom);
   const operatorPubkey =
     useAtomValue(platformAtom).config.onchainOperator?.pubkey ?? null;
@@ -28,7 +29,7 @@ export const useNotificationContextSync = (): void => {
     if (recipientPubkey === null) return;
     const context = {
       recipientPubkey,
-      readRelays: [...new Set([...(dmRelays ?? []), ...relays])],
+      readRelays,
       language: lang,
       operatorPubkey,
       contactNames: contactNamesOf(contacts),
@@ -45,8 +46,7 @@ export const useNotificationContextSync = (): void => {
     recipientPubkey,
     contacts,
     blockedPubkeys,
-    dmRelays,
-    relays,
+    readRelays,
     lang,
     operatorPubkey,
   ]);

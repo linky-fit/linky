@@ -190,16 +190,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
       // Held only by this inbox, so its derived keys go with it.
       const sealKey = makeSealKeys(identity.secretKey);
       const transport = yield* NostrTransport;
-      const { dmRelays, readRelays } = yield* RelayPolicy;
-      // Fixed-route senders still address the general read relays.
-      const inboxRelays = [
-        ...new Map(
-          [...readRelays, ...(dmRelays ?? [])].map((url) => [
-            new URL(url).href,
-            url,
-          ]),
-        ).values(),
-      ];
+      const relayPolicy = yield* RelayPolicy;
       const cursorStore = yield* InboxCursorStore;
       const handledWraps = yield* HandledWrapStore.orNone;
       const inspector = yield* Inspector.orNoop;
@@ -213,7 +204,10 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
       > => {
         const fetched = Effect.gen(function* () {
           const relays = Array.from(
-            new Set([...inboxRelays, ...(options?.extraRelays ?? [])]),
+            new Set([
+              ...(relayPolicy.dmRelays ?? relayPolicy.readRelays),
+              ...(options?.extraRelays ?? []),
+            ]),
           );
           if (relays.length === 0) return yield* new NoReadRelaysConfigured();
           const { events: raws } = yield* fetchRawEvents(transport, relays, {
@@ -258,7 +252,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
         options?: WrapInboxOptions,
       ): Effect.Effect<WrapInboxFeed, NoReadRelaysConfigured, Scope.Scope> =>
         Effect.gen(function* () {
-          const relays = inboxRelays;
+          const relays = relayPolicy.dmRelays ?? relayPolicy.readRelays;
           if (relays.length === 0) return yield* new NoReadRelaysConfigured();
           const resubscribeDelay =
             options?.resubscribeDelay ?? DEFAULT_RESUBSCRIBE_DELAY;

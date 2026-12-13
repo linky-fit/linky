@@ -11,7 +11,7 @@ import {
   NostrTransport,
 } from "../services/NostrTransport";
 import type { NostrTransportService } from "../services/NostrTransport";
-import { RelayPolicy, type RelayPolicyService } from "../services/RelayPolicy";
+import { RelayPolicy } from "../services/RelayPolicy";
 import { eventually, FakeRelay, makeIdentity, poolFor } from "../testing";
 import { InboxCursorStore } from "./InboxCursorStore";
 import { WrapInbox } from "./WrapInbox";
@@ -84,18 +84,15 @@ const dependenciesFor = (
   fakes: Array<[RelayUrl, FakeRelay]>,
   cursorStore: Layer.Layer<InboxCursorStore> = InboxCursorStore.inMemory,
   backfill: Backfill = {},
-  policy?: RelayPolicyService,
 ) =>
   WrapInbox.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
         LinkstrIdentity.fromSecretKey(alice.secretKey),
-        RelayPolicy.fixed(
-          policy ?? {
-            readRelays: fakes.map(([url]) => url),
-            writeRelays: [],
-          },
-        ),
+        RelayPolicy.fixed({
+          readRelays: fakes.map(([url]) => url),
+          writeRelays: [],
+        }),
         Layer.succeed(NostrTransport, {
           ...makeRelayPoolTransport(poolFor(new Map(fakes))),
           fetch: backfill.fetch ?? (() => Effect.succeed([])),
@@ -122,7 +119,6 @@ const runOpen = <A, E>(
     /** Confirm every event as soon as it is collected; default true. */
     autoAck?: boolean;
     backfill?: Backfill;
-    policy?: RelayPolicyService;
   },
   body: (harness: Harness) => Effect.Effect<A, E, Scope.Scope>,
 ): Promise<A> =>
@@ -145,12 +141,7 @@ const runOpen = <A, E>(
   }).pipe(
     Effect.scoped,
     Effect.provide(
-      dependenciesFor(
-        fakes,
-        options.cursorStore,
-        options.backfill,
-        options.policy,
-      ),
+      dependenciesFor(fakes, options.cursorStore, options.backfill),
     ),
     Effect.runPromise,
   );
@@ -255,7 +246,7 @@ describe("WrapInbox", () => {
     );
   });
 
-  it("receives from fixed senders and the DM inbox, deduping a shared wrap", async () => {
+  it("dedupes the same wrap arriving on two relays", async () => {
     const fakeA = new FakeRelay();
     const fakeB = new FakeRelay();
     const wrap = reactionWrap("👍");
@@ -266,7 +257,7 @@ describe("WrapInbox", () => {
         [relayA, fakeA],
         [relayB, fakeB],
       ],
-      { policy: { readRelays: [relayA], dmRelays: [relayB], writeRelays: [] } },
+      {},
       ({ collected }) =>
         Effect.gen(function* () {
           yield* eventually(
