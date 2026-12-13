@@ -1,62 +1,60 @@
-import assert from "node:assert/strict";
-import { mkdtempDisposableSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { expect, it, onTestFinished } from "vitest";
 import { createDockVisibility } from "./dock";
 
-const setup = (userData: string) => {
+const setup = () => {
+  const profile = mkdtempSync(path.join(tmpdir(), "linky-dock-"));
+  onTestFinished(() => rmSync(profile, { recursive: true }));
   const app = {
     policy: "regular",
     setActivationPolicy(policy: string) {
       this.policy = policy;
     },
   };
-  const launch = () => createDockVisibility(app, userData);
+  const launch = () => createDockVisibility(app, profile);
   return { app, launch };
 };
 
-test("the Dock icon follows the window by default, including hidden login launches", () => {
-  using profile = mkdtempDisposableSync(path.join(tmpdir(), "linky-dock-"));
-  const { app, launch } = setup(profile.path);
+it("the Dock icon follows the window by default, including hidden login launches", () => {
+  const { app, launch } = setup();
   const dock = launch();
-  assert.equal(dock.showInDock, true);
+  expect(dock.showInDock).toBe(true);
   dock.setWindowOpen(false);
-  assert.equal(app.policy, "accessory");
+  expect(app.policy).toBe("accessory");
   dock.setWindowOpen(true);
-  assert.equal(app.policy, "regular");
+  expect(app.policy).toBe("regular");
   dock.setWindowOpen(false);
-  assert.equal(app.policy, "accessory");
+  expect(app.policy).toBe("accessory");
 });
 
-test("Show in Dock applies immediately and survives reopening and restarting", () => {
-  using profile = mkdtempDisposableSync(path.join(tmpdir(), "linky-dock-"));
-  const { app, launch } = setup(profile.path);
+it("Show in Dock applies immediately and survives reopening and restarting", () => {
+  const { app, launch } = setup();
   const dock = launch();
   dock.setWindowOpen(true);
   dock.setShowInDock(false);
-  assert.equal(app.policy, "accessory");
+  expect(app.policy).toBe("accessory");
   dock.setWindowOpen(false);
   dock.setWindowOpen(true);
-  assert.equal(app.policy, "accessory");
+  expect(app.policy).toBe("accessory");
 
   const restarted = launch();
-  assert.equal(restarted.showInDock, false);
+  expect(restarted.showInDock).toBe(false);
   restarted.setWindowOpen(true);
-  assert.equal(app.policy, "accessory");
+  expect(app.policy).toBe("accessory");
   restarted.setShowInDock(true);
-  assert.equal(app.policy, "regular");
-  assert.equal(launch().showInDock, true);
+  expect(app.policy).toBe("regular");
+  expect(launch().showInDock).toBe(true);
 });
 
-test("turning Show in Dock on while hidden waits for the next open", () => {
-  using profile = mkdtempDisposableSync(path.join(tmpdir(), "linky-dock-"));
-  const { app, launch } = setup(profile.path);
+it("turning Show in Dock on while hidden waits for the next open", () => {
+  const { app, launch } = setup();
   const dock = launch();
   dock.setWindowOpen(false);
   dock.setShowInDock(false);
   dock.setShowInDock(true);
-  assert.equal(app.policy, "accessory");
+  expect(app.policy).toBe("accessory");
   dock.setWindowOpen(true);
-  assert.equal(app.policy, "regular");
+  expect(app.policy).toBe("regular");
 });

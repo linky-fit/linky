@@ -18,6 +18,7 @@
         "eslint": "^9.39.1",
         "prettier": "^3.4.2",
         "typescript": "npm:@typescript/typescript6@~6.0.2",
+        "vitest": "^4.0.18",
       },
     },
     "apps/fazole-app": {
